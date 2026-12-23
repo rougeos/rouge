@@ -1,11 +1,11 @@
 ---
 id: T734
 title: Table — Measure the first large Files listing and repeated row preparation
-status: in-progress
+status: done
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:10Z
+updated: 2026-12-23T12:50Z
 parent: T728
 ---
 
@@ -17,8 +17,8 @@ Table slices columns on each render and that value is a dependency of the record
 
 ## Done when
 
-- [ ] Compare a small listing and 12,000 entries with the Files columns and stable row keys. Distinguish repeated JS preparation from submission, rendering, scheduling and first presentation where possible.
-- [ ] Measure the effect of a targeted change, or explain why the extra passes are necessary. Preserve selection, cursor, focus, and a new picture on an unchanged row. Share the result with Apps.
+- [x] Compare a small listing and 12,000 entries with the Files columns and stable row keys. Distinguish repeated JS preparation from submission, rendering, scheduling and first presentation where possible.
+- [x] Measure the effect of a targeted change, or explain why the extra passes are necessary. Preserve selection, cursor, focus, and a new picture on an unchanged row. Share the result with Apps.
 
 ## Log
 
@@ -41,3 +41,10 @@ Table slices columns on each render and that value is a dependency of the record
   - Eight cold starts with 12,000 files on the changed code: one preparation each, where main had three. The package's plain tests: 71 of 71.
   - Not yet seen on the native module with pictures: the module used for measuring is older than pictures in rows. The part table-pictures of the next full run judges it.
 - 2026-12-23T11:10Z The coordinator accepted b17044f45 and lands it from the joint run. The icons by number are a task of their own; its protocol goes to the coordinator before any code.
+- 2026-12-23T12:50Z checked: Compare a small listing and 12,000 entries with the Files columns and stable row keys. Distinguish repeated JS preparation from submission, rendering, scheduling and first presentation where possible.
+- 2026-12-23T12:50Z checked: Measure the effect of a targeted change, or explain why the extra passes are necessary. Preserve selection, cursor, focus, and a new picture on an unchanged row. Share the result with Apps.
+- 2026-12-23T12:50Z done
+
+## Result
+
+On main as 42b7ad387: the table no longer prepares every record of a large folder twice before its first picture. Measured on 12,000 files in every order of the variants; Apps has the figures. The next saving, rows that name their icon by number, is T753.

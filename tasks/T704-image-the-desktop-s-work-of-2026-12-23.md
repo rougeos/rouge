@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T12:00Z
+updated: 2026-12-23T13:00Z
 ---
 
 ## Goal
@@ -77,3 +77,23 @@ What it brings: no window is shown before its first content (T590), the blur beh
 - 2026-12-23T12:00Z Coordinator: the desktop coordinator's list of what the next pin holds besides the renderer's part:
   - T661 (2310ebc4): a second start hands over only to a copy of the same app that lists itself. Checks 11 to 19 of kit/docs/proposals/second-start.md are the image's to run; 17, 18 and 19 need a real sandbox.
   - T630 (91c3f27d) with T632, T688, T697, T135; and xdg_activation_v1 (T511) if it lands today: the owner answered that every app may ask for a window to come forward, under the rule of the person's last press (as relayed).
+- 2026-12-23T12:13Z Full run 51320947539 on 56f3fe0b4: every job passes but one, integrity memory, where DL4 alone fails.
+  - C: the image carries the TEST app's own override; the TEST app does not see ~/user and keeps its own data; an ordinary app still reads and writes ~/user. DL1 to DL3 pass.
+  - What fails is the file opened through the entry: the app did not start. A fault of my stand-in platform, by the framework's own rule: a file's kind is read from /usr/share/mime, the stand-in had none, and a file of no known kind is refused. The stock platform has that database. Fixed.
+  - B: delivery/repo.bst was built in this run with its new check, so nothing it hands on holds a bwrap.
+  - D: G11 passes for apps as they are.
+  - A: Files' first frame at 684, 651 and 663 ms in three cold starts without the private /tmp (first commit 109, 117 and 124). Main: 283 (first commit 244). So it is the pin.
+  - Pushed: the fix, and in G8 one start of Files more with no graphics driver offered, each start's lines with their times. Both are tests only; the run names the two groups they are in (memory, graphics).
+- 2026-12-23T12:13Z Coordinator: the full run 51320947539 at 56f3fe0b4 is green but for one check of DL4 (a file opened through the app's entry); its cause was the test's own stand-in platform, and the two test groups run again (51329220570). The landing stays held for the desktop's next renderer pin (T766): Files' first frame is at about 660 ms with this pin against 283 ms on main
+- 2026-12-23T12:36Z Coordinator: for the next pin, from Kit: the song's picture (T677) adds a program, kit-artwork, that the image must hold; appFolders() (T757) is in it, which T756's second part needs; asking for a window to come forward (T511) lands soon.
+  - Later, and nothing to change before Kit sends a commit: the desktop's parts become one program and the background's program goes away (D236), so one shell unit in the image instead of several
+- 2026-12-23T12:47Z Coordinator: OOMPolicy=continue for the compositor's unit goes with the next pin: tried on the lab PC, with systemd's default a memory kill of one part ends the whole unit, and so the session (asked from T809)
+- 2026-12-23T12:48Z OOMPolicy=continue for the session's compositor unit, with a check in G3 that the running unit reads it, as the OS coordinator asked. Written and committed aside (local branch desktop-pin4-next), not pushed and not tested yet: it goes in with the commit that takes Kit's next pin (T766).
+- 2026-12-23T13:00Z Run 51329220570 read (memory and graphics groups): graphics passes whole; DL1 to DL4 fail, by the test's own disk space.
+  - The account made for the test had 1 GB, Flatpak keeps 500 MB of it free, and my addition to the stand-in platform (the whole MIME database) was too much: the TEST app's install was refused. The account has 2 GB now, and the platform takes only the three files the framework reads.
+  - A: where Files' first frame waits, timed now, in a start as shipped (592 ms, two others 590 and 628; first commit 100 to 105):
+  - about 250 ms from the first commit to the end of the graphics drivers' search for a card;
+  - about 170 ms more until the window is drawn by the software one;
+  - about 65 ms more until the frame is on screen.
+  - So all of it is the driver, as read. Kit's fix (T766) lets the CPU painter draw the first frame.
+  - The start with no driver offered never ran: Files' unit allows three starts a minute and this was the fourth. Taken out, since Kit has measured the same with its patch (125 ms before, 68 after, on its build machine).

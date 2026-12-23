@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:16Z
+updated: 2026-12-23T12:26Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ Not known yet: whether other abandoned renders (an interrupted transition, an er
 
 ## Done when
 
-- [ ] The cause is named: which elements React abandons without telling the renderer, in which cases (Suspense at first showing, an interrupted transition, a caught error), each with a count
-- [ ] Abandoned elements are given back by an event or at the next commit, with no timer; a test counts the nodes after 50 such cases and finds none left, and fails without the repair
-- [ ] The clean-up at rest of an app without a window comes after such a case
+- [x] The cause is named: which elements React abandons without telling the renderer, in which cases (Suspense at first showing, an interrupted transition, a caught error), each with a count
+- [x] Abandoned elements are given back by an event or at the next commit, with no timer; a test counts the nodes after 50 such cases and finds none left, and fails without the repair
+- [x] The clean-up at rest of an app without a window comes after such a case
 
 ## Log
 
@@ -38,3 +38,11 @@ Not known yet: whether other abandoned renders (an interrupted transition, an er
   - forget.test.mjs waits for the count it expects, not 30 ms by the clock.
   - Type check and the package's suite pass (88 of 88). A loaded series is running.
 - 2026-12-23T12:16Z Waiting since 12:09Z for the machine's slot for short jobs (build/locks/light): the loaded series is queued behind another agent's job. Everything else is done and pushed.
+- 2026-12-23T12:21Z checked: The cause is named: which elements React abandons without telling the renderer, in which cases (Suspense at first showing, an interrupted transition, a caught error), each with a count
+- 2026-12-23T12:21Z checked: Abandoned elements are given back by an event or at the next commit, with no timer; a test counts the nodes after 50 such cases and finds none left, and fails without the repair
+- 2026-12-23T12:21Z checked: The clean-up at rest of an app without a window comes after such a case
+- 2026-12-23T12:26Z Ready for landing: b535c9714 on kit/t736-abandoned-elements, main merged in. No workflow run has been made.
+  - Under load (4 processors, 16 at a time): abandoned, forget and release each passed 100 of 100. forget failed 46 of 60 on main in that series before.
+  - Found beside it, not changed:
+  - A removed picture's bytes are dropped with the next batch. An app whose last window has closed sends none, so it keeps them until it opens one.
+  - An off-screen picture looks its bytes up by number when it is drawn, on another thread. From reading the code, a drop that comes first would leave the picture blank; not tried.
