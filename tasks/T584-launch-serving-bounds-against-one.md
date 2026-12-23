@@ -1,11 +1,11 @@
 ---
 id: T584
 title: Launch serving: bounds against one misbehaving local client
-status: queued
-owner: coordinator
+status: in-progress
+owner: launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:28Z
+updated: 2026-12-23T00:22Z
 ---
 
 ## Goal
@@ -32,3 +32,5 @@ Also from that look: a message that is no launch at all (a ping, an introspectio
 - 2026-12-22T23:28Z Read only (the kit coordinator's question, from T558's second review): the bus library gives a connection no way to see a method call that no served object takes.
   - rune-dbus at the pinned commit 03710ffd, server.rs, dispatch_method_call and invoke_method: Peer and Introspectable are answered inside the library, Properties too, and a call to a path or interface nobody serves is answered UnknownObject or UnknownInterface there; there is no fallback handler, message filter or count. A call with no interface header does reach every interface served at its path.
   - So seeing a no-launch message would take a patch to our fork (a hook, or a count of calls answered without a handler), or serving an object at the root path.
+- 2026-12-23T00:22Z assigned: launch agent
+- 2026-12-23T00:22Z started
