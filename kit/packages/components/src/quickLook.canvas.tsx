@@ -4,7 +4,7 @@
 import { useEffect, useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import {
-  CloseQuickLook, CommandScope, CommandWindow, defineShortcuts, ShowQuickLook, useCommandHandler, useCommandRegistry,
+  CloseQuickLook, CommandScope, CommandWindow, defineShortcuts, ShowQuickLook, STANDARD_SHORTCUTS, useCommandHandler, useCommandRegistry,
 } from "@rouge-kit/commands";
 import { fake, Fakes } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -75,7 +75,10 @@ const SAMPLES: readonly Sample[] = [
 const RESULTS = new Map(SAMPLES.map(({ item, result }) => [item.id, result]));
 const FILES = SAMPLES.map(({ item }) => ({ id: item.id, title: item.name, icon: item.kind.startsWith("image/") ? image : fileText }));
 const DELAYS = [{ value: "0", label: "At Once" }, { value: "600", label: "0.6 s" }, { value: "3000", label: "3 s" }];
-const KEYMAP = defineShortcuts([ShowQuickLook, CloseQuickLook], { "file.quickLook": "Space", "file.closeQuickLook": "Escape" });
+const KEYMAP = defineShortcuts([ShowQuickLook, CloseQuickLook], {
+  "file.quickLook": STANDARD_SHORTCUTS["file.quickLook"],
+  "file.closeQuickLook": STANDARD_SHORTCUTS["file.closeQuickLook"],
+});
 const WAITING: QuickLookPictureController = { picture: undefined, failure: undefined };
 
 /** In place of the reading of a file: the sample's result, `delay` ms after the item is shown. */
