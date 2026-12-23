@@ -10,13 +10,15 @@ The middle shows Caps Lock, from the compositor's feed, and the default sound ou
 mute, from the system's values (`@rouge-kit/system`, `sound.output`), whoever changes them. The
 volume keys reach the bar on the feed (its piece file says `keys = system`), and the bar sets the
 volume through the system's write; the pill shows the value read back, never the one asked. So the
-bar needs the system helper (`kit/system`), found as `packages/system/README.md` says; the checks
-build it. Without it the volume stays unknown and the keys do nothing.
+bar needs the system helper (`kit/system`), found as `packages/system/README.md` says. In the
+workflow the build job builds it and hands it to the checks beside the native module; elsewhere
+the checks' part builds it where cargo is (`kit/docs/ci.md`). Without it the volume stays unknown
+and the keys do nothing.
 
 ## Known limits
 
-- Reduced motion: the bar cannot read the setting yet (it comes with the system's values, T556),
-  so the overlay's pill grows as it always does, and what changes is only what the renderer does
+- Reduced motion: the bar cannot read the setting yet (the system's values, T556, have no source
+  for it, and neither has the framework), so the overlay's pill grows as it always does, and what changes is only what the renderer does
   to moves under reduced motion; the prototype's own reduced form, a fade at its place, is not
   built.
 - With no sound service, no output, or the volume not known yet, the volume keys do nothing
