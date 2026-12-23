@@ -137,8 +137,8 @@ one that has exited and is not yet collected still accepts a signal, so a signal
 question.
 
 This grants nothing by an app's name (D183). A program outside a sandbox could put itself in a
-group of that form, or write that file, and would gain what it has already: the person's files and network. It is
-given less here only because nothing says what it is. Our own apps send `data:`.
+group of that form, or write that file, and would gain what it has already: the person's files and
+network. It is given less here only because nothing says what it is. Our own apps send `data:`.
 
 ## Which addresses
 
@@ -188,8 +188,7 @@ up, since a lookup alone can carry data out.
 **Known limits.**
 
 - **A picture beside the song shows a gradient.** A player of the person's own files may name a cover
-  in the person's folders (one was seen to). The instance's rights say which of them it may read,
-  so a later version can follow them; each is one more root to walk from.
+  in the person's folders (one was seen to). See "A second step".
 - **A media server at home shows gradients.** A player with the network could ask such a server
   itself. But a web page could name a local address through a browser that passes addresses on, and
   we would make the request the page cannot. So local addresses need a reason to trust the player,
@@ -233,7 +232,7 @@ The player helper asks when the bar watches the picture (a new source, `player.a
   was lost, it is dropped.
 - **A picture that comes late:** a browser was seen to name it up to 2 seconds after the song
   starts, so a new address for the same track is the usual case, not a rare one. A file that is not
-  there yet is asked for once more after a second.
+  there yet is asked for again after 1 second and after 3, while the track is the same.
 
 ### Kept
 
@@ -274,6 +273,29 @@ picture, or no more than is said:
 
 The local server is reached in tests by replacing the address rule in a test build, never by a
 setting the shipped program reads.
+
+## The order of building
+
+1. `data:`, and `file:` from a sandboxed app's own folders: what the players read so far need.
+2. `https:`, with the web client: one player is known to need it.
+
+The program, its limits and who the player is come whole in the first. Each step is read by both
+outside readers as code before it lands.
+
+## A second step: a cover beside the song
+
+A player's instance may have been given folders of the person's to read, listed in the same file
+as its network (`filesystems=`). Opening a picture there gives the app nothing it cannot read
+already, so it can be done, under the same walk, for a narrow form of it:
+
+- only an entry that names one folder (`xdg-music`, `~/Music`), its own path or a standard folder's;
+- not `home` or `host`: the sandbox leaves places out of those (other apps' data among them), and
+  to follow that list here would be a second copy of its rules, wrong the day they change;
+- an entry that takes a folder away (`!`) wins over any that gives it;
+- no link on the way, as everywhere here, so a music folder that is itself a link shows gradients.
+
+It is worth it only if real players come with such an entry. To read on the image first: what the
+usual ones have after the permission ceiling.
 
 ## Not taken from the readers
 
