@@ -1,0 +1,47 @@
+---
+id: T939
+title: Files — How much of the thumbnail history should survive browsing?
+status: in-progress
+owner: apps coordinator
+area: apps
+created: 2026-12-23
+updated: 2026-12-23T17:31Z
+blocked: waiting for the owner's answer
+waiting: the owner
+parent: T524
+---
+
+## Goal
+
+Thumbnails stay in Files’ own cache across sign-outs. A visit to a folder of large icons can push out most of the small list images. Even after an original disappears, a thumbnail may take room in the cache until Files removes it.
+
+Agree how long Files should keep unused images and what it should do when it notices that the original has gone. Files always checks that the original is still available and unchanged before displaying any cached picture.
+
+## Choice
+
+When Files learns that an original was deleted or that you lost access to it, should it also remove the cached thumbnail?
+
+I recommend removing that small copy as soon as Files learns of the change. An unplugged drive or a temporary read error would leave the thumbnail in the cache. Files would still check the original before displaying it. This does not require scanning your folders.
+
+For size, I suggest starting at 32 MiB per account, including the index. Large icons could use unused list space. In a small stress test this kept all 60 list thumbnails while giving up two large icons. A larger budget would remember more large icons. You can suggest a different limit here too.
+
+1. Remove on confirmed deletion or loss of access. Keep temporarily unavailable items.
+2. Also remove on temporary failures, even if the drive is simply unplugged.
+3. Let the space limit evict old entries. Always recheck the original before display.
+
+Lean: 1
+
+## Done when
+
+- [ ] Record the owner’s choice for thumbnail retention. Preserve the location and backup rules in D507 and D513. Tell OS about any change to the app storage rules.
+
+## Log
+
+- 2026-12-23T17:29Z started: T934 and T938 measured cache reuse after a restart and after changing views. The owner’s existing storage and backup choices are unchanged.
+- 2026-12-23T17:29Z asked: When Files learns that an original was deleted or that you lost access to it, should it also remove the cached thumbnail?
+  - I recommend removing that small copy as soon as Files learns of the change. An unplugged drive or a temporary read error would leave the thumbnail in the cache.
+  - Files would still check the original before displaying it. This does not require scanning your folders.
+  - For size, I suggest starting at 32 MiB per account, including the index. Large icons could use unused list space.
+  - In a small stress test this kept all 60 list thumbnails while giving up two large icons. A larger budget would remember more large icons. You can suggest a different limit here too.
+  - (1: Remove on confirmed deletion or loss of access. Keep temporarily unavailable items.; 2: Also remove on temporary failures, even if the drive is simply unplugged.; 3: Let the space limit evict old entries. Always recheck the original before display.)
+- 2026-12-23T17:31Z The stress test used a 2 MiB allowance for compressed images. The 32 MiB total is a proposed starting point, including the database index. Files does not yet write thumbnails to a permanent cache.

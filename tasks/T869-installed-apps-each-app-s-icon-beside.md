@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:35Z
+updated: 2026-12-23T17:13Z
 ---
 
 ## Goal
@@ -62,3 +62,8 @@ Waits for T613 to land. A short note of the design comes before the code:
   - The image's own Kit is older and lacks two calls the hook needs; it is tried again when the desktop's next pin is on that machine.
   - Still unchecked: an icon found from an installed app's entry and then decoded there, and one in a window.
 - 2026-12-23T16:35Z Hosted run 51377715725 on 293ddedbb: every arm64 job is green, nothing unjudged; its x86_64 half is still going. The head is with the coordinator for reading; it lands after T613.
+- 2026-12-23T16:54Z Main's batch, with T613 in it, is merged; the head is with the coordinator for the next joint tree. Types and tests pass on the Mac; its Rust is not compiled since the merge. One outside reader first.
+- 2026-12-23T17:07Z The outside reading's findings are repaired by the coordinator's rulings, and pushed: an icon whose read failed is read again when the list comes, a file written over in place is seen, a name does not wait for its icon, and of two entries with one id the first gives both.
+  - Three tests that could pass without proving their point are mended. The TypeScript half is checked on the Mac; the helper is compiled and checked on a hosted runner now.
+- 2026-12-23T17:13Z The repairs hold on a hosted runner (gh-51390151544, arm64): 76 unit tests, and the 55 checks of the apps family twice. With each repair in the helper taken out, its own check fails.
+  - The head, cc91fa6ff, is with the coordinator for a joint tree. Still open: x86_64, a full run, and an icon in a window on the image. Our own drawings in the image wait for the owner's answer on the icon set (T224).
