@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:36Z
+updated: 2026-12-23T08:43Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -126,3 +126,6 @@ Lean: 1
   - The owner's two questions are with the kit coordinator.
 - 2026-12-23T08:36Z asked: When you pick a file in an Open dialog, may the app also save changes to that file? This is about apps in a sandbox: they see none of your files until you pick one. Our Files app will draw the Open dialog for all of them. - If the app may save, an editor works as you expect: you open a file, change it, save it. The cost: an app you only meant to show a file to could also change it. - If it may only read, no app changes a file you only wanted it to look at. The cost: an editor cannot save over the file you opened. We expect existing editors to show an error there, or to offer Save As, since most were not written for this. What others do: the GTK dialog, common on Linux, lets the app save unless you tick "Open files read-only". On a Mac, each app declares whether it reads or also saves the files you pick. My pick is the first. You chose that file for that app, and the file history we plan would let you go back. (1: Yes, the app may read and save the file you picked (my pick); 2: Yes, with a "read only" checkbox in the dialog, as the GTK one has; 3: No, reading only: the app has to ask again to save)
 - 2026-12-23T08:36Z The coordinator decided the other question of the trial: the desktop's one portal service (T340) answers for Open and Save, as already agreed there, and Files draws the dialogs (D509). A hung Files then ends only the requests that wait on it.
+- 2026-12-23T08:43Z The fix round of the second outside review is written and pushed, not yet compiled
+  - All 13 fixes are in, with checks for those that can have one; the two known limits are in open-file.md.
+  - Its one job (form, tests, module, package, and real desktop entries through the stricter reader) waits on the build machine.

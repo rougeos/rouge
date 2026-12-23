@@ -1,11 +1,11 @@
 ---
 id: T539
 title: Sidebar: the scroll fade in every sidebar
-status: in-progress
+status: done
 owner: scroll bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T08:42Z
+updated: 2026-12-23T08:54Z
 ---
 
 ## Goal
@@ -118,3 +118,14 @@ The canvas's own list and the Messages prototype do not use the Sidebar; a fade 
   - The figure of 3.94 ms logged earlier is two plain scrollers of solid black, not a sidebar. Why those cost ten times as much is not known.
   - Not measured: the GPU painter.
 - 2026-12-23T08:42Z Waiting on the landing: the coordinator lands this branch with T590 on one joint run (08:42Z). After it, one line at the top of scroll_fade.py says that its two scrollers are not a sidebar.
+- 2026-12-23T08:54Z done
+
+## Result
+
+Every sidebar fades its rows at the top and bottom, on main as 9b02bc86.
+
+- Nothing to ask for: the Sidebar's scrollFade prop is gone. Its list starts on the content panel's top line.
+- The Tasks app keeps its first row level with the task list's, through the new topInset.
+- Run 51283217446 read job by job: no failure on arm64, x86_64 or macOS. In Files the sidebar's list and the content card both start at 44 points.
+- In software drawing the fade costs at most 0.3 ms a frame. On a graphics card it is not measured yet.
+- Still to follow: the list of conversations in the Messages prototype is not a Sidebar, so it does not fade yet (T691).

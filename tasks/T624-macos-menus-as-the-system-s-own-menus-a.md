@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:20Z
+updated: 2026-12-23T08:45Z
 ---
 
 ## Goal
@@ -81,3 +81,9 @@ A trial, behind a switch: on macOS, a menu, a context menu and a select's list a
   - npm test failed, now in the Files app and no longer in components. The cause is not known: my job deleted the output. That job also used the packages left in its slot, where the workflow installs them anew.
   - The socket's limit was not reproduced: my script was named socket.py and hid Python's own module.
   - Main merged in, addd1abe1. Remote run 20261223-082048-60d4 is queued on it: the Files tests before and after a clean npm ci with their output kept, npm test whole, the Linux parts, the socket's limit.
+- 2026-12-23T08:45Z Remote run 20261223-082048-60d4 on addd1abe1 (main merged in) is read. The branch is ready for its second macOS run.
+  - npm test: every workspace passes (components 67 of 67 with no native module, by the counts), but for one Files test, 'Linux byte names retain selection...'. It fails the same before and after a clean npm ci: the remote machine's folder is a Mac-backed mount that makes one of two undecodable names (kit/docs/remote.md; T530's log has it failing on main there too). It passes on the hosted runs, the failed 51274582400 included.
+  - The rest: tsc, kit-core's tests and the backend's 2 pass; the four Linux parts 116 PASS, 0 FAIL; overlay-surfaces with the switch on 44 PASS.
+  - The socket's limit reproduced on Linux, where it is 107: with the renderer's path at 107 bytes the app answers; at 109 it is refused at once with its length. Before the fix the same refusal was tried again for 10 s (read in the source, not run).
+  - Still unmeasured: everything about the system's menus on macOS.
+- 2026-12-23T08:45Z The build machine's run on addd1abe1 passes: 116 checks in the four Linux parts, and 44 with the Mac's own menus switched on. The coordinator started the macOS run.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:42Z
+updated: 2026-12-23T08:50Z
 ---
 
 ## Goal
@@ -178,3 +178,4 @@ Lean: 1
 - 2026-12-23T08:42Z main merged at 2b2d09d6c, pushed [skip ci]: two conflicts, the workflow (both new macOS steps kept) and changes.md. The green run judged the head before this merge; job 20261223-084201-5b4c checks the merged one on Linux.
 - 2026-12-23T08:42Z The full run 51280405072 is read by the coordinator: 0 failed on arm64, x86_64 and macOS.
   - main has moved under seven of its files, so the landing waits for one run of the joint tree (kit/joint-train-1223 at 352755f82): main, T590, T539 with T649, T674 with T656 and the shared picture's fix, and T689.
+- 2026-12-23T08:50Z The build machine's job on the merged head (20261223-084201-5b4c) was stopped before it ran, at the coordinator's word: the joint tree's hosted run holds that merge.
