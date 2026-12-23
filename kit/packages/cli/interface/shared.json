@@ -60,6 +60,9 @@
       "facts": "readonly facts: {dev: bigint; ino: bigint; size: bigint; mtimeNs: bigint; ctimeNs: bigint}",
       "close": "close(): Promise<void>"
     },
+    "NativeCancel": {
+      "cancel": "cancel(): void"
+    },
     "NativeCopyControl": {
       "cancel": "cancel(): void",
       "progress": "progress(): {phase: \"preparing\" | \"copying\" | \"finalizing\"; completedBytes: number; totalBytes: number}"
@@ -73,6 +76,7 @@
     "request": "request(json: string): string",
     "quit": "quit(): void",
     "closingDone": "closingDone?(): void",
+    "appFailed": "appFailed?(error: string, hasDrawn: boolean): void",
     "closeOnExec": "closeOnExec?(fd: number): boolean",
     "pong": "pong?(seq: number): void",
     "now": "now?(): number",
@@ -94,6 +98,8 @@
     "moveWithoutReplacing": "moveWithoutReplacing?(fromDirectory: number, from: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array): Promise<| {kind: \"moved\" | \"exists\" | \"missing\" | \"otherItem\" | \"otherVolume\" | \"intoItself\" | \"unsupported\"} | {kind: \"invalidName\"; name: \"from\" | \"to\"} | {kind: \"failed\"; errno: number}>",
     "openRegularFile": "openRegularFile?(directory: number, name: Uint8Array): Promise<| NativeOpenedFile | {kind: \"notRegular\" | \"missing\" | \"invalidName\"} | {kind: \"failed\"; errno: number}>",
     "identifyEntries": "identifyEntries?(directory: number, names: Uint8Array, lengths: Uint32Array): Promise<{kinds: Uint8Array; values: Int32Array; identities: Uint8Array;}>",
+    "linkedFolders": "linkedFolders?(directory: number, names: readonly Uint8Array[], within: number, cancel: NativeCancel): Promise<({kind: \"folder\"; path: Uint8Array[]} | {kind: \"other\" | \"missing\" | \"unknown\" | \"invalidName\"})[]>",
+    "NativeCancel": "NativeCancel?: new () => NativeCancel",
     "moveToTrash": "moveToTrash?(directory: number, name: Uint8Array, item: Uint8Array | undefined, trash: number, path: Uint8Array, deletedAt: string): Promise<| {kind: \"trashed\"; trashName: Uint8Array} | {kind: \"missing\" | \"otherItem\" | \"otherVolume\" | \"intoItself\" | \"unsupported\" | \"invalidName\" | \"noTrash\"} | {kind: \"failed\"; errno: number}>",
     "putBack": "putBack?(trash: number, name: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array): Promise<| {kind: \"restored\"; isRecordLeft: boolean} | {kind: \"exists\" | \"missing\" | \"otherItem\" | \"otherVolume\" | \"intoItself\" | \"unsupported\" | \"noTrash\"} | {kind: \"invalidName\"; name: \"from\" | \"to\"} | {kind: \"failed\"; errno: number}>",
     "copyWithoutReplacing": "copyWithoutReplacing?(fromDirectory: number, from: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, control: NativeCopyControl): Promise<| {kind: \"copied\"; completedBytes: number; isShared: boolean} | {kind: \"exists\"; incoming?: number; existing?: number} | {kind: \"missing\" | \"notRegular\" | \"otherItem\" | \"sourceChanged\" | \"canceled\" | \"unsupported\" | \"noSpace\"} | {kind: \"invalidName\"; name: \"from\" | \"to\"} | {kind: \"failed\"; side: \"from\" | \"to\"; errno: number}>",
