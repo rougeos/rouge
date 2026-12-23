@@ -4655,7 +4655,10 @@ def t_play():
         # Then the session's own Activate, as G8 sends it: taken.
         rc_e, o_e = rcrun(f"{mgr} busctl --user --timeout=10 call com.rougeos.Files /com/rougeos/Files "
                           f"org.freedesktop.Application Activate 'a{{sv}}' 0", timeout=60, lines=3)
-        reply_e = o_e.partition(f"rc={rc_e}\n")[2].strip() if f"rc={rc_e}\n" in o_e else None
+        # rcrun's output: the line rc=N, then the command's (none for an
+        # empty reply, and then no line break after rc=N either).
+        m_e = re.fullmatch(r"\s*rc=\d+(?:\n(.*))?", o_e, re.S)
+        reply_e = (m_e.group(1) or "").strip() if m_e else None
         end, f10e = time.time() + 30, {}
         while time.time() < end:
             f10e = files_state()
