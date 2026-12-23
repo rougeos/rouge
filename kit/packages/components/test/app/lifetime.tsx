@@ -7,6 +7,7 @@
 //                    from the line to that frame
 //   {"cmd":"close"}  removes it
 //   {"cmd":"quit"}   asks the app to quit, as its Quit command would
+//   {"cmd":"throw"}  throws an error nothing catches, which ends the app's thread (T809)
 //   {"cmd":"state"}  whether the window is rendered, and how many times the person closed it
 //   {"cmd":"memory"} after two forced collections: the JavaScript heap (in use, its pages, what
 //                    it holds outside), the reconciler's
@@ -199,6 +200,8 @@ if (SOCK) {
       } else if (cmd === "quit") {
         answer({});
         createRequire(import.meta.url)(process.env.KIT_ADDON ?? "").quit();
+      } else if (cmd === "throw") {
+        c.end("{}\n", () => { throw new Error("on purpose"); });
       } else if (cmd === "state") {
         answer({ isRendered, closes });
       } else if (cmd === "memory") {
