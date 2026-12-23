@@ -812,7 +812,7 @@ pub(crate) fn released(slot: Slot) {
 
 /// The renderer's own window, while it is there: not once it is released, though the renderer may hold
 /// it for a moment more (its painter's thread does).
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(crate) fn native(slot: Slot) -> Option<std::sync::Arc<rune_window::window::Window>> {
     MADE.with(|m| m.borrow().iter().find(|(s, _)| *s == slot).and_then(|(_, w)| w.native_window()))
 }
