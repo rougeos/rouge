@@ -188,7 +188,7 @@ Measured on the same machine from a Node process of 255 MB, 20 times each.
 
 A fresh one for each file, made with `bwrap`:
 
-- **Files:** `/usr` and the library cache, read-only. For all but a JPEG also the fonts' configuration and an empty `/tmp` of 1 MiB. The picture comes as standard input and has no name there. Nothing of the account is visible.
+- **Files:** `/usr` and the library cache, read-only. For all but a JPEG also the fonts' configuration and an empty `/tmp` of 1 MiB. The picture comes as standard input and has no name there. Nothing of the account is visible, and nothing else can be written to.
 - **Nothing else:** no network, no session or system bus, no other process in sight, no environment of yours.
 - **A system-call filter**, the memory and time limits above, and no way to gain rights.
 - **It ends with the helper**, and the helper ends with its caller.
@@ -197,7 +197,11 @@ So a program that has the network, like the artwork's, can hand over a hostile f
 
 The file is standard input because a sealed memory file cannot be mounted into a sandbox: `bwrap` refuses it. As standard input both kinds work.
 
-**What a decoder taken over by a hostile file could still do:** give wrong pixels of the size asked for, write text into `detail`, and use a processor and memory until its limits end it. When the machine runs out of memory, the decoders are the first to be ended.
+**What a decoder taken over by a hostile file could still do:**
+
+- give wrong pixels, of the size asked for, and write text into `detail`;
+- use the processors until its time is over;
+- use memory: up to its limit for a JPEG or a PDF. The picture library's decoders may make files in memory, which that limit does not count, so for them the bound is the time, and that they are the first to be ended when the machine runs out.
 
 What runs inside:
 

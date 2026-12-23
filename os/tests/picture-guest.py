@@ -69,6 +69,7 @@ def write(path):
 seen = [("file", lambda: open("@FILE@").read()), ("home", lambda: os.listdir("@HOME@") and None),
         ("bus", lambda: unix("@RUNTIME@/bus")), ("system", lambda: unix("/run/dbus/system_bus_socket")),
         ("tcp", tcp), ("fork", fork), ("write", lambda: write("@RUNTIME@/probe")),
+        ("memory", lambda: can(lambda: write("/dev/shm/picture-probe")) == "yes" or write("/picture-probe")),
         ("others", lambda: len([p for p in os.listdir("/proc") if p.isdigit()]) > 3),
         ("env", lambda: "HOME" in os.environ)]
 said = [n + "=" + can(f) for n, f in seen]
@@ -76,7 +77,7 @@ sys.stderr.write("PROBE " + " ".join(said) + " END\n")
 sys.stderr.flush()
 os._exit(100 + sum(w.endswith("yes") for w in said))
 """
-REACHES = ["file", "home", "bus", "system", "tcp", "fork", "write", "others", "env"]
+REACHES = ["file", "home", "bus", "system", "tcp", "fork", "write", "memory", "others", "env"]
 # A decoder that never ends, and says nothing.
 ENDLESS = "#!/usr/bin/bash\nwhile :; do :; done\n"
 
@@ -177,6 +178,8 @@ def kinds():
     CHECKS["the facts alone"] = rc == 0 and not pixels and said == {
         "protocol": 1, "kind": "pdf", "original": {"width": 200, "height": 100, "unit": "points"}, "pages": 2, "page": 1}
     error("no such page", "noSuchPage", f("a.pdf"), "--fit 100x100 --page 40", pages=2)
+    error("no second page in a picture", "noSuchPage", f("a.jpg"), "--fit 100x100 --page 2", pages=1)
+    error("no second page in the library's picture", "noSuchPage", f("a.png"), "--fit 100x100 --page 2", pages=1)
     error("not a picture", "unsupported", f("a.txt"), "--fit 100x100")
     error("a kind that was not asked for", "unsupported", f("a.pdf"), "--fit 100x100 --kinds jpeg,png")
     error("larger than the caller takes", "tooLarge", f("a.png"), "--fit 100x100 --max-source 59")

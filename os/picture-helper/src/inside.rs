@@ -96,9 +96,18 @@ impl Job {
         job
     }
 
+    /// The end, when the file has fewer pages than the one asked for.
+    pub fn check_page(&self, pages: u32) {
+        if self.page > pages {
+            eprintln!("page {} of {pages}", self.page);
+            end(Record { pages, ..Record::error(Status::NoSuchPage) });
+        }
+    }
+
     /// The plan for a picture whose size is now known, or the end when it is too large or only its
     /// facts are wanted. `w` and `h` are upright.
     pub fn plan(&self, w: f64, h: f64, pages: u32) -> Plan {
+        self.check_page(pages);
         if !(w >= 1.0 && h >= 1.0 && w <= 1e9 && h <= 1e9) {
             fail(Status::Damaged, &format!("its size is {w} by {h}"));
         }

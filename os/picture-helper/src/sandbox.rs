@@ -53,7 +53,9 @@ impl Sandbox {
             // The fonts' configuration, and a small room for the library's.
             c.args(["--ro-bind-try", "/etc/fonts", "/etc/fonts", "--size", "1048576", "--tmpfs", "/tmp"]);
         }
-        c.args(["--dev", "/dev", "--", &program]);
+        // bwrap makes `/` and `/dev` as file systems in memory. Left open, they would be a way to
+        // use more of it than a decoder may.
+        c.args(["--dev", "/dev", "--remount-ro", "/dev", "--remount-ro", "/", "--", &program]);
         c
     }
 

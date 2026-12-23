@@ -6,9 +6,9 @@ use std::io::{BufReader, PipeReader, PipeWriter, Read};
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, Stdio};
 
-use picture_helper::answer::{Record, Status};
+use picture_helper::answer::Status;
 use picture_helper::confine::{filter, Allow};
-use picture_helper::inside::{done, end, fail, pixels, Job};
+use picture_helper::inside::{done, fail, pixels, Job};
 use picture_helper::size::Plan;
 
 fn main() {
@@ -28,10 +28,7 @@ fn main() {
         }
         fail(Status::Damaged, &text);
     };
-    if job.page > facts.pages {
-        eprintln!("page {page} of {}", facts.pages);
-        end(Record { pages: facts.pages, ..Record::error(Status::NoSuchPage) });
-    }
+    job.check_page(facts.pages);
     let plan = job.plan(facts.width, facts.height, facts.pages);
     draw(&plan, facts.turned, &only);
     done(plan, (facts.width, facts.height), facts.pages);
