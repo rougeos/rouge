@@ -31,6 +31,18 @@ Each entry says what changed, and one of:
 
 - **New. On macOS an app hears Control-Tab and Shift-Control-Tab** (T991), as on Linux: `Ctrl+Tab` in
   a table of shortcuts works there, for the next tab for example. The system kept them for itself.
+- **New. Files can show other apps' Open and Save dialogs: `serveFileRequests({ serves, choose, active })`** of
+  `@rouge-kit/apps` (T935; [packages/apps/README.md](../packages/apps/README.md), "Dialogs for other apps").
+  - For Files alone. `choose` gets each request, and `turn.pinChoice` looks at the choice once more and holds it.
+  - Until the desktop's portal service is in the image, no request comes.
+  - To use it: build the native module again, and declare `runsWithoutWindow`.
+
+- **Note. `identifyEntries` says `missing` for a name that is not there on every file system** (T935;
+  [packages/fs/README.md](../packages/fs/README.md)). On one that proves no item (a USB stick, a network folder) it said
+  `unavailable` for every name, there or not.
+  - `unavailable` now means that something has the name, and nothing proves what.
+  - `moveWithoutReplacing` and `moveToTrash` with an `item` follow it: there, a name that is not there is `missing`,
+    where it was `otherItem`.
 - **New. Which links lead to a folder inside the person's home: `linkedFolders` in `@rouge-kit/fs`**
   (T976; [packages/fs/README.md](../packages/fs/README.md)). `linkedFolders(directory, names,
   { within, signal })` answers for up to 256 links of an open folder. Linux only: on macOS every answer

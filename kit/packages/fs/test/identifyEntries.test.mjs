@@ -62,7 +62,10 @@ test("where nothing proves an item it is unavailable, with the reason", { skip: 
   const proc = await open("/proc/self");
   t.after(() => proc.close());
   const none = { kind: "unavailable", reason: "fileSystem" };
-  assert.deepEqual(await identifyEntries(proc, ["status", ".."]), { directory: none, entries: [none, { kind: "invalidName" }] });
+  // Whether a name is there needs no proof.
+  assert.deepEqual(await identifyEntries(proc, ["status", "none", ".."]), {
+    directory: none, entries: [none, { kind: "missing" }, { kind: "invalidName" }],
+  });
   const dev = await open("/dev");
   t.after(() => dev.close());
   assert.deepEqual((await identifyEntries(dev, ["shm"])).entries, [{ kind: "unavailable", reason: "otherMount" }]);
