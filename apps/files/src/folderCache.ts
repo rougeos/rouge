@@ -4,6 +4,7 @@ import { basename, isAbsolute, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { openRegularFile, renameWithoutReplacing, type FileFacts, type OpenFile, type OpenResult } from "@rouge-kit/fs";
 import { byteNames, nameBytes } from "./byteNames.ts";
+import { isPreviewName } from "./fileKinds.ts";
 
 export interface FolderEntry {
   readonly label?: string;
@@ -25,12 +26,6 @@ function sameFile(a: FileFacts, b: FileFacts) {
 
 function staleEntry() {
   return Object.assign(new Error(), { code: "ESTALE" });
-}
-
-// Look at the exact suffix, including when the label has a collision marker.
-function isPreviewName(name: string): boolean {
-  const raw = name.startsWith("\0") ? nameBytes(name).toString("latin1") : name;
-  return /\.(png|jpe?g|webp|gif|avif|svg|pdf)$/i.test(raw);
 }
 
 export interface FolderSnapshot {
