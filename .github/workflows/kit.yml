@@ -43,30 +43,8 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
-    - name: Find the renderer built by an earlier run
-      id: renderer
-      env:
-        GH_TOKEN: ${{ github.token }}
-      run: |
-        echo "CARGO_HOME_HOST=$RUNNER_TEMP/cargo" >> "$GITHUB_ENV"
-        echo "CARGO_HOME=$RUNNER_TEMP/cargo" >> "$GITHUB_ENV"
-        command -v zstd >/dev/null || brew install zstd
-        key=$(kit/tests/ci/renderer.sh key)
-        run=$(kit/tests/ci/renderer.sh find "$key" || true)
-        echo "key=$key" >> "$GITHUB_OUTPUT"; echo "run=$run" >> "$GITHUB_OUTPUT"
-        if [ -n "$run" ]; then echo "renderer artifact $key: from run $run"; else echo "renderer artifact $key: none, a cold build"; fi
-    - name: Download it
-      if: steps.renderer.outputs.run != ''
-      timeout-minutes: 10
-      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-      with:
-        name: ${{ steps.renderer.outputs.key }}
-        path: ${{ runner.temp }}/renderer
-        run-id: ${{ steps.renderer.outputs.run }}
-        github-token: ${{ github.token }}
-    - name: Unpack it
-      if: steps.renderer.outputs.run != ''
-      run: kit/tests/ci/renderer.sh unpack "$RUNNER_TEMP/renderer"
+    - name: Cargo's home
+      run: echo "CARGO_HOME=$RUNNER_TEMP/cargo" >> "$GITHUB_ENV"
     - name: The toolchain of kit/rust-toolchain.toml
       working-directory: kit
       run: |
@@ -75,20 +53,11 @@ jobs:
         rustc --version
     - name: Patch the renderer and build the native module
       id: build
-      run: kit/tests/ci/mac-trial build
+      run: mkdir -p "$KIT_CI_LOGS"; cd kit; cargo fetch -q --locked --target aarch64-apple-darwin
     - name: Run the parts
+      env:
+        GH_TOKEN: ${{ github.token }}
       run: kit/tests/ci/mac-trial check
-    - name: Put the module together with what the list keeps
-      if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-      run: kit/tests/ci/mac-trial keep "$RUNNER_TEMP/module"
-    - name: Upload it
-      if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      with:
-        name: kit-mac-trial-module
-        path: ${{ runner.temp }}/module
-        if-no-files-found: error
-        retention-days: 7
     - name: Upload logs
       if: ${{ !cancelled() }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

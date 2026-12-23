@@ -5,10 +5,11 @@ On macOS the renderer takes its shaders from libraries built ahead (`*.metallib`
 built from the shaders it holds, and otherwise compiles them as an app starts. So a patch of ours
 that changes a shader makes every first start slow until they are built again (T465).
 
-    metal-libraries check RENDERER    # any system, no build: exit 1 when the shaders have changed
-    metal-libraries make RENDERER     # a Mac with a graphics card and Xcode: builds them in place
+    metal-libraries check RENDERER         # any system, no build: exit 1 when the shaders have changed
+    metal-libraries make RENDERER PATCH    # a Mac with a graphics card and Xcode: builds them in place,
+                                           # and writes the change to PATCH
 
-RENDERER is a checkout of our fork. `make` runs the renderer's own maker
+RENDERER is a clean checkout of our fork. `make` runs the renderer's own maker
 (scripts/precompile-metal-shaders.sh), whose two test runs are replaced by one small program
 (metal_libraries.rs beside this file): nothing of the renderer's tests is compiled or run. It
 writes the shaders' digest in SHADERS, which `check` compares.
@@ -37,11 +38,12 @@ def shader_list(root):
 
 
 def digest(root):
-    """Of every shader's text: the files the list names, and in a Rust file its shaders only."""
-    files = sorted(set(re.findall(r'include_str!\("([^"]+)"\)', shader_list(root))))
+    """Of the list and every shader's text: the files it names, and in a Rust file its shaders only."""
+    names = shader_list(root)
+    files = sorted(set(re.findall(r'include_str!\("([^"]+)"\)', names)))
     if len(files) < 30:
         stop(f"only {len(files)} files named in {LIST}: read it and change this script")
-    sha = hashlib.sha256()
+    sha = hashlib.sha256(names.encode())
     for name in files:
         text = (root / os.path.dirname(LIST) / name).read_text()
         if name.endswith(".rs"):
@@ -62,7 +64,7 @@ def check(root):
     return 1
 
 
-def make(root):
+def make(root, patch):
     script = (root / SCRIPT).read_text()
     flags = re.search(r'NATIVE_METAL_COMPILE_FLAGS:\s*&str\s*=\s*"([^"]+)"', (root / "crates/rune-render-core/src/metallib.rs").read_text())
     run = "cargo run --locked -p rune-light --features rune/metal-backend,rune/metal-wgsl-compiler --example kit_metal_libraries --"
@@ -89,9 +91,16 @@ grep -qx 'compiled at run time: Some(0)' "$cap/after.txt" || {{ echo "error: the
         for name in ours:
             (root / name).unlink(missing_ok=True)
     (root / SHADERS).write_text(f"{digest(root)}  the shaders the Metal libraries were built from (kit/patches/rune/metal-libraries)\n")
-    return subprocess.run(["git", "status", "--short"], check=True, cwd=root).returncode
+    subprocess.run(["git", "add", "--all", "crates"], check=True, cwd=root)
+    with open(patch, "wb") as out:
+        subprocess.run(["git", "diff", "--cached", "--binary"], check=True, cwd=root, stdout=out)
+    print(f"{patch}: {patch.stat().st_size} bytes")
+    return 0
 
 
-if len(sys.argv) != 3 or sys.argv[1] not in ("check", "make"):
-    sys.exit(__doc__)
-sys.exit({"check": check, "make": make}[sys.argv[1]](pathlib.Path(sys.argv[2]).resolve()))
+args = [pathlib.Path(a).resolve() for a in sys.argv[2:]]
+if sys.argv[1:2] == ["check"] and len(args) == 1:
+    sys.exit(check(*args))
+if sys.argv[1:2] == ["make"] and len(args) == 2:
+    sys.exit(make(*args))
+sys.exit(__doc__)
