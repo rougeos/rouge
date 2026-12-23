@@ -7,7 +7,7 @@ test/app/tablePictures.tsx: 200 rows of 24 pt, the first with a picture of one f
   drawn and from the colors on screen;
 - a row with a picture is as tall as one without, and its text starts at the same place;
 - a row with none keeps its icon: one whose pixels were refused, one whose picture was removed, one
-  whose picture was released (which draws nothing, says so once, and fails nothing);
+  whose picture was released (which draws nothing and fails nothing);
 - sizes and lengths that do not agree, or are over the limits, are refused, each with its kind;
 - a picture that arrives sends its own row's record and no other; another in its place is drawn, and
   the first one's pixels are gone; writing over the array a picture was made of changes nothing;
@@ -153,7 +153,7 @@ def main():
         box = picture(a, "r2")
         check("table-pictures.array-written-over", n == 0 and near(screen.at(box[0] + 8, box[1] + 8), GREEN), {"records": n, "color": screen.at(box[0] + 8, box[1] + 8)})
 
-        # Released while it shows: still drawn. Its row sent again: the icon, and one line.
+        # Released while it shows: still drawn. Its row sent again: the icon.
         a.inspect.act("do-release")
         a.inspect.idle(5)
         box = picture(a, "r3")
@@ -163,9 +163,7 @@ def main():
             click(a, "p-r3")
             click(a, "p-r5")
         a.inspect.idle(5)
-        said = [line for line in open(a.err_path, errors="replace") if "after its release()" in line]
         check("table-pictures.released.icon-again", picture(a, "r3") is None and inked(a, Screen(a), "r3") and a.p.poll() is None, {"box": picture(a, "r3")})
-        check("table-pictures.released.said-once", len(said) == 1, said)
 
         # Selection and the keyboard over rows with pictures.
         click(a, "p-r0")

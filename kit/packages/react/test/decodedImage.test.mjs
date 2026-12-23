@@ -3,6 +3,7 @@
 // reconciler and the picture are bundled together against a fake native host.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { build } from "esbuild";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -78,6 +79,20 @@ test("released, it is nothing", () => {
   picture.release();
   assert.equal(JSON.stringify({ p: picture }), '{"p":null}');
   assert.deepEqual(toWire("image", { image: { source: { pixels: picture } } }).image, { source: { pixels: 0 } });
+});
+
+test("a development build says once that a released picture was drawn, a production one never", () => {
+  const drawn = `
+    globalThis.__kitHost = { putPixels: () => { let id = 1; return { get id() { return id; }, release() { id = 0; } }; } };
+    const { decodedImage } = await import(${JSON.stringify(pathToFileURL(join(dir, "react.mjs")).href)});
+    const { image } = decodedImage({ width: 3, height: 2, rgba: new Uint8Array(24) });
+    JSON.stringify(image);
+    image.release();
+    JSON.stringify([image, image]);
+    process.exit(0);`;
+  const said = (env) => spawnSync(process.execPath, ["--input-type=module", "-e", drawn], { env: { ...process.env, NODE_ENV: env }, encoding: "utf8" }).stderr.split("\n").filter(Boolean);
+  assert.deepEqual(said("development"), ["[react] a decoded image (3 by 2) is drawn after its release(): nothing is shown for it"]);
+  assert.deepEqual(said("production"), []);
 });
 
 test("an image in a template row takes its pixels from a field", () => {

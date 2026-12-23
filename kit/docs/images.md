@@ -156,6 +156,9 @@ if (made.kind === "decoded") {
   one for the same picture (keep it, do not make it at each render) and nothing is sent; give another
   under the same row and that row alone is sent again, and the first one's pixels go with it.
 
+In Rust an app holds what `kit_core::image::put_pixels` answers, an `Arc<Pixels>` or the kind of the
+refusal, and names it by its number; the rest is the same.
+
 COPIES_TABLE
 
 ## Formats

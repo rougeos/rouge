@@ -2,8 +2,8 @@
 // of 40 by 20, its left half red and its right half blue, in boxes of 140 by 140 that are light gray
 // where nothing is drawn; and what pictures cost. Buttons: the array the picture was made of is
 // written over; the picture of one box is released, then the app renders again; a page of 2000 by
-// 3000 is made, shown and taken away; 200 pictures of 4 MiB are made and dropped, one a turn; the
-// garbage is collected. Readouts: how many of those were refused, and what each box was told.
+// 3000 is made, shown and taken away; 2,000 pictures of 32 by 32 are made and kept, then let go; 200
+// pictures of 4 MiB are made and dropped, one a turn; the garbage is collected. Readouts: how many of those were refused, and what each box was told.
 import { useRef, useState, type FC } from "react";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
@@ -26,6 +26,7 @@ const SHARED = made(HALVES);
 const LET_GO = made(HALVES);
 
 const MANY = 200;
+const SMALL = 2000;
 
 function collect() {
   setFlagsFromString("--expose-gc");
@@ -100,6 +101,7 @@ const App: FC = () => {
   const [, setTicks] = useState(0);
   const [page, setPage] = useState<DecodedImage>();
   const [many, setMany] = useState({ made: 0, refused: 0 });
+  const small = useRef<readonly DecodedImage[]>([]);
   const told = useRef<string[]>([]);
   const tell = (text: string) => {
     told.current.push(text);
@@ -133,6 +135,9 @@ const App: FC = () => {
       <Act id="do-no-page" onPress={() => {
         page?.release();
         setPage(undefined);
+      }} />
+      <Act id="do-small" onPress={() => {
+        small.current = small.current.length > 0 ? [] : Array.from({ length: SMALL }, () => made({ width: 32, height: 32, rgba: new Uint8Array(4096).fill(7) }));
       }} />
       <Act id="do-many" onPress={makeMany} />
       <Act id="do-collect" onPress={collect} />

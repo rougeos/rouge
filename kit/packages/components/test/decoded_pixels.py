@@ -7,7 +7,7 @@
   corner (none), stretched (fill); onLoad gives its size; inspect says `shown`;
 - the array it was made of is written over: nothing changes;
 - released while it shows: still drawn; the app renders again: the box alone, `notFound` to onError
-  once, one line in the log, and the app goes on;
+  once, and the app goes on (what a development build says is in decodedImage.test.mjs);
 - a page of 2000 by 3000 (24 MB): once the app's array is let go, the process has grown by at most
   PAGE_COPIES of it, and by next to nothing once it is taken away;
 - 200 pictures of 4 MiB (800 MiB, three times the most a process may hold) made and dropped with no
@@ -98,8 +98,7 @@ def main():
             a.inspect.act("do-render")
             a.inspect.idle(5)
         judge("released.then-nothing", "dp-let-go", (10, 5, GRAY), (130, 135, GRAY))
-        said = [line for line in open(a.err_path, errors="replace") if "after its release()" in line]
-        check("decoded-pixels.released.said-once", len(said) == 1 and out(a, "told") == "contain 40 20,let-go notFound" and a.p.poll() is None, {"log": said, "told": out(a, "told")})
+        check("decoded-pixels.released.told-once", out(a, "told") == "contain 40 20,let-go notFound" and a.p.poll() is None, out(a, "told"))
 
         before = private(a)
         a.inspect.act("do-page")
