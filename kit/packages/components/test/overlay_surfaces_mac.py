@@ -42,7 +42,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.append(os.path.join(KIT, "tests", "conformance"))
 # No pictures here: the macOS runner's python has no PIL, which behaviour.py imports.
 from verdicts import check, failures, known_or_check  # noqa: E402
-from kitapp import find, line_call  # noqa: E402
+from kitapp import find, inspect_path, line_call  # noqa: E402
 from overlay_surfaces import BUNDLE, CONTEXT, MENU, TRIES, fields, lines, opened_ids, placed, readout  # noqa: E402
 
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
@@ -69,12 +69,8 @@ class MacApp:
         self.pointer = pointer
         self.path = path
         self.surfaces = path == "surface"
-        # Relative, and in kit/build (main): macOS takes 103 bytes of a socket's path, and the
-        # renderer's own is ours with a suffix. Over that, every call waits for nothing (hosted
-        # run 51274582400, whose folder was the system's temporary one).
-        self.sock = os.path.relpath(os.path.join(work, f"{path}-{group}.sock"), KIT)
-        if len(self.sock) > 80:
-            raise RuntimeError(f"the socket's path is too long for macOS: {self.sock}")
+        # Relative, and in kit/build (main), so that it stays short.
+        self.sock = inspect_path(os.path.relpath(os.path.join(work, f"{path}-{group}.sock"), KIT))
         self.err_path = os.path.join(work, f"app-{path}-{group}.err")
         env = dict(os.environ, KIT_INSPECT=self.sock, RUNE_CPU_FIRST="off", KIT_OVERLAY_TRACE="1",
                    KIT_OVERLAY_SURFACES="1" if self.surfaces else "0", KIT_SYSTEM_MENUS="1" if path == "system" else "0")
