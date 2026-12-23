@@ -1,11 +1,11 @@
 ---
 id: T581
 title: Core: the node map holds boxed nodes, so that its growth is small
-status: queued
-owner: performance agent
+status: in-progress
+owner: t389-perf
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:04Z
+updated: 2026-12-23T18:38Z
 ---
 
 ## Goal
@@ -29,3 +29,10 @@ It waits on a measurement, the coordinator's condition: conformance timings and 
   - What it changes: kit/crates/core/src/tree.rs (the node map holds Box<Node>; 8 lines in, 6 out) and one line of kit/crates/backend-rune/src/template.rs.
   - On kit/t541-release-tree's head it no longer applies cleanly (tree.rs, near line 313): it must be redone on main when the task starts.
   - Its condition, from T541: conformance timings and canvas switching measured before and after, at 2 and 4 CPUs.
+- 2026-12-23T18:33Z started: The two-line patch from T541 is redone on main first; then the measurement, before anything lands.
+- 2026-12-23T18:33Z Started. The patch from T541 is redone on main, on kit/t581-boxed-nodes (a56598c21): the map holds Box<Node>, both places that add a node, and one caller that hands a node on.
+  - A hosted job compiles it for the first time, with the core's tests and the parts that work the tree most: lists, main, held-drag, caret, live-query and range (gh-51408048708).
+  - Then the measurement, on the build machine because the figures are compared: conformance and the canvas's switching, main against this branch, turn about, at 2 and at 4 processors; and the memory at a doubling.
+  - Nothing lands before those figures.
+- 2026-12-23T18:38Z The first compile failed (gh-51408048708), so no check ran. The old patch said two lines; the code needs four more places, where a node is handed on as a plain reference: the core's roots, the window materials, a dragged node, and the template's insert.
+  - All are mended (e982fafd6). The next job looks at every crate and its tests for compile errors first, then builds and runs the parts (gh-51409092039).

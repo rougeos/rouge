@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T18:26Z
+updated: 2026-12-23T18:43Z
 ---
 
 ## Goal
@@ -207,3 +207,6 @@ Lean: 1
   - gh-51403073374: the 25 framework parts that use the compositor, 628 PASS, 0 FAIL.
   - Not run on this head: the compositor's other steps, which passed under the rule before the last repairs. The joint run has them.
   - 38 of 39 ways to break the rule are caught; the last changes nothing that can be seen.
+- 2026-12-23T18:43Z Landing 2 in the coordinator's joint tree (3703f545c): the full desktop run 51407565533 is green, 4,331 PASS, 0 FAIL, 0 UNJUDGED.
+  - The activation step has its 152 lines on each renderer. All 70 steps ran on both renderers, so every older step passes under the rule with the last repairs in it.
+  - The kit run 51407557066 is still going.

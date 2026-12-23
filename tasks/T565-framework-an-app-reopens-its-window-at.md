@@ -5,7 +5,7 @@ status: in-progress
 owner: t674-canvas-zoom
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T18:06Z
+updated: 2026-12-23T18:44Z
 ---
 
 ## Goal
@@ -43,3 +43,6 @@ What is asked: a window's size is something an app can read when it changes and 
 - 2026-12-23T18:06Z The third trial (gh-51399654297, arm64, with the patch) is read: every line passes but one, whose expected number was wrong (it left out the 28 points of our compositor's bar). The window was right, and the number is mended, not run again.
   - With the mend for the next window's size taken out, not-kept fails, as it should.
   - The branch is on main's e06b36969 now, at the head of kit/t565-kept-size. It waits for the pin with window-being-resized.patch, then for a full run with macOS.
+- 2026-12-23T18:44Z On kit/d-first-frame at 797a9e7a8, two commits over kit/base-d (1e7f0da11): the held window's layout (T865) and the kept size (T565), without their patches, which are in the pin.
+  - Where they meet, a loading window is laid out at the size the person left it: new case first-size.*.kept.
+  - Types and the plain tests pass. A hosted trial runs (gh-51410083616).

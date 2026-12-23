@@ -5,7 +5,7 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T18:30Z
+updated: 2026-12-23T18:43Z
 blocked: the launcher (T143): it is built with it and not before
 ---
 
@@ -51,3 +51,4 @@ Design first. It touches who gets keystrokes, so it is read by both outside read
 - 2026-12-23T18:30Z blocked: the launcher (T143): it is built with it and not before; the coordinator's full reading of the proposal comes first
 - 2026-12-23T18:30Z blocked: the launcher (T143): it is built with it and not before
 - 2026-12-23T18:30Z Head 33322f89d. A correction: whether the coordinator has read the whole page already is not known to me, so the page and the block no longer say that it has not.
+- 2026-12-23T18:43Z Read in full by the coordinator and accepted as it is (#7744). The page lands on main. The first landing goes in as the launcher's second commit (T972); the queue after both outside readers.

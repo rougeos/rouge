@@ -5,7 +5,7 @@ status: in-progress
 owner: t674-canvas-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:08Z
+updated: 2026-12-23T18:44Z
 ---
 
 ## Goal
@@ -75,3 +75,6 @@ A hook that gives the size in points and changes when the layout does, at most o
   - The second step now waits for a pin with the patch, then for the full run on arm64, x86_64 and macOS.
 - 2026-12-23T18:02Z The first step (useViewSize) is on main, with the joint tree 171946f81. The second, the first frame at the followed size, waits for a pin with its renderer patch.
 - 2026-12-23T18:08Z Landed on main in 171946f81's train. What the open items name is left.
+- 2026-12-23T18:44Z On kit/d-first-frame at 797a9e7a8, two commits over kit/base-d (1e7f0da11): the held window's layout (T865) and the kept size (T565), without their patches, which are in the pin.
+  - Where they meet, a loading window is laid out at the size the person left it: new case first-size.*.kept.
+  - Types and the plain tests pass. A hosted trial runs (gh-51410083616).

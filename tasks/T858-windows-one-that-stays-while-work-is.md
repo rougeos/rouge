@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:24Z
+updated: 2026-12-23T18:48Z
 ---
 
 ## Goal
@@ -147,3 +147,10 @@ It needs no second window at once (T820): the transfer window opens as the last 
   - The second reading's own finding: a window that turned busy and back around one frame could keep a live button for good. A change of busy now asks for a frame that is drawn even with nothing changed.
   - The compositor's run passed, with two checks more: the button's look after the client answers again, and a window that goes from the compositor's frame to its own title bar with the shape still there (the page says what it gets).
   - The first head of these did not compile (one line of mine); nothing was taken from it.
+- 2026-12-23T18:46Z Step 3, rules taken out one at a time on a hosted runner, at c9fa47edb: as it is, 13 pass and none fail.
+  - Six of the seven repairs are shown: with each one taken out its own check fails (the word read through the busy state, the wait not read again, told after the frame, given up for good, kept as told for an older compositor, a pong that leaves the wait).
+  - One is NOT shown: with the frame asked for after busy came and went taken out, every check still passes. Read in the renderer at our pin: only its GPU painter may drop a frame whose picture did not change, in a resting window; the checks run on the software painter, which never does.
+  - Next: the same check on the GPU painter, with and without the repair. If it still passes without it, the check goes and the repair is said to be a precaution.
+- 2026-12-23T18:48Z Step 3 is on a new branch from tree D's base: kit/d-disabled-controls at ee140d03f, one signed commit. Its difference is the one both readers saw, but for one comment that lists the test hooks.
+  - The full run on the old branch (c9fa47edb): all arm64 parts and macOS pass, behaviour-2 with the new checks among them. One red line, in the test of the tool that reads GitHub's runs, not of this task; because of it x86_64 did not run.
+  - A hosted job now compiles the new branch and runs its own parts: types, the compositor's step shapes on both painters, lifetime, shape, and the unproven repair on the GPU painter.

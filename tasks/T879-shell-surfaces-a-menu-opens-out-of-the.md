@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:02Z
+updated: 2026-12-23T18:54Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ Everything of the bar needs it: the system menu, the apps' menus, the Control Ce
 
 ## Done when
 
-- [ ] `Menu` works from a trigger inside a `<ShellSurface>`, with the interface it has in an app's window
-- [ ] The menu has the keyboard while it is open, though the bar itself never takes it, and gives it back to the window that had it
-- [ ] A press anywhere else closes it, on another window and on the desktop too; going along the bar with a menu open switches menus
+- [x] `Menu` works from a trigger inside a `<ShellSurface>`, with the interface it has in an app's window
+- [x] The menu has the keyboard while it is open, though the bar itself never takes it, and gives it back to the window that had it
+- [x] A press anywhere else closes it, on another window and on the desktop too; going along the bar with a menu open switches menus
 - [ ] Checks on our compositor, seen to fail without the change; a run read; changes.md; landed
 
 ## Log
@@ -93,3 +93,9 @@ Everything of the bar needs it: the system menu, the apps' menus, the Control Ce
 - 2026-12-23T18:02Z The menu's material is opaque in a surface of its own (3afd6a53a): the same pixel over the dark desktop and over the white window, light and dark. Hosted job gh-51398791499: shell-menus 14 PASS, 0 FAIL; three parts beside it 110 PASS, 0 FAIL, 1 KNOWN (T577).
   - The menu's height was a point off in the first menu after a change of scale. The fix is a one-line renderer patch, for the next pin.
   - Seen beside it, not the menu's: after a change to scale 2 a window ends taller than the screen has room for. Told to the coordinator.
+- 2026-12-23T18:34Z checked: `Menu` works from a trigger inside a `<ShellSurface>`, with the interface it has in an app's window
+- 2026-12-23T18:34Z checked: The menu has the keyboard while it is open, though the bar itself never takes it, and gives it back to the window that had it
+- 2026-12-23T18:34Z Items 1 and 2 are shown by the part shell-menus: opens, keys, press, escape, outside, title, bar, alone (joint run 51398035679, 13 PASS).
+  - Item 3: going along the bar is shown by slide and side, a press on a window by outside. A press on the desktop is checked by the compositor's bar_menus with a probe client only; shell-menus gets that check with our own Menu in its next job.
+- 2026-12-23T18:54Z checked: A press anywhere else closes it, on another window and on the desktop too; going along the bar with a menu open switches menus
+- 2026-12-23T18:54Z Item 3: a press on the desktop closes a bar's menu, now also with our own Menu: shell-menus.desktop (gh-51408385395). It lands with T535's branch kit/d-screen-readers.

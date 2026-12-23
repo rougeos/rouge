@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:22Z
+updated: 2026-12-23T18:54Z
 parent: T847
 ---
 
@@ -72,3 +72,11 @@ It comes on top of T847, which lands as it is (kit coordinator, 2026-12-23).
   - With the new steps no series read zero while copying. The first speed came after 1.1 or 1.2 s.
   - A pause put in on purpose still reads zero after two seconds, as it should.
   - Still to come: the end of the branch's own run, 51404924786.
+- 2026-12-23T18:46Z On tree D's base now, as the kit coordinator asked: kit/d-slow-steps at c966b2deb, one commit on kit/base-d2, three files; copy.rs is the tested one.
+  - Run 51404924786 of the old branch, as far as it went: macOS green; arm64 file checks 89 of 89 on btrfs and on ext4, the package's 60 of 60.
+  - Its unit part is red by one line that is not this task's: ci.github-runs, a test's clock, mended on the new base (T918). x86_64 probably does not start after that.
+  - So the new branch's one hosted job runs on x86_64: gh-51410596549, with types, the file checks and the package's tests.
+- 2026-12-23T18:52Z Hosted run 51404924786 of the old branch has ended: red by the one line of ci.github-runs, everything else on arm64 and macOS green, the four behavior parts included. As expected it had no x86_64 half. That is owed by the hosted job gh-51410596549 of the new branch, which is going.
+- 2026-12-23T18:54Z Ready for tree D: kit/d-slow-steps at c966b2deb, sent to the kit coordinator. Its hosted job gh-51410596549 on x86_64 passed: types, the first compile on that base, file checks 89 of 89, the package's 60 of 60.
+  - Not verified: the copy itself on a slow disk (the figures come from a script with the same rule), and a real stick.
+  - exFAT and FAT were mounted for these checks on arm64 only; on x86_64 the joint tree's run does it.

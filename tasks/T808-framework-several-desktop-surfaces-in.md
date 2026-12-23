@@ -5,7 +5,7 @@ status: queued
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:27Z
+updated: 2026-12-23T18:51Z
 ---
 
 ## Goal
@@ -113,3 +113,10 @@ What must hold: a script error in one surface leaves the others standing, a surf
 - 2026-12-23T18:27Z Step 2 is merged with the joint tree k2 (f955ab236, not pushed yet: two hosted jobs of the head before are still going).
   - Menus out of a shell surface (T879) were kept once for the program; each surface has its own now.
   - Found on the way: with a menu open out of the bar, a press on another surface of the same program goes to that surface and leaves the menu open, since the display server ends a menu only for another program's press. Every surface now catches that press. shell-menus has a second surface and three more cases for it.
+- 2026-12-23T18:36Z Step 2 before the merge with k2 (74bb82dc3) is green on arm64: 561 PASS, 0 FAIL, 0 UNJUDGED under our compositor (gh-51405107778), 152 PASS, 0 FAIL on sway (gh-51404980722).
+  - The four frames of the surfaces that stay are sway's: it sends each a new configuration at the same size. Under our compositor they draw none.
+  - A surface that is unmounted is closed now, not hidden: it comes back as fast (a panel 37 ms against 40, a dock 36 against 40).
+  - The merged head a2cc33a06 is pushed; three hosted jobs run on it: gh-51408632911 (the crates' tests, sway), gh-51408649568 (our compositor, with menus out of two surfaces), gh-51408667065 (memory).
+- 2026-12-23T18:51Z The merged head a2cc33a06 under our compositor (gh-51408649568, arm64): every part green but one new check, shell-menus.second.
+  - Menus out of a second surface open, pick and close, and a press on either surface closes a menu open out of the other. What failed is a distance: out of a surface at the bottom of the screen the menu covered its title by 2 points instead of standing 2 off it. The gap goes to the display server as an offset where the title fills its surface, and an offset is not turned round when the menu is turned to open above. Such a menu now asks to open above from the start.
+  - The work is one commit on tree D's base now, branch kit/d-surfaces, not pushed until the job on sway (gh-51408632911) is read.

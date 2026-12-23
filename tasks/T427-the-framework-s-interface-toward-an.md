@@ -1,11 +1,11 @@
 ---
 id: T427
 title: The framework's interface toward an installed app: numbered, checked at start, and tested against an older bundle
-status: queued
-owner: unassigned
+status: in-progress
+owner: t656-app-package
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T06:55Z
+updated: 2026-12-23T18:53Z
 ---
 
 ## Goal
@@ -32,3 +32,12 @@ So until this is done, every framework release is its own branch and every app i
 
 - 2026-12-22T04:58Z assigned: unassigned
 - 2026-12-23T06:55Z The base system's coordinator makes this a condition of the first published app (2026-12-23, T656): until an app names the framework by its interface number, every change of the framework needs every app rebuilt, which is not the one shared copy the owner chose.
+- 2026-12-23T18:43Z assigned: t656-app-package
+- 2026-12-23T18:43Z started
+- 2026-12-23T18:47Z The proposal is written and pushed: kit/docs/proposals/interface-number.md (19888cb73, kit/t427-interface-number).
+  - It lists the interface, gives the rule of what is compatible, and says how a change fails by itself.
+  - Read from the code, nothing built or run but a count: in seven days 109 landings touched six of the interface's files, 10 took at least one name away.
+  - Waiting for the coordinator's answer before any code.
+- 2026-12-23T18:53Z The coordinator agrees to number and step, worked out by the tool. Order: the props listed through serde are tried first on a hosted job; then the list, its check and the bundle's first line; then the older bundle's run.
+  - New branch kit/t427-interface from kit/base-d2 (cb51f8ab5).
+  - Asked the base system's and the Flatpak coordinators whether an app's update brings the framework's step with it, and how long an old number is kept.
