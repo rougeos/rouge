@@ -36,6 +36,7 @@ sys.path.insert(0, HERE)
 from kitapp import App, RUN, centre, find, pointer, window_rect  # noqa: E402
 from behaviour import check, failures, focused, key, wait_for  # noqa: E402
 
+EDGE = 1  # the panel's hairline edge: a pixel, which in this session is a point
 ROOM = 16  # what the panel leaves of the window above and below
 NEAR = 0.6  # a place the display's pixels may round
 RED = (224, 32, 32)
@@ -61,17 +62,15 @@ def opened(a, kind):
 
 
 def places(a):
-    """The bounds of the dialog's parts, as they are now: the window's by "window", the title's and
-    the description's (which have no id) by "title" and "description"."""
+    """The bounds of the dialog's parts, as they are now: the window's by "window", and those of the
+    texts that have no id by "title" and "description" (the first in the middle, when it has one)."""
     tree = a.tree()
-    out = {"window": tree["bounds"]}
-    for id in ("dialog", "dialog-middle", "dialog-cancel", "dialog-confirm", "first", "last"):
-        n = find(tree, id)
-        if n:
-            out[id] = n["bounds"]
+    drawn = a.inspect.call("drawn", ids=["dialog", "dialog-middle", "dialog-cancel", "dialog-confirm", "first", "last"])
+    out = {id: d["bounds"] for id, d in drawn.items() if d}
+    out["window"] = tree["bounds"]
     panel = find(tree, "dialog")
     out["title"] = next(c["bounds"] for c in panel["children"] if c.get("label") == panel["label"])
-    texts = [c for c in (find(tree, "dialog-middle") or {}).get("children", []) if c.get("label") and not c.get("id")]
+    texts = [c for c in (find(tree, "dialog-middle") or {}).get("children", []) if c.get("role") == "text"]
     if texts:
         out["description"] = texts[0]["bounds"]
     return out
@@ -93,7 +92,7 @@ def framed(p):
     gaps = {"above": panel[1] - p["window"][1], "below": end(p["window"]) - end(panel), "title": p["title"][1] - panel[1],
             "cancel": end(panel) - end(p["dialog-cancel"]), "confirm": end(panel) - end(p["dialog-confirm"])}
     ok = (gaps["above"] >= ROOM - NEAR and gaps["below"] >= ROOM - NEAR and near(gaps["above"], gaps["below"])
-          and near(gaps["title"], 14) and near(gaps["cancel"], 16) and near(gaps["confirm"], 16)
+          and near(gaps["title"], EDGE + 14) and near(gaps["cancel"], 16 + EDGE) and near(gaps["confirm"], 16 + EDGE)
           and near(p["dialog-cancel"][3], 28) and near(p["dialog-confirm"][3], 28))
     return ok, {k: round(v, 2) for k, v in gaps.items()}
 
@@ -164,22 +163,28 @@ def scrolled_behind(a):
 def behind(a):
     o = window_rect(a.p.pid)
     pointer("move", int(o["x"] + o["width"] - 5), int(o["y"] + 5))
+    # With no dialog the key moves it, or the rest would prove nothing.
+    key("Page_Down")
+    time.sleep(0.2)
+    alone = scrolled_behind(a)
+    key("Home")
+    time.sleep(0.2)
     seen = {}
     for kind in ("text", "short", "bare"):
         on_cancel, was = cancel_focused(a, kind), scrolled_behind(a)
         key("Page_Down")
         time.sleep(0.2)
         seen[kind] = [on_cancel, round(scrolled_behind(a) - was, 1)]
-    check("dialog-height.behind", all(on and near(moved, 0) for on, moved in seen.values()), {"on_cancel_and_moved": seen})
+    check("dialog-height.behind", alone > 50 and all(on and near(moved, 0) for on, moved in seen.values()), {"with_no_dialog": round(alone, 1), "on_cancel_and_moved": seen})
 
 
 def text_keys(a):
     p = opened(a, "text")
     page, start = p["dialog-middle"][3] * 0.9, scrolled(a)
     most = p["description"][3] + 8 + 16 - p["dialog-middle"][3]
-    at_open, wrong = focused(a), []
-    for name, want in (("Down", 40), ("Down", 80), ("Page_Down", min(80 + page, most)), ("End", most), ("Page_Down", most), ("Up", most - 40),
-                       ("Page_Up", max(most - 40 - page, 0)), ("Home", 0), ("Up", 0)):
+    at_open, wrong, want = focused(a), [], 0
+    for name, by in (("Down", 40), ("Page_Down", page), ("Up", -40), ("Page_Up", -page), ("End", most), ("Page_Down", page), ("Home", -most), ("Up", -40)):
+        want = min(max(want + by, 0), most)
         key(name)
         now = scrolled(a) - start
         if abs(now - want) > 1:

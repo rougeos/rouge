@@ -20,7 +20,7 @@ const GERMAN = [
   "Bildbearbeitung", "Dateiverwaltung", "Webbrowser", "Terminal", "Notizen", "Kalender",
 ];
 const KINDS = ["bare", "short", "six", "nine", "german", "field", "agree", "text", "block", "blockFits"] as const;
-const LONG_DESCRIPTION = Array.from({ length: 14 }, () => "This sentence is one of many, and all of them have to be read.").join(" ");
+const LONG_DESCRIPTION = Array.from({ length: 40 }, () => "This sentence is one of many, and all of them have to be read.").join(" ");
 
 type Kind = (typeof KINDS)[number];
 
@@ -64,6 +64,7 @@ const Behind = tiwi.scroll`
 `;
 
 const BehindContent = tiwi.view`
+  shrink-0
   w-full
   h-[900px]
   bg-fill-2
