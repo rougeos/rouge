@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T16:18Z
+updated: 2026-12-23T16:22Z
 ---
 
 ## Goal
@@ -173,3 +173,6 @@ What it brings: no window is shown before its first content (T590), the blur beh
   - Launcher, painter, play set, Files and the delivery test app: every build and install step passes, with only the npm packages the image's build has.
   - The renderer's and the compositor's licence steps pass, and so do the renderer's four word lists. The module and kit-system link only libraries the extension's list has.
   - Not checked this way: the compiles themselves, and the framework extension's own steps, since those need the image's Node. The full run does both.
+- 2026-12-23T16:22Z For the compositor's coming change (T511): the play set's test closes the session's demo together with Tasks, before the tall window, so neither that window nor the spelling step opens beside a window that has the keyboard.
+  - No other start in the tests types or judges the active window. It is committed on desktop-pin4-next, not pushed while run 51379389958 is going, and is tried in the local VM with today's compositor.
+- 2026-12-23T16:22Z OS coordinator: the image test's change for the coming window rule (T511) is ready at 0596ccfb9, not pushed. It goes with Kit's next commit, or with the next pin.
