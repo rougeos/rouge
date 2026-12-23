@@ -187,6 +187,21 @@ pub fn open_files<'a>(env: &'a Env, paths: Vec<Uint8Array>, with: Option<String>
     on_a_thread(env, paths, move |paths, places| apps::open(paths, with.as_deref(), places, disks(), deliver, &request).into_iter().map(AppsAnswer::from).collect())
 }
 
+/// JavaScript thread: opens Settings with `link`, one to a page of it. One answer. `request` was made
+/// for one.
+#[napi(ts_return_type = "Promise<AppsAnswer[]>")]
+pub fn open_settings<'a>(env: &'a Env, link: String, request: &OpenRequest) -> Result<Object<'a>> {
+    if !apps::is_settings_link(&link) {
+        return Err(Error::from_reason("not a link to a page of Settings"));
+    }
+    if !request.0.claim(1) {
+        return Err(Error::from_reason("the request was used already, or not made for one link"));
+    }
+    for_press(&request.0);
+    let (request, deliver) = (request.0.clone(), crate::backend().apps());
+    on_a_thread(env, Vec::new(), move |_, places| vec![apps::open_settings(&link, places, disks(), deliver, &request).into()])
+}
+
 /// JavaScript thread: starts the app `id`, or has the one that runs come forward. One answer.
 /// `request` was made for one.
 #[napi(ts_return_type = "Promise<AppsAnswer[]>")]

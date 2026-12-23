@@ -117,6 +117,7 @@ fn kind(launch: &Launch) -> &'static str {
     match launch {
         Launch::Activate => "activate",
         Launch::Open { .. } => "open",
+        Launch::Link { .. } => "link",
         Launch::Action { .. } => "action",
     }
 }

@@ -101,6 +101,8 @@ export interface NativeHost {
   OpenRequest?: new (files: number) => NativeOpenRequest;
   openFiles?(paths: Uint8Array[], appId: string | undefined, request: NativeOpenRequest): Promise<AppsAnswer[]>;
   appsForFiles?(paths: Uint8Array[]): Promise<AppsAnswer[]>;
+  /** Opens Settings with a link to one of its pages. One answer; the request is made for one. */
+  openSettings?(link: string, request: NativeOpenRequest): Promise<AppsAnswer[]>;
   /** Starts an app, or has the one that runs come forward. One answer; the request is made for one. */
   startApp?(appId: string, request: NativeOpenRequest): Promise<AppsAnswer[]>;
   /** Renames an entry of an open directory only if its new name is free (`@rouge-kit/fs`; absent

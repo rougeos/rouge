@@ -55,6 +55,10 @@ process of the session may make them. Checked:
   process, the ending start exiting 0, a stop signal sent the instant the gate shut being the
   ending under way; a panic in the handler ends the start at once, status 0. The quiet times and the hold are the checks' (the
   `test-hooks` feature), not the shipped 10 s.
+- **link** (T646, in from-bus): an app that is Settings by its id, and opens no file, is started by
+  a link of the scheme it declares and is given it as its first launch, and another while it runs. A
+  link with a blank, two links in one call, a link of another scheme and a file are each refused by
+  their names, before it runs and while it does, and it is given none of them.
 - **together**: two starts at once give one process, which is given both launches.
 - **quitting**: a start while the app quits (its `quit` action; no unit, so nothing restarts it)
   gives a new process that owns the name.
@@ -1418,6 +1422,8 @@ def from_bus(work):
     # An app that opens only what is in Home (T630).
     account = an_account(work, "from-bus-within-paths")
     in_home = App(ID + "InHome", "from-bus-in-home", extra={"HOME": f"{account}/linked"}, kit={"opensWithin": "home"})
+    # The one app that may declare links, by its id (declaration.mjs, LINK_SCHEMES): T646.
+    settings = App("com.rougeos.Settings", "from-bus-link", QUIET_MS, kit={"links": ["rouge-settings"], "opens": []})
     app = App(ID, "from-bus")
     subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus",
                     "--method", "org.freedesktop.DBus.ReloadConfig"], capture_output=True, timeout=10)
@@ -1448,6 +1454,25 @@ def from_bus(work):
               {"refused": [[c, t[-160:]] for c, t in said], "before_valid": before_valid, "call": [code, ok[-200:]], "window": window,
                "launches": app.launches(), "starts": app.lines(app.starts), "owner": [pid, app.owner()], "first_call": fc})
         app.stop()
+
+        # Links (T646): four that are refused, then a good one, to an app that is not running; the same to it running.
+        first, second = "rouge-settings:apps.defaults?kind=application/pdf", "ROUGE-SETTINGS:apps.defaults"
+        refused = [("BadLink", f"['{first} x']"), ("BadLink", f"['{first}', '{second}']"),
+                   ("OpensNothing", "['https://example.com/']"), ("OpensNothing", f"['file://{base}/folder']")]
+        seen = []
+        for link in (first, second):
+            for name, uris in refused:
+                code, said = settings.call("Open", uris, "{}")
+                seen.append((code != 0 and f"com.rougeos.Launch.{name}" in said) or [uris, code, said[-160:]])
+            known = len(settings.launches())
+            code, said = settings.call("Open", f"['{link}']", "{}")
+            wait_for(lambda: len(settings.launches()) > known, 10, 0.02)
+            seen.append(code == 0 or [link, code, said[-160:]])
+            pause()
+        check("launches.from-bus.link", all(s is True for s in seen) and settings.launches() == [{"kind": "link", "uri": u} for u in (first, second)]
+              and settings.lines(settings.starts) == ["start"],
+              {"calls": seen, "launches": settings.launches(), "starts": settings.lines(settings.starts), "stderr": settings.lines(settings.err)[-5:]})
+        settings.stop()
 
         # An app that opens only what is in Home, not running (T630): two opens outside it, the
         # second a while after the first, are refused with no window and none of the app's code run,
@@ -1865,7 +1890,7 @@ def from_bus(work):
                "first_call": fc[-1:], "stderr": None if fc else panics.lines(panics.err)[-5:]})
     finally:
         for x in (app, quiet, edge, held, panics, kept, unseen, slow_first, taken_refused, taken_ended, gone_early, late, late_kept,
-                  kept_gone_early, kept_panics, in_home):
+                  kept_gone_early, kept_panics, in_home, settings):
             os.remove(x.service)
             x.stop()
 

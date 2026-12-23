@@ -1092,6 +1092,27 @@ impl Handover<'_> {
     }
 }
 
+/// The app that has the person's settings: the image's.
+const SETTINGS: &str = "com.rougeos.Settings";
+/// The scheme of the links to its pages, which are its alone (D234), and how its entry declares it.
+const SETTINGS_SCHEME: &str = "rouge-settings";
+const SETTINGS_LINKS: &str = "x-scheme-handler/rouge-settings";
+
+/// Whether `link` is one to a page of Settings, within the bounds of a link. Which page, it is
+/// Settings that reads.
+pub fn is_settings_link(link: &str) -> bool {
+    matches!(launch::check_link(&[link.to_string()], &[SETTINGS_SCHEME.to_string()]), Some(Ok(_)))
+}
+
+/// Opens Settings with `link` ([`is_settings_link`]), at the page it names (docs/proposals/settings-links.md).
+/// It changes nothing there. `request` is for one. `Delivered` when Settings has it. Only the image's own
+/// Settings is ever used: without it the answer is `AppMissing`, whatever else declares the scheme.
+pub fn open_settings(link: &str, places: &Places, disks: &Disks, deliver: &dyn Deliver, request: &Request) -> Outcome {
+    let outcome = reach(SETTINGS, Some(link), places, disks, deliver, request);
+    request.answer(vec![(0, outcome.clone())]);
+    outcome
+}
+
 /// Starts the app `id`, or has the one that runs come forward. `request` is for one. The answer is one of
 /// `Activated`, `Started`, `Canceled`, `AppMissing`, `Refused` (by the app, or in a sandbox), `NoAnswer`
 /// and `StartFailed`.
@@ -1099,12 +1120,13 @@ impl Handover<'_> {
 /// Whether it ran is known of an app reached on the bus, which has one process. One with a command line
 /// only is started each time, and may itself hand over to a copy that runs.
 pub fn start(id: &str, places: &Places, disks: &Disks, deliver: &dyn Deliver, request: &Request) -> Outcome {
-    let outcome = start_now(id, places, disks, deliver, request);
+    let outcome = reach(id, None, places, disks, deliver, request);
     request.answer(vec![(0, outcome.clone())]);
     outcome
 }
 
-fn start_now(id: &str, places: &Places, disks: &Disks, deliver: &dyn Deliver, request: &Request) -> Outcome {
+/// The app `id` started or brought forward, or Settings given its `link`.
+fn reach(id: &str, link: Option<&str>, places: &Places, disks: &Disks, deliver: &dyn Deliver, request: &Request) -> Outcome {
     if places.is_sandboxed {
         return Outcome::Refused(RefusedBy::Sandbox);
     }
@@ -1118,16 +1140,21 @@ fn start_now(id: &str, places: &Places, disks: &Disks, deliver: &dyn Deliver, re
     let within = deadline.saturating_duration_since(Instant::now()).max(APPS_WITHIN);
     let Some(app) = Apps::find(entries, &Arc::new(places.clone()), &disks.programs, within).into_iter().next() else { return Outcome::AppMissing };
     let entry = &app.entry;
-    let handing = Handing { is_in_front: true, is_start: true, ..Handing::new(request, &[0], App::from(entry), places) };
+    if link.is_some() && !(entry.is_image && entry.is_reached_on_bus() && entry.kinds.iter().any(|k| k == SETTINGS_LINKS)) {
+        return Outcome::AppMissing;
+    }
+    let uris: Vec<String> = link.map(str::to_string).into_iter().collect();
+    let handing = Handing { is_in_front: true, is_start: link.is_none(), ..Handing::new(request, &[0], App::from(entry), places) };
     let reply = if entry.needs_terminal {
         Reply::NotStarted
     } else if entry.is_reached_on_bus() {
-        deliver.on_bus(&entry.id, entry.is_image, &[], &handing)
+        deliver.on_bus(&entry.id, entry.is_image, &uris, &handing)
     } else {
         app.command(&[], places).map_or(Reply::NotStarted, |command| deliver.start(&entry.id, &command, &handing))
     };
     let app = App::from(entry);
     match reply {
+        Reply::Taken | Reply::TakenByRunning if link.is_some() => Outcome::Delivered(app),
         Reply::TakenByRunning => Outcome::Activated(app),
         Reply::Taken => Outcome::Started(app),
         // Given up once it was being started: it may be there yet, not asked to come forward.
@@ -2145,6 +2172,52 @@ mod tests {
             let request = Request::new(1);
             assert_eq!(start(id, places, &Disks::default(), &Sent::new(Reply::Taken), &request), outcome);
             assert_eq!(request.give_up(), [outcome]);
+        }
+    }
+
+    #[test]
+    fn a_settings_link_goes_to_the_images_settings_and_to_no_other_app() {
+        const LINK: &str = "rouge-settings:apps.defaults?kind=application/pdf";
+        const TAKES: &str = "DBusActivatable=true\nMimeType=x-scheme-handler/rouge-settings;\n";
+        let settings = App { id: SETTINGS.into(), name: "Settings".into() };
+        let entry = |more: &str| format!("Type=Application\nName=Settings\nExec=view\n{more}");
+        let ask = |w: &World, reply: Reply| {
+            let sent = Sent::new(reply);
+            (open_settings(LINK, &w.places(), &Disks::default(), &sent, &Request::new(1)), sent.lines())
+        };
+        // Other apps that say they take it, one under Settings' own id, and the person's choice of one.
+        let w = World::new("settings-link");
+        w.entry("home", "org.other", &format!("Type=Application\nName=Other\nExec=view %u\n{TAKES}"));
+        w.entry("home", SETTINGS, &entry(TAKES));
+        w.saved("x-scheme-handler/rouge-settings", "org.other");
+        assert_eq!(ask(&w, Reply::Taken), (Outcome::AppMissing, vec![]));
+        // The image's own, that does not say it takes them, or that no bus name reaches.
+        for more in ["DBusActivatable=true\n", "MimeType=x-scheme-handler/rouge-settings;\n"] {
+            w.entry("image", SETTINGS, &entry(more));
+            assert_eq!(ask(&w, Reply::Taken), (Outcome::AppMissing, vec![]), "{more}");
+        }
+        w.entry("image", SETTINGS, &entry(TAKES));
+        let sent = vec![format!("bus {SETTINGS} true {LINK}")];
+        for reply in [Reply::Taken, Reply::TakenByRunning] {
+            assert_eq!(ask(&w, reply), (Outcome::Delivered(settings.clone()), sent.clone()));
+        }
+        assert_eq!(ask(&w, Reply::NotStarted), (Outcome::StartFailed(settings.clone()), sent.clone()));
+        assert_eq!(ask(&w, Reply::NoAnswer), (Outcome::NoAnswer(settings), sent));
+        // One that was started for it and has not taken it: nothing is said to be delivered, and given up it is not sent.
+        let (sent, request) = (Sent::new(Reply::Taken), Request::new(1));
+        request.give_up();
+        assert_eq!((open_settings(LINK, &w.places(), &Disks::default(), &sent, &request), sent.lines()), (Outcome::Canceled, vec![]));
+        let inside = Places { is_sandboxed: true, ..w.places() };
+        let sent = Sent::new(Reply::Taken);
+        assert_eq!(open_settings(LINK, &inside, &Disks::default(), &sent, &Request::new(1)), Outcome::Refused(RefusedBy::Sandbox));
+        assert_eq!(sent.lines(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_settings_link_is_known_by_its_scheme_and_its_bounds() {
+        assert!(is_settings_link("rouge-settings:apps.defaults") && is_settings_link("ROUGE-SETTINGS:"));
+        for bad in ["", "rouge-settings", "https://example.com/", "file:///a", "rouge-settings-x:a", "rouge-settings:a b", "rouge-settings:\u{e9}"] {
+            assert!(!is_settings_link(bad), "{bad}");
         }
     }
 

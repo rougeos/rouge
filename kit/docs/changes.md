@@ -29,6 +29,15 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. An app can open Settings at a page: `openSettings({ page: "apps.defaults", kind: "application/pdf" })`**
+  of `@rouge-kit/apps` (T646, D234; [packages/apps/README.md](../packages/apps/README.md), "A page of Settings").
+  - Only for a press by the person. It changes nothing, and answers only `delivered` or `notDelivered`.
+  - Until there is a Settings app in the image that declares the link, the answer is always `notDelivered`.
+  - For Settings: declare `"links": ["rouge-settings"]`, take the launch `{ kind: "link", uri }` in
+    `onLaunch`, and read it with `readSettingsLink(uri)`. No other app may declare links.
+  - A `switch` over a launch's `kind` with no default has one more case, which only Settings is ever given.
+  - To use it: build the native module again.
+
 - **New. Starting an app by its id: `startApp(appId)`** of `@rouge-kit/apps` (T773;
   [packages/apps/README.md](../packages/apps/README.md), "Starting an app"). For the desktop's parts and the
   apps we ship.

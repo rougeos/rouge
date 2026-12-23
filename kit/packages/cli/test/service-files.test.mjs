@@ -100,6 +100,13 @@ test("the kinds the app opens are its desktop entry's MimeType, with %F in its E
   assert.match(none["applications/com.rougeos.Tasks.desktop"], /^Exec=\/usr\/bin\/kit-react start --app \/usr\/lib\/rouge\/apps\/tasks --bundle \/usr\/lib\/rouge\/apps\/tasks\/dist\/app\.mjs$/m);
 });
 
+test("the links an app takes are in its desktop entry's MimeType, and in its Exec there is no place for one (T646)", () => {
+  const entry = (more) => serviceFiles({ id: "com.rougeos.Settings", name: "Settings", links: ["rouge-settings"], ...more }, { installed: "/a" })["applications/com.rougeos.Settings.desktop"];
+  assert.match(entry(), /^MimeType=x-scheme-handler\/rouge-settings;$/m);
+  assert.match(entry(), /^Exec=\/usr\/bin\/kit-react start --app \/a --bundle \/a\/dist\/app\.mjs$/m);
+  assert.match(entry({ opens: ["inode/directory"] }), /^MimeType=inode\/directory;x-scheme-handler\/rouge-settings;$/m);
+});
+
 test("no app's unit has a start limit, and only a kept app's is started again, more and more slowly (T693)", () => {
   const sections = (decl) => Object.fromEntries(serviceFiles(decl, { installed: "/a" })[`systemd/user/app-${decl.id}.service`].split(/^\[/m).slice(1).map((s) => [s.slice(0, s.indexOf("]")), s]));
   const kept = sections({ id: "com.rougeos.Files", runsWithoutWindow: true });

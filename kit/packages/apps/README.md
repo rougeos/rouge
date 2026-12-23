@@ -1,6 +1,6 @@
 # @rouge-kit/apps
 
-Opening files in other apps, the apps that open them, and starting an app. It runs in the calling app, with that
+Opening files in other apps, the apps that open them, starting an app, and opening Settings at a page. It runs in the calling app, with that
 app's permissions; there is no service behind it. How a default is found, and why, is in
 [docs/proposals/default-apps.md](../../docs/proposals/default-apps.md); how it is built is in
 [docs/proposals/open-file.md](../../docs/proposals/open-file.md).
@@ -38,6 +38,7 @@ export const useOpenItem = controller(function useOpenItem(): OpenItemController
 | `openFiles(paths, options?)` | Opens each file in the default app for its kind: Return on a selection. One answer for each path, in their order. |
 | `openFilesWith(paths, appId, options?)` | The same, all in this app, once. |
 | `startApp(appId, options?)` | Starts an app, or has the one that runs come forward: a press on its icon. The section "Starting an app" has the rest. |
+| `openSettings({ page, kind? })` | Opens Settings at a page, for the person to change something there. The section "A page of Settings" has the rest. |
 | `appsForFile(path)` | The apps that declare the file's kind, by name. The default's id and whose choice it is (`defaultFrom`: `person`, `system`, or `onlyApp`), or the `reason` there is none. It starts nothing. |
 | `appsForFiles(paths)` | For the Open With menu of a selection: `files`, what `appsForFile` says of each, and `common`, the apps that every file has. Empty, they have none in common; `undefined`, a file has no list, being missing or not readable. |
 
@@ -100,6 +101,29 @@ for the desktop's parts and the apps we ship.
   itself, and calls this when there is none.
 - **It comes in front for a press,** as with a file. With no press it opens behind, or asks for attention.
 - **An app that is not listed starts too** (`isUnlisted`): what to show is the caller's.
+
+## A page of Settings
+
+An app cannot change a setting, such as which app opens PDF files. It can take the person to the page:
+
+```ts
+const result = await openSettings({ page: "apps.defaults", kind: "application/pdf" });
+```
+
+- **Only for a press by the person,** first thing in its handler: a button such as "Choose the app for PDF
+  files…". Never by itself, at start or on a timer.
+- **`page`** is one of a short list. Today that is `apps.defaults`, Default Apps. `kind` is the kind of file it
+  is about, or `x-scheme-handler/https` for the browser and `x-scheme-handler/mailto` for mail.
+- **It answers `delivered` or `notDelivered`,** and no more: not whether the page has that kind, which app is
+  the default, or what the person did. After `notDelivered` Settings may still open, if it was slow.
+- **A page or a kind that is not well formed rejects:** a mistake in the code.
+- **It goes to the system's own Settings,** whatever other app says it takes such links. Where there is none,
+  or in a sandbox, the answer is `notDelivered`. Sandboxed apps will send the same link through the portal;
+  that is not built.
+
+Settings gets the link as a launch (`{ kind: "link", uri }`) and reads it with `readSettingsLink(uri)`: the page
+and the kind, or `undefined` for a page that is not on the list. It never shows the link's text, and does not say
+who asked, since it cannot know.
 
 ## What a request came to
 

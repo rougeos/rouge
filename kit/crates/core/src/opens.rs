@@ -34,6 +34,10 @@
 //! T630), by a word: "home", the folder the person's own files are in. A path is judged against it
 //! before its kind ([`Within`]).
 //!
+//! An app may declare schemes of links it takes as well (`kit.links`, T646; `KIT_LINKS`). An open
+//! with such a link names no file: [`launch::check_link`] is its whole check, before any of the
+//! above and with nothing read.
+//!
 //! The check is a gate on what the app is asked to do, not a guarantee about the file: the path
 //! may be replaced between the check and the app's own open, and the app handles what it finds.
 
@@ -455,6 +459,8 @@ fn without_dots(path: &Path) -> PathBuf {
 /// What an app opens, and the database it tells files by, read when first needed.
 pub struct Opens {
     declared: Vec<String>,
+    /// The schemes of the links it takes, lowercase.
+    links: Vec<String>,
     within: Option<Within>,
     dir: PathBuf,
     db: OnceLock<Option<MimeDb>>,
@@ -463,7 +469,12 @@ pub struct Opens {
 impl Opens {
     /// The kinds `declared` (lowercased, from [`parse_opens`]), files told by the database in `dir`.
     pub fn new(declared: Vec<String>, dir: impl Into<PathBuf>) -> Opens {
-        Opens { declared, within: None, dir: dir.into(), db: OnceLock::new() }
+        Opens { declared, links: Vec::new(), within: None, dir: dir.into(), db: OnceLock::new() }
+    }
+
+    /// The same, taking links of `schemes` too.
+    pub fn links(self, schemes: Vec<String>) -> Opens {
+        Opens { links: schemes, ..self }
     }
 
     /// The same, opening only what lies in `within`.
@@ -475,7 +486,8 @@ impl Opens {
     /// caller that sets a start's environment cannot hand it a database of its own (the unit
     /// tests give theirs to [`Opens::new`]; the behaviour checks' build, with the `test-hooks`
     /// feature, reads `KIT_TEST_MIME_DIR`). Kinds that cannot be read are said in one line, and
-    /// the app opens nothing; so is a place (`KIT_OPENS_WITHIN`) that is no word of ours.
+    /// the app opens nothing; so is a place (`KIT_OPENS_WITHIN`) that is no word of ours. A scheme
+    /// (`KIT_LINKS`) that is none is left out, said the same way.
     pub fn from_env() -> Opens {
         Opens::from_vars(|name| std::env::var_os(name))
     }
@@ -501,7 +513,13 @@ impl Opens {
         let dir = var("KIT_TEST_MIME_DIR").map_or_else(|| PathBuf::from(MIME_DIR), PathBuf::from);
         #[cfg(not(feature = "test-hooks"))]
         let dir = MIME_DIR;
-        Opens { within, ..Opens::new(declared, dir) }
+        let schemes = var("KIT_LINKS").unwrap_or_default();
+        let schemes = schemes.to_string_lossy();
+        let (links, bad): (Vec<String>, Vec<String>) = schemes.split(',').filter(|s| !s.is_empty()).map(str::to_string).partition(|s| launch::is_link_scheme(s));
+        for scheme in bad {
+            eprintln!("kit: KIT_LINKS: {} is not a scheme of links: left out", launch::printable(&scheme));
+        }
+        Opens { within, ..Opens::new(declared, dir) }.links(links)
     }
 
     /// The kinds the app declares.
@@ -533,7 +551,8 @@ impl Opens {
     /// An open that comes on the bus, its URIs as given: path by path in the order given, each its
     /// name ([`launch::check_open_each`]) and then its kind, the refusal the first path's that
     /// fails. An app that declares nothing refuses it before any path is read (`OpensNothing`,
-    /// which names no path: it is about the app).
+    /// which names no path: it is about the app). A link of a scheme the app declares comes first,
+    /// and names no path.
     ///
     /// Inline, with no bound: one that comes on the bus goes through a [`Judge`].
     pub fn check_uris(&self, uris: &[String]) -> Result<launch::Launch, Refusal> {
@@ -543,6 +562,9 @@ impl Opens {
     /// [`check_uris`](Self::check_uris), with what a path is read by `kind_of`, and `at` told
     /// each path before it is read.
     fn check_uris_with(&self, uris: &[String], kind_of: impl Fn(&str) -> std::io::Result<PathKind>, mut at: impl FnMut(&str)) -> Result<launch::Launch, Refusal> {
+        if let Some(link) = launch::check_link(uris, &self.links) {
+            return link;
+        }
         if !uris.is_empty() && uris.len() <= launch::MAX_URIS {
             self.ready()?;
         }
@@ -1243,6 +1265,32 @@ mod tests {
             assert_eq!(of(Some("home"), home).check(&inside), Err(Refusal::NotInHome), "{home:?}");
         }
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_app_takes_the_links_it_declares_and_no_file_for_them() {
+        let of = |links: &'static str, opens: &'static str| {
+            Opens::from_vars(move |name| match name {
+                "KIT_LINKS" => Some(links.into()),
+                "KIT_OPENS" => Some(opens.into()),
+                _ => None,
+            })
+        };
+        let open = |opens: &Opens, uri: &str| opens.check_uris_with(&[uri.to_string()], |p| panic!("{p} was read"), |_| {});
+        let link = Ok(launch::Launch::Link { uri: "one:page".into() });
+        let only = of("one", "");
+        assert_eq!(open(&only, "one:page"), link);
+        assert_eq!(open(&only, "one:a b"), Err(Refusal::BadLink));
+        assert_eq!(open(&only, "two:page"), Err(Refusal::OpensNothing));
+        assert_eq!(open(&only, "file:///a"), Err(Refusal::OpensNothing));
+        // Beside the kinds of file it opens.
+        let both = of("one,two", "inode/directory");
+        assert_eq!(open(&both, "one:page"), link);
+        assert_eq!(open(&both, "three:page"), Err(Refusal::NotAFile));
+        // One that declares none is told what it was before, and what is no scheme is left out.
+        assert_eq!(open(&of("", "inode/directory"), "one:page"), Err(Refusal::NotAFile));
+        assert_eq!(open(&of("One,file,one", ""), "one:page"), link);
+        assert_eq!(open(&of("file", ""), "file:///a"), Err(Refusal::OpensNothing));
     }
 
     #[test]

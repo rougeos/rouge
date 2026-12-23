@@ -1,7 +1,9 @@
-// Opening files in other apps, and starting apps (README.md).
+// Opening files in other apps, starting apps, and opening Settings at a page (README.md).
 export { openFile, openFileWith } from "./openFile.ts";
 export { MAX_FILES, openFiles, openFilesWith } from "./openFiles.ts";
 export { startApp } from "./startApp.ts";
+export { openSettings, type SettingsResult } from "./openSettings.ts";
+export { readSettingsLink, type SettingsPage } from "./settingsLink.ts";
 export { appsForFile } from "./appsForFile.ts";
 export { appsForFiles } from "./appsForFiles.ts";
 export type { FilePath } from "./filePath.ts";

@@ -172,6 +172,7 @@ fn encodes_events_as_the_interface_reads_them() {
     assert_eq!(v(Event::ActivationToken { req: 3, token: Some("t".into()) }), json!({"t": "activationtoken", "req": 3, "token": "t"}));
     assert_eq!(v(Event::ActivationToken { req: 4, token: None }), json!({"t": "activationtoken", "req": 4}));
     assert_eq!(v(Event::Launch(kit_core::launch::Launch::Open { paths: vec!["/a".into()] })), json!({"t": "launch", "kind": "open", "paths": ["/a"]}));
+    assert_eq!(v(Event::Launch(kit_core::launch::Launch::Link { uri: "one:a?b=c".into() })), json!({"t": "launch", "kind": "link", "uri": "one:a?b=c"}));
 }
 
 #[test]

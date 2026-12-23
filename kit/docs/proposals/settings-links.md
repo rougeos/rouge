@@ -1,12 +1,13 @@
 # An app invites the person to a page of Settings
 
-Design only, nothing built (T646). The owner, 2026-12-23 (T572): "We will need to make sure that
+The link, its helper and what Settings needs to take it are built (T646, "What is built" below). There is no
+Settings app yet, and the way for sandboxed apps is not built. The owner, 2026-12-23 (T572): "We will need to make sure that
 settings can be deeplinked by apps that want to invite the user to change a default app." Example: a
 PDF reader has a button that opens the PDF choice in Settings.
 
 **Decided by the owner, 2026-12-23** (T646): every installed app may do this, with no question first,
-and only on a press by the person. The link (route B below) goes ahead as the way it is done; the
-decision's record comes with the code.
+and only on a press by the person. The link (route B below) goes ahead as the way it is done
+([D234](../../../decisions/D234-an-app-invites-to-a-page-of-settings.md)).
 
 **The contract.** An invitation is one request: open Settings at a named page, and for some pages
 about one thing. It only navigates. It carries no value, names no app to choose, and changes nothing.
@@ -48,10 +49,29 @@ through the entry point. A link from a web page is no worse, since it can only n
   10 calls a second is no such bound, and all sandboxed callers share it, since they arrive as the
   portal. So apps that are not ours get this only once T511 is in.
 
+## What is built
+
+- **The helper:** `openSettings({ page, kind? })` of `@rouge-kit/apps`
+  ([README](../../packages/apps/README.md), "A page of Settings"), answering `delivered` or `notDelivered`. It
+  writes the link and hands it to the entry point.
+- **The entry point** (`kit_core::apps::open_settings`) sends it to `com.rougeos.Settings`, and only when the
+  image's own entry for it declares `x-scheme-handler/rouge-settings` and is reached on the bus. It reads no
+  default and no other app's entry.
+- **Launch serving** takes a link of a scheme the app declares (`kit.links`): one alone, at most 512 bytes of
+  visible ASCII, else `com.rougeos.Launch.BadLink`. The app gets the launch `{ kind: "link", uri }`. Only
+  Settings may declare links, and only this scheme.
+- **For Settings:** `readSettingsLink(uri)` gives the page and the kind, or `undefined`.
+
+**Not held yet: the press.** The rule that Settings neither opens nor comes forward without a token is not
+built. An ordinary window's press gives none today, so Settings would refuse every app. A link without one opens
+Settings, or has its window ask for attention. Until then the bound is launch serving's 10 calls a second from
+one caller. So apps that are not ours do not have this.
+
 ## What it asks of others
 
-- **Kit:** a declared scheme in launch serving and in the desktop entry, a `link` launch, the helper.
-- **Apps (T645):** the page names, the rows, and the line for an unavailable setting.
+- **Kit:** the press's token from an ordinary window, then the rule that needs it.
+- **Apps (T645):** a Settings app that declares the link, the page names, the rows, and the line for an
+  unavailable setting. Until the page names are agreed, `apps.defaults` is the only one.
 - **Base system:** the defaults line for the scheme; `OpenURI` in what a sandboxed app may call.
 
 ## Is there a standard request to plug into?

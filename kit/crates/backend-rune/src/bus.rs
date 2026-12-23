@@ -1531,6 +1531,7 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&s
                 let within = FORWARD_OPEN_WITHIN.saturating_sub(first_sent.elapsed());
                 conn.call(Some(&owner), &path, Some(APPLICATION), "Open", &(uris, platform_data.clone()), within)
             }
+            Launch::Link { uri } => conn.call(Some(&owner), &path, Some(APPLICATION), "Open", &(vec![uri.clone()], platform_data.clone()), FORWARD_WITHIN),
             Launch::Action { name, input } => {
                 let parameter: Vec<Value> = input.iter().map(|t| Value::Str(t.clone())).collect();
                 conn.call(Some(&owner), &path, Some(APPLICATION), "ActivateAction", &(name.clone(), parameter, platform_data.clone()), FORWARD_WITHIN)
@@ -1739,7 +1740,7 @@ impl Deliver for Apps {
     /// is not used: there would be nothing to check the holder of the name by.
     fn on_bus(&self, id: &str, is_image: bool, uris: &[String], handing: &Handing) -> Handed {
         let not_started = |why: &str| {
-            eprintln!("kit: {} was not opened{}: {why}", launch::printable(id), if uris.is_empty() { "" } else { " with a file" });
+            eprintln!("kit: {} was not opened{}: {why}", launch::printable(id), if uris.is_empty() { "" } else { " with what it was to open" });
             Handed::NotStarted
         };
         // Asked to start, with no answer that says it will not. The files are still here; with none, the

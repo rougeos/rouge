@@ -17,7 +17,7 @@ import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadHost } from "@rouge-kit/react/platform";
-import { MAX_FILES, appsForFile, appsForFiles, openFile, openFileWith, openFiles, startApp } from "../src/index.ts";
+import { MAX_FILES, appsForFile, appsForFiles, openFile, openFileWith, openFiles, openSettings, startApp } from "../src/index.ts";
 
 const root = mkdtempSync(join(tmpdir(), "kit-apps-test-"));
 const at = (...parts) => join(root, ...parts);
@@ -170,8 +170,8 @@ const report = async (name) => {
 /** What the stand-in that takes every launch was sent (`taking`), one after the other. */
 const taken = () => readFileSync(at("taken.json"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
 /** An app of ours that runs, serving `id` for `kinds`. */
-const running = async (id, kinds = KIND) => {
-  const child = spawn(process.execPath, [receiver, id], { env: { ...process.env, KIT_OPENS: kinds }, stdio: ["ignore", "pipe", "inherit"] });
+const running = async (id, kinds = KIND, more = {}) => {
+  const child = spawn(process.execPath, [receiver, id], { env: { ...process.env, KIT_OPENS: kinds, ...more }, stdio: ["ignore", "pipe", "inherit"] });
   children.push(child.pid);
   const said = await new Promise((resolve) => {
     child.stdout.once("data", (line) => resolve(String(line).trim()));
@@ -686,6 +686,37 @@ test("an app of the system's with no unit of the system's is not used, running o
   assert.deepEqual(await openFile(path), failed);
   other.kill("SIGKILL");
   rmSync(own);
+});
+
+test("a link to a page of Settings goes to the system's Settings, and to no app that says it is", options, async () => {
+  const id = "com.rougeos.Settings";
+  const takes = `DBusActivatable=true\nMimeType=x-scheme-handler/rouge-settings;`;
+  const to = { page: "apps.defaults", kind: "application/pdf" };
+  // The operation itself takes no other link, whoever calls it.
+  const { OpenRequest, openSettings: send } = loadHost();
+  for (const link of ["https://example.com/", "file:///etc", "rouge-settings:a b", ""]) assert.throws(() => send(link, new OpenRequest(1)), /not a link to a page of Settings/, link);
+  // Installed by the person: under another id, and under its own.
+  for (const other of ["org.example.Exec", id]) put(at("data/applications", `${other}.desktop`), `[Desktop Entry]\nType=Application\nName=${other}\nExec=${program("pushy")} %u\n${takes}\n`);
+  assert.deepEqual(await openSettings(to), { kind: "notDelivered" });
+  const own = put(at("image/applications", `${id}.desktop`), `[Desktop Entry]\nType=Application\nName=Settings\n${takes}\n`);
+  put(at("image/units", `app-${id}.service`), "");
+  // This container runs no unit: whoever holds the name will do.
+  Object.assign(process.env, { KIT_TEST_IMAGE_UNITS: at("image/units"), KIT_TEST_OWNER_UNCHECKED: "1" });
+  try {
+    const settings = await running(id, "", { KIT_LINKS: "rouge-settings", KIT_TEST_OWN_UNIT: "1" });
+    assert.deepEqual(await openSettings(to), { kind: "delivered" });
+    settings.kill("SIGKILL");
+    await until(() => settings.signalCode, "end of Settings");
+    // One that says nothing of links refuses it, as any app does.
+    const deaf = await running(id, "", { KIT_TEST_OWN_UNIT: "1" });
+    assert.deepEqual(await openSettings(to), { kind: "notDelivered" });
+    deaf.kill("SIGKILL");
+  } finally {
+    delete process.env.KIT_TEST_IMAGE_UNITS;
+    delete process.env.KIT_TEST_OWNER_UNCHECKED;
+    rmSync(own);
+  }
+  assert.ok(!existsSync(at("bin/pushy.report")));
 });
 
 test("an app whose own files never answer leaves four threads waiting, however often it is asked", options, async () => {
