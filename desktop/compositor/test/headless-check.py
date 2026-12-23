@@ -9661,10 +9661,11 @@ def popup_keyboard(renderer, target, work):
         probes.append(a)
         a("toplevel 300 200 3355aa")
         wa = mapped()[-1]
-        # A point of A's away from its menu (at 10, 10 of the window, 100x60)
-        # and the submenu; one on the menu.
+        # A point of A's away from its menu (100x60, centred on the window's
+        # point 10, 10, as the probe's positioner asks; or slid inside it)
+        # and the submenu; one on the menu wherever it is slid.
         pt = (wa["x"] + 250, wa["y"] + 150)
-        on_menu = (wa["x"] + 60, wa["y"] + 40)
+        on_menu = (wa["x"] + 5, wa["y"] + 5)
 
         def opened(sub=None):
             """A focused by a click, its menu open with a grab, and with
@@ -10610,8 +10611,9 @@ STEP_SECONDS = {
     # readings' checks (6.5 s of it fixed waits); not yet measured on a runner.
     "system_keys": (15, 15),
     "focus_after_menu": (8, 8),
-    # T583: not yet measured.
-    "popup_keyboard": (6, 6),
+    # T583: 8.8 s pixman, 8.9 s gles on the remote build machine; not yet
+    # measured on a runner.
+    "popup_keyboard": (11, 11),
     # T448: measured on run 51007547152 (16.5 s pixman, 16.7 s gles).
     "corner_grips": (17, 17),
     # T448, second round: 47.9 s pixman, 48.6 s gles on run 51032730457; the
