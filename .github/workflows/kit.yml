@@ -272,6 +272,7 @@ jobs:
             kit/packages/components/test/overlay_surfaces*.py|kit/packages/components/test/app/overlaySurfaces.tsx|\
             kit/packages/components/test/view_size.py|kit/packages/components/test/app/viewSize.tsx|\
             kit/packages/components/test/present_mac.py|\
+            kit/packages/components/test/window_min_prop.py|kit/packages/components/test/app/minSize.tsx|\
             kit/packages/components/test/scroll_into_view.py|kit/packages/components/test/app/scrollIntoView.tsx|\
             kit/apps/tasks/test/macpointer.swift) return 0 ;;
           esac
@@ -941,6 +942,29 @@ jobs:
         { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=os.mac.display-scale UNJUDGED::${l:0:900}"; done
         if [ "$code" = 2 ]; then code=0; fi
         { echo; echo "os.mac.display-scale: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+        exit "$code"
+    - name: The smallest size a window gives itself (window.min-prop, T439)
+      # The Linux part's own script and app; a drag of the window's corner is posted through the
+      # system. UNJUDGED (2): the session took no drag. Uses the native module and the workspace above.
+      if: ${{ !cancelled() }}
+      run: |
+        t=$(date +%s); code=0; log="$KIT_CI_LOGS/min-prop-mac.log"
+        (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry minSize.tsx --css app.css --out dist/minSize.mjs) >"$log" 2>&1 || code=$?
+        if [ "$code" != 0 ]; then
+          out="FAIL window.min-prop: its app does not build (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+        else
+          # Two minutes at most (perl's alarm, as above).
+          out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+            perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 120 python3 kit/packages/components/test/window_min_prop.py 2>>"$log") || code=$?
+          if ! printf '%s\n' "$out" | grep -qE '^(PASS|FAIL|UNJUDGED) '; then
+            [ "$code" != 0 ] || code=1
+            out="FAIL window.min-prop: the check printed nothing (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+          fi
+        fi
+        printf '%s\n' "$out"
+        { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=window.min-prop UNJUDGED::${l:0:900}"; done
+        if [ "$code" = 2 ]; then code=0; fi
+        { echo; echo "window.min-prop: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
     - name: The size of an element a component reads, and when it renders again (view-size, T865)
       # The Linux part's own script and app, driven through the inspect interface (no posted input,

@@ -51,6 +51,13 @@ Each entry says what changed, and one of:
   - Save it when the scrolling rests or the page is left, not in every frame.
   - A list goes back to a row and not to a number: `{ top: key, inset }`.
 
+- **New. A window can give its own smallest size: `<Window minSize={{ width, height }}>`** (T439;
+  [app-structure.md](app-structure.md), "The smallest a window may be").
+  - It goes over `kit.minSize`, which stays the place for a minimum that is always the same. With
+    neither, it is 420 by 400.
+  - It may change while the window is open: a window smaller than its new minimum grows to it.
+  - A size asked of a window below its minimum is now given the minimum on macOS as well.
+  - `launch({ minSize })` of `@rouge-kit/cli/launch` is gone. A launcher's window uses the prop.
 - **New. A file's name that does not fit can be cut in its middle, so that its end stays**
   (T861; [packages/style/README.md](../packages/style/README.md), "Middle truncation"). "North coast
   survey 2026 rev 2.pdf" is drawn as "North coast surv…rev 2.pdf", not "North coast survey 20…".

@@ -10,7 +10,8 @@
 //!
 //! A window whose app gave the size of its content (`<Window initialContentSize>`, T668) takes it
 //! between its release and its first frame: the last size given before that frame counts, and a
-//! later one does nothing (content_size.rs works out the window's).
+//! later one does nothing (content_size.rs works out the window's). So does one whose minimum is larger than
+//! the size it would open at (min_size.rs).
 //!
 //! A window with no content is never shown, however long (the owner's answer, 2026-12-23). After
 //! 1 s the app's log says that it is still held, naming the app. Nor is one of an app whose end was
@@ -43,8 +44,9 @@ struct State {
     tells: bool,
     /// A size chosen while the layout still changed was said in that log for this window.
     said_unsettled: bool,
-    /// A window of this process took its size from its content, and the renderer would give it to
-    /// the next one made: that one is given the size the app's windows open at.
+    /// A window of this process was given a size (its content's, or a minimum it grew to), and the
+    /// renderer would give it to the next one made: that one is given the size the app's windows
+    /// open at.
     left_size: bool,
 }
 
@@ -163,6 +165,23 @@ pub(crate) fn applied(has_content: bool, loading: Option<bool>, content_size: Op
     release(window);
 }
 
+/// Whether the open window has its first size: from then on, another is asked of the renderer.
+pub(crate) fn is_shown() -> bool {
+    let s = state();
+    s.released && s.sized && crate::closing::WINDOW_OPEN.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The open window is given a size that the next one is not to open at.
+pub(crate) fn leaves_a_size() {
+    state().left_size = true;
+}
+
+/// The size a window opens at when its content gives none: the app's, or the window's own minimum
+/// where that is larger.
+fn opening_size() -> Option<(f32, f32)> {
+    OPENING_SIZE.get().map(|size| crate::min_size::at_least(*size))
+}
+
 /// The open window's hold, for the trace lines: "held" (no content yet), "loading" (content, its
 /// loading wait running), "released", or "none" (no window, or a shell piece's).
 pub(crate) fn hold() -> &'static str {
@@ -188,7 +207,8 @@ fn release(window: u64) {
             return;
         }
         s.released = true;
-        let is_fitted = s.content_size.is_some() || s.left_size;
+        let grows = opening_size() != OPENING_SIZE.get().copied();
+        let is_fitted = s.content_size.is_some() || s.left_size || grows;
         s.sized = !is_fitted;
         is_fitted
     };
@@ -216,7 +236,7 @@ fn first_size(window: u64, size: (f32, f32), room: Option<(f32, f32)>, is_settle
             return None;
         }
         s.sized = true;
-        s.left_size = s.content_size.is_some();
+        s.left_size = s.content_size.is_some() || opening_size() != OPENING_SIZE.get().copied();
         if let Some(content) = s.content_size.filter(|_| !is_settled && s.tells && !s.said_unsettled) {
             s.said_unsettled = true;
             eprintln!(
@@ -228,6 +248,6 @@ fn first_size(window: u64, size: (f32, f32), room: Option<(f32, f32)>, is_settle
     };
     match content {
         Some(content) => Some(crate::content_size::window_size(content, size, room)),
-        None => OPENING_SIZE.get().copied(),
+        None => opening_size(),
     }
 }

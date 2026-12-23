@@ -222,7 +222,7 @@ impl Host {
     pub fn apply_batch(&mut self, b: Batch, tx: &mut Tx) -> bool {
         let t0 = Instant::now();
         let n = b.ops.len() as u64;
-        let Applied { changed, emptied, effects } = self.program.apply(b.ops);
+        let Applied { mut changed, emptied, effects } = self.program.apply(b.ops);
         if emptied && !crate::closing::WINDOW_OPEN.load(std::sync::atomic::Ordering::Relaxed) {
             crate::closing::tree_emptied();
         }
@@ -239,6 +239,9 @@ impl Host {
         crate::launches::first_content(tx, has_content);
         if let Some(c) = b.controls {
             crate::window::set_controls(c);
+        }
+        if let Some(size) = b.min_size {
+            changed |= crate::min_size::give(size, self.env.get().map(|e| (e.width, e.height)), tx);
         }
         // The window's first present waits for content (first_content.rs, T590).
         crate::first_content::applied(has_content, b.loading, b.content_size, b.tells_late_size);

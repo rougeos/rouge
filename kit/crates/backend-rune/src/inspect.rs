@@ -508,15 +508,15 @@ impl Inspector for RuneInspector {
     }
 
     fn resize(&self, width: f32, height: f32) -> Result<(f32, f32), String> {
-        let r = self.call("window.resize", json!({"width": width, "height": height}), Duration::from_secs(10))?;
+        // Held to the window's minimum here, as the renderer does on Linux only.
+        let held = crate::min_size::at_least((width, height));
+        let r = self.call("window.resize", json!({"width": held.0, "height": held.1}), Duration::from_secs(10))?;
         let side = |k: &str, asked: f32| r.get(k).and_then(Value::as_f64).map_or(asked, |v| v as f32);
-        let given = (side("width", width), side("height", height));
-        // A size below the window's stated minimum is given the minimum (on Wayland the renderer
-        // clamps it: xdg-shell lets a compositor treat a smaller window as a protocol error).
+        let given = (side("width", held.0), side("height", held.1));
         // Said once in the app's log, so that a caller waiting for the size it asked sees why.
         if (given.0 - width).abs() >= 0.5 || (given.1 - height).abs() >= 0.5 {
-            let min = crate::MIN_SIZE.get().map_or(String::new(), |m| format!(", its minimum size {}x{}", m.0, m.1));
-            eprintln!("kit: the window was asked to be {width}x{height} points and was given {}x{}{min} (kit.minSize; kit/docs/shell-surfaces.md)", given.0, given.1);
+            let min = crate::min_size::current();
+            eprintln!("kit: the window was asked to be {width}x{height} points and was given {}x{}, its minimum size {}x{} (kit/docs/shell-surfaces.md, minSize)", given.0, given.1, min.0, min.1);
         }
         Ok(given)
     }

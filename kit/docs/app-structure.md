@@ -477,7 +477,7 @@ design is [proposals/window-content-size.md](proposals/window-content-size.md)):
 - **The last size given before the window is shown counts.** A later one does nothing, and in
   development a line in the log says so. So read the size before the pixels: the window waits
   150 ms at most for an app that says it `isLoading`, then opens at `kit.size` and stays so.
-- **The window stays within the screen and never goes under `kit.minSize`**, which wins. A size too
+- **The window stays within the screen and never goes under its smallest size** (below), which wins. A size too
   big is cut on each side on its own, as a page wants. With `isProportional: true` it keeps its
   shape, as a picture wants.
 - **Fit the document inside all the same.** The window may be larger than it (the minimum) or
@@ -487,6 +487,25 @@ design is [proposals/window-content-size.md](proposals/window-content-size.md)):
   is a new window, with its own first size.
 - Which size a window opens at, the first that is given: `--size`, `initialContentSize`, `size` in
   the declaration, the framework's default.
+
+### The smallest a window may be
+
+- **Most apps declare it once**: `kit.minSize`, `[width, height]` in points, for every window of the
+  app. With none, it is 420 by 400, or `kit.size` on a side where that is smaller.
+- **A window whose minimum depends on what it shows gives its own** (T439), which goes over it:
+
+  ```tsx
+  <Window minSize={isInspectorOpen ? WITH_INSPECTOR : ALONE} onClose={onClose}>
+  ```
+
+  `minSize` is `{ width, height }`, of the whole window, as `kit.minSize` is. Keep the values in
+  constants.
+- **It holds the person and the app**, on Linux and on macOS: a drag stops there, and no size the
+  app gives its window goes under it.
+- **It may change while the window is open.** A window smaller than its new minimum grows to it at
+  once. When the minimum goes down again, the window keeps its size.
+- **A window opens at its minimum** when that is larger than its first size.
+- There is no maximum: a window may always be maximized or tiled, and an app draws at those sizes.
 
 ## When the window is first shown
 
