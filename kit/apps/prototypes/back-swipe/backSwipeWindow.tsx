@@ -90,11 +90,13 @@ const Layer = tiwi.view`
   }}
 `;
 
-// Look B: over the page that lifting would not show.
+// Look B: over the page that lifting would not show. A little gray in light; in dark, where gray over
+// black would light it up, the page's own black over its content, at half strength.
 const Veil = tiwi.view`
   absolute
   inset-0
   bg-fill-2
+  dark:bg-window-content/50
   opacity-0
   motion-follow
 
