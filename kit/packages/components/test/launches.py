@@ -2114,7 +2114,9 @@ def refused_here(call):
     return call.get("error", "") if "PermissionError" in call.get("error", "") else None
 
 
-def traced(started, what):
+def traced(started, *what):
+    """The app's trace lines of these kinds, in their order. One that is not whole is passed over here
+    and told at the end (`launches.whole-lines`)."""
     out = []
     for line in started.stderr_all().splitlines():
         if line.startswith("{") and '"trace-launch"' in line:
@@ -2122,7 +2124,7 @@ def traced(started, what):
                 e = json.loads(line)
             except ValueError:
                 continue
-            if e.get("what") == what:
+            if e.get("what") in what:
                 out.append(e)
     return out
 
@@ -2545,7 +2547,7 @@ def copies(work):
         now = unique_of(ID)
         done = wait_for(lambda: traced(s, "left-files"), 10, 0.05)
         after = root.listed()
-        order = [e["what"] for e in map(json.loads, [l for l in s.stderr_all().splitlines() if '"trace-launch"' in l]) if e["what"] in ("first-commit", "left-files")]
+        order = [e["what"] for e in traced(s, "first-commit", "left-files")]
         check("launches.copies.left-files", is_left and bool(done) and done[0].get("removed") == 1 and after == [now] and order == ["first-commit", "left-files"],
               {"left": left, "is_left": is_left, "removed": done, "listed": after, "owner": now, "order": order})
 
@@ -3640,8 +3642,9 @@ def main():
             except Exception as e:  # a part that cannot run is a failure, and the others still run
                 check(f"launches.{part.__name__}.ran", False, repr(e))
         # No reply was sent or dropped while a lock of ours was held, in any app of the part (the
-        # checks' build writes a line when one is: T584).
-        under, watched = [], 0
+        # checks' build writes a line when one is: T584). And every trace line of every app is whole:
+        # the app's JavaScript writes to the same log from another thread (T661).
+        under, watched, broken, traces = [], 0, [], 0
         for root, _, files in os.walk(work):
             for name in files:
                 try:
@@ -3649,12 +3652,19 @@ def main():
                         for l in f:
                             under += [l.strip()] if '"reply-under-lock"' in l else []
                             watched += '"lock-watch"' in l
+                            if '"event":"trace-launch"' in l:
+                                traces += 1
+                                try:
+                                    json.loads(l)
+                                except ValueError:
+                                    broken.append(f"{name}: {l.strip()}")
                 except OSError:
                     pass
         if not watched:
             not_judged("launches.no-reply-under-lock", "no app watched a reply: " + NO_HOOKS + ", or no part run deferred one", {})
         else:
             check("launches.no-reply-under-lock", not under, {"lines": under[:4], "apps_watched": watched})
+        check("launches.whole-lines", not broken, {"lines": traces, "broken": len(broken), "first": broken[:3]})
     return len(failures)
 
 

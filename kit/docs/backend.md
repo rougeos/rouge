@@ -426,6 +426,42 @@ look (`look`). Checked by the part `active-look`, on sway and under our composit
 - **Window appearance** (the light or dark signal) is read by Rune from the desktop portal.
   It would move to the host, which would push it through `request appearance`.
 
+## What draws a window
+
+Two things can: a graphics card, through Vulkan, or the renderer's own painter on the processor. An
+app does not choose. To see which one it is, ask the inspect interface's `window` request: `drawnOn`
+has `on` ("gpu", "gpu-software", "cpu", or "pending" for the first frames), `gpu`, the card's name,
+and `why`, the reason there is none. The app's log says the same in one line each time it changes:
+
+    kit: the window is drawn on: cpu; the GPU was given up: this machine has no graphics card
+
+On Linux a window opens on the processor's painter, and the card takes it over once the card is
+ready. A machine with no card is known by its device files, before any driver is loaded (T420): there
+is no render node in `/dev/dri`, or only a virtual machine's without 3D. The app then loads neither
+Vulkan nor Mesa's software GPU, and stays on the painter. Whatever cannot be read counts as a card,
+and Vulkan is asked.
+
+What that saves, in the demo on a machine with no card (arm64, five starts each, two pools): 148 MB
+to 117 with its share of what is shared. Most of it is the drivers' files, which all apps share, so
+each further app saves 3 to 4 MB. The first frame comes 3 ms sooner.
+
+**A card that comes late.** The device files are read as the app starts and again for each window it
+opens, never kept. So:
+
+- a window that is open stays on the painter until it closes. It works as before, and `why` still says
+  there is no card;
+- a window opened after the card came, and an app started after it, use the card.
+
+Nothing watches for a card. On our image the compositor needs it before any app starts, so a late one
+is a card plugged in while the session runs.
+
+**A frame only a GPU can draw** (the renderer's shaders, effects and masks) still takes Mesa's software
+GPU on such a machine, and loads it then. Nothing of ours asks for one there: a scene is plain
+([scenes.md](scenes.md), "Without a GPU").
+
+**The desktop's own surfaces** (a bar, a dock, a background) are not windows, and on Linux the renderer
+draws them through Vulkan only. With no card they run on the software GPU, whatever this section says.
+
 ## Platforms
 
 The app's JavaScript runs in a worker thread by default, on every platform, dev mode included:

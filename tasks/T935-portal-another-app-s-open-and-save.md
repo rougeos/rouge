@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:38Z
+updated: 2026-12-23T20:52Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -141,3 +141,8 @@ Lean: 1
   - The full desktop workflow is green on abf151a0c (run 51430142667, all seven jobs; the portal's job: 88 and 231 checks). The same checks pass on x86_64, without the step for slow and dead disks, which needs a mount the container there does not allow (gh-51428496146).
   - 58 deliberate breaks, each seen to fail a check.
   - The branch now holds both halves: 0fd00d366, merged with the framework's 1171d6f14 on the joint tree. The trial of both together runs on arm64 (gh-51432776375) and x86_64 (gh-51432792145).
+- 2026-12-23T20:47Z - Both halves together pass on arm64 (gh-51432776375) and x86_64 (gh-51432792145), on two kinds of file system each, at 0fd00d366 on kit/t935-file-dialogs. The head is with the coordinator for the next joint tree.
+  - Not checked yet: the step for slow and dead disks on x86_64, the real Files, and the image. The last two are this task's third step.
+- 2026-12-23T20:50Z The merged head of the framework's half is read: 1171d6f14 passes the core's 20 test programs (gh-51434296721), and the module, the package, files and launches (gh-51431133716), on arm64.
+- 2026-12-23T20:52Z - Both halves are in the joint tree, by the coordinator.
+  - Next: whether the portal's front end takes the dialogs when Files is there, as far as a Linux machine shows it: the two files we install, with the dialogs named in them; the real document portal; an app in a sandbox; a GTK app that asks by itself. So that only the image is left for the third step.

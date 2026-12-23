@@ -119,7 +119,9 @@ enum About {
 
 #[derive(Default)]
 pub struct Tree {
-    pub nodes: HashMap<NodeId, Node>,
+    /// Each node boxed: the map's slots, with their slack and the room a removal leaves, are 16
+    /// bytes each and not the node's own size, about 3.4 KB (T581).
+    pub nodes: HashMap<NodeId, Box<Node>>,
     /// The root's children.
     pub root: Vec<NodeId>,
     pub root_ver: u64,
@@ -315,7 +317,7 @@ impl Tree {
                 }
                 self.rev += 1;
                 let inputs_below = (kind == Kind::Input) as u32;
-                self.nodes.insert(id, Node { kind, raw, props, parent: ROOT, children: vec![], ver: self.rev, inputs_below, key });
+                self.nodes.insert(id, Box::new(Node { kind, raw, props, parent: ROOT, children: vec![], ver: self.rev, inputs_below, key }));
                 Ok(false)
             }
             Op::Patch { id, changes } => {
@@ -423,9 +425,8 @@ impl Tree {
                     self.effects.push((About::Program, Effect::Deleted(gone)));
                 }
                 // A map keeps its room after its entries go: room for the largest tree ever
-                // shown, a slot of about 3.4 KB a node (28 MB for a page of 1,000 buttons). With
-                // no node left, as when an app kept with no window has closed it, the map starts
-                // again empty (T541).
+                // shown. With no node left, as when an app kept with no window has closed it, the
+                // map starts again empty (T541).
                 if self.nodes.is_empty() {
                     self.nodes = HashMap::new();
                 }
@@ -588,7 +589,7 @@ impl Tree {
     /// The roots, in order: the nodes at the top that are drawn on their own, each in its surface
     /// or its window ([`Kind::is_root`]). None in an app whose window has no node.
     pub fn roots(&self) -> impl Iterator<Item = (NodeId, &Node)> {
-        self.root.iter().filter_map(move |id| Some((*id, self.nodes.get(id)?))).filter(|(_, n)| n.kind.is_root())
+        self.root.iter().filter_map(move |id| Some((*id, &**self.nodes.get(id)?))).filter(|(_, n)| n.kind.is_root())
     }
 
     /// What is drawn for `root`, in order: its own node, and with the first root's what is at the

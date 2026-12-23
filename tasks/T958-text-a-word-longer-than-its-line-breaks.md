@@ -5,7 +5,7 @@ status: in-progress
 owner: t251-fonts
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:29Z
+updated: 2026-12-23T20:48Z
 ---
 
 ## Goal
@@ -49,3 +49,6 @@ The first step is a page on what exists, with no code: which dictionaries there 
   - The one case, a text cut at its third line, is drawn right; the line I compared it with wrapped. Corrected.
   - Selectable text that is not a field shows no highlight in the headless session, with and without the change (known, T181), so the selection over a hyphen is now compared in a text area.
   - The corrected check runs next on arm64.
+- 2026-12-23T20:48Z arm64 (gh-51431014622): all 20 cases of the new check pass with the change, and 15 of them fail without it. The caret, truncation, inline text, field, word break, emoji and fallback font parts pass whole.
+  - In a text area the highlight covers the drawn hyphen as it covers a written one.
+  - Merged with the joint tree abc5c8ab6, and the patch written against its pin d81113d7: the same lines, moved by one. The repeat on x86_64 runs on that merged head.
