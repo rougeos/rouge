@@ -1,11 +1,12 @@
 ---
 id: T987
 title: Store — Keep the offered build’s own listing when search shows another branch
-status: queued
+status: in-progress
 owner: Store catalog agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:13Z
+updated: 2026-12-23T19:18Z
+blocked: Waiting for the coordinated Linux run on both targets and integration review.
 parent: T508
 ---
 
@@ -17,6 +18,24 @@ Build the matching logic in the Store and check it with generated entries and th
 
 ## Done when
 
-- [ ] Match app ID, source, architecture and branch from the bundle. Check default, stable and byte order for search, a different branch for the offer, conflicting entries and absent details.
-- [ ] Reproduce the T979 refresh and late answer cases. Verify an old catalog cannot supply details to a new inventory even if the path, time and offer are the same. Measure query cost with thousands of entries.
+- [x] Match app ID, source, architecture and branch from the bundle. Check default, stable and byte order for search, a different branch for the offer, conflicting entries and absent details.
+- [x] Reproduce the T979 refresh and late answer cases. Verify an old catalog cannot supply details to a new inventory even if the path, time and offer are the same. Measure query cost with thousands of entries.
 - [ ] Review the nonvisual change and run the Store checks on both Linux architectures before landing. Record the remaining reader and installed checks separately.
+
+## Log
+
+- 2026-12-23T19:14Z started
+- 2026-12-23T19:14Z The public controller already exposes the exact source object from each decoded List and the service offer separately from installed access. Binding a prepared catalog to that source object can retire both search and page matches without another inventory or path-based key.
+- 2026-12-23T19:16Z The first two-file draft passed all 22 Store tests and strict type checking. The generated cases cover multiple sources, one row per app, default and byte order, a nondefault offer, missing exact rows, a return to the same offer and replacement. The trial withholds conflicting metadata on a branch and avoids promoting another branch in its place.
+- 2026-12-23T19:16Z checked: Match app ID, source, architecture and branch from the bundle. Check default, stable and byte order for search, a different branch for the offer, conflicting entries and absent details.
+- 2026-12-23T19:16Z The final draft passed all 22 workspace tests, strict Store type checking and the diff check. A previous source could not supply metadata after a new List with identical fields. Automatic reread made List and Access only.
+  - On the shared Mac, 30 runs preparing 5,408 generated bundles took 1.35 ms median and 2.39 ms p95. A simple substring filter over 5,407 rows took 0.079 and 0.091 ms across 100 runs. Batches of 1,000 repeated exact lookups took 0.014 and 0.020 ms. The probe saw one List and one selected Look. No parsing, network or drawing was timed.
+- 2026-12-23T19:16Z checked: Reproduce the T979 refresh and late answer cases. Verify an old catalog cannot supply details to a new inventory even if the path, time and offer are the same. Measure query cost with thousands of entries.
+- 2026-12-23T19:16Z Sent the unsigned patch for review. The reader still needs to capture the source before loading its catalog and discard superseded reads. Real catalog access and the signed Store launch in the sandbox remain separate.
+- 2026-12-23T19:16Z blocked: Waiting for Apps review before signing and both Linux checks before landing.
+- 2026-12-23T19:17Z unblocked
+- 2026-12-23T19:17Z Signed local 756657790 on kit/t987-store-listing above 9dca9d895. The combined diff exactly matches the reviewed two-file patch. No push or workflow.
+  - In this trial conflicting duplicates withhold the ambiguous branch without promoting another. Integration, real catalog access and the installed launch remain open.
+- 2026-12-23T19:17Z blocked: Waiting for the coordinated Linux run on both targets and integration review.
+- 2026-12-23T19:18Z Verified the signature of 756657790, its parent and the two files against the reviewed patch. The source object belongs to one inventory. Refresh retires its entries even for a repeated branch and commit.
+  - Sent to Kit for the next joint run. The reader will need to keep the source that started each read. No new package or storage choice.
