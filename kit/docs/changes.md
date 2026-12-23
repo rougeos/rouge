@@ -76,6 +76,23 @@ Each entry says what changed, and one of:
     again with the real one. So cancel the request made for the scale before (its signal).
   - In an off-screen picture it is the picture's own. It is a controller, so a canvas entry can
     give one with `fake(useDisplayScale, () => 2)`.
+- **New. The apps that run, and the processor time and memory of each: `apps.running` in
+  `@rouge-kit/system`** (T788). Read with `useSystemValue(apps.running)` in a controller of the app's: a list of
+  `{ id, cpu, memory }`, read about once a second while it is watched
+  ([README](../packages/system/README.md#appsrunning)).
+  - `cpu` is 1 for one core kept busy. Either figure is `undefined` while it is not known: show that as
+    unknown, not as 0.
+  - `noService` in a sandbox and on a Mac. No names or icons: they come with the list of installed apps (T773).
+
+- **Note. A source read in the app's own process can say `noService`** (T788): `OwnSource.observe` takes a
+  second function for it. A fake of one that ignores it keeps working.
+
+- **Note. Fix: a page left and opened again quickly keeps its system values** (T793). A helper that
+  was still ending made every value of its family `unknown` again, and a second or so later the app
+  had two of them. It is no longer heard once its last watch has ended.
+  - `power.battery` finds the power service by itself when the system bus comes late or is restarted.
+  - Where the service does not say whether there is a battery, `power.battery` is `unknown`. Before,
+    it read as "no battery".
 
 - **Note. React's transitions and `Suspense` work; before, using one ended the app** (T733):
   `startTransition`, `useTransition`, `useDeferredValue`, `useActionState`, `useOptimistic`,
