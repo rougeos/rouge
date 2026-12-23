@@ -22,6 +22,11 @@ build it. Without it the volume stays unknown and the keys do nothing.
 - With no sound service, no output, or the volume not known yet, the volume keys do nothing
   visible: the prototype has no form for it. A write that is refused shows nothing either (the
   pill shows only what is read back), and nothing of a refusal's words is shown.
+- A held volume key at the real tool's speed is not yet seen on real hardware. The checks hold one
+  with the stand-in tool (30 to 60 ms a write, about a key's repeat: every step written and shown
+  in order) and with half-second writes (the waiting steps replaced by the last, the words never
+  going back). At the real 4 to 6 ms a write, each write should end long before the next repeat,
+  one step shown a repeat: that is inferred, and is looked at in the laptop's trial.
 - The surface's clear part is cheap enough (T555, T573; `test/frame_cost.py`, run by hand, since a
   timing figure on a shared runner proves nothing). A first reading on 2026-12-22 gave 3.4 ms a
   frame more for this 126 pt surface than for a 28 pt one on the CPU painter, at 2560 by 1600 and
