@@ -1727,6 +1727,8 @@ def judge_portal(p, after, person="u1"):
     return {
         "folder": re.match(rf"{person} 700 directory$", p.get("folder", "")) is not None and p.get("removed") is True
                   and after == f"{person} 700 directory",
+        "with the session": p.get("with_session") == ["active", "active"]
+                            and p.get("after_session") == ["inactive", "inactive", "inactive"],
         "defaults": reads("first", 0, within=STARTED),
         "fonts": all(f"font={f}" in (p.get("first") or {}).get("out", "")
                      for f in ("InterVariable.ttf", "InterVariable-Italic.ttf", "FiraCode-VF.ttf")),
@@ -1736,6 +1738,8 @@ def judge_portal(p, after, person="u1"):
                                and dm[k].get("same_process") is True for k in kinds),
         "damage, at the start": all(reads((dm.get(k) or {}).get("started"), 0) for k in kinds),
         "stopped": reads("stopped", 1, True),
+        "front end's limit": (p.get("front_memory") or [])[2:] == [str(512 << 20), "0"],
+        "front end ended": reads("front_killed", 1, True, STARTED) and len(set(p.get("front_pids") or []) - {"", "0"}) == 2,
         "killed": reads("killed", 1, True) and len(set(p.get("killed_pids") or [])) == 2,
         "killed six times": reads("killed_six", 1, True) and len(set(six.get("pids") or []) - {"0"}) == 6
                             and 0 <= six.get("ms", -1) < 10000,
@@ -2080,11 +2084,12 @@ def part_fp():
     def ms(run):
         return ((po.get(run) or {}).get("settings") or {}).get("ms")
     record("F15", "A sandboxed app reads the desktop's appearance through the portal, and waits for nothing",
-           "under the TEST image's ceiling, an app reads light or dark, the accent and the fonts' names through the "
+           "the service starts and stops with graphical-session.target; under the TEST image's ceiling, an app reads light or dark, the accent and the fonts' names through the "
            "settings portal, and has the three font files; with the person's file replaced, it is told within a second. "
            "A file that is broken, of 1 MB, a link or a pipe leaves what was understood while the service runs and gives "
            "the defaults at its start, a missing one the defaults, each answered within a second by the same process. "
-           "With the service stopped, killed, or killed six times within ten seconds, the next question starts it again; with it masked an app gets an answer "
+           "The front end runs under a memory limit of 512 MB with no swap; with it ended, the next question starts another "
+           "and is answered. With the service stopped, killed, or killed six times within ten seconds, the next question starts it again; with it masked an app gets an answer "
            "without its values or an error, also when the front end itself has to start, within 5 s. The file dialog, "
            "which nobody answers yet, is refused within a second. The app cannot reach the service's own name, also "
            "when it asks for it, while the person's program can. ~/config/desktop is there at sign-in, the person's, "

@@ -34,7 +34,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: kit/t340-portal
-  ref: 68ed1e3ec531b59200556e40121946e4a4ac48fd
+  ref: f377f97fb10b9074afd9fb9c1e55a404e3782a29
 - kind: cargo-vendor
   manifest: desktop/portal/Cargo.toml
   ref: 5f501f5b9201bc9f3d6c5c0afedcbe93aa55f01d41761f6c3f213f5e2f9f796f
@@ -112,7 +112,9 @@ config:
       done
       case " $files " in *" ${lf##*/} "*) ;; *) [ -z "$lf" ] || [ ! -e "$d/$lf" ] || files="$files $lf" ;; esac
       [ -n "$lic$files" ] || { echo "licences: $c has neither a licence file nor a licence field"; exit 1; }
-      mkdir -p "$out/$c"
+      # A crate with the field alone has its line in the index and no folder
+      # (an empty one is not a service's to install, os/tools/service-check).
+      [ -z "$files" ] || mkdir -p "$out/$c"
       for f in $files; do cp -R "$d/$f" "$out/$c/"; done
       printf '%s\t%s\t%s\n' "$c" "${lic:-(none)}" "${files# }" >> "$out/INDEX"
       n=$((n + 1))

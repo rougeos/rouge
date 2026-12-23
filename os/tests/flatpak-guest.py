@@ -22,6 +22,7 @@ import json
 import os
 import pwd
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -1116,9 +1117,12 @@ esac; done
 def portal(user):
     """The settings portal as a sandboxed app sees it, under the TEST image's
     own ceiling, with the person's file changed and damaged, and the service
-    stopped, killed, frozen and masked. The session here has no compositor:
-    the one thing its leader gives the manager that this needs, the desktop's
-    name, is set as the leader sets it (G3 asks in a real session)."""
+    stopped, killed, frozen and masked. There is no compositor here. What a
+    session gives that this needs is set by hand: the desktop's name, as the
+    leader sets it, and graphical-session.target, without which the front end
+    does not start (its unit says Requisite=): the compositor's unit runs a
+    sleep, and the apps that start with a session, which need a compositor,
+    are held back. G3 asks in a real session."""
     home = f"/home/{user}"
     folder, unit, front = f"{home}/config/desktop", "rouge-portal.service", "xdg-desktop-portal.service"
     script = f"{WORK}/portal.sh"
@@ -1133,7 +1137,8 @@ def portal(user):
         out = as_user(user, f"flatpak run {flags} --command=bash {APP} -c \"$(cat {script})\" portal {what}", timeout=240)[1]
         res = {"out": out[-3000:]}
         for name, rc, ms, words in re.findall(r"^(\w+) rc=(\d+) ms=(\d+) (.*)$", out, re.M):
-            res[name] = {"rc": int(rc), "ms": int(ms), "words": words[:1500]}
+            # The first of each name counts; a second question is `<name>_2`.
+            res[name if name not in res else f"{name}_2"] = {"rc": int(rc), "ms": int(ms), "words": words[:1500]}
         return res
 
     def put(make):
@@ -1145,10 +1150,25 @@ def portal(user):
 
     def json_file(text):
         return put(f"printf '%s' '{text}' > $n")
+    def front_memory():
+        """The front end's memory now and at its highest since its start, in
+        bytes, and the limit it runs under."""
+        return ctl(f"show -P MemoryCurrent -P MemoryPeak -P MemoryMax -P MemorySwapMax {front}")[1].split()
     dark = '{"colorScheme":"dark","accentColor":"#0000ff"}'
     res = {"folder": sh(f"stat -c '%U %a %F' {folder}")[1],
            "wanted": sh("readlink /usr/lib/systemd/user/graphical-session.target.wants/" + unit)[1]}
     res["desktop"] = ctl("set-environment XDG_CURRENT_DESKTOP=Rouge")
+    stand_in = "/run/systemd/user/rouge-compositor.service.d"
+    os.makedirs(stand_in, exist_ok=True)
+    with open(f"{stand_in}/90-fg.conf", "w") as f:
+        f.write("[Service]\nType=simple\nExecStart=\nExecStart=/bin/sleep infinity\nExecStopPost=\n"
+                "ExecStopPost=-/usr/bin/systemctl --user stop graphical-session.target\n")
+    held_back = [w for w in os.listdir("/usr/lib/systemd/user/graphical-session.target.wants") if w != unit]
+    ctl(f"mask --runtime {' '.join(held_back)}")
+    ctl("daemon-reload")
+    res["session"] = ctl("start rouge-compositor.service")
+    time.sleep(1)
+    res["with_session"] = ctl(f"show -P ActiveState graphical-session.target {unit}")[1].split()
     ctl(f"stop {front} {unit}")
     res["first"] = app("settings settings file backend fonts")
     res["ceiling_flag"] = app("backend", f"--talk-name={BACKEND}")
@@ -1211,6 +1231,14 @@ def portal(user):
 
     # The service gone, in each way.
     json_file(dark)
+    res["front_memory"] = front_memory()
+    # The front end ended: the next question starts another, and is answered
+    # by it and by the service.
+    fronts = [ctl(f"show -P MainPID {front}")[1].strip()]
+    ctl(f"kill -s KILL {front}")
+    res["front_killed"] = app("settings")
+    fronts.append(ctl(f"show -P MainPID {front}")[1].strip())
+    res["front_pids"] = fronts
     ctl(f"restart {front}")
     res["stop"] = ctl(f"stop {unit}")
     res["stopped"] = app("settings")
@@ -1223,8 +1251,8 @@ def portal(user):
     # may leave it down.
     asks = (f"gdbus call --session --timeout 5 --dest {BACKEND} --object-path /org/freedesktop/portal/desktop "
             "--method org.freedesktop.impl.portal.Settings.ReadAll '[]' > /dev/null 2>&1")
-    rc, out = as_user(user, f"t=${{EPOCHREALTIME/./}}; for i in 1 2 3 4 5 6; do {asks}; systemctl --user show -P MainPID {unit}; "
-                            f"systemctl --user kill -s KILL {unit}; done 2>&1; echo ms=$(( (${{EPOCHREALTIME/./}} - t) / 1000 ))")
+    rc, out = as_user(user, f"t=$(date +%s%N); for i in 1 2 3 4 5 6; do {asks}; systemctl --user show -P MainPID {unit}; "
+                            f"systemctl --user kill -s KILL {unit}; done 2>&1; echo ms=$(( ($(date +%s%N) - t) / 1000000 ))")
     res["kill_six"] = {"out": out[-600:], "pids": re.findall(r"^(\d+)$", out, re.M), "ms": int((re.findall(r"^ms=(\d+)$", out, re.M) or [-1])[0])}
     res["killed_six"] = app("settings")
     ctl(f"reset-failed {unit}")
@@ -1250,7 +1278,12 @@ def portal(user):
     as_user(user, f"rm -rf {folder} {log} {home}/user/fg-portal-target")
     res["removed"] = not os.path.exists(folder)
     ctl("unset-environment XDG_CURRENT_DESKTOP")
-    ctl(f"stop {front} {unit}")
+    ctl("stop rouge-compositor.service")
+    time.sleep(1)
+    res["after_session"] = ctl(f"show -P ActiveState graphical-session.target {unit} {front}")[1].split()
+    ctl(f"unmask --runtime {' '.join(held_back)}")
+    shutil.rmtree(stand_in)
+    ctl("daemon-reload")
     return res
 
 
@@ -1642,7 +1675,10 @@ def main():
     step("ceiling", lambda: ceiling(user))
     # Signs the user out and in again.
     step("folders", lambda: folders(user, pw))
-    step("portal_folder", lambda: {"after": sh(f"stat -c '%U %a %F' /home/{user}/config/desktop")[1]})
+    # The person's manager makes the folder as it starts; `start` returns
+    # when it is up.
+    step("portal_folder", lambda: {"manager": sh(f"systemctl start user@{uid_of(user)}.service"),
+                                   "after": sh(f"stat -c '%U %a %F' /home/{user}/config/desktop")[1]})
     step("delete_data", lambda: delete_data(user))
     # The greedy app is gone by now: it is asked about before its install.
     step("would_get", lambda: would_get(user))
