@@ -485,6 +485,19 @@ echo "  103     1    1-02:00:00 lockf -k /elsewhere/.addon.lock /x/worktrees/t3/
         self.assertIn("t1 (compiling, asked 12 min ago), t2 (waiting, asked 1 min ago)", said)
 
 
+class BothSystems(unittest.TestCase):
+    """Every check of kit.yml's macOS job runs on macOS 27 too, as the same step (T1034)."""
+
+    def test_checks_run_on_both_systems(self):
+        text = open(os.path.join(os.path.dirname(WORKFLOW), "kit.yml")).read()
+        first, second = text[text.index("\n  macos:\n"):].split("\n  macos-27:\n")
+        steps = first[first.index("- name: Hand the module"):first.index("- name: Keep the renderer build")]
+        steps = re.findall(r"^    - (.*)$", steps, re.M)
+        self.assertGreater(len(steps), 10)
+        self.assertEqual([s for s in steps if not s.startswith("&mac-")], [], "a check has no name to share it by")
+        self.assertEqual(re.findall(r"^    - \*(mac-\S+)$", second, re.M), [s[1:] for s in steps])
+
+
 class Workflow(unittest.TestCase):
     text = open(WORKFLOW).read()
 
