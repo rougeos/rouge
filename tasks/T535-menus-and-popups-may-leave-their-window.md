@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T00:28Z
+updated: 2026-12-23T00:36Z
 ---
 
 ## Goal
@@ -273,3 +273,12 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - The frame trace on lavapipe: after the click, focus=true at +0.3 ms, then window frames end at +1.5 and +21 ms, and the view comes at +38 ms. The menu's view seems to wait for the next frame tick after those frames. Each frame's timing and kind is now traced on both paths, to split it.
   - Press to first frame: lavapipe 48.2 against 24.7 ms; CPU painter 31.7 against 23.8 ms.
   - Waiting from now on run 20261223-002847-a187, in the background.
+- 2026-12-23T00:36Z Run 20261223-002847-a187: the part passes whole, 42 PASS, exit 0, 55.6 s. Unit tests 2 of 2.
+  - KNOWN on the popup path: the first right-click after a menu closed opened nothing, 3 of 4 times (T583).
+  - The lavapipe spike still fails os.surface.reactivated. Its trace shows the press on the other app's window never took the keyboard from ours (no focus=false came), so ours rightly kept its active look. The check now makes that press again, with a KNOWN line naming T583.
+  - The press split on lavapipe, popup path against window path:
+  - the window's frames after the click each take under 1 ms, so the drawing thread is not what waits;
+  - click to view is 39 against 24 ms, and that click is also the one that gives the window back its keyboard (focus=true at +0.3 ms);
+  - view to the popup's first frame is 8.7 against 5.2 ms.
+  - The spike now measures the press again with the window refocused first, to tell the two apart.
+  - Waiting from now on run 20261223-003630-0c11, in the background.

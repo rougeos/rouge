@@ -5,7 +5,7 @@ status: in-progress
 owner: launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T00:28Z
+updated: 2026-12-23T00:41Z
 ---
 
 ## Goal
@@ -50,3 +50,21 @@ Also from that look: a message that is no launch at all (a ping, an introspectio
 - 2026-12-23T00:28Z Design read by the kit coordinator (#3356): 1, 2, 3 (as the last step, a fork patch) and 5 as proposed; 4 changed: no new call; a kept app's stub goes on windowless at the end of its quiet time, counted from the first refused call.
   - Read: today the quiet time IS pushed back by each refused call (Shared::decided sets Refused(now)); S2 fixes it.
   - Branch kit/t584-serving-bounds from main; S1 begins.
+- 2026-12-23T00:35Z S1 committed on kit/t584-serving-bounds (0a5b35dc5, [skip ci]); remote job 20261223-003500-057a started.
+  - A caller in our mount namespace with root / is read from /proc alone; any other caller's root is looked under on a thread within 200 ms (ROOT_READ_WITHIN), refused com.rougeos.Launch.Stalled past it.
+  - One count of stuck reads for the app (new kit_core::stuck): the judging of opens and the reads of roots together, cap 4.
+  - Verdicts keep allowed callers (with their group), refused ones, and ones refused unread for 1 s; 256 each, the oldest forgotten; forgetting never allows.
+  - Checks: launches.serving.* (ours-from-proc, not-dumpable, one-connection-flood, chroot, own-namespace, root-stalls, stuck-cap, stuck-come-back); kit-core unit cases.
+- 2026-12-23T00:38Z S1 job 20261223-003500-057a at 0a5b35dc5: launches 82 PASS / 4 FAIL, kit-core 93/94.
+  - Passed: serving.ours-from-proc, not-dumpable (UnknownCaller, in words), one-connection-flood (2 questions for 300 calls in 1.5 s; another caller's activate taken meanwhile), stuck-come-back.
+  - Failed: chroot, own-namespace, root-stalls, stuck-cap: this container allows no user namespace (unshare EPERM), so the check's caller could not make a root of its own. One unit case used a file where a folder was meant.
+  - Fixes (f1fd7ed6d): the decision is kit_core::launch::is_our_root, with its unit case; the check chroots as the container allows and reports a root the machine cannot make as UNJUDGED; a chroot holding /.flatpak-info is refused Sandboxed.
+  - Job 20261223-003850-f038 started, with a probe of the container's user and rights.
+- 2026-12-23T00:39Z The coordinator, 2026-12-23, from the agent's status on step 1: on the build machine 82 checks passed; the four that need a caller with a root of its own could not be made there (the container refuses a user namespace), so they are being reshaped and will print unjudged where the machine cannot make such a caller. The coordinator's rule: they are judged on at least one architecture of the hosted run before step 1 lands.
+  - Confirmed by the agent in the code on main: each refused call pushed the quiet time back, so one client could keep a kept app's start waiting for good. Step 2 counts it from the first refused call.
+- 2026-12-23T00:40Z Coordinator (#3373): the lines needing a caller with a root of its own must be judged on at least one hosted architecture before step 1 lands.
+  - Done (87e85c65b): root-stalls, stuck-cap and stuck-come-back now use a checks' hook, KIT_TEST_FOREIGN_COMM (test-hooks only): a caller of that process name has its real root looked under as if not ours, so the bound and the stuck count are judged on any machine.
+  - chroot, chroot-sandbox and own-namespace still need a real root; where the machine refuses, they are UNJUDGED and print what it lets a process make (uid, chroot, user and mount namespaces).
+  - Stopped my queued job 20261223-003850-f038 (superseded by this commit); job 20261223-004018-a564 started.
+- 2026-12-23T00:41Z Coordinator (#3375): chroot and chroot-sandbox must be judged on the hosted run; own-namespace may stay unjudged there, its real case to be judged in the image's test (the coordinator asks the base system's coordinator), and T584 stays open until it is.
+  - opens.md says so as it stands today (eec17e652).

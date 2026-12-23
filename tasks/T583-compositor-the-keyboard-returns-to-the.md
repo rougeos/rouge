@@ -5,7 +5,7 @@ status: in-progress
 owner: resize corners agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T00:04Z
+updated: 2026-12-23T00:38Z
 ---
 
 ## Goal
@@ -20,10 +20,10 @@ The framework's side keeps a window's active look while its own popup holds the 
 
 ## Done when
 
-- [ ] When a grabbing popup is destroyed or dismissed, the keyboard goes back to its parent (the popup below it, or the window) in the same turn, with no input needed; a check on both painters
-- [ ] A key pressed right after a menu closes reaches the window: a check that sends Escape then a letter, with no pointer event between
-- [ ] Nested popups: closing the inner one gives the keyboard to the outer one, not the window
-- [ ] The whole headless check passes; the README says it
+- [x] When a grabbing popup is destroyed or dismissed, the keyboard goes back to its parent (the popup below it, or the window) in the same turn, with no input needed; a check on both painters
+- [x] A key pressed right after a menu closes reaches the window: a check that sends Escape then a letter, with no pointer event between
+- [x] Nested popups: closing the inner one gives the keyboard to the outer one, not the window
+- [x] The whole headless check passes; the README says it
 
 ## Log
 
@@ -51,3 +51,21 @@ The framework's side keeps a window's active look while its own popup holds the 
   - The coordinator agreed to fix the nested grab on our side, with conditions: the reason written at grab(), checks with the submenu's serial from hover and from a key, no leave or enter told to the window, and a press outside still dismissing the whole chain at once.
   - Commit a4c85742 [skip ci]: grab() sets the keyboard grab under a fresh serial, then the pointer grab, then the keyboard grab under its own serial. docs/upstream.md starts the compositor's list of library workarounds, and the README names it.
   - Remote job 20261223-000408-67e7: the step on the base's state.rs, then the branch's unit tests, clippy, the step and the whole check.
+- 2026-12-23T00:34Z Job 20261223-000408-67e7, head a4c85742:
+  - On the base's state.rs the step fails 14 of 24, including the submenu grabbed with its menu's serial (kevents leave:popup,enter:submenu,leave:submenu,enter:main; no keyboard grab left). The submenu with a key's serial opens correctly on the base, as expected.
+  - On the branch the step passes 24 of 24 on both renderers. Unit tests 109/109, clippy clean.
+  - Whole headless check: exit 0, 2536 PASS, 0 FAIL, 1 UNJUDGED (pixman frame time, machine loaded). The 54 tracebacks are T578's, not on main yet.
+  - Case 3's pointer was not over the menu: it passed on the base because of the focus order, not a lost press. It now stands on the menu itself (commit 940ef256). Job 20261223-003407-98bf runs the step alone on the base and on the branch.
+- 2026-12-23T00:37Z Job 20261223-003407-98bf, head 940ef256, the step alone:
+  - On the base: 14 FAIL. The right click after Escape now has the pointer on the menu (at 45,25 of it). The press arrives, but with the keyboard's enter late, at the click: order kenter press release. That is the menus agent's 'focus true at the click'.
+  - On the branch: 24/24 PASS, order press release.
+  - Ready for a hosted run on the coordinator's word.
+- 2026-12-23T00:37Z checked: When a grabbing popup is destroyed or dismissed, the keyboard goes back to its parent (the popup below it, or the window) in the same turn, with no input needed; a check on both painters
+- 2026-12-23T00:37Z checked: A key pressed right after a menu closes reaches the window: a check that sends Escape then a letter, with no pointer event between
+- 2026-12-23T00:37Z checked: Nested popups: closing the inner one gives the keyboard to the outer one, not the window
+- 2026-12-23T00:37Z checked: The whole headless check passes; the README says it
+- 2026-12-23T00:37Z The coordinator, 2026-12-23: the agent's work read (the diff of the state file and its report). Both causes are cured on our side with no patch to the library: a popup gone moves the keyboard in the same turn to the menu below or the window, and ends both grabs once no grabbing popup is left; a submenu opened with its menu's serial keeps its keyboard grab by taking it in three steps, with the library's reason written at the place. The step's lines were seen to fail on main first (14 of 24) and pass on the branch (24 of 24, both painters).
+  - Before the hosted run: the branch takes main, which holds the check that fails a step on an unraised traceback (T578); its 54 tracebacks must be gone, not passed over.
+  - No outside reading: nothing new that a client can ask.
+- 2026-12-23T00:38Z Merged origin/main (T578 included) as bcc39686. Added the third row of docs/upstream.md, Smithay's focus_changed not called when the focus is unset (35a26c21).
+  - Remote job 20261223-003825-01fd on the merged head: build, unit tests, clippy, and the steps around popups, grabs, focus and keys.
