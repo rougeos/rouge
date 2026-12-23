@@ -99,6 +99,25 @@ class Hosted(unittest.TestCase):
         self.assertFalse(os.path.lexists(os.path.join(self.dir.name, "build/hosted-jobs/gh-7/files/out")))
         self.assertIn("job-files/out", err.getvalue())
 
+    def test_a_command_of_several_words_is_refused_on_both_places(self):
+        given = []
+        for name, value in {"hosted_start": lambda branch, command, o: given.append(command) or "gh-7",
+                            "start": lambda cfg, branch, command, proof=False: given.append(command) or "id",
+                            "config": dict}.items():
+            self.addCleanup(setattr, remote, name, getattr(remote, name))
+            setattr(remote, name, value)
+        self.addCleanup(setattr, sys, "argv", sys.argv)
+        script = "set -uo pipefail\necho \"a  b\" 'c'"
+        for place in (["--hosted"], []):
+            for words, code, wanted in (([script], 0, [script]), (["bash", "-c", script], 2, []), (["npm", "test"], 2, [])):
+                given.clear()
+                sys.argv = ["remote", "start", *place, "kit/t1-x", "--", *words]
+                err = io.StringIO()
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+                    self.assertEqual(remote.main(), code)
+                self.assertEqual(given, wanted)
+                self.assertEqual("one quoted string" in err.getvalue(), code == 2)
+
     def test_a_command_that_compiles_the_framework_is_seen(self):
         for command, rust in (("crates/node-host/build-addon.sh", True), ("cargo test --locked -p kit-core", True),
                               ("cd system && cargo build --release", False), ("npm test", False)):

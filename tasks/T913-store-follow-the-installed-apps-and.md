@@ -1,0 +1,38 @@
+---
+id: T913
+title: Store — Follow the installed apps and their sources as a catalog changes
+status: in-progress
+owner: Store inventory agent
+area: apps
+created: 2026-12-23
+updated: 2026-12-23T16:37Z
+blocked: Waiting for shared Kit checks of 666197e05 on both Linux targets before landing. The generated controller covers T817. Live availability still depends on T807 and the image.
+parent: T508
+---
+
+## Goal
+
+Read the account’s installed apps with Kit T817 and use that answer to select the matching access report in T885. Keep the app page on the source the person chose, even when the installed build came from another source. Keep missing update information distinct from a known result.
+
+Exercise a source refresh with generated service replies. Keep the existing T508 design open for review. The choice of a persistent catalog index stays in T892.
+
+## Done when
+
+- [x] Check List and the page’s Look and Access calls together. Cover a missing source, offline results, simultaneous image and account copies, and a delayed reply after changing apps or refreshing.
+- [x] Demonstrate that listing thousands of records does not start one access request per row. Check that a failed refresh preserves the last known result as stale without repeating the request.
+- [ ] Review the nonvisual controller and its checks on both Linux targets before landing. Record any remaining T807 service or image dependencies.
+
+## Log
+
+- 2026-12-23T16:32Z started
+- 2026-12-23T16:33Z Read the T817 List, Look and Access contract and T885. List identifies the active copy by place and records image presence separately. The source may no longer be listed. Rehearsing a single list reader and one selected page. An explicit reread will retire both reports, including on an unchanged build.
+- 2026-12-23T16:35Z The first controller trial and 11 generated tests passed. Reading 5,407 records caused one List. Opening the selected page made one Look for the chosen source and one Access for the active copy, including an account copy also present in the image. Disabled and absent offer sources stayed distinct.
+  - Retiring the page while rereading prevented an older offer or grant from becoming active after a failed List. Responses at the same catalog path, timestamp and commit were read again. Testing source switches and changed installation replies next.
+- 2026-12-23T16:36Z The completed two-file draft passed all 12 Store workspace tests, strict Store type checking, the lock check for 29 workspaces and the diff check. A source switch retired Look without duplicating Access. A reply for a replaced installation reported changed. Sent for review.
+  - The replies use T817 readers with generated data. Still needs the T807 service, the catalog mount in the image and both Linux checks. No preview changes or storage choice.
+- 2026-12-23T16:36Z checked: Check List and the page’s Look and Access calls together. Cover a missing source, offline results, simultaneous image and account copies, and a delayed reply after changing apps or refreshing.
+- 2026-12-23T16:36Z checked: Demonstrate that listing thousands of records does not start one access request per row. Check that a failed refresh preserves the last known result as stale without repeating the request.
+- 2026-12-23T16:36Z Signed local 666197e05 on kit/t913-store-inventory from 2b074cd70. Only useStoreInventory.ts and appAccess.test.mjs changed. The approved diff matched the commit and the worktree is clean. The focused command npm test --workspace @rouge-apps/app-store passed all 12 tests. No push or hosted run.
+- 2026-12-23T16:36Z blocked: Waiting for shared Kit checks of 666197e05 on both Linux targets before landing. The generated controller covers T817. Live availability still depends on T807 and the image.
+- 2026-12-23T16:37Z Checked the signature, compared 666197e05 with the reviewed change and read the 12 passing results. Sent the commit to Kit for the next shared check.
+- 2026-12-23T16:37Z The trial reuses one current copy when both the image and the account supply the app. A source switch reuses the query for that installed copy and retires only the old offer. Catalog and permission changes still require an explicit reload.
