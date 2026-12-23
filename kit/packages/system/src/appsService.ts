@@ -53,6 +53,10 @@ export interface AppSource {
   readonly isOurs: boolean;
   /** False once it was turned off or removed in this account. */
   readonly isOn: boolean;
+  /** Its default branch. A source can offer an app in more than one: `look`
+   *  takes this one, else `stable`, else the first by name. In the catalogue's files, an app's
+   *  entry for a branch is the one whose flatpak bundle is app/ID/ARCH/BRANCH. */
+  readonly branch: Given<string, "not-given">;
   readonly catalogue: Given<AppCatalogue, "never-fetched">;
 }
 
@@ -117,6 +121,7 @@ export interface InstalledAccess {
   readonly place: "account" | "image";
   /** The installed build: another than `look`'s when the source offers a newer one. */
   readonly source: string;
+  readonly branch: string;
   readonly commit: string;
   readonly access: Given<AppPermissions, "not-readable" | "rules-not-readable" | "too-many">;
 }
@@ -124,6 +129,8 @@ export interface InstalledAccess {
 export interface OfferedApp {
   readonly id: string;
   readonly source: string;
+  /** The one that all of this is about, and that an install would take. */
+  readonly branch: string;
   readonly name: Given<string, "no-catalogue" | "not-listed">;
   readonly developer: Given<string, "no-catalogue" | "not-listed">;
   /** To be shown only: the newest in the catalogue as last fetched, which can be older than
@@ -273,6 +280,7 @@ function readSource(item: unknown): AppSource {
     title: textOf(o.title),
     isOurs: truthOf(o.ours),
     isOn: o.state === "on",
+    branch: givenText(o, "branch", ["not-given"]),
     catalogue: given(o, "catalogue", (v) => {
       const c = fieldsOf(v);
       return { path: textOf(c.path), askedAt: countOf(c.asked) };
@@ -285,6 +293,7 @@ function readOffered(answer: unknown): OfferedApp {
   return {
     id: textOf(o.id),
     source: textOf(o.source),
+    branch: textOf(o.branch),
     name: givenText(o, "name", ["no-catalogue", "not-listed"]),
     developer: givenText(o, "developer", ["no-catalogue", "not-listed"]),
     version: givenText(o, "version", ["no-catalogue", "not-listed", "not-given"]),
@@ -303,6 +312,7 @@ function readAccess(answer: unknown): InstalledAccess {
     id: textOf(o.id),
     place: placeOf(o.place),
     source: textOf(o.source),
+    branch: textOf(o.branch),
     commit: textOf(o.commit),
     access: given(o, "access", readPermissions, ["not-readable", "rules-not-readable", "too-many"]),
   };
