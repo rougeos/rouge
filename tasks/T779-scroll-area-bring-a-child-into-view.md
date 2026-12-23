@@ -5,7 +5,7 @@ status: in-progress
 owner: t674-canvas-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:53Z
+updated: 2026-12-23T14:57Z
 ---
 
 ## Goal
@@ -50,3 +50,11 @@ Today a scroll area can be shown at its start or its end only from top to bottom
   - macOS: the window draws now, and the first two results pass. Then the check stopped, waiting for a frame after a press that changes nothing. It now reads the places at rest, and asks a frame only of a press that must draw one.
   - unit-pictures (arm64): the check's app had two classes in one className, which the structure test refuses. Fixed; that test was missing from the remote jobs.
   - main merged in (dbeec5a31). A remote job runs the rewritten check before and after, with the packages' unit tests.
+- 2026-12-23T14:32Z Hosted run 51351674651 on dbeec5a31: every arm64 job and the macOS job passed; x86_64 was still running when read.
+  - scroll-into-view on macOS: 8 results, all PASS. The ninth, the focus ring, needs real keys and is Linux's.
+  - Not run: the rewritten check on main's code, with 10 repeats on the change. The build machine refused the job (13 GB free, 15 needed). The version before it did fail on main (20261223-123735-1f36), and the ways it judges a move are the same.
+- 2026-12-23T14:34Z Taken by the coordinator for the joint run at dbeec5a31. The proof on main's code may follow the landing.
+- 2026-12-23T14:49Z The short job is on the build machine (20261223-144950-4565): the check on main's code, which must fail, and ten repeats with the change.
+- 2026-12-23T14:57Z The missing proof is there (remote job 20261223-144950-4565, on dbeec5a31):
+  - on main's code the check fails at each of the five cases it reaches: end, start, smallest move, both axes, added column. It stops there, as main has no focusFirst, so the four focus checks were not run on main.
+  - With the change: ten repeats, 9 results each, 90 PASS, no FAIL.

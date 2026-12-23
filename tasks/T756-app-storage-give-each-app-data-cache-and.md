@@ -5,7 +5,7 @@ status: in-progress
 owner: OS agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T14:13Z
+updated: 2026-12-23T15:44Z
 parent: T682
 ---
 
@@ -75,3 +75,8 @@ Apply this to image apps and Flatpaks. Coordinate with T657 on private temporary
 - 2026-12-23T14:12Z Coordinator: run 51336568710 read. Every job is green but one test, R3 (a power cut while room is taken back). Its evidence shows the system right and the test wrong: the answer stood on the console behind the shell's prompt, with nothing held and the data identical, and the update was then prepared. The line reader is repaired in the merge.
   - Merged into main with the spec text. Two test files met changes that had landed since; both sides are kept.
 - 2026-12-23T14:13Z Coordinator: part 1 is on main (4a40ef4fd). Installed apps have their own data, config, state, cache and tmp folders. Part 2, the image's own apps, waits for the desktop's half (T757).
+- 2026-12-23T15:40Z started
+- 2026-12-23T15:44Z Second half, the apps of the image: begun on base/image-app-folders, from main. Not pushed.
+  - The place is the image's launcher, as the coordinator decided; no reason against it found so far.
+  - Read: the opener in the coming desktop pin gives a program it starts the session's folders back from HOST_XDG_*, and starts it through the user manager.
+  - Next: the checks, as a guest script, seen to fail with the launcher as it is.

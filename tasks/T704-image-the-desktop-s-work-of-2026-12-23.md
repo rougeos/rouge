@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T14:40Z
+updated: 2026-12-23T15:44Z
 ---
 
 ## Goal
@@ -115,3 +115,33 @@ What it brings: no window is shown before its first content (T590), the blur beh
 - 2026-12-23T14:40Z The merge of main (4a40ef4fd) is committed on desktop-pin4-next, 99db3eebc, signed and not pushed. It holds G12, DL4 for the six folders and G8's comparison.
   - The VM's making was cut off when the session closed. Nothing of it was left running; the disk is being made again from run 51320947539. Then the graphics test with the comparison, then DL1 to DL4.
   - The patch that takes the background program out (b49f9aa40, T810) was tried on top of the merge: no conflict, and nothing under os/ still names the program but G3's own check. It goes in with Kit's pin, in one commit.
+- 2026-12-23T15:03Z The graphics test ran in a VM of my own, on the aarch64 image of run 51320947539 with the tests of 99db3eebc.
+  - G7 to G10 and G12 pass. G11 (the picture helper) fails only because that image is older than the helper.
+  - G8's comparison works, in 21 s and 6 s of download: Files' first frame, five starts each, taking turns on one machine.
+  - main's (96c35739): median 222.9 ms (172.6 to 353.0), drawn on the CPU.
+  - the current pin's (4b175fa0): median 632.1 ms (564.4 to 1220.9), drawn on the software GPU. 2.84 times main's.
+  - So the bar is measurable in the full run. This is the old pin, without T766.
+  - DL1 to DL4 are running in the same VM.
+- 2026-12-23T15:06Z The desktop as one program (T809) is prepared, not pushed, as a commit of its own (21145038b on the local branch desktop-pin4-parts, on top of T810's patch). It goes into the pin's commit only if the pin holds kit/apps/shell.
+  - The program takes the menu bar's place in the image; the bar's folder and its piece file are gone, and nothing in the image names them.
+  - Tried against adc72d254 with the element's own build steps: the bundle builds (289 KiB) and the piece file has its four expected lines. Not tried on an image.
+  - New check in G7: exactly one piece reserves space along the top, and every piece whose file says it reserves space got its zone. A piece's file does not say which edge, so the check reads the compositor's log. It reads the VM's real log right, and its tests hold a case with two bars.
+  - DL1 to DL4 in the VM: the setup is done (46 s), the TEST app's install is running.
+- 2026-12-23T15:23Z Kit's next pin (a870cf48c, not landed yet) is prepared on desktop-pin4-next with T810's patch, not pushed. main is merged (2f19bbf2f).
+  - Tried before any run: the pin's compositor, framework and apps laid over the image of my VM, from Kit's own arm64 programs (run 51361676102) and our elements' JavaScript steps.
+  - G3, G5, G7, G9, G10 and G12 pass. The wallpaper is on the screen, no background program is installed or runs, and OOMPolicy reads continue.
+  - G8 had one outdated check, which would have made the full run red: Files now refuses gio open /usr and says why (T630). The check expects that now (T631).
+  - N1 ran an old script by a slip of mine, and G11 needs a newer image. N1 and G7 are running again.
+  - Files' first frame: 785 ms against 751 for main's, on a very loaded Mac. It is measured again.
+  - The compositor's and the helper's digests stand, vendored again. The renderer's new one is being computed.
+  - Not in this commit: kit-artwork (T677). It needs a socket, a unit and both outside reviews.
+- 2026-12-23T15:33Z The fetch that gives the renderer's new digest runs outside the locks now, at low priority, as the coordinator asked: it only downloads.
+  - N1 and G7 to G12 run again in the local VM with the pin's desktop laid over the image. The pin is committed once G8's corrected check has passed there. Nothing is pushed.
+- 2026-12-23T15:36Z Two slips of mine, found and put right.
+  - The first fetch of the renderer's crates passed with the old digest, and that pass proved nothing. The cargo-vendor source keeps vendored trees by digest, so with the old digest in the element it took the old tree and never looked at the new lock file. All three digests (renderer, kit/system, compositor) are now being computed for real, with an impossible digest set for the trial.
+  - My first VM run left its holder of a shared build slot behind: one of the three slots was kept for about 12 minutes with nothing running. It is ended and the slot went to the next agent.
+  - Cause: os/tools/mac-vm watches one file name per folder, so a second run within two seconds of the first keeps the first holder alive. A name of its own for each run would cure it; not changed here, for the coordinator to decide.
+- 2026-12-23T15:44Z The next pin is committed locally, on Kit's a870cf48; nothing is pushed.
+  - The renderer's crates have a new digest, 05419290, vendored fresh and compared. The digests of kit/system and the compositor were computed again for real and stand.
+  - In the local VM, with the pin's desktop laid over the image: N1, G7, G8, G9, G10 and G12 pass. G8's corrected check read Files' refusal of /usr, exit code 2. G11 fails as expected: that image is older than the picture helper.
+  - That run took no first-frame figure. Two trace lines had cut into each other in the journal, which ended the comparison, and G8 passed without it because the figure is only recorded. The reading passes over a cut line now, with unit tests; the group runs once more in the VM to see it measure.
