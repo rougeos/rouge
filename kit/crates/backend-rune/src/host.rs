@@ -143,7 +143,10 @@ impl Host {
         // A cold start's first content, and the frame that shows it (KIT_TRACE_LAUNCH).
         crate::launches::first_content(tx, !self.tree.nodes.is_empty());
         // The window's first present waits for content (first_content.rs, T590).
-        crate::first_content::applied(!self.tree.nodes.is_empty(), b.loading, b.content_size, b.tells_late_size);
+        let stays_held = crate::first_content::applied(!self.tree.nodes.is_empty(), b.loading, b.content_size, b.tells_late_size);
+        if stays_held && (changed || b.content_size.is_some()) {
+            self.lay_out_held();
+        }
         if b.notify {
             let seq = b.seq;
             // A shell app's tree has no window to present it until a surface shows it: then the
@@ -160,6 +163,14 @@ impl Host {
         s.last_apply_us = us;
         s.last_ops = n;
         changed
+    }
+
+    /// The window has content and stays held, loading: it is laid out now if the app follows the
+    /// size of something in it (view_size.rs).
+    pub(crate) fn lay_out_held(&self) {
+        if self.tree.nodes.values().any(|n| n.props.follows_size) {
+            crate::first_content::lay_out_held();
+        }
     }
 
     /// Whether a node is inside an element that ignores focus at start (`ignores_autofocus`), or

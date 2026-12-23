@@ -12,6 +12,10 @@
 //! between its release and its first frame: the last size given before that frame counts, and a
 //! later one does nothing (content_size.rs works out the window's).
 //!
+//! A loading window whose app follows the size of an element (`useViewSize`, T865) is laid out
+//! while it is held, at the size it opens at, after each batch that changed something: the app is
+//! told the size, and its display's scale, in time to draw for them before the first frame.
+//!
 //! A window with no content is never shown, however long (the owner's answer, 2026-12-23). After
 //! 1 s the app's log says that it is still held, naming the app.
 
@@ -118,8 +122,9 @@ pub(crate) fn window_made() {
 /// A batch was applied (or a window opened on what was applied before): `has_content` when the
 /// tree has something in it, `loading` when the batch says the window's loading state changed,
 /// `content_size` when it says the size of its content did (`tells_late`: one that comes too late
-/// is said in the log, for the app's developer).
-pub(crate) fn applied(has_content: bool, loading: Option<bool>, content_size: Option<Option<ContentSize>>, tells_late: bool) {
+/// is said in the log, for the app's developer). Whether the window has content and stays held,
+/// loading.
+pub(crate) fn applied(has_content: bool, loading: Option<bool>, content_size: Option<Option<ContentSize>>, tells_late: bool) -> bool {
     let window = {
         let mut s = state();
         if let Some(l) = loading {
@@ -139,11 +144,11 @@ pub(crate) fn applied(has_content: bool, loading: Option<bool>, content_size: Op
             }
         }
         if s.released || !has_content || !crate::closing::WINDOW_OPEN.load(std::sync::atomic::Ordering::Relaxed) {
-            return;
+            return false;
         }
         if s.loading {
             if s.waiting {
-                return;
+                return true;
             }
             s.waiting = true;
             let window = s.window;
@@ -151,11 +156,45 @@ pub(crate) fn applied(has_content: bool, loading: Option<bool>, content_size: Op
                 std::thread::sleep(LOADING_WAIT);
                 release(window);
             });
-            return;
+            return true;
         }
         s.window
     };
     release(window);
+    false
+}
+
+/// The held window is laid out, drawing nothing, at the size it would open at now, and what is
+/// followed in it is told to the app. It stays held.
+pub(crate) fn lay_out_held() {
+    let Some(h) = crate::HANDLE.get() else { return };
+    let window = state().window;
+    let choosing = crate::view_size::choosing();
+    h.app.fit_held_present(move |size, room, _is_settled| {
+        let _ = &choosing;
+        held_size(window, size, room)
+    });
+}
+
+/// The size the held window numbered `window` takes for now, as `first_size` would choose it. Its
+/// release chooses again: what the app gives until then still counts.
+fn held_size(window: u64, size: (f32, f32), room: Option<(f32, f32)>) -> Option<(f32, f32)> {
+    let content = {
+        let mut s = state();
+        if s.window != window || s.released {
+            return None;
+        }
+        if s.content_size.is_none() && !s.left_size {
+            return None;
+        }
+        // Should the app take the size back before the release, the window has to leave it.
+        s.left_size = true;
+        s.content_size
+    };
+    match content {
+        Some(content) => Some(crate::content_size::window_size(content, size, room)),
+        None => OPENING_SIZE.get().copied(),
+    }
 }
 
 /// The open window's hold, for the trace lines: "held" (no content yet), "loading" (content, its
@@ -185,7 +224,11 @@ fn release(window: u64) {
     crate::launches::trace_first("release");
     let Some(h) = crate::HANDLE.get() else { return };
     if is_fitted {
-        h.app.release_first_present_fitted(move |size, room, is_settled| first_size(window, size, room, is_settled));
+        let choosing = crate::view_size::choosing();
+        h.app.release_first_present_fitted(move |size, room, is_settled| {
+            let _ = &choosing;
+            first_size(window, size, room, is_settled)
+        });
     } else {
         h.app.release_first_present();
     }
