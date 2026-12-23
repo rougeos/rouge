@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T00:36Z
+updated: 2026-12-23T00:47Z
 ---
 
 ## Goal
@@ -282,3 +282,21 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - view to the popup's first frame is 8.7 against 5.2 ms.
   - The spike now measures the press again with the window refocused first, to tell the two apart.
   - Waiting from now on run 20261223-003630-0c11, in the background.
+- 2026-12-23T00:45Z Run 20261223-003630-0c11: no line fails anywhere. The popup path passes whole on lavapipe, on the CPU painter and in the part (42 PASS, exit 0, 56.5 s).
+  - KNOWN lines, all T583: the first right-click after a menu closed opened nothing, 3 of 4 times; and the press on another app's window that closed the menu did not give that window the keyboard.
+  - The job's script then ended on a broken pipe while printing traces (exit 141), before the unit tests (they passed 2 of 2 in the run before) and before its own cleanup. A short job 20261223-004536-554a removes the scratch. The script now cleans up on any exit.
+  - The press split, popup path against window path:
+  - CPU painter: press to view 19.7 against 20.3 ms; all of the +8.2 ms is after the view (the popup's creation, configure and first paint).
+  - lavapipe: press to view 39.0 against 20.6 ms, view to first frame 12.8 against 4.8 ms.
+  - With the window given the keyboard back first, the press to view is still 43.0 ms. So the window's refocus is not what costs the 18 ms; its cause is not found yet.
+- 2026-12-23T00:46Z The coordinator, 2026-12-23, on the agent's run on the build machine: the popup path passes whole (42 lines, no failure, both painters and the part).
+  - Press to first frame, popup against menu in the window, on the CPU painter: 32.0 against 23.8 ms. The press reaches the view at the same time on both; all of the gap comes after it: the new surface's creation, its configure round trip and its first paint. That is the popup path's price, to be written in the README.
+  - On the software GPU path the gap is larger (52.9 against 26.3 ms) with 18 ms before the view not found. The coordinator stopped the hunt there: nobody uses that path, and the figure that decides the default is a real GPU's, asked for at the laptop's trial.
+  - Ruling (D63): the press that dismisses a menu is consumed. It reaches no window and the keyboard goes back to the menu's own window; a second press on another app's window activates it. The check says this rule, and it is the compositor's to guarantee (T583).
+  - Not accepted as written: a look at the window's state made 120 ms after a popup closed. The agent is asked whether the active look can follow the toplevel's own activated state instead.
+  - The macOS workflow step goes in as its own commit; the coordinator starts and reads that run.
+- 2026-12-23T00:47Z The kit.yml macOS step (os.mac) is committed alone, after a merge of origin/main, and pushed with [skip ci] (ee1e84e2d). The coordinator starts its run (#3380).
+  - The coordinator's rulings, #3380:
+  - lavapipe's 18 ms before the view is written as not found, and left; the CPU painter's split goes in the README as the popup path's price.
+  - The window's look should follow the toplevel's activated state, not a timer.
+  - The press that dismisses a menu is consumed (D63): the focus-away check needs its two presses by design.

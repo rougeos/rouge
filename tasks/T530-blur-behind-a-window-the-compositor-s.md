@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T00:31Z
+updated: 2026-12-23T00:46Z
 ---
 
 ## Goal
@@ -274,3 +274,10 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - Removed: claims owed across frames, the hold for room, pictures kept for materials out of the frame, the give-up for one material, the caps on what is in front.
   - The coordinator's ruling of the round before (a failure to draw what is behind counts toward nothing) is withdrawn.
   - The cut is read once by both outside readers before it lands. The reader's text is kept untracked in the coordinator's build folder.
+- 2026-12-23T00:46Z The fourth look's cut, coded as ruled (f9126cde4, local; pushed after T588's job):
+  - schedule.rs is a pure admission (rank, then front to back, within 32 and two outputs' worth of pictures) and a keep-or-blur decision; Health is kept, its end of frame on every frame.
+  - Owed claims, the room hold, deferral, the per-material give-up, idle pictures, known and Fail's split are gone.
+  - A material's place has nothing in front taken away; wholly covered by one opaque rectangle, it is skipped.
+  - Rectangle work on client or element geometry goes through 64-bit helpers in one place; a material's own parts are cut to the output grown by an output where they enter.
+  - Frozen kept: decided per frame from the grab flag and the picture's own record.
+  - schedule.rs is 400 lines with its tests (was 1700).
