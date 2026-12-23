@@ -11946,6 +11946,55 @@ def activation(renderer, target, work):
                   f"and then {'in front' if comes else 'marked'}: {s} (T511)")
             gone(p)
 
+        # An app pressed in a window behind opens one: after the button's
+        # release, which brings that window forward first.
+        reset()
+        c, ic = opened(rgb="8855aa")
+        c("asked off")
+        wc = byid(ic)
+        on_c, b_corner = (wc["x"] + wc["width"] - 8, wc["y"] + wc["height"] - 8), (wb["x"] + 8, wb["y"] + 8)
+        for what, since in (("whose window behind was pressed", False), ("the same, a key pressed since", True)):
+            click(b_corner)
+            order = state()
+            button(on_c, "press")
+            if since:
+                key(KEY_A)
+            c("extra 1 120 80 448822")
+            during = state()
+            i = next(i for i in during[1] if i not in order[1])
+            m = byid(i)["attention"]
+            button(on_c, "release")
+            ok = wait_for(lambda: state()[0] == [ic if since else i], 2)
+            s = state()
+            check(order[0] == [ib] and during == ([ib], order[1][:-1] + [i, ib]) and m == since and ok and s[1][-1] == s[0][0] and byid(i)["attention"] == since,
+                  f"{renderer}: a new window of an app {what}: under the other while the button is held ({during}, marked: {m}), then {'still behind' if since else 'in front'}: {s} (T511)")
+        gone(c)
+
+        # One window closes, the app's next one opens (a splash screen).
+        for what, how in (("whose window with the keyboard has just closed", ""), ("the same, a key pressed since", "key"),
+                          ("whose window closed without the keyboard", "behind"), ("that is not the one whose window has just closed", "other")):
+            reset()
+            c, ic = opened(rgb="8855aa")
+            c("asked off")
+            if how == "behind":
+                click(b_corner)
+            c("unmap")
+            between = state()
+            if how == "key":
+                key(KEY_A)
+            if how == "other":
+                p, i = opened("120 80", env=cenv)
+            else:
+                i = ic
+                c("remap")
+            s, m = state(), byid(i)["attention"]
+            want = ([i], [id_, ia, ib, i]) if not how else ([ib], [id_, ia, i, ib])
+            check(between == ([ib], [id_, ia, ib]) and s == want and m == bool(how),
+                  f"{renderer}: a new window of an app {what}: {between}, then {s}, marked: {m} (T511)")
+            if how == "other":
+                gone(p)
+            gone(c)
+
         # A menu, a launcher, and nothing at all have the keyboard.
         reset()
         click(on_b)

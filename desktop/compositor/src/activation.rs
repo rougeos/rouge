@@ -313,6 +313,9 @@ pub struct Activation {
     consent: Option<Consent>,
     /// `WAITING` at most, one for each surface, press and answer.
     unanswered: Vec<Unanswered>,
+    /// The client whose window went with the keyboard, the last press then,
+    /// and when.
+    closed: Option<(ClientId, Option<u64>, Instant)>,
     /// `PRESS_LIFE`; shorter for the check, through a test-only variable.
     pub life: Duration,
     judge: Judge,
@@ -325,6 +328,7 @@ impl Activation {
             presses: Presses::default(),
             consent: None,
             unanswered: Vec::new(),
+            closed: None,
             life: PRESS_LIFE,
             judge: judge_for(handle)?,
         })
@@ -338,6 +342,18 @@ impl Activation {
         let (token, data) = self.state.create_external_token(None::<XdgActivationTokenData>);
         data.user_data.insert_if_missing_threadsafe(|| Grant { press, answer: None, maker: None, gone: Arc::default() });
         token.as_str().to_owned()
+    }
+
+    /// A window of `client`'s that has the keyboard goes.
+    pub fn closes(&mut self, client: Option<ClientId>) {
+        self.closed = client.map(|c| (c, self.presses.last.as_ref().map(|p| p.number), Instant::now()));
+    }
+
+    /// Whether `client`'s new window follows one that went with the keyboard,
+    /// and nothing was pressed since. Once.
+    fn follows(&mut self, client: &ClientId) -> bool {
+        let last = self.presses.last.as_ref().map(|p| p.number);
+        self.closed.take_if(|(c, ..)| c == client).is_some_and(|(_, press, at)| press == last && at.elapsed() <= self.life)
     }
 
     /// How many tokens are remembered (for the check).
@@ -475,13 +491,16 @@ impl Comp {
     }
 
     /// Whether a new window takes the keyboard whether or not a press asked
-    /// for it: nothing has it, or a window of the same client. One that
-    /// waits for a layer surface to let it go counts as having it, and the
-    /// new one waits in its place (`focus_window`).
-    pub fn opens_in_front(&self, window: &Window) -> bool {
+    /// for it: nothing has it, or a window of the same client, or one had it
+    /// until it went and nothing was pressed since (a splash screen, then the
+    /// app's window). One that waits for a layer surface to let it go counts
+    /// as having it, and the new one waits in its place (`focus_window`).
+    pub fn opens_in_front(&mut self, window: &Window) -> bool {
+        let client = client_id(window);
+        let follows = client.as_ref().is_some_and(|c| self.activation.follows(c));
         match self.keyboard_window() {
             Ok(None) => true,
-            Ok(Some(w)) => client_id(&w) == client_id(window),
+            Ok(Some(w)) => follows || client_id(&w) == client,
             Err(()) => false,
         }
     }
@@ -489,8 +508,9 @@ impl Comp {
     /// A new window that does not take the keyboard by itself, just shown: it
     /// goes directly under the window that has it, so that it covers nothing
     /// the person is at; a dialog, directly over its parent. If the last
-    /// press asked for it, by a token or by starting its program, it comes
-    /// forward from there before it is drawn; else it asks for attention.
+    /// press asked for it, by a token, by starting its program or by going to
+    /// its app, it comes forward from there before it is drawn; else it asks
+    /// for attention.
     pub fn open_unasked(&mut self, window: &Window) {
         let others = || self.space.elements().filter(move |w| *w != window);
         let parent = window.toplevel().and_then(|t| t.parent()).and_then(|p| others().find(|w| w.toplevel().is_some_and(|t| *t.wl_surface() == p)));
@@ -513,8 +533,15 @@ impl Comp {
         if a.unanswered.iter().any(|u| u.surface == surface) {
             return;
         }
-        // With no token: its program may have been started for the press.
-        let asked = surface.client().and_then(|c| self.dh.backend_handle().get_client_data(c.id()).ok()).and_then(|d| d.downcast_ref::<ClientState>()?.asked.clone());
+        // With no token: the press may have been in its app, or its program
+        // started for it.
+        let client = surface.client();
+        let its = a.presses.launching(Instant::now(), a.life).filter(|(_, to, _)| client.as_ref().is_some_and(|c| c.id() == **to)).map(|(n, ..)| n);
+        if its.is_some() {
+            self.activation_use(its, surface);
+            return;
+        }
+        let asked = client.and_then(|c| self.dh.backend_handle().get_client_data(c.id()).ok()).and_then(|d| d.downcast_ref::<ClientState>()?.asked.clone());
         match asked.map(|a| (a.answer.get(), a)) {
             Some((Some(true), a)) => self.activation_use(Some(a.press), surface),
             Some((None, a)) if self.activation.wait_for(&surface, a.press, &a.answer) => {}

@@ -119,6 +119,8 @@ owner's design round, with the dock (T780).
 | Any, when nothing has the keyboard (the first window, after a press on the desktop) | yes |
 | A new window or dialog of the client that has the keyboard | yes, as before |
 | The first window of a program that the person's last press started, with no token | yes |
+| A new window of the app that press went to, the press still good (a control in a window behind, or in the bar) | yes, and it uses the press |
+| A new window of a client whose window went with the keyboard, nothing pressed since, within 10 s (a splash screen, then the app's window) | yes, once |
 | A dialog of a client that does not have the keyboard | no. It opens above its parent, with the mark |
 | A dialog whose parent is another app's window, and the parent has the keyboard (the file dialog, T625): **not built** | yes, unless the person is typing there. Then it opens above its parent, with the mark |
 | The same, and the parent does not have the keyboard: **not built** | no. It opens above its parent, with the mark |
