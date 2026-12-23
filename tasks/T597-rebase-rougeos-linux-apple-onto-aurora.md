@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T03:46Z
+updated: 2026-12-23T03:49Z
 ---
 
 ## Goal
@@ -54,3 +54,7 @@ Batched with T470 (drop CAP_SYS_ADMIN from rouge-apple-biometrics) and T595 (rea
   - Added local unpushed top commit 0851baeb3dd8 for T595 (~20 lines in sound/soc/apple/macaudio.c: 0444 read-only numeric UID module param speaker_protection_uid using init_user_ns kuid, gating both v2 and v1; macaudio_spk_iface_put stays CAP_SYS_ADMIN-only so admin selection is still required on dual-interface cards). Easily droppable if owner picks the other option on T595.
   - Caught two defconfig items: (1) CONFIG_ARM64_USER4K_EXPERIMENTAL defaults to y on 16K/48-bit VA+PA -> explicitly disable until T604; (2) CONFIG_SND_SOC_APPLE_MACAUDIO is currently =y (built-in) -> either switch to =m for modprobe.d or pass via kargs.d if T595 lands.
   - Full security/backdoor audit of mainline Linux 7.4 (87b69755cfd3) -> 0039090a6437 is running now; commit-by-commit audit trace will be written under hardware/apple/docs/kernel-audit/ before any push.
+- 2026-12-23T03:49Z Completed full mainline Linux 7.4 (87b69755cfd3) -> Aurora Beta (0039090a6437) security, backdoor, and unwanted-change audit (5,147 changed files, 4,369 non-DTS/non-Doc blobs, 100% of the 240-commit Aurora Beta delta):
+  - RED findings (backdoors, malicious code, broken security invariants): 0.
+  - YELLOW findings: 5 (most important: CONFIG_ARM64_USER4K_EXPERIMENTAL and CONFIG_TYPEC_TPS6598X_DEBUG_COMMANDS both default y — will explicitly disable those plus DRM_APPLE_DEBUG, APPLE_DBGVIEW, APPLE_REGVIEW, TRUSTED_KEYS_IMPORT in defconfig-fragment).
+  - Wrote commit-by-commit in-repo audit trace under hardware/apple/docs/kernel-audit/ (README.md + 7.4.0-aurora-beta.md).
