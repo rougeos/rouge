@@ -55,18 +55,17 @@ name=preview-$tid
 log=$KIT_MAC_BUILD/$name$MAC_KEY.log
 pidfile=$MAC_RUN/$name.pid
 
-# How long the native module will take: seconds when one with the same Rust inputs exists, about
-# three and a half minutes for the workspace's own crates, eight more when the renderer's pin
-# moved (measured: T295).
+# How long the native module will take: seconds when one with the same Rust inputs is on this
+# machine or main's workflow keeps one; else the time of the builds before this one and its own,
+# as the last ones took (dev/addon-queue).
 top=$(git -C "$KIT" rev-parse --show-toplevel)
-estimate=210
-for s in "$KIT_ADDON.inputs" "$KIT_MAC_BUILD/target-main/addon-main/kit_node_host.node.inputs" "$KIT_MAC_BUILD"/target/addon-*/kit_node_host.node.inputs; do
-  if [[ -f $s ]] && "$CANVAS_DEV/addon-inputs" match "$top" "$s"; then estimate=5; break; fi
-done
-main_stamp=$KIT_MAC_BUILD/target-main/addon-main/kit_node_host.node.inputs
-if (( estimate > 5 )) && [[ -f $main_stamp ]]; then
-  lock=$(shasum -a 256 "$KIT/Cargo.lock" | cut -c1-64)
-  grep -q "^$lock  kit/Cargo.lock$" "$main_stamp" || estimate=690
+estimate=$("$CANVAS_DEV/addon-queue" seconds "$top" || echo 210)
+if "$CANVAS_DEV/addon-inputs" first "$top" "$KIT_ADDON" "$KIT_MAC_BUILD/target-main/addon-main/kit_node_host.node" \
+  "$KIT_MAC_BUILD"/target/addon-*/kit_node_host.node >/dev/null; then
+  estimate=5
+elif [[ -n $MAC_KEY ]]; then
+  put building $$ "estimate=$estimate"
+  if "$CANVAS_DEV/addon-prebuilt" fetch "$top" >/dev/null 2>&1; then estimate=5; fi
 fi
 put building $$ "estimate=$estimate"
 mkdir -p "$(dirname "$status")"
