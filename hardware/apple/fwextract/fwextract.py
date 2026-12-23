@@ -982,6 +982,7 @@ def extract_isp_from_container(
             sys_vol, target.inode, MAX_ISP_DAEMON_BYTES, allow_compressed=True
         )
         extract_isp_setfiles_from_bytes(data, source_label, existing=staged)
+        del data
 
     result = [staged[k] for k in sorted(staged)]
     for _ in result:

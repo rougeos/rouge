@@ -3976,5 +3976,100 @@ class ISPSetfileExtractionTests(unittest.TestCase):
             self.assertFalse(prof_dis.isp_present)
 
 
+class T473BinarySearchAndMemoryTests(unittest.TestCase):
+    def test_t473_inner_node_binary_search_avoids_linear_unpack(self) -> None:
+        from apfs import _BTreeNode
+
+        # Build a multi-level FS B-tree with many directories/files so internal nodes are wide.
+        files = {
+            f"usr/share/firmware/wifi/f{i:03d}.bin": {"data": f"payload-{i:03d}".encode()}
+            for i in range(110)
+        }
+        b = SyntheticAPFSBuilder()
+        b.add_volume(name="WideVol", role=APFS_VOL_ROLE_SYSTEM, files=files)
+        cont = APFSContainer(BytesMedia(b.build()))
+        vol = cont.list_volumes()[0]
+
+        # Resolve target inode once to warm directory lookup, then measure inner-node unpacks
+        # when reading a middle file's inode record.
+        target_entry = cont.lookup_path(vol, ["usr", "share", "firmware", "wifi", "f055.bin"])
+
+        inner_entry_calls = 0
+        max_inner_nkeys = 0
+        orig_entry = _BTreeNode.entry
+
+        def counting_entry(self_node, idx, fixed_klen=16, fixed_vlen=16):
+            nonlocal inner_entry_calls, max_inner_nkeys
+            if self_node.level > 0:
+                inner_entry_calls += 1
+                if self_node.nkeys > max_inner_nkeys:
+                    max_inner_nkeys = self_node.nkeys
+            return orig_entry(self_node, idx, fixed_klen=fixed_klen, fixed_vlen=fixed_vlen)
+
+        _BTreeNode.entry = counting_entry  # type: ignore[method-assign]
+        try:
+            data = cont.read_file(vol, target_entry.inode, 1024)
+        finally:
+            _BTreeNode.entry = orig_entry  # type: ignore[method-assign]
+
+        self.assertEqual(data, b"payload-055")
+        self.assertGreaterEqual(max_inner_nkeys, 12, "expected wide internal B-tree node")
+        self.assertLess(
+            inner_entry_calls,
+            max_inner_nkeys,
+            f"expected binary search over inner node (calls={inner_entry_calls}, nkeys={max_inner_nkeys})",
+        )
+
+    def test_t473_block_cache_eviction_and_compressed_peak_memory(self) -> None:
+        import tracemalloc
+        import zlib
+        from apfs import DECMPFS_MAGIC, DECMPFS_TYPE_ZLIB_RSRC, decompress_decmpfs
+
+        # 1. Block cache evicts oldest blocks instead of exceeding max_block_cache_bytes.
+        files = {
+            f"dir/file_{i:03d}.bin": {"data": bytes([i % 251]) * 4096}
+            for i in range(40)
+        }
+        b = SyntheticAPFSBuilder()
+        b.add_volume(name="CacheVol", role=APFS_VOL_ROLE_SYSTEM, files=files)
+        budget = RunBudget(max_block_cache_bytes=16 * 1024)
+        cont = APFSContainer(BytesMedia(b.build()), budget=budget)
+        vol = cont.list_volumes()[0]
+        for i in range(0, 40, 4):
+            e = cont.lookup_path(vol, ["dir", f"file_{i:03d}.bin"])
+            self.assertEqual(len(cont.read_file(vol, e.inode, 8192)), 4096)
+        self.assertLessEqual(cont._block_cache_bytes, 16 * 1024)
+
+        # 2. 4 MiB zlib resource-fork decompression keeps peak Python heap tightly bounded.
+        raw_chunk = (b"RougeAPFSCompressTestPattern0123456789" * 2000)[:65536]
+        comp_chunk = zlib.compress(raw_chunk)
+        n_chunks = 64  # 4 MiB inflated
+        usize = n_chunks * 65536
+        data_off = 256
+        table_hdr_len = 4 + n_chunks * 8
+        rel = table_hdr_len
+        table = bytearray(struct.pack("<I", n_chunks))
+        chunks_blob = bytearray()
+        for _ in range(n_chunks):
+            table.extend(struct.pack("<II", rel, len(comp_chunk)))
+            chunks_blob.extend(comp_chunk)
+            rel += len(comp_chunk)
+        body = struct.pack(">I", len(table) + len(chunks_blob)) + bytes(table) + bytes(chunks_blob)
+        rsrc = struct.pack(">IIII", data_off, data_off + len(body), len(body), 0)
+        rsrc = rsrc + bytes(data_off - len(rsrc)) + body
+        xattr = struct.pack("<IIQ", DECMPFS_MAGIC, DECMPFS_TYPE_ZLIB_RSRC, usize)
+
+        tracemalloc.start()
+        try:
+            tracemalloc.reset_peak()
+            out = decompress_decmpfs(xattr, lambda _lim: rsrc, max_bytes=8 * 1024 * 1024)
+            _cur, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+        self.assertEqual(len(out), usize)
+        # Peak traced allocation must stay well below 24 MiB (3x+ margin under 128M MemoryMax).
+        self.assertLess(peak, 24 * 1024 * 1024, f"peak traced heap too high: {peak}")
+
+
 if __name__ == "__main__":
     unittest.main()

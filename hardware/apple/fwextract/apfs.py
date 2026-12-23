@@ -125,7 +125,7 @@ DEFAULT_MAX_NODE_VISITS = 8192
 DEFAULT_MAX_BYTES_READ = 64 * 1024 * 1024
 DEFAULT_MAX_BYTES_INFLATED = 32 * 1024 * 1024
 DEFAULT_MAX_STAGED_FILES = 64
-DEFAULT_MAX_BLOCK_CACHE_BYTES = 16 * 1024 * 1024
+DEFAULT_MAX_BLOCK_CACHE_BYTES = 4 * 1024 * 1024
 MAX_CANDIDATE_VOLUMES = 16
 
 
@@ -424,7 +424,8 @@ def decompress_decmpfs(
             raise APFSRefusal("too_large", f"LZVN chunk count {n_chunks} out of range")
         offsets = struct.unpack_from(f"<{n_chunks + 1}I", rsrc, 0)
         rsrc_view = memoryview(rsrc)
-        out = bytearray()
+        out = bytearray(usize)
+        written = 0
         for idx in range(n_chunks):
             start = offsets[idx]
             end = offsets[idx + 1]
@@ -432,7 +433,7 @@ def decompress_decmpfs(
                 raise APFSRefusal("malformed", "LZVN chunk offsets out of bounds")
             if end - start > MAX_COMPRESSED_CHUNK_BYTES:
                 raise APFSRefusal("too_large", "LZVN compressed chunk exceeds bound")
-            rem = usize - len(out)
+            rem = usize - written
             if rem <= 0:
                 raise APFSRefusal("malformed", "extra LZVN chunks beyond declared size")
             chunk = rsrc_view[start:end]
@@ -443,8 +444,14 @@ def decompress_decmpfs(
                     raise APFSRefusal("too_large", "raw LZVN chunk exceeds chunk bound")
             else:
                 dec = lzvn_decode(chunk, chunk_cap)
-            out.extend(dec)
-        if len(out) != usize:
+            dec_len = len(dec)
+            if dec_len > rem:
+                raise APFSRefusal("malformed", "LZVN decompressed chunk exceeds declared size")
+            out[written : written + dec_len] = dec
+            written += dec_len
+        rsrc_view.release()
+        del rsrc
+        if written != usize:
             raise APFSRefusal("malformed", "LZVN resource fork size mismatch")
         return bytes(out)
 
@@ -470,7 +477,8 @@ def decompress_decmpfs(
             raise APFSRefusal("malformed", "zlib chunk table extends past data section")
         rsrc_view = memoryview(rsrc)
         prev_end = entries_end
-        out = bytearray()
+        out = bytearray(usize)
+        written = 0
         for idx in range(n_chunks):
             rel_off, csize = struct.unpack_from("<II", rsrc, table_base + 4 + idx * 8)
             start = table_base + rel_off
@@ -480,7 +488,7 @@ def decompress_decmpfs(
             if csize > MAX_COMPRESSED_CHUNK_BYTES:
                 raise APFSRefusal("too_large", "zlib compressed chunk exceeds bound")
             prev_end = end
-            rem = usize - len(out)
+            rem = usize - written
             if rem <= 0:
                 raise APFSRefusal("malformed", "extra zlib chunks beyond declared size")
             chunk = rsrc_view[start:end]
@@ -491,8 +499,14 @@ def decompress_decmpfs(
                     raise APFSRefusal("too_large", "raw zlib chunk exceeds chunk bound")
             else:
                 dec = _zlib_decompress_bounded(chunk, chunk_cap)
-            out.extend(dec)
-        if len(out) != usize:
+            dec_len = len(dec)
+            if dec_len > rem:
+                raise APFSRefusal("malformed", "zlib decompressed chunk exceeds declared size")
+            out[written : written + dec_len] = dec
+            written += dec_len
+        rsrc_view.release()
+        del rsrc
+        if written != usize:
             raise APFSRefusal("malformed", "zlib resource fork size mismatch")
         return bytes(out)
 
@@ -738,7 +752,12 @@ class APFSContainer:
         if verify:
             if not fletcher64_verify(data):
                 raise APFSRefusal("malformed", f"Fletcher-64 mismatch at block {paddr}")
-            if self._block_cache_bytes + len(data) <= self.budget.max_block_cache_bytes:
+            cap = self.budget.max_block_cache_bytes
+            if len(data) <= cap:
+                while self._block_cache and self._block_cache_bytes + len(data) > cap:
+                    oldest_key = next(iter(self._block_cache))
+                    evicted = self._block_cache.pop(oldest_key)
+                    self._block_cache_bytes -= len(evicted)
                 self._block_cache[paddr] = data
                 self._block_cache_bytes += len(data)
         return data
@@ -1148,15 +1167,31 @@ class APFSContainer:
                     yield k, v
                 return
 
-            # Internal node: extract separator (obj_id, rec_type, child_id, expected_hash) tags once.
+            # Internal node: binary-search TOC entries in O(log N) without linearly
+            # unpacking every separator key (T473 N2).
             node_hashed = bool(node.flags & BTNODE_HASHED)
             sealed_hashed = node_hashed and noheader
-            seps: list[tuple[int, int, int, Optional[bytes]]] = []
-            for idx in range(node.nkeys):
+            target_lo = (target_obj_id, 0 if target_rec_type is None else target_rec_type)
+            target_hi = (target_obj_id, 15 if target_rec_type is None else target_rec_type)
+
+            lo = 0
+            hi = node.nkeys
+            while lo < hi:
+                mid = (lo + hi) // 2
+                k, _ = node.entry(mid)
+                if key_tag(k) < target_lo:
+                    lo = mid + 1
+                else:
+                    hi = mid
+
+            start_idx = max(0, lo - 1)
+            for idx in range(start_idx, node.nkeys):
                 k, v = node.entry(idx)
                 if len(v) < 8:
                     raise APFSRefusal("malformed", "short FS internal node child pointer")
                 k_obj, k_type = key_tag(k)
+                if (k_obj, k_type) > target_hi:
+                    break
                 child_id = struct.unpack_from("<Q", v, 0)[0]
                 if sealed_hashed:
                     if len(v) < 40:
@@ -1164,18 +1199,6 @@ class APFSContainer:
                     child_hash: Optional[bytes] = v[8:40]
                 else:
                     child_hash = None
-                seps.append((k_obj, k_type, child_id, child_hash))
-
-            target_lo = (target_obj_id, 0 if target_rec_type is None else target_rec_type)
-            target_hi = (target_obj_id, 15 if target_rec_type is None else target_rec_type)
-
-            for idx, (k_obj, k_type, child_id, child_hash) in enumerate(seps):
-                if (k_obj, k_type) > target_hi:
-                    break
-                if idx + 1 < len(seps):
-                    nxt_obj, nxt_type, _, _ = seps[idx + 1]
-                    if (nxt_obj, nxt_type) < target_lo:
-                        continue
                 if vol.root_is_physical:
                     child_paddr, child_noheader = child_id, False
                 else:
@@ -1330,20 +1353,28 @@ class APFSContainer:
                     yield logical, len_and_flags, phys_block
                 return
 
-            seps: list[tuple[int, int, int]] = []
-            for idx in range(node.nkeys):
+            # Binary-search internal fext_tree TOC entries in O(log N) (T473 N2).
+            lo, hi = 0, node.nkeys
+            while lo < hi:
+                mid = (lo + hi) // 2
+                k, _ = node.entry(mid, fixed_klen=16, fixed_vlen=8)
+                if len(k) < 16:
+                    raise APFSRefusal("malformed", "short fext_tree internal entry")
+                pid = struct.unpack_from("<Q", k, 0)[0]
+                if pid < stream_id:
+                    lo = mid + 1
+                else:
+                    hi = mid
+
+            start_idx = max(0, lo - 1)
+            for idx in range(start_idx, node.nkeys):
                 k, v = node.entry(idx, fixed_klen=16, fixed_vlen=8)
                 if len(k) < 16 or len(v) < 8:
                     raise APFSRefusal("malformed", "short fext_tree internal entry")
-                pid, logical = struct.unpack_from("<QQ", k, 0)
-                child_paddr = struct.unpack_from("<Q", v, 0)[0]
-                seps.append((pid, logical, child_paddr))
-
-            for idx, (pid, _logical, child_paddr) in enumerate(seps):
+                pid = struct.unpack_from("<Q", k, 0)[0]
                 if pid > stream_id:
                     break
-                if idx + 1 < len(seps) and seps[idx + 1][0] < stream_id:
-                    continue
+                child_paddr = struct.unpack_from("<Q", v, 0)[0]
                 yield from walk(child_paddr, False, node.level - 1, depth + 1)
 
         yield from walk(vol.fext_tree_oid, True, None)
