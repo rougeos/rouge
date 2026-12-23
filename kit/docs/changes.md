@@ -29,6 +29,13 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. A window's chrome now does show the blur of what is behind it, on our compositor**
+  (T530). Since `translucent:` landed, the framework's own window background lay under the frame,
+  so the tint was over that background and the chrome was one flat color. The background is now
+  painted beside the window's material only. Nothing to change in an app.
+  - A window is translucent from the first frame that has its content. Before, its first frames
+    were the opaque form.
+
 - **Note. A wrapping text breaks a word longer than its line** (T687). A file's name with no space
   ran on past its text's box and over the button beside it. It takes more lines now, in every text
   with `whitespace-normal` or `line-clamp-*`.

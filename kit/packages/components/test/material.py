@@ -13,7 +13,18 @@ compositor's control socket (`material`: what it draws):
 - the compositor turns its blur off (`set_material`): the app is told, and the frame's fill is the
   opaque form (`bg-chrome`); on again, translucent again;
 - the window resized: the rectangle told follows, and sampled frames of the material's new part
-  show no stale pixels (each the same as at rest).
+  show no stale pixels (each the same as at rest);
+- the rectangle is told with the frame that draws the material there, from the window's opening on
+  and through the resize, never after it (the app's count of those told late, `late`, stays 0): a
+  frame late, the new part shows what is behind the window not blurred.
+
+What the chrome shows (over a window of two flat colors, red at the start and blue at the end, in
+light and in dark): the color behind each of its ends, which nothing of ours may lie over (the
+backend's own background under the frame hid the blur from every app until this was judged: the
+tint was over that background, not over the blur, and every other check here passed); the same
+after small repaints on it (a button of the bar pressed and let go); from the first frame that has
+the window's content, never the opaque form first; and so for a panel of material, beside which the
+framework's own background is where the app paints nothing.
 
 What is opaque (the window opens with alpha on our compositor, and says what is opaque itself):
 - translucent, the whole window the material: the compositor holds no opaque region for it;
@@ -21,7 +32,13 @@ What is opaque (the window opens with alpha on our compositor, and says what is 
 - the divided layout (no material): the whole window less its corners, and a material window
   wholly behind it costs no blur while it stays there (its picture is kept, not made again);
 - a panel of material that jumps 200 points in one frame, beside parts declared opaque: no frame
-  shows a stale or dark pixel where it lands.
+  shows a stale or dark pixel where it lands, and its rectangle is told with that frame.
+
+A window opened again: an app that runs without a window has its window closed and opened again,
+KEPT_CLOSES times in one process, and each window is shaped and blurred as the first. The backend
+matches its objects to the window by the surface's address and by the surface being alive, since an
+address may be used again; matched by address alone, this case passed too (12 closes), so it does
+not show that fault.
 
 Then the same app in the session's compositor, which has no such protocol: nothing is asked
 (`window`'s `material` is null) and the frame is the opaque form.
@@ -42,7 +59,7 @@ after an app's report waits for them in the compositor's frames (`frames`, then 
 frames at most, and never for a fixed pause: on-again-shown and the jump case's rest do.
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import os, shutil, sys, tempfile, time
+import json, os, shutil, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -51,7 +68,14 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from behaviour import check, failures  # noqa: E402
 from kitapp import App  # noqa: E402
 from painter import COMPOSITOR, ask, png_rows, wait_for  # noqa: E402
-from shape import BUNDLE, APP_SIZE, open_app, start, stop  # noqa: E402
+from shape import BUNDLE, APP_SIZE, OUTPUT, open_app, start, stop  # noqa: E402
+from kitapp import find  # noqa: E402
+
+
+# The window's own background in light (kit_core::theme::window_background).
+BACKGROUND = (0xF4, 0xF5, 0xF8)
+# How many times the kept app's window is closed and opened again.
+KEPT_CLOSES = 6
 
 
 def alpha(fill):
@@ -189,6 +213,7 @@ def run(scale, work):
         stale = [c for c in seen if c is not None and ref is not None and max(abs(c[k] - ref[k]) for k in range(3)) > 4
                  and c != px(at_rest, points[1])]
         check(f"{tag}.resized-no-stale", ref is not None and not stale, {"at_rest": ref, "seen": seen})
+        check(f"{tag}.with-its-frame", m.get("late") == 0, {"material": m})
     except Exception as e:  # noqa: BLE001
         check(f"{tag}.ran", False, repr(e))
     finally:
@@ -309,12 +334,190 @@ def run_jump(scale, work):
         moved = px(shot(), 340, 230)
         check(f"{tag}.no-stale", not bad and max(abs(moved[k] - panel[k]) for k in range(3)) <= 4,
               {"bad": bad[:12], "n_bad": len(bad), "pictures": n, "frames": sorted(frames_seen)[:30], "since": f0, "panel": panel, "content": content, "after": moved})
+        after = a.inspect.call("window").get("material") or {}
+        check(f"{tag}.with-its-frame", after.get("late") == 0 and after.get("rects") != m.get("rects"), {"before": m, "after": after})
     except Exception as e:  # noqa: BLE001
         check(f"{tag}.ran", False, repr(e))
     finally:
         if a:
             a.stop()
         stop(comp, log, log_path, f"compositor-material-jump-{scale}.log")
+
+
+def run_behind(scale, work):
+    """The chrome shows what is behind the window: red under its start, blue under its end. With
+    the design's tint and saturation (D226) the two channels differ by about 40 to 50 in light and
+    50 in dark; a tint over anything of ours differs by none."""
+    name = f"kit-material-behind-{scale}"
+    comp, log, log_path, rt, ctl = start(scale, work, name)
+    tag = f"material.behind.scale-{scale}"
+    apps = []
+
+    def pixels(points):
+        """The pixels at `points` (the output's points), all of one picture: of their box only
+        (the control's `rect`), so that a wait looks often."""
+        at = [(round(x * scale), round(y * scale)) for x, y in points]
+        left, top = min(x for x, _ in at), min(y for _, y in at)
+        size = [max(x for x, _ in at) - left + 1, max(y for _, y in at) - top + 1]
+        rows = png_rows(ask(ctl, {"cmd": "picture", "rect": [left, top, *size]})["png"])
+        return [tuple(rows[y - top][(x - left) * 4:(x - left) * 4 + 3]) for x, y in at]
+
+    def shows(ends):
+        """The pixel at each end is of the color behind it."""
+        start_px, end_px = ends
+        return start_px[0] - start_px[2] >= 20 and end_px[2] - end_px[0] >= 20
+    try:
+        w = int(APP_SIZE.split("x")[0])
+        behind = open_app(90 + scale, rt, name, {"APP_WINDOW_LAYOUT": "colors"}, size=f"{OUTPUT[0]}x{OUTPUT[1]}")
+        apps.append(behind)
+        a = open_app(100 + scale, rt, name)
+        apps.append(a)
+        ask(ctl, {"cmd": "test_motion", "x": 5, "y": 5})
+        ws = window(ctl)
+        back, front = (ws + [{}, {}])[:2]
+        x0, y0 = front.get("x", 0), front.get("y", 0)
+        middle = back.get("x", 0) + back.get("width", 0) / 2
+        # Each end is far enough from the line between the colors for the blur to hold one only.
+        check(f"{tag}.placed", len(ws) == 2 and x0 + 130 <= middle <= x0 + w - 130, {"windows": ws})
+
+        def ends():
+            return pixels([(x0 + 30, y0 + 3), (x0 + w - 30, y0 + 3)])
+        for look in ("light", "dark"):
+            a.inspect.call("appearance", dark=look == "dark")
+            a.inspect.idle(3)
+            dark = look == "dark"
+
+            def shown():
+                e = ends()
+                return e if shows(e) and (max(e[0]) < 128) == dark else None
+            got = wait_for(shown, 5, 0.05)
+            e = got or ends()
+            check(f"{tag}.{look}", got is not None, {"over_red": e[0], "over_blue": e[1], "material": state(a)[0]})
+
+        # Small repaints: the bar's button pressed and let go, which draws that part of the chrome
+        # again. Its pixels are then what they were: nothing left from the frames before.
+        x, y, bw, bh = find(a.tree(), "win-new")["bounds"]
+        box = [(x0 + x + i, y0 + y + j) for i in range(-4, int(bw) + 4, 2) for j in range(-4, int(bh) + 4, 2)]
+
+        def worst():
+            """The largest difference of a channel from what the part was."""
+            return max(abs(c[k] - r[k]) for c, r in zip(pixels(box), before) for k in range(3))
+        before, pressed = pixels(box), 0
+        press = {"cmd": "test_button", "x": x0 + x + bw / 2, "y": y0 + y + bh / 2}
+        for _ in range(4):
+            ask(ctl, {**press, "state": "press"})
+            pressed += wait_for(lambda: worst() > 4, 2, 0.05) is not None
+            ask(ctl, {**press, "state": "release"})
+            ask(ctl, {"cmd": "test_motion", "x": 5, "y": 5})
+            a.inspect.idle(3)
+        back_to = wait_for(lambda: worst() <= 4, 3, 0.05) is not None
+        check(f"{tag}.repainted", pressed == 4 and back_to, {"pressed": pressed, "worst": worst()})
+
+        # The window opened again, where it was: each frame the compositor draws, by its number,
+        # and the chrome's two ends in it, until they hold still. From the first frame with the
+        # window's content (one before it may be empty, our background alone: T590) they are what
+        # they are at rest: never the opaque form, never the tint over a backdrop not blurred yet.
+        a.inspect.call("appearance", dark=False)
+        a.inspect.idle(3)
+        rest = wait_for(lambda: (lambda e: e if shows(e) and min(e[0]) > 128 else None)(ends()), 5, 0.05) or ends()
+        a.stop()
+        apps.remove(a)
+        red, blue = (0xC0, 0x20, 0x40), (0x20, 0x40, 0xC0)
+        wait_for(lambda: all(close(c, r) for c, r in zip(ends(), (red, blue))), 5, 0.05)
+        seen, stopped = [], threading.Event()
+
+        def watch():
+            while not stopped.is_set():
+                f = ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
+                e = ends()
+                if (not seen or seen[-1][1] != e) and ask(ctl, {"cmd": "frames"})["frames"]["drawn"] == f:
+                    seen.append((f, e))
+        watcher = threading.Thread(target=watch)
+        watcher.start()
+        try:
+            a = open_app(120 + scale, rt, name)
+            apps.append(a)
+            settled = wait_for(lambda: all(close(c, r) for c, r in zip(ends(), rest)), 5, 0.02)
+            time.sleep(0.3)  # what may still change after it is in place
+        finally:
+            stopped.set()
+            watcher.join()
+        there = [(f, e) for f, e in seen if not all(close(c, r) for c, r in zip(e, (red, blue)))]
+        while there and all(close(c, BACKGROUND) for c in there[0][1]):
+            there.pop(0)
+        wrong = [(f, e) for f, e in there if not all(close(c, r) for c, r in zip(e, rest))]
+        check(f"{tag}.first-frame", settled is not None and bool(there) and not wrong,
+              {"at_rest": rest, "wrong": wrong[:6], "frames": seen[:12]})
+
+        # A panel of material (200 by 120 at (40, 195)): it shows the red behind it, and the
+        # parts beside it do not, painted by the app (`jump`) or by nobody (`bare`: the window's
+        # ordinary background, which is also where the window is declared opaque).
+        for mode in ("jump", "bare"):
+            a.stop()
+            apps.remove(a)
+            a = open_app((110 if mode == "jump" else 130) + scale, rt, name, {"APP_WINDOW_LAYOUT": mode})
+            apps.append(a)
+            ws = window(ctl)
+            x0, y0 = ws[-1]["x"], ws[-1]["y"]
+
+            def panel():
+                return pixels([(x0 + 100, y0 + 255), (x0 + 20, y0 + 255), (x0 + 340, y0 + 255), (x0 + 320, y0 + 380)])
+
+            def panel_shown():
+                c = panel()
+                beside = all(close(p, BACKGROUND) for p in c[1:]) if mode == "bare" else close(c[1], c[2]) and abs(c[1][0] - c[1][2]) <= 4
+                return c if c[0][0] - c[0][2] >= 20 and beside else None
+            got = wait_for(panel_shown, 5, 0.05)
+            c = got or panel()
+            told = wait_for(lambda: (a.inspect.call("window").get("material") or {}).get("opaque"), 5, 0.05)
+            check(f"{tag}.panel-{mode}", len(ws) == 2 and got is not None and bool(told),
+                  {"panel": c[0], "beside": c[1:], "opaque": told})
+    except Exception as e:  # noqa: BLE001
+        check(f"{tag}.ran", False, repr(e))
+    finally:
+        for a in apps:
+            a.stop()
+        stop(comp, log, log_path, f"compositor-material-behind-{scale}.log")
+
+
+def run_kept(scale, work):
+    """An app that runs without a window: its window closed and opened again in one process."""
+    name = f"kit-material-kept-{scale}"
+    comp, log, log_path, rt, ctl = start(scale, work, name)
+    tag = f"material.kept.scale-{scale}"
+    a, seen = None, []
+    try:
+        folder = os.path.join(work, name + "-app")
+        os.mkdir(folder)
+        with open(os.path.join(folder, "package.json"), "w") as f:
+            json.dump({"name": "material-kept", "private": True, "kit": {"id": "com.rougeos.test.MaterialKept", "runsWithoutWindow": True}}, f)
+        a = open_app(140 + scale, rt, name, {"APP_WINDOW_LAYOUT": "kept"}, cwd=folder)
+
+        def as_wanted():
+            """The one window, not seen before, shaped and its material blurred."""
+            if a.p.poll() is not None:
+                return "ended"
+            ws = window(ctl)
+            if len(ws) != 1 or ws[0]["id"] in seen or not ws[0].get("shape"):
+                return None
+            stats = ask(ctl, {"cmd": "material"}).get("stats") or {}
+            return ws[0]["id"] if stats.get("materials") == 1 and stats.get("admitted") == 1 else None
+        for _ in range(KEPT_CLOSES + 1):
+            got = wait_for(as_wanted, 5, 0.02)
+            if not isinstance(got, int):
+                break
+            seen.append(got)
+            if len(seen) <= KEPT_CLOSES:
+                ask(ctl, {"cmd": "close", "id": got})
+        check(f"{tag}.reopened", len(seen) == KEPT_CLOSES + 1 and a.p.poll() is None,
+              {"windows": seen, "wanted": KEPT_CLOSES + 1, "exit": a.p.poll(), "now": window(ctl),
+               "app": open(a.err_path, errors="replace").read()[-600:]})
+    except Exception as e:  # noqa: BLE001
+        check(f"{tag}.ran", False, repr(e))
+    finally:
+        if a:
+            a.stop()
+        stop(comp, log, log_path, f"compositor-material-kept-{scale}.log")
 
 
 def run_elsewhere():
@@ -352,6 +555,8 @@ def main():
             run(scale, work)
             run_divided(scale, work)
             run_jump(scale, work)
+            run_behind(scale, work)
+        run_kept(1, work)
         run_elsewhere()
     finally:
         shutil.rmtree(work, ignore_errors=True)
