@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T00:11Z
+updated: 2026-12-23T00:28Z
 ---
 
 ## Goal
@@ -267,3 +267,9 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Cure: after the display server ends a popup's grab, the window is looked at again 120 ms later. If neither it nor a popup of ours holds the keyboard, it is left and drawn inactive.
   - A press to first frame, popup against window: lavapipe 53.9 against 25.4 ms, CPU painter 30.5 against 23.9 ms.
   - Merged origin/main (176eb272d). Waiting from now on run 20261223-001118-7fe0, in the background.
+- 2026-12-23T00:28Z Run 20261223-001118-7fe0: 41 PASS in the part, exit 1. Only os.surface.reactivated still fails, in two ways:
+  - lavapipe: the window was never drawn inactive. The popup was closed by a press outside it, a reason other than the grab's end, so the second look at the window did not run. It now runs after any close that is not the app's own.
+  - CPU painter and part: the window read inactive, but the first press on it brought no focus event within 3 s. That fits T583's grab that ends at the next input. The check now makes the press again, with a KNOWN line naming T583.
+  - The frame trace on lavapipe: after the click, focus=true at +0.3 ms, then window frames end at +1.5 and +21 ms, and the view comes at +38 ms. The menu's view seems to wait for the next frame tick after those frames. Each frame's timing and kind is now traced on both paths, to split it.
+  - Press to first frame: lavapipe 48.2 against 24.7 ms; CPU painter 31.7 against 23.8 ms.
+  - Waiting from now on run 20261223-002847-a187, in the background.

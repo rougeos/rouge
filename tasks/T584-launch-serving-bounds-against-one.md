@@ -5,7 +5,7 @@ status: in-progress
 owner: launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T00:22Z
+updated: 2026-12-23T00:28Z
 ---
 
 ## Goal
@@ -34,3 +34,19 @@ Also from that look: a message that is no launch at all (a ping, an introspectio
   - So seeing a no-launch message would take a patch to our fork (a hook, or a count of calls answered without a handler), or serving an object at the root path.
 - 2026-12-23T00:22Z assigned: launch agent
 - 2026-12-23T00:22Z started
+- 2026-12-23T00:27Z Design sent to the kit coordinator (read from main a26397bb and rune-dbus 03710ffd); no code yet.
+  - 1: a caller in our mount namespace with root / is read from /proc only; any other caller's root is read on a worker within 200 ms, at most 4 stuck.
+  - 2: allowed callers remembered by unique name (bounded map, no watch); at most one question a second per unique name.
+  - 3: the library cannot answer a call later (server.rs). Recommended: a small fork patch for deferred replies; an open judged past 20 ms is deferred, one at a time, a second answered Busy and retried by the launcher.
+  - 4: a new call, com.rougeos.Launch.KeepRunning(), for kept apps only; same reach as a by-hand start of the unit.
+  - 5: the library cannot show a ping. Proposed: an app that is not kept, started by the bus with no call, waits its quiet time unseen instead of opening a window.
+  - Steps S1 (1, 2), S2 (4, 5), S3 (3), each with its checks.
+- 2026-12-23T00:28Z The coordinator, 2026-12-23: the launch agent's design read and agreed, with one change. In three steps, each landing alone.
+  - Step 1, nothing new for a client: a caller in our own root is recognized from /proc alone, with no read under the caller's root; any other caller's root is read on a bounded worker (200 ms), with a cap on reads stuck in the kernel, and the same cap for the judge's threads. Allowed callers are remembered by their unique bus name in a bounded map, with no watch on the bus; a caller refused without being remembered is asked about at most once a second.
+  - Step 2: an app that is not kept, started by the bus with no call in 250 ms, serves its name for its quiet time with none of its code run, then ends; a late real launch is still taken. So a ping or an introspection no longer opens a window. A kept app's stub, at the end of its quiet time, goes on as a windowless start instead of ending.
+  - Step 3: a reply answered later, as a small patch on our fork's bus library, so that an open judged slowly no longer holds an activate; one such open at a time, a second answered busy and retried by our launcher. Both outside readers read the serving file at this step's head before it lands.
+  - The coordinator's change: the agent proposed a new call for a start with no window that meets a stub. Ruled out: it is one more thing any local process can ask, where the kept stub going on at its quiet time's end cures the same case with nothing added.
+  - Kept as a written limit: the shared rate of 100 questions a second to the bus.
+- 2026-12-23T00:28Z Design read by the kit coordinator (#3356): 1, 2, 3 (as the last step, a fork patch) and 5 as proposed; 4 changed: no new call; a kept app's stub goes on windowless at the end of its quiet time, counted from the first refused call.
+  - Read: today the quiet time IS pushed back by each refused call (Shared::decided sets Refused(now)); S2 fixes it.
+  - Branch kit/t584-serving-bounds from main; S1 begins.

@@ -5,7 +5,7 @@ status: in-progress
 owner: system-values agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T00:17Z
+updated: 2026-12-23T00:29Z
 blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
 ---
 
@@ -154,3 +154,9 @@ What the study did not measure is measured here: a real app with a window, x86_6
   - KIT_SYSTEM_HELPER and KIT_SYSTEM_TOOLS are listed in kit/docs/environment.md.
   - An unavailable write now carries the helper's words when it has some ('did not answer in 2 s'), with a package test.
 - 2026-12-23T00:17Z A one-minute typecheck job (20261223-000601-3c12) has waited for a remote slot for 12 minutes, first in the line.
+- 2026-12-23T00:23Z From the coordinator's #3340: the loop now owns each tool's process (the reader thread only reads its error output), and ends and reaps it past the bound whatever it has closed. sound.py checks both a hung tool and one that closed its output first: no such process left afterwards, not even a zombie. Pushed as a3508a84 [skip ci]; check job 20261223-002323-6780 on the remote.
+- 2026-12-23T00:29Z Check job 20261223-002323-6780 at a3508a84, on the remote:
+  - 19 unit tests pass, and the build has no warnings.
+  - sound.py passes 28 of 28, three times at 2 CPUs. Both hung tools, the one that closed its output too, are answered unavailable at 2.0 s, the next write is done, and no process is left behind.
+  - sound-real passes 13 of 13.
+  - Run 51208365367 started on the coordinator's word (x86_64 after arm64).

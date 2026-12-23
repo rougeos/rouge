@@ -5,7 +5,7 @@ status: in-progress
 owner: blur agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T00:22Z
+updated: 2026-12-23T00:30Z
 ---
 
 ## Goal
@@ -27,3 +27,11 @@ Not measured yet: a client that reconnects and repeats it, which would lose a fr
 ## Log
 
 - 2026-12-23T00:22Z started
+- 2026-12-23T00:23Z Started. Branch kit/t588-unreadable-buffer from main; its first commit e4e9f1989 brings the probe's pool-cut command.
+  - Our side, read: on a render error, the headless and screen paths call frame_failed, which draws nothing and retries after a backoff (at least one frame's time); the CPU painter's shrink path falls back to a whole frame at the exact scale first.
+  - A read-only look at the library's pixman texture access, shm pool and damage tracker is in the remote line (20261223-002347-017f).
+- 2026-12-23T00:30Z The cause, read in the library (jobs 20261223-002347-017f, 20261223-002800-bf89):
+  - pixman's texture over a shm buffer wraps the pool's mapping; each draw reads it under the shm SIGBUS guard. A fault ends the client (Bad pool size), nullifies the pool (zeros from then on) and fails the draw; the damage tracker returns the error for the whole frame, and our frame_failed drops it.
+  - Once the error is posted the client reads as killed, so its surfaces are no longer alive.
+  - The cure (aa126a77f, not pushed yet): frame_failed first drops the windows and layer surfaces of clients that are gone and draws the frame again at once, once; otherwise as before. No copy at commit; nothing on a frame with nothing wrong.
+  - The check (56c13f380): 100 rounds of a new client whose buffer is cut after it was drawn; running on the code before the cure: 20261223-002948-4ad6.
