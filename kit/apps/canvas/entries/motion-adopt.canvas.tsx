@@ -126,13 +126,12 @@ const Popover = tiwi.view`
   bg-surface-1
   shadow-floating
   enter-scale
-  exit-fade
 
   ${{
     motion: {
-      today: "",
-      in: "motion-appear",
-      out: "motion-appear-out",
+      today: "exit-fade",
+      in: "motion-appear exit-scale",
+      out: "motion-appear-out exit-scale",
     },
   }}
 `;
@@ -253,8 +252,8 @@ export const Appearing = entry("Motion: appearing and leaving, today and the sta
       </Controls>
       <Note>Every element that fades or scales in and out with no spring of its own (the bar's now-playing item, for one) plays the core's default curves today. The standard gives it Appear.</Note>
       <Sides>
-        <Side title="Today" note="150 ms ease-out in, 120 ms ease-in out (the core's default entrance and exit)."><PopoverSide isStandard={false} isShown={k.shown} /></Side>
-        <Side title="The standard: Appear" note="A spring with no bounce: 0.25 s in, 0.2 s out (motion-appear, motion-appear-out)."><PopoverSide isStandard isShown={k.shown} /></Side>
+        <Side title="Today" note="150 ms ease-out in, from 96% of its size; 120 ms ease-in out, a fade alone (the core's default curves)."><PopoverSide isStandard={false} isShown={k.shown} /></Side>
+        <Side title="The standard: Appear" note="A spring with no bounce: 0.25 s in, from 96%; 0.2 s out, back to 96% (motion-appear, motion-appear-out)."><PopoverSide isStandard isShown={k.shown} /></Side>
       </Sides>
     </Page>
   );
