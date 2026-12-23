@@ -1,0 +1,40 @@
+---
+id: T892
+title: Store — Remember the searchable catalog between launches
+status: in-progress
+owner: Apps coordinator
+area: apps
+created: 2026-12-23
+updated: 2026-12-23T15:37Z
+blocked: waiting for the owner's answer
+waiting: the owner
+parent: T508
+---
+
+## Goal
+
+In T889 the Store found Preview among 5,407 sample listings without a request for each app. The first results from both sources took a median 533 ms over six fresh processes. Preparing search text once brought the median query from 2.58 ms to 0.90 ms.
+
+The trial used generated listings and a temporary reader. It did not measure rendering or a shipped catalog. T516 plans read-only access to the source catalogs, so the Store can rebuild the search index locally.
+
+## Choice
+
+Should the Store keep a searchable copy of the catalog between launches?
+
+I recommend a rebuildable SQLite index in the Store’s own cache. It would hold public listing text only. A restart could show results right away, and clearing the cache would rebuild it from the local catalog. It would use extra disk space but stay out of backups.
+
+With memory only, every new process would read the catalog again. In the sample that took about half a second for both sources, before drawing.
+
+1. Keep a rebuildable index in the Store cache.
+2. Build in memory at each start.
+
+Lean: 1
+
+## Done when
+
+- [ ] Record the decision on reuse across launches. Keep offline browsing, source changes and removal of an old index testable independently.
+
+## Log
+
+- 2026-12-23T15:37Z started
+- 2026-12-23T15:37Z asked: Should the Store keep a searchable copy of the catalog between launches? I recommend a rebuildable SQLite index in the Store’s own cache. It would hold public listing text only. A restart could show results right away, and clearing the cache would rebuild it from the local catalog. It would use extra disk space but stay out of backups. With memory only, every new process would read the catalog again. In the sample that took about half a second for both sources, before drawing. (1: Keep a rebuildable index in the Store cache.; 2: Build in memory at each start.)
