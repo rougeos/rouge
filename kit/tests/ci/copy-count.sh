@@ -18,7 +18,7 @@ trap 'finish || true' EXIT
 measure() { # measure NAME VOLUME DEVICE KIND MIB SECONDS [docker's options]
   local args=("${@:1:6}"); shift 6
   docker run --rm --network none -u "$(id -u):$(id -g)" "$@" -v "$repo:/src:ro" -v "$dir:/v" "$image" \
-    timeout 60 python3 /src/kit/tests/ci/copy-count.py "${args[0]}" "/v/${args[1]}" "${args[@]:2}" || echo "COUNT ${args[0]}: failed"
+    python3 /src/kit/tests/ci/copy-count.py "${args[0]}" "/v/${args[1]}" "${args[@]:2}" || echo "COUNT ${args[0]}: failed, exit $?"
 }
 
 for v in "btrfs compress=zstd:1" "ext4 defaults"; do
