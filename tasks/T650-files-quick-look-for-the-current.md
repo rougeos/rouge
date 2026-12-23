@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T06:55Z
+updated: 2026-12-23T06:56Z
 waiting: the owner
 parent: T102
 preview: canvas kit/t650-files-quick-look: Quick Look
@@ -74,3 +74,5 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
   - The close icon should be consistent with our windows.
 - 2026-12-23T06:55Z Kit T665 covers an animation from the selected row while the table remains visible. The sample can use standard opening and closing motion as an interim step.
 - 2026-12-23T06:55Z The panel now uses WindowControl with its hover glyph and the standard Appear motion, scaling from the corner facing the list. Type check and both static draws passed. The Table interface has no row or icon anchor for the full motion. Requested support from Kit.
+- 2026-12-23T06:56Z Kit traced the Space fault to keyboard routing before CommandWindow. A focused table exposes no press but still consumes the key. T102 is supplying the Table correction while the existing command bindings stay in place.
+- 2026-12-23T06:56Z Reviewed the updated panel with the window close control. Kit reports a likely cause for Space when Table has focus. T102 is preparing a fix that preserves typing in a list. The next check is the actual key on a focused row.
