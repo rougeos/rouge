@@ -118,7 +118,7 @@ pub(crate) fn forget_deleted(gone: &[NodeId]) {
 
 /// The rows' tables, for the inspect interface's `memory` (T541).
 pub(crate) fn counts() -> serde_json::Value {
-    let late = LATE.with(|l| l.borrow().as_ref().map(|l| (l.host.tree.nodes.len(), l.rows.len())));
+    let late = LATE.with(|l| l.borrow().as_ref().map(|l| (l.host.tree().nodes.len(), l.rows.len())));
     serde_json::json!({
         "lists": LISTS.with(|l| l.borrow().len()),
         "busy": BUSY.with(|b| b.borrow().len()),
@@ -145,7 +145,7 @@ fn catch_up(real: &Host) {
             for op in &b.ops {
                 match op {
                     Op::Insert { parent, child, .. } if is_list(real, &late.host, *parent) => {
-                        if let Some(ix) = late.host.tree.nodes.get(child).and_then(|n| n.props.index) {
+                        if let Some(ix) = late.host.tree().nodes.get(child).and_then(|n| n.props.index) {
                             late.rows.insert((*parent, ix), *child);
                         }
                     }
@@ -153,19 +153,21 @@ fn catch_up(real: &Host) {
                         late.rows.retain(|_, c| c != child);
                     }
                     op => {
-                        let _ = late.host.tree.apply(op.clone());
+                        let _ = late.host.tree_mut().apply(op.clone());
                     }
                 }
             }
-            let _ = late.host.tree.take_effects();
-            let _ = late.host.tree.take_warnings();
+            let mut tree = late.host.tree_mut();
+            tree.take_effects();
+            tree.take_warnings();
+            drop(tree);
             late.upto = b.seq;
         }
     });
 }
 
 fn is_list(real: &Host, late: &Host, id: NodeId) -> bool {
-    let k = |h: &Host| h.tree.nodes.get(&id).map(|n| matches!(n.kind, Kind::VList | Kind::TList));
+    let k = |h: &Host| h.tree().nodes.get(&id).map(|n| matches!(n.kind, Kind::VList | Kind::TList));
     k(real).or_else(|| k(late)).unwrap_or(false)
 }
 
@@ -176,7 +178,7 @@ fn late_row(list: NodeId, i: usize) -> Option<NodeId> {
 /// The key of row `i` of `list`: the real row's, a row built ahead's (the same, so the row is not
 /// rebuilt when its batch lands), or an empty slot's.
 pub fn key(h: &Host, list: NodeId, i: usize) -> String {
-    match h.tree.row(list, i).or_else(|| late_row(list, i)) {
+    match h.tree().row(list, i).or_else(|| late_row(list, i)) {
         Some(c) => format!("r{c}"),
         None => format!("p{list}-{i}"),
     }
@@ -419,7 +421,7 @@ pub fn watch(h: &Host, seq: u64) {
         return;
     }
     let mut m = serde_json::Map::new();
-    for n in h.tree.nodes.values() {
+    for n in h.tree().nodes.values() {
         if WATCH.iter().any(|k| *k == n.key) {
             let mut raw = n.raw.clone();
             raw.remove("children");

@@ -298,6 +298,33 @@ fn shell_surfaces_are_at_the_top_of_the_tree_with_their_place() {
 }
 
 #[test]
+fn a_root_is_drawn_with_what_is_at_the_top_in_no_root() {
+    let roots = |t: &Tree| t.roots().map(|(id, _)| id).collect::<Vec<_>>();
+    let drawn = |t: &Tree, root| t.drawn_in(root).collect::<Vec<_>>();
+    // An app whose window has no node: no root, and the window draws all of the top.
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"view",{}],["a",0,1,0],["c",2,"view",{}],["a",0,2,0]]"#);
+    assert!(roots(&t).is_empty());
+    assert_eq!(drawn(&t, kit_core::ROOT), vec![1, 2]);
+    // Two windows with a node each: one tree, and neither draws the other's.
+    apply(&mut t, r#"[["c",3,"window",{}],["c",4,"text",{}],["a",3,4,0],["a",0,3,2],["c",5,"window",{}],["a",0,5,0]]"#);
+    assert_eq!(roots(&t), vec![3, 5]);
+    assert_eq!(drawn(&t, 3), vec![1, 3, 2]);
+    assert_eq!(drawn(&t, 5), vec![1, 2, 5]);
+    // A surface is a root as a window is.
+    apply(&mut t, r#"[["c",6,"shell_surface",{"shell":{"name":"bar","level":"aboveWindows"}}],["a",0,6,0],["d",0,1],["d",0,2]]"#);
+    assert_eq!(roots(&t), vec![3, 5, 6]);
+    assert_eq!(drawn(&t, 6), vec![6]);
+    // Only at the top.
+    apply(&mut t, r#"[["c",7,"window",{}]]"#);
+    assert!(t.apply(Op::Insert { parent: 3, child: 7, before: 0 }).unwrap_err().contains("a window is only at the top"));
+    // A removed one is a root no more, and what it held is gone with it.
+    apply(&mut t, r#"[["d",0,3]]"#);
+    assert_eq!(roots(&t), vec![5, 6]);
+    assert!(!t.nodes.contains_key(&4));
+}
+
+#[test]
 fn a_tree_left_with_no_node_gives_its_map_back() {
     // A removed node's slot stays in the map; once the last node is gone, the map's room goes
     // too (T541): an app kept with no window would otherwise hold room for its largest window.
