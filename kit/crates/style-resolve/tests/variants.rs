@@ -80,6 +80,10 @@ fn two_component_states() {
     assert_eq!(style("open:selected:bg-black"), both);
     assert_eq!(style("selected:open:bg-black"), both);
     assert_eq!(style("dark:open:selected:bg-black"), json!({"dark": both}));
+    // Written before or after the single states, it is the same style.
+    let one = json!({"open": {"fill": "#ffffffff"}, "selected": {"fill": RED, "open": {"fill": "#000000ff"}}});
+    assert_eq!(style("open:selected:bg-black open:bg-white selected:bg-red-500"), one);
+    assert_eq!(style("selected:bg-red-500 open:bg-white open:selected:bg-black"), one);
     assert_eq!(style("ring-red-500 open:ring-2 selected:ring-blue-500"), json!({"open": {"ring": [2.0, 0.0, RED]}, "selected": {"open": {"ring": [2.0, 0.0, BLUE]}}}));
 }
 

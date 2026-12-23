@@ -232,6 +232,9 @@ test("two component states written together are one part, whatever the order (T9
   const both = { selected: { open: { fill: "#000000ff" } } };
   for (const s of ["open:selected:bg-black", "selected:open:bg-black"]) assert.deepEqual(resolve(s), { style: both, issues: [] });
   assert.deepEqual(resolve("dark:open:selected:bg-black").style, { dark: both });
+  // Written before or after the single states, it is the same style: the core lays the pair over both.
+  const one = { open: { fill: "#ffffffff" }, selected: { fill: RED, open: { fill: "#000000ff" } } };
+  for (const s of ["open:selected:bg-black open:bg-white selected:bg-red-500", "selected:bg-red-500 open:bg-white open:selected:bg-black"]) assert.deepEqual(resolve(s).style, one);
   // And two under a state each make one thing where both hold.
   assert.deepEqual(resolve("ring-red-500 open:ring-2 selected:ring-blue-500").style, { open: { ring: [2, 0, RED] }, selected: { open: { ring: [2, 0, BLUE] } } });
 });

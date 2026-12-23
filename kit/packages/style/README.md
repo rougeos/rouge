@@ -65,8 +65,13 @@ Among the cases:
   `peer-*:`, structural variants and `delay-*` are errors (an entrance has a delay of its own,
   `enter-delay-40`).
 - Component states are variants: `open:`, `checked:`, `selected:`, `highlighted:`, `invalid:`,
-  `disabled:` (and their `aria-*` forms). Two written together (`open:selected:bg-raised`) draw
-  while the element is in both, over what either says alone (T971).
+  `disabled:` (and their `aria-*` forms).
+  - Two written together mean both at once (T971): `open:selected:bg-raised` draws while the element
+    is open and selected. The pair wins over what `open:` or `selected:` alone says of the same
+    property, wherever each is written, in the base or in a variant of the component.
+  - Between states the order is fixed, each over the ones before it: open, checked, selected,
+    highlighted, invalid, disabled. So `highlighted:` wins over `open:selected:`, and
+    `open:highlighted:` over `highlighted:`.
 - Interaction states: `hover:`, `active:`, `focus:`,
   `focus-visible:`, `group-hover:`. The design gives controls no hover colour (D62); the classes
   exist for other surfaces. `group-active:` sets an element's background or border while an
