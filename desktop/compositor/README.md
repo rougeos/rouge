@@ -1097,7 +1097,8 @@ shares no build with the renderer.
   `test_scroll`, `test_axis` (one axis frame sent as given, past the feel: the toolkit check's,
   `test/toolkits/`, docs/toolkits.md), `test_hold`, `test_pinch`, `test_focus` (the keyboard on a window by its id, mapped or not) and
   `test_idle` (how often the timer for an unused machine woke, how many requests there are) and
-  `test_units` (which unit programs are in and where apps are looked up, for `src/awake.rs`) answer only on
+  `test_units` (which unit programs are in and where apps are looked up, for `src/awake.rs`) and
+  `test_lookup` (what is under the pointer, found the quick way and the long one, over the whole output) answer only on
   the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`. `test_token` (an activation
   token for a press made there, so that a check's window opens in front) answers on every headless one.
 
