@@ -410,16 +410,20 @@ def beside_its_own(work, session, asker):
         back = becomes_pairs(BOTH, STUCK_S)
         check("window-parent.beside-its-own.stuck", let_go[0] and LETS_GO_S - 0.3 <= after_s <= LETS_GO_S + 1 and back[0],
               {"let_go": let_go[1], "after_s": round(after_s, 2), "once_it_answers": back[1]})
-        # No press of the person's led to it, so the window that comes forward for it asks for attention.
-        code = subprocess.run(["gdbus", "call", "--session", "--timeout", "10", "--dest", KIT_SECTION["id"], "--object-path", "/" + KIT_SECTION["id"].replace(".", "/"),
-                               "--method", "org.freedesktop.Application.Activate", "{}"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
 
         def forward():
             return [w["title"] for w in dialogs(session) if w["attention"] or w["focused"]]
 
+        # Another app's window takes the keyboard, so that the ordinary one is not forward already. No press of
+        # the person's leads to the launch: the window that comes for it asks for attention.
+        three = asker.window("three")
+        behind = wait_for(lambda: "Ordinary" not in forward(), 5)
+        code = subprocess.run(["gdbus", "call", "--session", "--timeout", "10", "--dest", KIT_SECTION["id"], "--object-path", "/" + KIT_SECTION["id"].replace(".", "/"),
+                               "--method", "org.freedesktop.Application.Activate", "{}"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
         came = wait_for(lambda: "Ordinary" in forward(), 5)
-        check("window-parent.beside-its-own.launch", code.returncode == 0 and bool(came) and pairs(session) == BOTH,
-              {"status": code.returncode, "forward": forward(), "dialogs": pairs(session), "error": code.stderr[-200:]})
+        check("window-parent.beside-its-own.launch", bool(behind) and code.returncode == 0 and bool(came) and pairs(session) == BOTH,
+              {"behind_before": bool(behind), "status": code.returncode, "forward": forward(), "dialogs": pairs(session), "error": code.stderr[-200:]})
+        asker.close_window(three)
         own("wp-done")
         left = becomes_pairs([("two", True)])
         first, stays = by_title(session, "one"), ordinary()
