@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T19:10Z
+updated: 2026-12-23T20:59Z
 ---
 
 ## Goal
@@ -43,7 +43,7 @@ Lean: 1
 
 ## Done when
 
-- [ ] Step 1, the entry point and its outcomes, as the proposal's steps say, with the check that an entry reaching a kind only through sub-class-of or an alias is neither offered nor opened
+- [x] Step 1, the entry point and its outcomes, as the proposal's steps say, with the check that an entry reaching a kind only through sub-class-of or an alias is neither offered nor opened
 - [ ] Step 2, the chooser and the writer of the person's choice (the platform's tool, started with checked arguments)
 - [ ] Step 3, the portal's chooser backend: its design, with its bus names and what it asks of the session, read by the OS coordinator and by both outside readers before it is built; then built, and a sandboxed test app opens a link and a file through it on the image
 - [ ] The apps coordinator told at each step; Files calls the entry point
@@ -252,3 +252,15 @@ Lean: 1
   - The dialogs: T935 has the design page and the service's half. The framework's half is this agent's to build, once the page is accepted.
   - The portal's app chooser is not started: it waits for the coordinator's word.
 - 2026-12-23T19:10Z No work left here: the default apps are on main. The same agent is on T935 (dialogs for other apps), where the log goes on.
+- 2026-12-23T20:50Z The entry point is on main; the work since went into the tasks that use it, and is ready for the coordinator:
+  - the dialogs for other apps (T935, the framework's half) and the apps for a kind with no file (T999, for Settings).
+  - Not started, each waiting for a word: saving a choice, and the portal's chooser backend.
+- 2026-12-23T20:50Z checked: Step 1, the entry point and its outcomes, as the proposal's steps say, with the check that an entry reaching a kind only through sub-class-of or an alias is neither offered nor opened
+- 2026-12-23T20:55Z Step 2 begun, the part that needs no word of the owner's: saving the person's choice of app for a kind, by the platform's own command.
+  - The chooser's window is a visual change: it waits for a design round with the owner.
+  - Read in the platform's source before writing it: the command follows a list that is a link from the folder it runs in, so it has to run in the list's own folder; and it starts from an empty list when it finds groups in it but none it knows.
+- 2026-12-23T20:59Z Written on kit/t625-save-choice (6a43907ff): saveDefaultApp(kind, appId) in @rouge-kit/apps, for Settings and an Always Open With.
+  - The platform's command writes the list. The choice counts as saved once it is read back.
+  - The list is read first by the command's own rules: one that it would empty is left as it is, and the answer says so.
+  - The browser is saved for https and http together.
+  - A hosted check of that head is under way, with the real command.

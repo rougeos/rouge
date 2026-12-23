@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:41Z
+updated: 2026-12-23T21:01Z
 blocked: the next desktop pin in the image: then the second start is tried on the test PC
 ---
 
@@ -137,3 +137,8 @@ It blocks the first real installed app (T245, T656). A program of the image with
   - A hosted x86_64 job starts the app many times under load, prints each broken line as it is, and shows how one line is written.
 - 2026-12-23T20:41Z A second red line on x86_64, in run 51421014369: `launches.copies.living-file`. By its own figures the app did right: the file of the owner that was killed is gone, the living copy's is still there.
   - What was missing is the trace line that says so. The check's reader skips a line that is not whole JSON, waits 10 s for it, and is red. So both failures would have one cause, a broken line in the app's log; not shown yet, the job gh-51433356677 is to show it.
+- 2026-12-23T21:01Z The cause of both red lines is shown (hosted x86_64 job gh-51433356677, unchanged code): in 5 of 2,826 starts one trace line of the app's log is broken.
+  - Each time the app's JavaScript thread wrote its own first-frame line, whole, into the middle of a native line. The standard `eprintln!` hands a line over in up to nine writes.
+  - The broken line is 134 characters long, where tree D's error stands. Both cases waited 10 s for it.
+  - Repaired at the writer, on kit/t661-whole-lines: the core, the backend and the Node module put a line together and write it once. The launch checks tell at their end of any line that is not whole.
+  - A hosted x86_64 job proves it: the launch checks three times, the same starts under load, and the writes of one start.

@@ -29,12 +29,23 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. Saving the app that a person chose for a kind: `saveDefaultApp(kind, appId)`** of `@rouge-kit/apps`
+  (T625; [packages/apps/README.md](../packages/apps/README.md), "Saving the person's choice"). For Settings'
+  Default Apps and "Always open with…".
+  - `saved` was read back. The next file that is opened goes by it.
+  - `choicesUnreadable`: the person's list is damaged. Nothing is written, so that no other choice is lost.
+  - `https` saves the browser for http too.
+  - Two apps that save at the same moment wait for each other, and both choices are kept (T1051).
+    `didOthersChange` says that a program of another maker changed other choices meanwhile.
+  - No reset yet (T575). Build the native module again.
+
 - **Note. On macOS a select's list that we draw is a menu to a screen reader** (T1058), as the system's
   own is. VoiceOver's press now chooses the row it has just said.
   - The inspect tree on a Mac says the same: `menu`, `menuitem`, and `checked` on the chosen row. A check
     there that looks for `listbox`, `option` or `selected` in a select's list has to follow. On Linux
     nothing changes.
   - Only an app started with `KIT_SYSTEM_MENUS=0` draws that list itself on a Mac.
+
 - **Act, in an app that opens files. `launch.paths` holds strings and Buffers: a file whose name is not
   text can be opened** (T663; [app-structure.md](app-structure.md), "Launches").
   - A path that is text is the string it always was. Linux allows names that are not UTF-8: such a path
@@ -74,7 +85,7 @@ Each entry says what changed, and one of:
   Default Apps.
   - The apps, the default and the reason are what `appsForFile` says for a file of that kind.
   - Each kind has a name in the session's language and its endings. The web and mail are in groups of their own.
-  - They only read. Nothing saves a choice yet.
+  - They only read. `saveDefaultApp`, above, saves a choice.
   - Build the native module again.
 - **New. A pinch on the touchpad reaches `onZoom` on our desktop** (T1025). It did on macOS already.
   - Nothing changes in an app that has `onZoom`: a pinch comes as `begin`, `change`s whose `scale`

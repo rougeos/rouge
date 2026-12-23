@@ -37,6 +37,7 @@ use crate::opens::{self, MimeDb, PathKind};
 use crate::stuck::{Late, MAX_STUCK, Stuck};
 
 pub mod kinds;
+pub mod save;
 
 /// The image's own files: no variable moves them.
 const IMAGE_SHARE: &str = "/usr/share";
@@ -855,7 +856,7 @@ fn find_program(name: &Path, folders: &[PathBuf]) -> Option<PathBuf> {
 }
 
 /// The reads that a process has under way, over all its requests, each waited for within a bound and left
-/// behind past it ([`Stuck`]). Three counts, so that what a dead disk holds up is only what is on it.
+/// behind past it ([`Stuck`]). Four counts, so that what a dead disk holds up is only what is on it.
 pub struct Disks {
     /// Of the files to open.
     files: Stuck,
@@ -863,12 +864,14 @@ pub struct Disks {
     system: Stuck,
     /// Of the apps' programs, which may be anywhere.
     programs: Stuck,
+    /// The choices being saved ([`save`]), which wait for each other too.
+    saves: Stuck,
 }
 
 impl Default for Disks {
     fn default() -> Disks {
         // Many files may be opened at one moment: each read waits its turn.
-        Disks { files: Stuck::in_turn(), system: Stuck::in_turn(), programs: Stuck::in_turn() }
+        Disks { files: Stuck::in_turn(), system: Stuck::in_turn(), programs: Stuck::in_turn(), saves: Stuck::in_turn() }
     }
 }
 
