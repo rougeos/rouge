@@ -15,7 +15,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { runInNewContext } from "node:vm";
-import { createElement as h, useState } from "react";
+import { Suspense, createElement as h, use, useState } from "react";
 
 // Inside the package (gitignored by node_modules), so `react` resolves from kit's node_modules.
 mkdirSync(fileURLToPath(new URL("../node_modules", import.meta.url)), { recursive: true });
@@ -39,11 +39,19 @@ await build({
 process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 
 let deliver;
+/** The pictures' bytes that the host holds, by number. */
+const pictures = new Set();
+/** Called once, right after the next batch is sent and what the reconciler does with it. */
+let afterBatch;
 globalThis.__kitHost = {
   connect(f) { deliver = (m) => f(JSON.stringify(m)); },
-  apply() {},
+  apply() {
+    if (afterBatch) queueMicrotask(afterBatch);
+    afterBatch = undefined;
+  },
   request() { return "null"; },
-  dropBytes() {},
+  putBytes: (id) => pictures.add(id),
+  dropBytes: (id) => pictures.delete(id),
 };
 process.env.KIT_RUNS_WITHOUT_WINDOW = "1";
 const { render, stats, Window, collectWith, RELEASE_AFTER_MS } = await import(pathToFileURL(join(dir, "kept.mjs")).href);
@@ -59,10 +67,12 @@ async function until(isSo, what) {
 }
 
 let setOpen;
+/** What the window shows beside its page. */
+let panel = null;
 const App = () => {
   const [isOpen, open] = useState(true);
   setOpen = open;
-  return isOpen ? h(Window, { onClose: () => open(false) }, h("view", { id: "page" }, h("text", null, "page"))) : null;
+  return isOpen ? h(Window, { onClose: () => open(false) }, h("view", { id: "page" }, h("text", null, "page")), panel) : null;
 };
 
 const noGc = () => {
@@ -115,6 +125,55 @@ test("it comes when the whole wait has passed, not before, and only once", async
   assert.equal(stats.lastReleaseAt - stats.releaseArmedAt, RELEASE_AFTER_MS);
   mock.timers.tick(20 * RELEASE_AFTER_MS);
   assert.equal(stats.releases, before.releases + 1, "and only one");
+});
+
+// React gives a removed tree's nodes back some turns after the commit that removed it. On a busy
+// machine that can take longer than the collection's wait, and no commit follows it: the
+// collection must still come (T731; before, it was not asked again).
+test("it comes when the tree is released later than the whole wait after the close's commit", async (t) => {
+  stopClock(t);
+  await opened(() => setOpen(true));
+  const before = { ...stats };
+  let nodesThen;
+  afterBatch = () => {
+    nodesThen = stats.nodes;
+    mock.timers.tick(20 * RELEASE_AFTER_MS);
+  };
+  await closed();
+  assert.ok(nodesThen > 0, "the tree was still there when the wait had passed");
+  assert.equal(stats.releases, before.releases, "not before the tree is released");
+  mock.timers.tick(RELEASE_AFTER_MS);
+  assert.equal(stats.releases, before.releases + 1, "one collection, after it");
+});
+
+// React makes the rows, finds that what follows them waits, and gives them up without a word: they
+// were counted as the window's for good, and the collection never came again (T736).
+test("it comes after a window in which a boundary waited", async (t) => {
+  stopClock(t);
+  t.after(() => { panel = null; });
+  const data = new Promise(() => {});
+  const Waits = () => use(data);
+  panel = h(Suspense, { fallback: h("text", null, "wait") }, h("view", null, h("text", null, "row")), h(Waits));
+  await opened(() => setOpen(true));
+  const before = { ...stats };
+  await closed();
+  mock.timers.tick(RELEASE_AFTER_MS);
+  assert.equal(stats.releases, before.releases + 1);
+});
+
+// No batch follows the one that takes the window's content down (T811).
+test("the bytes of the window's pictures are gone with the window", async (t) => {
+  stopClock(t);
+  t.after(() => { panel = null; });
+  panel = h("image", { image: { source: { bytes: Uint8Array.from([1]) } } });
+  await opened(() => setOpen(true));
+  assert.equal(pictures.size, 1);
+  const before = { ...stats };
+  await closed();
+  assert.equal(stats.commits, before.commits + 1, "one batch, the one that takes the content down");
+  assert.equal(pictures.size, 0);
+  mock.timers.tick(RELEASE_AFTER_MS);
+  assert.equal(stats.releases, before.releases + 1, "and the collection after them");
 });
 
 test("a launch that comes first holds it, from its arrival", async (t) => {

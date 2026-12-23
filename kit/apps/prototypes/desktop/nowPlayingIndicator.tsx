@@ -103,7 +103,7 @@ const Middle = tiwi.view`
 
   ${{
     resize: {
-      animated: `spring-settle`,
+      animated: `motion-resize`,
       instant: ``,
     },
   }}
@@ -133,7 +133,7 @@ const LevelPlace = tiwi.view`
 
   ${{
     resize: {
-      animated: `spring-settle`,
+      animated: `motion-resize`,
       instant: ``,
     },
   }}

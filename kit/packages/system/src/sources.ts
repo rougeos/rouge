@@ -2,6 +2,7 @@
 // the helper's family that serves it and turns the helper's JSON into its type, or, where the
 // value is in files alone, reads it in the app's own process; the list grows by need, and is never
 // a general binding to the bus.
+import { observeRunningApps, type RunningApp } from "./runningApps.ts";
 import { observeStandardFolders, type StandardFolders } from "./standardFolders.ts";
 
 /** What a source holds: not known yet (or the helper is away), no service to ask, or a value. */
@@ -18,8 +19,9 @@ export interface OwnSource<T> {
   readonly family: string;
   readonly name: string;
   /** Calls `onValue` with the value once it is read, never at once, and with each new one, until
-   *  the returned function is called. */
-  readonly observe: (onValue: (value: T) => void) => () => void;
+   *  the returned function is called; `onNoService` where what it reads is not there, until a next
+   *  `onValue`. */
+  readonly observe: (onValue: (value: T) => void, onNoService: () => void) => () => void;
 }
 
 export interface HelperSource<T> {
@@ -259,3 +261,8 @@ const standard: OwnSource<StandardFolders> = { family: "folders", name: "folders
 
 /** The folders family: the person's Documents, Downloads and Projects. */
 export const folders = { standard } as const;
+
+const running: OwnSource<readonly RunningApp[]> = { family: "apps", name: "apps.running", observe: observeRunningApps };
+
+/** The apps family: the apps that run in the person's session, and what each uses. */
+export const apps = { running } as const;

@@ -1,11 +1,11 @@
 ---
 id: T340
 title: Session: our own portal backend, the system appearance (Settings) first
-status: queued
-owner: unassigned
+status: in-progress
+owner: t378-toolkit-look
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T04:58Z
+updated: 2026-12-23T15:35Z
 ---
 
 ## Goal
@@ -30,3 +30,43 @@ Placed behind the session's bar, dock and Settings app.
 ## Log
 
 - 2026-12-22T04:58Z assigned: unassigned
+- 2026-12-23T13:54Z assigned: t378-toolkit-look
+- 2026-12-23T13:54Z Given out by the kit coordinator, 2026-12-23. It moves up: Open and Save in sandboxed apps (D521), light and dark, notifications and opening a link in another app all wait for this service.
+  - First step: the Settings interface alone, read-only and small, so that the image's side (T341) and the first outside readings are done early.
+  - Second step, once Files' dialog (T659) and the parent window (T664) are ready: the file chooser.
+- 2026-12-23T13:55Z started
+- 2026-12-23T13:58Z Read first: the service rules, specs 04 and 34, D196 and D223, and the portal front end's source at the image's version (1.22.1).
+  - The front end calls the backend synchronously, once as it starts and again for each read by an app, and passes on an app's list of namespaces with no limit. So answers come from memory, and the list is cut at a fixed size.
+  - Spec 04 section 9.3 already gives our own settings named folders in the person's config folder, 'desktop' among them.
+  - The design in ten lines is with the coordinator. Two points wait for a ruling: the file's place, and that Settings writes it through the framework's helper so that this service writes nothing.
+  - T383 is an older task for the same backend.
+- 2026-12-23T14:02Z The coordinator agreed the design (13:59 and 14:00Z).
+  - The setting is one small file, ~/config/desktop/appearance.json. Settings writes it through the framework's helper; this service only reads it.
+  - The base system makes the folder at each sign-in, and starts its own part (T341) now.
+  - A GTK 4 app must not look worse the day this lands. If its font changes without the font keys, they are served in this step and not in T482.
+  - The first version of the crate builds on kit/t340-portal (not pushed yet): 9 unit tests and clippy pass. It adds no crate that the framework's helper does not already have.
+  - Next: the check on a private bus with the real front end.
+- 2026-12-23T14:33Z Added on 2026-12-23, for a later step: the portal's request to keep the screen on (Inhibit, idle), for sandboxed apps. The rule is D241's: it counts only while the app's window is seen, the menu bar shows the app, the person can stop it (T868).
+- 2026-12-23T14:35Z The settings interface works, on the branch's folder (not committed yet).
+  - The check on a private bus passes whole, with the real portal front end (1.22.1). It covers a missing, broken, huge and endlessly rewritten file, wrong and very large calls, a flood of them, rest, restarts, and the end of the bus.
+  - At rest: 7 MB, 2 threads, no wakeup in 5 s. Under a flood of the largest messages a bus carries: up to 199 MB, given back after it, and another caller waits a second at most.
+  - It also passes whole with the program confined by the user unit's own lines (seen in force: no capabilities, a system-call filter, no network).
+- 2026-12-23T14:35Z Found: serving the appearance alone would have made every GTK 4 app look worse.
+  - Once the portal answers one value, GTK 4 takes all of its settings from it, with its own fallbacks for the rest. Text went from 10 to 11 pt, and the minimize and maximize buttons vanished (seen, GTK 4.22.5).
+  - So this step also serves fixed values: our font and size, smoothing, icons, cursor theme, and the window buttons on our side in our order. Seen again after: the buttons and our size are there.
+  - Inter is not on the machine I tried it on, so its pictures show a stand-in font at our size.
+  - Apps of GTK 4, libadwaita, GTK 3 and Qt 6 each follow a change of the file while they run, through the front end.
+- 2026-12-23T14:50Z On it again after the stop. The deliberate breaks had finished: 18 of 19 made the check fail.
+  - The one missed: an answer that blocks for 300 ms. The flood step only looked at the longest wait, which I had widened. The median (4 ms, 424 ms with the break) gets a limit of its own.
+  - Next: that fix, the first commit, the threat list and the workflow job.
+- 2026-12-23T15:02Z First commit: 68ed1e3ec on kit/t340-portal, pushed. The hosted run 51363289789 is started.
+  - With it: the check, the unit and bus files for the image, the threat list (in the README) and a job of its own in the desktop workflow.
+  - Both coordinators have the commit and the threat list. The program is ready for the two outside readings.
+  - Found while checking the threat list: a memory limit in a unit ends nothing while swap is allowed. The unit now forbids swap too, and the kernel then ends the program at its limit (seen).
+  - Still to see: the check's stricter flood limit failing on the one break it had missed, the unit started by a real service manager, x86_64.
+- 2026-12-23T15:35Z Both outside readings are done (run by the OS coordinator): nothing lets a caller write, read something private or hold up an answer. Seven small changes, all in f377f97fb, pushed.
+  - The main one: an app could read a value that was never signaled, when the file changed there and back quickly. Readers are now given the state whose signals have begun.
+  - The program ends with an error when it could no longer tell a change, and is started again.
+  - The unit was tried with a real service manager: ended twelve times in a row, it came back each time.
+  - The first hosted run (51363289789) had one red line, memory left after a flood: 37 MB against 30. Measured: it does not grow with the number of calls, it is freed memory the C library keeps. The bound is now less than one message, 64 MB.
+  - The second run, 51370531109, is started.

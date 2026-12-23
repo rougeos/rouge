@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T12:00Z
+updated: 2026-12-23T15:44Z
 ---
 
 ## Goal
@@ -77,3 +77,71 @@ What it brings: no window is shown before its first content (T590), the blur beh
 - 2026-12-23T12:00Z Coordinator: the desktop coordinator's list of what the next pin holds besides the renderer's part:
   - T661 (2310ebc4): a second start hands over only to a copy of the same app that lists itself. Checks 11 to 19 of kit/docs/proposals/second-start.md are the image's to run; 17, 18 and 19 need a real sandbox.
   - T630 (91c3f27d) with T632, T688, T697, T135; and xdg_activation_v1 (T511) if it lands today: the owner answered that every app may ask for a window to come forward, under the rule of the person's last press (as relayed).
+- 2026-12-23T12:13Z Full run 51320947539 on 56f3fe0b4: every job passes but one, integrity memory, where DL4 alone fails.
+  - C: the image carries the TEST app's own override; the TEST app does not see ~/user and keeps its own data; an ordinary app still reads and writes ~/user. DL1 to DL3 pass.
+  - What fails is the file opened through the entry: the app did not start. A fault of my stand-in platform, by the framework's own rule: a file's kind is read from /usr/share/mime, the stand-in had none, and a file of no known kind is refused. The stock platform has that database. Fixed.
+  - B: delivery/repo.bst was built in this run with its new check, so nothing it hands on holds a bwrap.
+  - D: G11 passes for apps as they are.
+  - A: Files' first frame at 684, 651 and 663 ms in three cold starts without the private /tmp (first commit 109, 117 and 124). Main: 283 (first commit 244). So it is the pin.
+  - Pushed: the fix, and in G8 one start of Files more with no graphics driver offered, each start's lines with their times. Both are tests only; the run names the two groups they are in (memory, graphics).
+- 2026-12-23T12:13Z Coordinator: the full run 51320947539 at 56f3fe0b4 is green but for one check of DL4 (a file opened through the app's entry); its cause was the test's own stand-in platform, and the two test groups run again (51329220570). The landing stays held for the desktop's next renderer pin (T766): Files' first frame is at about 660 ms with this pin against 283 ms on main
+- 2026-12-23T12:36Z Coordinator: for the next pin, from Kit: the song's picture (T677) adds a program, kit-artwork, that the image must hold; appFolders() (T757) is in it, which T756's second part needs; asking for a window to come forward (T511) lands soon.
+  - Later, and nothing to change before Kit sends a commit: the desktop's parts become one program and the background's program goes away (D236), so one shell unit in the image instead of several
+- 2026-12-23T12:47Z Coordinator: OOMPolicy=continue for the compositor's unit goes with the next pin: tried on the lab PC, with systemd's default a memory kill of one part ends the whole unit, and so the session (asked from T809)
+- 2026-12-23T12:48Z OOMPolicy=continue for the session's compositor unit, with a check in G3 that the running unit reads it, as the OS coordinator asked. Written and committed aside (local branch desktop-pin4-next), not pushed and not tested yet: it goes in with the commit that takes Kit's next pin (T766).
+- 2026-12-23T13:00Z Run 51329220570 read (memory and graphics groups): graphics passes whole; DL1 to DL4 fail, by the test's own disk space.
+  - The account made for the test had 1 GB, Flatpak keeps 500 MB of it free, and my addition to the stand-in platform (the whole MIME database) was too much: the TEST app's install was refused. The account has 2 GB now, and the platform takes only the three files the framework reads.
+  - A: where Files' first frame waits, timed now, in a start as shipped (592 ms, two others 590 and 628; first commit 100 to 105):
+  - about 250 ms from the first commit to the end of the graphics drivers' search for a card;
+  - about 170 ms more until the window is drawn by the software one;
+  - about 65 ms more until the frame is on screen.
+  - So all of it is the driver, as read. Kit's fix (T766) lets the CPU painter draw the first frame.
+  - The start with no driver offered never ran: Files' unit allows three starts a minute and this was the fourth. Taken out, since Kit has measured the same with its patch (125 ms before, 68 after, on its build machine).
+- 2026-12-23T13:36Z Run 51338353759 read (3f09b26fb, memory and graphics groups).
+  - C: DL1 to DL4 pass, each check. The TEST app does not see the person's folder and keeps its own data; an ordinary app beside it reads and writes the folder; a file opened through the entry reaches the TEST app as a document, and its neighbour does not. 24 kills of the sign-in script: 12 absent, 12 checked, 0 unchecked.
+  - G3 failed, by the test's own reading. The shell's prompt came late on the serial console and stood in front of the next answer, so the test read a key named '$ sid' and found no session. The recorded evidence shows the session right (c3, seat0, tty8, active).
+  - Fixed in the shared helper (os/tools/vmtest.py), with tests of the rule; every VM test reads through it. Pushed with the graphics group named.
+  - Files' first frame in that run, on a slower machine: 678, 726 and 782 ms.
+- 2026-12-23T14:11Z Run 51345535313 (209b32767, graphics group): green, G1 to G11. With run 51338353759, A to C are seen green on this branch, except for the first frame, which is recorded and not judged.
+  - Files' first frame in that run: 801, 839 and 852 ms, the slowest machine so far; the driver again.
+  - The branch conflicts with main in one file now, os/tests/integrity.py.
+  - Not run on the newest commit: the other test groups and aarch64. The full run comes with Kit's next pin (T766), with OOMPolicy beside it.
+- 2026-12-23T14:17Z The branch is being made ready for Kit's next pin, on desktop-pin4-next, with no push (coordinator).
+  - main is merged in (4a40ef4fd). The picture helper keeps G11; what an app of the image starts is G12, in the docs too.
+  - DL4 now looks at each of the six folders an installed app has (T756): each a mount of its own, where its variable leads, taking a file that is then in ~/apps/<id>. The TEST app must keep all six and lose only the person's folder.
+  - G8 measures five starts of Files beside five of the Files that main last published, on the same machine, taking turns, with the medians. Main's files come from the published image: only the layers that hold them, about 40 MB in 6 s.
+  - It is being tried in a VM of my own, with the image of run 51320947539.
+- 2026-12-23T14:34Z Coordinator: Kit's patch that takes the background program out of the image (T810, kit/t810-image) is read and accepted. It goes in with the commit that moves the pin, because an older compositor would leave the screen black. Kit's next pin, with T766, is in its last run.
+- 2026-12-23T14:40Z The merge of main (4a40ef4fd) is committed on desktop-pin4-next, 99db3eebc, signed and not pushed. It holds G12, DL4 for the six folders and G8's comparison.
+  - The VM's making was cut off when the session closed. Nothing of it was left running; the disk is being made again from run 51320947539. Then the graphics test with the comparison, then DL1 to DL4.
+  - The patch that takes the background program out (b49f9aa40, T810) was tried on top of the merge: no conflict, and nothing under os/ still names the program but G3's own check. It goes in with Kit's pin, in one commit.
+- 2026-12-23T15:03Z The graphics test ran in a VM of my own, on the aarch64 image of run 51320947539 with the tests of 99db3eebc.
+  - G7 to G10 and G12 pass. G11 (the picture helper) fails only because that image is older than the helper.
+  - G8's comparison works, in 21 s and 6 s of download: Files' first frame, five starts each, taking turns on one machine.
+  - main's (96c35739): median 222.9 ms (172.6 to 353.0), drawn on the CPU.
+  - the current pin's (4b175fa0): median 632.1 ms (564.4 to 1220.9), drawn on the software GPU. 2.84 times main's.
+  - So the bar is measurable in the full run. This is the old pin, without T766.
+  - DL1 to DL4 are running in the same VM.
+- 2026-12-23T15:06Z The desktop as one program (T809) is prepared, not pushed, as a commit of its own (21145038b on the local branch desktop-pin4-parts, on top of T810's patch). It goes into the pin's commit only if the pin holds kit/apps/shell.
+  - The program takes the menu bar's place in the image; the bar's folder and its piece file are gone, and nothing in the image names them.
+  - Tried against adc72d254 with the element's own build steps: the bundle builds (289 KiB) and the piece file has its four expected lines. Not tried on an image.
+  - New check in G7: exactly one piece reserves space along the top, and every piece whose file says it reserves space got its zone. A piece's file does not say which edge, so the check reads the compositor's log. It reads the VM's real log right, and its tests hold a case with two bars.
+  - DL1 to DL4 in the VM: the setup is done (46 s), the TEST app's install is running.
+- 2026-12-23T15:23Z Kit's next pin (a870cf48c, not landed yet) is prepared on desktop-pin4-next with T810's patch, not pushed. main is merged (2f19bbf2f).
+  - Tried before any run: the pin's compositor, framework and apps laid over the image of my VM, from Kit's own arm64 programs (run 51361676102) and our elements' JavaScript steps.
+  - G3, G5, G7, G9, G10 and G12 pass. The wallpaper is on the screen, no background program is installed or runs, and OOMPolicy reads continue.
+  - G8 had one outdated check, which would have made the full run red: Files now refuses gio open /usr and says why (T630). The check expects that now (T631).
+  - N1 ran an old script by a slip of mine, and G11 needs a newer image. N1 and G7 are running again.
+  - Files' first frame: 785 ms against 751 for main's, on a very loaded Mac. It is measured again.
+  - The compositor's and the helper's digests stand, vendored again. The renderer's new one is being computed.
+  - Not in this commit: kit-artwork (T677). It needs a socket, a unit and both outside reviews.
+- 2026-12-23T15:33Z The fetch that gives the renderer's new digest runs outside the locks now, at low priority, as the coordinator asked: it only downloads.
+  - N1 and G7 to G12 run again in the local VM with the pin's desktop laid over the image. The pin is committed once G8's corrected check has passed there. Nothing is pushed.
+- 2026-12-23T15:36Z Two slips of mine, found and put right.
+  - The first fetch of the renderer's crates passed with the old digest, and that pass proved nothing. The cargo-vendor source keeps vendored trees by digest, so with the old digest in the element it took the old tree and never looked at the new lock file. All three digests (renderer, kit/system, compositor) are now being computed for real, with an impossible digest set for the trial.
+  - My first VM run left its holder of a shared build slot behind: one of the three slots was kept for about 12 minutes with nothing running. It is ended and the slot went to the next agent.
+  - Cause: os/tools/mac-vm watches one file name per folder, so a second run within two seconds of the first keeps the first holder alive. A name of its own for each run would cure it; not changed here, for the coordinator to decide.
+- 2026-12-23T15:44Z The next pin is committed locally, on Kit's a870cf48; nothing is pushed.
+  - The renderer's crates have a new digest, 05419290, vendored fresh and compared. The digests of kit/system and the compositor were computed again for real and stand.
+  - In the local VM, with the pin's desktop laid over the image: N1, G7, G8, G9, G10 and G12 pass. G8's corrected check read Files' refusal of /usr, exit code 2. G11 fails as expected: that image is older than the picture helper.
+  - That run took no first-frame figure. Two trace lines had cut into each other in the journal, which ended the comparison, and G8 passed without it because the figure is only recorded. The reading passes over a cut line now, with unit tests; the group runs once more in the VM to see it measure.

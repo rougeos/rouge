@@ -5,7 +5,8 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T11:55Z
+updated: 2026-12-23T14:27Z
+blocked: T767 is on main at d472bfa40. The shared picture source is available. The icon, thumbnail and selection edge still await T642 for the visible table.
 parent: T117
 preview: canvas kit/t524-files-thumbnails: Image thumbnails
 ---
@@ -213,3 +214,14 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
   - Keep the current icon slot and the original row height. The edge choice remains with Kit T642. Proceed with connecting visible rows in Files independently of that choice.
 - 2026-12-23T11:54Z Preparing the Files table connection in isolation with T767 and the proposed T762 display scale hook. The live session shares its folder cache with the listing, so the table can use the same source and exact entries. Keeping the existing row height, icon fallback and Kit edge behavior. No change to the registered preview or visual verification.
 - 2026-12-23T11:55Z Pausing staging before changes to the Files table to prepare the columns design for T775 and T776. T767 and the registered thumbnail sample remain separate.
+- 2026-12-23T12:02Z Resuming the independent browser table patch with the new controller from T767. Mac checks and worktree creation are paused while memory pressure is high. Staging source only in the existing build folder.
+- 2026-12-23T12:04Z Prepared an isolated five-file patch on T767. The current Files table reports visible keys to the queue. Its first column looks up ready pictures only, using the ordinary icon when missing. The 16 pt slot requests whole pixels rounded up at T762’s display scale. The canvas reader is inert and the active design branches are untouched.
+  - Replacing the whole React package with T762 initially obscured other Kit candidate APIs. Applying only its scale change on the combined candidate preserved the other APIs. Focused typechecking passed in the shared Mac slot. No live reader launch, visual checks, disk cache or edge choice.
+- 2026-12-23T12:16Z Reviewed the proposed browser connection to T767. The current design uses 16 pt list thumbnails and the focused selection accent. T642 compares icon and picture sizes and how the outline fits the image.
+  - In T775 the large icons need a fresh visible row report when switching from the list. Retire the previous keys before any new background reads.
+- 2026-12-23T12:16Z blocked: Waiting on the T642 edge and size comparison and T767 integration. T775 already shows sample thumbnails in the three views.
+- 2026-12-23T12:44Z T711 landed in 5d5dad814, with a bounded in-memory queue and the common picture reader. This does not enable the table preview. T767 and the appearance round continue separately.
+- 2026-12-23T13:20Z blocked: T767 is on main at d472bfa40. The shared picture source is available. The icon, thumbnail and selection edge still await T642 for the visible table.
+- 2026-12-23T13:40Z T675 is now in the TEST and dev image definitions on main. Continue using the shared Kit picture reader. The TEST and dev results cannot establish availability in a product image.
+- 2026-12-23T14:14Z OS confirmed T756 part 1 in 4a40ef4fd. The separate cache and temporary folders are available to Flatpaks. Files ships in the image, so keep its real thumbnails in memory until part 2 and Kit T757. A temporary file for atomic replacement must be beside its destination.
+- 2026-12-23T14:27Z T854 checked the small image sample. Keep the compact row and readable fallback. Check the very thin panorama and selection edge with real images when T642 supplies the control.

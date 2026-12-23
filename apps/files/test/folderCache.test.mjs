@@ -9,11 +9,11 @@ import { fileURLToPath } from "node:url";
 import { addonPath } from "@rouge-kit/react/addon";
 import { FolderCache } from "../src/folderCache.ts";
 
-async function fixture(t, renameWithoutReplacing) {
+async function fixture(t, renameWithoutReplacing, moveWithoutReplacing) {
   const build = process.env.FILES_TEST_ROOT ?? fileURLToPath(new URL("../../../build/", import.meta.url));
   await mkdir(build, { recursive: true });
   const root = await mkdtemp(join(build, "files-test-"));
-  const cache = new FolderCache(root, renameWithoutReplacing);
+  const cache = new FolderCache(root, renameWithoutReplacing, undefined, moveWithoutReplacing);
   t.after(async () => {
     cache.close();
     await rm(root, { recursive: true, force: true });
@@ -206,6 +206,44 @@ test("a failed watch allows reading, then resubscribing revalidates", async t =>
   cache.subscribe("", () => {});
   await eventually(() => cache.get("")?.entries.length === 1);
 });
+
+for (const change of ["unchanged", "replaced", "cancelled", "closed"]) {
+  test(`selection waits only for an active read without a watch: ${change}`, async t => {
+    const { cache, root } = await fixture(t);
+    disableWatches(t);
+    await writeFile(join(root, "file"), "original");
+    native.utimesSync(root, 1, 1);
+    await cache.preload("");
+    if (change === "replaced") {
+      await rename(join(root, "file"), join(root, "before"));
+      await writeFile(join(root, "file"), "replacement");
+      await rm(join(root, "before"));
+      native.utimesSync(root, 2, 2);
+    }
+    const started = Promise.withResolvers();
+    const finish = Promise.withResolvers();
+    let reads = 0;
+    interceptReads(t, async entries => {
+      reads++;
+      started.resolve();
+      await finish.promise;
+      return entries;
+    });
+    cache.subscribe("", () => {});
+    await started.promise;
+    const controller = new AbortController();
+    const directory = { kind: "identified", identity: Uint8Array.of(1) };
+    const identify = t.mock.fn(async () => ({ directory, entries: [directory] }));
+    const pending = cache.observeSelection({ path: "", selected: ["file"] }, controller.signal, identify);
+    if (change === "cancelled") controller.abort();
+    if (change === "closed") cache.close();
+    finish.resolve();
+    const result = await pending;
+    assert.equal(reads, 1);
+    assert.equal(identify.mock.callCount(), change === "unchanged" ? 1 : 0);
+    assert.deepEqual(result?.items, change === "unchanged" ? [directory.identity] : undefined);
+  });
+}
 
 test("sequential hints keep independent watches when Linux reuses directory descriptors", async t => {
   const { root, cache } = await fixture(t);
@@ -608,6 +646,122 @@ test("a Kit success publishes the refreshed listing before returning, without a 
   await eventually(() => cache.get("new/nested")?.entries[0]?.name === "new.txt");
 });
 
+test("a move hands Kit both listed folders and the exact key, preserving every refusal", linux, async t => {
+  let result;
+  const move = t.mock.fn(async (from, to) => {
+    assert.equal((await from.directory.stat()).ino, (await fs.stat(join(root, "work"))).ino);
+    assert.equal((await to.directory.stat()).ino, (await fs.stat(join(root, "archive"))).ino);
+    assert.deepEqual(from.name, Buffer.from([255]));
+    assert.deepEqual(to.name, from.name);
+    return result;
+  });
+  const { root, cache } = await fixture(t, undefined, move);
+  disableWatches(t);
+  const raw = folder => Buffer.concat([Buffer.from(join(root, folder) + "/"), Buffer.from([255])]);
+  for (const folder of ["work", "archive"]) {
+    await mkdir(join(root, folder));
+    await writeFile(join(root, folder, "\\xFF"), "literal");
+  }
+  await writeFile(raw("work"), "original");
+  await Promise.all([cache.preload("work"), cache.preload("archive")]);
+  // A competing writer arrives after the destination listing was read.
+  await writeFile(raw("archive"), "winner");
+  const refusals = [
+    { kind: "exists" }, { kind: "otherVolume" }, { kind: "unsupported" }, { kind: "missing" },
+    { kind: "failed", code: "EROFS" }, { kind: "invalidName", name: "to" },
+  ];
+  for (result of refusals) {
+    assert.deepEqual(await cache.move("work", "\0ff", "archive"), result);
+    for (const entry of move.mock.calls.at(-1).arguments) {
+      assert.equal(entry.directory.fd, -1);
+    }
+  }
+  assert.equal(move.mock.callCount(), refusals.length);
+  assert.equal(await fs.readFile(raw("work"), "utf8"), "original");
+  assert.equal(await fs.readFile(raw("archive"), "utf8"), "winner");
+  assert.equal(await fs.readFile(join(root, "archive", "\\xFF"), "utf8"), "literal");
+});
+
+test("a move refuses a missing, replaced or linked parent and a changed source", linux, async t => {
+  const move = t.mock.fn(assert.fail);
+  const { root, cache } = await fixture(t, undefined, move);
+  disableWatches(t);
+  for (const folder of ["work", "next/dest", "other/dest"]) {
+    await mkdir(join(root, folder), { recursive: true });
+  }
+  await writeFile(join(root, "work", "note"), "source");
+  await Promise.all([cache.preload("work"), cache.preload("next/dest"), cache.preload("other/dest")]);
+  const attempt = () => cache.move("work", "note", "next/dest");
+  assert.deepEqual(await cache.move("work", "..", "next/dest"), { kind: "missing" });
+  await assert.rejects(cache.move("work", "note", "../other"), { code: "ESTALE" });
+  await rename(join(root, "next"), join(root, "away"));
+  await assert.rejects(attempt(), { code: "ENOENT" });
+  await symlink("other", join(root, "next"));
+  await assert.rejects(attempt(), error => ["ENOTDIR", "ELOOP"].includes(error.code));
+  await rm(join(root, "next"));
+  await mkdir(join(root, "next/dest"), { recursive: true });
+  await assert.rejects(attempt(), { code: "ESTALE" });
+  await rename(join(root, "work", "note"), join(root, "work", "earlier"));
+  await writeFile(join(root, "work", "note"), "replacement");
+  await assert.rejects(cache.move("work", "note", "other/dest"), { code: "ESTALE" });
+  assert.equal(move.mock.callCount(), 0);
+  assert.equal(await fs.readFile(join(root, "work", "earlier"), "utf8"), "source");
+  assert.equal(await fs.readFile(join(root, "work", "note"), "utf8"), "replacement");
+  assert.deepEqual(await fs.readdir(join(root, "other/dest")), []);
+});
+
+test("moving a folder into itself reports Kit's refusal without touching its contents", linux, async t => {
+  const move = t.mock.fn(async () => ({ kind: "intoItself" }));
+  const { root, cache } = await fixture(t, undefined, move);
+  disableWatches(t);
+  await mkdir(join(root, "folder/child"), { recursive: true });
+  await writeFile(join(root, "folder/child/file"), "keep");
+  await Promise.all([cache.preload(""), cache.preload("folder/child")]);
+  assert.deepEqual(await cache.move("", "folder", "folder/child"), { kind: "intoItself" });
+  assert.equal(move.mock.callCount(), 1);
+  assert.equal(await fs.readFile(join(root, "folder/child/file"), "utf8"), "keep");
+});
+
+test("a successful move refreshes both listings and cached descendants without watches", linux, async t => {
+  // Simulate the two states of the directory reader. No ordinary rename
+  // stands in for the exclusive move, which requires the actual module.
+  let moved = false;
+  const { root, cache } = await fixture(t, undefined, async (from, to) => {
+    assert.equal(from.name, "folder");
+    assert.equal(to.name, "folder");
+    moved = true;
+    return { kind: "moved" };
+  });
+  disableWatches(t);
+  for (const parent of ["left", "right"]) {
+    await mkdir(join(root, parent, "folder/deep"), { recursive: true });
+    await writeFile(join(root, parent, "folder/deep", parent + ".txt"), "");
+    await writeFile(join(root, parent, parent), "");
+  }
+  interceptReads(t, items => {
+    const visible = moved ? "right" : "left";
+    if (items.some(item => item.name === "folder")) {
+      return items.some(item => item.name === visible) ? items : items.filter(item => item.name !== "folder");
+    }
+    if (items[0].name !== visible + ".txt") {
+      throw Object.assign(new Error(), { code: "ENOENT" });
+    }
+    return items;
+  });
+  const seen = { left: [], right: [] };
+  for (const parent of ["left", "right"]) {
+    cache.subscribe(parent, () => seen[parent].push(cache.get(parent).entries.some(item => item.name === "folder")));
+    await cache.preload(parent);
+    await cache.preload(parent + "/folder/deep");
+  }
+  assert.equal(cache.get("left/folder/deep").entries[0].name, "left.txt");
+  assert.equal(cache.get("right/folder/deep").error, "ENOENT");
+  assert.deepEqual(await cache.move("left", "folder", "right"), { kind: "moved" });
+  assert.deepEqual(seen, { left: [true, false], right: [false, true] });
+  await eventually(() => cache.get("left/folder/deep")?.error === "ENOENT");
+  await eventually(() => cache.get("right/folder/deep")?.entries[0]?.name === "right.txt");
+});
+
 // A source-only checkout can exercise the cache without building Kit. On
 // Linux in CI a missing or old native module must fail the operation checks.
 let nativeRename = linux;
@@ -682,4 +836,42 @@ test("only one of a Kit rename and a competing exclusive create can claim a file
     assert.equal(await fs.readFile(target, "utf8"), "theirs");
     assert.equal(cache.get(""), before);
   }
+});
+
+test("Kit moves byte and literal names separately, including a folder and its contents", nativeRename, async t => {
+  const { root, cache } = await fixture(t);
+  disableWatches(t);
+  const raw = parent => Buffer.concat([Buffer.from(join(root, parent) + "/"), Buffer.from([255])]);
+  await mkdir(join(root, "work/\\xFF/deep"), { recursive: true });
+  await mkdir(join(root, "archive"));
+  await writeFile(raw("work"), "byte");
+  await writeFile(join(root, "work/\\xFF/deep/notes"), "literal");
+  const old = "work/\\xFF/deep";
+  const next = "archive/\\xFF/deep";
+  await Promise.all(["work", "archive", old, next].map(folder => cache.preload(folder)));
+  assert.equal(cache.get(next).error, "ENOENT");
+  assert.deepEqual(await cache.move("work", "\0ff", "archive"), { kind: "moved" });
+  assert.deepEqual(cache.get("archive").entries.map(entry => entry.name), ["\0ff"]);
+  assert.deepEqual(cache.get("work").entries, [{ name: "\\xFF", kind: "directory" }]);
+  assert.equal(await fs.readFile(raw("archive"), "utf8"), "byte");
+  await assert.rejects(fs.stat(raw("work")), { code: "ENOENT" });
+  assert.deepEqual(await cache.move("work", "\\xFF", old), { kind: "intoItself" });
+  assert.deepEqual(await cache.move("work", "\\xFF", "archive"), { kind: "moved" });
+  assert.deepEqual(cache.get("work").entries, []);
+  assert.deepEqual(cache.get("archive").entries.map(entry => entry.name).sort(), ["\0ff", "\\xFF"]);
+  await eventually(() => cache.get(old)?.error === "ENOENT");
+  await eventually(() => cache.get(next)?.entries[0]?.name === "notes");
+  assert.equal(await fs.readFile(join(root, next, "notes"), "utf8"), "literal");
+});
+
+test("a competing item at the move destination leaves both originals in place", nativeRename, async t => {
+  const { root, cache } = await fixture(t);
+  disableWatches(t);
+  await mkdir(join(root, "archive"));
+  await writeFile(join(root, "notes"), "mine");
+  await Promise.all([cache.preload(""), cache.preload("archive")]);
+  await writeFile(join(root, "archive/notes"), "theirs", { flag: "wx" });
+  assert.deepEqual(await cache.move("", "notes", "archive"), { kind: "exists" });
+  assert.equal(await fs.readFile(join(root, "notes"), "utf8"), "mine");
+  assert.equal(await fs.readFile(join(root, "archive/notes"), "utf8"), "theirs");
 });

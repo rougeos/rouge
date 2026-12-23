@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:50Z
+updated: 2026-12-23T15:35Z
 blocked: step 2 (names read from installed apps' own files) starts after T677's artwork has landed: the same agent does both
 ---
 
@@ -59,3 +59,44 @@ Two steps:
 - 2026-12-23T06:30Z The apps side agreed to app names from the app's catalogs, with one marked name for the bar, the launcher and the desktop entry (told by the coordinator). Step 2's build still waits for the coordinator's word.
 - 2026-12-23T08:10Z Quiet on purpose: step 1 is on main. Step 2 (names of installed apps, read from what they installed) waits for the coordinator's word, after the same agent's artwork program (T677) has been read.
 - 2026-12-23T09:50Z blocked: step 2 (names read from installed apps' own files) starts after T677's artwork has landed: the same agent does both
+- 2026-12-23T12:25Z Step 2 started, on the coordinator's word (after T677 landed). Three findings before the first line of code:
+  - inotify needs no new crate: rustix 1.1.7 has it, is built already for the bus library, and is in the licence list.
+  - The bar gets no XDG_DATA_DIRS: the compositor starts its pieces with a chosen environment. So the helper looks in Flatpak's folders by itself, the person's in config/flatpak as the session sets it, or no Flatpak app would ever be named.
+  - Catalogs of other languages are not built yet (stage 4 of the intl plan): our own names stay the declaration's name for now.
+- 2026-12-23T12:25Z started
+- 2026-12-23T12:34Z Step 2 is written and pushed, not compiled yet: branch kit/t613-installed-names [skip ci].
+  - The helper has a new family, apps; the package a new source, apps.names; the bar's table is gone.
+  - The bar shows what an app declares: the Messages prototype will read Messages (prototype) there, where the table said Messages.
+  - Its checks wait for the build machine: one job of mine at a time, and T793's has been in the line since 12:22Z (place 5 of 9).
+- 2026-12-23T13:47Z Step 2 passed on the build machine (aarch64), first compile: 57 unit tests, apps.py twice with every check passed, 41 package tests, the bar's checks (names-installed-apps among them), licenses.
+  - Measured: 500 entries named 4 to 7 ms after the start; a new one 110 ms after it is installed; hostile files 2 ms and 0.6 MB; no wakeup at rest. The numbers are in the note's section 10 and in kit/system/README.md (5fcc43ca).
+  - Left: both outside readers, main merged in (two small conflicts: changes.md and the package's index), a hosted run.
+- 2026-12-23T14:01Z Both outside readings of 5fcc43ca are in: no panic, no unbounded memory, no way to change an id of the image. Faults to repair:
+  - one folder that never answers stops all names;
+  - events that are no news spin outside the time budget;
+  - the 16 MB a folder is not kept for a file with no newline;
+  - some changes are missed for good;
+  - a Hidden entry does not hide the same id further on;
+  - four of the checks pass with their fault put in.
+  - Repairing them now, on the same branch.
+- 2026-12-23T14:13Z The repairs are written and pushed; a hosted run (arm64) is their first compile.
+  - one thread a folder, the image's names told before any other folder is touched, a stuck folder keeps its last names and is said once after 5 s;
+  - a tenth of a core for all the threads together, everything they do counted;
+  - 16 MB a folder whatever comes of what was read;
+  - every folder read again each five minutes, each minute where a watch or a reading failed;
+  - Hidden removes the id from later folders, and a shadowed entry's window class goes;
+  - the four checks repaired. A small tool now sees every call the helper makes about a file, so a check can leave one unanswered (a hung file system) and can say what was opened.
+  - Next: that run, then each fault put in on the build machine to see its check fail, and the numbers measured again.
+- 2026-12-23T14:52Z On it again after the restart. Its run of 50add09f (51353071146): every check of the apps passes but one, and the fault was in the checks' own tool.
+  - Folders that are not there were said not to answer. The tool that sees the helper's calls never answered one whose path it could not read, and Rust's library makes such a call once, with no path, to learn whether the kernel has it. The folder's thread was stuck on the tool, not in the helper.
+  - The tool now lets such a call go on.
+  - Found in the numbers of the same run, and changed: one more app installed was told after 212 ms, 110 before the repairs. The file an installer writes beside the entry cost a rest of its own. All that comes in one rest is now looked at together.
+  - Main is merged in, so that the run that goes now is of what would land.
+- 2026-12-23T15:17Z The hosted run on 844e83754 is green on arm64, and the coordinator has read and accepted the reader's three files whole.
+  - One comment corrected since (42d84b5cc).
+  - The fourteen faults are waiting for a place on the build machine. After them: the numbers and the as-built notes in the documents.
+- 2026-12-23T15:30Z The documents now hold the green run's figures and what was built otherwise (ea1557da7). The faults still wait for a place on the build machine.
+- 2026-12-23T15:35Z Main is merged in (8fa84d907). It had gained the running apps (T788) under the same family as the names.
+  - A fault found by the apps coordinator and here: the package runs one reader a family, so the second of the two to be watched never started. The running apps have a family of their own now, with a test in both orders that fails when the fault is put back.
+  - The type of the names is AppNames, as the coordinator ruled; InstalledApps stays the store service's.
+  - Lands after the pin and the tree with T817, with main merged once more; the fourteen faults still wait for the build machine.

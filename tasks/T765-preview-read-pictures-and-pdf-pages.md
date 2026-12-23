@@ -1,12 +1,11 @@
 ---
 id: T765
 title: Preview — Read pictures and PDF pages through the Kit decoder interface
-status: in-progress
+status: done
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:52Z
-blocked: Reviewed the separate Preview and combined app runs. Submitted 0c180092d to Kit for the shared T681 run. Waiting for the Linux workflows and dependencies.
+updated: 2026-12-23T12:40Z
 parent: T103
 ---
 
@@ -20,7 +19,7 @@ Keep the original untouched and release handles and decoded pictures at the righ
 
 - [x] Use the Kit result, format list and reader. Verify a real call in an environment without the helper, with no fallback decoder. Keep the T738 source and T710 page behavior intact.
 - [x] Cover noRoom and cancellation while changing pages. Release only owned resources, never show stale content, and avoid an unbounded retry loop. Report remaining platform gaps.
-- [ ] Review the app changes, workspace lock and tests, then land after T681 and T738 with both Linux architectures green.
+- [x] Review the app changes, workspace lock and tests, then land after T681 and T738 with both Linux architectures green.
 
 ## Log
 
@@ -40,3 +39,10 @@ Keep the original untouched and release handles and decoded pictures at the righ
   - The actual packaged Linux helper, Flatpak launch support and the two hosted targets remain integration checks. T711 will carry the combined branch for review.
 - 2026-12-23T11:40Z blocked: Reviewed the separate Preview and combined app runs. Submitted 0c180092d to Kit for the shared T681 run. Waiting for the Linux workflows and dependencies.
 - 2026-12-23T11:52Z Kit started joint workflow 51324320934 at 11:46 UTC. Verified that cf5e0f863 includes 0c180092d, T681 with its timeout, T102, T726 and the test correction in e4e4e9a0d. Both app trees match the submitted source. Check the individual results by 12:31 UTC.
+- 2026-12-23T12:38Z Read 51324320934 on cf5e0f863. All 19 executed jobs succeeded, seven skipped. Both Linux targets passed 130 Files and 15 Preview cases with one configuration skip in each app. The corrected folder eviction check passed in both logs. Waiting on the Kit dependencies before integration.
+- 2026-12-23T12:40Z checked: Review the app changes, workspace lock and tests, then land after T681 and T738 with both Linux architectures green.
+- 2026-12-23T12:40Z done
+
+## Result
+
+Landed in 84ca90ec9 after T681 and T738. The Preview source matches cf5e0f863. Both Linux jobs passed 15 checks and skipped the no-helper case, covered separately on the Mac. T701 still needs the packaged app and helper.

@@ -1,9 +1,11 @@
 # @rouge-kit/fs
 
-What Node's own calls cannot do safely with a person's files. Two today: renaming an item without
-ever replacing another ([D505](../../../decisions/D505-rename-without-overwriting.md)), and opening
-an item only if it is a regular file. Everything else an app does with files is `node:fs`. It runs in the app, with the app's own
-permissions; there is no service behind it.
+What Node's own calls cannot do safely with a person's files. Five today: renaming an item without
+ever replacing another ([D505](../../../decisions/D505-rename-without-overwriting.md)), moving one to
+another folder in the same way, moving one to the Trash and back, opening an item only if it is a
+regular file, and knowing later whether an item is still the same one. Everything else an app does
+with files is `node:fs`. It runs in the app, with the app's own permissions; there is no service
+behind it.
 
 ## `renameWithoutReplacing(directory, from, to)`
 
@@ -60,6 +62,119 @@ The promise gives one of these. Only `renamed` changed anything:
 - No result holds a path or a word to show: the words are the component's
   ([app-structure.md](../../docs/app-structure.md#what-goes-where)).
 
+## `moveWithoutReplacing(from, to)`
+
+The same between two open folders: `Work/Notes.txt` goes to `Archive/Notes.txt` only if `Archive`
+has no `Notes.txt`, in one call of the system's. If another program creates it meanwhile, both files
+stay as they are.
+
+```ts
+const result = await moveWithoutReplacing(
+  { directory: work, name: "Notes.txt" },
+  { directory: archive, name: "Notes.txt" },
+);
+```
+
+- **`from` and `to`** are each an `Entry`: an open `directory` and the `name` of one entry of it,
+  both as for the rename. The two names can differ. Both directories may be closed as soon as the
+  call has returned its promise.
+- **It never copies and deletes.** What to offer where a move cannot be done is the app's.
+- **It gives no access.** The app needs to be allowed to write to both folders, and to a folder that
+  is moved. Without that the answer is `failed`, with `EACCES` or `EPERM`.
+- It does not block: it runs on Node's thread pool.
+
+Only `moved` changed anything:
+
+| `kind` | |
+| --- | --- |
+| `moved` | Done. |
+| `exists` | The destination has an item of that name, of any kind. Both are as they were. |
+| `missing` | The source has no entry of that name. |
+| `otherVolume` | The system does not move between these two folders. |
+| `intoItself` | The entry is a folder, and the destination is that folder or one inside it. |
+| `unsupported`, `invalidName` | As for the rename. |
+| `failed` | Any other reason, as the system's `code`. A destination folder that was itself removed is `ENOENT` here, not `missing`. |
+
+- **On `otherVolume`, do not tell the person "another disk".** Two folders of one disk give it too,
+  where each is mounted separately (as folders shared with an app in a sandbox can be) or where they
+  are btrfs subvolumes.
+- On Linux, `otherVolume` can come before the names are looked at: it is then the answer also when
+  the entry is gone or the name is taken.
+- `intoItself`, `missing` and `unsupported` are told apart by a look at the folders after the system
+  refused. If they change in that moment, the reason can be the wrong one; nothing was moved.
+- The same folder given twice is a rename, and answers as one.
+
+## The Trash: `moveToTrash`, `putBack`, `readTrashRecord`
+
+An item goes to the Trash with a record of where it was, and comes back only if its place is free.
+Nothing is ever replaced on either way.
+
+```ts
+const trashed = await moveToTrash({ directory, name: "Map.jpg" }, trash, { path: "Trips/Map.jpg", deletedAt: new Date() });
+if (trashed.kind === "trashed") {
+  const record = await readTrashRecord(trash, trashed.name);
+  const item = record.kind === "read" ? record.item : undefined;
+  const back = await putBack(trash, trashed.name, { directory, name: "Map.jpg" }, { item });
+}
+```
+
+- **`trash`** is the open Trash folder of the volume the item is on. The app opens it; the system
+  makes it. An app in a sandbox does not see it
+  ([D516](../../../decisions/D516-private-home-trash.md)).
+- **One item a call**, each with its own answer. An app lists the Trash itself, from the folder
+  `files`, and reads a record when it needs one.
+- They do not block: they run on Node's thread pool.
+
+**`moveToTrash(from, trash, { path, deletedAt }, { item })`** gives `trashed` with `name`, the item's exact name
+in the Trash. A second `Map.jpg` is `Map 2.jpg` there, and a very long name is shortened; the record
+has the real one. `path` is the item's place from the top of the volume, which only the app knows.
+Do not give it an item that is in the Trash already: it would get a second name and a second record.
+
+Give `item`, the identity the item had when the person saw it, and one that has come under its name
+since is not moved: the answer is `otherItem`.
+
+**`putBack(trash, name, to, { item })`** gives `restored`. After any other answer the item and its
+record are still in the Trash.
+
+- `isRecordLeft` says that the record could not be removed. The item is back, so do not try again.
+- Give `item` from the record whenever it is there: a name in the Trash can be used again by another
+  item, and the answer is then `otherItem`. Without `item`, whatever has the name is moved.
+
+**`readTrashRecord(trash, name)`** gives `read`, with:
+
+| | |
+| --- | --- |
+| `path` | Where the item was, as bytes; absolute if it begins with `/`. |
+| `deletedAt` | `YYYY-MM-DDThh:mm:ss`, in the person's time. |
+| `parent` | The identity of the folder it was in, to compare with the folder of that path today ([`identifyEntries`](#identifyentriesdirectory-names)). |
+| `item` | The item's own. |
+
+- **Each can be `undefined`.** Another program's record has no identities, nor has one from a volume
+  that gives none, and a `path` or a date that cannot be meant is left out. Ask the person where the
+  item should go.
+- If `parent` is not the folder that has the path today, that is another folder: ask too.
+
+The other answers:
+
+| `kind` | From | |
+| --- | --- | --- |
+| `missing` | all | No such item; for a record, the item has none. |
+| `exists` | `putBack` | The destination has an item of that name. |
+| `otherItem` | both moves | The item of that name is not `item`, or nothing proves that it is: leave `item` out on a volume without identities. |
+| `unreadable` | `readTrashRecord` | What has the record's name is not a record. |
+| `noTrash` | all | The folder has no `files` and `info` that are the person's own, on its volume and not links. |
+| `otherVolume`, `intoItself`, `unsupported` | both moves | As for `moveWithoutReplacing`. An item on another volume is not copied. |
+| `invalidName`, `failed` | all | As for the rename. A full disk is `ENOSPC`: the item stays. |
+
+- **The record is written first**, to the disk, and then the item is moved. If the computer stops in
+  between, a record without an item is left, never an item without a record.
+- The layout is the freedesktop Trash specification's, so other programs read these records and these
+  calls read theirs. The identities are two lines of our own, `X-Rouge-Parent` and `X-Rouge-Item`,
+  which the specification has other programs skip.
+- `item` is compared before the move, in another call of the system's, so a program that puts another
+  item under the name between the two is not noticed, on either way; the move still replaces nothing.
+- Not here: listing, deleting for good and emptying the Trash.
+
 ## `openRegularFile(directory, name)`
 
 For an app that hands files it did not make to something that reads them: a thumbnail, a preview.
@@ -89,7 +204,7 @@ try {
 | --- | --- |
 | `opened` | `file` is open for reading, at its start. `facts` are its `dev`, `ino`, `size`, `mtimeNs` and `ctimeNs` as it was opened, each a `bigint`. |
 | `notRegular` | The entry is a link (even to a file), a folder, a pipe, a socket or a device. |
-| `missing` | No entry has the name. |
+| `missing` | No entry has the name, or the file was withdrawn before it was open, as a document shared through a portal can be. |
 | `invalidName` | As for the rename. |
 | `failed` | Any other reason, as the system's `code`: `EACCES` and so on. |
 
@@ -106,7 +221,66 @@ try {
 - `OpenFile`, the type of `file`, is `{ fd, close }`. A `FileHandle` is one too, so what takes an
   `OpenFile` takes both.
 
+## `identifyEntries(directory, names)`
+
+For an app that remembers an item and later asks whether it is still the same one, as Files does
+before it highlights a saved selection again
+([D517](../../../decisions/D517-restoring-files-selection.md)). A name does not prove it, nor does an
+inode number: once a file is gone, its number is given to another.
+
+```ts
+const { directory: folder, entries } = await identifyEntries(directory, names);
+const isSame = entries.map((entry, i) => entry.kind === "identified" && Buffer.compare(entry.identity, saved[i]) === 0);
+```
+
+- **`directory` and `names`**: an open directory as for the rename, and any number of names of its
+  entries, each a string or its bytes. One call for all of them. `[]` asks for the directory alone.
+- **`identity` is opaque**, some tens of bytes. Keep it as it is and compare it for equality, whole.
+  It means something on this computer only.
+- **It opens nothing**, follows no link and changes nothing. A pipe, a folder or a file the app may
+  not read has an identity like any other.
+- It does not block: it runs on Node's thread pool, a single call for the whole list. An answer that
+  comes too late is the app's to drop.
+
+Each answer, the directory's and each entry's, in the order of the names:
+
+| `kind` | |
+| --- | --- |
+| `identified` | `identity` is the item's. |
+| `missing` | No entry has the name. |
+| `unavailable` | Nothing proves which item it is. `reason` is `fileSystem` (this file system cannot; the directory and all its entries answer so, whether or not they are there) or `otherMount` (another volume is mounted at that name). |
+| `invalidName` | As for the rename. |
+| `failed` | Any other reason, as the system's `code`. |
+
+**What it stays through, and what it does not:**
+
+- It stays through an edit in place, a rename, a move on the same volume, a change of permissions and
+  a restart of the computer.
+- **It is the item's, not its content's.** Many apps save by writing a new file and giving it the old
+  one's name: that is another item, with another identity.
+- It is not the name's either: two hard links of one file have one identity. To find an item at its
+  place, compare its name too.
+- **After a snapshot is restored, every item in it has another identity.** A btrfs snapshot keeps the
+  items' numbers in another subvolume. A copy, or a backup put back, is made of new items as well.
+- A disk copied block by block has the identities of the first.
+- **In a memory file system, such as `/dev/shm`, it ends with the mount**: nothing there lasts
+  through a restart, and no identity from before it is met again.
+
+**Which file systems prove an item** is a list, not a guess: btrfs (a person's home), ext4, XFS and
+the memory file system on Linux, APFS on macOS. Every other is `unavailable`, whatever it answers: a
+FAT or exFAT stick makes its numbers up at each mount, a network share's are the server's, and a
+document shared through a portal is in a file system that is a program and may use a number again.
+
 ## Platforms
+
+The identity:
+
+- **Linux**: `name_to_handle_at`, which gives the kernel's own handle of an item (its number, the
+  generation it was made in, and its subvolume on btrfs), with the volume's UUID. btrfs is asked for
+  it by its own call (`BTRFS_IOC_FS_INFO`), since it does not answer the general one
+  (`FS_IOC_GETFSUUID`, Linux 6.9); before 6.9 the others are `unavailable`. All are open to any
+  program.
+- **macOS**: `getattrlistat`, for the item's 64-bit number and the volume's UUID.
 
 The open:
 
@@ -118,7 +292,7 @@ The open:
   moment of the open is opened and closed again, never read. Enough to develop an app on made-up
   files; not for a person's own.
 
-The rename:
+The rename, and the move, which is the same call given two folders:
 
 - **Linux**: `renameat2` with `RENAME_NOREPLACE`.
   - A person's home is btrfs, a local file system: the kernel holds the directory through the check
@@ -141,14 +315,28 @@ The rename:
 
 ## In Rust
 
-The operations are `kit_core::fs::rename_without_replacing` (`crates/core/src/fs.rs`) and
-`kit_core::fs::open_regular_file` (`crates/core/src/fs/open.rs`), with the same results as
-`Result<(), RenameError>` and `Result<File, OpenError>`. They block, as `std::fs` does: call them
-away from the interface thread. The Rust interface's crate (`crates/kit`, not started) will export it.
+The operations are in `kit_core::fs`, with the same results:
+
+- `rename_without_replacing` (`crates/core/src/fs.rs`): `Result<(), RenameError>`.
+- `move_without_replacing` (`crates/core/src/fs/moving.rs`): `Result<(), MoveError>`.
+- `open_regular_file` (`crates/core/src/fs/open.rs`): `Result<File, OpenError>`.
+- `move_to_trash`, `put_back` and `read_trash_record` (`crates/core/src/fs/trash.rs`):
+  `Result<OsString, TrashError>`, `Result<bool, TrashError>` (true if the record is left) and
+  `Result<TrashRecord, RecordError>`.
+- `identify_entries` (`crates/core/src/fs/identity.rs`): `Identities`, the directory's
+  `Result<Identity, IdentityError>` and one for each name.
+
+They block, as `std::fs` does: call them away from the interface thread. The Rust interface's crate
+(`crates/kit`, not started) will export them.
 
 ## Checks
 
-- `cargo test -p kit-core fs::`: the operations, with 4,000 renames against another thread that
-  creates the new name, and 4,000 opens of an entry that another thread keeps changing.
+- `cargo test -p kit-core fs::`: the operations, with 4,000 renames and 4,000 moves against another
+  thread that creates the new name, and 4,000 opens of an entry that another thread keeps changing.
+  The other volume is the memory file system at `/dev/shm`, on Linux only.
+  - The identities are checked on every volume at hand that gives them, and on the folders in
+    `KIT_FS_VOLUMES` (a list as in `PATH`), which must.
+- `cargo run -p kit-core --example identify -- FOLDER [NAME ...]`: what a volume answers, to compare
+  before and after it is mounted again.
 - `npm test -w @rouge-kit/fs`: the same through the native module. Without a module they are
   skipped, and say so; where `CI` is set they fail instead.

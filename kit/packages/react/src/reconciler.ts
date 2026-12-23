@@ -2,14 +2,16 @@
 // becomes one batch of ops (docs/protocol.md). The host config is the only React-specific part.
 import Reconciler from "react-reconciler";
 import { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority, ContinuousEventPriority, NoEventPriority } from "react-reconciler/constants.js";
-import { createContext, type ReactNode } from "react";
+import { createContext, createElement, type ReactNode } from "react";
 // intl depends on nothing of ours (only on react): keep it so, or this import makes a cycle.
 import { currentLanguage, languageTag, onLanguageChange } from "@rouge-kit/intl";
 import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
 import type { ScrollPlace } from "./elements.ts";
-import { dropWaitingShows, holdLaunches, releaseLaunches, runLaunch, waitingShows, type Launch } from "./launch.ts";
+import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, releaseLaunches, runLaunch, waitingShows, type Launch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
+import { PictureScale, setWindowScale } from "./displayScale.ts";
 import { cancelRelease, releaseSoon } from "./release.ts";
+import type { TNodeWire } from "./template.ts";
 
 type Props = Record<string, any>;
 type Op = unknown[];
@@ -24,9 +26,13 @@ export class HostNode {
   seq = 0;
   /** React has said that it is gone (`detachDeletedInstance`). */
   isGone = false;
+  /** The children it was made with, until it is sent (`send`). */
+  firstChildren: Instance[] = [];
+  isSent = false;
   constructor(public id: number, public type: string, public props: Props) {}
 }
 class HostText {
+  isSent = false;
   constructor(public id: number, public text: string) {}
 }
 type Instance = HostNode | HostText;
@@ -223,6 +229,7 @@ function flush(force = false) {
     // be kept for the next batch (an `instantly` commit that changed nothing made the next motion
     // jump, T291).
     pendingAnimate = undefined;
+    dropBytes();
     syncWindow();
     armRelease();
     return;
@@ -246,10 +253,7 @@ function flush(force = false) {
   const tEncoded = performance.now();
   thread.notifyNext = false;
   host.apply(batch);
-  if (bytesToDrop.length) {
-    for (const id of bytesToDrop) host.dropBytes?.(id);
-    bytesToDrop = [];
-  }
+  dropBytes();
   const dt = performance.now() - t0;
   if (traced?.event) {
     const e = traced.event, start = traced.commitStart ?? performance.timeOrigin + t0, s = seq;
@@ -305,6 +309,7 @@ const keepsProcess = process.env.KIT_RUNS_WITHOUT_WINDOW === "1";
 let loadingSent = false;
 const isLoadingNow = () => [...thread.windows].some((c) => c.isOpen && c.isLoading);
 let saidSecond = false;
+let saidFragmentRef = false;
 /** The window closed since the last collection at rest (release.ts): one is asked once its tree
  *  is released. */
 let releaseDue = false;
@@ -338,23 +343,27 @@ function endCloseHold(told: boolean) {
 /**
  * A `<Window>` is mounted: its claim, or undefined when another is (one window, for now). After
  * an early close (above), this one is that window, and is told it was closed, after its mount,
- * as at any close. The close stays the thread's until a claim has really told it: one removed in
- * the same commit (strict mode's second mount) leaves it to the next.
+ * as at any close. The close stays the thread's until a claim has really told it: one removed
+ * before it did leaves it to the next.
+ *
+ * `wasClosed`: this `<Window>` was told of its close, and React runs its effects again (strict
+ * mode's second mount). It stays closed: its new claim asks for no window and tells nothing (T731).
  */
-export function claimWindow(closed: () => void, isShown = true, isLoading = false): WindowClaim | undefined {
+export function claimWindow(closed: () => void, isShown = true, isLoading = false, wasClosed = false): WindowClaim | undefined {
   if (thread.windows.size > 0) {
     if (!saidSecond) log("[react] a second <Window> is not drawn: an app has one window for now (docs/app-structure.md)");
     saidSecond = true;
     return undefined;
   }
-  const isClosed = thread.closedUnclaimed;
+  const isToTell = thread.closedUnclaimed && !wasClosed;
+  const isClosed = isToTell || wasClosed;
   thread.hasClaimed = true;
   const claim: WindowClaim = { isOpen: isShown && !isClosed, isShown, isLoading, isClosed, closed };
   thread.windows.add(claim);
-  // A claim that opens nothing (told of an early close, or not shown) holds no collection due.
+  // A claim that opens nothing (closed, or not shown) holds no collection due.
   if (claim.isOpen) holdRelease();
   traceWindow("claim", { windowShown: thread.windowShown, closedBefore: isClosed, isShown });
-  if (isClosed) {
+  if (isToTell) {
     holdLaunches();
     thread.closeHold = "told";
     thread.teller = claim;
@@ -452,7 +461,8 @@ function hasNoWindow() {
 /** No window, and no host node left: the window's tree is released. React forgets a removed
  *  subtree's nodes in the passive effects after the commit that removed it, so this holds by the
  *  collection's time, not at that commit's end. With no window but nodes still there (a closed
- *  `<Window>` not yet removed), the collection is due again at the commit that removes them. */
+ *  `<Window>` not yet removed, or passive effects that a busy machine has not run yet), the
+ *  collection is due again when the last of them is forgotten (T731). */
 function isAtRest() {
   if (!hasNoWindow()) return false;
   if (nodes.size === 0) return true;
@@ -539,6 +549,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.range) w.range = p.range;
   if (p.movesWindow) w.moves_window = true;
   if (p.takesPointer) w.takes_pointer = true;
+  if (p.isFloatingPanel) w.floating_panel = true;
   if (p.ignoresAutoFocus) w.ignores_autofocus = true;
   if (p.windowControls) w.window_controls = p.windowControls;
   if (p.windowRadius !== undefined) w.window_radius = p.windowRadius;
@@ -595,7 +606,8 @@ export function toWire(type: string, p: Props, share = false): Props {
 // `tws: id`. An id names one content for the life of this thread: a style whose content changes
 // (a theme saved, a hot update) is new content and gets a new id. Templates keep their styles
 // inline (they are sent once per list anyway).
-// Icon glyphs (path data) are shared the same way: ["gl", id, glyph], and `gls: id` on the icon.
+// Icon glyphs (path data) are shared the same way: ["gl", id, glyph], and `gls: id` on the icon, or
+// in the field of a template list's record that its rows draw as an icon (withSharedIcons).
 // The ids are the thread's (above): a load of this module after another sends its styles again,
 // under new ids, rather than give an id the host holds a second content.
 function sharer(op: string): (value: object) => number {
@@ -686,6 +698,8 @@ export interface KeyPress {
   cmd: boolean;
   alt: boolean;
   ctrl: boolean;
+  /** The key was held down and came again by itself. */
+  repeat: boolean;
 }
 const keyListeners = new Set<(e: KeyPress) => void>();
 
@@ -693,6 +707,12 @@ const keyListeners = new Set<(e: KeyPress) => void>();
 export function addKeyListener(fn: (e: KeyPress) => void): () => void {
   keyListeners.add(fn);
   return () => keyListeners.delete(fn);
+}
+
+/** Hands a key that an element took on to the window, as if the element had not taken it: for a
+ *  key it wants only at times (a list's Space, which is type-select's while a name is typed). */
+export function passKey(e: KeyPress) {
+  for (const l of [...keyListeners]) l(e);
 }
 
 // Events where only the latest value counts, merged while the app is behind (T119; docs/
@@ -765,6 +785,9 @@ function handle(m: any, traced = false) {
   if (m.t === "ping") return host.pong?.(m.seq);
   if (m.t === "closed") { thread.windowClosed = true; process.exit(0); }
   if (m.t === "windowclosed") return windowClosedByPerson();
+  // Before the trace below: what it carries is never written to a log (launch.ts).
+  if (m.t === "activationtoken") return answerLaunchEnvironment(m.req, m.token);
+  if (m.t === "displayscale") return setWindowScale(m.scale);
   if (m.t === "launch") {
     // A launch after such a close waits until the `<Window>` has been told (claimWindow). Once
     // the app has committed with no `<Window>`, one that shows the app asks for a window again:
@@ -803,8 +826,8 @@ function handle(m: any, traced = false) {
     currentPriority = DiscreteEventPriority;
     const at = wall();
     try {
-      const e: KeyPress = { key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl };
-      for (const l of [...keyListeners]) l(e);
+      const e: KeyPress = { key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, repeat: !!m.repeat };
+      passKey(e);
       if (timingInputs()) tracer().event = { t: "key", at, handlerEnd: wall() };
     } catch (e) {
       log("[react] key handler error", (e as Error)?.stack ?? e);
@@ -883,7 +906,7 @@ function handle(m: any, traced = false) {
         break;
       }
       case "zoom": p.onZoom?.({ scale: m.scale, x: m.x, y: m.y, phase: m.phase, wheel: !!m.wheel }); break;
-      case "keydown": p.onKeyDown?.({ key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, target: node }); break;
+      case "keydown": p.onKeyDown?.({ key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, repeat: !!m.repeat, target: node }); break;
     }
   } catch (e) {
     log("[react] handler error", (e as Error)?.stack ?? e);
@@ -902,8 +925,8 @@ function handle(m: any, traced = false) {
 // ------------------------------------------------------------------ an image's bytes
 
 // An image's bytes cross to the native module once, beside the batches (`putBytes`), and are
-// named by a number in its `image` prop; they are dropped once no element uses them, after the
-// batch that stopped using them (docs/images.md).
+// named by a number in its `image` prop; they are dropped once no element uses them and the batch
+// that stopped using them has gone (docs/images.md).
 const bytesHeld = new WeakMap<Uint8Array, { id: number; refs: number }>();
 let bytesToDrop: number[] = [];
 
@@ -930,6 +953,12 @@ function releaseBytes(b: Uint8Array | undefined) {
   bytesToDrop.push(e.id);
 }
 
+/** Only where no batch is still to go: it may name them. */
+function dropBytes() {
+  for (const id of bytesToDrop) host.dropBytes?.(id);
+  bytesToDrop = [];
+}
+
 function wireImage(image: Props): Props {
   const b = image.source?.bytes;
   // Decoded pixels say their own number, 0 when they are released (decodedImage.ts).
@@ -938,22 +967,64 @@ function wireImage(image: Props): Props {
   return { ...image, source: { bytes: bytesHeld.get(b)?.id ?? 0 } };
 }
 
+/** An element of a render that React may still give up: a boundary that waits, a transition that a
+ *  press interrupts, an error that is caught. React never says so (T736), so until the commit
+ *  (`send`) nothing but React holds it: not `nodes`, not the host, not a picture's bytes. */
 function create(type: string, props: Props): HostNode {
-  const kind = KINDS[type];
-  if (type === "image") holdBytes(bytesOf(props));
-  if (!kind) throw new Error(`<${type}> is not an element of ours (use view, text, input, scroll, vlist, tlist or icon)`);
+  if (!KINDS[type]) throw new Error(`<${type}> is not an element of ours (use view, text, input, scroll, vlist, tlist or icon)`);
   const node = new HostNode(thread.nextId++, type, props);
-  nodes.set(node.id, node);
-  stats.nodes = nodes.size;
-  if (props.draggable) handles.set(node, undefined);
   node.wire = toWire(type, props, true);
-  ops.push(["c", node.id, kind, node.wire]);
-  if (type === "input") {
-    node.nativeValue = props.value ?? props.defaultValue ?? "";
-    if (node.nativeValue) ops.push(["v", node.id, node.nativeValue, 0]);
-  }
-  if (type === "tlist") syncRecords(node, [], props.items ?? []);
   return node;
+}
+
+/** The fields of a row's record that its template draws as icons. */
+function iconFields(row: TNodeWire, found = new Set<string>()): Set<string> {
+  const glyph = row.bind?.glyph as { readonly f?: string } | undefined;
+  if (glyph?.f) found.add(glyph.f);
+  for (const child of row.children ?? []) iconFields(child, found);
+  return found;
+}
+
+/** Records as they are sent: the drawing in each of `fields` as the shared id of an icon's glyph
+ *  (above), so that a folder of thousands of files sends its few drawings once each. */
+function withSharedIcons(records: readonly unknown[], fields: ReadonlySet<string>): readonly unknown[] {
+  if (!isSharing || !fields.size) return records;
+  return records.map((record) => {
+    const sent = { ...(record as Record<string, unknown>) };
+    for (const f of fields) {
+      const drawing = sent[f];
+      if (typeof drawing === "object" && drawing) sent[f] = { gls: glyphId(drawing) };
+    }
+    return sent;
+  });
+}
+
+/** Makes an element and what is in it known, here and to the host, the first time a commit names
+ *  it: where it is placed, or hidden (React hides before it places what is around). */
+function send(n: Instance) {
+  if (n.isSent) return;
+  n.isSent = true;
+  if (n instanceof HostText) {
+    ops.push(["c", n.id, "raw", { text: n.text }]);
+    return;
+  }
+  const { id, type, props, wire, firstChildren } = n;
+  for (const child of firstChildren) send(child);
+  nodes.set(id, n);
+  stats.nodes = nodes.size;
+  if (props.draggable) handles.set(n, undefined);
+  if (type === "image" && props.image) {
+    holdBytes(bytesOf(props));
+    wire.image = wireImage(props.image); // its bytes have their number only now
+  }
+  ops.push(["c", id, KINDS[type], wire]);
+  if (type === "input") {
+    n.nativeValue = props.value ?? props.defaultValue ?? "";
+    if (n.nativeValue) ops.push(["v", id, n.nativeValue, 0]);
+  }
+  if (type === "tlist") syncRecords(n, [], props.items ?? []);
+  for (const child of firstChildren) ops.push(["a", id, child.id, 0]);
+  n.firstChildren = [];
 }
 
 /** A template list's records go as a splice of what changed, compared by identity (rows of a
@@ -966,7 +1037,9 @@ function syncRecords(node: HostNode, prev: readonly unknown[], next: readonly un
   let b = 0;
   while (b < n - a && prev[prev.length - 1 - b] === next[next.length - 1 - b]) b++;
   if (a === prev.length && a === next.length) return;
-  ops.push(["rd", node.id, a, prev.length - a - b, next.slice(a, next.length - b)]);
+  const changed = next.slice(a, next.length - b);
+  const template: TNodeWire | undefined = node.props.template;
+  ops.push(["rd", node.id, a, prev.length - a - b, template ? withSharedIcons(changed, iconFields(template)) : changed]);
 }
 
 // ------------------------------------------------------------------ what drags an element
@@ -1004,9 +1077,13 @@ function syncHandles() {
 function forget(n: Instance) {
   if (n instanceof HostNode) nodes.delete(n.id);
   stats.nodes = nodes.size;
+  // The collection at rest found nodes left at its time (isAtRest): no commit may follow this.
+  if (nodes.size === 0) armRelease();
 }
 
-const hostConfig: any = {
+/** What React's reconciler asks of a renderer. A function it calls and this does not have ends the
+ *  app at that commit (T733): test/host-config.test.mjs holds this to the installed version's list. */
+export const hostConfig: any = {
   rendererPackageName: "@rouge-kit/react",
   rendererVersion: "0.0.0",
   extraDevToolsConfig: null,
@@ -1022,14 +1099,10 @@ const hostConfig: any = {
   warnsIfNotActing: false,
 
   createInstance: (type: string, props: Props) => create(type, props),
-  createTextInstance(text: string) {
-    const n = new HostText(thread.nextId++, text);
-    ops.push(["c", n.id, "raw", { text }]);
-    return n;
-  },
+  createTextInstance: (text: string) => new HostText(thread.nextId++, text),
   appendInitialChild(parent: HostNode, child: Instance) {
     if (child instanceof HostNode) child.parent = parent;
-    ops.push(["a", parent.id, child.id, 0]);
+    parent.firstChildren.push(child);
   },
   finalizeInitialChildren: () => false,
   commitMount: () => {},
@@ -1060,16 +1133,20 @@ const hostConfig: any = {
   clearContainer: () => {},
   appendChild(parent: HostNode, child: Instance) {
     if (child instanceof HostNode) child.parent = parent;
+    send(child);
     ops.push(["a", parent.id, child.id, 0]);
   },
   appendChildToContainer(_c: unknown, child: Instance) {
+    send(child);
     ops.push(["a", 0, child.id, 0]);
   },
   insertBefore(parent: HostNode, child: Instance, before: Instance) {
     if (child instanceof HostNode) child.parent = parent;
+    send(child);
     ops.push(["a", parent.id, child.id, before.id]);
   },
   insertInContainerBefore(_c: unknown, child: Instance, before: Instance) {
+    send(child);
     ops.push(["a", 0, child.id, before.id]);
   },
   removeChild(parent: HostNode, child: Instance) {
@@ -1091,6 +1168,8 @@ const hostConfig: any = {
     node.isGone = true;
     forget(node);
     if (node.type === "image") releaseBytes(bytesOf(node.props));
+    // As a rule its batch has gone, and an app whose last window has closed sends no other (T811).
+    if (!flushQueued) dropBytes();
   },
   resetTextContent: () => {},
   commitTextUpdate(node: HostText, _old: string, text: string) {
@@ -1112,12 +1191,14 @@ const hostConfig: any = {
     if (type === "image") releaseBytes(bytesOf({ image: prevImage }));
   },
   hideInstance(node: HostNode) {
+    send(node);
     ops.push(["u", node.id, { style: { ...(node.wire.style ?? {}), hidden: true } }]);
   },
   unhideInstance(node: HostNode) {
     ops.push(["u", node.id, { style: node.wire.style ?? null }]);
   },
   hideTextInstance(node: HostText) {
+    send(node);
     ops.push(["t", node.id, ""]);
   },
   unhideTextInstance(node: HostText, text: string) {
@@ -1144,6 +1225,43 @@ const hostConfig: any = {
   suspendInstance: () => {},
   waitForCommitToBeReady: () => null,
   getSuspendedCommitReason: () => null,
+
+  // View transitions. React asks the first of these at every commit of a transition and of a
+  // Suspense boundary's data. The others are for a `<ViewTransition>`: here it draws its children
+  // and animates nothing (motion is the elements' classes, docs/motion.md), so the commit's steps
+  // run at once, but the one that measures for the animation; the passive effects come after, as
+  // at any commit. Its onEnter, onUpdate and the like are not called.
+  suspendOnActiveViewTransition: () => {},
+  startViewTransition(_state: unknown, _root: unknown, _types: unknown, mutate: () => void, layout: () => void, _measure: () => void, finish: () => void) {
+    mutate();
+    layout();
+    finish();
+    return null;
+  },
+  stopViewTransition: () => {},
+  addViewTransitionFinishedListener: () => {},
+  createViewTransitionInstance: (name: string) => ({ name }),
+  applyViewTransitionName: () => {},
+  restoreViewTransitionName: () => {},
+  cancelViewTransitionName: () => {},
+  cancelRootViewTransitionName: () => {},
+  restoreRootViewTransitionName: () => {},
+  measureInstance: () => null,
+  measureClonedInstance: () => null,
+  wasInstanceInViewport: () => true,
+  hasInstanceChanged: () => false,
+  hasInstanceAffectedParent: () => false,
+
+  // A ref on a `<Fragment>` has nothing to name here: it stays null, said once.
+  createFragmentInstance() {
+    if (!saidFragmentRef) log("[react] a ref on a <Fragment> is not supported and stays null: put it on an element");
+    saidFragmentRef = true;
+    return null;
+  },
+  updateFragmentInstanceFiber: () => {},
+  commitNewChildToFragmentInstance: () => {},
+  deleteChildFromFragmentInstance: () => {},
+
   NotPendingTransition: null,
   HostTransitionContext: createContext(null),
   resetFormInstance: () => {},
@@ -1243,10 +1361,11 @@ function outOfStep(message: string) {
  * A tree rendered once, apart from the window, for an off-screen picture (picture.ts): its
  * operations as one batch (the tree's top-level elements appended to the root of its own),
  * then unmounted. Rendered and committed synchronously; the window's pending operations are set
- * aside meanwhile and are not part of it. `isRead`: the batch is only read, never sent to the
- * backend (the painter's shadow reach): its styles and glyphs are inline, not shared ids.
+ * aside meanwhile and are not part of it. `scale`: the picture's, which its components read
+ * (displayScale.ts). `isRead`: the batch is only read, never sent to the backend (the painter's
+ * shadow reach): its styles and glyphs are inline, not shared ids.
  */
-export function batchOf(element: ReactNode, options: { readonly isRead?: boolean } = {}): string {
+export function batchOf(element: ReactNode, options: { readonly scale?: number; readonly isRead?: boolean } = {}): string {
   // Inside another root's render or commit (an effect), React defers this root's work, and the
   // batch would come out empty: a blank picture, silently. renderPicture waits for that itself.
   if (reconciler.isAlreadyRendering()) {
@@ -1259,7 +1378,7 @@ export function batchOf(element: ReactNode, options: { readonly isRead?: boolean
   try {
     const root = reconciler.createContainer({ id: 0 }, 0 /* LegacyRoot */, null, false, null, "picture",
       (e: unknown) => log("picture uncaught", (e as Error)?.stack ?? e), (e: unknown) => log("picture caught", e), (e: unknown) => log("picture recoverable", e), null);
-    reconciler.updateContainerSync(element, root, null, null);
+    reconciler.updateContainerSync(createElement(PictureScale.Provider, { value: options.scale }, element), root, null, null);
     reconciler.flushSyncWork();
     const batch = JSON.stringify({ seq: 0, notify: false, animate: false, ops });
     // Unmounted at once: its effects' cleanups run, and its nodes are forgotten here; the
@@ -1281,7 +1400,8 @@ export function batchOf(element: ReactNode, options: { readonly isRead?: boolean
  * The app's thread ending while the window is open is never silent (docs/threads.md, "Busy
  * state"). In the worker model the launcher's thread is held drawing, so its `worker.on("error")`
  * never runs: the error and the exit are written here, from the app's own thread, as it ends.
- * The window itself is drawn busy by the backend when the thread is gone.
+ * The window itself is drawn busy by the backend when the thread is gone; with no window open,
+ * the backend ends the process.
  */
 function reportThreadEnd() {
   if (!inWorker) return;

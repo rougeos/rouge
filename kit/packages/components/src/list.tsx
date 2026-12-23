@@ -89,7 +89,8 @@ export interface ListProps {
   readonly label: Text;
   readonly items: readonly ListItem[];
   readonly selectionMode?: SelectionMode;
-  /** The selected items' ids (controlled). */
+  /** The selected items' ids (controlled). The arrows go on from the row last clicked or moved to
+   *  while it is selected, else from the last one here. */
   readonly selected?: readonly string[];
   readonly defaultSelected?: readonly string[];
   readonly size?: ControlSize;

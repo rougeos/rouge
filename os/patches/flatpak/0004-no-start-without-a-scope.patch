@@ -1,0 +1,148 @@
+Subject: Do not start an app that got no scope of its own
+
+Flatpak asks the person's service manager for a scope named after the app
+(app-flatpak-<id>-<instance>.scope) and moves itself there before the
+sandbox is made. When that failed it went on, in the control group of
+whoever started it: "nothing really depends on it. Its just nice to have".
+On Rouge services outside the sandbox know an app by that scope and by
+nothing else (os/docs/service.md), and an app without one looks like the
+person's own program. So the start is refused, and says why.
+
+The manager's answer is not enough: it says that a job was queued, and the
+job's end was waited for without a look at how it went. After it, the
+process now reads its own control group and must be in the scope it asked
+for. The wait has an end, 90 seconds, so that a manager that goes away in
+between does not hold the start for ever.
+
+What still starts without a scope: `flatpak build`, which asks for one
+when it can and runs in containers and on build machines that have no
+manager (FLATPAK_RUN_FLAG_SCOPE_OPTIONAL), and the extra-data script of an
+install (apply_extra), which never asked for one. Everything that goes
+through flatpak_run_app is held to it: an app, a runtime started by
+itself, the Flatpak portal's sub-sandboxes, and a launch through the
+library. Against Flatpak 1.18.6, after 0003.
+
+diff --git a/app/flatpak-builtins-build.c b/app/flatpak-builtins-build.c
+index e94523b..01fcb48 100644
+--- a/app/flatpak-builtins-build.c
++++ b/app/flatpak-builtins-build.c
+@@ -513,6 +513,10 @@ flatpak_builtin_build (int argc, char **argv, GCancellable *cancellable, GError
+   if (opt_log_system_bus)
+     run_flags |= FLATPAK_RUN_FLAG_LOG_SYSTEM_BUS;
+ 
++  /* A build runs where no service manager is (a container, a build
++   * machine), and only the person starts one: no portal does. */
++  run_flags |= FLATPAK_RUN_FLAG_SCOPE_OPTIONAL;
++
+   /* Never set up an a11y bus for builds */
+   run_flags |= FLATPAK_RUN_FLAG_NO_A11Y_BUS_PROXY;
+ 
+diff --git a/common/flatpak-common-types-private.h b/common/flatpak-common-types-private.h
+index cb09d78..49a2935 100644
+--- a/common/flatpak-common-types-private.h
++++ b/common/flatpak-common-types-private.h
+@@ -50,6 +50,7 @@ typedef enum {
+   FLATPAK_RUN_FLAG_PARENT_EXPOSE_PIDS = (1 << 20),
+   FLATPAK_RUN_FLAG_PARENT_SHARE_PIDS  = (1 << 21),
+   FLATPAK_RUN_FLAG_CLEAR_ENV          = (1 << 22),
++  FLATPAK_RUN_FLAG_SCOPE_OPTIONAL     = (1 << 23),
+ } FlatpakRunFlags;
+ 
+ typedef struct FlatpakDir             FlatpakDir;
+diff --git a/common/flatpak-run.c b/common/flatpak-run.c
+index f0f923f..f32cab3 100644
+--- a/common/flatpak-run.c
++++ b/common/flatpak-run.c
+@@ -637,8 +637,17 @@ flatpak_run_add_environment_args (FlatpakBwrap           *bwrap,
+     {
+       if (!flatpak_run_in_transient_unit (app_id, instance_id, &my_error))
+         {
+-          /* We still run along even if we don't get a cgroup, as nothing
+-             really depends on it. Its just nice to have */
++          /* The scope's name is how a service outside the sandbox knows the
++           * app. Without it the app would look like the person's own
++           * program, so it does not start. */
++          if ((flags & FLATPAK_RUN_FLAG_SCOPE_OPTIONAL) == 0)
++            {
++              g_propagate_prefixed_error (error, g_steal_pointer (&my_error),
++                                          _("%s is not started, because it got no scope of its own: "),
++                                          app_id);
++              return FALSE;
++            }
++
+           g_info ("Failed to run in transient scope: %s", my_error->message);
+           g_clear_error (&my_error);
+         }
+@@ -948,6 +957,48 @@ job_removed_cb (SystemdManager *manager,
+     g_main_loop_quit (data->main_loop);
+ }
+ 
++/* Long enough for a manager under load; without an end, a manager that goes
++ * away after its answer would hold the start for ever. */
++#define SCOPE_JOB_TIMEOUT_SECONDS 90
++
++static gboolean
++job_timeout_cb (gpointer user_data)
++{
++  g_main_loop_quit (user_data);
++  return G_SOURCE_REMOVE;
++}
++
++/* Whether this process is in the scope it asked for. The manager's answer
++ * says only that a job was queued, and the job's end not how it went; the
++ * kernel says where the process is. */
++static gboolean
++check_in_scope (const char *name,
++                GError    **error)
++{
++  g_autofree char *contents = NULL;
++  g_auto(GStrv) lines = NULL;
++
++  if (!g_file_get_contents ("/proc/self/cgroup", &contents, NULL, error))
++    return FALSE;
++
++  lines = g_strsplit (contents, "\n", -1);
++  for (int i = 0; lines[i] != NULL; i++)
++    {
++      const char *last;
++
++      if (!g_str_has_prefix (lines[i], "0::")) /* the unified hierarchy */
++        continue;
++      last = strrchr (lines[i], '/');
++      if (last != NULL && strcmp (last + 1, name) == 0)
++        return TRUE;
++      return flatpak_fail_error (error, FLATPAK_ERROR_SETUP_FAILED,
++                                 _("asked for %s, but is in %s"), name, lines[i] + 3);
++    }
++
++  return flatpak_fail_error (error, FLATPAK_ERROR_SETUP_FAILED,
++                             _("no unified control group in /proc/self/cgroup"));
++}
++
+ static gchar *
+ systemd_unit_name_escape (const gchar *in)
+ {
+@@ -985,6 +1036,7 @@ flatpak_run_in_transient_unit (const char  *app_id,
+   struct JobData data;
+   gboolean res = FALSE;
+   g_autoptr(GMainContextPopDefault) main_context = NULL;
++  g_autoptr(GSource) timeout = NULL;
+ 
+   g_return_val_if_fail (app_id != NULL, FALSE);
+   g_return_val_if_fail (instance_id != NULL, FALSE);
+@@ -1047,9 +1099,14 @@ flatpak_run_in_transient_unit (const char  *app_id,
+   data.main_loop = main_loop;
+   g_signal_connect (manager, "job-removed", G_CALLBACK (job_removed_cb), &data);
+ 
++  timeout = g_timeout_source_new_seconds (SCOPE_JOB_TIMEOUT_SECONDS);
++  g_source_set_callback (timeout, job_timeout_cb, main_loop, NULL);
++  g_source_attach (timeout, main_context);
++
+   g_main_loop_run (main_loop);
++  g_source_destroy (timeout);
+ 
+-  res = TRUE;
++  res = check_in_scope (name, error);
+ 
+ out:
+   if (main_loop)

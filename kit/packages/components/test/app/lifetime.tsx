@@ -7,6 +7,7 @@
 //                    from the line to that frame
 //   {"cmd":"close"}  removes it
 //   {"cmd":"quit"}   asks the app to quit, as its Quit command would
+//   {"cmd":"throw"}  throws an error nothing catches, which ends the app's thread (T809)
 //   {"cmd":"state"}  whether the window is rendered, and how many times the person closed it
 //   {"cmd":"memory"} after two forced collections: the JavaScript heap (in use, its pages, what
 //                    it holds outside), the reconciler's
@@ -17,9 +18,12 @@
 // With LIFETIME_ROWS set, the page holds that many buttons, each with its own handler, in place of
 // 40 lines of text: the heavier window of T541's measurement. With LIFETIME_LIST set, it holds a
 // list of that many rows instead, whose rows the core builds from a template (as a table's).
+// With LIFETIME_MATERIAL=1, the page starts with a strip of the window's material, wider at every
+// second opening of the window.
 //
 // Each closing reason and each close by the person is written to LIFETIME_OUT, a JSON line each,
-// and the moment it renders. A launch shows the window (an activate, an open, the action `show`;
+// and the moment it renders (with whether the app's own code still sees the activation token it
+// was started with, T511). A launch shows the window (an activate, an open, the action `show`;
 // the action `echo` shows nothing). LIFETIME_HOLD_MS
 // holds its first render that long, so that the person can close the window before the app has
 // drawn into it (T569); with LIFETIME_NULL_FIRST, it first renders nothing. With LIFETIME_HIDDEN_START,
@@ -46,6 +50,7 @@ const SOCK = process.env.LIFETIME_SOCK ?? "";
 const BUTTONS = Number(process.env.LIFETIME_ROWS ?? 0);
 const LISTED: readonly ListItem[] = Array.from({ length: Number(process.env.LIFETIME_LIST ?? 0) }, (_, i) => ({ id: `r${i}`, title: `Row ${i + 1}` }));
 const ROWS = Array.from({ length: BUTTONS || 40 }, (_, i) => `Row ${i + 1}`);
+const HAS_MATERIAL = process.env.LIFETIME_MATERIAL === "1";
 const KEY = process.env.LIFETIME_KEY ?? "";
 const HIDDEN_START = process.env.LIFETIME_HIDDEN_START === "1";
 
@@ -101,6 +106,15 @@ const Page = tiwi.view`
   gap-1
 `;
 
+const Strip = tiwi.view`
+  w-24
+  h-10
+`;
+
+const WideStrip = tiwi(Strip)`
+  w-40
+`;
+
 const RowText = tiwi.text`
   text-xs
   text-primary
@@ -152,6 +166,7 @@ const App: FC = () => {
       }}
     >
       <Page id="page">
+        {HAS_MATERIAL && (closes % 2 ? <WideStrip isWindowMaterial /> : <Strip isWindowMaterial />)}
         {LISTED.length ? (
           <List label="Rows" items={LISTED} />
         ) : (
@@ -199,6 +214,8 @@ if (SOCK) {
       } else if (cmd === "quit") {
         answer({});
         createRequire(import.meta.url)(process.env.KIT_ADDON ?? "").quit();
+      } else if (cmd === "throw") {
+        c.end("{}\n", () => { throw new Error("on purpose"); });
       } else if (cmd === "state") {
         answer({ isRendered, closes });
       } else if (cmd === "memory") {
@@ -213,7 +230,7 @@ if (SOCK) {
 }
 
 const start = () => {
-  note({ event: "render" });
+  note({ event: "render", hasStartToken: process.env.XDG_ACTIVATION_TOKEN !== undefined });
   render(<App />);
 };
 const hold = Number(process.env.LIFETIME_HOLD_MS ?? 0);
