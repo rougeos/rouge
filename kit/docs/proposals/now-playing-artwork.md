@@ -148,7 +148,8 @@ At most 4 KB of text, but for `data:`. Whatever is not listed is "no picture": o
 ### `file:`
 
 The folders of a sandboxed app: its own `/tmp` (outside, `$XDG_RUNTIME_DIR/.flatpak/<app id>/tmp`),
-its data folder (`~/apps/<app id>/data`), and `$XDG_RUNTIME_DIR/app/<app id>`. The path the player
+its data folder (`~/apps/<app id>/data`), and `$XDG_RUNTIME_DIR/app/<app id>`. The first is
+shared by the app's running instances, and stays after they end. The path the player
 names, as it sees it, is turned into one of these; the app id is a single name in it, never `.` or
 `..`. Two browsers were seen to use the first two: each writes a page's picture to a file of its
 own and names that, so a page does not choose the path.
@@ -172,9 +173,10 @@ up, since a lookup alone can carry data out.
 - **The address** is parsed once. Refused: any port but 443, a user name, a numeric host in any
   form but the plain one, a zone, a name of one label, and names under `.local`, `.localhost`,
   `.home.arpa` and `.internal`.
-- **One lookup**, by the parent, through the system's resolver, with no search domain. The parent
-  parses no DNS answer itself; if our image resolves names inside the process that asks, the lookup
-  moves to a small confined process of its own.
+- **One lookup**, by the parent, asked of the system's resolver service by its own interface: DNS
+  only (the service also answers names of the local network), with no search domain. Not the C
+  library's lookup: on our image it asks the same service, but parses DNS answers in the asking
+  process when the service is down. Then there is no picture here.
 - **An address is judged by what is allowed**, in binary form:
   - IPv4: unicast, less every block of the IANA special-purpose registry (`0.0.0.0/8`, private,
     loopback, link-local, `100.64.0.0/10`, benchmarking, documentation and the rest);
@@ -313,7 +315,6 @@ usual ones have after the permission ceiling.
 - No player read so far gives a web address; one that is known to needs an account, and was not
   tried. The first version follows no redirect unless that one needs it; if so, each is a new
   request held to every rule here, the lookup's included.
-- How our image resolves names: by the system's resolver, or inside the process that asks.
 - Not covered: a picture handed over through the document portal.
 - `player.artwork` starts work the bar alone wants, while other apps watch `player.current`. The
   helper has to be told which of its sources are watched: a new line in its protocol.
