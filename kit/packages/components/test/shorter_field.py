@@ -7,14 +7,14 @@ change, on both painters:
   text by just what the line needs;
 - a caret whose line stays in view moves nothing, and neither does the notice as it leaves;
 - a person who scrolled the caret out of view stays where they are;
-- a notice above the text is the same;
+- a notice above the text is the same, and so is a window made smaller;
 - a one-line field on the last row of a scrolled form stays in view too.
 
 Linux, in the shard's session:
 
     python3 packages/components/test/shorter_field.py
 """
-import os, sys, time
+import os, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -26,6 +26,7 @@ from kitapp import App, pointer, window_rect  # noqa: E402
 BUNDLE = os.path.join(HERE, "app", "dist", "shorterField.mjs")
 LINE = 20  # a line's height, in test/app/shorterField.tsx
 NOTICE = 70
+HEIGHT = 420  # the window's
 SLACK = 4  # the caret is a little shorter than its line
 
 
@@ -69,13 +70,20 @@ def notice(a, where="under"):
     time.sleep(0.3)
 
 
+def tall(a, height):
+    """The window made that tall, by the session's compositor."""
+    subprocess.run(["swaymsg", f"[pid={a.p.pid}]", "resize", "set", "height", str(height), "px"], check=True, capture_output=True, timeout=10)
+    time.sleep(0.6)
+    a.inspect.idle(3)
+
+
 def below(text, line):
     """How much of the room is left under the line: negative when the line is cut."""
     return text.room()[3] - ((line + 1) * LINE - text.offset())
 
 
 def judge(painter, n):
-    a = App(bundle=BUNDLE, size="640x420", n=n, painter=painter, cwd=KIT)
+    a = App(bundle=BUNDLE, size=f"640x{HEIGHT}", n=n, painter=painter, cwd=KIT)
     text = Text(a)
     name = f"shorter-field.{painter}"
     try:
@@ -123,6 +131,15 @@ def judge(painter, n):
         seen = {"line": line + 1, "before": before, "after": text.offset(), "under the line": below(text, line)}
         check(f"{name}.a-notice-above.its-line-stays", below(text, line) >= -SLACK and text.offset() > before + 30, seen)
         notice(a, "above")
+
+        # The window made smaller.
+        before, height = text.offset(), text.room()[3]
+        line = int((before + height) // LINE) - 1
+        text.press_line(line)
+        tall(a, HEIGHT - 80)
+        seen = {"line": line + 1, "before": before, "after": text.offset(), "room": [height, text.room()[3]], "under the line": below(text, line)}
+        check(f"{name}.a-smaller-window.its-line-stays", abs(height - text.room()[3] - 80) <= 1 and below(text, line) >= -SLACK and text.offset() > before + 40, seen)
+        tall(a, HEIGHT)
 
         # Scrolled away from the caret: the person stays where they are.
         text.scroll(-400)
