@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import native from "node:fs";
+import fs, { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -40,9 +42,10 @@ await build({
       b.onLoad({ filter: /.*/, namespace: "test" }, () => ({
         resolveDir: app,
         contents: `
-          import { useLayoutEffect } from "react";
+          import { useContext, useLayoutEffect } from "react";
           import { useFolder } from "./src/useFolder.ts";
-          import { useWindowState } from "./src/useWindowState.ts";
+          import { useNavigation } from "./src/useNavigation.ts";
+          import { FilesWindowContext, useWindowState } from "./src/useWindowState.ts";
           export const host = {};
           export const onLaunch = fn => { host.launch = fn; return () => {}; };
           export const onClosing = fn => { host.finish = fn; return () => {}; };
@@ -51,9 +54,11 @@ await build({
           export const log = () => {};
           export const Window = ({ children, onClose }) => { host.close = onClose; return children; };
           export function Files() {
-            const { state } = useWindowState();
-            useFolder(state.path);
-            useLayoutEffect(() => { host.onMount?.(); }, []);
+            const view = useWindowState();
+            const navigation = useNavigation(view);
+            const window = useContext(FilesWindowContext);
+            useFolder(view.state.path);
+            useLayoutEffect(() => { host.onMount?.(window, navigation); }, []);
             return null;
           }
         `,
@@ -147,6 +152,136 @@ test("session ends after opening a folder but before React subscribes", async ()
     reopened.raw.close();
   }
 });
+
+for (const search of ["", "one"]) {
+  test(`a supplied key checks the listing without overriding a newer search "${search}"`, async t => {
+    const home = await mkdtemp(join(dir, "restore-"));
+    const user = join(home, "user");
+    await mkdir(user);
+    await writeFile(join(user, "one"), "edited");
+    await writeFile(join(user, "two"), "replacement");
+    const db = await openFilesDb(home);
+    const parent = Uint8Array.of(1);
+    const same = Uint8Array.of(0, 255, 2);
+    const first = new FilesWindows(db).open(undefined, async () => ({ parent, items: [same, same, same] }));
+    first.update({ selected: ["one", "gone", "two"], direction: "descending" });
+    await new Promise(resolve => setImmediate(resolve));
+    first.finish("ended");
+
+    let renderer;
+    let window;
+    let navigation;
+    const batch = Promise.withResolvers();
+    host.onMount = (active, controller) => {
+      window = active;
+      navigation = controller;
+    };
+    t.after(async () => {
+      delete host.onMount;
+      await act(() => renderer.unmount());
+      host.finish("ended");
+    });
+    const started = Promise.withResolvers();
+    const identify = t.mock.fn(() => {
+      started.resolve();
+      return batch.promise;
+    });
+    await act(async () => {
+      renderer = create(null);
+      host.render = element => renderer.update(element);
+      const session = await startFiles(user, db, first.key, identify);
+      await session.open(first.key);
+    });
+    await started.promise;
+    if (search) await act(() => navigation.setSearch(search));
+    assert.deepEqual(window.get(), { path: "", selected: [], direction: "descending" });
+    await act(async () => {
+      batch.resolve({
+        directory: { kind: "identified", identity: parent },
+        entries: [
+          { kind: "identified", identity: same.slice() },
+          { kind: "identified", identity: Uint8Array.of(0, 255, 3) },
+        ],
+      });
+      await window.restored;
+    });
+    assert.equal(identify.mock.callCount(), 1);
+    assert.deepEqual(identify.mock.calls[0].arguments[1], ["one", "two"]);
+    assert.deepEqual(window.get().selected, search ? [] : ["one"]);
+  });
+}
+
+for (const choose of [false, true]) {
+  test(`an unwatched mount shares its refresh for the ${choose ? "new" : "saved"} choice`, { timeout: 5000 }, async t => {
+    const home = await mkdtemp(join(dir, "refresh-"));
+    const user = join(home, "user");
+    await mkdir(user);
+    for (const name of ["saved", "new"]) await writeFile(join(user, name), "");
+    const db = await openFilesDb(home);
+    const parent = Uint8Array.of(1);
+    const first = new FilesWindows(db).open(undefined, async () => ({ parent, items: [Uint8Array.of(2)] }));
+    first.update({ selected: ["saved"] });
+    await new Promise(resolve => setImmediate(resolve));
+    first.finish("ended");
+
+    const started = Promise.withResolvers();
+    const finish = Promise.withResolvers();
+    const read = fs.readdir;
+    let reads = 0;
+    t.mock.method(native, "watch", () => { throw new Error("no watch"); });
+    t.mock.method(fs, "readdir", async (...args) => {
+      const entries = await read(...args);
+      if (++reads === 2) {
+        started.resolve();
+        await finish.promise;
+      }
+      return entries;
+    });
+    syncBuiltinESMExports();
+    let renderer;
+    let window;
+    host.onMount = active => { window = active; };
+    t.after(async () => {
+      finish.resolve();
+      t.mock.restoreAll();
+      syncBuiltinESMExports();
+      delete host.onMount;
+      await act(() => renderer.unmount());
+      host.finish("ended");
+    });
+    const expected = choose ? "new" : "saved";
+    const identify = t.mock.fn(async (_, [name]) => ({
+      directory: { kind: "identified", identity: parent },
+      entries: [{ kind: "identified", identity: Uint8Array.of(name === "saved" ? 2 : 3) }],
+    }));
+    await act(async () => {
+      renderer = create(null);
+      host.render = element => renderer.update(element);
+      const session = await startFiles(user, db, first.key, identify);
+      await session.open(first.key);
+    });
+    await started.promise;
+    assert.deepEqual(window.get().selected, []);
+    await act(async () => {
+      if (choose) window.update({ selected: [expected] });
+      const query = db.entry("SELECT selection_proof FROM open_windows", [], ["open_windows"]);
+      const committed = Promise.withResolvers();
+      const stop = db.subscribe(query, () => committed.resolve());
+      try {
+        finish.resolve();
+        await window.restored;
+        if (choose) await committed.promise;
+        const proof = db.current(query)[0].selection_proof;
+        assert.deepEqual(JSON.parse(proof).names, [expected]);
+      } finally {
+        stop();
+      }
+    });
+    assert.deepEqual(window.get().selected, [expected]);
+    assert.deepEqual(identify.mock.calls.map(call => call.arguments[1]), [[expected]]);
+    assert.equal(reads, 2);
+  });
+}
 
 async function windowlessSession(t) {
   const home = await mkdtemp(join(dir, "dialog-"));
