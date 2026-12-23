@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T03:51Z
+updated: 2026-12-23T03:56Z
 ---
 
 ## Goal
@@ -19,7 +19,7 @@ The fix belongs in the tool or in the one sending function the scripts share, no
 ## Done when
 
 - [ ] The cause is shown by a reproduction (a loop of sends at the build machine, pinned at 2 processors), not assumed
-- [ ] The tool never sees its pipe end while it runs (it holds a writing end itself, or the like), and a send that fails says so as a FAIL line and does not end the script
+- [x] The tool never sees its pipe end while it runs (it holds a writing end itself, or the like), and a send that fails says so as a FAIL line and does not end the script
 - [ ] The behaviour parts that send test input pass ten rounds at 2 and at 4 processors on the build machine, and a hosted run on both architectures is read
 
 ## Log
@@ -42,3 +42,9 @@ The fix belongs in the tool or in the one sending function the scripts share, no
   - The FIFO is opened without waiting for a reader, so a gone tool fails at once instead of hanging.
   - input.sh does the same in shell.
   - Next: a starved reader (nice 19, one CPU with busy loops) for a natural rate on main's tool.
+- 2026-12-23T03:56Z Reproduction, part 3: the reader starved (vinput at nice 19 on one CPU with 1 or 3 busy loops, the sender alone on another).
+  - Main's tool: 0 of 68,000 sends failed, 0 lines lost. In all, main's unaltered tool met the race 0 times in about 630,000 sends.
+  - So the natural rate on the build machine is below 1 in 600,000 sends; the hosted runner met it once. The mechanism is shown with the window made 1 ms wide (part 2), not at its natural width.
+  - send_input's own check, on a FIFO of its own: PASS sent, PASS no-reader (fails in 0.0 s, ENXIO, with its FAIL session.input line), PASS goes-on; the script ran to its end and exited 1.
+  - Ten rounds of switch, back-to-back, held-typing, held-drag, held-scroll and held-stream at 2 CPUs: started.
+- 2026-12-23T03:56Z checked: The tool never sees its pipe end while it runs (it holds a writing end itself, or the like), and a send that fails says so as a FAIL line and does not end the script

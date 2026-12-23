@@ -5,7 +5,7 @@ status: in-progress
 owner: launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T03:53Z
+updated: 2026-12-23T03:54Z
 ---
 
 ## Goal
@@ -138,3 +138,10 @@ Also from that look: a message that is no launch at all (a ping, an introspectio
   - Two changes from the agreed design, both accepted: Busy is answered before any judging while one open is pending (a retry must cost no thread: the first job showed retries filling the stuck cap); and a call taken while a start's first open is deferred counts as that start's first launch.
   - A limit the coordinator accepts and has asked to be written: a caller that keeps sending slow opens can hold the one slot most of the time, so that other callers' opens are answered Busy until the launcher gives up after 12 s. It is the same person's process.
   - Both outside readers are reading the four serving files at that head, with the agent's list of bounds as the claims to check. Nothing lands before their findings are ruled on and a hosted run is read.
+- 2026-12-23T03:53Z Coordinator (#3556): both changes accepted (Busy before any judging while an open is pending; a call taken during a deferred first open is the start's first launch). Both outside readers are reading the serving files at 5fb5b4a5.
+  - The limit the coordinator asked to be written (a caller that keeps sending slow opens can hold the one slot, others get Busy until the launcher's 12 s run out) is in opens.md, committed locally as 2f951358e and not pushed: nothing is pushed until the readers' findings and the coordinator's ruling.
+- 2026-12-23T03:54Z The first outside reader's answer, read by the coordinator, 2026-12-23.
+  - It declined the part of the reading about what a caller can make the app hold, and gave a correctness reading only. It is not asked again in other words.
+  - What it confirmed in the code: the verdict tables' caps, the shared question rate, the body's bound before decoding, the inline wait, the stuck count's pairing of count and uncount under one lock.
+  - Three faults of the text, to verify: the design still says somewhere that a start's quiet time runs from the last refused call (the code keeps the first); it describes a start by hand that ends as an activate (the code's not-kept branch waits as a refused start does); and the panic checks cover the answering thread, while a panicking judging thread is answered Stalled, not Failed.
+  - The second outside reader is still reading. For the part the first declined, a fresh reviewer of ours reads the same four files with the same questions.
