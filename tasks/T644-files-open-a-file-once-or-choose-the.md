@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T09:10Z
+updated: 2026-12-23T11:33Z
 waiting: the owner
 parent: T572
 preview: canvas kit/t644-files-default-source: Open With; Default App Unavailable; No Other App; App Failed to Start; Only One Viewer; Can’t Read Preferences
@@ -95,3 +95,4 @@ Keep the current selection and folder on cancellation, failure or a missing app.
 - 2026-12-23T09:09Z Kit published the updated default source and refusal reasons at 84a98052b. Checking an isolated copy of the registered chooser against those declarations.
 - 2026-12-23T09:10Z The six-entry Files design now also passes the focused typecheck against Kit 84a98052b. The separate source copy matches the registered Files source. The compiler read Kit’s actual apps and platform types, including ChoiceReason, DefaultFrom, appsForFile and openFileWith.
   - No source change was needed. This checked type compatibility only. No launches, preferences or native build.
+- 2026-12-23T11:33Z Applied the T674 panning fix to the active preview at 31e6cde12. The canvas sources match main and Files edits are unchanged. Typecheck passed with the existing T625 sample declarations. Without that mapping this older branch cannot find the proposed apps package. No gesture sent to the preview.

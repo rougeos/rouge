@@ -184,6 +184,7 @@
             54 name="out-sort=name:ascending" states=8,24,25,30 ifaces=Accessible,Component
             54 name="out-long=" states=8,24,25,30 ifaces=Accessible,Component
             54 name="out-lsel=" states=8,24,25,30 ifaces=Accessible,Component
+            54 name="out-space=0" states=8,24,25,30 ifaces=Accessible,Component
         39 name="" states=8,24,25,30 ifaces=Accessible,Component
           39 name="" states=8,24,25,30 ifaces=Accessible,Component
             55 name="Documents" states=8,11,18,24,25,30 ifaces=Accessible,Component,Selection,Table
@@ -306,5 +307,6 @@
             54 name="out-docsort=name:ascending" states=8,24,25,30 ifaces=Accessible,Component
             54 name="out-widths=150,130,80" states=8,24,25,30 ifaces=Accessible,Component
             43 name="Remount" states=8,11,24,25,30 ifaces=Accessible,Action,Component
+            43 name="Slow Widths" states=8,24,30 ifaces=Accessible,Action,Component
       39 name="" states=8,24,25,30 ifaces=Accessible,Component
     54 name="" states=8,24,25,30 ifaces=Accessible,Component

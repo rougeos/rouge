@@ -2,11 +2,11 @@
 id: T713
 title: Files — Open the selected document once through Kit
 status: in-progress
-owner: Preview window agent
+owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:23Z
-blocked: Reviewed d29cae876. Waiting for T625 and Kit’s joint checks of the path-based API on both architectures.
+updated: 2026-12-23T13:24Z
+blocked: Reviewed and pushed f3e504532. Waiting on the T625 joint run for both Linux architectures and the native handoff.
 parent: T644
 ---
 
@@ -46,3 +46,25 @@ Work on opening once and listing compatible apps only. Changing a default, chang
   - Check that an independent handler sees the session data and cache, no Files temporary directory and no forwarded host aliases. A helper working inside Files should retain its app environment. Exercise a second launch with Files already running.
 - 2026-12-23T11:22Z OS reproduced missing account handlers in a standalone GIO check when only the app-specific data location was set. Searching the session data directory first in XDG_DATA_DIRS restored those handlers. This was off the image. Actual dispatch, fonts and the environment received by the opened app remain for T756 after T625.
 - 2026-12-23T11:23Z Kit accepted the T625 change. If the environment supplies session data or cache locations under HOST_XDG names, the launched app receives those under their ordinary names. The host aliases and temporary directory stay out of that launch. No change is expected before the OS supplies the new variables. Code review and image proof are pending.
+- 2026-12-23T11:40Z Kit T714 plans to return com.rougeos.Launch.DidNotStart if an app ends during launch. Check the public Kit mapping once available. Keep the file selected and the error local to that request. Do not repeat the request automatically.
+- 2026-12-23T11:44Z unblocked: Kit T625 has a new candidate at 47c5fcae3. The Files actions agent is checking the T722 name rule for Open Once with the existing path API. The prior signed branch stays unchanged.
+- 2026-12-23T11:44Z assigned: Files actions agent
+- 2026-12-23T11:44Z Resuming the shared filename checks on a separate local integration of d29cae876 and 8c4ef6ee4. Kit T625 goes in an isolated copy for controlled calls only. Reviewing the public failure mapping in T714.
+- 2026-12-23T11:46Z Signed d8d9c5083 locally on kit/t713-files-names. Compared to 8c4ef6ee4, the four files are the controller, test, Files package and workspace lock. Compared to the clean integration of d29cae876 only the controller and test differ.
+  - The real Kit apps package at 47c5fcae3 is byte-identical to the one in df2106785. Used it in scratch alongside T726, with generated paths and a controlled host. The 12 Open Once checks passed. All 23 malformed parent or leaf cases threw before a call. The nested raw FF and FE bytes arrived independently of literal escape-looking names.
+  - The previous implementation already refused malformed byte keys in nameBytes. The first comparison expected its exception wording to match the new shared rule. The test checks rejection by type and no handoff instead.
+  - Files types and whitespace passed. Mac Files passed 79 with 21 platform skips. Merge-tree clean with df2106785 and 0c180092d separately. No real app launch, default write or native build.
+- 2026-12-23T11:46Z The public startFailed response reached the current selection once with no retry and cleared on the next row. The T625 and T714 candidates still require a choice of mapping for AfterCall::DidNotStart in the Kit bus caller. Reported in #5347. No claim of a native bus result.
+- 2026-12-23T11:47Z blocked: The signed local integration is ready for review. Both hosted architectures and Kit’s native launch mapping remain pending.
+- 2026-12-23T11:50Z Reviewed d8d9c5083, including the controlled openFile result, malformed parent and leaf cases, and exact keys. All 12 focused checks passed. The broader local run passed 79 with 21 platform skips. Verified clean merges separately with df2106785 and 0c180092d. The native DidNotStart mapping remains with Kit.
+- 2026-12-23T11:52Z blocked: Kit has accepted the updated d8d9c5083 on T722 for the T625 joint run with T726. Pushed the reviewed branch. The later T714 mapping and its tests will follow T625.
+- 2026-12-23T13:13Z unblocked: Checking T625 d643384a7 and its public canceled response in an isolated Files copy with controlled calls. Keeping the separate local dialog state unchanged.
+- 2026-12-23T13:15Z Reproduced the single failure against d643384a7. The real Kit wrapper returned canceled before delivery. Updating the two controlled outcomes and one assertion in openItem.test.mjs only.
+- 2026-12-23T13:16Z Signed local f3e504532 for Apps review. Only openItem.test.mjs changed. The dialogRequest result is still private and unchanged.
+  - All 12 controlled cases now pass against d643384a7, including exact parent and leaf bytes, literal escapes, rejected names, cancellation before handoff, uncertain delivery afterwards and a late success without retry.
+  - T625 alone lacks the T726 move exports expected by Files. Combining its packages with main in scratch kept the apps package identical and passed Files types and the same 12 checks. The Kit branches have separate documentation and tsconfig conflicts, reported to Kit.
+  - Whitespace and separate trial merges of Files with d472bfa40, local main and d643384a7 passed. No live launches, pushes, native work or workflow.
+- 2026-12-23T13:16Z blocked: Waiting for Apps review and the shared Kit T625 checks on both Linux architectures.
+- 2026-12-23T13:17Z Reviewed the three test changes against the exported Kit results and openFile in d643384a7. Pushed f3e504532 for use with T625 in the shared run. Both architectures and the actual launch still need checking.
+- 2026-12-23T13:17Z blocked: Reviewed and pushed f3e504532. Waiting on the T625 joint run for both Linux architectures and the native handoff.
+- 2026-12-23T13:24Z Kit confirmed that f3e504532 will be included with T625 once it addresses its external review. No separate run.

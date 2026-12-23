@@ -1,11 +1,11 @@
 ---
 id: T586
 title: Compositor check: the frame-time line is not judged on hosted runners
-status: in-progress
+status: done
 owner: t451-window-align
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T11:03Z
+updated: 2026-12-23T11:35Z
 ---
 
 ## Goal
@@ -59,3 +59,8 @@ A line that never judges on the machines that run it checks nothing. The figures
   - the twelve frame_rule lines pass, and none of the ten frame-time lines is unjudged
   - That 0 ms is coarse: the system counts processor time in steps of 10 ms, and a figure below zero is shown as 0. It is still well under the 29 ms.
   - The coordinator lands it after T609's branch. Left for a later change: a README line with these figures.
+- 2026-12-23T11:35Z done
+
+## Result
+
+On main: a slow frame in the compositor's check is judged by what else ran on the machine at that moment, and the line says so. Seen in the hosted run with the security context's work.

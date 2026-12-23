@@ -38,9 +38,14 @@
 // before, and a drag stops where every flexible column keeps its minimum: our table does not
 // scroll sideways, so the columns never run past its edge. The rows follow without being
 // rendered again: every cell of a resizable column binds its width to a shared value of the
-// table's (`bind`), which the table sets in the commit that carries the new width
-// (`native.setValue`); the core lays the built rows out again in that frame, header and rows
-// together.
+// table's (`bind`), and the core lays the built rows out again in the frame that value changes,
+// header and rows together.
+//
+// What drives that value is a Draggable that draws nothing (WidthMark; docs/drags.md): its place
+// along the header is the column's width, and its handle is the separator's grab zone. So the
+// columns are at the pointer in the frame of each move, before the app has answered. It is not the
+// separator itself that is dragged: the separator stands where the layout puts it, after columns
+// whose widths the table may not know (a flexible one), and the column that grows already moves it.
 //
 // Filled icons (owner, 2026-12-22, T484: "Let's try with filled icons in the full content list
 // maybe?"; T521): a column with `isIconFilled` draws its icons as their filled twins, in the 16 pt
@@ -80,9 +85,12 @@
 // owner's to choose (`pictureLook`, for the compare entry); the default has neither.
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown, chevronUp } from "@rouge-kit/icons";
-import { Image, native, TemplateList, when, type AdjustEvent, type DecodedImage, type HostNode, type KeyDownEvent, type TrackEvent } from "@rouge-kit/react";
+import {
+  axis, Image, native, step, TemplateList, when, within, type AdjustEvent, type DecodedImage, type DragEvent, type HostNode, type KeyDownEvent,
+} from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import { createRef, useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { Draggable } from "./draggable.tsx";
 import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { type ControlSize, DEFAULT_SIZE, labelStyle, useMetrics } from "./scale.ts";
@@ -215,7 +223,8 @@ export interface TableProps<T> {
   /** Rows that cannot be selected. */
   readonly isDisabled?: (row: T) => boolean;
   readonly selectionMode?: SelectionMode;
-  /** The selected rows' keys (controlled). */
+  /** The selected rows' keys (controlled). The arrows go on from the row last clicked or moved to
+   *  while it is selected, else from the last one here. */
   readonly selected?: readonly string[];
   readonly defaultSelected?: readonly string[];
   /** The column and direction the rows are sorted by; the header shows it. The app sorts. */
@@ -381,6 +390,12 @@ const ResizeHandle = tiwi.view`
   bottom-0
   -start-1
   w-[7px]
+`;
+
+// What a drag of a resizable column's separator moves: its place is the column's width. A point in
+// size, since what has none is not drawn, and has no place.
+const WidthMark = tiwi(Draggable)`
+  size-px
 `;
 
 // The sort indicator's place: a chevron, up for ascending (measured), kept when unsorted so the
@@ -712,7 +727,7 @@ export function Table<T>(props: TableProps<T>) {
   const m = useMetrics(size);
   const headerLower = labelStyle(useMetrics("small"));
   const rowHeight = rowHeightGiven ?? ROW_HEIGHTS[size];
-  const cols = columns.slice(0, MAX_COLUMNS) as readonly TableColumn<unknown>[];
+  const cols = useMemo(() => columns.slice(0, MAX_COLUMNS) as readonly TableColumn<unknown>[], [columns]);
   const order = useMemo(() => rows.map(rowKey), [rows, rowKey]);
   const disabled = useMemo(() => new Set(isDisabled ? rows.filter(isDisabled).map(rowKey) : []), [rows, rowKey, isDisabled]);
   const byKey = useMemo(() => new Map(rows.map((r) => [rowKey(r), r])), [rows, rowKey]);
@@ -730,6 +745,14 @@ export function Table<T>(props: TableProps<T>) {
   // The same for every row: a constant of the template's icon, not a field of the records.
   const isIconFilled = !!cols[0]?.isIconFilled;
   const pictureOf = cols[0]?.picture;
+  // Read at each render, as `picture` promises: an app may keep its columns and look the pictures up
+  // in a map it changes. The same ones again are the same list, which prepares no row.
+  const read = pictureOf && rows.map((row) => pictureOf(row as never));
+  const kept = useRef(read);
+  if (read?.length !== kept.current?.length || read?.some((p, i) => p !== kept.current?.[i])) {
+    kept.current = read;
+  }
+  const pictures = kept.current;
 
   // The template's handlers are captured once: they reach the current props through this.
   const open = useRef(onOpen);
@@ -815,7 +838,7 @@ export function Table<T>(props: TableProps<T>) {
       // The cursor's row draws the ring, unless its selection already shows the focus.
       const isCursor = s.state.cursor === key && !(isOn && selectionShowsFocus(look));
       const sig = `${sel}${band}${isCursor ? "c" : ""}`;
-      const picture = pictureOf?.(row as never) ?? null;
+      const picture = pictures?.[i] ?? null;
       const old = cache.current.get(key);
       if (old && old.row === row && old.sig === sig && old.rec.p0 === picture) {
         next.set(key, old);
@@ -832,30 +855,24 @@ export function Table<T>(props: TableProps<T>) {
     });
     cache.current = next;
     return out;
-  }, [rows, order, s.state.selected, s.state.cursor, disabled, family, look, isAlternating, cols]);
+  }, [rows, order, s.state.selected, s.state.cursor, disabled, family, look, isAlternating, cols, pictures]);
 
   // Resizable columns: the widths the template and the header cells were built with, and the
   // shared values (one per column, named for this table) that move them from there.
   const resizeName = useRef(`table-${++tableCount}`).current;
   const built = useRef<Map<string, number> | undefined>(undefined);
   built.current ??= new Map(cols.filter((c) => c.isResizable && c.width != null).map((c) => [c.id, c.width!]));
-  const sentWidths = useRef(new Map<string, number>());
   const widthBind = (c: TableColumn<unknown>, extra: number) => {
     const b = built.current!.get(c.id);
     return b == null ? undefined : [{ p: "w" as const, src: `${resizeName}:${c.id}`, i: [0, 1] as [number, number], o: [b + extra, b + extra + 1] as [number, number], extend: true }];
   };
-  useLayoutEffect(() => {
-    for (const c of cols) {
-      const b = built.current!.get(c.id);
-      if (b == null || c.width == null) {
-        continue;
-      }
-      if (sentWidths.current.get(c.id) !== c.width) {
-        sentWidths.current.set(c.id, c.width);
-        native.setValue(`${resizeName}:${c.id}`, c.width - b);
-      }
-    }
-  });
+  const grips = useRef(new Map<string, RefObject<HostNode | null>>());
+  // The grab zone of a column's separator, which only a column with another after it has.
+  const gripOf = (c: TableColumn<unknown>) => {
+    const grip = grips.current.get(c.id) ?? createRef<HostNode>();
+    grips.current.set(c.id, grip);
+    return grip;
+  };
   const titles = useRef(new Map<string, HostNode>());
   // A column's narrowest: its own, or its title (as drawn, untruncated) with its chrome.
   const minWidthOf = (c: TableColumn<unknown>) => {
@@ -874,39 +891,46 @@ export function Table<T>(props: TableProps<T>) {
     const room = body ? body[2] - 2 * EDGE - others : Infinity;
     return Math.min(c.maxWidth ?? Infinity, room);
   };
-  // The separator's value for assistive technology: the width between its limits, as known from
-  // the last frame drawn (the table's own width, the titles').
+  // The column being dragged, its width at the press and its limits, measured then.
+  const [resizing, setResizing] = useState<{ column: string; start: number; min: number; max: number } | undefined>(undefined);
+  // Between what a column's width may go, as known from the last frame drawn (the table's own
+  // width, the titles'). A width already past a limit (the app gave it) does not jump.
+  const limitsOf = (c: TableColumn<unknown>) => {
+    if (resizing?.column === c.id) {
+      return resizing;
+    }
+    const w = c.width ?? 0;
+    return { min: Math.min(minWidthOf(c), w), max: Math.max(maxWidthOf(c), w) };
+  };
+  // The separator's value for assistive technology.
   const rangeOf = (c: TableColumn<unknown>) => {
-    const w = c.width ?? 0, max = maxWidthOf(c);
-    return { v: w, min: Math.min(minWidthOf(c), w), max: Number.isFinite(max) ? Math.max(max, w) : w };
+    const w = c.width ?? 0, { min, max } = limitsOf(c);
+    return { v: w, min, max: Number.isFinite(max) ? max : w };
   };
-  const resizing = useRef<{ start: number; min: number; max: number } | undefined>(undefined);
   const resize = (c: TableColumn<unknown>, width: number) => {
-    if (width !== c.width) {
-      onColumnResize?.(c.id, width);
+    const { min, max } = limitsOf(c), next = Math.min(max, Math.max(min, Math.round(width)));
+    if (next !== c.width) {
+      onColumnResize?.(c.id, next);
     }
   };
-  const trackResize = (c: TableColumn<unknown>, e: TrackEvent) => {
+  // The limits the mark declares are those of the last render, which may be older than the last
+  // layout: they are measured at the press, and hold here until the mark has them.
+  const dragResize = (c: TableColumn<unknown>, e: DragEvent) => {
     if (e.phase === "down") {
-      const start = c.width ?? 0;
-      // A width already past a limit (the app gave it) does not jump at the first move.
-      resizing.current = { start, min: Math.min(minWidthOf(c), start), max: Math.max(maxWidthOf(c), start) };
+      setResizing({ column: c.id, start: c.width ?? 0, ...limitsOf(c) });
+    } else if (e.phase === "up") {
+      setResizing(undefined);
     }
-    const r = resizing.current;
-    if (!r) {
-      return;
+    if (e.isCanceled && resizing) {
+      onColumnResize?.(c.id, resizing.start);
+    } else {
+      resize(c, e.placed[0]);
     }
-    if (e.phase === "up") {
-      resizing.current = undefined;
-    }
-    resize(c, e.phase === "up" && e.canceled ? r.start : Math.min(r.max, Math.max(r.min, Math.round(r.start + e.dx))));
   };
   // Assistive technology's increment and decrement (1 pt), page steps (10) and limits.
   const adjustResize = (c: TableColumn<unknown>, e: AdjustEvent) => {
-    const w = c.width ?? 0;
-    const min = Math.min(minWidthOf(c), w), max = Math.max(maxWidthOf(c), w);
-    const next = e.limit === "min" ? min : e.limit === "max" ? max : e.value != null ? e.value : w + (e.step ?? 0);
-    resize(c, Math.min(max, Math.max(min, Math.round(next))));
+    const { min, max } = limitsOf(c);
+    resize(c, e.limit === "min" ? min : e.limit === "max" ? max : e.value != null ? e.value : (c.width ?? 0) + (e.step ?? 0));
   };
 
   const pressHeader = (c: TableColumn<unknown>) => {
@@ -970,13 +994,13 @@ export function Table<T>(props: TableProps<T>) {
             >
               {isResizing && before ? (
                 <ResizeHandle
+                  ref={gripOf(before)}
                   role="separator"
                   aria-label={t`${before.title} Width`}
                   testID={`${testID}-resize-${before.id}`}
                   cursor="col-resize"
                   focusable={false}
                   range={rangeOf(before)}
-                  onTrack={(e: TrackEvent) => trackResize(before, e)}
                   onAdjust={(e: AdjustEvent) => adjustResize(before, e)}
                 />
               ) : undefined}
@@ -1001,6 +1025,18 @@ export function Table<T>(props: TableProps<T>) {
               {isLast ? <HeaderEdge role="none" /> : undefined}
             </HeaderCell>,
           ];
+        })}
+        {cols.map((c) => {
+          const b = built.current!.get(c.id);
+          if (b == null || c.width == null) {
+            return undefined;
+          }
+          const { min, max } = onColumnResize ? limitsOf(c) : { min: c.width, max: c.width };
+          return (
+            <WidthMark key={`${c.id}-width`} role="none" place={[c.width, 0]} handle={gripOf(c)}
+              constraints={[axis("x"), step(1), within({ x: [min, Number.isFinite(max) ? max : undefined] })]}
+              drives={{ name: `${resizeName}:${c.id}`, at: c.width - b }} onDrag={(e) => dragResize(c, e)} />
+          );
         })}
       </Header>
       <Body ref={s.bodyRef} measure role="none">

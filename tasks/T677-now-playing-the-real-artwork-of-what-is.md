@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:06Z
+updated: 2026-12-23T12:46Z
 ---
 
 ## Goal
@@ -130,3 +130,4 @@ The bar itself never fetches or decodes anything. A small program finds and boun
   - The code was broken on purpose in seven ways, and the checks caught each. Without the second look after the decoding, one song's picture is given for another when a player keeps one file.
   - The final head is a2d3c8563, with today's main; the coordinator starts the last run on both architectures.
   - The hosted run on the head before it is green on arm64; its x86_64 half is still going.
+- 2026-12-23T12:46Z The helper and the source are on main. The next step waits: the player helper's start (T719) and the late end (T793) go first, on the same files, and both are in line for the build machine.

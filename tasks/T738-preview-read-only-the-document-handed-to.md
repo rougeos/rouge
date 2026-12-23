@@ -1,12 +1,11 @@
 ---
 id: T738
 title: Preview — Read only the document handed to the viewer
-status: in-progress
+status: done
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:19Z
-blocked: The real Kit T690 check passed locally. Submitted abb3474af for the next joint workflow. Awaiting both Linux results. The actual Flatpak handoff remains with T701.
+updated: 2026-12-23T12:34Z
 parent: T710
 ---
 
@@ -20,7 +19,7 @@ Keep the source independent of the window count, initial size, installation and 
 
 - [x] Check the exact granted name, regular files, an unavailable or changed document and cancellation. Do not enumerate siblings, edit the document, or request access to a broader folder.
 - [x] Use generated inputs with T710 to check two documents, a page change and closing while a read is pending. Count open handles and verify every handoff and release.
-- [ ] Identify what can be checked with the actual Kit operation and what requires the T701 image trial. Review the source before integration and land only verified code.
+- [x] Identify what can be checked with the actual Kit operation and what requires the T701 image trial. Review the source before integration and land only verified code.
 
 ## Log
 
@@ -51,3 +50,14 @@ Keep the source independent of the window count, initial size, installation and 
   - The standard module reuse tool verified the Mac artifact from 21331ffa1, run 51317206958. No local build. The Linux portal handoff through the native pin remains a package check for T701.
 - 2026-12-23T11:16Z Submitted kit/t738-preview-main at abb3474af0aec53dfbc747842b8315e354d27cb3 for the next shared workflow with T726 and T727. Verified 13 macOS passes and zero skips using Kit T690. The package launch with an actual document grant is separate in T701.
 - 2026-12-23T11:19Z blocked: The real Kit T690 check passed locally. Submitted abb3474af for the next joint workflow. Awaiting both Linux results. The actual Flatpak handoff remains with T701.
+- 2026-12-23T11:37Z Joint run 51322407810 started at 11:35 UTC on 953067770. Confirmed that Files matches 8c4ef6ee4 including T727, and Preview matches abb3474af. Kit lands T726 and T757 first. Check the individual Linux jobs by 12:21 UTC.
+- 2026-12-23T12:15Z The arm64 job on 953067770 passed all 13 Preview cases. The second architecture is still running.
+- 2026-12-23T12:30Z Read all jobs of 51322407810 on 953067770. All 19 executed jobs passed, seven skipped. On both Linux architectures Files passed 88 cases and Preview passed 13. Kit dependencies must land first.
+- 2026-12-23T12:34Z checked: Identify what can be checked with the actual Kit operation and what requires the T701 image trial. Review the source before integration and land only verified code.
+- 2026-12-23T12:34Z done
+
+## Result
+
+Landed in 68cdcbc2f. All 13 Preview checks passed on both architectures, including the actual Kit reader, changed documents and pending requests at close.
+
+The installed Flatpak handoff still needs T701.

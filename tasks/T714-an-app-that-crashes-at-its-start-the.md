@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:13Z
+updated: 2026-12-23T13:21Z
 ---
 
 ## Goal
@@ -51,3 +51,43 @@ A way that works, tried there: when the app's unit fails, a small helper takes t
   - With three of the rules taken out, 8 of the 9 new checks fail; the ninth is about none of them.
   - The time a first launch waits, before and after, was not measured: the session had been stopped before it, a fault of the job's script. It runs again as a job of its own.
 - 2026-12-23T11:13Z The build machine refused the measurement: 14 GB free, 15 needed. Asked again every 15 minutes, for two hours.
+- 2026-12-23T11:24Z The build machine has room again: the measurement is submitted (20261223-112410-ce31), at 100ce3683.
+- 2026-12-23T11:25Z How long a first launch waits, on the build machine (12 rounds each, medians), answered at once and once the app's code has loaded:
+  - the first frame: Files 65 and 64 ms, a small app 34 and 34 ms: the window comes as soon as before;
+  - the call's answer: Files 22 and 55 ms, the small app 22 and 46 ms.
+  - 'At once' is the same build with the wait's bound at 0. Sent to the coordinator, with the head 100ce3683 for its reading.
+- 2026-12-23T11:40Z The coordinator's reading at 100ce3683: accepted, with two questions. Both are answered in the branch.
+  - A start that is told to end while its app's code still loads (a sign-out, a quit) now takes back the launches the app was not handed, and answers them Ending: the sender sends its own again, to the next process. It answered them as taken before, and nothing opened.
+  - Launches the app was handed (its thread has connected, though its code has not loaded to its end) stay answered as taken: the app may have acted on them, and sent again they would open twice.
+  - What bounds the answers that wait: the rate every launch passes, 50 a second from all callers, so some 550 in the 10 s, of under 100 bytes each. Written beside the code and in opens.md.
+  - Two checks more in the part loading (ended, given). main is merged (T693 and T712 are on it). A job is in line on the build machine: the whole launches and lifetime parts, then the two rules taken out in turn.
+- 2026-12-23T11:42Z Refined before the check ran, at 747e8567f: the launches are taken back and answered Ending only when a stop signal ends the start.
+  - When the person closes or quits the app while it loads, they stay answered as taken: sent again, they would open what the person just closed. A third new check says so (closed.unheld).
+  - The check on the build machine is in line at that head. The review's prompt is written, masked, 169 KB; it is made again from the head that passes.
+- 2026-12-23T12:03Z Checked on the build machine at 747e8567f (20261223-114232-2aa5): the cli's 54 tests, kit-core's 31 of launches, the parts launches and lifetime 162 PASS, 0 FAIL, 5 UNJUDGED.
+  - Four of those are what the container refuses (another root, a user namespace). The fifth is lifetime on our compositor, which was not built there.
+  - The three new checks fail when their rule is taken out: ended without the taking back; given and closed.unheld when Ending is said to all.
+  - The head and one masked prompt for both outside readers are with the coordinator, and two checks for the image. No workflow run at this head yet.
+- 2026-12-23T12:05Z main moved under the head (T661 changed the same functions of bus.rs): merged, e7a77f7ee.
+  - Found while reading the two together, and corrected: the launches that wait as a process ends were settled by the closing's thread, while the serving thread closes the connection. In a narrow order the close came first and answered 'taken' for a launch nobody had. The serving thread settles them now, before it lets the name go.
+  - The check is in line again at that head, with the part loading ten times more. The coordinator holds the readers until it passes.
+- 2026-12-23T12:18Z The first outside reader's eleven findings (on 747e8567f), judged and answered in 4f2cca81b. The check at that head is not run yet.
+  - Fixed: an answer in another thread's hand as the connection closes is waited for; the unit's times are read by one question; an open's sender waits 22 s, for both of its times; another run's failure is never told as this one's; the terminal's sentence is true of both causes; a serving thread that cannot start leaves no answer waiting; the helper takes 2 s at most and writes nothing while it holds the name.
+  - Already settled at e7a77f7ee: launches answered as taken that should have been taken back.
+  - Kept, and said why: a start whose code fails after the app had the launch is told as failed; the ten seconds bound the wait and do not choose the answer (the coordinator is asked to look at that one).
+  - The systemd guarantee does not hold as assumed (read in its source, not measured): an app that dies within moments of owning its name is never seen as active. The test stays, for what it does tell: whether the start that was asked for had ended. A line is with the coordinator for the lab machine.
+- 2026-12-23T12:30Z The head e7a77f7ee passed on the build machine: the cli's tests, kit-core's, the parts launches and lifetime, and the part loading ten times more (80 checks, 0 failed).
+  - The second outside reading (of 747e8567f) is judged against 4f2cca81b. Fixed now:
+  - a start that finds the app's name still held for a process that has ended waits for the bus to drop it, where it was refused;
+  - an app's own unit fails at once when it cannot own its name, where it opened a window the manager would end;
+  - a run that had started and then crashed is no longer told as one that never started, while its unit waits to be restarted;
+  - the closing no longer ends on another thread's panic with the launches in hand;
+  - a start by hand with no window asks the manager whether what holds the name is the app (no check in the container).
+  - Not so in systemd 261's source: a restart that cannot begin its program keeps the older times. The unit leaves 'failed' again at each restart, and the program's times are forgotten at each start.
+  - Next: the check of this head, then the prompt for the second look.
+- 2026-12-23T12:49Z The coordinator started a hosted run with x86_64 on the head a554fa714: run 51336130156. The build machine's job for the same head is fifth in line; it is the one that takes the fixes out one by one.
+- 2026-12-23T13:21Z The head a554fa714 passed on the build machine: the cli's 55 tests, kit-core's 36 of launches, the parts launches and lifetime (240 passed, 0 failed, 4 the container cannot judge), and the parts loading and not_started ten times more (170 passed, 0 failed).
+  - Three of the new rules taken out one at a time: each time exactly its own check fails.
+  - The hosted run 51336130156 is green on arm64 and macOS; x86_64 is building.
+  - Not shown: anything against the real user manager. The start by hand with no window, and the image's script, have no check here.
+  - The prompt for the second look is with the coordinator, for one reader.

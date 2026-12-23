@@ -1,0 +1,90 @@
+// Surface elements that take turns in one place (test/surfaces.py; docs/web-view.md): each source
+// is painted one color by the checks' own producer (crates/node-host/src/test_surface.rs), at the
+// size it is told: red for the first of each place, blue for the second. Each surface is at the top
+// left of a gray cell of its own, so nothing moves when another changes size: a surface that moves
+// is told its size again, and the fault this is for (T688) does not show.
+//
+// - `sf-source`: one element, given another source. `sf-grow` makes it larger.
+// - `sf-element`: a new element with the test id and the box of the one it replaces, as two web
+//   views in turn are.
+// - `sf-larger`: the same, in a larger box.
+import { useState, type FC } from "react";
+import { render } from "@rouge-kit/react";
+import { loadHost } from "@rouge-kit/react/platform";
+import { tiwi } from "@rouge-kit/style";
+
+//
+// Constants.
+//
+
+const RED = 0xe03030;
+const BLUE = 0x3050e0;
+
+/** The checks' build of the native module only. */
+interface TestHost {
+  testSurface(source: string, color: number): void;
+}
+
+const host = loadHost() as unknown as TestHost;
+for (const place of ["source", "element", "larger"]) {
+  host.testSurface(`${place}-first`, RED);
+  host.testSurface(`${place}-second`, BLUE);
+}
+
+//
+// Style.
+//
+
+const Page = tiwi.view`
+  p-[10px]
+  gap-[10px]
+  flex
+  flex-row
+  items-start
+  bg-white
+`;
+
+const Cell = tiwi.view`
+  w-[140px]
+  h-[140px]
+  shrink-0
+  flex
+  flex-col
+  items-start
+  bg-[#d8d8d8]
+`;
+
+const Press = tiwi.view`
+  w-[20px]
+  h-[20px]
+  shrink-0
+`;
+
+//
+// Component.
+//
+
+const App: FC = () => {
+  const [isSwapped, setIsSwapped] = useState(false);
+  const [isGrown, setIsGrown] = useState(false);
+  const turn = isSwapped ? "second" : "first";
+  const side = isGrown ? 130 : 100;
+  const larger = isSwapped ? 120 : 60;
+  return (
+    <Page>
+      <Cell>
+        <surface testID="sf-source" source={`source-${turn}`} style={{ w: side, h: side }} />
+      </Cell>
+      <Cell>
+        <surface key={turn} testID="sf-element" source={`element-${turn}`} style={{ w: 100, h: 100 }} />
+      </Cell>
+      <Cell>
+        <surface key={turn} testID="sf-larger" source={`larger-${turn}`} style={{ w: larger, h: larger }} />
+      </Cell>
+      <Press role="button" aria-label="Swap" testID="sf-swap" onPress={() => setIsSwapped(s => !s)} />
+      <Press role="button" aria-label="Grow" testID="sf-grow" onPress={() => setIsGrown(true)} />
+    </Page>
+  );
+};
+
+render(<App />);
