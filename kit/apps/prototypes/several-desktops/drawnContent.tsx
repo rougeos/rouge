@@ -68,6 +68,7 @@ const Output = tiwi.text`
 `;
 
 const ListRow = tiwi(Row)`
+  items-center
   shrink-0
   gap-3
   h-10

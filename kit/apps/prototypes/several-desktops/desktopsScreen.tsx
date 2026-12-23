@@ -78,6 +78,7 @@ const Place = tiwi.view`
 
 const Bar = tiwi(Row)`
   absolute
+  items-center
   top-0
   left-0
   right-0
@@ -178,7 +179,7 @@ export const DesktopsScreen: FC<DesktopsScreenProps> = props => {
   for (let i = 0; i <= DESKTOPS.length; i++) {
     if (isInSight(i)) {
       slots.push(
-        <Slot key={i} role="none" style={{ off: [(i - position) * step, 0] }} testID={`${testID}-desktop-${i}`}>
+        <Slot key={i} role="group" aria-label={DESKTOPS[i]?.app ?? t`Empty desktop`} style={{ off: [(i - position) * step, 0] }} testID={`${testID}-desktop-${i}`}>
           <Desktop desktop={DESKTOPS[i]} hasWallpaper={wallpaper === "moves"} isChosen={i === chosen} />
         </Slot>,
       );
