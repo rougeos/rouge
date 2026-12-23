@@ -270,7 +270,8 @@ function flush(force = false) {
   const controls = controlsNow();
   const contentSize = contentSizeNow();
   const minSize = minSizeNow();
-  if (ops.length === 0 && !(force && answering !== undefined) && !answeredInput && loading === loadingSent && contentSize === contentSizeSent && minSize === minSizeSent && controls === thread.controlsSent) {
+  const firstSize = firstSizeNow();
+  if (ops.length === 0 && !(force && answering !== undefined) && !answeredInput && loading === loadingSent && contentSize === contentSizeSent && minSize === minSizeSent && firstSize === firstSizeSent && controls === thread.controlsSent) {
     // Nothing to send: whether these commits were to land at once or move is moot, and must not
     // be kept for the next batch (an `instantly` commit that changed nothing made the next motion
     // jump, T291).
@@ -305,6 +306,10 @@ function flush(force = false) {
   if (minSize !== minSizeSent) {
     minSizeSent = minSize;
     msg.min_size = JSON.parse(minSize);
+  }
+  if (firstSize !== firstSizeSent) {
+    firstSizeSent = firstSize;
+    msg.first_size = JSON.parse(firstSize);
   }
   answeredInput = undefined;
   answering = undefined;
@@ -364,6 +369,7 @@ export interface WindowClaim {
   isMinimizable: boolean;
   contentSize: ContentSize | undefined;
   minSize: WindowSize | undefined;
+  initialSize: WindowSize | undefined;
   isClosed: boolean;
   /** `onClose` has been called for the close under way. */
   isTold: boolean;
@@ -371,6 +377,8 @@ export interface WindowClaim {
   readonly gone: () => void;
   /** The person closed it: the app's `onClose`. */
   readonly told: () => void;
+  /** The person has resized it: the app's `onResizeEnd`. */
+  resized: ((size: WindowSize) => void) | undefined;
 }
 const keepsProcess = process.env.KIT_RUNS_WITHOUT_WINDOW === "1";
 /** What the backend was last told of the open window's loading state (`loading` on a batch): its
@@ -405,14 +413,21 @@ function contentSizeNow(): string {
 /** What the backend was last told of the open window's smallest size (`min_size` on a batch, as its
  *  text): the declaration's (`kit.minSize`), or the framework's, while the app gives none. */
 let minSizeSent = "null";
-let saidBadMinSize = false;
-function minSizeNow(): string {
-  const size = [...thread.windows].find((c) => c.isOpen)?.minSize;
+const minSizeNow = () => sizeText("minSize", [...thread.windows].find((c) => c.isOpen)?.minSize);
+/** What the backend was last told of the size the open window is first shown at (`first_size` on a
+ *  batch, as its text): the one the app kept. */
+let firstSizeSent = "null";
+const firstSizeNow = () => sizeText("initialSize", isSizeAsked ? undefined : [...thread.windows].find((c) => c.isOpen)?.initialSize);
+
+const saidBad = new Set<string>();
+/** A size a `<Window>` gives in its prop `prop`, as the batch has it; what is not one is said once,
+ *  and counts as none. */
+function sizeText(prop: string, size: WindowSize | undefined): string {
   if (!size) return "null";
   const { width, height } = size;
   if (![width, height].every((side) => Number.isFinite(side) && side > 0)) {
-    if (!saidBadMinSize) log(`[react] <Window minSize>: ${width} by ${height} is not a size in points; the window keeps the smallest size in the package file`);
-    saidBadMinSize = true;
+    if (!saidBad.has(prop)) log(`[react] <Window ${prop}>: ${width} by ${height} is not a size in points; it is not used`);
+    saidBad.add(prop);
     return "null";
   }
   return JSON.stringify({ width, height });
@@ -467,7 +482,7 @@ export function claimWindow(gone: () => void, told: () => void, isShown = true, 
   const isToTell = thread.closedUnclaimed && !wasClosed;
   const isClosed = isToTell || wasClosed;
   thread.hasClaimed = true;
-  const claim: WindowClaim = { isOpen: isShown && !isClosed, isShown, isLoading, isClosable: true, isMinimizable: true, contentSize, minSize: undefined, isClosed, isTold: isClosed, gone, told };
+  const claim: WindowClaim = { isOpen: isShown && !isClosed, isShown, isLoading, isClosable: true, isMinimizable: true, contentSize, minSize: undefined, initialSize: undefined, isClosed, isTold: isClosed, gone, told, resized: undefined };
   thread.windows.add(claim);
   // A claim that opens nothing (closed, or not shown) holds no collection due.
   if (claim.isOpen) holdRelease();
@@ -519,6 +534,25 @@ export function sizeWindow(claim: WindowClaim, contentSize: ContentSize | undefi
 export function limitWindow(claim: WindowClaim, minSize: WindowSize | undefined) {
   claim.minSize = minSize;
   scheduleFlush();
+}
+
+/** The size a `<Window>`'s window is first shown at: sent with the next batch. */
+export function openWindowAt(claim: WindowClaim, initialSize: WindowSize | undefined) {
+  claim.initialSize = initialSize;
+  scheduleFlush();
+}
+
+/** The person has let go of the edge of the window they resized: its size now. */
+function windowResizedByPerson(size: WindowSize) {
+  const prev = currentPriority;
+  currentPriority = DiscreteEventPriority;
+  try {
+    [...thread.windows].find((c) => c.isOpen)?.resized?.(size);
+  } catch (e) {
+    log("[react] onResizeEnd handler error", (e as Error)?.stack ?? e);
+  } finally {
+    currentPriority = prev;
+  }
 }
 
 /** A `<Window>` is removed: its window closes. The one that was to be told of an early close, removed
@@ -692,6 +726,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.appearance === "dark" || p.appearance === "light") w.appearance = p.appearance;
   if (p.reveal === "hover" || p.reveal === "rest") w.reveal = p.reveal;
   if (p["aria-haspopup"]) w.popup = p["aria-haspopup"] === true ? "menu" : String(p["aria-haspopup"]);
+  if (p["aria-activedescendant"]) w.active_descendant = String(p["aria-activedescendant"]);
   if (p.focusGroup) w.focus_group = true;
   if (p.focusFollows) w.focus_follows = true;
   if (p.defaultAction) w.default_action = true;
@@ -960,6 +995,7 @@ function handle(m: any, traced = false) {
   if (m.t === "ping") return host.pong?.(m.seq);
   if (m.t === "closed") { thread.windowClosed = true; process.exit(0); }
   if (m.t === "windowclosed") return windowClosedByPerson(m.hold);
+  if (m.t === "windowresized") return windowResizedByPerson({ width: m.width, height: m.height });
   if (m.t === "quitrequest") return runQuitRequest();
   // Before the trace below: what it carries is never written to a log (launch.ts).
   if (m.t === "activationtoken") return answerLaunchEnvironment(m.req, m.token);

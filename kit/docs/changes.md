@@ -36,6 +36,29 @@ Each entry says what changed, and one of:
   - **Act**, in an app that spreads `STANDARD_ALTERNATES`: its commands must include `Back` and
     `Forward`, as `STANDARD_COMMANDS` does, or the table is refused as it loads.
   - An app that names its keys one by one adds the two entries to its alternates.
+- **New. A window opens at the size the person left it: `<Window initialSize onResizeEnd>`** (T565;
+  [app-structure.md](app-structure.md), "A window that opens at the size it kept").
+  - `onResizeEnd={size => …}` gives the size once, when the person lets go of the window's edge. Keep
+    it in the app's database, by window, and give it back as `initialSize`.
+  - It goes over `initialContentSize` and `kit.size`, and is held to the screen and the smallest size.
+  - The template does it: `useWindowSize.ts` and `appWindow.tsx`.
+- **New. A window whose first frame already has what was made at the size it is shown** (T865;
+  `packages/react/src/viewSize.ts`). `useViewSize` in a `<Window isLoading>` has its size before the
+  window is shown, and `useDisplayScale` its scale. So an app that makes a picture for them has the
+  rest of the 150 ms to finish it and take `isLoading` away: the first frame holds the picture.
+  - With `initialContentSize` the size is the one the window opens at, and the only one told.
+  - Nothing to change in an app that follows no size, or whose window is not loading: a view added to
+    an open window still has its size one render later. Past the 150 ms the window opens on its
+    loading state, as before.
+  - Our compositor says the display's scale in time. Where it comes after the first frame, the picture
+    is asked for once more, at the right one.
+- **New. A screen reader follows the arrows in a menu** (T535). A `Menu`, a `MenuBar`, a `ContextMenu`
+  and a `Select` tell it which row is highlighted, in every window. Nothing to change in an app.
+  - It follows the first menu only. In a submenu it goes on hearing the row the submenu opened from,
+    though it can find the submenu's rows and press them.
+  - A list of your own whose rows take no focus does the same with `aria-activedescendant`, on the
+    element that has the focus: the `testID` of the active row.
+
 - **Changed. What a shell surface draws appears and leaves at once, as in a window** (T808). For the
   desktop's own parts; an app with a window sees no difference. An element with no motion of its own
   faded in and out over 0.3 s there, though nothing asked for it. Where you want that, ask for it:
@@ -193,8 +216,9 @@ Each entry says what changed, and one of:
 - **Note. `completedBytes` of `copyWithoutReplacing` counts what reached the disk, not what was
   written** (T847; [packages/fs/README.md](../packages/fs/README.md)). On a slow stick it grows at the
   stick's speed, and `finalizing` is short.
-  - It grows in steps and can stand still for a second or more. Take a speed over a second or more,
-    never between two calls.
+  - It grows in steps that follow the disk's speed (T914). Where the disk writes 5 MB a second or more,
+    it stands still for about half a second at most. Take a speed over a second or more, never between
+    two calls.
   - On macOS and in a container's own layers it is as before: keep showing `finalizing` as a wait.
 - **New. A question before a quit cuts work short: `setUnfinishedWork({ summary, onQuitRequest })`
   and `quit()`** (T858; [app-structure.md](app-structure.md), "Work under way").
@@ -271,7 +295,7 @@ Each entry says what changed, and one of:
 - **New. A menu opens out of a shell surface** (T879; [shell-surfaces.md](shell-surfaces.md), "Menus"). A
   `Menu`, a `MenuBar` or a `ContextMenu` in a `<ShellSurface>` opens in a surface of its own, under a
   bar of any height, and has the keyboard while it is open, though the bar never takes it. Nothing
-  is written differently from a window. A screen reader does not read such a menu yet.
+  is written differently from a window.
 - **New. An accessible description: `aria-description`** (T544; [component-style.md](component-style.md),
   "Names and descriptions"). A longer text that a screen reader offers after the name, on any element.
   - An empty state, a notice or a card is named by its title (`aria-label`) and described by its
@@ -501,7 +525,7 @@ Each entry says what changed, and one of:
   - `{ width, height }` in points, of an element that the same component draws and names by `ref`. The
     component renders again when the size changes, and not for a move or a scroll.
   - `undefined` means "not laid out yet" and nothing else. So it is in the first render; the real size
-    comes one render later, and the first frame is drawn without it. An off-screen picture is rendered
+    comes one render later, and the first frame is drawn without it unless the window waits (above). An off-screen picture is rendered
     once, before its layout, so there it is always `undefined`.
   - In a window that opens at its document's size (`initialContentSize`) the first size is the one it
     opens at, never one from before.

@@ -343,6 +343,7 @@ Measured on 2026-12-17 (arm64; the unsplit job of runs on `main` before the spli
 | `switch` (the switch thumb's curve, frame by frame, from T147) | about 35 s, estimated; 28 s on 2026-12-22 | 3 (since T418) |
 | `fade` (the scroll fade's length and edges, from T149 and T167) | not measured yet | 2 |
 | `min-prop` (the smallest size a window gives itself, T439) | 11 (hosted, arm64) | 4 |
+| `kept-size` (a window opens at the size the person left it, T565) | 21 (hosted, arm64) | 2 |
 | `canvas-pan` (a content-sized entry pans, from T159) | not measured yet | 2 |
 | `blur` | 24 to 28 s | 2 |
 | `dialogs` (a dialog's control sizes and its one-line title, T286) | not measured yet | 2 |
@@ -555,14 +556,17 @@ the remote machine (20261223-065715-26d9 and 20261223-064723-66dd); they are in 
 `overlay-surfaces` (T535: a menu at a small window's edge, in the window and in a popup of its
 own, under our compositor on the CPU painter, 5 opens a path and the behaviors of each) took
 30 s on the remote machine's container at 2 CPUs and at 4, with the compositor of T583 (run
-20261223-021644-4db8; 61 s before it, when a dismissing press could need a second); it needs the
+20261223-021644-4db8; 61 s before it, when a dismissing press could need a second), and 39 s on a
+hosted arm64 runner with its menus read over the accessibility bus (gh-51408385395); it needs the
 compositor and is in shard 2. The backend's `overlay-surfaces` feature is built in by default,
 its switch off but for this part's popup path; a module built without it makes both paths
 UNJUDGED.
 
 `shell-menus` (T879: menus out of a bar of the shell that never takes the keyboard, each way one can
-end, from title to title, and the bar taken away and at another scale with one open) took 24 and
-26 s on a hosted arm64 runner (gh-51389254699); it needs the compositor and is in shard 2.
+end, from title to title, and the bar taken away and at another scale with one open; T535: the same
+menu read over the accessibility bus, and no work done for a reader when there is none, counted) took
+53 s on a hosted arm64 runner (gh-51408385395; 24 and 26 s before the reader's checks); it needs the
+compositor and is in shard 2.
 
 `active-look` (T593: a window opened in front and behind, and its menu's keyboard taken by another
 app's window, on sway and under our compositor) took 3 s in the workflow (run 51314909495); it needs
@@ -679,6 +683,8 @@ anywhere but in the workflow.
 A fourth, `view-size` (T865; `packages/components/test/view_size.py`), is the Linux part's own script:
 the size a component reads of an element (`useViewSize`) as the window is resized and the element is
 moved, hidden and left alone. It goes through the inspect interface, so none of it is UNJUDGED.
+After it, `first-size` (T865; `packages/components/test/first_size.py`): a window that is loading until
+a picture is made at the size of its box has that picture in its first drawn frame.
 
 A fifth, `os.mac.window-stays` (T858; `packages/components/test/window_controls_mac.py`), opens the
 app of `packages/components/test/app/lifetime.tsx` with its window said to stay, reads which of the
@@ -700,6 +706,11 @@ A sixth, `window.min-prop` (T439; `packages/components/test/window_min_prop.py`)
 part's own script (`min-prop`): the smallest size a window gives itself holds a drag of its corner,
 posted through the system, and a size asked. The drags are UNJUDGED where the session takes no
 posted input.
+
+A seventh, `kept-size` (T565; `packages/components/test/kept_size.py`), is the Linux part's own script:
+a window opens at the size the person left it, which the app is told once, as they let go of the
+corner. The drag is UNJUDGED where the session takes no posted input; the sizes a window opens at
+never are.
 
 What it does not: no other window, no test but the one below, no snapshot; the canvas's macOS
 scripts, the JavaScript workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when

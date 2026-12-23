@@ -5,8 +5,9 @@
 //! and then at each move too (a scroll, a parent that moved) and at a change of the display's
 //! scale: what is told is compared with what was told last, and no call runs the view again.
 //!
-//! A window that takes its size from its content is laid out at more than one before its first
-//! frame (first_content.rs): only the last is told.
+//! A window that says it is loading is laid out while it is held, before its first frame
+//! (first_content.rs), so that what the app makes at the size can be in that frame. It may take
+//! its size from its content then, and is laid out at more than one: only the last is told.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};

@@ -39,10 +39,11 @@ KIT_SECTION = {"id": "com.rougeos.test.MinSize", "runsWithoutWindow": True, "siz
 
 
 class Window:
-    def __init__(self, folder, pointer, first=None):
+    """An app's window, and a person's drag of its corner (kept_size.py's too)."""
+
+    def __init__(self, folder, pointer, env, bundle=BUNDLE, size=None):
         self.pointer = pointer
-        self.a = App(bundle=BUNDLE, size=None, painter="cpu", n=0, cwd=folder,
-                     env={"KIT_NEW_INSTANCE": "test", **({"MIN_FIRST": "%dx%d" % first} if first else {})})
+        self.a = App(bundle=bundle, size=size, painter="cpu", n=0, cwd=folder, env={"KIT_NEW_INSTANCE": "test", **env})
         self.a.wait_first_frame(60)
         self.a.wait_sockets()
 
@@ -61,7 +62,8 @@ class Window:
         return self.size()
 
     def drag(self):
-        """A person's drag of the bottom right corner, up and left by more than any minimum allows."""
+        """A person's drag of the bottom right corner, up and left: by 300 by 250 on Linux, and on
+        macOS by 400 by 350."""
         if not IS_MAC:
             from window_min_size import user_resize
             return user_resize(self.a.p.pid)
@@ -83,7 +85,7 @@ class Window:
 
 
 def run(folder, pointer):
-    w = Window(folder, pointer, GIVEN)
+    w = Window(folder, pointer, {"MIN_FIRST": "%dx%d" % GIVEN})
     try:
         opened = w.reaches(FIRST)
         check("window.min-prop.first", opened == FIRST, {"window": opened, "wanted": FIRST})
@@ -113,7 +115,7 @@ def run(folder, pointer):
     finally:
         w.stop()
 
-    w = Window(folder, pointer, LARGER)
+    w = Window(folder, pointer, {"MIN_FIRST": "%dx%d" % LARGER})
     try:
         opened = w.reaches(LARGER)
         check("window.min-prop.opens", opened == LARGER, {"window": opened, "wanted": LARGER, "first": FIRST})
@@ -126,18 +128,25 @@ def run(folder, pointer):
         w.stop()
 
 
+def build_pointer(work):
+    """macOS: the program that posts the drag; None, and a FAIL line, where it does not compile."""
+    pointer = os.path.join(work, "macpointer")
+    built = subprocess.run(["swiftc", "-O", "-o", pointer, POINTER_SRC], capture_output=True, text=True)
+    if built.returncode != 0:
+        check("window.drag-helper", False, {"swiftc": built.returncode, "error": built.stderr[-1500:]})
+        return None
+    return pointer
+
+
 def main():
     os.chdir(KIT)
     os.makedirs(os.path.join(KIT, "build"), exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="mp-", dir=os.path.join(KIT, "build")) as work:
         with open(os.path.join(work, "package.json"), "w") as f:
             json.dump({"name": "min-size-prop", "private": True, "kit": KIT_SECTION}, f)
-        pointer = os.path.join(work, "macpointer")
-        if IS_MAC:
-            built = subprocess.run(["swiftc", "-O", "-o", pointer, POINTER_SRC], capture_output=True, text=True)
-            if built.returncode != 0:
-                check("window.min-prop.helper", False, {"swiftc": built.returncode, "error": built.stderr[-1500:]})
-                return 1
+        pointer = build_pointer(work) if IS_MAC else None
+        if IS_MAC and not pointer:
+            return 1
         try:
             run(work, pointer)
         finally:
