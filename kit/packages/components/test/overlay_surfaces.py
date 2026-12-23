@@ -19,10 +19,9 @@ What it reports, for each path:
 - `os.<path>.desktop`: a press on the desktop outside the window closes it;
 - `os.<path>.focus-away`: a press on another app's window while it is open closes it. In the
   window, that window gets the press and the keyboard and ours is drawn inactive. In a popup:
-  `os.surface.focus-away-consumed` (KNOWN until T583 lands, FIXED then), the press reaches no
-  window and ours keeps the keyboard and its active look (D63); `os.surface.focus-away-second`,
-  a second press gives the other window the keyboard, and ours is drawn inactive;
-  `os.surface.right-click` (KNOWN until T583), no right-click had to be made again;
+  `os.surface.focus-away-consumed`, the press reaches no window and ours keeps the keyboard and
+  its active look (D63, our compositor since T583); `os.surface.focus-away-second`, a second
+  press gives the other window the keyboard, and ours is drawn inactive;
   `os.<path>.reactivated`: its window, inactive then, pressed again: it is drawn active;
 - `os.<path>.longer`: rows added while it is open: it grows to show them;
 - `os.<path>.submenu`: the context menu's submenu, at the window's right edge, leaves the window
@@ -64,7 +63,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.append(os.path.join(KIT, "tests", "conformance"))
 # The verdicts' lines, from a module that needs no pictures: the macOS check imports this file,
 # and the macOS runner's python has no PIL (behaviour.py's pictures need it).
-from verdicts import check, failures, known_or_check  # noqa: E402
+from verdicts import check, failures  # noqa: E402
 from kitapp import App, find  # noqa: E402
 if sys.platform != "darwin":
     # Our compositor's helpers, which need pictures; the macOS check takes only the shared names.
@@ -263,28 +262,17 @@ def learn(a, menu, rows, offsets, prefix):
             offsets[f"{prefix}-{v}"] = (b[0] + b[2] / 2 - m[0], b[1] + b[3] / 2 - m[1])
 
 
-# Right-clicks made, and those made again because the first opened nothing (T583: after Escape
-# closes a popup with a grab, our compositor ends the grab only at the next input).
-RIGHT = {"made": 0, "again": 0}
-
-
 def context_open(a, ctl, w, surfaces, offsets, at):
-    """A right-click at `at`: the context menu, its rect on screen and its popup's id, and the
-    ids opened before it (`seen`: whether a second press was needed)."""
+    """One right-click at `at`: the context menu, its rect on screen and its popup's id, and the
+    ids opened before it (`seen`: the trace's last lines when it opened nothing)."""
     seen = {}
     before = set(opened_ids(a))
     opened = (lambda: len(set(opened_ids(a)) - before) > 0) if surfaces else (lambda: find(a.tree(), CONTEXT) is not None)
-    RIGHT["made"] += 1
-    for _ in (1, 2):
-        for state in ("press", "release"):
-            r = ask(ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": state, "button": 273})
-            if not r.get("ok", True):
-                raise RuntimeError(f"test_button: {r}")
-        if wait_for(opened, 3):
-            break
-        # Made again, and counted: the KNOWN line at the end of the path says how often.
-        seen["again"] = True
-        RIGHT["again"] += 1
+    for state in ("press", "release"):
+        r = ask(ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": state, "button": 273})
+        if not r.get("ok", True):
+            raise RuntimeError(f"test_button: {r}")
+    if not wait_for(opened, 3):
         seen["log"] = lines(a, "kit:")[-4:]
     settle(a)
     new = [i for i in opened_ids(a) if i not in before]
@@ -580,10 +568,9 @@ def run(work, surfaces, offsets):
                     first = {"opened": opened, "open": is_open(a), "other's presses": [p0, readout(other, "out-presses")],
                              "other has the keyboard": focused(ow["id"]), "ours has it": focused(w["id"]), "ours inactive": looks()}
                     check(f"os.{path}.focus-away", opened and not first["open"], first)
-                    # The press consumed, the keyboard back on ours: the compositor's (T583).
-                    known_or_check(f"os.{path}.focus-away-consumed", first["other's presses"][1] == p0
-                                   and not first["other has the keyboard"] and first["ours has it"] and first["ours inactive"] is False, first,
-                                   "T583: the press that closes a menu should reach no window and leave the keyboard on the menu's own")
+                    # The press consumed, the keyboard back on ours (the compositor's, T583).
+                    check(f"os.{path}.focus-away-consumed", first["other's presses"][1] == p0
+                          and not first["other has the keyboard"] and first["ours has it"] and first["ours inactive"] is False, first)
                     click(ctl, *spot)
                     moved = wait_for(lambda: focused(ow["id"]) and looks() is True, 3)
                     settle(a)
@@ -600,21 +587,11 @@ def run(work, surfaces, offsets):
                 if ow["x"] <= mine[0] <= ow["x"] + ow["width"] and ow["y"] <= mine[1] <= ow["y"] + ow["height"]:
                     print(f"UNJUDGED os.{path}.reactivated: the other window lies over {mine} ({ow})", flush=True)
                 else:
-                    active = lambda: looks() is False
                     click(ctl, *mine)
-                    now = wait_for(active, 3)
-                    again = False
-                    if not now and was:
-                        # Made again, and said: the display server gave the window no keyboard for
-                        # the first press after a popup's grab ended (T583).
-                        again = True
-                        print(f"KNOWN os.{path}.reactivated: the first press on the window after another app's "
-                              f"took the keyboard gave it no focus, and was made again (T583)", flush=True)
-                        click(ctl, *mine)
-                        now = wait_for(active, 3)
+                    now = wait_for(lambda: looks() is False, 3)
                     settle(a)
                     check(f"os.{path}.reactivated", was and bool(now),
-                          {"inactive before": was, "active after": bool(now), "again": again, "at": mine,
+                          {"inactive before": was, "active after": bool(now), "at": mine,
                            "log": [l[4:90] for l in lines(a, "kit: overlay-window")[-6:]]})
         finally:
             other.stop()
@@ -740,12 +717,6 @@ def run(work, surfaces, offsets):
         w = resize(a, ctl, size0) or w
         open_menu(a, ctl, w)
 
-        if surfaces and RIGHT["made"]:
-            known_or_check(f"os.{path}.right-click", RIGHT["again"] == 0, dict(RIGHT),
-                           "T583: the first right-click after a menu closed opened nothing, and was made again")
-        elif RIGHT["again"]:
-            check(f"os.{path}.right-click", False, dict(RIGHT, why="a right-click made again in the window"))
-        RIGHT.update(made=0, again=0)
 
         # The window closed with the menu open: the app ends, cleanly.
         t = time.monotonic()

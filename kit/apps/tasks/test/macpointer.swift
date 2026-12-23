@@ -3,6 +3,10 @@
 // top-left.
 //   macpointer win PID              the process's first on-screen window: X Y WIDTH HEIGHT
 //   macpointer top X Y              the pid owning the frontmost window at X Y
+//   macpointer windows [PID]        the windows on screen, front to back, a line each: PID LAYER X Y
+//                                   WIDTH HEIGHT ALPHA OWNER; with PID, also that process's windows
+//                                   that are off screen, marked "off" (what a check saw when `top`
+//                                   found nothing)
 //   macpointer move X Y             the pointer to X Y
 //   macpointer click X Y [COUNT]    COUNT presses in a row (2: a double press)
 //   macpointer rclick X Y           a secondary press (right-click) at X Y
@@ -49,6 +53,27 @@ case "top":
         }
     }
     exit(1)
+case "windows":
+    func line(_ w: [String: Any], _ mark: String) -> String {
+        let b: [String: Any] = w[kCGWindowBounds as String] as? [String: Any] ?? [:]
+        var parts: [String] = []
+        parts.append(String(w[kCGWindowOwnerPID as String] as? Int32 ?? 0))
+        parts.append(String(w[kCGWindowLayer as String] as? Int ?? -1))
+        for k in ["X", "Y", "Width", "Height"] {
+            parts.append(String(describing: b[k] ?? "?"))
+        }
+        parts.append(String(w[kCGWindowAlpha as String] as? Double ?? -1))
+        parts.append(w[kCGWindowOwnerName as String] as? String ?? "?")
+        return mark + parts.joined(separator: " ")
+    }
+    let on = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
+    for w in on { print(line(w, "")) }
+    if a.count > 1, let pid = Int32(a[1]) {
+        let all = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as! [[String: Any]]
+        for w in all where (w[kCGWindowOwnerPID as String] as? Int32) == pid && (w[kCGWindowIsOnscreen as String] as? Bool) != true {
+            print(line(w, "off "))
+        }
+    }
 case "move":
     mouse(.mouseMoved, CGPoint(x: num(1), y: num(2)))
 case "click":
@@ -125,6 +150,6 @@ case "cmdkey":
         usleep(30_000)
     }
 default:
-    print("usage: macpointer win PID | top X Y | move X Y | click X Y [COUNT] | rclick X Y | drag X0 Y0 X1 Y1 | type TEXT | typeat GAP TEXT | front | key CODE | cmdkey CODE")
+    print("usage: macpointer win PID | top X Y | windows [PID] | move X Y | click X Y [COUNT] | rclick X Y | drag X0 Y0 X1 Y1 | type TEXT | typeat GAP TEXT | front | key CODE | cmdkey CODE")
     exit(2)
 }

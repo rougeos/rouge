@@ -125,10 +125,23 @@ def wait_for(f, timeout, step=0.02):
     return False
 
 
+def not_ours(a, x, y):
+    """Why the window at x, y is not ours, from what the system says at once: the pid there, the
+    app's process and its window's frame, the frontmost app, and every window on screen (front to
+    back) with ours that are off it. The time is to read against the app's trace."""
+    seen = {"at": [round(x), round(y)], "pid there": a.top(x, y) or "none", "ours": a.p.pid,
+            "alive": a.p.poll() is None, "our frame": a.frame(), "front": a.run("front").stdout.strip(),
+            "wall": round(time.time() * 1000, 1)}
+    r = a.run("windows", a.p.pid)
+    seen["windows"] = r.stdout.strip().splitlines()[:16] + [l for l in r.stdout.splitlines()[16:] if l.startswith("off ")]
+    seen["trace"] = [l[4:120] for l in lines(a, "kit: overlay-window-focus")[-3:]]
+    return f"the window at {x:.0f},{y:.0f} is not ours {json.dumps(seen, default=str)}"
+
+
 def press_window(a, w, x, y):
     """A press on the window at screen point x, y; refused when another window is there."""
     if a.top(x, y) != str(a.p.pid):
-        raise Unjudged(f"the window at {x:.0f},{y:.0f} is not ours (pid {a.top(x, y) or 'none'})")
+        raise Unjudged(not_ours(a, x, y))
     a.run("click", x, y)
 
 
@@ -280,7 +293,7 @@ def run(work, pointer, surfaces, offsets):
         before = set(opened_ids(a))
         at = (right - 30, bottom - 60)
         if a.top(*at) != str(a.p.pid):
-            raise Unjudged(f"the window at {at} is not ours")
+            raise Unjudged(not_ours(a, *at))
         a.run("rclick", *at)
         wait_for(lambda: is_open(a, CONTEXT), 3)
         a.settle()
@@ -333,7 +346,10 @@ def main():
         return 0
     with tempfile.TemporaryDirectory(prefix="kit-os-", dir=os.path.join(KIT, "build") if os.path.isdir(os.path.join(KIT, "build")) else None) as work:
         pointer = os.path.join(work, "macpointer")
-        subprocess.run(["swiftc", "-O", "-o", pointer, POINTER_SRC], check=True, capture_output=True)
+        built = subprocess.run(["swiftc", "-O", "-o", pointer, POINTER_SRC], capture_output=True, text=True)
+        if built.returncode != 0:
+            check("os.mac.helper", False, {"swiftc": built.returncode, "error": built.stderr[-1500:]})
+            return 1
         offsets = {}
         for surfaces in (False, True):
             try:
