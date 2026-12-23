@@ -4,12 +4,12 @@ import { useLayoutEffect, useMemo, useState } from "react";
 import type { FileFacts, OpenFile } from "@rouge-kit/fs";
 import { PICTURE_FORMATS, readPicture, type PictureRequest, type PictureResult } from "@rouge-kit/pictures";
 import { controller, type DecodedImage } from "@rouge-kit/react";
-import { sameDocument } from "./documentSource.ts";
+import { MissingDocument, sameDocument } from "./documentSource.ts";
 
 // One read-only handle per request. A new selection gets a new source,
 // even when the previous document had the same name.
 type OpenDocument = (signal: AbortSignal) => Promise<OpenFile & { readonly facts?: FileFacts }>;
-export type DocumentController = { readonly kind: "loading" } | PictureResult;
+export type DocumentController = { readonly kind: "loading" | "missing" } | PictureResult;
 
 // A new page can start while a canceled one winds down. A page waiting
 // for a free slot belongs to its own window and opens no file yet.
@@ -33,15 +33,21 @@ export const useDocument = controller(function useDocument(
 ): DocumentController {
   const { width, height } = size;
   const request = useMemo(() => ({ open, page, width, height, read }), [open, page, width, height, read]);
-  const [loaded, setLoaded] = useState<{ request: typeof request; result: PictureResult }>();
+  const [loaded, setLoaded] = useState<{ request: typeof request; result: DocumentController }>();
 
   useLayoutEffect(() => {
     const cancel = new AbortController();
     const { signal } = cancel;
     let image: DecodedImage | undefined;
 
-    const load = async (): Promise<PictureResult> => {
-      const file = await request.open(signal);
+    const load = async (): Promise<DocumentController> => {
+      let file;
+      try {
+        file = await request.open(signal);
+      } catch (error) {
+        return error instanceof MissingDocument || (error as NodeJS.ErrnoException)?.code === "ENOENT"
+          ? { kind: "missing" } : { kind: "failed" };
+      }
       try {
         signal.throwIfAborted();
         const before = file.facts ?? await stat(file.fd, { bigint: true });
