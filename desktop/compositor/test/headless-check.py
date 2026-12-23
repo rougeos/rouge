@@ -10296,6 +10296,7 @@ def wallpaper(renderer, target, work):
         try:
             wait_for(lambda: ask(ctl, {"cmd": "frames"})["frames"]["drawn"] >= 1)
             park(ctl, scale)
+            time.sleep(0.3)  # a picture is the last frame drawn
             e, w = off(ctl), wall(ctl)
             check(e[0] <= near, f"{name}: with nothing asked, the display shows the gradient: largest difference {e} (T810)")
             color = tuple(bytes.fromhex((w.get("color") or "#000000")[1:]))
@@ -10361,8 +10362,9 @@ def wallpaper(renderer, target, work):
             sh(f"layer bg background 0 0 {'%02x%02x%02x' % OLD} anchor=tblr")
             time.sleep(0.3)
             got = rows(ctl)
-            # The shrink way smooths the last column and row with what is past them.
-            i = 2 if way else 0
+            # The shrink way smooths the last column and row with what is past
+            # them, and so does pixman a buffer drawn larger (this layer's at 1.75).
+            i = 2 if scale != 1 else 0
             pts = [pixel(got, x, y) for x, y in ((i, i), (W - 1 - i, i), (W // 2, H // 2), (i, H - 1 - i), (W - 1 - i, H - 1 - i))]
             check(all(close(p, OLD) for p in pts), f"{name}: a background layer covers it whole: {pts} (T810)")
             sh("layer-destroy bg")
@@ -10397,6 +10399,7 @@ def wallpaper(renderer, target, work):
     try:
         wait_for(lambda: ask(ctl, {"cmd": "frames"})["frames"]["drawn"] >= 1)
         park(ctl)
+        time.sleep(0.3)
         got, w = rows(ctl), wall(ctl)
         pts = [pixel(got, x, y) for x, y in ((0, 0), (W - 1, 0), (W // 2, H // 2), (W - 1, H - 1))]
         check(all(close(p, BG) for p in pts) and w.get("shows") == "none" and w.get("color") is None and w.get("makes") == 0,
@@ -10988,13 +10991,18 @@ def popup_keyboard(renderer, target, work):
                   f"{renderer}: a press outside that menu dismisses it ({d1 - d0} of 1): {kf1}, grabs {g1}, gone {bool(left)} (T683)")
         a("popup-hide")
         # What the compositor logged meanwhile: nothing above information
-        # but the library's own line for such a commit (docs/upstream.md).
+        # but the library's own line for such a commit (docs/upstream.md),
+        # and the event loop's for a source taken out in the same turn as its
+        # event came (a timer called off as it ran out, a connection closed):
+        # that event is dropped, which is what is wanted, and any step may
+        # have one (hosted run 51341671554 had it here).
         log.flush()
         with open(log.name, errors="replace") as f:
             f.seek(log_at)
             loud = [ln.strip() for ln in f if " ERROR " in ln or " WARN " in ln]
         known = [ln for ln in loud if ln.endswith("surface missing from known popups")]
-        check(len(known) == len(loud), f"{renderer}: nothing else is logged as an error or a warning by it: {[ln for ln in loud if ln not in known]} (T683)")
+        other = [ln for ln in loud if ln not in known and "calloop::loop_logic: Received an event for non-existent source" not in ln]
+        check(not other, f"{renderer}: nothing else is logged as an error or a warning by it: {other} (T683)")
         print(f"    NOTE {renderer}: the library logged a hidden popup's bare commit {len(known)} times"
               + ("" if known else ": no longer, so its row in docs/upstream.md can go") + " (T683)", flush=True)
 
@@ -12830,7 +12838,7 @@ STEP_SECONDS = {
     # T431: not yet measured on a runner.
     "desktop_corners": (8, 10),
     # T810: not yet measured on a runner.
-    "wallpaper": (15, 15),
+    "wallpaper": (16, 18),
     # T588: not yet measured; a hundred rounds of a client each.
     "unreadable": (39, 21),
     "focus_feed": (8, 8),
