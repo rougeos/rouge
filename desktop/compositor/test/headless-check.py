@@ -11298,11 +11298,15 @@ def bar_menus(renderer, target, work):
     dones = lambda: int((bar("popup-done").split() + ["", "-1"])[1])  # noqa: E731
     drawn = lambda: close(pixel(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2], MENU + 20, 28 + 20), GREEN)  # noqa: E731
 
+    heard = [0]
+
     def said():
-        """The focus the feed gave since the last time asked, line by line."""
+        """The focus the feed gave since the last time asked, line by line
+        (the probe answers with every line since its start)."""
         r = bar("feed")
         lines = [json.loads(ln) for ln in json.loads(r)["lines"]] if r.startswith("{") else [r]
-        return [ln["focus"] and ln["focus"]["title"] if isinstance(ln, dict) and "focus" in ln else ln for ln in lines]
+        new, heard[0] = lines[heard[0]:], len(lines)
+        return [ln["focus"] and ln["focus"]["title"] if isinstance(ln, dict) and "focus" in ln else ln for ln in new]
 
     def button(at_, *states):
         for st in states or ("press", "release"):
@@ -11413,8 +11417,9 @@ def bar_menus(renderer, target, work):
         ask(ctl, {"cmd": "set_scale", "scale": 1})
         b = next(w for w in stack() if w["id"] == ib)
         on_b = (b["x"] + 150, b["y"] + 150)
-        check(r == "ok done 0" and s.get("ok") and d == 1 and kf == "kfocus main" and g == free,
-              f"{renderer}: the scale changed with the bar's menu open: dismissed ({d} of 1), {kf}, grabs {g} (T879)")
+        # (It is told so twice, by its grab's end and with every other popup.)
+        check(r == "ok done 0" and s.get("ok") and d >= 1 and kf == "kfocus main" and g == free,
+              f"{renderer}: the scale changed with the bar's menu open: dismissed (told {d} times), {kf}, grabs {g} (T879)")
 
         # 5. The bar destroyed with its menu open, the menu first, as our
         # renderer does; and the menu left, as one that does not. The bar made
@@ -11454,7 +11459,23 @@ def bar_menus(renderer, target, work):
                   f"{renderer}: no window active, the bar's menu opened and closed by {how}: none becomes active (focused {focused()}, {o}, the feed {f}, "
                   f"{kf}), grabs {g} (T879)")
 
-        # 7. The bar's process gone with its menu open.
+        # 7. The active window gone while the menu is open: the menu closed,
+        # the next window has the keyboard.
+        button(on_b)
+        r = opened()
+        pb("unmap")
+        kf0 = bar("kfocus")
+        bar("popup-destroy")
+        kf, f = pa("kfocus"), focused()
+        pb("remap")
+        wait_for(lambda: len(stack()) == 2, 3)
+        b = next(w for w in stack() if w["id"] == ib)
+        on_b = (b["x"] + 150, b["y"] + 150)
+        check(r == "ok done 0" and kf0 == "kfocus popup" and kf == "kfocus main" and f == [ia],
+              f"{renderer}: the active window gone with the bar's menu open: the menu keeps the keyboard ({kf0}); closed, the next window has it "
+              f"({kf}, focused {f}) (T879)")
+
+        # 8. The bar's process gone with its menu open.
         button(on_b)
         r = opened()
         pid = int((bar("pid").split() + ["", "0"])[1])

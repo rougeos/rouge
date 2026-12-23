@@ -657,7 +657,7 @@ impl Comp {
 
     /// Whether a surface is a mapped layer surface that takes the keyboard
     /// (on demand or exclusively).
-    fn layer_takes_keyboard(&self, surface: &WlSurface) -> bool {
+    pub fn layer_takes_keyboard(&self, surface: &WlSurface) -> bool {
         let map = layer_map_for_output(&self.output);
         map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL).is_some_and(|l| l.can_receive_keyboard_focus())
     }
@@ -1147,7 +1147,7 @@ impl Comp {
     /// A move or resize grab given to the client of `surface`.
     fn note_client_grab(&mut self, surface: &WlSurface, serial: Serial) {
         if let Some(c) = surface.client() {
-            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: None, popup: None });
+            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: None, popup: None, nobody: false });
         }
     }
 
@@ -1570,14 +1570,7 @@ impl Comp {
             return;
         }
         self.focus_return = None;
-        let kb = self.seat.get_keyboard().unwrap();
-        if kb.current_focus().is_some() {
-            kb.set_focus(self, Option::<WlSurface>::None, smithay::utils::SERIAL_COUNTER.next_serial());
-            // Smithay calls `focus_changed` when the focus is set, never when it is
-            // unset: the selections, the popup serials and the feed are told here.
-            let seat = self.seat.clone();
-            SeatHandler::focus_changed(self, &seat, None);
-        }
+        self.keyboard_to_nobody();
         let windows: Vec<Window> = self.space.elements().cloned().collect();
         for w in &windows {
             w.set_activated(false);
@@ -1589,7 +1582,7 @@ impl Comp {
     }
 
     /// A layer surface's layer (`root`: its own surface).
-    fn layer_of(&self, root: &WlSurface) -> Option<Layer> {
+    pub fn layer_of(&self, root: &WlSurface) -> Option<Layer> {
         layer_map_for_output(&self.output).layer_for_surface(root, WindowSurfaceType::TOPLEVEL).map(|l| l.layer())
     }
 
@@ -1784,6 +1777,9 @@ pub struct ClientGrab {
     /// For a popup grab, the grab itself: what it holds once one of its
     /// popups is gone (`popup_gone`).
     pub popup: Option<smithay::desktop::PopupGrab<Comp>>,
+    /// For a popup grab, that no window was active as it began (a press on
+    /// the desktop came before): a bar's menu leaves it so (T879).
+    pub nobody: bool,
 }
 
 /// How far in from the place area's edges a new window too big for it is
@@ -2082,6 +2078,45 @@ impl Comp {
         }
     }
 
+    /// The keyboard to nobody: until a window is pressed or maps.
+    fn keyboard_to_nobody(&mut self) {
+        let kb = self.seat.get_keyboard().unwrap();
+        if kb.current_focus().is_some() {
+            kb.set_focus(self, Option::<WlSurface>::None, smithay::utils::SERIAL_COUNTER.next_serial());
+            // Smithay calls `focus_changed` when the focus is set, never when it is
+            // unset: the selections, the popup serials and the feed are told here.
+            let seat = self.seat.clone();
+            SeatHandler::focus_changed(self, &seat, None);
+        }
+    }
+
+    /// Whether the window on top is the active one: else none is.
+    fn top_is_active(&self) -> bool {
+        let top = self.space.elements().last().and_then(|w| w.toplevel());
+        top.is_some_and(|t| t.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Activated)))
+    }
+
+    /// The keyboard once a menu's grab has ended. `root`: the window or the
+    /// layer surface the menu hangs from; `nobody`: `ClientGrab::nobody`.
+    /// To the root, if it is a window on screen or a layer surface that takes
+    /// the keyboard. A bar never takes it: back to the window on top, which
+    /// stayed active while the menu had the keyboard; or to nobody, if no
+    /// window was active as the menu opened and none is now, so that a menu
+    /// opened and closed activates nothing (T879). With the root gone, on to
+    /// the top (T441).
+    pub fn keyboard_after_menu(&mut self, root: Option<WlSurface>, nobody: bool) {
+        let keyboard = self.seat.get_keyboard().unwrap();
+        match root.filter(|r| r.alive()) {
+            Some(r) if self.window_of(&r).is_some() || self.layer_takes_keyboard(&r) => {
+                if keyboard.current_focus().as_ref() != Some(&r) {
+                    keyboard.set_focus(self, Some(r), smithay::utils::SERIAL_COUNTER.next_serial());
+                }
+            }
+            Some(r) if nobody && !self.top_is_active() && self.layer_of(&r).is_some() && self.exclusive_layer().is_none() => self.keyboard_to_nobody(),
+            _ => self.keyboard_to_top(),
+        }
+    }
+
     /// A popup gone while a popup grab holds the input (its client
     /// destroyed it: Escape in a menu): the keyboard goes in this turn to
     /// what the grab holds now, the popup under it, or its window once no
@@ -2092,7 +2127,7 @@ impl Comp {
     /// it was: nothing moves.
     fn popup_gone(&mut self) {
         use smithay::desktop::{PopupKeyboardGrab, PopupPointerGrab};
-        let Some((serial, grab)) = self.client_grab.as_ref().and_then(|g| Some((g.serial, g.popup.clone()?))) else { return };
+        let Some((serial, grab, nobody)) = self.client_grab.as_ref().and_then(|g| Some((g.serial, g.popup.clone()?, g.nobody))) else { return };
         let keyboard = self.seat.get_keyboard().unwrap();
         let pointer = self.seat.get_pointer().unwrap();
         let holds_keyboard = keyboard.with_grab(|s, g| s == serial && g.is::<PopupKeyboardGrab<Comp>>()).unwrap_or(false);
@@ -2108,14 +2143,17 @@ impl Comp {
         if holds_keyboard {
             if ended {
                 keyboard.unset_grab(self);
-                // To the window if it is one on screen (or a layer surface
-                // that takes the keyboard), else on (T441).
-                match to.filter(|r| r.alive() && (self.window_of(r).is_some() || self.layer_takes_keyboard(r))) {
-                    Some(root) if keyboard.current_focus().as_ref() != Some(&root) => {
-                        keyboard.set_focus(self, Some(root), smithay::utils::SERIAL_COUNTER.next_serial());
-                    }
-                    Some(_) => {}
-                    None => self.keyboard_to_top(),
+                // A bar's press opens its next title's menu too (the pointer
+                // slides from one to the next), though the keyboard goes back
+                // to the window between the two, which drops the serials of
+                // the clients it left (`focus_changed`). Only the shell has
+                // layer surfaces.
+                let bar = to.as_ref().filter(|r| r.alive() && self.layer_of(r).is_some()).and_then(|r| r.client()).map(|c| c.id());
+                let presses: Vec<_> = self.recent_input.iter().filter(|(_, c)| Some(c) == bar.as_ref()).cloned().collect();
+                self.keyboard_after_menu(to, nobody);
+                if !presses.is_empty() {
+                    self.recent_input.retain(|(_, c)| Some(c) != bar.as_ref());
+                    self.recent_input.extend(presses);
                 }
             } else if keyboard.current_focus() != to {
                 // The grab takes the focus it holds itself.
@@ -2132,12 +2170,11 @@ impl Comp {
 
     /// A press at `pos` while a popup grab of ours holds the pointer, on
     /// nothing or on a surface of another client than the grab's: the whole
-    /// chain dismissed and both grabs ended here (the pointer grab's own end
-    /// puts the keyboard on the chain's window); true if so, and the press
+    /// chain dismissed and both grabs ended here; true if so, and the press
     /// is then the caller's to keep from every client (T583).
     fn menu_press_outside(&mut self, pos: Point<f64, Logical>) -> bool {
-        use smithay::desktop::{PopupPointerGrab, PopupUngrabStrategy};
-        let Some((client, serial, mut grab)) = self.client_grab.as_ref().and_then(|g| Some((g.client.clone(), g.serial, g.popup.clone()?))) else {
+        use smithay::desktop::PopupPointerGrab;
+        let Some((client, serial, grab)) = self.client_grab.as_ref().and_then(|g| Some((g.client.clone(), g.serial, g.popup.clone()?))) else {
             return false;
         };
         let pointer = self.seat.get_pointer().unwrap();
@@ -2148,21 +2185,30 @@ impl Comp {
         if under.and_then(|s| s.client()).is_some_and(|c| c.id() == client) {
             return false;
         }
+        self.end_menus(serial, grab);
+        true
+    }
+
+    /// The chain of menus a popup grab of ours holds (`client_grab`, its
+    /// serial and its grab) dismissed, and what is left of the grab ended.
+    /// The keyboard's part first, as in `popup_gone`: the pointer grab's own
+    /// end would put the keyboard on the chain's root, also on a bar that
+    /// never takes it (T879).
+    fn end_menus(&mut self, serial: Serial, mut grab: smithay::desktop::PopupGrab<Self>) {
+        use smithay::desktop::{PopupKeyboardGrab, PopupPointerGrab, PopupUngrabStrategy};
+        let (root, nobody) = self.client_grab.take().map_or((None, false), |g| (g.popup_root, g.nobody));
         let _ = grab.ungrab(PopupUngrabStrategy::All);
-        pointer.unset_grab(self, smithay::utils::SERIAL_COUNTER.next_serial(), smithay::backend::input::InputTime::now());
         let keyboard = self.seat.get_keyboard().unwrap();
-        if keyboard.with_grab(|s, g| s == serial && g.is::<smithay::desktop::PopupKeyboardGrab<Comp>>()).unwrap_or(false) {
-            // Not ended by the pointer grab's end (its serial no longer the
-            // keyboard grab's): ended here, the keyboard on the root.
+        if keyboard.with_grab(|s, g| s == serial && g.is::<PopupKeyboardGrab<Comp>>()).unwrap_or(false) {
             keyboard.unset_grab(self);
-            if let Some(root) = self.client_grab.as_ref().and_then(|g| g.popup_root.clone()).filter(|r| r.alive()) {
-                keyboard.set_focus(self, Some(root), smithay::utils::SERIAL_COUNTER.next_serial());
-            }
+            self.keyboard_after_menu(root, nobody);
         }
-        self.client_grab = None;
+        let pointer = self.seat.get_pointer().unwrap();
+        if pointer.with_grab(|s, g| s == serial && g.is::<PopupPointerGrab<Comp>>()).unwrap_or(false) {
+            pointer.unset_grab(self, smithay::utils::SERIAL_COUNTER.next_serial(), smithay::backend::input::InputTime::now());
+        }
         // The pointer's focus follows what is under it now, at the loop's pass.
         self.pointer_recheck = true;
-        true
     }
 
     /// The pointer's focus again, where it stands: after the scene under it
@@ -2486,7 +2532,8 @@ impl XdgShellHandler for Comp {
             keyboard.set_grab(self, PopupKeyboardGrab::new(&grab), serial);
         }
         if let Some(c) = surface.wl_surface().client() {
-            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: Some(root), popup: Some(grab) });
+            let nobody = !self.top_is_active();
+            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: Some(root), popup: Some(grab), nobody });
         }
     }
 
@@ -2587,6 +2634,12 @@ impl WlrLayerShellHandler for Comp {
     }
 
     fn layer_destroyed(&mut self, surface: WlrLayerSurface) {
+        // A menu of its still open goes with it: nobody would see it, and it
+        // would keep the keyboard (T879).
+        let menu = self.client_grab.as_ref().filter(|g| g.popup_root.as_ref() == Some(surface.wl_surface())).and_then(|g| Some((g.serial, g.popup.clone()?)));
+        if let Some((serial, grab)) = menu {
+            self.end_menus(serial, grab);
+        }
         let mut map = layer_map_for_output(&self.output);
         let layer = map.layers().find(|l| l.layer_surface() == &surface).cloned();
         if let Some(layer) = layer {
@@ -2754,7 +2807,7 @@ impl WaylandDndGrabHandler for Comp {
                 if self.activating.as_ref().is_some_and(|a| a.serial == serial) {
                     self.activating = None;
                 }
-                self.client_grab = Some(ClientGrab { client, serial, popup_root: None, popup: None });
+                self.client_grab = Some(ClientGrab { client, serial, popup_root: None, popup: None, nobody: false });
             }
             GrabType::Touch => source.cancel(),
         }

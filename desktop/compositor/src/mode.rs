@@ -557,6 +557,7 @@ impl Comp {
                 None => (false, false, None),
             },
         };
+        let nobody = self.client_grab.as_ref().is_some_and(|g| g.nobody);
         if client.is_none() || self.client_grab.as_ref().is_some_and(|g| Some(&g.client) == client) {
             self.client_grab = None;
         }
@@ -571,14 +572,13 @@ impl Comp {
             // The keyboard was on the popup (or on what is left of it): back
             // to its toplevel if that is a window on screen (keys still
             // reach the client, as designed), else on (T441).
+            // Or it is on the root, where the pointer grab's end puts it, and
+            // that is a bar, which never takes it (T879).
             if let Some(root) = root {
-                let on_popup = keyboard.current_focus().is_some_and(|f| f != root && (!f.is_alive() || f.client().map(|c| c.id()).as_ref() == client));
+                let bar = self.layer_of(&root).is_some() && !self.layer_takes_keyboard(&root);
+                let on_popup = keyboard.current_focus().is_some_and(|f| if f == root { bar } else { !f.is_alive() || f.client().map(|c| c.id()).as_ref() == client });
                 if on_popup {
-                    if root.is_alive() && self.window_of(&root).is_some() {
-                        keyboard.set_focus(self, Some(root), smithay::utils::SERIAL_COUNTER.next_serial());
-                    } else {
-                        self.keyboard_to_top();
-                    }
+                    self.keyboard_after_menu(Some(root), nobody);
                 }
             }
         }

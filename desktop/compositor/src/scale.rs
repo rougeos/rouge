@@ -570,6 +570,8 @@ impl Comp {
         // A move or resize held by the pointer ends before anything moves:
         // it counts from where the pointer and the window were in points.
         let pointer = self.seat.get_pointer().unwrap();
+        let keyboard = self.seat.get_keyboard().unwrap();
+        let menu = keyboard.with_grab(|_, g| g.is::<PopupKeyboardGrab<Comp>>()).unwrap_or(false);
         let held = pointer
             .with_grab(|_, g| g.is::<crate::grabs::MoveGrab>() || g.is::<crate::grabs::ResizeGrab>() || g.is::<PopupPointerGrab<Comp>>())
             .unwrap_or(false);
@@ -578,21 +580,14 @@ impl Comp {
         }
         // Popups are dismissed: their place was chosen at the old size. A
         // popup grab ends here, not when the client answers popup_done
-        // (B2): the keyboard goes back to the popup's window.
+        // (B2): the keyboard goes back to the popup's window. (The pointer
+        // grab's end may have put it on the root already, also on a bar that
+        // never takes it.)
         self.dismiss_popups();
-        let keyboard = self.seat.get_keyboard().unwrap();
-        if keyboard.with_grab(|_, g| g.is::<PopupKeyboardGrab<Comp>>()).unwrap_or(false) {
+        if menu {
             keyboard.unset_grab(self);
-            // Back to the popup's window if it is one on screen, else on
-            // (T441).
-            let root = self.client_grab.as_ref().and_then(|g| g.popup_root.clone());
-            match root.filter(|r| r.alive() && self.window_of(r).is_some()) {
-                Some(root) if keyboard.current_focus().as_ref() != Some(&root) => {
-                    keyboard.set_focus(self, Some(root), smithay::utils::SERIAL_COUNTER.next_serial());
-                }
-                Some(_) => {}
-                None => self.keyboard_to_top(),
-            }
+            let (root, nobody) = self.client_grab.as_ref().map_or((None, false), |g| (g.popup_root.clone(), g.nobody));
+            self.keyboard_after_menu(root, nobody);
         }
         if self.client_grab.as_ref().is_some_and(|g| g.popup_root.is_some()) {
             self.client_grab = None;
