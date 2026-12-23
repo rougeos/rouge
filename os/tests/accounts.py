@@ -1501,6 +1501,104 @@ CT_TITLES = {
 }
 
 
+GB_DISK = "20G"
+# A sign-out never waits for a step: the bound is on the wait for the
+# folder's lock, and on the cut that follows. Measured on the build machine:
+# 0.02 to 0.07 s, and 0.02 to 0.14 s.
+GB_BOUNDS = {"waited": 2.0, "cut": 2.0, "signin": 10.0}
+
+
+def gb_alone_ok(r):
+    return (r.get("created") is True and (r.get("signin") or {}).get("ok") is True and len(r.get("accounts") or []) == 1
+            and r.get("steps") == [] and 0 <= r.get("written_mib", -1) < 64)
+
+
+def gb_steps_ok(r):
+    steps, out, again = r.get("steps") or [], r.get("signout") or {}, r.get("again") or {}
+    down = steps[0]["from"] - steps[-1]["to"] if steps else 0
+    return (r.get("created") is True and bool(steps) and all(x.get("result") == "moved" and x.get("grown_back") for x in steps)
+            and down >= 1 << 30 and r.get("rule") is True and r.get("files_whole") is True
+            and (r.get("fs_size_after") or 0) >= (r.get("fs_size_before") or 1 << 62) - (2 << 30)
+            and out.get("outcome") == "closed" and not (out.get("shrink") or {}).get("error")
+            and out.get("image_allocated", 1 << 62) <= steps[-1]["to"] + (512 << 20)
+            and again.get("ok") is True and again.get("files_whole") is True and again.get("rule") is True)
+
+
+def gb_back(a):
+    return a.get("ok") is True and a.get("files_whole") is True and a.get("rule") is True
+
+
+def gb_signouts_ok(rs, n):
+    return (len(rs) == n and sum(1 for r in rs if r.get("running")) >= n // 2
+            and all(r.get("ok") and r.get("outcome") == "closed" and not r.get("cut_error") and gb_back(r.get("again") or {})
+                    and (r.get("waited") if r.get("waited") is not None else 1e9) < GB_BOUNDS["waited"]
+                    and (r.get("cut") if r.get("cut") is not None else 1e9) < GB_BOUNDS["cut"] for r in rs))
+
+
+def gb_signins_ok(rs, rst):
+    return (len(rs) == 3 and any(r.get("running") for r in rs)
+            and all(gb_back(r.get("signin") or {}) and r.get("files_whole") is True and r.get("signout_ok") is True
+                    and r["signin"].get("seconds", 1e9) < GB_BOUNDS["signin"] for r in rs)
+            and rst.get("restarted") is True and rst.get("open_after") is False and gb_back(rst.get("again") or {}))
+
+
+def gb_after_ok(r):
+    return gb_back(r.get("signin") or {}) and (r.get("scrub") or {}).get("code") == 0 and r.get("kernel") == []
+
+
+def part_gb():
+    """GB1 to GB5: what an emptied folder holds is given back in the
+    background, and whoever comes meanwhile does not wait for it (T617, D404;
+    spec 31 section 5b). A machine of its own, its disk made 20 GiB so that a
+    folder of 4 GiB can be emptied beside the reserve."""
+    b = Box("GB")
+    sh("qemu-img", "resize", "-q", b.disk, GB_DISK)
+    b.state["seed"] = A.seed
+    b.boot()
+    r = b.ag("gb-alone", "g1", timeout=900)["result"]
+    record("GB1", "With one account, nothing is moved to give space back",
+           "a folder filled with 4 GiB and emptied to 512 MiB, 20 passes of the space manager: no step, and less than 64 MiB written in it",
+           gb_alone_ok(r), json.dumps(r, indent=1))
+    r = b.ag("gb-steps", "g1", "g2", timeout=900)["result"]
+    record("GB2", "With another account, an emptied folder's space is given back while its person is signed in",
+           "once a second account exists, steps bring the end of the folder's data down by 1 GiB at least, each accepted and the folder grown "
+           "back to its size; its files are whole and its space set aside; the sign-out then keeps at most that end plus 512 MiB",
+           gb_steps_ok(r), json.dumps(r, indent=1))
+    r = b.ag("gb-stop", "g1", "g2", "4", timeout=1800)["result"]
+    record("GB3", "A sign-out during a step does not wait for it, and the same person signs in right after",
+           f"4 sign-outs, half of them at least during a step: each closed, having waited under {GB_BOUNDS['waited']} s for the folder, its cut under "
+           f"{GB_BOUNDS['cut']} s; the next sign-in works at once, every file whole",
+           gb_signouts_ok(r["signouts"], 4), json.dumps(r["signouts"], indent=1))
+    record("GB4", "Another person signs in, or the service is restarted, during a step",
+           f"three sign-ins of another account, one at least during a step: each works, under {GB_BOUNDS['signin']} s, the first person's files whole; "
+           "a restart of the service closes the folder, which opens again with every file whole",
+           gb_signins_ok(r["signins"], r["restart"]), json.dumps({k: r[k] for k in ("signins", "restart", "results")}, indent=1))
+    cuts, landed = [], 0
+    while landed < 3 and len(cuts) < 7:
+        c = {"ready": b.ag("gb-ready", "g1", timeout=900)["result"]}
+        offset = os.path.getsize(b.journal) if os.path.exists(b.journal) else 0
+        b.ag("gb-cut", "g1", f"{random.uniform(0, 0.25):.3f}", background=True)
+        c["seen"] = watch_console(b, offset, "GB CUT running=", 180)
+        b.power_cut()
+        with open(b.journal, "rb") as f:
+            f.seek(offset)
+            c["running"] = b"GB CUT running=1" in f.read()
+        landed += c["running"]
+        b.boot()
+        c["after"] = b.ag("gb-after", "g1", timeout=900)["result"]
+        cuts.append(c)
+    record("GB5", "The power is cut during a step: the folder opens and every file is whole",
+           "three cuts while the step's program runs: at the next start the sign-in works, every file has its checksum, the folder's space is set "
+           "aside, a scrub of its file system finds nothing, and the kernel reports no error",
+           landed >= 3 and all(gb_after_ok(c["after"]) for c in cuts), json.dumps(cuts, indent=1))
+    b.crashscan("0")
+    crashes = b.crash_hits + b.console_crashes()
+    evs = [e for e in b.events() if e["kind"] not in INFO_EVENTS]
+    b.poweroff()
+    record("GB6", "No crash and no failed check during part GB", "no crash line, no event",
+           not crashes and not evs, "\n".join(crashes[:20]) + "\n" + json.dumps(evs)[:4000])
+
+
 def part_ct():
     """CT1 to CT8: rootless Podman as signed-in accounts, with their
     subordinate IDs (task T215). The guest has no outside network (QEMU's
@@ -1996,7 +2094,7 @@ def kv_lines(text):
     return out
 
 
-PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "SV": part_sv, "CT": part_ct, "AD": part_ad, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
+PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "SV": part_sv, "CT": part_ct, "GB": part_gb, "AD": part_ad, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
          "B-frontend": lambda: part_b("frontend"), "CDE": part_cde, "F": part_f,
          "P-power": lambda: part_p("power", "P-power"), "P-kill": lambda: part_p("kill", "P-kill")}
 for _j in (1, 2, 3):
@@ -2042,8 +2140,8 @@ def main():
         try:
             PARTS[part]()
         except Exception:
-            record(f"S-{part}" if part not in ("O", "FP", "F4", "SV", "CT", "AD") else part, f"{part} (harness error)", "-", "error", traceback.format_exc())
-            stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in ("O", "FP", "F4", "SV", "CT", "AD") else None
+            record(f"S-{part}" if part not in ("O", "FP", "F4", "SV", "CT", "GB", "AD") else part, f"{part} (harness error)", "-", "error", traceback.format_exc())
+            stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in ("O", "FP", "F4", "SV", "CT", "GB", "AD") else None
         print(f"-- {part} took {time.time() - t0:.0f} s", flush=True)
         # Leftover machines of a part that failed half-way.
         subprocess.run(["pkill", "-f", f"{A.work}/"], check=False)
