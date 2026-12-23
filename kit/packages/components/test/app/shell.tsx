@@ -216,7 +216,7 @@ const RegionsBar: FC = () => {
 
 const startNamed = async () => {
   const result = await startApp(readFileSync(process.env.SHELL_TEST_APP ?? "", "utf8"));
-  process.stderr.write(`shell-started: ${JSON.stringify(result)}\n`);
+  console.error(`shell-started: ${JSON.stringify(result)}`);
 };
 
 const LauncherBar: FC = () => (
