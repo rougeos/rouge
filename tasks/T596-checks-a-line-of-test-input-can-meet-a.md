@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T03:56Z
+updated: 2026-12-23T06:05Z
 ---
 
 ## Goal
@@ -48,3 +48,20 @@ The fix belongs in the tool or in the one sending function the scripts share, no
   - send_input's own check, on a FIFO of its own: PASS sent, PASS no-reader (fails in 0.0 s, ENXIO, with its FAIL session.input line), PASS goes-on; the script ran to its end and exited 1.
   - Ten rounds of switch, back-to-back, held-typing, held-drag, held-scroll and held-stream at 2 CPUs: started.
 - 2026-12-23T03:56Z checked: The tool never sees its pipe end while it runs (it holds a writing end itself, or the like), and a send that fails says so as a FAIL line and does not end the script
+- 2026-12-23T04:36Z Ten rounds at 2 CPUs (switch, back-to-back, held-typing, held-drag, held-scroll, held-stream; head 67430cba8), about 225 s a round.
+  - 470 checks: 468 PASS, 0 UNJUDGED, 0 failed sends, 0 broken pipes, 0 stopped scripts.
+  - 2 FAIL, both back-to-back, each one second click of 15 lost in a burst sent in one write: pointer-burst in round 3, pointer-control (the bar already enabled) in round 6.
+  - A burst in one write reads the same through either tool, so this looks like the input hold's, not the pipe's. To show it, a run of back-to-back alone at 2 CPUs, main's tool and the branch's taking turns, ten rounds each: started.
+- 2026-12-23T04:58Z Back-to-back alone at 2 CPUs, main's tool and the branch's taking turns, ten rounds each (run 20261223-043650-356b):
+  - main's tool: one second click of 15 lost once (pointer-control, round 9); the branch's: none.
+  - So the lost second click is older than this change and not the pipe's: a burst in one write, read the same by both tools. Worth a task of its own if it shows on hosted runs.
+  - Ten rounds at 4 CPUs: started.
+- 2026-12-23T05:35Z The coordinator asked (05:07Z): the build machine had jobs waiting; start no new remote job while another agent's waits. Read late, during the 4-CPU rounds already running; answered with where it stands. No new job is needed after this one.
+- 2026-12-23T05:37Z Cause named and reproduced by the agent: the test input tool closed and reopened its pipe at each end of file, and a send that opened in that moment met the closing end. Unaltered, main's tool met it 0 times in about 630,000 sends on the build machine; with the window widened by 1 ms, 8 of 5,000 sends failed and up to 251 of 5,000 lines were written without error and never read.
+  - Fix on kit/t596-input-pipe (5aac5949): the tool opens its pipe once for reading and writing and never sees an end of file; every sender goes through one function that fails loudly. 0 failures and 0 lines lost in the same 630,000 sends.
+  - Found beside it, on main too: one second click of 15 lost in a one-write burst, about once in ten rounds. A fault of its own, to become a task.
+  - Hosted run to be started by the coordinator when the agent's 4-CPU rounds end.
+- 2026-12-23T05:38Z Ten rounds at 4 CPUs (run 20261223-045827-e7b3, head 5aac5949c): 469 of 470 PASS, 0 UNJUDGED, 0 failed sends, 0 broken pipes, 0 stopped scripts.
+  - The one FAIL is the back-to-back loss again (pointer-control, round 9): older than this change (main's tool does it too), not the pipe's; described to the coordinator for a task of its own.
+  - Left for the coordinator: the hosted run on both architectures, on 5aac5949c. Nothing of this task is left on the build machine.
+- 2026-12-23T06:05Z The landing goes as a train of four, on one hosted run of the tree main will end at: kit/t584-serving-bounds at 723de628 holds main (b84653c3), the blur's app half (04c6f425), menus built in (e95c9296), the input tool's fix (5aac5949) and launch serving's step 3, with the renderer pinned at c1ac1d45 everywhere. The coordinator checked that it contains the four heads and main, and started the run at 06:08Z. When it is read green the four land as one squash each, in that order, and main's kit tree is compared with the run's.

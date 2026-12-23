@@ -5,7 +5,51 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), the input hold (`input-hold.patch`, T444, on `pin-2026-12-22f`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (spec 13, section 8.1), the input hold (`input-hold.patch`, T444, on `pin-2026-12-22f`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+
+## Building with a proposed patch
+
+A proposed patch is checked before it is carried: kit is built against the fork at its pin with
+the patch applied, on the remote build machine (`docs/remote.md`), with nothing changed in
+`Cargo.toml`. The lines below go in a `remote run BRANCH -- '...'` command, which runs from
+`kit/`. They were first used for T444's held input and written down in T535.
+
+```sh
+set -e
+R=$PWD/../build/rune-proposed
+PIN=pin-2026-12-22m   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
+[ -d $R/.git ] || git clone -q --depth 1 --branch $PIN https://github.com/rougeos/rune $R
+git -C $R fetch -q --depth 1 origin tag $PIN
+git -C $R checkout -q -f $PIN
+git -C $R clean -fdq
+git -C $R apply $PWD/patches/rune/proposed/NAME.patch
+C=$PWD/../build/rune-proposed.toml
+{ echo '[patch."https://github.com/rougeos/rune"]'
+  for c in rune rune-core rune-edit rune-gpu rune-image rune-kit-core rune-media-av rune-media-surface \
+           rune-present rune-render-core rune-render-fx rune-text rune-transfer; do
+    echo "$c = { path = \"$R/crates/$c\" }"; done; } > $C
+CARGO_BUILD_JOBS=6 cargo build -q --release -p kit-node-host --config $C > ../build/rune-proposed.log 2>&1 \
+  || { grep -E "^error" -A 14 ../build/rune-proposed.log | head -120; exit 1; }
+mkdir -p target/addon && cp target/release/libkit_node_host.so target/addon/kit_node_host.node.new \
+  && mv -f target/addon/kit_node_host.node.new target/addon/kit_node_host.node
+```
+
+What to know:
+
+- The list names every crate of the fork that kit depends on directly (each `rune…` line of a
+  `Cargo.toml` under `kit/` with the fork's `git`). Leave one out and cargo builds two copies of
+  the shared types and fails on mismatched types. The fork's other crates follow from these by
+  their own paths. Check the list against kit's `Cargo.toml` files at your pin.
+- Check out the tag the pin names, fetched at depth 1, then `checkout -f` and `clean -fdq`, so
+  that a patch an earlier run applied in the same slot is gone. Find the tag with `git tag
+  --points-at <rev>` in a clone of the fork.
+- A run may get either slot, and a clone in one slot is not seen from the other: the `[ -d … ] ||`
+  guard clones once in each.
+- The config file goes to that one build with `--config FILE`. Never write it into
+  `kit/.cargo/config.toml`: a later plain build in that slot would still use the patched fork.
+- The tests load the native module from `target/addon`: copy it there after the build.
+- A feature of ours that is off by default and needs the patch is named on the same build:
+  `--features kit-backend-rune/NAME`.
 
 ## Moving to a newer upstream
 
@@ -194,14 +238,16 @@ upstream reaches us without a type error in an app.
   that uses it, Linux only): `Connection::session_timeout`, `request_name` with
   `fdo::REQUEST_NAME_DO_NOT_QUEUE`, `release_name`, `serve_at` with the `Interface` trait
   (`call`, `expected_method_signature`, `introspect_methods`) and its `CallContext::sender`,
-  `MethodError::custom` for a refusal, `call` (GetNameOwner, GetConnectionCredentials with its
+  `MethodError::custom` for a refusal, `CallContext::defer` and `Reply::send` for an open
+  judged off the serving thread (our patch, `dbus-deferred-reply.patch`), `call` (GetNameOwner, GetConnectionCredentials with its
   `ProcessFD` as `Value::Fd`, and the three calls a second start forwards), `pump_incoming` with
   `poll_until`, `PollSource` and `Wakeup` on a thread of ours, `Value` and `VarDict`,
   `Decoder::remaining` (a body's size before it is decoded), `Header::destination`,
   `Connection::unique_name`, and `StartUnit` on the user manager as one more `call`. What a move
   must keep: a method call is handled on the thread that pumps the connection, before anything
-  else sees it, and an error returned there is the reply; descriptors are passed (`ProcessFD`); a
-  call's body can be measured before it is decoded. What it does not give: a bound below the
+  else sees it, and an error returned there is the reply, unless the handler deferred it, and then
+  only the deferred reply is sent, once, `Failed` when it is dropped unsent; descriptors are passed
+  (`ProcessFD`); a call's body can be measured before it is decoded. What it does not give: a bound below the
   protocol's 128 MiB on a message it reads, which a call is read whole to before it is
   dispatched (proposals/app-lifetime.md, section 4, "What these checks cannot enforce", item 5).
   The checks: `launches` (behaviour, shard 2) and kit-core's `launch` unit tests. We do not use
@@ -300,9 +346,11 @@ Patches added after this base, with the checks their authors named (not reverted
 | Discrete input held in order while the app has an answer outstanding (`af8e03d0`, tag `pin-2026-12-22j`; `input-hold.patch`): a click or a key right after another waits for the app's answer to the first, on Linux | behaviour `back-to-back` (`pointer-burst`, `pointer-slow-app`, `keys-slow-app`: 15 of 15 lost without it, 0 with it), `held-typing`, `held-drag`, `held-scroll`, `held-bar`; `held-typing.held-wait-sleeps` seen to fail with a deadline made to spin (remote run 20261222-111405-456e) | T444 |
 | A gesture's own motion under Reduce Motion (`glide-under-reduced-motion.patch`, `0642cfaf`, tag `pin-2026-12-22l`): with kit's switch set, a flick glides, stretches, returns and settles onto a snap point as without the setting; what code starts still jumps | behaviour `flick`: `flick.*.reduced-motion` (seen to fail without it: 370, 405 and 244 points against 4,570, 3,178 and 843), `flick.code-scroll.jumps`; conformance `mac-list`: `scroll.reduced.snap-flick-glides`, `scroll.reduced.code-snap-jumps`; macOS `scroll.mac-flick.glides-reduced-motion` | T469 |
 | A window's and a popup's Wayland surface for the host (`wayland-surface.patch`, `86dca895`, in the pin from `03710ffd`, tag `pin-2026-12-22m`): two accessors that change no behaviour, so that a protocol of the compositor's can be asked for a surface | none on `main` yet: the material's and the popup surfaces' checks land with their code, which does not compile without it | T530, T535 |
+| The host owns a window's opaque region (`host-opaque-region.patch`, `b6b84cf9`, in the pin from `03710ffd`, tag `pin-2026-12-23a`): `rune::wayland_host_owns_opaque_region(true)`, for a window opened transparent, makes the window leave its `wl_surface` opaque region as the host set it, at configures, resizes and corner-radius changes; unset, nothing changes | material `material.divided.scale-*.opaque` and `occludes` after an activation (an idle window keeps occluding), with the backend no longer setting the region again after every frame | T530 |
 | A popup's handlers reach its parent window's state while it is lent (`popup-parent-state.patch`, `659b9ffb`, in the pin from `03710ffd`): elements built for the window run in a popup's runtime | none on `main` yet: behaviour `overlay-surfaces` (`os.surface.keys`, `hover`, `press`) lands with the popup path; without the patch every handler in a popup panics on a state mismatch | T535 |
 | A popup is painted on the CPU where the host has no live GPU (`popup-cpu-frames.patch`, `e28fbfcf`, in the pin from `03710ffd`): a popup opens under the CPU painter, which the checks run on; with a GPU nothing changes | none on `main` yet: behaviour `overlay-surfaces` on the CPU painter (`os.surface.bound`) lands with the popup path | T535 |
 | A popup opened at the size its content lays out to (`popup-fitted-open.patch`, `03710ffd`, tag `pin-2026-12-22m`): `PopupHost::open_fitted`, no measuring copy and no frame spent on it. If `open()` gives another id than the one it predicted, the popup opens without the laid-out runtime; the caller sets its content as after `open()`. | none on `main` yet: behaviour `overlay-surfaces` (`os.surface.steps`: opened within a few ms of the view) lands with the popup path | T535 |
+| A method call on the bus answered later (`dbus-deferred-reply.patch`, `c1ac1d45`, tag `pin-2026-12-23b`): `CallContext::defer` and `Reply::send`, a reply dropped unsent answered `Failed` | behaviour `launches`, part `serving`: `launches.serving.slow-open-activate`, `.second-slow-open-busy`, `.busy-sent-again`, `.deferred-at-closing`, `.deferred-panic`, `.deferred-early`; `launches.from-bus.slow-first-open-then-activate`. Without the patch kit does not build (`bus.rs`) | T584 |
 
 ## Worth offering upstream
 
@@ -348,6 +396,7 @@ This is the renderer's part of the running list of patches that their own projec
 | The verify code names and compares a soft clip's inset and bands (`verify-clip-inset-bands.patch`, `f3f5be97`, tag `pin-2026-12-22k`, in the pin from `0642cfaf`): a debug build of the renderer compiles (E0027 without it) | the job `debug check (arm64)`, `cargo check --locked -p kit-node-host` in the dev profile (seen to fail without it: run 51070372088, E0027 at `visuals.rs:131`) | T480 |
 | The script fallback asks for sans-serif (`32f51fd9`) | yes | without a family in the query, fontconfig's preferences are ignored: on a system with DejaVu Sans and GNU FreeFont, Hebrew falls back to DejaVu Sans and Thai to FreeSerif where `fc-match sans-serif` names Noto |
 | One corner radius for every selection highlight (`9944ebd3`) | yes | a small general setting, default unchanged; square highlights are a common look |
+| A method call on the bus answered later (`dbus-deferred-reply.patch`, `c1ac1d45`) | yes | any service whose answer waits on slow work needs it; opt-in, nothing changes for a handler that does not defer |
 
 ## The patches
 
@@ -1771,6 +1820,45 @@ This is the renderer's part of the running list of patches that their own projec
   earlier drawing.
 - **Upstream**: opt-in, default unchanged; a small general setting, worth offering.
 - **In the pin** since 2026-12-22: 9944ebd3 (tag pin-2026-12-22g), on 28df50bc.
+
+### D-Bus: a method call answered later
+
+- **What**: `dbus-deferred-reply.patch` (this folder; the fork's commit `c1ac1d45`, tag
+  `pin-2026-12-23b`; T584), written on `b6b84cf9` (`pin-2026-12-23a`). In `rune-dbus` only: 95
+  lines in `src/server.rs`, one export in `src/lib.rs`, and a changelog fragment:
+  - `CallContext::defer()` takes a call's reply out of the dispatcher's hands and returns a
+    `Reply`, which is `Send`. The handler returns at once, so the thread that pumps the
+    connection is free for other calls, and the answer is sent later, from any thread, with
+    `Reply::send(result)`. What the handler returns after deferring is not sent. A second
+    `defer()` of the same call gives `None`.
+  - A `Reply` dropped unsent answers `org.freedesktop.DBus.Error.Failed`: on every way out of
+    the code that holds it, a panic included, the caller gets an answer, never its own timeout.
+    Nothing is sent when the caller asked for no reply.
+  - The dispatcher skips its own reply for a deferred call, and a call deferred by one
+    interface is not tried on the next when it answered `UnknownMethod` (a call sent with no
+    interface name).
+  - A call's context holds the flag as an atomic, so it stays `Sync` as before.
+- **Why**: T584. Our launches' serving thread judged an open inline, holding the thread up to
+  `JUDGE_WITHIN` (10 s) when a path sits on a disk or a network folder that is slow to answer:
+  meanwhile every other launch, and the name's release at `closing`, waited behind it. With the
+  reply deferred, an open is judged inline for at most 20 ms and then off the thread. One
+  deferred open at a time; another open meanwhile is answered `com.rougeos.Launch.Busy`, which our
+  launcher sends again (`docs/proposals/opens.md`, "A running app").
+- **Used by**: `kit-backend-rune`'s `bus.rs`, `Application::call` for `Open`, and `release`,
+  which answers a pending deferred open `Ending` before the name goes.
+- **Tests**: none in the renderer: its own suite is never compiled or run, so a case there
+  would be no proof. In the framework, behaviour `launches`, part `serving` (they do not build
+  without the patch): `launches.serving.slow-open-activate` (a slow open deferred, an activate
+  answered meanwhile), `.second-slow-open-busy`, `.busy-sent-again`, `.deferred-at-closing`
+  (`Ending` from `release`), and `.deferred-panic`, `.deferred-early`: a deferred reply dropped
+  unsent, by a panic and by an early return, answered `Failed` at once.
+- **To drop it**: `Application::call` judges an open inline again, holding the thread for up to
+  `JUDGE_WITHIN`, and `Busy` is never answered.
+- **Upstream**: general (any service whose answer waits on slow work), opt-in, no change for a
+  handler that does not defer: worth offering.
+- **Rebase**: touches `rune-dbus`'s `server.rs` only (`CallContext`, `dispatch_method_call`,
+  `invoke_method`), and one export in `lib.rs`.
+- **In the pin** since 2026-12-23: `c1ac1d45` (tag `pin-2026-12-23b`), on `b6b84cf9` (a).
 
 ## Open
 

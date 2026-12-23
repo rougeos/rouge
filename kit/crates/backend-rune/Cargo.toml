@@ -28,20 +28,28 @@ rune-kit-core.workspace = true
 serde_json.workspace = true
 
 [features]
-# For the behaviour checks' build of the native module only (tests/ci/suite.sh): KIT_QUIET_FOR_MS
-# sets how long a start by the bus whose calls were refused stays (src/bus.rs, QUIET_FOR),
+# For the behaviour checks' build of the native module only (tests/ci/suite.sh), in src/bus.rs:
+# KIT_QUIET_FOR_MS sets how long a start by the bus whose calls were refused stays (QUIET_FOR),
 # KIT_HOLD_BEFORE_RELEASE_MS holds an ending between its gate and its name's release,
-# KIT_TEST_PANIC_IN_CALL makes a call of the application interface panic, and kit-core's moves
-# the file-kind database. Never in the image's build, which a test reads
-# (packages/cli/test/test-hooks.test.mjs).
+# KIT_TEST_PANIC_IN_CALL makes a call of the application interface panic (any, or one member's), KIT_TEST_DEFERRED_ENDS
+# ends the thread that answers a deferred open before it answers, KIT_TEST_SLOW_ROOT_MS and
+# KIT_TEST_FOREIGN_COMM make a caller's root slow to read, KIT_TEST_TAKEN_AFTER holds a call
+# between its launch given and its outcome noted, KIT_TEST_SERVING_ENDS ends the serving thread as
+# it begins, KIT_TEST_LATE_CALL lets a call in once a start's quiet time has run out; a reply sent
+# or dropped under a lock of ours is written to the log; and kit-core's. Never in the image's
+# build, which a test reads (packages/cli/test/test-hooks.test.mjs).
 test-hooks = ["kit-core/test-hooks"]
-default = ["hunspell"]
+default = ["hunspell", "overlay-surfaces"]
 # The renderer's spell checking on Linux (`spellbook`, MPL-2.0). On by default, and named by the
 # image's element too: the owner allowed it unchanged (D211).
 hunspell = ["rune/hunspell"]
 # Per-frame timings by stage (wall and CPU), written as JSON lines to the file named by
 # RUNE_FRAME_LOG: for measurements only (tests/bench/switch.py).
 frame-profile = ["rune/frame-profile"]
+# Anchored overlays in a surface of their own (T535, docs/proposals/overlay-surfaces.md). Built by
+# default, used only at run time with KIT_OVERLAY_SURFACES=1: without it every overlay is drawn in
+# its window, as before.
+overlay-surfaces = []
 
 # The signals that end a session, caught once (src/closing.rs), and on Linux memfd for the
 # painter's buffers. In the lock already.

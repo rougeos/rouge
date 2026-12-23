@@ -79,6 +79,29 @@ test("an interaction state carries only what is painted without a rebuild", () =
   assert.match(issues[0].message, /cannot change on hover/);
 });
 
+test("the standard motion: each purpose's class is its token's spring, with no bounce (D229)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const css = readFileSync(new URL("../../../design/theme.css", import.meta.url), "utf8");
+  const tokens = [...css.matchAll(/--motion-(appear|move|resize|state|follow|dismiss)(-out)?:\s*(\d+)ms;/g)];
+  assert.deepEqual(tokens.map((m) => `${m[1]}${m[2] ?? ""}`), [
+    "appear", "appear-out", "move", "move-out", "resize", "state", "follow", "dismiss", "dismiss-out",
+  ]);
+  for (const [, purpose, out = "", ms] of tokens) {
+    const { style, issues } = design.resolveClasses([`motion-${purpose}${out}`]);
+    assert.deepEqual(issues, [], `motion-${purpose}${out}`);
+    assert.deepEqual(style.motion, { d: Number(ms) / 1000, b: 0 }, `motion-${purpose}${out}`);
+  }
+  // The values the owner chose (set A, 2026-12-23), in seconds: in, and out where it differs.
+  const value = (name) => Number(tokens.find((m) => `${m[1]}${m[2] ?? ""}` === name)[3]) / 1000;
+  assert.deepEqual(
+    ["appear", "appear-out", "move", "move-out", "resize", "state", "follow", "dismiss", "dismiss-out"].map(value),
+    [0.25, 0.2, 0.4, 0.3, 0.3, 0.2, 0.3, 0.4, 0.25],
+  );
+  // The switch keeps its own motion: the owner, 2026-12-23: "Don't update the current switch animation".
+  assert.match(css, /--motion-toggle: 250ms;/);
+  assert.match(css, /--ease-overshoot: cubic-bezier\(0\.34, 1\.4, 0\.64, 1\);/);
+});
+
 test("motion: transitions become springs, our utilities map", () => {
   assert.deepEqual(resolve("transition duration-300").style.motion, { d: 0.3, b: 0 });
   assert.deepEqual(resolve("transition-all ease-out").style.motion, { d: 0.15, b: 0 });

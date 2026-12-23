@@ -254,6 +254,10 @@ shares no build with the renderer.
     headless output it reports the time the frame was drawn.
   - A popup's grab is given only for the client's own recent key press or click, on a popup
     whose root is shown; a refused grab dismisses the popup (`popup_done`).
+  - A window's popup is kept within the usable area, the output less what the shell's pieces
+    reserve (the bar, a dock), as windows are placed: a menu that would reach under the bar
+    slides or flips off it, by the popup's own positioner rules, as a menu does on macOS. A
+    layer surface's popup (the bar's own menus) is kept within the whole output (T535).
 - **The desktop's rounded corners** (task T431; `src/corners.rs`; the canvas's look in
   `kit/docs/screen-corners.md`). Off by default: with the radius at 0 nothing of it is in the
   scene, and the picture is the one without it, byte for byte. When on:
@@ -674,6 +678,39 @@ shares no build with the renderer.
     which take their presses first: over a popup, the tint shows a grip that a press there does not
     reach.
 
+- **A dragged window resists where it lines up** (T451; `src/align.rs`, two pure functions called
+  by the move and resize grabs; the study of macOS, the measurements and the settled cases in
+  [docs/proposals/window-alignment.md](docs/proposals/window-alignment.md)). Not a pull and not
+  tiling: when an edge of the window being moved comes into line with something, the window stops
+  there for `hold` points of the pointer's further travel, then goes on.
+  - The lines: another window's facing edge where the two overlap on the other axis (stopping `gap`
+    short of it), another window's same-side edge only when the two already touch, and the edges
+    of the usable area and of the screen. The frames count, bar included, never the shadow. An edge
+    covered by a window above it does not count; a maximized or fullscreen window gives no lines
+    but covers. An output's edge where another output joins it is not a line.
+  - No pull: a window is only stopped when a step would land on or cross a line, never moved
+    toward one. A drag that starts on a line does not hold there.
+  - It lets go when the travel past the line goes over `hold`, when the pointer is faster than
+    `pass_speed` (over its last 50 ms, the press counting as its first sample, two samples never closer than
+    20 ms; a sample older than 100 ms is not used, so a jump at once after the press reads as fast,
+    and a careful start or a jump after a pause as slow), or while Alt (in Option's place) is held. Travel back lets go at once.
+  - After letting go the window goes on from the line and does not catch up: the pointer stays
+    ahead on the bar by what the hold took, at most `hold` outside the frame. Released while held,
+    it stays on the line. Each axis holds on its own, so a corner holds on both.
+  - Resizing by an edge or a corner: the moving edge holds the same way, then comes back under the
+    pointer at once. Travelling back during the hold, it stays on the line until the pointer is back
+    at it. It is judged on the size the compositor asked, not on what the client committed.
+  - Limits: a client that sizes itself in steps (a terminal's character cells) lands near the line,
+    not on it. Moving by the keyboard does not exist; a zoom by the bar does not drag.
+  - The values, changeable on a running session with `set_alignment` (below, "Control socket"),
+    the defaults in `Align::DEFAULT`:
+
+    | Value | Default | Where it comes from |
+    | --- | --- | --- |
+    | `hold` | 32 points of the pointer's travel (0: off) | macOS 27.0.1, measured in the macOS test VM: 33 to 34 |
+    | `pass_speed` | 250 points a second (0: speed never passes) | macOS always held at about 100 points a second, passed at 500; in between it varied |
+    | `gap` | 1 point between two windows that meet (none at the screen's or the usable area's edges) | macOS 27.0.1, measured: 1 between windows, 0 at the screen's side |
+
 - **What is drawn and hit follows the decoration mode a client committed.** A server frame, the
   buttons, the drag region and the radius read the decoration mode the client acknowledged and
   committed (`decorations::decorated`), never the one only asked for: a client asked to change that
@@ -694,7 +731,19 @@ shares no build with the renderer.
 - **Frames always come back.** A failed render, a failed page flip, or a flip whose completion
   never comes (watched for a second) do not leave the output waiting: the frame is dropped,
   clients get their frame callbacks, and the next frame is tried again later, after a pause that
-  doubles with each failure up to a second. A frame with nothing to draw is paced at the output's
+  doubles with each failure up to a second. One case is not dropped (T588): when the frame's draw
+  fails on one element, the frame is drawn again at once, once, whole, without that element. On
+  the CPU painter a client's shm buffer is read at each draw, not copied at commit, and a read
+  that faults (its pool's file cut under it) fails that draw and ends the client, as the library
+  does. In that frame the client's surface shows nothing and what is behind it shows; from the
+  next, the client is gone. A failure outside any element's draw, or a second one, is dropped as
+  above. A frame with nothing wrong pays for a list of the elements as they are drawn and for
+  noting which one is being drawn: not measurable (whole frames of eight windows, medians of
+  200, as they are and watched, the check's `unreadable` step: on the remote build machine
+  0.094 and 0.093 ms on the CPU painter, 1.208 and 1.206 ms on OpenGL ES; on a hosted arm64
+  runner 0.225 and 0.226 ms, 1.880 and 1.891 ms). The screen's draw paths take the same cure;
+  they are compiled, but no check draws them until a real screen runs it. The frame log counts
+  these frames (`spared`), and the log says so at first and then at each power of two. A frame with nothing to draw is paced at the output's
   rate, so a client that commits without damage cannot make the compositor spin. A surface shown
   nowhere (covered) gets its frame callbacks once a second, also on an idle screen. A surface's
   presentation feedback is `presented` in the frame that first shows its commit, `discarded` when a
@@ -801,6 +850,8 @@ shares no build with the renderer.
   | `{"cmd":"set_scrolling","gain":1,"v_half":130,"top":2.5,"v_grow":5000}` | any of them set now, the others kept: `gain` above 0 and at most 10, `v_half` from 0 to 10000 (0: the gain at every speed), `top` from 1 to 5 (1: no growth), `v_grow` above 0 and at most 20000; or `"gain":"default"` alone for all the defaults. Answers as `scrolling`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"grips"}` | where a window's frame resizes it (above, "Where a window resizes"): `out`, `inside`, `corner_inside`, `corner_reach` (points, or `"curve"`), `corner_min`, all in points, the `default` of each, and whether they are tinted (`show`) |
   | `{"cmd":"set_grips","out":4,"inside":3,"corner_inside":6,"corner_reach":"curve","corner_min":12}` | any of them set now for every window, the others kept: `out` from 0 to 16, `inside` from 0 to 12, `corner_inside` from 0 to 24, `corner_reach` from 0 to 64 or `"curve"`, `corner_min` from 0 to 64; or `"default":true` without them for the defaults. `"show":true` (with either, or alone) tints every window's grips where a press resizes it, the edges blue and the corners' diagonal orange, each pixel asked of the rule; `"show":false` takes it away; off at every start. The cursor over a still pointer follows at once; held until the session ends, not saved. Answers as `grips`; anything else is refused with `ok: false` and changes nothing |
+  | `{"cmd":"alignment"}` | how a dragged window resists where it lines up (above, "A dragged window resists where it lines up"): `hold` (points of the pointer's travel), `pass_speed` (points a second), `gap` (points), the `default` of each, and a note on the units |
+  | `{"cmd":"set_alignment","hold":32,"pass_speed":250,"gap":1}` | any of them set now, the others kept: `hold` from 0 to 200 (0: off), `pass_speed` from 0 to 5000 (0: speed never passes), `gap` a whole number from 0 to 4; or `"default":true` alone for the defaults. A drag in progress takes them at its next motion; held until the session ends, not saved. Answers as `alignment`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"desktop_corners"}` | the desktop's rounded corners: `radius` in points (0: off), `corners` (`all` or `top`), the `area` they round (x, y, width, height in points), whether they are `drawn` now (false when off or under a full-screen window), `square_px` (each round corner's square, a side in the output's pixels at its scale, to crop a picture of exactly them), `scale` and `radius_max` |
   | `{"cmd":"feed"}` | the focused window's feed: `built`, the state lines built so far, and the `pieces` that have one (never a line's text) |
   | `{"cmd":"set_desktop_corners","radius":16,"corners":"top"}` | either or both set now: `radius` a whole number of points from 0 (off) to 64, or `"default"` (off); `corners` `"all"` or `"top"`. Answers as `desktop_corners`; anything else is refused with `ok: false` and changes nothing |

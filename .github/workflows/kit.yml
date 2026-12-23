@@ -252,12 +252,20 @@ jobs:
           esac
           return 1
         }
-        macos() {
+        native() { # what the native module is compiled from
           case "$1" in
             # The system helper's own workspace: no part of the native module (system/README.md).
             kit/system/*) return 1 ;;
             kit/*.rs|kit/*Cargo.toml|kit/Cargo.lock|kit/rust-toolchain.toml|kit/.cargo/*|\
             kit/crates/node-host/build-addon.sh|kit/tests/ci/renderer.sh|.github/workflows/kit.yml) return 0 ;;
+          esac
+          return 1
+        }
+        macos() { # and the macOS job's own checks (os.mac, T535)
+          native "$1" && return 0
+          case "$1" in
+            kit/packages/components/test/overlay_surfaces*.py|kit/packages/components/test/app/overlaySurfaces.tsx|\
+            kit/apps/tasks/test/macpointer.swift) return 0 ;;
           esac
           return 1
         }
@@ -267,7 +275,7 @@ jobs:
           esac
           return 1
         }
-        debug() { macos "$1"; } # what the native module is compiled from, as for macOS
+        debug() { native "$1"; }
         decide() { # decide KIND ASKED: KIND is also the name of its file matcher above
           local why= f
           # Nothing of kit's runs: neither do these (a list may hold a file the paths leave out).
@@ -758,6 +766,8 @@ jobs:
       run: |
         mkdir -p "$KIT_CI_LOGS"
         t=$(date +%s); code=0
+        # The backend's overlay-surfaces feature is built in by default (T535), its switch off
+        # but for os.mac's popup lines.
         CARGO_BUILD_JOBS=3 kit/crates/node-host/build-addon.sh >"$KIT_CI_LOGS/macos.log" 2>&1 || code=$?
         s=$(( $(date +%s) - t ))
         tail -40 "$KIT_CI_LOGS/macos.log"
@@ -777,6 +787,7 @@ jobs:
       # check says UNJUDGED with the reason, which is not a pass.
       run: |
         t=$(date +%s); code=0
+        # With the module's default features (above): the backend compiled once.
         (cd kit && CARGO_BUILD_JOBS=3 cargo build --release -p kit-backend-rune --example mac_flick) >"$KIT_CI_LOGS/mac-flick-build.log" 2>&1 || code=$?
         b=$(( $(date +%s) - t ))
         if [ "$code" != 0 ]; then
@@ -803,6 +814,42 @@ jobs:
         fi
         echo "$line"
         echo "$line" >> "$GITHUB_STEP_SUMMARY"
+        exit "$code"
+    - name: Menus in a surface of their own, at a small window's edges (os.mac, T535)
+      # T535: the app of kit/packages/components/test/app/overlaySurfaces.tsx with the native
+      # module above, its menus in the window and then in child panels of their own
+      # (KIT_OVERLAY_SURFACES=1), input posted through the system. Nothing is installed but the
+      # workspace's npm ci, with the runner's own Node. UNJUDGED (2): the session took no posted
+      # input; a warning with its reason, as for the flick.
+      run: |
+        t=$(date +%s); code=0
+        # A failure of npm ci (the registry included) fails the step loudly, never a pass.
+        { node --version; npm ci --no-audit --no-fund; } >"$KIT_CI_LOGS/overlay-mac-setup.log" 2>&1 || code=$?
+        n=$(( $(date +%s) - t ))
+        if [ "$code" = 0 ]; then
+          (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry overlaySurfaces.tsx --css app.css --out dist/overlay_surfaces.mjs) \
+            >>"$KIT_CI_LOGS/overlay-mac-setup.log" 2>&1 || code=$?
+        fi
+        b=$(( $(date +%s) - t - n ))
+        if [ "$code" != 0 ]; then
+          tail -30 "$KIT_CI_LOGS/overlay-mac-setup.log"
+          echo "FAIL os.mac: its app does not build (exit $code; npm ci ${n}s, the bundle ${b}s)" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+        fi
+        # Ten minutes at most: macOS has no timeout(1), so perl's alarm ends it (exit 142).
+        out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" OS_MAC_KEEP="$KIT_CI_LOGS/overlay-mac" \
+          perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 600 python3 kit/packages/components/test/overlay_surfaces_mac.py 2>>"$KIT_CI_LOGS/overlay-mac.log") || code=$?
+        s=$(( $(date +%s) - t ))
+        printf '%s\n' "$out" | tee "$KIT_CI_LOGS/overlay-mac.txt"
+        # (bash -e and pipefail: a grep that matches nothing is not an error here.)
+        { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=os.mac UNJUDGED::${l:0:900}"; done
+        if [ "$code" = 2 ]; then code=0; fi
+        if [ -z "$out" ]; then
+          [ "$code" != 0 ] || code=1
+          out="FAIL os.mac: the check printed nothing (exit $code): $(tail -3 "$KIT_CI_LOGS/overlay-mac.log" | tr '\n' ' ' | cut -c1-600)"
+          echo "$out"
+        fi
+        { echo; echo "os.mac: ${s}s in all (npm ci ${n}s, the bundle ${b}s, the check $(( s - n - b ))s), exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|KNOWN|FIXED|UNJUDGED|MEASURE) ' || true; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
     - name: Keep the renderer build for later runs
       if: steps.renderer.outputs.run == ''

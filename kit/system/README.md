@@ -92,8 +92,8 @@ nothing says which output is the default.
 
 One source, `player.current`: the media player shown, among the players that announce themselves
 on the session bus by the media player interface (MPRIS, names under `org.mpris.MediaPlayer2.`).
-The helper subscribes to two things the bus filters for it, the namespace's names changing owner
-and the players' `PropertiesChanged`, so that the bus's other traffic never wakes it; it lists the
+The helper subscribes to three things the bus filters for it, the namespace's names changing owner,
+the players' `PropertiesChanged` and their `Seeked`, so that the bus's other traffic never wakes it; it lists the
 players once at the start and reads each whole (`GetAll` of the root and the player interfaces), in
 a task of its own bounded at 2 seconds, so that a player that never answers holds up nobody.
 
@@ -104,8 +104,27 @@ a task of its own bounded at 2 seconds, so that a player that never answers hold
 - **The value.** `isPresent` (false with no player), `player` (a number the helper counts for each
   player, never a bus name), `name` (its `Identity`), `title` and `artist` (`xesam:title`, and
   `xesam:artist` joined with ", "), `state` (`playing`, `paused`, `stopped`), and `canPlay`,
-  `canPause`, `canGoNext`, `canGoPrevious` (all false when its `CanControl` is). No position and
-  no artwork.
+  `canPause`, `canGoNext`, `canGoPrevious` (all false when its `CanControl` is); `length` and
+  `position` (below). No artwork.
+- **The length and the position.** `length` is the track's `mpris:length` in seconds (to the
+  millisecond), `null` for a stream with none. `position` is `{"seconds","rate"}`: where the track
+  is as the line is written, and how fast it moves from there, its `Rate` while it plays and 0
+  otherwise; `null` where the player gives none or does not answer. The app advances it itself:
+  the package stamps when the line came on the app's own clock, so no clock crosses a process.
+  A player does not signal its position as it moves, and the helper never asks on a timer: it
+  reads `Position` with the player whole, again at a change of track (`mpris:trackid`, title or
+  length), of state or of rate, and takes a `Seeked` signal's position with no read. One read at a
+  time a player, bounded at 2 seconds: a change during one has it read once more after; a seek
+  during one drops its answer, the seek being as new. A new track's line waits for its position
+  100 ms at most, so that it never shows the last track's; a player that is slower to say shows
+  the new track with no position until it does. A storm of seeks costs a wakeup each and no read,
+  and the app ten lines a second.
+- **What is not believed.** A length or position that is negative, not a number (text, a
+  boolean, an infinity), or past a week is `null`; so is a position more than 5 s past the
+  length, and one up to 5 s past is the length. A seek's position is held to the same. A rate
+  outside 0.1 to 10 (0, backwards, absurd, not a number) is taken as 1. What the app's advancing
+  cannot know: a player that plays but does not move (buffering) says nothing, and is ahead in
+  the app until its next change or seek. Nothing guesses at that.
 - **Another app's text.** `name` is cut to 128 characters, `title` and `artist` to 256. Control
   characters (C0, C1, the line and paragraph separators) become a space, the bidirectional
   controls go, the ends are trimmed, and nothing left is `null`.
@@ -191,7 +210,13 @@ python3 tests/licences.py --metadata        # the crates against the list below
   the player's words, one the player cannot do, in order behind a slow call); a call and a read
   that are not answered (2 seconds each); text of 10,000 characters cut and control characters
   cleaned; 1000 changes held to ten lines a second and a held change shown within the gap; the
-  cap; and at rest no line and not one wakeup in 10 seconds.
+  length and position read with the track, moving while it plays with no line meanwhile, and
+  where the player says at a pause, as the app would have advanced it (within 50 ms); a seek, and
+  1000 in a second held to ten lines with the last winning; a new track with its own position
+  from its first line; a stream; lengths, positions and rates that lie; a position not answered
+  (`null` in 2 seconds, the rest standing) or refused; a seek of a player not shown, which writes
+  no line; the cap; and at rest, a player playing, no line and not one wakeup in 10 seconds. The
+  stand-in seeks, streams and lies on its input (`fake-player/src/main.rs`).
 - `tests/sound.py` runs the helper's sound family with stand-ins for `pw-dump` and `wpctl`
   (`tests/standin/`), which replay the real tools' output recorded under PipeWire 1.6.12 and
   WirePlumber with two null outputs (`tests/sound-recording.json`: the outputs and the default

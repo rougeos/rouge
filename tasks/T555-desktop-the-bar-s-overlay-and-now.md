@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T03:49Z
+updated: 2026-12-23T04:58Z
 waiting: the owner
 preview: canvas kit/t555-now-playing: Menu bar: now playing, real data; Menu bar: now playing; Menu bar: now playing panel; Menu bar: on the laptop's screen
 ---
@@ -247,3 +247,7 @@ What is not known yet and comes first, as a short written design: where each val
   - Changed before posting, at the coordinator's remark: a cut text takes its whole 16 pt end fade as soon as it is cut (scroll-fade-reveal-e-[1px], scroll-fade-[100%]); the default grows the fade over the last 96 pt still hidden, so a title a few points too long read as cut.
 - 2026-12-23T03:49Z T610's fields are on kit/t610-player-position (not landed): MediaPlayer.length, MediaPlayer.position {seconds, rate, at}, and mediaPositionAt(position, length, now).
   - When T610 is on main, the bar drops its stand-in type in useNowPlaying.ts and uses mediaPositionAt in place of its own formula.
+- 2026-12-23T04:58Z Main merged into kit/t555-now-playing (T610 on main as 59f3aee4); head e95ba520 [skip ci].
+  - The stand-in type is gone: MediaPlayer.length, .position and mediaPositionAt from @rouge-kit/system.
+  - Found while re-rendering: one light picture of three caught the bar before its item was drawn (the item waited for the surface's width, read on a 50 ms retry). The item is now drawn from the first frame and the width is read only as the pointer comes, for the panel.
+  - Pictures after it: identical byte for byte to iteration 1's, in three renders running; every bar entry renders. The look is unchanged for the owner.

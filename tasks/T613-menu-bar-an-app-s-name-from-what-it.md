@@ -1,0 +1,58 @@
+---
+id: T613
+title: Menu bar: an app's name from what it installed, not from a table (Files shows its id today)
+status: in-progress
+owner: t194-overlays
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T06:30Z
+---
+
+## Goal
+
+Seen by the OS coordinator on the lab PC, 2026-12-23: with the Files window in front, the menu bar's app name reads "com.rougeos.Files" (the id), where the demo's reads "Demo".
+
+Cause: the bar keeps a small table of our apps' names by id for this early version (focusedAppName.tsx), and an app outside it is shown by its id. The real Files app is not in it.
+
+Two steps:
+
+- now: the apps the image ships are named in the table, Files first, so that no app of ours shows its id;
+- then: the table goes. The bar takes an app's name from what the app installed (its declaration, or its desktop entry for an app that is not ours), read by the system helper, in the session's language. A design first: which file is read, who reads it and when, what is shown while it is not known, and what a client that lies about its app id can make the bar show (a name is shown, never trusted).
+
+## Done when
+
+- [x] Every app in the image shows its name in the bar; a check holds it for Files
+- [x] A design for names from installed declarations and desktop entries, read by the coordinator
+- [ ] Built: the table removed; an app that is not ours shows its desktop entry's name; checks; landed on main
+
+## Log
+
+- 2026-12-23T04:12Z Step 1 on kit/t613-bar-names at 36c8038f [skip ci], from origin/main at 256169b9.
+  - The bar's table names com.rougeos.Files (Files); the image's other apps with a window (Tasks, Demo, the Messages prototype) were already in it.
+  - A new line of the bar's check, menubar.names-our-apps: each shipped app's id read from its declaration (apps/files, kit/apps/tasks, demo, prototypes/messages), sent as the focus, its name read back.
+  - One remote job with the bar's part started.
+- 2026-12-23T04:14Z Step 2's design note pushed: kit/docs/proposals/app-names.md on kit/t613-bar-names at c900811b [skip ci], for the coordinator to read. No code.
+  - Read: our apps' installed declarations (kit.name), other apps' desktop entries (Name in the session's language), by <id>.desktop then StartupWMClass.
+  - Reader: the system helper, a family apps with one value, the map of id to name; inotify on the folders.
+  - Not known yet: no name for 1 s at most, then the id; no entry: the id.
+  - A lying client: can borrow any installed app's name or show any text through an id, as today; new rule: an id the image names keeps the image's name, the person's and Flatpak's folders name only other ids.
+  - Length: cleaned as the feed cleans an id, cut at 64 characters; the bar truncates.
+- 2026-12-23T04:16Z Remote job on 36c8038f, the bar's part (arm64, 141 s): every line PASS, menubar.names-our-apps among them (Files, Tasks, Demo, Messages each named).
+  - One FIXED line: menubar.caps-lock-pill.on-time asks for its known mark (T577) to be removed; not this change's.
+- 2026-12-23T04:25Z Step 1 built (branch kit/t613-bar-names): Files named in the bar's table, and a check that reads each shipped app's id from its own declaration and reads its name back from the bar; the bar's part passes on the build machine; the hosted run is going.
+  - Step 2's design note read by the coordinator and accepted as the direction: names from our installed declarations and from other apps' desktop entries, read by the system helper as one map; an id the image names keeps the image's name.
+  - The coordinator's rulings: with no entry the whole id is shown, never its last part alone; our apps' names in other languages come from the apps' catalogs, to agree with the apps coordinator; a sandboxed app's real id waits for the compositor's security-context work.
+  - Conditions for the build: the reader parses files any process of the person can write, so both outside readers read it before it merges and its parser is tested against hostile entries with stated bounds.
+- 2026-12-23T04:26Z The coordinator accepted the note as the direction, with rulings (2026-12-23), now in its sections 8 and 9 (commit 8aebe9d4, held locally so as not to cancel the hosted run on the branch).
+  - No entry: the whole id.
+  - Localized names: through the declaration and the intl catalogs (D217); kit.name until then.
+  - A sandboxed app's id waits for the compositor's security-context work (T609); when known, the bar takes it over the window's claim.
+  - Icons later, same family.
+  - Build conditions: both outside readers, a property test over hostile entries with bounds as numbers, the inotify crate and licence named first, the first scan measured with 500 entries.
+- 2026-12-23T05:00Z The note with the coordinator's rulings on its own branch: kit/t613-names-note at cd7d9811 [skip ci], cut from main at ed451b36 (step 1, landed). Markdown only. Step 2's build waits for the coordinator's word.
+- 2026-12-23T05:00Z Step 1 landed on main as ed451b36: the bar names Files, and its check reads every shipped app's id from the app's own declaration. Read on kit run 51245394418, green on both architectures. The proposal for names read by the system helper is in the tree; nothing of it is built. Not checked: in the image, on a screen.
+- 2026-12-23T05:00Z checked: Every app in the image shows its name in the bar; a check holds it for Files
+- 2026-12-23T05:00Z checked: A design for names from installed declarations and desktop entries, read by the coordinator
+- 2026-12-23T05:00Z The design note with the coordinator's rulings and the two conditions for the build is on main (kit/docs/proposals/app-names.md). Step 2 is not started: it waits for the now-playing round and for the coordinator's word.
+- 2026-12-23T06:07Z The apps coordinator, 2026-12-23, on step 2's names: agreed on app catalogs and one marked name for the bar, the launcher and the desktop entry; Files has a plain kit.name today and uses the intl package for its interface, with nothing in its build against it; the stable id stays for storage and launch.
+- 2026-12-23T06:30Z The apps side agreed to app names from the app's catalogs, with one marked name for the bar, the launcher and the desktop entry (told by the coordinator). Step 2's build still waits for the coordinator's word.

@@ -32,9 +32,11 @@ writeFileSync(planFile, JSON.stringify({
     answer: { result: "refused", detail: "Object '29' not found" } },
   silent: { lines: [first("silent"), value("silent", "value", { n: 7 })], then: "wait",
     answer: { result: "unavailable", detail: "the session manager's tool did not answer in 2 s" } },
+  player: { lines: [first("player"), { source: "player.current", state: "value",
+    value: { isPresent: true, player: 1, state: "playing", length: 200, position: { seconds: 30, rate: 1 } } }], then: "wait" },
 }));
 
-const { watch, current, write } = await import("../src/index.ts");
+const { watch, current, write, player } = await import("../src/index.ts");
 const source = (family) => ({ family, name: `${family}.thing`, read: (json) => ({ n: json?.n }), write: (v) => v });
 const starts = (family) => readFileSync(logFile, "utf8").split("\n").filter((l) => l === `${family} started`).length;
 const ended = (family) => readFileSync(logFile, "utf8").split("\n").includes(`${family} ended`);
@@ -143,5 +145,21 @@ test("writes in flight when the helper ends are unavailable", async () => {
   const stop = watch(s, () => {});
   const answer = write(s, { n: 1 });
   assert.deepEqual(await answer, { kind: "unavailable" });
+  stop();
+});
+
+test("a position's time is stamped once, as its line comes, and kept for a watch that comes later", async () => {
+  const before = performance.now();
+  const stop = watch(player.current, () => {});
+  await until(() => current(player.current).kind === "value", "the player");
+  const arrived = performance.now();
+  const first = current(player.current);
+  const at = first.value.position.at;
+  assert.ok(before <= at && at <= arrived, `stamped between the watch (${before}) and the value seen (${arrived}): ${at}`);
+  await sleep(50);
+  const stopLater = watch(player.current, () => {});
+  assert.equal(current(player.current), first, "the same value for a later watch");
+  assert.equal(current(player.current).value.position.at, at, "its own time, not the later watch's");
+  stopLater();
   stop();
 });

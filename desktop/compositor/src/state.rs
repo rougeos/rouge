@@ -296,6 +296,9 @@ pub struct Comp {
     /// Where a window's frame resizes it (grips.rs): the values in force,
     /// `set_grips` on the control socket.
     pub grips: crate::grips::Grips,
+    /// How a dragged window resists where it lines up (align.rs): the values
+    /// in force, `set_alignment` on the control socket.
+    pub align: crate::align::Align,
     /// Whether the grips are tinted over every window (grips_show.rs,
     /// `set_grips` `"show"`), and the tints.
     pub grips_show: bool,
@@ -488,6 +491,7 @@ impl Comp {
             test_fault: None,
             scroll_feel: crate::scroll::Feel::DEFAULT,
             grips: crate::grips::Grips::DEFAULT,
+            align: crate::align::Align::DEFAULT,
             grips_show: false,
             grip_tints: Default::default(),
             scroll_speed: Default::default(),
@@ -899,8 +903,12 @@ impl Comp {
         (out.w, out.h.saturating_sub(bar).max(1)).into()
     }
 
-    /// The output in the popup's parent's coordinates. The popup's offsets
-    /// are the client's numbers: the sums saturate rather than overflow.
+    /// Where a popup is kept, in its parent's coordinates: a window's within
+    /// the usable area (the output less the reserving pieces, as windows are
+    /// placed), so that a menu slides or flips off the bar and the dock rather
+    /// than under them, as a menu does on macOS; a layer surface's (the bar's
+    /// own menus) within the whole output. The popup's offsets are the
+    /// client's numbers: the sums saturate rather than overflow.
     pub(crate) fn unconstrain_popup(&self, popup: &PopupSurface) {
         fn sub(a: Point<i32, Logical>, b: Point<i32, Logical>) -> Point<i32, Logical> {
             (a.x.saturating_sub(b.x), a.y.saturating_sub(b.y)).into()
@@ -909,11 +917,11 @@ impl Comp {
             (popup.x.saturating_add(root.x), popup.y.saturating_add(root.y)).into()
         }
         let Ok(root) = find_popup_root_surface(&PopupKind::Xdg(popup.clone())) else { return };
-        let out = self.output_rect();
-        let mut target = out;
+        let mut target = self.output_rect();
         if let Some(window) = self.window_for_surface(&root)
             && let Some(geo) = self.space.element_geometry(&window)
         {
+            target = self.usable_rect();
             target.loc = sub(target.loc, add(get_popup_toplevel_coords(&PopupKind::Xdg(popup.clone())), geo.loc));
         } else {
             let map = layer_map_for_output(&self.output);
@@ -1158,7 +1166,7 @@ impl Comp {
         let edges = if crate::mode::mode_of(w) == crate::mode::Mode::Normal { edges } else { 0 };
         match xdg_toplevel::ResizeEdge::try_from(edges) {
             Ok(e) if edges != 0 => {
-                let grab = ResizeGrab::start(start_data, w.clone(), e, rect);
+                let grab = ResizeGrab::start(start_data, w.clone(), e, rect, Some((time.micros() / 1000) as u32));
                 // Smithay's leave at Focus::Clear cancels a hold too; this does not depend on it (T449).
                 self.cancel_hold();
                 pointer.set_grab(self, grab, serial, Focus::Clear);
@@ -1166,7 +1174,7 @@ impl Comp {
             _ => {
                 // Smithay's leave at Focus::Clear cancels a hold too; this does not depend on it (T449).
                 self.cancel_hold();
-                pointer.set_grab(self, MoveGrab::new(start_data, w.clone(), loc), serial, Focus::Clear);
+                pointer.set_grab(self, MoveGrab::new(start_data, w.clone(), loc, Some((time.micros() / 1000) as u32)), serial, Focus::Clear);
             }
         }
         self.grab_window = Some(w.clone());
@@ -2430,7 +2438,7 @@ impl XdgShellHandler for Comp {
         let pointer = seat.get_pointer().unwrap();
         // Smithay's leave at Focus::Clear cancels a hold too; this does not depend on it (T449).
         self.cancel_hold();
-        pointer.set_grab(self, MoveGrab::new(start_data, window.clone(), initial), serial, Focus::Clear);
+        pointer.set_grab(self, MoveGrab::new(start_data, window.clone(), initial, None), serial, Focus::Clear);
         self.grab_window = Some(window);
         self.note_client_grab(surface.wl_surface(), serial);
     }
@@ -2452,7 +2460,7 @@ impl XdgShellHandler for Comp {
         }
         let rect = Rectangle::new(loc, crate::shape::geometry(&window).size);
         self.activate_for(serial);
-        let grab = ResizeGrab::start(start_data, window.clone(), edges, rect);
+        let grab = ResizeGrab::start(start_data, window.clone(), edges, rect, None);
         let pointer = seat.get_pointer().unwrap();
         // Smithay's leave at Focus::Clear cancels a hold too; this does not depend on it (T449).
         self.cancel_hold();

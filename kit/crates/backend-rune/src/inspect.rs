@@ -480,8 +480,13 @@ impl Inspector for RuneInspector {
         // Read on the drawing thread (macOS's main thread, where AppKit is).
         let h = crate::HANDLE.get().ok_or("not running")?;
         let (tx_r, rx) = std::sync::mpsc::channel();
-        h.update_if(move |_s: &mut crate::view::Host, _tx: &mut rune::Tx| {
-            let _ = tx_r.send(crate::window::report());
+        h.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
+            let mut r = crate::window::report();
+            // The look the window was last drawn with: inactive (its `inactive:` styles), or not.
+            if let Some(o) = r.as_object_mut() {
+                o.insert("inactive".into(), serde_json::json!(s.env.get().is_some_and(|e| e.inactive)));
+            }
+            let _ = tx_r.send(r);
             false
         });
         rx.recv_timeout(Duration::from_secs(10)).map_err(|_| "the drawing thread did not answer".to_string())
@@ -519,7 +524,7 @@ impl Inspector for RuneInspector {
         let h = crate::HANDLE.get().ok_or("not running")?;
         let (tx_r, rx) = std::sync::mpsc::channel();
         h.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
-            let env = s.env.get().unwrap_or(Env { dark: false, inactive: false, width: 0.0, height: 0.0 });
+            let env = s.env.get().unwrap_or(Env { dark: false, inactive: false, translucent: false, width: 0.0, height: 0.0 });
             let _ = tx_r.send(f(CoreView { tree: &s.tree, overrides: &s.overrides, env }));
             false
         });
@@ -530,7 +535,7 @@ impl Inspector for RuneInspector {
         let h = crate::HANDLE.get().ok_or("not running")?;
         let (tx_r, rx) = std::sync::mpsc::channel();
         h.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
-            let env = s.env.get().unwrap_or(Env { dark: false, inactive: false, width: 0.0, height: 0.0 });
+            let env = s.env.get().unwrap_or(Env { dark: false, inactive: false, translucent: false, width: 0.0, height: 0.0 });
             let r = f(CoreEdit { tree: &mut s.tree, overrides: &mut s.overrides, env });
             let _ = tx_r.send(r);
             true

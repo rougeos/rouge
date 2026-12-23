@@ -242,11 +242,14 @@ def title_bar_checks(folder):
         a.stop()
     moved = {k: (shown.get(k), hidden.get(k)) for k in set(shown) | set(hidden) if shown.get(k) != hidden.get(k)}
     check("tasks.title-bar-request-changes-nothing-here", not moved and len(shown) > 50, {"moved": dict(list(moved.items())[:6]), "ids": len(shown)})
-    # The session's compositor has no window shape protocol: not shaped either (T258).
-    unchanged = {"frameless": False, "controls": [], "fullScreen": False, "shaped": False, "shape": None}
-    # What draws the window (`drawnOn`) is the drawn-on part's to judge, not the title bar's.
-    shown_window = {k: v for k, v in shown_window.items() if k != "drawnOn"}
-    hidden_window = {k: v for k, v in hidden_window.items() if k != "drawnOn"}
+    # The session's compositor has no window shape protocol: not shaped either (T258); nor the
+    # material's: nothing asked (T530).
+    unchanged = {"frameless": False, "controls": [], "fullScreen": False, "shaped": False, "shape": None, "material": None}
+    # What draws the window (`drawnOn`) is the drawn-on part's to judge, not the title bar's; the
+    # look it was last drawn with (`inactive`, T535) is the focus checks'
+    # (packages/components/test/overlay_surfaces.py).
+    shown_window = {k: v for k, v in shown_window.items() if k not in ("drawnOn", "inactive")}
+    hidden_window = {k: v for k, v in hidden_window.items() if k not in ("drawnOn", "inactive")}
     check("tasks.title-bar-window-reported", shown_window == {"titleBar": "shown", **unchanged}
           and hidden_window == {"titleBar": "hidden", **unchanged}, [shown_window, hidden_window])
     bar = hidden.get("tasks-toolbar")
