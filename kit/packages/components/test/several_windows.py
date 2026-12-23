@@ -79,6 +79,7 @@ import shape  # noqa: E402
 from atspi import Client  # noqa: E402
 from checks import check, failures  # noqa: E402
 from kitapp import App, InspectError, find, line_call, pointer, send_input  # noqa: E402
+from overlay_surfaces import assistive  # noqa: E402
 from lifetime import activate, folder  # noqa: E402
 from painter import COMPOSITOR, ask, wait_for  # noqa: E402
 
@@ -171,6 +172,22 @@ class Ours:
 
     def drag(self, x, y, by):
         ask(self.ctl, {"cmd": "test_drag", "x": x, "y": y, "to_x": x + by[0], "to_y": y + by[1]})
+
+    def pull(self, x, y, by):
+        """A drag in steps, as a hand makes it: an app is told that its edge is held before it is let go."""
+        at = lambda part: {"x": x + by[0] * part, "y": y + by[1] * part}
+        ask(self.ctl, {"cmd": "test_button", "state": "press", **at(0)})
+        for i in range(1, 6):
+            ask(self.ctl, {"cmd": "test_motion", **at(i / 5)})
+            time.sleep(0.05)
+        ask(self.ctl, {"cmd": "test_button", "state": "release", **at(1)})
+
+    def apart(self, s):
+        """`b`, which opened over `a`, and then `a`, each to a place where the other does not cover it."""
+        for id, (x, y) in (("b", (460, 60)), ("a", (20, 60))):
+            w = s.window(id)
+            self.drag(w["x"] + 100, w["y"] + 12, (x - w["x"], y - w["y"]))
+            wait_for(lambda: s.window(id)["x"] != w["x"], 3, 0.02)
 
     def end(self):
         shape.stop(self.comp, self.log, self.log_path, "several.log")
@@ -292,6 +309,8 @@ def two_windows(s, at):
             minimum[id_] = [int(n) for n in re.findall(r"\d+", args)]
     got = {titles.get(i): m for i, m in minimum.items()}
     judge(f"{at}.minimum", got == {f"Window {i}": m for i, m in MINIMUMS.items()}, {"told": got}, s)
+    if s.side.name == "ours":
+        s.side.apart(s)
 
 
 def input_goes_to_its_window(s, at):
@@ -387,12 +406,12 @@ def by_the_mouse(s, at):
           {"radius": [o.get("radius") for o in of.values()], "bars": bars}, s)
 
     s.focus("b")
-    s.side.drag(b["x"] + 300, b["y"] + 12, (60, 40))
+    s.side.drag(b["x"] + 300, b["y"] + 12, (-60, 40))
     wait_for(lambda: s.window("b")["x"] != b["x"], 3, 0.02)
     a2, b2 = s.window("a"), s.window("b")
-    judge(f"{at}.moved", [b2["x"] - b["x"], b2["y"] - b["y"]] == [60, 40] and (a2["x"], a2["y"]) == (a["x"], a["y"]), {"b": [b["x"], b["y"], b2["x"], b2["y"]]}, s)
+    judge(f"{at}.moved", [b2["x"] - b["x"], b2["y"] - b["y"]] == [-60, 40] and (a2["x"], a2["y"]) == (a["x"], a["y"]), {"b": [b["x"], b["y"], b2["x"], b2["y"]]}, s)
 
-    s.side.drag(b2["x"] + b2["size"][0] - 1, b2["y"] + b2["size"][1] - 1, (50, 30))
+    s.side.pull(b2["x"] + b2["size"][0] - 1, b2["y"] + b2["size"][1] - 1, (50, 30))
     wait_for(lambda: s.events("resized"), 3, 0.02)
     time.sleep(QUIET_S)
     told, size = [[e["id"], e["size"]] for e in s.events("resized")], s.window("b")["size"]
@@ -474,8 +493,11 @@ def own_first(s, at):
 
 def series(work, side):
     at = f"several.{side.name}"
-    s = Several(work, side, "series")
+    # For `.own-first.reader`: a window keeps what it found as it was made.
+    assistive(side.name == "sway")
+    s = None
     try:
+        s = Several(work, side, "series")
         two_windows(s, at)
         input_goes_to_its_window(s, at)
         menu(s, at)
@@ -487,7 +509,9 @@ def series(work, side):
     except (InspectError, OSError, RuntimeError, TypeError, KeyError) as e:
         judge(f"{at}.ran", False, {"error": f"{type(e).__name__}: {e}"[:600]}, s)
     finally:
-        s.stop()
+        assistive(False)
+        if s:
+            s.stop()
 
 
 def sign_out(work, side):
@@ -741,7 +765,7 @@ def cost(work, side):
             seen[name] = {"mb": memory, "ms": ms, "first_closed_mb": mb()}
         finally:
             s.stop()
-    # Room for a loaded runner: 17 to 33 ms and a few MB were read there (docs/ci.md).
+    # Room for a loaded runner: 25 ms and 1 to 11 MB a window were read there (docs/ci.md).
     ok = all(max(r["ms"]) < 150 and r["mb"][2] - r["mb"][0] < 40 for r in seen.values())
     judge("several.sway.cost", ok, seen)
 

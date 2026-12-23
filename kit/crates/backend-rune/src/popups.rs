@@ -370,6 +370,11 @@ pub(crate) fn wants(o: &Overlay) -> bool {
 /// stay wanted while their nodes are in the tree with their overlay (`after_build`).
 pub(crate) fn before_build(h: &Host) {
     BUILT_FOR.set(h.slot);
+    // A window's are kept from its first view on, with a host or none: an overlay drawn in the window is
+    // traced from the view to the frame that shows it (`note_in_window`, `frame_drawn`).
+    if !crate::shell::active() {
+        ALL.with(|all| all.borrow_mut().entry(h.slot).or_insert_with(|| Popups::new(h.slot)));
+    }
     let popups = now();
     let s = &mut *popups.state.borrow_mut();
     s.window_last = std::mem::take(&mut s.window_now);
