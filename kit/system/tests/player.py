@@ -13,6 +13,7 @@ The track's length and position: read with the track, moving while it plays (and
 while it does), still when paused, a seek, a storm of seeks held to ten lines a second, a new
 track never with the last one's position, a stream with no length, lengths, positions and rates
 that lie, a position not answered (null in 2 s) or refused, and a seek of a player not shown.
+What a player says in its errors, on the helper's standard error: one line, no control character.
 """
 import json, math, os, select, signal, subprocess, sys, tempfile, time
 
@@ -124,11 +125,11 @@ class Fake:
         self.proc.wait(5)
 
 
-def start_helper(extra_env=None, drop=()):
+def start_helper(extra_env=None, drop=(), stderr=None):
     e = dict(env, **(extra_env or {}))
     for k in drop:
         e.pop(k, None)
-    proc = subprocess.Popen([HELPER, "player"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=e)
+    proc = subprocess.Popen([HELPER, "player"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr, env=e)
     return proc, Lines(proc)
 
 
@@ -487,6 +488,28 @@ try:
     time.sleep(1)
     print(f"INFO player.helper-memory: a helper started with two players there, {memory(fresh.pid)}", flush=True)
     fresh.stdin.close(); fresh.wait(2)
+
+    # A player's words in the log, from a read it refuses and from a write that it answers as if it
+    # had gone: still a line of the helper's own, with no control character, and cut.
+    words = "\x1b[31mred\nkit-system: player: a line of its own \u202e" + "x" * 1000
+    errors = Fake("errors", "--errors", words)
+    delta.tell({"status": "Paused"})
+    with open(os.path.join(state, "said"), "w+b") as said:
+        other, other_out = start_helper(stderr=said)
+        other_out.drain()
+        delta.tell({"gone": words, "status": "Playing"})
+        v, _ = until_value(other_out, lambda v: v["name"] == "delta" and v["state"] == "playing")
+        a, _ = write(other, other_out, 1, "next", v and v["player"])
+        other.stdin.close(); other.wait(2)
+        said.seek(0)
+        got = said.read().decode()
+    lines = got.splitlines()
+    said = [l for l in lines if "[31mred kit-system: player: a line of its own xxx" in l]
+    report(a and a["result"] == "unavailable" and len(said) == 2 and all(l.startswith("kit-system: player: ") and len(l) < 500 for l in lines)
+           and "cannot read a player" in said[0] and "a call to the player failed" in said[1]
+           and not any(c in got for c in "\x1b\u202e"), "words-in-the-log", json.dumps([l[:130] for l in lines]))
+    errors.quit()
+    out.drain()
 
     # The input closed: the helper ends at once.
     t = time.monotonic()

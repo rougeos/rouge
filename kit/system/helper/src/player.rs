@@ -435,7 +435,7 @@ fn spawn_read(conn: &Connection, tx: &UnboundedSender<Event>, owner: String) {
         let props = match read {
             Ok(Ok(props)) => Some(props),
             Ok(Err(e)) => {
-                eprintln!("kit-system: player: cannot read a player: {e}");
+                eprintln!("kit-system: player: cannot read a player: {}", words_of(&e));
                 None
             }
             Err(_) => None,
@@ -651,7 +651,7 @@ impl Writes {
                         json!({ "result": "refused", "detail": words })
                     }
                     Ok(Err(e)) => {
-                        eprintln!("kit-system: player: a call to the player failed: {e}");
+                        eprintln!("kit-system: player: a call to the player failed: {}", words_of(&e));
                         json!({ "result": "unavailable" })
                     }
                     Err(_) => {
@@ -676,6 +676,12 @@ impl Writes {
 /// The bus's errors for a player that has gone: not a refusal of the player's own.
 fn is_gone(name: &str) -> bool {
     matches!(name, "org.freedesktop.DBus.Error.ServiceUnknown" | "org.freedesktop.DBus.Error.NameHasNoOwner" | "org.freedesktop.DBus.Error.NoReply")
+}
+
+/// A failed call's words for the log: they can be the player's own, so they are one line, with no
+/// control character, and cut.
+fn words_of(e: &zbus::Error) -> String {
+    clean(&e.to_string(), MAX_DETAIL).unwrap_or_default()
 }
 
 fn answer(id: Option<u64>, mut result: Json) -> Json {

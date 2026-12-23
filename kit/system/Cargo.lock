@@ -259,6 +259,7 @@ dependencies = [
 name = "kit-system-fake-player"
 version = "0.0.1"
 dependencies = [
+ "futures-lite",
  "serde_json",
  "tokio",
  "zbus",

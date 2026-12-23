@@ -9,11 +9,13 @@
 //!
 //! Its standard input takes one line of JSON a change:
 //! `{"status":"Playing","title":"A","artist":["B"],"identity":"C","canGoNext":false}`;
-//! `{"refuse":"words"}` makes its methods fail with those words, `{"refuse":null}` undoes it;
+//! `{"refuse":"words"}` makes its methods fail with those words, `{"refuse":null}` undoes it, and
+//! `{"gone":"words"}` with an error that looks like the bus's for a player that has gone;
 //! `{"flood":N}` changes its title N times, a millisecond apart. Started with `--hold` (or after
 //! `{"hold":true}`), it answers no read of its player's properties until `{"hold":false}`: a player
-//! that never answers, from its first moment. `quit`, or the end of the input,
-//! ends it: the player goes from the bus. It prints `fake-player: ready` once it holds the name,
+//! that never answers, from its first moment. Started with `--errors WORDS`, it answers every call,
+//! reads included, with an error of those words, and takes no change. `quit`, or the end of the
+//! input, ends it: the player goes from the bus. It prints `fake-player: ready` once it holds the name,
 //! `fake-player: set` after each change, and `fake-player: called METHOD` for each call.
 //!
 //! Its track and where it is in it, which a real player does not signal as it moves:
@@ -34,7 +36,9 @@ use std::io::{BufRead, Write};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+use futures_lite::StreamExt;
 use zbus::interface;
+use zbus::message::Type as MessageType;
 use zbus::names::BusName;
 use zbus::zvariant::{OwnedValue, Value};
 
@@ -50,6 +54,8 @@ struct State {
     artist: Option<Vec<String>>,
     can: [bool; 4],
     refusal: Option<String>,
+    /// Refused with the bus's error for a player that has gone.
+    is_refused_as_gone: bool,
     skips: u32,
     /// The track's count, its id's last part.
     track: u32,
@@ -142,7 +148,8 @@ impl Player {
         say(&format!("fake-player: called {method}"));
         let mut s = self.0.lock().unwrap();
         if let Some(words) = &s.refusal {
-            return Err(zbus::fdo::Error::Failed(words.clone()));
+            let error = if s.is_refused_as_gone { zbus::fdo::Error::NoReply } else { zbus::fdo::Error::Failed };
+            return Err(error(words.clone()));
         }
         change(&mut s);
         let _ = self.1.send(None);
@@ -245,8 +252,35 @@ impl Root {
     }
 }
 
+/// A player that answers every call with an error of these words.
+fn only_errors(name: &str, words: &str) -> Result<(), Box<dyn std::error::Error>> {
+    std::thread::spawn(|| {
+        for line in std::io::stdin().lock().lines() {
+            if line.is_err() || line.is_ok_and(|l| l.trim() == "quit") {
+                break;
+            }
+        }
+        std::process::exit(0);
+    });
+    tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(async move {
+        let conn = zbus::connection::Builder::session()?.name(format!("{ROOT}.{name}"))?.build().await?;
+        let mut messages = zbus::MessageStream::from(&conn);
+        say("fake-player: ready");
+        while let Some(message) = messages.next().await {
+            let message = message?;
+            if message.message_type() == MessageType::MethodCall {
+                conn.reply_error(&message.header(), "org.example.Error.Words", &words).await?;
+            }
+        }
+        Ok(())
+    })
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let name = std::env::args().nth(1).ok_or("usage: kit-system-fake-player NAME [--hold]")?;
+    let name = std::env::args().nth(1).ok_or("usage: kit-system-fake-player NAME [--hold | --errors WORDS]")?;
+    if std::env::args().nth(2).as_deref() == Some("--errors") {
+        return only_errors(&name, &std::env::args().nth(3).unwrap_or_default());
+    }
     let (hold_tx, hold_rx) = tokio::sync::watch::channel(std::env::args().nth(2).as_deref() == Some("--hold"));
     let (answer_tx, answer_rx) = tokio::sync::watch::channel("answer".to_string());
     let state = Arc::new(Mutex::new(State {
@@ -256,6 +290,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         artist: None,
         can: [true; 4],
         refusal: None,
+        is_refused_as_gone: false,
         skips: 0,
         track: 0,
         length: None,
@@ -385,8 +420,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if let Some(v) = change.get("hold").and_then(|v| v.as_bool()) {
                     let _ = hold_tx.send(v);
                 }
-                if let Some(v) = change.get("refuse") {
-                    s.refusal = v.as_str().map(str::to_string);
+                for (key, is_gone) in [("refuse", false), ("gone", true)] {
+                    if let Some(v) = change.get(key) {
+                        s.refusal = v.as_str().map(str::to_string);
+                        s.is_refused_as_gone = is_gone;
+                    }
                 }
                 for (i, k) in ["canPlay", "canPause", "canGoNext", "canGoPrevious"].iter().enumerate() {
                     if let Some(v) = change.get(*k).and_then(|v| v.as_bool()) {
