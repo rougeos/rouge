@@ -209,8 +209,8 @@ export interface PinnedChoice {
 - **`FilePath`** is that of `@rouge-kit/apps`: text, or bytes for a name that is not text. The service passes
   `folder`, `file` and `names` byte for byte. A save's suggested name is always text, by the portal's own type.
 - **`filter`** is an index in the request's own list, both ways, from 0. In an answer it is left out when the
-  request had no filter or the dialog used none. One past the list's end is a mistake in Files, and the request
-  fails.
+  request had no filter or the dialog used none. The framework also leaves out one that is past the list's end:
+  the person's choice stands, and the log says so.
 - **The items** are one for a save, and for `saveSeveral` one for each name, in the same order. Files may
   have changed a name, when the folder has a file called that already.
 
