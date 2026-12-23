@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T14:22Z
+updated: 2026-12-23T16:21Z
 ---
 
 ## Goal
@@ -16,7 +16,7 @@ Measured in Mac performance review T835: cold variant=apple kernel misses cost 8
 
 ## Done when
 
-- [ ] Narrow VARIANT_KERNEL_KEY in os/tools/ci-keys to kernel/relink-kit inputs only (zero generic cache key drift)
+- [x] Narrow VARIANT_KERNEL_KEY in os/tools/ci-keys to kernel/relink-kit inputs only (zero generic cache key drift)
 - [ ] Verify feature branches reuse main's own-aarch64-vkernel-apple cache on non-kernel edits (~22 min warm run instead of 90+ min cold)
 
 ## Log
@@ -28,3 +28,6 @@ Measured in Mac performance review T835: cold variant=apple kernel misses cost 8
   - What changes: the name covers only what the kernel is built from, and a run of the variant's job alone has its own queue, so it can run on main without pushing out another run. After each merge that changes the kernel I start that run on main once.
   - Checked: no other entry's name moves; three non-kernel files leave the name alone, five kernel inputs move it.
 - 2026-12-23T14:22Z Coordinator: landed on main (90595aa35). The first run that keeps the kernel for every branch is 51354791917.
+- 2026-12-23T16:21Z checked: Narrow VARIANT_KERNEL_KEY in os/tools/ci-keys to kernel/relink-kit inputs only (zero generic cache key drift)
+- 2026-12-23T16:21Z OS coordinator: on main the variant's run now takes 19 minutes (51375944256), with the kernel taken from the saved entry. Without it, a run takes about 95.
+  - The second item waits for the first work branch that uses main's entry: the firmware reader's run, 51376326551.

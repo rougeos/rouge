@@ -1,0 +1,258 @@
+# One command of an agent on a hosted runner: a repeat, a fault put in on purpose, a small build
+# (T886; agents/ci.md, "An agent's own short job"). Started by hand only, with
+# `kit/tests/tools/remote start --hosted BRANCH -- COMMAND`, which also reads the answer.
+#
+# A run of it is a trial and not a check: nothing lands on a green one.
+#
+# The repository is public, and so are a run's command, its output and its files. None of them may
+# hold a secret, a personal detail, a path of someone's machine or a security fault not yet fixed.
+#
+# What keeps a trial apart from the runs that are trusted:
+# - It runs on the branch it tries, never on main. A real run takes the artifacts of main and of
+#   its own branch only (kit/tests/ci/renderer.sh, find), and a red trial marks no commit of main.
+# - It may read the repository and its artifacts, and nothing more: no secret, no environment.
+# - It uses no Actions cache, and saves nothing but its one artifact, kit-job, which no run reads.
+# - Every input reaches a shell through an environment variable, never as text of a script.
+# - After the command has run, no step runs a file of the checkout, which the command can write to.
+# - Each run is alone in its concurrency group: it cancels no run, and no run waits for it.
+name: kit-job
+run-name: "kit-job ${{ inputs.agent }} ${{ inputs.task }} (${{ inputs.arch }}) ${{ inputs.id }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: The bash command, run in kit/ of the branch. PUBLIC, as are its output and files
+        type: string
+        required: true
+      agent:
+        description: The agent's name on the board
+        type: string
+        required: true
+      task:
+        description: The task's id
+        type: string
+        required: true
+      arch:
+        description: The runner's architecture
+        type: choice
+        options: [arm64, x86_64]
+        default: arm64
+      container:
+        description: The container the command runs in
+        type: choice
+        # Another one gets its line in the step that starts it, below.
+        options: [kit]
+        default: kit
+      rust:
+        description: The command compiles the framework's Rust (fetches the renderer's compiled build too)
+        type: boolean
+        default: false
+      id:
+        description: A word of the tool's own, by which it finds the run
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+  # To find and download what an earlier run of kit.yml built.
+  actions: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: kit-job-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  job:
+    name: job (${{ inputs.arch }})
+    if: ${{ github.repository == 'rougeos/rouge' && github.ref_type == 'branch' && github.ref != 'refs/heads/main' }}
+    runs-on: ${{ inputs.arch == 'x86_64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
+    # The command has 45 minutes of them (below).
+    timeout-minutes: 60
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: What this is
+      env:
+        COMMAND: ${{ inputs.command }}
+      run: |
+        echo "T0=$(date +%s)" >> "$GITHUB_ENV"
+        echo "CARGO_HOME_HOST=$RUNNER_TEMP/cargo" >> "$GITHUB_ENV"
+        mkdir -p "$RUNNER_TEMP/kit-job" build/job-files
+        {
+          echo "A trial and not a check: nothing lands on it (agents/ci.md)."
+          echo; printf '%s\n' "$COMMAND" | sed 's/^/    /'
+        } >> "$GITHUB_STEP_SUMMARY"
+
+    # The native module, the system helper, the virtual pointer and the scrolling tool that a run
+    # of kit.yml built from the same sources: on this branch, on main, or among the hundred newest
+    # builds of the repository's other branches (a landing on main often starts no run, and a branch
+    # that merged it has built the same). The files listed here are compared as git names them, so
+    # only a run whose every one is the same is taken, the workflow that built them included. With
+    # them, when that run still has it and its sources are the same, our compositor.
+    - name: Find what a kit run built from the same sources
+      id: built
+      if: inputs.container == 'kit'
+      env:
+        GH_TOKEN: ${{ github.token }}
+        BRANCH: ${{ github.ref_name }}
+        ARCH: ${{ runner.arch }}
+      run: |
+        sources=(kit/crates kit/system kit/design/theme.css kit/Cargo.toml kit/Cargo.lock kit/rust-toolchain.toml
+          kit/.cargo .cargo desktop/compositor/protocols kit/tests/ci/box-base kit/tests/ci/setup-fedora.sh
+          .github/workflows/kit.yml)
+        key() { { git ls-tree -r "$1" -- "${@:2}" || echo "unreadable $1"; } | grep -v '\.md$' | sha256sum; }
+        runs() { # the newest runs of kit.yml on branch $1, this repository's own: "id commit"
+          gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/kit.yml/runs" -f branch="$1" -F per_page=20 \
+            --jq '.workflow_runs[] | select(.head_repository.id == .repository.id) | "\(.id) \(.head_sha)"'
+        }
+        others() { # the newest builds of any branch of this repository, the same way
+          gh api -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name="kit-bin-$ARCH" -F per_page=100 \
+            --jq '.artifacts[] | select(.expired == false and .workflow_run.head_repository_id == .workflow_run.repository_id) | "\(.workflow_run.id) \(.workflow_run.head_sha)"'
+        }
+        list=$({ runs "$BRANCH"; runs main; others; } || true)
+        shas=$(cut -d' ' -f2 <<<"$list" | sort -u)
+        # Their trees only, no file: enough to compare.
+        fetch() { git fetch -q --depth 1 --filter=blob:none origin "$@"; }
+        # shellcheck disable=SC2086 # commit ids, one word each
+        [ -z "$shas" ] || fetch $shas || for sha in $shas; do fetch "$sha" || true; done
+        want=$(key HEAD "${sources[@]}")
+        how() { git show "$1:kit/tests/ci/suite.sh" | sed -n '/^build)/,/;;/p'; } # the commands that build them
+        run= compositor=
+        while read -r id sha; do
+          [ -n "$id" ] && [ "$(key "$sha" "${sources[@]}")" = "$want" ] && [ "$(how "$sha")" = "$(how HEAD)" ] || continue
+          names=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | .name') || continue
+          grep -qx "kit-bin-$ARCH" <<<"$names" || continue
+          run=$id
+          if grep -qx "kit-compositor-$ARCH" <<<"$names" && [ "$(key "$sha" desktop/compositor)" = "$(key HEAD desktop/compositor)" ]; then compositor=yes; fi
+          break
+        done <<<"$list"
+        echo "run=$run" >> "$GITHUB_OUTPUT"; echo "compositor=$compositor" >> "$GITHUB_OUTPUT"
+        if [ -n "$run" ]; then echo "built files: from run $run${compositor:+, our compositor too}"; else echo "built files: none, no kit run has built these sources"; fi
+
+    # For a command that compiles the framework: the renderer as an earlier run compiled it, as in
+    # kit.yml. Read only: a build made here is not kept.
+    - name: Find the renderer built by an earlier run
+      id: renderer
+      if: inputs.container == 'kit' && inputs.rust
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        kit/tests/ci/host-prepare.sh 24
+        key=$(kit/tests/ci/renderer.sh key)
+        run=$(kit/tests/ci/renderer.sh find "$key" || true)
+        echo "key=$key" >> "$GITHUB_OUTPUT"; echo "run=$run" >> "$GITHUB_OUTPUT"
+        if [ -n "$run" ]; then echo "renderer artifact $key: from run $run"; else echo "renderer artifact $key: none, a cold build"; fi
+    - name: Download it
+      if: steps.renderer.outputs.run != ''
+      timeout-minutes: 10
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: ${{ steps.renderer.outputs.key }}
+        path: ${{ runner.temp }}/renderer
+        run-id: ${{ steps.renderer.outputs.run }}
+        github-token: ${{ github.token }}
+    - name: Unpack it
+      if: steps.renderer.outputs.run != ''
+      run: kit/tests/ci/renderer.sh unpack "$RUNNER_TEMP/renderer"
+
+    # After the renderer's, whose unpacking replaces kit/target/release.
+    - name: Get the built files
+      if: steps.built.outputs.run != ''
+      timeout-minutes: 5
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: kit-bin-${{ runner.arch }}
+        path: kit/target
+        run-id: ${{ steps.built.outputs.run }}
+        github-token: ${{ github.token }}
+    - name: Get our compositor
+      if: steps.built.outputs.compositor != ''
+      timeout-minutes: 5
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: kit-compositor-${{ runner.arch }}
+        path: kit/target/compositor
+        run-id: ${{ steps.built.outputs.run }}
+        github-token: ${{ github.token }}
+
+    - name: Start the container
+      timeout-minutes: 25
+      env:
+        CONTAINER: ${{ inputs.container }}
+        COMMAND: ${{ inputs.command }}
+      run: |
+        case "$CONTAINER" in
+        kit)
+          for f in release/vinput release/examples/scroll_trace addon/kit-system compositor/rouge-compositor; do
+            if [ -f "kit/target/$f" ]; then chmod +x "kit/target/$f"; fi
+          done
+          kit/tests/ci/box.sh start --rust
+          { echo "BOX=kit-box"; echo "BOX_USER=ci"; echo "BOX_DIR=/src/kit"; } >> "$GITHUB_ENV"
+          # The workspace's packages, unless the command installs them itself.
+          if [[ "$COMMAND" != *"npm ci"* ]]; then
+            docker exec -u ci -w /src kit-box bash -lc 'npm ci --no-audit --no-fund' || echo "::warning::npm ci failed: the command runs without the workspace's packages"
+          fi ;;
+        *) echo "::error::no container named $CONTAINER"; exit 2 ;;
+        esac
+
+    # As the build machine runs it (kit/tests/tools/remote): the same shell, folder, user and
+    # variables. KIT_JOB_FILES is the folder whose files come back. The runner reads no workflow
+    # command (`::name::`) in the output.
+    - name: Run the command
+      id: run
+      env:
+        COMMAND: ${{ inputs.command }}
+        MODULES: ${{ steps.built.outputs.run }}
+        RENDERER: ${{ steps.renderer.outputs.run }}
+      run: |
+        out=$RUNNER_TEMP/kit-job; t=$(date +%s); code=0
+        quiet=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n'); echo "::stop-commands::$quiet"
+        timeout -k 10 45m docker exec -e KIT_IN_BOX=1 -e KIT_CI_LOGS=/src/build/ci-logs -e KIT_JOB_FILES=/src/build/job-files \
+          -e KIT_BUILT="${MODULES:+yes}" -e CARGO_BUILD_JOBS="$(nproc)" \
+          -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
+          -u "$BOX_USER" -w "$BOX_DIR" "$BOX" bash -lc "set -o pipefail; cd $BOX_DIR; $COMMAND" </dev/null 2>&1 \
+          | tee "$out/output.log" || code=$?
+        echo "::$quiet::"
+        if [ "$code" = 124 ] || [ "$code" = 137 ]; then echo "kit-job: exit $code: the command was stopped (at its limit of 45 minutes, or for memory)" | tee -a "$out/output.log"; fi
+        {
+          echo "exit=$code"
+          echo "branch=$GITHUB_REF_NAME"
+          echo "commit=$GITHUB_SHA"
+          echo "arch=$RUNNER_ARCH"
+          echo "processors=$(nproc)"
+          echo "modules=${MODULES:-none}"
+          echo "renderer=${RENDERER:-none}"
+          echo "prepared_s=$(( t - T0 ))"
+          echo "command_s=$(( $(date +%s) - t ))"
+        } | tee "$out/about"
+        exit "$code"
+
+    # Nothing from here on runs a file of the checkout, and .git goes, so that the checkout action's
+    # own last step reads no git setting the command may have written. The files go in one archive,
+    # in which a link stays a link and is not followed.
+    - name: Pack the files it wrote
+      if: always()
+      run: |
+        out=$RUNNER_TEMP/kit-job
+        docker rm -f "${BOX:-kit-box}" >/dev/null 2>&1 || true
+        rm -rf .git
+        if [ -z "$(ls -A build/job-files 2>/dev/null)" ]; then echo "files=none" >> "$out/about"; exit 0; fi
+        mb=$(du -sm build/job-files | cut -f1)
+        if [ "$mb" -gt 500 ]; then echo "files=not kept, $mb MB is over the limit of 500" | tee -a "$out/about"
+        elif tar -C build -czf "$out/files.tar.gz" job-files; then echo "files=$mb MB" >> "$out/about"
+        else echo "files=incomplete, some could not be read" | tee -a "$out/about"
+        fi
+    - name: Hand back the output, the exit code and the files
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: kit-job
+        path: ${{ runner.temp }}/kit-job
+        retention-days: 7
+        if-no-files-found: ignore

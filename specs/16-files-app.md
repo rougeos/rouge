@@ -103,7 +103,9 @@ Kit T800 starts with cancellable copies of a regular file between open folders. 
 
 T726 and T727 cover a move on one volume without replacing an existing file. T848 binds the transfer to the selection and the two displayed folders. T846 checks again before moving. Another writer can change a name between the last check and the rename. After a successful rename, check for the selected item at the destination. If it differs or cannot be confirmed, say where Files checked and what it found. Do not guess when it changed, reverse the move automatically or retry it.
 
-Cross-volume source removal and how to record unfinished work for recovery remain open.
+**Open (Q521, T881).** After a crash, Files may have published a destination just before it stopped. A missing completion record leaves the outcome uncertain. Should the recovery report identify the source and destination of each affected transfer, or give only counts by operation? Keeping names in the private window database helps a person check the result but can leave names in backups.
+
+Cross-volume source removal remains open.
 
 ## Restoring a selection
 

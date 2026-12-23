@@ -341,6 +341,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // Its part in the window's shape on our compositor (shape.rs): what moves the window, what
     // keeps its presses there, where the controls go.
     e = crate::shape::element(e, h, n, id);
+    // The window's content, whose size the window may first be shown at (content_size.rs).
+    e = crate::content_size::element(e, n, id);
     if let Some(r) = forced_ring.as_ref().filter(|_| boxed.is_none()) {
         // A preview of keyboard focus: the ring drawn as the focus ring is, but always.
         e = e.outline(r.0, r.1, paint::cv(&r.2, dark))
@@ -534,7 +536,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         };
         e = if n.kind == Kind::Input { e.on_key_preview(handler) } else { e.on_key(handler) };
     }
-    if let Some(f) = p.focusable {
+    // Pressable things are Tab stops unless the app says otherwise (the core's rule, which
+    // `focusFirst` answers by).
+    if let Some(f) = p.focusable() {
         e = e.focusable(f)
     }
     // The pointer's shape over the element and while a press on it is held (the renderer keeps
@@ -548,12 +552,6 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         // Return itself (a field with a submit handler and multi-line text decide in the field).
         if matches!(p.role, Some(Role::Link | Role::MenuItem | Role::Option)) {
             e = e.press_on_return()
-        }
-        // Pressable things are Tab stops unless the app says otherwise (`focusable: false`: the
-        // window controls, a field's clear button; still pressed by pointer and assistive
-        // technology).
-        if p.focusable != Some(false) {
-            e = e.focusable(true)
         }
         e = e.on_press(move |_h: &mut Host, tx: &mut Tx| {
             let m = tx.mods();
@@ -760,37 +758,16 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     }
     .motion(Spring::NONE)
         // The window's activation: `inactive:` styles follow it, with no JavaScript render; and
-        // losing it closes what a press outside would close (overlay.rs, T560).
-        .on_window_focus(|h: &mut Host, focused: bool, _tx: &mut Tx| {
-            // The keyboard gone to a popup of this window's own is not the window left: the popup
-            // host closes its popups when the window really loses it (popups.rs).
-            #[cfg(feature = "overlay-surfaces")]
-            let to_popup = crate::popups::has_popups();
-            #[cfg(not(feature = "overlay-surfaces"))]
-            let to_popup = false;
-            if !focused && h.window_focused && !to_popup {
-                overlay::window_left(h);
-            }
-            let was_inactive = h.window_inactive;
-            h.window_focused = focused;
-            // A window whose menu holds the keyboard still looks active, as on macOS; drawn
-            // inactive, the whole window was drawn again as the menu opened, and again at the
-            // next press (a frame each on a slow painter: T535).
-            if focused || !to_popup {
-                h.window_inactive = !focused;
-            }
-            #[cfg(feature = "overlay-surfaces")]
-            crate::popups::parent_focus(focused);
-            // A focus event runs a view, and so a frame, only when the window's shown look
-            // changes (active or inactive): the focus=true after its own popup held the keyboard
-            // changes nothing, and drew a whole frame on a slow painter before the press.
-            if h.window_inactive == was_inactive {
-                _tx.live_only();
-            }
-        });
+        // leaving the window closes what a press outside would close (activation.rs, T560).
+        .on_window_focus(crate::activation::keyboard);
     let flow = kit_core::motion::flow(&Default::default(), h.tree.root.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
     for &c in &h.tree.root {
         root = child(h, root, c, &inh, env, flow)
+    }
+    // The window's edge, over the content and under what opens over it (shape.rs).
+    crate::shape::drawn_in(env.dark);
+    if let Some(rim) = crate::shape::rim(cx, env.dark) {
+        root = root.child(rim)
     }
     // The overlay layer, above the content (overlay.rs); the busy layer above both.
     root = root.child(overlay::layer());
