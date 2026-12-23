@@ -88,11 +88,21 @@ sed -i 's/org\.rouge\.Test\.Platform\b/org.rouge.Test.Platform2/g' "$rt/metadata
 flatpak build-export --runtime --files=usr --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" \
   "$dir/repo" "$rt" 1 >/dev/null
 
-# The app: one script, which runs what it is given in the sandbox.
+# The app: one script, which runs what it is given in the sandbox, and a
+# desktop entry that declares one kind of file, so that the install's
+# trigger builds the cache of the user's exported entries and GIO finds the
+# app for that kind (accounts.py F10, task T564).
 app="$dir/app"
-mkdir -p "$app/files/bin" "$app/export"
+mkdir -p "$app/files/bin" "$app/export/share/applications"
 printf '#!/bin/sh\necho hello from org.rouge.Test\n' > "$app/files/bin/hello"
 chmod 755 "$app/files/bin/hello"
+cat > "$app/export/share/applications/org.rouge.Test.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Rouge test app
+Exec=hello %f
+MimeType=application/x-rouge-test;
+EOF
 cat > "$app/metadata" <<EOF
 [Application]
 name=org.rouge.Test
