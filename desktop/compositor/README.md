@@ -76,15 +76,17 @@ shares no build with the renderer.
       is the browser.
     - GTK 3 does not count beside `libdecor*` or `libSDL*`: libdecor maps it to draw a title bar for a
       program that draws its own content (SDL's do). That program is unknown.
-    - It is read from `/proc/PID/maps` once for a client, before its first window's first configure,
-      on a thread of its own. The window waits for it 100 ms at most; later than that, the client is
-      unknown for as long as it lives.
+    - It is read from `/proc/PID/maps` once for a client, from its first window's first configure on,
+      on a thread of its own. Nothing waits for it, that configure least of all: a program may draw one
+      round trip after it asks, as `wl-copy` does, and is ended if the configure is not there (T1007).
+    - A stroke before the answer is sent as an unknown app's is, undivided: its content goes further
+      until the answer is in, and nothing else changes. (Every app's did before T755.)
     - An app can only lie about itself, and only its own scrolling changes.
     - Touchpads only: a wheel's click and a continuous source are sent as they come, to every app.
     - What it does not cover: a program that draws its own scrolling in a toolkit's window (a
       terminal, an office suite) gets that toolkit's factor all the same. The factors were measured
       up and down, and are used across too. Qt 5 was not measured, so it is unknown.
-    - `windows` on the control socket says each window's `toolkit`.
+    - `windows` on the control socket says each window's `toolkit` (null: not read yet).
   - One glide in every app (T755, D222; `src/glide.rs`): our own apps glide by themselves after a
     flick, from the scroll and its stop. For an app of a toolkit in the table above, the compositor
     glides: after the lift it goes on sending the finger's scroll along the same curve as our apps'
@@ -2162,10 +2164,11 @@ Then one scroll distance in every app (T755, `toolkits`), with probes that map a
 toolkit's (`PROBE_MAPS`), each in a folder no system has: each is known as that toolkit, 60 points
 of a finger move its content by 60 once multiplied by its factor, as do 20 made of steps of a tenth
 of a point, down and across; a wheel's click and a continuous source are untouched; the mixed and
-the unmarked ones are unknown, and sent what they were before. Then with each read held for a second
-(`ROUGE_COMPOSITOR_TEST_TOOLKIT_MS`, test input only): the window waits its 100 ms and no longer,
-the control socket answers meanwhile, the client stays unknown once the answer is in, and 40 such
-clients at once all get their window.
+the unmarked ones are unknown, and sent what they were before. Then with each read held for two
+seconds (`ROUGE_COMPOSITOR_TEST_TOOLKIT_MS`, test input only): a client that draws one round trip
+after its first commit, as `wl-copy` does, has its configure in it and is mapped (T1007); a stroke
+meanwhile is sent as it came, and by the toolkit's factor once the answer is in; and 40 such clients
+at once all get their window.
 
 Then the glide in other toolkits' apps (T755, `glides`), with the same stand-ins and what each gets
 read from the probe's log, by the events' own times: after a flick at 3,000 points a second, the

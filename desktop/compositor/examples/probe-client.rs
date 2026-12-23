@@ -8,6 +8,9 @@
 //!   toplevel W H RRGGBB [maximized] [feedback] [nobuffer]
 //!                                                map a window (nobuffer: configure only; feedback: ask
 //!                                                presentation feedback for its first frame)
+//!   toplevel ... hasty                           as wl-copy does: one round trip after the first commit,
+//!                                                then its picture. "late": no configure in that round trip
+//!                                                (and no picture: the compositor would end the client)
 //!   unmap                                        commit a null buffer
 //!   remap                                        map it again (initial commit, configure, buffer)
 //!   maximize                                     set_maximized; answers "configures N"
@@ -789,7 +792,19 @@ fn main() {
                     d.set_mode(zxdg_toplevel_decoration_v1::Mode::ServerSide);
                     wn.decoration = Some(d);
                 }
-                if flags.contains(&"nobuffer") {
+                let mut said = "ok";
+                if flags.contains(&"hasty") {
+                    cx.state.configured = false;
+                    wn.surface.commit();
+                    cx.roundtrip();
+                    if cx.state.configured {
+                        cx.draw(&mut wn);
+                        wn.surface.commit();
+                        cx.roundtrip();
+                    } else {
+                        said = "late";
+                    }
+                } else if flags.contains(&"nobuffer") {
                     cx.asked_for(&wn.surface);
                     cx.state.configured = false;
                     wn.surface.commit();
@@ -800,7 +815,7 @@ fn main() {
                     cx.map(&mut wn, flags.contains(&"feedback"));
                 }
                 win = Some(wn);
-                "ok".to_string()
+                said.to_string()
             }
             ["extra", n, w, h, rgb, more @ ..] => {
                 let (n, w, h, rgb): (usize, i32, i32, u32) = (n.parse().unwrap(), w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());

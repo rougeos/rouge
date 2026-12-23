@@ -2472,11 +2472,13 @@ pub fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
         let sent = with_states(surface, |states| {
             states.data_map.get::<XdgToplevelSurfaceData>().unwrap().lock().unwrap().initial_configure_sent
         });
-        // (With its client's toolkit known, toolkit.rs.)
-        if !sent && state.toolkit_first(surface) {
+        // At once, whatever else is to be known of the client: it may count
+        // on it within one round trip (T1007).
+        if !sent {
             let bounds = state.room_told(toplevel);
             toplevel.with_pending_state(|s| s.bounds = Some(bounds));
             toplevel.send_configure();
+            state.toolkit_ask(surface);
         }
         return;
     }

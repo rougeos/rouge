@@ -11119,13 +11119,13 @@ def first_place(renderer, target, work):
 
 def toolkits(renderer, target, work):
     """T755 (D222): a client's toolkit is known from the files its process has
-    mapped, whatever their folder, before its first window's first
-    configure, and a finger's scroll is divided by that toolkit's factor
-    (docs/toolkits.md), so that every app's content moves as far. A wheel's
-    click and a continuous source's scroll are not, and a client that maps
-    none of them gets the plain values. A process whose list cannot be read
-    in time is unknown: its window waits 100 ms and no more, and nobody else
-    waits for it."""
+    mapped, whatever their folder, and a finger's scroll is divided by that
+    toolkit's factor (docs/toolkits.md), so that every app's content moves as
+    far. A wheel's click and a continuous source's scroll are not, and a
+    client that maps none of them gets the plain values. Nothing waits for
+    the answer (T1007): a window's first configure is there within one round
+    trip, also while its client's process is still read; until that is over
+    the window gets the plain values."""
     rt = os.path.join(work, renderer + "-toolkits")
     os.mkdir(rt, 0o700)
     name = f"{renderer}: toolkits"
@@ -11165,6 +11165,8 @@ def toolkits(renderer, target, work):
                                        (("libQt6Quick.so.6", "libQt6Widgets.so.6"), "unknown", 1), (("chrome_100_percent.pak", "libcef.so"), "unknown", 1)):
             p = app(cenv, *files)
             p("toplevel 300 300 3355aa")
+            # (Before its first scroll. A window just drawn may still be read.)
+            wait_for(lambda: window(ctl).get("toolkit"), 2)
             w = window(ctl)
             check(w.get("toolkit") == toolkit, f"{name}: a client that maps {files or 'none of them'} is {w.get('toolkit')} (want {toolkit})")
             ask(ctl, {"cmd": "test_motion", "x": w["x"] + 150, "y": w["y"] + 100})
@@ -11192,32 +11194,35 @@ def toolkits(renderer, target, work):
             p.close()
         stop(comp, log)
 
-    # Each read a second longer, as one that its process holds.
+    # Each read two seconds longer, as one that its process holds.
     probes.clear()
-    comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-toolkits-slow", {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_TOOLKIT_MS": "1000"})
+    comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-toolkits-slow", {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_TOOLKIT_MS": "2000"})
     try:
+        ask(ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
         p = app(cenv, "libgtk-4.so.1")
         # (Connected, and the compositor's own start over.)
         p("scrolled")
         wait_for(lambda: ask(ctl, {"cmd": "frames"})["frames"]["drawn"] >= 1, 2.0)
-        p.p.stdin.write("toplevel 300 300 3355aa\n")
-        p.p.stdin.flush()
-        slowest = 0.0
+        # As wl-copy: a picture one round trip after the first commit.
         t0 = time.monotonic()
-        while time.monotonic() - t0 < 0.08:
-            t = time.monotonic()
-            ask(ctl, {"cmd": "info"})
-            slowest = max(slowest, time.monotonic() - t)
-        p.p.stdout.readline()
-        waited = float(p("first-configure"))
-        time.sleep(1.2)
-        w = window(ctl)
-        check(90 <= waited <= 400 and slowest < 0.06 and w.get("toolkit") == "unknown",
-              f"{name}: a process that is not read in time: its window waits {waited:.0f} ms (100 at most, and a loaded machine), "
-              f"everyone else {slowest * 1000:.0f} ms at most, and it is {w.get('toolkit')} for good, also once the answer is in")
-        p("extra 1 200 150 aa5533")
-        check(all(x.get("toolkit") == "unknown" for x in ask(ctl, {"cmd": "windows"})["windows"]), f"{name}: its next window does not wait again")
-        # More than may be read at once: none is left without its configure.
+        said = p("toplevel 300 300 3355aa hasty")
+        w = window(ctl) or {}
+        check(said == "ok" and w.get("mapped") and w.get("toolkit", "-") is None,
+              f"{name}: a process still being read ({w.get('toolkit', 'no window')}): its window has its first configure within one round trip, and its picture: {said}")
+        ask(ctl, {"cmd": "test_motion", "x": w.get("x", 0) + 150, "y": w.get("y", 0) + 100})
+        p("scrolled-reset")
+        stroke(ctl, 6, 10)
+        early = got(p)
+        reading = (window(ctl) or {}).get("toolkit", "-") is None
+        check(reading and abs(early["v"] - 60) < 0.06 and early["stops"] == 1, f"{name}: a stroke before the answer is sent as it came: {early} (still read: {reading})")
+        known = wait_for(lambda: (window(ctl) or {}).get("toolkit"), 5)
+        took = time.monotonic() - t0
+        p("scrolled-reset")
+        stroke(ctl, 6, 10)
+        late = got(p)
+        check(known and (window(ctl) or {}).get("toolkit") == "gtk4" and abs(late["v"] * 2.5 - 60) < 0.06,
+              f"{name}: and by its toolkit's factor once the answer is in, {took:.1f} s after it asked: {late}")
+        # More than may be read at once: each has its configure all the same.
         many = [app(cenv, "libgtk-4.so.1") for _ in range(40)]
         for m in many:
             m.p.stdin.write("toplevel 60 40 3355aa\n")
@@ -11259,6 +11264,7 @@ def glides(renderer, target, work):
         probes.append(p)
         p(f"toplevel 300 300 {colour}")
         p("hold")
+        wait_for(lambda: window(ctl)["toolkit"], 2)
         w = window(ctl)
         point(w)
         return p, w

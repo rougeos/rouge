@@ -7,10 +7,12 @@
 //! is the file's name, never its folder (a sandbox has it elsewhere), and
 //! never the app's name.
 //!
-//! - **When.** Read once for a client, at its first window. That window's
-//!   first configure waits for the answer, `WAIT` at most, so that whatever
-//!   depends on the toolkit is right from the first configure on. An answer
-//!   that comes later is not used: unknown, for as long as the client lives.
+//! - **When.** Read once for a client, from its first window's first
+//!   configure on. Nothing waits for the answer, that configure least of all:
+//!   a program may give its window a picture one round trip after it asks, as
+//!   wl-copy does, and is ended if the configure is not there by then
+//!   (T1007). Until the answer is in, its scroll is sent as an unknown
+//!   toolkit's: undivided, as the protocol says.
 //! - **Where.** On a thread of its own. The kernel gives a process's list
 //!   under that process's own memory lock, so the read can wait for as long
 //!   as the process likes: an app in a sandbox must not hold the desktop by
@@ -29,10 +31,7 @@ use std::{
 };
 
 use smithay::reexports::{
-    calloop::{
-        channel::{self, Sender},
-        timer::{TimeoutAction, Timer},
-    },
+    calloop::channel::{self, Sender},
     wayland_server::{Client, Resource, protocol::wl_surface::WlSurface},
 };
 
@@ -42,8 +41,6 @@ use crate::{
     state::{ClientState, Comp},
 };
 
-/// How long a window's first configure waits for the answer.
-const WAIT: Duration = Duration::from_millis(100);
 /// Reads in progress at most, of everyone and of one app.
 const READS: usize = 32;
 const READS_EACH: usize = 4;
@@ -176,12 +173,12 @@ fn read(pid: libc::pid_t) -> Toolkit {
 }
 
 /// What is known of a client's toolkit (in its `ClientState`).
-#[derive(Debug, Default)]
+#[derive(Clone, Copy, Debug, Default)]
 pub enum Known {
     #[default]
     NotAsked,
-    /// Being read: the windows whose first configure waits for it.
-    Asked(Vec<WlSurface>),
+    /// Being read.
+    Asked,
     Is(Toolkit),
 }
 
@@ -206,7 +203,7 @@ impl Reads {
             if let channel::Event::Msg((n, toolkit, took)) = event
                 && let Some((client, _)) = state.toolkits.of.remove(&n)
             {
-                state.toolkit_is(&client, toolkit, Some(took));
+                answered(&client, toolkit, took);
             }
         }) {
             Ok(_) => Some(tx),
@@ -239,79 +236,43 @@ impl Reads {
     }
 }
 
-/// The toolkit of a surface's client. Known from before its first window's
-/// first configure; unknown before.
+/// The toolkit of a surface's client; unknown until it is read.
 pub fn of(surface: &WlSurface) -> Toolkit {
-    surface.client().map_or(Toolkit::Unknown, |c| of_client(&c))
+    read_of(surface).unwrap_or_default()
 }
 
-pub fn of_client(client: &Client) -> Toolkit {
-    client.get_data::<ClientState>().map_or(Toolkit::Unknown, |d| match *known(&d.toolkit) {
-        Known::Is(t) => t,
-        _ => Toolkit::Unknown,
-    })
+/// The same; None until it is read.
+pub fn read_of(surface: &WlSurface) -> Option<Toolkit> {
+    match *known(&surface.client()?.get_data::<ClientState>()?.toolkit) {
+        Known::Is(t) => Some(t),
+        _ => None,
+    }
 }
 
 fn known(of: &Mutex<Known>) -> std::sync::MutexGuard<'_, Known> {
     of.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// The answer for a client. It is the only one: what is known stays.
+fn answered(client: &Client, toolkit: Toolkit, took: Duration) {
+    let Some(data) = client.get_data::<ClientState>() else { return };
+    *known(&data.toolkit) = Known::Is(toolkit);
+    tracing::debug!("toolkit: {} for {:?}, read in {:.2} ms", toolkit.name(), data.process.and_then(Process::pid), took.as_secs_f64() * 1000.0);
+}
+
 impl Comp {
-    /// A window asks for its first configure: whether its client's toolkit is
-    /// known by now. If not, it is asked for, and the configure is sent when
-    /// the answer is in (`toolkit_is`).
-    pub fn toolkit_first(&mut self, surface: &WlSurface) -> bool {
-        let Some(client) = surface.client() else { return true };
-        let Some(data) = client.get_data::<ClientState>() else { return true };
+    /// A window got its first configure: its client's toolkit is asked for,
+    /// once.
+    pub fn toolkit_ask(&mut self, surface: &WlSurface) {
+        let Some(client) = surface.client() else { return };
+        let Some(data) = client.get_data::<ClientState>() else { return };
         let mut now = known(&data.toolkit);
-        match &mut *now {
-            Known::Is(_) => return true,
-            Known::Asked(waiting) => {
-                if !waiting.contains(surface) {
-                    waiting.push(surface.clone());
-                }
-                return false;
-            }
-            Known::NotAsked => {}
+        if !matches!(*now, Known::NotAsked) {
+            return;
         }
         // The shell's pieces are ours. (Their connections have no process.)
         let started = data.process.and_then(Process::pid).is_some_and(|pid| self.toolkits.start(&client, crate::clients::key_of(data), pid));
-        if !started {
-            *now = Known::Is(Toolkit::Unknown);
-            return true;
-        }
-        *now = Known::Asked(vec![surface.clone()]);
-        drop(now);
-        let its = client.clone();
-        let timer = self.handle.insert_source(Timer::from_duration(WAIT), move |_, _, state| {
-            state.toolkit_is(&its, Toolkit::Unknown, None);
-            TimeoutAction::Drop
-        });
-        if let Err(e) = timer {
-            tracing::error!("toolkits: nothing ends the wait for one: {e}");
-            self.toolkit_is(&client, Toolkit::Unknown, None);
-        }
-        false
-    }
-
-    /// The answer for a client, or the end of the wait for it (`took` None):
-    /// the first of the two counts, and its windows get their first
-    /// configure.
-    fn toolkit_is(&mut self, client: &Client, toolkit: Toolkit, took: Option<Duration>) {
-        let Some(data) = client.get_data::<ClientState>() else { return };
-        let mut now = known(&data.toolkit);
-        let Known::Asked(waiting) = &mut *now else { return };
-        let waiting = std::mem::take(waiting);
-        *now = Known::Is(toolkit);
-        drop(now);
-        match took {
-            Some(t) => tracing::debug!("toolkit: {} for {:?}, read in {:.2} ms", toolkit.name(), data.process.and_then(Process::pid), t.as_secs_f64() * 1000.0),
-            None => tracing::info!("toolkit: {:?} not read within {} ms: unknown", data.process.and_then(Process::pid), WAIT.as_millis()),
-        }
-        for surface in waiting.iter().filter(|s| s.is_alive()) {
-            crate::state::ensure_initial_configure(self, surface);
-        }
-        let _ = self.dh.flush_clients();
+        *now = if started { Known::Asked } else { Known::Is(Toolkit::Unknown) };
     }
 }
 
