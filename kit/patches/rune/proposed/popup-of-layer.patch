@@ -37,13 +37,13 @@ connection has no protocol error.
  crates/rune-host/src/platform/layer_shell/role.rs  |   1 +
  .../rune-host/src/platform/layer_shell/surface.rs  |  12 ++
  crates/rune-host/src/platform/wayland.rs           |  14 +++
- crates/rune-shell/src/popup/host.rs                |  41 ++++++-
+ crates/rune-shell/src/popup/host.rs                |  40 ++++++-
  crates/rune-shell/src/popup/host/backend.rs        |   8 ++
  .../rune-shell/src/popup/host/backend/wayland.rs   | 122 ++++++++++++++++++---
  crates/rune-shell/src/popup/host/unix.rs           |  18 +++
  crates/rune-shell/src/popup/wayland/wire.rs        |  97 +++++++++++++++-
  .../src/popup/wayland/wire/controller.rs           |  54 +++++++--
- 15 files changed, 428 insertions(+), 36 deletions(-)
+ 15 files changed, 428 insertions(+), 35 deletions(-)
 
 diff --git a/changelog/unreleased/2026-12-23-popups-of-a-layer-surface.md b/changelog/unreleased/2026-12-23-popups-of-a-layer-surface.md
 new file mode 100644
@@ -309,19 +309,18 @@ index 7253094d5..de90b9c0f 100644
          #[inline(always)]
          #[doc(hidden)] pub fn mark_display_dead(_display_ptr: usize) {}
 diff --git a/crates/rune-shell/src/popup/host.rs b/crates/rune-shell/src/popup/host.rs
-index 16bfe91aa..c4467effd 100644
+index 16bfe91aa..ef7154f14 100644
 --- a/crates/rune-shell/src/popup/host.rs
 +++ b/crates/rune-shell/src/popup/host.rs
-@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
- 
+@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
  use rune_core::fx::FxHashMap;
  
--use crate::WindowHandle;
-+use crate::{OverlayHandle, WindowHandle};
+ use crate::WindowHandle;
++use crate::overlay::OverlayHandle;
  
  #[doc(hidden)] pub mod backend;
  #[doc(hidden)] pub mod content;
-@@ -204,7 +204,8 @@ impl Default for PopupHost {
+@@ -204,7 +205,8 @@ impl Default for PopupHost {
  }
  
  impl PopupHost {
@@ -331,7 +330,7 @@ index 16bfe91aa..c4467effd 100644
      pub fn new() -> Self {
          let _host_id = NEXT_HOST_ID.fetch_add(1, Ordering::Relaxed);
          #[cfg(target_os = "macos")]
-@@ -287,8 +288,35 @@ impl PopupHost {
+@@ -287,8 +289,35 @@ impl PopupHost {
          self.parent = Some(parent);
      }
  
@@ -368,7 +367,7 @@ index 16bfe91aa..c4467effd 100644
      pub fn set_waker(&mut self, waker: impl Fn() + 'static) {
          let waker: Rc<dyn Fn()> = Rc::new(waker);
          self.backend
-@@ -296,17 +324,17 @@ impl PopupHost {
+@@ -296,17 +325,17 @@ impl PopupHost {
              .set_waker(self.parent.as_ref(), Some(waker));
      }
  
@@ -389,7 +388,7 @@ index 16bfe91aa..c4467effd 100644
      /// (non-blocking: returns `false` on non-Wayland targets, when no live shared GPU exists, or
      /// when a fractional scale is requested on a cached display lacking `wp_viewporter`).
      pub fn is_native_supported(&self) -> bool {
-@@ -421,6 +449,7 @@ impl PopupHost {
+@@ -421,6 +450,7 @@ impl PopupHost {
          if self.order.len() >= MAX_POPUPS_PER_HOST {
              return PopupOutcome::FallbackInWindow(PopupFallbackReason::PopupLimitExceeded);
          }
