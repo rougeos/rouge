@@ -101,8 +101,10 @@ Everything particular to a language comes from ICU4X, and only `src/language.rs`
 | A number's digits, separators and grouping | `icu_decimal` |
 | A language's parents (`es-MX`, `es-419`, `es`) | `icu_locale_fallback` |
 
-- Its data comes with its crates and is compiled in: 17 KB for every language. Nothing of
-  Unicode's is in this repository.
+- Its data comes with its crates and is compiled in: 17 KB of plural rules and number symbols, for
+  every language. Nothing of Unicode's is in this repository.
+- A program that says something is 197 KB larger with this crate, one that shows it 262 KB; the
+  JSON reader is 66 KB of either (arm64, size-optimized, stripped).
 - Ours: MF2, ids, the catalogs, the order of languages, the rounding (half away from zero, to three
   digits after the point, as `Intl` does it), and which languages are written right to left.
 - No function rests on `icu_experimental` yet. The second step's relative times, units, percents
@@ -117,3 +119,12 @@ product. `sha2`, for the ids, and what it needs are under MIT or Apache-2.0.
 canonical text, id, errors and texts in nine languages. `packages/intl/test/cases.test.mjs` runs the
 same file with the platform's `Intl`, so a rule changed on one side fails on the other: change the
 file first, then both.
+
+`tests/conformance.sh` runs Unicode's own cases, by hand: it fetches them into `build/`, and no run
+of the checks does. On 2026-12-23, of the 133 messages that are not MF2 all were refused. Of the
+others we read, all gave the same but three kinds, in 18 cases:
+
+- two variants with the same keys are read, and the first is taken;
+- a number written in the message is shown as it is written, whatever its function (`{4.20 :integer}`
+  gives 4.20), and so is a text given for a number;
+- of a number's options only `select` is followed; `minimumFractionDigits` is read and changes nothing.
