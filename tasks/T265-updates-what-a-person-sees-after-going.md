@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-23T05:03Z
+updated: 2026-12-23T07:27Z
 ---
 
 ## Goal
@@ -205,3 +205,10 @@ Lean: 1
   - Part B alone dispatched against that run for the one-part verdict: run 51251628462.
 - 2026-12-23T05:03Z Coordinator: the follow-up commit (8a85f60c) is read, the updater's diff, the lab script and the workflow whole. It is my ruling as given: by_order applies only under the name followed; --to another name says in one sentence when what it takes is older and takes it; everything by digest unchanged. Run 51245486222 green (image, products, lint, updates P I MS F B with B7's two new checks, and the verdict job that had failed with one part named). The lab script was played against a stand-in only; it is tried on the lab PC after the merge.
   - The decision's text for this stage is written (D185, What is built), with the ruling marked as the orchestrator's and not the owner's word; the lab spec and the plan with it. Combined branch base/next-1223 = main + the desktop pin (T591) + this + the Mac VM tool (T519): one full run, 51252427430, then each lands as its own merge
+- 2026-12-23T05:06Z Stage B agent: 05:06Z, part B alone (run 51251628462) running.
+- 2026-12-23T05:18Z Stage B agent: 05:18Z, part B alone (run 51251628462) still running.
+- 2026-12-23T05:18Z Stage B agent: follow-ups done. Part B alone (run 51251628462) green, and its verdict real: it merged the one report under parts/B and judged B1 to B7, all pass (before the fix, run 51241071936's verdict failed on the copy).
+  - Branch base/update-order at 8a85f60c; no run without job words started; the run before the merge is the coordinator's.
+- 2026-12-23T06:05Z Coordinator: the combined run 51252427430 is green on every job; going back's second stage lands on main as its own merge (f6714b56), D185 and the plan updated in it. Owed after main's run: lab/update.sh and the new status wording tried on the lab PC
+- 2026-12-23T07:25Z Coordinator: the owner shares the lab PC with the Flatpak coordinator, in agreed slots (2026-12-23). First the machine takes main's image of run 51262368424
+- 2026-12-23T07:27Z Coordinator: on the lab PC with 1.20261223.3401: the update took 53 s in all (84 MiB fetched in 5 s), and rouge-update status names the running version, the one kept to go back to and 'nothing changes' at the next restart

@@ -5,9 +5,7 @@ status: in-progress
 owner: scroll bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:37Z
-waiting: the owner
-preview: canvas kit/t539-fade-default: Tasks: the sidebar's scroll fade (compare); Files: the sidebar's scroll fade (compare)
+updated: 2026-12-23T07:35Z
 ---
 
 ## Goal
@@ -33,6 +31,9 @@ The canvas's own list and the Messages prototype do not use the Sidebar; a fade 
   - Tasks' switch shows the one catch. On the line, the 4 pt of fade at rest softens the top edge of a selected first row's highlight (Inbox here; also the code examples and the launcher's list). First row clear puts that row 4 pt down, under the fade. Files doesn't show it, because Favorites has its title above it.
   - Not decided: in the library's Sidebar cards (Components / Sidebar), the bar's top end meets the card's rounded corner while scrolling. The apps' own Files is checked after this lands.
   - your turn: for Tasks, level with the list, on the line, or first row clear; for the other apps, clear or on the line; or what to change
+- 2026-12-23T07:14Z owner: Your defaults here look good. ship it.
+- 2026-12-23T07:14Z agent, state: seen
+- 2026-12-23T07:15Z agent: Thank you. The defaults it is: Tasks level with its list, every other sidebar with its rows on the panel's top line. That keeps the soft top edge on a selected first row where a sidebar has no title above it. Next come the checks, then the coordinator lands it.
 
 ## Done when
 
@@ -58,3 +59,25 @@ The canvas's own list and the Messages prototype do not use the Sidebar; a fade 
 - 2026-12-22T17:37Z Iteration 1 posted; preview set on the two compare entries (branch at 0efa98ee). The coordinator's calls: rounded-card bar ends left open and named; topInset stays, scrollFade goes after the round; the faded highlight of a selected first row shown, with a 'first row clear' position.
 - 2026-12-22T17:37Z Iteration 1 is with the owner: two compare entries, Files (Scroll fade / Today) and Tasks (Fade, level with the list / on the line / first row clear / Today), each with a shorter second window so the sidebar scrolls. The coordinator looked at the off-screen pictures of both, light and dark: in Files the first section's title sits on the card's top line and the selected Home row is clear of the fade; in Tasks the default keeps the first row level with the task list's.
 - 2026-12-22T18:37Z No answer yet in the thread an hour after iteration 1 (posted about 17:45Z); the task is in the owner's inbox. Still waiting, nothing else in progress.
+- 2026-12-23T06:35Z The session restarted. Thread and file read first at 06:35Z on 2026-12-23: no word from the owner since iteration 1, which was posted at 17:37Z (the entry above says about 17:45Z, wrongly). The waits are running again; the branch is unchanged at 0efa98ee.
+- 2026-12-23T07:15Z The owner, 2026-12-23 07:14Z, in the thread, on iteration 1: "Your defaults here look good. ship it."
+  - Read as the design being right, with the defaults as they stand on the branch at 0efa98ee:
+  - Tasks: the fade, its first row level with the task list's (a room of 7 pt inside the list).
+  - Files and every other sidebar: the fade, rows on the panel's top line (room 0), so a selected first row with no title above it keeps the soft top edge at rest.
+  - Entries as they stood: "Tasks: the sidebar's scroll fade (compare)" and "Files: the sidebar's scroll fade (compare)".
+  - Landing is the coordinator's. The checks, the pictures and the workflow run wait for its word.
+- 2026-12-23T07:16Z The coordinator's go for the verification phase (07:16Z). Main merged (one import conflict in the Tasks body). The round's trial is out of the Tasks app and the Files prototype; next the Sidebar's prop, the checks, changes.md.
+- 2026-12-23T07:22Z The final shape is on the branch at 9ecb1198 ([skip ci]); type check passes.
+  - Sidebar: the fade is its own; `scrollFade`, `ScrollFadeSizes` and `scrollFadeStyle` are gone; `topInset` stays, for the Tasks app. The round's switches and two entries are out.
+  - The three scroll fade entries now show the opaque and the translucent sidebar only, since there is no sidebar without the fade to compare with.
+  - Checks: fade.edges gains .drawn (the rows' text nearly gone in the 3 points at each end, whole in the middle) and .level (with a room of 7 only the rows move); .without goes, with the sidebar it read.
+  - changes.md (Act), design/components.md and docs/scrolling.md updated.
+  - The remote proof is queued (20260223-style id 20261223-072153-ab7a), about tenth in line: build, type check, unit, the parts that draw a Sidebar, the Tasks app's checks, the pictures suite, then the old values put back to see the checks fail.
+- 2026-12-23T07:26Z preview cleared
+- 2026-12-23T07:26Z The apps' Files: the one line of padding above its sidebar is out, in a commit of its own on this branch, on the coordinator's word (07:26Z); the apps coordinator may ask for it to be dropped. Type check of the app passes.
+  - The task's Open Preview is cleared: its two entries were the round's and are gone.
+  - The proof waiting in line is of the commit before it; its id is 20261223-072153-ab7a (the entry above has it wrapped in a stray word).
+- 2026-12-23T07:27Z The apps coordinator agrees to the Files change on this branch and asks that the sidebar's alignment be checked. Files' own check (files-home) now reads it on the real app, in a commit of its own: the sidebar's list against the content card's top line.
+  - Not run yet: it needs Linux, and the first run to have it is the workflow run.
+- 2026-12-23T07:35Z On the coordinator's word (07:35Z), T649's fix to one test file rides on this branch's workflow run. After the remote proof is read: merge main, then kit/t649-hold-home (0ec1be09), push, and hand over that head.
+  - Waiting on the remote proof, in line since 07:21Z.

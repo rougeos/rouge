@@ -1,11 +1,11 @@
 ---
 id: T625
 title: Default apps: the entry point, the chooser, and the portal's chooser backend
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T05:38Z
+updated: 2026-12-23T07:41Z
 ---
 
 ## Goal
@@ -22,3 +22,67 @@ Also read that day: an installed Flatpak can make itself GIO's default for progr
 - [ ] Step 2, the chooser and the writer of the person's choice (the platform's tool, started with checked arguments)
 - [ ] Step 3, the portal's chooser backend: its design, with its bus names and what it asks of the session, read by the OS coordinator and by both outside readers before it is built; then built, and a sandboxed test app opens a link and a file through it on the image
 - [ ] The apps coordinator told at each step; Files calls the entry point
+
+## Log
+
+- 2026-12-23T06:24Z assigned: t625-default-apps
+- 2026-12-23T06:29Z started
+- 2026-12-23T06:36Z The refusing entry and the rule that derives its kinds are in the design, on kit/t625-default-apps at 7c75fb6d2 (documents only).
+  - The entry is rouge-not-opened.desktop, a name with no dot, so that no installed app can ship one of the same name.
+  - The rule gives 20 kinds over the public database at the image's version (its 351 aliases match the count read on the image). Everything below the three program kinds would have been 51, JSON and notebooks among them, so text kinds are left off.
+  - Uncovered, and written there: scripts, ordinary kinds and links, which an installed app can still take in the platform library's readers when no app declares them. Four readings are asked of the base system.
+  - Read in public sources and computed, not tried on the image.
+- 2026-12-23T06:44Z The entry point's interface for apps is written, on kit/t625-default-apps at 3931151fc: kit/docs/proposals/open-file.md (a document only, no code).
+  - Three calls: open in the default app, open with a named app once, list the apps for a file. A path is text or exact bytes, and each outcome has its own name.
+  - It runs in the calling app, with no new dependency and no service. Starting an app by its command line is designed, not tried.
+  - Five choices went to the kit coordinator: where the reader of desktop entries runs, the package's name, text files, names that are not text in our own apps, and the outside readers. Waiting for the word before writing code.
+- 2026-12-23T06:54Z The kit coordinator read the interface (on main) and gave the word to build step 1: the shared reader first with its hostile cases, then the bus call, then the binding and the package. The two untried points are tried first, in one job on the build machine.
+- 2026-12-23T07:00Z OS coordinator: the transient scope works in a real session on the lab PC: the held program moves to its own scope, outlives the caller's unit, and the scope is gone when it ends. Not tried yet: from Files' own unit, and with flatpak run
+- 2026-12-23T07:02Z Read on the image by the OS coordinator: a program held before it runs, given a scope of its own by the user manager, moves out of its caller's unit and goes on after that unit is stopped. Nothing refused it, and the scope went when the program ended.
+  - Not covered by that reading: Files' own unit as the caller, and a Flatpak, which is expected to make a scope of its own. Both are to be tried with the real code.
+  - The other half, our bus client asking for the scope and the held start, is a trial that waits for a slot on the build machine (run 20261223-065836-4f06).
+  - The apps coordinator asks for two checks more: a stale saved choice with no other app, and with one other. In step 2, a way to choose a new default even when the present one works.
+- 2026-12-23T07:05Z The shared reader of desktop entries and default lists, and the rules for which app opens a file, are written in the core with their tests, hostile files included. Not compiled or run yet: they wait for the build machine, after the first trial.
+  - Three choices made in the reader, for the coordinator to read: a command line with a file code inside quotes is refused, since a shell would read the file name as a command; an entry with no place for a file is not offered; an entry that needs a terminal is not offered yet.
+- 2026-12-23T07:07Z For the file dialogs (step 2): the portal, at the version of the image, never gives up on a backend that does not answer. It does tell the asking app when the backend dies. Read in its source, not tried.
+  - So a small forwarder of ours is needed for a Files that hangs. Its design comes after the open-file call.
+- 2026-12-23T07:13Z The trial of starting an app by its Exec line has run on the build machine. Both untried points work.
+  - Our bus client writes the scope request correctly: another program on the bus read it back as the user manager expects it.
+  - The app is held in under 0.3 ms and runs about 1 ms after the request. It gets its exact argument bytes, none of our open files, and goes on after the caller ends.
+  - Refused, or with no such program: nothing runs, and the reason comes back.
+  - A real user manager could not run in the container. The base system's coordinator tried that half on the image earlier, with a held process.
+  - Found by it: a system with the user manager's bus file but no manager running gives another error than expected. The app is now started without a scope there too.
+- 2026-12-23T07:17Z Two cases found on the image by T576 are answered in one proposal, sent to the kit coordinator. Read in the sources and computed, not tried yet.
+  - An app that declares only plain text loses 36 of 37 text kinds in GIO's readers. Proposal: keep the list, and ship one small MIME package that puts plain text first among those kinds' parents. Computed: all 37 then open in the editor, and nothing else changes.
+  - One package can make pdf stop opening from sandboxed apps. Proposal: accept it and write it down. A shorter list does not help.
+  - The code of step 1 is on the branch at ab8f59eae: the reader, the bus call, the start by an Exec line, the binding and the package. Its first compile and test run waits on the build machine.
+- 2026-12-23T07:18Z The kit coordinator decided both cases of T576; they are written in default-apps.md.
+  - The image gets a MIME package of ours that puts plain text first for 37 text kinds, if a trial with the real tools holds. The base system builds it.
+  - One installed package can stop an ordinary kind from opening in sandboxed apps: a known limit, accepted, with a filter at install as later work.
+  - The remote job was restarted at 10a6e97a6 with that trial added: it compiles the code, runs its tests, and asks GIO about all 1,038 kinds with and without our package.
+  - The package has its README, and open-file.md says what is built.
+- 2026-12-23T07:22Z While the job waits in the build machine's line, three faults found by rereading the code are fixed, on the branch at 9b404ba0c.
+  - An entry whose program is the file itself is refused: a click could have run the file.
+  - An argument of a command line has a bound of 128 KB.
+  - A program that begins late is now told as "no answer", since it may still take the file.
+  - The outside readers' prompt is prepared from the sources; it goes to the coordinator once the code compiles and its tests pass.
+  - A draft of step 2 is written, kit/docs/proposals/file-dialogs.md: who answers the portal for Open, Save and Open With, and how a hung Files is told from a slow person. A trial with the real portal is written and waits for the machine.
+- 2026-12-23T07:23Z Waiting on the build machine: the job that compiles step 1 and runs its tests was queued at 07:18Z and is fifth of ten in the line.
+  - Nothing of step 1 has been compiled yet. The branch is at 51d651c70, two rounds of fixes ahead of the queued job, so a second job follows it.
+  - The step 2 draft is in the index of kit/docs and says that nothing in it was tried.
+- 2026-12-23T07:35Z Step 2, the file dialogs: the design has one rule for a request's life (it ends when Files has not listed it for 15 s; no limit on a person's choice), ids of the service's own, and a section on the dialog above the asking window (T664).
+  - The trial with the real portal now holds the three cases the coordinators asked for: a cold start, a late confirmation, and one dialog of two closing. It has not run yet.
+  - The full readings of T576 agree with default-apps.md; two causes there are now marked as found by reading.
+- 2026-12-23T07:37Z Step 2: the design now says how the dialog holds the window that asked (T664), as the kit coordinator ruled; the owner sees it in the dialogs' design round.
+  - The hold belongs to the request, so a hung Files frees the window after 15 s at most.
+  - A window that its app closes gives its request up; a handle that only expires does not.
+  - T576's trial of the text package holds with the real tools: 37 of 37 text kinds reach an editor, a program stays refused. Written in default-apps.md.
+  - The trial with the real portal, and the compile of step 1, still wait for the build machine.
+- 2026-12-23T07:39Z Step 2: the hold on the window that asked is rewritten to the kit coordinator's rule. It follows the dialog on the screen, with the standard protocols only (xdg-foreign, xdg-dialog); the compositor's library has both at our pin.
+  - Two gaps found and marked open: the compositor's ping does not see an app whose JavaScript alone is stuck, and the compositor cannot tell what was typed since the request.
+  - Step 1's compile job is second of nine in the build machine's line.
+- 2026-12-23T07:41Z Step 1 is compiled and run for the first time (the build machine, on the commit before the last fixes): 11 of the 12 package tests pass, and all of the shared reader's, the hostile ones included.
+  - The failing test found a real fault: a program started for a file had its two outputs closed, since Node marks them so. The first file such a program opened could have received what it prints. Fixed at 42b49418a.
+  - Hostile files: a file at the size bound is read in under 4 ms, 8,192 entries in 24 ms, 500 ordinary entries in 2.3 ms.
+  - The second reading of the text package's trial agrees with T576's: with an editor every text kind reaches it, a program stays refused; with none, all are refused.
+  - A second job runs on the head, with the trial of the real portal.

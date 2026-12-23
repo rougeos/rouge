@@ -5,7 +5,7 @@ status: in-progress
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T05:47Z
+updated: 2026-12-23T06:22Z
 waiting: the owner
 preview: canvas kit/t448-preview: Window resize areas: try and tune
 ---
@@ -192,3 +192,4 @@ To see exactly where a window resizes, ask the Mac coordinator to turn the tint 
   - The port against the compositor's own grip, compiled as it is: 1,668,792 points, none answered otherwise.
   - A real pointer drag in the headless session from each of the eight areas moved exactly the edges the area names, by the pointer's travel.
   - A press 5 pt outside the top, bottom and right edges moved nothing; a drag of the bar moved the window and resized nothing.
+- 2026-12-23T06:22Z Preview round: back after a pause; the owner has not yet answered iteration 1 (posted 05:30Z). Waiting on the thread again.

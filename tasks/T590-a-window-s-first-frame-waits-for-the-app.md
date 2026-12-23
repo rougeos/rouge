@@ -5,9 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T05:51Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T07:53Z
 ---
 
 ## Goal
@@ -27,6 +25,10 @@ A window of our apps is first shown with its content, never blank: that is being
 3. After 1 second, show the window as it is, empty, as today: the one case where a blank window is allowed
 
 Lean: 1
+
+## Answer
+
+- 2026-12-23T06:45Z option 1: Nothing is shown until there is content, however long. A start that hangs is then invisible until the dock and the bar show an app that is starting or not responding, which is not built yet (my lean: it is your rule, kept whole); You're right that we need a mechanism to show an app that hangs in the dock.
 
 ## Done when
 
@@ -112,3 +114,58 @@ Lean: 1
   - quit-during-hold was wrong: no app exports a quit action (UnknownAction); now the session's end (SIGTERM);
   - lifetime all PASS on main, early-close included.
   - Job fixed (git apply, the renderer under the repository's build/) and queued again: 20261223-055103-7ca6, with overlay-surfaces added.
+- 2026-12-23T06:03Z The trace lines landed on main as 96c35739 (kit run 51255036166 on 072ba44a, read by the coordinator: success on both architectures and macOS, 0 FAIL, no failed stage; the lines are printed in the launches parts, 18 and 7 times). With KIT_TRACE_LAUNCH an app prints first-commit and first-frame in milliseconds from the launcher's start. No check judges the figures: they are for the image's test on real graphics.
+- 2026-12-23T06:09Z First real run, build machine job 20261223-055103-7ca6 on 1655be5ac, the patch applied:
+  - first-content 36/36 PASS on both painters (20 FAIL on main);
+  - lifetime 29 PASS, 9 FAIL, all the early-close family (T569): the window is not shown before content, so the person's early close they stage cannot happen; reported to the coordinator unchanged;
+  - release to presented, from bound.*: CPU about 13 ms, GPU about 85 ms (the GPU's first-draw setup paid after the release); a warm-up draw while held proposed;
+  - overlay-surfaces and os UNJUDGED there (no compositor build).
+- 2026-12-23T06:10Z Merged main into the branch (3aaecf2b0): the landed first-commit and first-frame trace lines now sit beside the hold.
+  - A release line is added between them, and each line names the window's hold.
+  - first-content.bound reports release_to_first_frame_ms, measured, not judged.
+  - Job 20261223-061049-8a07 queued for it (first-content only).
+- 2026-12-23T06:15Z The renderer's half is on the fork's work branch first-present-hold (commit f5cda955, tagged), pushed by the coordinator after reading the patch's message and scanning its added lines; its macOS half is not yet built or run.
+  - Read from the build machine's job on the patched renderer (reported by the agent, not a hosted run): first-content 36 of 36 pass on both painters; lifetime 29 pass and 9 fail, all cases that stage a person closing a window before its content, which the hold makes impossible on our compositor and on macOS.
+  - The coordinator's ruling: those cases stay, run with the hold turned off by the test app (the path X11 and Windows keep); the no-flash case takes the stronger claim with the hold on (never mapped before its first render); one new case asks the app to close during the hold.
+  - No warm-up draw is built now: after a hold-2 release the GPU painter's first frame came about 85 ms later on software GL drivers, the CPU painter's about 13 ms. The figure that decides is a real GPU's, read at the laptop trial; a window that never marks itself loading pays nothing new (64 to 74 ms, as on main).
+- 2026-12-23T06:16Z Coordinator rulings (#3780) taken:
+  - the fork commit f5cda955 (tag first-present-hold-1) pinned in Cargo.toml and Cargo.lock; its tree checked equal to the patch;
+  - the early-close cases stay, run with the hold off by the test app (shape of the opt-out asked); null-first.no-flash gets a held form;
+  - no warm-up now: the 85 ms is software GL; the limit written in the proposal;
+  - close during the hold: our compositor's test close reaches only mapped windows; quit-during-hold covers it.
+- 2026-12-23T06:22Z Job 20261223-061049-8a07 on 3aaecf2b0: first-content 36/36 PASS.
+  - Release to first frame, from the trace lines: CPU 2 to 4 ms, GPU 16 to 17 ms (software GL), about one frame.
+  - The earlier 85 ms estimate was wrong (the bound counts from the first commit); the proposal corrected (d43614671).
+- 2026-12-23T06:26Z The early-close checks run with the hold off under KIT_TEST_SHOW_BEFORE_CONTENT, our checks' own variable, named .unheld; null-first.no-flash gets a held form (never mapped before its first render).
+  - The launcher keeps the variable from the app's code and its children.
+  - Commit d501dfa1f; job 20261223-062612-5106 on the pinned renderer queued.
+- 2026-12-23T06:30Z Job 20261223-062612-5106 on d501dfa1f, the renderer pinned at the fork: 71 PASS, 0 FAIL.
+  - first-content 36/36 on both painters; lifetime 35, its .unheld cases closing before the app connects, as T569 meant.
+  - null-first.no-flash held: mapped 12 ms after the first render; unheld: 1532 ms before it.
+  - Not judged there: lifetime.ours (no compositor build). overlay-surfaces was not in the job. The macOS half is not compiled yet.
+  - Ready for the hosted run on the coordinator's word; proposed after the T584 train lands, since the two conflict in changes.md and macpointer.swift.
+- 2026-12-23T06:31Z The coordinator started the macOS half alone on d501dfa1f (run 51266518582): its first build.
+  - The full run comes once the T584 train is on main and main is merged here.
+- 2026-12-23T06:45Z answered: option 1 (Nothing is shown until there is content, however long. A start that hangs is then invisible until the dock and the bar show an app that is starting or not responding, which is not built yet (my lean: it is your rule, kept whole)); You're right that we need a mechanism to show an app that hangs in the dock.
+- 2026-12-23T06:46Z The owner's answer read (option 1): it is what is built, so no behaviour changes.
+  - The switch between keep holding and show is taken out of first_content.rs, and the answer is written in the proposal; committed locally, pushed once the macOS run has ended.
+  - Not in this task: a way to show an app that hangs or is still starting in the dock and the bar, which the owner agrees is needed.
+- 2026-12-23T06:56Z The macOS half passed its first build (run 51266518582, macos job 13m36s). The same run's Linux jobs failed: conformance and the four behaviour shards, all on motion (scroll bars, press fills, the caret, the switch).
+  - By reading, the renderer's patch is the cause: a held frame runs as a covered window's, which marks the window not live, and on the CPU painter nothing marks it live again after the release. So a window draws but its motion stays off.
+  - My build-machine jobs ran only first-content and lifetime, so they could not see it.
+  - Fix written (six lines, at the release), not built yet. A job comparing the same parts with the hold on and off is running first (20261223-065447-3db4).
+- 2026-12-23T06:57Z Main merged locally (afacedfb4, with the T584 train), the pin kept at f5cda955; app-structure, changes.md and the checklist line written.
+  - Not pushed: waiting for the macOS run to end, and for the motion fix to be tried on the build machine (its comparison job is queued behind others).
+- 2026-12-23T06:58Z Run 51266518582 has ended and is read.
+  - macOS judged and passing: os.mac.first-content.first-shown-holds-content, on screen 16 ms after its first frame, with the first render held back 1.5 s.
+  - Under our compositor (arm64): lifetime.ours, os.surface and os.window pass; first-content 36 of 36.
+  - Failing: only motion and what depends on it (scroll bars and drags on them, press fills, caret, switch), in conformance and the four shards.
+  - The merge of main and the docs pushed [skip ci] at 4f4bfb499. The pin there still has the motion fault.
+- 2026-12-23T07:12Z Confirmed on one build (job 20261223-065447-3db4 on d501dfa1f): the parts fade and table-columns fail 9 checks with the hold, none with it off (KIT_TEST_SHOW_BEFORE_CONTENT).
+  - The fix is being tried over caret, switch, fade, table-columns, main, tables, lists and first-content (job 20261223-071202-5081).
+- 2026-12-23T07:50Z The motion fix holds: 493 PASS, 0 FAIL over caret, switch, fade, table-columns, main, tables, lists and first-content (job 20261223-071202-5081).
+  - The follow-up patch is with the coordinator for the fork; the tracked patch file holds the whole.
+  - Left for the hosted run: prototypes, conformance, and the follow-up's first macOS build.
+- 2026-12-23T07:52Z The fork's follow-up is pushed by the coordinator (0a1cf38f, tag first-present-hold-2); its tree equals the one tested. Pinned, main merged (b2051e51b), pushed [skip ci] at 887f88a8f: the head for the full run.
+- 2026-12-23T07:53Z The motion fault is fixed: a window drawn on the processor kept its animations stopped after its hold ended. 493 checks pass and none fails on Linux arm64 with the fix.
+  - The full hosted run is going at 887f88a8f, both processors and macOS.

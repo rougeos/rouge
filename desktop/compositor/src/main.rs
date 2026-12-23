@@ -23,6 +23,7 @@ mod schedule;
 mod scroll;
 mod session;
 mod blur;
+mod align;
 mod material;
 mod shape;
 mod shell;

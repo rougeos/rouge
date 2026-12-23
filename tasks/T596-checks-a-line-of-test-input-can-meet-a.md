@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T05:38Z
+updated: 2026-12-23T06:55Z
 ---
 
 ## Goal
@@ -64,3 +64,5 @@ The fix belongs in the tool or in the one sending function the scripts share, no
 - 2026-12-23T05:38Z Ten rounds at 4 CPUs (run 20261223-045827-e7b3, head 5aac5949c): 469 of 470 PASS, 0 UNJUDGED, 0 failed sends, 0 broken pipes, 0 stopped scripts.
   - The one FAIL is the back-to-back loss again (pointer-control, round 9): older than this change (main's tool does it too), not the pipe's; described to the coordinator for a task of its own.
   - Left for the coordinator: the hosted run on both architectures, on 5aac5949c. Nothing of this task is left on the build machine.
+- 2026-12-23T06:05Z The landing goes as a train of four, on one hosted run of the tree main will end at: kit/t584-serving-bounds at 723de628 holds main (b84653c3), the blur's app half (04c6f425), menus built in (e95c9296), the input tool's fix (5aac5949) and launch serving's step 3, with the renderer pinned at c1ac1d45 everywhere. The coordinator checked that it contains the four heads and main, and started the run at 06:08Z. When it is read green the four land as one squash each, in that order, and main's kit tree is compared with the run's.
+- 2026-12-23T06:55Z On main, 2026-12-23, after run 51262188453, read by the coordinator on both architectures and macOS; main's code equals the tree it judged.

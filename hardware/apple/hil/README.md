@@ -90,12 +90,12 @@ python3 -I hardware/apple/hil/rouge-hil.py \
 
 In addition to tethered regression gates, `rouge-hil.py` maintains a declarative
 pin-tracked hardware support matrix under `matrix/` targeting 100% hardware
-support across M1 (`j313`, 47 applicable features) and M5 (`j813`, 58 applicable
+support across M1 (`j313`, 58 applicable features) and M5 (`j813`, 69 applicable
 features), rendered deterministically into [`SUPPORT.md`](SUPPORT.md):
 
-- `matrix/features.json`: catalog of all 58 Apple Silicon hardware features across
-  11 categories, their automated read-only probe (or `manual`), owning task ID,
-  and verification criterion.
+- `matrix/features.json`: catalog of all 69 Apple Silicon hardware features across
+  11 categories (60 automated read-only probes + 9 manual checks), their owning
+  task ID, and uncompromising verification criterion.
 - `matrix/boards.json`: target board definitions, Device Tree compatible strings
   for auto-detection, and applicable feature sets.
 - `matrix/status/<board>.json`: per-board pinned kernel/image status, evidence

@@ -5,9 +5,9 @@ status: in-progress
 owner: header navigation agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:14Z
+updated: 2026-12-23T07:21Z
 waiting: the owner
-preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: a long title, scrolled (compare)
+preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: the looks, scrolled (compare); Header navigation: under the header (compare)
 ---
 
 ## Goal
@@ -33,6 +33,17 @@ For the developer: the fewest pieces to write (a header and a controller hook fo
   - Look at: the compare entry with D and a long title (the second entry shows it, three levels into Wi‑Fi), and flip the second switch on a wide window: at the card's edge the header lines up with nothing below it; on the column it stands over the panels.
   - your turn: the same question as before (which pattern, and Back as the parent or as the places you came through), and which edge the header starts from.
 - 2026-12-22T19:14Z agent, state: main merged into the branch: the same design, with main's new window colors (the card is darker in dark) and CrossFade's own ellipsis; reopen the preview to see it
+- 2026-12-23T06:37Z owner: Ok, first of all, I don't think that header font/size/position works. Let's start with that. Make sure to have controls in the toolbar to the left of the content so that we can evaluate options, and to have scrolling content inside the panel so that we can see how it looks with blur options.
+- 2026-12-23T06:37Z agent, state: seen
+- 2026-12-23T06:37Z agent, state: working on it: the header's font, size and position first, with controls beside the content to try them, and a page long enough to scroll under the header
+- 2026-12-23T06:42Z agent, state: the panel of controls is written; main changed Rust, so this branch's native module is rebuilding once before I can look at it
+- 2026-12-23T07:19Z agent, iteration 3: The header's title, size and position are yours to set: a panel of controls at the left of the window, and a page long enough to scroll under the header
+  - It opens on what I propose, Toolbar: the title at 16 pt instead of 13, in a 52 pt header instead of 28, so Back has the same 12 pt above, below and beside it. Before, Back was 2 pt from the card's top. The cost: the header is no longer on the line of the window's lights.
+  - Start From has four looks: as it was (13 pt), Toolbar (16), Heading (20, on the panels' edge) and In the Page (26, large at the top of the page, then small in the header once you scroll). Every value under it can be changed: size, weight, height, edge, Back's size.
+  - Under the Header is what scrolls beneath: Blur (to a hard edge), Soft (a blur that weakens to nothing, my pick), Fade (no bar, the page runs out) or Solid, with sliders for the blur and the color over it. The other two entries show the four looks, and these four, side by side and scrolled.
+  - Close the preview and open it again. It may sit waiting for a while: other builds on this Mac are in line before it, though this branch needs none.
+  - your turn: which title (size, and in the header or in the page), and which of the four under the header? The panel shows the numbers if you set your own. Which pattern, A to D, can wait.
+- 2026-12-23T07:21Z agent: Open Preview no longer waits behind other builds for this branch: that is fixed, so it should open in a few seconds. Iteration 3 is unchanged.
 
 ## Done when
 
@@ -70,3 +81,14 @@ For the developer: the fewest pieces to write (a header and a controller hook fo
 - 2026-12-22T17:16Z T547 (CrossFade truncation) carries the fix in the library on kit/t547-crossfade-truncate (7b82176a): the box, its layer and its text shrink by default. When it lands, this branch drops its copy of the change and className="shrink" at its next merge of main.
 - 2026-12-22T19:14Z Merged main (ff9a07f1), then 2b?: dropped the branch's copy of CrossFade's truncation (landed as dd4a38a6, T547) and className="shrink"; the header's bg-frosted-1, removed by T061, is now bg-window-content/80 as the Messages header's. Both entries render off-screen, light and dark, with the long titles cut by an ellipsis.
 - 2026-12-22T19:14Z Correction to the last entry: the commit after the merge is 32d03127 ("2b?" was a slip).
+- 2026-12-23T06:38Z The owner on iteration 2 (2026-12-23), in their words:
+  - "Ok, first of all, I don't think that header font/size/position works. Let's start with that."
+  - "Make sure to have controls in the toolbar to the left of the content so that we can evaluate options, and to have scrolling content inside the panel so that we can see how it looks with blur options."
+  - Next: merge main, then one entry with a panel of controls beside the window (title size, weight, position, header height, blur) over a page long enough to scroll. Which pattern (A to D) waits until the header itself is right.
+- 2026-12-23T07:19Z preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: the looks, scrolled (compare); Header navigation: under the header (compare)
+- 2026-12-23T07:19Z Iteration 3 posted (73841f9a, main merged in 63f5f765): a panel of controls beside the window, four looks to start from, four ways to treat what scrolls under the header, and long pages with colored icons to judge the blur.
+  - Proposed: 16 pt semibold, a 52 pt header, Back at 28 pt, Soft (16 pt blur under 70% of the card's color).
+  - Looked at off-screen at scale 2: the panel's entry in light (an earlier build of it) and dark, the looks in light and dark, the materials in light and dark, and patterns B, C and D and the title in the page at rest in light. Type check clean. Not tried: the controls, scrolling and the title's change to small in a live window.
+  - Fixed from the pictures: a hard line at the soft blur's lower edge; the window's gray smudging into the header at the card's edges (a backdrop blur takes in what is outside its own box); the large title blurred at rest.
+  - Waited: 28 minutes for one native build (21 of them compiling, since the renderer's pin moved), and then renders that needed no build queued behind other agents' builds, because build-mac takes the shared lock before it looks whether a module can be reused. Open Preview goes the same way.
+- 2026-12-23T07:21Z Took the coordinator's fix of the build lock from main (d3866e918, here 5d403151): a picture through snapshot-mac took 2.4 s with eight jobs on the lock. The preview goes through the same check; it was not opened here.

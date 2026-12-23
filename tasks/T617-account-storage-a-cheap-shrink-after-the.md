@@ -1,11 +1,11 @@
 ---
 id: T617
 title: Account storage: a cheap shrink, after the sign-out has answered
-status: queued
+status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T05:05Z
+updated: 2026-12-23T07:45Z
 ---
 
 ## Goal
@@ -25,8 +25,105 @@ To settle in the design before any code, and to bring back to the coordinator: w
 
 ## Done when
 
-- [ ] A short design is read by the coordinator before code: the folder's state after the sign-out has answered, its bound in time, and each event that can arrive meanwhile
+- [x] A short design is read by the coordinator before code: the folder's state after the sign-out has answered, its bound in time, and each event that can arrive meanwhile
 - [ ] The three changes are built, with the lab PC's numbers of spec 31 5b measured again on aged folders of 10 and 100 GiB
 - [ ] Sign-out answers without waiting for the giving back, measured; a sign-in during it works and loses nothing, in the VM tests
 - [ ] A restart, a shutdown, an update and a power cut during it are each tested
 - [ ] Both outside harnesses have read the change to the account service before it merges
+
+## Log
+
+- 2026-12-23T05:07Z Coordinator: what the desktop would read from the service while a sign-out is being finished, from the desktop coordinator (for the design, not yet agreed):
+  - one state per person with a change signal and no polling: signed out, finishing, ready;
+  - a sign-in asked during 'finishing' is taken and simply waits (its wish: signing back in always works, so the list of people never shows a disabled person), or else the service says it is refused so that the screen can say so;
+  - no percentage or byte counts; Settings' storage page would take only 'space still being given back: yes or no';
+  - a failure of the background step is a state too, with a text the service owns
+- 2026-12-23T05:08Z started
+- 2026-12-23T05:09Z Read D404, D155, spec 31 sections 5 and 5b, spec 26 sections 1 to 10 (sign-in, sign-out, the cut, the locks, assumptions). Now reading space.rs and own.rs for the sign-out shrink, the ladder and the 5-second pass's commits.
+- 2026-12-23T05:14Z Code read: space.rs (shrink_open ladder, sign_out, rebalance_pass, start_loop, before_mount, hold_room), folder.rs close_with, own.rs signout_locked, signin, wipe, reconcile.
+  - Found: each 5-second pass commits the partition twice with nothing to do (rebalance_pass's partition() and levels() -> report() -> partition()), plus once per grow.
+  - Found: the cut of the empty end needs the inner file system mounted (its chunk layout and size are inside the encryption); a key-less punch of never-written ranges is possible but leaves holes the next sign-in must refill.
+  - Leaning: close the person's view at the answer, finish the full shrink on a mount only the service holds, key gone within a bound; only where someone needs room.
+- 2026-12-23T05:17Z Settled the shape, writing the design now.
+  - The empty end's cut is done while mounted, before the key leaves, in the sign-out itself (moves nothing; estimated well under a second, to be measured). With the key gone nothing more can be given back safely.
+  - A background step is needed only for the full shrink, only where someone needs room, and only for a folder nobody else holds: the person's view unmounted at the answer, the shrink on a detached mount only the service has, then the close; key gone within the shrink's budget plus the close.
+  - Found: a room request during a sign-out can answer NoRoom where it should say Busy (the folder being closed is not counted); the design makes it Busy.
+- 2026-12-23T05:19Z Design written, for the coordinator to read (in the untracked build folder, t617/design.md).
+  - Recommended: build changes 1 and 3 and the cut of the empty end inside the sign-out first (no new state), measure what a closed folder keeps on aged folders, then the background full shrink only where someone needs room.
+  - One choice for the owner: whether a folder may stay unlocked for about 10 s after the screen says signed out (only where finishing runs).
+  - Seven experiments listed before code. Nothing built, nothing committed.
+- 2026-12-23T05:20Z Coordinator took the design's order; now running experiments X1 to X7 on the build machine (no change to the service's code).
+- 2026-12-23T05:20Z Coordinator: the design is read (an untracked draft, to go into spec 26 once its experiments are in). Its finding that decides the shape: cutting a folder's empty end needs the folder open and its key, and moves nothing, so it stays inside the sign-out (estimated under a second, to be measured); with the key gone nothing more can be given back safely. So on a machine with one account and no update waiting, nothing has to run in the background, and what a sign-out promises does not change.
+  - The new state (a folder still unlocked for some seconds after the screen says signed out) exists only if the full shrink is kept for the case where someone else needs the room. Whether that is worth building depends on what the cut alone leaves on a used folder, which is not measured.
+  - Order taken: the experiments first (X1 to X7 on the build machine, the decisive ones again by me on the lab PC), then what needs no choice (changes 1 and 3, the cut), then the choice about the unlocked seconds to the owner with X1's numbers.
+  - Also found by the agent in today's code, to fix with this work: a folder being signed out is not counted by an update's room request, which can then answer 'no room' where it should say 'busy'
+- 2026-12-23T05:20Z checked: A short design is read by the coordinator before code: the folder's state after the sign-out has answered, its bound in time, and each event that can arrive meanwhile
+- 2026-12-23T05:28Z X5 done on the build machine (kernel 7.2, 3 runs x 2 cases: descriptor closed, holder killed with SIGKILL): all five questions yes in 6 of 6.
+  - The view's four unmounts succeed without detaching while the copy is held.
+  - btrfs filesystem resize through /proc/PID/fd/N on the copy works (shrink and grow).
+  - No /proc/*/mountinfo names the mapping; a namespace made meanwhile has none of it.
+  - Closing the descriptor, or killing its holder, drops the mapping's open count to 0 within 0.006 to 0.13 s; dmsetup remove succeeds; a file written without fsync is there at the next mount; btrfs check clean.
+  - Raw output: build/t617/x5.log and x5.jsonl.
+- 2026-12-23T05:31Z X1 running (10 GiB, half and 80 % full, 5 folders each, E9's aging). First folders, a finding already:
+  - On an aged 10 GiB folder the chunks reach the file system's end (top = size; 4.4 GiB of slack inside half-used chunks), so the cut alone gives back nothing.
+  - The full shrink with no time limit was refused at every size, even 165 MiB below the end, after writing 5.4 GiB.
+  - The relocation model as designed (free space inside chunks counts) predicted 'accepted' for all 5 tries; all were refused. A stricter rule is being scored (X4).
+  - X5 all yes; X7 and X3 running; X6 and X2 at 100 GiB and 1 TB queued for disk room.
+- 2026-12-23T05:35Z Still running: X1 (two folders of ten done), X7 (idle, btrfs alone: 0.5 commits a minute). Lab script for X1 at 100 GiB, X2 and X6 written (build/t617/lab.sh). 100 GiB half full cannot be made under the 30 GiB limit here (it writes about 60 GiB into the image).
+- 2026-12-23T05:45Z X1 at 10 GiB: 80 % full done (5 folders), half full 4 of 5.
+  - 80 %: in 5 of 5 the chunks reach the end: the cut gives nothing, and a full shrink with no time limit gives nothing either, after writing 1.1 to 6.9 GiB.
+  - Half full: the cut gives back 0 to 2.9 GiB in 0.02 to 0.05 s, writing 0.2 MiB; the full shrink then gives nothing more in 4 of 4, writing 1.3 to 6.7 GiB in 6 to 22 s.
+  - The cut was never refused (all tries where the last chunk ended below the size).
+  - The TREE_SEARCH reader agreed with btrfs-progs' dump-tree in every case; our mkfs (progs 7.1 here) made a block-group tree.
+- 2026-12-23T05:55Z X1 done at 10 GiB (5 folders half full, 5 at 80 %), with the decisive result:
+  - A full shrink below the last chunk's end was accepted in 0 of 10 folders at sign-out, after writing 0 to 6.8 GiB each; over all 50 tries, 4 were accepted (each with one chunk above the target).
+  - The cut gave back everything that was given: 0 to 2.9 GiB half full, nothing at 80 %, in 0.02 to 0.06 s, writing 0.2 MiB; never refused (17 of 17).
+  - Reread of E9: every shrink it accepted took about 0.02 s, i.e. moved nothing at that moment.
+  - X4: the relocation model as designed is wrong in 38 of 49 (too optimistic); no rule tried beats 'refuse below the last chunk' (46 of 49).
+  - X3: 18 trials at margins 0, 128, 256 MiB, metadata 92 % used or full, clean close and a forced log replay: all mounted, replayed, grew, worked; btrfs check clean in 18 of 18.
+  - X6 (build machine): 12 shrinks killed while moving: ended 0.05 to 1.32 s after the kill, size unchanged 12 of 12, files intact, check clean.
+  - X7 idle: the pass's commits make no commit when nothing writes (0 a minute with or without them).
+- 2026-12-23T06:03Z X2: the cut at 100 GiB and on a sparse 1 TB folder (5 rounds each): never refused; resize 0.021 to 0.026 s, folder commit 0.000 s, punch 0.004 to 0.059 s, partition commit 0.006 to 0.127 s; 0.2 MiB written in the folder, 0.4 MiB on the partition; layout read 0.002 to 0.055 s. With the 17 cuts at 10 GiB: 27 of 27 accepted.
+  - The lab script (X1 at 100 GiB, X2, X6) was tried on the build machine for X2 and leaves nothing behind. Now updating the design.
+- 2026-12-23T06:05Z Design updated with the results (build/t617/design.md, section 0 first): recommend shape (ii) alone, the cut at the last device extent's end with no margin as change 1's whole target, the full shrink and its ladder dropped; C1 to the owner only if X1 at 100 GiB on the lab PC shows the full shrink giving back several GiB. Lab script ready (build/t617/lab.sh). Waiting for X7's last runs.
+- 2026-12-23T06:12Z X7 done (build machine, 7 sets of 3 runs):
+  - With nothing writing, the pass's two commits cost nothing: 0 commits in 2 minutes with or without them.
+  - With light writes, settled: today's pass adds about 1.5 to 3 commits a minute (2.7 vs 0.7 and 1.3; 4.0 vs 1.3 and 1.3); without its commits it is at btrfs's own rate.
+  - First rounds after the set-up are dominated by other commits (15 to 50 a minute either way): to be measured again on the lab PC with a real session.
+  - All scratch images removed on the build machine; no t617 loop device, mapping or mount left. Measured disk use of the scratch: 21 GiB at one sample with both X1 runs; bounded by the partitions in use at once (at most about 28 GiB, estimate). Nothing installed.
+- 2026-12-23T06:31Z Coordinator: the experiments are read against their raw outputs, and the three meant for real hardware were run by me on the lab PC (Linux 7.4.0, NVMe, nobody signed in; the test account's session is back, nothing left behind).
+  - X1 at 100 GiB, two used folders half full: the cut took 0.03 s and wrote under 1 MB; the full shrink then gave back 0.1 and 1.3 GiB more, after writing 21 GB each and 17 to 19 s.
+  - X2: 10 cuts of 10 accepted at 100 GiB and on a sparse 1 TB folder, 0.02 to 0.03 s each. X6: 8 shrinks killed while moving data, the size unchanged 8 of 8, 56 files read back whole.
+  - Ruled: shape (ii). The sign-out only cuts the empty end, inside the sign-out; the full shrink and its tries go. Nothing is left to run in the background, no new state is needed, and the question whether a folder may stay open after the screen says signed out does not arise. D404 and spec 31 say so.
+  - Next: the build, with the pass that commits only after its own resizes and the room request's race fixed
+- 2026-12-23T06:33Z Coordinator: before the build, one case the experiments did not cover: a folder that was nearly full and was then mostly emptied, where many chunks stay almost empty and the cut could leave much behind. X8 compares the cut, a full shrink after it, and a balance of nearly empty chunks before it, on 24 GiB folders on the build machine
+- 2026-12-23T06:48Z Coordinator: X8's first row changes my ruling. A 20 GiB folder filled, then emptied to 2.3 GiB of files scattered: the cut alone leaves 20.6 GiB held; a full shrink after it reaches 3.5 GiB in 7.2 s, writing 3.2 GiB.
+  - So the cut is right for the sign-out, but something must move the last blocks down first. Being tried: the kernel's own background reclaim, and moving one block at a time while the person is signed in. D404 and spec 31 are corrected; nothing was built on the ruling.
+  - A run that failed with a read-only folder was my own second run removing the first one's device (seen in the kernel's log), not the design
+- 2026-12-23T07:08Z Coordinator: the way to move the last blocks is chosen, from a test on the lab PC with the disk in memory (build/t617/lab-out/x9-ram.txt)
+  - The kernel's own shrink, one block at a time from the end while the person is signed in, then the former size again: 704 MiB of files in a 6.5 GiB folder end at 811 MiB held, 489 MiB written. The full shrink in one go: 833 MiB, 488 written. At 40 % full: 3,499 against 3,662 MiB
+  - A step the kernel refuses for room leaves the files whole, but it had written 1.6 GiB for nothing: the step stops earlier than that point, at a margin the build measures
+  - Only when another account exists and much would be given back. Sign-out only cuts, and stops a running step
+  - Correction to my earlier reading: moving blocks with balance looked weak partly because my test stopped too early; fixed, it still gave back less (2,155 MiB)
+  - The build starts when the owner's Mac is free; what it costs on a real disk is measured then
+- 2026-12-23T07:28Z started
+- 2026-12-23T07:28Z Build started (delegated agent): worktree build/worktrees/t617, branch base/signout-cut from origin/main. Reading the code and the experiments' data before writing.
+- 2026-12-23T07:37Z The margin, from the 54 recorded tries and the trial's 10 steps (read, nothing run):
+  - btrfs refused every size up to 1.62 times what the folder used, but for 4 tries of 41 with one block above; in the emptied folders every step at 1.93 times or more was accepted
+  - so a step is started only when its new end is at least 1.75 times what the folder uses (and leaves the update's headroom free); a refused step is not tried again until the folder uses an eighth less
+  - found in the trial's script: it rounded a step's end down to a MiB, which cut into the block below, so each of its steps moved two blocks, the refused one too. Rounded up, a step moves one
+- 2026-12-23T07:37Z Plan of the code, all in space.rs but for one line in own.rs:
+  - a step runs inside the space manager's pass, under the space lock and the folder's lock (tried); anyone who waits for the space lock (a sign-in, an update's room request, a creation) stops it, and a sign-out stops it by the leaving mark, as for any step
+  - no punch in a step: the image keeps its space, so growing back is one resize; a cut between the two leaves a smaller file system in a larger image, which the next sign-in and the start-up now grow back over
+- 2026-12-23T07:37Z Correction of the count above: of the 54 tries, 32 had one block above the new end; btrfs refused 28 of them. The highest size refused was 1.62 times what was used; the 4 accepted were at 1.39, 1.61, 1.65 and 1.71. All 22 with more blocks above were refused, at 1.33 or less.
+- 2026-12-23T07:39Z Four tests written first and seen to fail on the code as it is (build machine, kernel 7.2):
+  - a sign-out of an emptied folder tried 6 sizes, wrote 1,745 MiB in 3.6 s and gave nothing back
+  - a room request during a sign-out was told NoRoom (the race of point 5 is real), and the room was there 0.03 s later
+  - 10 passes with nothing to do made 10 commits of the partition
+  - a file system left small by a cut stayed at 1,024 of 3,038 MiB after the next sign-in
+- 2026-12-23T07:45Z Code written in space.rs and own.rs, and the first tests pass on the build machine:
+  - the same emptied folder: one resize, 272 KiB written, 0.05 s (was 6 sizes, 1,745 MiB, 3.6 s)
+  - a room request during a sign-out is told Busy, and gets its room when asked again
+  - 10 passes with nothing to do: 0 commits (was 10)
+  - a file system left small by a cut is grown back at the next sign-in, and when the service starts again
+  - next: the tests of the background step (a sign-out, a sign-in and a request during it; one account)
