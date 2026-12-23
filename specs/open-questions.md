@@ -124,6 +124,8 @@ Numbers are given out in ranges, so that two coordinators never take the same on
 | Q513 | Should the desktop’s shared portal service handle Open and Save requests to Files so the caller gets an error if Files hangs? | owner | [Files dialogs](16-files-app.md#quick-look-and-native-file-dialogs) (T692, T340, T341) | Files draws the dialogs in its own process (D509). T625 covers access to a confirmed selection separately. |
 | Q517 | How broadly should Files remember a choice of Large Icons, List or Columns? | owner | [Folder views](16-files-app.md#folder-views) (T786) | D501 covers restoring a working window. T637 covers sort order separately. |
 | Q518 | Should Task Manager ship with the desktop or receive read-only usage data in a Flatpak? | owner | [First-party apps](17-first-party-apps.md) (T787) | T788 covers CPU and memory for this account’s running apps. Q503 covers visibility and actions. |
+| Q519 | Should transfers continue when Files quits? | owner | [Files](16-files-app.md#copy-and-move-progress) (T799) | D225 covers closing the last window. T797 compares ways to show ongoing work. |
+| Q520 | Who may see individual storage totals for other accounts? | owner | [Settings](17-first-party-apps.md#storage-in-settings) (T805) | T803 covers accounting. No access to another person’s files is proposed. |
 
 ## Resolved without a decision
 
@@ -438,3 +440,6 @@ Questions that were answered by a finding, not by a choice.
 | D515 | [Start App Store, Task Manager, Notes, Settings and Onboarding in parallel](../decisions/D515-first-apps-in-parallel.md). App installation and management take priority. Resolves Q514 (T118). | 2026-12-23 | Owner |
 | D516 | [Keep Trash private from sandboxed apps with general Home access](../decisions/D516-private-home-trash.md). Resolves Q515 (T723). | 2026-12-23 | Owner |
 | D517 | [Restore a highlight only for the same item at the same location](../decisions/D517-restoring-files-selection.md). Clear it when uncertain. Resolves Q516 (T739). | 2026-12-23 | Owner |
+| D518 | [Show transfer speeds in Files](../decisions/D518-files-transfer-speeds.md) (T797). | 2026-12-23 | Owner |
+| D519 | [Explain storage use by app, file and user in Settings](../decisions/D519-settings-storage.md) (T802). | 2026-12-23 | Owner |
+| D520 | [Ask whether to keep data when moving an app to Trash](../decisions/D520-files-app-removal.md) (T771). | 2026-12-23 | Owner |
