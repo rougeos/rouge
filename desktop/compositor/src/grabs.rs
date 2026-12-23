@@ -171,6 +171,9 @@ impl PointerGrab<Comp> for MoveGrab {
             data.grab_window = None;
         }
         data.grab_cursor = None;
+        // A material frozen during the move is made again in the next frame
+        // (blur.rs).
+        data.schedule_redraw();
     }
 }
 

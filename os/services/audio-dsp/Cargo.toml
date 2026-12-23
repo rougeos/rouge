@@ -1,0 +1,29 @@
+[package]
+name = "rouge-audio-dsp"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Hardware-agnostic speaker protection lease and ceiling service for Rouge"
+publish = false
+
+[lib]
+name = "rouge_audio_dsp"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rouge-audio-dsp"
+path = "src/main.rs"
+
+[dependencies]
+# Intentionally zero external dependencies (pure Rust std) for minimal attack
+# surface, deterministic offline builds, and tiny runtime footprint.
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+debug = false
+# A panic aborts cleanly; hardware speaker protection fails safe via the
+# kernel watchdog lease and systemd restarts the service whole.
+panic = "abort"

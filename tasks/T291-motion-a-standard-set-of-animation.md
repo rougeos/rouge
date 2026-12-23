@@ -5,9 +5,9 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T11:10Z
+updated: 2026-12-23T05:24Z
 waiting: the owner
-preview: canvas kit/t291-round: Motion: the standard set (compare); Motion: the curves, plotted (compare)
+preview: canvas kit/t291-round: Desktop: notifications and controls on black (compare); Motion: appearing and leaving, today and the standard (compare); Motion: a drag's return, today and the standard (compare); Motion: changes of size, today and the standard (compare)
 ---
 
 ## Goal
@@ -71,12 +71,29 @@ Lean: 1
   - In 'the curves, plotted', A+ is the brown curve and the slider there moves it too; the magnified end shows the bump.
   - I could not feel it myself: only pictured off-screen.
   - your turn: how much bounce feels right (read the number off the slider), and should it be on every motion or only some (say, the panel and the card but not the popover or the toggle)?
+- 2026-12-23T04:07Z owner: Let's go for option A for now (springs no bounce). We'll see after some use if a little bounce can be useful. Don't update the current switch animation, I like it as-is. Let's explore that parts of the system could benefits from these curves today. I'm thinking probably the notification center worker for example.
+- 2026-12-23T04:07Z agent, state: seen
+- 2026-12-23T04:07Z agent: Noted: set A, no bounce, the switch left exactly as it is; A+ stays in the canvas to try again later.
+  - Finding where the set helps first (the notification center first) is the next stage; I've passed it to the coordinator, who starts it.
+- 2026-12-23T04:40Z agent, iteration 3: The standard (set A, springs with no bounce) is written down, and four places are ready to compare: press Open Preview on this task.
+  - Notifications on black: set Motion to 'The standard motion', then press the clock to open and close the column.
+  - Appearing and leaving: switch 'Shown' to see a popover come and go, today's curves beside the standard.
+  - A drag's return: drag each card sideways and let go; today's returns with a bounce, the standard's without.
+  - Changes of size: switch 'Large'; today's card and pill pass their size and settle back, the standard's do not.
+  - Measured: the same pace to 90% of the way, no overshoot, at rest about 100 ms sooner; the popover leaves in 276 ms against 161 ms today.
+  - Nothing you have seen has changed its default. A fault was found and is not yet fixed (T614): 'transition' written beside a spring class wins over it.
+  - your turn: which of these places take the standard now?
+- 2026-12-23T04:40Z agent, iteration 4: A correction to the lines above: the controls are buttons, not switches.
+  - Appearing and leaving: press Open and Close at the top.
+  - Changes of size: press Grow and Shrink at the top.
+  - The rest stands (notifications: Motion to 'The standard motion', then the clock; the drag: drag each card and let go).
+  - your turn: which of these places take the standard now?
 
 ## Done when
 
 - [x] A research note with the references' published values and an inventory of every curve and duration we use today
 - [x] A proposed named set, with a canvas entry where each curve is felt on real motions (a panel sliding, a popover appearing, a thing changing size, a dismissal)
-- [ ] The owner has chosen; the choice is recorded as a decision
+- [x] The owner has chosen; the choice is recorded as a decision
 - [ ] Components and prototypes use the set, with a check that no one-off curve remains
 
 ## Log
@@ -146,3 +163,43 @@ Lean: 1
   - Commit 2128bbe8; type check clean; both entries pictured off-screen.
 - 2026-12-22T09:51Z Paused at the coordinator's relay of the owner's request to free the Mac (09:51Z): nothing of this round was running; no snapshot or type check until resume. Iteration 2 (set A+, bounce slider) still waits for the owner.
 - 2026-12-22T11:10Z Resumed at 11:10Z (the coordinator relayed the owner's word). Iteration 2 (set A+, bounce slider) still waits for the owner; nothing to rerun.
+- 2026-12-23T04:07Z Owner, 2026-12-23T04:07Z: 'Let's go for option A for now (springs no bounce). We'll see after some use if a little bounce can be useful. Don't update the current switch animation, I like it as-is. Let's explore that parts of the system could benefits from these curves today. I'm thinking probably the notification center worker for example.'
+  - Settled: set A, springs with bounce 0 everywhere; tempo as proposed (the owner named no other); the switch keeps today's thumb (ease-overshoot (0.34, 1.4, 0.64, 1), 250 ms, played exactly) and track color (250 ms) unchanged.
+  - A's values: Appear 0.25 s in / 0.2 s out; Move 0.4 s in / 0.3 s out; Resize 0.3 s both ways; State 0.2 s both ways (the switch excepted); Follow 0.3 s from the finger's speed; Dismiss 0.4 s in / 0.25 s out; all bounce 0.
+  - A+ (a little bounce, slider) stays in the canvas to try later, as the owner said; not proposed.
+  - Entry as it stands: Foundations/Motion, 'Motion: the standard set (compare)' and 'Motion: the curves, plotted (compare)', branch kit/t291-round at 2128bbe8 (local, not pushed).
+  - Open, not asked in this round: the blur fade's radius.
+  - Next (which parts of the system use the set first, the notification center named) is phase 2: passed to the coordinator; nothing started.
+- 2026-12-23T04:08Z The coordinator, 2026-12-23: the owner's answer read in the thread (set A, springs with no bounce; the switch left as it is; an exploration of where the set helps today, the notification center named).
+  - Next stage given to the agent in two parts: the set as the library's standard with its page, its checks and a draft decision record, no component's motion changed; then an inventory of every animation with a compare, today beside set A, for the places where the difference is largest, the notification center first.
+  - Rounds the owner settled are left as they are and listed as such.
+- 2026-12-23T04:13Z Coordinator's word (04:08Z), part 1 of the next stage, the set as the standard; no component changes its motion:
+  - merged main into kit/t291-round (it was 1165 commits behind); pushed.
+  - tokens --motion-appear 250ms (-out 200), --motion-move 400 (-out 300), --motion-resize 300, --motion-state 200, --motion-follow 300, --motion-dismiss 400 (-out 250) in design/theme.css; classes motion-* of the same names in packages/style/utilities.css (both resolvers read that file, so TSX and Rust's tiwi! share them); the switch untouched.
+  - kit/docs/motion.md (the standard), its row in docs/README.md, an entry in docs/changes.md (New), a line in component-style.md and tokens.md; draft decision record decisions/D229-motion-standard.md for the coordinator.
+  - tests: resolve.test.mjs holds the classes = tokens = the owner's values and the switch's values; motion-set.test.mjs holds canvas set A = the tokens, and the standard (not every candidate) never bounces. Style 27/27, canvas 16/16 locally; typecheck clean.
+  - the canvas opens on A again (the owner's choice); A+ and its slider kept.
+  - commit 1a657deab [skip ci]; remote run 20261223-041346-1fc3 (build, unit, pictures, motion-set behaviour) going.
+  - Part 2 (inventory of every animation and compare entries) started in parallel.
+- 2026-12-23T04:24Z Part 2 (exploration, not adoption):
+  - inventory of every motion in the library, the shell and the prototypes, with the purpose each would take, in kit/docs/motion.md's appendix; places settled by the owner listed as left.
+  - found: 'transition' beside a spring class wins over it in both resolvers, whatever the order ('transition motion-move' moves on 0.15 s; the notch's title pill writes 'transition spring-smooth' and so moves on 0.15 s, not 0.5). Noted in the doc; not fixed.
+  - compare entries: the notification column, a Motion switch 'The standard motion' in 'Desktop: notifications and controls on black (compare)' (edge Move 0.4/0.3, content Appear 0.25/0.2; default unchanged); and three in Foundations/Motion: appearing and leaving (the core's 150/120 ms curves vs Appear), a drag's return (0.5 s bounce 0.35 vs Follow 0.3), changes of size (spring-settle vs Resize).
+  - pictured off-screen, light and dark; type check clean. Commit c7e8406a2 [skip ci]; remote probe 20261223-042418-9a10 samples the new entries' motion.
+- 2026-12-23T04:27Z Part 1's remote run (20261223-041346-1fc3, at 1a657deab): build, unit, pictures and the motion-set part.
+  - Everything of this change passed: the style resolver's test for the standard (the nine classes are their tokens' springs, bounce 0; the switch's tokens unchanged), the canvas's 'the standard set is the library's tokens', and every motion-set behaviour check (116 s), with 1068 PASS and no FAIL or UNJUDGED in the picture checks.
+  - The run failed on one unit test outside this change: the Files app's 'Linux byte names retain selection and open their own directory after restore' (EEXIST on a folder whose byte name the remote slot's mount transcodes; the test's own comment names that case). The branch changes nothing under apps/files.
+  - The remote suite compares no picture with main's, so 'the pictures did not move' is for a hosted run to say.
+  - After the coordinator's notes (#3590), 40e857edd: the canvas's Today set has the notification column at 0.45 s (it said 0.22 s); docs/motion.md names the transition-over-spring fault as T614, with the way a developer would naturally write it; the lock screen and the window animation are 'listed by the coordinator as settled; not changed here'. Type check clean; the canvas's motion-set test 8 of 8; the entry pictured. Pushed with [skip ci].
+- 2026-12-23T04:37Z The first motion probe (20261223-042418-9a10) told nothing: its script piped the canvas's JSON, which is cut at 64 KB when the command exits, and a knob left from one probe hid the popover for the next. Corrected (the JSON to a file, each probe sets its starting knobs) and started again at 40e857edd: 20261223-043724-0f74. It samples the size entry's card and pill, today and the standard, both ways, and the popover's exit; a popover's entrance and the drag cannot be driven by a knob, so they are not probed.
+- 2026-12-23T04:39Z The motion probe, at 40e857edd (remote 20261223-043842-cd55, after two tries that measured nothing because of faults in my script): the new compare entries move as intended.
+  - Changes of size, the card: today (spring-settle) grows to 281 for 280, at rest by 726 ms; the standard (Resize) never passes 280, at rest by 640 ms; 90% of the way at 177 and 191 ms. Shrinking: at rest by 733 and 629 ms.
+  - The pill: today passes its width (216.25 for 215.53), at rest by 715 ms; the standard does not, at rest by 610 ms.
+  - Appearing and leaving, the popover's exit: today (the core's 120 ms ease-in) gone by 161 ms; the standard (Appear's 0.2 s way out) by 276 ms; both start after the entry's 34 ms delay.
+  - Not probed (no knob drives them): the popover's entrance, the drag's return, the notification column's new Motion option.
+- 2026-12-23T04:40Z preview: canvas kit/t291-round: Desktop: notifications and controls on black (compare); Motion: appearing and leaving, today and the standard (compare); Motion: a drag's return, today and the standard (compare); Motion: changes of size, today and the standard (compare)
+- 2026-12-23T05:24Z The standard landed on main as 6bef165b, with D229 and its row in the decisions index: the tokens, the classes, kit/docs/motion.md, the inventory of every motion in the tree and four compare entries. Read on kit run 51248981920, green on both architectures, reference pictures unchanged.
+  - No control and no prototype changes its motion with it. Which places take it is the owner's answer in the thread, place by place.
+  - The apps coordinator is told. The transition-beside-a-spring fault is T614, next.
+- 2026-12-23T05:24Z The coordinator landed the standard on main (6bef165b, with D229; hosted run 51248981920 green on both architectures). The round goes on in the thread: the owner's answer on which places take the standard; the adoption branch will be cut from main.
+- 2026-12-23T05:24Z checked: The owner has chosen; the choice is recorded as a decision

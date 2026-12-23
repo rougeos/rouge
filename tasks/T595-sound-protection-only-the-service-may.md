@@ -5,7 +5,9 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T01:25Z
+updated: 2026-12-23T03:25Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -15,6 +17,27 @@ Found by the outside reading of the sound protection service (T316), and confirm
 As the base stands today nothing is exposed: the driver refuses the unlock to an ordinary process. But the way this service would be switched on for a machine (its next stage) opens the unlock to any unsandboxed process of the signed-in person while the service is down or restarting, and the unlocked range goes several dB above the safe ceiling.
 
 So the service's code may land (it is enabled on no machine), and it is not switched on for any machine until only the protection service can take the unlock. This is a security boundary of the base, about damage to hardware.
+
+## Choice
+
+Speakers on the Mac: who may unlock them above the safe level? Two ways, and the first adds a patch of ours to the kernel fork, so it is your call.
+
+The sound protection service keeps the laptop's speakers under a safe level. To play at full range it takes an unlock from the kernel's speaker driver, and keeps it only while it runs. Whoever else can take that unlock can drive the speakers above the safe level, which can damage them.
+
+Today nothing is exposed: the driver refuses the unlock to every ordinary process, and the service is switched on for no machine. The question is how the service itself gets in.
+
+a) A small check of ours in the kernel fork. About 20 lines: the driver gives the unlock to an administrator and to one fixed user id, the service's, set by a file of the image. The service then runs with no special privilege at all.
+- Cost: one more patch of ours to carry at each rebase of the fork. It goes on the list of changes its own project should have.
+
+b) The driver as it is. No kernel change, but the driver then asks for the broad administrative capability on every write, so the service holds it for its whole life.
+- Cost: a service that reads hardware data runs with close to root's powers, where the base's rule is that a service holds the least it needs.
+
+Read in the driver's source and measured by the removal test on the service; not yet seen on the laptop (that is this task's last item, after either choice).
+
+The Mac coordinator wants to put this in the same kernel revision as the rebase and one other fix, to pay one cold build. It prepares the commit meanwhile; nothing is pushed before your answer.
+
+1. The small check in our kernel fork (Recommended)
+2. The driver as it is; the service holds the broad capability
 
 ## Done when
 
@@ -31,3 +54,6 @@ So the service's code may land (it is enabled on no machine), and it is not swit
   - A device of its own for the service: more code in the kernel and a second protocol in the service. Not taken.
   - My lean is the narrow check, with a user id and not a group. Also read: a service that is killed leaves the speakers locked at once on this driver (the unlock holds only while its owner's file is open), so the exposure is a process that takes the unlock itself, not a lease left running.
   - The decision record is written when the next stage is planned; the commit on the fork is read by me before its push and goes on the list of changes its own project should have
+- 2026-12-23T03:24Z Coordinator: a correction of my own. I had told the Mac coordinator that the check in our kernel fork was my firm ruling, and that I would write its decision record. This task's second item says the choice is the owner's when it changes what the kernel fork carries, and it does. The question is in the owner's inbox with both ways and my lean; the Mac coordinator is told that the commit may be written and kept local, and is not pushed before the answer
+- 2026-12-23T03:25Z asked: Speakers on the Mac: who may unlock them above the safe level? Two ways, and the first adds a patch of ours to the kernel fork, so it is your call. The sound protection service keeps the laptop's speakers under a safe level. To play at full range it takes an unlock from the kernel's speaker driver, and keeps it only while it runs. Whoever else can take that unlock can drive the speakers above the safe level, which can damage them. Today nothing is exposed: the driver refuses the unlock to every ordinary process, and the service is switched on for no machine. The question is how the service itself gets in. a) A small check of ours in the kernel fork. About 20 lines: the driver gives the unlock to an administrator and to one fixed user id, the service's, set by a file of the image. The service then runs with no special privilege at all. - Cost: one more patch of ours to carry at each rebase of the fork. It goes on the list of changes its own project should have. b) The driver as it is. No kernel change, but the driver then asks for the broad administrative capability on every write, so the service holds it for its whole life. - Cost: a service that reads hardware data runs with close to root's powers, where the base's rule is that a service holds the least it needs. Read in the driver's source and measured by the removal test on the service; not yet seen on the laptop (that is this task's last item, after either choice). The Mac coordinator wants to put this in the same kernel revision as the rebase and one other fix, to pay one cold build. It prepares the commit meanwhile; nothing is pushed before your answer. (1: The small check in our kernel fork (Recommended); 2: The driver as it is; the service holds the broad capability)
+- 2026-12-23T03:25Z Coordinator: a correction of my own. I had told the Mac coordinator that the check in our kernel fork was my firm ruling, and that I would write its decision record. This task's second item says the choice is the owner's when it changes what the kernel fork carries, and it does. The question is in the owner's inbox with both ways and my recommendation; the Mac coordinator is told that the commit may be written and kept local, and is not pushed before the answer

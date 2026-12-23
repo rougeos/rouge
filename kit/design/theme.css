@@ -349,6 +349,21 @@
      settle: damping 0.85, overshoots under 1%, reaches 90% in 180 ms; for collapsing. */
   --spring-expand: 0.35 0.25;
   --spring-settle: 0.35 0.15;
+
+  /* The standard motion (D229, T291; docs/motion.md): one spring with no bounce per purpose,
+     given by its duration; the classes of the same names (utilities.css, motion-*, the same in
+     TSX and in Rust's tiwi!) hold the same values. -out is the way away (leaving, closing,
+     sliding shut); a purpose without one is the same both ways.
+     The switch keeps its own motion (--motion-toggle, --ease-overshoot). */
+  --motion-appear: 250ms;         /* a popover, menu, tooltip or banner appearing in place */
+  --motion-appear-out: 200ms;     /* and leaving */
+  --motion-move: 400ms;           /* a panel, sheet or column travelling across the screen */
+  --motion-move-out: 300ms;       /* and going back */
+  --motion-resize: 300ms;         /* a change of size or place in a layout, and what it pushes */
+  --motion-state: 200ms;          /* a change in place: a color, a check, a selection */
+  --motion-follow: 300ms;         /* the release of something under the finger, from its speed */
+  --motion-dismiss: 400ms;        /* something dismissed, brought back */
+  --motion-dismiss-out: 250ms;    /* something leaving for good */
 }
 
 /* Tokens that are not colours and still differ in dark. Both style compilers read this block:

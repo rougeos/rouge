@@ -1,0 +1,35 @@
+---
+id: T623
+title: An app of ours crashes while the compositor goes away under it
+status: in-progress
+owner: t258-painter
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T05:52Z
+---
+
+## Goal
+
+Seen on the laptop's trial by the Mac coordinator, 2026-12-23: when the compositor was restarted, an app of ours (Tasks) ended with a segmentation fault while its connection to the compositor was being torn down. The trace ends in the Wayland client library destroying an object (wl_proxy_destroy, called from our native module) after the connection was gone.
+
+The pieces of the shell and both apps came back in under 600 ms, so nothing was lost that time; but an app that crashes instead of ending is a core dump at every restart of the compositor, and it is in the way of an app surviving one (T574).
+
+The owner's rule (D86): a single app should never be able to crash the desktop; the reverse holds for our own code too.
+
+## Done when
+
+- [ ] Reproduced without the laptop: the compositor ended under a running app of ours, on both painters, 20 times; the fault or its absence counted
+- [ ] The cause named (which object is destroyed after the disconnect, ours or the renderer's) and fixed where it is; if in the renderer, as a patch on the fork
+- [ ] A check: the compositor ends under an app, the app ends with a clean status and no core, 20 of 20
+
+## Log
+
+- 2026-12-23T05:42Z The Mac coordinator, 2026-12-23: it happens at every restart of the compositor, 5 of 5, in Tasks; and once another app of ours aborted when the service manager's restart limit was met on a fast fourth restart. So it is a reliable fault. Moved up: handed out now.
+- 2026-12-23T05:43Z assigned: t258-painter
+- 2026-12-23T05:43Z started
+- 2026-12-23T05:43Z Handed to the agent that built the shell's surfaces in the framework: reproduce on the build machine (the compositor ended under an app, 20 times, both painters), name which object is destroyed after the disconnect and whose code does it, fix where it is; a hosted run on the coordinator's word.
+- 2026-12-23T05:45Z Started on branch kit/t623-compositor-gone, from main.
+  - The check: packages/components/test/compositor_gone.py, part compositor-gone, shard 2 (the shard of the parts that run under our compositor). It runs the components' app window under our headless compositor, ends the compositor (SIGTERM, then SIGKILL), 20 rounds each, on the gpu and cpu painters, with the window's shape objects (--title-bar hidden) and without. It counts the app's exit status or signal, and whether it said why.
+  - First suspect, from reading the code: backend-rune/src/shape.rs. Its Shaped object lives in a thread-local, holds proxies on the renderer's own wl_display (Backend::from_foreign_display), and destroys them in Drop with no check that the display is still alive.
+  - One remote job started (9e4c5fa8, [skip ci]): a build that keeps symbols, the check before any fix, then one round of each kind under gdb.
+- 2026-12-23T05:52Z Waiting on the remote build machine: the job has been queued for a slot since 05:46Z (two kit jobs at once, mine fourth in line, now first).

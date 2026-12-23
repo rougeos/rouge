@@ -1,0 +1,359 @@
+{
+  "schema_version": 1,
+  "board": "j813",
+  "pin": {
+    "kernel_release": null,
+    "image_commit": null,
+    "updated_utc": null
+  },
+  "features": {
+    "ane": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T605"
+    },
+    "av1": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T603"
+    },
+    "battery": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T605"
+    },
+    "bench-cpu": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T605"
+    },
+    "bench-gpu": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T599"
+    },
+    "bluetooth": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T462"
+    },
+    "boot": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T605"
+    },
+    "boot-kbd-internal": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T605"
+    },
+    "cam-privacy-led": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T598"
+    },
+    "camera": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T602"
+    },
+    "capture-privacy-overlay": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T598"
+    },
+    "center-stage": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T602"
+    },
+    "cpu-info": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T605"
+    },
+    "cpufreq": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T605"
+    },
+    "cpuidle": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T605"
+    },
+    "crypto-aes": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T605"
+    },
+    "deep-sleep": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T597"
+    },
+    "device-security": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T605"
+    },
+    "display": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T605"
+    },
+    "ext-display": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T605"
+    },
+    "gpu": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T599"
+    },
+    "gpu-neural": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T599"
+    },
+    "gpu-rt-mesh": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T599"
+    },
+    "headphones": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T605"
+    },
+    "input": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T605"
+    },
+    "jpeg": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T603"
+    },
+    "kbd-backlight": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T601"
+    },
+    "magsafe": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T597"
+    },
+    "mic-lid-disconnect": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T605"
+    },
+    "mics": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T605"
+    },
+    "mte": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T597"
+    },
+    "nfc": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T597"
+    },
+    "notch": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T598"
+    },
+    "nvme": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T605"
+    },
+    "nvram": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T605"
+    },
+    "perf-pmu": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T605"
+    },
+    "power-profiles": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T597"
+    },
+    "prores": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T603"
+    },
+    "reboot": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T605"
+    },
+    "s2idle": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T605"
+    },
+    "scaler": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T602"
+    },
+    "secure-boot": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T605"
+    },
+    "sensors-aop": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T601"
+    },
+    "sep": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T605"
+    },
+    "smc": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T605"
+    },
+    "sme": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T597"
+    },
+    "speakers": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T600"
+    },
+    "stub-272": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T605"
+    },
+    "tb-p2p": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T605"
+    },
+    "thread": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T597"
+    },
+    "touchid-internal": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T463"
+    },
+    "touchid-lid-disable": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T463"
+    },
+    "usb": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T605"
+    },
+    "usb-pd": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T597"
+    },
+    "video": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T603"
+    },
+    "video-enc": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T603"
+    },
+    "wifi": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T462"
+    },
+    "wifi7": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T462"
+    }
+  }
+}
