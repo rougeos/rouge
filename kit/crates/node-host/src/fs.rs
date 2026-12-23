@@ -3,7 +3,7 @@
 //! the disk; its promise settles on the JavaScript thread that asked.
 
 use std::cell::RefCell;
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsStr;
 use std::fs::{File, Metadata};
 use std::io;
 use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
@@ -387,7 +387,7 @@ impl Task for MoveToTrash {
         let (name, path) = (OsStr::from_bytes(&self.name), OsStr::from_bytes(&self.path));
         Ok(match (&self.directory, &self.trash) {
             (Ok(directory), Ok(trash)) => {
-                kit_core::fs::move_to_trash(directory.as_fd(), name, trash.as_fd(), path, &self.deleted_at).map(OsString::into_vec)
+                kit_core::fs::move_to_trash(directory.as_fd(), name, trash.as_fd(), path, &self.deleted_at).map(OsStringExt::into_vec)
             }
             (Err(e), _) | (_, Err(e)) => Err(TrashError::Other(again(e))),
         })
@@ -488,7 +488,7 @@ impl Task for ReadTrashRecord {
         let of = |kind: &str| TrashRecordAnswer { kind: kind.into(), path: None, deleted_at: None, parent: None, item: None, errno: None };
         Ok(match output {
             Ok(record) => TrashRecordAnswer {
-                path: record.path.map(|p| p.into_vec().into()),
+                path: record.path.map(|p| OsStringExt::into_vec(p).into()),
                 deleted_at: record.deleted_at,
                 parent: record.parent.map(Into::into),
                 item: record.item.map(Into::into),
