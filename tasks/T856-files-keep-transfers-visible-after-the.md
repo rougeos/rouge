@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:45Z
+updated: 2026-12-23T21:02Z
 blocked: Waiting for the T797 design and native handoff review. Kit T820 is needed for independent windows and pop-outs. The existing close and refused launch paths still render null.
 parent: T797
 ---
@@ -93,3 +93,8 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
 - 2026-12-23T20:18Z T1018 confirmed that the sample window sums its own rows. At handoff, preserve the same queue and use combinedRate on the visible group. Keep the full queue rate for the summary and skip zero-byte copies.
 - 2026-12-23T20:45Z Kit accepted the T820 interface at 2239a41c4. Keep the queue, speed history and proposed conflict name above all views. Use stable browser and transfer IDs to replace the last browser with the dedicated window in the same commit.
   - The last browser may close while a separate transfer and a chooser remain. Asked Kit to cover this case, including restoring a minimized window. The interface has yet to be built.
+- 2026-12-23T20:50Z T1035 found that a copy can enter the queue after the last browser closes. A folder identity read can still be pending when close sees an empty queue. The controlled caller allowed the read to complete, with a chooser still open.
+  - Keep the queue observed at the application level during dismissal. In the trial a permanent reader showed the newly admitted work. The production caller and native window handoff remain open.
+- 2026-12-23T20:53Z Kit’s T820 proposal covers reopening a browser before the progress window draws. The last browser frame can stay until the replacement browser presents within the original 500 ms. An old progress frame or a dialog frame cannot count as that browser.
+  - T1038 follows the queue while there are no browsers. Keep this independent of the visual round.
+- 2026-12-23T21:02Z T1038 uses the process queue to tell whether a dedicated window is needed. A single session reader caught late admissions and ignored progress without running an idle clock. Mount it across both empty render paths and pass only live browsers and visible individual transfers. The native display and Quit prompt still need the reviewed design.
