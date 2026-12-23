@@ -1,7 +1,7 @@
 ---
 id: T993
 title: Store — Stop a catalog read when the source changes
-status: in-progress
+status: done
 owner: Store catalog agent
 area: apps
 created: 2026-12-23
@@ -40,3 +40,10 @@ Keep this independent of the reader packaging, disk index and external artwork c
 - 2026-12-23T19:32Z unblocked
 - 2026-12-23T19:32Z Reviewed the original failure and revised queue. With all four sources changing, the latest request survived for each. The fifth source received busy. Normal completion and close both left zero reader processes or catalog files held by the trial.
   - Keep the trial limits and timings separate. A shipping reader still needs a way to retry a busy source, bound retained results and handle forced shutdown.
+- 2026-12-23T19:32Z done
+
+## Result
+
+The isolated trial and review are recorded in ee50469a2. When all four sources changed, the replacement for each retained its place or waited for the old reader to exit. Truncated output never reached a listing.
+
+The design remains experimental. Kit T992 and OS T516 cover packaging and file access.

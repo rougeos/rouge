@@ -1,12 +1,11 @@
 ---
 id: T962
 title: Files — Replay copy speeds measured on slow disks
-status: in-progress
+status: done
 owner: Files transfer agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:02Z
-blocked: Waiting for the results of Kit run 51407557066 and the landing. Check by 19:31 UTC.
+updated: 2026-12-23T19:35Z
 parent: T911
 ---
 
@@ -20,7 +19,7 @@ Check the rates someone would see while copying, including the first update, two
 
 - [x] Replay the original and revised 5 MB/s and revised 20 MB/s readings from Kit. Report the time until the first rate, the range of observed rates, any false stall and what happens at the last write.
 - [x] Keep a small deterministic regression test for the measured behavior, including a clock tick between updates and concurrent copies. Check the production queue and speed meter. No simulated throughput belongs in production.
-- [ ] Review the results with Kit. Verify both Linux targets before landing any test change.
+- [x] Review the results with Kit. Verify both Linux targets before landing any test change.
 
 ## Log
 
@@ -40,3 +39,15 @@ Check the rates someone would see while copying, including the first update, two
 - 2026-12-23T18:40Z Confirmed the reviewed change in Kit run 51407557066 on kit/joint-c2 at 3703f545c. The run began at 18:31 UTC. Check both Linux targets before closing.
 - 2026-12-23T18:40Z blocked: Waiting for the results of Kit run 51407557066 and the landing. Check by 19:31 UTC.
 - 2026-12-23T19:02Z Read the arm64 unit log of 51407557066 on 3703f545c. Files passed 368 checks. The missing-helper case skipped because the helper was available. The x86_64 build has started.
+- 2026-12-23T19:33Z unblocked
+- 2026-12-23T19:33Z Read both unit logs from 51407557066 at 3703f545c. On each Linux target Files passed 368 checks and skipped the one for a missing picture helper. All five app suites passed 427 checks per target. Sent Kit the approval to land. Compare the Files tree on main before closing.
+- 2026-12-23T19:33Z checked: Review the results with Kit. Verify both Linux targets before landing any test change.
+- 2026-12-23T19:33Z blocked: Waiting for Kit to land the approved joint tree on main.
+- 2026-12-23T19:35Z unblocked
+- 2026-12-23T19:35Z done
+
+## Result
+
+The speed checks replay slow disk updates and the wait for the last write. The tests cover individual and combined rates.
+
+Landed in 7389a3212. The Files tree at 4412a5210 matches run 51407557066 on both Linux targets.

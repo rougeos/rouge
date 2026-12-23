@@ -10,6 +10,8 @@ For apps we ship, use `com.rougeos` as the namespace and confirm it with the own
 
 [Review the existing screens](apps-review-2026-12-23.md) alongside each app’s next change (T854). Compare current previews with the working source and owner feedback. T855 covers the Files browser, dialogs and Quick Look. Record findings in the original tasks. T866 brings distinguishable filenames and recovery from failed reads to the browser. Kit T860–T862 cover dialog overflow, shortened names and contrast. T871 keeps the table headers and keyboard focus during recovery.
 
+T997 checks the existing previews and open work against Kit’s new style checks, window sizing and player information. Record any changes in the affected tasks before updating a preview.
+
 1. **Files first, including Quick Look (T118, T117).** Opening a folder and opening a new window should feel instant. The owner put Quick Look ahead of the standalone Preview app on 2026-12-23.
 2. **Build the first read-only Files window in `apps/files/`.** Kit landed the root workspace and [generator](../kit/docs/making-an-app.md) in T244. Review the existing design with the owner before visual verification.
    - T483 reads actual directories and keeps a bounded local cache fresh. Measure cold opens, likely subfolders, the first click of a double click and warm opens after closing the last window. Treat pointer prediction as a candidate.

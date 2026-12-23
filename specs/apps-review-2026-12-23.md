@@ -13,6 +13,10 @@ We compared the 16 Apps tasks with previews at the start of this review against 
 | Browse Home · T484 | At 680 × 360 three items show identical shortened names and the same Kind, even on selection. Empty and failed reads share faint styling. Measured contrast was 2.12 to 1 in light and 2.54 to 1 in dark. | The T866 preview distinguishes a failed read, an empty folder and a search with no matches. Retry uses the original path. The accessible tree keeps the full names, but the visible endings still need Kit T861. T862 and T871 cover contrast and keeping headers and focus during recovery. |
 | Folder Views · T775 | The ordered grid reflows from five to three across. The selected PDF in Large Icons loses its extension. Columns can expose the full name. | Apply the shared name treatment across List, Large Icons and Columns. Keep the grid ordered. Check selection by keyboard down a deep path, then switch views and return (T776, T779). |
 
+**Files follow-up (T994).** In a 680 × 360 window the shared table kept Name and Kind above the empty folder and above Go Up and Retry after a failed read. Cutting the middle of the name left all three endings visible, including the selected one. The examples ended in `rev 01.pdf`, `rev 02.docx` and `rev 02.pdf`. The toolbar count and Favorites heading were still faint in both themes (T862).
+
+The offscreen comparison used Kit 171946f81 and its matching renderer. The combined design also passed a type check on d4b69b9f6. The registered T866 preview still shows the earlier design. Check the newer Kit and canvas together before updating it.
+
 ## Check the purpose of each screen
 
 | Entry | What the review found | Next check |
