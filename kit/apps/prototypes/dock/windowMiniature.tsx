@@ -28,6 +28,15 @@ interface WindowMiniatureProps {
 // Style.
 //
 
+// It appears as the window arrives under it and the dock has made room.
+const Layout = tiwi.view`
+  absolute
+  inset-0
+  motion-appear
+  enter-scale
+  enter-delay-250
+`;
+
 const Frame = tiwi.view`
   absolute
   flex
@@ -72,13 +81,13 @@ export const WindowMiniature: FC<WindowMiniatureProps> = props => {
   const badge = Math.round(tile * 0.42);
 
   return (
-    <>
+    <Layout role="none">
       <Frame role="none" style={{ abs: [0, (tile - height) / 2], w: tile, h: height }}>
         <Card role="none" style={{ abs: [tile * 0.27, 1.5], w: tile * 0.73 - 2, h: height - 3.5 }}>
           {LINES.map((share, i) => <Line key={i} role="none" style={{ w: (tile * 0.73 - 8) * share }} />)}
         </Card>
       </Frame>
       <Corner role="none" style={{ abs: [tile - badge + 3, tile - badge + 1], w: badge, h: badge }}><DockPicture path={app.icon} tile={badge} /></Corner>
-    </>
+    </Layout>
   );
 };

@@ -50,8 +50,9 @@ def recorded(a, do, watched, settle=0.9):
 
 
 def away(a):
-    x, y = centre(a, "dock-choose-size")
-    pointer("move", int(x), int(y))
+    """The pointer over the switches' row, far from the dock."""
+    o = window_rect(a.p.pid)
+    pointer("move", o["x"] + 60, o["y"] + 12)
 
 
 def on_the_way(a, do, name, count=9, every=0.06):
