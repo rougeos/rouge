@@ -15904,6 +15904,12 @@ def opening(renderer, target, work):
         desk("popup-destroy")
         check(state() == ([], []), f"{renderer}: from a menu of the bar's it begins as the menu goes: {r}, {state()} (T455)")
         goes_back("and no window comes from it", ib, LIFE + 0.5)
+        click(on_bar)
+        token(desk)
+        r = desk(f"popup-of bar {on_bar[0] - 10} 100 80 22aa22 grab last"), desk("kfocus")
+        desk("popup-destroy")
+        check(r == ("ok done 1", "kfocus none") and state() == ([], []), f"{renderer}: a menu for the press before does not get the keyboard meanwhile: {r}, {state()} (T455)")
+        goes_back("and still no window comes", ib, LIFE + 0.5)
 
         # The window that had it goes.
         click(on_bar)

@@ -132,8 +132,10 @@ impl Comp {
         // A menu of the bar's had it over the window that stayed active.
         let active = || self.space.elements().next_back().filter(|_| self.top_is_active()).cloned();
         let had = focus.as_ref().and_then(|f| self.window_of(f)).or_else(|| returns.and_then(|s| self.window_for_surface(&s))).or_else(active);
+        let had = had.and_then(|w| Some(w.toplevel()?.wl_surface().clone()));
+        // Taken again: the first answer stays, as no window is active any more.
         if let Some(w) = &mut self.opening.wait {
-            w.taken = Some(had.and_then(|w| Some(w.toplevel()?.wl_surface().clone())));
+            w.taken.get_or_insert(had);
         }
         self.windows_inactive();
     }
