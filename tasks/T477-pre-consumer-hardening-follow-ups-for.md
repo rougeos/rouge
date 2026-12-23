@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-23T14:05Z
+updated: 2026-12-23T14:30Z
 ---
 
 ## Goal
@@ -101,3 +101,10 @@ Mandatory follow-up task before wiring any sign-in, unlock, or approval consumer
   - Next: the Mac coordinator merges main into the branch, pushes it, and I merge on a green run. Nothing calls the service yet: what a finger may unlock is the owner's decision.
 - 2026-12-23T13:20Z os-coordinator approved 6e9f37b2e (#6007). Merged origin/main cleanly, applied all 3 small polish items (hardware/apple/biometrics/.gitignore, BackendError::UnsupportedVerifyAccount, hardware/apple/README.md update; 15/15 + 27/27 tests & clippy 0 warnings PASS at 350a5d246), tracked variants/apple/biometrics.bst (cargo-vendor ref df071b88dab569c1...), pushed mac/t477-biometrics-varlink at c87409dcc, and started variant=apple variant-only CI run 51342352424.
 - 2026-12-23T14:05Z CI run 51342352424 (variant apple aarch64) is actively in Build at 45 min (cold kernel compile on sibling branch mac/t477-biometrics-varlink prior to T839 main vkernel cache seeding); extended ci-wait by 75 min.
+- 2026-12-23T14:28Z CI run 51342352424 on mac/t477-biometrics-varlink (c87409dcc6, variant=apple variant-only=true) passed GREEN in 66.8 min (66.5 min variant apple aarch64, cold kernel build):
+  - variant-check apple: pass (196,875 generic -> 196,977 variant; same 191,388, replaced 5,486, generated 1, derived 1, variant 5,587).
+  - service-check users: pass (rouge-apple-biometrics 851:851).
+  - variants/apple/biometrics.bst built in 52 s: 15/15 default unit tests (debug & release), 15/15 + 12/12 varlink_e2e mock tests (debug & release), ELF64 stripped guard and 7-string forbidden-symbol guard PASS.
+  - kernel-check (16 KiB, 0 required missing), bootc container lint (17 passed, 1 skipped), and seal-variant (3,077 signed modules, 860/860 initramfs deps, UKI 112.1 MB) all PASS.
+  - Handed to os-coordinator for merge into main.
+- 2026-12-23T14:30Z Coordinator: the last commit and the run are read, and the branch is merged into main. Nothing may use the service yet: what a finger unlocks is the owner's decision.

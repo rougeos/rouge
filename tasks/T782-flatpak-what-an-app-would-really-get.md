@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T14:14Z
+updated: 2026-12-23T14:23Z
 ---
 
 ## Goal
@@ -52,3 +52,5 @@ Wanted: one answer from the base for an app that is not installed, from the same
 - 2026-12-23T13:53Z At the push, base/virtual-keyboard (T838) is merged in first, so that one full run covers both; its check in G7 is read beside F13.
 - 2026-12-23T14:14Z Pushed base/app-look at 93a374ee6: main with T756, then base/virtual-keyboard (T838, T844), merged without a conflict. Full run 51353045629, no job named.
   - Checked before the push: the harness's own 40 tests and the self-test of desktop-entries-check. F13, G7's keyboard check and the entries check are read when it ends.
+- 2026-12-23T14:23Z Run 51353045629 failed while building the image, before any test: rouge/game-controllers.bst (T838) calls sed, which its build sandbox does not have.
+  - Fixed on base/app-look in a commit of its own (34b5beccf), with grep, which the element uses already. The coordinator is told. Pushed again for a full run.

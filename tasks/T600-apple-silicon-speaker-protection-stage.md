@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T14:20Z
+updated: 2026-12-23T14:22Z
 ---
 
 ## Goal
@@ -219,3 +219,7 @@ I recommend yes, with you next to it.
   - Silent preflight passed: speaker_protection_uid=853 verified, non-853 (uid 1000) refused with EPERM on Speaker Protection / Speaker Volume Unlock / Speaker Protection Crossover, F10_PASS, Built-in Speakers default sink ready.
   - Startup fail-closed check refused to proceed before granting lease: the program ended by itself, because the real volume control has another range than the profile expects.
   - Zero speaker unlock taken (dmesg confirms no grant); per #6373 safety rule, stopped immediately with no retry and cleaned up all volatile staging.
+- 2026-12-23T14:22Z OS coordinator: the first try ended before any sound, by the program's own check, as it should.
+  - Cause: the program expected the volume control as it is while the speakers are locked. In protected mode the driver opens its range and holds the amplifiers at a fixed level. The fake sound card of our tests had the same wrong value, and I had read and approved it.
+  - Next: the value corrected, the fake card made to behave like the driver, every other assumption checked against the driver's source, and a silent run on the laptop that prints all differences at once.
+  - Then a new question to the owner. It corrects one sentence of the first: the limit of -30 dB is our program's alone. The kernel caps the amplifiers' gain and cuts the sound when the program dies or stalls.
