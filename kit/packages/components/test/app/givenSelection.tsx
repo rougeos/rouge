@@ -23,7 +23,7 @@ interface Entry {
 const ROWS: readonly Entry[] = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel"].map((name, i) => ({ id: `r${i}`, name }));
 const COLUMNS: readonly TableColumn<Entry>[] = [{ id: "name", title: "Name", value: (r) => r.name }];
 const ITEMS: readonly ListItem[] = ROWS.map((r) => ({ id: r.id, title: r.name }));
-const SECTIONS: readonly SidebarSection[] = [{ id: "places", title: "Places", items: ROWS.map((r) => ({ id: r.id, label: r.name })) }];
+const SECTIONS: SidebarSection[] = [{ id: "places", title: "Places", items: ROWS.map((r) => ({ id: r.id, label: r.name })) }];
 const LATE_MS = 150;
 
 //
