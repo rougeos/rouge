@@ -26,7 +26,8 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App  # noqa: E402
-from behaviour import check, key, typed, click, node, walk, focused, bounds, failures, wait_for  # noqa: E402
+from checks import check, failures  # noqa: E402
+from behaviour import key, typed, click, node, walk, focused, bounds, wait_for  # noqa: E402
 
 # How long the flakes glide after locking, in seconds (the entry's settled value): the field has
 # the keyboard well before that.

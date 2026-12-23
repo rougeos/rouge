@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App, RUN  # noqa: E402
 # Input that returns as soon as it is sent, so the first sample is close to the first frame.
 from frames import Window, watch, key, typed, click, landed  # noqa: E402
-from behaviour import check, failures  # noqa: E402
+from checks import check, failures  # noqa: E402
 
 
 # Longer than the double-click interval, so that a click after it starts a new count.

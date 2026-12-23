@@ -13,30 +13,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from kitapp import App, find, centre, pointer, window_rect, send_input  # noqa: E402
+from checks import failures, check, not_judged  # noqa: E402,F401
 import interrupted  # noqa: E402
 import rings  # noqa: E402
 import focusring  # noqa: E402
 import chevron  # noqa: E402
 import spacepress  # noqa: E402
 import toolbar_title  # noqa: E402
-
-failures = []
-
-
-def check(name, ok, seen):
-    """A PASS line is cut at 300 characters; a FAIL line is printed whole, so that what failed can
-    be read from a job's log (T553: a failing line cut there hid the frame intervals it was about)."""
-    said = json.dumps(seen, ensure_ascii=False, default=str)
-    print(f"{'PASS' if ok else 'FAIL'} {name}: {said[:300] if ok else said}", flush=True)
-    if not ok:
-        failures.append(name)
-
-
-def not_judged(name, why, seen):
-    """A check that could not be judged here (too few frames on a loaded machine): its own line,
-    UNJUDGED, neither a pass nor a failure, printed whole like a failure."""
-    print(f"UNJUDGED {name}: not judged ({why}) {json.dumps(seen, ensure_ascii=False, default=str)}", flush=True)
-
 
 def key(*names):
     subprocess.run([os.path.join(KIT, "tests", "lib", "input.sh"), "key", *names], check=True, timeout=10)

@@ -37,7 +37,8 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import App, CLI, NODE, RUN, centre, find, pointer, window_rect  # noqa: E402
-from behaviour import check, failures, typed  # noqa: E402
+from checks import check, failures  # noqa: E402
+from behaviour import typed  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "shell.mjs")
 BACKGROUND = os.path.join(KIT, "apps", "shell-background")

@@ -21,7 +21,8 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import App, find, pointer  # noqa: E402
-from behaviour import check, failures, focused, key, out, wait_for, walk  # noqa: E402
+from checks import check, failures  # noqa: E402
+from behaviour import focused, key, out, wait_for, walk  # noqa: E402
 
 # The app's answer takes 0.5 s (radioTab.tsx): what follows the last one is waited for this long.
 SETTLED_S = 1.5

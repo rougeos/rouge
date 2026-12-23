@@ -26,7 +26,8 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import App, centre, find, pointer  # noqa: E402
-from behaviour import check, failures, key, typed, walk  # noqa: E402
+from checks import check, failures  # noqa: E402
+from behaviour import key, typed, walk  # noqa: E402
 
 NAME = "Book list.txt"
 

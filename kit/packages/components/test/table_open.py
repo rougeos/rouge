@@ -28,7 +28,8 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from assistive import assistive  # noqa: E402
 from atspi import Client  # noqa: E402
-from behaviour import check, click, failures, key, out, typed, wait_for  # noqa: E402
+from checks import check, failures  # noqa: E402
+from behaviour import click, key, out, typed, wait_for  # noqa: E402
 from kitapp import App  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "tableOpen.mjs")

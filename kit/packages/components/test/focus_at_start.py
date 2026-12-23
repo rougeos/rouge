@@ -40,7 +40,8 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import App  # noqa: E402
-from behaviour import check, failures, focused  # noqa: E402
+from checks import check, failures  # noqa: E402
+from behaviour import focused  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "focusAtStart.mjs")
 COMPOSITOR = os.environ.get("KIT_COMPOSITOR") or os.path.join(KIT, "target", "compositor", "rouge-compositor")

@@ -21,7 +21,8 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import App, find  # noqa: E402
-from behaviour import check, failures, walk  # noqa: E402
+from checks import check, failures  # noqa: E402
+from behaviour import walk  # noqa: E402
 
 # The controls of test/app/dialogs.tsx, by the suffix of their test ids (a slider by its knob: the
 # slider's own box is not in the tree).
