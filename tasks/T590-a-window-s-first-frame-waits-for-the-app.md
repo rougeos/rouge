@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T05:18Z
+updated: 2026-12-23T05:28Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -93,3 +93,12 @@ Lean: 1
   - Other toolkits' apps are a task of their own (T620).
 - 2026-12-23T05:18Z The first-commit and first-frame trace lines (KIT_TRACE_LAUNCH, shipped build), asked by the coordinator for the image test's cold figure: kit/t590-first-traces at 072ba44af [skip ci], from main. Its remote check waits for my queued T584 job.
 - 2026-12-23T05:18Z asked: A window of our apps is first shown with its content, never blank: that is being built (T590), and your rule of 2026-12-22 is its rule. One edge is yours to settle: an app whose start hangs or crashes before it has drawn anything. In a normal start the first content comes about 20 ms after the app begins, so this is only the failure case. The design I had accepted showed the empty window after 1 second, so that the person sees something opened and can close it. That is a blank window, which you said you never want. What should happen then? (1: Nothing is shown until there is content, however long. A start that hangs is then invisible until the dock and the bar show an app that is starting or not responding, which is not built yet (my lean: it is your rule, kept whole); 2: After 1 second, show the window's frame with its material and its close button, drawn by the framework itself, with no app content: not white, and it can be closed. More to build; 3: After 1 second, show the window as it is, empty, as today: the one case where a blank window is allowed)
+- 2026-12-23T05:27Z Gate a, first build, on kit/t590-first-content at 8f74f8c24 [skip ci]:
+  - the renderer's patch, kit/patches/rune/proposed/first-present-hold.patch (15 files, +128 -9): App::hold_first_present(bound), AppHandle::release_first_present, a hold on the window's first-frame state, the two frame gates skipping with FrameSkip::Held, the bound polled with the other first-frame deadlines; Linux only, nothing on macOS and Windows yet;
+  - ours: first_content.rs holds every window but a shell piece's and releases it at the first batch with content, unless the window is loading (150 ms, counted once, on a thread of its own); at 1 s with no content the log names the app, and the edge's policy is one constant, keep holding;
+  - <Window isLoading> and the batch's loading field;
+  - T584's branch merged in for the pin c1ac1d45 the patch is on.
+  - Not yet compiled: its remote job waits behind my queued T584 job.
+- 2026-12-23T05:28Z First build on kit/t590-first-content (86c3f7c5), not yet compiled: the renderer's patch (15 files, +128 -9) and the backend's hold, with what happens at the 1 s edge in one constant (keep holding, by default, with a line in the journal naming the app).
+  - Three changes from the design, ruled by the coordinator: the hold is a setting of the app, accepted; the release is at the first batch that leaves content in the tree, accepted; macOS left undone, not accepted as the end state (it may land second, checked through the hosted macOS job), since the owner's daily app runs there.
+  - Proposed line for the review checklist: a window's loading state draws the window's frame and what is known, never an empty window.

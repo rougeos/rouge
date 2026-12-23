@@ -5,7 +5,7 @@ status: in-progress
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T05:25Z
+updated: 2026-12-23T05:27Z
 ---
 
 ## Goal
@@ -168,3 +168,7 @@ To see exactly where a window resizes, ask the Mac coordinator to turn the tint 
   - The port of grips.rs (with corners.rs's curve and cursor.rs's cursors) passes grips.rs's own unit tests, replayed as node tests: 11 of 11; 5 deliberate faults in the port were each caught.
   - The tint as drawn, read back from off-screen pictures pixel by pixel against the rule: at scale 2, 3.7 million pixels round three windows, defaults and a changed set, light and dark, none off by more than 1.4 levels of 255.
   - Still to do: a real pointer drag from each area, on the remote build machine.
+- 2026-12-23T05:27Z Preview entry: the pointer drags and a point-by-point comparison with the compositor's own grip, on the remote build machine (run 20261223-052750-2f9b, queued sixth of six for its two slots).
+  - test/resize_areas.py: a real pointer drag from each of the eight areas, 5 pt outside each edge, and the bar.
+  - test/grips-golden.mjs: grips.rs's grip and corners.rs's curve, compiled as they are, against the port, on about 1.6 million points.
+  - While it waits, the entry goes to the coordinator for its look.
