@@ -35,8 +35,8 @@ Each entry says what changed, and one of:
     active until the person had used it and left it.
   - A window whose open menu loses the keyboard to another app's window is drawn inactive. Before,
     it could stay active.
-  - A window stays active while a shell piece, such as a launcher, has the keyboard. Before, it was
-    drawn inactive. Its open menus still close.
+  - A window keeps its active look while a shell piece, such as the launcher, has the keyboard, as
+    on macOS with Spotlight (D63). Before, it was drawn inactive. Its open menus still close.
 
 - **Note. An app with a private `/tmp` takes launches** (T661, T657). A program of the image whose unit
   says `PrivateTmp=yes` refused every launch, because it could not read who called. It now tells a

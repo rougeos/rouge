@@ -16,6 +16,8 @@ Rune, `docs/backend.md`). What is not built is listed at the end.
   So does the window's being left, for an overlay that a press outside closes (T560): a menu, a
   popover, a select, a context menu. A window is left when it stops being the active one or loses
   the keyboard to anything but a popup of its own ([backend.md](backend.md), "The active look").
+  A shell piece that takes the keyboard, such as the launcher, closes them too, though the window
+  keeps its active look, as on macOS with Spotlight (D63).
   Only a window that was in use can be left, never one that never was (a picture, an off-screen
   snapshot); a dialog stays. The case of
   a window chosen by a switching key, from no focus, is unchecked until our compositor has that key.
