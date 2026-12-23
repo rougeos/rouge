@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-23T06:43Z
+updated: 2026-12-23T07:07Z
 ---
 
 ## Goal
@@ -148,3 +148,19 @@ On C ('double sign'), one thing to know and one thing to tell me when you answer
   - The framework's element also writes framework.json (extension, branch, platform, directory, libraries, start, app_branch), so its names are written once and the packaging command reads them. My own writer of an app's files is a stand-in until that command exists.
   - os/docs/app-delivery.md will say that branches named by commit are only good until T427 gives the framework an interface number, and that this comes before the first real publication.
   - To be run in my VM and told to the packaging agent: a second start of the sandboxed app while its window is open, and an app whose only icon is an SVG.
+- 2026-12-23T07:00Z Stage 2 agent: first push of base/app-delivery (368f1e16b and the trigger commit): the elements, our source in the sign-in's script, os/tools/app-publish, the tests DL1 to DL3. A run of the image jobs alone, for both architectures, builds the elements; the scripts are tried in a VM meanwhile.
+- 2026-12-23T07:00Z Stage 2 agent: answered the packaging agent with what I have: the second start and the SVG icon are not tried yet.
+  - Waiting on two things now: the disk of my VM (the image is signed, its installation comes next), and run 51271050809, which builds the elements. The load of delivery/repo.bst seen earlier was only a check that the elements are valid; it has ended.
+  - Next, in order: the SVG icon in the VM, the sign-in script and app-publish there, then the app from the run (its second start), then the packaging command as a trial in my scratch folder.
+- 2026-12-23T07:02Z Stage 2 agent: two of the packaging agent's questions answered, in a container of the aarch64 TEST image of run 51251845661 (Flatpak 1.18.6), and sent to it.
+  - An app whose only icon is an SVG passes Flatpak's icon check, with and without the check's own sandbox: the image reads SVG through glycin. An oblong SVG and a file that is no image are refused, as they should be.
+  - The packaging command (2a1f19fba) on my sample: ends well, and the image's Flatpak exports its folder unchanged (292.0 kB, rc 0, fsck clean, the placeholder icon accepted). That it starts is not shown yet.
+  - A gap: Flatpak builds a source's catalogue from files/share/app-info, which nothing writes yet, so the catalogue lists no app (installing works; a store would have no name, icon or description to show). Told to the packaging agent.
+  - Still open: the second start of the sandboxed app. Waiting on my VM's disk (being installed, slowly) and on run 51271050809.
+- 2026-12-23T07:03Z Coordinator: the store's catalogue entry and icons are a task of their own, T669, after stage 2. The packaging command's folder goes through the image's own build-export unchanged, icon included (T656)
+- 2026-12-23T07:06Z Stage 2 agent: tried in a container of the TEST image, before any VM.
+  - app-publish: a first publication, an update, a second key change with nothing new (every commit gets the new signature), pruning, and the copy to a folder with the list last all work. It stops on one key, on no previous state, on a damaged object, and on a state with no signature.
+  - The sign-in's script: adds our source checked and with no key; puts right both checks unset or off, and keeps a source disabled if the person disabled it; refuses a .flatpakrepo with no key.
+  - os/docs/app-delivery.md is written, with the interface number (T427) as a condition of the first publication.
+  - Waiting on my VM's disk (at its installation) and run 51271050809.
+- 2026-12-23T07:07Z Stage 2 agent: the Mac is overloaded, so on the coordinator's word I start no second image, no local BuildStream build and no other heavy job. The one VM disk being installed is finished and used for DL1 to DL3; every build goes to the Actions run.

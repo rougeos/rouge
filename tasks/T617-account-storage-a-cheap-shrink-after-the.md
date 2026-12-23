@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T06:48Z
+updated: 2026-12-23T07:08Z
 ---
 
 ## Goal
@@ -100,3 +100,9 @@ To settle in the design before any code, and to bring back to the coordinator: w
 - 2026-12-23T06:48Z Coordinator: X8's first row changes my ruling. A 20 GiB folder filled, then emptied to 2.3 GiB of files scattered: the cut alone leaves 20.6 GiB held; a full shrink after it reaches 3.5 GiB in 7.2 s, writing 3.2 GiB.
   - So the cut is right for the sign-out, but something must move the last blocks down first. Being tried: the kernel's own background reclaim, and moving one block at a time while the person is signed in. D404 and spec 31 are corrected; nothing was built on the ruling.
   - A run that failed with a read-only folder was my own second run removing the first one's device (seen in the kernel's log), not the design
+- 2026-12-23T07:08Z Coordinator: the way to move the last blocks is chosen, from a test on the lab PC with the disk in memory (build/t617/lab-out/x9-ram.txt)
+  - The kernel's own shrink, one block at a time from the end while the person is signed in, then the former size again: 704 MiB of files in a 6.5 GiB folder end at 811 MiB held, 489 MiB written. The full shrink in one go: 833 MiB, 488 written. At 40 % full: 3,499 against 3,662 MiB
+  - A step the kernel refuses for room leaves the files whole, but it had written 1.6 GiB for nothing: the step stops earlier than that point, at a margin the build measures
+  - Only when another account exists and much would be given back. Sign-out only cuts, and stops a running step
+  - Correction to my earlier reading: moving blocks with balance looked weak partly because my test stopped too early; fixed, it still gave back less (2,155 MiB)
+  - The build starts when the owner's Mac is free; what it costs on a real disk is measured then

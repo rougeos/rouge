@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T06:44Z
+updated: 2026-12-23T07:00Z
 ---
 
 ## Goal
@@ -119,3 +119,9 @@ Three readings on an image that has the desktop entries' cache (T564), which the
   - No filter of Flatpak packages at install for now: it would be another patch of ours to carry. What stays open without it is written in the design
 - 2026-12-23T06:44Z Delegated agent (branch base/refused-kinds, from base/desktop-pin3): started on the refusing entry, its program, the derived list of defaults and their lint.
   - Asking the apps coordinator whether the list also names Files for folders.
+- 2026-12-23T06:51Z Delegated agent: the apps coordinator's word on folders is yes (its #3928): the list names Files for folders, only where Files' installed entry declares them.
+  - Built on base/refused-kinds and pushed, with the aarch64 image and the lint named: rouge/not-opened.bst (the entry, its program, and an integration command that derives the list when the image is composed), os/tools/not-opened-kinds (write, check, self-test), a lint step in every image, and F10 with an installed app that declares programs.
+  - Not seen on an image yet. The four readings' scripts are written; they wait for this run's aarch64 image.
+- 2026-12-23T07:00Z Delegated agent: the tool tried inside an earlier dev image on the Mac's build machine, writing and checking there.
+  - The rule gives the design's 20 kinds from the image's database, gio mime names the refusing entry for all 20, and no other list of defaults is in that image.
+  - Run on the image as it was, before the list, the check fails, as it should. The run on the branch (51270015438) is in progress.
