@@ -8,7 +8,8 @@ macOS (macax.swift). The app is app/description.tsx.
 - `description.read`: so has what assistive technology reads, and each name is the name alone.
 - `description.changes`: a description that changes with the app's state is read as it is now.
 - `description.long-name`: a name taken from an element's own text stops at 400 bytes, at the end of
-  a character (docs/component-style.md, "Names and descriptions").
+  a character, for a status, and is the whole text for a button (docs/component-style.md, "Names
+  and descriptions").
 
 It posts no input. UNJUDGED on macOS where the system does not let the check read other apps.
 
@@ -27,7 +28,9 @@ from kitapp import App, find  # noqa: E402
 IS_MAC = sys.platform == "darwin"
 SENTENCE = "At the end of each day, each area’s coordinator writes a report. They show here as they are written."
 WANT = {"No Reports Yet": SENTENCE, "Save": "Not saved yet", "Plain": None}
-LONG = "a" + "ä" * 199  # 399 bytes: one more letter would be 401
+# app/description.tsx's two long texts, 601 bytes each, as they are read for names.
+LONG_STATUS = "a" + "ä" * 199  # 399 bytes: one more letter would be 401
+LONG_BUTTON = "b" + "ö" * 300
 
 
 class Refused(Exception):
@@ -39,13 +42,12 @@ def linux_reader(pid):
     client = Client(pid)
 
     def read():
-        out = {}
+        out = []
         for n in client.walk():
             said = client.prop(n["path"], "Accessible", "Description")
             # The reply is `(<'text'>,)`, in double quotes when the text holds a single one.
             text = said.strip()[3:-4] if said.strip().startswith("(<") else ""
-            # The texts inside have the same words as names; the element that is named comes first.
-            out.setdefault(n["name"], text or None)
+            out.append((n["role"], n["name"], text or None))
         return out
 
     return read
@@ -60,18 +62,23 @@ def mac_reader(pid):
         r = subprocess.run([tool, str(pid)], capture_output=True, text=True, timeout=30, cwd=work.name)
         if r.returncode == 3:
             raise Refused()
-        out = {}
-        for n in map(json.loads, r.stdout.splitlines()):
-            name = n.get("title") or n.get("description")
-            if name:
-                out.setdefault(name, n.get("help"))
-        return out
+        return [(n.get("role", ""), n.get("title") or n.get("description") or "", n.get("help")) for n in map(json.loads, r.stdout.splitlines())]
 
     return read
 
 
+def described(seen):
+    """Each name read, with its description. The texts inside an element may have the same words as
+    names; the element that is named comes first."""
+    out = {}
+    for _, name, description in seen:
+        out.setdefault(name, description)
+    return out
+
+
 def until(read, holds, timeout=10):
-    """What `read` gives once it `holds` (a tree is built when it is first asked for), or at last."""
+    """What `read` gives (every element's role, name and description) once it `holds` (a tree is
+    built when it is first asked for), or at last."""
     end = time.time() + timeout
     while True:
         seen = read()
@@ -82,21 +89,25 @@ def until(read, holds, timeout=10):
 
 def run(a):
     tree = a.tree()
-    inside = {id: (find(tree, id) or {}).get("description") for id in ("empty", "save", "plain", "long")}
-    check("description.inspect", inside == {"empty": SENTENCE, "save": "Not saved yet", "plain": None, "long": None}, inside)
+    inside = {id: (find(tree, id) or {}).get("description") for id in ("empty", "save", "plain", "long-status")}
+    check("description.inspect", inside == {"empty": SENTENCE, "save": "Not saved yet", "plain": None, "long-status": None}, inside)
     try:
         read = (mac_reader if IS_MAC else linux_reader)(a.p.pid)
-        seen = until(read, lambda s: all(k in s for k in WANT))
+        elements = until(read, lambda s: all(k in described(s) for k in WANT))
     except Refused:
         not_judged("description.read", "this system does not let the check read other apps (the Accessibility permission)", {})
         return
+    seen = described(elements)
     got = {k: seen.get(k, "not found") for k in WANT}
     check("description.read", got == WANT, {"read": got, "names": sorted(k[:40] for k in seen)[:20]})
-    long = next((k for k in seen if k.startswith("aä")), "")
-    check("description.long-name", long == LONG, {"bytes": len(long.encode()), "letters": len(long)})
+    # The status comes before the text inside it; a button is looked for by its role.
+    status = next((name for _, name, _ in elements if name.startswith("aä")), "")
+    button = next((name for role, name, _ in elements if name.startswith("bö") and "button" in role.lower()), "")
+    check("description.long-name", (status, button) == (LONG_STATUS, LONG_BUTTON),
+          {"status bytes": len(status.encode()), "button bytes": len(button.encode())})
     a.action("save")
     a.inspect.idle(5)
-    after = until(read, lambda s: s.get("Save") == "Saved")
+    after = described(until(read, lambda s: described(s).get("Save") == "Saved"))
     check("description.changes", after.get("Save") == "Saved", {"read": after.get("Save")})
 
 

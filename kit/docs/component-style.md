@@ -207,9 +207,12 @@ role and state, then its description (`aria-description`). T544.
   a button cannot be pressed. Never the name again, nor the role or the state, which are said
   already.
 - **An element given no name takes one from its texts** if it is of a kind that has one (a button, an
-  option, a status). That is right for a button with one word in it. Such a name stops at 400
-  bytes, at the end of a character, with nothing to say that it was cut. So an element that may
-  hold more is given a name.
+  option, a status). That is right for a button with one word in it.
+  - The name of a status, an alert, a heading, a tab, an option, a switch, an item, a row or a cell
+    then stops at 400 bytes, at the end of a character, with nothing to say that it was cut.
+  - The name of a button, a link, a check box, a radio button or a plain menu item is all of its
+    texts, however long.
+  - So an element that may hold more than a few words is given a name.
 
 ## Files and parts
 

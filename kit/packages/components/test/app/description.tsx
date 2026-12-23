@@ -1,7 +1,7 @@
 // Elements with an accessible description beside their name, and without (test/description.py, T544):
 // an empty state named by its title and described by its sentence, a button whose description
-// changes when it is pressed, one with a name alone, and one named by a text of its own that is
-// longer than a name taken from content may be.
+// changes when it is pressed, one with a name alone, and a status and a button named by a long text
+// of their own.
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -13,7 +13,8 @@ import { Column, Text } from "../../src/index.ts";
 
 const SENTENCE = "At the end of each day, each area’s coordinator writes a report. They show here as they are written.";
 // Two bytes a letter after the first, so that byte 400 is in the middle of one.
-const LONG = `a${"ä".repeat(300)}`;
+const LONG_STATUS = `a${"ä".repeat(300)}`;
+const LONG_BUTTON = `b${"ö".repeat(300)}`;
 
 //
 // Style.
@@ -51,8 +52,11 @@ const App: FC = () => {
       <Item role="button" aria-label="Plain" onPress={() => {}} testID="plain">
         <Text>Plain</Text>
       </Item>
-      <Item role="button" onPress={() => {}} testID="long">
-        <Text>{LONG}</Text>
+      <Item role="status" testID="long-status">
+        <Text>{LONG_STATUS}</Text>
+      </Item>
+      <Item role="button" onPress={() => {}} testID="long-button">
+        <Text>{LONG_BUTTON}</Text>
       </Item>
     </Page>
   );

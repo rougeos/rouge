@@ -513,6 +513,9 @@ every other check's starts of one app are processes of their own; `launches` uns
 `scroll-into-view` (T779: an element brought into view, and the focus given to the first thing in one)
 takes 2 s on the remote machine (20261223-120712-8acf), beside its app's bundle, and is in shard 1.
 
+`description` (T544: an element's name and description, read from outside the app) takes 1 s on a hosted
+runner (arm64, gh-51395234365), beside its app's bundle, and is in shard 4.
+
 `launch-token` (T511: a press in a bar brings an open app's window forward, and the same start without
 the press's token does not) took 7 s on the remote machine (20261223-085312-84dc), its own build of
 the app included. It needs our compositor and is in shard 2; without the binary it is UNJUDGED.
