@@ -18,9 +18,9 @@
 
       What a hostile client can do with it, and what it gets:
       - Keep a picture on the screen after its popup: for a fixed part of a
-        second, where the popup was, in its own window's place in the order,
-        and only of what was on the screen. It moves with the window and goes
-        with it.
+        second, in its own window's place in the order, where a popup of its own
+        was on the screen, and showing what that popup last had. It moves with
+        the window and goes with it.
       - Make the compositor draw and hold pictures: at most 16, and together at
         most one output's worth of pixels. A popup past that goes at once.
     </description>

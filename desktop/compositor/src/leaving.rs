@@ -8,9 +8,9 @@
 //! - **Who.** A popup whose client asked for it on its surface (`asked`), and whose window is on
 //!   the screen. What was asked last holds when the popup goes, since the compositor may dismiss
 //!   one at any time (a press outside).
-//! - **The picture** is made once, as the popup is destroyed (`Comp::popup_leaves`): its surfaces,
-//!   its fill and its material as the last frame drew them, into a texture of our own (`keep_gles`,
-//!   `keep_pixman`). So parts that overlap fade as one, and no buffer of the client's is held.
+//! - **The picture** is made once, as the popup is destroyed (`Comp::popup_leaves`): its surfaces as
+//!   last committed, its fill, and its material with the blur the last frame had, into a texture of
+//!   our own (`keep_gles`, `keep_pixman`). So parts that overlap fade as one, and no buffer of the client's is held.
 //! - **The motion** is the standard exit (D229, kit/design/motion.md): a spring with no bounce of
 //!   `DURATION`, down to `SIZE` of the popup's size about its middle; with reduced motion, a fade
 //!   in place. The numbers are the desktop's: a client names none.

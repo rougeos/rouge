@@ -13343,6 +13343,27 @@ def popup_exit(renderer, target, work):
         ended = on.gone()
         check(ended and not on.windows(), f"{name}: the client gone with its menu still seen: {on.told()['leaving']} leaving (closed)")
 
+        # Its client killed with a menu open; and a menu whose buffer can no longer be read, which
+        # the CPU painter finds as it makes the picture: that client is ended, and no one else.
+        for what in ("killed", "pool cut"):
+            p, w = on.new("toplevel 420 300 dfe6ee")
+            p("popup-at 160 110 200 120 22aa22")
+            p("popup-exit standard")
+            on.settled()
+            s0 = on.told()["stats"]["made"]
+            if what == "killed":
+                p.p.kill()
+                ok = wait_for(lambda: not on.windows(), 5) and on.gone()
+                check(ok, f"{name}: the client killed with its menu open: nothing leaves, {on.told()['leaving']} (closed)")
+                continue
+            p("pool-cut")
+            p("popup-destroy")
+            made = on.told()["stats"]["made"] - s0
+            check(made == (renderer == "gles") and ask(ctl, {"cmd": "info"}).get("ok"),
+                  f"{name}: a menu gone whose buffer cannot be read any more: {made} picture made, the compositor goes on (unreadable)")
+            p.close()
+            on.gone()
+
         # The bounds, the fades held so that none ends meanwhile.
         p, w = on.new("toplevel 420 300 dfe6ee")
         for cmd, want in (("popup-flood 20 60 40 cc3333", (16, 4, 16 * 2400)), ("popup-flood 3 700 500 cc3333", (1, 2, 350000))):

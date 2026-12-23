@@ -695,8 +695,8 @@ shares no build with the renderer.
   - `standard` is the standard exit (D229): the spring of 0.2 s with no bounce, to 96% of the size
     about the popup's middle, over in a quarter of a second. `fade` stays in place, 180 ms, and is
     what every popup gets with `ROUGE_REDUCED_MOTION=1`.
-  - The picture is the popup as the last frame drew it: its surfaces, its fill, its material with
-    the blur it had. It is a copy, so no buffer of the client's is kept.
+  - The picture is the popup as it was: its surfaces as last committed, its fill, its material with
+    the blur of the last frame. It is a copy, so no buffer of the client's is kept.
   - It keeps the popup's place in its window and moves with it. It is over the popup it opened
     from, and under the window's other open ones.
   - Not in this version: a popup of a layer surface (the bar's menus) goes at once.
@@ -1424,8 +1424,8 @@ What a client can and cannot do today:
     all three.
 - **A popup's picture after it is gone** (T769, `src/leaving.rs`). Any client can ask for one, for
   its own popup.
-  - It is of what was on the screen, where it was, in its window's place in the order, for a
-    quarter of a second. It takes no input, and it goes with the window.
+  - It is of a popup that was on the screen, where it was, in its window's place in the order, for
+    a quarter of a second. It takes no input, and it goes with the window.
   - At most 16 are held, together at most one output's pixels. A popup past either goes at once,
     and so does one that was not on the screen in the last frame. As a picture is held for as long
     as it fades, this bounds how often a client can have one made too.
@@ -1821,7 +1821,9 @@ for byte what it was before the popup. A submenu and its menu gone one after the
 batch, are both still seen in their places; meanwhile a press and a key there are the window's. The
 picture moves with the window, and is gone with its client. A popup that never asked, or took it
 back, is gone in the next frame. Twenty in one batch leave sixteen pictures; three of 700x500 leave
-one. An exit the protocol has not is a protocol error.
+one. A client killed with its menu open leaves none, and one that cut the menu's pool before it
+destroyed the menu is ended alone (T588's case, met as the picture is made). An exit the protocol
+has not is a protocol error.
 
 Then the outside reviews' round on the shape (`shape_review`, each check naming its point), each
 part on a compositor of its own: `set_controls` and a window geometry at the limits of an int, the
