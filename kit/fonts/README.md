@@ -39,7 +39,7 @@ source's. The same release and the same fonttools give the same bytes.
 
 Korean keeps Hangul alone: the source's kana, full-width forms and Chinese and Japanese punctuation
 go too, so that a Japanese sentence stays in one font. The source's license reserves its name,
-Pretendard, for the unmodified font: in ours it stands in the copyright notice and nowhere else.
+Pretendard, for the unmodified font: our file does not carry it, only the license text beside it.
 
 To make one again, for a new release of its project or a change of the cut:
 
