@@ -446,16 +446,40 @@ the kept process with no window, is set from that container's figures: 32.9 to 3
 runs (the test app, a window of 40 rows). The room, about 40 %, is for the x86_64 runner, whose
 figure the first workflow run gives, and for the framework's own growth; what the bound is there
 to catch is the allocator's pools coming back, which put the same process at about 88 MB.
-Two cases of T541 open and close a heavier window many times, kept between, and read the private
-memory after two forced collections and the backend's release of free memory to the system.
+Two cases of T541 open and close a heavier window many times, kept between, and read the memory
+after two forced collections and the backend's release of free memory to the system.
 `cycles`, a page of 1,000 buttons opened and closed 60 times, is judged where it has levelled
-off (by the 20th close): growth from close 40 to 60 within 8 MB, and the 60th close within 34 MB
-of the windowless start. Ten runs grew -0.3 to 1.8 MB and sat 20.1 to 24.1 MB over the start.
-The reconciler keeping removed descendants (a leak at each close) grew 51.3 MB, 170 MB over the
-start; the core's node map kept (a fault that is bounded, so growth -1.4 to 0.3 MB) sat 47.1 to
-50.8 MB over it. `list-cycles`, a list of 1,000 template rows opened and closed 30 times: the
-30th close within 4 MB of the tenth. Seven runs gave 0.4 to 1.4 MB; with each list's scratch tree
-kept, 18.7 MB. Their cycles take about 8 s and 3 s on the remote machine's container (4.0 s for 30
+off (by the 20th close): what is in use grows within 2 MB from close 40 to 60, and the private
+memory at the 60th close is within 34 MB of the windowless start's. Ten runs sat 20.1 to 24.1 MB
+over the start; the reconciler keeping removed descendants (a leak at each close), 170 MB; the
+core's node map kept (a fault that is bounded, so no growth), 47.1 to 50.8 MB. `list-cycles`, a
+list of 1,000 template rows opened and closed 30 times: what is in use at the 30th close within
+2 MB of the tenth.
+
+What is in use is the native allocations' bytes, by the allocator's own count, and the worker's
+script heap (T696). Both cases judged the growth of private memory at first, and `list-cycles`
+failed on 2026-12-23 at 4.3 MB over a room of 4 with nothing kept (run 51287451091): private memory
+also counts free pages, held at one reading and given back at the other. The figures, in MB over
+the 20 closes each case is judged on:
+
+| | Private memory | In use |
+| --- | --- | --- |
+| `list-cycles`, 49 readings on the workflow's runners | 0.3 to 4.3 | 0.2 to 0.8 |
+| `list-cycles`, ten runs on 2 processors and ten on 4 (20261223-090201-dc59) | 0.2 to 0.8 | 0.2 to 0.3 |
+| `list-cycles`, each list's scratch tree kept, three runs | 17.8 to 19.8 | 17.9 to 18.0 |
+| `cycles`, 49 readings on the workflow's runners | -1.5 to 7.6 | -0.7 to 0.3 |
+| `cycles`, ten runs on 2 processors and ten on 4 | -1.5 to 1.6 | -0.7 to 0.2 |
+| `cycles`, the reconciler keeping removed descendants, three runs | 51.5 to 53.2 | 23.5 to 24.4 |
+
+The room of 2 MB, 100 KB a close, is 2.5 times the worst good reading and 9 times under the smaller
+fault. The private memory keeps a wide room of its own over the same 20 closes, 16 MB: twice the
+most seen with nothing kept, it is there for memory mapped outside the allocator and the script
+heap (a buffer a window, for one), which the count of what is in use does not see, from 0.8 MB a
+close. `cycles`' bound over the start and `rest` are still on private memory alone. Both have the
+room for the swing: over the start 10.8 to 21.3 MB of 34 in the same 49 readings, and `rest` -0.1
+to 4.6 MB of 16. `rest` is there to judge what the machine holds, so in-use bytes would not do.
+
+The cycles of the two cases take about 8 s and 3 s on the remote machine's container (4.0 s for 30
 of the buttons' in T541's runs), and each settled read about 1 s more. `rest`, the buttons' page opened and closed 60
 times read with no collection of the check's own, needs a collection at rest before each read and
 the 60th close within 16 MB of the tenth: fourteen runs gave +2.4 to +9.2 MB; with the collection
