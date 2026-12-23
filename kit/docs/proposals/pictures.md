@@ -151,6 +151,8 @@ helper yet (T1017); until it does, the answer is `unsupported`.**
 - **How.** The platform's own `flatpak-spawn --sandbox --no-network --directory=/` makes the
   call to the portal, with the open file and the output handed on. Kit speaks to no bus for it. The
   helper gets `--in-flatpak`, and refuses to decode in any other kind of sandbox.
+- **The app's environment does not reach it:** a variable that the app set, and one it was started with, were
+  not there, with `--clear-env` or without, so that option is left out.
 - **What an app must declare: nothing.** Flatpak lets every app call its portals. An app that was told
   not to talk to this one (`--no-talk-name`) still read its pictures.
 - **No helper in the extension, or no `flatpak-spawn` on the platform:** `unsupported`, settled before
@@ -160,8 +162,9 @@ helper yet (T1017); until it does, the answer is `unsupported`.**
 - **A file from the document portal** is read as any other: only the open file is passed on.
 - **Canceled:** the call closes its end of the helper's output, and the helper ends itself. `canceled` is
   answered once it has gone, which is seen by the pipe of its errors, that it holds to its end.
-  - It takes about as long as the start of the sandbox: at most 57 ms on one hosted x86_64 runner and 118
-    on a slower one, 86 on arm64, in 180 cancels each time.
+  - It takes about as long as the start of the sandbox: at most 57 ms on one hosted x86_64 runner, 118 to
+    140 on slower ones and 91 on arm64, in 180 cancels each time. One of them took 614 ms, on a runner where a
+    sandbox that does nothing took up to 341.
   - **Four helpers run at once at most,** those that are leaving included: the picture being looked at with
     its facts, and two thumbnails. The next reads wait, in order, also those that nobody cancels, and one
     that is canceled as it waits is never started. Without that they piled up where an arrow key is held:
@@ -169,6 +172,10 @@ helper yet (T1017); until it does, the answer is `unsupported`.**
   - **A cancel sends no signal, and `--watch-bus` is left out.** A helper that decodes goes on to its end after
     one, up to 300 ms. And one that came while the sandbox was being made left it behind for good: one of 60
     with SIGTERM through `flatpak-spawn`, one of 800 with `--watch-bus`, whose signal the portal sends.
+  - **At nine tenths of the 15 s a helper that has not ended is sent SIGINT,** the one signal the portal gives
+    to all of the sandbox: it ended a program that sleeps in 4 ms. SIGTERM, SIGHUP and SIGQUIT reach only its
+    outermost process and leave the rest running, and so does killing `flatpak-spawn`. A program that
+    ignores SIGINT outlives the call (run 51450775698, arm64).
   - An app that dies closes the output too, so its helper ends the same way. Nothing was left behind after
     400 readers killed as they read, nor after 41 whole apps (each architecture; runs 51434846204 and
     51434856309).

@@ -313,11 +313,12 @@ function run(
       }
       resolve(answer);
     };
-    // One that should have ended itself and has not. This signal the portal hands on to it.
+    // One that should have ended itself and has not. The portal hands this signal on to all of its sandbox;
+    // of any other, only the sandbox's outermost process hears, and leaves the helper behind.
     const warning = helper.isInFlatpak ? setTimeout(() => {
       isLate = true;
       end();
-      child?.kill("SIGTERM");
+      child?.kill("SIGINT");
     }, givenUpMs * WARNED_AT) : undefined;
     const limit = setTimeout(() => {
       // Not waiting for its end, which may be what does not come. In a Flatpak this ends only the
