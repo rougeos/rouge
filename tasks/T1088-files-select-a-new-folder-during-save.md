@@ -5,7 +5,8 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:38Z
+updated: 2026-12-23T22:47Z
+blocked: Waiting for joint verification with T1087 and Kit on both Linux targets and landing.
 parent: T659
 ---
 
@@ -17,10 +18,21 @@ Keep the name and filter. Respect a newer selection, search or visit. Use the ex
 
 ## Done when
 
-- [ ] Create a folder from a current Save request. Reject conflicts, stale requests and duplicate submissions. A late reply cannot override newer input, a changed visit or a cancellation.
-- [ ] Highlight only a directory visible in the current search. Preserve the draft and filter. Test wrong-name reuse, failed refresh, another dialog and explicit Open followed by a separate checked Save or Replace.
+- [x] Create a folder from a current Save request. Reject conflicts, stale requests and duplicate submissions. A late reply cannot override newer input, a changed visit or a cancellation.
+- [x] Highlight only a directory visible in the current search. Preserve the draft and filter. Test wrong-name reuse, failed refresh, another dialog and explicit Open followed by a separate checked Save or Replace.
 - [ ] Review and test the controller with T1087. Verify both Linux targets before landing with Kit. Design, live input and desktop integration stay in T659.
 
 ## Log
 
 - 2026-12-23T22:38Z started
+- 2026-12-23T22:39Z The request can invalidate a pending confirmation and serialize mkdir without duplicating the folder operation. The mounted dialog owns search and Open. Testing a split where only that view follows a successful edit, using fresh rows and the selection retained across a cache refresh.
+- 2026-12-23T22:41Z The first 15 checks passed with scoped Files types and structure. Confirmed visible selection, deliberate Open followed by Replace after a same-name swap, a failed parent reload, conflicts, a second dialog, unmount and delayed completion. Adding a request-level check for a pending confirmation and re-entry.
+- 2026-12-23T22:43Z The request now retires an in-flight check or Replace, serializes folder creation and blocks confirmation while it runs. The mounted view follows the edit only to a visible directory in the same selection and search. The separate Open and Save checks remain in charge of the actual destination.
+  - Linux arm64 passed scoped Files types, structure for 39 source files, 16 focused tests and 211 tests across nine suites with one Darwin-only skip. Checked a same-name successor against the opened directory inode and required Replace. Replay with bash build/t1088/check. The patch and per-file hashes are ready for review.
+- 2026-12-23T22:43Z checked: Create a folder from a current Save request. Reject conflicts, stale requests and duplicate submissions. A late reply cannot override newer input, a changed visit or a cancellation.
+- 2026-12-23T22:43Z checked: Highlight only a directory visible in the current search. Preserve the draft and filter. Test wrong-name reuse, failed refresh, another dialog and explicit Open followed by a separate checked Save or Replace.
+- 2026-12-23T22:43Z blocked: Waiting for Apps review and combined checks with T1087 and Kit on both Linux targets.
+- 2026-12-23T22:46Z Signed bd87b84d558e7703d68e87b743036fcda96bf978 locally on kit/t1088-save-folder. Verified SSH signature against the configured public key, parent 6cf9469eb, all four file hashes, unchanged patch 898a44bfd310 and clean worktree. Waiting for combined T1087 and Kit checks on both Linux targets.
+- 2026-12-23T22:46Z blocked: Waiting for joint verification with T1087 and Kit on both Linux targets and landing.
+- 2026-12-23T22:46Z Reproduced the missing action and reviewed the signed bd87b84d5 patch. Replayed it alongside T1087 in a generated Home. Linux arm64 passed 215 checks with one macOS-only skip. Files types and structure passed. Requested joint verification from Kit.
+- 2026-12-23T22:47Z Kit confirmed both changes are in the sixth combined tree. Its local types and Files checks passed. The full workflow is pending.
