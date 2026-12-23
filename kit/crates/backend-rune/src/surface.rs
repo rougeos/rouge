@@ -19,17 +19,16 @@
 //! the element leaves the element's background showing at the right and bottom, and a larger
 //! one is cropped: the page never stretches and then jumps.
 //!
-//! The renderer tells an element its box under the element's key (its test id, in its place), and
-//! again only when the box moves. A surface that takes the key and the box of another, as an
-//! element's new source or as a new element, is told nothing, so the box last told is kept by key
-//! ([`TOLD`]) and handed on (T688; pictures have the same, image.rs).
+//! The renderer tells a listener its box by the listener's key, and again only when the box moves.
+//! A surface that takes the key and the box of another (an element's new source, or a new element
+//! under the same test id) would be told nothing, so what listens is a child of its own over the
+//! whole box, whose key names the element and the source: a new surface is told by its own first
+//! layout, once, as the box is then (T688).
 
-use std::cell::RefCell;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use kit_core::NodeId;
-use kit_core::protocol::Kind;
 use kit_core::surface::{self as ks, Alpha, Frame, FrameHandle, Input, Layer, SurfaceClient, SurfaceHost, SurfaceSize};
 use rune::native_surface::{ByteFrame, ColorInfo, Format};
 use rune::{Align, El, NativeSurface, SurfaceFit, Tx, el};
@@ -60,20 +59,6 @@ pub struct FrameStats {
     pub to_complete_ms: Vec<f64>,
     /// Time spent inside `present` (the copy, when copying), milliseconds.
     pub present_ms: Vec<f64>,
-}
-
-/// The box the renderer last told under a surface element's key.
-struct Told {
-    /// The element that has the key.
-    node: NodeId,
-    /// The surface it draws.
-    surface: Weak<RuneSurface>,
-    size: SurfaceSize,
-}
-
-thread_local! {
-    /// By the element's key, on the thread that builds the view.
-    static TOLD: RefCell<HashMap<String, Told>> = RefCell::default();
 }
 
 pub struct RuneSurface {
@@ -165,10 +150,11 @@ impl RuneSurface {
     /// Reports a size to the producer as if layout had given it (measurement tools, when the
     /// window is not drawing: a locked screen draws nothing, so layout does not run).
     pub fn inject_layout(&self, width: f32, height: f32, scale: f32) {
-        self.laid_out(SurfaceSize { width, height, scale })
+        self.laid_out(width, height, scale)
     }
 
-    fn laid_out(&self, size: SurfaceSize) {
+    fn laid_out(&self, w: f32, h: f32, scale: f32) {
+        let size = SurfaceSize { width: w, height: h, scale };
         let client = {
             let mut st = self.state.lock().unwrap();
             if st.size == Some(size) {
@@ -533,40 +519,11 @@ fn key(k: &rune::KeyEvent) -> Option<(ks::Key, Option<String>)> {
     })
 }
 
-/// Tells `s` the box it was given with the element's key `key`, once the view being built is laid
-/// out: its producer is not called from inside a build, and a box that this layout changes is told
-/// only as it ends up.
-fn hand_on(key: String, s: Weak<RuneSurface>) {
-    let Some(h) = HANDLE.get() else { return };
-    h.update_if(move |_h: &mut Host, _tx: &mut Tx| {
-        let size = TOLD.with(|t| t.borrow().get(&key).filter(|t| t.surface.ptr_eq(&s)).map(|t| t.size));
-        if let (Some(s), Some(size)) = (s.upgrade(), size) {
-            s.laid_out(size)
-        }
-        false
-    });
-}
-
-/// After each view build: forgets the boxes of the keys that no surface element has any more, as
-/// the renderer does. A new element may have taken a key in this build.
-pub fn prune(h: &Host) {
-    TOLD.with(|t| t.borrow_mut().retain(|key, t| h.tree.nodes.get(&t.node).is_some_and(|n| n.kind == Kind::Surface && n.key == *key)));
-}
-
-/// The element for the `surface` node `id`, whose key is `node_key`: the main picture, the popup
-/// above it, and input to the producer. Called from the view; `e`'s styles are applied by the caller.
-pub fn element(id: NodeId, node_key: &str, source: &str) -> El {
+/// The element for a `surface` node: the main picture, the popup above it, and input to the
+/// producer. Called from the view, with the node's key and its border's widths (top, right, bottom,
+/// left); `e`'s styles are applied by the caller.
+pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, left]: [f32; 4]) -> El {
     let s = get(source);
-    let is_handed_on = TOLD.with(|t| {
-        t.borrow_mut().get_mut(node_key).is_some_and(|t| {
-            t.node = id;
-            let before = std::mem::replace(&mut t.surface, Arc::downgrade(&s));
-            !before.ptr_eq(&t.surface)
-        })
-    });
-    if is_handed_on {
-        hand_on(node_key.to_string(), Arc::downgrade(&s));
-    }
     let st = s.state.lock().unwrap();
     let (popup, cur, caret) = (st.popup, st.cursor, st.caret);
     drop(st);
@@ -577,12 +534,14 @@ pub fn element(id: NodeId, node_key: &str, source: &str) -> El {
         .focusable(true)
         .cursor(cursor(cur))
         .pointer_buttons([rune::PointerButton::Secondary]);
-    let (s1, node_key) = (s.clone(), node_key.to_string());
-    e = e.on_layout_any(move |r: [f32; 4], tx: &mut Tx| {
-        let size = SurfaceSize { width: r[2], height: r[3], scale: tx.scale() };
-        TOLD.with(|t| t.borrow_mut().insert(node_key.clone(), Told { node: id, surface: Arc::downgrade(&s1), size }));
-        s1.laid_out(size)
-    });
+    let s1 = s.clone();
+    e = e.child(
+        el().key(format!("{node_key}-box-{id}-{source}"))
+            // From inside the border, out to the element's own box, which a frame covers whole.
+            .pin(Some(-left), Some(-top), Some(-right), Some(-bottom))
+            .inert()
+            .on_layout_any(move |r: [f32; 4], tx: &mut Tx| s1.laid_out(r[2], r[3], tx.scale())),
+    );
     let s2 = s.clone();
     e = e.on_pointer_move_any(move |p: rune::PointerEvent, tx: &mut Tx| {
         if !p.pressing {
