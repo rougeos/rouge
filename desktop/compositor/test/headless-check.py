@@ -10581,9 +10581,15 @@ def corners_review(renderer, target, work):
     # processor more than a tenth of the time); otherwise UNJUDGED,
     # which is not a pass. Not by `frame_verdict`: load on the first
     # measure would make the second look good.
+    # A hosted machine can also draw at half its speed or less for one measure,
+    # with its cores free (over a corner 9.35 ms between 3.02 and 3.09, once
+    # in some 45 rounds; in 3 of 25 others every figure was 8 ms and not 4). So a
+    # round over the bound is taken again, twice at most: what the corner itself
+    # costs is there in each of them.
     N = 6000
-    times, load = {}, []
-    for where, x, y, side in (("in the middle", 146, 96, 8), ("over a corner", 0, 0, 8), ("past a corner", 0, 0, 40)):
+
+    def stacked(x, y, side):
+        """What was made, the median frame in ms, and the machine's free cores and time waited."""
         comp, ctl, cenv, log = comp_at(1)
         probes = []
         try:
@@ -10595,11 +10601,18 @@ def corners_review(renderer, target, work):
             ms = sorted(ask(ctl, {"cmd": "bench", "frames": 30}, timeout=120)["ms"])
             b = cpu_sample(comp.pid)
             span = b[0] - a[0]
-            load.append((os.cpu_count() - ((b[1] - a[1]) - (b[2] - a[2])) / span, (b[3] - a[3]) / span))
-            times[where] = (made, ms[len(ms) // 2])
+            return made, ms[len(ms) // 2], (os.cpu_count() - ((b[1] - a[1]) - (b[2] - a[2])) / span, (b[3] - a[3]) / span)
         finally:
             finish(comp, log, probes)
-    (mm, mid), (mc, cor), (mp, past) = (times[w] for w in ("in the middle", "over a corner", "past a corner"))
+
+    for _ in range(3):
+        got = [stacked(*at) for at in ((146, 96, 8), (0, 0, 8), (0, 0, 40))]
+        (mm, mid, _), (mc, cor, _), (mp, past, _) = got
+        load = [l for _, _, l in got]
+        is_bounded = max(cor, past) <= 2 * mid + 1
+        if is_bounded:
+            break
+        print(f"MEASURE {renderer}: over the bound in this round: {mid:.2f} ms in the middle, {cor:.2f} over a corner, {past:.2f} past it (T377 overlap bound)", flush=True)
     seen = (f"{N} opaque 8x8 subsurfaces stacked in the middle of a window ({mm}): a frame drawn whole {mid:.2f} ms (median of 30); "
             f"over its corner ({mc}): {cor:.2f} ms; 40x40 ones over it and past it ({mp}): {past:.2f} ms; free cores and time waited, in that order: "
             + ", ".join(f"{free:.1f} and {100 * waited:.0f}%" for free, waited in load))
@@ -10608,7 +10621,7 @@ def corners_review(renderer, target, work):
     if any(free < 1.0 or waited > 0.1 for free, waited in load):
         print(f"UNJUDGED {renderer}: not judged, the machine is loaded: {seen} (T377 overlap bound)", flush=True)
     else:
-        check(max(cor, past) <= 2 * mid + 1, f"{renderer}: opaque subsurfaces over a corner draw within twice the time of the same in the middle, plus 1 ms: {seen} (T377 overlap bound)")
+        check(is_bounded, f"{renderer}: opaque subsurfaces over a corner draw within twice the time of the same in the middle, plus 1 ms: {seen} (T377 overlap bound)")
 
     # Damage: a radius flip, and a resize step.
     comp, ctl, cenv, log = comp_at(1)
@@ -11436,7 +11449,9 @@ def own_size(renderer, target, work):
     """T983: a size a client gives its own window lasts, also once a person
     has resized the window or it was taken out of maximized. The size it was
     given then stays in its configures only while it has it: a configure sent
-    for another reason (the keyboard comes or goes) does not take it back."""
+    for another reason (the keyboard comes or goes) does not take it back.
+    T1067: so it is for a client that answers with a size near the one it was
+    given, as a terminal does, which sizes in whole cells."""
     rt = os.path.join(work, renderer + "-own-size")
     os.mkdir(rt, 0o700)
     name = renderer
@@ -11455,26 +11470,36 @@ def own_size(renderer, target, work):
         return pr, next(w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in before)
 
     try:
-        for how, given in (("resized by the person", (360, 240)), ("taken out of maximized", (300, 200))):
+        for how, given, answer in (("resized by the person", (360, 240), (360, 240)), ("taken out of maximized", (300, 200), (300, 200)),
+                                   ("resized by the person, that sizes in steps", (360, 240), (352, 232))):
             pr, i = opened("toplevel 300 200 3355aa")
+
+            def drawn():
+                """It has read what it was sent, and draws its answer."""
+                if answer == given:
+                    pr("frame 500")
+                else:
+                    pr("states")
+                    pr("buffer %d %d" % answer)
+
             x, y, _, _ = win(i)
             if given == (360, 240):
                 ask(ctl, {"cmd": "test_button", "x": x + 100, "y": y + 100, "state": "press"})
                 pr("serial")
                 pr("resize 10")
                 ask(ctl, {"cmd": "test_motion", "x": x + 160, "y": y + 140})
-                pr("frame 500")
+                drawn()
                 ask(ctl, {"cmd": "test_button", "x": x + 160, "y": y + 140, "state": "release"})
             else:
                 pr("maximize")
                 pr("frame 500")
                 pr("unmaximize")
-            pr("frame 500")
+            drawn()
             # The keyboard goes to another window: the size it was given.
             other, _ = opened("toplevel 60 60 aa5533")
-            pr("frame 500")
+            drawn()
             r = win(i)
-            check(r and r[2:] == given, f"{name}: a window {how} is as it was given, {given}, once the keyboard has left it: {r} (T983 given)")
+            check(r and r[2:] == answer, f"{name}: a window {how} is as it answered {given}, {answer}, once the keyboard has left it: {r} (T983 given)")
             # Its client's own size, then the keyboard comes back.
             pr("buffer 240 160")
             other.close()

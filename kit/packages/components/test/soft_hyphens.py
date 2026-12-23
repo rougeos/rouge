@@ -26,7 +26,8 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import App, find, pointer, window_rect  # noqa: E402
-from behaviour import check, click, failures, key, not_judged  # noqa: E402
+from checks import check, failures, not_judged  # noqa: E402
+from driving import click, key  # noqa: E402
 from truncate_middle import differing, is_inked  # noqa: E402
 import caret as C  # noqa: E402
 

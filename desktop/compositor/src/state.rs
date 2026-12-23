@@ -108,8 +108,9 @@ pub struct WinData {
     /// commit, which draws it.
     pub drawing: PendingSize,
     /// The size its configures ask for (a person's resize, the size back
-    /// from maximized), once its client has had it (`size_left`, T983).
-    pub taken: PendingSize,
+    /// from maximized), and the one its client answered it with, once it has
+    /// (`size_left`, T983).
+    pub taken: Option<(Size<i32, Logical>, Size<i32, Logical>)>,
     /// Its size when the compositor placed it (`place`; the fitted size
     /// when it was asked for one), and whether the person has moved or
     /// resized it since: a window nobody moved or resized is placed again
@@ -2053,24 +2054,32 @@ fn fit_acked(w: &Window, tl: &ToplevelSurface, acked: PendingSize) {
     }
 }
 
-/// At a window's commit: once its client has had the size it was given (a
-/// person's resize, the size back from maximized) and has left it for one of
-/// its own, the configures to come ask for none. The size given would else
-/// stay in each of them, and the next one, sent for another reason (the
-/// window is no longer active), would undo the client's choice (T983). Not
-/// judged during a resize, nor before every configure is acknowledged: a
-/// client on its way to the size it was given has not left it.
+/// At a window's commit: once its client has answered the size it was given
+/// (a person's resize, the size back from maximized) and has left its answer
+/// for a size of its own, the configures to come ask for none. The size given
+/// would else stay in each of them, and the next one, sent for another reason
+/// (the window is no longer active), would undo the client's choice (T983).
+/// Its answer is the size it commits once every configure is acknowledged,
+/// whatever it is: a terminal's is a whole number of cells (T1067). Not
+/// judged during a resize, nor before all are acknowledged: a client on its
+/// way to the size it was given has not left it.
 fn size_left(w: &Window) {
     let (Some(tl), Some(d)) = (w.toplevel(), w.user_data().get::<RefCell<WinData>>()) else { return };
     let mut d = d.borrow_mut();
     let (given, resizing) = tl.with_pending_state(|s| (s.size, s.states.contains(xdg_toplevel::State::Resizing)));
-    if given.is_none() || crate::mode::mode_of(w) != crate::mode::Mode::Normal {
+    let Some(given) = given.filter(|_| crate::mode::mode_of(w) == crate::mode::Mode::Normal) else {
         d.taken = None;
-    } else if given == Some(w.geometry().size) {
-        d.taken = given;
-    } else if d.taken == given && d.fit.is_none() && !resizing && crate::mode::outstanding(tl) == 0 {
+        return;
+    };
+    let now = w.geometry().size;
+    if now != given && (d.fit.is_some() || resizing || crate::mode::outstanding(tl) > 0) {
+        return;
+    }
+    if now != given && d.taken.is_some_and(|(size, answer)| size == given && answer != now) {
         d.taken = None;
         tl.with_pending_state(|s| s.size = None);
+    } else {
+        d.taken = Some((given, now));
     }
 }
 

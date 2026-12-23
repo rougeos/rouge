@@ -552,8 +552,9 @@ shares no build with the renderer.
   bar counted, but never less than the smallest size the client said it takes, T956); it shrinks if it obeys and stays as placed if not. The fitted size stays pending
   until the client acknowledges a configure carrying it, so a configure sent or held back meanwhile
   carries it too; later configures do not repeat it (T299). The size a person's resize gave a window,
-  or the one it was given back from maximized, stays in its configures while it has it; once its
-  client has left it for a size of its own, they ask for none (T983). When the area is shorter than a bar and a point, the output is used
+  or the one it was given back from maximized, stays in its configures while its client keeps the
+  size it answered with (a terminal's is a whole number of cells, T1067); once it has left that for a
+  size of its own, they ask for none (T983). When the area is shorter than a bar and a point, the output is used
   instead. Its first configure tells it that area's size less 8 points at each end as its bounds, less
   the bar when it asked for a server frame: the size a window too big is fitted to, so that an app
   that keeps within its bounds clears the bar and the dock (T668). It gets the keyboard (unless a menu
