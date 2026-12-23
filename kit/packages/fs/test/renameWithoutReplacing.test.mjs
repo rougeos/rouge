@@ -1,10 +1,6 @@
 // The rename that never replaces, through the package and the native module (the operation's own
 // checks are Rust's: crates/core/src/fs.rs). Everything happens in a fresh folder under the
 // system's temporary folder, removed at the end. Run with Node's type stripping.
-//
-// It needs the native module (KIT_ADDON, or the workspace's build). Without one, or with one built
-// before the operation existed, the checks are skipped with the reason; where CI is set, as in the
-// workflow, they fail instead, so that a green run there means they ran.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { pbkdf2 } from "node:crypto";
@@ -13,19 +9,10 @@ import { open, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { loadHost } from "@rouge-kit/react/platform";
 import { renameWithoutReplacing } from "../src/index.ts";
+import { needsNative } from "./native.mjs";
 
-function missingModule() {
-  try {
-    return loadHost().renameWithoutReplacing ? undefined : "the native module is older than the operation";
-  } catch (error) {
-    return `no native module: ${error.message}`;
-  }
-}
-
-const reason = missingModule();
-const skip = process.env.CI ? false : (reason ?? false);
+const { reason, skip } = needsNative("renameWithoutReplacing");
 const root = mkdtempSync(join(tmpdir(), "kit-fs-test-"));
 after(() => rmSync(root, { recursive: true, force: true }));
 
