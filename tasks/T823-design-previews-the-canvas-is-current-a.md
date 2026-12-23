@@ -5,7 +5,7 @@ status: in-progress
 owner: t135-draggable
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:45Z
+updated: 2026-12-23T16:55Z
 ---
 
 ## Goal
@@ -46,3 +46,4 @@ Three faults seen in December's rounds:
   - Not done: a real preview window on the owner's Mac, x86_64, the full kit workflow.
 - 2026-12-23T16:45Z Read whole by the coordinator at 956e0e06e: accepted for the next joint tree.
 - 2026-12-23T16:45Z The coordinator has read 956e0e06e and accepts it for the next joint tree. The two sentences for the task board's spec are sent. Waiting for the commit of main to merge into the branch.
+- 2026-12-23T16:55Z main at 829a6291c is merged into kit/t823-previews and pushed: b02764fe7. Two conflicts, both sides kept. The plain tests pass on the merged tree on the Mac; the reload check has not run on it, the joint tree's run does.
