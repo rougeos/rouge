@@ -29,6 +29,7 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+
 - **Note. The compositor draws the wallpaper itself, a gradient** (T810;
   [desktop/compositor/README.md](../../desktop/compositor/README.md)). A check that starts our compositor
   and reads one plain color beside or behind its windows gives it `--wallpaper none`; every check in
@@ -60,6 +61,7 @@ Each entry says what changed, and one of:
     boundary's content down, so a window in one closes, and opens again when the data comes.
   - `<ViewTransition>` draws its children and animates nothing: motion is the elements' classes.
   - A ref on a `<Fragment>` stays `null`, and the app's log says so once. Put it on an element.
+
   - Known fault: when a boundary waits the first time it is shown, the elements of React's first try
     are never given back. Avoid it in an app that stays running, until T736 lands.
 
