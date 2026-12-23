@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T06:12Z
+updated: 2026-12-23T06:31Z
 ---
 
 ## Goal
@@ -91,3 +91,8 @@ To settle in the design before any code, and to bring back to the coordinator: w
   - With light writes, settled: today's pass adds about 1.5 to 3 commits a minute (2.7 vs 0.7 and 1.3; 4.0 vs 1.3 and 1.3); without its commits it is at btrfs's own rate.
   - First rounds after the set-up are dominated by other commits (15 to 50 a minute either way): to be measured again on the lab PC with a real session.
   - All scratch images removed on the build machine; no t617 loop device, mapping or mount left. Measured disk use of the scratch: 21 GiB at one sample with both X1 runs; bounded by the partitions in use at once (at most about 28 GiB, estimate). Nothing installed.
+- 2026-12-23T06:31Z Coordinator: the experiments are read against their raw outputs, and the three meant for real hardware were run by me on the lab PC (Linux 7.4.0, NVMe, nobody signed in; the test account's session is back, nothing left behind).
+  - X1 at 100 GiB, two used folders half full: the cut took 0.03 s and wrote under 1 MB; the full shrink then gave back 0.1 and 1.3 GiB more, after writing 21 GB each and 17 to 19 s.
+  - X2: 10 cuts of 10 accepted at 100 GiB and on a sparse 1 TB folder, 0.02 to 0.03 s each. X6: 8 shrinks killed while moving data, the size unchanged 8 of 8, 56 files read back whole.
+  - Ruled: shape (ii). The sign-out only cuts the empty end, inside the sign-out; the full shrink and its tries go. Nothing is left to run in the background, no new state is needed, and the question whether a folder may stay open after the screen says signed out does not arise. D404 and spec 31 say so.
+  - Next: the build, with the pass that commits only after its own resizes and the room request's race fixed

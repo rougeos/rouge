@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-23T06:16Z
+updated: 2026-12-23T06:32Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -55,3 +55,4 @@ Lean: 1
 - 2026-12-23T06:16Z The owner picked Preview after Files in T118. The first common work is displaying local images and PDFs. OS T640 is checking image decoding for Files, Quick Look and Preview.
 - 2026-12-23T06:16Z asked: How far should the first release of Preview go? I recommend opening images and PDFs with zoom, fit and page navigation first. This gets a viewer working in Files and gives Quick Look a shared rendering path. Editing adds decisions about undo, saving and preserving the original. We can design the viewer while you choose. (1: Viewing first, choose editing features later; 2: Include basic image editing, such as crop and rotate; 3: Include PDF markup and forms; 4: Include both image editing and PDF markup)
 - 2026-12-23T06:16Z checked: The app's scope put to the owner: viewing only, or which editing
+- 2026-12-23T06:32Z The owner put Quick Look ahead of the standalone viewer in T118. Keep the design available and give T650 and Kit T102 priority for shared image and PDF work. This leaves the editing choice open.

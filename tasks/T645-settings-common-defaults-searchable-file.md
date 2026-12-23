@@ -5,7 +5,7 @@ status: queued
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T06:17Z
+updated: 2026-12-23T06:23Z
 parent: T572
 ---
 
@@ -24,3 +24,4 @@ Keep the same values as Files. Coordinate with Kit T372 for the design and T625 
 ## Log
 
 - 2026-12-23T06:17Z The Settings design agent has the owner’s direction. T646 covers how a requesting app can reach a specific setting.
+- 2026-12-23T06:23Z The Settings designer added the common shortcuts, searchable list and links to individual choices to the T372 page map. The visible layouts still await their design review.
