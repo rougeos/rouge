@@ -31,10 +31,12 @@ use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use crate::entries::{self, Defaults, Entry, Folder, Locale};
+use crate::entries::{self, Defaults, Entry, Folder, Locale, Owner};
 use crate::launch::{self, Refusal};
 use crate::opens::{self, MimeDb, PathKind};
 use crate::stuck::{Late, MAX_STUCK, Stuck};
+
+pub mod kinds;
 
 /// The image's own files: no variable moves them.
 const IMAGE_SHARE: &str = "/usr/share";
@@ -226,11 +228,12 @@ impl Places {
         #[cfg(feature = "test-hooks")]
         let has_manager = std::env::var_os("KIT_TEST_USER_MANAGER").map_or(has_manager, |v| v == "1");
         let image = share.join("applications");
-        let mut folders = vec![Folder { path: image.clone(), is_image: true }];
-        for share in [data].into_iter().chain(list("XDG_DATA_DIRS", "/usr/local/share:/usr/share")) {
+        let mut folders = vec![Folder { path: image.clone(), of: Owner::Image }];
+        let others = list("XDG_DATA_DIRS", "/usr/local/share:/usr/share").into_iter().map(|share| (share, Owner::Apps));
+        for (share, of) in [(data, Owner::Person)].into_iter().chain(others) {
             let path = share.join("applications");
             if folders.iter().all(|f| f.path != path) {
-                folders.push(Folder { path, is_image: false });
+                folders.push(Folder { path, of });
             }
         }
         Places {
@@ -657,7 +660,11 @@ impl Kinds {
             // Only the matching of globs reads the name as text.
             PathKind::File => self.mime.file_kinds(&path.file_name().unwrap_or_default().to_string_lossy()),
         };
-        names.into_iter().map(|name| Kind { is_text: self.text.contains(&name), name }).collect()
+        names.into_iter().map(|name| self.kind(name)).collect()
+    }
+
+    fn kind(&self, name: String) -> Kind {
+        Kind { is_text: self.text.contains(&name), name }
     }
 }
 
@@ -756,6 +763,16 @@ impl Apps {
             (None, DefaultFrom::Person, _) => Err(Reason::SavedAppUnavailable),
             (None, _, [only]) => Ok((only, DefaultFrom::OnlyApp)),
             _ => Err(Reason::NoDefault),
+        }
+    }
+
+    /// What is said of a file of `kinds`, the first of which is said to be its kind.
+    fn answer(&self, kinds: &[Kind]) -> Candidates {
+        let found = self.candidates(kinds);
+        Candidates {
+            kind: kinds[0].name.clone(),
+            default: self.default_for(kinds, &found).map(|(a, from)| (a.entry.id.clone(), from)),
+            apps: found.into_iter().map(|a| App::from(&a.entry)).collect(),
         }
     }
 
@@ -956,15 +973,7 @@ fn unread(late: Late) -> Outcome {
 /// one of `FileMissing`, `FileUnreadable` and `Refused` (never by an app).
 pub fn candidates(paths: &[PathBuf], places: &Places, disks: &Disks) -> Vec<Result<Candidates, Outcome>> {
     let Look { files, apps } = Look::at(paths, None, places, disks, &|| false);
-    let of = |kinds: Vec<Kind>| {
-        let found = apps.candidates(&kinds);
-        Candidates {
-            kind: kinds[0].name.clone(),
-            default: apps.default_for(&kinds, &found).map(|(a, from)| (a.entry.id.clone(), from)),
-            apps: found.into_iter().map(|a| App::from(&a.entry)).collect(),
-        }
-    };
-    files.into_iter().map(|file| file.map(of)).collect()
+    files.into_iter().map(|file| file.map(|kinds| apps.answer(&kinds))).collect()
 }
 
 /// Opens the files at `paths` (absolute), each in the app `with` or in the default for its kind: one
@@ -1118,6 +1127,14 @@ pub fn open_settings(link: &str, places: &Places, disks: &Disks, deliver: &dyn D
     outcome
 }
 
+/// How the installed app `id` is called in the session's language. None when there is none, or when that was
+/// not known within `within`.
+pub fn name_of(id: &str, within: Duration, places: &Arc<Places>, disks: &Disks) -> Option<String> {
+    let (id, places) = (id.to_string(), Arc::clone(places));
+    let named = disks.system.run("kit-open-look", within, move || Apps::entries(&[], Some(&id), &places).into_iter().next());
+    named.ok()?.map(|entry| entry.name)
+}
+
 /// Starts the app `id`, or has the one that runs come forward. `request` is for one. The answer is one of
 /// `Activated`, `Started`, `Canceled`, `AppMissing`, `Refused` (by the app, or in a sandbox), `NoAnswer`
 /// and `StartFailed`.
@@ -1140,7 +1157,7 @@ fn reach(id: &str, link: Option<&str>, places: &Places, disks: &Disks, deliver: 
         let (id, mut places) = (id.to_string(), places.clone());
         // Settings is the image's or none: an entry in a person's folder is never taken for it, and nothing
         // there can keep it from being found.
-        places.folders.retain(|f| f.is_image || link.is_none());
+        places.folders.retain(|f| f.of == Owner::Image || link.is_none());
         move || Apps::entries(&[], Some(&id), &places)
     };
     // Its name is not known, nor whether it is there.
@@ -1199,7 +1216,7 @@ mod tests {
     use std::fs;
 
     /// A person's folders, an installed app's and the image's, made for one test.
-    struct World(PathBuf);
+    pub(super) struct World(pub PathBuf);
 
     impl Drop for World {
         fn drop(&mut self) {
@@ -1210,7 +1227,7 @@ mod tests {
     const GLOBS: &str = "50:image/png:*.png\n50:text/x-python:*.py\n50:text/plain:*.txt\n50:application/x-desktop:*.desktop\n50:a/one:*.two\n50:a/two:*.two\n";
 
     impl World {
-        fn new(name: &str) -> World {
+        pub fn new(name: &str) -> World {
             let w = World(std::env::temp_dir().join(format!("kit-apps-{}-{name}", std::process::id())));
             let _ = fs::remove_dir_all(&w.0);
             w.put("image/mime/globs2", GLOBS);
@@ -1221,7 +1238,7 @@ mod tests {
             w
         }
 
-        fn put(&self, file: &str, text: &str) -> PathBuf {
+        pub fn put(&self, file: &str, text: &str) -> PathBuf {
             let p = self.0.join(file);
             fs::create_dir_all(p.parent().unwrap()).unwrap();
             fs::write(&p, text).unwrap();
@@ -1236,19 +1253,19 @@ mod tests {
         }
 
         /// An app in `folder` (image, home, flatpak) that declares `kinds`.
-        fn app(&self, folder: &str, id: &str, kinds: &str) {
+        pub fn app(&self, folder: &str, id: &str, kinds: &str) {
             self.entry(folder, id, &format!("Type=Application\nName={id}\nExec=view %f\nMimeType={kinds}\n"));
         }
 
-        fn entry(&self, folder: &str, id: &str, lines: &str) {
+        pub fn entry(&self, folder: &str, id: &str, lines: &str) {
             self.put(&format!("{folder}/applications/{id}.desktop"), &format!("[Desktop Entry]\n{lines}"));
         }
 
-        fn remove(&self, file: &str) {
+        pub fn remove(&self, file: &str) {
             fs::remove_file(self.0.join(file)).unwrap();
         }
 
-        fn saved(&self, kind: &str, id: &str) {
+        pub fn saved(&self, kind: &str, id: &str) {
             self.put("config/mimeapps.list", &format!("[Default Applications]\n{kind}={id}.desktop\n\n[Added Associations]\n{kind}={id}.desktop;\n"));
         }
 
@@ -1256,10 +1273,10 @@ mod tests {
             self.put("image/applications/mimeapps.list", &format!("[Default Applications]\n{kind}={id}.desktop\n"));
         }
 
-        fn places(&self) -> Places {
-            let folder = |f: &str, is_image| Folder { path: self.0.join(f).join("applications"), is_image };
+        pub fn places(&self) -> Places {
+            let folder = |f: &str, of| Folder { path: self.0.join(f).join("applications"), of };
             Places {
-                folders: vec![folder("image", true), folder("home", false), folder("flatpak", false)],
+                folders: vec![folder("image", Owner::Image), folder("home", Owner::Person), folder("flatpak", Owner::Apps)],
                 saved: self.0.join("config/mimeapps.list"),
                 image: self.0.join("image/applications/mimeapps.list"),
                 mime: self.0.join("image/mime"),

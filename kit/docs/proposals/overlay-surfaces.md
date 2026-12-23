@@ -1,7 +1,8 @@
 # Overlays in a surface of their own (T535)
 
-Status: a proposal, for the kit coordinator to rule on. Nothing of it is built. What is the
-owner's to decide is listed at the end (section 14).
+Status: the proposal, kept for its reasons. It is built behind a switch (`KIT_OVERLAY_SURFACES=1`):
+how it works is in [overlays.md](../overlays.md). What is the owner's to decide is listed at the end
+(section 14).
 
 The owner, 2026-12-22: "I don't think it should be a requirement that menus are drawn within
 window's edge. That's not how macOS works."
@@ -449,13 +450,14 @@ this work a menu told no reader which row was highlighted, in an ordinary window
 now names that row as its active one (`aria-activedescendant`), and the reader is told that it has the
 focus.
 
-**A submenu's highlighted row is not told yet.** Its keys come through the first menu, whose list keeps
-the focus, however the submenu was opened. So with the arrows in a submenu, a reader goes on hearing
-the first menu's row. The submenu's rows can be found and pressed.
+**A submenu's highlighted row.** Its keys come through the first menu, whose list keeps the focus,
+however the submenu was opened. So while the keys act on the submenu, its row says itself that it has
+the reader's focus (`readerFocus`).
 
-- In a window it is one tree: the first list can name the submenu's row.
-- In a popup the submenu is a tree of its own on the bus. The renderer has to be told which popup's
-  focus the reader hears.
+- In a window that is all: one tree has one such element.
+- In a popup the submenu is a tree of its own on the bus, and its surface never has the keyboard. The
+  renderer tells the reader that the focus is in the popup with that row, not in the one whose surface
+  gets the keys (`popup-submenu-focus.patch`; both ways checked in hosted job gh-51413308570).
 
 **macOS.** The adapter there is made from a window of the windowing library, and a popup's panel is
 the renderer's own, with a view of its own. So the adapter needs a second way to be made, from a
@@ -480,6 +482,15 @@ read from its caption:
 So the menu need not be announced from the window. Step 3 is the third row: the adapter made from the
 panel's view, the app's focus answered with the popup's while one is open, and the menu's two
 notifications. As the panel opens VoiceOver also says "system dialog", which is to be made quiet.
+
+How the renderer can do it, read in its code at ebdc7cf0 and not tried:
+
+- The popup's own view answers the four questions AppKit asks a view (whether it is an element, its
+  children, its focus, what is at a point), as a window's view does through a handler.
+- AppKit takes the app's focus from the key window's view, and that is the window's handler. While a
+  popup has the reader's focus, the window's handler answers with the popup's element. Nothing is to
+  be changed on the application itself.
+- Which popup has the reader's focus is the rule Linux has already.
 
 Not known from this: the same with the renderer's own panel and rows, and with a submenu.
 

@@ -1,6 +1,7 @@
 # An app that outlives its last window, and a launch that reaches it (T486)
 
-**Status: accepted by the owner, 2026-12-22 (D225); nothing of it is built yet.** The owner said
+**Status: accepted by the owner, 2026-12-22 (D225), and built since: how it works is in
+[app-structure.md](../app-structure.md), "An app that runs without a window" and "Launches".** The owner said
 yes to the six leans of section 10, adding that an app ends when its last window closes unless it
 shows a status icon (D173). The decision is in `decisions/D225-an-app-may-outlive-its-last-window.md`;
 this document stays as the design, with its measurements and the steps of the build.
@@ -616,6 +617,9 @@ ExecStopPost=-/usr/bin/kit-react did-not-start com.rougeos.Files
 TimeoutStopSec=5
 [Unit]
 StartLimitIntervalSec=0
+# Only for an app that runs without a window: follows the graphical session (T574).
+After=graphical-session.target
+PartOf=graphical-session.target
 ```
 
 - The bus asks the user manager to start the unit, so the app runs in `app.slice` in a unit named

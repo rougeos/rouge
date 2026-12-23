@@ -149,6 +149,20 @@ schemes are checked on their own, apart from the MIME database of local files (a
 coordinator). Settings, Files and the desktop read the same effective choice, and each reads it
 again after a change made elsewhere.
 
+Settings reads it with no file at hand, by `openableKinds` and `appsForKind` of `@rouge-kit/apps` (T999, asked for by
+the apps coordinator):
+
+- **One resolver.** The apps, the default and its reason come from the code that answers for a file, so Settings
+  cannot say one thing and Files do another.
+- **The list** holds the kinds that an installed app opens and those the person chose an app for, the web and mail
+  always. A kind that nothing opens is not in it: a row with nothing to choose helps nobody (kit coordinator). A link
+  can still lead to one.
+- **The web is one choice.** `x-scheme-handler/https` stands for http too, and what saves the choice writes both.
+- **A kind's readable name** is the MIME database's own (`<comment>` in `/usr/share/mime/<type>/<subtype>.xml`), in
+  the session's language, and its endings are those that give a file that kind here.
+- **A kind that is asked for is untrusted text.** It is looked for among the kinds a file here can have, and the
+  answer has the system's name for it, never the text. A scheme of ours is none of them.
+
 ## What must never be reachable this way
 
 - **Opening never runs the file.** A kind cannot tell an editor from a runner: a text editor

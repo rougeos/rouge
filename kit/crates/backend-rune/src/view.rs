@@ -525,6 +525,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some(key) = &p.active_descendant {
         e = e.active_descendant(key.as_str())
     }
+    if p.reader_focus {
+        e = e.a11y_focused()
+    }
     if p.invalid {
         e = e.invalid(true)
     }
@@ -546,7 +549,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if p.press_selects && p.selected {
         e = e.a11y_actions(&[])
     }
-    for (n, name) in p.actions.iter().enumerate() {
+    for (n, name) in p.actions.iter().enumerate().filter_map(|(n, name)| Some((n, name.as_ref()?))) {
         e = e.a11y_action(n.to_string(), name.clone(), move |_h: &mut Host, tx: &mut Tx| {
             emit(Event::Action { id, n });
             tx.live_only();
