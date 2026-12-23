@@ -25,7 +25,7 @@ const DOTS = "Dots in the bar";
 
 const HOW = "Swipe with two fingers sideways over the screen: the desktops follow, and where you lift decides. The arrow keys and the dots in the bar go to a desktop as well. Past the third there is an empty one, which goes when you leave it.";
 
-const FAKE = "What is fake: the windows, the bar and the dock are drawn. On the real desktop it is three or four fingers. The distance here is in points of scrolling, which the Mac makes longer for a fast stroke: the real one is measured on the touchpad, so take from this only whether it feels too far or too near.";
+const FAKE = "What is fake: the windows, the bar and the dock are drawn. The real desktop takes three or four fingers. The Mac lengthens a fast stroke, so the distance here only tells whether it feels too far or too near.";
 
 //
 // Props.
