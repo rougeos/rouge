@@ -19,6 +19,8 @@ import { picked } from "./picked.mjs";
 // In memory where there is such a place: that proves which file is which.
 const root = mkdtempSync(join(existsSync("/dev/shm") ? "/dev/shm" : tmpdir(), "kit-dialogs-test-"));
 const at = (...parts) => join(root, ...parts);
+/** On the temporary folder's disk: a container's proves of no file which one it is. */
+const elsewhere = mkdtempSync(join(tmpdir(), "kit-dialogs-test-"));
 const ERROR = "com.rougeos.FileDialogs1.Error.";
 const DENIED = "org.freedesktop.DBus.Error.AccessDenied";
 const EVERYTHING = ["openFiles", "openSeveralFiles", "openFolders", "openSeveralFolders", "save", "saveSeveral", "filters"];
@@ -83,7 +85,7 @@ before(async () => {
 after(() => {
   service?.kill("SIGKILL");
   if (bus) process.kill(bus, "SIGKILL");
-  rmSync(root, { recursive: true, force: true });
+  for (const path of [root, elsewhere]) rmSync(path, { recursive: true, force: true });
 });
 
 let stop;
@@ -113,8 +115,9 @@ const canceled = async () => ({ kind: "canceled" });
 
 let folders = 0;
 /** A folder of a test's own, with these files. */
-const folder = (...names) => {
-  const path = at(`files-${++folders}`);
+const folder = (...names) => folderIn(root, ...names);
+const folderIn = (place, ...names) => {
+  const path = join(place, `files-${++folders}`);
   mkdirSync(path);
   for (const name of names) writeFileSync(join(path, name), name);
   return path;
@@ -217,21 +220,30 @@ test("a file that took another's place is said, and never sent unseen", options,
   assert.ok(!("filter" in rest));
 });
 
-test("a new name is saved while it is free", options, async () => {
+for (const [disk, place] of [["in memory", root], ["on the temporary folder's disk", elsewhere]]) {
+  test(`a new name is saved while it is free, ${disk}`, options, async () => {
+    await owns(true);
+    const path = folderIn(place, "gone");
+    const seen = [];
+    serve(async (request, { pinChoice }) => {
+      const [before, shown] = [await picked(path, ["new"]), await picked(path, ["gone"])];
+      writeFileSync(join(path, "new"), "");
+      rmSync(join(path, "gone"));
+      // What was there and is gone is not a new one.
+      seen.push(await pinChoice(before), await pinChoice(shown));
+      rmSync(join(path, "new"));
+      return { kind: "chosen", choice: (await pinChoice(before)).choice };
+    });
+    assert.deepEqual(chosen(await choose("1", "save")).items, [{ of: 0, name: "new", there: 0, device: 0, inode: 0 }]);
+    assert.deepEqual(seen, Array(2).fill({ kind: "changed", items: [0] }));
+  });
+}
+
+test("several names are saved, those that are there too", options, async () => {
   await owns(true);
   const path = folder("there");
-  const seen = [];
-  serve(async ({ kind, names }, { pinChoice }) => {
-    if (kind === "saveSeveral") return { kind: "chosen", choice: (await pinChoice(await picked(path, names))).choice };
-    const before = await picked(path, ["new"]);
-    writeFileSync(join(path, "new"), "");
-    seen.push(await pinChoice(before));
-    rmSync(join(path, "new"));
-    return { kind: "chosen", choice: (await pinChoice(before)).choice };
-  });
-  assert.deepEqual(chosen(await choose("1", "save")).items, [{ of: 0, name: "new", there: 0, device: 0, inode: 0 }]);
-  assert.deepEqual(seen, [{ kind: "changed", items: [0] }]);
-  const { items } = chosen(await choose("2", "saveSeveral", "'names': <[b'\\377', b'there']>"));
+  serve(async ({ names }, { pinChoice }) => ({ kind: "chosen", choice: (await pinChoice(await picked(path, names))).choice }));
+  const { items } = chosen(await choose("1", "saveSeveral", "'names': <[b'\\377', b'there']>"));
   assert.deepEqual(items.map(({ name, there }) => [name, there]), [["\xff", 0], ["there", 1]]);
 });
 

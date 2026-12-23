@@ -260,6 +260,8 @@ export interface PinnedChoice {
   that is no longer the one held, or with another request's.
 - **"Cannot tell" is not "changed"** (the kit coordinator, 2026-12-23). FAT, exFAT, network folders and FUSE prove
   no item. There the choice goes on, as elsewhere in Files; stopping would refuse every file on a USB stick.
+  Whether a name is there needs no proof, so `identifyEntries` says `missing` on every disk (the same): a new name
+  can be saved there, and one that is gone, or that something took, is `changed`.
 - **A link is never handed over,** also if the dialog lets one be chosen: any program that can write in the folder
   could have put it there, to a file it may not read. A folder reached through a link is opened as what it
   leads to, and what is chosen is in that one.

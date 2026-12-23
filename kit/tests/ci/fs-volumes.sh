@@ -60,22 +60,23 @@ for fs in exfat vfat; do
   fi
   sticks+=${sticks:+:}/v/$fs
   echo one >"$dir/$fs/a"
-  answer=$(identify "$fs" a)
+  answer=$(identify "$fs" a none)
   check "$fs.unavailable" "$(same "$(grep -c 'cannot prove which item it is$' <<<"$answer")" 2)" "$(tr '\n' ' ' <<<"$answer")"
+  check "$fs.not-there.missing" "$(same "$(tail -1 <<<"$answer")" "none: the item is not there")" "$(tail -1 <<<"$answer")"
 done
 
 # A volume that a copy fills.
 mkdir "$dir/small"; truncate -s 16M "$dir/small.img"; mkfs.ext4 -q "$dir/small.img"; mount_ small
 sudo chown "$(id -u):$(id -g)" "$dir/small"
 
-# Every file operation's own checks, with btrfs (a person's home) and then ext4 as the temporary
-# folder they work in.
+# Every file operation's own checks, and that of a new name chosen in a dialog, with btrfs (a person's
+# home) and then ext4 as the temporary folder they work in.
 for fs in btrfs ext4; do
   out=$(inside env TMPDIR="/v/$fs" KIT_FS_VOLUMES="/v/$fs" KIT_FS_SMALL=/v/small KIT_FS_STICKS="$sticks" bash -c '
     for f in $(ls -t /src/kit/target/debug/deps/kit_core-* | grep -v "\.d$"); do
-      if [ -x "$f" ] && "$f" --list 2>/dev/null | grep -q "^fs::identity::"; then exec "$f" fs:: --nocapture; fi
+      if [ -x "$f" ] && "$f" --list 2>/dev/null | grep -q "^fs::identity::"; then exec "$f" fs:: file_requests::choice::tests::on_any_disk --nocapture; fi
     done; echo "no test program of kit-core"; exit 1' 2>&1) && ok=yes || ok=no
-  grep -E "^/v/.*(numbers|names in|identities)|^Way |^full in|^on a stick|skipped" <<<"$out" || true
+  grep -E "^/v/.*(numbers|names in|identities)|^Way |^full in|^on a stick|^a new name in|skipped" <<<"$out" || true
   [ $ok = yes ] || echo "$out" | tail -60
   check "$fs.all-checks" "$ok" "$(grep -E '^test result' <<<"$out" || echo 'no result')"
 done

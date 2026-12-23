@@ -14,13 +14,13 @@
 //! - macOS: the item's 64-bit number and its volume's UUID, on APFS, which does not use a number
 //!   again. Not the date of birth: setting an old modification time moves it.
 //!
-//! Only on the file systems listed here ([`sys`]): any other answers [`Unavailable::FileSystem`],
-//! also when it gives a handle. FAT and exFAT make their numbers up at each mount, and those of a
-//! file system that is another program (FUSE: a portal's documents) can be used again.
+//! Only on the file systems listed here ([`sys`]): any other answers [`Unavailable::FileSystem`] for
+//! what is there, also when it gives a handle. FAT and exFAT make their numbers up at each mount,
+//! and those of a file system that is another program (FUSE: a portal's documents) can be used again.
 //!
 //! It blocks, as `std::fs` does.
 
-use std::ffi::OsStr;
+use std::ffi::{CStr, OsStr};
 use std::fmt;
 use std::io;
 use std::os::fd::{AsRawFd, BorrowedFd};
@@ -87,12 +87,19 @@ pub struct Identities {
 }
 
 /// Identifies `directory` and the entries `names` of it. Where the directory has no identity, no
-/// entry has one either, for the same reason, whether or not it is there.
+/// entry has one either, for the same reason. One that is not there is [`IdentityError::Missing`]
+/// there too: which item has a name needs a proof, and whether one has it does not.
 pub fn identify_entries<N: AsRef<OsStr>>(directory: BorrowedFd<'_>, names: impl IntoIterator<Item = N>) -> Identities {
-    let volume = sys::Volume::of(directory.as_raw_fd());
+    let fd = directory.as_raw_fd();
+    let volume = sys::Volume::of(fd);
+    let is_missing = |name: &CStr| super::stat_at(fd, name).is_err_and(|e| e.raw_os_error() == Some(libc::ENOENT));
     let entries = names.into_iter().map(|name| {
         let name = super::entry_name(name.as_ref()).ok_or(IdentityError::InvalidName)?;
-        volume.as_ref().map_err(again)?.identify(&name)
+        match &volume {
+            Ok(volume) => volume.identify(&name),
+            Err(IdentityError::Unavailable(_)) if is_missing(&name) => Err(IdentityError::Missing),
+            Err(e) => Err(again(e)),
+        }
     });
     let entries = entries.collect();
     Identities { directory: volume.map(|v| v.opened), entries }
@@ -553,7 +560,7 @@ mod tests {
         }
     }
 
-    /// Linux: `/proc` is no volume at all. A file system that is not listed says so for every entry.
+    /// Linux: `/proc` is no volume at all. A file system that is not listed says so for every entry it has.
     #[cfg(target_os = "linux")]
     #[test]
     fn a_file_system_that_is_not_listed_is_unavailable() {
@@ -561,8 +568,29 @@ mod tests {
         let Identities { directory, entries } = identify_entries(d.as_fd(), ["status", "none", ".."]);
         assert!(matches!(directory, Err(IdentityError::Unavailable(Unavailable::FileSystem))), "{directory:?}");
         assert!(matches!(entries[0], Err(IdentityError::Unavailable(Unavailable::FileSystem))), "{entries:?}");
-        assert!(matches!(entries[1], Err(IdentityError::Unavailable(Unavailable::FileSystem))), "{entries:?}");
+        assert!(matches!(entries[1], Err(IdentityError::Missing)), "{entries:?}");
         assert!(matches!(entries[2], Err(IdentityError::InvalidName)), "{entries:?}");
+    }
+
+    /// Whether or not the disk proves an item. A container's temporary folder is on one that does not, and so are
+    /// the sticks a runner mounts (tests/ci/fs-volumes.sh).
+    #[test]
+    fn a_name_that_is_not_there_is_missing_on_any_disk() {
+        let sticks = std::env::var_os("KIT_FS_STICKS").unwrap_or_default();
+        let sticks = std::env::split_paths(&sticks).filter(|p| !p.as_os_str().is_empty());
+        for v in volumes().into_iter().chain([std::env::temp_dir()]).chain(sticks) {
+            let s = Scratch::within(&v, "missing");
+            s.write(b"a", "a");
+            let _ = symlink("nowhere", s.path(b"dangling"));
+            let Identities { directory, entries } = identify_entries(s.dir().as_fd(), ["a", "none", "dangling"]);
+            println!("{}: {}", v.display(), directory.as_ref().map_or_else(ToString::to_string, |_| "proves an item".into()));
+            assert_eq!(entries[0].is_ok(), directory.is_ok(), "{entries:?}");
+            assert!(matches!(entries[1], Err(IdentityError::Missing)), "{entries:?}");
+            // The link is there, whatever it leads to. FAT has none.
+            assert_eq!(matches!(entries[2], Err(IdentityError::Missing)), s.names().len() == 1, "{entries:?}");
+            fs::remove_file(s.path(b"a")).unwrap();
+            assert!(matches!(one(&s, b"a"), Err(IdentityError::Missing)));
+        }
     }
 
     /// `/dev/shm` is a volume of its own in `/dev`, which is one that gives identities; on macOS

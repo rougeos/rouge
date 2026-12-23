@@ -332,7 +332,11 @@ mod tests {
     impl Scratch {
         fn new(tag: &str) -> Scratch {
             let memory = PathBuf::from("/dev/shm");
-            let path = if memory.is_dir() { memory } else { std::env::temp_dir() }.join(format!("kit-choice-{tag}-{}", std::process::id()));
+            Scratch::within(if memory.is_dir() { memory } else { std::env::temp_dir() }, tag)
+        }
+
+        fn within(place: PathBuf, tag: &str) -> Scratch {
+            let path = place.join(format!("kit-choice-{tag}-{}", std::process::id()));
             _ = fs::remove_dir_all(&path);
             fs::create_dir(&path).expect("a folder");
             Scratch(path)
@@ -506,6 +510,27 @@ mod tests {
         let mut picked = scratch.shown(&["a"]);
         (picked.folder_shown, picked.items[0].1) = (Shown::Unproven, Shown::Unproven);
         assert_eq!(same(look(&picked)).items.len(), 1);
+    }
+
+    /// Also where nothing proves an item: in a container's temporary folder, and on the sticks a runner mounts
+    /// (tests/ci/fs-volumes.sh).
+    #[test]
+    fn on_any_disk_a_new_name_is_free_until_something_has_it() {
+        let sticks = std::env::var_os("KIT_FS_STICKS").unwrap_or_default();
+        let sticks = std::env::split_paths(&sticks).filter(|p| !p.as_os_str().is_empty());
+        for place in std::iter::once(std::env::temp_dir()).chain(sticks) {
+            println!("a new name in {}", place.display());
+            let scratch = Scratch::within(place, "any-disk");
+            scratch.write("gone");
+            let mut picked = scratch.shown(&["new", "gone"]);
+            picked.may_be_new = true;
+            fs::remove_file(scratch.0.join("gone")).expect("removed");
+            assert_eq!(changed(look(&picked)), [1]);
+            picked.items.pop();
+            assert_eq!(same(look(&picked)).items[0].there, There::Nothing);
+            scratch.write("new");
+            assert_eq!(changed(look(&picked)), [0]);
+        }
     }
 
     #[test]
