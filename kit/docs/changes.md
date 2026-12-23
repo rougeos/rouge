@@ -29,6 +29,13 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. Alt+Left and Alt+Right run Back and Forward outside macOS** (T548;
+  [commands.md](commands.md), "The mouse's back and forward buttons"). They are in
+  `STANDARD_ALTERNATES`. A field that has the focus keeps them, to move by a word. The key shown in
+  a menu stays `Mod+[`.
+  - **Act**, in an app that spreads `STANDARD_ALTERNATES`: its commands must include `Back` and
+    `Forward`, as `STANDARD_COMMANDS` does, or the table is refused as it loads.
+  - An app that names its keys one by one adds the two entries to its alternates.
 - **New. The mouse's back and forward buttons run Back and Forward** (T548;
   [commands.md](commands.md), "The mouse's back and forward buttons"). `Back` and `Forward` are now
   standard commands, exported by `@rouge-kit/commands` with their keys (`Mod+[`, `Mod+]`).
