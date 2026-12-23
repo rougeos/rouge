@@ -123,3 +123,18 @@ test("a row that changes, or goes, takes its selection with it", async () => {
   assert.deepEqual((await sent({ rows: ROWS.filter((r) => r.id !== "b"), selected: ["b"] })).filter((r) => r.isSelected), []);
   assert.deepEqual((await sent({ rows: ROWS, selected: ["b"] })).filter((r) => r.isSelected).map((r) => r.key), ["b"]);
 });
+
+test("a name edited in its row reads no row again, and sends only what its selection changes", async () => {
+  const sent = table();
+  const [rows, count] = counted(ROWS);
+  const edit = (more) => ({ row: "b", column: "name", label: "Name", text: "File b", onCommit() {}, onCancel() {}, ...more });
+  await sent({ rows, selected: ["b"] });
+  count.reads = 0;
+  // The table looks focused while the edit lasts: the selected row's look may change, no other's.
+  assert.deepEqual((await sent({ rows, selected: ["b"], edit: edit() })).filter((r) => r.key !== "b"), []);
+  // Another object at each render, as an app gives it; then a refused name.
+  assert.deepEqual(await sent({ rows, selected: ["b"], edit: edit() }), []);
+  assert.deepEqual(await sent({ rows, selected: ["b"], edit: edit({ isInvalid: true }) }), []);
+  await sent({ rows, selected: ["b"] });
+  assert.equal(count.reads, 0);
+});
