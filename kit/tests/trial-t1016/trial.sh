@@ -58,6 +58,8 @@ P
     $node_modules/esbuild tests/trial-t1016/public.mjs --bundle --platform=node --format=esm --external:react --external:react/* --external:react-reconciler --external:react-reconciler/* "--external:bun:*" --log-level=error --outfile="$d/files/lib/app/public.mjs"
     mkdir -p "$d/files/lib/app/node_modules"; cp -rL ../node_modules/react ../node_modules/react-reconciler ../node_modules/scheduler "$d/files/lib/app/node_modules/"
     cp packages/pictures/test/realHelper.mjs "$d/files/lib/app/test/"; cp packages/pictures/src/helper.ts "$d/files/lib/app/src/"
+    cp tests/trial-t1016/limits.mjs "$d/files/lib/app/test/"
+    printf '#!/bin/sh\nexec sleep 60\n' > "$d/files/lib/app/goes-on"; printf '#!/bin/sh\ntrap "" TERM INT HUP\nwhile :; do sleep 1; done\n' > "$d/files/lib/app/stubborn"; chmod 755 "$d/files/lib/app/goes-on" "$d/files/lib/app/stubborn"
     echo '{"type":"module"}' > "$d/files/lib/app/package.json"
     # As `kit-react package` writes it: a window and the graphics card, and nothing else.
     printf '%s\n' "[Application]" "name=$1" "runtime=org.freedesktop.Platform/$arch/26.08" "sdk=org.freedesktop.Sdk/$arch/26.08" "command=sh" "" "[Context]" "sockets=wayland;" "devices=dri;" "" \
@@ -103,10 +105,21 @@ run() {
   step "the real helper's checks"
   flatpak run --user --command=sh $APP -c "mkdir -p \$XDG_CACHE_HOME/w && /app/lib/kit/bin/node $A/test/realHelper.mjs /app/lib/kit/libexec/rouge/picture-helper \$XDG_CACHE_HOME/w --in-flatpak" || echo "exit $?"
   sleep 0.5; echo "helpers left: $(helpers)"
+  step "what of the environment reaches the new sandbox"
+  app --env=TRIAL_RUN=1 -- $APP $A/test/limits.mjs environment || echo "exit $?"
+  step "a helper that goes on with its output closed, and one that no signal ends"
+  for how in goes-on stubborn; do
+    app -- $APP $A/test/limits.mjs hung "$P/small.png" /app/lib/app/$how || echo "exit $?"
+    echo "$how: still there at the end: $(pgrep -c -f "/app/lib/app/$how" || true)"; sleep 2; echo "$how: 2 s later: $(pgrep -c -f "/app/lib/app/$how" || true), sandboxes: $(pgrep -c bwrap || true)"
+    pkill -KILL -f "/app/lib/app/$how" || true; sleep 1
+  done
+  step "no descriptors left, in the app"
+  flatpak run --user --filesystem="$P:ro" --command=sh $APP -c "ulimit -n 40; exec /app/lib/kit/bin/node $A/test/limits.mjs descriptors $P/small.png" || echo "exit $?"
   step "every kind, by the public calls"
   app -- $APP $A/public.mjs kinds "$P"/one.* "$P/12mp.jpg" || echo "exit $?"
   step "times"
   app -- $APP $A/public.mjs times "$P/small.png" "$P/12mp.jpg" "$P/24mp.jpg" || echo "exit $?"
+  [ "${1:-}" = short ] && return
   step "canceled at every moment"
   (while :; do for p in $(pgrep -f "libexec/rouge/picture" || true); do echo "$(date +%s%3N) $p"; done; sleep 0.01; done) > "$W/seen" 2>/dev/null & watch=$!
   app -- $APP $A/public.mjs cancel "$P/24mp.jpg" > "$W/cancel" || echo "exit $?"
@@ -150,10 +163,10 @@ Q
 case "$1" in
 prepare) prepare ;;
 files) files ;;
-run) run ;;
+run) run "${2:-}" ;;
 all)
   sudo bash "$0" prepare
   sudo install -d -m 700 -o ci /run/user/"$(id -u)"; export XDG_RUNTIME_DIR=/run/user/$(id -u)
   bash "$0" files
-  dbus-run-session -- bash "$0" run ;;
+  dbus-run-session -- bash "$0" run "${2:-}" ;;
 esac
