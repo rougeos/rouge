@@ -388,6 +388,26 @@ test("a file in a temporary folder is given to no app, started or on the bus", {
   assert.ok(!existsSync(at("bin/temporary.report")) && !existsSync(at("temporary.started")));
 });
 
+test("many files at one moment are each looked at, however few may be read at once", { skip }, async () => {
+  entry("org.example.Many", `Exec=${program("many")} %f`);
+  const paths = Array.from({ length: 64 }, (_, i) => file(`many ${i}.kit`));
+  const kinds = (await Promise.all(paths.map((path) => appsForFile(path)))).map((r) => r.kind);
+  assert.deepEqual(kinds, paths.map(() => "apps"));
+  forget("org.example.Many");
+});
+
+test("sixteen files opened at one moment all go to their app, on two processors", { skip }, async () => {
+  entry("org.example.Exec", `Exec=${put(at("bin/sixteen"), '#!/bin/sh\necho "$1" >>"$0.files"\n', 0o755)} %f`);
+  const paths = Array.from({ length: 16 }, (_, i) => file(`sixteen ${i}.kit`).toString());
+  const code = `import { openFile } from ${JSON.stringify(new URL("../src/index.ts", import.meta.url).href)};
+    const kinds = (await Promise.all(${JSON.stringify(paths)}.map((path) => openFile(path)))).map((r) => r.kind);
+    if (kinds.some((kind) => kind !== "delivered")) throw new Error(kinds.join());`;
+  execFileSync("taskset", ["-c", "0,1", process.execPath, "--input-type=module", "-e", code], { stdio: ["ignore", "inherit", "inherit"] });
+  const given = () => (existsSync(at("bin/sixteen.files")) ? readFileSync(at("bin/sixteen.files"), "utf8").trim().split("\n") : []);
+  await until(() => given().length === 16, "sixteen files");
+  assert.deepEqual(given().sort(), [...paths].sort());
+});
+
 test("no app, several, a choice that is gone, and no file", { skip }, async () => {
   const path = file("c.kit");
   assert.deepEqual(await openFile(path), { kind: "noApp", fileKind: KIND, reason: "noDefault" });
@@ -439,7 +459,7 @@ test("an app of ours that runs takes a file, and its refusals are told apart", {
   await sleep(1100);
   const many = await Promise.all(Array.from({ length: 16 }, () => openFile(at("files/é %41 b.kit"))));
   const kinds = new Set(many.map((r) => r.kind));
-  assert.ok(kinds.has("delivered") && kinds.has("refused"), [...kinds].join());
+  assert.deepEqual([...kinds].sort(), ["delivered", "refused"]);
   assert.deepEqual(many.find((r) => r.kind === "refused"), { kind: "refused", reason: "byApp", app });
   ours.kill("SIGKILL");
 });
@@ -527,6 +547,16 @@ test("an app whose own files never answer leaves four threads waiting, however o
   }
   await until(() => waiting() === 0, "end of the reads");
   assert.equal((await openFile(path)).kind, "delivered");
+  // Reads that do answer wait their turn: several files at one moment all go to the app.
+  process.env.KIT_TEST_FOREIGN_COMM = readFileSync(`/proc/${app.pid}/comm`, "utf8").trim();
+  process.env.KIT_TEST_SLOW_ROOT_MS = "30";
+  try {
+    const kinds = (await Promise.all(Array.from({ length: 8 }, () => openFile(path)))).map((r) => r.kind);
+    assert.deepEqual(kinds, Array(8).fill("delivered"));
+  } finally {
+    delete process.env.KIT_TEST_FOREIGN_COMM;
+    delete process.env.KIT_TEST_SLOW_ROOT_MS;
+  }
   app.kill("SIGKILL");
 });
 
