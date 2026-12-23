@@ -13,6 +13,7 @@ import type { Icon as IconData } from "@rouge-kit/icons";
 import { native, TemplateList, when } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useLayoutEffect, useMemo, useRef, type FC } from "react";
+import { CutTextTooltip } from "./cutTextTooltip.tsx";
 import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { type ControlSize, DEFAULT_SIZE, labelStyle, useMetrics } from "./scale.ts";
@@ -647,62 +648,64 @@ export const List: FC<ListProps> = props => {
         {items.length === 0 ? (
           <EmptyLayout role="none"><Empty testID={`${testID}-empty`}>{emptyText}</Empty></EmptyLayout>
         ) : (
-          <Scroller
-            items={records}
-            keyField="key"
-            rowHeight={rowHeight}
-            listRef={s.listRef}
-            initialScroll={shown !== undefined ? { row: shown } : undefined}
-            $bounce={shouldBounce}
-            $fade={isInSidebar}
-            style={isInSidebar ? ends : undefined}
-            testID={`${testID}-list`}
-            row={(r) => (
-              <RowFrame role="none" style={{ h: rowHeight }}>
-                <Outer role="none">
-                  <Band role="none" $band={r.band.is("even", "odd")}>
-                    <Line
-                      $sel={r.sel.is(...SELS)}
-                      role="option"
-                      testID={`${testID}-${r.key}`}
-                      aria-label={r.name}
-                      aria-selected={r.isSelected}
-                      focusable={false}
-                      onPress={(e: { shift?: boolean; cmd?: boolean; alt?: boolean }) =>
-                        s.live.current(String(r.key), { shift: !!e?.shift, cmd: !!e?.cmd, alt: !!e?.alt })}
-                    >
-                      <Cursor role="none" $cur={r.isCursor} />
-                      {when(r.hasIcon, <IconCell role="none"><Glyph glyph={r.glyph} stroke={1.75} /></IconCell>)}
-                      {when(r.hasAvatar, (
-                        <AvatarCell role="none">
-                          <Disc role="none" $ink={r.ink.is(...ROW_INKS)}><Initials $ink={r.ink.is(...ROW_INKS)}>{r.avatar}</Initials></Disc>
-                        </AvatarCell>
-                      ))}
-                      {isOnTitle ? (
-                        <Texts role="none">
-                          <TextLine role="none">
-                            <LineTitleText style={titleText}>{r.title}</LineTitleText>
-                            {when(r.hasAccessory, <Accessory $ink={r.ink.is(...ROW_INKS)} $onTitle>{r.accessory}</Accessory>)}
-                          </TextLine>
-                          <TextLine role="none">
-                            <LineSubtitle $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</LineSubtitle>
-                            {when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText $ink={r.ink.is(...ROW_INKS)}>{r.badge}</BadgeText></Badge>)}
-                          </TextLine>
-                        </Texts>
-                      ) : (
-                        <Texts role="none">
-                          <TitleText style={{ ...titleText, ...lower }}>{r.title}</TitleText>
-                          {when(r.hasSubtitle, <Subtitle $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</Subtitle>)}
-                        </Texts>
-                      )}
-                      {isOnTitle ? undefined : when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText $ink={r.ink.is(...ROW_INKS)}>{r.badge}</BadgeText></Badge>)}
-                      {isOnTitle ? undefined : when(r.hasAccessory, <Accessory $ink={r.ink.is(...ROW_INKS)} style={{ ...titleText, ...lower }}>{r.accessory}</Accessory>)}
-                    </Line>
-                  </Band>
-                </Outer>
-              </RowFrame>
-            )}
-          />
+          <CutTextTooltip isEnabled={titleCut === "middle"} testID={testID}>
+            <Scroller
+              items={records}
+              keyField="key"
+              rowHeight={rowHeight}
+              listRef={s.listRef}
+              initialScroll={shown !== undefined ? { row: shown } : undefined}
+              $bounce={shouldBounce}
+              $fade={isInSidebar}
+              style={isInSidebar ? ends : undefined}
+              testID={`${testID}-list`}
+              row={(r) => (
+                <RowFrame role="none" style={{ h: rowHeight }}>
+                  <Outer role="none">
+                    <Band role="none" $band={r.band.is("even", "odd")}>
+                      <Line
+                        $sel={r.sel.is(...SELS)}
+                        role="option"
+                        testID={`${testID}-${r.key}`}
+                        aria-label={r.name}
+                        aria-selected={r.isSelected}
+                        focusable={false}
+                        onPress={(e: { shift?: boolean; cmd?: boolean; alt?: boolean }) =>
+                          s.live.current(String(r.key), { shift: !!e?.shift, cmd: !!e?.cmd, alt: !!e?.alt })}
+                      >
+                        <Cursor role="none" $cur={r.isCursor} />
+                        {when(r.hasIcon, <IconCell role="none"><Glyph glyph={r.glyph} stroke={1.75} /></IconCell>)}
+                        {when(r.hasAvatar, (
+                          <AvatarCell role="none">
+                            <Disc role="none" $ink={r.ink.is(...ROW_INKS)}><Initials $ink={r.ink.is(...ROW_INKS)}>{r.avatar}</Initials></Disc>
+                          </AvatarCell>
+                        ))}
+                        {isOnTitle ? (
+                          <Texts role="none">
+                            <TextLine role="none">
+                              <LineTitleText style={titleText}>{r.title}</LineTitleText>
+                              {when(r.hasAccessory, <Accessory $ink={r.ink.is(...ROW_INKS)} $onTitle>{r.accessory}</Accessory>)}
+                            </TextLine>
+                            <TextLine role="none">
+                              <LineSubtitle $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</LineSubtitle>
+                              {when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText $ink={r.ink.is(...ROW_INKS)}>{r.badge}</BadgeText></Badge>)}
+                            </TextLine>
+                          </Texts>
+                        ) : (
+                          <Texts role="none">
+                            <TitleText style={{ ...titleText, ...lower }}>{r.title}</TitleText>
+                            {when(r.hasSubtitle, <Subtitle $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</Subtitle>)}
+                          </Texts>
+                        )}
+                        {isOnTitle ? undefined : when(r.hasBadge, <Badge role="none" $ink={r.ink.is(...ROW_INKS)}><BadgeText $ink={r.ink.is(...ROW_INKS)}>{r.badge}</BadgeText></Badge>)}
+                        {isOnTitle ? undefined : when(r.hasAccessory, <Accessory $ink={r.ink.is(...ROW_INKS)} style={{ ...titleText, ...lower }}>{r.accessory}</Accessory>)}
+                      </Line>
+                    </Band>
+                  </Outer>
+                </RowFrame>
+              )}
+            />
+          </CutTextTooltip>
         )}
       </Body>
     </Rows>

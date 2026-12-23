@@ -90,6 +90,7 @@ import {
 } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { createRef, useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { CutTextTooltip } from "./cutTextTooltip.tsx";
 import { Draggable } from "./draggable.tsx";
 import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
@@ -1050,57 +1051,59 @@ export function Table<T>(props: TableProps<T>) {
         {rows.length === 0 ? (
           <EmptyLayout role="none"><Empty testID={`${testID}-empty`}>{emptyText}</Empty></EmptyLayout>
         ) : (
-          <Scroller
-            items={records}
-            keyField="key"
-            rowHeight={rowHeight}
-            listRef={s.listRef}
-            initialScroll={shown !== undefined ? { row: shown } : undefined}
-            onVisibleRange={onVisibleRange}
-            $bar={isRounded ? "rounded" : "square"}
-            $bounce={shouldBounce}
-            testID={`${testID}-list`}
-            row={(r) => (
-              <RowFrame role="none" style={{ h: rowHeight }}>
-                <Outer role="none">
-                  <Band role="none" $band={r.band.is("even", "odd")}>
-                    <Line
-                      $sel={r.sel.is(...SELS)}
-                      role="row"
-                      testID={`${testID}-${r.key}`}
-                      aria-selected={r.isSelected}
-                      focusable={false}
-                      style={text}
-                      onPress={(e: { shift?: boolean; cmd?: boolean; alt?: boolean; count?: number }) => {
-                        s.live.current(String(r.key), { shift: !!e?.shift, cmd: !!e?.cmd, alt: !!e?.alt });
-                        // The second press of a double press opens what the first selected.
-                        if ((e?.count ?? 1) >= 2 && !e?.shift && !e?.cmd) {
-                          open.current?.([String(r.key)]);
-                        }
-                      }}
-                    >
-                      <Cursor role="none" $cur={r.isCursor} />
-                      {cols.map((c, i) => {
-                        const T = c.isNumeric ? CellNumber : c.cut === "middle" ? CellTextWithEnds : CellText;
-                        const icon = <Glyph glyph={r.g0} filled={isIconFilled} stroke={1.75} />;
-                        return (
-                          <Cell key={c.id} role="gridcell" testID={built.current!.has(c.id) ? `${testID}-${r.key}-${c.id}` : undefined} style={widthStyle(c)} bind={widthBind(c, 0)}>
-                            {i === 0 && iconOf ? (
-                              <CellIcon role="none" $ink={r.gi.is(...GLYPH_INKS)}>
-                                {pictureOf ? when(r.p0.not(), icon) : icon}
-                                {pictureOf ? when(r.p0, <Picture source={{ pixels: r.p0 }} $look={c.pictureLook ?? "plain"} testID={`${testID}-${r.key}-picture`} isDecorative />) : undefined}
-                              </CellIcon>
-                            ) : undefined}
-                            <T style={lower}>{(r as any)[CELLS[i]!]}</T>
-                          </Cell>
-                        );
-                      })}
-                    </Line>
-                  </Band>
-                </Outer>
-              </RowFrame>
-            )}
-          />
+          <CutTextTooltip isEnabled={cols.some(c => c.cut === "middle")} testID={testID}>
+            <Scroller
+              items={records}
+              keyField="key"
+              rowHeight={rowHeight}
+              listRef={s.listRef}
+              initialScroll={shown !== undefined ? { row: shown } : undefined}
+              onVisibleRange={onVisibleRange}
+              $bar={isRounded ? "rounded" : "square"}
+              $bounce={shouldBounce}
+              testID={`${testID}-list`}
+              row={(r) => (
+                <RowFrame role="none" style={{ h: rowHeight }}>
+                  <Outer role="none">
+                    <Band role="none" $band={r.band.is("even", "odd")}>
+                      <Line
+                        $sel={r.sel.is(...SELS)}
+                        role="row"
+                        testID={`${testID}-${r.key}`}
+                        aria-selected={r.isSelected}
+                        focusable={false}
+                        style={text}
+                        onPress={(e: { shift?: boolean; cmd?: boolean; alt?: boolean; count?: number }) => {
+                          s.live.current(String(r.key), { shift: !!e?.shift, cmd: !!e?.cmd, alt: !!e?.alt });
+                          // The second press of a double press opens what the first selected.
+                          if ((e?.count ?? 1) >= 2 && !e?.shift && !e?.cmd) {
+                            open.current?.([String(r.key)]);
+                          }
+                        }}
+                      >
+                        <Cursor role="none" $cur={r.isCursor} />
+                        {cols.map((c, i) => {
+                          const T = c.isNumeric ? CellNumber : c.cut === "middle" ? CellTextWithEnds : CellText;
+                          const icon = <Glyph glyph={r.g0} filled={isIconFilled} stroke={1.75} />;
+                          return (
+                            <Cell key={c.id} role="gridcell" testID={built.current!.has(c.id) ? `${testID}-${r.key}-${c.id}` : undefined} style={widthStyle(c)} bind={widthBind(c, 0)}>
+                              {i === 0 && iconOf ? (
+                                <CellIcon role="none" $ink={r.gi.is(...GLYPH_INKS)}>
+                                  {pictureOf ? when(r.p0.not(), icon) : icon}
+                                  {pictureOf ? when(r.p0, <Picture source={{ pixels: r.p0 }} $look={c.pictureLook ?? "plain"} testID={`${testID}-${r.key}-picture`} isDecorative />) : undefined}
+                                </CellIcon>
+                              ) : undefined}
+                              <T style={lower}>{(r as any)[CELLS[i]!]}</T>
+                            </Cell>
+                          );
+                        })}
+                      </Line>
+                    </Band>
+                  </Outer>
+                </RowFrame>
+              )}
+            />
+          </CutTextTooltip>
         )}
       </Body>
     </Rows>

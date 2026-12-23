@@ -10,7 +10,8 @@
 //   tm-fits        a name that fits, with truncate-middle, and tm-fits-plain without.
 //   tm-clamp-NAME  the two revisions with line-clamp-2 and truncate-middle, 84 pt wide, and
 //                  tm-clamp-end-NAME with line-clamp-2 alone.
-//   tm-table       a table whose name column cuts in the middle, and tm-list a list that does.
+//   tm-table       a table whose name column cuts in the middle, and tm-list a list that does; a
+//                  tooltip shows the whole of the name the pointer rests on.
 import type { FC } from "react";
 import { List, Table, type TableColumn } from "@rouge-kit/components";
 import { render } from "@rouge-kit/react";
@@ -35,11 +36,12 @@ const SHORT = "Notes.txt";
 /** The letters kept, from the fewest to the most that a box 150 pt wide could hold. */
 const KEPT = Array.from({ length: 24 }, (_, i) => i + 8);
 
-// The two revisions, and another kind of file.
+// The two revisions and another kind of file, then enough more names to scroll.
 const ROWS = [
   { id: "one", name: NAMES.one },
   { id: "two", name: NAMES.two },
   { id: "text", name: NAMES.two.replace(".pdf", ".txt") },
+  ...Array.from({ length: 40 }, (_, i) => ({ id: `more${i}`, name: `South coast survey 2026 sheet ${i + 1}.pdf` })),
 ];
 const COLUMNS: readonly TableColumn<(typeof ROWS)[number]>[] = [
   // Resizable: the cells of such a column have an id each, which the check reads them by.

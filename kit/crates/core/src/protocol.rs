@@ -456,6 +456,16 @@ pub enum Event {
         #[serde(skip_serializing_if = "Option::is_none")]
         token: Option<String>,
     },
+    /// The answer to [`Request::CutText`], once for each: the whole of the text and its drawn
+    /// rectangle `[x, y, width, height]` in window points, or neither when none is drawn cut there.
+    #[serde(rename = "cuttext")]
+    CutText {
+        req: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        rect: Option<[f32; 4]>,
+    },
     /// The app's process is about to end (docs/app-structure.md, "When the process ends"): the
     /// app's last moment to finish a write it holds. The process ends when the app answers
     /// ([`crate::backend::Backend::closing_done`]) or [`crate::backend::CLOSING_BOUND`] after
@@ -557,6 +567,11 @@ pub enum Request {
     /// press the app is answering (T511): `{"op":"activationToken","req":1}`. Answered by one
     /// [`Event::ActivationToken`] with the same number.
     ActivationToken { req: u64 },
+    /// Whether the text under `at` (window points), inside the node `id`, is drawn cut (one line or
+    /// a clamp that does not hold it all): `{"op":"cutText","req":1,"id":7,"at":[120,48]}`. Read
+    /// from the last frame, so it is for a pointer at rest, not for every move. Answered by one
+    /// [`Event::CutText`] with the same number.
+    CutText { req: u64, id: NodeId, at: [f32; 2] },
 }
 
 impl Request {
@@ -574,6 +589,14 @@ impl Request {
             "drags" => Request::Drags,
             "window" => Request::Window {
                 open: v.get("open").and_then(Value::as_bool).ok_or("window: `open` must be true or false")?,
+            },
+            "cutText" => Request::CutText {
+                req: v.get("req").and_then(Value::as_u64).ok_or("cutText: `req` must be a number")?,
+                id,
+                at: v
+                    .get("at")
+                    .and_then(|at| serde_json::from_value(at.clone()).ok())
+                    .ok_or("cutText: `at` must be a point")?,
             },
             "activationToken" => Request::ActivationToken {
                 req: v.get("req").and_then(Value::as_u64).ok_or("activationToken: `req` must be a number")?,

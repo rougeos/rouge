@@ -30,6 +30,7 @@ export { log, runtimeName, heapBytes, shellFeed, isWindowlessStart } from "./pla
 export { controller, fake, realOf, Fakes } from "./fakes.tsx";
 export { onClosing } from "./closing.ts";
 export type { ClosingReason, ClosingHandler } from "./closing.ts";
+export { type CutText } from "./cutText.ts";
 export { launchEnvironment, onLaunch } from "./launch.ts";
 export type { Launch, LaunchHandler } from "./launch.ts";
 export type { Fake } from "./fakes.tsx";

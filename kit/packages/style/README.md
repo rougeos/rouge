@@ -141,7 +141,8 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   odd); the cut falls between whole letters, never inside an emoji or an accented one, and the
   spaces beside the ellipsis go. A text that fits is drawn whole. The whole string stays the
   element's: the accessible name, copying and the inspect tree have all of it. Later wins between
-  the modes, as above. Inline: `truncate: "middle"`. Not on a text field.
+  the modes, as above. Inline: `truncate: "middle"`. Not on a text field. `CutTextTooltip`
+  (packages/components) shows the whole of it when the pointer rests on it.
 - **Edge fade** (ours, `utilities.css`; T315): on any element but a scroller (which has the scroll
   fade), `edge-fade-*` makes what it contains (a box's children, a text's glyphs) fade to
   transparent toward one or more of its sides, and clips it to its box at the others, as

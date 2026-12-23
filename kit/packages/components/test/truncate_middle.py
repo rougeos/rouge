@@ -17,6 +17,9 @@ Intl.Segmenter's letters: K letters kept, half on each side of the ellipsis.
   extension.
 - `tm.a11y.*`: the whole name stays the accessible name: of the text, the table's cell and the
   list's row.
+- `tm.tip.*`: resting on a cut name in the table or the list shows the whole of it in a tooltip,
+  after a tooltip's delay; moving along the name keeps it, leaving closes it, a text that is not cut
+  shows none, and after a scroll under a still pointer the tooltip is that of the name now there.
 Linux, in the headless session (tests/lib/session.sh), at the session's scale.
 Pictures: tests/results/truncate-middle/.
   python3 truncate_middle.py"""
@@ -26,12 +29,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
-from kitapp import App, find  # noqa: E402
+from kitapp import App, centre, find, pointer  # noqa: E402
 from behaviour import check, failures  # noqa: E402
 import caret as C  # noqa: E402
 
 SHOTS = os.path.join(KIT, "tests", "results", "truncate-middle")
-ONE = "North coast survey 2026 rev 1.pdf"
+ONE, TWO = (f"North coast survey 2026 rev {i}.pdf" for i in (1, 2))
 NAMES = ("one", "two", "marks", "hebrew")
 KEPT = range(8, 32)
 BOX_PT = 150
@@ -64,6 +67,43 @@ def says(tree, id, want):
     return want in json.dumps(n, ensure_ascii=False), [n.get("role"), n.get("label"), n.get("value")]
 
 
+def tip(a, id):
+    """The name the tooltip `id` shows, or None."""
+    n = find(a.tree(), id) or {}
+    return n.get("label") if n.get("role") == "tooltip" else None
+
+
+def tips(a):
+    """The tooltip of a cut name, in the table and in the list, with the pointer itself."""
+    for what, id in (("table", "tm-table-two-name"), ("list", "tm-list-two")):
+        x, y = centre(a, id)
+        pointer("move", 5, 5)
+        time.sleep(0.6)  # past the time in which a tooltip would follow another at once
+        pointer("move", int(x), int(y))
+        time.sleep(0.3)
+        early = tip(a, f"tm-{what}-tip")
+        time.sleep(1)
+        rested = tip(a, f"tm-{what}-tip")
+        pointer("move", int(x) + 6, int(y))
+        time.sleep(0.15)
+        along = tip(a, f"tm-{what}-tip")
+        a.inspect.call("scroll", id=f"tm-{what}-list", y=300)
+        time.sleep(0.8)
+        scrolled = tip(a, f"tm-{what}-tip")
+        a.inspect.call("scroll", id=f"tm-{what}-list", y=0)
+        pointer("move", 5, 5)
+        time.sleep(0.4)
+        left = tip(a, f"tm-{what}-tip")
+        check(f"tm.tip.{what}", early is None and rested == along == TWO and (scrolled or "").startswith("South coast") and left is None,
+              {"early": early, "rested": rested, "along": along, "scrolled": scrolled, "left": left})
+    x, y = centre(a, "tm-table-two-kind")
+    pointer("move", int(x), int(y))
+    time.sleep(1.3)
+    check("tm.tip.not-cut", tip(a, "tm-table-tip") is None, tip(a, "tm-table-tip"))
+    pointer("move", 5, 5)
+    time.sleep(0.4)
+
+
 def main():
     os.makedirs(SHOTS, exist_ok=True)
     a = App(bundle=os.path.join(HERE, "app", "dist", "truncateMiddle.mjs"), size="1000x760")
@@ -75,6 +115,7 @@ def main():
         tree = a.tree()
         for id in ("tm-one-text", "tm-clamp-one-text", "tm-table-one-name", "tm-list-one"):
             check(f"tm.a11y.{id}", *says(tree, id, ONE))
+        tips(a)
         # The most letters whose text fits the box, by the text's own width.
         most = {}
         for name in NAMES:

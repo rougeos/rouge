@@ -18,6 +18,7 @@ mod autocorrect;
 mod bus;
 mod busy;
 mod closing;
+mod cut_text;
 mod drags;
 mod draggable;
 mod first_content;
@@ -631,6 +632,10 @@ impl Backend for RuneBackend {
                     }
                     false
                 });
+                json!(true)
+            }
+            Request::CutText { req, id, at } => {
+                cut_text::ask(req, id, at);
                 json!(true)
             }
             Request::ActivationToken { req } => {

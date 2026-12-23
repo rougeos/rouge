@@ -145,6 +145,11 @@ fn encodes_events_as_the_interface_reads_them() {
     assert_eq!(v(Event::Launch(kit_core::launch::Launch::Activate)), json!({"t": "launch", "kind": "activate"}));
     assert_eq!(v(Event::ActivationToken { req: 3, token: Some("t".into()) }), json!({"t": "activationtoken", "req": 3, "token": "t"}));
     assert_eq!(v(Event::ActivationToken { req: 4, token: None }), json!({"t": "activationtoken", "req": 4}));
+    assert_eq!(
+        v(Event::CutText { req: 5, text: Some("a.pdf".into()), rect: Some([1.0, 2.0, 30.0, 18.0]) }),
+        json!({"t": "cuttext", "req": 5, "text": "a.pdf", "rect": [1.0, 2.0, 30.0, 18.0]})
+    );
+    assert_eq!(v(Event::CutText { req: 6, text: None, rect: None }), json!({"t": "cuttext", "req": 6}));
     assert_eq!(v(Event::Launch(kit_core::launch::Launch::Open { paths: vec!["/a".into()] })), json!({"t": "launch", "kind": "open", "paths": ["/a"]}));
 }
 
@@ -164,6 +169,12 @@ fn decodes_requests() {
     assert!(Request::decode(r#"{"op":"window"}"#).is_err());
     assert_eq!(Request::decode(r#"{"op":"activationToken","req":3}"#).unwrap(), Request::ActivationToken { req: 3 });
     assert!(Request::decode(r#"{"op":"activationToken"}"#).is_err());
+    assert_eq!(
+        Request::decode(r#"{"op":"cutText","req":5,"id":7,"at":[120,48.5]}"#).unwrap(),
+        Request::CutText { req: 5, id: 7, at: [120.0, 48.5] }
+    );
+    assert!(Request::decode(r#"{"op":"cutText","req":5,"id":7}"#).is_err());
+    assert!(Request::decode(r#"{"op":"cutText","id":7,"at":[1,2]}"#).is_err());
     assert!(Request::decode(r#"{"op":"nope"}"#).is_err());
     assert!(Request::decode(r#"{"op":"scrolling","mode":"own"}"#).is_err());
     assert_eq!(Request::decode(r#"{"op":"launch","launch":"native"}"#).unwrap(), Request::Launch { launch: GlideLaunch::Native });
