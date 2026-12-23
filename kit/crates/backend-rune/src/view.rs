@@ -13,6 +13,7 @@ use rune::{Cx, El, Live, Phase, ScrollSpec, Spring, TextEdit, Tx, col, el, row, 
 
 use crate::icons;
 use crate::live::{Slot, scalar, shared};
+use crate::material::Ground;
 use crate::motion;
 use crate::overlay;
 use kit_core::motion::Curve;
@@ -313,6 +314,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     let boxed = (n.kind == Kind::Input && p.multiline).then(|| multiline_split(&st));
     match &boxed {
         Some((_, inner)) => e = paint::apply(e, inner, dark).w_full().no_focus_ring(),
+        None if n.kind == Kind::Image => e = crate::image::paint(e, &st, dark),
         None => e = paint::apply(e, &st, dark),
     }
     // A window's own bar (window.rs): what moves the window, and where its controls go.
@@ -329,8 +331,6 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // Its part in the window's shape on our compositor (shape.rs): what moves the window, what
     // keeps its presses there, where the controls go.
     e = crate::shape::element(e, h, n, id);
-    // Its part in the window's material on our compositor (material.rs).
-    e = crate::material::element(e, n, id);
     if let Some(r) = forced_ring.as_ref().filter(|_| boxed.is_none()) {
         // A preview of keyboard focus: the ring drawn as the focus ring is, but always.
         e = e.outline(r.0, r.1, paint::cv(&r.2, dark))
@@ -351,6 +351,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some(m) = &p.matched {
         e = e.matched(m.clone())
     }
+    // Its part in the window's material on our compositor (material.rs).
+    e = crate::material::element(e, n, id, plan.layout.is_none() && p.matched.is_none());
     // UI-thread bindings
     if let Some(binds) = &p.bind {
         let mut sh = shared();
@@ -555,8 +557,13 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // A field that corrects starts autocorrect's loads at its first focus (autocorrect.rs).
     let is_correcting = n.kind == Kind::Input && p.effective_spelling() == kit_core::props::Spelling::Correct;
     let listens_focus = p.listens(listen::FOCUS);
-    if listens_focus || is_correcting {
-        e = e.on_focus_change(move |_h: &mut Host, on: bool, _tx: &mut Tx| {
+    // An input's initial selection is spent at its first focus, however it comes (host.rs, T639).
+    let selects_initially = n.kind == Kind::Input && p.initial_selection.is_some();
+    if listens_focus || is_correcting || selects_initially {
+        e = e.on_focus_change(move |h: &mut Host, on: bool, _tx: &mut Tx| {
+            if on && selects_initially {
+                h.initial_selections.remove(&id);
+            }
             if on && is_correcting {
                 crate::autocorrect::focused();
             }
@@ -706,7 +713,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     let t0 = Instant::now();
     h.built.set(0);
     let (width, height) = cx.window_size();
-    let env = Env { dark: h.dark_override.unwrap_or_else(|| cx.system_dark()), inactive: h.window_inactive, translucent: h.translucent, width, height };
+    let env = Env { dark: h.dark_override.unwrap_or_else(|| cx.system_dark()), inactive: h.window_inactive, translucent: crate::material::is_translucent(h), width, height };
     // A test's stand-in for the system's reduced-motion setting (inspect `reduced_motion`): the
     // renderer then drops travel and keeps a short fade, as it does for the real setting.
     if let Some(on) = h.reduced_motion_override {
@@ -725,7 +732,16 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
         // display does not decide (shell.rs).
         crate::shell::root(h)
     } else {
-        col().key("kit-root").w_full().h_full().min_h(0.0).fill(color(theme::window_background(env.dark)))
+        let root = col().key("kit-root").w_full().h_full().min_h(0.0);
+        let background = color(theme::window_background(env.dark));
+        match crate::material::ground(h, cx, &env) {
+            Ground::Whole => root.fill(background),
+            // Beside the window's material, which lies over the compositor's blur (material.rs).
+            Ground::Beside(rects) => rects.into_iter().enumerate().fold(root, |root, (i, [x, y, w, h])| {
+                let part = el().key(format!("kit-ground-{i}")).pin(Some(x as f32), Some(y as f32), None, None);
+                root.child(part.w(w as f32).h(h as f32).fill(background))
+            }),
+        }
     }
     .motion(Spring::NONE)
         // The window's activation: `inactive:` styles follow it, with no JavaScript render; and

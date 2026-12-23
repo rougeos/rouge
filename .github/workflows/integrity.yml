@@ -149,6 +149,14 @@ jobs:
         path: in
         run-id: ${{ inputs.run-id }}
         github-token: ${{ github.token }}
+    # The repository of delivery/repo.bst, for DL1 to DL3 (task T245).
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      if: contains(format(' {0} ', matrix.needs), ' apprepo ')
+      with:
+        name: app-repo-x86_64
+        path: apprepo
+        run-id: ${{ inputs.run-id }}
+        github-token: ${{ github.token }}
     # Update test U3 (task T260): the TEST image of the newest successful
     # base run on main, the image a machine updated to this one would have.
     - name: Find main's newest green base run
@@ -156,7 +164,7 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
-        old=$(gh run list -R "$GITHUB_REPOSITORY" -w base.yml -b main -s success -L 1 --json databaseId -q '.[0].databaseId')
+        old=$(gh run list -R "$GITHUB_REPOSITORY" -w base.yml -b main -e push -s success -L 1 --json databaseId -q '.[0].databaseId')
         [ -n "$old" ] || { echo "no successful base run on main" >&2; exit 1; }
         echo "main's newest green base run: $old" | tee out/image-old.txt
         echo "OLD_RUN=$old" >> "$GITHUB_ENV"
@@ -296,6 +304,15 @@ jobs:
           sudo mkfs.ext4 -q -L imageb -d /var/tmp/imageb out/imageb.raw 9G
           sudo rm -rf /var/tmp/imageb
         fi
+        if [[ " $NEEDS " == *" apprepo "* ]]; then
+          # The apps' repository and the publishing script on a disk of their
+          # own, with room for what the tests write (never kept: snapshot).
+          sudo rm -rf /var/tmp/apprepo && sudo mkdir -p /var/tmp/apprepo
+          zstd -d -c apprepo/app-repo-x86_64.tar.zst | sudo tar -C /var/tmp/apprepo -xf -
+          sudo cp os/tools/app-publish os/tests/app-delivery-guest.py /var/tmp/apprepo/
+          sudo mkfs.ext4 -q -L apprepo -d /var/tmp/apprepo out/apprepo.raw 4G
+          sudo rm -rf /var/tmp/apprepo apprepo
+        fi
         if [[ " $NEEDS " == *" imageold "* ]]; then
           # 24G as in updates.yml: bootc stages the whole new image beside the old.
           sudo env PATH="$PATH" os/tools/make-disk-subvol localhost/rouge-test-old:sealed out/old.raw 24G 1G 2>&1 | tee out/install-old.log
@@ -309,6 +326,7 @@ jobs:
         [ "$TESTDISK" = true ] && extra+=(--disk out/test.raw --dump out/seal-test/rootfs.dump.zst --uki-cmdline out/seal-test/uki-cmdline.txt)
         [[ " $NEEDS " == *" product "* ]] && extra+=(--product-disk out/product.raw --product-keys "$RUNNER_TEMP/keys-product")
         [[ " $NEEDS " == *" imageb "* ]] && extra+=(--image-b-disk out/imageb.raw)
+        [[ " $NEEDS " == *" apprepo "* ]] && extra+=(--app-repo-disk out/apprepo.raw)
         [[ " $NEEDS " == *" imageold "* ]] && extra+=(--old-disk out/old.raw)
         if [[ " $NEEDS " == *" nvidia "* ]]; then
           extra+=(--product-keys "$RUNNER_TEMP/keys-product")

@@ -287,9 +287,41 @@ pub(crate) fn report() -> serde_json::Value {
     serde_json::Value::Null
 }
 
+/// Objects of ours on the renderer's display, kept by the window's thread (this file's and
+/// material.rs's): dropped only while the display is live, on the window's thread (by their
+/// `declare`, after a frame, and by material.rs as a frame is built). What is left when the
+/// thread's destructors run is forgotten, not destroyed (T623): when the compositor goes away, the
+/// renderer's loop ends on the lost connection, closes its display and exits (status 1) on this
+/// thread, and the C library's `exit` runs this thread's destructors after that. A destroy, or the
+/// queue's, on the closed display wrote into freed memory: every app with our shape ended with
+/// SIGSEGV there. The process is ending; the objects go with the connection.
+#[cfg(target_os = "linux")]
+pub(crate) struct Held<T>(RefCell<Option<T>>);
+
+#[cfg(target_os = "linux")]
+impl<T> Held<T> {
+    pub(crate) const fn new() -> Self {
+        Held(RefCell::new(None))
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl<T> Drop for Held<T> {
+    fn drop(&mut self) {
+        std::mem::forget(self.0.get_mut().take());
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl<T> std::ops::Deref for Held<T> {
+    type Target = RefCell<Option<T>>;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
 #[cfg(target_os = "linux")]
 mod wl {
-    use std::cell::RefCell;
     use std::io::ErrorKind;
     use std::os::fd::AsRawFd;
     use std::ptr::NonNull;
@@ -301,7 +333,7 @@ mod wl {
     use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, delegate_noop};
     use wayland_protocols::xdg::shell::client::xdg_toplevel::XdgToplevel;
 
-    use super::Declared;
+    use super::{Declared, Held};
 
     #[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
     mod proto {
@@ -429,7 +461,7 @@ mod wl {
     }
 
     thread_local! {
-        static SHAPED: RefCell<Option<Shaped>> = const { RefCell::new(None) };
+        static SHAPED: Held<Shaped> = const { Held::new() };
         /// Made once: none when the window's connection could not give us the objects.
         static GAVE_UP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     }
@@ -525,8 +557,9 @@ mod wl {
         };
         SHAPED.with(|s| {
             let mut s = s.borrow_mut();
-            if s.as_ref().is_some_and(|s| s.toplevel_ptr != toplevel) {
-                // Another toplevel: the old one's shape went with it (only destroy is allowed).
+            if s.as_ref().is_some_and(|s| s.toplevel_ptr != toplevel || !s.toplevel.is_alive()) {
+                // Another toplevel, maybe at the same address (a window opened again): the old
+                // one's shape went with it (only destroy is allowed).
                 *s = None;
             }
             if s.is_none() {

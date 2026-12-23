@@ -5,9 +5,10 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T07:17Z
-blocked: Waiting for the matching native canvas module in the shared build queue. Both samples are prepared. Registration follows their own worktree’s draw.
+updated: 2026-12-23T09:33Z
+waiting: the owner
 parent: T651
+preview: canvas kit/t659-shared-panel: Attach a Picture; Save a Picture
 ---
 
 ## Goal
@@ -17,6 +18,18 @@ The owner chose to ship Quick Look and the native Open and Save dialogs with Fil
 Share the folder browser, localized folder labels and Quick Look. Keep each dialog’s selection and history separate from ordinary Files windows. Show the dialog with its requesting window.
 
 A person should be able to attach a picture in another app, try several pictures with Quick Look and return only the confirmed selection. The Save dialog should make it clear when an existing item would be replaced.
+
+## Thread
+
+- 2026-12-23T07:23Z agent, iteration 1: Both samples use a mock Mail draft and generated files. They make no portal requests and read or write no personal files.
+  - In Attach a Picture, select a picture. Press Space to preview, Up or Down to compare, and Escape to dismiss. Attach it, edit the draft, then try Change Picture and Cancel.
+  - In Save a Picture, try a fresh name or double-click 01 Dawn.svg to copy its name. Save asks before replacing a file and defaults to Cancel.
+  - your turn: Do the choices and the return to the draft feel clear in both dialogs?
+- 2026-12-23T08:17Z agent, iteration 2: Attach and Save now share the Quick Look panel from Files. It leaves the action buttons clear, even in a small window.
+  - Select a picture and press Space. Escape or the panel’s close button dismisses just the picture. The chooser’s Cancel and window close return directly to the draft.
+  - In Save, try typing a name with spaces in Save As. The field keeps its own name while you compare pictures.
+  - The pictures and Mail draft are simulated. I checked the layouts and picture changes offscreen. Live typing, keys and clicks still need checking.
+  - your turn: How does switching between comparing pictures and completing the dialog feel?
 
 ## Done when
 
@@ -61,3 +74,64 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-23T07:17Z In Save a Picture, opening an existing image copies its name into Save As. It still requires Save and an explicit Replace. Arrow navigation alone leaves the name untouched.
   - The sample typecheck passed in the temporary copy. The first T659 draw has waited 21 minutes in the shared queue, currently behind T642 and T658.
 - 2026-12-23T07:17Z blocked: Waiting for the matching native canvas module in the shared build queue. Both samples are prepared. Registration follows their own worktree’s draw.
+- 2026-12-23T07:22Z unblocked: The initial draw completed at 07:22 UTC. The launcher reused the T658 native module with matching inputs. Drawing the two focused entries in their own workspace.
+- 2026-12-23T07:23Z preview: canvas kit/t659-files-dialogs: Attach a Picture; Save a Picture
+- 2026-12-23T07:23Z Registered Attach a Picture and Save a Picture on kit/t659-files-dialogs for the first design round. Focused Files typecheck passed. Both entries, the draft return and the replacement prompt drew in light and dark.
+  - In one offscreen chooser, four timed selection changes showed noon, dusk, dawn and noon with matching images, headers and footers. This exercised selection changes without input. Real keyboard, pointer and portal checks remain open.
+- 2026-12-23T07:23Z Reviewed Attach with the evening image, Save As and the replacement alert from the matching worktree. The panel and the footer show the same file. Cancel is the default for replacement. Both entries are available in Open Preview with sample files only.
+- 2026-12-23T07:32Z Reviewed Kit’s draft for routing the dialogs. The existing plan for one desktop portal service would keep drawing and selection in Files. A responsive chooser could stay open as long as needed.
+  - Asked Kit to test a cold start, cancellation during confirmation and two open dialogs. Portal routing and access on Open are still owner choices after the trial.
+- 2026-12-23T07:32Z Kit confirmed the three cases for the portal trial and will include window parenting in its design (T664). After the trial Kit will ask the owner in Tasks which program answers the portal and whether Open grants reading only or also writing. No timeout on a person using a responsive dialog.
+- 2026-12-23T07:35Z Kit’s revised draft lets each request finish independently and drops late confirmations. A cold start can miss the first check while the dialog opens. The 15 second limit if Files stops responding is still a proposal. During a stall, the caller can receive an error while the dialog remains on screen.
+  - A Mail draft closed while another is open should cancel its own Attach request. Losing just a parent handle is a separate case for review. The portal trial has not run yet.
+- 2026-12-23T07:36Z Kit clarified modality. A modal dialog holds input in its parent only while its request is alive. Other windows stay usable. Releasing the request should release the parent even if Files is still stalled. Keep keyboard focus on the current window if the person switched away.
+- 2026-12-23T07:38Z Kit revised the proposal in #4244. The hold on a modal parent would start when the dialog first appears and end when either window closes or Files stops responding to the compositor. A second Attach press in the same window would be refused while waiting.
+  - The portal’s proposed 15 second limit concerns when to return an error. A dialog that appears late should leave the keyboard with the person typing in another draft.
+- 2026-12-23T08:10Z Stage the shared Kit Quick Look panel from T650 inside Attach and Save. Keep the existing samples in place through review. Check that the panel fits above the action row, tracks the selected item and lets Save keep its text input.
+  - This design trial still uses generated items. It will not authorize access or write a file.
+- 2026-12-23T08:10Z Preparing both Mail examples on the same Kit panel as Files T650, in a separate checkout. Keep the registered dialogs unchanged. Reuse the existing 534e88374 host and generated images only.
+- 2026-12-23T08:12Z The staged Attach and Save dialogs now use the same Kit Quick Look component and generated pictures as T650. The native module was cloned from that worktree with the same stamp. No native compilation. Focused typecheck passed.
+  - Save dismisses the picture on field focus or editing. Escape belongs to the panel while it’s open. Replacement confirmation has its own command scope. Checking the layout and focus draws next.
+- 2026-12-23T08:13Z The first narrow draw exposed Quick Look covering the action buttons when centered over the entire chooser. Moving it inside the browser area.
+  - The second grouped entry with the same generated picture stayed on Loading at 6115 ms and 6051 ms. Save alone showed it at 689 ms. Sent the reproduction to Kit T102. The old sample remains available.
+- 2026-12-23T08:13Z I saw Quick Look cover Cancel and part of Attach in the minimum-size window. Save alone showed High noon, but after Attach the same picture stayed on Loading. Keep the current preview while Kit investigates T102.
+  - Keep the whole action row clear. Escape should dismiss the picture first. Clicking the chooser’s Cancel or its window close should cancel the request at once and preserve the draft.
+- 2026-12-23T08:15Z The updated chooser keeps the 520 × 240 panel above the action row at 680 × 360. Attach follows the selected generated picture and Save As retains its own name. The focused offscreen Save sample placed the caret after Cover.svg.
+  - Kit’s 85c87962c reconciler changed the repeated grouped Save picture from Loading at 6157 ms to the full image at 1032 ms. The narrow case changed from 6106 to 736 ms. The original grouped Kit lake also appeared at 121 ms. I inspected both appearances and sent the result to Kit. No native build or change to the live preview.
+  - The chooser window close and Cancel end the request immediately. The panel close dismisses just the picture. The code routes Escape to the picture first. Live keyboard and pointer behavior still need verification.
+- 2026-12-23T08:17Z Reviewed the grouped Attach and Save results with Kit’s 85c87962c fix. Both sizes show the picture and leave the action row clear. Compared with separate draws, light pictures match exactly. Dark pictures differ by one level on one toolbar pixel. The replacement prompt still defaults to Cancel.
+  - Cleared the corrected design for the next iteration. These are offscreen drawings with generated files. Keyboard and pointer interaction and the real portal remain unverified.
+- 2026-12-23T08:17Z preview: canvas kit/t659-shared-panel: Attach a Picture; Save a Picture
+- 2026-12-23T08:19Z Registered iteration 2 on kit/t659-shared-panel while the preview was idle. Both entries use the generated Mail draft and pictures. The prior checkout remains available for rollback.
+- 2026-12-23T08:33Z Measuring D509 with the real FolderCache in an isolated Node process. Two simulated callers will open generated folders alongside an idle or busy browser. Reopen and cancellation use the same cache. This excludes window creation, drawing and portal access.
+- 2026-12-23T08:34Z First isolated D509 measurements on macOS arm64 with Node 26.15.1. Two 128-file generated listings were ready in about 2 ms even when a concurrent browser read 12,000 entries. Preparing the browser’s rows then delayed the 1 ms timer by a median 15.5 ms, versus 2.4 ms for the read alone.
+  - Checking requests arriving at the start of that synchronous work and a cancelled caller sharing a pending listing. These timings exclude native windows and transport.
+- 2026-12-23T08:35Z D509 cache sample at 85d535aba, macOS arm64, Node 26.15.1. Medians from seven fresh processes per case with a subscribed Home browser. Two simulated callers each used the real prepareRequest on a different generated folder of 128 empty files.
+  - Both callers had ordered, indexed rows in 2.17 ms idle, 2.07 ms during a 12,000-file browser read and 2.00 ms when that browser later ordered its rows too. Reopen after releasing both callers took 0.61, 0.61 and 0.56 ms respectively. The OS could cache files between trials.
+  - Resident memory grew 0.53, 2.84 and 9.06 MiB respectively from before the requests until all three readers finished. These are point differences, not peaks. A 1 ms timer’s largest overdue interval per run had medians of 0.54, 2.41 and 15.52 ms.
+  - At 20,001 visible browser entries, all five trials evicted both idle chooser listings. Reopen took 1.54 ms and the median timer delay reached 28.81 ms. A visible large listing can exceed the 20,000-entry idle budget.
+- 2026-12-23T08:35Z When the caller pair was queued just before 12,000-file browser ordering and indexing, median time from queuing to both usable lists rose from 4.06 to 19.25 ms. Dispatch itself took 16.97 ms versus 0.78 ms without that synchronous work.
+  - In seven more trials, both callers requested one uncached folder alongside the large read. Aborting one took 0.18 ms median. Both promises settled after 1.03 ms median. The cancelled caller got no path, the survivor got all 128 entries and kept its subscription after the browser finished.
+  - This isolates the cache and simulates Files sorting and indexing with generated names. Window creation, input, portal requests, process startup, stalled callers, crash recovery and the two Linux targets remain unmeasured. Scheduling of large row operations warrants review before integration.
+- 2026-12-23T08:36Z Reviewed all 47 observations. The two small requests arrived together. When queued just before ordering the browser rows, both lists were usable after 19.25 ms at the median and 29.19 ms at worst. The independent cancellation cases all kept the other request intact.
+  - Compare splitting up large sorts and indexing with the existing synchronous path. Measure total browser time as well as responsiveness before considering an implementation. No scheduling decision yet.
+- 2026-12-23T08:36Z The Apps coordinator requested an isolated comparison of synchronous row ordering with a cooperative version that yields between sorted groups, while merging and while indexing. Keeping the existing app and live designs unchanged.
+- 2026-12-23T08:38Z T692 asks how to handle a hung Files process. Kit recommends the shared desktop service following its portal trial. T625 asks separately about access after confirmation. The design and large-folder trials continue.
+  - Check cancellation before the window appears, a late confirmation after cancellation, and a person taking longer to choose than the failure deadline. A crash with two requests must return an error to each caller. A later request can restart Files.
+- 2026-12-23T08:38Z Compared direct sort and indexing with stable sorted groups and bounded merges over the same 12,000 generated names. Eight fresh macOS arm64 Node processes per mode. Medians below start the paired 128-file requests just before browser ordering. Browser time includes reading. Delay is the worst overdue 1 ms timer per trial from ordering to completion.
+  - Synchronous took 20.91 ms for both callers, 32.74 ms for the browser and 18.02 ms timer delay. Groups of 512 took 8.86, 57.33 and 3.03 ms. Groups of 1,024 took 11.78, 49.74 and 3.77 ms. Groups of 2,048 took 18.54, 44.30 and 5.90 ms.
+  - In a final interleaved comparison, yielding first and sorting 1,024 rows per group with 2,048 per merge turn cut paired time from 22.83 to 11.29 ms. Median timer delay fell from 19.73 to 2.49 ms. The worst observed delay fell from 23.04 to 4.52 ms.
+  - The tradeoff was browser readiness from 38.99 to 55.39 ms and process CPU for ordering plus concurrent requests from 26.91 to 41.96 ms. Resident growth was similar at 9.37 and 9.21 MiB. These are point measurements and exclude UI and transport.
+- 2026-12-23T08:38Z The isolated variants preserved folders first, numeric locale sorting both ways, stable equal labels and exact distinct keys. Per variant all six order checks matched. Eighteen cancellation or replacement cases during sorting, merging and indexing left the prior result untouched. Three 128-row checks stayed synchronous.
+  - Recommend retaining the direct path for small listings. The yielding approach merits a targeted Linux comparison under contention for large listings only. There is a measurable cost to always yielding. These samples establish no production cutoff or real-window latency. No app or preview changes.
+- 2026-12-23T08:38Z Verified the final 16 samples. Splitting the work reduced the median pause by about 17 ms but added about 16 ms to browser completion. Keep the existing behavior while checking the tradeoff with generated data on Linux. No scheduling threshold has been adopted.
+- 2026-12-23T08:39Z Running one local Linux arm64 comparison under the shared lock. A simulated caller pair queues at the start of browser ordering or is due 5 ms into it. Both modes use 12,000 generated names in a private Linux memory filesystem.
+- 2026-12-23T08:39Z One bounded Linux arm64 comparison under the shared lock, Node 24.22.3. Eight alternating trials per mode with the same 12,000 generated browser names and two 128-file callers in private temporary memory storage. No build or installation. Listed pairs give the synchronous median then the yielding median.
+  - Queued at the start of ordering, both caller listings took 16.11 and 12.57 ms. Browser readiness including the read took 20.85 and 30.66 ms. Timer delay was 13.31 and 4.14 ms, post-read process CPU 18.58 and 28.62 ms and resident growth 11.99 and 11.85 MiB.
+  - Due 5 ms into ordering, both caller listings took 11.31 and 8.60 ms from that due time. Browser readiness took 21.18 and 29.45 ms. Timer delay was 12.90 and 3.48 ms, process CPU 19.20 and 26.04 ms and resident growth 11.94 and 11.68 MiB. The timer could fire up to 0.48 ms early.
+  - The largest timer delay across both arrival points fell from 15.95 to 7.81 ms. The slowest pair took 31.79 ms with yielding versus 18.68 ms directly. Ordering, interruption and small-list checks passed. These synthetic timings exclude real windows and the portal. Keep the direct path while comparing actual interactions. A lower typical delay here does not establish faster worst-case opening.
+- 2026-12-23T08:39Z Reviewed the 32 Linux arm64 samples. Splitting the sort improved the median for both requests by 3.54 ms when they arrived together at the start of the sort. It added 9.81 ms to browser completion and the worst wait for both requests rose from 18.68 to 31.79 ms.
+  - Keep the current sort for now. Check the real window and caller along with Quick Look under load before revisiting the scheduling policy.
+- 2026-12-23T08:45Z Kit reproduced a launch problem on the lab image d2087c0bd (T693). Starting Files a fourth time within a minute can leave the caller waiting 120 seconds, even after clean quits.
+  - Include a dialog-only start after repeated clean stops and after crash recovery in the installed check. Opening another window in a running Files process does not exercise this limit.
+- 2026-12-23T09:33Z T625 now asks about access from both Open and Files. In OS T701 the ordinary launch allowed writes to the chosen file. A separate grant for reading worked. The sample dialog has no real grants and the policy remains open.

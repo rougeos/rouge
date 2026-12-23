@@ -74,8 +74,8 @@ const RELEASE_WITHIN: Duration = Duration::from_millis(50);
 /// before it takes itself to have none (a start of its unit by hand, or by the bus for a message
 /// that is no launch): a kept app then goes on windowless, and one that is not kept opens nothing
 /// and waits its quiet time (T584; [`first_call`]). Set from T558's measurement
-/// (docs/proposals/opens.md, "An app the bus starts"; remote run 20261222-204545-9b2e, the
-/// workflow's container), the latest a call came after the name was owned: 0.31 ms of 100 starts
+/// (docs/proposals/opens.md, "An app the bus starts"; measured in the workflow's container), the
+/// latest a call came after the name was owned: 0.31 ms of 100 starts
 /// by the bus on 2 processors, 0.62 ms of 100 on 4, 6.99 ms of 50 on 2 kept busy, and 26.6 ms of
 /// 50 through the 20 ms polling a unit's start goes through. About ten times the worst of them.
 /// Once a call has come, no timer decides while it is judged: only that call's outcome. The
@@ -86,13 +86,18 @@ const FIRST_CALL_WITHIN: Duration = Duration::from_millis(250);
 /// How long a start by the bus whose calls were all refused stays, serving its name with none of
 /// the app's code run, from the first of them (T584: later ones do not move it): a call taken
 /// meanwhile is its first launch; with none, an app that is not kept ends, and a kept app goes on
-/// windowless. It is no less than the unit's whole start-limit interval
-/// (StartLimitIntervalSec=60 for a kept app, service-files.mjs; systemd's default 10 s for the
-/// others; a test there reads both numbers), so refused calls cannot spend the start limit: a
-/// start they cause outlives the interval it began in, and while it lives a valid call goes to
-/// it. A valid call's start after it therefore finds no start in its interval but its own, even
-/// for a kept app that had two starts of its own in the minute before the refused one.
-const QUIET_FOR: Duration = Duration::from_secs(60);
+/// windowless.
+///
+/// It is what bounds how often a client whose calls are refused can have an app that is not kept
+/// started, now that no unit has a start limit (T693, service-files.mjs): once in this time. It was
+/// 60 s, to be no less than the limit's interval. Measured in the workflow's container, over 32
+/// starts: such a start takes 10 to 30 ms of processor time (read in
+/// steps of 10 ms) and none while it waits, and holds 28 MB of its own (a kept app's 17 MB). So at
+/// 10 s a client that never stops costs at most 0.3 % of one processor, and a single refused call
+/// holds the memory for 10 s. Longer gains little: a call that finds the start waiting is answered
+/// about 25 ms sooner than one that starts the app. And a kept app's own code (what it keeps ready
+/// while it has no window) runs only once this time is over.
+const QUIET_FOR: Duration = Duration::from_secs(10);
 
 /// How long a start by the bus whose calls were all refused waits, once its end is decided, for
 /// its serving thread to have let the name go, read what was routed and ended (RELEASE_WITHIN and
@@ -267,9 +272,6 @@ const DRAIN_QUIET: Duration = Duration::from_millis(20);
 /// handlers, from the release on, which is the closing's first act, and is over well inside
 /// CLOSING_BOUND (200 ms, kit_core::backend).
 const DRAIN_WITHIN: Duration = Duration::from_millis(100);
-/// How often a start through the unit asks the user manager again to start it, while nobody
-/// holds the name (the unit may have been ending when it was first asked).
-const UNIT_AGAIN_EVERY: Duration = Duration::from_millis(200);
 /// How often the second connection may be made again after it failed.
 const RECONNECT_EVERY: Duration = Duration::from_secs(1);
 /// Where the image ships its user units: a read-only part of the system, so that whether the
@@ -494,6 +496,9 @@ pub(crate) fn claim(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens:
     let unit = launch::unit_name(id);
     let shipped = (unit.len() <= launch::MAX_UNIT_NAME_BYTES && Path::new(IMAGE_UNITS).join(&unit).exists()).then_some(unit.as_str());
     let own_cgroup = std::fs::read_to_string("/proc/self/cgroup").ok().and_then(|t| launch::cgroup_of(&t));
+    // Read here, once, and kept: read at the first call, a moment with no free descriptor would
+    // have every launch refused until the app ends.
+    is_in_own_user_namespace();
     match launch::route(own_cgroup.as_deref(), own_uid(), shipped) {
         Route::ThroughUnit => return through_unit(&conn, id, &unit, own),
         Route::Unknown => {
@@ -1015,7 +1020,7 @@ fn through_unit(conn: &Connection, id: &str, unit: &str, own: Option<&Launch>) -
         return Claim::Refused(format!("the user manager would not start {unit} for {id} ({}): nothing was sent", launch::printable(&e.to_string())));
     }
     let deadline = Instant::now() + UNIT_WITHIN;
-    let mut asked = Instant::now();
+    let (mut asked, mut asked_at) = (1, Instant::now());
     loop {
         match forward(conn, id, own, Some(unit), Route::ThroughUnit) {
             Forward::Done(claim) => return claim,
@@ -1024,9 +1029,9 @@ fn through_unit(conn: &Connection, id: &str, unit: &str, own: Option<&Launch>) -
             }
             Forward::OwnerGone => {
                 // Nobody holds the name: the unit may have been ending when it was asked (its
-                // closing lets the name go first), and that start did nothing. Asked again; the
-                // manager queues a start behind a stop under way.
-                if asked.elapsed() >= UNIT_AGAIN_EVERY {
+                // closing lets the name go first), and that start did nothing. Asked again, less
+                // and less often; the manager queues a start behind a stop under way.
+                if asked_at.elapsed() >= launch::unit_again_after(asked) {
                     let _: Result<ObjectPath, _> = conn.call(
                         Some("org.freedesktop.systemd1"),
                         "/org/freedesktop/systemd1",
@@ -1035,7 +1040,7 @@ fn through_unit(conn: &Connection, id: &str, unit: &str, own: Option<&Launch>) -
                         &(unit, "replace"),
                         SETUP_WITHIN,
                     );
-                    asked = Instant::now();
+                    (asked, asked_at) = (asked + 1, Instant::now());
                 }
                 std::thread::sleep(Duration::from_millis(20));
             }
@@ -1458,7 +1463,8 @@ fn token(platform_data: &VarDict) -> Option<String> {
 }
 
 /// The process behind a unique name, read through the process descriptor the bus gives
-/// (`ProcessFD`): its user, its control group, and whether its root holds `/.flatpak-info`.
+/// (`ProcessFD`): its user, its control group, and whether it is a
+/// sandbox's (by its root, or by its name where we may not look under a root).
 /// `stuck`: the count a look under a root that does not answer is left to.
 fn caller_of(conn: &Connection, unique: &str, own_uid: u32, stuck: &Stuck, within: Duration) -> Read {
     match read_caller(conn, unique, own_uid, stuck, within) {
@@ -1490,7 +1496,15 @@ fn read_caller(conn: &Connection, unique: &str, own_uid: u32, stuck: &Stuck, wit
     }
     let cgroup = std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok().and_then(|t| launch::cgroup_of(&t)).ok_or(Read::Unreadable)?;
     // A group that says it is a sandbox's is enough: the root is not read.
-    let has_flatpak_info = if launch::is_sandboxed(&cgroup) { false } else { flatpak_info_of(pid, stuck)? };
+    let has_flatpak_info = if launch::is_sandboxed(&cgroup) {
+        false
+    } else if is_in_own_user_namespace() {
+        let comm = std::fs::read_to_string(format!("/proc/{pid}/comm")).map_err(|_| Read::Unreadable)?;
+        trace_root(pid, "name");
+        launch::is_bus_proxy(&comm)
+    } else {
+        flatpak_info_of(pid, stuck)?
+    };
     if pid_of(pidfd) != Some(pid) {
         return Err(Read::Unreadable);
     }
@@ -1507,11 +1521,7 @@ fn read_caller(conn: &Connection, unique: &str, own_uid: u32, stuck: &Stuck, wit
 fn flatpak_info_of(pid: i32, stuck: &Stuck) -> Result<bool, Read> {
     let ns = std::fs::read_link(format!("/proc/{pid}/ns/mnt")).map_err(|_| Read::Unreadable)?;
     let root = std::fs::read_link(format!("/proc/{pid}/root")).map_err(|_| Read::Unreadable)?;
-    let trace = |how: &str| {
-        if std::env::var_os("KIT_TRACE_LAUNCH").is_some() {
-            eprintln!(r#"{{"event":"trace-launch","what":"root","pid":{pid},"how":"{how}"}}"#);
-        }
-    };
+    let trace = |how: &str| trace_root(pid, how);
     if let Some((our_ns, ours)) = our_root() {
         if launch::is_our_root(&ns, &root, Some(our_ns)) && !is_made_foreign(pid) {
             trace("ours");
@@ -1536,6 +1546,30 @@ fn flatpak_info_of(pid: i32, stuck: &Stuck) -> Result<bool, Read> {
         Err(kit_core::stuck::Late::Ended) => Err(Read::Unreadable),
         Err(_) => Err(Read::Stalled),
     }
+}
+
+/// How a caller was told from a sandbox's, a line for the checks (KIT_TRACE_LAUNCH).
+fn trace_root(pid: i32, how: &str) {
+    if std::env::var_os("KIT_TRACE_LAUNCH").is_some() {
+        eprintln!(r#"{{"event":"trace-launch","what":"root","pid":{pid},"how":"{how}"}}"#);
+    }
+}
+
+/// Whether this process is in a user namespace of its own and in no Flatpak's sandbox
+/// (kit_core::launch), read once, as the start claims its name. When its map or its own root
+/// cannot be read it is not: callers' roots are looked under, and refused where that is refused.
+/// In the behaviour checks' build KIT_TEST_OWN_USERNS is the map read, for machines that let no
+/// process make one.
+fn is_in_own_user_namespace() -> bool {
+    static IS: OnceLock<bool> = OnceLock::new();
+    *IS.get_or_init(|| {
+        let is_in_flatpak = our_root().is_none_or(|(_, has_info)| *has_info);
+        #[cfg(feature = "test-hooks")]
+        if let Ok(map) = std::env::var("KIT_TEST_OWN_USERNS") {
+            return launch::is_in_own_user_namespace(&map, own_uid(), is_in_flatpak);
+        }
+        std::fs::read_to_string("/proc/self/uid_map").is_ok_and(|map| launch::is_in_own_user_namespace(&map, own_uid(), is_in_flatpak))
+    })
 }
 
 /// Our own mount namespace, and whether our root holds `/.flatpak-info`, read once. None when

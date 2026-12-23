@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T07:01Z
+updated: 2026-12-23T11:03Z
 ---
 
 ## Goal
@@ -18,8 +18,8 @@ Batched with T470 (drop CAP_SYS_ADMIN from rouge-apple-biometrics) and T595 (rea
 
 ## Done when
 
-- [ ] rougeos/linux-apple rebased onto Aurora Beta head with T470 and T595 commits on top, tagged and checked for the public-repo hardware-notes rule before push
-- [ ] os/elements/variants/apple/kernel.bst updated to the new pinned commit and passes local kernel-check and variant=apple CI build
+- [x] rougeos/linux-apple rebased onto Aurora Beta head with T470 and T595 commits on top, tagged and checked for the public-repo hardware-notes rule before push
+- [x] os/elements/variants/apple/kernel.bst updated to the new pinned commit and passes local kernel-check and variant=apple CI build
 - [ ] Bare-metal M1 boot verified: SEP derive/clear, scaled cursor at 1.75, sleep/wake, Wi-Fi/BT, Touch ID without CAP_SYS_ADMIN, and speaker-lock UID gate
 
 ## Log
@@ -61,3 +61,16 @@ Batched with T470 (drop CAP_SYS_ADMIN from rouge-apple-biometrics) and T595 (rea
 - 2026-12-23T07:01Z Pushed os-coordinator-cleared (#3979) branch rouge-apple-7.4-rev2 and signed tag rouge-apple-7.4.0-rev2 (066e2f26b595825a7d2372661825e407c0732036) to rougeos/linux-apple:
   - Base: upstream aurora-silicon/linux main 0039090a6437 (full security audit in hardware/apple/docs/kernel-audit/7.4.0-aurora-beta.md, 0 RED) + 40 carried rev1 commits + T470 (a2cbb3be) + T595/D405 (066e2f26).
   - Next: stage the batched variant=apple update (kernel pin + 5 audit Kconfig disables + 50-rouge-audio-dsp.conf + zero-cap rouge-apple-biometrics.service) for os-coordinator pre-push clearance and CI build.
+- 2026-12-23T07:13Z Pushed rouge-apple-7.4-rev2 (066e2f26b595) and signed tag rouge-apple-7.4.0-rev2 to rougeos/linux-apple.git after os-coordinator clearance (#3979).
+  - Pushed Batch 1 commit 0300da2aa to base/variant-apple after os-coordinator clearance (#4050) and dispatched base.yml variant=apple variant-only=true (run 51273535864):
+  - Pins kernel.bst to rouge-apple-7.4.0-rev2 (T470 sep-bio gate + T595/D405 macaudio uid gate).
+  - Builds CONFIG_SND_SOC_APPLE_MACAUDIO=m and explicitly disables the 6 audit-hardening Kconfigs (ARM64_USER4K_EXPERIMENTAL, TYPEC_TPS6598X_DEBUG_COMMANDS, DRM_APPLE_DEBUG, APPLE_DBGVIEW, APPLE_REGVIEW, TRUSTED_KEYS_IMPORT); DRM_ACCEL/ANE stay unset.
+  - Sets options snd_soc_macaudio speaker_protection_uid=853 in 50-rouge-apple.conf (rouge-audio-dsp.service stays off).
+  - Drops CAP_SYS_ADMIN from rouge-apple-biometrics.service (zero capabilities).
+  - Next: verify run 51273535864 green and cold-boot on live M1 hardware for T470 and T595 proofs.
+- 2026-12-23T11:03Z checked: rougeos/linux-apple rebased onto Aurora Beta head with T470 and T595 commits on top, tagged and checked for the public-repo hardware-notes rule before push
+- 2026-12-23T11:03Z checked: os/elements/variants/apple/kernel.bst updated to the new pinned commit and passes local kernel-check and variant=apple CI build
+- 2026-12-23T11:03Z Batch 1 (rouge-apple-7.4.0-rev2, 066e2f26) passed variant=apple CI run 51273535864 (93.5 min) and landed on main at 253cc2fef (#4705).
+  - Bare-metal M1 (J313) cold-booted 0300da2a (7.4.0-rouge-apple, 16 KiB, lockdown=[integrity], module.sig_enforce=1, all 6 audit Kconfig disables verified in /proc/config.gz).
+  - Verified on bare-metal M1: T470 zero-cap biometrics (UID 851, CapEff=0), T595/D405 UID 853 speaker-lock gate, Wi-Fi (wld0) + Bluetooth (hci_bcm4377) via fwextract (367 ms), SEP nodes (/dev/sep-key/bio/attest/pnon), camera ISP + V4L2 scaler/AVE/JPEG.
+  - Remaining for item 3: SEP derive/clear, scaled cursor at 1.75 (on next DE image boot), and sleep/wake on NVMe-backed root (not USB-NBD).

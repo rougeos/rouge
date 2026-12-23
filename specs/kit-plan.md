@@ -191,8 +191,30 @@ Placed on 2026-12-21, in this order after what is already in work:
 - An app declares the place its opened paths must be under, and a launch outside it is refused with a named error before the call is answered (T630), asked by the apps side on the owner's answer to T594: "Return an error so the requesting app can explain it". Files is the first: only folders in the person's home. A design first, then built after launch serving's step 3 (T584) lands, since it is judged in the same place; it unblocks the apps' T594.
 - Three pieces the Files app waits on, asked by the apps side on 2026-12-23, each small and each unblocking an app task, so they go before what only improves a brick: a text field that opens with part of its text selected (T639, for renaming); a rename that never replaces another item (T641, on the owner's answer to T638: "Add a small reusable operation to Kit"), its signature sent to the apps side before it is built; and a picture in a table row's icon place, asked only for the rows in view (T642, for thumbnails; the confined decoder is the base system's T640 and is not waited for).
 - An app invites the person to change a default in Settings (T646), on the owner's word of 2026-12-23 in T572: "We will need to make sure that settings can be deeplinked by apps that want to invite the user to change a default app." Designed with the default apps (T625) by the same agent, the route proposed to the apps and base system sides first, its larger choices put to the owner before anything is built.
-- Our own Wi-Fi icon in the shared set, with its signal levels (tools/task: error: unrecognized arguments: The copies in the bar's file and in the prototypes are gone; checked on both processors; the entry in changes.md; landed Icons: our own Wi-Fi in the shared set, with its signal levels), asked by the owner on 2026-12-23: small, and it goes before the battery and sound glyphs (T619), since Settings, the lock screen and the control center all show it. The levels are seen by the owner in the canvas before they land.
+- Our own Wi-Fi icon in the shared set, with its signal levels (T676), asked by the owner on 2026-12-23: small, and it goes before the battery and sound glyphs (T619), since Settings, the lock screen and the control center all show it. The levels are seen by the owner in the canvas before they land.
 - A zoomed page in the canvas scrolls to its edges (T674), a fault the owner met on 2026-12-23: fixed at once, since every design round is judged there.
+- A press on an app that is already open brings its window forward (T511, placed above): started on 2026-12-23, ahead of compositor polish. Seen on the test machine: today such a press does nothing, since the compositor cannot hear the app's request.
+- Pictures an app did not make, in this order, each standing on the one before:
+  - a new picture in the same box is shown (T672);
+  - rows of a table and Quick Look draw decoded pixels (T642, T102);
+  - one call to the base's confined decoder for every app (T681, on T675 of area `os`). Files' thumbnails, Quick Look and Preview wait for it;
+  - the artwork of what is playing (T677), local files first, web addresses second. The owner on 2026-12-23: "It's not acceptable to have no artwork support."
+- The account's Documents and Downloads for an app (T660): small, and Files waits for it.
+- Previews without a compile on the development Mac (T673): it held the owner's design rounds for over 20 minutes on 2026-12-23, so it goes before new design rounds are added.
+- A second start of an installed app reaches the one that is open (T661): needed before the first app is installed from the store. Design first, since it says who may speak for an app; both outside readers.
+- Open and Save dialogs above another app's window (T664), with the dialogs themselves (T625, step 2): the design is being written; the compositor's half follows T511, whose focus rules it uses.
+- A window's first size from the document it opens (T668): Preview asks for it; the interface first.
+- A title and subtitle a pixel or two further apart (T667), Quick Look's motion from the selected row (T665): small, each after the owner's word on its look.
+- An app that is starting or does not respond is shown as such (T662): with the dock.
+- Small faults, to idle agents: a file whose name is not text (T663), a dark ring color with no width dropped in silence (T679).
+- React features an app may use without thinking (T733): a transition or late Suspense data ended the app, since the renderer lacked functions that React's current version calls. First of its group, because an app's author cannot see it coming. Then the elements of an abandoned first try, which are never given back (T736): it counts for an app that stays open for days, as Files does.
+- Two React tests that failed by chance (T731): with T733, by the same agent; one of them was a fault of the framework, a closed window that could open again.
+- A table prepares its rows more often than it has to (T734): measured by the apps side on a folder of 12,000 files; the time between the table and the first picture is the larger part and is explained first.
+- The compositor, each a fault seen or a check that does not judge, on hosted runs: an app's windows have square corners when drawn by the processor at any scale but 1 (T563); a window looks inactive while a menu of its own holds the keyboard (T593); the frame time line that was not judged in half of the runs (T586).
+- An entrance with a delay on the renderer's clock (T744): small; the notification column's fade needs it, and the owner has chosen its motion (T203).
+- One key shows every shortcut, and the quick launcher finds an app's menu items (T741): the owner, 2026-12-23: "nice to add to the framework" and "let's try it!". With the quick launcher (T143), after the app's commands reach the desktop; the interface first, then a design round for each of the two.
+- **Touchpad, stage 3 (T755), the owner's yes of 2026-12-23 on T479 (D222):** one glide and one scroll distance in every app of every toolkit. The first stage of the touchpad a person feels. By the scroll agent, right after the sandbox work (T609) lands.
+- Rows name their icon by number (T753): a folder of 12,000 files opens about 40 ms sooner and holds about 75 MB less (measured, T734). It serves the instant opening of Files (D91), so it goes ahead of work that only makes a brick better.
 - The test input tool drops a press now and then (T596): small, to an idle agent, reproduction first; it is what made one hosted check flaky on 2026-12-22, and a flaky check costs every landing a second run.
 - A panel's camera housing and the kernel's own capture indicator (T606): after the menu bar's first version runs on the laptop; the compositor reads the standard properties and a machine without them is unchanged; how the bar sits with the housing is a design round with the owner.
 - Review of Omarchy (T607), asked by the owner on 2026-12-22: research only, public sources, no code; its result is a question in the owner's inbox with the list of things we could bring.
@@ -222,6 +244,13 @@ Placed by the owner after window frames and the desktop's first pieces are on th
 Owed to the base system when its scheduler tuning starts (D182, the base system's T274; later work): figures from the real compositor and launcher under load (missed frames, input to picture, the launcher's opening time), and what a game mode is on the compositor's side (a game's picture straight to the screen, what is paused, how it is entered and left).
 
 Later, not placed (owner, 2026-12-23, in the autocorrect round: "Ideally we would have an AI model so that we can understand context and correct with the sentence and not at the word level."): correction from the sentence by a model on the machine (T648). A study with measurements first, when it is taken up.
+
+Later, not placed (owner, 2026-12-23, answering the review of Omarchy, T607):
+
+- one key into the agent mode and the skydive mode, and maybe a new terminal (T742, with T116 and the apps' T507);
+- a clipboard history with pictures and without secrets (T743): "Yes eventually, not in the critical path for launch. Make a note of it.";
+- "look" packages, one choice that sets the accent, light or dark, the wallpaper and other toolkits' colors together: "We might have some "look" packages like this, but not a requirement for launch." No task until it is taken up;
+- shell plugins: "not for now".
 
 Later, not placed (owner, 2026-12-22: "To support at some point in the compositor: virtual desktops + trackpad gestures."): several desktops in the compositor, and gestures of three and four fingers that it answers itself (T629). It builds on the touchpad library's gestures stage (D222, stage 6) and on the motion standard (D229); the layout of the desktops and what each gesture does are the owner's to choose when it starts.
 

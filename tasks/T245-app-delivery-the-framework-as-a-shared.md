@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-23T07:07Z
+updated: 2026-12-23T09:29Z
 ---
 
 ## Goal
@@ -164,3 +164,61 @@ On C ('double sign'), one thing to know and one thing to tell me when you answer
   - os/docs/app-delivery.md is written, with the interface number (T427) as a condition of the first publication.
   - Waiting on my VM's disk (at its installation) and run 51271050809.
 - 2026-12-23T07:07Z Stage 2 agent: the Mac is overloaded, so on the coordinator's word I start no second image, no local BuildStream build and no other heavy job. The one VM disk being installed is finished and used for DL1 to DL3; every build goes to the Actions run.
+- 2026-12-23T07:18Z Stage 2 agent: in the VM, the three phases of the test run.
+  - The sample written by the packaging command (2a1f19fba) installs from our signed source, with the key only in the stood-in image folder, and opens its window in the session. The framework there was the image's own older one, and the platform a stand-in made of the machine's libraries.
+  - A second start while the window is open: exit code 1, no second window, and one line: 'kit-react start: com.rougeos.test.Sample is held on the session bus by a process that could not be read: nothing was sent to it'. So a click on an app that is open does nothing. Sent to the packaging agent.
+  - Updates: new key taken, withdrawn key refused (also when only the list is signed with the good key), rollback taken.
+  - The source: the faults are put right; 24 kills of the script left it absent 5 times, checked 19, unchecked 0.
+  - Found and fixed in app-publish: without the key folder named, ostree added the same signature again at each publication.
+- 2026-12-23T07:20Z Stage 2 agent: a correction. My last entry said app-publish no longer adds the same signature twice; that was not so when I wrote it, and the new check in the test showed it. The first fix (naming the key folder) did nothing: ostree does not read GnuPG's own key store when it looks for signatures.
+  - It is fixed now: app-publish looks for the signature itself, and after publishing the same version twice each of the five newest commits has its two signatures, once each.
+  - All four phases then passed again in the VM from a clean start: setup 27 s, install 8 s, update 47 s, repair 11 s (measured on the loaded Mac, aarch64).
+- 2026-12-23T07:25Z Stage 2 agent: the elements built on both architectures at the first run (51271050809): framework 7 s, test app 8 s, repository 18 s on x86_64; 4, 5 and 12 s on aarch64. The repository is 54.5 MB packed on x86_64, 51.1 MB on aarch64.
+  - All four phases passed again in the VM with that repository, this time the framework and the app of one commit.
+  - Tried once by hand on the stock Freedesktop Platform from Flathub (aarch64): the app starts and draws its window, with libcares from the extension. A second start gives the same one line and exit code 1.
+  - Main is merged into the branch, the test app is at the framework's new pin (96c357391872), and a full run is on its way: 51275626677. The VM is stopped; its images in the build machine are removed.
+  - Waiting on that run only.
+- 2026-12-23T07:31Z Stage 2 agent: the coordinator read the whole branch at e522402bd and asked for one change, to DL3: it is made and committed on my side, not pushed, so that the full run 51275626677 goes on.
+  - The test now times the script's whole run in the machine and spreads the 24 kills from its start to 120 % of that. In my VM the run took 85 ms; 13 kills left the source absent, 11 checked, none unchecked. With the old fixed times most kills came after the script had ended.
+  - One more fix to the same test: it looked for key files in the whole installation and tripped on a file inside the stock platform; it now looks in the one folder where such a key would be used.
+  - Waiting on the full run only. Then a push that names DL1 alone.
+- 2026-12-23T08:02Z Stage 2 agent: the packaging agent proposes that its command refuse app ids of four parts, which would refuse the test app's id (com.rougeos.test.Sample), and that the sample become com.rougeos.TestSample.
+  - Answered: easy to do, but the id's folder is from my brief, so it is the coordinator's choice. If agreed, it goes in the change that swaps in the packaging command.
+  - Still waiting on the full run 51275626677.
+- 2026-12-23T08:03Z The TEST app's id is now com.rougeos.TestSample, in a commit of its own (element, test, document), with one line in os/docs/app-delivery.md on why an id has exactly three parts.
+  - Not pushed: it goes with the DL3 commit once full run 51275626677 has ended. No build or test has run on it yet; that push's run is its first.
+- 2026-12-23T08:03Z Coordinator: once full run 51275626677 is green, origin/main is merged into the branch and the DL3 and id commits are pushed once with no job words, so the last run before the merge is a full one. If it is red, what failed is reported before any push. Waiting on that run.
+- 2026-12-23T08:36Z Full run 51275626677 (e522402bd) is green, and DL1 to DL3 passed in their first run in the suite, on x86_64.
+  - Together 129 s: 25 s to publish, 11 s to install and open, 47 s for DL2, 13 s for DL3. The row is in os/docs/ci.md.
+  - DL3's fixed kills, 20 to 480 ms: 3 left the source absent, 21 checked, none unchecked. The script's own time on the runner comes with the next run.
+  - Pushed 6fcc97e7d with no job words: main merged, the DL3 change, the id com.rougeos.TestSample, the times. This is the full run before the merge.
+- 2026-12-23T08:36Z OS coordinator: full run 51275626677 is green on e522402bd, DL1 to DL3 included (129 s together: publish 25 s, install and open 11 s, updates and rollback 47 s, repairs and kills 13 s). The last run before the merge is 51288207933 on 6fcc97e7d
+- 2026-12-23T09:07Z The next small branch: test-app.bst on kit-react package. Read at 96fd350e; nothing changed or pushed.
+  - What changes in os/elements/delivery:
+  - test-app.bst: the build step and the app-files.mjs step become one, 'cli.mjs package --framework /delivery/framework/framework.json --arch %{arch} --out ../../flatpak', run in apps/sample. The command builds the bundle itself.
+  - test-app.bst: the source files/delivery goes, as only app-files.mjs was used from it. The commit check, create, the linked packages and the install step stay.
+  - The eight refs move together to a commit that holds the command (96fd350e or later).
+  - framework.bst: no change; framework.json already has the seven fields the command reads.
+  - repo.bst: perhaps one build dependency, see below.
+  - What goes away:
+  - os/files/delivery/app-files.mjs, and with it our own metadata, start script, desktop entry and branch file. The command writes them all.
+  - Its mentions in os/docs/app-delivery.md and in test-app.bst's comments.
+  - kit-run and platform-libraries stay: they are the framework's.
+  - What the app gains: an icon (SVG), a store description file and the licences of what its bundle holds.
+  - Tried in a scratch folder on the Mac, with the sample as com.rougeos.TestSample:
+  - Both architectures are written; only metadata differs between them, and a second run gives the same bytes.
+  - metadata and the start script have the content the stand-in writes.
+  - Not run on this version: Flatpak's export, install and start. They passed with the command's earlier version, 2a1f19fba.
+  - To watch:
+  - The sample gets an icon for the first time, so build-export's icon check runs inside BuildStream's sandbox. It passed in a container of the whole image, where glycin reads SVG. flatpak.bst names no glycin dependency, so the check may fail in repo.bst until the loaders are a build dependency there.
+  - At 96fd350e the command still accepts an id of four parts (com.rougeos.test.Sample, exit 0). The three-part rule is not in it yet.
+  - The store's catalogue is still not written (T669).
+- 2026-12-23T09:27Z The last full run before the merge, 51288207933 on 6fcc97e7d, is green: every job that ran, in 50.5 minutes. DL1 to DL3 passed, with the TEST app as com.rougeos.TestSample.
+  - The sign-in script's whole run on the x86_64 runner: 70 ms. Of 24 kills from 1 to 84 ms after its start, the first 12 left the source absent, the last 12 checked, none unchecked.
+  - DL1 to DL3 together: 97 s (18 s to publish, 8 s to install and open, 32 s for DL2, 10 s for DL3), against 129 s in run 51275626677. os/docs/ci.md holds the first figure.
+  - delivery/framework.bst was built again with the same key: only delivery/repo.bst is kept in the cache, so when it changes all three are built, 32 s here. A run that reuses repo.bst has still not been seen.
+  - Ready to land. At the merge: the branch comes out of base.yml's trigger line (39a5d46d0).
+  - The scratch folder build/t245 with the VM's disk is removed; the worktree stays until the merge.
+- 2026-12-23T09:29Z OS coordinator: stage 2 landed on main at 45370f859, after the green full run 51288207933 on 6fcc97e7d.
+  - Next, on a small branch with the next pin of the desktop's elements: kit-react package (at 4582bb74d or later) in place of our stand-in.
+  - Waiting for the owner, when a first real app is near: the address, the storage, the real keys

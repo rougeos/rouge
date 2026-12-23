@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:33Z
+updated: 2026-12-23T08:04Z
 ---
 
 ## Goal
@@ -20,3 +20,8 @@ What is asked: a window's size is something an app can read when it changes and 
 - [ ] The same call works for a kept app's reopened window
 - [ ] kit/docs/app-structure.md says how an app keeps and restores the size, with the template doing it; changes.md has the entry
 - [ ] Whether the compositor restores a reopened window's place is put as a question, with what other systems do
+
+## Log
+
+- 2026-12-23T08:04Z From T668's design: the app is told of a window's size only when the person set it, by dragging an edge.
+  - A window's first size, and a size the framework cut to the screen, are not reported. So a window nobody resized takes its size from its document again.

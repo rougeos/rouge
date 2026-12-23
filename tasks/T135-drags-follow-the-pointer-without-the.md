@@ -2,12 +2,10 @@
 id: T135
 title: Drags follow the pointer without the trip through the app: measured on the Mac, then moved to the interface thread
 status: in-progress
-owner: drag agent
+owner: t135-draggable
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T03:47Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T10:48Z
 parent: T115
 ---
 
@@ -87,6 +85,10 @@ The constraints themselves are about two weeks to build. Fourteen cases are writ
 2. I answer with four letters
 
 Lean: 1
+
+## Answer
+
+- 2026-12-23T07:07Z option 1: a a a a: all four as picked; build it
 
 ## Done when
 
@@ -341,3 +343,66 @@ Lean: 1
 - 2026-12-23T03:47Z The owner, 2026-12-23, in the task's answer: the interface is a base element, Draggable, that the dragged element starts from (option 1).
   - The proposal (kit/docs/proposals/drag-constraints.md) is rewritten to that shape when the four remaining choices are answered; they go back to the owner now, written with Draggable.
 - 2026-12-23T03:47Z asked: Drags, the four choices left, now written with Draggable. Each has my pick first; you can answer with four letters, for example: a a a a. The shape you chose: ```tsx const Knob = tiwi(Draggable)` size-[18px] rounded-full `; <Knob place={[place, 0]} handle={track} grab="center" constraints={[axis("x"), stops(ticks), within("parent")]} onDrag={e => setPlace(e.placed[0])} /> ``` (1) How are the constraints written? a) An ordered list of small named constraints, as above, the same in Rust; where two disagree the last one wins. My pick. b) A builder chain: constraints={drag().axis("x").stops(ticks).within("parent")}. c) Flat props on Draggable: axis="x" stops={ticks} within="parent". Shorter for a slider, but the order between them can no longer be said. (2) How does a constraint or the handle name another element? a) By ref (handle={track}), plus the words "parent" and "siblings". My pick. b) By its test id, as the handle is named today. c) Both. (3) Who places the dragged element? a) The app, through place, from the position the constraints gave it (e.placed), so it never repeats its limits. The interface thread draws one frame ahead and the app keeps the last word. My pick. b) The app, from the raw travel of the pointer, as today. c) The interface thread alone; the app is only told where it ended. A larger exception to the rule that the app's state decides. (4) App code on the interface thread? a) Declared constraints only for now. JavaScript functions there are feasible (measured on Linux arm64 only) and are built when the first case needs them, likely reordering a list or the dock: about four weeks then. My pick. b) Build JavaScript functions right after the constraints: about four weeks. c) A second, embedded engine: five to six weeks. d) A restricted subset compiled to an expression tree: about five weeks. The constraints themselves are about two weeks to build. Fourteen cases are written out in kit/docs/proposals/drag-constraints.md (slider, split view, column resize and reorder, sheet heights, crop rectangle, dock reorder and others). (1: a a a a: all four as picked; build it; 2: I answer with four letters)
+- 2026-12-23T07:07Z answered: option 1 (a a a a: all four as picked; build it)
+- 2026-12-23T07:08Z The owner, 2026-12-23, in the task's answer: "a a a a: all four as picked; build it". Recorded as D233.
+  - It is built in three steps, each landed on its own: the constraints in the core, Draggable with the slider on it, then the split view and the table's columns.
+- 2026-12-23T07:09Z assigned: t135-draggable
+- 2026-12-23T07:09Z started
+- 2026-12-23T07:11Z Read the design, today's follow and its users; the first list of constraints (axis, step, stops, within) with signatures, seven corrections to the proposal and four questions sent to the coordinator.
+  - No split view component exists in kit, so step 3's divider has nothing to sit on yet: asked.
+  - Step 1 starts on kit/t135-constraints-core with the four constraints and the reconciliation; the questions hold up steps 2 and 3 only.
+- 2026-12-23T07:14Z Step 1's code is on kit/t135-constraints-core at 01c6009a9: kit_core::drag (axis, step, stops, within; the reconciliation with a late app) and its tests. Not compiled yet: remote run 20261223-071441-290d is queued.
+  - Also found: a stop measured from the pointer let go again once the pointer went well past the parent's edge (a collapsed pane would open); the pointer is now kept in the parent for that measure.
+- 2026-12-23T07:15Z The coordinator accepted the four constraints with percentages and `from`; snapToEdges, "siblings" and minVisible wait until a drag asks for them.
+  - Step 3 is the table's columns only. The slider gets one body on Draggable, always following. Its fill uses a sixth prop, drives={{ name, at }}, `at` being the value at rest.
+  - A check for the fault in today's code (a second press before the release is answered sends the window back) is on kit/t135-draggable, to be run on main's code first.
+- 2026-12-23T07:16Z Waiting on the build machine's queue: step 1's unit tests (remote run 20261223-071441-290d) are place 7 of 8 since 07:14Z. The code is not compiled until it runs.
+  - The check on kit/t135-draggable (e806437f9) goes to the machine after it, one job at a time.
+- 2026-12-23T07:39Z Step 1 verified on kit/t135-constraints-core at 01c6009a9, remote run 20261223-071441-290d (Linux arm64): kit-core's 207 tests pass, 20 of them new for the constraints and the late app, and follow's 6 unchanged.
+  - Not run: x86_64, macOS, and any hosted workflow run. Nothing uses the module yet, so nothing drawn changes.
+  - The second-press check is queued on main's code (kit/t135-draggable), where it should fail.
+- 2026-12-23T07:39Z Step 1, the constraints and the late app, is read and accepted (01c6009a9). It is on both processors now in a joint run with T660, then lands.
+- 2026-12-23T07:49Z Step 2's code is on kit/t135-draggable: Draggable in TSX over the core's constraints, the backend's part, the slider and the Materials desktop on it, and the follow prop removed, with drags.md rewritten and the proposal corrected.
+  - Checked here: the type check of the kit is clean, and 13 Node tests pass (5 new for the handles and the answers, the reconciler's 3 for forgotten nodes, 5 for the component structure).
+  - Not compiled yet: the Rust part waits for the build machine, where the second-press check on main's code is still in the line (one job at a time).
+  - Two things go with follow: the Materials desktop's Dragging switch and the drag bench's --through-app, since nothing moves through the app alone any more.
+- 2026-12-23T08:10Z The second-press check has not run yet: remote run 20261223-073858-aeb9 built main's code and then stopped at my own command, which imported the test file by a name that two files share. No check ran, so it says nothing about the code.
+  - Queued again with the file loaded by its path: 20261223-081041-6d78, on the same commit (0722dc056).
+  - Step 2 (kit/t135-draggable) is pushed and still uncompiled: it waits for step 1's landing, to merge main first, and for this run.
+- 2026-12-23T08:18Z Step 2's first compile and the second-press check on main's code are one job now, on the coordinator's word: at 5a989e90e. It took the place of 20261223-081041-6d78, stopped while it waited.
+  - It builds step 2, runs kit-core's and the Node tests, the Materials desktop, the screen corners and the components' main and desktop parts; then goes back to 0722dc056 for the second-press check.
+- 2026-12-23T08:18Z Correction to the entry before: the joined job had not been started then. It is started now, as 20261223-081821-77e1.
+- 2026-12-23T08:29Z Step 1, the rules of a drag in the core, is on main at f7017465; its 20 tests passed on both architectures in run 51278129413.
+- 2026-12-23T08:30Z Step 1 is on main (f7017465), and main is merged into step 2's branch: kit/t135-draggable at 6b232d446. Conflicts only where both sides had added lines; main's step 1 was the same bytes as the branch's.
+  - On the merged branch the type check is clean and the 13 Node tests pass.
+  - The first compile and the second-press check (20261223-081821-77e1, on the commit before the merge) are third in the line.
+- 2026-12-23T08:40Z Step 2 compiles, and its checks pass (remote run 20261223-081821-77e1, Linux arm64, 5a989e90e): kit-core's tests, 103 Node tests, every materials.*, slider.* and follow-slider.* check, the new press-on-track among them, and the screen corners.
+  - Two looks.* checks failed, on main's code as well: my second-press check left the Messages window over the Files rows that they press. It puts the window back now.
+  - The second-press check passed on main's code, where I expected it to fail. So the fault I read in the old code is not shown by a run yet. The check now judges every frame against every input of both presses, and runs again on both.
+  - Next run: 20261223-084044-6fba, with main merged: the full set, the drags pinned at 2 and at 4 processors twice each, the old code with the new check, and pictures of the slider, the window frame and the Materials entries old against new.
+- 2026-12-23T08:43Z Step 3 is written on kit/t135-adopt (5783c37b7), on top of step 2's branch, not compiled or run yet.
+  - The table's column resizing uses Draggable. What is dragged is an element that draws nothing: its place along the header is the column's width, and its handle is the separator's grab zone.
+  - The handles stay in the header cells. An element that stands for the width made moving them out unnecessary, so the header's elements and look are untouched.
+  - Two new checks: the columns at the pointer with an app 40 ms late (header and rows together, no frame behind or going back), and Escape giving the width back.
+  - It runs after step 2's job, one job at a time.
+- 2026-12-23T09:08Z Run 20261223-084044-6fba (step 2 with main merged, 7dfeac129, Linux arm64): every materials.*, corners and desktop check passed on all processors and pinned at 2 and at 4, twice each, but my second-press check, which failed everywhere, on main's old code too.
+  - That failure is the check's own. Moves that reach the window in one frame are merged, and it counted 39 inputs back into the drag before. It now reads the two presses themselves.
+  - Withdrawn: the fault I reported in the old code (a second press sending the window back). No frame went back in either version. A window holds a press until the app has answered what came before it (T444), so the case does not come up. I had read follow.rs without that.
+  - Two parts of the job said nothing: the pictures were not drawn, and one Files test (undecodable file names) failed on the machine's shared folder; it is given a folder of the container's own now.
+  - While merging main I made one commit with conflict markers in changes.md. It was never pushed; I dropped it and merged again.
+  - Next run: 20261223-090812-532a, both steps in one job (step 2 at ee12664b1, step 3 at b10b00f6e), pictures against the code before T135.
+- 2026-12-23T10:16Z Run 20261223-090812-532a (both steps, Linux arm64) passed: step 2 at ee12664b1, step 3 at b10b00f6e, exit 0.
+  - Step 2: kit-core's tests, 559 Node tests (the Files test on undecodable names too, given a folder of the container's own), every drag, slider, corners and desktop check, those pinned at 2 and at 4 processors twice each. The second-press check passes on step 2 and on the old code.
+  - Step 3: the table's column checks on all processors and pinned at 2 and at 4, twice each. Its 98 pictures equal step 2's.
+  - Not proof yet: step 3's late-app check passed on the old table as well. Its events paused 30 ms each, so the app always caught up. It sends them without the pause now.
+  - Not explained yet: 8 pictures of the Materials entries differ from the code before T135. The slider's, the table's and the window frame's are the same.
+  - main has changed the table and the backend since (T642, T530, T590). It is merged: step 2 at 830f9c447, step 3 at 9413ca927.
+  - Next run: 20261223-101638-02c4, everything again, with the pictures against that same main.
+- 2026-12-23T10:20Z The 8 Materials pictures that differed, looked at side by side in two hosted runs without step 2 (4d147b692, and 7aa89bf9e with main's sidebar fade).
+  - 6 are main's change of the sidebars (9b02bc863, T539): the same boxes and pixel counts.
+  - The other 2 are the desktop entry: T539's sidebar, and an area that ends where the "Dragging" switch did, which step 2 removes on purpose. Step 2's own picture is still to be looked at.
+  - The coordinator started the full hosted run 51307388495 on kit/t135-adopt at 9413ca927; no push there meanwhile.
+- 2026-12-23T10:39Z The hosted run 51307388495 on 9413ca927 has one failure so far, assistive.tree.tables: the stored tree lacks the button that the late-app check presses ("Slow Widths"). That one line is added, committed and not pushed: the push waits until behaviour-2 has ended and the job 20261223-101638-02c4 is read.
+- 2026-12-23T10:48Z Hosted run 51307388495 on 9413ca927 ended: arm64 and macOS pass but for the stored tree's one line (fixed, not pushed yet), behaviour-2 included. x86_64 did not start because of that line.
+  - The desktop entry, looked at with step 2 and without: every element is at the same place in both; the only one gone is the "Dragging" switch, removed on purpose.
+  - The job 20261223-101638-02c4 is running now.
