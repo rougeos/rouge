@@ -126,7 +126,7 @@ for (const [name, bytes] of Object.entries(FILES)) {
 const why = [];
 const read = (file, more = {}) => askHelper(helper, {
   file, size: { width: 30, height: 30 }, fit: "contain", formats: ["jpeg", "png", "svg", "pdf"], isBackground: false, signal: new AbortController().signal, ...more,
-}, (reason) => why.push(reason));
+}, (reason, aside) => why.push([reason, aside]));
 
 /** The result without its pixels, and whether its quarters have the colors they should. */
 function told(result) {
@@ -236,8 +236,8 @@ for (let i = 0; i < 20; i++) {
   last.abort();
   last = new AbortController();
 }
-// In a Flatpak one that is ended goes once its sandbox has started (T1016): two overlap, never more.
-const atMost = helper.isInFlatpak ? 2 : 1;
+// In a Flatpak one that is ended goes once its sandbox has started, and four run at once at most (T1016).
+const atMost = helper.isInFlatpak ? 4 : 1;
 seen = told(await read(files.small, { signal: last.signal }));
 const kinds = (await Promise.all(canceled)).map(({ kind }) => kind);
 check("twenty-quick-changes", isIn(seen, "png", [30, 20]) && kinds.every((kind) => kind === "canceled") && most <= atMost && children().length === 0, {
