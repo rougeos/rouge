@@ -71,6 +71,7 @@ impl Host {
             sh.ranges.remove(id);
             sh.rects.remove(id);
             sh.offsets.remove(id);
+            sh.sizes.remove(id);
             if !sh.targets.is_empty() {
                 for t in kit_core::props::BindTarget::ALL {
                     sh.targets.remove(&(*id, t));

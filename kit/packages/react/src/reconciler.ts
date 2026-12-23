@@ -215,6 +215,7 @@ function scheduleFlush() {
 
 function flush(force = false) {
   syncHandles();
+  syncSizes();
   if (commandsSource) {
     const text = JSON.stringify(commandsSource());
     commandsSource = undefined;
@@ -718,7 +719,7 @@ export function passKey(e: KeyPress) {
 // Events where only the latest value counts, merged while the app is behind (T119; docs/
 // protocol.md, "Merged events"): a drag's moves (`track` with phase `move`; the press, the
 // release and a cancel are never merged), the pointer over a node (`pointer`) and a scroll
-// position (`scroll`), each per node; a dragged element's moves (`drag`) as `track`'s. One that arrives is held until the event loop's next turn
+// position (`scroll`) and an element's size (`size`), each per node; a dragged element's moves (`drag`) as `track`'s. One that arrives is held until the event loop's next turn
 // (`setImmediate`): the events the host queued meanwhile arrive in the same turn, so a later one
 // of the same kind and node replaces it in its place, and the handler sees the latest only. Any
 // other event that reaches a handler delivers what is held first, so the order between a merged stream and everything
@@ -730,7 +731,7 @@ let heldTurn = false;
 
 function mergeKey(m: any): string | null {
   if (m.t === "track" || m.t === "drag") return m.phase === "move" ? `${m.t}:${m.id}` : null;
-  if (m.t === "pointer" || m.t === "scroll") return `${m.t}:${m.id}`;
+  if (m.t === "pointer" || m.t === "scroll" || m.t === "size") return `${m.t}:${m.id}`;
   return null;
 }
 
@@ -843,7 +844,7 @@ function handle(m: any, traced = false) {
   }
   const p = node.props;
   const prev = currentPriority;
-  currentPriority = m.t === "scroll" || m.t === "hover" || m.t === "range" || m.t === "zoom" || m.t === "pointer" ? ContinuousEventPriority : DiscreteEventPriority;
+  currentPriority = m.t === "scroll" || m.t === "hover" || m.t === "range" || m.t === "zoom" || m.t === "pointer" || m.t === "size" ? ContinuousEventPriority : DiscreteEventPriority;
   if (m.t === "rows" && !node.props.onRows && !node.props.onRange) {
     // Nobody renders rows for this list: answer so the frame stops waiting.
     answering = Math.max(answering ?? 0, m.req);
@@ -875,6 +876,7 @@ function handle(m: any, traced = false) {
       case "focus": (m.on ? p.onFocus : p.onBlur)?.({ type: m.on ? "focus" : "blur", target: node }); break;
       case "focuswithin": p.onFocusWithin?.(m.on); break;
       case "hover": p.onHoverChange?.(m.on); (m.on ? p.onHoverIn : p.onHoverOut)?.(); break;
+      case "size": sizeTold(node, { width: m.w, height: m.h }); break;
       case "scroll": p.onScroll?.({ x: m.x, y: m.y }); break;
       case "dismiss": p.onDismiss?.(); break;
       case "load": p.onLoad?.({ width: m.width, height: m.height }); break;
@@ -1071,6 +1073,65 @@ function syncHandles() {
   }
   // After every handle let go of, so that two elements can exchange theirs.
   for (const [handle, dragged] of added) ops.push(["u", handle.id, { handle_of: dragged.id }]);
+}
+
+// ------------------------------------------------------------------ the sizes that are followed
+// An element whose size a component follows (viewSize.ts) is named by ref too: the host is told to
+// tell its size (`follows_size`) by the batch of the commit that filled the ref.
+
+/** An element's laid-out size, in points. */
+export interface ViewSize {
+  readonly width: number;
+  readonly height: number;
+}
+
+interface FollowedSize {
+  /** The last one the host told. */
+  size: ViewSize | undefined;
+  readonly listeners: Set<() => void>;
+  /** The host was told to tell it. */
+  isTold: boolean;
+}
+const followedSizes = new WeakMap<HostNode, FollowedSize>();
+/** Those whose listeners changed since the last batch. */
+const sizesToSync = new Set<HostNode>();
+
+/** The last size told of `node`, while it is or was followed. */
+export const sizeOf = (node: HostNode): ViewSize | undefined => followedSizes.get(node)?.size;
+
+/** Calls `listener` when a new size of `node` is told; returns the function that stops it. */
+export function followSize(node: HostNode, listener: () => void): () => void {
+  let followed = followedSizes.get(node);
+  if (!followed) followedSizes.set(node, (followed = { size: undefined, listeners: new Set(), isTold: false }));
+  const { listeners } = followed;
+  const changed = () => {
+    sizesToSync.add(node);
+    scheduleFlush();
+  };
+  listeners.add(listener);
+  changed();
+  return () => {
+    listeners.delete(listener);
+    changed();
+  };
+}
+
+function syncSizes() {
+  for (const node of sizesToSync) {
+    const followed = followedSizes.get(node)!;
+    const isFollowed = followed.listeners.size > 0;
+    if (isFollowed === followed.isTold || !isMounted(node)) continue;
+    followed.isTold = isFollowed;
+    ops.push(["u", node.id, { follows_size: isFollowed || null }]);
+  }
+  sizesToSync.clear();
+}
+
+function sizeTold(node: HostNode, size: ViewSize) {
+  const followed = followedSizes.get(node);
+  if (!followed) return;
+  followed.size = size;
+  for (const listener of [...followed.listeners]) listener();
 }
 
 /** The host nodes that events can reach, by id; `stats.nodes` is their count (T541). */

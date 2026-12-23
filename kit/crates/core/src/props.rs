@@ -373,6 +373,8 @@ pub struct Props {
     /// A press on this node drags the `draggable` node of this id (itself, when it has no handle
     /// of its own).
     pub handle_of: Option<crate::NodeId>,
+    /// Tell the client this node's laid-out size ([`crate::protocol::Event::Size`]).
+    pub follows_size: bool,
     /// A scroll area that scrolls horizontally; with `vertical` too, both ways.
     pub horizontal: bool,
     /// With `horizontal`, a scroll area that scrolls both ways (alone, vertical is the default).

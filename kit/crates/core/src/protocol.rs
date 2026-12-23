@@ -472,6 +472,10 @@ pub enum Event {
     /// not 1, which is what an app takes it to be until told.
     #[serde(rename = "displayscale")]
     DisplayScale { scale: f64 },
+    /// The laid-out size of a node with the `follows_size` prop, in points: after its first layout,
+    /// then when it changes. A move is no change, nor is hiding it.
+    #[serde(rename = "size")]
+    Size { id: NodeId, w: f32, h: f32 },
     /// A modal overlay asks to close: a press outside it, or Escape. The client closes it by
     /// removing it; nothing closes by itself.
     #[serde(rename = "dismiss")]

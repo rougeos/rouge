@@ -620,6 +620,10 @@ display to a mode of another scale (`macscale.swift`; the system puts the mode b
 ends) and reads it again. UNJUDGED where the display offers one scale only. It refuses to run
 anywhere but in the workflow.
 
+A fourth, `view-size` (T865; `packages/components/test/view_size.py`), is the Linux part's own script:
+the size a component reads of an element (`useViewSize`) as the window is resized and the element is
+moved, hidden and left alone. It goes through the inspect interface, so none of it is UNJUDGED.
+
 What it does not: no other window, no test but the one below, no snapshot; the canvas's macOS
 scripts, the JavaScript workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when
 it runs, so they are not checked; x86_64 Macs are not built for. A patched renderer
