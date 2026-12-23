@@ -9938,6 +9938,72 @@ def corners_any(renderer, target, work):
             session(scale, True)
 
 
+def outermost(renderer, target, work):
+    """T904: the outermost pixels of an enlarged picture are wholly its own.
+    On pixman they were read partly outside it, where it is clear: 215, 198
+    and 187 for 240 at 1.25, 1.5 and 1.75.
+
+    Along the four sides of a window, each pixel its color to within 1 of 255:
+    - at 1.25, 1.5 and 1.75, one that draws at 1 whatever it is told; then
+      with round corners, its sides between them;
+    - at 1, one that enlarges its buffer by a viewport, by 1.65;
+    - at 2, one that draws at 1, over such a window: that one has the whole
+      pass smoothed."""
+    global SIZE
+    rt = os.path.join(work, renderer + "-outermost")
+    os.mkdir(rt, 0o700)
+    size0 = SIZE
+
+    def sides(ctl, s, skip=0):
+        """The least and the most of blue on each side of the window in front, `skip` points
+        from its ends on (the probe's pattern has its color in blue)."""
+        time.sleep(0.3)
+        w = next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["focused"])
+        rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+        px = lambda v: math.floor(v * s + 0.5)
+        x0, y0, n = px(w["x"]), px(w["y"]), px(skip)
+        x1, y1 = x0 + px(w["width"]) - 1, y0 + px(w["height"]) - 1
+        across, down = range(x0 + n, x1 + 1 - n), range(y0 + n, y1 + 1 - n)
+        seen = {"left": [pixel(rows, x0, y)[2] for y in down], "right": [pixel(rows, x1, y)[2] for y in down],
+                "top": [pixel(rows, x, y0)[2] for x in across], "bottom": [pixel(rows, x, y1)[2] for x in across]}
+        return {k: (min(v), max(v)) for k, v in seen.items()}, (w["width"], w["height"])
+
+    def right(seen):
+        return all(abs(v - 240) <= 1 for ends in seen[0].values() for v in ends)
+
+    for s in (1, 1.25, 1.5, 1.75, 2):
+        SIZE = (round(480 * s), round(360 * s))
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-outermost-{s}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                     ("--no-shell-folders", "--scale", str(s)))
+        probes = []
+        try:
+            ask(ctl, {"cmd": "test_motion", "x": 478, "y": 358})
+            if s in (1, 2):
+                probes.append(Probe(target, cenv))
+                probes[-1]("toplevel 200 150 f0f0f0 fractional")
+                probes[-1]("viewport 330 250")
+                if s == 1:
+                    seen = sides(ctl, s)
+                    check(right(seen) and seen[1] == (330, 250), f"{renderer}: a picture enlarged by a viewport, {seen[1]}, at 1: its outermost pixels, least and most, "
+                          f"{seen[0]} (240 is meant, 1 off allowed) (T904)")
+                    continue
+            probes.append(Probe(target, cenv))
+            probes[-1](f"toplevel {'101 81' if s == 2 else '301 201'} f0f0f0")
+            seen = sides(ctl, s)
+            check(right(seen) and seen[1] == ((101, 81) if s == 2 else (301, 201)), f"{renderer}: a window that draws at 1, {seen[1]}, at {s}: its outermost pixels, least and most, "
+                  f"{seen[0]} (240 is meant, 1 off allowed) (T904)")
+            if s != 2:
+                probes[-1]("shape radius 18")
+                probes[-1]("shape commit")
+                seen = sides(ctl, s, skip=25)
+                check(right(seen), f"{renderer}: the same with round corners, between them: {seen[0]} (T904)")
+        finally:
+            for p in probes:
+                p.close()
+            stop(comp, log)
+            SIZE = size0
+
+
 def crowds(renderer, target, work):
     """The lists an app's surfaces send are bounded together (damage.rs):
     with many surfaces, of one window and of a hundred, the picture is the
@@ -15870,7 +15936,7 @@ STEP_SECONDS = {
     "shape_review": (17, 17), "scale_cost": (18, 12), "pieces_review": (11, 12), "server_frames": (11, 12),
     "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (7, 8), "scales": (7, 7),
     "session_ready": (5, 6), "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
-    "shadow_reach": (12, 12), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
+    "shadow_reach": (8, 9), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
     "popup_grabs": (2, 2), "popup_parents": (1, 1), "control_file": (1, 2), "display_props": (1, 1), "faults": (1, 1), "scale_after": (6, 7),
     # T563: 10.3 s pixman, 16.0 s gles on run 51350580473 (five compositors,
     # and two more on gles; most of it pictures decoded).
@@ -15880,6 +15946,8 @@ STEP_SECONDS = {
     "corners_review": (20, 21),
     # Not yet measured on a runner.
     "crowds": (12, 20),
+    # 3.6 s on either renderer on the remote build machine.
+    "outermost": (6, 6),
     # T530, T563: 35.5 s pixman, 35.6 s gles on the same run; the lists'
     # bounds since, about 2 s.
     "materials": (38, 38),
@@ -16034,7 +16102,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, crowds, cursors, cursor_pictures, scrolling, toolkits, glides, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there, kept_awake]
+    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there, kept_awake]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:
