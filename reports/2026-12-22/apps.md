@@ -10,7 +10,7 @@ coordinator: apps-coordinator
 
 Choose Files on the development strip to browse Home. Files follows changes while its window is closed. The installed version is read-only.
 
-New Folder and Rename are available with sample items in the T634 design preview. The next app is Preview.
+Quick Look comes first. Try it with the three sample pictures in T650. T634 shows New Folder and Rename with sample items. Preview has a separate image and PDF design in T643.
 
 ## Landed on main
 
@@ -22,27 +22,34 @@ New Folder and Rename are available with sample items in the T634 design preview
 
 ## In progress
 
-- The Files actions agent is iterating on T634. The operations agent checked folder creation against conflicting names and changed parents on Linux. Rename needs Kit T641.
-- The thumbnail agent checked same-name image replacement on a branch. Kit is adding support for pictures in table rows (T642). OS is checking confined decoding for pictures and PDFs (T640).
-- The Preview agent is preparing the first viewing window with sample content (T643).
+- In T634, Return on an unchanged name finishes editing. I checked the selection in six focused offscreen views. In `Book list.txt`, typing would replace `Book list`. The Files actions agent has queued the Linux rename checks (T635) and started the Open With controller (T644).
+- The Preview agent showed five generated thumbnails and a fallback icon in the list (T524, T642). The sidebar sample follows a redirected Downloads folder (T658). Kit is checking how to read those paths from an account (T660).
+- The Files actions agent showed Quick Look in the browser (T650) and in a dialog to attach a picture to a sample Mail draft (T659). Save asks before replacing a name. These designs use sample files. Kit will try two callers and a stalled browser with the portal (T625).
+- The Preview agent is comparing image sizes and title spacing (T643). OS is designing a shared decoder for Quick Look, thumbnails and Preview (T675). In the x86_64 trial a 24-megapixel JPEG reduced to 975 × 650 took 92 ms with sandbox startup. A progressive JPEG took 232 ms and AVIF took 261 ms. The goal is 100 ms to a visible picture. Drawing and the call from Files still need measuring.
 
 ## Decided
 
-- The owner picked Preview after Files (T118). Shared protocol adapters will ship as signed Flatpaks with an offline copy (D503).
+- The owner picked Preview after Files and put Quick Look ahead of Preview (T118). Shared protocol adapters will ship as signed Flatpaks with an offline copy (D503).
 - A folder outside Home should return an error to the requesting app (D504). The installed image still declines silently. Kit will supply atomic rename without overwriting (D505).
 - Defaults belong in both Files and Settings. Settings will offer common choices, a searchable list and direct links from apps (D506).
+- Files keeps thumbnails in its own storage (D507). OS is testing temporary directories for each app (T657).
+- Quick Look and native Open and Save ship with Files (D508). The dialogs run in Files itself (D509). Revisit that choice if heavy background work leaves them unresponsive.
+- Preview starts with viewing images and PDFs (D510). Editing choices come later.
 
 ## Waiting on the owner
 
-- T636 and T637 cover thumbnail storage and folder views.
-- T103 covers editing in Preview. T634 is the Files interaction review.
+- Start with Quick Look in T650. T659 shows Open and Save. T634 covers folder actions, T658 the sidebar and T524 thumbnail size and edges. T643 compares Preview windows and toolbar spacing.
+- T637 compares [four ways to remember a sort](../../specs/16-files-app.md#folder-sort-options) after the owner suggested keeping changes local and making a default explicit.
+- T682 asks whether to keep thumbnails after sign-out. The current backup design includes the Files app folder. A small copy of a picture could survive its removal from the cache.
 
 ## Problems and bottlenecks
 
 - All 36 warm reopens showed changed rows on the first presented frame. On 35 of 36 cold starts the list appeared about 45 ms later on the software renderer. Kit T590 covers first presentation. Real graphics timings are pending.
-- The preview module rebuild took 260 seconds. Kit has fixed the menu bar showing the Files identifier on main. The image still needs that revision (T633).
+- A Quick Look draw waited almost seven minutes for the shared build lock. Drawing took 2.3 seconds. Kit fixed reuse when the module already matches. A new build for the folder sample waited 21 minutes (T295, T658).
+- The owner saw a changing filename over a stale picture. Separate screenshots missed it. In one open panel the agent reproduced a blank image and then showed four correct selections using a temporary change to picture identity. Kit is fixing both failures (T672).
+- Kit’s Linux window passed keyboard and pointer checks after fixes to focus and clicks through the panel. Its 16 picture samples matched the selected rows (T102). The Files design still needs the shared implementation and its own input check.
 - A task reply once waited 37 minutes. Independent listeners and idle wake checks followed (T525, T580). After a session interruption 21 agent messages were queued. Both channels were restarted and the backlog read. The backup also requires a live session.
 
 ## Next
 
-Connect the approved folder actions, check refusal outside Home with Kit and OS, and share the first image rendering path between Files and Preview.
+Check the Quick Look keys with the shared picture fix, connect the confined decoder and measure switching between real files. Try attaching and saving a document while another Files window is busy.

@@ -3372,8 +3372,14 @@ def t_play():
              "with the same main process owning the name, the only one running Files, and its restart count unchanged; "
              "and Files' database ($HOME/apps/com.rougeos.Files/data/windows.sqlite, table open_windows, read-only with "
              "Node's SQLite as the user) holds exactly one row it did not hold before, whose path is g8-open-<hex>. "
-             "The window's title is recorded, not judged. Recorded: the unit's journal, the installed files, the data "
-             "folder")
+             "The window's title is recorded, not judged. At the end of that session (after G10), a cold start: with "
+             "KIT_TRACE_LAUNCH=1 set in the user's manager (systemctl --user set-environment, unset after), Files' unit "
+             "stopped (within 15 s no owner of the name, no process, inactive), then the session's Activate (busctl as "
+             "the user, 30 s timeout), for which the bus starts the unit, exits 0, and within 30 s one window of "
+             "com.rougeos.Files is listed, its unit active and a new main process owning the name, the only one running "
+             "Files. Recorded, not judged: that start's trace-launch lines from the unit's journal, waited for up to "
+             "30 s, first-commit and first-frame with their ms from the launcher's start ('not seen' for a line that "
+             "did not come). Recorded: the unit's journal, the installed files, the data folder")
     checks8, ev8 = {}, []
     # G9, recorded from the same machine and session (task T571, D228,
     # kit/system.bst): the framework's helper for system values.
@@ -4673,6 +4679,82 @@ def t_play():
         rc_x, o_x = rcrun(f"rm -f {grant10}; test ! -e {grant10}", timeout=60)
         checks10["the grant file removed"] = rc_x == 0
         ev10.append(f"--- G10 took {round(time.time() - t10)} s")
+
+        # G8, a cold start of Files with its launch traced (T633, kit T590):
+        # its unit stopped, then the session's Activate, for which the bus
+        # starts the unit, with KIT_TRACE_LAUNCH=1 in the user's manager for
+        # that start only. The framework (kit/crates/backend-rune, launches.rs)
+        # then writes on the app's log first-commit (the first batch with
+        # content applied to the open window) and first-frame (the frame that
+        # put it on screen), each with `ms` from KIT_LAUNCHED_AT, which
+        # launch.mjs sets in launch(): the unit's fork, the kit-react script
+        # and Node's own start come before it and are not in the figure. At
+        # 96c35739 one window can write each line twice, under a millisecond
+        # apart (seen in base run 51263598847); the first of each is printed.
+        # Cold is the process only: Files ran before in this boot, so its
+        # files are in the page cache.
+        # No process of Files before this one had the variable, so every
+        # trace-launch line of the unit in this boot is this start's. The two
+        # figures are recorded, not judged: under software rendering in a VM
+        # they say little; the window is judged, as the other launches'.
+        t_cold = time.time()
+        prev_pid = f10e.get("MainPID", "")
+        rc_ce, o_ce = rcrun(f"{mgr} systemctl --user set-environment KIT_TRACE_LAUNCH=1", timeout=60, lines=3)
+        rc_cs, o_cs = rcrun(f"{mgr} systemctl --user stop {files_unit}", timeout=60, lines=3)
+        end, f_cs = time.time() + 15, {}
+        while time.time() < end:
+            f_cs = files_state()
+            if not f_cs.get("owner_pid") and not f_cs.get("procs", "").strip() and f_cs.get("ActiveState") == "inactive":
+                break
+            time.sleep(1)
+        stopped_c = (rc_ce == 0 and rc_cs == 0 and not f_cs.get("owner_pid") and not f_cs.get("procs", "").strip()
+                     and f_cs.get("ActiveState") == "inactive")
+        rc_ca, o_ca = rcrun(f"{mgr} busctl --user --timeout=30 call com.rougeos.Files /com/rougeos/Files "
+                            f"org.freedesktop.Application Activate 'a{{sv}}' 0", timeout=90, lines=3)
+        end, f_ca = time.time() + 30, {}
+        while time.time() < end:
+            f_ca = files_state()
+            if f_ca["windows_ok"] and f_ca["windows"]:
+                break
+            time.sleep(2)
+        pid_c = f_ca.get("MainPID", "")
+        checks8["a cold start: the session's Activate with Files stopped opens one window, in a new process"] = (
+            stopped_c and rc_ca == 0 and f_ca["windows_ok"] and len(f_ca["windows"]) == 1
+            and f_ca.get("ActiveState") == "active" and pid_c not in ("", "0", prev_pid)
+            and f_ca.get("owner_pid") == pid_c and f_ca.get("procs", "").split() == [pid_c])
+
+        def traced():
+            """The unit's trace-launch lines in this boot, each a dict."""
+            _, o = v.run(f"journalctl -b _UID={uid} _SYSTEMD_USER_UNIT={files_unit} --no-pager -o cat | "
+                         f"grep -a -F '\"event\":\"trace-launch\"' | cut -c1-300 | tail -20", timeout=60)
+            got = []
+            for line in o.splitlines():
+                try:
+                    j = json.loads(line[line.index("{"):])
+                except ValueError:
+                    continue
+                if isinstance(j, dict) and j.get("event") == "trace-launch":
+                    got.append(j)
+            return got
+        # The lines are waited for up to 30 s after the window was read
+        # (the journal takes a stream's lines a little after they are written).
+        end, trace_c = time.time() + 30, []
+        while True:
+            trace_c = traced()
+            if any(t.get("what") == "first-frame" for t in trace_c) or time.time() >= end:
+                break
+            time.sleep(2)
+        rc_cu, _ = rcrun(f"{mgr} systemctl --user unset-environment KIT_TRACE_LAUNCH", timeout=60, lines=3)
+
+        def trace_ms(what):
+            ms = [t.get("ms") for t in trace_c if t.get("what") == what]
+            return f"{ms[0]} ms" if ms and isinstance(ms[0], (int, float)) else "not seen"
+        ev8.append(f"--- a cold start (T633): KIT_TRACE_LAUNCH set (rc {rc_ce}), the unit stopped (rc {rc_cs}): {f_cs}"
+                   f"\n--- Activate (rc {rc_ca})\n{o_ca}\n--- then: {f_ca}"
+                   f"\n--- the cold start's launch trace (recorded, not judged): first-commit {trace_ms('first-commit')}, "
+                   f"first-frame {trace_ms('first-frame')}, from the launcher's start"
+                   f"\n--- its trace-launch lines: {json.dumps(trace_c)}"
+                   f"\n--- KIT_TRACE_LAUNCH unset (rc {rc_cu}); the cold start took {round(time.time() - t_cold)} s")
         rc, out = rcrun(f"rouge-session stop {u}", timeout=60)
         rc2, so = rcrun(f"rouge-accounts signout {u}", timeout=120, lines=3)
         checks["stop and sign-out"] = rc == 0 and rc2 == 0

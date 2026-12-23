@@ -67,13 +67,15 @@ coordinator). Only the app's installed entry says what it opens.
 ## One way to open a file
 
 Files navigates folders itself. For a file, a double click and Open go through one entry point of
-the framework, which the desktop uses too: "open this file", optionally "with this app". It:
+the framework, which the desktop uses too: "open this file", optionally "with this app". What an app
+calls, the results by name and where the code lives are in [open-file.md](open-file.md). It:
 
 1. Reads the file's kind by the rules the refusal uses (`kit_core::opens`, `path_kind`), so that
    the kind the caller resolves is the kind the app is checked against.
 2. Finds the effective default, or asks with the chooser.
 3. Starts or reaches the app:
-   - by `Open` on the session bus for an app whose entry is `DBusActivatable` (all of ours);
+   - by `Open` on the session bus for an app whose entry is `DBusActivatable` (all of ours), unless
+     it is a Flatpak's;
    - otherwise by the entry's `Exec`, its field codes expanded by us into an argument list,
      never through a shell;
    - a Flatpak by its exported entry, with its file forwarding, so that the file is handed
@@ -85,8 +87,10 @@ the framework, which the desktop uses too: "open this file", optionally "with th
      shows an opened file, and never tries a second app;
    - the file itself cannot be read, or is gone, kept apart from the next one;
    - no app for this kind;
-   - the app does not open this kind (a stale default, after an app changed what it declares);
-   - the app is gone or disabled;
+   - the app does not open this kind (it changed what it declares, or "with this app" named one
+     that never did). A saved choice that went stale this way asks with the chooser, as one whose app
+     is gone does;
+   - the app is gone or disabled, for "with this app";
    - access refused;
    - the start failed;
    - the chooser was cancelled.

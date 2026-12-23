@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T06:44Z
+updated: 2026-12-23T07:36Z
 ---
 
 ## Goal
@@ -119,3 +119,21 @@ Three readings on an image that has the desktop entries' cache (T564), which the
   - No filter of Flatpak packages at install for now: it would be another patch of ours to carry. What stays open without it is written in the design
 - 2026-12-23T06:44Z Delegated agent (branch base/refused-kinds, from base/desktop-pin3): started on the refusing entry, its program, the derived list of defaults and their lint.
   - Asking the apps coordinator whether the list also names Files for folders.
+- 2026-12-23T06:51Z Delegated agent: the apps coordinator's word on folders is yes (its #3928): the list names Files for folders, only where Files' installed entry declares them.
+  - Built on base/refused-kinds and pushed, with the aarch64 image and the lint named: rouge/not-opened.bst (the entry, its program, and an integration command that derives the list when the image is composed), os/tools/not-opened-kinds (write, check, self-test), a lint step in every image, and F10 with an installed app that declares programs.
+  - Not seen on an image yet. The four readings' scripts are written; they wait for this run's aarch64 image.
+- 2026-12-23T07:00Z Delegated agent: the tool tried inside an earlier dev image on the Mac's build machine, writing and checking there.
+  - The rule gives the design's 20 kinds from the image's database, gio mime names the refusing entry for all 20, and no other list of defaults is in that image.
+  - Run on the image as it was, before the list, the check fails, as it should. The run on the branch (51270015438) is in progress.
+- 2026-12-23T07:08Z Delegated agent: the coordinator asks for no new local build and no VM image while the Mac is overloaded. Held to: no build or VM of mine is running or queued.
+  - The element built locally before that (rouge/not-opened.bst, its entry valid by desktop-file-validate). Its integration command has not been seen to run yet: the branch's run shows it.
+  - The four readings move from a VM to a container of the dev image already on the build machine, through the short-job lock.
+- 2026-12-23T07:11Z Delegated agent: the four readings, made in a container of an earlier aarch64 dev image, with real Flatpak installs and the image's gio; not in a booted VM. Stand-ins for update-desktop-database and for Files' entry, which that image lacks. One run each. Sent to the desktop coordinator.
+  - 1. With an entry for text/plain and the list, 36 of the 37 text kinds go to the refusing entry, JSON, Python and Perl among them (only text/x-vala does not). With no list the text entry gets the three asked for. The design's bound was 13 to 36.
+  - 2. Alias lines: the list holds for programs. An alias for pdf alone leaves pdf to the app that declares it. One package with aliases for a program and for pdf makes pdf the refusing entry's, over an app that declares pdf: the design lacks this case.
+  - 3. https given a parent, or an alias: with no browser the app is the default and is handed the whole address. An app that declares https comes first.
+  - 4. Folders: with the line Files stays the default beside an installed handler, the person's choice wins, and without the line the installed app is the default. No Files, no line.
+- 2026-12-23T07:36Z Delegated agent: run 51270015438 (d90f740c, aarch64 and lint named) is green, read job by job. In every image on both architectures the list has the design's 20 kinds and gio names the refusing entry for each; rouge-test also gives folders to Files, the product images do not. The integrity, updates and accounts jobs did not run, so F10 is not seen yet.
+  - The trial the desktop coordinator asked for, in the same container: a MIME package that names text/plain first for the 37 text kinds sends all 37 to an installed text entry, keeps programs refused, and refuses all 37 with no text entry. Its name must sort before freedesktop.org.xml.
+  - Asked the OS coordinator whether to build it on this branch.
+- 2026-12-23T07:36Z Coordinator: the text-first MIME package is built on this branch, before the full run (the desktop coordinator agrees). The lint names the sorting rule; the 37 kinds are written where the default-apps design can read them

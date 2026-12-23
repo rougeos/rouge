@@ -282,7 +282,7 @@ const Panel = tiwi.view`
 const Popover = tiwi.view`
   motion-appear
   enter-scale
-  exit-fade
+  exit-scale
 `;
 
 const Card = tiwi.view`
@@ -295,13 +295,14 @@ The same names in Rust:
 ```rust
 tiwi! {
     Panel = view "absolute end-0 motion-move enter-slide-end exit-slide-end"
-    Popover = view "motion-appear enter-scale exit-fade"
+    Popover = view "motion-appear enter-scale exit-scale"
     Card = view "motion-resize"
 }
 ```
 
 - `motion-appear`, `motion-move`, `motion-resize`, `motion-state`, `motion-dismiss` as classes; `motion-follow` is what a `drag` returns on when it names nothing (`drag={{ axis: "x" }}`).
 - A change moves on the purpose's "in"; an exit plays its "out". A change that takes something away while it stays mounted (a panel slid shut by an offset) writes `motion-move-out`.
+- `enter-scale` and `exit-scale` are Appear's 4%: from 96% and back to it, about the element's center, or about `transformOrigin` when its `style` names one (the trigger's corner, for a popover).
 - The tokens in `theme.css`: `--motion-appear: 0.25 0.2;` and so on (duration in, duration out, with the bounce), read by both resolvers, so that the set can be changed in one place.
 - The existing `spring-*`, `duration-*` and `ease-*` classes stay for the cases the set does not cover, and a check lists every use outside the set (the fourth item of T291's "Done when").
 - `enter-slide-end` and `exit-slide-end` are named here as they would be needed; today's slides are `slide-up`, `slide-down` and `slide-left`, 16 pt.
