@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), a window that is held to its room once (`wayland-bounds-held-to-once.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
 
 ## Building with a proposed patch
 
@@ -2260,6 +2260,22 @@ size.
 - **Tests**: none in the renderer.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-23: `10292ab3` (in `ebdc7cf0`, tag `pin-2026-12-23f`), on `d5a9ccbb`.
+
+### Linux: a room is held to once (T980, proposed)
+
+- **What**: `proposed/wayland-bounds-held-to-once.patch`, against `ebdc7cf0`. The Wayland window
+  holds its floating size to the compositor's suggested bounds (`xdg_toplevel.configure_bounds`)
+  at the configure that tells them, and at no later one that tells the same. Bounds that change
+  are held to again, and so are those told while the window was maximized, once it is not.
+- **Why**: a configure that gives no size leaves it to the client, and it comes for other reasons
+  than a size: the window is no longer active, a decoration, a capability. Each one held the
+  window to its bounds again, so a window its app had made 1195 points wide on a screen of 1200
+  was 1184 wide after a press on the desktop. On sway it is not seen: sway gives a size with
+  every configure.
+- **Tests**: in the framework, `window-size.ours.room-held-once`
+  (`packages/components/test/window_size.py`), which fails without it. That a window still opens
+  within its room is `content-size`'s `big-*`. The renderer's own tests are not run.
+- **Limits**: a size the app asks for is not held to the bounds, as before.
 
 ### Popups: assistive clients read them on Linux (T535)
 
