@@ -208,8 +208,12 @@ Checked by `long-press.*` in the behaviour suite.
 - `pressSelects` says that a press selects and does no more. The row then says that it can be selected
   or is, and a screen reader's request to select it arrives as `onPress`. That request replaces the
   selection, as a plain press does.
-- A selected row offers a client no press: the platforms ask to take a row out of the selection by
-  pressing it, which would select it alone. The request is refused.
+- **Known limit: assistive technology cannot take a row out of the selection.** The request reaches us
+  as a press like any other, and a press would select that row alone. So a selected row offers no press
+  and the request is refused. The keyboard and the pointer can do it. Carrying it out needs a change in
+  the renderer.
+- A selected row's only action is then its named one: a client that runs a row's first action selects
+  the row the first time and opens it the second.
 - What a double press does needs `accessibleActions`: a client has one press, and it selects.
 - `aria-disabled` may depend on a field. The row then takes no press and offers no action.
 
