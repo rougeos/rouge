@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T05:49Z
+updated: 2026-12-23T06:29Z
 ---
 
 ## Goal
@@ -47,3 +47,4 @@ A trial, behind a switch: on macOS, a menu, a context menu and a select's list a
   - It also says what the system's tracking loop means for our frames and timers: by the renderer's source, its observers in the common modes keep redraws, ticks and wakes going; the check measures it.
   - Code waits for T535's run to be read.
 - 2026-12-23T05:49Z The proposal 16cac065b is sent to the coordinator; code waits for T535's run to be read.
+- 2026-12-23T06:29Z Code still waits for the coordinator's word that the train has landed; its run is in progress. The branch kit/t624-system-menus holds the proposal only (16cac065b).

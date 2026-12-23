@@ -10,6 +10,12 @@
 
 The owner chose a trial with native Kit rows and a separately updated test Flatpak on 2026-12-22 (T398). The production interface, placement of ordinary app preferences and service design are still proposals.
 
+## Default apps
+
+[Settings offers common choices and a searchable list of file types](../decisions/D506-choosing-default-apps.md) (T572, T645). A person can set a default without first locating an example file. Files can change the same preference.
+
+Apps can invite someone to a specific choice. For example, a PDF reader can link directly to the PDF setting. Opening that page never changes the default by itself. The launch interface is still to be designed in T646.
+
 ## Who owns the page
 
 Keep one Settings app responsible for the window, navigation, search, accessibility, page identity and consent. Each component owns the contents of its pages and the code behind them. Use two ways to deliver a page.

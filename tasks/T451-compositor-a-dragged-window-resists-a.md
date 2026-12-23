@@ -5,7 +5,7 @@ status: in-progress
 owner: window snapping agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T05:45Z
+updated: 2026-12-23T06:37Z
 ---
 
 ## Goal
@@ -60,7 +60,7 @@ Lean: 1
 ## Done when
 
 - [x] A written study: what macOS does, measured or cited, and what two or three other systems do; what we take and what we leave.
-- [ ] A proposal the owner has answered: which edges align (other windows, the usable area, the screen), how much travel is held, what speed or key lets a window pass freely, whether resizing does it too.
+- [x] A proposal the owner has answered: which edges align (other windows, the usable area, the screen), how much travel is held, what speed or key lets a window pass freely, whether resizing does it too.
 - [ ] Built in the compositor's move (and resize, if chosen), as a pure function with unit tests seen to fail first, and a check under the headless compositor with a real drag.
 - [ ] The owner has tried it on the laptop; their words recorded here. Checked by the coordinator and on main.
 
@@ -136,3 +136,12 @@ Lean: 1
 - 2026-12-23T05:28Z The agent met the coordinator's conditions at 6e053957 (not yet run anywhere): the speed is read over the last 50 ms of the pointer's travel and never over less than 20 ms, so a careful start next to a line is held and a throw at once after the press passes. Three new lines through real input cover both sides. The coordinator read the speed's code: a fast mouse (many events in the 50 ms) is measured over the window, not event by event, so the 20 ms floor only matters in a drag's first instants.
 - 2026-12-23T05:45Z The whole check on the old head ran but printed nothing: my job script stopped at the check's failing exit before reading its log (set -e). My mistake.
   - Restarted on 6e0539570 with that fixed (run 20261223-054456-1b63): clippy, unit tests, window_align 2 rounds at 2 and at 4 CPUs, then the whole check.
+- 2026-12-23T06:17Z The whole headless check passes on 6e0539570 on the build machine (run 20261223-054456-1b63), both renderers, 0 failed.
+  - Clippy clean; 159 unit tests pass.
+  - window_align passed 2 rounds pinned at 2 CPUs and 2 at 4 CPUs, 25 to 26 s.
+  - Told the coordinator the branch is ready for the hosted desktop run.
+- 2026-12-23T06:17Z checked: A proposal the owner has answered: which edges align (other windows, the usable area, the screen), how much travel is held, what speed or key lets a window pass freely, whether resizing does it too.
+- 2026-12-23T06:37Z Hosted desktop run 51265318314 on 6e0539570: green, read by the coordinator; window_align took 22.3 s.
+  - origin/main merged into the branch (bf8fe8528), no conflict; the joint state.rs and the check's step list read by eye.
+  - The step's measured time is in the check's table (d6d2871d4, the head).
+  - The joint tree has not been run yet; the coordinator starts the desktop run on it.

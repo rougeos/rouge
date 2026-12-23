@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T05:47Z
+updated: 2026-12-23T06:35Z
 waiting: the owner
 preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a menu open (compare)
 ---
@@ -338,3 +338,13 @@ Lean: 1
   - Standard (Move 0.4/0.3, Appear 0.25): edge 98% at 419-423 ms opening and 348-351 ms closing, sub-point steps until 812-828 and 628-637 ms; zoom 98% at 315-316 ms opening and 254-274 ms closing; fade 98% at 266-269 ms opening, 285-307 ms closing.
   - The edge's last steps are 0.016 to 0.08 pt in both: it eases into rest.
   - The fade's first frame is 95 to 98 ms after the edge's first frame, against a revealDelay of 40 ms: the timer, the commit and the first frame add about 55 ms here.
+- 2026-12-23T06:31Z The fade's delay (the coordinator, 06:30Z: the owner asked for 40 ms and gets about 97, so it is a fault; to be fixed when the branch is next touched). Read in the code, nothing changed:
+  - The renderer has an entrance delay on its own clock (enter_delay); the framework does not pass it on: no field in the core, no call in the backend, and delay-* is a build error in both style resolvers.
+  - The zoom is late for the same reason, and enter-scale cannot replace it: it starts from 85%, not the 96% chosen here.
+  - Asked the coordinator: an entrance delay in the framework (proposed), or the fade in the edge's own commit with no delay, which would be a question for the owner.
+  - To measure with the fix: press to the edge's first frame, and the edge's first frame to the fade's.
+- 2026-12-23T06:35Z The coordinator's ruling on the fade's delay (06:35Z): an entrance delay on the renderer's clock, as a framework task of its own, not in this round's branch.
+  - It is opened once the owner has chosen between the current motion and the standard one (iteration 6 asks), since that choice changes the timing the delay sits on.
+  - Until then it is a known fault of the preview: the fade starts about 97 ms after the edge, against the 40 ms asked.
+  - The framework task takes two points from here: the zoom as part of the entrance, and press to the edge's first frame measured before and after.
+  - Waiting on the owner's answer to iteration 6.

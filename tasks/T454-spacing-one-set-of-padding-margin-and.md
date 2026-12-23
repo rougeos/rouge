@@ -5,7 +5,7 @@ status: in-progress
 owner: spacing agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T05:08Z
+updated: 2026-12-23T06:32Z
 waiting: the owner
 preview: canvas kit/t454-spacing: Spacing: one scale (compare)
 ---
@@ -123,3 +123,8 @@ Lean: 1
   - What D cannot hold is drawn too: the menu forced from T337's 10 and 9 onto 8 and 8; the controls' 6 and 10 (kept as an exception in every set), rounded down and rounded up; the segmented track 2 to 0 or 4.
   - Pictures read at scale 1, light and dark, for all five sets. The proposal has a new section 4a.
 - 2026-12-23T05:08Z preview: canvas kit/t454-spacing: Spacing: one scale (compare)
+- 2026-12-23T06:32Z Correction to iteration 2 (pushed as 85f60aed3 on kit/t454-spacing, [skip ci]).
+  - The count called 'on the merged tree' was the one of 2026-12-22: the script had not written its new file. Counted again: 482 uses, 23 values. D holds 352 of 474 (74%), A 447 (94%), B 416 (88%), C 257 (54%). Of D's 122 misses, 95 are 2, 6, 10 and 20 pt.
+  - Two places move more than 4 pt under D, not one: a page's edge (up to -16) and the space between sections (+8, the same in A and B).
+  - Under B, C and D the selection in a sidebar, list or table is 2 pt wider on each side: not 'the same pixels', as the entry said for B's sidebar.
+  - The entry: captions corrected, C's dialog caption no longer cut off, the panel on the controls shown under D only. All five sets read again, light and dark.

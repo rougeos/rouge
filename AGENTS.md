@@ -28,7 +28,7 @@ This file states every working rule in short. The longer text is in the files be
 ## How work is organized
 
 - The orchestrator for each area is its coordinator. It orders the work, writes the specs, delegates tasks, reviews the results, verifies what users will see and lands the work on `main`. Claude Fable is the default orchestrator.
-- Implementation and research are delegated to Claude 5.5 agents by default. For Apps, the owner chose Astra subagents for implementation and research. The apps coordinator may also use Claude or `agy` for reviews and second opinions (T118).
+- Implementation and research are delegated to Claude 5.5 agents by default. The OS area's agents run on Opus 5.6, at the effort the work needs (owner, 2026-12-22: "use opus 5.6 for subagents, but not necessarily at max effort."). For Apps, the owner chose Astra subagents for implementation and research. The apps coordinator may also use Claude or `agy` for reviews and second opinions (T118).
 - Outside Apps, Codex Astra 6.2 (`codex exec`) is the escape hatch: use it when work is stuck or not making progress, or for a review or a second look.
 - Reviews may also go to other harnesses: Astra 6.3 through `codex exec`, Gemini Neon 4 through `agy` (owner, 2026-12-18). The commands, when a review by both is required and how one is started are in [agents/outside-reviews.md](agents/outside-reviews.md). The usual limits hold for what is sent to an outside harness: nothing but what the review needs, no secrets or personal details, and a harness that refuses a task is not worked around.
 - If you are a delegated agent: stay inside the scope of your brief, and report what you did, what you verified, and what you could not verify.

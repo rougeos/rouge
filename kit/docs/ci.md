@@ -212,7 +212,9 @@ workflow's own token, not the agents' shared budget). Its lists:
   `crates/node-host/build-addon.sh` and every crate's `build.rs`; `.github/workflows/kit.yml`.
 - **macOS** (what the native module for macOS is compiled from): every `.rs` file and every
   `Cargo.toml` under `kit/`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/`,
-  `crates/node-host/build-addon.sh`, `tests/ci/renderer.sh`, `.github/workflows/kit.yml`.
+  `crates/node-host/build-addon.sh`, `tests/ci/renderer.sh`, `.github/workflows/kit.yml`;
+  and the files of its menus check (T535): `packages/components/test/overlay_surfaces*.py`,
+  `packages/components/test/app/overlaySurfaces.tsx`, `apps/tasks/test/macpointer.swift`.
 
 - **autocorrect** (T343; the job `autocorrect floors (arm64)`, which needs no other job: it starts
   the container, fetches LibreOffice's `en_US` and `de_DE_frami` at a pinned commit and hash, and
@@ -223,8 +225,8 @@ workflow's own token, not the agents' shared budget). Its lists:
   performance review runs it so), asks for it.
 - **debug** (T480; the job `debug check (arm64)`, which needs no other job: it starts the
   container and runs `cargo check --locked -p kit-node-host` in the dev profile,
-  `tests/ci/suite.sh debug-check`): the macOS list above, since it is what the native module is
-  compiled from. On `main` always. `[debug]` in a commit message asks for it. Every other job
+  `tests/ci/suite.sh debug-check`): the macOS list above but its menus check, since it is what
+  the native module is compiled from. On `main` always. `[debug]` in a commit message asks for it. Every other job
   builds with the release profile, so code compiled only with debug assertions (the renderer's
   verify code, `debug_assert!`, `cfg(debug_assertions)`) is checked nowhere else: a move of the
   renderer on 2026-12-22 left it uncompilable, unseen for a day. 2m17s a job, the check 85 s
@@ -486,9 +488,9 @@ line, `menubar.system-helper`, says so.
 own, under our compositor on the CPU painter, 5 opens a path and the behaviors of each) took
 30 s on the remote machine's container at 2 CPUs and at 4, with the compositor of T583 (run
 20261223-021644-4db8; 61 s before it, when a dismissing press could need a second); it needs the
-compositor and is in shard 2. The checks' build compiles the backend's `overlay-surfaces`
-feature in, its switch off but for this part's popup path; a module built without it makes both
-paths UNJUDGED.
+compositor and is in shard 2. The backend's `overlay-surfaces` feature is built in by default,
+its switch off but for this part's popup path; a module built without it makes both paths
+UNJUDGED.
 
 Each shard also builds the test apps and starts its session, about 25 s, before its first part.
 
@@ -551,8 +553,20 @@ events it took. Where the session does not let it judge, it says UNJUDGED with t
 reason, as a warning on the run and in its summary, and the job stays green: UNJUDGED is not a
 pass, and the fork's gate then runs the check in the macOS test VM (`patches/rune/README.md`,
 step 5). It adds about 3 minutes to the job (its window's build, 140 s on a fresh runner, and
-about 25 s of check). What it
-does not: no other window, no test, no snapshot; the canvas's macOS scripts, the JavaScript
+about 25 s of check).
+
+A second check runs the menus of T535 there: `os.mac`
+(`packages/components/test/overlay_surfaces_mac.py`), the app of
+`packages/components/test/app/overlaySurfaces.tsx` in a 360 by 240 window without its title bar,
+with the module above: its menus in the window, then in child panels of their own
+(`KIT_OVERLAY_SURFACES=1`), input posted through the system (`apps/tasks/test/macpointer.swift`,
+compiled by the check with the runner's Xcode). The step runs the workspace's `npm ci` with the
+runner's own Node, installs nothing else, and builds the app's bundle. It presses no point of
+the window's own buttons, which lie over the content's top left. UNJUDGED (exit 2) is a warning
+with its reason, as for the flick. Its time, with the window's path alone (run 51227565212):
+34 s, of which `npm ci` 5 s and the bundle under 1 s.
+
+What it does not: no other window, no test, no snapshot; the canvas's macOS scripts, the JavaScript
 workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when
 it runs, so they are not checked; x86_64 Macs are not built for. A patched renderer
 (`KIT_RUNE_PATCH` in `build-mac`) is a local matter and is not built here.

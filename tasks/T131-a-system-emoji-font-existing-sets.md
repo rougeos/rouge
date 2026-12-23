@@ -5,8 +5,10 @@ status: in-progress
 owner: t131-emoji
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T05:48Z
-preview: page Emoji sets compared
+updated: 2026-12-23T06:37Z
+blocked: waiting for the owner's answer
+waiting: the owner
+preview: canvas kit/t131-emoji-render: Emoji: Noto 3D and Noto Color, drawn by us; Emoji: drawn by us, at 20 and 28 pt; Emoji: drawn by us, at 64 pt; Emoji: drawn by us, sequences; Emoji: drawn by us, flags, keycaps and Emoji 18.0; Emoji: drawn by us, in text, fields and a conversation
 ---
 
 ## Goal
@@ -23,38 +25,30 @@ Then the owner chooses: use one, or draw our own.
 
 ## Choice
 
-The emoji font: which set do we start from? Press Open Preview for the comparison: nine open sets beside Apple's (drawn by your own Mac's font), 130 emoji, at 64 px and at text sizes, light and dark.
+Noto's emoji are now drawn by our own renderer, in running text, in fields and in a conversation. Open Preview shows five builds behind a switch: Noto 3D at three levels of sharpness, and the flat Noto Color as pictures and as vectors. Which one do we ship?
 
-What the review found:
+What each costs in the image (the dev image's pull / the product archive):
+(1) Noto 3D, a build of ours with the 48 and 96 px pictures: 58 MB (+2.9% / +4.4%). Sharp at every text size, slightly soft at 64 pt on a 2x screen.
+(2) Noto 3D with the 64 and 128 px pictures: about 89 MB (+4.4% / +6.8%). Sharp at 64 pt too.
+(3) Noto 3D with the 64 px pictures only: about 24 MB (+1.2% / +1.8%). Sharp in text, blurry at 64 pt.
+(4) Noto Color as vectors: about 3 MB. Crisp at every size, the flat look.
 
-(a) Only Noto Color Emoji has all 3,963 emoji of the current list, and it follows each Unicode release within days. It comes as a 5 MB vector font that our renderer, GTK, Qt and the web view all draw. License: OFL 1.1.
+Memory is the cost no picture shows. Measured the worst way (each app reads the font whole), an app that has drawn emoji holds about 100 to 135 MB more with a 3D build than with the vector font. Installed as a system font the file is shared between apps; that figure is not measured yet, and it is measured before anything lands.
 
-(b) Noto 3D is the open set closest to Apple's look, and just as complete. It exists only as bitmap fonts of 36 to 229 MB.
+Speed: a thousand different emoji drawn for the first time take about 0.5 s with 3D against 0.3 s with vectors; a conversation's first frame is the same within 5 ms.
 
-(c) Twemoji is the most legible at text sizes. It trails Unicode by two to eight months, lives in one person's repository, and has no font: we would build it. License: CC BY 4.0 (visible credit).
+Two faults that every choice has, fixed apart from it: the emoji added in Emoji 18.0 draw as a NO GLYPH box unless a variation mark follows (our renderer's Unicode data is one version behind), and the family emoji are grey silhouettes in both Noto sets (the fonts' own art).
 
-(d) Fluent (Microsoft's artwork) is close to Apple's in spirit and is MIT, as our repository. It stopped in 2023 and has no country flags, no families or couples, no mixed skin tones: about one emoji in five is missing.
+A build of ours from the published pictures is a modified font under the OFL 1.1; choosing 1, 2 or 3 is also your yes to carrying that font in the image.
 
-(e) OpenMoji is share-alike and its own font draws a quarter of its sequences wrongly in the web view.
+Not checked by me: selecting across emoji in a field, and the switch pressed in a live window (only you open the preview).
 
-(f) Drawing our own is 1,923 drawings before skin tones, and up to 160 more each year.
-
-My lean is Noto Color Emoji now, as the system's emoji font, so that nothing a person types is missing; a set of our own, or a redraw of the faces and hands on top of it, is a later decision once the system is in use. What I give up: Noto's look is flat and familiar from Android, not the depth of Apple's.
-
-Any set but Fluent is data under another license than our MIT, which is your call each time; so is adding a font file.
-
-Not checked yet: an actual render of the chosen font by our own renderer (read from its sources only). I have that done before anything lands.
-
-1. Noto Color Emoji now (the coordinator's lean); our own set is a later decision
-2. Noto 3D: I want to see it rendered in our apps and its size in the image first
-3. Start our own set now, with Noto filling what is not drawn yet
-4. Something else: I say which set, or what else I need to see
+1. Noto 3D, 48 and 96 px pictures (58 MB)
+2. Noto 3D, 64 and 128 px pictures (about 89 MB)
+3. Noto 3D, 64 px only (about 24 MB)
+4. Noto Color as vectors (flat, about 3 MB)
 
 Lean: 1
-
-## Answer
-
-- 2026-12-23T04:34Z option 2: Noto 3D: I want to see it rendered in our apps and its size in the image first
 
 ## Done when
 
@@ -147,3 +141,32 @@ Lean: 1
 - 2026-12-23T05:48Z Remote job: the first try failed after 52 s on a fault of mine in its script (fixed); started again as 20261223-054844-574a
   - read from it: the container's /usr/share/fonts is not writable, so the builds given through fontconfig from the job's own folder are read onto the heap, not mapped; its own Noto Color Emoji (vector) is mapped and is measured as a baseline
   - own-build arithmetic, 256-color palette PNGs of the 3D strikes (a quick quantizer; it shifts colors, a better one was not tried): 48 px 8.3 MB (54% of 15.3), 64 px 10.2 MB (43% of 23.6), 96 px 14.2 MB (33% of 42.7), 128 px 18.6 MB (28% of 65.7); a lossless re-encode gains nothing (105%)
+- 2026-12-23T06:08Z Linux measurements done: remote job 20261223-054844-574a passed in 248 s; three rounds a figure, both painters, scale 2
+  - builds given through fontconfig from the job's folder, read onto the heap (the container's font folder is not writable); its own Noto Color Emoji vector, mapped, as a baseline
+  - Pss before any emoji / after the 130 / after the 1,000 (software painter, MB): no emoji font 176/177/177; mapped vector 178/217/248; 3D 128 179/351/384; 3D 192 178/430/462; Color bitmap 179/224/256; Color vector on the heap 178/218/248; 3D watch from bytes 212/246/278
+  - so the 3D 128 build adds about 172 MB to the process when its file is on the heap, the 192 build about 252 MB, against about 40 MB for either Noto Color build
+  - wall time of the thousand distinct, software painter: 3D 128 521 ms, 3D 192 527, watch 513, Color bitmap 342, Color vector 307, mapped vector 305; the GPU painter (Mesa's software drivers in the container) 602/606/600/417/387/395
+  - the 130 drawn again: same wall time as the first time on both systems, but its frames' own work falls from 38 to 15 ms (3D 128, software): the rest of the wall time is the picture tool's own waiting and capture
+  - first frame of the conversation (wall, software / GPU): none 36/101 ms, mapped vector 129/217, 3D 128 132/230, 3D 192 132/231, Color bitmap 132/217, Color vector 134/215
+  - Linux pictures agree with the Mac's, the 18.0 boxes included
+- 2026-12-23T06:08Z Proposal only, nothing built: an emoji font of our own made from Noto 3D's published images
+  - one 64 px strike: about 24 MB, under the renderer's 64 MiB limit for a font given as bytes; draws text sizes sharp by scaling down, 64 pt at scale 2 blurry (as the watch build shows)
+  - 64 and 128 px: about 89 MB, so only as a system font, mapped only from the system font folder
+  - the same two with 256-color images: about 29 MB measured with a quick quantizer that shifts colors; a better quantizer was not tried
+  - making it is a small script on the published font (keep its character map and sequences, replace the image strikes), run again at each Noto release; the result stays under the OFL as a modified version
+  - work branch kit/t131-emoji-render at 48219e62d, dev-only, not to land as it is; report sent to kit-coordinator
+- 2026-12-23T06:24Z preview: canvas kit/t131-emoji-render: Emoji: Noto 3D and Noto Color, drawn by us; Emoji: drawn by us, at 20 and 28 pt; Emoji: drawn by us, at 64 pt; Emoji: drawn by us, sequences; Emoji: drawn by us, flags, keycaps and Emoji 18.0; Emoji: drawn by us, in text, fields and a conversation
+- 2026-12-23T06:25Z asked: Noto's emoji are now drawn by our own renderer, in running text, in fields and in a conversation. Open Preview shows five builds behind a switch: Noto 3D at three levels of sharpness, and the flat Noto Color as pictures and as vectors. Which one do we ship? What each costs in the image (the dev image's pull / the product archive): (1) Noto 3D, a build of ours with the 48 and 96 px pictures: 58 MB (+2.9% / +4.4%). Sharp at every text size, slightly soft at 64 pt on a 2x screen. (2) Noto 3D with the 64 and 128 px pictures: about 89 MB (+4.4% / +6.8%). Sharp at 64 pt too. (3) Noto 3D with the 64 px pictures only: about 24 MB (+1.2% / +1.8%). Sharp in text, blurry at 64 pt. (4) Noto Color as vectors: about 3 MB. Crisp at every size, the flat look. Memory is the cost no picture shows. Measured the worst way (each app reads the font whole), an app that has drawn emoji holds about 100 to 135 MB more with a 3D build than with the vector font. Installed as a system font the file is shared between apps; that figure is not measured yet, and it is measured before anything lands. Speed: a thousand different emoji drawn for the first time take about 0.5 s with 3D against 0.3 s with vectors; a conversation's first frame is the same within 5 ms. Two faults that every choice has, fixed apart from it: the emoji added in Emoji 18.0 draw as a NO GLYPH box unless a variation mark follows (our renderer's Unicode data is one version behind), and the family emoji are grey silhouettes in both Noto sets (the fonts' own art). A build of ours from the published pictures is a modified font under the OFL 1.1; choosing 1, 2 or 3 is also your yes to carrying that font in the image. Not checked by me: selecting across emoji in a field, and the switch pressed in a live window (only you open the preview). (1: Noto 3D, 48 and 96 px pictures (58 MB); 2: Noto 3D, 64 and 128 px pictures (about 89 MB); 3: Noto 3D, 64 px only (about 24 MB); 4: Noto Color as vectors (flat, about 3 MB))
+- 2026-12-23T06:25Z The coordinator looked at stage 2's pictures (the 64 pt, 13 pt and text comparisons; the 130 at 13, 16 and 64 pt in the 48 and 96 px build, light and dark; the sequences and the newest) and set the preview to the six entries on kit/t131-emoji-render. Seen: baselines and spacing right beside Latin; the 96 px pictures slightly soft at 64 pt on a 2x screen beside the 128 px ones; Emoji 18.0's single characters as NO GLYPH boxes; families as grey tiles. The choice is in the owner's inbox with the sizes; the memory of a 3D build mapped as a system font is still to measure.
+- 2026-12-23T06:26Z Coordinator asked for one more measurement: a 3D build mapped as a system font (Pss and private memory after the 130 and the 1,000; the 58 MB split and the full 128 build; one process and two at once)
+  - plan: one remote job that first tries an unprivileged user and mount namespace binding a fonts folder onto /usr/local/share/fonts for the measured processes; if the container refuses it, the job says so and stops
+- 2026-12-23T06:32Z Mapped measurement started: remote job 20261223-063200-0738, branch at ae15db5f7
+  - it tries a user and mount namespace first, and the container's own sudo if that is refused (the coordinator's word); it stops before building if both are refused
+  - six conditions (no color font, the container's own vector font, the 58 MB split and the full 128 build, each mapped and on the heap), one process and two at once, both painters, three rounds
+  - its shell part was tried in a Linux machine first, without the renderer
+- 2026-12-23T06:35Z Mapped measurement: refused by the remote container both ways, so there is still no figure for a mapped 3D build
+  - run 20261223-063200-0738 ended in under a second (exit 4), before building or downloading anything
+  - the user and mount namespace: "unshare failed: Operation not permitted"
+  - the container's sudo: it ignores the job user's rule because that file is world-writable, and then asks for a password
+  - stopped there as told; waiting for the coordinator's word on a run in a Linux machine on the Mac, where the namespace is allowed (tried without the renderer)
+- 2026-12-23T06:37Z Mapped measurement started in the framework's Linux machine, on the coordinator's word: the same script, through the shared lock at low priority, from a clone of its own that is removed at the end
