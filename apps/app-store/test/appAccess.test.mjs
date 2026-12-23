@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
-import { createElement } from "react";
+import { createElement, StrictMode } from "react";
 import { act, create } from "react-test-renderer";
 
 const app = join(import.meta.dirname, "..");
@@ -19,6 +19,7 @@ await build({
       export { appsService } from "@rouge-kit/system";
       export { prepareListings, prepareSearch } from "./src/listings.ts";
       export { useAppAccess } from "./src/useAppAccess.ts";
+      export { useStoreIcons } from "./src/useStoreIcons.ts";
       export { useStoreInventory } from "./src/useStoreInventory.ts";
     `,
     resolveDir: app,
@@ -30,7 +31,7 @@ await build({
   external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
 });
-const { appsService, prepareListings, prepareSearch, useAppAccess, useStoreInventory } = await import(pathToFileURL(bundle).href);
+const { appsService, prepareListings, prepareSearch, useAppAccess, useStoreIcons, useStoreInventory } = await import(pathToFileURL(bundle).href);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const id = "org.example.Studio";
@@ -826,4 +827,187 @@ test("two app IDs in one catalog cannot both claim the same file", async t => {
     entry("stable", "shared"), entry("stable", "shared", "org.example.Other"),
   ]);
   assert.deepEqual(catalog.rowsFor(s.current).map(row => row.artwork), [[], []]);
+});
+
+function iconCatalog() {
+  const inventory = appsService.list.read({ apps: [], sources: [source] });
+  const store = { inventory, isStale: false };
+  const catalog = prepareListings(inventory.sources[0], "x86_64", [
+    ...["Studio", "Brush", "Pen", "Paint"].map(name => ({
+      ...entry("stable", name, "org.example." + name), name, summary: name.startsWith("P") ? "drawing" : undefined,
+      artwork: [icon(name + ".png"), icon(name + ".png", 128)],
+    })),
+    { ...entry("beta", "trial"), artwork: [icon("trial.png"), icon("trial.png", 128)] },
+    { name: "Bare", bundle: "app/org.example.Bare/x86_64/stable" },
+  ]);
+  const search = prepareSearch(store, [catalog]);
+  const select = (branch, commit) => ({
+    ...store, page: { source: inventory.sources[0], offered: { kind: "done", value: appsService.look.read({ ...listing, branch, commit }) } },
+  });
+  return { store, catalog, select, rows: search.allFor(store), matches: query => search.matchesFor(store, query) };
+}
+
+async function iconSession(t) {
+  const calls = [];
+  const views = [];
+  let active = 0;
+  let peak = 0;
+  function read(row, variant, target, signal) {
+    const { promise, resolve, reject } = Promise.withResolvers();
+    peak = Math.max(peak, ++active);
+    const image = { releases: 0, release() { this.releases++; } };
+    calls.push({
+      row, variant, target, signal, image,
+      answer: () => act(async () => resolve(image)),
+      miss: () => act(async () => resolve(undefined)),
+      fail: () => act(async () => reject(new Error("unavailable"))),
+    });
+    return promise.finally(() => { active--; });
+  }
+  function Probe({ store, visible, catalog, reader }) {
+    views.push(useStoreIcons(store, visible, catalog, reader));
+    return null;
+  }
+  let root;
+  t.after(async () => {
+    await act(() => root.unmount());
+    assert.ok(peak <= 2);
+    assert.equal(active, 0);
+  });
+  return {
+    calls,
+    get current() { return views.at(-1); },
+    async show({ store, catalog }, visible, reader = read) {
+      const before = views.length;
+      const tree = createElement(StrictMode, {}, createElement(Probe, { store, visible, catalog, reader }));
+      await act(() => { if (root) root.update(tree); else root = create(tree); });
+      return views[before];
+    },
+    close: () => act(() => root.unmount()),
+  };
+}
+
+test("only visible icons load, first available appears, overlap survives query and scroll", async t => {
+  const s = await iconSession(t);
+  const c = iconCatalog();
+  const [bare, brush, paint, pen, studio] = c.rows;
+  await s.show(c, [bare, brush, paint, pen, brush]);
+  const [first, second] = s.calls;
+  assert.deepEqual(s.calls.map(call => call.row), [brush, paint]);
+  assert.equal(first.target, 64);
+  assert.equal(first.variant.size, 64);
+  await second.answer();
+  assert.deepEqual([...s.current.results], [[paint, second.image]]);
+  const third = s.calls[2];
+  assert.equal(third.row, pen);
+  const changed = await s.show(c, c.matches("drawing"));
+  assert.equal(changed.results.get(paint), second.image);
+  await s.show(c, [pen, paint]);
+  assert.equal(first.signal.aborted, true);
+  assert.equal(third.signal.aborted, false);
+  assert.equal(s.calls.length, 3);
+  const next = await s.show(c, [studio]);
+  assert.equal(next.results.size, 0);
+  assert.equal(second.image.releases, 1);
+  assert.equal(s.calls.length, 3);
+  await s.show(c, [brush]);
+  await first.answer();
+  assert.equal(first.image.releases, 1);
+  assert.deepEqual(s.calls.map(call => call.row), [brush, paint, pen, brush]);
+  assert.equal(s.current.results.size, 0);
+  await third.miss();
+  await s.calls[3].answer();
+  assert.equal(s.current.results.get(brush), s.calls[3].image);
+  await s.close();
+  assert.equal(s.calls[3].image.releases, 1);
+  assert.equal(second.image.releases, 1);
+});
+
+test("open app uses the exact offer and prefers 128, then its own smaller variant", async t => {
+  const s = await iconSession(t);
+  const c = iconCatalog();
+  const beta = { ...c, store: c.select("beta", "one") };
+  const [studio] = c.matches("Studio");
+  await s.show(beta, [studio]);
+  const [large, row] = s.calls;
+  assert.equal(large.variant.name, "trial.png");
+  assert.equal(large.variant.size, 128);
+  assert.equal(row.variant.name, "Studio.png");
+  await large.miss();
+  const small = s.calls[2];
+  assert.equal(small.variant.size, 64);
+  assert.equal(small.target, 128);
+  await small.answer();
+  await row.answer();
+  assert.equal(s.current.page, small.image);
+  await s.show(beta, [studio]);
+  assert.equal(s.calls.length, 3);
+  const changed = await s.show({ ...c, store: c.select("beta", "two") }, [studio]);
+  assert.equal(changed.page, undefined);
+  assert.equal(small.image.releases, 1);
+  assert.equal(changed.results.get(studio), row.image);
+  await s.show({ ...c, store: c.select("stable", "three") }, []);
+  assert.equal(row.image.releases, 1);
+  assert.equal(s.calls[4].variant.name, "Studio.png");
+  await s.show(beta, []);
+  assert.equal(s.calls.length, 5);
+  await s.calls[3].answer();
+  assert.equal(s.calls[3].image.releases, 1);
+  assert.equal(s.current.page, undefined);
+  await s.calls[4].miss();
+  await s.calls[5].answer();
+  assert.equal(s.current.page, s.calls[5].image);
+  const fresh = iconCatalog();
+  const replaced = await s.show({ ...fresh, store: fresh.select("beta", "one") }, [studio]);
+  assert.equal(replaced.page, undefined);
+  assert.equal(s.calls[5].image.releases, 1);
+  assert.equal(s.calls.length, 7);
+  await s.close();
+  assert.equal(s.calls[6].signal.aborted, true);
+  await s.calls[6].answer();
+  assert.equal(s.calls[6].image.releases, 1);
+});
+
+test("inventory replacement, a stale list and missing or failed reads leave no borrowed image", async t => {
+  const s = await iconSession(t);
+  const c = iconCatalog();
+  const rows = c.matches("Studio");
+  await s.show(c, rows);
+  await s.calls[0].answer();
+  const next = iconCatalog();
+  const first = await s.show(next, rows);
+  assert.equal(first.results.size, 0);
+  assert.equal(s.calls[0].image.releases, 1);
+  assert.equal(s.calls.length, 1);
+  const fresh = next.matches("Studio");
+  await s.show(next, fresh);
+  await s.calls[1].miss();
+  assert.equal(s.calls[2].variant.size, 128);
+  assert.equal(s.calls[2].target, 64);
+  await s.calls[2].miss();
+  await s.show(next, fresh);
+  assert.equal(s.calls.length, 3);
+  await s.show(next, next.matches("Brush"));
+  await s.calls[3].fail();
+  await s.show(next, fresh);
+  await s.calls[4].answer();
+  const stale = await s.show({ ...next, store: { ...next.store, isStale: true } }, fresh);
+  assert.equal(stale.results.size, 0);
+  assert.equal(s.calls[4].image.releases, 1);
+});
+
+test("a replacement reader cannot inherit a borrowed image or an earlier read", async t => {
+  const s = await iconSession(t);
+  const c = iconCatalog();
+  const visible = c.rows.slice(1, 3);
+  await s.show(c, visible);
+  await s.calls[0].answer();
+  const missing = async () => undefined;
+  const first = await s.show(c, visible, missing);
+  assert.equal(first.results.size, 0);
+  assert.equal(s.calls[0].image.releases, 1);
+  assert.equal(s.calls[1].signal.aborted, true);
+  await s.calls[1].answer();
+  assert.equal(s.calls[1].image.releases, 1);
+  assert.equal(s.current.results.size, 0);
 });
