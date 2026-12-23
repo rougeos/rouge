@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:35Z
+updated: 2026-12-23T22:37Z
 parent: T659
 ---
 
@@ -24,3 +24,4 @@ Keep the first observation through Replace. A refresh must never silently accept
 ## Log
 
 - 2026-12-23T22:35Z started: Reproducing two pending Save requests across sibling folder creation. Checking the boundary between a deliberate destination review, Save and Replace.
+- 2026-12-23T22:37Z Reproduced on 6cf9469eb with two Save dialogs and real folder creation in a generated Home. The first kept its selected picture, name, folder and filter. A fresh Save made no read and no pin, and there was no action to review the hidden destination.

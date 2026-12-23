@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:29Z
+updated: 2026-12-23T22:38Z
 blocked: Waiting for feedback on the Attach and Save design. The real granting path depends on the portal.
 waiting: the owner
 parent: T651
@@ -186,3 +186,5 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-23T22:29Z preview: canvas kit/t1079-save-preview: Save in Downloads; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Attach a Picture; Save a Picture
 - 2026-12-23T22:29Z Iteration 4 uses the centered Quick Look trial and a Kit build with long name wrapping. I checked both entry roots, all eight titles, the matching native module and the offscreen drawings. The examples use three generated pictures.
   - The first Tasks launch needs normal workspace setup. At 680 × 360 the long example leaves a small picture and can partly cover a row. The destination and actions remain clear. Live input, portal grants and production integration remain open.
+- 2026-12-23T22:38Z T1085 reproduced an automatic visit to a different folder when the same name was reused. The smaller trial stayed in the parent and selected the current folder. Open entered it, keeping the name and filter, and Save checked the destination separately.
+  - T1087 covers another dialog on the same folder whose draft could stop working after the refresh. The layout is still under review.
