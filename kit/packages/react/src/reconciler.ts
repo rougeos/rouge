@@ -304,6 +304,7 @@ const keepsProcess = process.env.KIT_RUNS_WITHOUT_WINDOW === "1";
 let loadingSent = false;
 const isLoadingNow = () => [...thread.windows].some((c) => c.isOpen && c.isLoading);
 let saidSecond = false;
+let saidFragmentRef = false;
 /** The window closed since the last collection at rest (release.ts): one is asked once its tree
  *  is released. */
 let releaseDue = false;
@@ -963,7 +964,9 @@ function forget(n: Instance) {
   stats.nodes = nodes.size;
 }
 
-const hostConfig: any = {
+/** What React's reconciler asks of a renderer. A function it calls and this does not have ends the
+ *  app at that commit (T733): test/host-config.test.mjs holds this to the installed version's list. */
+export const hostConfig: any = {
   rendererPackageName: "@rouge-kit/react",
   rendererVersion: "0.0.0",
   extraDevToolsConfig: null,
@@ -1098,6 +1101,43 @@ const hostConfig: any = {
   suspendInstance: () => {},
   waitForCommitToBeReady: () => null,
   getSuspendedCommitReason: () => null,
+
+  // View transitions. React asks the first of these at every commit of a transition and of a
+  // Suspense boundary's data. The others are for a `<ViewTransition>`: here it draws its children
+  // and animates nothing (motion is the elements' classes, docs/motion.md), so the commit's steps
+  // run at once, but the one that measures for the animation; the passive effects come after, as
+  // at any commit. Its onEnter, onUpdate and the like are not called.
+  suspendOnActiveViewTransition: () => {},
+  startViewTransition(_state: unknown, _root: unknown, _types: unknown, mutate: () => void, layout: () => void, _measure: () => void, finish: () => void) {
+    mutate();
+    layout();
+    finish();
+    return null;
+  },
+  stopViewTransition: () => {},
+  addViewTransitionFinishedListener: () => {},
+  createViewTransitionInstance: (name: string) => ({ name }),
+  applyViewTransitionName: () => {},
+  restoreViewTransitionName: () => {},
+  cancelViewTransitionName: () => {},
+  cancelRootViewTransitionName: () => {},
+  restoreRootViewTransitionName: () => {},
+  measureInstance: () => null,
+  measureClonedInstance: () => null,
+  wasInstanceInViewport: () => true,
+  hasInstanceChanged: () => false,
+  hasInstanceAffectedParent: () => false,
+
+  // A ref on a `<Fragment>` has nothing to name here: it stays null, said once.
+  createFragmentInstance() {
+    if (!saidFragmentRef) log("[react] a ref on a <Fragment> is not supported and stays null: put it on an element");
+    saidFragmentRef = true;
+    return null;
+  },
+  updateFragmentInstanceFiber: () => {},
+  commitNewChildToFragmentInstance: () => {},
+  deleteChildFromFragmentInstance: () => {},
+
   NotPendingTransition: null,
   HostTransitionContext: createContext(null),
   resetFormInstance: () => {},
