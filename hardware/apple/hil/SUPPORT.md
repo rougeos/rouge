@@ -7,7 +7,7 @@ Do not edit manually.
 
 | Board | SoC | Target Pin | Support Progress | Pass / Applicable | Partial | Fail | Untested |
 | --- | --- | --- | --- | ---: | ---: | ---: | ---: |
-| `j313` — MacBook Air 13" (M1) | M1 | `7.4.0-rouge-apple` (`253cc2fe`) | `[#############-------]` 65.5% | 38 / 58 | 9 | 4 | 7 |
+| `j313` — MacBook Air 13" (M1) | M1 | `7.4.0-rouge-apple` (`253cc2fe`) | `[#############-------]` 67.2% | 39 / 58 | 9 | 4 | 6 |
 | `j813` — MacBook Air 13" (M5) | M5 | _unpinned_ | `[--------------------]` 0.0% | 0 / 69 | 0 | 0 | 69 |
 
 ## Category Breakdown
@@ -16,7 +16,7 @@ Do not edit manually.
 | --- | ---: | ---: |
 | Boot & Firmware | 3/6 (50%) | 0/6 (0%) |
 | Display | 1/3 (33%) | 0/4 (0%) |
-| GPU & Graphics | 2/3 (67%) | 0/5 (0%) |
+| GPU & Graphics | 3/3 (100%) | 0/5 (0%) |
 | Networking | 3/3 (100%) | 0/5 (0%) |
 | Storage & I/O | 4/4 (100%) | 0/4 (0%) |
 | Input | 3/4 (75%) | 0/4 (0%) |
@@ -56,7 +56,7 @@ Do not edit manually.
 | GPU Graphics & Compute Benchmark | `bench-gpu` | manual | PASS | UNTESTED (T599) |
 | GPU Ray Tracing & Mesh Shaders | `gpu-rt-mesh` | `gpu_rt_mesh` | N/A | UNTESTED (T599) |
 | GPU Neural Accelerators | `gpu-neural` | `gpu_neural` | N/A | UNTESTED (T599) |
-| Sandboxed Flatpak Hardware GPU Acceleration | `flatpak-gpu` | manual | UNTESTED (T599) | UNTESTED (T599) |
+| Sandboxed Flatpak Hardware GPU Acceleration | `flatpak-gpu` | manual | PASS | UNTESTED (T599) |
 
 ### Networking
 
@@ -154,7 +154,7 @@ Do not edit manually.
 
 ## Open Gaps & Task Mapping
 
-### `j313` — MacBook Air 13" (M1) (20 remaining)
+### `j313` — MacBook Air 13" (M1) (19 remaining)
 
 | Feature | State | Task | Evidence |
 | --- | --- | --- | --- |
@@ -164,7 +164,6 @@ Do not edit manually.
 | `deep-sleep` | PARTIAL | T597 | mem_sleep=s2idle [deep], suspend_success=0 — advertised in mem_sleep, no verified wake cycle on this boot |
 | `display-p3` | PARTIAL | T598 | card1-eDP-1 active without verified wide-gamut Display P3 color-management pipeline |
 | `ext-display` | UNTESTED | — | 2 external DRM connector(s) present, none currently connected |
-| `flatpak-gpu` | UNTESTED | T599 | Pending manual Flatpak hardware GPU acceleration check. |
 | `hibernation` | FAIL | T597 | disk hibernation not advertised in /sys/power/state (freeze mem) |
 | `mic-lid-disconnect` | UNTESTED | — | Pending manual lid-close microphone check. |
 | `power-profiles` | PARTIAL | T597 | cpufreq governors only (ondemand, userspace, performance, schedutil), no profile daemon |
