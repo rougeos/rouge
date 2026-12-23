@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:48Z
+updated: 2026-12-23T22:01Z
 blocked: Waiting for combined Kit and Files verification on Linux arm64 and x86_64 before landing.
 parent: T856
 ---
@@ -38,3 +38,4 @@ Give the presenter enough information to distinguish unfinished work from a resu
 - 2026-12-23T21:47Z Signed 1782f7c7f11dd8435b79caf623c7445e45759f1f locally on parent 2d0b6dd76 with [skip ci]. Verified the SSH signature, exact approved patch, tested file hashes and clean worktree. No push.
 - 2026-12-23T21:47Z blocked: Waiting for combined Kit and Files verification on Linux arm64 and x86_64 before landing.
 - 2026-12-23T21:48Z Compared the four reviewed files at 1782f7c7f with 2d0b6dd76. Confirmed the signature and e6306ce1d88b diff and checked the 30 paired outcomes. No change in writes or Quit behavior. Sending for combined verification.
+- 2026-12-23T22:01Z Kit included 1782f7c7f on top of T1056 at 00451779d. Verified all Files paths against a fresh merge with the chooser tests. Both architecture results remain outstanding.

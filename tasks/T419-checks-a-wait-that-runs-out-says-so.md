@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T20:27Z
+updated: 2026-12-23T22:00Z
 ---
 
 ## Goal
@@ -35,3 +35,18 @@ Each prints a line when it runs out, or fails where running out is always a faul
   - Left as it is, with its reason in a comment: the switching bench, which visits entries that move for ever.
   - The job summary and the shards' sum have a WAIT column and list the lines.
   - Tests: 7 of the server's helper and waits over stand-ins, 4 of the tests' helper and the summary, pass on the Mac.
+- 2026-12-23T21:13Z First trial read (hosted run gh-51430721804, 5d36b8d9d, arm64): conformance, worker, restart, switches, cap centring and 17 behaviour parts.
+  - The hot-update check's three saves take 41, 139 and 38 ms; the second took 3,040 on every run before.
+  - No app's socket was missing anywhere, and no update or save ran out.
+  - Three FAIL lines, all of the trial's own making: scroll-replay, mac-list and pan-both need the scroll tool, which the trial replaced with a stand-in.
+  - Two WAIT lines, both waits that could not end in time:
+  - the worker check waited for rest in a window whose loader never stops turning. That wait is gone.
+  - the motion set's slow panel moves for about 3 s, as long as the wait. A request can now say how long its motion may take (rest, in seconds).
+  - Second trial running at b715e6296 (gh-51439377060): the worker, the motion set, the Tasks app's checks and the behaviour parts not run yet.
+  - Not judged in a trial, for want of our compositor: focus-dismiss and overlay-surfaces, two of the scripts this changes. The joint tree's run judges them.
+- 2026-12-23T22:00Z Second trial read (hosted run gh-51439377060, b715e6296, arm64, with our compositor this time): the worker, the motion set, the Tasks app's checks and 30 behaviour parts, no FAIL. It was stopped at the job's limit of 45 minutes, in first-content.
+  - focus-dismiss, one of the changed scripts, ran in our compositor: 10 pass, no wait ran out.
+  - The worker and the motion set count no WAIT any more.
+  - Three WAIT lines in the windows part: its three motions played ten times slower last longer than the 3 s a request waits. They now say so (31c3c514e).
+  - Third trial running (gh-51448080297): windows, overlay-surfaces, the parts the second did not reach, and the three conformance groups that need the scroll tool.
+- 2026-12-23T22:00Z Correction to the entry before: 36 behaviour parts, not 30, and a 37th (image-fonts) not judged, as the image's fonts are not on a trial's runner.

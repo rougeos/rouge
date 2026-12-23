@@ -5,7 +5,7 @@ status: in-progress
 owner: t1015-files-size
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:22Z
+updated: 2026-12-23T22:42Z
 blocked: Waiting for Kit’s joint workflow on both Linux architectures and review of the landed source. Session restoration is separate in T423 and T426.
 parent: T118
 ---
@@ -33,3 +33,4 @@ Kit T565 on main now reports the end of a resize and accepts a saved size at the
 - 2026-12-23T20:19Z Verified the signing key and full four-file patch against the reviewed changes. Sent 8d1c7fdfa to Kit for the next joint workflow. The real launcher still supplies no restore key. A visible start that receives Open instead of activation can show the initial size already sent, but the new folder keeps its own record.
 - 2026-12-23T20:19Z blocked: Waiting for Kit’s joint workflow on both Linux architectures and review of the landed source. Session restoration is separate in T423 and T426.
 - 2026-12-23T20:22Z Reviewed Kit’s joint branch at c2c449a1d. The patch in 17af5fd48 matches the signed Apps change byte for byte. The combined Linux checks and landing are still ahead.
+- 2026-12-23T22:42Z Kit T1076 moves the timer used by apps/files/test/reopen.py into kit/tests/lib/compositor.py. On the next edit after that lands, take wait_for from compositor. The calls here use seconds and an interval. The driving helper counts attempts. The current import remains supported.

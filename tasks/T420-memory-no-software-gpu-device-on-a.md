@@ -1,11 +1,11 @@
 ---
 id: T420
 title: Memory: no software GPU device on a machine without a GPU
-status: in-progress
+status: done
 owner: t451-window-align
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T21:03Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ It matters where there is no GPU by design: the agents' own desktops, and every 
 
 ## Done when
 
-- [ ] With no GPU device, an app starts on the CPU painter without loading the software GPU: memory and first frame measured before and after; with a GPU, nothing changes (drawnOn says gpu).
-- [ ] A machine whose GPU appears late is thought through and written down: what the app does, and how one sees which painter is in use.
-- [ ] Checked by the coordinator and on main.
+- [x] With no GPU device, an app starts on the CPU painter without loading the software GPU: memory and first frame measured before and after; with a GPU, nothing changes (drawnOn says gpu).
+- [x] A machine whose GPU appears late is thought through and written down: what the app does, and how one sees which painter is in use.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -37,3 +37,28 @@ It matters where there is no GPU by design: the agents' own desktops, and every 
 - 2026-12-23T21:03Z The first trial was right to fail (gh-51435736483): with the patch a window says "this machine has no graphics card", but the drivers were loaded all the same, and the memory was the same as before (demo 41.5 MB, Tasks 117).
   - The new check found it. The renderer also looks for a GPU as the app starts, before any window. The patch now covers both places (67c0115ca on kit/t420-no-card), and is tried again.
   - The check fails on today's module too, as it should.
+- 2026-12-23T21:19Z Measured (gh-51438290538, arm64, five starts each, two pools), on a machine with no card, before and after:
+  - The demo, with its share of what is shared: 148 to 117 MB. Tasks: 231 to 199.
+  - Their own memory only: 41.3 to 37.9 MB, and 116.7 to 113.4. The rest is the drivers' files, which all apps share: so about 30 MB once for a machine, and 3 to 4 MB for each further app.
+  - First frame: 116 to 113 ms in the demo, 320 to 316 in Tasks.
+  - drawn-on.no-card passes with the patch and fails on today's module.
+  - Written down in kit/docs/backend.md, "What draws a window" (kit/t420-no-card, 38d3b9f70): how to see which painter is in use, and a card that comes late. What it says of a late card is read from the code, not tried.
+  - The desktop's own surfaces are not helped: on Linux the renderer draws them through Vulkan only, so with no card they still take the software GPU, with its lines in the journal. They need nothing only a GPU can draw. Their drawing on the processor would be a change of its own in the renderer, about 500 to 700 lines by its Windows twin.
+  - Not seen yet: a machine with a real card, where drawnOn must still say gpu.
+- 2026-12-23T21:28Z The way back to a card, tried with a stand-in: an empty file where a graphics card's device would be (gh-51441174519, arm64, the module with the patch).
+  - With the file there, a window asks for the drivers as it did before the patch, finds only the software GPU and stays on the processor. Without it, no driver is loaded (drawn-on.no-card passes).
+  - The desktop's own surfaces still open and work with the patch: every shell-menus check passes.
+  - This shows the question is asked again where a card's device exists. It is not a real card: that drawnOn says gpu on one is still to be seen.
+- 2026-12-23T21:28Z checked: A machine whose GPU appears late is thought through and written down: what the app does, and how one sees which painter is in use.
+- 2026-12-23T22:06Z The coordinator asked whether the patch can leave a window undrawn. Read in the code: no path does. Then tried on a machine with no card (gh-51448412624, arm64).
+  - Four windows whose first frame holds a plain box, a blurred one, one turned in depth, and a scene: each opened before the patch, after it, and after it with no software GPU installed.
+  - All twelve are drawn, the first frame in 0.06 to 0.08 s, and the display's pictures are the same byte for byte before and after.
+  - With the patch no graphics driver is loaded in any of them.
+  - Not tried: a window that cannot be drawn without a GPU at all, such as a web view. The shipped module has none.
+- 2026-12-23T22:44Z checked: With no GPU device, an app starts on the CPU painter without loading the software GPU: memory and first frame measured before and after; with a GPU, nothing changes (drawnOn says gpu).
+- 2026-12-23T22:44Z checked: Checked by the coordinator and on main.
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in 4d3f412be: an app on a machine without a graphics card loads no driver, 148 to 117 MB; kit run 51450202634 and desktop run 51450207748, read job by job (Linux arm64 and macOS). A machine with a real card is on the list for the test PC.

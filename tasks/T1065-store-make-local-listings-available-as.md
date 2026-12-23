@@ -5,7 +5,7 @@ status: in-progress
 owner: Store inventory agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:46Z
+updated: 2026-12-23T21:59Z
 blocked: Waiting for Kit combined checks on both Linux architectures and landing.
 parent: T508
 ---
@@ -36,3 +36,4 @@ Use an injected reader for now. The package choice in T1003 and keeping an index
 - 2026-12-23T21:44Z Signed locally as ebe5bdcb3a21f7314cb13ec9b184efe5595a8c40 on parent 0658efee2. Verified SSH signature, exact approved two-file diff and clean worktree. No push.
 - 2026-12-23T21:44Z blocked: Waiting for Kit combined checks on both Linux architectures and landing.
 - 2026-12-23T21:46Z Reviewed the two files and repeated all 40 Store checks, scoped types and structure on arm64. Verified signature, parent and patch hash b39f747bc3fe on ebe5bdcb3. Sent to Kit for combined verification. The reader is injected, with the parser and installed access separate.
+- 2026-12-23T21:59Z Compared the Store in the combined Kit tree at d8026bdf7 with the signed ebe5bdcb3. They match. Full checks on both architectures remain ahead.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:37Z
+updated: 2026-12-23T22:01Z
 blocked: Waiting for combined Kit and Files verification on Linux arm64 and x86_64 and coordinator landing.
 parent: T856
 ---
@@ -57,3 +57,4 @@ Keep one queue for Files. Register the work with the host before a producer star
   - Every file matched its expected bytes and each move kept its inode. The renderer decision and event timing were controlled. The actual startup binding and prompt remain in T856.
 - 2026-12-23T21:37Z Repeated the 24 cases with the same outcomes after verifying the queue, startup, producer and public Kit source against the two commits. Replay instructions and ordered event records are under build/t1056-replay. No production changes.
 - 2026-12-23T21:37Z blocked: Waiting for combined Kit and Files verification on Linux arm64 and x86_64 and coordinator landing.
+- 2026-12-23T22:01Z The combined Kit tree includes fc1197de3 before 2d0b6dd76. At 00451779d the Files tree matches a fresh merge of the chooser and transfer changes. Both architecture results remain outstanding.

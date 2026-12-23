@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T20:55Z
+updated: 2026-12-23T22:44Z
 parent: T165
 ---
 
@@ -71,3 +71,10 @@ Three later stages of the plan (4, 5 and 7) and the base system's part (T172) bu
 - 2026-12-23T20:55Z Step 1 is ready to land: kit/t171-messages at f8a0f82c6.
   - The whole kit run 51425098509 passed on c116f55b3: arm64, x86_64, the compositor and macOS.
   - Since then four small commits, checked on a hosted runner: a message that cannot be shown is told once and a hundred at most, an option nothing follows is refused, an unreadable catalog is named by its domain cut short, and the page's figures. 20 tests of the crate and 53 of the package pass, and the three faults put in on purpose are seen.
+- 2026-12-23T21:11Z The coordinator's word: step 1's last commits go in the next merge to main; step 2's full run comes after that, once main is merged into kit/t171-formats (now 4586834f2).
+  - The 31 crates new in the lock all pass the licence rule of the system helper's check: 19 in the crate's own build, 12 only in the program that makes the data file.
+  - A program that only sends messages carries no formatter, but its build compiles 74 crates instead of 47, 10 s more on four processors.
+  - The data file is the same bytes on both architectures, in debug and release builds, and in any order of the languages.
+  - The OS coordinator is asked for the file's path in the image, its languages and who writes the element.
+  - ICU4X's percent sign with Arabic and Persian digits is on the list of what could be reported (os/docs/upstream.md); nothing is reported.
+- 2026-12-23T22:44Z Step 1 is on main in 3fd9f4b67 and b7b7187ca: messages and plurals. Step 2, formats, is ready on its branch and goes in with the next tree.
