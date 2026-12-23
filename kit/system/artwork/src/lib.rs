@@ -18,6 +18,7 @@ mod bytes;
 mod decode;
 mod folder;
 mod player;
+pub mod process;
 pub mod song;
 
 use std::io::Write;
@@ -30,9 +31,8 @@ use std::time::{Duration, Instant};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
 use address::Address;
+pub use player::MAX_BODY;
 use song::Wanted;
-
-pub use player::group_of;
 
 /// The whole of a run, the decoder's time in it. The unit ends what is left a second later.
 const LIMIT: Duration = Duration::from_secs(5);
@@ -149,7 +149,7 @@ fn picture(player: &player::Player, address: Address, outside: &Outside) -> Opti
     let file = match address {
         Address::Inside(bytes) => bytes::sealed(&bytes[..])?,
         Address::File(path) => {
-            let app = player.sandboxed_app(outside.group_of)?;
+            let app = player.process.sandboxed_app(outside.group_of)?;
             bytes::sealed(folder::open(&app, &path)?)?
         }
     };

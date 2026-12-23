@@ -139,7 +139,9 @@ nothing. What names the app is the proxy's control group, `app-flatpak-<app id>-
 which an app cannot leave. The number in it names the running instance, and its rights are in
 `$XDG_RUNTIME_DIR/.flatpak/<instance>/info`, as they are after the image's permission ceiling: the
 network is `shared=network;` there. The app cannot reach that file. The folder's `pid` file must name
-a process of the same scope. (All seen on our image, x86_64, 2026-12-23.) An app's id is never taken
+a process of the same scope. (All seen on our image, x86_64, 2026-12-23.) A browser may run a second
+instance of itself for its own sandboxed parts, with a scope of its own and no proxy: the player's
+proxy is in the first, which passes all of the above (seen with Chromium, the same day). An app's id is never taken
 from what the player says of itself: one browser gives another name there.
 
 | The player | May name |
@@ -253,8 +255,8 @@ number in both sources, so that a picture is never shown with another song. And:
 - **An answer is for the player and the track it was asked for.** If either has changed, or the bus
   was lost, it is dropped. If the player said another song to the program, there is none, it counts
   in the limits, and the player's word of its change is the next request. With no such word in a
-  second, the player is read whole and asked once more, and what it says then is shown: some leave
-  out of a signal what they answer when read. The next mismatch is final, until the player itself
+  second, the player is read again and asked once more, and what it says then is shown: some go on
+  with no signal. The next mismatch is final, until the player itself
   says another song.
 - **A picture that comes late:** a browser was seen to name it up to 2 seconds after the song
   starts, so a new address for the same track is the usual case, not a rare one. A file that is not

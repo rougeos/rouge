@@ -230,6 +230,12 @@ Each entry says what changed, and one of:
   - One case still throws to the writer after the write was saved: writes that go round without end,
     as an effect that writes each time its component is drawn. React's error ("Maximum update depth
     exceeded") or the stack's overflow is what ends the round. Correct the effect; do not try again.
+- **Act. `player.current` gives the app behind the player, not the player's name** (T825, D408).
+  `name` is gone: it was what the player says of itself, which any program can say. `appId` is new:
+  the id of the app the player's process belongs to.
+  - It is `undefined` for a program that is no app, such as one started in a terminal. Show its track,
+    and no app.
+  - No app on `main` read `name`.
 
 - **New. An element can appear from, and leave to, a size you choose** (T310; docs/protocol.md,
   "From and to a size").
@@ -470,6 +476,9 @@ Each entry says what changed, and one of:
   was still ending made every value of its family `unknown` again, and a second or so later the app
   had two of them. It is no longer heard once its last watch has ended.
   - `power.battery` finds the power service by itself when the system bus comes late or is restarted.
+  - `player.current` finds the session bus by itself in the same way (T719). With a bus that takes the
+    connection and never answers it now says `noService`, after 3 seconds, and one player that never
+    stops changing no longer keeps the others from showing.
   - Where the service does not say whether there is a battery, `power.battery` is `unknown`. Before,
     it read as "no battery".
 
