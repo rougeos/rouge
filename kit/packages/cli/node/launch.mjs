@@ -51,6 +51,7 @@ import { addonPath } from "@rouge-kit/react/addon";
 import { FONT_FILES, fontsOf, warnMissingFonts } from "./fonts.mjs";
 import { readDeclaration, applyDeclaration, windowOf } from "./declaration.mjs";
 import { giveDevFolders } from "./dev-folders.mjs";
+import { bundleProblem } from "./interface-line.mjs";
 import { failStart, unreadable } from "./start-failure.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -196,20 +197,31 @@ function takeShellDescriptors(host, decl, addon) {
  * docs/proposals/app-lifetime.md, section 2). The allocator reads its limit as the process
  * starts, before any of this runs, so on Linux the launcher starts itself again once, in the
  * same process (`execve`), with MALLOC_ARENA_MAX=2, unless the environment already sets it (a
- * unit file may, and saves that start). Nothing has been started by then: the command line, the
- * imports and the bundle's read (`unreadable`, a file opened and closed) are all that ran.
+ * unit file may, and saves that start). `execve` takes its arguments as text: when a path of `open`
+ * is not, all of them go beside the arguments (KIT_KEPT_OPEN, T663). Nothing has been started
+ * by then: the command line, the imports and the bundle's read (`unreadable`, a file opened and
+ * closed) are all that ran.
  *
  * A program the app starts inherits MALLOC_ARENA_MAX=2, as it inherits the KIT_ variables
  * (KIT_APP_ID, KIT_RUNS_WITHOUT_WINDOW, KIT_WINDOWLESS and the rest): an app that starts others'
  * programs clears from their environment what it does not mean to pass.
  */
-function keptArenas(launchedAt) {
+function keptArenas(launchedAt, open) {
   if (process.platform !== "linux" || process.env.MALLOC_ARENA_MAX !== undefined) return;
   if (typeof process.execve !== "function") {
     process.stderr.write("kit: this Node has no process.execve: the app runs with the allocator's default pools (MALLOC_ARENA_MAX unset)\n");
     return;
   }
-  process.execve(process.execPath, [process.execPath, ...process.execArgv, ...process.argv.slice(1)], { ...process.env, MALLOC_ARENA_MAX: "2", KIT_KEPT_AT: String(launchedAt) });
+  const kept = open.some((path) => typeof path !== "string") ? { KIT_KEPT_OPEN: open.map((path) => Buffer.from(path).toString("hex")).join(",") } : {};
+  process.execve(process.execPath, [process.execPath, ...process.execArgv, ...process.argv.slice(1)], { ...process.env, ...kept, MALLOC_ARENA_MAX: "2", KIT_KEPT_AT: String(launchedAt) });
+}
+
+/** The paths of a start made again by keptArenas, when one of them is not text; else undefined, and
+ *  the arguments name them. Checked like any start's own open, whoever set the variable. */
+export function takeKeptOpen() {
+  const kept = process.env.KIT_KEPT_OPEN;
+  delete process.env.KIT_KEPT_OPEN; // not handed to a program the app starts
+  return kept?.split(",").map((path) => Buffer.from(path, "hex"));
 }
 
 /**
@@ -247,7 +259,7 @@ function claimInstance(host, decl, { open, windowless, isNewInstance, fromBus })
   }
   let claim;
   try {
-    claim = host.claimInstance(process.env.KIT_APP_ID, open, windowless, isSingle, fromBus);
+    claim = host.claimInstance(process.env.KIT_APP_ID, open.map((path) => Buffer.from(path)), windowless, isSingle, fromBus);
   } catch (e) {
     process.stderr.write(`kit-react start: ${e.message}\n`);
     process.exit(1);
@@ -280,6 +292,9 @@ export async function launch({ bundle, dev, css, size, single = false, thread, t
   const file = resolve(dev ?? bundle);
   const why = unreadable(file);
   if (why) throw new Error(`cannot read the app's ${dev ? "entry" : "bundle"} ${file}: ${why}`);
+  // Before the app's name is taken, a window, and any of its code (docs/interface-number.md).
+  const mismatch = dev ? undefined : bundleProblem(file);
+  if (mismatch) throw new Error(`cannot start the app's bundle ${file}: ${mismatch}`);
   // The start's time survives the one new start below (keptArenas).
   const launchedAt = Number(process.env.KIT_KEPT_AT) || Date.now();
   delete process.env.KIT_KEPT_AT;
@@ -301,7 +316,7 @@ export async function launch({ bundle, dev, css, size, single = false, thread, t
     if (thread !== "worker") throw new Error(`an app that runs without a window (kit.runsWithoutWindow) runs its JavaScript in a worker, not on the ${thread} thread`);
     // Not in dev mode: a .Devel app's memory is not what the pools are for, and a second start
     // under a watcher or a debugger would lose them.
-    if (!dev) keptArenas(launchedAt);
+    if (!dev) keptArenas(launchedAt, open);
   } else if (windowless) {
     throw new Error("--windowless is for an app that runs without a window (kit.runsWithoutWindow in its package.json)");
   }

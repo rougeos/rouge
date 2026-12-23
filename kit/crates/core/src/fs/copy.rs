@@ -262,7 +262,7 @@ fn copy(
     if may_share && sys::share_as(&source, to_directory, &name)? {
         return Ok(Copied { bytes: 0, is_shared: true });
     }
-    let mut unfinished = Unfinished::new(to_directory, way.is_never_unnamed)?;
+    let unfinished = Unfinished::new(to_directory, way.is_never_unnamed)?;
     let is_shared = may_share && sys::share(&source, &unfinished.file);
     let mut bytes = 0;
     if !is_shared {

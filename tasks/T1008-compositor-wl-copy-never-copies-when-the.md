@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:11Z
+updated: 2026-12-23T20:48Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -22,9 +22,11 @@ May command-line tools read and set the clipboard at any time, as pbcopy and pbp
 
 Editors, tmux and scripts copy and paste with two small tools, wl-copy and wl-paste. On our desktop they do not work at the moment. They have to open a tiny window to get at the clipboard, and here a window nobody asked for never gets the keyboard.
 
-There is a standard way that needs no window. I would offer it only to programs that run without a sandbox: what you start in a terminal, and the desktop's own parts. Such a program can already read and change your files, so this gives it little that is new.
+There is a standard way that needs no window. I would offer it only to programs that run without a sandbox: today that is what you start in a terminal, and the desktop's own parts. Such a program can already read and change your files, so this gives it little that is new.
 
 Apps in a sandbox, which is every app from a store, would not get it. For them nothing changes. Text that is only selected stays private, as you decided.
+
+One limit: in the finished system Terminal opens into a dev environment, which will count as a sandbox. There these two tools would still not work. Copy and paste in Terminal then goes another way, which gets a task of its own and is not part of this question.
 
 1. Yes: read and set, for programs without a sandbox
 2. Only set, not read: copying from a terminal works, pasting with wl-paste does not
@@ -34,8 +36,8 @@ Lean: 1
 
 ## Done when
 
-- [ ] A page of half a screen: the ways to mend it, what each lets a program do that it cannot do today, and a recommendation
-- [ ] The way chosen is built, with checks for two letters typed quickly and for a start long after the key
+- [x] A page of half a screen: the ways to mend it, what each lets a program do that it cannot do today, and a recommendation
+- [x] The way chosen is built, with checks for two letters typed quickly and for a start long after the key
 
 ## Log
 
@@ -50,3 +52,12 @@ Lean: 1
   - Waiting for the coordinator: the pick needs the owner's word.
 - 2026-12-23T20:09Z asked: May command-line tools read and set the clipboard at any time, as pbcopy and pbpaste do on the Mac? Editors, tmux and scripts copy and paste with two small tools, wl-copy and wl-paste. On our desktop they do not work at the moment. They have to open a tiny window to get at the clipboard, and here a window nobody asked for never gets the keyboard. There is a standard way that needs no window. I would offer it only to programs that run without a sandbox: what you start in a terminal, and the desktop's own parts. Such a program can already read and change your files, so this gives it little that is new. Apps in a sandbox, which is every app from a store, would not get it. For them nothing changes. Text that is only selected stays private, as you decided. (1: Yes: read and set, for programs without a sandbox; 2: Only set, not read: copying from a terminal works, pasting with wl-paste does not; 3: No: only the app whose window has the keyboard)
 - 2026-12-23T20:11Z Building the pick, to be ready on the owner's word: branch kit/t1008-copy-tools, on top of T1007's (they land together).
+- 2026-12-23T20:33Z Built and green, not landed: branch kit/t1008-copy-tools at 41ca1455a, on top of T1007's a5c3ebc63.
+  - Hosted job gh-51430171195 (arm64): the steps copy_tools (new), sandboxed, activation, toolkits, protocol and scrolling on both renderers, 0 failed; 277 unit tests; clippy clean. The whole check and x86_64 have not run.
+  - The real tools by hand: wl-copy, wl-paste, tmux, setsid and Neovim copy and paste with no window made. wl-copy and wl-paste in one line no longer hang, 4 of 4.
+  - In a sandbox they are refused the protocol, and wl-paste still hangs with the editor that called it. Terminal opens into a dev environment in the product (D502), and spec 05 plans to mark that as a sandbox: so this repairs development images only, and dev environments need an answer of their own.
+  - X11 apps: the bridge does not use the protocol, so they paste only while one of them has the keyboard. There is no suite check for that.
+- 2026-12-23T20:33Z checked: A page of half a screen: the ways to mend it, what each lets a program do that it cannot do today, and a recommendation
+- 2026-12-23T20:33Z checked: The way chosen is built, with checks for two letters typed quickly and for a start long after the key
+- 2026-12-23T20:41Z reworded: May command-line tools read and set the clipboard at any time, as pbcopy and pbpaste do on the Mac? Editors, tmux and scripts copy and paste with two small tools, wl-copy and wl-paste. On our desktop they do not work at the moment. They have to open a tiny window to get at the clipboard, and here a window nobody asked for never gets the keyboard. There is a standard way that needs no window. I would offer it only to programs that run without a sandbox: today that is what you start in a terminal, and the desktop's own parts. Such a program can already read and change your files, so this gives it little that is new. Apps in a sandbox, which is every app from a store, would not get it. For them nothing changes. Text that is only selected stays private, as you decided. One limit: in the finished system Terminal opens into a dev environment, which will count as a sandbox. There these two tools would still not work. Copy and paste in Terminal then goes another way, which gets a task of its own and is not part of this question. (1: Yes: read and set, for programs without a sandbox; 2: Only set, not read: copying from a terminal works, pasting with wl-paste does not; 3: No: only the app whose window has the keyboard)
+- 2026-12-23T20:48Z Copy and paste in a dev environment has its own task now, for OS: T1031.

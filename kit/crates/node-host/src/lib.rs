@@ -20,6 +20,8 @@
 //! `KIT_RUNS_WITHOUT_WINDOW=1` keeps the process when its window closes, and with it
 //! `KIT_WINDOWLESS=1` starts it with none (kit_core::backend::WindowSpec).
 
+use std::ffi::OsString;
+use std::os::unix::ffi::OsStringExt;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -29,9 +31,15 @@ use napi::bindgen_prelude::*;
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
 
+/// A line goes to the log in one write (kit_core::lines).
+macro_rules! eprintln {
+    ($($part:tt)*) => { ::kit_core::lines::say(::std::format_args!($($part)*)) };
+}
+
 #[cfg(feature = "web")]
 mod web;
 mod apps;
+mod file_requests;
 mod filters;
 #[cfg(feature = "test-hooks")]
 mod test_surface;
@@ -310,7 +318,7 @@ pub fn painter_answer(serial: u32, batch: Option<String>, a: f64, b: f64, reason
 }
 
 /// Main thread, before the app's code runs (docs/app-structure.md, "Launches"): `paths`, this
-/// start's own open (made absolute by the launcher, nothing folded; none: activate);
+/// start's own open (made absolute by the launcher, nothing folded, each its bytes; none: activate);
 /// `windowless`, a start with no launch of its own; `is_single`, the app is its id's one process
 /// (not a second instance for tests, nor macOS yet). Answers "first" (go on), "forwarded" (the
 /// running app has the launch: exit 0), "yielded" (the app's own unit found its name held by
@@ -321,7 +329,7 @@ pub fn painter_answer(serial: u32, batch: Option<String>, a: f64, b: f64, reason
 /// nothing (T558). `from_bus`: started by the session's bus for a call it holds (`--from-bus`):
 /// the call is the launch, and "answered" (exit 0, nothing shown) when it was refused.
 #[napi]
-pub fn claim_instance(id: Option<String>, paths: Vec<String>, windowless: bool, is_single: bool, from_bus: Option<bool>) -> Result<String> {
+pub fn claim_instance(id: Option<String>, paths: Vec<Uint8Array>, windowless: bool, is_single: bool, from_bus: Option<bool>) -> Result<String> {
     if from_bus == Some(true) {
         if !paths.is_empty() {
             return Err(Error::from_reason("--from-bus takes its launch from the bus's call, not from --open"));
@@ -335,6 +343,7 @@ pub fn claim_instance(id: Option<String>, paths: Vec<String>, windowless: bool, 
         (false, true) => Some(kit_core::launch::Launch::Activate),
         (false, false) => {
             let refused = |r: kit_core::launch::Refusal| Error::from_reason(format!("--open: {}", r.message()));
+            let paths: Vec<OsString> = paths.iter().map(|p| OsString::from_vec(p.to_vec())).collect();
             Some(kit_core::opens::Opens::from_env().check_own(&paths).map_err(refused)?)
         }
     };

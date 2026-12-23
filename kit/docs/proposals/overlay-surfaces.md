@@ -1,7 +1,8 @@
 # Overlays in a surface of their own (T535)
 
-Status: a proposal, for the kit coordinator to rule on. Nothing of it is built. What is the
-owner's to decide is listed at the end (section 14).
+Status: the proposal, kept for its reasons. It is built behind a switch (`KIT_OVERLAY_SURFACES=1`):
+how it works is in [overlays.md](../overlays.md). What is the owner's to decide is listed at the end
+(section 14).
 
 The owner, 2026-12-22: "I don't think it should be a requirement that menus are drawn within
 window's edge. That's not how macOS works."
@@ -419,8 +420,9 @@ submenu, from one title to the next, and the bar hidden with its menu open.
 ## 18. Screen readers (T535, P2): the design
 
 Accepted by the coordinator on 2026-12-23. Steps 1 and 2 are built and checked on Linux (hosted job
-gh-51408385395); of step 3, macOS, the two trials are done and nothing is built. What it says of the renderer was read in its code, at the version
-that holds `popup-of-layer`. macOS is the part known least.
+gh-51408385395). Step 3, macOS, is a proposed patch for the renderer, heard with VoiceOver on the macOS
+test VM. What it says of the renderer was read in its code, at the version that holds
+`popup-of-layer`.
 
 **What is missing.** A popup has a runtime of its own, and with it a tree of its nodes. Nothing hands
 that tree to the system: the popup host has no accessibility at all. Our own inspect tree asks the
@@ -449,13 +451,14 @@ this work a menu told no reader which row was highlighted, in an ordinary window
 now names that row as its active one (`aria-activedescendant`), and the reader is told that it has the
 focus.
 
-**A submenu's highlighted row is not told yet.** Its keys come through the first menu, whose list keeps
-the focus, however the submenu was opened. So with the arrows in a submenu, a reader goes on hearing
-the first menu's row. The submenu's rows can be found and pressed.
+**A submenu's highlighted row.** Its keys come through the first menu, whose list keeps the focus,
+however the submenu was opened. So while the keys act on the submenu, its row says itself that it has
+the reader's focus (`readerFocus`).
 
-- In a window it is one tree: the first list can name the submenu's row.
-- In a popup the submenu is a tree of its own on the bus. The renderer has to be told which popup's
-  focus the reader hears.
+- In a window that is all: one tree has one such element.
+- In a popup the submenu is a tree of its own on the bus, and its surface never has the keyboard. The
+  renderer tells the reader that the focus is in the popup with that row, not in the one whose surface
+  gets the keys (`popup-submenu-focus.patch`; both ways checked in hosted job gh-51413308570).
 
 **macOS.** The adapter there is made from a window of the windowing library, and a popup's panel is
 the renderer's own, with a view of its own. So the adapter needs a second way to be made, from a
@@ -477,11 +480,67 @@ read from its caption:
 | The same, and answers with the row when asked for the app's focus | "Alpha", "Bravo", "Charlie"; "Trigger, button" once closed |
 | Both, and tells that a menu opened and closed | "menu (3 items)", "Alpha", "Bravo", "Closing menu", "Trigger, button" |
 
-So the menu need not be announced from the window. Step 3 is the third row: the adapter made from the
-panel's view, the app's focus answered with the popup's while one is open, and the menu's two
-notifications. As the panel opens VoiceOver also says "system dialog", which is to be made quiet.
+So the menu need not be announced from the window. Step 3 is the third row.
 
-Not known from this: the same with the renderer's own panel and rows, and with a submenu.
+Two more trials the same day, with the same panel, said how:
+
+- **The window's own view can answer for the app.** AppKit takes the app's focus from the view of its
+  key window. When that view answers with the panel's row, VoiceOver says each row. Nothing is to be
+  set on the application.
+- **The panel has to say nothing of itself.** It stays an element, with an unknown role:
+
+| What the panel says it is | What VoiceOver adds |
+| --- | --- |
+| Nothing changed | "system dialog", as it opens |
+| Its subrole unknown | "has new, window", and "Alpha, window" on the first row |
+| A group | "Alpha, Edge, menu, 3 items group" on the first row |
+| A menu | "Alpha, menu, 1 item" on the first row |
+| Not an element at all | the rows are not said at all (tried twice) |
+| Its role unknown, no subrole | nothing |
+
+The renderer's patch for it is `popup-accessibility-macos.patch`, on top of
+`popup-submenu-focus.patch`:
+
+- The adapter is made for the popup's view too, and that view answers for its children, its focus and
+  what is at a point, as a window's does.
+- While clients follow a popup, the view of the window it opened from answers with the popup's focus.
+  Which popup that is stays the rule Linux has, the submenu's row included.
+- The outermost popup gives the focus back to its window as it closes.
+
+**Heard with our own menus** (the same day, a build with both patches on the test VM). VoiceOver
+follows the arrows row by row, into a submenu and back out of it, and through a select's list.
+Closing names the button once.
+
+**Its own press, Control-Option-Space, did nothing on a row.** Two causes, each tried with and
+without:
+
+- The patch first told that a menu opened (`AXMenuOpened`), for the number of items it makes
+  VoiceOver say. VoiceOver then sends its press to no row. The patch no longer tells it.
+- Our menu list had a group between the menu and its rows: the menu was the surface, and the column
+  in it took the keys. No press reaches a row through that group, inside a window either. The
+  surface now takes the keys itself, and the column is only layout, which readers do not see.
+
+With both, our own menus are heard right in panels: the menu's name and the number of its items, each
+row, the submenu with its own number, and the press chooses the row it is on.
+
+**A select's list is told as a menu on macOS** (T1058). Its rows are menu items there, and the chosen
+one has the check. The Mac's own pop-up button is told the same way. On Linux it stays a list box with
+its options.
+
+Told as a list, it goes wrong on a Mac either way:
+
+- With a group between the list and its rows, VoiceOver presses the list's selected row. Its press
+  chose the value that was chosen as the list opened, not the row just said: 9 of 9 times in a panel,
+  4 of 7 inside a window. It was so before this work.
+- With the rows directly in the list, VoiceOver selects each row the arrows come to. The renderer
+  answers that with a click, and the first arrow chose a value and closed the list.
+
+As a menu, the press chose the row just said 10 of 10 times, seven in a panel and three inside a window.
+The arrows only moved, and each opening said the chosen row.
+
+The rule is `Tree::mac_role` in the core: a list box that is an overlay. A list box of the page's own
+stays a list. The inspect tree says what a reader is told, so on a Mac it has `menu` and `menuitem` for
+a select's list that we draw.
 
 **The inspect tree.** Tests and tools read one tree a window. A popup's nodes go in it once, under the
 element they opened from, in the window's points: the popup's place against its root window, less the

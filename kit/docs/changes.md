@@ -35,7 +35,90 @@ Each entry says what changed, and one of:
   - The answer there is still `unsupported` until the framework's Flatpak extension carries the picture
     helper (T1017), and for a PDF also after that.
   - A picture then takes 20 to 70 ms longer than on the image, for the start of its sandbox.
+  - Four helpers run at once there at most, and a read with `onFacts` is two. Any more reads wait for their turn.
 
+- **New. Saving the app that a person chose for a kind: `saveDefaultApp(kind, appId)`** of `@rouge-kit/apps`
+  (T625; [packages/apps/README.md](../packages/apps/README.md), "Saving the person's choice"). For Settings'
+  Default Apps and "Always open with…".
+  - `saved` was read back. The next file that is opened goes by it.
+  - `choicesUnreadable`: the person's list is damaged. Nothing is written, so that no other choice is lost.
+  - `https` saves the browser for http too.
+  - Two apps that save at the same moment wait for each other, and both choices are kept (T1051).
+    `didOthersChange` says that a program of another maker changed other choices meanwhile.
+  - No reset yet (T575). Build the native module again.
+
+- **Note. On macOS a select's list that we draw is a menu to a screen reader** (T1058), as the system's
+  own is. VoiceOver's press now chooses the row it has just said.
+  - The inspect tree on a Mac says the same: `menu`, `menuitem`, and `checked` on the chosen row. A check
+    there that looks for `listbox`, `option` or `selected` in a select's list has to follow. On Linux
+    nothing changes.
+  - Only an app started with `KIT_SYSTEM_MENUS=0` draws that list itself on a Mac.
+
+- **Act, in an app that opens files. `launch.paths` holds strings and Buffers: a file whose name is not
+  text can be opened** (T663; [app-structure.md](app-structure.md), "Launches").
+  - A path that is text is the string it always was. Linux allows names that are not UTF-8: such a path
+    is a `Buffer` of its exact bytes. Until now the app never got it, nor the files opened with it.
+  - Opening it needs nothing: `node:fs`, `@rouge-kit/fs` and `@rouge-kit/apps` take both. Give the path a type
+    that allows both, and ask before you treat it as text:
+
+    ```ts
+    const file = await open(path);                                            // string or Buffer
+    const title = typeof path === "string" ? basename(path) : undefined;     // no title for a name that is not text
+    ```
+
+  - Never make text of the `Buffer` to open the file: that text names another one.
+  - `openFile` now gives such a file to an app reached on the bus, ours included, where it answered
+    `nameNotCarried`. An app started by its command still answers that.
+  - To use it: build the native module again.
+
+- **Note. Only `kit-react build` says that an id is outside `com.rougeos`** (T883). A trial package no longer
+  says it at each start.
+
+- **New. On macOS an app hears Control-Tab and Shift-Control-Tab** (T991), as on Linux: `Ctrl+Tab` in
+  a table of shortcuts works there, for the next tab for example. The system kept them for itself.
+- **New. Files can show other apps' Open and Save dialogs: `serveFileRequests({ serves, choose, active })`** of
+  `@rouge-kit/apps` (T935; [packages/apps/README.md](../packages/apps/README.md), "Dialogs for other apps").
+  - For Files alone. `choose` gets each request, and `turn.pinChoice` looks at the choice once more and holds it.
+  - Until the desktop's portal service is in the image, no request comes.
+  - To use it: build the native module again, and declare `runsWithoutWindow`.
+
+- **Note. `identifyEntries` says `missing` for a name that is not there on every file system** (T935;
+  [packages/fs/README.md](../packages/fs/README.md)). On one that proves no item (a USB stick, a network folder) it said
+  `unavailable` for every name, there or not.
+  - `unavailable` now means that something has the name, and nothing proves what.
+  - `moveWithoutReplacing` and `moveToTrash` with an `item` follow it: there, a name that is not there is `missing`,
+    where it was `otherItem`.
+- **New. The default app for a kind of file, with no file: `appsForKind(kind)` and `openableKinds()`** of
+  `@rouge-kit/apps` (T999; [packages/apps/README.md](../packages/apps/README.md), "Kinds of file"). For Settings'
+  Default Apps.
+  - The apps, the default and the reason are what `appsForFile` says for a file of that kind.
+  - Each kind has a name in the session's language and its endings. The web and mail are in groups of their own.
+  - They only read. `saveDefaultApp`, above, saves a choice.
+  - Build the native module again.
+- **New. A pinch on the touchpad reaches `onZoom` on our desktop** (T1025). It did on macOS already.
+  - Nothing changes in an app that has `onZoom`: a pinch comes as `begin`, `change`s whose `scale`
+    multiplies the zoom so far, and `end`. Until now only Control with the wheel came.
+  - Two fingers only: three and more are the desktop's own gestures, and no app gets them.
+  - A pinch stays with the element it began on. It gets its `end` too when the pointer leaves the
+    window in the middle of it.
+- **New. A soft hyphen in a text draws a hyphen where a line ends at it** (T958;
+  [component-style.md](component-style.md), "Text"). For a long word of a translation, in text that
+  wraps: `"Wiederherstellungs\u00adpunkte"` breaks as "Wiederherstellungs-" and "punkte". Nothing to
+  change in an app.
+- **New. Which links lead to a folder inside the person's home: `linkedFolders` in `@rouge-kit/fs`**
+  (T976; [packages/fs/README.md](../packages/fs/README.md)). `linkedFolders(directory, names,
+  { within, signal })` answers for up to 256 links of an open folder. Linux only: on macOS every answer
+  is `unknown`.
+  - `folder` comes with `path`, its real place from `within` down. `other`, `missing`, `unknown` and
+    `invalidName` lead nowhere.
+  - The answer is for the look of a row. When the person goes through the link, ask again for that one
+    name and open the `path` of that answer, following no link.
+  - A disk that does not answer delays a call by two seconds once, and later calls not at all.
+- **Act, if you start work that a quit would cut short. `setUnfinishedWork` answers whether you may
+  start** (T1055; [app-structure.md](app-structure.md), "Work under way"). Call it before each piece of
+  work, and start nothing on `false`: the app is quitting, perhaps before `onClosing` has said so.
+  - It is a plain `boolean`, there when the call returns. `undefined` always gives `true`.
+  - Before, work begun just after an accepted Quit was cut short.
 - **New. One program can show several shell surfaces** (T808; [shell-surfaces.md](shell-surfaces.md),
   "Several surfaces"). For the desktop's own parts; an app with a window sees no difference.
   - Mount as many `<ShellSurface>` as you want, each with its own name, level, size, pointer, keyboard,
@@ -48,6 +131,20 @@ Each entry says what changed, and one of:
   - `useDisplayScale` gives the scale of the display the component's own surface is on.
   - A listener for keys (`addKeyListener`) hears those of every surface. Pass it
     `useContext(SurfaceContext)` to hear only those typed in the component's own.
+- **Note. A password field needs no group around it to be named** (T984). A screen reader is given the
+  field's own `label`, as for any field. The inspect interface's `tree`, which checks read, left it
+  out and has it now. A group you put around one only for its name can go: with it the name is said
+  twice.
+- **Act. A bundle says which framework interface it was built for, and is refused without it** (T427;
+  [interface-number.md](interface-number.md)). `kit-react build` writes the first line; the launcher
+  reads it before anything of the app runs.
+  - Build an app again once: a `dist/app.mjs` from before ends its start with "the app is too old,
+    build it again with kit-react build". Development mode is as it was.
+  - A script that makes a bundle by itself puts `interfaceLine()` of `@rouge-kit/cli/interface-line`
+    first.
+  - A change of a prop, an event, a request, a native function or a `KIT_` variable that a bundle
+    reads now changes a list in `kit/packages/cli/interface`. The check that fails says which command
+    writes it.
 - **New. Alt+Left and Alt+Right run Back and Forward outside macOS** (T548;
   [commands.md](commands.md), "The mouse's back and forward buttons"). They are in
   `STANDARD_ALTERNATES`. A field that has the focus keeps them, to move by a word. The key shown in
@@ -73,11 +170,40 @@ Each entry says what changed, and one of:
     is asked for once more, at the right one.
 - **New. A screen reader follows the arrows in a menu** (T535). A `Menu`, a `MenuBar`, a `ContextMenu`
   and a `Select` tell it which row is highlighted, in every window. Nothing to change in an app.
-  - It follows the first menu only. In a submenu it goes on hearing the row the submenu opened from,
-    though it can find the submenu's rows and press them.
   - A list of your own whose rows take no focus does the same with `aria-activedescendant`, on the
     element that has the focus: the `testID` of the active row.
+  - A list that has no focus of its own, as a submenu has none, gives its active row `readerFocus`.
 
+- **Fixed. Text with `select-text` shows what is selected** (T187; [caret.md](caret.md), "Text that is
+  not a field"). It was selected and copied before, but its highlight was white, so on a light surface
+  nothing was seen. It is now the selection color of the fields. Nothing to change in an app;
+  `selection:bg-*` on the text gives it another color.
+- **New. A table can say which rows it opens** (T1001; [lists.md](lists.md), "A row for assistive
+  technology"): `isOpenable={(row) => row.isFolder}` beside `onOpen`. The other rows are selected as
+  before; a double press on them opens nothing, and a screen reader is not offered Open there. Left
+  out, every row opens. An app that returned early from `onOpen` for some rows can say it here instead.
+- **Fixed. Open asked by a screen reader while a name is edited does nothing** (T1001). It changed the
+  selection and called `onOpen` with the draft still open.
+- **New. Two component states can be written together** (T971;
+  [packages/style/README.md](../packages/style/README.md), "What a class means here").
+  `open:selected:bg-raised` draws while the element is both open and selected. It wins over what
+  `open:` or `selected:` alone says of the same property, wherever each is written. Such a class was
+  accepted before and never drawn; none was written on `main`. Two interaction states
+  (`hover:focus:`) are still an error.
+- **Note. A value in a message cannot reorder the text around it** (T171; `packages/intl/README.md`).
+  Nothing to change in an app. It is for a name that a person or another program chose.
+  - The characters that open or close a direction are taken out of a text value.
+  - A value with right-to-left text in it stands in an isolate: "עדה: 3" keeps its order in English.
+    So the text of such a message (`` t.string`…` ``, `String(msg)`) holds U+2068 and U+2069, which
+    draw nothing. Search or compare the value itself, not the message made from it.
+  - A text given for a plural's number counts as a number only when it is written as one. An empty
+    text counted as 0.
+  - An option that nothing follows (`minimumFractionDigits`) is an error in a message written as
+    MessageFormat 2. It was read and ignored. The build never writes one.
+- **New, for a Rust program with no window: `kit-intl`** (T171;
+  [crates/intl/README.md](../crates/intl/README.md)). A system service says what happened as an id
+  and values, and the program that shows it finds the text in the person's languages. The same
+  message gives the same id and the same text as in TSX.
 - **Changed. What a shell surface draws appears and leaves at once, as in a window** (T808). For the
   desktop's own parts; an app with a window sees no difference. An element with no motion of its own
   faded in and out over 0.3 s there, though nothing asked for it. Where you want that, ask for it:
@@ -665,8 +791,8 @@ Each entry says what changed, and one of:
     waits. A `signal` gives the request up.
   - An app is offered only for the kinds its entry declares by name: `image/*` counts for none. An
     editor that declares `text/plain` is offered for scripts and JSON too, by the system's own list.
-  - Most apps cannot be given a name that is not text, ours included (T663): the answer is
-    `nameNotCarried`.
+  - An app started by its command cannot be given a name that is not text: the answer is
+    `nameNotCarried`. An app reached on the bus can, ours included (T663).
   - An app opened this way is a service of its own: it goes on when yours ends, and has none of your
     app's folders or variables.
   - An app that opens only what is in Home says so: `refused`, with the reason `notInHome`.

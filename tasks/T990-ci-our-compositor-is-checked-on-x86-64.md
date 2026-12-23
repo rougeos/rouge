@@ -5,7 +5,7 @@ status: in-progress
 owner: ci-hosted-jobs
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T19:39Z
+updated: 2026-12-23T21:02Z
 ---
 
 ## Goal
@@ -32,3 +32,12 @@ Found on 2026-12-23 by the agent of T858: a part of the framework's checks that 
   - Both coordinators have the figures; the workflow files wait for their word. A full kit run with x86_64 is started to prove the kit.yml part.
 - 2026-12-23T19:39Z The kit coordinator says yes to 22110c451, once the full run 51421014369 is green and the OS coordinator has read both workflow files. No fifth part for the desktop check; the step after a landing goes into the coordinator's landing steps.
   - Asked for in addition: the document says which parts make the second x86_64 shard longer. By the hosted job they take 560 s together: lifetime 126, compositor-gone 76, content-size 66, material 47, overlay-surfaces 32, the other twenty 213. It is written when the full run has given the shard's real time.
+- 2026-12-23T20:39Z The full run 51421014369, one job still going (behaviour-2 on x86_64, the one that matters here): every arm64 job and macOS passed; compositor (x86_64) built in 1 min 30 s. unit-pictures (x86_64) is red with five lines of the installed apps' check, all known and repaired in T937, which this branch does not hold yet.
+- 2026-12-23T20:41Z The full run 51421014369 passed and proves the change: behaviour-2 on x86_64 ran all 25 parts under our compositor, 998 PASS, the same four lines unjudged as on arm64. Its one red line, launches.copies.living-file, is t486's; unit-pictures' five are T937's, repaired on main.
+  - The shard took 24m48s and not 15; kit/docs/ci.md says which parts do that.
+  - The kit coordinator lands it when the OS coordinator has read the two workflow files; main is merged into the branch then.
+- 2026-12-23T20:41Z checked: The desktop workflow's four parts run on x86_64 after each landing on main (not on every branch push), and by hand on a branch; their time and what they cost in runners measured
+- 2026-12-23T20:41Z checked: The framework's parts that need our compositor are judged on x86_64 in the runs of main, or it is written why not
+- 2026-12-23T20:41Z unchecked: The desktop workflow's four parts run on x86_64 after each landing on main (not on every branch push), and by hand on a branch; their time and what they cost in runners measured
+- 2026-12-23T20:41Z unchecked: The framework's parts that need our compositor are judged on x86_64 in the runs of main, or it is written why not
+- 2026-12-23T21:02Z launches.copies.living-file is settled by t486-app-lifetime: a broken line in our own trace, on unchanged code (repair on kit/t661-whole-lines). Not of our compositor.

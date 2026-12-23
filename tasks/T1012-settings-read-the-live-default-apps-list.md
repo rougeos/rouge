@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings defaults agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:09Z
+updated: 2026-12-23T20:52Z
 blocked: Waiting for T999 and joint Kit checks on both Linux architectures before landing.
 parent: T645
 ---
@@ -32,3 +32,6 @@ Use the public Kit T999 reader in the Settings controller. Replace the proposed 
 - 2026-12-23T20:09Z Signed the six approved paths locally as 251925354 on 6be36149c. The committed diff matches the approved patch byte for byte. No push.
 - 2026-12-23T20:09Z blocked: Waiting for T999 and joint Kit checks on both Linux architectures before landing.
 - 2026-12-23T20:09Z Verified signature and diff of 251925354. Kit has the request for a joint run after T999. The previous three changes are scheduled for the fifth batch.
+- 2026-12-23T20:22Z Kit confirmed it will include the Settings reader 251925354 with T999. The three invitation and search patches already match the reviewed versions on the joint branch at c2c449a1d.
+- 2026-12-23T20:50Z Kit reported that the T999 application list passed its focused checks at 56799a5ce. All 16 deliberate faults were detected. The signed Settings change 251925354 can join it. The combined workflow and translated names on the image still need checking.
+- 2026-12-23T20:52Z Reviewed e1edb069b in the combined branch at 561377b63. The Settings files match 251925354 and the lockfile adds the same localization dependency. The other lockfile difference is Kit’s separate file access dependency. Both Linux workflow results are still needed.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T20:15Z
+updated: 2026-12-23T20:55Z
 parent: T165
 ---
 
@@ -60,3 +60,14 @@ Three later stages of the plan (4, 5 and 7) and the base system's part (T172) bu
   - The formats' data is one file, made by a small program (kit/crates/intl/data) from ICU4X's published crates; it is mapped, or carried by a program.
   - With no file every format has a plain form (2026-12-18 14:05), for a journal.
   - Unicode's texts for fourteen languages are not put in the repository: a command run by hand compares against the platform's Intl, and the checks hold a short list.
+- 2026-12-23T20:31Z Step 1's whole run (51425098509, c116f55b3) is read by the coordinator: 0 FAIL on arm64 and macOS. It is in the fifth tree.
+- 2026-12-23T20:49Z Step 2 is written and checked, on kit/t171-formats at 31d213eff, on top of step 1.
+  - Nine formats: dates, times, both together, relative times, lists, durations, percents, currencies, sizes of files.
+  - On hosted runners of both architectures all 29 tests pass; seventeen faults put in on purpose are each seen by a test.
+  - 327 values in fourteen languages against the platform's Intl: 310 the same. The others are named in the crate's page; one kind is a fault of ICU4X (the percent sign in Arabic and Persian digits).
+  - A program that only sends or shows messages is as small as in step 1 (197 and 262 KB on arm64, 214 and 295 KB on x86_64); one that writes dates and lists is 459 KB, 479 KB on x86_64.
+  - The data file is 927 KB for every language, 180 KB for sixteen. A format takes 1 to 6 microseconds, so nothing is cached.
+  - Left: a whole kit run of it, after step 1 is on main.
+- 2026-12-23T20:55Z Step 1 is ready to land: kit/t171-messages at f8a0f82c6.
+  - The whole kit run 51425098509 passed on c116f55b3: arm64, x86_64, the compositor and macOS.
+  - Since then four small commits, checked on a hosted runner: a message that cannot be shown is told once and a hundred at most, an option nothing follows is refused, an unreadable catalog is named by its domain cut short, and the page's figures. 20 tests of the crate and 53 of the package pass, and the three faults put in on purpose are seen.

@@ -138,6 +138,8 @@ pub struct SceneInput<'a> {
     pub focused: Option<Window>,
     /// The popups that have gone and are still seen (leaving.rs).
     pub gone: &'a [crate::leaving::Gone],
+    /// The front window is fullscreen, or a dialog over one (mode.rs).
+    pub front_full: bool,
 }
 
 /// A `SceneInput` from `Comp`'s fields, so that its backend (which holds
@@ -172,6 +174,7 @@ macro_rules! scene_input {
             grabbed: $c.grab_window.as_ref(),
             focused: $c.seat.get_keyboard().and_then(|k| k.current_focus()).and_then(|f| $c.window_of(&f)),
             gone: &$c.leaving.gone,
+            front_full: $c.mode_front_fullscreen(),
         }
     }};
 }
@@ -1644,7 +1647,6 @@ where
     // The overlay above everything; the top layer above the windows, unless
     // the front window is fullscreen (mode.rs): then below it.
     let (overlay, top): (Vec<&LayerSurface>, Vec<&LayerSurface>) = upper.into_iter().partition(|l| l.layer() == Layer::Overlay);
-    let front_full = s.space.elements().last().and_then(|w| s.frames.get(&crate::state::win_id(w))).is_some_and(|f| f.backdrop.is_some());
     let layer = |r: &mut R, out: &mut Vec<OutElem<R>>, l: &LayerSurface| {
         if let Some(geo) = map.layer_geometry(l) {
             let loc = geo.loc.to_physical_precise_round(scale);
@@ -1663,7 +1665,7 @@ where
     for l in &overlay {
         layer(r, &mut out, l);
     }
-    if !front_full {
+    if !s.front_full {
         // The desktop's corners (corners.rs) under the top layer's surfaces
         // that reserve the top edge (the bar), above its others and the
         // windows; none under a full-screen window.
@@ -1728,7 +1730,7 @@ where
             Some(f) => window_framed(r, &mut out, w, f, origin - out_geo.loc, out_geo.loc, scale, s),
         }
     }
-    if front_full {
+    if s.front_full {
         for l in &top {
             layer(r, &mut out, l);
         }

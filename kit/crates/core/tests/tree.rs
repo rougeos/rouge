@@ -60,12 +60,64 @@ fn patches_merge_and_remove_props() {
     assert!(t.apply(Op::Patch { id: 99, changes: Map::new() }).is_err());
 }
 
+/// The props the log names as left out of elements of `kind`, sorted.
+fn named(t: &mut Tree, kind: &str) -> Vec<String> {
+    let start = format!("{kind}: the prop ");
+    let mut at: Vec<String> = t
+        .take_warnings()
+        .iter()
+        .map(|w| w.strip_prefix(&start).and_then(|w| w.split_once(" cannot be read and is left out: ")).unwrap_or_else(|| panic!("{w}")).0.to_string())
+        .collect();
+    at.sort();
+    at
+}
+
 #[test]
-fn bad_props_become_defaults_with_a_warning() {
+fn a_prop_that_cannot_be_read_costs_only_itself() {
     let mut t = Tree::default();
-    t.apply(Op::Create { id: 1, kind: Kind::View, props: props(json!({"disabled": "yes"})) }).unwrap();
-    assert!(!t.nodes[&1].props.disabled);
-    assert_eq!(t.take_warnings().len(), 1);
+    // A wrong type; in the style, a word of a later framework, and under it a value that lacks what it
+    // needs.
+    let some = json!({"id": "a", "label": "Save", "role": "button", "disabled": "yes",
+        "tw": {"w": 40, "curve": "square", "hover": {"opacity": 0.5, "presence": {}}}});
+    t.apply(Op::Create { id: 1, kind: Kind::View, props: props(some.clone()) }).unwrap();
+    let p = &t.nodes[&1].props;
+    assert_eq!((p.id.as_deref(), p.label.as_deref(), p.disabled), (Some("a"), Some("Save"), false));
+    assert!(p.role.is_some());
+    let kept = kit_core::props::Props::decode(&props(json!({"tw": {"w": 40, "hover": {"opacity": 0.5}}}))).unwrap();
+    assert_eq!(format!("{:?}", p.tw), format!("{:?}", kept.tw));
+    assert_eq!(named(&mut t, "view"), ["disabled", "tw.curve", "tw.hover.presence"]);
+    // Named once for each kind, whatever is created or patched after.
+    t.apply(Op::Create { id: 2, kind: Kind::View, props: props(some.clone()) }).unwrap();
+    t.apply(Op::Patch { id: 1, changes: props(json!({"label": "Open", "disabled": 3})) }).unwrap();
+    assert_eq!(t.nodes[&1].props.label.as_deref(), Some("Open"));
+    assert!(t.take_warnings().is_empty());
+    t.apply(Op::Create { id: 3, kind: Kind::Text, props: props(some) }).unwrap();
+    assert_eq!(t.take_warnings().len(), 3);
+    // One that can be read again is read.
+    t.apply(Op::Patch { id: 1, changes: props(json!({"disabled": true})) }).unwrap();
+    assert!(t.nodes[&1].props.disabled);
+}
+
+#[test]
+fn an_unreadable_value_in_a_template_costs_only_itself() {
+    let mut t = Tree::default();
+    let template = json!({"kind": "view", "props": {"role": "option", "tw": {"h": 24, "curve": "square"}},
+        "bind": {"label": {"f": "name"}},
+        "styles": [{"by": {"f": "on"}, "cases": {"true": {"opacity": 0.5, "curve": "square"}}}, {"by": {"shout": 1}, "cases": {}}],
+        "children": [
+            {"kind": "text", "bind": {"text": {"f": "name"}, "label": {"shout": {"f": "name"}}}},
+            {"kind": "text", "props": {"text": "new"}, "bind": {"shown": {"shout": {"f": "name"}}}}]});
+    t.apply(Op::Create { id: 1, kind: Kind::TList, props: props(json!({"template": template, "key": "name"})) }).unwrap();
+    let row = t.lists[&1].template.clone().expect("the template is kept");
+    let rec = json!({"name": "Bread", "on": "true"});
+    let p = row.props_for(&rec, 0.0).unwrap();
+    assert_eq!(p.label.as_deref(), Some("Bread"));
+    let kept = kit_core::props::Props::decode(&props(json!({"tw": {"h": 24, "opacity": 0.5}}))).unwrap();
+    assert_eq!(format!("{:?}", p.tw), format!("{:?}", kept.tw));
+    assert_eq!(row.children[0].props_for(&rec, 0.0).unwrap().text.as_deref(), Some("Bread"));
+    assert!(row.children[1].props_for(&rec, 0.0).is_none(), "shown in no row, where it cannot be told which");
+    let at = ["text.bind.label", "text.bind.shown", "view.styles.by", "view.styles.curve", "view.tw.curve"];
+    assert_eq!(named(&mut t, "tlist"), at.map(|a| format!("template.{a}")));
 }
 
 #[test]
@@ -223,6 +275,19 @@ fn the_focus_is_asked_for_inside_a_node() {
     // Answered whatever the node, also one that is gone.
     assert_eq!(t.take_effects(), vec![Effect::FocusPlace(1, 7), Effect::FocusPlace(9, 8)]);
     assert_eq!([t.is_inside(1, 1), t.is_inside(2, 1), t.is_inside(1, 2), t.is_inside(3, 1), t.is_inside(2, 9)], [true, true, false, false, false]);
+}
+
+#[test]
+fn a_selects_list_is_a_menu_on_macos() {
+    use kit_core::role::Role;
+    let mut t = Tree::default();
+    // A select's list, an overlay, its option in a column; and a list box of the page's own.
+    apply(&mut t, r#"[["c",1,"view",{"role":"listbox","overlay":{"anchor":"size"}}],["c",2,"view",{"role":"none"}],["c",3,"view",{"role":"option"}],
+        ["c",4,"view",{"role":"listbox"}],["c",5,"view",{"role":"option"}],["c",6,"view",{"role":"option"}],["c",7,"view",{"role":"button"}],["c",8,"view",{}],
+        ["a",0,1,0],["a",1,2,0],["a",2,3,0],["a",0,4,1],["a",4,5,0],["a",0,6,2],["a",2,7,1],["a",2,8,2]]"#);
+    let told: Vec<_> = (1..=9).map(|id| t.mac_role(id)).collect();
+    let (menu, item, list, option) = (Some(Role::Menu), Some(Role::MenuItem), Some(Role::ListBox), Some(Role::Option));
+    assert_eq!(told, [menu, Some(Role::None), item, list, option, option, Some(Role::Button), None, None]);
 }
 
 #[test]

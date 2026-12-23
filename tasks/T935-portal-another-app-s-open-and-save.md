@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:09Z
+updated: 2026-12-23T20:52Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -125,3 +125,24 @@ Lean: 1
   - Under way: all deliberate breaks on this head. Then one trial with the framework's repaired half.
 - 2026-12-23T20:09Z The framework's half compiled and its checks passed on Linux arm64 at f7eadf24c (hosted job gh-51424170083): core 332 of 332, files 60 of 60, the apps package 139 with 1 skipped, three times over, launches 194 passed and 4 not judged there.
   - The branch is at 23078596c now, one unused import less. On it run the faults put back one at a time (gh-51427114962, gh-51427137266, gh-51427157522) and the same checks on x86_64 (gh-51427175912).
+- 2026-12-23T20:20Z The branch holds the joint tree now (c81658a1d), so it no longer trails main. Two places were settled by hand: the list of changes, and the volumes' check, which keeps both sides.
+  - The new native functions are in the interface's list (shared.json).
+  - Of the faults, 27 of the 29 in the second job were caught. One had not compiled, a fault of the fault. One was missed: nothing noticed when a mount on the way was asked whether it is a link. The code was right, the check has the case now.
+  - Checks of the merged head and these two faults run next; the other faults and x86_64 of 23078596c still run.
+- 2026-12-23T20:26Z The framework's half at 23078596c, before the merge, is checked on both architectures.
+  - x86_64 (gh-51427175912): core 332 of 332, files 60 of 60, the apps package 139 with 1 skipped, three times over, launches 194 passed.
+  - Faults: the package's 17 and the bus's 7 are all caught (gh-51427157522). Of the core's 58, 56 are settled; the last two run as gh-51430550633.
+  - The merged head 0afdf5624 cannot be checked in full: the joint tree at c2c449a1d does not build by itself. The coordinator has the two places.
+- 2026-12-23T20:30Z The coordinator has read both halves' repairs line by line against the 28 points of the two outside readings and accepts them. What is left before the landing: both on one tree with the new renderer pin, and the joint trial on arm64 and x86_64.
+- 2026-12-23T20:31Z The framework's half is ready for the trial of both halves: 1171d6f14 on kit/t625-default-apps, merged with the joint tree at 57991db97.
+  - Before the merge every check passed on both architectures, and all 82 faults put back one at a time were noticed.
+  - The merged tree's own checks run as gh-51431133716.
+- 2026-12-23T20:38Z - The service's half after both outside readers: the coordinator has read the changes and accepts them.
+  - The full desktop workflow is green on abf151a0c (run 51430142667, all seven jobs; the portal's job: 88 and 231 checks). The same checks pass on x86_64, without the step for slow and dead disks, which needs a mount the container there does not allow (gh-51428496146).
+  - 58 deliberate breaks, each seen to fail a check.
+  - The branch now holds both halves: 0fd00d366, merged with the framework's 1171d6f14 on the joint tree. The trial of both together runs on arm64 (gh-51432776375) and x86_64 (gh-51432792145).
+- 2026-12-23T20:47Z - Both halves together pass on arm64 (gh-51432776375) and x86_64 (gh-51432792145), on two kinds of file system each, at 0fd00d366 on kit/t935-file-dialogs. The head is with the coordinator for the next joint tree.
+  - Not checked yet: the step for slow and dead disks on x86_64, the real Files, and the image. The last two are this task's third step.
+- 2026-12-23T20:50Z The merged head of the framework's half is read: 1171d6f14 passes the core's 20 test programs (gh-51434296721), and the module, the package, files and launches (gh-51431133716), on arm64.
+- 2026-12-23T20:52Z - Both halves are in the joint tree, by the coordinator.
+  - Next: whether the portal's front end takes the dialogs when Files is there, as far as a Linux machine shows it: the two files we install, with the dialogs named in them; the real document portal; an app in a sandbox; a GTK app that asks by itself. So that only the image is left for the third step.

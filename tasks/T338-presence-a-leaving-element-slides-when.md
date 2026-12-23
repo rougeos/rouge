@@ -5,7 +5,10 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T20:07Z
+updated: 2026-12-23T20:52Z
+blocked: waiting for the owner's answer
+waiting: the owner
+preview: canvas kit/t338-compare: Desktop: the old title as the track changes (compare)
 ---
 
 ## Goal
@@ -14,9 +17,31 @@ Seen in the lock screen's round (2026-12-21): an element that leaves with a fade
 
 A leaving element stays where it was on screen while it fades, whatever its parent does. CrossFade with an instant resize in a centered parent may show the same.
 
+## Choice
+
+When the track changes, may the old title fade where it stands?
+
+Today the old title first jumps 7 to 18 points to the side, and fades there. It is a fault of the framework: the item takes the new title's width at once, and what is leaving moves with it. The repair is ready.
+
+I ask because you designed this change of title, and the repair changes how it looks.
+
+Open Preview shows both: today's above, the repaired one below. Next Track moves both at once. The lower one is a stand-in that draws what the repair does, so that nothing has to be compiled on your Mac.
+
+1. Yes: it fades where it stands
+2. No: keep today's look for this title
+3. Not yet: I will say more in the thread
+
+Lean: 1
+
+## Thread
+
+- 2026-12-23T20:45Z agent, iteration 1: now playing in the black bar, today and repaired: the old title as the track changes
+  - press Next Track, which goes on in both at once, and watch the old title as it fades. Today it first jumps 7 to 18 points to the side; repaired, it fades where it stands. The repaired one is a stand-in on today's renderer; at rest the two are the same
+  - your turn: may the old title fade where it stands, or keep today's jump?
+
 ## Done when
 
-- [ ] Reproduced in a small entry: a centered row losing a child that fades out; and CrossFade with resize instant in a centered parent
+- [x] Reproduced in a small entry: a centered row losing a child that fades out; and CrossFade with resize instant in a centered parent
 - [ ] The cause and the fix (in the framework's presence handling, or a renderer change through the fork), with a behaviour check that reads the leaving element's place over the frames of its fade
 - [ ] The lock screen's workaround removed if the fix makes it unneeded
 
@@ -39,3 +64,19 @@ A leaving element stays where it was on screen while it fades, whatever its pare
   - a box pushed by a line above it that gets taller (the motion page) was held; it carries what leaves it again,
   - and a box on its way on a spring was taken for one that jumped when something else changed (the bar's title, 2 to 3 points).
   - Next: the same job again with both cases in the check, and with the accepted now playing title (T313) played, for its figures.
+- 2026-12-23T20:37Z checked: Reproduced in a small entry: a centered row losing a child that fades out; and CrossFade with resize instant in a centered parent
+- 2026-12-23T20:37Z The narrower repair is proven (job gh-51426779602, hosted arm64, head 7734e328b): 10 of 10 leaving-place checks in 3 of 3 plays, and 754 checks in the 14 other parts, none failed, none unjudged. kit/t338-leaving-place is at 032108e6d, which adds notes only.
+  - What is seen to change in the designs that have checks:
+  - Now playing as accepted in T313 (one cross-fade of title and artist): the old text stays where it stood. Today it jumps by 7 to 18 points at the first frame of its fade (14.6, 10.5, 18.5 and 6.6 on the four track changes).
+  - Now playing as one system with the overlays (T194): nothing moves. The 2 to 3 points of the first version are gone.
+  - The lock screen's line under the field: held by the renderer in place of the fixed width.
+  - Not run: x86_64 and macOS. The second and third 'Done when' stay open until the patch is in the pin and the branch is on main.
+- 2026-12-23T20:41Z The coordinator's word (2026-12-23T20:40Z): the owner sees the changed title in now playing before this lands.
+  - The branch has main and the fifth joint tree, and the renderer's pin with the patch (9d987067); head 46b143c1f. One run on arm64, x86_64 and macOS is started.
+  - The preview is not on this task yet: a branch's macOS run keeps no native module, and a preview takes only one that main's workflow made. Opening it would compile on the Mac.
+  - Waiting for the coordinator's choice of how to show it.
+- 2026-12-23T20:45Z preview: canvas kit/t338-compare: Desktop: the old title as the track changes (compare)
+- 2026-12-23T20:45Z A comparison for the owner is ready (kit/t338-compare, 349d0162b, from main; it is not to land): the now playing item as it is today, and a stand-in for the repaired one, with one button that moves both to the next track.
+  - Played off-screen on main's own module: at rest the two are the same, byte for byte, on all four tracks. The item takes the same widths as in the hosted job, so today's jumps are the same: 14.6, 10.5, 18.5 and 6.6 points. The stand-in's old text did not move in the frames read.
+  - The preview compiles nothing: it found main's module. Iteration 1 is posted. Waiting for the owner.
+- 2026-12-23T20:52Z asked: When the track changes, may the old title fade where it stands? Today the old title first jumps 7 to 18 points to the side, and fades there. It is a fault of the framework: the item takes the new title's width at once, and what is leaving moves with it. The repair is ready. I ask because you designed this change of title, and the repair changes how it looks. Open Preview shows both: today's above, the repaired one below. Next Track moves both at once. The lower one is a stand-in that draws what the repair does, so that nothing has to be compiled on your Mac. (1: Yes: it fades where it stands; 2: No: keep today's look for this title; 3: Not yet: I will say more in the thread)
