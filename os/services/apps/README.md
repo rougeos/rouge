@@ -34,7 +34,7 @@ Flatpak's functions are declared by hand. The published bindings (`libflatpak` 0
   - An app's own file of what it asks for. The service reads one line of it, the runtime's name.
 - **Time.** A call's process is ended after 28 seconds. A refresh's is ended after two minutes without a byte from the source, and after an hour in all. The caller then gets `Offline` or `SourceDown`.
 - **What a call's process gets.** The call, after its caller was checked and it was parsed, and where the apps are. It is a new start of the program, never a copy of the service with its threads, and the caller's connection is closed to it.
-- **What ends with it.** Everything the library started from it: the whole process group is killed. If the service itself is killed, the process ends too, and systemd ends whatever is left of the unit.
+- **What ends with it.** Everything the library started from it: the whole process group is killed. A process that left the group does not hold the call: its output is not waited for. If the service itself is killed, the process ends too, and systemd ends whatever is left of the unit.
 - **A fault in the library**, on what a source sent, ends that one call's process. The service and the other calls go on.
 - **What others on the machine see.** Nothing of what is asked: a call goes to its process on standard input, never as an argument, which every account can read.
 - **Limits.** Eight connections at once. A refresh is shared by its callers, so many callers do not start many. The unit bounds memory and tasks.

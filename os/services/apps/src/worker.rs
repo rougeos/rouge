@@ -70,37 +70,36 @@ impl Worker {
         let out = child.stdout.take();
         let (say, heard) = mpsc::channel();
         let end = Instant::now() + limits.total;
-        let said = std::thread::scope(|s| {
-            s.spawn(move || {
-                for line in out.into_iter().flat_map(|o| BufReader::new(o).lines()).map_while(Result::ok) {
-                    if say.send(serde_json::from_str::<Said>(&line)).is_err() {
-                        return;
-                    }
+        // Not waited for: a process that left the group may keep the output
+        // open for as long as it lives, and only this thread waits with it.
+        std::thread::spawn(move || {
+            for line in out.into_iter().flat_map(|o| BufReader::new(o).lines()).map_while(Result::ok) {
+                if say.send(serde_json::from_str::<Said>(&line)).is_err() {
+                    return;
                 }
-            });
-            let said = loop {
-                let left = limits.silence.min(end.saturating_duration_since(Instant::now()));
-                match heard.recv_timeout(left) {
-                    Ok(Ok(Said::Fetched(percent))) => on_percent(percent),
-                    Ok(Ok(last)) => break Ok(last),
-                    Ok(Err(e)) => break Err(format!("the worker's word is not one: {e}")),
-                    Err(RecvTimeoutError::Disconnected) => break Err("the worker ended without an answer".into()),
-                    Err(RecvTimeoutError::Timeout) => {
-                        eprintln!("rouge-apps: {call:?}: stopped, too slow");
-                        break Ok(Said::Failed(if call.asks_a_source() { of_network(is_offline) } else { Reason::Failed }));
-                    }
-                }
-            };
-            // It has nothing more to do, whatever it was at, nor has what
-            // the library started from it (gpg, or our reader of names): the
-            // whole group ends. A refresh cut here is as one cut by a power
-            // failure: the old catalogue stays.
-            // SAFETY: a number and a signal. The group is the child's, whose
-            // number is not free before the wait below.
-            unsafe { libc::killpg(child.id() as i32, libc::SIGKILL) };
-            let _ = child.wait();
-            said
+            }
         });
+        let said = loop {
+            let left = limits.silence.min(end.saturating_duration_since(Instant::now()));
+            match heard.recv_timeout(left) {
+                Ok(Ok(Said::Fetched(percent))) => on_percent(percent),
+                Ok(Ok(last)) => break Ok(last),
+                Ok(Err(e)) => break Err(format!("the worker's word is not one: {e}")),
+                Err(RecvTimeoutError::Disconnected) => break Err("the worker ended without an answer".into()),
+                Err(RecvTimeoutError::Timeout) => {
+                    eprintln!("rouge-apps: {call:?}: stopped, too slow");
+                    break Ok(Said::Failed(if call.asks_a_source() { of_network(is_offline) } else { Reason::Failed }));
+                }
+            }
+        };
+        // It has nothing more to do, whatever it was at, nor has what the
+        // library started from it (gpg, or our reader of names): the whole
+        // group ends. A refresh cut here is as one cut by a power failure:
+        // the old catalogue stays.
+        // SAFETY: a number and a signal. The group is the child's, whose
+        // number is not free before the wait below.
+        unsafe { libc::killpg(child.id() as i32, libc::SIGKILL) };
+        let _ = child.wait();
         said
     }
 }
@@ -109,7 +108,9 @@ impl Worker {
 /// its standard output.
 pub fn work() -> Result<(), String> {
     // It ends with the service, even one that was killed. When the unit
-    // stops, systemd ends all of its processes besides.
+    // stops, systemd ends all of its processes besides. The signal comes at
+    // the end of the THREAD that started this process, not of the service:
+    // that is right only while the same thread waits for it, as run() does.
     // SAFETY: a signal's number, for this process.
     unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) };
     let (apps, call): (Apps, Call) = serde_json::from_reader(std::io::stdin()).map_err(|e| e.to_string())?;
@@ -148,29 +149,52 @@ mod tests {
         stat.rsplit(") ").next().is_some_and(|s| !s.is_empty() && !s.starts_with('Z'))
     }
 
+    /// Has List answered, with a second to do it in, by a script that notes
+    /// the process it starts. What was said, that process, and the time.
+    fn by(name: &str, script: &str) -> (Said, String, Duration) {
+        let dir = std::env::temp_dir().join(format!("rouge-apps-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let program = dir.join("worker");
+        std::fs::write(&program, format!("#!/bin/bash\n{script}\n")).unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let s = Duration::from_secs(1);
+        let limits = Limits { silence: s, total: s };
+        let worker = Worker { program: program.clone(), apps: Apps::of_account(dir.clone()), one: limits, refresh: limits };
+        let start = Instant::now();
+        let said = worker.answer(&Call::List, &|_| {});
+        let took = start.elapsed();
+        let pid = std::fs::read_to_string(program.with_extension("pid")).unwrap().trim().to_string();
+        std::fs::remove_dir_all(&dir).unwrap();
+        (said, pid, took)
+    }
+
+    const ANSWERS: &str = "echo '{\"Answer\":\"x\"}'";
+
     // A worker that starts another process: both end, when the time is up
     // and when the worker has answered.
     #[test]
     fn what_a_worker_started_ends_with_it() {
-        let dir = std::env::temp_dir().join(format!("rouge-apps-worker-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        for (last, is_answer) in [("sleep 300", false), ("echo '{\"Answer\":\"x\"}'", true)] {
-            let program = dir.join(if is_answer { "answers" } else { "hangs" });
-            // Its output is not the pipe's, or the end would wait for it.
-            std::fs::write(&program, format!("#!/bin/sh\nsleep 300 >/dev/null & echo $! > \"$0.pid\"\n{last}\n")).unwrap();
-            std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
-            let s = Duration::from_secs(1);
-            let limits = Limits { silence: s, total: s };
-            let worker = Worker { program: program.clone(), apps: Apps::of_account(dir.clone()), one: limits, refresh: limits };
-            let said = worker.answer(&Call::List, &|_| {});
+        for (last, is_answer) in [("sleep 300", false), (ANSWERS, true)] {
+            let (said, pid, _) = by("group", &format!("sleep 300 & echo $! > \"$0.pid\"\n{last}"));
             assert_eq!(matches!(said, Said::Answer(_)), is_answer, "{said:?}");
-            let pid = std::fs::read_to_string(program.with_extension("pid")).unwrap();
             let end = Instant::now() + Duration::from_secs(5);
-            while is_alive(pid.trim()) {
+            while is_alive(&pid) {
                 assert!(Instant::now() < end, "{last}: what it started is still there");
                 std::thread::sleep(Duration::from_millis(20));
             }
         }
-        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    // A process that left the group (`set -m` gives each job its own) lives
+    // on with the worker's output open. The call ends on time all the same.
+    #[test]
+    fn what_left_the_group_does_not_hold_the_call() {
+        for (last, is_answer) in [("wait", false), (ANSWERS, true)] {
+            let (said, pid, took) = by("left", &format!("set -m; sleep 300 & echo $! > \"$0.pid\"\n{last}"));
+            assert!(is_alive(&pid), "{last}: it did not leave the group, so this shows nothing");
+            let _ = Command::new("kill").args(["-9", &pid]).status();
+            assert_eq!(matches!(said, Said::Answer(_)), is_answer, "{said:?}");
+            assert!(took < Duration::from_secs(3), "{last}: {took:?}");
+        }
     }
 }
