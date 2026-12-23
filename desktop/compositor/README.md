@@ -1253,8 +1253,8 @@ it (`mod_drag`), and docs/window-frames.md describes it as interim.
 A background scene; panels; animations; the shape protocol (a window's own radius); several outputs; hot-plug;
 Xwayland; the session lock; screen capture protocols; input injection; the pointer path of T106;
 the reserved action of T107; minimize; a server frame's hover look; the start-up picture as the first
-frame; a configuration file for the shell's processes; xdg-activation; per-client quotas; a
-BuildStream element.
+frame; a configuration file for the shell's processes; xdg-activation (designed in `docs/activation.md`, T511); per-client
+quotas; a BuildStream element.
 
 Known and accepted: after an app that was not answering answers again, a spinner timer already
 armed asks for one more frame, drawn with nothing changed.
