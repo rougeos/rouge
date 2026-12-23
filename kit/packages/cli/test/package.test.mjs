@@ -174,21 +174,23 @@ test("an id of another author's may have more than three parts", async () => {
   }
 });
 
-test("a trial build takes another id, and every name of the app follows it", async () => {
+test("a trial build takes another id, every name of the app follows it, and its name says that it is a trial", async () => {
   const id = "org.example.SampleTrial";
   const out = fresh("out");
   assert.equal(await packageApp({ dir: SAMPLE, out, framework: FRAMEWORK, arch: "x86_64", id }), id);
-  // What the start reads its bus name, its window's id and its folders from: the declaration.
+  // What the start reads its bus name, its window's id and title, and its folders from: the declaration.
   const [own, trial] = [SAMPLE, join(out, "files/lib/app")].map((dir) => JSON.parse(readFileSync(join(dir, "package.json"), "utf8")));
-  assert.deepEqual(trial, { ...own, kit: { ...own.kit, id } });
+  assert.deepEqual(trial, { ...own, kit: { ...own.kit, id, name: "Sample (Trial)" } });
   assert.equal(readDeclaration(join(out, "files/lib/app")).id, id);
-  // The same package but for the id: in the paths and in the text, nowhere the app's own.
+  assert.match(read(out, `export/share/applications/${id}.desktop`), /^Name=Sample \(Trial\)$/m);
+  assert.match(read(out, `export/share/metainfo/${id}.metainfo.xml`), /<name>Sample \(Trial\)<\/name>/);
+  // The same package but for the id and that word: in the paths and in the text, nowhere the app's own id.
   const swap = (s) => s.replaceAll("com.rougeos.Sample", id);
   const [a, b] = [contents(PACKAGE), contents(out)];
   assert.deepEqual(Object.keys(b).sort(), Object.keys(a).map(swap).sort());
   for (const path of Object.keys(a)) {
     if (!lstatSync(join(PACKAGE, path)).isFile() || path === "files/lib/app/package.json") continue;
-    assert.equal(read(out, swap(path)), swap(read(PACKAGE, path)), path);
+    assert.equal(read(out, swap(path)).replace(" (Trial)", ""), swap(read(PACKAGE, path)), path);
   }
   for (const path of Object.keys(b)) if (lstatSync(join(out, path)).isFile()) assert.ok(!read(out, path).includes("com.rougeos.Sample"), path);
   // The app's own folder is as it was, and the check knows which id it looks for.

@@ -162,9 +162,10 @@ npx kit-react package --framework framework.json --arch x86_64 --out ../../build
 
 - **What follows the id:** the Flatpak's name, the name on the session bus, the window's id, the desktop entry,
   the icon, and the app's folders. So the trial shares no data with the real app, and both can be open.
-- **What does not:** the app's name as people read it, so the two look alike in a list of apps; and any id or
-  folder that the app's own code spells out. An app that takes its
-  folders from `appFolders()` spells none out.
+- **Its name gets "(Trial)" after it**, in the entry and in the window's own name, so that the two are told apart
+  in a list of apps.
+- **What does not follow:** any id or folder that the app's own code spells out. An app that takes its folders
+  from `appFolders()` spells none out.
 - **When it is not needed:** `kit-react dev` and `kit-react start` run the app without a Flatpak, and the
   rule is about Flatpaks. The package we ship is made without `--id`.
 - An id under `com.rougeos` is refused, `com.rougeos.Notes.Devel` too. The app's `package.json` is not changed.

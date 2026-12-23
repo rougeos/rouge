@@ -32,7 +32,8 @@ Each entry says what changed, and one of:
 - **New. `kit-react package --id ID` makes a trial build of an app under another id** (T883;
   [making-an-app.md](making-an-app.md#packaging-it)). On Rouge an app under `com.rougeos` will start only
   from the image (T527), so a package that you install in an account to try it needs an id outside that
-  namespace. The app's bus name, entry, icon and folders follow the id. Without `--id` nothing changes.
+  namespace. The app's bus name, entry, icon and folders follow the id, and its
+  name reads "Notes (Trial)". Without `--id` nothing changes.
 
 - **`ToolbarTitle` leaves 2 pt more between the title and the subtitle** (T667). The subtitle's
   capitals now start 6 pt under the title's baseline, 4 before (owner, 2026-12-23: "Title: let's do

@@ -8,7 +8,8 @@
 //
 // `--id` is for a trial build of one of our apps (T883): on Rouge an id of ours starts from the
 // image alone (T527), so a build that a developer installs in an account needs another. The
-// packaged declaration then says that id, and all that is named after the app follows it.
+// packaged declaration then says that id, and all that is named after the app follows it. Its name
+// gets "(Trial)" after it, so that nobody takes one for the other in a list of apps.
 //
 // Run in the app's folder. It builds the bundle itself, so that the package never holds a stale
 // one and the licenses are those of what the bundle holds. It uses no Flatpak tool and no
@@ -99,8 +100,9 @@ function readApp(dir, trialId) {
   const problem = appIdProblem(trialId);
   if (problem) throw new Error(`--id ${trialId}: ${problem}`);
   if (trialId.startsWith(`${APP_ID_NAMESPACE}.`)) throw new Error(`--id ${trialId}: a trial build takes an id outside ${APP_ID_NAMESPACE}: on Rouge an app under it starts only from the image`);
-  pkg.kit.id = trialId;
-  return { ...app, id: trialId, packageJson: Buffer.from(`${JSON.stringify(pkg, null, 2)}\n`) };
+  const name = `${app.name} (Trial)`;
+  Object.assign(pkg.kit, { id: trialId, name });
+  return { ...app, id: trialId, name, packageJson: Buffer.from(`${JSON.stringify(pkg, null, 2)}\n`) };
 }
 
 /** The icon's drawing: an SVG inside the app's folder. */
