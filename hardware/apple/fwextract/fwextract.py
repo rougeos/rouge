@@ -19,10 +19,11 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import signal
 import stat
 import struct
 import time
-from typing import Any, Iterator, Optional
+from typing import Any, Collection, Iterator, Optional
 
 from apfs import (
     APFS_VOL_ROLE_HARDWARE,
@@ -95,6 +96,36 @@ EXTRACTABLE_SUBSYSTEMS: tuple[str, ...] = ("wifi", "bluetooth", "touchid", "isp"
 EXIT_OK = 0
 EXIT_ERROR = 1
 EXIT_PARTIAL = 2
+EXIT_USAGE = 64
+
+# Per-subsystem resource allowances so a failing subsystem cannot exhaust the
+# run budget of subsequent subsystems.
+SUBSYSTEM_BUDGET_LIMITS: dict[str, dict[str, int]] = {
+    "wifi": {
+        "max_node_visits": 2500,
+        "max_bytes_read": 20 * 1024 * 1024,
+        "max_bytes_inflated": 12 * 1024 * 1024,
+        "max_staged_files": 32,
+    },
+    "bluetooth": {
+        "max_node_visits": 1500,
+        "max_bytes_read": 12 * 1024 * 1024,
+        "max_bytes_inflated": 6 * 1024 * 1024,
+        "max_staged_files": 16,
+    },
+    "touchid": {
+        "max_node_visits": 1000,
+        "max_bytes_read": 8 * 1024 * 1024,
+        "max_bytes_inflated": 3 * 1024 * 1024,
+        "max_staged_files": 8,
+    },
+    "isp": {
+        "max_node_visits": 3000,
+        "max_bytes_read": 28 * 1024 * 1024,
+        "max_bytes_inflated": 20 * 1024 * 1024,
+        "max_staged_files": 16,
+    },
+}
 
 # Strict, fixed allowlist of relative paths permitted inside the runtime
 # firmware_class.path directory.
@@ -112,9 +143,11 @@ ALLOWED_RELPATH_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"^apple/isp_[0-9]{4}_[0-9]{2}XX\.dat$"),
 )
 
-# Active Apple ISP sensor tuning setfiles supported by our pinned 7.4.0 kernel
+# Active Apple ISP sensor tuning setfiles supported by our pinned kernel
 # (drivers/media/platform/apple/isp/isp-cam.c), keyed by big-endian magic word.
-# Each entry is (name, padded_target_size, raw_file_size).
+# Each entry is (name, target_size, raw_file_size) matching struct isp_setfile's
+# size and (file_size ?: size): raw_file_size bytes are copied from the daemon
+# image and zero-padded to target_size when raw_file_size < target_size.
 ISP_SETFILE_ALIGNMENT = 0x1000
 ISP_SETFILES: dict[int, tuple[str, int, int]] = {
     0x18200103: ("1820_01XX", 0x442C, 0x442C),
@@ -197,6 +230,27 @@ class ExtractError(RuntimeError):
     """Unrecoverable policy or staging error."""
 
 
+class TerminationRequested(BaseException):
+    """Raised on SIGTERM so subsystem Exception handlers never swallow termination."""
+
+
+@contextlib.contextmanager
+def _ignore_sigterm() -> Iterator[None]:
+    """Ignore SIGTERM while cleanup is running so a second signal cannot interrupt it."""
+    try:
+        prev = signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    except (ValueError, OSError):
+        yield
+        return
+    try:
+        yield
+    finally:
+        try:
+            signal.signal(signal.SIGTERM, prev)
+        except (ValueError, OSError):
+            pass
+
+
 def _is_clean_ascii(text: str) -> bool:
     return text.isascii() and all(0x20 <= ord(ch) <= 0x7E for ch in text)
 
@@ -262,7 +316,7 @@ class StagedFile:
     """One verified firmware payload ready to stage atomically."""
 
     relpath: str
-    data: bytes
+    data: bytes | bytearray
     mode: int
     subsystem: str
     source: str
@@ -805,7 +859,7 @@ def extract_wifi_from_container(
             continue
         chip, step = m_dir.group(1), m_dir.group(2)
         entries = container.list_dir(sys_vol, subdir.inode)
-        inode_cache: dict[int, bytes] = {}
+        inode_cache: dict[int, bytes | bytearray] = {}
 
         for entry in entries:
             if entry.kind not in (DT_REG, DT_LNK):
@@ -820,7 +874,6 @@ def extract_wifi_from_container(
             target = container.resolve_dir_entry(sys_vol, entries, entry)
             if target.inode in inode_cache:
                 data = inode_cache[target.inode]
-                run_budget.charge_bytes_inflated(len(data))
             else:
                 data = container.read_file(
                     sys_vol, target.inode, MAX_WIFI_FILE_BYTES, allow_compressed=True
@@ -853,7 +906,7 @@ def extract_bluetooth_from_container(
         raise APFSRefusal("malformed", "/usr/share/firmware/bluetooth is not a directory")
 
     entries = container.list_dir(sys_vol, bt_dir.inode)
-    inode_cache: dict[int, bytes] = {}
+    inode_cache: dict[int, bytes | bytearray] = {}
 
     best: dict[tuple[str, str, Optional[str], str], tuple[int, str, DirEntry]] = {}
     for entry in entries:
@@ -884,7 +937,6 @@ def extract_bluetooth_from_container(
         target = container.resolve_dir_entry(sys_vol, entries, entry)
         if target.inode in inode_cache:
             data = inode_cache[target.inode]
-            run_budget.charge_bytes_inflated(len(data))
         else:
             data = container.read_file(
                 sys_vol, target.inode, MAX_BT_FILE_BYTES, allow_compressed=True
@@ -900,7 +952,6 @@ def extract_bluetooth_from_container(
                 if fallback in staged:
                     raise ExtractError(f"ambiguous duplicate firmware target {fallback!r}")
                 run_budget.charge_staged_file()
-                run_budget.charge_bytes_inflated(len(data))
                 staged[fallback] = StagedFile(
                     relpath=fallback, data=data, mode=0o644, subsystem="bluetooth", source=source_label
                 )
@@ -940,43 +991,57 @@ def _isp_daemon_candidates(isp_compat: list[str]) -> tuple[str, ...]:
 
 
 def extract_isp_setfiles_from_bytes(
-    data: bytes,
+    data: bytes | bytearray | memoryview,
     source_label: str,
     existing: Optional[dict[str, StagedFile]] = None,
 ) -> dict[str, StagedFile]:
     """Scan a 4 KiB-aligned camera daemon image for known ISP sensor setfiles.
 
     Identical copies across fat Mach-O slices are deduplicated; conflicting
-    payloads for the same setfile name raise ExtractError.
+    payloads for the same setfile name raise ExtractError. Tuning file contents
+    beyond the header are not parsed further because they come from the sealed
+    system volume.
     """
     staged: dict[str, StagedFile] = {} if existing is None else existing
     mv = memoryview(data)
-    limit = len(data) - 32
-    for offset in range(0, limit + 1, ISP_SETFILE_ALIGNMENT):
+    data_len = len(mv)
+    limit = data_len - 32
+    offset = 0
+    while offset <= limit:
         hdr = struct.unpack_from(">8I", mv, offset)
         if not _isp_setfile_header_valid(hdr):
+            offset += ISP_SETFILE_ALIGNMENT
             continue
         spec = ISP_SETFILES.get(hdr[0])
         if spec is None:
+            offset += ISP_SETFILE_ALIGNMENT
             continue
         name, target_size, raw_size = spec
-        if offset + raw_size > len(data):
+        if offset + raw_size > data_len:
             raise ExtractError(f"truncated ISP setfile {name!r} at offset {offset:#x}")
-        padded_len = (target_size + 63) & ~63
-        payload = bytes(mv[offset : offset + raw_size]) + bytes(padded_len - raw_size)
         rel = validate_relpath(f"apple/isp_{name}.dat")
+        raw_slice = mv[offset : offset + raw_size]
         prev = staged.get(rel)
         if prev is not None:
-            if prev.data != payload:
+            # Compare duplicate slices directly via memoryview before copying.
+            if memoryview(prev.data)[:raw_size] != raw_slice:
                 raise ExtractError(f"conflicting ISP setfile payloads for {rel!r}")
-            continue
-        staged[rel] = StagedFile(
-            relpath=rel,
-            data=payload,
-            mode=0o644,
-            subsystem="isp",
-            source=source_label,
-        )
+        else:
+            if target_size > raw_size:
+                buf = bytearray(target_size)
+                buf[:raw_size] = raw_slice
+                payload: bytes | bytearray = buf
+            else:
+                payload = bytes(raw_slice)
+            staged[rel] = StagedFile(
+                relpath=rel,
+                data=payload,
+                mode=0o644,
+                subsystem="isp",
+                source=source_label,
+            )
+        stride = (raw_size + ISP_SETFILE_ALIGNMENT - 1) & ~(ISP_SETFILE_ALIGNMENT - 1)
+        offset += max(ISP_SETFILE_ALIGNMENT, stride)
     return staged
 
 
@@ -1176,7 +1241,7 @@ def extract_touchid_from_container(
     return staged
 
 
-def _write_all_fd(fd: int, data: bytes) -> None:
+def _write_all_fd(fd: int, data: bytes | bytearray) -> None:
     view = memoryview(data)
     written = 0
     while written < len(view):
@@ -1200,34 +1265,50 @@ def _fsync_dir(path: Path) -> None:
         os.close(fd)
 
 
-def _ensure_safe_output_dir(output_dir: Path, create_parent: bool = True) -> None:
-    if output_dir.is_symlink():
-        raise ExtractError(f"output directory {output_dir} must not be a symlink")
+def _validate_output_dir_raw(output_dir: Path | str) -> Path:
+    """Validate raw output_dir string before Path/resolve normalization."""
+    raw = os.fspath(output_dir)
+    if not raw or "\x00" in raw:
+        raise ExtractError(f"invalid output directory {output_dir!r}")
+    stripped = raw.rstrip("/")
+    if not stripped:
+        raise ExtractError(f"refusing to wipe or stage into protected path {output_dir!r}")
+    leaf = stripped.rsplit("/", 1)[-1]
+    if leaf in ("", ".", ".."):
+        raise ExtractError(f"output directory {output_dir!r} must not end in '.' or '..'")
+    return Path(raw)
+
+
+def _ensure_safe_output_dir(output_dir: Path | str, create_parent: bool = True) -> Path:
+    path = _validate_output_dir_raw(output_dir)
+    if path.is_symlink():
+        raise ExtractError(f"output directory {path} must not be a symlink")
     # Check raw normalized path against FORBIDDEN_OUTPUT_DIRS before creating any parent.
-    raw_norm = Path(os.path.normpath(str(output_dir)))
+    raw_norm = Path(os.path.normpath(str(path)))
     if raw_norm in FORBIDDEN_OUTPUT_DIRS or len(raw_norm.parts) < 3:
-        raise ExtractError(f"refusing to wipe or stage into protected path {output_dir}")
-    if create_parent and not output_dir.parent.exists():
-        output_dir.parent.mkdir(parents=True, mode=0o755, exist_ok=True)
-    resolved_parent = output_dir.parent.resolve()
-    candidate = resolved_parent / output_dir.name
+        raise ExtractError(f"refusing to wipe or stage into protected path {path}")
+    if create_parent and not path.parent.exists():
+        path.parent.mkdir(parents=True, mode=0o755, exist_ok=True)
+    resolved_parent = path.parent.resolve()
+    candidate = resolved_parent / path.name
     if candidate in FORBIDDEN_OUTPUT_DIRS or len(candidate.parts) < 3:
-        raise ExtractError(f"refusing to wipe or stage into protected path {output_dir}")
+        raise ExtractError(f"refusing to wipe or stage into protected path {path}")
 
-    if output_dir.exists():
-        st = os.lstat(output_dir)
+    if path.exists():
+        st = os.lstat(path)
         if not stat.S_ISDIR(st.st_mode):
-            raise ExtractError(f"output path {output_dir} exists and is not a directory")
+            raise ExtractError(f"output path {path} exists and is not a directory")
+    return path
 
 
-def wipe_output_dir(output_dir: Path) -> int:
+def wipe_output_dir(output_dir: Path | str) -> int:
     """Remove every pre-existing entry inside output_dir safely."""
-    _ensure_safe_output_dir(output_dir)
-    if not output_dir.exists():
-        output_dir.mkdir(parents=True, mode=0o755)
+    out_path = _ensure_safe_output_dir(output_dir)
+    if not out_path.exists():
+        out_path.mkdir(parents=True, mode=0o755)
         return 0
     removed = 0
-    for child in list(output_dir.iterdir()):
+    for child in list(out_path.iterdir()):
         st = os.lstat(child)
         if stat.S_ISDIR(st.st_mode) and not stat.S_ISLNK(st.st_mode):
             shutil.rmtree(child)
@@ -1237,38 +1318,44 @@ def wipe_output_dir(output_dir: Path) -> int:
     return removed
 
 
+def _cleanup_failed_manifest(output_dir: Path, manifest_path: Optional[Path]) -> None:
+    """Remove only this run's manifest file without touching output_dir."""
+    if manifest_path is None:
+        return
+    try:
+        if not str(manifest_path) or str(manifest_path) == ".":
+            return
+        st = os.lstat(manifest_path)
+        if stat.S_ISREG(st.st_mode) and not stat.S_ISLNK(st.st_mode):
+            lock_path = output_dir.parent.resolve() / STAGING_LOCK_NAME
+            if manifest_path.resolve() != lock_path:
+                os.unlink(manifest_path)
+                _fsync_dir(manifest_path.parent)
+    except OSError:
+        pass
+
+
 def _cleanup_failed_output(
-    output_dir: Path,
+    output_dir: Path | str,
     manifest_path: Optional[Path] = None,
 ) -> None:
     """Remove any pre-existing output_dir after a failed run so no stale firmware remains."""
     try:
-        _ensure_safe_output_dir(output_dir, create_parent=False)
+        out_path = _ensure_safe_output_dir(output_dir, create_parent=False)
     except ExtractError:
-        pass
+        out_path = Path(os.fspath(output_dir))
     else:
-        if output_dir.exists():
+        if out_path.exists():
             try:
-                shutil.rmtree(output_dir)
-                _fsync_dir(output_dir.parent)
+                shutil.rmtree(out_path)
+                _fsync_dir(out_path.parent)
             except OSError:
                 try:
-                    wipe_output_dir(output_dir)
+                    wipe_output_dir(out_path)
                 except (ExtractError, OSError):
                     pass
 
-    if manifest_path is not None:
-        try:
-            if not str(manifest_path) or str(manifest_path) == ".":
-                return
-            st = os.lstat(manifest_path)
-            if stat.S_ISREG(st.st_mode) and not stat.S_ISLNK(st.st_mode):
-                lock_path = output_dir.parent.resolve() / STAGING_LOCK_NAME
-                if manifest_path.resolve() != lock_path:
-                    os.unlink(manifest_path)
-                    _fsync_dir(manifest_path.parent)
-        except OSError:
-            pass
+    _cleanup_failed_manifest(out_path, manifest_path)
 
 
 def _validate_manifest_path(output_dir: Path, manifest_path: Optional[Path]) -> None:
@@ -1289,14 +1376,15 @@ def _validate_manifest_path(output_dir: Path, manifest_path: Optional[Path]) -> 
 _STALE_TMP_SUFFIX_RE = re.compile(
     r"^(?:\.tmp(?:\.[A-Za-z0-9._-]+)?|\.[0-9]+\.[0-9a-f]+\.tmp|\.old\.[0-9]+\.[0-9a-f]+)$"
 )
+_SUBDIR_TMP_RE = re.compile(r"^\..+\.[0-9]+\.[0-9a-f]+\.tmp$")
 STAGING_LOCK_NAME = ".fwextract.lock"
 
 
 @contextlib.contextmanager
-def _staging_lock(output_dir: Path) -> Iterator[None]:
+def _staging_lock(output_dir: Path | str) -> Iterator[None]:
     """Acquire an exclusive non-blocking flock in output_dir.parent for staging."""
-    _ensure_safe_output_dir(output_dir, create_parent=True)
-    lock_path = output_dir.parent / STAGING_LOCK_NAME
+    out_path = _ensure_safe_output_dir(output_dir, create_parent=True)
+    lock_path = out_path.parent / STAGING_LOCK_NAME
     flags = (
         os.O_CREAT
         | os.O_RDWR
@@ -1332,6 +1420,8 @@ def _staging_lock(output_dir: Path) -> Iterator[None]:
 def _cleanup_stale_dot_entries(
     output_dir: Path,
     manifest_path: Optional[Path] = None,
+    *,
+    include_subdir_tmps: bool = False,
 ) -> int:
     """Remove leftover temporary dot-folders/files from interrupted runs."""
     targets: list[tuple[Path, str]] = [(output_dir.parent, output_dir.name)]
@@ -1365,35 +1455,33 @@ def _cleanup_stale_dot_entries(
             if parent not in synced_parents:
                 _fsync_dir(parent)
                 synced_parents.add(parent)
+
+    if include_subdir_tmps and output_dir.is_dir() and not output_dir.is_symlink():
+        for sub_name in ("apple", "brcm"):
+            sub = output_dir / sub_name
+            if not sub.is_dir() or sub.is_symlink():
+                continue
+            sub_removed = 0
+            for child in list(sub.iterdir()):
+                if not _SUBDIR_TMP_RE.fullmatch(child.name):
+                    continue
+                try:
+                    st = os.lstat(child)
+                    if stat.S_ISREG(st.st_mode) and not stat.S_ISLNK(st.st_mode):
+                        os.unlink(child)
+                        sub_removed += 1
+                except OSError:
+                    pass
+            if sub_removed:
+                removed += sub_removed
+                _fsync_dir(sub)
     return removed
 
 
-def stage_files_atomically(
-    output_dir: Path,
+def _validate_stage_batch(
     files: list[StagedFile],
-    manifest_path: Optional[Path] = None,
-    report: Optional[ExtractionReport] = None,
-    sealed_firmware_dir: Optional[Path] = DEFAULT_SEALED_FIRMWARE_DIR,
-    _lock_held: bool = False,
+    sealed_firmware_dir: Optional[Path],
 ) -> None:
-    """Build files in a private 0700 temp dir and atomically swap into output_dir.
-
-    If manifest_path is set, the manifest is validated and staged before swapping
-    output_dir so a manifest write failure never publishes firmware.
-    """
-    _ensure_safe_output_dir(output_dir)
-    if not _lock_held:
-        with _staging_lock(output_dir):
-            _cleanup_stale_dot_entries(output_dir, manifest_path=manifest_path)
-            stage_files_atomically(
-                output_dir=output_dir,
-                files=files,
-                manifest_path=manifest_path,
-                report=report,
-                sealed_firmware_dir=sealed_firmware_dir,
-                _lock_held=True,
-            )
-        return
     if len(files) > MAX_STAGED_FILES:
         raise ExtractError(f"refusing to stage {len(files)} files (limit {MAX_STAGED_FILES})")
     total_bytes = 0
@@ -1412,7 +1500,35 @@ def stage_files_atomically(
                 f"total staged firmware size exceeds {MAX_TOTAL_STAGED_BYTES} bytes"
             )
 
-    _validate_manifest_path(output_dir, manifest_path)
+
+def stage_files_atomically(
+    output_dir: Path | str,
+    files: list[StagedFile],
+    manifest_path: Optional[Path] = None,
+    report: Optional[ExtractionReport] = None,
+    sealed_firmware_dir: Optional[Path] = DEFAULT_SEALED_FIRMWARE_DIR,
+    _lock_held: bool = False,
+) -> None:
+    """Build files in a private 0700 temp dir and atomically swap into output_dir.
+
+    If manifest_path is set, the manifest is validated and staged before swapping
+    output_dir so a manifest write failure never publishes firmware.
+    """
+    out_path = _ensure_safe_output_dir(output_dir)
+    if not _lock_held:
+        with _staging_lock(out_path):
+            _cleanup_stale_dot_entries(out_path, manifest_path=manifest_path)
+            stage_files_atomically(
+                output_dir=out_path,
+                files=files,
+                manifest_path=manifest_path,
+                report=report,
+                sealed_firmware_dir=sealed_firmware_dir,
+                _lock_held=True,
+            )
+        return
+    _validate_stage_batch(files, sealed_firmware_dir)
+    _validate_manifest_path(out_path, manifest_path)
 
     open_flags = (
         os.O_CREAT
@@ -1424,7 +1540,7 @@ def stage_files_atomically(
 
     tmp_manifest: Optional[Path] = None
     manifest_installed = False
-    stage_dir = output_dir.parent / f".{output_dir.name}.{os.getpid()}.{secrets.token_hex(8)}.tmp"
+    stage_dir = out_path.parent / f".{out_path.name}.{os.getpid()}.{secrets.token_hex(8)}.tmp"
     os.mkdir(stage_dir, 0o700)
     os.chmod(stage_dir, 0o700)
 
@@ -1467,23 +1583,24 @@ def stage_files_atomically(
         _fsync_dir(stage_dir)
 
         # Atomically swap the completed directory into output_dir.
-        if output_dir.is_symlink():
-            raise ExtractError(f"output directory {output_dir} must not be a symlink")
+        if out_path.is_symlink():
+            raise ExtractError(f"output directory {out_path} must not be a symlink")
         old_dir: Optional[Path] = None
-        if output_dir.exists():
-            old_dir = output_dir.parent / f".{output_dir.name}.old.{os.getpid()}.{secrets.token_hex(6)}"
-            os.rename(output_dir, old_dir)
+        if out_path.exists():
+            old_dir = out_path.parent / f".{out_path.name}.old.{os.getpid()}.{secrets.token_hex(6)}"
+            os.rename(out_path, old_dir)
             try:
-                os.rename(stage_dir, output_dir)
+                os.rename(stage_dir, out_path)
                 swapped = True
-            except Exception:
-                try:
-                    os.rename(old_dir, output_dir)
-                except OSError:
-                    pass
+            except BaseException:
+                with _ignore_sigterm():
+                    try:
+                        os.rename(old_dir, out_path)
+                    except OSError:
+                        pass
                 raise
         else:
-            os.rename(stage_dir, output_dir)
+            os.rename(stage_dir, out_path)
             swapped = True
 
         # Install the already-synced manifest; if replace fails, remove output_dir.
@@ -1492,23 +1609,143 @@ def stage_files_atomically(
                 os.replace(tmp_manifest, manifest_path)
                 manifest_installed = True
                 _fsync_dir(manifest_path.parent)
-            except Exception:
-                _cleanup_failed_output(output_dir, manifest_path=manifest_path)
-                if old_dir is not None:
-                    shutil.rmtree(old_dir, ignore_errors=True)
+            except BaseException:
+                with _ignore_sigterm():
+                    _cleanup_failed_output(out_path, manifest_path=manifest_path)
+                    if old_dir is not None:
+                        shutil.rmtree(old_dir, ignore_errors=True)
                 raise
 
         if old_dir is not None:
             shutil.rmtree(old_dir, ignore_errors=True)
-        _fsync_dir(output_dir.parent)
+        _fsync_dir(out_path.parent)
     finally:
-        if not swapped:
-            shutil.rmtree(stage_dir, ignore_errors=True)
-        if tmp_manifest is not None and not manifest_installed:
+        with _ignore_sigterm():
+            if not swapped:
+                shutil.rmtree(stage_dir, ignore_errors=True)
+            if tmp_manifest is not None and not manifest_installed:
+                try:
+                    os.unlink(tmp_manifest)
+                except OSError:
+                    pass
+
+
+def merge_files_atomically(
+    output_dir: Path | str,
+    files: list[StagedFile],
+    manifest_path: Optional[Path] = None,
+    report: Optional[ExtractionReport] = None,
+    sealed_firmware_dir: Optional[Path] = DEFAULT_SEALED_FIRMWARE_DIR,
+    _lock_held: bool = False,
+) -> None:
+    """Atomically add/update only `files` inside output_dir without touching other files.
+
+    Each file is written to a temporary sibling in its target subdirectory,
+    fsynced, and installed with os.replace(). Pre-existing files from other
+    subsystems are never wiped or modified.
+    """
+    out_path = _ensure_safe_output_dir(output_dir)
+    if not _lock_held:
+        with _staging_lock(out_path):
+            _cleanup_stale_dot_entries(
+                out_path, manifest_path=manifest_path, include_subdir_tmps=True
+            )
+            merge_files_atomically(
+                output_dir=out_path,
+                files=files,
+                manifest_path=manifest_path,
+                report=report,
+                sealed_firmware_dir=sealed_firmware_dir,
+                _lock_held=True,
+            )
+        return
+    _validate_stage_batch(files, sealed_firmware_dir)
+    _validate_manifest_path(out_path, manifest_path)
+
+    open_flags = (
+        os.O_CREAT
+        | os.O_EXCL
+        | os.O_WRONLY
+        | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_CLOEXEC", 0)
+    )
+
+    tmp_manifest: Optional[Path] = None
+    manifest_installed = False
+    staged_pairs: list[tuple[Path, Path]] = []
+    touched_subdirs: set[Path] = set()
+    try:
+        # Stage and fsync the manifest first, before touching output_dir.
+        if manifest_path is not None and report is not None:
+            manifest_path.parent.mkdir(parents=True, mode=0o755, exist_ok=True)
+            payload = (json.dumps(report.to_dict(), indent=2, sort_keys=True) + "\n").encode("utf-8")
+            tmp_manifest = manifest_path.parent / f".{manifest_path.name}.{os.getpid()}.{secrets.token_hex(6)}.tmp"
+            mfd = os.open(tmp_manifest, open_flags, 0o644)
             try:
-                os.unlink(tmp_manifest)
-            except OSError:
-                pass
+                os.fchmod(mfd, 0o644)
+                _write_all_fd(mfd, payload)
+                os.fsync(mfd)
+            finally:
+                os.close(mfd)
+
+        if files:
+            if not out_path.exists():
+                os.mkdir(out_path, 0o755)
+                os.chmod(out_path, 0o755)
+                _fsync_dir(out_path.parent)
+            elif out_path.is_symlink() or not stat.S_ISDIR(os.lstat(out_path).st_mode):
+                raise ExtractError(f"output directory {out_path} is not a real directory")
+
+            for item in files:
+                subdir_name, filename = item.relpath.split("/")
+                subdir = out_path / subdir_name
+                if subdir.is_symlink():
+                    raise ExtractError(f"target subdirectory {subdir} must not be a symlink")
+                if not subdir.exists():
+                    os.mkdir(subdir, 0o755)
+                    os.chmod(subdir, 0o755)
+                    _fsync_dir(out_path)
+                elif not stat.S_ISDIR(os.lstat(subdir).st_mode):
+                    raise ExtractError(f"target subdirectory {subdir} is not a directory")
+
+                target_path = subdir / filename
+                if target_path.is_symlink():
+                    raise ExtractError(f"refusing to replace symlink target {target_path}")
+                tmp_path = subdir / f".{filename}.{os.getpid()}.{secrets.token_hex(6)}.tmp"
+                fd = os.open(tmp_path, open_flags, item.mode)
+                try:
+                    os.fchmod(fd, item.mode)
+                    _write_all_fd(fd, item.data)
+                    os.fsync(fd)
+                finally:
+                    os.close(fd)
+                staged_pairs.append((tmp_path, target_path))
+                touched_subdirs.add(subdir)
+
+            for idx, (tmp_path, target_path) in enumerate(staged_pairs):
+                os.replace(tmp_path, target_path)
+                staged_pairs[idx] = (tmp_path, tmp_path)  # mark installed
+            for subdir in touched_subdirs:
+                _fsync_dir(subdir)
+            _fsync_dir(out_path)
+
+        if tmp_manifest is not None and manifest_path is not None:
+            os.replace(tmp_manifest, manifest_path)
+            manifest_installed = True
+            _fsync_dir(manifest_path.parent)
+    finally:
+        with _ignore_sigterm():
+            for tmp_path, target_path in staged_pairs:
+                if tmp_path != target_path:
+                    try:
+                        os.unlink(tmp_path)
+                    except OSError:
+                        pass
+            if tmp_manifest is not None and not manifest_installed:
+                try:
+                    os.unlink(tmp_manifest)
+                except OSError:
+                    pass
 
 
 def run_extraction(
@@ -1516,7 +1753,7 @@ def run_extraction(
     dt_root: Path = DEFAULT_DT_ROOT,
     sys_root: Path = DEFAULT_SYS_ROOT,
     dev_root: Path = DEFAULT_DEV_ROOT,
-    output_dir: Path = DEFAULT_OUTPUT_DIR,
+    output_dir: Path | str = DEFAULT_OUTPUT_DIR,
     manifest_path: Optional[Path] = DEFAULT_MANIFEST_PATH,
     sealed_firmware_dir: Optional[Path] = DEFAULT_SEALED_FIRMWARE_DIR,
     isc_media: Optional[Media] = None,
@@ -1526,11 +1763,27 @@ def run_extraction(
     verify_preboot: bool = True,
     require_sealed: bool = True,
     budget: Optional[RunBudget] = None,
+    subsystem_budgets: Optional[dict[str, RunBudget]] = None,
+    selected_subsystems: Optional[Collection[str]] = None,
+    merge_output: bool = False,
     dry_run: bool = False,
     check_only: bool = False,
 ) -> ExtractionReport:
     """Execute end-to-end read-only firmware discovery, extraction, and staging."""
     t0 = time.monotonic()
+    out_path = _validate_output_dir_raw(output_dir)
+    if selected_subsystems is None:
+        selected = frozenset(EXTRACTABLE_SUBSYSTEMS)
+    else:
+        selected = frozenset(selected_subsystems)
+        unknown = sorted(selected - frozenset(EXTRACTABLE_SUBSYSTEMS))
+        if unknown or not selected:
+            raise ExtractError(f"invalid subsystem selection: {sorted(selected)!r}")
+    want_wifi = "wifi" in selected
+    want_bt = "bluetooth" in selected
+    want_touchid = "touchid" in selected
+    want_isp = "isp" in selected
+
     run_budget = budget if budget is not None else RunBudget()
     owned_media: list[Media] = []
     isc_sources: list[tuple[str, Media]] = []
@@ -1540,6 +1793,12 @@ def run_extraction(
     accepted_files: list[StagedFile] = []
     accepted_paths: set[str] = set()
     accepted_bytes = 0
+
+    def _sub_budget(name: str) -> RunBudget:
+        if subsystem_budgets is not None and name in subsystem_budgets:
+            return subsystem_budgets[name]
+        limits = SUBSYSTEM_BUDGET_LIMITS[name]
+        return run_budget.create_sub_budget(**limits)
 
     def _accept_subsystem_files(candidates: list[StagedFile]) -> None:
         """Validate a subsystem's candidate files atomically before accepting them."""
@@ -1569,10 +1828,17 @@ def run_extraction(
 
     with contextlib.ExitStack() as stack:
         if not dry_run and not check_only:
-            stack.enter_context(_staging_lock(output_dir))
-            _validate_manifest_path(output_dir, manifest_path)
-            _cleanup_stale_dot_entries(output_dir, manifest_path=manifest_path)
-            _cleanup_failed_output(output_dir, manifest_path=manifest_path)
+            stack.enter_context(_staging_lock(out_path))
+            _validate_manifest_path(out_path, manifest_path)
+            _cleanup_stale_dot_entries(
+                out_path,
+                manifest_path=manifest_path,
+                include_subdir_tmps=merge_output,
+            )
+            if merge_output:
+                _cleanup_failed_manifest(out_path, manifest_path)
+            else:
+                _cleanup_failed_output(out_path, manifest_path=manifest_path)
 
         try:
             profile = probe_device_tree(dt_root)
@@ -1580,58 +1846,71 @@ def run_extraction(
                 raise ExtractError("device tree is not an Apple Silicon platform")
             report = ExtractionReport(
                 profile=profile,
-                output_dir=str(output_dir),
+                output_dir=str(out_path),
                 dry_run=dry_run or check_only,
             )
 
             # Open media strictly read-only.
-            if isc_media is not None:
-                isc_sources.append(("isc-media", isc_media))
-            elif isc_path is not None:
-                m = ReadOnlyFileMedia(str(isc_path), require_block=False)
-                owned_media.append(m)
-                isc_sources.append((str(isc_path), m))
+            if want_touchid:
+                if isc_media is not None:
+                    isc_sources.append(("isc-media", isc_media))
+                elif isc_path is not None:
+                    m = ReadOnlyFileMedia(str(isc_path), require_block=False)
+                    owned_media.append(m)
+                    isc_sources.append((str(isc_path), m))
 
-            if macos_media is not None:
-                macos_sources.append(("macos-media", macos_media))
-            elif macos_path is not None:
-                m = ReadOnlyFileMedia(str(macos_path), require_block=False)
-                owned_media.append(m)
-                macos_sources.append((str(macos_path), m))
+            if want_wifi or want_bt or want_isp:
+                if macos_media is not None:
+                    macos_sources.append(("macos-media", macos_media))
+                elif macos_path is not None:
+                    m = ReadOnlyFileMedia(str(macos_path), require_block=False)
+                    owned_media.append(m)
+                    macos_sources.append((str(macos_path), m))
 
-            if not isc_sources and not macos_sources:
+            need_isc_discover = want_touchid and not isc_sources
+            need_macos_discover = (want_wifi or want_bt or want_isp) and not macos_sources
+            explicit_any = any(x is not None for x in (isc_media, isc_path, macos_media, macos_path))
+            if not explicit_any and (need_isc_discover or need_macos_discover):
                 isc_devs, other_devs = discover_internal_nvme_partitions(sys_root=sys_root, dev_root=dev_root)
-                for p in isc_devs:
-                    try:
-                        m = ReadOnlyFileMedia(str(p), require_block=True)
-                        owned_media.append(m)
-                        isc_sources.append((str(p), m))
-                    except APFSRefusal as exc:
-                        if isc_open_err is None:
-                            if exc.code == "permission":
-                                isc_open_err = (
-                                    f"permission denied opening source partition {p} "
-                                    "(udev rule not applied?)"
-                                )
-                            else:
-                                isc_open_err = f"{p}: {exc}"
-                for p in other_devs:
-                    try:
-                        m = ReadOnlyFileMedia(str(p), require_block=True)
-                        owned_media.append(m)
-                        macos_sources.append((str(p), m))
-                    except APFSRefusal as exc:
-                        if macos_open_err is None:
-                            if exc.code == "permission":
-                                macos_open_err = (
-                                    f"permission denied opening source partition {p} "
-                                    "(udev rule not applied?)"
-                                )
-                            else:
-                                macos_open_err = f"{p}: {exc}"
+                if need_isc_discover:
+                    for p in isc_devs:
+                        try:
+                            m = ReadOnlyFileMedia(str(p), require_block=True)
+                            owned_media.append(m)
+                            isc_sources.append((str(p), m))
+                        except APFSRefusal as exc:
+                            if isc_open_err is None:
+                                if exc.code == "permission":
+                                    isc_open_err = (
+                                        f"permission denied opening source partition {p} "
+                                        "(udev rule not applied?)"
+                                    )
+                                else:
+                                    isc_open_err = f"{p}: {exc}"
+                if need_macos_discover:
+                    for p in other_devs:
+                        try:
+                            m = ReadOnlyFileMedia(str(p), require_block=True)
+                            owned_media.append(m)
+                            macos_sources.append((str(p), m))
+                        except APFSRefusal as exc:
+                            if macos_open_err is None:
+                                if exc.code == "permission":
+                                    macos_open_err = (
+                                        f"permission denied opening source partition {p} "
+                                        "(udev rule not applied?)"
+                                    )
+                                else:
+                                    macos_open_err = f"{p}: {exc}"
 
-            # 1, 2 & 3. Wi-Fi, Bluetooth, and ISP camera setfiles from sealed macOS System APFS volume.
-            if profile.wifi_board_type or profile.bt_board_type or profile.isp_present:
+            # 1 & 2. Wi-Fi and Bluetooth (plus shared sealed macOS System volume lookup).
+            need_macos_vol = (
+                (want_wifi and bool(profile.wifi_board_type))
+                or (want_bt and bool(profile.bt_board_type))
+                or (want_isp and profile.isp_present)
+            )
+            sys_found: Optional[tuple[str, APFSContainer, VolumeInfo]] = None
+            if need_macos_vol:
                 sys_matches: list[tuple[str, APFSContainer, VolumeInfo]] = []
                 sys_fatal_err: Optional[str] = macos_open_err
                 if sys_fatal_err is None:
@@ -1661,31 +1940,41 @@ def run_extraction(
                         sys_fatal_err
                         or "no sealed macOS System APFS volume with /usr/share/firmware found"
                     )
-                    if profile.wifi_board_type:
+                    if not want_wifi:
+                        report.subsystems["wifi"] = SubsystemReport("wifi", "skipped", "excluded by selection")
+                    elif profile.wifi_board_type:
                         report.subsystems["wifi"] = SubsystemReport("wifi", "error", msg)
                     else:
                         report.subsystems["wifi"] = SubsystemReport("wifi", "skipped", "no Wi-Fi DT node")
-                    if profile.bt_board_type:
+                    if not want_bt:
+                        report.subsystems["bluetooth"] = SubsystemReport("bluetooth", "skipped", "excluded by selection")
+                    elif profile.bt_board_type:
                         report.subsystems["bluetooth"] = SubsystemReport("bluetooth", "error", msg)
                     else:
                         report.subsystems["bluetooth"] = SubsystemReport("bluetooth", "skipped", "no Bluetooth DT node")
-                    if profile.isp_present:
+                    if not want_isp:
+                        report.subsystems["isp"] = SubsystemReport("isp", "skipped", "excluded by selection")
+                    elif profile.isp_present:
                         report.subsystems["isp"] = SubsystemReport("isp", "error", msg)
                     else:
                         report.subsystems["isp"] = SubsystemReport("isp", "skipped", "no ISP DT node")
                 else:
                     src_label, sys_cont, sys_vol = sys_found
-                    if profile.wifi_board_type:
+                    if not want_wifi:
+                        report.subsystems["wifi"] = SubsystemReport("wifi", "skipped", "excluded by selection")
+                    elif profile.wifi_board_type:
                         saved_staged = run_budget.staged_files
+                        wifi_budget = _sub_budget("wifi")
                         try:
-                            wifi_files = extract_wifi_from_container(
-                                sys_cont,
-                                sys_vol,
-                                profile.wifi_board_type,
-                                profile.wifi_antenna_sku,
-                                src_label,
-                                budget=run_budget,
-                            )
+                            with sys_cont.use_budget(wifi_budget):
+                                wifi_files = extract_wifi_from_container(
+                                    sys_cont,
+                                    sys_vol,
+                                    profile.wifi_board_type,
+                                    profile.wifi_antenna_sku,
+                                    src_label,
+                                    budget=wifi_budget,
+                                )
                             if not wifi_files:
                                 run_budget.staged_files = saved_staged
                                 report.subsystems["wifi"] = SubsystemReport(
@@ -1707,16 +1996,20 @@ def run_extraction(
                     else:
                         report.subsystems["wifi"] = SubsystemReport("wifi", "skipped", "no Wi-Fi DT node")
 
-                    if profile.bt_board_type:
+                    if not want_bt:
+                        report.subsystems["bluetooth"] = SubsystemReport("bluetooth", "skipped", "excluded by selection")
+                    elif profile.bt_board_type:
                         saved_staged = run_budget.staged_files
+                        bt_budget = _sub_budget("bluetooth")
                         try:
-                            bt_files = extract_bluetooth_from_container(
-                                sys_cont,
-                                sys_vol,
-                                profile.bt_board_type,
-                                src_label,
-                                budget=run_budget,
-                            )
+                            with sys_cont.use_budget(bt_budget):
+                                bt_files = extract_bluetooth_from_container(
+                                    sys_cont,
+                                    sys_vol,
+                                    profile.bt_board_type,
+                                    src_label,
+                                    budget=bt_budget,
+                                )
                             if not bt_files:
                                 run_budget.staged_files = saved_staged
                                 report.subsystems["bluetooth"] = SubsystemReport(
@@ -1739,31 +2032,37 @@ def run_extraction(
                     else:
                         report.subsystems["bluetooth"] = SubsystemReport("bluetooth", "skipped", "no Bluetooth DT node")
             else:
-                sys_found = None
-                report.subsystems["wifi"] = SubsystemReport("wifi", "skipped", "no Wi-Fi DT node")
-                report.subsystems["bluetooth"] = SubsystemReport("bluetooth", "skipped", "no Bluetooth DT node")
-                report.subsystems["isp"] = SubsystemReport("isp", "skipped", "no ISP DT node")
+                report.subsystems["wifi"] = SubsystemReport(
+                    "wifi", "skipped", "excluded by selection" if not want_wifi else "no Wi-Fi DT node"
+                )
+                report.subsystems["bluetooth"] = SubsystemReport(
+                    "bluetooth", "skipped", "excluded by selection" if not want_bt else "no Bluetooth DT node"
+                )
+                report.subsystems["isp"] = SubsystemReport(
+                    "isp", "skipped", "excluded by selection" if not want_isp else "no ISP DT node"
+                )
 
             # 3. Touch ID calibration (+ optional MSRK) from iBootSystemContainer.
-            # Run before scanning the large camera daemon so a camera failure or
-            # budget exhaustion cannot prevent Touch ID extraction.
             touchid_required = bool(profile.touchid_cal_fw or profile.touchid_msrk_fw)
             explicit_isc = isc_media is not None or isc_path is not None
-            if (touchid_required or explicit_isc) and isc_open_err is not None:
+            if not want_touchid:
+                report.subsystems["touchid"] = SubsystemReport("touchid", "skipped", "excluded by selection")
+            elif (touchid_required or explicit_isc) and isc_open_err is not None:
                 report.subsystems["touchid"] = SubsystemReport("touchid", "error", isc_open_err)
             elif (touchid_required or explicit_isc) and isc_sources:
                 saved_staged = run_budget.staged_files
+                tid_budget = _sub_budget("touchid")
                 isc_matches: list[tuple[str, list[StagedFile]]] = []
                 isc_fatal_err: Optional[str] = None
                 for label, media in isc_sources:
                     try:
-                        isc_cont = APFSContainer(media, budget=run_budget)
+                        isc_cont = APFSContainer(media, budget=tid_budget)
                         tid_files = extract_touchid_from_container(
                             isc_cont,
                             profile,
                             label,
                             verify_preboot=verify_preboot,
-                            budget=run_budget,
+                            budget=tid_budget,
                         )
                         isc_matches.append((label, tid_files))
                     except (APFSError, ExtractError) as exc:
@@ -1808,21 +2107,25 @@ def run_extraction(
             # 4. ISP camera sensor tuning setfiles from the sealed System volume.
             if sys_found is not None:
                 src_label, sys_cont, sys_vol = sys_found
-                if profile.isp_present:
+                if not want_isp:
+                    report.subsystems["isp"] = SubsystemReport("isp", "skipped", "excluded by selection")
+                elif profile.isp_present:
                     saved_staged = run_budget.staged_files
+                    isp_budget = _sub_budget("isp")
                     try:
-                        isp_files = extract_isp_from_container(
-                            sys_cont,
-                            sys_vol,
-                            profile.isp_compat,
-                            src_label,
-                            budget=run_budget,
-                        )
+                        with sys_cont.use_budget(isp_budget):
+                            isp_files = extract_isp_from_container(
+                                sys_cont,
+                                sys_vol,
+                                profile.isp_compat,
+                                src_label,
+                                budget=isp_budget,
+                            )
                         if not isp_files:
                             run_budget.staged_files = saved_staged
                             report.subsystems["isp"] = SubsystemReport(
                                 "isp",
-                                "skipped",
+                                "error",
                                 "no matching ISP sensor setfiles found in camera daemon",
                             )
                         else:
@@ -1848,9 +2151,13 @@ def run_extraction(
 
             hard_errors = report.failed_subsystems()
 
-            if not hard_errors and all(
-                report.subsystems.get(name) is not None and report.subsystems[name].status == "skipped"
-                for name in EXTRACTABLE_SUBSYSTEMS
+            if (
+                not merge_output
+                and not hard_errors
+                and all(
+                    report.subsystems.get(name) is not None and report.subsystems[name].status == "skipped"
+                    for name in EXTRACTABLE_SUBSYSTEMS
+                )
             ):
                 raise ExtractError("device tree requested no extractable firmware subsystems")
 
@@ -1868,10 +2175,13 @@ def run_extraction(
 
             if not dry_run and not check_only:
                 if report.exit_code == EXIT_ERROR:
-                    _cleanup_failed_output(output_dir, manifest_path=manifest_path)
-                else:
-                    stage_files_atomically(
-                        output_dir=output_dir,
+                    if merge_output:
+                        _cleanup_failed_manifest(out_path, manifest_path)
+                    else:
+                        _cleanup_failed_output(out_path, manifest_path=manifest_path)
+                elif merge_output:
+                    merge_files_atomically(
+                        output_dir=out_path,
                         files=accepted_files,
                         manifest_path=manifest_path,
                         report=report,
@@ -1879,9 +2189,23 @@ def run_extraction(
                         _lock_held=True,
                     )
                     report.elapsed_ms = (time.monotonic() - t0) * 1000.0
-        except Exception:
-            if not dry_run and not check_only:
-                _cleanup_failed_output(output_dir, manifest_path=manifest_path)
+                else:
+                    stage_files_atomically(
+                        output_dir=out_path,
+                        files=accepted_files,
+                        manifest_path=manifest_path,
+                        report=report,
+                        sealed_firmware_dir=sealed_firmware_dir,
+                        _lock_held=True,
+                    )
+                    report.elapsed_ms = (time.monotonic() - t0) * 1000.0
+        except BaseException:
+            with _ignore_sigterm():
+                if not dry_run and not check_only:
+                    if merge_output:
+                        _cleanup_failed_manifest(out_path, manifest_path)
+                    else:
+                        _cleanup_failed_output(out_path, manifest_path=manifest_path)
             raise
         finally:
             for m in owned_media:

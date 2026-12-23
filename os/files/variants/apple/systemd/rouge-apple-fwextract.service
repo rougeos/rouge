@@ -20,12 +20,12 @@ Type=oneshot
 RemainAfterExit=yes
 User=rouge-apple-fwextract
 Group=rouge-apple-fwextract
-ExecStart=/usr/libexec/rouge/variants/apple/fwextract --output-dir /run/rouge-apple-firmware/firmware --manifest /run/rouge-apple-firmware/manifest.json
-# Exit code 2 (EXIT_PARTIAL) means one or more independent subsystems (e.g. ISP
-# camera or Touch ID) failed while at least one subsystem (such as Wi-Fi or
-# Bluetooth) was atomically staged; treat it as success so
-# rouge-apple-wireless-load.service still runs while the failed subsystem is
-# logged in the journal and recorded in /run/rouge-apple-firmware/manifest.json.
+ExecStart=/usr/libexec/rouge/variants/apple/fwextract --exclude isp --output-dir /run/rouge-apple-firmware/firmware --manifest /run/rouge-apple-firmware/manifest.json
+# Exit code 2 (EXIT_PARTIAL) means one or more independent subsystems (e.g.
+# Touch ID) failed while at least one subsystem (such as Wi-Fi or Bluetooth)
+# was atomically staged; treat it as success so rouge-apple-wireless-load.service
+# still runs while the failed subsystem is logged in the journal and recorded in
+# /run/rouge-apple-firmware/manifest.json.
 SuccessExitStatus=2
 TimeoutStartSec=30s
 
@@ -82,6 +82,7 @@ SystemCallErrorNumber=EPERM
 UMask=0077
 LimitCORE=0
 MemoryMax=128M
+MemorySwapMax=0
 TasksMax=8
 
 [Install]

@@ -41,6 +41,7 @@ config:
   - install -Dm644 hardware/apple/fwextract/LICENSE "%{install-root}%{licensedir}/LICENSE"
   - install -d "%{install-root}%{unitdir}/multi-user.target.wants"
   - ln -s ../rouge-apple-fwextract.service "%{install-root}%{unitdir}/multi-user.target.wants/rouge-apple-fwextract.service"
+  - ln -s ../rouge-apple-fwextract-isp.service "%{install-root}%{unitdir}/multi-user.target.wants/rouge-apple-fwextract-isp.service"
   - ln -s ../rouge-apple-wireless-load.service "%{install-root}%{unitdir}/multi-user.target.wants/rouge-apple-wireless-load.service"
   - |
     set -eu

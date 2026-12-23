@@ -37,6 +37,7 @@ from apfs import (
     APFS_VOL_ROLE_SYSTEM,
     APFSContainer,
     APFSError,
+    APFSFormatError,
     APFSRefusal,
     BTNODE_FIXED_KV_SIZE,
     BTNODE_HASHED,
@@ -93,6 +94,7 @@ from fwextract import (
     EXIT_ERROR,
     EXIT_OK,
     EXIT_PARTIAL,
+    EXIT_USAGE,
     EXTRACTABLE_SUBSYSTEMS,
     ExtractError,
     FACTORY_DATA_PATH,
@@ -102,11 +104,13 @@ from fwextract import (
     MAX_WIFI_FILE_BYTES,
     STAGING_LOCK_NAME,
     StagedFile,
+    TerminationRequested,
     _resolve_system_volume,
     discover_internal_nvme_partitions,
     extract_bluetooth_from_container,
     extract_wifi_from_container,
     map_wifi_filename,
+    merge_files_atomically,
     parse_bt_filename,
     probe_device_tree,
     run_extraction,
@@ -2815,7 +2819,7 @@ class TestRound3Hardening(unittest.TestCase):
             cont = APFSContainer(BytesMedia(raw), budget=tight)
             _resolve_system_volume(cont)
         self.assertEqual(ctx.exception.code, "budget_exceeded")
-        self.assertGreater(tight.bytes_read, 8192)
+        self.assertLessEqual(tight.bytes_read, 8192)
 
     def test_02_newest_snapshot_only_ignores_older_snapshots(self) -> None:
         # (a) Newest snapshot (XID=200) is valid sealed with /usr/share/firmware;
@@ -3928,9 +3932,22 @@ class TestOutsideReviewHardening(unittest.TestCase):
         if not unit_dir.is_dir():
             self.skipTest("systemd unit directory not present in isolated scratch copy")
         fw_unit = (unit_dir / "rouge-apple-fwextract.service").read_text(encoding="utf-8")
+        isp_unit = (unit_dir / "rouge-apple-fwextract-isp.service").read_text(encoding="utf-8")
         wl_unit = (unit_dir / "rouge-apple-wireless-load.service").read_text(encoding="utf-8")
         self.assertIn("InaccessiblePaths=-/dev/shm -/dev/mqueue", fw_unit)
         self.assertIn("SuccessExitStatus=2", fw_unit)
+        self.assertIn("MemorySwapMax=0", fw_unit)
+        self.assertIn("--exclude isp", fw_unit)
+        self.assertIn("InaccessiblePaths=-/dev/shm -/dev/mqueue", isp_unit)
+        self.assertIn("MemoryMax=128M", isp_unit)
+        self.assertIn("MemorySwapMax=0", isp_unit)
+        self.assertIn("--only isp", isp_unit)
+        self.assertIn("manifest-isp.json", isp_unit)
+        self.assertIn("rouge-apple-fwextract.service", isp_unit)
+        self.assertIn("rouge-apple-wireless-load.service", isp_unit)
+        self.assertIn("WantedBy=multi-user.target", isp_unit)
+        isp_active_lines = [line.strip() for line in isp_unit.splitlines() if line.strip() and not line.strip().startswith("#")]
+        self.assertFalse(any(line.startswith("Before=") for line in isp_active_lines))
         self.assertIn("InaccessiblePaths=-/dev/shm -/dev/mqueue", wl_unit)
         self.assertIn("ProtectProc=invisible", wl_unit)
         wl_active_lines = [line.strip() for line in wl_unit.splitlines() if line.strip() and not line.strip().startswith("#")]
@@ -3961,16 +3978,21 @@ class ISPSetfileExtractionTests(unittest.TestCase):
 
         # 1. Valid setfile + identical second slice + short file (1925_03XX: 0xcba6 -> 0xcbc0).
         s1 = self._make_setfile_blob(0x18200103, 0x442C, fill=0x22)
+        # Embed a decoy header inside s1's body at +0x1000 to verify stride advances past s1.
+        s1_with_decoy = bytearray(s1)
+        decoy = self._make_setfile_blob(0x87200103, 32, fill=0xAA)
+        s1_with_decoy[0x1000 : 0x1000 + len(decoy)] = decoy
+        s1 = bytes(s1_with_decoy)
         s2 = self._make_setfile_blob(0x19250306, 0xCBA6, fill=0x33)
         pad1 = bytes((0x1000 - (len(s1) % 0x1000)) % 0x1000)
         pad2 = bytes((0x1000 - (len(s2) % 0x1000)) % 0x1000)
         buf = bytes(0x1000) + s1 + pad1 + s1 + pad1 + s2 + pad2
         res = extract_isp_setfiles_from_bytes(buf, "test")
         self.assertEqual(sorted(res), ["apple/isp_1820_01XX.dat", "apple/isp_1925_03XX.dat"])
-        self.assertEqual(len(res["apple/isp_1820_01XX.dat"].data), 0x4440)
-        self.assertEqual(res["apple/isp_1820_01XX.dat"].data[:0x442C], s1)
-        self.assertEqual(res["apple/isp_1820_01XX.dat"].data[0x442C:], bytes(0x4440 - 0x442C))
+        self.assertEqual(len(res["apple/isp_1820_01XX.dat"].data), 0x442C)
+        self.assertEqual(res["apple/isp_1820_01XX.dat"].data, s1)
         self.assertEqual(len(res["apple/isp_1925_03XX.dat"].data), 0xCBC0)
+        self.assertEqual(res["apple/isp_1925_03XX.dat"].data[:0xCBA6], s2)
         self.assertEqual(res["apple/isp_1925_03XX.dat"].data[0xCBA6:], bytes(0xCBC0 - 0xCBA6))
 
         # 2. Conflicting duplicate slice must raise ExtractError.
@@ -4018,7 +4040,7 @@ class ISPSetfileExtractionTests(unittest.TestCase):
             staged = out_dir / "apple" / "isp_1820_01XX.dat"
             self.assertTrue(staged.is_file())
             self.assertEqual(stat.S_IMODE(os.lstat(staged).st_mode), 0o644)
-            self.assertEqual(staged.stat().st_size, 0x4440)
+            self.assertEqual(staged.stat().st_size, 0x442C)
 
             # Disabled ISP node in DT must be skipped cleanly.
             (dt / "soc" / "isp@22a000000" / "status").write_bytes(b"disabled\x00")
@@ -5098,6 +5120,524 @@ class TestSubsystemFaultIsolation(unittest.TestCase):
                 self.assertIn(name, stderr_text.lower())
             self.assertFalse(out_dir.exists())
             self.assertFalse(manifest.exists())
+
+    def test_separate_isp_merge_unit_isolation_and_happy_path(self) -> None:
+        """Core unit (--exclude isp) and ISP unit (--only isp) share output_dir
+        safely: ISP failures or crashes never disturb core files or leave .tmp
+        debris, while happy-path --only isp merges cleanly with its own manifest.
+        """
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dt = self._make_dt(root)
+            clean_isc = root / "clean_isc.img"
+            clean_isc.write_bytes(self._make_clean_isc())
+            clean_mac = root / "clean_mac.img"
+            clean_mac.write_bytes(self._build_macos_image(self._clean_macos_files()))
+            out_dir = root / "firmware"
+            core_manifest = root / "manifest.json"
+            isp_manifest = root / "manifest-isp.json"
+            sealed_empty = root / "empty_sealed"
+
+            # 1. Core pass (--exclude isp): never touches ISP daemon or stages ISP files.
+            with mock.patch(
+                "fwextract.extract_isp_from_container",
+                side_effect=AssertionError("core run must never invoke ISP extraction"),
+            ):
+                rc_core, _, err_core = self._run_cli(
+                    [
+                        "--exclude", "isp",
+                        "--json",
+                        "--dt-root", str(dt),
+                        "--isc-image", str(clean_isc),
+                        "--macos-image", str(clean_mac),
+                        "--sealed-firmware-dir", str(sealed_empty),
+                        "--output-dir", str(out_dir),
+                        "--manifest", str(core_manifest),
+                    ]
+                )
+            self.assertEqual(rc_core, EXIT_OK, f"core run failed: {err_core}")
+            core_m = json.loads(core_manifest.read_text())
+            self.assertEqual(core_m["subsystems"]["isp"]["status"], "skipped")
+            self.assertEqual(core_m["subsystems"]["wifi"]["status"], "extracted")
+            self.assertEqual(core_m["subsystems"]["bluetooth"]["status"], "extracted")
+            self.assertEqual(core_m["subsystems"]["touchid"]["status"], "extracted")
+            core_snap = self._snapshot_tree(out_dir)
+            core_manifest_bytes = core_manifest.read_bytes()
+            self.assertFalse(any(p.startswith("apple/isp_") for p in core_snap))
+
+            # 2a. Failing --only isp run (conflicting setfiles): core files & manifest untouched.
+            s1 = ISPSetfileExtractionTests._make_setfile_blob(0x18200103, 0x442C, fill=0x11)
+            s1_bad = ISPSetfileExtractionTests._make_setfile_blob(0x18200103, 0x442C, fill=0x99)
+            pad = bytes((0x1000 - (len(s1) % 0x1000)) % 0x1000)
+            bad_isp_files = self._clean_macos_files()
+            bad_isp_files[self.ISP_DAEMON] = {"data": s1 + pad + s1_bad + pad}
+            bad_isp_mac = root / "bad_isp.img"
+            bad_isp_mac.write_bytes(self._build_macos_image(bad_isp_files))
+
+            rc_fail, _, err_fail = self._run_cli(
+                [
+                    "--only", "isp",
+                    "--dt-root", str(dt),
+                    "--macos-image", str(bad_isp_mac),
+                    "--sealed-firmware-dir", str(sealed_empty),
+                    "--output-dir", str(out_dir),
+                    "--manifest", str(isp_manifest),
+                ]
+            )
+            self.assertEqual(rc_fail, EXIT_ERROR)
+            self.assertIn("isp", err_fail.lower())
+            self.assertEqual(self._snapshot_tree(out_dir), core_snap)
+            self.assertEqual(core_manifest.read_bytes(), core_manifest_bytes)
+            self.assertFalse(isp_manifest.exists())
+
+            # 2b. Simulated mid-merge crash (os.replace raises OSError / SIGTERM): no stale .tmp files,
+            #     and core files + core manifest remain byte-for-byte untouched.
+            # Also plant a leftover .tmp file from a prior killed process to verify cleanup removes it.
+            stale_tmp = out_dir / "apple" / ".isp_1820_01XX.dat.99999.deadbeef.tmp"
+            stale_tmp.write_bytes(b"partial-oom-tmp")
+            with mock.patch("fwextract.os.replace", side_effect=OSError("simulated merge crash")):
+                rc_crash, _, _ = self._run_cli(
+                    [
+                        "--only", "isp",
+                        "--dt-root", str(dt),
+                        "--macos-image", str(clean_mac),
+                        "--sealed-firmware-dir", str(sealed_empty),
+                        "--output-dir", str(out_dir),
+                        "--manifest", str(isp_manifest),
+                    ]
+                )
+            self.assertEqual(rc_crash, EXIT_ERROR)
+            self.assertFalse(stale_tmp.exists())
+            self.assertFalse(list((out_dir / "apple").glob(".*.tmp")))
+            self.assertEqual(self._snapshot_tree(out_dir), core_snap)
+            self.assertEqual(core_manifest.read_bytes(), core_manifest_bytes)
+            self.assertFalse(isp_manifest.exists())
+
+            # 3. Happy-path --only isp merges ISP files into out_dir with its own manifest-isp.json.
+            rc_isp, _, err_isp = self._run_cli(
+                [
+                    "--only", "isp",
+                    "--json",
+                    "--dt-root", str(dt),
+                    "--macos-image", str(clean_mac),
+                    "--sealed-firmware-dir", str(sealed_empty),
+                    "--output-dir", str(out_dir),
+                    "--manifest", str(isp_manifest),
+                ]
+            )
+            self.assertEqual(rc_isp, EXIT_OK, f"ISP merge failed: {err_isp}")
+            self.assertEqual(err_isp, "")
+            self.assertEqual(core_manifest.read_bytes(), core_manifest_bytes)
+            isp_m = json.loads(isp_manifest.read_text())
+            self.assertEqual(isp_m["exit_code"], EXIT_OK)
+            self.assertEqual(isp_m["subsystems"]["isp"]["status"], "extracted")
+            self.assertEqual(isp_m["subsystems"]["wifi"]["status"], "skipped")
+            self.assertEqual(isp_m["subsystems"]["isp"]["files"], ["apple/isp_1820_01XX.dat"])
+
+            merged_snap = self._snapshot_tree(out_dir)
+            for rel, val in core_snap.items():
+                self.assertEqual(merged_snap[rel], val, f"core file {rel} altered by ISP merge")
+            self.assertIn("apple/isp_1820_01XX.dat", merged_snap)
+            self.assertEqual(merged_snap["apple/isp_1820_01XX.dat"][0], 0o644)
+            self.assertEqual(len(merged_snap["apple/isp_1820_01XX.dat"][1]), 0x442C)
+            self.assertFalse(list((out_dir / "apple").glob(".*.tmp")))
+
+            # 4. Machine without an ISP DT node: --only isp succeeds cleanly without touching core files.
+            dt_no_isp = TestEndToEndExtraction._build_dt(
+                None,
+                root / "no_isp_root",
+                preboot_uuid_bytes=self.UUID_B,
+                board_type="apple,boarda",
+                sku="X3",
+                touchid_fw=["apple/mesacal-dev1.bin"],
+                include_wireless=True,
+            )
+            isp_m_no_cam = root / "manifest-isp-nocam.json"
+            rc_nocam, _, err_nocam = self._run_cli(
+                [
+                    "--only", "isp",
+                    "--dt-root", str(dt_no_isp),
+                    "--sealed-firmware-dir", str(sealed_empty),
+                    "--output-dir", str(out_dir),
+                    "--manifest", str(isp_m_no_cam),
+                ]
+            )
+            self.assertEqual(rc_nocam, EXIT_OK, f"no-camera ISP run should succeed: {err_nocam}")
+            self.assertEqual(json.loads(isp_m_no_cam.read_text())["subsystems"]["isp"]["status"], "skipped")
+            self.assertEqual(self._snapshot_tree(out_dir), merged_snap)
+
+    def test_camera_present_in_dt_with_no_matching_tuning_file_is_error(self) -> None:
+        """When DT names an enabled ISP node and no matching setfile is found,
+        status MUST be 'error' (not 'skipped').
+        """
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dt = self._make_dt(root)
+            clean_isc = root / "isc.img"
+            clean_isc.write_bytes(self._make_clean_isc())
+            # Camera daemon exists but contains zero matching ISP setfiles.
+            empty_isp_files = self._clean_macos_files()
+            empty_isp_files[self.ISP_DAEMON] = {"data": b"\x00" * 0x4000}
+            mac_empty_isp = root / "mac_empty_isp.img"
+            mac_empty_isp.write_bytes(self._build_macos_image(empty_isp_files))
+            sealed_empty = root / "empty_sealed"
+
+            # (a) Combined run -> EXIT_PARTIAL, isp == "error", other 3 extracted.
+            out_all = root / "fw_all"
+            m_all = root / "m_all.json"
+            rc, _, err = self._run_cli(
+                [
+                    "--dt-root", str(dt),
+                    "--isc-image", str(clean_isc),
+                    "--macos-image", str(mac_empty_isp),
+                    "--sealed-firmware-dir", str(sealed_empty),
+                    "--output-dir", str(out_all),
+                    "--manifest", str(m_all),
+                ]
+            )
+            self.assertEqual(rc, EXIT_PARTIAL)
+            self.assertIn("isp", err.lower())
+            doc = json.loads(m_all.read_text())
+            self.assertEqual(doc["subsystems"]["isp"]["status"], "error")
+            self.assertEqual(doc["subsystems"]["wifi"]["status"], "extracted")
+            self.assertEqual(doc["subsystems"]["bluetooth"]["status"], "extracted")
+            self.assertEqual(doc["subsystems"]["touchid"]["status"], "extracted")
+
+            # (b) --only isp run -> EXIT_ERROR, no manifest written.
+            out_only = root / "fw_only"
+            m_only = root / "m_only.json"
+            rc2, _, err2 = self._run_cli(
+                [
+                    "--only", "isp",
+                    "--dt-root", str(dt),
+                    "--macos-image", str(mac_empty_isp),
+                    "--sealed-firmware-dir", str(sealed_empty),
+                    "--output-dir", str(out_only),
+                    "--manifest", str(m_only),
+                ]
+            )
+            self.assertEqual(rc2, EXIT_ERROR)
+            self.assertIn("isp", err2.lower())
+            self.assertFalse(m_only.exists())
+
+    def test_budget_compare_before_add_sub_budget_isolation_and_cache_no_double_charge(self) -> None:
+        # 1. Compare-before-add: refused charges leave counters untouched on child & parent.
+        parent = RunBudget(max_node_visits=5, max_bytes_read=100, max_bytes_inflated=100, max_staged_files=2)
+        child = parent.create_sub_budget(max_node_visits=3, max_bytes_read=50, max_bytes_inflated=50, max_staged_files=1)
+        child.charge_node_visit(2)
+        child.charge_bytes_read(40)
+        child.charge_bytes_inflated(40)
+        child.charge_staged_file(1)
+        with self.assertRaises(APFSRefusal):
+            child.charge_node_visit(2)
+        with self.assertRaises(APFSRefusal):
+            child.charge_bytes_read(20)
+        with self.assertRaises(APFSRefusal):
+            child.charge_bytes_inflated(20)
+        with self.assertRaises(APFSRefusal):
+            child.charge_staged_file(1)
+        self.assertEqual(child.node_visits, 2)
+        self.assertEqual(parent.node_visits, 2)
+        self.assertEqual(child.bytes_read, 40)
+        self.assertEqual(parent.bytes_read, 40)
+        self.assertEqual(child.bytes_inflated, 40)
+        self.assertEqual(parent.bytes_inflated, 40)
+        self.assertEqual(child.staged_files, 1)
+        self.assertEqual(parent.staged_files, 1)
+
+        # 2. Subsystem exhausting its own sub-budget fails cleanly while subsequent subsystems succeed.
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dt = self._make_dt(root)
+            clean_isc = self._make_clean_isc()
+            clean_mac = self._build_macos_image(self._clean_macos_files())
+            out_dir = root / "fw_sub_budget"
+            run_budget = RunBudget()
+            # Give wifi a sub-budget too small for its inflated payload; bluetooth/touchid/isp get defaults.
+            wifi_tiny = run_budget.create_sub_budget(max_bytes_inflated=128)
+            rep = run_extraction(
+                dt_root=dt,
+                isc_media=BytesMedia(clean_isc),
+                macos_media=BytesMedia(clean_mac),
+                output_dir=out_dir,
+                manifest_path=None,
+                sealed_firmware_dir=None,
+                budget=run_budget,
+                subsystem_budgets={"wifi": wifi_tiny},
+            )
+            self.assertEqual(rep.subsystems["wifi"].status, "error")
+            self.assertIn("budget_exceeded", rep.subsystems["wifi"].detail)
+            self.assertLessEqual(wifi_tiny.bytes_inflated, 128)
+            self.assertEqual(rep.subsystems["bluetooth"].status, "extracted")
+            self.assertEqual(rep.subsystems["touchid"].status, "extracted")
+            self.assertEqual(rep.subsystems["isp"].status, "extracted")
+            self.assertEqual(rep.exit_code, EXIT_PARTIAL)
+
+        # 3. Cache hits (symlink inode cache + BT fallback alias + APFS block cache) are not double-charged.
+        wifi_payload = b"W" * 5000
+        bt_payload = b"B" * 3000
+        b = SyntheticAPFSBuilder()
+        b.add_volume(
+            name="SystemVol",
+            role=APFS_VOL_ROLE_SYSTEM,
+            files={
+                self.WIFI + "boarda.trx": {"data": wifi_payload, "compress": "lzvn_rsrc"},
+                self.WIFI + "boarda-X3.trx": {"symlink": "boarda.trx"},
+                self.BT + "BCM4378B1_1.0.0_PCIE_macOS_BoardA_OS_MUR_0001.bin": {
+                    "data": bt_payload,
+                    "compress": "lzvn_rsrc",
+                },
+            },
+        )
+        raw = b.build()
+        b_wifi = RunBudget()
+        cont = APFSContainer(BytesMedia(raw), budget=b_wifi)
+        vol = cont.find_volume_by_role(APFS_VOL_ROLE_SYSTEM)
+
+        # Cached APFS block read must not double-charge bytes_read.
+        before_read = b_wifi.bytes_read
+        cont.read_block(vol.omap_paddr)
+        after_first = b_wifi.bytes_read
+        cont.read_block(vol.omap_paddr)
+        self.assertEqual(b_wifi.bytes_read, after_first)
+        self.assertGreaterEqual(after_first, before_read)
+
+        # Wi-Fi symlink to cached inode must charge bytes_inflated only once.
+        b_wifi.bytes_inflated = 0
+        wf = extract_wifi_from_container(cont, vol, "apple,boarda", "X3", "test", budget=b_wifi)
+        self.assertEqual(len(wf), 2)
+        self.assertEqual(b_wifi.bytes_inflated, len(wifi_payload))
+
+        # Single-vendor BT fallback alias must charge bytes_inflated only once.
+        b_bt = RunBudget()
+        with cont.use_budget(b_bt):
+            bf = extract_bluetooth_from_container(cont, vol, "apple,boarda", "test", budget=b_bt)
+        self.assertEqual(len(bf), 2)
+        self.assertEqual(b_bt.bytes_inflated, len(bt_payload))
+
+    def test_sigterm_bypasses_subsystem_catch_and_ignores_second_sigterm_during_cleanup(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dt = self._make_dt(root)
+            clean_isc = root / "isc.img"
+            clean_isc.write_bytes(self._make_clean_isc())
+            clean_mac = root / "mac.img"
+            clean_mac.write_bytes(self._build_macos_image(self._clean_macos_files()))
+            out_dir = root / "firmware"
+            manifest = root / "manifest.json"
+            sealed_empty = root / "empty_sealed"
+
+            # Seed pre-existing output so cleanup has real work to do.
+            rc0, _, _ = self._run_cli(
+                [
+                    "--dt-root", str(dt),
+                    "--isc-image", str(clean_isc),
+                    "--macos-image", str(clean_mac),
+                    "--sealed-firmware-dir", str(sealed_empty),
+                    "--output-dir", str(out_dir),
+                    "--manifest", str(manifest),
+                ]
+            )
+            self.assertEqual(rc0, EXIT_OK)
+            self.assertTrue(out_dir.is_dir() and manifest.is_file())
+
+            wifi_sigterm_fired = []
+            bt_ran = []
+            cleanup_completed = []
+            import fwextract as fw_mod
+
+            real_cleanup = fw_mod._cleanup_failed_output
+
+            def cleanup_with_second_sigterm(od, manifest_path=None):
+                if wifi_sigterm_fired:
+                    # Send a second SIGTERM while exception cleanup is running; must be ignored!
+                    os.kill(os.getpid(), signal.SIGTERM)
+                real_cleanup(od, manifest_path=manifest_path)
+                if wifi_sigterm_fired:
+                    cleanup_completed.append(True)
+
+            def raise_sigterm_inside_wifi(*_args, **_kwargs):
+                wifi_sigterm_fired.append(True)
+                os.kill(os.getpid(), signal.SIGTERM)
+                return []
+
+            def fail_if_bt_runs(*_args, **_kwargs):
+                bt_ran.append(True)
+                return []
+
+            with (
+                mock.patch("fwextract.extract_wifi_from_container", side_effect=raise_sigterm_inside_wifi),
+                mock.patch("fwextract.extract_bluetooth_from_container", side_effect=fail_if_bt_runs),
+                mock.patch("fwextract._cleanup_failed_output", side_effect=cleanup_with_second_sigterm),
+            ):
+                rc, _, err = self._run_cli(
+                    [
+                        "--dt-root", str(dt),
+                        "--isc-image", str(clean_isc),
+                        "--macos-image", str(clean_mac),
+                        "--sealed-firmware-dir", str(sealed_empty),
+                        "--output-dir", str(out_dir),
+                        "--manifest", str(manifest),
+                    ]
+                )
+            self.assertEqual(rc, EXIT_ERROR)
+            self.assertIn("sigterm", err.lower())
+            self.assertTrue(wifi_sigterm_fired)
+            self.assertEqual(bt_ran, [], "subsequent subsystem must not run after SIGTERM")
+            self.assertTrue(cleanup_completed)
+            self.assertFalse(out_dir.exists())
+            self.assertFalse(manifest.exists())
+
+    def test_unordered_leaf_nodes_refused_as_apfs_format_error(self) -> None:
+        """Unordered leaf nodes with a key smaller than the wanted key must raise
+        APFSFormatError in FS B-tree, fext_tree, and OMAP leaf scans.
+        """
+        # 1. Unordered FS B-tree leaf: keys [(30, INODE), (30, DIR_REC), (10, INODE)].
+        b_fs = SyntheticAPFSBuilder()
+        k30_ino = struct.pack("<Q", 30 | (APFS_TYPE_INODE << KEY_TYPE_SHIFT))
+        k30_dir = struct.pack("<QH", 30 | (APFS_TYPE_DIR_REC << KEY_TYPE_SHIFT), 2) + b"a\x00"
+        k10_ino = struct.pack("<Q", 10 | (APFS_TYPE_INODE << KEY_TYPE_SHIFT))
+        root_paddr = b_fs._build_btree_node(
+            oid=5000,
+            xid=b_fs.xid,
+            subtype=OBJ_SUBTYPE_FSTREE,
+            level=0,
+            is_root=True,
+            fixed=False,
+            hashed=False,
+            entries=[(k30_ino, b"V30I"), (k30_dir, b"V30D"), (k10_ino, b"V10I")],
+        )
+        v_omap = b_fs._build_omap({5000: (root_paddr, 0)}, xid=b_fs.xid)
+        apsb = b_fs.alloc_block()
+        ablk = b_fs.blocks[apsb]
+        ablk[32:36] = b"APSB"
+        struct.pack_into("<I", ablk, 0x74, OBJ_TYPE_BTREE)
+        struct.pack_into("<Q", ablk, 128, v_omap)
+        struct.pack_into("<Q", ablk, 136, 5000)
+        struct.pack_into("<Q", ablk, 0x108, APFS_FS_UNENCRYPTED)
+        struct.pack_into("<H", ablk, 964, APFS_VOL_ROLE_SYSTEM)
+        b_fs._sign_obj(apsb, 100, b_fs.xid, OBJ_TYPE_FS, 0)
+        b_fs.volumes.append({"oid": 100, "paddr": apsb})
+        cont_fs = APFSContainer(BytesMedia(b_fs.build()))
+        vol_fs = cont_fs.list_volumes()[0]
+        with self.assertRaises(APFSFormatError) as ctx_fs:
+            list(cont_fs.iter_obj_records(vol_fs, 30, None))
+        self.assertEqual(ctx_fs.exception.code, "malformed")
+
+        # 2. Unordered fext_tree leaf: keys [(30, 0), (30, 4096), (10, 0)].
+        b_fx = SyntheticAPFSBuilder()
+        fext_root = b_fx._build_btree_node(
+            oid=8000,
+            xid=b_fx.xid,
+            subtype=OBJ_SUBTYPE_FEXT_TREE,
+            level=0,
+            is_root=True,
+            fixed=True,
+            hashed=False,
+            entries=[
+                (struct.pack("<QQ", 30, 0), struct.pack("<QQ", 4096, 10)),
+                (struct.pack("<QQ", 30, 4096), struct.pack("<QQ", 4096, 11)),
+                (struct.pack("<QQ", 10, 0), struct.pack("<QQ", 4096, 12)),
+            ],
+        )
+        empty_oid, empty_map = b_fx._build_fs_btree([], xid=b_fx.xid, hashed=False, sealed=False)
+        v_omap2 = b_fx._build_omap(empty_map, xid=b_fx.xid)
+        apsb2 = b_fx.alloc_block()
+        ablk2 = b_fx.blocks[apsb2]
+        ablk2[32:36] = b"APSB"
+        struct.pack_into("<I", ablk2, 0x74, OBJ_TYPE_BTREE)
+        struct.pack_into("<Q", ablk2, 128, v_omap2)
+        struct.pack_into("<Q", ablk2, 136, empty_oid)
+        struct.pack_into("<Q", ablk2, 0x108, APFS_FS_UNENCRYPTED)
+        struct.pack_into("<H", ablk2, 964, APFS_VOL_ROLE_SYSTEM)
+        struct.pack_into("<Q", ablk2, 0x408, fext_root)
+        struct.pack_into("<I", ablk2, 0x410, OBJ_TYPE_BTREE | OBJ_PHYSICAL)
+        b_fx._sign_obj(apsb2, 100, b_fx.xid, OBJ_TYPE_FS, 0)
+        b_fx.volumes.append({"oid": 100, "paddr": apsb2})
+        cont_fx = APFSContainer(BytesMedia(b_fx.build()))
+        vol_fx = cont_fx.list_volumes()[0]
+        with self.assertRaises(APFSFormatError) as ctx_fx:
+            list(cont_fx._iter_fext_extents(vol_fx, 30))
+        self.assertEqual(ctx_fx.exception.code, "malformed")
+
+        # 3. Unordered OMAP leaf: keys [(30, 10), (10, 10)].
+        b_om = SyntheticAPFSBuilder()
+        t1 = b_om.alloc_block()
+        t2 = b_om.alloc_block()
+        om_tree = b_om._build_btree_node(
+            oid=3000,
+            xid=b_om.xid,
+            subtype=OBJ_SUBTYPE_OMAP,
+            level=0,
+            is_root=True,
+            fixed=True,
+            hashed=False,
+            entries=[
+                (struct.pack("<QQ", 30, 10), struct.pack("<IIQ", 0, b_om.bs, t1)),
+                (struct.pack("<QQ", 10, 10), struct.pack("<IIQ", 0, b_om.bs, t2)),
+            ],
+        )
+        omap_paddr = b_om.alloc_block()
+        struct.pack_into("<Q", b_om.blocks[omap_paddr], 48, om_tree)
+        b_om._sign_obj(omap_paddr, omap_paddr, b_om.xid, OBJ_TYPE_OMAP | OBJ_PHYSICAL, 0)
+        cont_om = APFSContainer(BytesMedia(b_om.build()))
+        with self.assertRaises(APFSFormatError) as ctx_om:
+            cont_om.resolve_oid_ex(omap_paddr, 30, 10)
+        self.assertEqual(ctx_om.exception.code, "malformed")
+
+    def test_cli_usage_exit_64_output_dir_dot_leaf_and_lzvn_overlap(self) -> None:
+        # 1. Bad CLI args must exit EXIT_USAGE (64), never 2 (EXIT_PARTIAL).
+        for bad_argv in (
+            ["--not-a-real-flag"],
+            ["--only", "bogus"],
+            ["--only", ""],
+            ["--exclude", "wifi,bluetooth,touchid,isp"],
+            ["--only", "isp", "--exclude", "wifi"],
+        ):
+            rc, _, err = self._run_cli(bad_argv)
+            self.assertEqual(rc, EXIT_USAGE, f"argv={bad_argv!r} returned {rc}, expected 64")
+            self.assertNotEqual(rc, EXIT_PARTIAL)
+            self.assertTrue(err.strip())
+
+        # 2. Output dir ending in '.' or '..' (or empty/root) must be refused before normalization.
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dt = self._make_dt(root)
+            for bad_out in (
+                f"{root}/foo/.",
+                f"{root}/foo/./",
+                f"{root}/foo/..",
+                f"{root}/foo/../",
+                ".",
+                "..",
+                "/",
+                "",
+            ):
+                with self.assertRaises(ExtractError, msg=f"API should refuse {bad_out!r}"):
+                    run_extraction(dt_root=dt, output_dir=bad_out, manifest_path=None, dry_run=True)
+                rc, _, err = self._run_cli(
+                    ["--dry-run", "--dt-root", str(dt), "--output-dir", bad_out, "--manifest", ""]
+                )
+                self.assertEqual(rc, EXIT_ERROR, f"CLI should refuse {bad_out!r}")
+                self.assertTrue(err.strip())
+
+        # 3. LZVN overlap slice-repeat correctness: dist=1, dist=3, dist < length, dist >= length.
+        # Case A: dist=1, match=25 (large match opcode 0xF0, 25-16=9) -> 'A' repeated 26 times.
+        src_d1 = bytes([0xE1, ord("A"), 0x00, 0x01, 0xF0, 25 - 16, 0x06])  # 1 lit + 3 match + 25 match = 29 'A's
+        self.assertEqual(lzvn_decode(src_d1, 64), b"A" * 29)
+
+        # Case B: dist=3, match=10 (3 full repeats + 1 remainder) via small-dist op (M=3, D=3) + large match 7 (0xF7).
+        # Initial literal "ABC", then match(M=10, D=3) via two ops: (L=0, M=3, D=3) -> "ABCABC", then 0xF7 (M=7, D=3) -> "ABCABCABCABCA".
+        src_d3 = bytes([0xE3]) + b"ABC" + bytes([0x00, 0x03, 0xF7, 0x06])
+        self.assertEqual(lzvn_decode(src_d3, 64), b"ABCABCABCABCA")
+
+        # Case C: dist=3, match=9 (exact multiple: 3 full repeats, 0 remainder) via single op: L=0, M=9 (MMM=6 -> 0x30), D=3.
+        src_d3_exact = bytes([0xE3]) + b"XYZ" + bytes([0x30, 0x03, 0x06])
+        self.assertEqual(lzvn_decode(src_d3_exact, 64), b"XYZXYZXYZXYZ")
+
+        # Case D: dist >= match (non-overlapping: literal "ABCDEF", dist=6, match=4 -> "ABCDEFABCD").
+        src_nonov = bytes([0xE6]) + b"ABCDEF" + bytes([0x08, 0x06, 0x06])  # MMM=1 -> M=4, D=6
+        self.assertEqual(lzvn_decode(src_nonov, 64), b"ABCDEFABCD")
 
 
 if __name__ == "__main__":
