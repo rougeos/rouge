@@ -28,13 +28,6 @@ const Glyph = tiwi.text`
   text-[28px]
   leading-[34px]
   text-primary-solid
-
-  ${{
-    drawing: {
-      system: ``,
-      trial: `font-mono`,
-    },
-  }}
 `;
 
 const Stand = tiwi(Row)`
@@ -66,5 +59,5 @@ export const EmojiGlyph: FC<EmojiGlyphProps> = props => {
       </Stand>
     );
   }
-  return <Glyph role="none" $drawing={drawing}>{text}</Glyph>;
+  return <Glyph role="none">{text}</Glyph>;
 };

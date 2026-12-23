@@ -43,8 +43,6 @@ interface EmojiFooterProps {
   readonly selected: { readonly emoji: Emoji; readonly text: string } | undefined;
   readonly tones: OpenTones | undefined;
   readonly defaultTone: Tone;
-  /** Offers the default tone (the comparison's "one default tone" and "both"). */
-  readonly hasDefaultTone: boolean;
   readonly drawing: Drawing;
   readonly testID: string;
   readonly onPressTone: (tone: Tone) => void;
@@ -127,7 +125,7 @@ const Choice = tiwi(Pressable)`
 //
 
 export const EmojiFooter: FC<EmojiFooterProps> = props => {
-  const { selected, tones, defaultTone, hasDefaultTone, drawing, testID, onPressTone, onOpenDefaultTone } = props;
+  const { selected, tones, defaultTone, drawing, testID, onPressTone, onOpenDefaultTone } = props;
 
   if (tones) {
     return (
@@ -172,13 +170,11 @@ export const EmojiFooter: FC<EmojiFooterProps> = props => {
       ) : (
         <Hint><Tr>Try another word</Tr></Hint>
       )}
-      {hasDefaultTone ? (
-        <Tooltip label={t`Default Skin Tone`} side="top">
-          <ToneButton label={t`Default Skin Tone`} popup="dialog" testID={`${testID}-default-tone`} onPress={onOpenDefaultTone}>
-            <EmojiGlyph text={withTone(TONE_SAMPLE.text, defaultTone)} name={TONE_SAMPLE.name} drawing={drawing} />
-          </ToneButton>
-        </Tooltip>
-      ) : null}
+      <Tooltip label={t`Default Skin Tone`} side="top">
+        <ToneButton label={t`Default Skin Tone`} popup="dialog" testID={`${testID}-default-tone`} onPress={onOpenDefaultTone}>
+          <EmojiGlyph text={withTone(TONE_SAMPLE.text, defaultTone)} name={TONE_SAMPLE.name} drawing={drawing} />
+        </ToneButton>
+      </Tooltip>
     </Layout>
   );
 };

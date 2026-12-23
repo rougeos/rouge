@@ -25,10 +25,6 @@ import { useEmojiPicker } from "./useEmojiPicker.ts";
 // Types.
 //
 
-/** How a skin tone is chosen: one default for every emoji, a tone for each emoji, or both (the
- *  default, which an emoji's own choice overrides). */
-export type ToneChoice = "default" | "emoji" | "both";
-
 //
 // Constants.
 //
@@ -46,15 +42,11 @@ const PAGE_ROWS = 6;
 interface EmojiPickerProps {
   /** The search it opens with (a picture of a search); none. */
   readonly defaultQuery?: string;
-  readonly toneChoice: ToneChoice;
   readonly categoryPlace: "top" | "bottom";
-  /** After an insert: the panel closes, or stays for another. */
-  readonly afterInsert: "close" | "stay";
   readonly drawing: Drawing;
   /** Its search field takes the keyboard as it appears (not in a canvas picture). */
   readonly shouldAutoFocus?: boolean;
-  /** Opens with the tones shown: the selected emoji's, or the default's where there are no
-   *  tones for each emoji (a picture of them). */
+  /** Opens with the tones of the first emoji that has some shown (a picture of them). */
   readonly isInitiallyShowingTones?: boolean;
   /** The node it opens at (the caret); none to draw it in place. */
   readonly anchor: string | undefined;
@@ -67,6 +59,7 @@ interface EmojiPickerProps {
   readonly testID: string;
   /** Where the emoji goes: in the system, the focused field. */
   readonly onInsert: (text: string) => void;
+  /** After an insert too (the owner, 2026-12-23: "closes after an insert"). */
   readonly onClose: () => void;
 }
 
@@ -115,7 +108,7 @@ const EmptyText = tiwi.text`
 //
 
 export const EmojiPicker: FC<EmojiPickerProps> = props => {
-  const { defaultQuery, toneChoice, categoryPlace, afterInsert, drawing, shouldAutoFocus, isInitiallyShowingTones, anchor, side = "bottom", isModal, testID, onInsert, onClose } = props;
+  const { defaultQuery, categoryPlace, drawing, shouldAutoFocus, isInitiallyShowingTones, anchor, side = "bottom", isModal, testID, onInsert, onClose } = props;
   const { catalog, frequent, uses, defaultTone, tones: chosenTones, insert, setDefaultTone } = useEmojiPicker(onInsert);
   const { direction } = useLocale();
   const [query, setQuery] = useState(defaultQuery ?? "");
@@ -125,22 +118,15 @@ export const EmojiPicker: FC<EmojiPickerProps> = props => {
       return undefined;
     }
     const first = frequent.find((e) => e.hasTones);
-    return toneChoice === "default" || !first
-      ? { emoji: TONE_SAMPLE, purpose: "default", tone: defaultTone }
-      : { emoji: first, purpose: "insert", tone: chosenTones.get(first.text) ?? (toneChoice === "emoji" ? 0 : defaultTone) };
+    return first ? { emoji: first, purpose: "insert", tone: chosenTones.get(first.text) ?? defaultTone } : undefined;
   });
   const list = useRef<HostNode>(null);
   // Where the list must show once the change that moves it is drawn.
   const toShow = useRef<"start" | { header: string } | { visible: string } | undefined>(undefined);
 
   const index = useMemo(() => buildIndex(catalog), [catalog]);
-  const toneOf = (emoji: Emoji): Tone => {
-    if (!emoji.hasTones) {
-      return 0;
-    }
-    const own = toneChoice === "default" ? undefined : chosenTones.get(emoji.text);
-    return own ?? (toneChoice === "emoji" ? 0 : defaultTone);
-  };
+  // The tone chosen for the emoji, else the default one.
+  const toneOf = (emoji: Emoji): Tone => (emoji.hasTones ? chosenTones.get(emoji.text) ?? defaultTone : 0);
   const sections: Section[] = query.trim() !== ""
     ? [{ id: "results", emoji: search(index, query, uses) }]
     : [
@@ -193,12 +179,10 @@ export const EmojiPicker: FC<EmojiPickerProps> = props => {
   const insertCell = (emoji: Emoji, tone: Tone, isChosen: boolean) => {
     insert(emoji, withTone(emoji.text, tone), isChosen ? tone : undefined);
     setOpenTones(undefined);
-    if (afterInsert === "close") {
-      onClose();
-    }
+    onClose();
   };
   const openTonesOf = (emoji: Emoji) => {
-    if (emoji.hasTones && toneChoice !== "default") {
+    if (emoji.hasTones) {
       setOpenTones({ emoji, purpose: "insert", tone: toneOf(emoji) });
     }
   };
@@ -304,7 +288,6 @@ export const EmojiPicker: FC<EmojiPickerProps> = props => {
         selected={current ? { emoji: current.emoji, text: withTone(current.emoji.text, toneOf(current.emoji)) } : undefined}
         tones={openTones}
         defaultTone={defaultTone}
-        hasDefaultTone={toneChoice !== "emoji"}
         drawing={drawing}
         testID={`${testID}-foot`}
         onPressTone={chooseTone}

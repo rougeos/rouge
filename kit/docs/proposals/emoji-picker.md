@@ -29,8 +29,8 @@ draws text, and the font draws the emoji.
   full set (measured: section 3.2).
 - **Keys.** Arrows move the selection, Return inserts, Escape clears the search and then closes.
   Option-Return opens the selected emoji's skin tones.
-- **After an insert.** The panel closes and the field has the keyboard again (an owner question:
-  section 6).
+- **After an insert.** The panel closes and the field has the keyboard again, as the owner settled
+  (section 6).
 - **Recents.** "Frequently Used" comes first, ranked by how often and how lately each emoji was
   used, and kept in the picker's database (D501).
 - **To other toolkits' apps.** Our compositor learns the text-input protocol. The picker hands
@@ -238,12 +238,13 @@ The owner's standing wish, elsewhere: "great, fast search".
 
 ### 2.4 Skin tones
 
-Two mechanisms; a compare entry shows each alone and both together.
+Two mechanisms, together. The three ways were compared: each alone, and both. The owner, 2026-12-23,
+on the picker, which has both: "Skin tone choice looks good."
 
 - **A default tone** for every emoji that has tones, set from the button at the panel's foot.
 - **A tone for each emoji**, chosen from its variants: Option-Return on the selection, or a
   press with Option. The choice is remembered for that emoji.
-- **Both** (what I propose): the default applies until a person picks a tone for one emoji, and
+- **Together:** the default applies until a person picks a tone for one emoji, and
   that choice then wins for that emoji.
   - This covers the person who wants one tone everywhere, and the person whose family, for
     example, have different tones.
@@ -404,6 +405,11 @@ smallest example; each becomes a task of area `kit` when the design is right.
   difference: 8 a row was faster in three and slower in three, all medians between 0.6 and 1.1 ms.
 - The full count's entry repeats the measure inside the canvas and prints it under the panel.
 
+- **To measure when the real picker is built: its opening,** to the first frame with the page's emoji
+  drawn, against a bound of its own. With the emoji font's sharper filter (T131) the first page's
+  66 emoji come to about 42 ms, by arithmetic. If the opening misses its frame, drawing the page's
+  emoji ahead of it is the first thing to try.
+
 ### 3.3 The emoji drawn, and pictures
 
 - **Live,** the canvas draws the emoji with the font the platform falls back to: on a Mac the
@@ -418,15 +424,12 @@ smallest example; each becomes a task of area `kit` when the design is right.
   - The first-frame check renders the prototypes live and uploads a frame that fails with the
     logs. The stand-ins also cover it, through the runner's CI variable (not yet seen on a
     runner).
-- **Two fonts side by side.** An entry draws the picker with the Mac's font and with Noto 3D, the
-  candidate for the system's emoji font (T131). The emoji font is one for the whole process, so
-  the candidate comes in the code font's role, from a file outside the repository's tracked files
-  that the preview's script reads on this branch only. That hook does not land.
-  - **Noto's artwork is larger than the Mac's, in any text**, as its maker publishes it: at 28 points
-    a standard face is 31 points wide where the Mac's is 25.75. The owner, 2026-12-23: "Let's have
+- **Our own emoji font.** The picker was compared with the Mac's emoji and with Noto 3D, the
+  candidate for the system's font (T131), side by side, on the branch only.
+  - Noto's artwork, as its maker publishes it, is larger than the Mac's in any text: at 28 points a
+    standard face is 31 points wide where the Mac's is 25.75. The owner, 2026-12-23: "Let's have
     the standard faces be the same size as Apple's emojis as reference."
-  - It is corrected in the font's own build (T131), so that every app gets it: at 84%, each emoji as
-    wide as the text's size. The entry loads that build with no size of its own. A standard face is
+  - It is corrected in the font's own build (T131), so that every app gets it. A standard face is
     then 26 by 25 points against the Mac's 26 by 26; hearts and signs are slightly smaller than the
     Mac's.
 - **With real glyphs.** `KIT_EMOJI_GLYPHS=font` draws the real emoji in a picture of one's own,
@@ -592,12 +595,16 @@ question is theirs too.
 
 ## 6. The owner's questions, in the order I would ask them
 
+The design of the panel is settled. The owner, 2026-12-23, on the fourth iteration: "Ok. That looks
+good. Ship it."
+
 1. **The key.** Control-Command-Space (the Mac's), with Super-period as well (Windows')?
-2. **After an insert:** close (the Mac's compact panel) or stay open (Windows, the phone)?
-   I propose close, with a press with Shift to keep it open.
+2. **After an insert:** settled by the owner, 2026-12-23: "closes after an insert."
 3. **Density:** settled by the owner, 2026-12-23: "Density: 8 a row, 40 pt."
-4. **Skin tones:** one default tone, a tone for each emoji, or both? I propose both.
-5. **Where the categories sit:** at the foot, or under the search? I propose the foot.
+4. **Skin tones:** settled by the owner, 2026-12-23: "Skin tone choice looks good.", on the picker
+   as it is: a default tone, and a tone of its own for any emoji.
+5. **Where the categories sit:** at the foot, or under the search? I propose the foot. Not answered
+   by name; the picker the owner approved has them there.
 6. **No text field focused:** should the key open the picker to copy an emoji, or do nothing?
    I propose nothing, in a first version.
 7. **The data set** for names and keywords in every language, and its license (section 5).
@@ -613,10 +620,8 @@ Under Prototypes/Emoji picker:
 - Emoji picker: nothing found
 - Emoji picker: at the caret in a message field
 - Emoji picker: at a caret near the window's foot
-- Emoji picker: the Mac's emoji and ours, side by side
-- Emoji picker: skin tones (compare)
+- Emoji picker: skin tones
 - Emoji picker: where the categories sit (compare)
-- Emoji picker: after an insert (compare)
 - Emoji picker: every emoji, made-up names
 
 ## 8. What the library lacks (for kit tasks, once the design is right)

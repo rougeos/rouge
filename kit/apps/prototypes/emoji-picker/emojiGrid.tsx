@@ -104,20 +104,12 @@ const Cell = tiwi(Row)`
   }}
 `;
 
-// An emoji takes its text's opacity, 90% in the text colors: a solid color draws it whole. The
-// font tried is given in the code font's role (emojiPicker.canvas.tsx).
+// An emoji takes its text's opacity, 90% in the text colors: a solid color draws it whole.
 const Glyph = tiwi.text`
   text-center
   text-[28px]
   leading-[34px]
   text-primary-solid
-
-  ${{
-    drawing: {
-      system: ``,
-      trial: `font-mono`,
-    },
-  }}
 `;
 
 // The stand-in a picture draws instead of an emoji.
@@ -178,7 +170,7 @@ export const EmojiGrid: FC<EmojiGridProps> = props => {
                         <StandText>{r[`c${column}`]}</StandText>
                       </Stand>
                     ) : (
-                      <Glyph $drawing={drawing}>{r[`c${column}`]}</Glyph>
+                      <Glyph>{r[`c${column}`]}</Glyph>
                     )}
                   </Cell>
                 )))}

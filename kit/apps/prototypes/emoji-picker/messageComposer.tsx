@@ -12,7 +12,7 @@ import { faceSlightlySmiling } from "@rouge-kit/icons";
 import { Column, IconButton, Row } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import type { Drawing } from "./emoji.ts";
-import { EmojiPicker, type ToneChoice } from "./emojiPicker.tsx";
+import { EmojiPicker } from "./emojiPicker.tsx";
 
 //
 // Constants.
@@ -27,8 +27,6 @@ const OPEN_KEYS = ["Ctrl+Mod+Space"];
 
 interface MessageComposerProps {
   readonly defaultText: string;
-  readonly toneChoice: ToneChoice;
-  readonly afterInsert: "close" | "stay";
   readonly drawing: Drawing;
   /** Opens with the picker shown (a picture of it). */
   readonly isInitiallyOpen?: boolean;
@@ -105,7 +103,7 @@ const Wrap = tiwi(Column)`
 //
 
 export const MessageComposer: FC<MessageComposerProps> = props => {
-  const { defaultText, toneChoice, afterInsert, drawing, isInitiallyOpen, isModal, pickerSide, testID } = props;
+  const { defaultText, drawing, isInitiallyOpen, isModal, pickerSide, testID } = props;
   const [text, setText] = useState(defaultText);
   const [isOpen, setOpen] = useState(isInitiallyOpen ?? false);
   const input = useRef<HostNode>(null);
@@ -144,9 +142,7 @@ export const MessageComposer: FC<MessageComposerProps> = props => {
       </Layout>
       {isOpen ? (
         <EmojiPicker
-          toneChoice={toneChoice}
           categoryPlace="bottom"
-          afterInsert={afterInsert}
           drawing={drawing}
           shouldAutoFocus
           anchor={caret}
