@@ -1,0 +1,6 @@
+{
+  "gets": [
+    {"what": {"kind": "folder", "name": "~/user", "level": "write"}, "from": "image", "asked": true}
+  ],
+  "refused": []
+}

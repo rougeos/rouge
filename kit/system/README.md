@@ -105,74 +105,112 @@ nothing says which output is the default.
 ### `player`
 
 Two sources. `player.artwork` is the song's picture (below). `player.current` is the media player
-shown, among the players that announce themselves
-on the session bus by the media player interface (MPRIS, names under `org.mpris.MediaPlayer2.`).
-The helper subscribes to three things the bus filters for it, the namespace's names changing owner,
-the players' `PropertiesChanged` and their `Seeked`, so that the bus's other traffic never wakes it; it lists the
-players once at the start and reads each whole (`GetAll` of the root and the player interfaces), in
-a task of its own bounded at 2 seconds, so that a player that never answers holds up nobody. What
-such a read leaves out is not there, a song included; what a change leaves out is as it was.
+shown, among the players that announce themselves on the session bus by the media player interface
+(MPRIS, names under `org.mpris.MediaPlayer2.`). The helper subscribes to three things the bus filters
+for it, the namespace's names changing owner, the players' `PropertiesChanged` and their `Seeked`, so
+that the bus's other traffic never wakes it. It lists the players at the start, and reads each
+whole: `GetAll` of the player interface, and who the player is, asked of the bus.
 
-- **Which player.** The last to start playing; when it goes, the one that started before it. With
+What is known of a player is its last answer, and nothing else: what the answer leaves out is not
+there, a song included. A signal is never taken for the state. It has its player read again, so that
+nothing has to be put together from what a player said and what it answered.
+
+- **Which player.** The last to start playing, by the order in which they said so and not in which they
+  answered; when it goes, the one that started before it. With
   none seen to start since the helper started, the first playing one, then the first paused one,
   then the first, in the order of their names. So two apps' helpers can show different players
   until one starts playing; the bar's is the one that matters.
 - **The value.** `isPresent` (false with no player), `player` (a number the helper counts for each
   player, never a bus name), `track` (a number it counts for each song: another when the title, the
-  artist or the player's `mpris:trackid` changes, past what is shown of them too), `name` (its
-  `Identity`), `title` and `artist` (`xesam:title`, and `xesam:artist` joined with ", "), `state`
-  (`playing`, `paused`, `stopped`), and `canPlay`, `canPause`, `canGoNext`, `canGoPrevious` (all
+  artist, the album, the song's `xesam:url` or the player's `mpris:trackid` changes, past what is
+  shown of them too), `appId` (below), `title` and `artist` (`xesam:title`, and `xesam:artist` joined with ", "), `state`
+  (`playing`, `paused`, `stopped`), and `canPlay`, `canPause`, `canGoNext`, `canGoPrevious`, `canSeek` (all
   false when its `CanControl` is); `length` and `position` (below).
+- **The app behind it** (`artwork/src/process.rs`, D408). `appId` is found from the process that holds
+  the player's connection, by the descriptor the bus gives. It is an app's in two cases:
+  - it is in the scope of a running instance of a sandboxed app, whose facts say the same app;
+  - it is in the unit the image ships for the app, `app-<id>.service`, in the account's `app.slice`.
+
+  Every other is `null`, a program started in a terminal among them. Every doubt is too.
+  - The names a player gives itself, on the bus and in its `Identity`, are not read or passed on: any
+    program can take them.
+  - A sandboxed app can enter no other app's scope or unit. A program outside every sandbox could, as
+    it could do anything else in the person's name.
 - **The length and the position.** `length` is the track's `mpris:length` in seconds (to the
   millisecond), `null` for a stream with none. `position` is `{"seconds","rate"}`: where the track
   is as the line is written, and how fast it moves from there, its `Rate` while it plays and 0
   otherwise; `null` where the player gives none or does not answer. The app advances it itself:
   the package stamps when the line came on the app's own clock, so no clock crosses a process.
-  A player does not signal its position as it moves, and the helper never asks on a timer: it
-  reads `Position` with the player whole, again at a change of track (its id, title, artists or
-  length), of state or of rate, and takes a `Seeked` signal's position with no read. One read at a
-  time a player, bounded at 2 seconds (below); a seek during one drops its answer, the seek being
-  as new. A new track's line waits for its position
-  100 ms at most, so that it never shows the last track's; a player that is slower to say shows
-  the new track with no position until it does. A storm of seeks costs a wakeup each and no read,
-  and the app ten lines a second.
+  A player does not signal its position as it moves, and the helper never asks on a timer: the
+  position comes with every answer, so a new track never has the last one's.
 - **What is not believed.** A length or position that is negative, not a number (text, a
   boolean, an infinity), or past a week is `null`; so is a position more than 5 s past the
-  length, and one up to 5 s past is the length. A seek's position is held to the same. A rate
+  length, and one up to 5 s past is the length. A rate
   outside 0.1 to 10 (0, backwards, absurd, not a number) is taken as 1. What the app's advancing
   cannot know: a player that plays but does not move (buffering) says nothing, and is ahead in
   the app until its next change or seek. Nothing guesses at that.
-- **The reads** (`helper/src/reads.rs`). A change during a read has the player read once more after
-  it. For one that says something during every read, that is four in a row and then one each half
-  second, until it lets one go by.
+- **The reads** (`helper/src/reads.rs`). Each is a task of its own, one at a time a player. The player
+  has 2 seconds to answer. The bus then has 2 more to say who it is, and with no answer the song is
+  shown without its app. One table says when: twelve in a row with 100 ms between two, then one each
+  half second. A change during a read has the player read once more after it.
+  - So a player that never answers, or speaks without end, slows its own state and no other's. The
+    last thing it says is shown within half a second. Another player's change, with 31 that each
+    speak some 500 times a second, is shown within 0.2 seconds (measured: 1 to 2 ms).
+    The helper's memory stays as it is meanwhile (measured: 12 kB more at most in 90 seconds), at a
+    fifth of a core, and at three quarters of one with six players at full speed.
   - The first line waits until each player there at the start has answered once, or its 2 seconds
-    have ended. A read that follows holds up nobody.
+    have ended. A player that comes later hides nothing until then.
+  - The last to start is told by the order in which players say that they play, not by their answers.
+    An answer counts as such a word only where the player has said nothing since it was asked.
+  - A player that did not answer is not known, whatever it answered before. It is read again when it
+    says anything.
+  - An answer or a signal of more than 8 MB is not opened, and its memory goes back to the system. A player that answers so is as if it were not
+    there, and is not read again until it goes. The bound is far above the largest picture taken inside
+    a message (1 MB), so that a player that sends a larger one loses its picture and not its place.
   - A read is of a player by its number: one that leaves and comes back on its connection is another
-    player, read afresh, and the answer of a read begun before is not taken for it.
-- **Another app's text.** `name` is cut to 128 characters, `title` and `artist` to 256. Control
+    player, and the answer of a read begun before is not taken for it.
+  - What waits is bounded: a mark a connection, 16 signals of each kind, 64 reads under way. A full
+    queue holds back the bus, and loses nothing.
+- **Another app's text.** `title` and `artist` are cut to 256 characters. Control
   characters (C0, C1, the line and paragraph separators) become a space, the bidirectional
   controls go, the ends are trimmed, and nothing left is `null`.
 - **Ten lines a second at most.** A player can change its title as often as it likes; the helper
-  wakes for each, the app does not. A change that comes 100 ms or more after the last line goes
+  wakes for each, the app does not. A line that comes 100 ms or more after the last line goes
   at once; one that comes sooner waits for the 100 ms to end, a later one replacing it. So a press
   of play after a quiet moment shows with no delay, and no change waits longer than 100 ms.
-- **The cap.** At most 32 players are kept; past that a newcomer is not read (said once on
-  standard error). While a player is there that the helper has not read (past the cap, or one
-  that did not answer, read again at its next change) and none of those read is playing, the
-  value is `unknown`.
+- **What is not known.** While a player is there that the helper could not read, the one to show may be
+  that one: the value is `unknown`, unless one that it has read is playing.
+- **The cap.** At most 32 players are kept, the first to come. What a person sees with more:
+  - while one of the 32 plays, that one, as ever. One past them is not shown, even if it was the last to
+    start;
+  - while none of the 32 plays, no player at all: the value is `unknown`;
+  - when one of the 32 goes, the bus's list is read again, and one that was past them has its place. A
+    list the bus does not give is asked for once more, by the rules of the reads.
+  - Of one player 16 names are kept. When it has given back those and had more, the list is read again.
 - **The writes.** `{"action":"play"|"pause"|"next"|"previous","player":N}`, a call of the player
   interface's method, to the player shown and only if `N` is still its number: a write pressed on
   another player is `superseded` and calls nobody, and so are the waiting ones when the player
-  shown changes. One call at a time; a waiting play or pause is replaced by a later one, skips
+  shown changes or is not known any more. While the value is `unknown` a write is `unavailable`. One call at a time; a waiting play or pause is replaced by a later one, skips
   count, up to eight waiting. A press the player says it cannot do (its `Can` property) is refused
   at once in the helper's words, as the interface says such a call does nothing; an error of the
   player's is refused in its words; a player that has not answered in 2 seconds is `unavailable`
   ("the player did not answer in 2 s"), and the next write goes on.
+- **A place in the track.** `{"action":"seek","player":N,"track":M,"seconds":S}` is the interface's
+  `SetPosition`. `canSeek` is true where the player's `CanSeek` is and its track has a length and an
+  id (`mpris:trackid`) that can be given back.
+  - It is for the song `M` alone: any other shown by then is `superseded`, with no call. The player is
+    given its own id of the track, so one that has just gone on to another, unheard here, passes it
+    over, as the interface says.
+  - Past the end is the end: the interface has a player do nothing there.
+  - Of the places waiting, the last one goes.
+  - The position shown is read back: the player is read again once it has taken the call, whether it says
+    `Seeked` or not. "Done" means that it took the call, not that it moved.
 - **The bus.** Where `DBUS_SESSION_BUS_ADDRESS` says; without it, zbus takes
   `$XDG_RUNTIME_DIR/bus`, else `/run/user/<uid>/bus`. No session bus, or one that takes the
   connection and never answers (3 seconds), is `noService`; one that lets nobody follow it is
   `unknown`. It is tried again as the power family does, and found by itself. Meanwhile each
-  write is `unavailable`. The bus going ends the helper, and the package starts it again.
+  write is `unavailable`. A bus that goes before the helper has its first list is one of these tries;
+  later, the bus going ends the helper, and the package starts it again.
 - **A sandboxed app.** The helper runs as the app, on the app's own connection, through its
   sandbox's filter: it shows what that bus shows the app, and calls only the four methods on the
   player shown. Under Flatpak an app owns its own player's name with no grant and sees no other
@@ -193,27 +231,35 @@ bus and what it read of its song, and only while the source is watched (`helper/
   number, since it can be a megabyte of text; one longer than any that is followed is no address.
 - **A picture is that of the song it was asked for.** The program reads the player again, later than
   the helper did. If the player then says another song or address, there is no picture and nothing is
-  kept: the player's own word of the change is the next request. With none in a second (a player whose
-  signals leave something out that its answers have, or that changes with no signal) the helper reads
-  it whole and asks once more, by what it said then. A second time is final for that song. A signal
-  that says the same as the player's last one takes nothing from what was read since.
+  kept: the player's own word of the change is the next request. With none in a second (a player that
+  changes with no signal) the helper reads it again and asks once more, by what it said then. A second
+  time is final for that song.
 - **What that does not cover:** a player that keeps one file and writes the next song's picture into
   it. The program reads the player once more when the picture is decoded, and gives none if it has
   gone on by then. A picture written long before the player says its song is still taken for the
   song before.
 - **One run at a time.** A newer wish ends the run there is and waits for its end; the latest is
   the one served. An answer for another song or address than the one wanted is dropped.
-- **Limits:** for each player three starts at once and then one a second, ten for one song; for all
-  players together thirty in any minute.
+- **Limits:** for each player three starts at once and then one a second, of twenty places that come
+  back one every three seconds, and ten for one song. For all players together thirty places, which
+  come back one every two seconds. Past a limit the newest song waits, and has the next place: when
+  someone stops skipping, that song's picture is asked for within three seconds. No player alone
+  keeps another's picture waiting.
 - **What is right stays:** while the song is the same its picture stays until another has come.
 - **A file named before it is written** is asked for twice more, a second and three seconds after.
 - **The last 8 pictures** are kept, in memory only.
 
 ### `apps`
 
-One source, `apps.names`: the name of every installed app by its id, `{"names":{"<id>":"<name>"}}`.
-The menu bar looks the focused window's id up in it. The design and the coordinator's rulings are
-in [docs/proposals/app-names.md](../docs/proposals/app-names.md).
+One source, `apps.names`: the name and the icon's file of every installed app, by its id. The menu bar
+looks the focused window's id up in it. The design and the coordinator's rulings are in
+[docs/proposals/app-names.md](../docs/proposals/app-names.md) and, for the icons,
+[docs/proposals/app-icons.md](../docs/proposals/app-icons.md).
+
+Its value is `{"apps":[<row>, …],"iconFolders":["<folder>", …]}`, a row for each id:
+`["<id>","<name>",<what it is>]`, and three more where it has an icon: the number of its folder in
+`iconFolders`, its file's name there, and a stamp. What an id is, added up: 1 for an app's own id, and
+not only one its windows have; 2 for an app of the image; 4 for one that a list of apps to start has.
 
 **What is read,** the first to name an id naming it:
 
@@ -231,23 +277,45 @@ in [docs/proposals/app-names.md](../docs/proposals/app-names.md).
   the person's folder, and by the specification's order that one would come first.
 - **An entry** is an app's (`Type=Application`) and has a name. Its id is its file's name, with a
   subfolder's before it (`kde/x.desktop` is `kde-x`). It also names its `StartupWMClass`, where no
-  file has that id. `NoDisplay` changes nothing: the window is there.
+  file has that id. `NoDisplay` takes it out of the lists of apps to start, and nothing else: the
+  window is there, and has its name.
 - **An entry stands for every later one of its id,** whose `StartupWMClass` counts for nothing
-  either. One that says `Hidden=true` removes the app of that id from the folders after it, though
+  either. That holds in one folder too, where two files can have one id (`kde/editor.desktop` and
+  `kde-editor.desktop`): the first in the order of their names. One that says `Hidden=true` removes the app of that id from the folders after it, though
   never the image's.
 - **The language** is the session's, `LC_ALL`, `LC_MESSAGES` or `LANG`, as the specification matches
   it. Our own names are the declaration's in every language, until apps have catalogs
   (packages/intl, stage 4).
 - **A name** is cleaned as a player's text is and cut at 64 characters. It is shown, never trusted.
 
+**The icon** is given by the entry that names the id. The helper finds its file and opens none: who
+draws it has it decoded in the base's sandbox.
+
+| The entry is in | A name (`Icon=org.example.App`) is looked for in | A path |
+| --- | --- | --- |
+| the image's folder | the image's icons | taken |
+| the person's folder | the person's icons, then the image's | taken |
+| Flatpak's folders | that folder's icons, and only a name that is the app's id or begins with it | not taken |
+| any other | that folder's icons | not taken |
+
+- **A folder's icons** are the theme `hicolor` beside its entries (`../icons/hicolor`), `apps` only: the
+  drawing (`scalable`), else the largest PNG of at most 1024 pixels. The widest is taken even if it is
+  broken, and no other is tried in its place.
+- **The file given is the one a link leads to,** since who opens an app's file follows no link and
+  every icon Flatpak exports is one.
+- **The stamp** is another when the file is: its number on the disk, its size, and the time of its
+  last change, which a program cannot set.
+- **An icon of the image's app is the image's,** or none: an entry of the person's changes neither.
+
 **When.** The first line holds the image's names, told before any other folder is touched. The
-others' come in the next, together, once all of them were read or 100 ms later.
+others' come in the next, together, once all of them were read or 100 ms later. A name waits 100 ms for
+its icon, and is told without it then: the icons may be on a file system that does not answer.
 
 - **Each folder has a thread of its own,** the only one that touches it. A file system may never
   answer, and a link into one is enough to meet it. Such a folder stops itself alone and keeps the
   names last read of it. After 5 seconds the helper says so, once.
-- **Each is watched** (inotify), then read. A change in it reads it all again, 100 ms later at the
-  soonest. A folder that is not there is awaited at its nearest parent.
+- **Each is watched** (inotify), its icons' folders too, then read. A change in it reads it all again,
+  100 ms later at the soonest. A folder that is not there is awaited at its nearest parent.
 - **A Flatpak app's entry is a link,** whose far end an update changes. It is read again when the
   folder's `mimeinfo.cache` is written, which Flatpak does after an update, unless no app of the
   folder opens any kind of file.
@@ -263,7 +331,8 @@ others' come in the next, together, once all of them were read or 100 ms later.
 | Ids named, the image's first | 1,000 |
 | Read of a file | its first 256 KB, whole lines, and no further than its first group |
 | Files and folders of a folder, with its subfolders' | 2,000, and 16 MB read, whatever comes of it |
-| Names looked at in a folder | 20,000 |
+| Names looked at in a folder and in its icons' | 20,000 |
+| The icons, of the line | 256 KB, the image's first; an app past that has none |
 | Subfolders | 3 deep; a link to a folder is not followed |
 | Its time, whatever is written | a tenth of a core for all its threads together, each resting for what it did |
 
@@ -318,8 +387,9 @@ its first step: a picture inside the player's message (`data:`), and a file of a
 - **How it is started:** by a socket of the account's service manager,
   `$XDG_RUNTIME_DIR/rouge-now-playing/artwork`, one instance a connection, which is its standard input.
 - **The request** is a line: a player's unique name on the session bus, a space, and 64 hexadecimal
-  digits, a digest of the song (its id, title and artists, whole) and one of its picture's address
-  (`artwork/src/song.rs`, which the helper uses too). Never an address: it reads the player's own
+  digits, a digest of the song (its id, title, artists, album and address) and one of its picture's
+  address (`artwork/src/song.rs`, which the helper uses too). Of a text its length and its first 4096
+  bytes count, and of a list its length and its first 64. Never an address: it reads the player's own
   from the bus, with who the player is.
 - **The answer** is `picture` on a line and 65,536 bytes; `none` on a line; or `changed` on a line,
   the player now says something else than was asked for, before anything is opened or, for a file,
@@ -327,15 +397,18 @@ its first step: a picture inside the player's message (`data:`), and a file of a
   a person listens to.
 - **Who may name a file:** a player whose process, by the descriptor the bus gives, is in the scope
   of a running instance of a sandboxed app, whose facts say the same app and name another process
-  of that scope. Every doubt is "no": such a player may send a picture inside its message, no more.
+  of that scope (`artwork/src/process.rs`). An app of the image in its own unit is not one. Every
+  doubt is "no": such a player may send a picture inside its message, no more.
 - **Which file:** in the app's own `/tmp`, in `data`, `cache` or `tmp` of `~/apps/<id>`, or in its
   runtime folder, found from the folder above that the app cannot replace, with no link followed at
   any step. `tmp` is the app's `TMPDIR`.
 - **The bytes** are copied into a sealed memory file, 10 MB at most, and that is all the decoder is
   given. The decoder is the base's picture helper (T675), with a sandbox of its own. Its answer
   counts only if it is whole and the decoder then ends as a success.
-- **Its time** is 5 seconds in all, and a second for the request to come whole. The caller closing
-  its side ends it at once.
+- **Its time** is 5 seconds in all, a second for the request to come whole, and 2 for the bus and the
+  player to answer.
+- **The caller cancels by closing its writing side,** or all of it: the program ends at once, with no
+  answer. So a caller that wants the answer keeps both sides open until it has it.
 
 **It is not in the image yet.** Its socket and its unit are the base's, and come once the base's
 decoder is there (T675). Until then nothing listens, and `player.artwork` is a song with no picture.
@@ -389,15 +462,19 @@ python3 tests/licences.py --metadata        # the crates against the list below
   wakeups are counted on its own threads; the JavaScript engine's (its scheduler of delayed tasks
   and its workers, which run the engine's own housekeeping at times of its choosing, seen once
   more after 5 seconds on a hosted runner) are told beside them and held to at most 4.
+- `fake-helper/` is the helper with stand-in control groups and units, for the player family's checks
+  only; it is never shipped, and `kit-system` itself reads no setting that changes them.
 - `fake-player/` is a stand-in media player, for the checks only; it is never shipped: one process
   a player, so that a check can stop one (SIGSTOP) to make a player that never answers, or hold
   its reads from its first moment (`--hold`). `tests/player.py` starts a private session bus and
-  checks: no bus, one that comes later, one that never answers and one that lets nobody follow it
-  (each said, then found by itself, and the helper ended during each); a player that says something
-  during every read, and one that comes back on its connection; the bus found with no address given, no player, one, two (the last to start
+  checks: no bus, one that comes later, one that never answers, one that lets nobody follow it and
+  one that goes as it is asked who is there (each said, then found by itself, and the helper ended
+  during each); a list of players not answered in time, and a bus slow to say whose a connection is; a
+  player that says something during every read, one that comes back on its connection, and one of more
+  names than are kept; the bus found with no address given, no player, one, two (the last to start
   playing shown), the shown one ending; the writes (done, pressed on another player, refused in
-  the player's words, one the player cannot do, in order behind a slow call); a call and a read
-  that are not answered (2 seconds each); text of 10,000 characters cut and control characters
+  the player's words, one the player cannot do, in order behind a slow call, none while nothing is
+  known); a call and a read that are not answered (2 seconds each); text of 10,000 characters cut and control characters
   cleaned; 1000 changes held to ten lines a second and a held change shown within the gap; the
   length and position read with the track, moving while it plays with no line meanwhile, and
   where the player says at a pause, as the app would have advanced it (within 50 ms); a seek, and

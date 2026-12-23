@@ -7,12 +7,15 @@ mod awake;
 mod backend;
 mod clients;
 mod control;
+mod copied;
 mod corners;
 mod cursor;
 mod damage;
 mod decorations;
+mod dialogs;
 mod display_props;
 mod feed;
+mod foreign;
 mod frames;
 mod glide;
 mod globals;
@@ -20,10 +23,13 @@ mod grips;
 mod grips_show;
 mod idle;
 mod launched;
+mod launcher;
 mod mode;
 mod grabs;
 mod painter;
+mod opening;
 mod pieces;
+mod placed;
 mod recognize;
 mod render;
 mod sandbox;
@@ -413,6 +419,16 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         // How long a piece may leave its feed unread (feed.rs, TAKEN_WITHIN), shorter for the check.
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_TAKEN_MS").ok().and_then(|v| v.parse().ok()) {
             state.feed.taken_within = Some(std::time::Duration::from_millis(ms));
+        }
+        // How long the launcher's key waits for a panel (launcher.rs, PATIENCE), shorter for the check.
+        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_LAUNCHER_MS").ok().and_then(|v| v.parse().ok()) {
+            state.launcher.patience = std::time::Duration::from_millis(ms);
+            state.launcher.given_up = std::time::Duration::from_millis(5 * ms);
+        }
+        // How long an app's window is waited for (opening.rs, OPENING), shorter for the check.
+        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_OPENING_MS").ok().and_then(|v| v.parse().ok()) {
+            state.opening.life = std::time::Duration::from_millis(ms);
+            state.launcher.picture = std::time::Duration::from_millis(ms / 5);
         }
         // How long a press counts for an activation token (activation.rs, PRESS_LIFE), shorter for the check.
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_PRESS_MS").ok().and_then(|v| v.parse().ok()) {

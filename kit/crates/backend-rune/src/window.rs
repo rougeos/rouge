@@ -16,13 +16,14 @@
 //! Elsewhere the request changes nothing for now: the window keeps its frame, nothing moves it
 //! from the content, and the controls' element takes no room.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use kit_core::NodeId;
 use kit_core::backend::TitleBar;
 use kit_core::protocol::WindowControls;
-use rune::{App, Chrome, Cx, El, Titlebar, WindowOptions};
+use rune::{App, Chrome, Cx, El, Titlebar, TransientOutcome, TransientParent, Tx, WindowHandle, WindowOptions};
 
 use crate::view::Host;
 
@@ -34,6 +35,8 @@ static ASKED_HIDDEN: AtomicBool = AtomicBool::new(false);
 /// ([`set_controls`]).
 static CLOSABLE: AtomicBool = AtomicBool::new(true);
 static MINIMIZABLE: AtomicBool = AtomicBool::new(true);
+/// The app's name, for a window that the app gives no title.
+static APP_NAME: OnceLock<&'static str> = OnceLock::new();
 
 thread_local! {
     /// Where the window's controls end, from its start edge, in the last view run: the
@@ -41,6 +44,10 @@ thread_local! {
     static INSET: Cell<f32> = const { Cell::new(0.0) };
     /// The element that asked for the controls, as last built.
     static ASKED: Cell<Option<NodeId>> = const { Cell::new(None) };
+    /// The app's window, as the renderer names it.
+    static WINDOW: RefCell<Option<WindowHandle>> = const { RefCell::new(None) };
+    /// The window was given a parent, and whether it has it is not read yet.
+    static ANSWER_WAITED: Cell<bool> = const { Cell::new(false) };
 }
 
 /// The bar's height the window opens with, until the app's element places the controls: the
@@ -51,6 +58,83 @@ const OPENING_BAR: f32 = 44.0;
 /// The room of the window's controls on our compositor: the design's three 12-point lights, 8
 /// apart (windowFrame.tsx). The compositor draws its own buttons centered in it.
 const SHAPED_CONTROLS: f32 = 52.0;
+
+/// The app's own name, by which its window opens.
+pub(crate) fn app_is_called(name: &'static str) {
+    let _ = APP_NAME.set(name);
+}
+
+/// The window is called as its element says, or else as the app is: where the desktop lists windows,
+/// in the platform's title bar, and by a screen reader.
+pub(crate) fn call_by_its_name(h: &mut Host, tx: &mut Tx) {
+    let title = h.tree().window_name(h.root).and_then(|n| n.title.clone());
+    if h.title != title {
+        tx.set_title(title.as_deref().or(APP_NAME.get().copied()).unwrap_or_default());
+        h.title = title;
+    }
+}
+
+/// The window belongs to the one that its element names, another program's (`<Window parent isModal>`),
+/// and holds it while the app answers ([`crate::busy::lets_go`]). In the batch that says so, so
+/// before the window's first frame: the renderer takes this ahead of the release or the open that
+/// goes with it. macOS has nothing like it, and the window is left as it is.
+pub(crate) fn belong_as_it_says(h: &mut Host) {
+    if !cfg!(target_os = "linux") {
+        return;
+    }
+    let (parent, is_modal) = h.tree().window_name(h.root).map(|n| (n.parent.clone(), n.modal)).unwrap_or_default();
+    let is_modal = is_modal && parent.is_some() && !crate::busy::lets_go();
+    if h.belongs == (parent.clone(), is_modal) {
+        return;
+    }
+    let is_another = h.belongs.0 != parent;
+    let over = parent.as_deref().and_then(TransientParent::parse_foreign);
+    if is_another {
+        if parent.is_some() && over.is_none() {
+            stands_alone("what names it cannot be read");
+        }
+        ANSWER_WAITED.with(|w| w.set(over.is_some()));
+    }
+    if let Some(handle) = crate::HANDLE.get() {
+        handle.app.set_transient_for(over, is_modal);
+    }
+    h.belongs = (parent, is_modal);
+}
+
+/// Whether the app answers has changed: a window that holds another lets go of it, or holds it again.
+pub(crate) fn holds_or_lets_go() {
+    if let Some(h) = crate::HANDLE.get() {
+        h.update_if(|h, _| {
+            belong_as_it_says(h);
+            false
+        });
+    }
+}
+
+/// The app's window was made.
+pub(crate) fn made(window: &WindowHandle) {
+    WINDOW.with(|w| *w.borrow_mut() = Some(window.clone()));
+}
+
+/// How it went with the parent the window was given, once the display server has said: a line in the
+/// log when it has none after all. The app is not told, and the window is an ordinary one.
+fn read_parent() {
+    if !ANSWER_WAITED.with(Cell::get) {
+        return;
+    }
+    let Some(outcome) = WINDOW.with(|w| w.borrow().as_ref().and_then(WindowHandle::transient_outcome)) else { return };
+    ANSWER_WAITED.with(|w| w.set(false));
+    match outcome {
+        TransientOutcome::Applied => {}
+        TransientOutcome::ParentGone => stands_alone("that window is gone, or was refused"),
+        _ => stands_alone("the desktop has no way to, or that window is an X11 program's"),
+    }
+}
+
+/// Never with the handle: whoever has it can hold that window.
+fn stands_alone(why: &str) {
+    eprintln!("kit: a window is shown on its own, not over the window it belongs to: {why}");
+}
 
 /// The window's frame for `title_bar`; `shell`: the app opens no window.
 pub(crate) fn apply(app: App<Host>, title_bar: TitleBar, shell: bool) -> App<Host> {
@@ -86,7 +170,9 @@ pub(crate) fn set_controls(c: WindowControls) {
     macos::set_buttons(controls());
 }
 
-/// A new JavaScript thread has said nothing yet: both, as its reconciler takes it.
+/// A new JavaScript thread has said nothing yet: both, as its reconciler takes it, which sends its
+/// word only when it is another. Nothing is told or drawn for it here, as nothing changes: the one
+/// before has ended, so both held already ([`controls`]) and were told with the busy frame.
 pub(crate) fn connected() {
     CLOSABLE.store(true, Ordering::Relaxed);
     MINIMIZABLE.store(true, Ordering::Relaxed);
@@ -94,7 +180,7 @@ pub(crate) fn connected() {
 
 /// What the person may do with the window now: what the app said, while it answers. Once its window
 /// is drawn busy, or its thread has ended, it could not take its word back: both then.
-fn controls() -> WindowControls {
+pub(crate) fn controls() -> WindowControls {
     let has_word = !crate::busy::shown();
     WindowControls {
         closable: CLOSABLE.load(Ordering::Relaxed) || !has_word,
@@ -146,6 +232,7 @@ fn read_drawn_on(cx: &Cx<Host>) {
 /// Before the tree is built: what the window's controls take, for the elements that hold them.
 pub(crate) fn before_build(cx: &Cx<Host>) {
     read_drawn_on(cx);
+    read_parent();
     crate::shape::window_view();
     // On our compositor, the controls are over the content except in full screen (none there).
     let inset = if frameless() {
@@ -195,7 +282,7 @@ pub(crate) fn after_build(h: &Host, cx: &mut Cx<Host>) {
     if !frameless() {
         return;
     }
-    let asked = ASKED.with(Cell::get).and_then(|id| h.tree.nodes.get(&id)).and_then(|n| n.props.window_controls);
+    let asked = ASKED.with(Cell::get).and_then(|id| h.tree().nodes.get(&id)?.props.window_controls);
     let Some(c) = asked else {
         ASKED.with(|a| a.set(None));
         return;

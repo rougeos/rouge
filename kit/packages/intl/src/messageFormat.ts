@@ -49,6 +49,7 @@ export type FormattedPart =
 export interface LanguageRules {
   readonly plural: (n: number, type: "cardinal" | "ordinal") => string;
   readonly number: (n: number, fn: "integer" | "number") => string;
+  readonly isRightToLeft: boolean;
 }
 
 export class MessageSyntaxError extends Error {
@@ -65,10 +66,18 @@ export class MessageSyntaxError extends Error {
 
 /** The functions we read: numbers for plural, ordinal and exact choices, strings for a choice by name. */
 const FUNCTIONS = new Set(["integer", "number", "string"]);
+/** What a number's `select` may be; no other option is followed, so none other is read. */
+const SELECTS = new Set(["plural", "ordinal", "exact"]);
 const NAME_START = /[A-Za-z_]/;
 const NAME_CHAR = /[A-Za-z0-9_.-]/;
 const NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][-+]?[0-9]+)?$/;
 const SPACE = /[ \t\n\r\u3000]/;
+/** The ranges Unicode keeps for right-to-left scripts, and the right-to-left mark. */
+const RIGHT_TO_LEFT = /[\u0590-\u08FF\u200F\uFB1D-\uFDFF\uFE70-\uFEFE\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
+/** What opens or closes a direction: embeddings, overrides and isolates. */
+const DIRECTION_CONTROLS = /[\u202A-\u202E\u2066-\u2069]/g;
+/** A line of a value: what ends a paragraph also ends every isolate that is open. */
+const LINE = /[^\n\r\x1C-\x1E\x85\u2029]+/g;
 
 //
 // Parse.
@@ -213,9 +222,13 @@ export function parseMessage(source: string): Message {
       at++;
       fn = name();
       if (!FUNCTIONS.has(fn)) {
-        fail(`the function :${fn} is not supported (only :integer, :number and :string)`);
+        fail(`the function :${fn} is not supported`);
       }
       opts = options(true);
+      const ignored = Object.entries(opts).find(([key, value]) => fn === "string" || key !== "select" || !SELECTS.has(value));
+      if (ignored) {
+        fail(`the option ${ignored.join("=")} of :${fn} is not supported (it reads ${fn === "string" ? "none" : `select=${[...SELECTS].join("|")}`})`);
+      }
       spaces();
     }
     if (peek("@")) {
@@ -462,10 +475,17 @@ function formatExpression(e: Expression, values: Readonly<Record<string, unknown
   }
   const value = values[name];
   const fn = e.fn ?? declared.get(name)?.fn;
-  if (typeof value === "number" && fn !== "string") {
-    return rules.number(value, fn === "integer" ? "integer" : "number");
+  if (typeof value === "string") {
+    return isolated(value.replace(DIRECTION_CONTROLS, ""), rules);
   }
-  return String(value);
+  return isolated(typeof value === "number" && fn !== "string" ? rules.number(value, fn === "integer" ? "integer" : "number") : String(value), rules);
+}
+
+/** A value's text as the message around it may hold it: where right-to-left text is involved,
+ *  each of its lines stands in an isolate, so that a name a person or another program chose
+ *  cannot reorder the message (the proposal's section 9.4). */
+function isolated(text: string, rules: LanguageRules): string {
+  return rules.isRightToLeft || RIGHT_TO_LEFT.test(text) ? text.replace(LINE, "\u2068$&\u2069") : text;
 }
 
 /** MF2's selection: for each selector, the keys that match in order of preference (an exact
@@ -481,7 +501,8 @@ function choose(m: Extract<Message, { kind: "select" }>, values: Readonly<Record
     if (input.fn === "string") {
       return [String(value)];
     }
-    const given = typeof value === "number" ? value : Number(value);
+    // A text is a number when it is written as one.
+    const given = typeof value === "number" ? value : NUMBER.test(String(value)) ? Number(value) : NaN;
     if (Number.isNaN(given)) {
       return [];
     }

@@ -19,14 +19,15 @@
 // - A key: every stroke that matches the event and whose command has an enabled handler is
 //   collected first; more than one command is an error; otherwise the command runs, and the
 //   key is consumed only if it did.
+// - The mouse's back and forward buttons run Back and Forward as a key does, from outside.
 // - A handler that is there but disabled still claims its command: a role does not stand in.
 // - Quit and Close Window have the platform's own action where the app has no handler at all: from a
 //   control, and from outside where the window's menu bar has the role.
-import type { KeyPress, WindowActions } from "@rouge-kit/react";
+import type { KeyPress, NavigateTo, WindowActions } from "@rouge-kit/react";
 import { titleOf, type Command, type InputOf } from "./command.ts";
 import { itemAt, ROLE_COMMANDS, valueOf, type MenuBarMenu, type MenuItem, type ResolvedMenuItem } from "./menu.ts";
 import type { Keymap } from "./shortcuts.ts";
-import { CloseWindow, Quit } from "./standard.ts";
+import { Back, CloseWindow, Forward, Quit } from "./standard.ts";
 import { currentPlatform, strokeText, type Platform } from "./notation.ts";
 import { matches } from "./stroke.ts";
 
@@ -550,6 +551,13 @@ export class CommandRegistry {
     }
     r.handler!.run(undefined);
     return true;
+  }
+
+  /** The mouse's back or forward button: runs the window's Back or Forward, from outside any scope,
+   *  and returns whether it ran. A window whose shortcut table has no such command does nothing. */
+  navigate(to: NavigateTo): boolean {
+    const c = this.keymap.commands.get(to === "back" ? Back.id : Forward.id);
+    return c !== undefined && this.invoke(c);
   }
 
   /** The command a key would run here, without running it (inspect; tests). */

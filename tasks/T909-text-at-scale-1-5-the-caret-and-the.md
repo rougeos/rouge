@@ -1,11 +1,11 @@
 ---
 id: T909
 title: Text: at scale 1.5 the caret and the selection's highlight are one pixel apart
-status: in-progress
+status: done
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:16Z
+updated: 2026-12-23T18:31Z
 ---
 
 ## Goal
@@ -20,8 +20,8 @@ At that scale 38 older checks of the caret's height and of the selection's rows 
 
 ## Done when
 
-- [ ] At scales 1.25, 1.5 and 1.75 the caret and the highlight start on the same screen pixel, in fields and text areas, light and dark
-- [ ] The text field checks that were written for scales 1 and 2 also hold at 1.5, or say why a number differs there
+- [x] At scales 1.25, 1.5 and 1.75 the caret and the highlight start on the same screen pixel, in fields and text areas, light and dark
+- [x] The text field checks that were written for scales 1 and 2 also hold at 1.5, or say why a number differs there
 
 ## Log
 
@@ -40,3 +40,25 @@ At that scale 38 older checks of the caret's height and of the selection's rows 
 - 2026-12-23T17:16Z The half pixel between the caret and the highlight's edge stays, agreed with the coordinator.
   - The check's limits between whole scales are listed for its review.
   - One limit was also looser at scales 1 and 2, by mistake: it is put back in a commit that is pushed after the run in progress.
+- 2026-12-23T17:21Z The check no longer loosens any limit between whole scales.
+  - It computes where the renderer draws each line, from the renderer's own rounding, and holds the caret to that within 0.3 px.
+  - Replayed over the readings taken before: 35 carets, the furthest 0.16 px off, and 9 of 9 highlights on the computed rows. Still to be run on the app.
+- 2026-12-23T17:24Z The first before-and-after run says nothing about 1.25 and 1.75: the check's press missed the text areas once the display's scale was changed. The check is fixed and runs again.
+  - At 1.5 the whole check, with the patch, finds no bare row; today's renderer has them there.
+  - At 1 and 2 the patch changes no result: the caret check's 88 passes and the selection's 16. The 10 failures at a line's start are T821's, which this build does not have.
+- 2026-12-23T17:36Z Proven on Linux arm64 (gh-51393706331), one check before and after the patch at 1.25, 1.5 and 1.75.
+  - Today's renderer has the four known bare rows; with the patch there is none, and the pictures show no stripe.
+  - No limit of the check was loosened for it. At 1 and 2 the patch adds no failure.
+  - Not run: x86_64, dark in this check, and the patch together with the others for the next pin.
+- 2026-12-23T17:42Z checked: At scales 1.25, 1.5 and 1.75 the caret and the highlight start on the same screen pixel, in fields and text areas, light and dark
+- 2026-12-23T17:42Z checked: The text field checks that were written for scales 1 and 2 also hold at 1.5, or say why a number differs there
+- 2026-12-23T17:42Z Both items are accepted by the coordinator as they stand: the half pixel stays, and the older checks are for whole scales only, with the reason in kit/docs/caret.md. The patch goes into the next pin.
+- 2026-12-23T17:45Z In the joint tree for the next pin (kit/joint-k2, d6579deaa). Its lines are read in kit run 51398035679, which is in progress.
+- 2026-12-23T18:18Z In the joint run for the next pin (kit run 51398035679, Linux arm64), nothing of this task is red: all lines at 1.25, 1.5 and 1.75 pass, together with the other new renderer patches.
+  - The caret part took 232 s there, more than the about 195 s expected from the older table and the new 39 s.
+- 2026-12-23T18:30Z On main with the renderer's new pin (ccb7327f2).
+- 2026-12-23T18:31Z done
+
+## Result
+
+On main (a166993fd and the renderer's pin): highlights of neighboring lines touch at 1.25, 1.5 and 1.75. Read in run 51398035679 on arm64 and macOS.

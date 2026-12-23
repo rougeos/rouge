@@ -5,7 +5,7 @@ status: in-progress
 owner: first-run agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T16:51Z
+updated: 2026-12-23T17:20Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -100,3 +100,6 @@ The building starts the same way for both answers.
 - 2026-12-23T16:51Z The three TPM units that failed after the third cut: the return code is not in the logs that were kept, so lockout is not confirmed.
   - It fits Q131 (b): systemd's own NvPCR indexes count one failure for each power cut. The test's software TPM allows 3 (spec 23, section 6.9), the lab PC's 32, and they failed after the third cut.
   - Our own keys are not touched by it: the machine ID and the machine area came from the TPM at that same start. No run for this.
+- 2026-12-23T17:20Z CA1, CA2 and CA3 pass on the image (run 51386214536). The first power cut did empty the name, and the good copy put it back.
+  - No ordering loop at any start. The same three TPM units failed after the third cut, as before.
+  - Ready for the coordinator to read, then one full run.

@@ -41,8 +41,18 @@ const BigCard = tiwi(Card)`rounded-2xl ${{ size: { huge: "p-8" } }}`; // extensi
 ## What a class means here
 
 The rule: **a class we cannot draw exactly is a build error naming the class, file, line and
-column**, never an approximation. A class that does nothing alone and nothing with its
-component's other classes (a shadow colour with no shadow) is an error too. Among the cases:
+column**, never an approximation. A class that does nothing, alone and with the classes it is
+compiled with, is an error too: a shadow colour with no shadow, or `from-50%` in one variant of a
+component and the gradient in another. The two variants are compiled apart, so write what makes one
+thing together in the base, in one variant, or part in the base and part in a variant.
+
+Classes under different CSS variants do work together, as in CSS: `ring-2 ring-line-1
+dark:ring-line-2` is a ring of 2 in dark too, and `bg-linear-to-b from-black to-white
+dark:from-10%` moves the first stop in dark. This holds for a ring, a shadow, a gradient and an
+offset. Two interaction states have no part of a style together, so
+`ring-line-1 focus:ring-2 focus-visible:ring-line-2` is an error: write the whole ring under each.
+
+Among the cases:
 
 - Window units are window-relative (`w-screen`, `h-[calc(100vh-2rem)]`); `inset-x-0` keeps both
   edges; a `cubic-bezier` whose curve leaves 0..1 (an overshoot: `ease-overshoot`,
@@ -55,7 +65,14 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   `peer-*:`, structural variants and `delay-*` are errors (an entrance has a delay of its own,
   `enter-delay-40`).
 - Component states are variants: `open:`, `checked:`, `selected:`, `highlighted:`, `invalid:`,
-  `disabled:` (and their `aria-*` forms). Interaction states: `hover:`, `active:`, `focus:`,
+  `disabled:` (and their `aria-*` forms).
+  - Two written together mean both at once (T971): `open:selected:bg-raised` draws while the element
+    is open and selected. The pair wins over what `open:` or `selected:` alone says of the same
+    property, wherever each is written, in the base or in a variant of the component.
+  - Between states the order is fixed, each over the ones before it: open, checked, selected,
+    highlighted, invalid, disabled. So `highlighted:` wins over `open:selected:`, and
+    `open:highlighted:` over `highlighted:`.
+- Interaction states: `hover:`, `active:`, `focus:`,
   `focus-visible:`, `group-hover:`. The design gives controls no hover colour (D62); the classes
   exist for other surfaces. `group-active:` sets an element's background or border while an
   ancestor marked `group` is pressed, at once (a switch's thumb while its row or track is
@@ -140,8 +157,8 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   apart. As many letters stay before the ellipsis as after it (one more before, when the count is
   odd); the cut falls between whole letters, never inside an emoji or an accented one, and the
   spaces beside the ellipsis go. With `line-clamp-2` (a name under a large icon) the last ten
-  letters stay, and the ellipsis is on the second line or ends the first. A text that fits is drawn
-  whole. The whole string stays the element's: the accessible name, copying and the inspect tree
+  letters stay, and the first line is whole where the box has room for that. A text that fits is
+  drawn whole. The whole string stays the element's: the accessible name, copying and the inspect tree
   have all of it. Later wins between the modes, as above. Inline: `truncate: "middle"`. Not on a text field. `CutTextTooltip`
   (packages/components) shows the whole of it when the pointer rests on it.
 - **Edge fade** (ours, `utilities.css`; T315): on any element but a scroller (which has the scroll
@@ -167,10 +184,15 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   is gone in the frame it is removed, and takes every change (size, place, colour, opacity,
   transform) at once; nothing fades or slides by default, whatever draws it (docs/protocol.md,
   "Motion"; D70). It moves only when its classes ask: `transition` and `transition-all` animate
-  every change (with `duration-*` and `ease-*`), `spring-*` sets a spring, `enter-*` and
+  every change (with `duration-*` and `ease-*`), `spring-*` and `motion-*` set a spring, `enter-*` and
   `exit-*` play an entrance and an exit, `exit-children-*` says how the children a change
   removes leave (a counter's roll), `blur-fade-*` blurs whatever of these fades, `loop-*`
-  repeats (the last six are ours, `utilities.css`). Property-scoped transitions are errors.
+  repeats (all but the first two are ours, `utilities.css`). Property-scoped transitions are errors.
+- A spring wins over a `transition` beside it, whatever the order, at rest or under a variant
+  (T614): nobody writes a spring to have it ignored. A `duration-*` or an `ease-*` beside a spring
+  is an error, as it would do nothing; but on an element with `enter-*` or `exit-*`, a curve no
+  spring draws (`ease-in`) and its duration time the entrance and the exit alone. Of a spring and
+  `transition-none`, the later one wins.
 - A blur fade (ours, `utilities.css`; the owner, 2026-12-21: "It should blur fade and not just
   fade. That will be the case for many animations"): with `blur-fade`, every entrance and exit
   of the element that fades (`enter-*`, `exit-*`, and its `exit-children-*`, a roll included)

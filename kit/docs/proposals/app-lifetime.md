@@ -1,6 +1,9 @@
 # An app that outlives its last window, and a launch that reaches it (T486)
 
-**Status: accepted by the owner, 2026-12-22 (D225); nothing of it is built yet.** The owner said
+**State: built** (T486; accepted by the owner on 2026-12-22, D225). How it works now is in
+[app-structure.md](../app-structure.md), "An app that runs without a window" and "Launches".
+
+The owner said
 yes to the six leans of section 10, adding that an app ends when its last window closes unless it
 shows a status icon (D173). The decision is in `decisions/D225-an-app-may-outlive-its-last-window.md`;
 this document stays as the design, with its measurements and the steps of the build.
@@ -225,6 +228,10 @@ collection of its own.
 
 ## 3. Several windows in one process
 
+The design is now [several-windows.md](several-windows.md) (T820). It differs from what is written
+here in two things: each window has a state of its own over the one tree, not `open_shared_window`,
+which draws every window again at each change; and an app gives a window an `id`, not a `key`.
+
 ### What it takes
 
 The renderer has it: `Tx::open_shared_window` opens a second native window on the same app
@@ -335,7 +342,7 @@ onLaunch((launch: Launch) => { … }): () => void;
 
 type Launch =
   | { readonly kind: "activate" }
-  | { readonly kind: "open"; readonly paths: readonly string[] }
+  | { readonly kind: "open"; readonly paths: readonly (string | Buffer)[] }
   | { readonly kind: "action"; readonly name: string; readonly input?: string };
 ```
 
@@ -391,7 +398,7 @@ through the portal, whose backend is ours and is unsandboxed.
 | Call | What a caller can cause | Bounds |
 | --- | --- | --- |
 | `Activate` | The app's window shown or raised. It takes the keyboard only with a valid activation token (section 5) | Requests collapse to the latest (the renderer's window requests already do **(R)** `rune-host/src/app/handle.rs`); at most one window opened per call |
-| `Open` | The app shows these paths: Files lists a folder, or shows a file in its folder | Local `file:` URIs only (`file:///path`, `file://localhost/path`; other schemes and hosts refused, unless the app declares them); at most 64 URIs; each names an absolute path of at most 4,096 bytes once its escapes are decoded (a URI as sent at most 16 + 3 × 4,096 bytes); refused: a bad escape (anything but `%` and two hexadecimal digits), an escaped slash or NUL, a raw character a URI must escape (a blank, a control character, `"`, `<`, `>`, `\`, `^`, a backtick, `{`, `|`, `}`), a query or a fragment, bytes that are not UTF-8. Raw characters beyond ASCII are taken (an IRI's). The path is passed on **as given**: `.`, `..` and repeated slashes are the file system's to resolve, on the app's thread (`/a/link/../x` is not `/a/x` when `link` is a link); never followed as a command; the app reads a path as data and never runs or opens what it names with another program |
+| `Open` | The app shows these paths: Files lists a folder, or shows a file in its folder | Local `file:` URIs only (`file:///path`, `file://localhost/path`; other schemes and hosts refused, unless the app declares them); at most 64 URIs; each names an absolute path of at most 4,096 bytes once its escapes are decoded (a URI as sent at most 16 + 3 × 4,096 bytes); refused: a bad escape (anything but `%` and two hexadecimal digits), an escaped slash or NUL, a raw character a URI must escape (a blank, a control character, `"`, `<`, `>`, `\`, `^`, a backtick, `{`, `|`, `}`), a query or a fragment. Bytes that are not UTF-8 are given to the app as bytes (T663). Raw characters beyond ASCII are taken (an IRI's). The path is passed on **as given**: `.`, `..` and repeated slashes are the file system's to resolve, on the app's thread (`/a/link/../x` is not `/a/x` when `link` is a link); never followed as a command; the app reads a path as data and never runs or opens what it names with another program |
 | `ActivateAction` | One action the app's declaration exports, with an input of the declared type | An action not exported is refused; the input is checked against its declared type; no action that deletes, sends, writes or changes a setting may be exported (a review rule for the declaration, like the destructive button's mark, D213) |
 
 **What a caller can never reach this way:** the app's data or database, any command that is not
@@ -500,7 +507,7 @@ sandbox (Q170, T276) is what narrows it.
    send (dbus-daemon's session default is the same, dbus-broker's 16 MiB). What the framework
    bounds is what it decodes: no part of a body is decoded before its size is checked against its
    method's bound (`Activate`, its platform data of 16 KiB; `ActivateAction`, a name, one text and
-   the platform data; `Open`, 64 URIs at their bound and the platform data); an action's name is
+   the platform data; `Open`, 256 URIs at their bound and the platform data); an action's name is
    looked up before its parameter is decoded; and the platform data is decoded only for a call
    that passed every other check, its bound allowing the up to 3 bytes of padding that may come
    before it. A lower bound on reading would be a fork patch of the
@@ -574,8 +581,8 @@ name under `com.rougeos.Launch.` (`UnknownCaller`, `OtherUser`, `Sandboxed`, `To
 `/proc/<pid>/cgroup` (`0::`), as written, and a process with none (a system of v1 only) is
 `UnknownCaller`. A bus that gives `ProcessFD` (Linux 6.5, with dbus-broker 34 or dbus-daemon
 1.16): without it the app owns no name and says so in one line at its start, or does not start when
-that start is its unit's (T714). Paths in UTF-8: the
-app's interface is text, so a name that is not UTF-8 is refused (`NotText`, T558).
+that start is its unit's (T714). A path that is
+not UTF-8 is given to the app as its bytes (T663).
 
 **On the image, said exactly.** The forwarding start compares the owner with the unit only when the
 image ships the app's unit: when `/usr/lib/systemd/user/app-<id>.service` exists. That folder is
@@ -606,8 +613,6 @@ Type=dbus
 BusName=com.rougeos.Files
 Slice=app.slice
 ExecStart=/usr/bin/kit-react start --app /usr/lib/rouge/apps/files --windowless
-# Only for an app that runs without a window: saves the launcher's one new start (step 1).
-Environment=MALLOC_ARENA_MAX=2
 # Only for an app that runs without a window: after a crash, 1 s, then longer each time, to 30 s.
 Restart=on-failure
 RestartSec=1
@@ -618,6 +623,9 @@ ExecStopPost=-/usr/bin/kit-react did-not-start com.rougeos.Files
 TimeoutStopSec=5
 [Unit]
 StartLimitIntervalSec=0
+# Only for an app that runs without a window: follows the graphical session (T574).
+After=graphical-session.target
+PartOf=graphical-session.target
 ```
 
 - The bus asks the user manager to start the unit, so the app runs in `app.slice` in a unit named
@@ -940,6 +948,9 @@ Private memory (smaps' Private_Dirty) 34.2 MB with the window open, 32.9 MB kept
 launcher's new start costs about 14 ms of every cold start of such an app; a unit file that sets
 `MALLOC_ARENA_MAX=2` itself (step 3) saves it.
 
+Since T522 there is no second start: the script that starts any installed app sets the limit before
+Node runs ([environment.md](../environment.md), "The memory pools"), and the units do not name it.
+
 **Step 2. A launch that reaches it (kit).**
 
 - `single_instance(id)` for an app with the field, before the window opens; the renderer's
@@ -952,7 +963,7 @@ launcher's new start costs about 14 ms of every cold start of such an app; a uni
 - Checks, a part `launches`: a second `kit-react start` exits 0 and the first shows its window; a
   bus `Activate` and `Open` with a folder reach `onLaunch`; two launches at once give one process;
   a launch during a quit gives a new process after it; a caller in a scope named as a Flatpak's is
-  refused; more than 64 URIs, a scheme other than `file`, an action not exported are refused;
+  refused; more than 256 URIs, a scheme other than `file`, an action not exported are refused;
   an app without the field owns no name.
 - Measured: launch to the first frame with content, warm (`Activate` to a kept app) against cold
   (the same call, the app not running): the figure T485 asks for. In the container first; on the

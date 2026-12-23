@@ -13,11 +13,17 @@
 // default limit of 128.
 #![recursion_limit = "256"]
 
+/// A line goes to the log in one write (kit_core::lines).
+macro_rules! eprintln {
+    ($($part:tt)*) => { ::kit_core::lines::say(::std::format_args!($($part)*)) };
+}
+
 mod activation;
 mod autocorrect;
 #[cfg(target_os = "linux")]
 mod bus;
 mod busy;
+mod clip_box;
 mod closing;
 #[cfg(target_os = "linux")]
 mod command_token;
@@ -38,6 +44,7 @@ mod keys;
 mod launches;
 mod live;
 mod material;
+mod min_size;
 mod motion;
 mod multiline;
 mod overlay;
@@ -60,6 +67,7 @@ mod edge_fade;
 mod scroll_record;
 pub mod surface;
 mod system_menus;
+mod resized;
 mod rows;
 mod scene;
 mod shape;
@@ -74,6 +82,7 @@ mod window;
 #[cfg(target_os = "linux")]
 mod work_line;
 
+use std::rc::Rc;
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -89,45 +98,90 @@ use view::Host;
 
 static SINK: Mutex<Option<EventSink>> = Mutex::new(None);
 pub(crate) static HANDLE: OnceLock<Handle> = OnceLock::new();
-/// The smallest size the window states to the platform, in points (run_loop), for the log line
-/// of a resize that was given less than it asked (inspect.rs).
-pub(crate) static MIN_SIZE: OnceLock<(f32, f32)> = OnceLock::new();
 
-/// Where work for the state that holds the tree goes: the app's, or, once a shell surface has
-/// been mounted, the overlay's the tree moved into (shell.rs).
+/// Where work for the drawing thread goes. What is the program's is done in the app's own state, and
+/// what is about an element in the state that draws it: a shell surface's (shell.rs), or the app's own,
+/// which is its window's (host.rs).
 pub(crate) struct Handle {
     pub app: AppHandle<Host>,
 }
 
 impl Handle {
+    /// What is the program's: `f` runs once, after the batches queued before it. When it returns
+    /// true, all that is on the screen is drawn again.
     pub fn update_if(&self, f: impl FnOnce(&mut Host, &mut Tx) -> bool + Send + 'static) {
-        if let Some(o) = shell::overlay() {
-            return o.update_if(f);
-        }
-        // Queued before the tree moved, run after: handed on to where the tree now is.
-        self.app.update_if(move |h, tx| match shell::overlay() {
-            Some(o) => {
-                o.update_if(f);
-                false
+        self.app.update_if(move |h, tx| {
+            let is_changed = f(h, tx);
+            if is_changed {
+                shell::redraw();
             }
-            None => f(h, tx),
+            // The app's own state draws nothing beside surfaces.
+            is_changed && !shell::active()
+        });
+    }
+
+    /// What is an element's: `f` runs in the state that draws the one `find` gives, or in the app's
+    /// own when no surface does.
+    pub fn update_where(
+        &self,
+        find: impl FnOnce(&kit_core::tree::Tree) -> Option<kit_core::NodeId> + Send + 'static,
+        f: impl FnOnce(&mut Host, &mut Tx) -> bool + Send + 'static,
+    ) {
+        self.app.update_if(move |h, tx| {
+            let root = {
+                let tree = h.tree();
+                find(&tree).and_then(|id| tree.root_of(id))
+            };
+            match root.and_then(shell::drawing) {
+                Some(o) => {
+                    o.update_if(f);
+                    false
+                }
+                None => f(h, tx),
+            }
+        });
+    }
+
+    /// `f` gives the elements that changed: the window, or the surfaces that draw them, are drawn
+    /// again.
+    pub fn redraw_changed(&self, f: impl FnOnce(&Host) -> Vec<kit_core::NodeId> + Send + 'static) {
+        self.app.update_if(move |h, _tx| {
+            let changed = f(h);
+            let is_any = !changed.is_empty();
+            let roots: std::collections::HashSet<_> = {
+                let tree = h.tree();
+                changed.into_iter().filter_map(|id| tree.root_of(id)).collect()
+            };
+            for o in roots.into_iter().filter_map(shell::drawing) {
+                o.update_if(|_, _| true);
+            }
+            is_any && !shell::active()
+        });
+    }
+
+    /// What each state has of its own: `f` runs in the window's, or in every surface's.
+    pub fn update_each(&self, f: impl Fn(&mut Host, &mut Tx) -> bool + Clone + Send + 'static) {
+        self.app.update_if(move |h, tx| {
+            for o in shell::all() {
+                o.update_if(f.clone());
+            }
+            !shell::active() && f(h, tx)
         });
     }
 
     /// The look the app asked for in place of the system's (`None`: the system's again). Only the
     /// view runs again: dark variants and light-dark tokens resolve there.
     pub fn set_look(&self, dark: Option<bool>) {
-        let scheme = match dark {
-            Some(true) => rune::ColorScheme::Dark,
-            Some(false) => rune::ColorScheme::Light,
-            None => rune::ColorScheme::System,
-        };
+        let scheme = scheme(dark);
         // The menus macOS shows (system_menus.rs) take the application's look, not the window's.
         if cfg!(target_os = "macos") {
             self.app.set_color_scheme(scheme);
         }
-        self.update_if(move |s, tx| {
-            s.dark_override = dark;
+        self.app.update_if(move |s, _tx| {
+            s.program.dark_override.set(dark);
+            false
+        });
+        self.update_each(move |_s, tx| {
             // The window's own frame (the title bar on macOS) follows too.
             tx.set_color_scheme(scheme);
             // Lands at once, colours included, even if an animated batch is drawn
@@ -140,6 +194,15 @@ impl Handle {
     pub fn quit(&self) {
         closing::quit_asked();
         self.app.quit()
+    }
+}
+
+/// The renderer's word for the look the app asked for (`None`: the system's).
+pub(crate) fn scheme(dark: Option<bool>) -> rune::ColorScheme {
+    match dark {
+        Some(true) => rune::ColorScheme::Dark,
+        Some(false) => rune::ColorScheme::Light,
+        None => rune::ColorScheme::System,
     }
 }
 
@@ -164,6 +227,9 @@ pub(crate) fn connected() -> bool {
 pub(crate) fn emit(e: Event) {
     let e = template::translate(e);
     rows::note_event(&e);
+    if shell::active() {
+        shell::note_used(&e);
+    }
     let s = SINK.lock().unwrap().clone();
     if let Some(s) = s {
         let counted = busy::sent(&e);
@@ -297,11 +363,23 @@ fn leak(s: String) -> &'static str {
     Box::leak(s.into_boxed_str())
 }
 
+/// A font file's bytes, read into the one allocation the renderer then keeps for as long as the app
+/// runs. A `Vec` would be copied into it, and macOS 27 goes on counting the freed copy as the app's
+/// (measured; macOS 15 does not, T653).
+fn font_bytes(path: &str) -> std::io::Result<std::sync::Arc<[u8]>> {
+    use std::io::Read;
+    let mut file = std::fs::File::open(path)?;
+    let size = usize::try_from(file.metadata()?.len()).map_err(std::io::Error::other)?;
+    let mut bytes: std::sync::Arc<[u8]> = std::iter::repeat_n(0, size).collect();
+    file.read_exact(std::sync::Arc::get_mut(&mut bytes).expect("no other holder yet"))?;
+    Ok(bytes)
+}
+
 /// Registers the font files of one role and returns the first family they declare.
 fn register_fonts(role: &str, files: &[String]) -> Option<String> {
     let mut first = None;
     for f in files {
-        match std::fs::read(f) {
+        match font_bytes(f) {
             Ok(bytes) => {
                 let families = rune::text::add_font(bytes);
                 if families.is_empty() {
@@ -325,13 +403,16 @@ fn run_loop(w: WindowSpec) {
     if let Some(id) = &w.app_id {
         rune::set_app_id(id.clone());
     }
+    // The application's own name for a screen reader, which else is the program file's: node, for
+    // every app of ours (T981).
+    #[cfg(target_os = "linux")]
+    rune::rune_a11y::linux::set_app_name(w.title.clone());
     let title: &'static str = Box::leak(w.title.clone().into_boxed_str());
+    window::app_is_called(title);
     let mut spec = AppSpec::<Host> { poll: Some(view::poll), on_key: Some(view::on_key), ..AppSpec::new(title, (w.width, w.height), Host::default, view::view) };
-    // The smallest the window may be made: always kit's (the app's `kit.minSize`, else kit's
-    // default lowered to the window's size), never the renderer's own default.
-    let min_size = kit_core::backend::window_min_size(w.min_size, (w.width, w.height));
-    let _ = MIN_SIZE.set(min_size);
-    spec.min_size = Some(min_size);
+    // The smallest the window may be made: always kit's (min_size.rs), never the renderer's own
+    // default.
+    spec.min_size = Some(min_size::start(w.min_size, (w.width, w.height)));
     // The fonts of the two roles (kit_core::backend::Fonts), registered before the window opens
     // so the first frame uses them. Monospace text is shaped with ligatures off by the renderer.
     let interface = register_fonts("interface", &w.fonts.interface);
@@ -363,14 +444,14 @@ fn run_loop(w: WindowSpec) {
         .on_close_request(closing::close_requested)
         .on_quit_request(unfinished::quit_requested)
         .on_quit_cleanup(closing::CLEANUP_WITHIN, closing::cleanup);
-    // An app of shell surfaces opens no window: its tree waits in the app's state until the
-    // first surface is mounted (shell.rs).
+    // An app of shell surfaces opens no window: its own state applies the batches and draws
+    // nothing, and each surface has a state of its own (shell.rs).
     // Any other's window presents nothing until it has content (first_content.rs, T590), but
     // under our checks' variable for a window shown before its content.
     first_content::set_holds(!w.shell && !w.test_shows_before_content);
     first_content::set_opening_size((w.width, w.height));
     let app = if w.shell {
-        app.windowless()
+        app.windowless().on_displays(shell::displays_changed)
     } else if w.test_shows_before_content {
         app
     } else {
@@ -396,8 +477,8 @@ fn run_loop(w: WindowSpec) {
         rows::frame_encoded(f);
         scroll_record::encoded(f);
         drags::frame_encoded(f);
+        present::frame_ended(f);
         if f.outcome() == rune::FrameOutcome::Drawn {
-            present::frame_drawn(f.seq());
             #[cfg(feature = "overlay-surfaces")]
             popups::frame_drawn(f);
         }
@@ -406,15 +487,17 @@ fn run_loop(w: WindowSpec) {
     // a surface of their own (popups.rs): their host hangs from the window, made on the thread that
     // holds the tree, and is told when the window closes.
     let app = app
-        .on_window(|_window: &rune::WindowHandle| {
+        .on_window(|window: &rune::WindowHandle| {
+            window::made(window);
             shape::window_opened();
+            resized::window_opened();
             #[cfg(feature = "overlay-surfaces")]
             {
                 if !popups::enabled() {
                     popups::built_in_but_off();
                     return;
                 }
-                let win = _window.clone();
+                let win = window.clone();
                 if let Some(h) = HANDLE.get() {
                     h.update_if(move |_h, _tx| {
                         popups::bind(&win);
@@ -444,6 +527,10 @@ fn run_loop(w: WindowSpec) {
 }
 
 impl Backend for RuneBackend {
+    fn expect_answer(&self) {
+        busy::expect_answer();
+    }
+
     fn run(&'static self, window: WindowSpec) {
         run_loop(window)
     }
@@ -506,6 +593,7 @@ impl Backend for RuneBackend {
         launches::connected(|| *SINK.lock().unwrap() = Some(sink));
         display_scale::connected();
         window::connected();
+        min_size::connected();
         unfinished::set(None);
         busy::connected();
     }
@@ -560,6 +648,10 @@ impl Backend for RuneBackend {
         bus::app_loaded(is_loaded);
     }
 
+    fn app_failed(&self, error: &str, has_drawn: bool) {
+        busy::app_failed(error, has_drawn);
+    }
+
     fn closing_done(&self) {
         closing::done();
     }
@@ -568,6 +660,10 @@ impl Backend for RuneBackend {
     fn apps(&self) -> &(dyn kit_core::apps::Deliver + Sync) {
         bus::is_traced();
         &bus::Apps
+    }
+
+    fn press_token(&self, answer: Box<dyn FnOnce(Option<String>) + Send>) {
+        launches::ask_token(answer);
     }
 
     fn app_gone(&self, why: &str) {
@@ -605,24 +701,21 @@ impl Backend for RuneBackend {
         h.update_if(move |host, tx| {
             rows::applying(seq);
             let batch = Arc::try_unwrap(b).unwrap_or_else(|b| (*b).clone());
-            let changed = host.apply_batch(batch, tx);
+            let landing = Rc::new(host::Landing { input });
+            let changed = host.apply_batch(batch, &landing, tx);
             if changed {
                 // Before the frame that draws it: the material may move (material.rs).
                 material::layout_may_change();
             }
-            busy::batch_applied();
-            shell::after_batch(host);
             rows::applied(seq);
             present::applied(seq);
             rows::watch(host, seq);
-            if let Some(n) = input {
-                drags::applied(n);
-                // What is dragged is drawn from the app's new placement on, in this frame.
-                draggable::answered(n);
-            }
             // The app answered: a busy window is drawn as usual again.
-            changed | busy::answered()
+            changed | busy::answered(tx)
         });
+        if shell::active() {
+            shell::take_shares();
+        }
         Ok(())
     }
 
@@ -677,6 +770,8 @@ impl Backend for RuneBackend {
                 let was_open = closing::WINDOW_OPEN.swap(open, std::sync::atomic::Ordering::Relaxed);
                 if open {
                     first_content::window_made();
+                } else {
+                    busy::window_gone();
                 }
                 h.app.update_if(move |host, tx| {
                     if open && !was_open {
@@ -685,10 +780,13 @@ impl Backend for RuneBackend {
                     if open {
                         // Its first content: what is applied already, else the next batch's.
                         launches::window_opened();
-                        launches::first_content(tx, !host.tree.nodes.is_empty());
+                        let has_content = host.tree().has_content();
+                        launches::first_content(tx, has_content);
                         launches::show(&app);
                         // Held until it has content: what was applied before, if anything.
-                        first_content::applied(!host.tree.nodes.is_empty(), None, None, false);
+                        if first_content::applied(has_content, None, None, None, false) {
+                            host.lay_out_held();
+                        }
                     } else {
                         app.close()
                     }
@@ -700,10 +798,7 @@ impl Backend for RuneBackend {
                 cut_text::ask(req, id, at);
                 json!(true)
             }
-            Request::Unfinished { summary } => {
-                unfinished::set(summary);
-                json!(true)
-            }
+            Request::Unfinished { summary } => json!(unfinished::set(summary)),
             Request::Quit { asks } => {
                 let h = HANDLE.get().ok_or("not running")?;
                 if asks { h.app.request_quit() } else { h.quit() }

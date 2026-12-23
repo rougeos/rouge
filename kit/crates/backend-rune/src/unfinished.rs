@@ -6,6 +6,10 @@
 //! says so itself (`quit()`). No answer is waited for. With no work a quit never waits for the app's
 //! code, so an app that hangs with nothing to lose ends at once.
 //!
+//! Work and a quit are put in order here, under one lock (T1055). Work that comes first holds the
+//! quit. Once a quit is accepted no work starts any more: the app gets that as the answer to its
+//! word ([`set`]), since `closing` may still be on its way to it.
+//!
 //! Not asked: the app's own `quit()`, and a signal (the session's end, an update, memory), which ends
 //! the app at once as always (closing.rs).
 
@@ -30,20 +34,28 @@ struct Asked {
 struct Work {
     summary: Option<String>,
     asked: Option<Asked>,
+    /// A quit the person asked for was accepted. Nothing takes it back.
+    is_quitting: bool,
 }
 
-static WORK: Mutex<Work> = Mutex::new(Work { summary: None, asked: None });
+static WORK: Mutex<Work> = Mutex::new(Work { summary: None, asked: None, is_quitting: false });
 
 /// The app's word: what it is doing, or nothing any more. A new JavaScript thread has none, nor has
-/// one that has ended.
-pub(crate) fn set(summary: Option<String>) {
+/// one that has ended. Whether the app may start it: false once the app is ending, and then what was
+/// set stays as it was.
+pub(crate) fn set(summary: Option<String>) -> bool {
+    let mut w = WORK.lock().unwrap();
+    if summary.is_some() && (w.is_quitting || crate::closing::ending()) {
+        crate::trace_window("work-refused", "");
+        return false;
+    }
     #[cfg(target_os = "linux")]
     crate::work_line::set(summary.as_deref());
-    let mut w = WORK.lock().unwrap();
     if summary.is_none() {
         w.asked = None;
     }
     w.summary = summary;
+    true
 }
 
 /// The app has work under way, and is there to answer for it.
@@ -58,17 +70,22 @@ pub(crate) fn quit_requested(_: &mut Host, _: &mut Tx) -> QuitResponse {
 }
 
 /// Whether the app stays for its work, told of the quit; asked again, it is told again, and shows
-/// the question it has open.
+/// the question it has open. If not, the quit is accepted, and noted before the lock goes.
 pub(crate) fn holds_quit() -> bool {
-    if !is_under_way() {
-        return false;
-    }
-    if let Some(a) = &WORK.lock().unwrap().asked
-        && !crate::busy::has_reached(a.count)
     {
-        let is_stuck = a.at.elapsed() >= TAKES_UP_WITHIN;
-        crate::trace_window("quit-asked-again", &format!(r#""ends":{is_stuck}"#));
-        return !is_stuck;
+        let mut w = WORK.lock().unwrap();
+        if w.summary.is_none() || crate::busy::gone() {
+            w.is_quitting = true;
+            return false;
+        }
+        if let Some(a) = &w.asked
+            && !crate::busy::has_reached(a.count)
+        {
+            let is_stuck = a.at.elapsed() >= TAKES_UP_WITHIN;
+            crate::trace_window("quit-asked-again", &format!(r#""ends":{is_stuck}"#));
+            w.is_quitting = is_stuck;
+            return !is_stuck;
+        }
     }
     crate::trace_window("quit-asked", "");
     // Not under the lock: with the app on this thread its handler runs inside this call, and may

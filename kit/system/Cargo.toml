@@ -1,7 +1,7 @@
 # The framework's helper for system values (README.md), in a workspace of its own: its crates never
 # enter kit's workspace, the renderer's build or the compositor's (D228).
 [workspace]
-members = ["helper", "artwork", "fake-power", "fake-player", "fake-artwork"]
+members = ["helper", "artwork", "fake-power", "fake-player", "fake-artwork", "fake-helper"]
 resolver = "3"
 
 [workspace.package]
@@ -22,4 +22,6 @@ rustix = { version = "1", features = ["event", "fs", "process", "time"] }
 opt-level = "s"
 lto = "thin"
 codegen-units = 1
+# A panic on any thread ends the program, and whoever started it sees that: never a part of it only.
+panic = "abort"
 strip = "symbols"

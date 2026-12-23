@@ -1,0 +1,39 @@
+---
+id: T1105
+title: Files — Check Browse Home with a Linux assistive client
+status: in-progress
+owner: Apps delivery agent
+area: apps
+created: 2026-12-23
+updated: 2026-12-23T23:32Z
+blocked: Waiting for T1112 to correct first Open and for a Linux session with a screen reader. The public action list and selection checks passed.
+parent: T118
+---
+
+## Goal
+
+T1013 and T1001 now limit the read-only browser’s Open action to folders. The regular Home runs do not attach a screen reader. Check what an assistive client actually receives from Files over AT-SPI. Record whether a real reader is available separately from a bus inspection.
+
+Use an isolated Linux desktop, a private session bus and generated Home. Leave the owner’s desktop, VM sessions and settings untouched.
+
+## Done when
+
+- [x] Read the actions and names for files and folders with an assistive client. Confirm a selectable document has no Open, a folder offers it once and a change of kind updates the actions. Keep keyboard and ordinary selection usable.
+- [ ] Check the spoken or braille output with an actual reader if available. If the environment lacks one, identify the remaining verification and keep it open. Distinguish a fixture, the public bus, the screen reader and the installed image.
+
+## Log
+
+- 2026-12-23T23:20Z started
+- 2026-12-23T23:22Z The isolated Linux guest has Weston and gdbus. The standard Kit session requires sway, dbus-daemon, the AT-SPI launcher and input tools, absent here. No Orca or braille reader found. Preparing a portable check for the existing Kit test image and keeping actual screen-reader verification separate.
+- 2026-12-23T23:24Z The actual main Files bundle built under both locks, but the older available module refused the new window element before first frame on isolated headless Weston. Branch d04917fda has matching Files and AT-SPI client sources. Prepared the bounded Kit session command and verified its logic against generated replies, including an atomic Linux same-name folder and file exchange. This is not a bus result.
+- 2026-12-23T23:25Z Reviewed the generated fixture and assistive client. Started arm64 trial gh-51463101921 on kit/joint-e2 at d04917fda with the matching modules from 51450202634. Files and the AT-SPI client match main. Check by 23:39 UTC if still pending. No full workflow or desktop registration.
+- 2026-12-23T23:25Z The joint Kit revision d04917fda runs the unchanged Files and assistive-client sources with the available module on isolated Weston. The real inspect tree showed the file and folder names, preserved document selection across Change Folder to Change File and back, then selected Study. Inspect does not expose the public action list or test a reader.
+  - The Apps coordinator owns hosted trial gh-51463101921 with the matching modules. Public-bus actions, keyboard, real speech or braille and the installed image remain separate checks.
+- 2026-12-23T23:25Z blocked: Waiting for Apps review of the hosted assistive client trial and a suitable real screen reader.
+- 2026-12-23T23:30Z On gh-51463101921 the public client read the right names and actions. Pointer, keyboard, client selection and both kind changes worked. The bus returned success for Open on an unselected folder but Files did not enter it. No screen reader is installed.
+  - Comparing an already selected folder against one selected and opened in a single action. The browser checks its previous selection before navigation.
+- 2026-12-23T23:30Z unblocked
+- 2026-12-23T23:30Z Hosted comparison gh-51463933150 uses the same revision and generated files. Check by 23:42 UTC if still pending.
+- 2026-12-23T23:32Z On Linux arm64 gh-51463933150, both first Open attempts with a document selected only selected the folder. Starting with the folder selected entered it and one Back returned. Tracked in T1112. The session had no Orca, speech dispatcher or braille service.
+- 2026-12-23T23:32Z checked: Read the actions and names for files and folders with an assistive client. Confirm a selectable document has no Open, a folder offers it once and a change of kind updates the actions. Keep keyboard and ordinary selection usable.
+- 2026-12-23T23:32Z blocked: Waiting for T1112 to correct first Open and for a Linux session with a screen reader. The public action list and selection checks passed.

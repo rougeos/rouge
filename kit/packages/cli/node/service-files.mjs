@@ -12,7 +12,10 @@
 //   kinds it opens (`kit.opens`, T558) are its `MimeType=`, which every standard caller reads
 //   before it asks an app to open a file, and its Exec ends with `--files %F`, the paths a
 //   launcher that runs it opens; an app that opens nothing has neither. An app that only shows files
-//   (`kit.opensReadOnly`, D239) says so in a line of ours, `X-Rouge-OpensReadOnly=true`.
+//   (`kit.opensReadOnly`, D239) says so in a line of ours, `X-Rouge-OpensReadOnly=true`. The schemes
+//   of the links it takes (`kit.links`, T646) are in the same line as its kinds, as
+//   `x-scheme-handler/SCHEME`; a link comes by the bus alone, so one that runs the Exec starts the
+//   app without it.
 // - dbus-1/services/<id>.service: the bus starts the app through the user manager
 //   (`SystemdService=`), never by itself (`Exec=/bin/false`).
 // - systemd/user/app-<id>.service: the unit, named as spec 32 names an app's unit (the id escaped
@@ -21,9 +24,9 @@
 //   through the unit hands over, is the app's first launch, checked before any of the app's code
 //   runs; with none (the unit started by hand, at sign-in, after a crash) it goes on as a start
 //   with none. An app that runs without a window (`kit.runsWithoutWindow`) starts with none
-//   (`--windowless`) and the allocator's two pools (MALLOC_ARENA_MAX=2, which saves the
-//   launcher's new start), and is started again after a crash, more and more slowly when it
-//   crashes again; an app without the field starts with its window and ends with it, and is not
+//   (`--windowless`), and is started again after a crash, more and more slowly when it
+//   crashes again, and it follows the graphical session (T574): ordered after its target, stopped
+//   with it; an app without the field starts with its window and ends with it, and is not
 //   restarted. No unit has a start limit (T693). A start that ends before it owns its name has the
 //   launches that wait for it answered by the unit's `ExecStopPost=` (T714). The unit is Type=dbus,
 //   BusName= the app's id: it follows the app's name (T579).
@@ -40,9 +43,12 @@ export function oneLine(what, v) {
   return v;
 }
 
-/** The desktop entry's line of the kinds the app opens (`kit.opens`), none for an app that opens
- *  nothing. */
-export const mimeTypes = (decl) => (decl.opens?.length ? [`MimeType=${decl.opens.map((k) => oneLine("kit.opens", k)).join(";")};`] : []);
+/** The desktop entry's line of the kinds the app opens (`kit.opens`) and the links it takes
+ *  (`kit.links`), none for an app with neither. */
+export function mimeTypes(decl) {
+  const kinds = [...(decl.opens ?? []), ...(decl.links ?? []).map((scheme) => `x-scheme-handler/${scheme}`)];
+  return kinds.length ? [`MimeType=${kinds.map((k) => oneLine("MimeType", k)).join(";")};`] : [];
+}
 
 /** The desktop entry's line of an app that only shows files (`kit.opensReadOnly`, D239), none for any
  *  other. Who gives such an app a file reads it there, and gives it for reading alone. The base
@@ -104,6 +110,11 @@ export function serviceFiles(decl, { installed, bundle = "dist/app.mjs", launche
       // one: a kept app that crashes is started again more and more slowly (below), and the
       // others are started only by a call.
       "StartLimitIntervalSec=0",
+      // A kept app follows the graphical session (T574): the target is active only while a compositor
+      // is ready (specs/34-session.md, section 3), so the app starts with a display to open its
+      // window on, and stops with the session, and while the compositor restarts. What starts it
+      // again then is the image's link in the target's `.wants`; a launch does in any case.
+      ...(kept ? ["After=graphical-session.target", "PartOf=graphical-session.target"] : []),
       "",
       "[Service]",
       // Type=dbus with the app's name (T579): the unit follows the name. The app lets its name go
@@ -128,7 +139,7 @@ export function serviceFiles(decl, { installed, bundle = "dist/app.mjs", launche
       // After a crash: started again 1 s later, then after longer and longer, up to 30 s, in five
       // steps. A call does not wait for that: it has the unit started at once (measured by the base
       // system on the lab machine, 2026-12-23: 32 to 36 ms after each of six crashes).
-      ...(kept ? ["Environment=MALLOC_ARENA_MAX=2", "Restart=on-failure", "RestartSec=1", "RestartSteps=5", "RestartMaxDelaySec=30s"] : []),
+      ...(kept ? ["Restart=on-failure", "RestartSec=1", "RestartSteps=5", "RestartMaxDelaySec=30s"] : []),
       "TimeoutStopSec=5",
       "",
     ].join("\n"),

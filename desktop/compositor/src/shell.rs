@@ -181,6 +181,12 @@ pub struct ShellProc {
     /// holds a non-zero exclusive zone in the layout, not for its first
     /// commit, which carries no zone yet (T351).
     pub reserves: bool,
+    /// The namespace of the layer surface of its that is the launcher's
+    /// (`launcher` in its piece file, which needs `feed = yes`; a `--shell`
+    /// command never has one): launcher.rs, T972.
+    pub launcher: Option<String>,
+    /// When a layer surface of its had its first picture, since it started.
+    pub drew: Option<Instant>,
 }
 
 impl ShellProc {
@@ -192,7 +198,7 @@ impl ShellProc {
 
     /// A piece from a folder: a program and its arguments, run with no shell.
     pub fn piece(name: String, d: crate::pieces::Decl) -> Self {
-        Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake)
+        Self { launcher: d.launcher, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
     }
 
     /// Its process runs now (not between two starts, not stopped).
@@ -223,6 +229,8 @@ impl ShellProc {
             started: None,
             ends: 0,
             stopped: false,
+            launcher: None,
+            drew: None,
         }
     }
 }
@@ -252,7 +260,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     // file asks for it only (never a `--shell` command, `feed` is false).
     let feed = match state.shell[i].feed {
         true => {
-            let (ours, theirs) = crate::feed::pair(state.shell[i].awake)?;
+            let (ours, theirs) = crate::feed::pair(state.shell[i].awake || state.shell[i].launcher.is_some())?;
             Some((ours, above_stdio(theirs)?))
         }
         false => None,
@@ -342,7 +350,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
             return Err(std::io::Error::other(format!("could not watch the process ({e}): killed")));
         }
     };
-    if let Err(e) = state.dh.insert_client(ours, Arc::new(ClientState { shell: Some(i), ..ClientState::default() })) {
+    if let Err(e) = state.dh.insert_client(ours, Arc::new(ClientState { shell: Some(i), shell_run: generation, ..ClientState::default() })) {
         state.handle.remove(watch);
         abandon(child);
         return Err(std::io::Error::other(format!("could not make its connection ({e}): killed")));
@@ -476,6 +484,9 @@ fn died(state: &mut Comp, i: usize, end: std::io::Result<ExitStatus>) {
     }
     let p = &mut state.shell[i];
     p.stderr = None;
+    p.drew = None;
+    state.launcher_died(i);
+    let p = &mut state.shell[i];
     let ran = p.started.take().map(|t| t.elapsed());
     let how = match &end {
         Ok(s) => s.to_string(),
@@ -522,14 +533,40 @@ fn died(state: &mut Comp, i: usize, end: std::io::Result<ExitStatus>) {
     }
 }
 
-/// A piece that took the system keys is left stopped: they are the focused
-/// client's again (state.rs, `system_keys_kept`), said in one line. A key
+/// A piece that took the system keys, or has the launcher, is left stopped:
+/// those keys are the focused client's again (state.rs, `system_keys_kept`;
+/// launcher.rs), said in one line each. A key
 /// held now stays kept until its release, and its repeat has ended with the
 /// piece's feed.
 fn keys_given_back(state: &mut Comp, i: usize) {
     if state.shell[i].keys {
         tracing::warn!("shell process `{}` is left stopped: the system keys go to the focused window again", state.shell[i].name);
     }
+    if state.shell[i].launcher.is_some() {
+        tracing::warn!("shell process `{}` is left stopped: the launcher's key goes to the focused window again", state.shell[i].name);
+        state.launcher_forget();
+    }
+}
+
+/// End shell process `i`, which starts again as after any end. Killed: one
+/// that hangs may not act on a request to leave. Whether it was.
+pub fn end(state: &mut Comp, i: usize) -> bool {
+    match state.shell[i].child.as_mut().map(Child::kill) {
+        Some(Ok(())) => true,
+        Some(Err(e)) => {
+            tracing::warn!("shell process `{}` could not be ended: {e}", state.shell[i].name);
+            false
+        }
+        None => false,
+    }
+}
+
+/// The shell process that a client is of, if that process runs now. What is
+/// left of a connection is read after its process has ended, when another may
+/// run in its place.
+pub fn running(state: &Comp, client: &Client) -> Option<usize> {
+    let data = client.get_data::<ClientState>()?;
+    data.shell.filter(|&i| state.shell[i].is_running() && state.shell[i].generation == data.shell_run)
 }
 
 /// On the compositor's clean exit: SIGTERM to each shell process, then
@@ -624,11 +661,16 @@ pub fn ready_in(state: &mut Comp, i: usize, how: &str) {
 }
 
 /// A layer surface of shell process `i` committed (and the layer map was
-/// arranged), while READY=1 waits: written to the log with the usable area
+/// arranged): its first picture is noted (launcher.rs). While READY=1 waits, it
+/// is written to the log with the usable area
 /// after it (T351). Its process is let go at its first commit, or, one
 /// that reserves space, once a surface of it holds a non-zero exclusive
 /// zone (the usable area has then changed for it).
 pub fn layer_committed(state: &mut Comp, i: usize, first: bool, buffer: bool, zone: Option<ExclusiveZone>) {
+    if buffer && state.shell[i].drew.is_none() {
+        state.shell[i].drew = Some(Instant::now());
+        state.launcher_drew(i);
+    }
     if state.ready_wait.is_none() {
         return;
     }

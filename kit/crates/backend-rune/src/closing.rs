@@ -74,7 +74,7 @@ const HOLD_BOUND: Duration = Duration::from_millis(500);
 /// For an app that runs without a window, the window closes and the process goes on: the app is
 /// told (`windowclosed`), and no `closing` comes (docs/app-structure.md, "An app that runs without
 /// a window"); if its thread has ended, the process ends with the window
-/// ([`crate::busy::end_without_app`]). While it has work under way the close is held first
+/// ([`crate::busy::window_gone`]). While it has work under way the close is held first
 /// ([`hold_close`]).
 ///
 /// For any other: noted, and made a quit, or a question while it has work under way
@@ -114,9 +114,7 @@ pub(crate) fn close_requested(_: &mut Host, tx: &mut Tx) -> CloseResponse {
 fn closed_by_person(hold: Option<Hold>) {
     WINDOW_OPEN.store(false, Ordering::Relaxed);
     crate::trace_window("closed-by-person", &format!(r#""connected":{}"#, crate::connected()));
-    if crate::busy::gone() {
-        crate::busy::end_without_app();
-    }
+    crate::busy::window_gone();
     // Held until the app's thread connects, when it has not yet (launches.rs).
     crate::launches::send_or_hold(Event::WindowClosed { hold });
 }
@@ -196,8 +194,23 @@ pub(crate) fn ending() -> bool {
     QUIT_ASKED.load(Ordering::SeqCst) || CLOSING.load(Ordering::SeqCst)
 }
 
+/// In the behaviour checks' build only: with KIT_TEST_HOLD_CLOSING, an accepted quit goes no further
+/// until the file it names is there, 10 s at most, so that the app can be made to act before it is
+/// told. A trace line says that it is held.
+fn held_back() {
+    #[cfg(feature = "test-hooks")]
+    if let Some(until) = std::env::var_os("KIT_TEST_HOLD_CLOSING") {
+        eprintln!(r#"{{"event":"trace-window","what":"closing-held-back"}}"#);
+        let asked = Instant::now();
+        while !std::path::Path::new(&until).exists() && asked.elapsed() < Duration::from_secs(10) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+}
+
 /// The renderer's quit-cleanup hook: the process is about to end.
 pub(crate) fn cleanup(_: &mut Host, token: QuitCleanup, _: &mut Tx) {
+    held_back();
     CLOSING.store(true, Ordering::SeqCst);
     // A signal that began this closing has put its kind back to its default action: caught
     // again, before the name goes, so that the manager's stop that follows is caught too.

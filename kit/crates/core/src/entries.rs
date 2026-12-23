@@ -10,24 +10,30 @@
 //! What bounds a reading, whatever the folders hold:
 //! - a file is a regular one of at most [`MAX_FILE_BYTES`], read to there and never further, and
 //!   left out when it is longer (cut short, it could say something else);
-//! - all folders together, at most [`MAX_FILES`] names are looked at and [`MAX_TOTAL_BYTES`] read,
-//!   what is then left out counted too, and the image's folder first, so that nothing in the
-//!   person's can keep an app of the image out;
+//! - of one app, at most [`AN_APP`] is kept: its first entries and kinds in the order of their files' names. The
+//!   rest is not read, so that an app that brings thousands takes no other's place. The person's own folder is one
+//!   such app, with [`THE_PERSON`]'s bounds; the image's folder has none;
+//! - all folders together, at most [`MAX_NAMES`] names are listed, [`MAX_FILES`] files looked at and
+//!   [`MAX_TOTAL_BYTES`] read, what is then left out counted too, and the image's folder first, so that
+//!   nothing in the person's can keep an app of the image out;
 //! - a folder reached by a link is not entered, nor one deeper than [`MAX_DEPTH`].
 //!
 //! What a disk that never answers costs is the caller's to bound (crate::stuck).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs::{File, Metadata};
 use std::io::{self, ErrorKind, Read};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
-use crate::opens;
+use crate::{launch, opens};
 
 /// The most one file may hold. The longest entries, with a name in every language, are about a
 /// tenth of it.
 pub const MAX_FILE_BYTES: u64 = 512 * 1024;
-/// The most names looked at in all the folders of a reading, whatever they are.
+/// The most names listed in all the folders of a reading, whatever they are.
+pub const MAX_NAMES: usize = 65_536;
+/// The most files looked at in all the folders of a reading.
 pub const MAX_FILES: usize = 8192;
 /// The most read in all the files of a reading.
 pub const MAX_TOTAL_BYTES: u64 = 64 * 1024 * 1024;
@@ -35,6 +41,20 @@ pub const MAX_TOTAL_BYTES: u64 = 64 * 1024 * 1024;
 pub const MAX_DEPTH: usize = 4;
 /// The most kinds kept of one entry, and apps of one line of a list.
 pub const MAX_KINDS: usize = 1024;
+/// What is kept of the entries that one app brings.
+#[derive(Clone, Copy, Debug)]
+pub struct Share {
+    pub entries: usize,
+    /// Of all its entries together, one that two of them declare counted twice.
+    pub kinds: usize,
+    pub bytes: u64,
+}
+
+/// Of an installed app. An office suite has about ten entries, and a few hundred kinds.
+pub const AN_APP: Share = Share { entries: 64, kinds: MAX_KINDS, bytes: 4 * 1024 * 1024 };
+/// Of the person's own folder: a program can put an entry there for each game or page.
+pub const THE_PERSON: Share = Share { entries: 512, kinds: MAX_KINDS, bytes: 8 * 1024 * 1024 };
+
 /// The most characters of an app's name.
 pub const MAX_NAME_CHARS: usize = 64;
 /// The most arguments a command line may make.
@@ -182,7 +202,7 @@ fn is_true(value: &str) -> bool {
 }
 
 /// A kind as an entry or a list may name it: one kind, never a wildcard; lowercased.
-fn one_kind(s: &str) -> Option<String> {
+pub(crate) fn one_kind(s: &str) -> Option<String> {
     let s = s.trim_ascii();
     (opens::is_declarable(s) && !s.ends_with("/*")).then(|| s.to_ascii_lowercase())
 }
@@ -292,18 +312,25 @@ pub enum BadCommand {
     BadCode,
     /// No place for a file (`%f`, `%F`, `%u`, `%U`), or more than one.
     NoPlace,
+    /// Several files, and a line that takes one (`%f`, `%u`).
+    TakesOne,
 }
 
 impl Entry {
-    /// The entry's command line for the file at `path`, as arguments: the program first, each
-    /// argument's bytes as they are passed. Quotes and backslashes are read as the specification
-    /// and the platform's reader have them; nothing else has a meaning, `$`, `;` and `>` included.
-    pub fn command(&self, path: &[u8]) -> Result<Vec<Vec<u8>>, BadCommand> {
+    /// The entry's command line for the files at `paths`, as arguments: the program first, each
+    /// argument's bytes as they are passed. Quotes and backslashes are read as the specification and the
+    /// platform's reader have them; nothing else has a meaning, `$`, `;` and `>` included.
+    ///
+    /// With no file it is the line that starts the app alone: the files' places are left out, an option
+    /// that ends in one with it (`--file=%f`). Where they stand then matters to nobody, so a line that
+    /// cannot be trusted with a file starts all the same.
+    pub fn command(&self, paths: &[&[u8]]) -> Result<Vec<Vec<u8>>, BadCommand> {
         let line = self.exec.as_deref().ok_or(BadCommand::None)?;
-        let mut out = Args::default();
+        let (path, others) = paths.split_first().map_or((None, paths), |(&first, others)| (Some(first), others));
+        let mut out = Args { list: Vec::new(), most: MAX_ARGS + others.len() };
         let (mut places, mut place) = (0, 0);
         for word in words(line)? {
-            let is_program = out.0.is_empty();
+            let is_program = out.list.is_empty();
             // `%i` alone is two arguments, or none.
             if let [(b'%', false), (b'i', false)] = word[..] {
                 if is_program {
@@ -317,7 +344,9 @@ impl Entry {
             }
             let is_option = word.first() == Some(&(b'-', false)) && word.iter().all(|&(_, is_quoted)| !is_quoted);
             let mut arg = Vec::with_capacity(word.len());
-            let mut had_code = false;
+            let (mut had_code, mut is_left_out) = (false, false);
+            // The files after the first, which come as arguments of their own after its.
+            let mut more: Vec<Vec<u8>> = Vec::new();
             let mut at = 0;
             while let Some(&(b, is_quoted)) = word.get(at) {
                 // Here too, and not only once it is whole: a line of codes can come to far more.
@@ -329,7 +358,7 @@ impl Entry {
                     arg.push(b);
                     continue;
                 }
-                let Some(&(code, false)) = word.get(at).filter(|_| !is_quoted) else { return Err(BadCommand::BadCode) };
+                let Some(&(code, _)) = word.get(at).filter(|&&(_, is_code_quoted)| path.is_none() || !(is_quoted || is_code_quoted)) else { return Err(BadCommand::BadCode) };
                 at += 1;
                 if code == b'%' {
                     arg.push(b'%');
@@ -337,15 +366,24 @@ impl Entry {
                 }
                 had_code = true;
                 if matches!(code, b'f' | b'F' | b'u' | b'U') {
+                    let Some(path) = path else {
+                        is_left_out = is_option && at == word.len();
+                        continue;
+                    };
                     // The two that stand for several files are arguments of their own, always.
                     if word.len() != 2 && !(is_option && at == word.len() && matches!(code, b'f' | b'u')) {
                         return Err(BadCommand::BadCode);
                     }
-                    (places, place) = (places + 1, out.0.len());
+                    if matches!(code, b'f' | b'u') && !others.is_empty() {
+                        return Err(BadCommand::TakesOne);
+                    }
+                    (places, place) = (places + 1, out.list.len());
+                    let as_argument = |p: &[u8]| if matches!(code, b'f' | b'F') { p.to_vec() } else { file_uri(p).into_bytes() };
+                    arg.extend(as_argument(path));
+                    more = others.iter().map(|p| as_argument(p)).collect();
+                    continue;
                 }
                 match code {
-                    b'f' | b'F' => arg.extend_from_slice(path),
-                    b'u' | b'U' => arg.extend_from_slice(file_uri(path).as_bytes()),
                     b'c' => arg.extend_from_slice(self.name.as_bytes()),
                     b'k' => arg.extend_from_slice(self.file.as_os_str().as_encoded_bytes()),
                     // Of older specifications, to be taken out.
@@ -357,18 +395,22 @@ impl Entry {
                 return Err(BadCommand::BadCode);
             }
             // A word that was only a code with nothing to say is no argument.
-            if !(had_code && arg.is_empty()) {
+            if !(is_left_out || had_code && arg.is_empty()) {
                 out.add(arg)?;
             }
+            for file in more {
+                out.add(file)?;
+            }
         }
-        match out.0.first() {
+        match out.list.first() {
             None => return Err(BadCommand::None),
             Some(program) if program.is_empty() => return Err(BadCommand::Malformed),
             Some(_) => {}
         }
         match places {
-            1 if is_run_by_a_shell(&out.0, place) => Err(BadCommand::BadCode),
-            1 => Ok(out.0),
+            _ if path.is_none() => Ok(out.list),
+            1 if is_run_by_a_shell(&out.list, place) => Err(BadCommand::BadCode),
+            1 => Ok(out.list),
             _ => Err(BadCommand::NoPlace),
         }
     }
@@ -390,7 +432,12 @@ impl Entry {
     /// Whether the entry can be handed a file at all: on the bus, or by a command line with a place
     /// for one. An app that needs a terminal cannot in either way, until there is one to start it in.
     pub fn takes_files(&self) -> bool {
-        !self.needs_terminal && (self.is_reached_on_bus() || self.command(b"/").is_ok())
+        !self.needs_terminal && (self.is_reached_on_bus() || self.command(&[b"/"]).is_ok())
+    }
+
+    /// Whether its command line takes several files at one start (`%F`, `%U`).
+    pub fn takes_several(&self) -> bool {
+        self.command(&[b"/", b"/"]).is_ok()
     }
 
     /// Whether files go to it on the session bus. A Flatpak's never do: it would be given a path
@@ -401,15 +448,18 @@ impl Entry {
 }
 
 /// A command line's arguments, as many and as long as they may be.
-#[derive(Default)]
-struct Args(Vec<Vec<u8>>);
+struct Args {
+    list: Vec<Vec<u8>>,
+    /// [`MAX_ARGS`], and the files after the first beside them.
+    most: usize,
+}
 
 impl Args {
     fn add(&mut self, arg: Vec<u8>) -> Result<(), BadCommand> {
-        if self.0.len() == MAX_ARGS || arg.len() > MAX_ARG_BYTES {
+        if self.list.len() == self.most || arg.len() > MAX_ARG_BYTES {
             return Err(BadCommand::Malformed);
         }
-        self.0.push(arg);
+        self.list.push(arg);
         Ok(())
     }
 }
@@ -505,17 +555,27 @@ impl Defaults {
 
     /// The list in `file`; an empty one when there is none.
     pub fn read(file: &Path) -> Defaults {
-        match read_within(file, MAX_FILE_BYTES, &mut { MAX_FILE_BYTES }) {
-            Ok(bytes) => Defaults::parse(&bytes),
-            // Not there. A link to a list that is not is one that cannot be read.
-            Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) && file.symlink_metadata().is_err() => Defaults::default(),
-            Err(_) => Defaults { is_unread: true, ..Default::default() },
-        }
+        read_list(file).map_or_else(|_| Defaults { is_unread: true, ..Default::default() }, |bytes| Defaults::parse(&bytes.unwrap_or_default()))
+    }
+
+    /// The list without its lines for `kinds`.
+    pub(crate) fn without(mut self, kinds: &[String]) -> Defaults {
+        self.lines.retain(|kind, _| !kinds.contains(kind));
+        self
     }
 
     /// What the line for `kind` names; none is an empty list.
     pub fn for_kind(&self, kind: &str) -> &[String] {
         self.lines.get(kind).map_or(&[], Vec::as_slice)
+    }
+}
+
+/// The bytes of the list of default apps in `file`; None when there is none.
+pub(crate) fn read_list(file: &Path) -> io::Result<Option<Vec<u8>>> {
+    match read_within(file, MAX_FILE_BYTES, &mut { MAX_FILE_BYTES }) {
+        // Not there. A link to a list that is not is one that cannot be read.
+        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) && file.symlink_metadata().is_err() => Ok(None),
+        read => read.map(Some),
     }
 }
 
@@ -525,11 +585,90 @@ pub fn read_kinds(file: &Path) -> HashSet<String> {
     bytes.split(|&b| b == b'\n').filter_map(|line| one_kind(std::str::from_utf8(line).ok()?)).collect()
 }
 
+/// A kind's name in the best language there is, cleaned as an app's is, from the kind's own file in the MIME
+/// database.
+pub fn read_comment(file: &Path, locale: &Locale) -> Option<String> {
+    let bytes = read_within(file, MAX_FILE_BYTES, &mut { MAX_FILE_BYTES }).ok()?;
+    comment(std::str::from_utf8(&bytes).ok()?, locale)
+}
+
+/// The text of the best `<comment>`: one for each language (`xml:lang="pt-BR"`), and one without.
+fn comment(xml: &str, locale: &Locale) -> Option<String> {
+    let all = xml.split("<comment").skip(1).filter_map(|element| {
+        let (attributes, rest) = element.split_once('>')?;
+        let (text, _) = rest.split_once("</comment>")?;
+        let language = attributes.split_once("xml:lang=\"").and_then(|(_, rest)| rest.split_once('"'));
+        let rank = language.map_or(Some(usize::MAX), |(language, _)| locale.rank(&language.replace('-', "_")))?;
+        Some((rank, text))
+    });
+    let (_, text) = all.min_by_key(|(rank, _)| *rank)?;
+    Some(clean(&unreferenced(text))).filter(|name| !name.is_empty())
+}
+
+/// XML's text with its references (`&amp;`, `&#38;`) read; any other is kept as it is written.
+fn unreferenced(mut text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    while let Some((before, after)) = text.split_once('&') {
+        out.push_str(before);
+        let read = after.split_once(';').and_then(|(name, rest)| Some((referenced(name)?, rest)));
+        let (c, rest) = read.unwrap_or(('&', after));
+        out.push(c);
+        text = rest;
+    }
+    out + text
+}
+
+fn referenced(name: &str) -> Option<char> {
+    match name {
+        "amp" => Some('&'),
+        "lt" => Some('<'),
+        "gt" => Some('>'),
+        "quot" => Some('"'),
+        "apos" => Some('\''),
+        _ => {
+            let number = name.strip_prefix('#')?;
+            let code = number.strip_prefix('x').map_or_else(|| number.parse(), |hex| u32::from_str_radix(hex, 16));
+            char::from_u32(code.ok()?)
+        }
+    }
+}
+
 /// A folder of desktop entries.
 #[derive(Clone, Debug)]
 pub struct Folder {
     pub path: PathBuf,
-    pub is_image: bool,
+    pub of: Owner,
+}
+
+/// Whose entries a folder has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Owner {
+    Image,
+    /// The person's own: any program of theirs can write there.
+    Person,
+    /// Those of the apps that are installed.
+    Apps,
+}
+
+/// The app that brings an entry of [`Owner::Apps`]. Flatpak exports each as a link that it makes itself,
+/// `../../../app/<id>/current/active/export/share/applications/<name>`, which says so before anything of the app's is
+/// read. An entry that is no such link is not counted: today no installed app can put one there, and were Flatpak to
+/// write another form, no app would lose an entry; only the bounds on a whole reading would be left.
+fn app_of(file: &Path) -> Option<String> {
+    let target = std::fs::read_link(file).ok()?;
+    let mut names = target.iter().skip_while(|name| *name == "..");
+    let id = names.next().filter(|name| *name == "app").and(names.next())?;
+    names.next().filter(|name| *name == "current")?;
+    Some(id.to_str()?.to_string())
+}
+
+/// Says once in this process that not all entries of `app` are there.
+fn say_cut(app: &str) {
+    static SAID: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+    if SAID.lock().unwrap_or_else(PoisonError::into_inner).insert(app.to_string()) {
+        let whose = if app.is_empty() { "the person's own folder of apps".to_string() } else { launch::printable(app) };
+        eprintln!("kit: {whose} has more entries, or kinds of file in them, than one app may: the rest is left out");
+    }
 }
 
 /// The installed apps, one for each id: the first folder that has an entry for an id decides for
@@ -538,21 +677,29 @@ pub struct Folder {
 pub fn read_installed(folders: &[Folder], locale: &Locale) -> Vec<Entry> {
     let mut known: HashSet<String> = HashSet::new();
     let mut out = Vec::new();
+    let mut names_left = MAX_NAMES;
     let mut files_left = MAX_FILES;
     let mut bytes_left = MAX_TOTAL_BYTES;
-    let (image, others): (Vec<&Folder>, Vec<&Folder>) = folders.iter().partition(|f| f.is_image);
-    for folder in image.into_iter().chain(others) {
+    // What each app may still have, by the folder and its id: an app installed twice is two.
+    let mut shares: HashMap<(usize, String), Share> = HashMap::new();
+    let (image, others): (Vec<&Folder>, Vec<&Folder>) = folders.iter().partition(|f| f.of == Owner::Image);
+    for (n, folder) in image.into_iter().chain(others).enumerate() {
         // Folders still to be read: where, the id's part they give, how deep.
         let mut todo = vec![(folder.path.clone(), String::new(), 0)];
         while let Some((dir, prefix, depth)) = todo.pop() {
             let Ok(names) = std::fs::read_dir(&dir) else { continue };
-            for item in names {
+            let mut items = Vec::new();
+            for item in names.take(names_left) {
+                names_left -= 1;
+                let Ok(item) = item else { continue };
+                let Ok(name) = item.file_name().into_string() else { continue };
+                items.push((name, item));
+            }
+            items.sort_by(|(a, _), (b, _)| a.cmp(b));
+            for (name, item) in items {
                 if files_left == 0 || bytes_left == 0 {
                     return out;
                 }
-                files_left -= 1;
-                let Ok(item) = item else { continue };
-                let Ok(name) = item.file_name().into_string() else { continue };
                 let Ok(ty) = item.file_type() else { continue };
                 if ty.is_dir() {
                     if depth + 1 < MAX_DEPTH {
@@ -566,9 +713,40 @@ pub fn read_installed(folders: &[Folder], locale: &Locale) -> Vec<Entry> {
                     continue;
                 }
                 let file = item.path();
-                let Ok(bytes) = read_within(&file, MAX_FILE_BYTES, &mut bytes_left) else { continue };
-                match parse_entry(&id, &file, folder.is_image, &bytes, locale) {
-                    Parsed::App(entry) => {
+                let app = match folder.of {
+                    Owner::Image => None,
+                    Owner::Person => Some((String::new(), THE_PERSON)),
+                    Owner::Apps => app_of(&file).map(|app| (app, AN_APP)),
+                };
+                let mut share = app.map(|(app, whole)| (shares.entry((n, app.clone())).or_insert(whole), app));
+                let mut most = MAX_FILE_BYTES;
+                if let Some((share, app)) = &mut share {
+                    if share.entries == 0 {
+                        say_cut(app);
+                        continue;
+                    }
+                    share.entries -= 1;
+                    most = most.min(share.bytes);
+                }
+                files_left -= 1;
+                let before = bytes_left;
+                let read = read_within(&file, most, &mut bytes_left);
+                if let Some((share, app)) = &mut share {
+                    share.bytes = share.bytes.saturating_sub(before - bytes_left);
+                    if read.is_err() && most < MAX_FILE_BYTES {
+                        say_cut(app);
+                    }
+                }
+                let Ok(bytes) = read else { continue };
+                match parse_entry(&id, &file, folder.of == Owner::Image, &bytes, locale) {
+                    Parsed::App(mut entry) => {
+                        if let Some((share, app)) = share {
+                            if entry.kinds.len() > share.kinds {
+                                say_cut(&app);
+                                entry.kinds.truncate(share.kinds);
+                            }
+                            share.kinds -= entry.kinds.len();
+                        }
                         known.insert(id);
                         out.push(*entry);
                     }
@@ -629,7 +807,7 @@ mod tests {
     }
 
     fn command(exec: &str) -> Result<Vec<String>, BadCommand> {
-        app(&format!("Icon=its-icon\nExec={exec}\n")).command(b"/tmp/a b").map(|c| c.into_iter().map(|a| String::from_utf8(a).unwrap()).collect())
+        app(&format!("Icon=its-icon\nExec={exec}\n")).command(&[b"/tmp/a b"]).map(|c| c.into_iter().map(|a| String::from_utf8(a).unwrap()).collect())
     }
 
     #[test]
@@ -711,6 +889,26 @@ mod tests {
     }
 
     #[test]
+    fn a_command_line_with_no_file_starts_the_app_alone() {
+        let ok = |exec: &str, args: &[&str]| {
+            let args: Vec<_> = args.iter().map(|a| a.as_bytes().to_vec()).collect();
+            assert_eq!(app(&format!("Exec={exec}")).command(&[]).unwrap(), args, "{exec}");
+        };
+        ok("view", &["view"]);
+        ok("view --new %F", &["view", "--new"]);
+        ok("view --file=%f -o%u --title=%c %U", &["view", "--title=App"]);
+        ok("/usr/bin/flatpak run --file-forwarding org.example.App @@u %U @@", &["/usr/bin/flatpak", "run", "--file-forwarding", "org.example.App", "@@u", "@@"]);
+        // None of these is given a file. With none there is nothing to be careful of.
+        ok("sh -c %f", &["sh", "-c"]);
+        ok("sh -c 'view '%f", &["sh", "-c", "view "]);
+        ok(r#"sh -c "view %U 100%%""#, &["sh", "-c", "view  100%"]);
+        ok("view %f %f", &["view"]);
+        for (exec, why) in [("", BadCommand::None), ("%f", BadCommand::BadCode), ("view 'a", BadCommand::Malformed), ("view %x", BadCommand::BadCode), ("view 50%", BadCommand::BadCode)] {
+            assert_eq!(app(&format!("Exec={exec}")).command(&[]), Err(why), "{exec}");
+        }
+    }
+
+    #[test]
     fn a_program_is_known_also_when_its_line_takes_no_file() {
         let program = |exec: &str| app(&format!("Exec={exec}")).program();
         for (exec, name) in [("view", "view"), ("view \"%f\"", "view"), ("'/opt/My App/view' %x", "/opt/My App/view"), ("100%% %f", "100%")] {
@@ -772,7 +970,7 @@ mod tests {
         ] {
             assert_eq!(command(exec), Err(why), "{exec}");
         }
-        assert_eq!(app("").command(b"/a"), Err(BadCommand::None));
+        assert_eq!(app("").command(&[b"/a"]), Err(BadCommand::None));
         assert!(!app("Terminal=true\nExec=view %f").takes_files());
         assert!(!app("DBusActivatable=true\nX-Flatpak=org.example.App\nExec=view").takes_files(), "a Flatpak goes by its command line only");
     }
@@ -787,16 +985,36 @@ mod tests {
         assert_eq!(of(MAX_ARGS - 2, "%f %i"), Err(BadCommand::Malformed));
         assert_eq!(words(&"a ".repeat(MAX_ARGS)).unwrap().len(), MAX_ARGS);
         assert_eq!(words(&format!("{}a", "a ".repeat(MAX_ARGS))), Err(BadCommand::Malformed));
-        let icon = |n: usize| app(&format!("Icon={}\nExec=view %i %f", "i".repeat(n))).command(b"/a").map(|a| a[2].len());
+        let icon = |n: usize| app(&format!("Icon={}\nExec=view %i %f", "i".repeat(n))).command(&[b"/a"]).map(|a| a[2].len());
         assert_eq!((icon(MAX_ARG_BYTES), icon(MAX_ARG_BYTES + 1)), (Ok(MAX_ARG_BYTES), Err(BadCommand::Malformed)));
         assert_eq!(command(&format!("view %f {}", "a".repeat(MAX_ARG_BYTES + 1))), Err(BadCommand::Malformed));
     }
 
     #[test]
+    fn several_files_are_one_argument_each_in_their_order() {
+        let of = |exec: &str, files: &[&[u8]]| {
+            app(&format!("Exec={exec}")).command(files).map(|c| c.into_iter().map(|a| String::from_utf8(a).unwrap()).collect::<Vec<_>>())
+        };
+        let three: [&[u8]; 3] = [b"/c d", b"/a", b"/b%"];
+        assert_eq!(of("view --new %F --end", &three).unwrap(), ["view", "--new", "/c d", "/a", "/b%", "--end"]);
+        assert_eq!(of("view @@u %U @@", &three).unwrap(), ["view", "@@u", "file:///c%20d", "file:///a", "file:///b%25", "@@"]);
+        for one in ["view %f", "view %u", "view --file=%f"] {
+            assert_eq!(of(one, &three), Err(BadCommand::TakesOne), "{one}");
+            assert!(of(one, &three[..1]).is_ok() && !app(&format!("Exec={one}")).takes_several());
+        }
+        assert!(app("Exec=view %F").takes_several() && app("Exec=view %U").takes_several());
+        assert_eq!(of("sh -c %F", &three), Err(BadCommand::BadCode), "a shell would run the first");
+        // The files after the first are not held to the line's own limit.
+        let line = format!("{}%F", "a ".repeat(MAX_ARGS - 1));
+        assert_eq!(of(&line, &[b"/".as_slice(); 256]).unwrap().len(), MAX_ARGS + 255);
+        assert_eq!(of(&format!("a {line}"), &[b"/".as_slice(); 256]), Err(BadCommand::Malformed));
+    }
+
+    #[test]
     fn a_name_that_is_not_text_keeps_its_bytes() {
         let e = app("Exec=view %f");
-        assert_eq!(e.command(b"/tmp/\xff\xfe").unwrap()[1], b"/tmp/\xff\xfe");
-        assert_eq!(app("Exec=view %u").command(b"/tmp/\xff%").unwrap()[1], b"file:///tmp/%FF%25");
+        assert_eq!(e.command(&[b"/tmp/\xff\xfe"]).unwrap()[1], b"/tmp/\xff\xfe");
+        assert_eq!(app("Exec=view %u").command(&[b"/tmp/\xff%"]).unwrap()[1], b"file:///tmp/%FF%25");
     }
 
     #[test]

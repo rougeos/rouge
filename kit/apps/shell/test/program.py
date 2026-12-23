@@ -38,8 +38,9 @@ SHELL = os.path.join(KIT, "apps", "shell")
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App, CLI, NODE, find, window_rect  # noqa: E402
-from behaviour import check, failures  # noqa: E402
-from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
+from checks import check, failures  # noqa: E402
+from pixels import near, pixel, png_rows  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 from shell import log_tail, shown_surface, sway, window, window_y_once_moved  # noqa: E402
 
 BUNDLE = os.path.join(SHELL, "dist", "app.mjs")
@@ -160,7 +161,9 @@ def back_on_ours(ends, bundle):
                 ask(ctl, {"cmd": "test_click", "x": x + wide // 2, "y": at})
             if wait_for(lambda: places()[id][4], 1.5):
                 break
-        opened.append(window(ours))
+        # The second as the person opens one, with a token for a press (T511): in front of the first,
+        # which else covers it whole, and a covered window draws no first frame.
+        opened.append(window({**ours, "XDG_ACTIVATION_TOKEN": ask(ctl, {"cmd": "test_token"})["token"]}))
         wait_for(lambda: len(places()) == 2, 10)
         time.sleep(0.5)
         before = places()

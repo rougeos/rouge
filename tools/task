@@ -540,6 +540,74 @@ def check_layout(old, new):
                 raise TaskError(f"a paragraph or an item splits a {mark} pair: {b[0]!r}")
 
 
+# What says that a quote is the owner's: the word, or a date (the owner's words are written with who
+# said them and when).
+OWNER_MARK_RE = re.compile(r"\bowner\b|\b\d{4}-\d{2}-\d{2}\b", re.IGNORECASE)
+QUOTE_MARKS = {'"': '"', "\u201c": "\u201d", "'": "'", "\u2018": "\u2019"}  # what opens a quote: what closes it
+
+
+def quote_spans(text):
+    """[(start, end)] of the quoted passages of a text, their marks included. A quote may run over
+    paragraphs and list items. Marks inside inline code are not read, nor is an apostrophe. A
+    double quote that never closes runs to the end of the text."""
+    scan = re.sub(r"`[^`\n]*`", lambda m: "x" * len(m.group(0)), text)
+
+    def opens(i):
+        return (i == 0 or not (scan[i - 1].isalnum() or scan[i - 1] in ".,;:!?")) and i + 1 < len(scan) and not scan[i + 1].isspace()
+
+    def closing(i):
+        mark, first = QUOTE_MARKS[scan[i]], None
+        is_single = mark in "'\u2019"
+        for j in range(i + 1, len(scan)):
+            if scan[j] == mark and not scan[j - 1].isspace() and not scan[j + 1:j + 2].isalnum():
+                first = j if first is None else first
+                # "the apps' look": a plural's apostrophe, if another mark closes the quote after it
+                if not (is_single and scan[j - 1] == "s" and re.match(r"\s+[a-z]", scan[j + 1:])):
+                    return j
+            elif is_single and first is not None and scan[j] in "'\u2018" and opens(j):
+                break
+        return first if is_single else len(scan) - 1
+
+    out, i = [], 0
+    while i < len(scan):
+        end = closing(i) if scan[i] in QUOTE_MARKS and opens(i) else None
+        if end is not None:
+            out.append((i, end + 1))
+            i = end
+        i += 1
+    return out
+
+
+def owner_quotes(text):
+    """The quotes that are the owner's words, each as its words: those with a date or the word
+    'owner' beside them in their paragraph, or, for a quote that starts its paragraph, in the
+    paragraph before."""
+    breaks = [0] + [m.end() for m in re.finditer(r"\n[ \t]*\n\s*", text)] + [len(text)]
+    out = []
+    for start, end in quote_spans(text):
+        n = max(k for k, b in enumerate(breaks[:-1]) if b <= start)
+        before = text[breaks[n]:start]
+        if n and not before.strip(" \t-*"):
+            before = text[breaks[n - 1]:start]
+        after = text[end:next(b for b in breaks if b >= end)]
+        if OWNER_MARK_RE.search(before) or OWNER_MARK_RE.search(after):
+            out.append(words(text[start:end].splitlines(), True))
+    return out
+
+
+def keep_owner_words(name, old, new, what):
+    """Refuses a new text that lacks one of the old text's quotes of the owner, word for word and
+    still said to be the owner's."""
+    left = owner_quotes(new)
+    for quote in owner_quotes(old):
+        if quote not in left:
+            said = " ".join(quote)
+            if len(said) > 160:
+                said = said[:157] + "..."
+            raise TaskError(f"{name}: the new {what} changes words of the owner's, or no longer says whose they are: {said}")
+        left.remove(quote)
+
+
 def question_span(lines, start, end):
     """(first, last + 1) of the question's lines in a Choice section: its non-blank lines before the
     first option or 'Lean:' line."""
@@ -670,7 +738,8 @@ def update(folder, raw_id, change):
     path = find_task(folder, raw_id)
     with FolderLock(folder):
         task = read_task(path)
-        change(task)
+        if change(task) is False:  # nothing to change
+            return task
         task.set("updated", now_stamp())
         write_atomic(path, task.text())
     return task
@@ -991,6 +1060,84 @@ def cmd_reflow(folder, args):
     return 0
 
 
+def reword_goal(t, new):
+    """Puts a new goal in the place of the old one; returns the old one's lines."""
+    lines, start, end = t.section("Goal")
+    if start is None:
+        raise TaskError(f"{t.name}: has no '## Goal' section")
+    old = "".join(lines[start + 1:end]).strip().splitlines()
+    lines[start] = lines[start].rstrip("\r\n") + t.nl
+    lines[start + 1:end] = [l + t.nl for l in [""] + new + ([""] if end < len(lines) else [])]
+    t.body = "".join(lines)
+    return old
+
+
+def reword_item(t, number, new):
+    """Puts new words in the place of an open item of 'Done when' and of the '  - ' lines under it;
+    returns the old ones."""
+    lines, start, end = t.section("Done when")
+    if start is None:
+        raise TaskError(f"{t.name}: has no '## Done when' section")
+    heads = [i for i in range(start + 1, end) if CHECK_RE.match(lines[i].rstrip("\r\n"))]
+    if number > len(heads):
+        raise TaskError(f"{t.name}: 'Done when' has {len(heads)} item(s), not {number}")
+    first = heads[number - 1]
+    m = CHECK_RE.match(lines[first].rstrip("\r\n"))
+    if m.group(2) != " ":
+        raise TaskError(f"{t.name}: item {number} is ticked; its words are what was checked")
+    old, stop = [m.group(4)], first + 1
+    for i in range(first + 1, heads[number] if number < len(heads) else end):
+        line = lines[i].rstrip("\r\n")
+        if not line.strip():
+            continue
+        if not SUB_RE.match(line):
+            raise TaskError(f"{t.name}: the line {line!r} under item {number} is not a '  - ' line; lay it out first")
+        old.append(line)
+        stop = i + 1
+    lines[first:stop] = [l + t.nl for l in [f"{m.group(1)}{m.group(2)}{m.group(3)}{new[0]}"] + new[1:]]
+    t.body = "".join(lines)
+    return old
+
+
+def cmd_reword(folder, args):
+    """Writes a task's title, its goal or one open item of 'Done when' in new words, and the old ones
+    in the Log. The file keeps its name. Refused on a closed task, on a ticked item, and when a
+    quote of the owner's in the old text is not in the new one, word for word (owner_quotes)."""
+    if args.title is not None:
+        part, new = "title", [one_line(args.title, "the new title")]
+    elif args.goal is not None:
+        part, new = "goal", text_lines(sys.stdin.read() if args.goal == "-" else args.goal, "the new goal")
+    else:
+        number, text = args.item
+        if not re.fullmatch(r"[1-9]\d*", number):
+            raise TaskError(f"--item takes an item's number, counted from 1, and its new words, not {number!r}")
+        part, new = f"item {number}", entry_lines(text, "the new item")
+        if any(CHECK_RE.match(l) for l in new[1:]):
+            raise TaskError("a further line of the new item reads as an item of its own")
+    outcome = "unchanged"
+
+    def change(t):
+        nonlocal outcome
+        if t.get("status") == "done":
+            raise TaskError(f"{t.get('id') or t.name} is done; its words are the record")
+        if part == "title":
+            old = [t.get("title") or ""]
+            t.set("title", new[0])
+        else:
+            old = reword_goal(t, new) if part == "goal" else reword_item(t, int(number), new)
+        if old == new:
+            return False
+        keep_owner_words(t.name, "\n".join(old), "\n".join(new), part)
+        head = f"reworded the {part}" if part in ("title", "goal") else f"reworded {part} of 'Done when'"
+        entry = entry_lines(f"{head}; it was" + (": " if len(old) == 1 else ":\n") + "\n".join(old) if old
+                            else "wrote the goal; there was none", "the old text")
+        t.append_to_section("Log", [log_line(entry[0])] + entry[1:])
+        outcome = "reworded"
+    t = update(folder, args.id, change)
+    print(f"{t.get('id')} {part} {outcome}")
+    return 0
+
+
 def cmd_assign(folder, args):
     owner = one_line(args.owner, "--owner")
 
@@ -1224,13 +1371,16 @@ def format_entry(e):
     return "\n".join([f"{stamp} {label}: {text[0]}"] + [f"  {l}" for l in text[1:]])
 
 
-CANVAS_SRC = "kit/apps/canvas/src"
+CANVAS_APP = "kit/apps/canvas/"
+CANVAS_SRC = CANVAS_APP + "src"
 
 
 def canvas_behind(root, branch):
     """What main's canvas has that a round's preview would run without (T823): the preview runs the
     round's branch, canvas and all, so a repair on main does not reach the owner's window by itself.
-    None when the branch has it all, else (merge base, main's name, ["<commit> <subject>", ...]).
+    Returns ["<commit> <subject>", ...] twice, oldest first: the commits that can be taken as a patch,
+    and those that only a merge of main brings, since they changed the framework with the canvas
+    (2026-12-23: one imported a name that no open round's branch had yet).
     Compared by content, since a round takes main's canvas as a patch, not a merge. The branch is
     its worktree's files, committed or not, as the preview is. Nothing is fetched."""
     def git(*args, ok=(0,)):
@@ -1243,7 +1393,7 @@ def canvas_behind(root, branch):
     # main, or what was last fetched of it when that is not already in main.
     refs = [r for r in ("main", "origin/main") if git("rev-parse", "-q", "--verify", r + "^{commit}")]
     if not refs:
-        return None
+        return [], []
     main = refs[0] if len(refs) == 1 or git("merge-base", "--is-ancestor", refs[1], refs[0]) is not None else refs[1]
     base = git("merge-base", "refs/heads/" + branch, main)
     if base is None:
@@ -1265,44 +1415,56 @@ def canvas_behind(root, branch):
         except FileNotFoundError:
             return None
 
-    def has(path):
-        mine, theirs, was = ours(path), named(main, path), named(base, path)
-        if mine == theirs:
+    def has(path, before, after):
+        """Whether the branch's file has what changed in it from one commit to the other."""
+        mine, was, new = ours(path), named(before, path), named(after, path)
+        if mine == new or was == new:
             return True
-        if mine is None or theirs is None or mine == was:
+        if mine is None or new is None or mine == was:
             return False
-        # The round has changed the file too: main's change is in it when merging it changes nothing.
+        # The round has changed the file too: the change is in it when merging it changes nothing.
         with tempfile.TemporaryDirectory() as d:
-            files = [os.path.join(d, n) for n in ("ours", "base", "main")]
-            for f, content in zip(files, (mine, was or b"", theirs)):
+            files = [os.path.join(d, n) for n in ("ours", "before", "after")]
+            for f, content in zip(files, (mine, was or b"", new)):
                 with open(f, "wb") as out:
                     out.write(content)
             return subprocess.run(["git", "merge-file", "-p", *files], capture_output=True).stdout == mine
 
-    changed = (git("diff", "--name-only", "--no-renames", "-z", base, main, "--", CANVAS_SRC) or b"").decode().split("\0")
-    behind = [p for p in changed if p and not has(p)]
-    if not behind:
-        return None
-    commits = (git("log", "--no-merges", "--reverse", "--format=%h %s", f"{base}..{main}", "--", *behind) or b"").decode().splitlines()
-    return base[:12], main, commits
+    def paths(*args):
+        return [p for p in (git(*args) or b"").decode().split("\0") if p]
+
+    def stands_alone(commit):
+        """It changed no code of kit/ but the canvas's own: tests and documents do not count."""
+        return all(p.startswith(CANVAS_APP) or p.endswith(".md") or "/test/" in p or "/tests/" in p
+                   for p in paths("diff-tree", "-r", "--root", "--no-commit-id", "--name-only", "--no-renames", "-z", commit, "--", "kit"))
+
+    changed = paths("diff", "--name-only", "--no-renames", "-z", base, main, "--", CANVAS_SRC)
+    behind = [p for p in changed if not has(p, base, main)]
+    alone, bundled = [], []
+    if behind:
+        for line in (git("log", "--no-merges", "--reverse", "--format=%h %s", f"{base}..{main}", "--", *behind) or b"").decode().splitlines():
+            commit = line.split(" ", 1)[0]
+            if not all(has(p, commit + "^", commit) for p in behind):
+                (alone if stands_alone(commit) else bundled).append(line)
+    return alone, bundled
 
 
 def check_canvas(folder, raw_id, is_older_fine):
-    """Before an iteration is posted: refuses one whose canvas is behind main's. Returns the line
-    that says so in the thread when the agent posts it all the same."""
+    """Before an iteration is posted: refuses one whose canvas lacks a change of main's that it can
+    take as it is. Returns the line that says so in the thread when the agent posts it all the same."""
     parts = preview_parts(read_task(find_task(folder, raw_id)).get("preview"))
     if parts[0] != "canvas":
         return ""
-    behind = canvas_behind(os.path.dirname(os.path.abspath(folder)), parts[1])
-    if behind is None:
-        return ""
-    base, main, commits = behind
-    if is_older_fine:
+    alone, bundled = canvas_behind(os.path.dirname(os.path.abspath(folder)), parts[1])
+    if alone and is_older_fine:
         return "\nthe canvas around it is older than main's"
-    shown = "; ".join(commits[-5:]) + (f"; and {len(commits) - 5} before" if len(commits) > 5 else "")
-    raise TaskError(f"not posted: {parts[1]} has an older canvas than main, whose changes may be missing: {shown}. In its worktree: "
-                    f"git diff {base} {main} -- {CANVAS_SRC} | git apply --3way --index  (then look at the window again, and post; "
-                    "--older-canvas posts it as it is, and says so in the thread)")
+    if alone:
+        take = " && ".join(f"git diff {c}^ {c} -- {CANVAS_SRC} | git apply --3way --index" for c in (line.split(" ", 1)[0] for line in alone))
+        raise TaskError(f"not posted: the canvas of {parts[1]} is older than main's. It lacks: {'; '.join(alone)}. In its worktree: {take}  "
+                        "(then look at the window again, and post; --older-canvas posts it as it is, and says so in the thread)")
+    if bundled:
+        print(f"task: note: main's canvas has changes that only a merge of main brings to {parts[1]}: {'; '.join(bundled)}", file=sys.stderr)
+    return ""
 
 
 def thread_append(folder, raw_id, who, kind, text, fyi=False):
@@ -2490,8 +2652,9 @@ A design round's back and forth with the owner, kept in the task's '## Thread' s
   thread state ID "text"         a short state: "working on it", "needs a rebuild, about two minutes"
   thread iteration ID "text"     something new is on screen: what changed, what to look at, what you
                                  wait for. Numbered for you; puts the task in the owner's inbox.
-                                 Refused while the preview's branch has an older canvas than main:
-                                 it names what is missing and the command that takes it.
+                                 Refused while the canvas of the preview's branch lacks a commit of
+                                 main's that it can take as a patch: it names the commit and gives the
+                                 command. One that needs a merge of main is only told.
                                  --older-canvas posts it all the same, and the thread says so
   thread show ID                 the thread as it stands
   thread owner ID "text"         the owner's message: written by the Tasks app and the focused canvas,
@@ -2599,6 +2762,17 @@ def main(argv=None):
     s.add_argument("--section", required=True, metavar="|".join(REFLOW_SECTIONS))
     s.add_argument("--dry-run", action="store_true", help="check the new text and write nothing")
 
+    s = sub.add_parser("reword", help="write the title, the goal or one open item again in new words; the old ones go into the log",
+                       description="Writes one part of an open task in new words and puts the old ones into its Log. The file "
+                                   "keeps its name. Refused on a task that is done, on a ticked item, and when it would change "
+                                   "or drop a quote of the owner's (one with a date or the word 'owner' beside it).")
+    s.add_argument("id")
+    g = s.add_mutually_exclusive_group(required=True)
+    g.add_argument("--title", metavar="TEXT")
+    g.add_argument("--goal", metavar="TEXT", help="the whole new goal, Markdown; '-' reads standard input")
+    g.add_argument("--item", nargs=2, metavar=("N", "TEXT"),
+                   help="an open item of 'Done when', counted from 1 as `check` counts; further lines become items under it")
+
     s = sub.add_parser("preview", help="what the Tasks app's button opens: a canvas entry from a branch, or a web page",
                        description="Sets the task's preview (specs/14-task-board.md, 'Previews'). The Tasks app shows a button that opens it. "
                                    "A canvas preview is the focused canvas: only the named entries, run from the branch's worktree on this "
@@ -2684,7 +2858,7 @@ def main(argv=None):
         "unblock": cmd_unblock, "check": cmd_check, "done": cmd_done, "list": cmd_list,
         "path": cmd_path, "show": cmd_show, "validate": cmd_validate,
         "ask": cmd_ask, "choose": cmd_ask, "answer": cmd_answer, "assign": cmd_assign, "watch": cmd_watch,
-        "reflow": cmd_reflow, "preview": cmd_preview, "thread": cmd_thread,
+        "reflow": cmd_reflow, "reword": cmd_reword, "preview": cmd_preview, "thread": cmd_thread,
         "listen": cmd_listen, "inbox": cmd_inbox_command, "status": cmd_status, "day": cmd_day,
     }
     try:

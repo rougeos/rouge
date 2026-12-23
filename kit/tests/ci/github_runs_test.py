@@ -54,6 +54,8 @@ class Clock:
             self.turn.notify_all()
 
     def sleep(self, seconds):
+        if seconds <= 0:
+            return  # it goes on at once: counted as asleep, the clock would move under its call
         with self.turn:
             until = self.now + seconds
             self.sleepers.append(until)
@@ -237,9 +239,11 @@ class Shared(unittest.TestCase):
         def jobs(done):
             names = ["build (arm64)", "macos (arm64)", "conformance (arm64)", "behaviour (arm64)", "unit-pictures (arm64)"]
             state = lambda ended: {"status": "completed" if ended else "in_progress", "conclusion": "success" if ended else None}
-            self.write("runs_105_jobs_per_page_100_page_1", json.dumps({"total_count": 6, "jobs": [
+            self.write("runs_105_jobs_per_page_100_page_1", json.dumps({"total_count": 7, "jobs": [
                 {"id": 1, "name": n, "started_at": at(0), "completed_at": at(9), **state(done)} for n in names]
-                + [{"id": 2, "name": "build (x86_64)", "started_at": at(0), "completed_at": None, **state(False)}]}))
+                + [{"id": 2, "name": "build (x86_64)", "started_at": at(0), "completed_at": None, **state(False)},
+                   # Red, and it decides nothing (T1034).
+                   {"id": 3, "name": "macos-27 (arm64)", "started_at": at(0), "completed_at": at(9), "status": "completed", "conclusion": "failure"}]}))
         jobs(False)
         said = io.StringIO()
         def wait(runs):
@@ -251,10 +255,32 @@ class Shared(unittest.TestCase):
         (code, when), = self.together([wait], [(1000, lambda: jobs(True))])
         self.assertEqual(code, 0, said.getvalue())
         self.assertIn("the jobs that count have ended: passed; x86_64 is still running", said.getvalue())
+        self.assertIn("failure      macos-27 (arm64)", said.getvalue())
         self.assertLessEqual(when, 1000 + 140)
         asked = [t for t, path in self.calls() if "jobs" in path]
         self.assertGreater(asked[0], 12 * 60)
         self.assertTrue(all(b - a >= 120 for a, b in zip(asked, asked[1:])), asked)
+
+    def test_ci_status_says_how_the_compositor_stands_on_each_architecture(self):
+        loader = importlib.machinery.SourceFileLoader("ci", os.path.join(TOOLS, "ci"))
+        ci = importlib.util.module_from_spec(importlib.util.spec_from_loader("ci", loader))
+        loader.exec_module(ci)
+        ended = lambda i, conclusion, branch: dict(run(i, "completed", conclusion, "desktop.yml", branch), event="push", created_at="", html_url="")
+        self.gives(ended(130, "failure", "main"), ended(129, "success", "kit/a"))
+        job = lambda i, name, conclusion: {"id": i, "name": name, "status": "completed", "conclusion": conclusion, "started_at": "", "completed_at": ""}
+        arm = [job(i, f"compositor (arm64, part {i})", "success") for i in range(1, 5)]
+        x86 = [job(i + 4, f"compositor (x86_64, part {i})", "failure" if i == 2 else "success") for i in range(1, 5)]
+        for i, jobs in (130, arm + x86), (129, arm + [job(5, "compositor (x86_64, part ${{ matrix.part }})", "skipped")]):
+            self.write(f"runs_{i}_jobs_per_page_100_page_1", json.dumps({"total_count": len(jobs), "jobs": jobs}))
+        self.write("workflows_desktop.yml_runs_branch_kit_none_per_page_1", json.dumps({"total_count": 0, "workflow_runs": []}))
+        ci.RUNS, ci.fail_lines = self.alone(), lambda job_id: [f"FAIL of job {job_id}"]
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            for branch in "main", "kit/a", "kit/none":
+                ci.report_desktop(branch)
+        self.assertRegex(said.getvalue(), r"desktop: failed: run 130 .*: arm64 4 of 4 parts passed, x86_64 3 of 4 parts passed\n.*\n"
+                                          r"  failure      compositor \(x86_64, part 2\)\n      FAIL of job 6\n"
+                                          r"desktop: passed: run 129 .*: arm64 4 of 4 parts passed, x86_64 not run\n.*\n$")
 
     def test_every_worktree_has_the_main_checkouts_file(self):
         top = os.path.join(self.stand, "repo"); git = lambda *a: subprocess.run(["git", "-C", top, "-c", "user.name=x", "-c", "user.email=x",

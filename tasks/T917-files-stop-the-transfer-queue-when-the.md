@@ -1,12 +1,11 @@
 ---
 id: T917
 title: Files — Stop the transfer queue when the session actually ends
-status: in-progress
+status: done
 owner: Files transfer agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:47Z
-blocked: Corrected scope from Kit. J5 51395703930 checks arm64 and macOS. Confirmed the same patch in K2 51398035679 at d6579deaa for x86_64. Checking both by 18:52 UTC.
+updated: 2026-12-23T18:50Z
 parent: T856
 ---
 
@@ -41,3 +40,18 @@ Use generated requests. Leave the visual handoff and the Quit question with T856
 - 2026-12-23T17:44Z The Files session teardown case passed on arm64. The test ends admission when the session ends and keeps transfers alive across a window close.
 - 2026-12-23T17:45Z blocked: J5 51395703930 on e9e1406d4 moves the first-size check to the shard with a compositor. No Apps files changed. Waiting for both Linux targets by 18:40 UTC.
 - 2026-12-23T17:47Z blocked: Corrected scope from Kit. J5 51395703930 checks arm64 and macOS. Confirmed the same patch in K2 51398035679 at d6579deaa for x86_64. Checking both by 18:52 UTC.
+- 2026-12-23T18:04Z Verified 0c98a5a75 on main matches the reviewed session shutdown change. Kit T858’s application API is also present. T856 covers the window handoff.
+- 2026-12-23T18:04Z blocked: Landed in 171946f81. Checking arm64 run 51395703930 and x86_64 run 51398035679 before closure, by 18:52 UTC.
+- 2026-12-23T18:14Z Read arm64 job 158816070024 in run 51398035679 on d6579deaa. Ending a session closed transfer admission before teardown. A browser close left it open.
+  - Store passed 18 tests and Files passed 327. The check for a missing image helper skipped because the helper was present. The x86_64 result is outstanding.
+- 2026-12-23T18:32Z J5 run 51395703930 at e9e1406d4 did run both Linux targets. Read jobs 158804605974 and 158824952367. Each passed 282 Files and 12 Store checks. The Files missing-helper case skipped with its helper installed.
+  - The run failed. Four x86_64 system helper checks failed in the area of T937. Two macOS Kit picture cases timed out. Told Kit and kept K2 verification separate.
+- 2026-12-23T18:50Z Read x86_64 job 158838993452 and arm64 job 158816070024 from 51398035679. Each passed 386 Apps checks with two missing-helper cases skipped. Five separate Kit system checks failed on x86_64 and are tracked in T937.
+  - The entire apps tree matches main. Kit landed the changes before we received both results. Asked Kit to preserve the order in future joint runs.
+- 2026-12-23T18:50Z done
+
+## Result
+
+Files stops admitting work on session shutdown and keeps running after a browser closes. Landed at 0c98a5a75. The installed sign-out check remains in T859.
+
+Both Linux app suites passed. The timing item remains unchecked because verification finished after landing.

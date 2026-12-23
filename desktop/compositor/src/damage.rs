@@ -5,11 +5,11 @@
 //!   damage a surface shows what it showed before. An opaque region that comes to more
 //!   rectangles than that, each apart from the others, is none: it only says what need not be
 //!   drawn behind the surface. (Not its box, which would call opaque what is not.)
-//! - **An app** (`Shares`): `APP_MAX` of each list in a frame, for all its surfaces, whatever
-//!   windows and connections they are of. Past it a surface's damage is its box, and its opaque
-//!   rectangles are not looked at in that frame (`share`, front to back: the surfaces in front,
-//!   which hide the most, come first). A surface's one rectangle for a buffer with no alpha, a
-//!   fill's and a material's count too.
+//! - **An app**, for all its surfaces in a frame, whatever windows and connections they are of.
+//!   Of damage `APP_MAX` rectangles (`Shares`); past it a surface's is its box. Of the opaque
+//!   ones the `OPAQUE_MAX` largest are looked at, which hide the most (`share`; of equal ones
+//!   those in front): however many small ones are sent, a window still hides what is behind it.
+//!   A surface's one rectangle for a buffer with no alpha, a fill's and a material's count too.
 //!
 //! The first is done at the commit, before the library takes the lists in, and not at each
 //! request: the lists of a synchronized subsurface's commits add up until its parent's, and a
@@ -37,8 +37,12 @@ use crate::{
 /// The most rectangles kept of each of a surface's lists.
 pub const PIECES_MAX: usize = 64;
 
-/// The most rectangles of each list in a frame for all of an app's surfaces.
+/// The most rectangles of damage in a frame for all of an app's surfaces.
 pub const APP_MAX: usize = 256;
+
+/// The most opaque rectangles looked at in a frame of all of an app's surfaces. Fewer than of
+/// damage: each cuts what is drawn behind it into pieces.
+pub const OPAQUE_MAX: usize = 128;
 
 /// Whom a surface is counted with: its app or its process (clients.rs).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -52,7 +56,7 @@ impl App {
     }
 }
 
-/// How much of a frame's share each app has used.
+/// How much damage of a frame's share each app has used.
 #[derive(Default)]
 pub struct Shares(HashMap<App, usize>);
 
@@ -73,17 +77,51 @@ impl Shares {
     }
 }
 
-/// An element of an app's surface: its opaque rectangles are the frame's only where the app's
-/// share had room for them (`share`).
+/// Which of an element's opaque rectangles the frame looks at: those of more pixels than `over`,
+/// and the first `equal` of exactly as many. As it begins, all.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Claims {
+    over: i64,
+    equal: usize,
+}
+
+impl Claims {
+    pub fn of(self, rects: &[Rectangle<i32, Physical>]) -> OpaqueRegions<i32, Physical> {
+        let mut equal = self.equal;
+        let is_seen = |r: &Rectangle<i32, Physical>| {
+            let n = pixels(r);
+            let is_equal = n == self.over && equal > 0;
+            equal -= usize::from(is_equal);
+            n > self.over || is_equal
+        };
+        rects.iter().copied().filter(is_seen).collect()
+    }
+}
+
+fn pixels(r: &Rectangle<i32, Physical>) -> i64 {
+    i64::from(r.size.w) * i64::from(r.size.h)
+}
+
+/// The largest `OPAQUE_MAX` of an app's rectangles, by their pixels.
+fn largest(sizes: &mut [i64]) -> Claims {
+    if sizes.len() <= OPAQUE_MAX {
+        return Claims::default();
+    }
+    let over = *sizes.select_nth_unstable_by(OPAQUE_MAX - 1, |a, b| b.cmp(a)).1;
+    Claims { over, equal: OPAQUE_MAX - sizes.iter().filter(|n| **n > over).count() }
+}
+
+/// An element of an app's surface: of its opaque rectangles the frame looks at those within the
+/// app's share (`share`).
 pub struct Counted<E> {
     inner: E,
     app: App,
-    claims: bool,
+    claims: Claims,
 }
 
 impl<E: Element> Counted<E> {
     pub fn new(app: App, inner: E) -> Self {
-        Counted { inner, app, claims: true }
+        Counted { inner, app, claims: Claims::default() }
     }
 }
 
@@ -117,7 +155,7 @@ impl<E: Element> Element for Counted<E> {
     }
 
     fn opaque_regions(&self, scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
-        if self.claims { self.inner.opaque_regions(scale) } else { OpaqueRegions::default() }
+        self.claims.of(&self.inner.opaque_regions(scale))
     }
 
     fn alpha(&self) -> f32 {
@@ -129,7 +167,7 @@ impl<E: Element> Element for Counted<E> {
     }
 }
 
-impl<R: Renderer, E: RenderElement<R>> RenderElement<R> for Counted<E> {
+impl<R: RoundDraw, E: RenderElement<R>> RenderElement<R> for Counted<E> {
     fn draw(
         &self,
         frame: &mut R::Frame<'_, '_>,
@@ -139,7 +177,7 @@ impl<R: Renderer, E: RenderElement<R>> RenderElement<R> for Counted<E> {
         opaque_regions: &[Rectangle<i32, Physical>],
         cache: Option<&UserDataMap>,
     ) -> Result<(), R::Error> {
-        self.inner.draw(frame, src, dst, damage, opaque_regions, cache)
+        R::draw_to_ends(&self.inner, frame, src, dst, damage, opaque_regions, cache)
     }
 
     fn underlying_storage(&self, renderer: &mut R) -> Option<UnderlyingStorage<'_>> {
@@ -147,24 +185,52 @@ impl<R: Renderer, E: RenderElement<R>> RenderElement<R> for Counted<E> {
     }
 }
 
-/// Whose opaque rectangles the frame of `elems` (front to back) looks at: each app's first
-/// `APP_MAX`. Called again once the fills and the materials have theirs.
+/// Which opaque rectangles the frame of `elems` (front to back) looks at: each app's largest
+/// `OPAQUE_MAX`. Called again once the fills and the materials have theirs.
 pub fn share<R>(elems: &mut [OutElem<R>], scale: f64)
 where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
-    fn counted<E: Element>(shares: &mut Shares, app: App, claims: &mut bool, e: &E, scale: f64) {
-        *claims = shares.take(app, e.opaque_regions(Scale::from(scale)).into_iter().count());
+    let mut sizes: HashMap<App, Vec<i64>> = HashMap::new();
+    each(elems, scale, |app, claims, rects| {
+        *claims = Claims::default();
+        sizes.entry(app).or_default().extend(rects.iter().map(pixels).filter(|n| *n > 0));
+    });
+    let mut left: HashMap<App, Claims> = sizes.into_iter().filter(|(_, n)| n.len() > OPAQUE_MAX).map(|(app, mut n)| (app, largest(&mut n))).collect();
+    if left.is_empty() {
+        return;
     }
-    let mut shares = Shares::default();
+    each(elems, scale, |app, claims, rects| {
+        let Some(left) = left.get_mut(&app) else { return };
+        let equal = rects.iter().filter(|r| pixels(r) == left.over).count().min(left.equal);
+        *claims = Claims { over: left.over, equal };
+        left.equal -= equal;
+    });
+}
+
+/// Each element of `elems` that is counted, front to back, with its opaque rectangles.
+fn each<R>(elems: &mut [OutElem<R>], scale: f64, mut f: impl FnMut(App, &mut Claims, &[Rectangle<i32, Physical>]))
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let scale = Scale::from(scale);
     for e in elems {
         match e {
-            OutElems::Surface(e) => counted(&mut shares, e.app, &mut e.claims, &e.inner, scale),
-            OutElems::Crop(e) => counted(&mut shares, e.app, &mut e.claims, &e.inner, scale),
-            OutElems::Rounded(e) => counted(&mut shares, e.app, &mut e.claims, &e.inner, scale),
-            OutElems::Fill(e) => e.claims = shares.take(e.app, e.claimed().len()),
-            OutElems::Material(e) => e.claims = shares.take(e.app, e.claimed().len()),
+            OutElems::Surface(e) => f(e.app, &mut e.claims, &e.inner.opaque_regions(scale)),
+            OutElems::Crop(e) => f(e.app, &mut e.claims, &e.inner.opaque_regions(scale)),
+            OutElems::Rounded(e) => f(e.app, &mut e.claims, &e.inner.opaque_regions(scale)),
+            OutElems::Fill(e) => {
+                let mut claims = e.claims;
+                f(e.app, &mut claims, e.claimed());
+                e.claims = claims;
+            }
+            OutElems::Material(e) => {
+                let mut claims = e.claims;
+                f(e.app, &mut claims, e.claimed());
+                e.claims = claims;
+            }
             _ => {}
         }
     }
@@ -287,6 +353,21 @@ mod tests {
         assert_eq!(apart(&grid(65)), None);
         let bars: Vec<_> = (0..32).map(|k| add(r(0, k * 4, 200, 2))).chain((0..32).map(|k| add(r(k * 4, 0, 2, 200)))).collect();
         assert_eq!((bars.len(), apart(&bars)), (PIECES_MAX, None));
+    }
+
+    /// An app's largest rectangles are looked at, of equal ones the first, and all of up to `OPAQUE_MAX`.
+    #[test]
+    fn the_largest_are_looked_at() {
+        let r = |w: i32, h: i32| Rectangle::<i32, Physical>::new((0, 0).into(), (w, h).into());
+        assert_eq!(largest(&mut [9; OPAQUE_MAX]), Claims::default());
+        assert_eq!(Claims::default().of(&[r(1, 1), r(3, 3)]).len(), 2);
+        // Windows' behind any number of small ones: all the windows', and small ones for the rest.
+        let mut sizes: Vec<i64> = [64; 6400].into_iter().chain([60_000; OPAQUE_MAX / 2]).collect();
+        let c = largest(&mut sizes);
+        assert_eq!(c, Claims { over: 64, equal: OPAQUE_MAX / 2 });
+        assert_eq!(Claims { over: 64, equal: 2 }.of(&[r(8, 8), r(300, 200), r(8, 8), r(4, 4), r(8, 8)])[..], [r(8, 8), r(300, 200), r(8, 8)]);
+        assert_eq!(Claims { over: 64, equal: 0 }.of(&[r(8, 8), r(300, 200)])[..], [r(300, 200)]);
+        assert_eq!(largest(&mut [7; OPAQUE_MAX + 1]), Claims { over: 7, equal: OPAQUE_MAX }, "one of equal ones is too many");
     }
 
     /// An app has its share and no more, another has its own, and a frame begins anew.

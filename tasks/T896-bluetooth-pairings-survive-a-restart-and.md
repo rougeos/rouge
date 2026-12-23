@@ -1,11 +1,11 @@
 ---
 id: T896
 title: Bluetooth pairings survive a restart, and one writer for the keyboard's light
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T16:34Z
+updated: 2026-12-23T23:33Z
 parent: T197
 ---
 
@@ -19,9 +19,9 @@ UPower lets any program of anyone set the keyboard's light. The power service (T
 
 ## Done when
 
-- [ ] A pairing survives a restart, with nobody signed in
-- [ ] If the machine's area does not open, Bluetooth still starts
-- [ ] An account's call to UPower's keyboard light is refused, and the login service's own way still works
+- [x] A pairing survives a restart, with nobody signed in
+- [x] If the machine's area does not open, Bluetooth still starts
+- [x] An account's call to UPower's keyboard light is refused, and the login service's own way still works
 
 ## Log
 
@@ -44,3 +44,14 @@ UPower lets any program of anyone set the keyboard's light. The power service (T
   - One question went back: that the list of seen devices stays small while the computer runs. Then the full run, and it lands.
 - 2026-12-23T16:34Z OS coordinator: the list of seen devices stays as it is. A restart clears it, and nothing small does it better.
   - What does it properly is a limit for each folder of the machine area, which holds for every service there. That is a task of its own.
+- 2026-12-23T16:59Z Run 51381556377: BT1, BT2, BT3 and G12 pass (81 s for the three starts of BT1 to BT3).
+  - main is merged into the branch, with the measured time written in. The full run, all jobs, is 51388156982 at bdadb64cf.
+- 2026-12-23T17:48Z checked: A pairing survives a restart, with nobody signed in
+- 2026-12-23T17:48Z checked: If the machine's area does not open, Bluetooth still starts
+- 2026-12-23T17:48Z checked: An account's call to UPower's keyboard light is refused, and the login service's own way still works
+- 2026-12-23T17:48Z The full run 51388156982 at bdadb64cf is green, every job: 50 integrity tests pass and 4 are recorded.
+  - BT1 (the pairing after a restart, with nobody signed in), BT3 (Bluetooth with an area that does not open) and G12 (the keyboard's light) are what the three items above rest on.
+  - main has moved since, by no file of the base. The head is with the coordinator.
+- 2026-12-23T23:27Z On main in 0e66f5d6d, read whole by the coordinator. Its test is G13 there, G12 is the desktop's.
+- 2026-12-23T23:27Z done
+- 2026-12-23T23:33Z Landed on main by the coordinator. Its trial VM, its worktree and its local branch are removed; the remote branch is the coordinator's to delete.

@@ -10,6 +10,8 @@ fades in over 3 s; beside it an ordinary window of the same app.
   while the square fades in, `idle` with a short timeout answers that the surface is not idle;
   `idle` with time enough answers once the fade has ended (the square drawn at full opacity);
 - `drawn` on the surface names what it draws, at its place in the surface;
+- an element with no motion of its own is there in full from its first frame, and gone at once, as in
+  a window: it faded in and out over 0.3 s, as the renderer does unless told otherwise;
 - `act` focus on the surface answers an error that names what is missing;
 - a surface not declared, a surface named in an app with a window, and `snapshot` on a surface
   each answer an error, never a silent success;
@@ -28,7 +30,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import InspectError, RUN, find, surface_picture  # noqa: E402
-from behaviour import check, failures  # noqa: E402
+from checks import check, failures  # noqa: E402
 from shell import log_tail, near, output_size, shell, shown_surface, window  # noqa: E402
 
 SURFACE = "inspect-bar"
@@ -102,6 +104,18 @@ def surface_checks(a):
     d = a.inspect.drawn("si-clock", surface=SURFACE) if drawn is None else None
     check("shell-inspect.drawn", d is not None and d["bounds"][2] > 0 and d["bounds"][1] + d["bounds"][3] <= HEIGHT + 0.5,
           {"error": drawn, "drawn": d, "tree": clock and clock["bounds"]})
+
+    # At the second press one square goes and another comes, neither with a motion of its own. The
+    # first reading is a few ms after its first frame, and a fade would take 300.
+    drawn_now = lambda id: a.inspect.drawn(id, surface=SURFACE)
+    before = drawn_now("si-plain-1")
+    a.inspect.act("si-press", surface=SURFACE)
+    first, end = None, time.time() + 5
+    while first is None and time.time() < end:
+        first = drawn_now("si-plain-2")
+    left = drawn_now("si-plain-1")
+    check("shell-inspect.no-motion-asked-for-none-shown", before is not None and first is not None and first.get("opacity", 0) >= 0.999 and left is None,
+          {"before": before, "first_reading": first, "the_one_before": left})
 
     focus = error_of(lambda: a.inspect.act("si-press", "focus", surface=SURFACE))
     check("shell-inspect.act.focus-refused", focus is not None and "only a press" in focus, {"error": focus})

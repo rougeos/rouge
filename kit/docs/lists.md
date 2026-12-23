@@ -97,10 +97,10 @@ Which list to use, and why, is in the next section.
    stops waiting and the window is drawn busy (dimmed, a loader, no input) until the app's next
    batch (docs/threads.md, "Busy state"). Without it a script stuck in a loop would freeze the
    whole window.
-5. **With the app on the interface thread** (the default, docs/threads.md), steps 2 and 3 are
-   the same code, but there is nothing to wait for: `rows` is emitted as a direct call into the
-   app, which answers before the call returns. The cost of rows is then the app's render time,
-   inside the frame.
+5. **With the app on the interface thread** (an option; a worker is the default, docs/threads.md),
+   steps 2 and 3 are the same code, but there is nothing to wait for: `rows` is emitted as a
+   direct call into the app, which answers before the call returns. The cost of rows is then the
+   app's render time, inside the frame.
 
 Files: `crates/backend-rune/src/rows.rs` (the wait and the small tree), the `vlist` arm of
 `crates/backend-rune/src/view.rs`, `packages/react/src/virtualList.tsx`, and the `rows` case in
@@ -134,9 +134,13 @@ field read gives a placeholder. What the function returns is walked, components 
   the walker call the component once per value; where only the style differs, the node gets a
   **style chosen by the field** (`styles: [{by, cases}]`). A boolean variant needs no `.is`;
 - `when(cond, <El/>)` shows an element only for records where `cond` is truthy;
-- `onPress` handlers stay in JavaScript, numbered. A press on a template row sends `row` with
-  the record's key and the handler's number; the handler then runs with `f` reading the pressed
-  record's real fields (`f.id` is that row's id), as long as it reads them before it returns.
+- `onPress`, `onLongPress` and `accessibleActions` handlers stay in JavaScript, numbered. A press on a template row, or
+  on a part of it, sends `row` with the record's key and the handler's number; the handler then
+  runs with `f` reading the pressed record's real fields (`f.id` is that row's id), as long as it
+  reads them before it returns. Everything else a handler uses, it keeps from the first render,
+  since the row function runs only then: a prop, a state or a function that changes later is still
+  the old one in it. A handler reads what may change through a ref set at each render, as the
+  library's lists do (`live.current = press`, and in the row `onPress={() => live.current(f.id)}`).
 
 The template and the records cross to the core once (`tlist`, op `rd`); afterwards only splices
 of what changed, found by identity (a live query keeps a row's identity while it is unchanged,
@@ -146,10 +150,14 @@ them with the same code as any other node, so a template row looks, animates and
 assistive technology exactly as the same elements sent one by one. Rows keep their nodes by
 record key while the record is unchanged, so a commit or a scroll back does not rebuild them.
 
+`List` and `Table` make the records from their items or rows, and send those that differ, field by
+field, from what they sent before. So an app may make its items, rows and columns anew at each render
+(`rows.map(…)`), with localized titles: only the rows that show something else are sent (T926).
+
 **What a template cannot express** is an error at that first render, naming the element and the
 reason: a component that uses hooks, a field inside a computed style object, an event other than
-press, a component whose structure (not only its style) depends on a field, more than one field
-driving one component's variants. Such rows are written differently: as a `<VirtualList>`, or,
+a press, a held press or a named action, a component whose structure (not only its style) depends on a field, more
+than one field driving one component's variants. Such rows are written differently: as a `<VirtualList>`, or,
 for one row of an otherwise plain list, with `reactRow` (T754):
 
 ```tsx
@@ -171,6 +179,55 @@ Files: `packages/react/src/template.ts` (the walk), `packages/react/src/template
 (building rows), the demo's "Template rows" tab and the canvas's "Lab/Template lists" group
 (`apps/canvas/entries/lists.canvas.tsx`: a file row, a message row with an avatar, two lines
 and an unread dot, and a task row with a checkbox and a delete button shown on hover).
+
+### Press and hold on a part of a row
+
+`onLongPress` beside `onPress` on a row, or on any part of it, such as an emoji's cell in a row of
+eight (T872):
+
+```tsx
+<Cell onPress={() => insert(r.key, column)} onLongPress={() => openTones(r.key, column)}>
+```
+
+- **The same action must also have a key, a button or a menu item:** a key or assistive technology
+  never calls `onLongPress`. The emoji picker has Option-Return.
+- Held still for half a second, it is called once, with the pointer still down, and `onPress` is not
+  called when it lifts. A shorter press calls `onPress` alone.
+- A press that becomes a scroll, or leaves the cell, calls neither. A move of more than 4 pt inside
+  the cell ends the hold, and letting go there is an ordinary press.
+- It is a prop of every element, in a list or not. The time is not a prop.
+
+Checked by `long-press.*` in the behaviour suite.
+
+### A row for assistive technology
+
+`Table` and `List` do this (T947); a list of your own that selects says it on the row's element:
+
+```tsx
+<Line role="row" aria-selected={r.isSelected} aria-disabled={r.state.eq("off")} pressSelects
+  onPress={() => select(r.key)} accessibleActions={[{ name: t`Open`, onInvoke: () => open(r.key) }]}>
+```
+
+- `pressSelects` says that a press selects and does no more. The row then says that it can be selected
+  or is, and a screen reader's request to select it arrives as `onPress`. That request replaces the
+  selection, as a plain press does.
+- **Known limit: assistive technology cannot take a row out of the selection.** The request reaches us
+  as a press like any other, and a press would select that row alone. So a selected row offers no press
+  and the request is refused. The keyboard and the pointer can do it. Carrying it out needs a change in
+  the renderer.
+- A selected row's only action is then its named one: a client that runs a row's first action selects
+  the row the first time and opens it the second.
+- What a double press does needs `accessibleActions`: a client has one press, and it selects.
+- `aria-disabled` may depend on a field. The row then takes no press and offers no action.
+- So may one action, for rows that do not all have it: `{ name: t`Open`, isDisabled: r.isFile, onInvoke }`.
+  A row whose field says so is not offered that action, and the rest of the row is as before. The field
+  may change under the same key.
+- **`Table` has a prop for it, `isOpenable`** (T1001), beside `isDisabled`: the rows `onOpen` can do
+  something with. Another row is selected as every row is, by the pointer, the keys and assistive
+  technology; a double press on it only selects, and it is not offered Open. While a cell is edited,
+  Open does nothing on any row: the draft, the field and the selection stay.
+
+Checked by `table-open.*` in the behaviour suite.
 
 ### Three rows in the template form
 
@@ -229,8 +286,8 @@ Nothing of the renderer appears here (spec 13, section 2).
 | inspect `{"op":"lists"}` | Each list's visible rows in the last frame and which were empty slots; `record: true` starts recording every presented frame, `record: false` stops and returns it. |
 | inspect `{"op":"scroll","id":S,"y":N,"glide":ms}` | Scroll by id, at once or gliding (a fling or a scroll-bar jump in a script). |
 
-A template node: `{kind, props, bind: {id, label, text, checked, selected, expanded, shown, glyph, filled, pixels}, styles:
-[{by, cases}], on: {press: n}, children}`, where `kind` is `view`, `text`, `icon` or `image`. An
+A template node: `{kind, props, bind: {id, label, text, checked, selected, expanded, shown, glyph, filled, pixels, disabled}, styles:
+[{by, cases}], on: {press: n, longPress: n, actions: [n]}, children}`, where `kind` is `view`, `text`, `icon` or `image`. An
 image draws decoded pixels only, which a field names (`pixels`): a file or bytes would be decoded
 after the row is drawn, and a row is whole in its first frame. Fitted whole (`contain`) in a box of
 both sides in points, it takes the picture's own shape inside that box, so that its corners and its
@@ -364,6 +421,26 @@ list the visible rows and which of them were empty slots. The inspect request `l
 
 Frame intervals on a shared machine with a software painter measure the machine as much as the
 list: compare a frame's own work between designs, and intervals only within one run.
+
+**The core's nodes, each in a box of its own (T581).** The core keeps every node in a map. A slot of
+that map held the node itself, 3,464 bytes, so a tree that grew past the map's room took tens of
+megabytes at once. A slot now holds a pointer. Measured on the build machine on 2026-12-23, arm64:
+
+| | Nodes in the slots | Nodes in boxes |
+| --- | --- | --- |
+| Growth from 3,500 to 4,000 nodes, where the map doubles | 31.7 MB | 11.3 MB |
+| Growth from 7,000 to 7,500 nodes, where it doubles again | 36.1 MB | 5.8 MB |
+| The app's private memory at 8,000 nodes | 382 MB | 332 MB |
+
+What the pointer costs, the boxed map against the other:
+
+- A switch in the canvas: no slower. +0.30 ms, error 0.31, at 4 processors and -0.48 ms, error 0.66,
+  at 2, of 26 to 29 ms (six runs a side).
+- A frame's own work in a list, at 2 processors: no slower. +1.0 %, error 0.8 % (twelve runs a side of
+  four scripts).
+- The same at 4 processors: **not decided**. +4.1 %, error 4.1 %, about 0.05 ms a frame, where the rule
+  set before the run allowed an error of 4 %. The machine did the same work in 0.7 ms in one run and
+  1.6 in another, with either map.
 
 ## Open
 

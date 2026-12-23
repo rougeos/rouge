@@ -18,7 +18,7 @@ sys.path.insert(0, HERE)
 from kitapp import App, RUN, centre, pointer  # noqa: E402
 # Input that returns as soon as it is sent, so the first sample is close to the first frame.
 from frames import Window, watch, key, click, landed  # noqa: E402
-from behaviour import check, failures  # noqa: E402
+from checks import check, failures  # noqa: E402
 
 
 def flow(win, name, act, moving=(), least=0.0, known=None, through=False):

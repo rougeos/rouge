@@ -245,7 +245,8 @@ pub struct Forced {
 /// brought into view by the smallest move, none if it is already fully visible
 /// (`{"visible": "<key>"}`: the keyboard moving a selection), or that row as the first in view
 /// (`{"top": {"key": "<key>", "inset": 8}}`: a section's header), or so many points from its start
-/// (`{"offset": 240}`: a document shown where the person left it). `inset` is how far below the
+/// (`{"offset": 240}` or `{"offset": {"x": 0, "y": 240}}`, [`ScrollOffset`]: a document shown
+/// where the person left it). `inset` is how far below the
 /// list's edge the row's top lands, in points; without one it lands clear of the list's whole
 /// `scroll-fade` there. `"start"` and `"end"` on the wire.
 #[derive(Deserialize, serde::Serialize, Clone, Debug, PartialEq)]
@@ -255,8 +256,19 @@ pub enum ScrollPlace {
     End,
     Row(String),
     Visible(String),
-    Offset(f32),
+    Offset(ScrollOffset),
     Top { key: String, inset: Option<f32> },
+}
+
+/// How many points from its start a scroll area shows.
+#[derive(Deserialize, serde::Serialize, Clone, Copy, Debug, PartialEq)]
+#[serde(untagged)]
+pub enum ScrollOffset {
+    /// Along the way it scrolls: down, or sideways for one that scrolls sideways only. One that
+    /// scrolls both ways stays where it is sideways.
+    Along(f32),
+    /// Both ways, as the `scroll` event tells it. A way it does not scroll is left out.
+    Both { x: f32, y: f32 },
 }
 
 /// When an element is shown, against the row (the nearest `group`) around it: a control a row
@@ -269,6 +281,34 @@ pub enum ScrollPlace {
 pub enum Reveal {
     Hover,
     Rest,
+}
+
+/// What a window of the app is called, and what it belongs to (the `window` prop of a `window` node).
+#[derive(Deserialize, Clone, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct WindowName {
+    /// The app's own name for it, the same after a restart. None in an app with one window.
+    pub id: Option<String>,
+    /// What a person reads and hears it called: where the desktop lists windows, in the platform's
+    /// title bar, by a screen reader. None: the app's name.
+    pub title: Option<String>,
+    /// The handle of the window that this one belongs to, one of another program
+    /// (`wayland:...`), as it came. None: it belongs to none.
+    pub parent: Option<String>,
+    /// Whether it holds that window while it is open. Without one, nothing.
+    pub modal: bool,
+}
+
+/// Without the handle: whoever has it can hold that window, so it is in no log.
+impl std::fmt::Debug for WindowName {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WindowName")
+            .field("id", &self.id)
+            .field("title", &self.title)
+            .field("has_parent", &self.parent.is_some())
+            .field("modal", &self.modal)
+            .finish()
+    }
 }
 
 /// How a trackpad gesture moves a scroll area that scrolls both ways.
@@ -303,6 +343,8 @@ pub struct Props {
     pub role: Option<Role>,
     /// The accessible name.
     pub label: Option<String>,
+    /// The accessible description: a longer text that assistive technology offers after the name.
+    pub description: Option<String>,
     pub checked: Option<bool>,
     /// Neither on nor off (a checkbox for some of a group); `checked` is then true for styles.
     pub mixed: bool,
@@ -320,6 +362,17 @@ pub struct Props {
     pub sort: Option<SortDirection>,
     /// Several of the options or rows inside may be selected at once (a list or a table).
     pub multiselectable: bool,
+    /// What assistive technology can do with the node beside pressing it, by name, in the order of
+    /// the interface's list ([`crate::protocol::Event::Action`] carries the place in it). Neither
+    /// the pointer nor a key reaches them. None while the node is disabled. An action that is not to
+    /// be had now has no name (`null`) and is not offered; it keeps its place.
+    #[serde(default)]
+    pub actions: Vec<Option<String>>,
+    /// A press selects the node and does nothing else (a list's row). It is then reported as
+    /// selected or not selected, and assistive technology is offered the press only while it is not:
+    /// the platforms ask to take a node out of the selection by pressing it.
+    #[serde(default)]
+    pub press_selects: bool,
     /// Where a list, a scroll area or a multi-line input shows from when it is built, applied
     /// before its first frame is drawn (a thread opening at its end, a table showing the row the
     /// user came back to, a document where it was left). Read when the node is created; later, the
@@ -420,6 +473,8 @@ pub struct Props {
     pub shape: Option<String>,
     /// A shell surface's place on the display ([`crate::shell::ShellSurface`]).
     pub shell: Option<crate::shell::ShellSurface>,
+    /// What a `window` node says of its window ([`WindowName`]).
+    pub window: Option<WindowName>,
     /// An image element's picture: where from, how it fits, where it sits ([`crate::image`]).
     pub image: Option<crate::image::Image>,
     /// A run's name for its place in a message (a paragraph's arrangement names it;
@@ -452,6 +507,12 @@ pub struct Props {
     /// The kind of popup this element opens (`menu`, `listbox`, `dialog`), for assistive
     /// technology; with `expanded`, whether it is open.
     pub popup: Option<String>,
+    /// The key of the element inside that is the active one while this one has the focus (a menu's
+    /// highlighted row), for assistive technology: ARIA's `activedescendant`.
+    pub active_descendant: Option<String>,
+    /// Assistive technology is told that this element has the focus, wherever the keyboard's is: a
+    /// submenu's highlighted row, whose keys come through the menu it opened from.
+    pub reader_focus: bool,
     /// Interaction states painted regardless of input (`press`, `focus`), for previews.
     pub force: Option<Vec<String>>,
     /// Drawn in the window's overlay layer, placed against an anchor (`crate::overlay`).
@@ -510,11 +571,11 @@ pub struct RangeValue {
 }
 
 impl Props {
-    /// Decodes props; props that cannot be decoded become the defaults, with a message. Read
+    /// Decodes props, all of them or none ([`crate::unread`] keeps those that can be read). Read
     /// from the map in place: copying it first was a whole copy of every node's props per
     /// create and patch (T075).
     pub fn decode(raw: &serde_json::Map<String, serde_json::Value>) -> Result<Props, String> {
-        Props::deserialize(raw).map_err(|e| format!("bad props {e}: {}", serde_json::Value::Object(raw.clone())))
+        Props::deserialize(raw).map_err(|e| format!("bad props: {e}"))
     }
 
     pub fn listens(&self, bit: u32) -> bool {

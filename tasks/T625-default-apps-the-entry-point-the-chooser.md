@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:49Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -43,7 +43,7 @@ Lean: 1
 
 ## Done when
 
-- [ ] Step 1, the entry point and its outcomes, as the proposal's steps say, with the check that an entry reaching a kind only through sub-class-of or an alias is neither offered nor opened
+- [x] Step 1, the entry point and its outcomes, as the proposal's steps say, with the check that an entry reaching a kind only through sub-class-of or an alias is neither offered nor opened
 - [ ] Step 2, the chooser and the writer of the person's choice (the platform's tool, started with checked arguments)
 - [ ] Step 3, the portal's chooser backend: its design, with its bus names and what it asks of the session, read by the OS coordinator and by both outside readers before it is built; then built, and a sandboxed test app opens a link and a file through it on the image
 - [ ] The apps coordinator told at each step; Files calls the entry point
@@ -246,3 +246,57 @@ Lean: 1
 - 2026-12-23T15:37Z T625, build machine at 0a65f4799 (arm64): the module built, the package's tests passed three times over (27, 1 skipped: no namespaces there), and all ten faults put back one by one made their own test fail, tonight's two among them (glibc's `signal` in the child; a manager that is gone for a moment). Hosted run 51362524548: arm64 and macOS green, unit-pictures read; x86_64 built and its six parts are going since 15:29Z. I read them when they end and tell you. The commit to land stays 0a65f4799.
 - 2026-12-23T15:49Z T625: x86_64 is read, and run 51362524548 at 0a65f4799 is green whole, both architectures and macOS. The package's tests on x86_64: 27, 26 passed, 0 failed, 1 skipped (namespaces, not allowed on that machine); the sixteen files took 0.17 s, and the test of a manager that is gone for a moment passed. No FAIL in any x86_64 part. The UNJUDGED lines there are not of this step: two in conformance on a slow runner (canvas.switch, scroll-bar.holds-after-glide), the rest are components' checks that need the compositor, which that part does not have.
   - Please land the commit 0a65f4799, not the branch by name: I have now pushed T850 on top of it (e71c005ff), which brings T714's branch and main in.
+- 2026-12-23T17:29Z This task's own work landed on main (1ce391b4a). What is left waits for a word, and the work since then is on other tasks.
+  - T850 and T773: with the coordinator, for the joint tree, at 4347faa88.
+  - T646: with both outside readers, at 9b06f13fd.
+  - The dialogs: T935 has the design page and the service's half. The framework's half is this agent's to build, once the page is accepted.
+  - The portal's app chooser is not started: it waits for the coordinator's word.
+- 2026-12-23T19:10Z No work left here: the default apps are on main. The same agent is on T935 (dialogs for other apps), where the log goes on.
+- 2026-12-23T20:50Z The entry point is on main; the work since went into the tasks that use it, and is ready for the coordinator:
+  - the dialogs for other apps (T935, the framework's half) and the apps for a kind with no file (T999, for Settings).
+  - Not started, each waiting for a word: saving a choice, and the portal's chooser backend.
+- 2026-12-23T20:50Z checked: Step 1, the entry point and its outcomes, as the proposal's steps say, with the check that an entry reaching a kind only through sub-class-of or an alias is neither offered nor opened
+- 2026-12-23T20:55Z Step 2 begun, the part that needs no word of the owner's: saving the person's choice of app for a kind, by the platform's own command.
+  - The chooser's window is a visual change: it waits for a design round with the owner.
+  - Read in the platform's source before writing it: the command follows a list that is a link from the folder it runs in, so it has to run in the list's own folder; and it starts from an empty list when it finds groups in it but none it knows.
+- 2026-12-23T20:59Z Written on kit/t625-save-choice (6a43907ff): saveDefaultApp(kind, appId) in @rouge-kit/apps, for Settings and an Always Open With.
+  - The platform's command writes the list. The choice counts as saved once it is read back.
+  - The list is read first by the command's own rules: one that it would empty is left as it is, and the answer says so.
+  - The browser is saved for https and http together.
+  - A hosted check of that head is under way, with the real command.
+- 2026-12-23T21:11Z Saving a chosen app, first hosted check (gh-51436823489, arm64, 6a43907ff):
+  - The package passes three times (137 tests, 1 skipped as before), with the real command, and so do the types.
+  - The core's tests did not compile: a fault in one new test, repaired in cc1c91cfb.
+  - The core's tests and 22 faults run now on x86_64 (gh-51439060875).
+- 2026-12-23T21:20Z Saving a chosen app at cc1c91cfb: the core's tests pass on x86_64, and 22 faults put in it are all caught (gh-51439060875).
+  - The real command was given 1,832 lists, each a byte or a line away from a good one: 529 of them lose a choice to it, and we call none of those whole.
+  - The lock for two programs at once is T1051, on the same branch.
+- 2026-12-23T21:45Z The writer is ready to land with T1051: ff68bb620 on kit/t625-save-choice.
+  - Left of step 2: the chooser, whose window needs a design round with the owner.
+- 2026-12-23T21:45Z The writer (ff68bb620) is in the joint tree. Two things follow:
+  - For OS, with the first image that has it: save two choices in a row, from Settings or a test. The second one must not answer that it timed out. The lock goes only when the platform's command and all that it started have ended.
+  - The chooser's design round begins: its window over fake data on a branch, nothing opened tonight, pictures for the coordinator first, then the question to the owner.
+- 2026-12-23T21:49Z The chooser's design round, reading done: T644 (Files) already has this window in front of the owner, with radio buttons, and waits for an answer.
+  - The round here takes its words and its settled rules and adds what it lacks: icons, many apps, the other apps after the suggested ones, the two answers beside each other, no app with the way to the Store. Asked both coordinators which task puts the question.
+  - Also found: "all apps" cannot open anything today. An app is given a file only if it says that it opens the kind; an exception for an app picked by hand is the owner's to give.
+- 2026-12-23T21:52Z The chooser's prototype is on kit/t625-chooser (c5b25354c): seven entries under Prototypes/Open With, types checked. Pictures are being made in a hosted job; nothing is opened on the Mac.
+  - The apps' coordinator agrees to one design and one question, and proposes T644's thread for it, with this branch as its next preview.
+- 2026-12-23T21:59Z First pictures looked at, light and dark: the list with icons, the suggested apps before the others, long names cut at their end, the window over Files, and the two answers one under the other.
+  - Seen to be weak: in Files' smallest window (680 by 360) the list scrolls inside the dialog's own scrolling part, and "Always" is below the edge. A list in a dialog should take the height that is left; the library cannot do that yet.
+  - c69768828 adds T644's six situations and a page to try them. Its pictures are being made.
+- 2026-12-23T22:03Z The chooser's round is drawn: kit/t625-chooser at f50c59388, seven entries, pictures in light and dark looked at. Sent to both coordinators with a draft for T644's thread; nothing is posted or opened.
+  - Lean: the list with icons over the radio buttons, and one new question for the owner: may a file be opened once in an app that does not say it opens the kind.
+  - Not tried: any press or key, since only pictures were made.
+  - If the list is chosen, the library needs three things first: a list with app icons and headings, a list that takes the height left in a dialog, and a dialog with one button.
+- 2026-12-23T22:12Z The coordinators' points are in (kit/t625-chooser-preview, 113948fd6): the chooser alone on main, so a preview needs no build. A file is "sent to" an app, which may still decline it; after a save that failed, Settings shows the default; the two designs compared are named without a preference; the list gives way in a low window, so "Always" stays in view.
+  - Being tried now with a real pointer and keyboard in a hosted job, at the usual size and at 680 by 360: presses, arrows, typing a name, a double press, Return, Escape, and "Always" on an app under Other Apps.
+- 2026-12-23T22:22Z The chooser's design round is ready for its preview: branch kit/t625-chooser-preview, head c41184fb4 (from main, the prototype alone).
+  - Hosted run gh-51451603249, green: 8 of 8 entries drawn in light and dark, the 19 structure and style checks, and 45 checks with a real pointer and keyboard.
+  - Tried at the usual size and at 680 by 360: a press, Up, Down and typing a name choose; a double press and Return open; Escape cancels; "Always" goes off with another app and cannot be set under Other Apps.
+  - The trial found one fault, repaired: a press on the row already chosen took "Always" away, because a template row keeps the handler of the first render.
+  - A double press on another row opens once, whatever was ticked before.
+  - Next: apps-coordinator sets the preview and posts on T644's thread, where the owner's answer is read.
+- 2026-12-23T22:23Z The chooser is before the owner: iteration 4 in T644's thread, posted by apps-coordinator (kit/t625-chooser-preview, c41184fb4, eight entries). That thread is the one place for the answer; it is not approved yet.
+  - The branch and its worktree stay as they are for the round. No code for the chooser, or for opening in an app that does not say it opens the type, before the owner's answer.
+- 2026-12-23T22:29Z kit/docs/lists.md now says that a template row's handlers keep the first render's values, the fault the chooser's trial found: ac116aa38 on kit/t625-lists-doc, from kit/joint-e3, sent to the coordinator.
+- 2026-12-23T22:44Z Step 2's writer is on main in 9ebf4be07. The chooser's look is with the owner in T644's thread.

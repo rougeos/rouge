@@ -31,12 +31,12 @@ use std::{cell::RefCell, time::Duration};
 
 use smithay::{
     backend::{allocator::Fourcc, renderer::element::memory::MemoryRenderBuffer},
-    desktop::{Window, WindowSurfaceType},
+    desktop::{PopupManager, Window, WindowSurfaceType},
     reexports::{
         wayland_protocols::xdg::{decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode, shell::server::xdg_toplevel},
         wayland_server::protocol::wl_surface::WlSurface,
     },
-    utils::{Logical, Point, Rectangle, Transform},
+    utils::{Logical, Point, Rectangle, Size, Transform},
     wayland::{
         compositor::with_states,
         shell::xdg::{ToplevelSurface, XdgToplevelSurfaceData},
@@ -72,8 +72,11 @@ const BUTTON_Y: i32 = (BAR - BUTTON_SIDE) / 2;
 const TITLE_INSET: i32 = 72;
 /// The most a title piece may be, in pixels (its kind's bound).
 const TITLE_MAX_PX: f64 = 2048.0;
-/// Two presses on a bar within this time are a double press.
-const DOUBLE_PRESS: Duration = Duration::from_millis(500);
+/// Two presses on a bar within this time are a double press, unless the pointer
+/// went `DOUBLE_PRESS_MOVE` from the first (points, along both sides together).
+/// So are two on an app in the launcher (opening.rs).
+pub const DOUBLE_PRESS: Duration = Duration::from_millis(500);
+pub const DOUBLE_PRESS_MOVE: f64 = 4.0;
 
 /// The buttons, by their place from the left (and their number in the
 /// protocol's button state).
@@ -98,6 +101,9 @@ pub enum Part {
     /// The content or a popup of a window whose app is not answering
     /// (D202): the compositor's, as a bar is.
     Stuck,
+    /// The content or a popup of a window that a modal dialog holds
+    /// (dialogs.rs).
+    Held,
 }
 
 /// A window's outline, as the grips read it (`Comp::outline`).
@@ -110,10 +116,24 @@ pub struct Outline {
 }
 
 /// What is under a point among the windows, front to back.
+#[derive(PartialEq, Debug)]
 pub enum WinHit {
     Surface(WlSurface, Point<f64, Logical>),
     Frame(Window, Part),
     Nothing,
+}
+
+/// What `Comp::lookup_check` found: the points asked, those with something of
+/// a window, the windows passed over as not near (one for each point), and
+/// where that changed the answer.
+#[derive(Default)]
+pub struct LookupCheck {
+    pub points: usize,
+    pub hits: usize,
+    pub passed: usize,
+    pub wrong: Vec<String>,
+    /// The windows whose kept place is not the list's (placed.rs).
+    pub misplaced: Vec<String>,
 }
 
 /// A press on a frame's button, held: the window, the button, and the
@@ -339,12 +359,25 @@ impl Comp {
 
     /// What is under a point among the windows, front to back: a window's
     /// surfaces, or a frame (no client's).
+    ///
+    /// A window that a modal dialog holds (dialogs.rs) is hit as one whose app
+    /// does not answer: its content and popups are no client's, and its frame
+    /// comes before them. Its drag region stays the compositor's, as a bar is.
     pub fn window_hit(&self, pos: Point<f64, Logical>) -> WinHit {
+        self.window_hit_among(pos, |w, loc, g| self.is_near(w, loc, g, pos))
+    }
+
+    /// The same, asking only the windows `is_asked` lets through (given its
+    /// place and its geometry's origin).
+    fn window_hit_among(&self, pos: Point<f64, Logical>, is_asked: impl Fn(&Window, Point<i32, Logical>, Point<i32, Logical>) -> bool) -> WinHit {
         for w in self.space.elements().rev() {
             let Some(loc) = self.space.element_location(w) else { continue };
             // Where the client's surface is: the true geometry origin, in
             // f64 (the clamp in shape::geometry is for our own sums only).
             let g = w.geometry().loc;
+            if !is_asked(w, loc, g) {
+                continue;
+            }
             // (A fullscreen window's smaller buffer is centered: mode.rs.)
             let off = self.mode_offset(w);
             let render_loc = Point::<f64, Logical>::from((loc.x as f64 - g.x as f64 + off.x as f64, loc.y as f64 - g.y as f64 + off.y as f64));
@@ -352,13 +385,14 @@ impl Comp {
             // are no client's (D202), and its frame (bar, buttons, edges) is
             // hit before any of them (S6: a popup it left over the bar does
             // not take the close button's press).
-            let stuck = !self.answering(w);
-            if stuck && let Some(part) = self.frame_part(w, pos) {
-                return WinHit::Frame(w.clone(), part);
-            }
+            let kept = || if !self.answering(w) { Some(Part::Stuck) } else { self.holder(w).map(|_| Part::Held) };
+            let part = self.frame_part(w, pos);
             // A popup of the window is above everything of it.
             if let Some((s, p)) = w.surface_under(pos - render_loc, WindowSurfaceType::POPUP) {
-                return if stuck { WinHit::Frame(w.clone(), Part::Stuck) } else { WinHit::Surface(s, p.to_f64() + render_loc) };
+                return match kept() {
+                    Some(content) => WinHit::Frame(w.clone(), part.unwrap_or(content)),
+                    None => WinHit::Surface(s, p.to_f64() + render_loc),
+                };
             }
             // The compositor's buttons are hit before the client's surface
             // at their place, whatever the client draws there.
@@ -367,7 +401,6 @@ impl Comp {
             }
             // A grip is outside the outline the person sees, so before the
             // client's surface, which covers the corners' notches (grips.rs).
-            let part = self.frame_part(w, pos);
             if let Some(edges @ Part::Edges(_)) = part {
                 return WinHit::Frame(w.clone(), edges);
             }
@@ -377,7 +410,11 @@ impl Comp {
             if clip.is_none_or(|c| inside(c, pos))
                 && let Some((s, p)) = w.surface_under(pos - render_loc, WindowSurfaceType::ALL)
             {
-                return if stuck { WinHit::Frame(w.clone(), Part::Stuck) } else { WinHit::Surface(s, p.to_f64() + render_loc) };
+                return match kept() {
+                    Some(Part::Held) if self.in_drag_region(w, pos) => WinHit::Frame(w.clone(), Part::Bar),
+                    Some(content) => WinHit::Frame(w.clone(), part.unwrap_or(content)),
+                    None => WinHit::Surface(s, p.to_f64() + render_loc),
+                };
             }
             if let Some(part) = part {
                 return WinHit::Frame(w.clone(), part);
@@ -389,11 +426,70 @@ impl Comp {
         WinHit::Nothing
     }
 
+    /// Whether anything of a window may be at `pos`, by its boxes alone: a
+    /// motion asks nothing more of the windows far from the pointer (T1039;
+    /// docs/proposals/pointer-lookup.md). It may say yes of a point where the
+    /// window has nothing, never no of one where it has something: what a
+    /// window gets hit by is inside one of these.
+    fn is_near(&self, w: &Window, loc: Point<i32, Logical>, geometry: Point<i32, Logical>, pos: Point<f64, Logical>) -> bool {
+        // Its backdrop and its place on the output are its mode's.
+        if crate::mode::mode_of(w) != crate::mode::Mode::Normal {
+            return true;
+        }
+        // In f64: a client chooses these, and their sums may pass an i32.
+        let has = |x: i64, y: i64, size: Size<i32, Logical>, around: f64| {
+            let (x, y) = (pos.x - (loc.x as i64 + x) as f64, pos.y - (loc.y as i64 + y) as f64);
+            x >= -around && y >= -around && x <= size.w as f64 + around && y <= size.h as f64 + around
+        };
+        // Its surfaces, where they are drawn.
+        let surfaces = w.bbox();
+        let from = |surface: i32, geometry: i32| surface as i64 - geometry as i64;
+        if has(from(surfaces.loc.x, geometry.x), from(surfaces.loc.y, geometry.y), surfaces.size, 0.0) {
+            return true;
+        }
+        // Its frame, with room for a bar whether it has one or not, and the
+        // grips around it (its buttons are inside).
+        let content = crate::shape::geometry(w).size;
+        if has(0, -(BAR as i64), (content.w, content.h.saturating_add(BAR)).into(), self.grips.out) {
+            return true;
+        }
+        // Its popups may be anywhere.
+        w.toplevel().is_some_and(|t| PopupManager::popups_for_surface(t.wl_surface()).next().is_some())
+    }
+
+    /// For the check (`test_lookup`): what is under each point of a grid over
+    /// the output, `step` points apart, found as a motion finds it and with
+    /// every window asked.
+    pub fn lookup_check(&self, step: usize) -> LookupCheck {
+        let mut check = LookupCheck { misplaced: self.space.misplaced(self.unmapped.iter()), ..Default::default() };
+        let passed = std::cell::Cell::new(0);
+        let size = self.output_rect().size;
+        for y in (0..size.h).step_by(step) {
+            for x in (0..size.w).step_by(step) {
+                let pos = Point::from((x as f64 + 0.5, y as f64 + 0.5));
+                let found = self.window_hit_among(pos, |w, loc, g| {
+                    let near = self.is_near(w, loc, g, pos);
+                    passed.set(passed.get() + usize::from(!near));
+                    near
+                });
+                let all = self.window_hit_among(pos, |_, _, _| true);
+                check.points += 1;
+                check.hits += usize::from(all != WinHit::Nothing);
+                if found != all {
+                    check.wrong.push(format!("at {x}, {y}: {found:?}, and {all:?} with every window asked"));
+                }
+            }
+        }
+        check.passed = passed.get();
+        check
+    }
+
     /// A press on a frame: the compositor's alone, the client sees none.
     pub fn frame_press(&mut self, w: &Window, part: Part, button: u32, time: smithay::backend::input::InputTime) {
-        self.focus_window(w);
-        self.ping_window(w);
+        self.press_on(w);
         match part {
+            // The dialog that holds it has come forward.
+            Part::Held => {}
             // The modifier drag works from the backdrop as from anywhere on
             // the window: it takes it out.
             Part::Backdrop => {
@@ -402,6 +498,9 @@ impl Comp {
                 }
             }
             Part::Edges(edges) => self.window_grab(w, button, time, edges),
+            // A held window's own bar (`window_hit`) moves it by the first button
+            // alone, as while it is not held (state.rs, `button_input`).
+            Part::Bar if button != 0x110 && !w.toplevel().is_some_and(decorated) => {}
             // A window whose app is not answering moves from anywhere in
             // it, by the bar's rule when maximized (taken out at the first
             // motion); fullscreen, nothing (D202).
@@ -423,6 +522,13 @@ impl Comp {
             }
             // Minimize is disabled (D202): its press does nothing.
             Part::Button(MINIMIZE) => {}
+            // The dialog that holds the window has come forward. Its app could
+            // not ask about unsaved work under that dialog, and the dialog would
+            // lose its window. The person can close the dialog. Nor does the
+            // release close it, if the hold ends before.
+            Part::Button(CLOSE) if self.holder(w).is_some() => {
+                tracing::info!("close: window {} is held by a dialog: not closed", win_id(w));
+            }
             Part::Button(i) => {
                 self.bar_held = Some(Held { window: win_id(w), part: i, button });
                 self.schedule_redraw();
@@ -444,6 +550,10 @@ impl Comp {
         match held.part {
             CLOSE if !self.answering(&w) => {
                 tracing::info!("close: window {} is not answering: not closed (Force Quit is to come)", held.window);
+            }
+            // Held since the press.
+            CLOSE if self.holder(&w).is_some() => {
+                tracing::info!("close: window {} is held by a dialog by now: not closed", held.window);
             }
             CLOSE => {
                 self.ping_window(&w);
@@ -473,6 +583,7 @@ impl Comp {
                 let at = self.place_again(&w);
                 if at != loc {
                     self.space.relocate_element(&w, at);
+                    self.dialogs_again(&w);
                 }
             } else if frame_asked(tl) && loc.y < self.usable_rect().loc.y + BAR {
                 let y = self.usable_rect().loc.y + BAR;
@@ -533,8 +644,9 @@ impl Comp {
         for (i, r) in (0u32..).zip(buttons).filter_map(|(i, r)| Some((i, r?))) {
             let held = self.bar_held.is_some_and(|h| h.window == id && h.part == i) && pointer.is_some_and(|p| inside(r, p));
             // Minimize waits for the dock (D202): drawn disabled, as an
-            // inactive window's is, and it takes no press.
-            let look = if i == MINIMIZE {
+            // inactive window's is, and it takes no press. Close is drawn
+            // so when the client asked (T858); its press goes on as ever.
+            let look = if i == MINIMIZE || (i == CLOSE && self.is_close_disabled(w)) {
                 INACTIVE
             } else if held {
                 PRESSED
