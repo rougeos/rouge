@@ -1638,8 +1638,11 @@ it (`mod_drag`), and docs/window-frames.md describes it as interim.
 
 Then copying and pasting with no window (task T1008, step `copy_tools`): a program in no sandbox reads
 what an app copied and sets what it pastes, after two letters typed quickly and long after a key; it
-makes no window and no mark, and the app keeps the keyboard all along; each is told of every copy and
-of none that is only selected; what is copied goes with the program that held it; and an app in a
+makes no window and no mark, and the app keeps the keyboard all along. It works with no window on the
+screen at all. Each is told of every copy, by name and in order, and of none that is only selected; one
+whose copy is replaced is told so first. Nothing is copied any more once the program that copied has
+ended, has destroyed its source with its connection open, or another has taken the copy away: tried
+with an app and with a program that has no window. An app in a
 sandbox is not offered it and pastes with the keyboard only. The real tools (wl-copy, wl-paste, Neovim,
 tmux, an X11 app) are tried by hand with `test/toolkits/copy_tools.py`.
 

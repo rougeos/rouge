@@ -243,17 +243,20 @@
 //!                                                16x16 subsurface at each (X, Y), set as the pointer's: "ok"
 //!   clipboard                                    the seat's data device, as a toolkit makes at its start
 //!   copy TEXT                                    wl_data_device.set_selection with it (text/plain)
+//!   copy-named TEXT / uncopy                     the same with a type more, x/TEXT; the last copy's source destroyed
 //!   paste / pasted                               asks for what is copied: "asked", or "nothing" (none offered);
 //!                                                then what came: "text TEXT". The client that copied has to
 //!                                                read its events in between (any command with a wait)
 //!   control                                      the clipboard with no window (T1008): ext_data_control_manager_v1
 //!                                                and the seat's device of it
-//!   control-copy TEXT / control-clear            what is copied set with it, or taken away; the client needs no window
+//!   control-copy TEXT / control-clear            what is copied set with it (named too), or taken away; the client needs
+//!                                                no window
+//!   control-uncopy                               the last such copy's source destroyed
 //!   control-selected TEXT                        the same for text that is only selected
 //!   control-paste                                as `paste`, through it; `pasted` reads what came
-//!   control-told                                 "told N something|nothing selected M cancelled K": how often it was
-//!                                                told of what is copied, whether anything is now, the same for text
-//!                                                that is only selected, and its own copies that were replaced
+//!   control-told                                 "told WORD...": all it was told so far, in order: the name of each copy,
+//!                                                "nothing", "selected" for text that is only selected, and
+//!                                                "canceled:TEXT" for a copy of its own that was replaced
 //!   drag-icon                                    wl_data_device.start_drag with an 8x8 icon, from the window,
 //!                                                with the last button serial: "ok"
 //!   paced N MS                                   N frames, each drawn when the last one's callback came, each
@@ -291,6 +294,7 @@
 
 use std::{
     os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd},
+    sync::Mutex,
     time::{Duration, Instant},
 };
 
@@ -382,7 +386,7 @@ use wayland_protocols::{
     ext::data_control::v1::client::{
         ext_data_control_device_v1::{self, ExtDataControlDeviceV1},
         ext_data_control_manager_v1::ExtDataControlManagerV1,
-        ext_data_control_offer_v1::ExtDataControlOfferV1,
+        ext_data_control_offer_v1::{self, ExtDataControlOfferV1},
         ext_data_control_source_v1::{self, ExtDataControlSourceV1},
     },
     ext::idle_notify::v1::client::{
@@ -508,14 +512,15 @@ struct State {
     /// offered to it, and the pipe it pastes from.
     clipboard: Option<(WlDataDeviceManager, WlDataDevice)>,
     copied: String,
+    copied_source: Option<WlDataSource>,
     selection: Option<wayland_client::protocol::wl_data_offer::WlDataOffer>,
     pasting: Option<std::io::PipeReader>,
-    /// The same with no window: its device, what is copied, and how often it
-    /// was told (of what is copied; of text only selected; that its own was
-    /// replaced).
+    /// The same with no window: its device, its last source, what is copied,
+    /// and all it was told.
     control: Option<(ExtDataControlManagerV1, ExtDataControlDeviceV1)>,
     control_offer: Option<ExtDataControlOfferV1>,
-    control_told: [u32; 3],
+    control_source: Option<ExtDataControlSourceV1>,
+    control_told: Vec<String>,
     release_serial: u32,
     keys: u32,
     kb_enters: u32,
@@ -2691,12 +2696,21 @@ fn main() {
                 cx.clipboard();
                 "ok".into()
             }
-            ["copy", words @ ..] => {
+            [what @ ("copy" | "copy-named"), words @ ..] => {
                 let (mgr, dev) = cx.clipboard();
                 let source: WlDataSource = mgr.create_data_source(&cx.qh, ());
                 source.offer("text/plain".into());
                 cx.state.copied = words.join(" ");
+                if *what == "copy-named" {
+                    source.offer(format!("x/{}", cx.state.copied));
+                }
                 dev.set_selection(Some(&source), cx.state.input_serial);
+                cx.state.copied_source = Some(source);
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["uncopy"] => {
+                cx.state.copied_source.take().expect("a copy").destroy();
                 cx.roundtrip();
                 "ok".into()
             }
@@ -2729,10 +2743,17 @@ fn main() {
             }
             [what @ ("control-copy" | "control-selected"), words @ ..] => {
                 let (mgr, dev) = cx.control();
-                let source = mgr.create_data_source(&cx.qh, ());
+                let text = words.join(" ");
+                let source = mgr.create_data_source(&cx.qh, text.clone());
                 source.offer("text/plain".into());
-                cx.state.copied = words.join(" ");
+                source.offer(format!("x/{text}"));
                 if *what == "control-copy" { dev.set_selection(Some(&source)) } else { dev.set_primary_selection(Some(&source)) }
+                cx.state.control_source = Some(source);
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["control-uncopy"] => {
+                cx.state.control_source.take().expect("a copy").destroy();
                 cx.roundtrip();
                 "ok".into()
             }
@@ -2757,8 +2778,7 @@ fn main() {
             }
             ["control-told"] => {
                 cx.dispatch_for(Duration::from_millis(100));
-                let [told, selected, cancelled] = cx.state.control_told;
-                format!("told {told} {} selected {selected} cancelled {cancelled}", if cx.state.control_offer.is_some() { "something" } else { "nothing" })
+                format!("told {}", cx.state.control_told.join(" "))
             }
             ["drag-cancelled"] => {
                 cx.dispatch_for(Duration::from_millis(100));
@@ -3327,31 +3347,42 @@ impl Dispatch<wayland_client::protocol::wl_data_source::WlDataSource, ()> for St
     }
 }
 delegate_noop!(State: ExtDataControlManagerV1);
-delegate_noop!(State: ignore ExtDataControlOfferV1);
+
+/// What an offer is named: its copy's `x/TEXT`.
+impl Dispatch<ExtDataControlOfferV1, Mutex<String>> for State {
+    fn event(_: &mut Self, _: &ExtDataControlOfferV1, ev: ext_data_control_offer_v1::Event, name: &Mutex<String>, _: &Connection, _: &QueueHandle<Self>) {
+        if let ext_data_control_offer_v1::Event::Offer { mime_type } = ev
+            && let Some(text) = mime_type.strip_prefix("x/")
+        {
+            *name.lock().unwrap() = text.into();
+        }
+    }
+}
 
 impl Dispatch<ExtDataControlDeviceV1, ()> for State {
     fn event(st: &mut Self, _: &ExtDataControlDeviceV1, ev: ext_data_control_device_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         match ev {
             ext_data_control_device_v1::Event::Selection { id } => {
+                let named = |offer: &ExtDataControlOfferV1| offer.data::<Mutex<String>>().unwrap().lock().unwrap().clone();
+                st.control_told.push(id.as_ref().map_or("nothing".into(), named));
                 st.control_offer = id;
-                st.control_told[0] += 1;
             }
-            ext_data_control_device_v1::Event::PrimarySelection { .. } => st.control_told[1] += 1,
+            ext_data_control_device_v1::Event::PrimarySelection { .. } => st.control_told.push("selected".into()),
             _ => {}
         }
     }
 
     wayland_client::event_created_child!(State, ExtDataControlDeviceV1, [
-        ext_data_control_device_v1::EVT_DATA_OFFER_OPCODE => (ExtDataControlOfferV1, ()),
+        ext_data_control_device_v1::EVT_DATA_OFFER_OPCODE => (ExtDataControlOfferV1, Mutex::default()),
     ]);
 }
 
-impl Dispatch<ExtDataControlSourceV1, ()> for State {
-    fn event(st: &mut Self, _: &ExtDataControlSourceV1, ev: ext_data_control_source_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+impl Dispatch<ExtDataControlSourceV1, String> for State {
+    fn event(st: &mut Self, _: &ExtDataControlSourceV1, ev: ext_data_control_source_v1::Event, text: &String, _: &Connection, _: &QueueHandle<Self>) {
         match ev {
-            ext_data_control_source_v1::Event::Cancelled => st.control_told[2] += 1,
+            ext_data_control_source_v1::Event::Cancelled => st.control_told.push(format!("canceled:{text}")),
             ext_data_control_source_v1::Event::Send { fd, .. } => {
-                std::io::Write::write_all(&mut std::fs::File::from(fd), st.copied.as_bytes()).expect("what is copied");
+                std::io::Write::write_all(&mut std::fs::File::from(fd), text.as_bytes()).expect("what is copied");
             }
             _ => {}
         }

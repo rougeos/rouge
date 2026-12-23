@@ -13144,21 +13144,27 @@ def copy_tools(renderer, target, work):
         return [(w["width"], w["focused"], w["attention"]) for w in ask(ctl, {"cmd": "windows"})["windows"]]
 
     try:
+        # Before any window was ever there. `reads` listens all along.
+        reads, holds = started(), started()
+        reads("control")
+        holds("control-copy zero")
+        r = (pasted(reads, holds, "control-paste"), windows())
+        check(r == ("text zero", []), f"{renderer}: with no window at all, what one program copies another reads: {r} (T1008)")
+
         app = started(cenv)
         app("toplevel 300 200 3355aa")
         app("clipboard")
         app("kevents")
-        app("copy one")
+        app("copy-named one")
         typed()
-        reads = started()
         r = pasted(reads, app, "control-paste")
         check(r == "text one", f"{renderer}: two letters after a copy, a program with no window reads it: {r!r} (T1008)")
 
         typed()
         first = started()
         first("control-copy two")
-        r = pasted(app, first)
-        check(r == "text two", f"{renderer}: two letters typed, and a program with no window copies: the app pastes {r!r} (T1008)")
+        r = (pasted(app, first), app("drag-cancelled"))
+        check(r == ("text two", "cancelled 1"), f"{renderer}: two letters typed, and a program with no window copies: the app pastes, and is told its own copy was replaced: {r} (T1008)")
 
         ask(ctl, {"cmd": "test_key", "code": 28})
         time.sleep(0.6)
@@ -13169,36 +13175,50 @@ def copy_tools(renderer, target, work):
         r = (windows(), app("kevents"))
         check(r == ([(300, True, False)], "kevents -"),
               f"{renderer}: none of it made a window or a mark, and the app kept the keyboard all along: {r} (T1008)")
-        r = (reads("control-told"), first("control-told"), late("control-told"))
-        check(r == ("told 3 something selected 0 cancelled 0", "told 3 something selected 0 cancelled 1", "told 2 something selected 0 cancelled 0"),
-              f"{renderer}: each is told of every copy, and the one whose copy was replaced of that: {r} (T1008)")
+        r = [p("control-told") for p in (reads, holds, first, late)]
+        heard = "told nothing zero one two three"
+        check(r == [heard, "told nothing zero canceled:zero one two three", "told one two canceled:two three", "told two three"],
+              f"{renderer}: each is told of every copy, by name and in order, and first that its own was replaced: {r} (T1008)")
 
         # Text that is only selected is nobody's, here too (D240).
         late("control-selected chosen")
-        r = reads("control-told")
-        check(r == "told 3 something selected 0 cancelled 0", f"{renderer}: nobody is told of text that is only selected: {r} (T1008)")
+        new = started()
+        new("control")
+        r = [p("control-told") for p in (reads, late, new)]
+        check(r == [heard, "told two three", "told three"], f"{renderer}: text that is only selected is told to nobody, the one that selected it and a new one included: {r} (T1008)")
 
-        # What is copied goes with the program that holds it, and at its word.
-        late.close()
-        r = (reads("control-told"), pasted(app, first))
-        check(r == ("told 4 nothing selected 0 cancelled 0", "nothing"), f"{renderer}: once that program ends nothing is copied: {r} (T1008)")
-        app("copy four")
-        first("control-clear")
-        r = (reads("control-told"), pasted(app, app))
-        check(r == ("told 6 nothing selected 0 cancelled 0", "nothing"), f"{renderer}: a program with no window takes a copy away: {r} (T1008)")
+        # What is copied goes with the program that holds it, with its source
+        # and at anyone's word, whoever of the two kinds it is.
+        def gone(what, copied, end, seen):
+            """`copied` was the last copy; after `end` everyone finds nothing."""
+            nonlocal heard
+            end()
+            heard += f" {copied} nothing" if copied else " nothing"
+            r = (reads("control-told"), started()("control-paste"), seen and seen("paste"))
+            check(r == (heard, "nothing", seen and "nothing"), f"{renderer}: {what}, nothing is copied, to the one that listens, a new one and the app: {r} (T1008)")
+
+        gone("once a program with no window that copied has ended", None, late.close, app)
+        first("control-copy four")
+        gone("once such a program's source is destroyed, with its connection open", "four", lambda: first("control-uncopy"), app)
+        app("copy-named five")
+        gone("once an app's source is destroyed, with its connection open", "five", lambda: app("uncopy"), app)
+        app("copy-named six")
+        gone("when a program with no window takes the copy away", "six", lambda: first("control-clear"), app)
+        app("copy-named seven")
+        gone("once an app that copied has ended", "seven", app.close, None)
 
         # An app in a sandbox has none of it: it pastes with the keyboard.
         box = Sandbox(rt, "box", os.path.join(rt, name), engine="org.example.Sandbox", app="org.example.App")
         inside = started(dict(cenv, WAYLAND_DISPLAY=box.path))
         inside("clipboard")
-        first("control-copy five")
+        first("control-copy eight")
         r = [inside("has ext_data_control_manager_v1"), inside("paste")]
         inside("toplevel 200 100 aa3355")
         r.append(pasted(inside, first))
-        check(r == ["no", "nothing", "text five"], f"{renderer}: an app in a sandbox is not offered this, and gets the copy once it has the keyboard: {r} (T1008)")
-        inside("copy six")
+        check(r == ["no", "nothing", "text eight"], f"{renderer}: an app in a sandbox is not offered this, and gets the copy once it has the keyboard: {r} (T1008)")
+        inside("copy nine")
         r = pasted(reads, inside, "control-paste")
-        check(r == "text six", f"{renderer}: what it copies a program with no window reads: {r!r} (T1008)")
+        check(r == "text nine", f"{renderer}: what it copies a program with no window reads: {r!r} (T1008)")
     finally:
         for p in probes:
             p.close()
