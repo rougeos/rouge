@@ -51,7 +51,7 @@ controller: never by starting a program or by a call on the bus of the app's own
 A rename of a person's file goes through `renameWithoutReplacing` of
 [`@rouge-kit/fs`](../packages/fs/README.md), and a move to another folder through its
 `moveWithoutReplacing`, never `node:fs`'s `rename`, which replaces what already has the new name
-(D505). One that is deleted goes to the Trash through its `moveToTrash`, and back through `putBack`.
+(D505). A copy of one goes through `copyWithoutReplacing`. One that is deleted goes to the Trash through its `moveToTrash`, and back through `putBack`.
 An item of a listed folder that is opened to be shown (a thumbnail, a preview) is opened with
 `openRegularFile` of the same package: by then it can be a link or a pipe.
 
@@ -406,11 +406,39 @@ An app states them in its declaration, beside its minimum size (T561;
 - **`size` is the window's first size, not a fixed one.** The person resizes the window. An app
   that resumes the person's work keeps its window's last size in its database (D501), and that
   size is the one to restore over this one; `size` is what a window opens at when nothing was
-  kept. Kit has no call yet for an app to open its window at a size of its own, so today every
-  window opens at `size`.
+  kept. Kit has no call yet for an app to open its window at a size it kept (T565).
+- **A window that shows a document may open at the document's size** instead (below).
 - **Every way of starting reads them**: `kit-react start` and `dev`, the unit and the desktop entry
   the image ships, a start by the session's bus, and a window a kept app opens again. So they are
   never written on a command line; `--size` and `--title-bar` go over them, for development only.
+
+### A window that opens at its document's size
+
+An app that shows a picture or a page gives its size, and the window opens around it (T668; the
+design is [proposals/window-content-size.md](proposals/window-content-size.md)):
+
+```tsx
+<Window initialContentSize={document.contentSize} isLoading={document.isLoading} onClose={onClose}>
+```
+
+`contentSize` is `{ width, height, isProportional? }`, from the app's controller.
+
+- **It is the size of the content alone, in points**: the area of the window's `WindowContent`, or
+  what is under the bar of a `WindowFrame` with none. The title bar, the insets and a sidebar are
+  added by the framework, whatever their sizes are. Never add them up in an app.
+- **The last size given before the window is shown counts.** A later one does nothing, and in
+  development a line in the log says so. So read the size before the pixels: the window waits
+  150 ms at most for an app that says it `isLoading`, then opens at `kit.size` and stays so.
+- **The window stays within the screen and never goes under `kit.minSize`**, which wins. A size too
+  big is cut on each side on its own, as a page wants. With `isProportional: true` it keeps its
+  shape, as a picture wants.
+- **Fit the document inside all the same.** The window may be larger than it (the minimum) or
+  smaller (the screen, a person's resize). Draw a picture in a box no larger than its own size.
+- **An open window keeps its size** when its document is replaced, also by a `<Window>` with another
+  `key` rendered in the same commit: that is the same window. One that closed and is rendered again
+  is a new window, with its own first size.
+- Which size a window opens at, the first that is given: `--size`, `initialContentSize`, `size` in
+  the declaration, the framework's default.
 
 ## When the window is first shown
 
@@ -563,7 +591,9 @@ type Launch =
   `kit-react start` of the running app hands its launch over and ends with 0. On a system whose
   image ships the app's unit, a start from outside it (a terminal) has the user manager start the
   unit and hands its launch to it, so that the installed app always runs in its unit; a build of
-  your own of such an app runs under its `.Devel` id (`kit-react dev`). Any program of the
+  your own of such an app runs under its `.Devel` id (`kit-react dev`). On our desktop, the window
+  of an app that is open comes in front of the terminal the command was typed in, unless the person
+  typed on or pressed something else meanwhile; it then stays where it is and asks for attention. Any program of the
   person's session may make the same calls on the bus (`org.freedesktop.Application`: `Activate`,
   `Open`, `ActivateAction`): the launcher and the dock will. Every visible start delivers exactly
   one first launch, `activate` or `open`, to a handler registered before the app's first commit

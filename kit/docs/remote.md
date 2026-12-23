@@ -10,7 +10,7 @@ same words to start, list, read and stop it.
 | Repeats of a check, a fault put in on purpose, a small build (a helper, a crate, the compositor) | a hosted runner, `--hosted` | many at once, no line |
 | A check of the framework as a kit run built it | a hosted runner, `--hosted` | the built modules are fetched |
 | Figures from pinned processors, or compared with each other (`taskset`, `tests/bench`, an A/B) | the build machine | always the same processors; hosted runners differ from each other |
-| A build that needs the warm folders: the framework's Rust changed again and again | the build machine | about half a minute warm, 3 to 5 minutes on a hosted runner |
+| A build that needs the warm folders: the framework's Rust changed again and again | the build machine | about half a minute warm, 3 minutes on a hosted runner (183 s measured) |
 | Anything that may not be public (below) | the build machine | a hosted run is public |
 | The full check a branch lands on | a `kit` run ([ci.md](ci.md)) | neither place's result is a check |
 
@@ -36,6 +36,10 @@ kit/tests/tools/remote stop "$id"
 kit/tests/tools/remote run --hosted kit/t061-menu-keys -- '...'   # start and wait in one
 ```
 
+- Give the command as one quoted string, with no `bash -c` in front: several words are refused, on
+  both places. (Until 2026-12-23 they were joined without their quotes: `bash -c "$(cat job.sh)"` ran
+  only the script's first word through `bash -c`, and a lone `set` printed the container's variables
+  in a public log.)
 - The command runs as on the build machine: from `kit/`, as the user `ci`, in the same container,
   with the workspace's packages installed. The runner has 4 processors, and the command 45 minutes.
 - **The built modules.** The job takes the native module, the system helper, `vinput`,
@@ -47,11 +51,12 @@ kit/tests/tools/remote run --hosted kit/t061-menu-keys -- '...'   # start and wa
   it when the command names that build (`build-addon`, `cargo ... -p kit-...`); `--rust` asks for it.
 - Files written in `$KIT_JOB_FILES` come back in `build/hosted-jobs/ID/files`, up to 500 MB. GitHub
   keeps them 7 days. On the build machine the folder exists too, and stays there.
-- `--x86_64` takes an x86_64 runner. `--task` and `--as` say what for and who, in the run's name;
+- `--x86_64` takes an x86_64 runner. Built modules for it exist only where a kit run had
+  its x86_64 jobs. `--task` and `--as` say what for and who, in the run's name;
   without them the tool reads the task in the branch's name and its owner on the board.
 - The checkout holds one commit. For another: `git fetch -q --depth 1 origin BRANCH` in the command.
-- The output can be read once the run has ended, not before. `wait` asks GitHub once every two
-  minutes and ends after 90.
+- The output can be read once the run has ended, not before. `wait` reads the
+  answer that all waits share, at most a minute old ([ci.md](ci.md)), and ends after 90 minutes.
 - Exit status: as below, with 1 for a run that ended before its command did, 3 when GitHub does not
   answer a start or a stop, and 4 when a run has not ended. A start whose answer was lost is never
   given again: `list` shows whether the run exists.
@@ -59,7 +64,8 @@ kit/tests/tools/remote run --hosted kit/t061-menu-keys -- '...'   # start and wa
 Measured on 2026-12-23, three jobs started together (runs 51370442503, 51370442715, 51370442742):
 the answers were in hand 2 min 7 s after the command was typed. Each spent 34 to 37 s preparing; the
 commands took 10 s (five repeats of a package's tests), 5 s (a fault in TypeScript, caught) and 32 s
-(the system helper compiled from nothing).
+(the system helper compiled from nothing). Later ones the same day: a behaviour part with the
+built modules 40 s, and the native module compiled again after a change in Rust 183 s.
 
 Why it exists: over the two days before, 1,329 jobs ran on the build machine. Since midnight of the
 second they had waited 10 minutes at the median, and one in ten more than 37, to run for 3. Of all

@@ -1,6 +1,7 @@
 // Shell surfaces (test/shell.py; docs/shell-surfaces.md). One bundle, chosen by SHELL_TEST_MODE:
 //   window      an ordinary window: a field (sh-field) and a button that counts presses
-//               (sh-press, its label "pressed N"), to sit under the surfaces
+//               (sh-press, its label "pressed N"), to sit under the surfaces; with SHELL_TEST_START
+//               (see launcher) the button also starts that program, as any app starts another
 //   background  a surface filling the display under everything, solid #20c040
 //   bar         a top bar that reserves its thickness, SHELL_TEST_BAR_HEIGHT points (28 by default),
 //               read again from the file SHELL_TEST_STATE (`{"barHeight": N}`); its content is as
@@ -160,6 +161,11 @@ function useTestState(): Record<string, unknown> {
   return state;
 }
 
+const start = (env: Readonly<Record<string, string>>) => {
+  const program = JSON.parse(process.env.SHELL_TEST_START ?? "{}");
+  spawn(program.file, program.args, { cwd: program.cwd, env: { ...program.env, ...env }, stdio: "ignore" });
+};
+
 /** Ends the app's thread, in the way the state file names. */
 function useThreadEnd(ends: unknown) {
   useEffect(() => {
@@ -170,11 +176,15 @@ function useThreadEnd(ends: unknown) {
 
 const WindowPage: FC = () => {
   const [count, setCount] = useState(0);
+  const press = () => {
+    setCount(c => c + 1);
+    if (process.env.SHELL_TEST_START) start({});
+  };
 
   return (
     <Page>
       <Field testID="sh-field" />
-      <Button testID="sh-press" role="button" aria-label={`pressed ${count}`} onPress={() => setCount(c => c + 1)} />
+      <Button testID="sh-press" role="button" aria-label={`pressed ${count}`} onPress={press} />
     </Page>
   );
 };
@@ -202,11 +212,6 @@ const RegionsBar: FC = () => {
       <FreeBox testID="sr-free" />
     </ShellSurface>
   );
-};
-
-const start = (env: Readonly<Record<string, string>>) => {
-  const program = JSON.parse(process.env.SHELL_TEST_START ?? "{}");
-  spawn(program.file, program.args, { cwd: program.cwd, env: { ...program.env, ...env }, stdio: "ignore" });
 };
 
 const startNamed = async () => {

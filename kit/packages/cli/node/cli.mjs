@@ -3,6 +3,7 @@
 //
 //   kit-react start [--bundle dist/app.mjs] [--size WxH] [--title-bar shown|hidden] [--interface | --worker | --single] [--windowless] [--from-bus] [--open PATH ...] [--new-instance] [-- backend flags | --files PATH...]
 //   kit-react dev   [--entry src/main.tsx] [--css src/app.css] [--size WxH] [--title-bar shown|hidden]
+//                   under the id <id>.Devel, with data and cache folders of its own (node/dev-folders.mjs)
 //   kit-react build [--entry src/main.tsx] [--out dist/app.mjs] [--css src/app.css]
 //   kit-react start --app DIR ...   start the app installed in DIR (its package.json), from anywhere
 //   kit-react create FOLDER --id ID --name NAME
@@ -15,9 +16,10 @@
 //   kit-react service-files --installed DIR [--bundle dist/app.mjs] [--launcher PATH] --out DIR
 //                   the app's desktop entry, its bus service file and its user unit
 //                   (node/service-files.mjs), written under the --out folder
-//   kit-react package --framework FILE --arch x86_64|aarch64 --out DIR
+//   kit-react package --framework FILE --arch x86_64|aarch64 --out DIR [--id ID]
 //                   the folder this app's Flatpak is made from (node/package.mjs), built,
-//                   checked against its declaration and written in the new folder DIR
+//                   checked against its declaration and written in the new folder DIR; --id,
+//                   another id than the app's own, for a trial build
 //
 //   did-not-start   run by an app's unit as it stops, never by hand (did-not-start.mjs)
 //
@@ -129,8 +131,11 @@ switch (cmd) {
   }
   case "package": {
     const { packageApp } = await import("./package.mjs");
+    // Given with nothing after it, it is refused as no id, never read as "the app's own".
+    const trial = items.find((x) => x.name === "--id");
+    const trialId = trial && (trial.value ?? "");
     try {
-      const id = await packageApp({ dir: process.cwd(), out: opt("--out"), framework: opt("--framework"), arch: opt("--arch") });
+      const id = await packageApp({ dir: process.cwd(), out: opt("--out"), framework: opt("--framework"), arch: opt("--arch"), id: trialId });
       process.stdout.write(`${opt("--out")}: the package of ${id} for ${opt("--arch")}\n`);
     } catch (e) {
       process.stderr.write(`kit-react package: ${e.message}\n`);

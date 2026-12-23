@@ -37,20 +37,20 @@ use smithay::{
         calloop::{LoopHandle, LoopSignal, RegistrationToken},
         wayland_protocols::xdg::{
             decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode as DecorationMode,
-            shell::server::xdg_toplevel,
+            shell::server::{xdg_toplevel, xdg_wm_base},
         },
         wayland_server::{
             Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
             backend::{ClientData, ClientId, DisconnectReason},
-            protocol::{wl_buffer::WlBuffer, wl_output::WlOutput, wl_seat::WlSeat, wl_surface::WlSurface},
+            protocol::{wl_buffer::WlBuffer, wl_output::WlOutput, wl_seat::WlSeat, wl_subcompositor, wl_surface::WlSurface},
         },
     },
-    utils::{Clock, Logical, Monotonic, Point, Rectangle, Serial, Size},
+    utils::{Clock, Logical, Monotonic, Point, Rectangle, Serial, Size, Time},
     wayland::{
         Dispatch2, GlobalDispatch2,
         buffer::BufferHandler,
         compositor::{
-            CompositorClientState, CompositorHandler, CompositorState, get_parent, is_sync_subsurface, with_states,
+            CompositorClientState, CompositorHandler, CompositorState, get_children, get_parent, get_role, is_sync_subsurface, with_states,
         },
         cursor_shape::CursorShapeManagerState,
         dmabuf::{DmabufFeedbackBuilder, DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier},
@@ -60,7 +60,6 @@ use smithay::{
         selection::{
             SelectionHandler,
             data_device::{DataDeviceHandler, DataDeviceState, WaylandDndGrabHandler, set_data_device_focus},
-            primary_selection::{PrimarySelectionHandler, PrimarySelectionState, set_primary_focus},
         },
         shell::{
             wlr_layer::{
@@ -68,7 +67,8 @@ use smithay::{
                 WlrLayerShellState,
             },
             xdg::{
-                PopupSurface, PositionerState, ShellClient, ToplevelSurface, XdgShellHandler, XdgShellState, XdgToplevelSurfaceData,
+                PopupSurface, PositionerState, ShellClient, ToplevelSurface, XDG_POPUP_ROLE, XdgPopupSurfaceData, XdgShellHandler,
+                XdgShellState, XdgToplevelSurfaceData,
                 decoration::{XdgDecorationHandler, XdgDecorationState},
             },
         },
@@ -200,7 +200,6 @@ pub struct Comp {
     pub output_manager_state: OutputManagerState,
     pub seat_state: SeatState<Comp>,
     pub data_device_state: DataDeviceState,
-    pub primary_selection_state: PrimarySelectionState,
     pub fractional_scale_state: FractionalScaleManagerState,
     pub viewporter_state: ViewporterState,
     pub presentation_state: PresentationState,
@@ -227,10 +226,8 @@ pub struct Comp {
     /// The renderer's largest texture side (the shrink way's bound; set
     /// from the backend at the start, lowered by `test_max_texture`).
     pub max_texture: i32,
-    /// Windows' corners are cut in a shader (OpenGL ES, its program
-    /// compiled; frames.rs), else by the mask path (pixman). Set from the
-    /// backend at the start.
-    pub shader_corners: bool,
+    /// How much damage each app has sent since the last frame (damage.rs).
+    pub redrawn: crate::damage::Shares,
     pub backend: Backend,
     pub frames: FrameLog,
     pub control_path: Option<PathBuf>,
@@ -245,10 +242,9 @@ pub struct Comp {
     /// When the last pass that drew nothing ran (a flood of commits
     /// without damage gets one pass a refresh interval).
     pub last_empty_pass: Option<Instant>,
-    /// When the frame callbacks owed after a frame that drew nothing are
-    /// sent: one frame later, so a client that commits without damage cannot
-    /// spin us.
-    pub callbacks_due: Option<Instant>,
+    /// When the last pass began: what clients are told of a frame's time
+    /// where the hardware does not say.
+    pub pass_began: Time<Monotonic>,
     /// Frame callbacks of surfaces shown nowhere (covered), sent when
     /// overdue even if nothing is drawn meanwhile (render.rs).
     pub overdue_timer: Option<(RegistrationToken, std::time::Duration)>,
@@ -395,6 +391,7 @@ impl Comp {
         start: Instant,
     ) -> Result<Self, String> {
         let clock = Clock::<Monotonic>::new();
+        let pass_began = clock.now();
         let compositor_state = CompositorState::new_v6::<Self>(&dh);
         let xdg_shell_state = XdgShellState::new::<Self>(&dh);
         // Who is offered each global is in one list (globals.rs), asked in
@@ -408,7 +405,6 @@ impl Comp {
         let shm_state = ShmState::new::<Self>(&dh, vec![]);
         let output_manager_state = OutputManagerState::new_with_xdg_output::<Self>(&dh);
         let data_device_state = DataDeviceState::new::<Self>(&dh);
-        let primary_selection_state = PrimarySelectionState::new::<Self>(&dh);
         let fractional_scale_state = FractionalScaleManagerState::new::<Self>(&dh);
         let viewporter_state = ViewporterState::new::<Self>(&dh);
         // No `wp_single_pixel_buffer`: Smithay draws its buffers as solid
@@ -421,7 +417,7 @@ impl Comp {
         let painter = crate::painter::Painter::new(&dh);
         let shape_global = crate::shape::ShapeGlobal::new(&dh);
         let material_global = crate::material::MaterialGlobal::new(&dh, true);
-        let activation = crate::activation::Activation::new(&dh);
+        let activation = crate::activation::Activation::new(&dh, &handle)?;
         let contexts = crate::sandbox::Contexts::new(&dh);
         let idle = crate::idle::Idle::new(&dh);
 
@@ -473,7 +469,6 @@ impl Comp {
             output_manager_state,
             seat_state,
             data_device_state,
-            primary_selection_state,
             fractional_scale_state,
             viewporter_state,
             presentation_state,
@@ -488,7 +483,7 @@ impl Comp {
             cursor_arrow: crate::cursor::arrow(scale),
             drag_icon: None,
             max_texture: crate::scale::SHRINK_MAX_SIDE as i32,
-            shader_corners: false,
+            redrawn: Default::default(),
             backend,
             frames: FrameLog::default(),
             control_path,
@@ -497,7 +492,7 @@ impl Comp {
             render_queued: false,
             render_failures: 0,
             last_empty_pass: None,
-            callbacks_due: None,
+            pass_began,
             overdue_timer: None,
             last_take_out: None,
             pointer_recheck: false,
@@ -923,13 +918,55 @@ impl Comp {
         (x, y).into()
     }
 
-    /// The room a new window is told it has (xdg_toplevel.configure_bounds,
-    /// sent with its first configure): the place area, less the bar when
-    /// it asked for a server frame.
-    fn first_bounds(&self, tl: &ToplevelSurface) -> Size<i32, Logical> {
+    /// The room a window is told it has (xdg_toplevel.configure_bounds,
+    /// sent with its first configure and at a change of scale): the place
+    /// area less `FIT_MARGIN` at each end, and less the bar when it asked
+    /// for a server frame. It is the size a window too big for the area is
+    /// fitted to (`fit_size`), so that one that keeps within its bounds
+    /// clears the bar and the dock too (T668).
+    pub(crate) fn room_told(&self, tl: &ToplevelSurface) -> Size<i32, Logical> {
         let out = self.place_area().size;
         let bar = if crate::decorations::frame_asked(tl) { crate::decorations::BAR } else { 0 };
-        (out.w, out.h.saturating_sub(bar).max(1)).into()
+        let within = |side: i32| side.saturating_sub(2 * FIT_MARGIN);
+        (within(out.w).max(1), within(out.h).saturating_sub(bar).max(1)).into()
+    }
+
+    /// A popup's parents are walked by the compositor, at most
+    /// `POPUP_PARENTS_MAX` of them, and none may repeat. A popup gets its
+    /// parent in two places, xdg_surface.get_popup and the layer surface's
+    /// get_popup, and each asks here first; every other walk, up the parents
+    /// or down the popups' tree, relies on it.
+    ///
+    /// It holds for a popup's whole life because nothing above it is given
+    /// another parent: a parent has its role already, and a surface gets a
+    /// new popup only once its last is gone, with none open from it.
+    ///
+    /// One that does not pass ends its client: true, and it is left with no
+    /// parent and in no tree.
+    fn popup_refused(&mut self, popup: &PopupSurface, new: bool) -> bool {
+        let surface = popup.wl_surface();
+        let why = match popup_parents(surface) {
+            Err(why) => why,
+            Ok(()) if !new || with_states(surface, |s| s.data_map.insert_if_missing_threadsafe(|| HadPopup)) => return false,
+            // A surface whose popups come and go (a menu hidden and shown).
+            Ok(()) => {
+                let mut others = self.xdg_shell_state.popup_surfaces().iter().filter(|p| p.alive() && p.xdg_popup() != popup.xdg_popup());
+                if !others.any(|p| p.wl_surface() == surface || popup_parent(p.wl_surface()).as_ref() == Some(surface)) {
+                    // The ones gone leave the tree now, not at the next frame.
+                    self.popups.cleanup();
+                    return false;
+                }
+                "the surface has a popup, or one is open from it"
+            }
+        };
+        with_states(surface, |s| {
+            if let Some(d) = s.data_map.get::<XdgPopupSurfaceData>() {
+                d.lock().unwrap().parent = None;
+            }
+        });
+        tracing::warn!("popup: protocol error invalid_popup_parent: {why}");
+        popup.xdg_popup().post_error(xdg_wm_base::Error::InvalidPopupParent, why);
+        true
     }
 
     /// Where a popup is kept, in its parent's coordinates: a window's within
@@ -966,13 +1003,56 @@ impl Comp {
     }
 }
 
+/// The most parents a surface has, its window's own counted: a program's
+/// subsurfaces are a few deep.
+const SURFACE_PARENTS_MAX: usize = 32;
+
+/// Whether there is more than `levels` of subsurfaces below a surface.
+fn is_deeper(surface: &WlSurface, levels: usize) -> bool {
+    get_children(surface).iter().any(|c| levels == 0 || is_deeper(c, levels - 1))
+}
+
+/// The most parents a popup has, its window counted: menus are a few deep.
+const POPUP_PARENTS_MAX: usize = 32;
+
+/// In a surface's data once it has had a popup (`Comp::popup_refused`).
+struct HadPopup;
+
+/// The surface a popup opened from; None: it has none yet (a layer surface's,
+/// until it is given), or its popup is gone.
+fn popup_parent(surface: &WlSurface) -> Option<WlSurface> {
+    with_states(surface, |s| s.data_map.get::<XdgPopupSurfaceData>().and_then(|d| d.lock().unwrap().parent.clone()))
+}
+
+/// The walk of a popup's parents up to a window or a layer surface, or why
+/// they may not be its.
+fn popup_parents(surface: &WlSurface) -> Result<(), &'static str> {
+    let mut walked = vec![surface.clone()];
+    let mut at = surface.clone();
+    while let Some(parent) = popup_parent(&at) {
+        if walked.contains(&parent) {
+            return Err("a popup's parent repeats");
+        }
+        match get_role(&parent) {
+            None => return Err("a popup's parent has no role"),
+            Some(XDG_POPUP_ROLE) if walked.len() == POPUP_PARENTS_MAX => return Err("a popup has too many parents"),
+            Some(XDG_POPUP_ROLE) => {}
+            Some(_) => return Ok(()),
+        }
+        walked.push(parent.clone());
+        at = parent;
+    }
+    Ok(())
+}
+
 impl Comp {
     /// A popup grab is allowed when the popup's root is a mapped window (or
     /// layer surface), the serial is that of a key or button event this
     /// client was sent since it last got the keyboard, and the client has the
     /// keyboard or the pointer now; or the client already holds the popup
     /// grab (a nested menu). Neither the pointer nor the keyboard may be
-    /// grabbed by anything else.
+    /// grabbed by anything else: a client can have the focus of a keyboard
+    /// that something else holds, and that gives it no menu (T890).
     fn popup_grab_allowed(&self, surface: &PopupSurface, seat: &WlSeat, serial: Serial) -> Result<(), &'static str> {
         let seat = Seat::<Self>::from_resource(seat).ok_or("unknown seat")?;
         let root = find_popup_root_surface(&PopupKind::Xdg(surface.clone())).map_err(|_| "no root")?;
@@ -987,7 +1067,7 @@ impl Comp {
         }
         let keyboard = seat.get_keyboard().ok_or("no keyboard")?;
         let pointer = seat.get_pointer().ok_or("no pointer")?;
-        let holds_grab = keyboard.is_grabbed()
+        let holds_grab = keyboard.with_grab(|_, g| g.is::<smithay::desktop::PopupKeyboardGrab<Self>>()).unwrap_or(false)
             && keyboard.current_focus().and_then(|f| f.client()).is_some_and(|c| c.id() == client);
         let from_input = self.recent_input.iter().any(|(s, c)| *s == serial && *c == client);
         if !(from_input || holds_grab) {
@@ -1235,7 +1315,10 @@ impl Comp {
         // alone is no press of the person's. None for a key the seat absorbs
         // (one already held, on another keyboard say): no client is sent it.
         let mut modifier = None;
-        let kept = kb.input::<i32, _>(self, code, state, serial, time, |data, _, keysym| {
+        // And whether it may be typing (`Presses::pressed`). Return is not:
+        // it asks for something, as a shortcut does.
+        let mut plain = false;
+        let kept = kb.input::<i32, _>(self, code, state, serial, time, |data, held, keysym| {
             let code = keysym.raw_code();
             modifier = Some(keysym.raw_syms().first().is_some_and(|s| s.is_modifier_key()));
             if !pressed {
@@ -1243,6 +1326,7 @@ impl Comp {
                 return if data.release_is_kept(code) { FilterResult::Intercept(0) } else { FilterResult::Forward };
             }
             let sym = keysym.modified_sym().raw();
+            plain = !(held.ctrl || held.alt || held.logo || matches!(sym, keysyms::KEY_Return | keysyms::KEY_KP_Enter));
             // Who gets a system key is decided by the key's first-level
             // symbol: no modifier changes it (Shift+Play is XF86AudioPause on
             // the standard layouts, and still the bar's).
@@ -1291,7 +1375,7 @@ impl Comp {
         // release names the press before it.
         let to = focus.as_ref().and_then(|f| f.client()).filter(|_| kept.is_none() && modifier.is_some()).map(|c| c.id());
         if pressed && modifier == Some(false) && kept != Some(0) {
-            self.activation.presses.pressed(std::time::Instant::now());
+            self.activation.presses.pressed(std::time::Instant::now(), crate::launched::step_now(), plain);
             if let Some(c) = to {
                 self.activation.presses.sent(c, serial.into());
             }
@@ -1394,7 +1478,7 @@ impl Comp {
             // The person's last press from here on, sent to no client until
             // it is (below): wherever this function returns before that, no
             // client has it and the tokens made before it are over.
-            self.activation.presses.pressed(std::time::Instant::now());
+            self.activation.presses.pressed(std::time::Instant::now(), crate::launched::step_now(), false);
         } else {
             self.buttons_down.retain(|b| *b != button);
         }
@@ -1848,6 +1932,10 @@ pub struct ClientState {
     pub peer: Option<Arc<crate::clients::Peer>>,
     /// The app it is, for one from a sandbox's socket (sandbox.rs).
     pub app: Option<Arc<crate::sandbox::App>>,
+    /// That process, for who started whom, and the press it may have been
+    /// started for (launched.rs).
+    pub process: Option<crate::launched::Process>,
+    pub asked: Option<crate::launched::Asked>,
     /// Set when the client is disconnected, before its objects are
     /// destroyed: a layer surface destroyed then went with its process.
     pub gone: Arc<AtomicBool>,
@@ -1881,7 +1969,38 @@ impl CompositorHandler for Comp {
         self.tell_scale_one(surface);
     }
 
+    /// A surface's parents are walked by the compositor, at most
+    /// `SURFACE_PARENTS_MAX` of them. A surface gets its parent here only, and
+    /// brings what is below it already, so the count is of both: whichever way
+    /// a tree is put together, every walk of it relies on this.
+    fn new_subsurface(&mut self, surface: &WlSurface, parent: &WlSurface) {
+        let (mut above, mut at) = (1, parent.clone());
+        while above <= SURFACE_PARENTS_MAX
+            && let Some(parent) = get_parent(&at)
+        {
+            above += 1;
+            at = parent;
+        }
+        if above <= SURFACE_PARENTS_MAX && !is_deeper(surface, SURFACE_PARENTS_MAX - above) {
+            return;
+        }
+        // Its error is the subcompositor's, which the library does not hand us.
+        let Some(client) = surface.client() else { return };
+        let handle = self.dh.backend_handle();
+        let mut subcompositor = None;
+        let _ = handle.with_all_objects_for(client.id(), |o| {
+            if o.interface().name == "wl_subcompositor" {
+                subcompositor = Some(o);
+            }
+        });
+        if let Some(o) = subcompositor {
+            tracing::warn!("subsurface: protocol error bad_parent: a surface has too many parents");
+            handle.post_error(o, wl_subcompositor::Error::BadParent as u32, c"a surface has too many parents".into());
+        }
+    }
+
     fn commit(&mut self, surface: &WlSurface) {
+        crate::damage::bound(surface, &mut self.redrawn);
         smithay::backend::renderer::utils::on_commit_buffer_handler::<Self>(surface);
         self.cursor_commit(surface);
         // (Sent only if it changed since the surface was last told.)
@@ -2240,7 +2359,7 @@ fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
             states.data_map.get::<XdgToplevelSurfaceData>().unwrap().lock().unwrap().initial_configure_sent
         });
         if !sent {
-            let bounds = state.first_bounds(toplevel);
+            let bounds = state.room_told(toplevel);
             toplevel.with_pending_state(|s| s.bounds = Some(bounds));
             toplevel.send_configure();
         }
@@ -2348,8 +2467,8 @@ impl XdgShellHandler for Comp {
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
         // Bounds: what a window may fill (xdg_toplevel.configure_bounds), so
         // that a client choosing its own size stays on the output: the same
-        // as at its first configure (`first_bounds`).
-        let bounds = self.first_bounds(&surface);
+        // as at its first configure (`room_told`).
+        let bounds = self.room_told(&surface);
         surface.with_pending_state(|s| {
             s.bounds = Some(bounds);
             s.decoration_mode = Some(DecorationMode::ClientSide);
@@ -2402,6 +2521,9 @@ impl XdgShellHandler for Comp {
     }
 
     fn new_popup(&mut self, surface: PopupSurface, _positioner: PositionerState) {
+        if self.popup_refused(&surface, true) {
+            return;
+        }
         self.unconstrain_popup(&surface);
         let stuck = surface.wl_surface().client().is_some_and(|c| self.client_stuck(&c.id()));
         let _ = self.popups.track_popup(PopupKind::Xdg(surface.clone()));
@@ -2581,6 +2703,9 @@ impl WlrLayerShellHandler for Comp {
     }
 
     fn new_popup(&mut self, _parent: WlrLayerSurface, popup: PopupSurface) {
+        if self.popup_refused(&popup, false) {
+            return;
+        }
         self.unconstrain_popup(&popup);
         // Tracked now that it has a parent (it had none at xdg_surface.get_popup).
         let _ = self.popups.track_popup(PopupKind::Xdg(popup));
@@ -2688,8 +2813,7 @@ impl SeatHandler for Comp {
         // give a popup grab.
         let id = client.as_ref().map(|c| c.id());
         self.recent_input.retain(|(_, c)| Some(c) == id.as_ref());
-        set_data_device_focus(&self.dh, seat, client.clone());
-        set_primary_focus(&self.dh, seat, client);
+        set_data_device_focus(&self.dh, seat, client);
         // A window with the keyboard has the attention it asked for.
         if let Some(w) = focused.and_then(|f| self.window_of(f))
             && let Some(d) = w.user_data().get::<RefCell<WinData>>()
@@ -2711,12 +2835,6 @@ impl SelectionHandler for Comp {
 impl DataDeviceHandler for Comp {
     fn data_device_state(&mut self) -> &mut DataDeviceState {
         &mut self.data_device_state
-    }
-}
-
-impl PrimarySelectionHandler for Comp {
-    fn primary_selection_state(&mut self) -> &mut PrimarySelectionState {
-        &mut self.primary_selection_state
     }
 }
 

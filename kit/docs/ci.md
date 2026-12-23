@@ -31,11 +31,14 @@ with its next piece of work, and reads the result when it is ready. The workflow
    ```
 
    `status` lists every job with its result and time and, for a failed job, its FAIL lines
-   pulled from the job's log. `wait` asks GitHub once every two minutes, no faster: the API allows 5,000 calls an hour
-   for the one account every agent shares, and when they are spent every call fails for everyone
-   (it happened on 2026-12-18). So do not loop on `status` yourself and never use `gh run watch`;
-   use `wait`. When GitHub cannot be asked, the tool says `not known` and exits 3 (`wait` keeps
-   waiting): a failed call is never a finished or a failed run.
+   pulled from the job's log. The API allows 5,000 calls an hour for the one account every agent shares, and when
+   they are spent every call fails for everyone (it happened on 2026-12-18 and 2026-12-23). So the
+   runs' states come from one answer that all waits share, at most a minute old
+   (`kit/tests/tools/github_runs.py`, T918), and a run's jobs are asked for once it has ended, or on
+   `status`. Do not loop on `status` yourself and never use `gh run watch`; use `wait`. Straight
+   after a push `status` may still show the run before it, and says as of when; `wait` takes only an
+   answer asked for after it began. When GitHub cannot be asked, `status` says `not known` and
+   exits 3, and `wait` says so once and goes on: a failed call is never a finished or a failed run.
 3. Every job also writes a short summary on the run's page (counts of PASS, FAIL, KNOWN and
    FIXED per stage, and every FAIL line verbatim) and uploads its logs as an artifact
    (`kit-logs-<job>-<arch>`): `gh run download <run id> --name kit-logs-behaviour-1-ARM64 --dir build/...`.
@@ -215,7 +218,8 @@ workflow's own token, not the agents' shared budget). Its lists:
   `Cargo.toml` under `kit/`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/`,
   `crates/node-host/build-addon.sh`, `tests/ci/renderer.sh`, `.github/workflows/kit.yml`;
   and the files of its menus check (T535): `packages/components/test/overlay_surfaces*.py`,
-  `packages/components/test/app/overlaySurfaces.tsx`, `apps/tasks/test/macpointer.swift`.
+  `packages/components/test/app/overlaySurfaces.tsx`, `apps/tasks/test/macpointer.swift`; and of
+  its `scroll-into-view` (T779): `packages/components/test/scroll_into_view.py`, `app/scrollIntoView.tsx`.
 
 - **autocorrect** (T343; the job `autocorrect floors (arm64)`, which needs no other job: it starts
   the container, fetches LibreOffice's `en_US` and `de_DE_frami` at a pinned commit and hash, and
@@ -410,6 +414,8 @@ need the compositor, in shard 2; `start-failures` (6 s) and `live-query` (3 s) i
 last line, and is in shard 3.
 `closing` (T432: what runs as an app's process ends, 14 short app starts) needs the compositor
 too and is in shard 2: about 2 s in run 50991951164.
+`see-through-start` (T766: a see-through window's first frame, 16 short app starts) needs the
+compositor too and is in shard 2; it takes 1 s on the remote machine.
 `image-fonts` (T371: the fallback for each script drawn against the image's own fonts) is in
 shard 2 since T436 (it was in 3), and the workflow's fonts step goes with it: the step reads the
 shard from the part's own file, `parts/225-image-fonts.sh`. It takes 16 s on the remote machine. Its job also fetches the fonts before the container starts
@@ -504,6 +510,9 @@ four more starts by the bus, two of them waiting 1.5 s on such a path). It is in
 the same under ours. The session sets `KIT_NEW_INSTANCE=test` (tests/lib/session.sh), so that
 every other check's starts of one app are processes of their own; `launches` unsets it.
 
+`scroll-into-view` (T779: an element brought into view, and the focus given to the first thing in one)
+takes 2 s on the remote machine (20261223-120712-8acf), beside its app's bundle, and is in shard 1.
+
 `launch-token` (T511: a press in a bar brings an open app's window forward, and the same start without
 the press's token does not; T773: so does a start by the app's id, `startApp`, running or not) took 7 s on the remote machine (20261223-085312-84dc), its own build of
 the app included. It needs our compositor and is in shard 2; without the binary it is UNJUDGED.
@@ -528,6 +537,10 @@ compositor and is in shard 2. The backend's `overlay-surfaces` feature is built 
 its switch off but for this part's popup path; a module built without it makes both paths
 UNJUDGED.
 
+`active-look` (T593: a window opened in front and behind, and its menu's keyboard taken by another
+app's window, on sway and under our compositor) took 3 s in the workflow (run 51314909495); it needs
+the compositor and is in shard 2.
+
 `canvas-zoom` (T674: a zoomed page of each kind swiped to its four edges, and swiped while the zoom
 still glides) took 120 s on the remote machine (20261223-080356-20c4; 153 s before it looked only
 once at what the kinds of page share). Most of it is real swipes and the waits for the page to come
@@ -537,6 +550,11 @@ to rest. It needs no compositor and is in shard 3: shard 2, where `canvas-pan` i
 `desktop-look` (T810: our compositor with the wallpaper it draws, the menu bar, the windows' painter
 and an app's window, light and dark, at scale 1 and 2) leaves its four pictures in the job's logs,
 `desktop-look/<look>-<scale>.png`, to look at. It needs the compositor and is in shard 2.
+
+`lock-screen` (T310: the lock screen as the owner settled it: its one bar, the clock's roll frame by
+frame, the field's dots until the answer, and signing in and locking again in the canvas's live
+entry) took 35 s in behaviour-3 (arm64) of run 51369085283, its three test apps built with it. It
+needs no compositor and is in shard 3. There is no GPU there, so it sees the gold's plain form.
 
 Each shard also builds the test apps and starts its session, about 25 s, before its first part.
 
@@ -604,14 +622,17 @@ about 25 s of check).
 A second check runs the menus of T535 there: `os.mac`
 (`packages/components/test/overlay_surfaces_mac.py`), the app of
 `packages/components/test/app/overlaySurfaces.tsx` in a 360 by 240 window without its title bar,
-with the module above: its menus in the window, then in child panels of their own
-(`KIT_OVERLAY_SURFACES=1`), input posted through the system (`apps/tasks/test/macpointer.swift`,
+with the module above: its menus in the window (`KIT_SYSTEM_MENUS=0`), then in child panels of
+their own (`KIT_OVERLAY_SURFACES=1` as well), then the system's own, as an app shows them with
+neither set (T624), input posted through the system (`apps/tasks/test/macpointer.swift`,
 compiled by the check with the runner's Xcode). The step runs the workspace's `npm ci` with the
 runner's own Node, installs nothing else, and builds the app's bundle. It presses no point of
-the window's own buttons, which lie over the content's top left. The press on the desktop beside
-the window comes last, each path's in an app of its own: macOS can take it as the press that
-reveals the desktop, and the window does not always come back. UNJUDGED (exit 2) is a warning
-with its reason, as for the flick; what one part could not judge does not stop the others. Its time, with the window's path alone (run 51227565212):
+the window's own buttons, which lie over the content's top left. Each group of lines runs in an
+app of its own, and one that is UNJUDGED does not stop the others; the press on the desktop comes
+last, since macOS may answer it by moving every window aside. Pictures of the three looks, of our
+own app's windows only, go into the job's logs (`overlay-mac/*.png`); `os.system.look` judges from
+two of them that the system's menu is dark in a dark app and light in a light one. UNJUDGED (exit 2) is a warning
+with its reason, as for the flick. Its time, with the window's path alone (run 51227565212):
 34 s, of which `npm ci` 5 s and the bundle under 1 s.
 
 A third, `os.mac.display-scale` (T762; `packages/components/test/display_scale_mac.py`), reads the
@@ -624,6 +645,10 @@ What it does not: no other window, no test but the one below, no snapshot; the c
 scripts, the JavaScript workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when
 it runs, so they are not checked; x86_64 Macs are not built for. A patched renderer
 (`KIT_RUNE_PATCH` in `build-mac`) is a local matter and is not built here.
+
+`scroll-into-view` (T779) runs there too, the same script and app as the Linux part of that name: it
+drives the app through the inspect interface and posts no input, so it is never UNJUDGED. Its one check
+that needs real keys, the focus ring's, is Linux's only.
 
 Its last check, `macos.fs` (T641, T690, T726), runs the tests of `@rouge-kit/fs` with the module just
 built: the rename and the move that never replace another item and the open that takes only a regular

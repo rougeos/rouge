@@ -37,7 +37,8 @@ process of the session may make them. Checked:
   running: in from-bus.)
 - **first** (T558): each visible start delivers one first launch, by the routes the others do not
   start it by: `--open` (the open), `--new-instance` beside a running process (an activate), and
-  `kit-react dev` under the `.Devel` id (an activate). A relative path from a folder that is not
+  `kit-react dev` under the `.Devel` id (an activate), which finds data and cache folders of its
+  own in a clean home, where the session has only the shared data folder (T894). A relative path from a folder that is not
   the app's (`--app`) opens what it names from there, cold and to the running app, whether the
   start begins again with the allocator's pools (MALLOC_ARENA_MAX unset) or not.
 - **exec** (T558): the app started by its desktop entry's Exec line, as a launcher that does not
@@ -944,8 +945,11 @@ def first_launches(work):
     with open(os.path.join(d, "package.json"), "w") as f:
         json.dump({"name": "launches-first-dev", "private": True, "kit": PLAIN}, f)
     out = os.path.join(d, "launches.jsonl")
+    home, shared = os.path.join(d, "home"), os.path.join(d, "shared")
+    e = env(LAUNCHES_OUT=out, HOME=home, XDG_DATA_HOME=shared, **PAINTER_ENV["cpu"])
+    e.pop("XDG_CACHE_HOME", None)
     p = subprocess.Popen([NODE, CLI, "dev", "--entry", os.path.join(HERE, "app", "launches.tsx"), "--css", os.path.join(HERE, "app", "app.css"),
-                          "--size", "400x300"], cwd=d, env=env(LAUNCHES_OUT=out, **PAINTER_ENV["cpu"]),
+                          "--size", "400x300"], cwd=d, env=e,
                          stdout=subprocess.DEVNULL, stderr=open(os.path.join(d, "app.err"), "w"))
     try:
         got = lambda: [json.loads(l)["launch"] for l in open(out) if '"launch"' in l] if os.path.exists(out) else []
@@ -953,6 +957,9 @@ def first_launches(work):
         check("launches.first.dev", got() == [{"kind": "activate"}] and owner_pid(ID + ".Devel") == p.pid,
               {"launches": got(), "owner_pid": owner_pid(ID + ".Devel"), "pid": p.pid,
                "stderr": open(os.path.join(d, "app.err"), errors="replace").read()[-300:]})
+        found = [json.loads(l).get("folders") for l in open(out) if '"evaluated"' in l][:1]
+        own = {"data": os.path.join(shared, ID + ".Devel", "data"), "cache": os.path.join(home, ".cache", ID + ".Devel", "cache")}
+        check("launches.first.dev-folders", bool(found) and {k: found[0].get(k) for k in own} == own, {"found": found, "expected": own})
     finally:
         p.terminate()
         try:
@@ -1653,8 +1660,14 @@ def from_bus(work):
                 calls.append(edge.call_later("Open", f"['file://{f}']", "{}"))
                 time.sleep(0.003)
             answers = [(c.communicate(timeout=40)[0], c.returncode) for c in calls]
+            delivered = lambda: [p for l in edge.launches()[known:] if l["kind"] == "open" for p in l["paths"]]
+            taken = {f for f, (_, rc) in zip(folders, answers) if rc == 0}
+            # Each answered 0 is waited for: on a loaded machine one was delivered 314 ms after its
+            # answer. Then the same half second as ever for what must not come: a second delivery,
+            # or one of an open answered otherwise.
+            wait_for(lambda: taken <= set(delivered()), 10, 0.05)
             time.sleep(0.5)
-            got = [p for l in edge.launches()[known:] if l["kind"] == "open" for p in l["paths"]]
+            got = delivered()
             kinds = []
             for f, (text, rc) in zip(folders, answers):
                 n = got.count(f)

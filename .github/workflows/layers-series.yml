@@ -141,6 +141,9 @@ jobs:
   measure:
     needs: [plan, state]
     if: always()
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     steps:
@@ -157,10 +160,15 @@ jobs:
           cargo install --locked --root "$RUNNER_TEMP/chunkah" --git https://github.com/coreos/chunkah --tag v0.7.1
           echo "CHUNKAH_ARG=--chunkah $RUNNER_TEMP/chunkah/bin/chunkah" >> "$GITHUB_ENV"
         fi
-    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-      with:
-        pattern: state-*
-        path: /var/tmp/states
+    - name: Fetch every state that was built
+      env:
+        GH_TOKEN: ${{ github.token }}
+        STATES: ${{ needs.plan.outputs.states }}
+      run: |
+        # 3: no such artifact, its build failed; the others are measured.
+        for s in $(jq -r '.[].name' <<< "$STATES"); do
+          os/tools/ci-get-artifact "state-$s" "/var/tmp/states/state-$s" || [ $? = 3 ]
+        done
     - name: Measure
       run: |
         cd /var/tmp/states && for d in state-*; do sudo mv "$d" "${d#state-}"; done; ls; cd -
