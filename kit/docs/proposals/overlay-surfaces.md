@@ -503,11 +503,22 @@ The renderer's patch for it is `popup-accessibility-macos.patch`, on top of
   what is at a point, as a window's does.
 - While clients follow a popup, the view of the window it opened from answers with the popup's focus.
   Which popup that is stays the rule Linux has, the submenu's row included.
-- A popup that shows one menu tells that it opened, as it first gets the focus, and that it closed.
-  The outermost popup then gives the focus back to its window.
+- The outermost popup gives the focus back to its window as it closes.
 
-Not known yet: what VoiceOver says of the renderer's own panel and rows, and of a submenu. No build
-for macOS has run with the patch.
+**Heard with our own menus** (the same day, a build with both patches on the test VM). VoiceOver
+follows the arrows row by row, into a submenu and back out of it, and through a select's list.
+Closing names the button once.
+
+**Its own press, Control-Option-Space, did nothing on a row.** Two causes, each tried with and
+without:
+
+- The patch first told that a menu opened (`AXMenuOpened`), for the number of items it makes
+  VoiceOver say. VoiceOver then sends its press to no row. The patch no longer tells it.
+- Our menu list had a group between the menu and its rows: the menu was the surface, and the column
+  in it took the keys. No press reaches a row through that group, inside a window either. The menu is
+  now the column itself, which holds the rows and takes the keys.
+
+Both repairs are written and not yet heard with our own menus.
 
 **The inspect tree.** Tests and tools read one tree a window. A popup's nodes go in it once, under the
 element they opened from, in the window's points: the popup's place against its root window, less the

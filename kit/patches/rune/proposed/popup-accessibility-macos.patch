@@ -10,42 +10,42 @@ a system dialog, and went on saying the element with the focus in the window bel
 - The panel is never the key window, so AppKit asks the window's view for the focus. While clients
   follow a popup opened from that window, itself or through other popups, that view answers with the
   popup's element. Which popup that is stays the host's rule, the same on every platform.
-- A popup that shows one menu says that it opened, before its first element with the focus, and that
-  it closed. The outermost popup then gives the focus back to its window.
+- The outermost popup gives the focus back to its window as it closes.
 - The panel's role is unknown and it has no subrole, so nothing is said of it. It stays an element:
   tried without, VoiceOver did not follow the focus into it.
+- That a menu opened is not told (`AXMenuOpened`). Tried with it, VoiceOver says the number of items,
+  and then sends its press to no item.
 
 With no client nothing is built: the adapter is as lazy as a window's.
 
 Not covered: Windows, where popups still have no adapter.
 
 To check: with VoiceOver on, open a menu in a popup from a button and move with the arrows. It says
-the menu with the number of its items, each item, that the menu closes, and the button again. Open a
-submenu with the right arrow: its items are said too.
+each item, and the button again when the menu closes. Open a submenu with the right arrow: its items
+are said too. Control-Option-Space chooses the item it is on.
 
 ---
  .../2026-12-23-macos-popup-accessibility.md        |   1 +
- crates/rune-a11y/src/macos/adapter.rs              |  46 +++-
- crates/rune-a11y/src/macos/event.rs                |   7 +
+ crates/rune-a11y/src/macos/adapter.rs              |  19 +-
  crates/rune-host/src/a11y_host/adapter.rs          |  20 ++
- crates/rune-host/src/a11y_host/macos.rs            |  88 +++++--
- crates/rune-host/src/a11y_host/macos/popup.rs      | 263 +++++++++++++++++++++
- crates/rune-host/src/a11y_host/mod.rs              |  12 +
+ crates/rune-host/src/a11y_host/macos.rs            |  84 ++++++--
+ crates/rune-host/src/a11y_host/macos/popup.rs      | 240 +++++++++++++++++++++
+ crates/rune-host/src/a11y_host/mod.rs              |  12 ++
  crates/rune-shell/src/popup/host/access.rs         |  22 +-
  crates/rune-shell/src/popup/host/backend.rs        |   5 +
  crates/rune-shell/src/popup/macos/backend.rs       |   4 +
  crates/rune-shell/src/popup/macos/panel.rs         |   6 +
- 11 files changed, 446 insertions(+), 28 deletions(-)
+ 10 files changed, 386 insertions(+), 27 deletions(-)
 
 diff --git a/changelog/unreleased/2026-12-23-macos-popup-accessibility.md b/changelog/unreleased/2026-12-23-macos-popup-accessibility.md
 new file mode 100644
-index 000000000..4f9585505
+index 000000000..6fd3b6021
 --- /dev/null
 +++ b/changelog/unreleased/2026-12-23-macos-popup-accessibility.md
 @@ -0,0 +1 @@
-+- **Assistive clients read native popups on macOS (`rune-a11y`, `rune-host`, `rune-shell`).** The view of a popup's panel answers for its elements, and the window it opened from answers with the popup's focus, since the panel is never the key window. A popup that shows one menu tells when it opened and closed, and its panel is no longer announced as a system dialog.
++- **Assistive clients read native popups on macOS (`rune-a11y`, `rune-host`, `rune-shell`).** The view of a popup's panel answers for its elements, and the window it opened from answers with the popup's focus, since the panel is never the key window. The panel is no longer announced as a system dialog.
 diff --git a/crates/rune-a11y/src/macos/adapter.rs b/crates/rune-a11y/src/macos/adapter.rs
-index 29c7e9a86..b89b362fe 100644
+index 29c7e9a86..5287dc1dc 100644
 --- a/crates/rune-a11y/src/macos/adapter.rs
 +++ b/crates/rune-a11y/src/macos/adapter.rs
 @@ -5,7 +5,7 @@
@@ -68,18 +68,7 @@ index 29c7e9a86..b89b362fe 100644
  use rune_objc::foundation::{NSArray, NSObject, NSPoint, NSThread};
  use rune_objc::{Retained, Weak};
  
-@@ -25,7 +27,9 @@ use crate::{
- 
- use super::context::{ActionHandlerNoMut, ActionHandlerWrapper, Context};
- use super::retained_array;
--use super::event::{EventGenerator, MacEventSpec, QueuedEvents, focus_event};
-+use super::event::{
-+    EventGenerator, MacEventSpec, MacNotificationKind, QueuedEvent, QueuedEvents, focus_event,
-+};
- use super::node::view_point_from_ns_point;
- use super::roles::can_be_focused;
- 
-@@ -284,6 +288,42 @@ impl Adapter {
+@@ -284,6 +286,19 @@ impl Adapter {
          events.raise();
      }
  
@@ -96,64 +85,9 @@ index 29c7e9a86..b89b362fe 100644
 +        }
 +    }
 +
-+    /// The notification that the menu this view shows opened, or closed. `None` before the tree is
-+    /// there, and when the view shows anything but one menu.
-+    pub fn menu_event(&self, opened: bool) -> Option<QueuedEvents> {
-+        let State::Active(context) = &self.state else { return None };
-+        let menu = {
-+            let tree = context.read_tree();
-+            let mut node = tree.root();
-+            while node.role() != Role::Menu {
-+                let mut children = node.filtered_children(filter);
-+                let only = children.next()?;
-+                if children.next().is_some() {
-+                    return None;
-+                }
-+                node = only;
-+            }
-+            node.id()
-+        };
-+        let notification =
-+            if opened { MacNotificationKind::MenuOpened } else { MacNotificationKind::MenuClosed };
-+        let event = QueuedEvent::Generic { node_id: menu, notification };
-+        Some(QueuedEvents::new(Rc::clone(context), vec![event]))
-+    }
-+
      /// Returns whether the host view is currently marked as holding keyboard focus.
      #[inline]
      pub fn is_view_focused(&self) -> bool {
-diff --git a/crates/rune-a11y/src/macos/event.rs b/crates/rune-a11y/src/macos/event.rs
-index 1c0f6dacd..0c2bb00c4 100644
---- a/crates/rune-a11y/src/macos/event.rs
-+++ b/crates/rune-a11y/src/macos/event.rs
-@@ -26,6 +26,7 @@ use crate::{
- };
- 
- use super::context::Context;
-+use super::ns_string;
- use super::roles::{NodeWrapper, Value};
- use super::text_change::{
-     TextSelectionChange, build_text_selection_user_info, derive_text_selection_change,
-@@ -41,6 +42,8 @@ pub enum MacNotificationKind {
-     SelectedRowsChanged = 3,
-     RowExpanded = 4,
-     RowCollapsed = 5,
-+    MenuOpened = 6,
-+    MenuClosed = 7,
- }
- 
- impl MacNotificationKind {
-@@ -57,6 +60,10 @@ impl MacNotificationKind {
-                 Self::SelectedRowsChanged => NSAccessibilitySelectedRowsChangedNotification,
-                 Self::RowExpanded => NSAccessibilityRowExpandedNotification,
-                 Self::RowCollapsed => NSAccessibilityRowCollapsedNotification,
-+                // `kAXMenuOpenedNotification` and `kAXMenuClosedNotification`, which AppKit has no
-+                // statics for.
-+                Self::MenuOpened => ns_string!("AXMenuOpened"),
-+                Self::MenuClosed => ns_string!("AXMenuClosed"),
-             }
-         }
-     }
 diff --git a/crates/rune-host/src/a11y_host/adapter.rs b/crates/rune-host/src/a11y_host/adapter.rs
 index bedd32b98..27fca724f 100644
 --- a/crates/rune-host/src/a11y_host/adapter.rs
@@ -193,7 +127,7 @@ index bedd32b98..27fca724f 100644
      #[inline(always)] #[doc(hidden)] pub fn windowless_gated(_wake: crate::Waker, _env_disabled: bool) -> Option<Self> { None }
      #[inline(always)] #[doc(hidden)] pub fn focus(&mut self, _focused: bool) { match *self {} }
 diff --git a/crates/rune-host/src/a11y_host/macos.rs b/crates/rune-host/src/a11y_host/macos.rs
-index cdec6e230..042fd52e5 100644
+index cdec6e230..ba0a34bf0 100644
 --- a/crates/rune-host/src/a11y_host/macos.rs
 +++ b/crates/rune-host/src/a11y_host/macos.rs
 @@ -8,6 +8,9 @@
@@ -361,23 +295,12 @@ index cdec6e230..042fd52e5 100644
          }
  
          pub(crate) fn clear_pending_events(&self) {
-@@ -435,6 +487,10 @@ mod native {
-                     .try_borrow_mut()
-                     .ok()
-                     .and_then(|mut s| s.adapter.promote_shared_tree(shared));
-+                // That the menu opened comes before its first element with the focus.
-+                if let Place::Popup(popup) = &mut self.place {
-+                    popup.tell_menu(&self.state);
-+                }
-                 if let Some(events) = events {
-                     rune_a11y::macos::Adapter::raise_events(events);
-                 }
 diff --git a/crates/rune-host/src/a11y_host/macos/popup.rs b/crates/rune-host/src/a11y_host/macos/popup.rs
 new file mode 100644
-index 000000000..7a7725028
+index 000000000..226a9f7ec
 --- /dev/null
 +++ b/crates/rune-host/src/a11y_host/macos/popup.rs
-@@ -0,0 +1,263 @@
+@@ -0,0 +1,240 @@
 +//! A popup for assistive clients: what its view and its panel answer, and whose focus they follow.
 +//!
 +//! The panel is never the key window, so AppKit never asks it which element has the focus. It asks
@@ -422,11 +345,8 @@ index 000000000..7a7725028
 +/// A popup's side of its adapter.
 +#[doc(hidden)] pub struct Popup {
 +    key: usize,
-+    /// Whether clients follow its focus now, and whether they ever did.
-+    focused: bool,
++    /// Whether clients ever followed its focus.
 +    was_followed: bool,
-+    /// Whether clients were told that its menu opened.
-+    is_menu_told: bool,
 +}
 +
 +impl Popup {
@@ -435,7 +355,7 @@ index 000000000..7a7725028
 +        let key = key_of(view);
 +        let before = HANDLERS.with(|all| all.borrow_mut().insert(key, handler));
 +        drop(before);
-+        Self { key, focused: false, was_followed: false, is_menu_told: false }
++        Self { key, was_followed: false }
 +    }
 +
 +    /// Clients follow this popup's focus from now on, or no longer.
@@ -445,7 +365,6 @@ index 000000000..7a7725028
 +        view: &Weak<NSView>,
 +        state: &Rc<RefCell<AdapterState>>,
 +    ) {
-+        self.focused = focused;
 +        if !focused {
 +            self.unfollow();
 +            return;
@@ -457,7 +376,6 @@ index 000000000..7a7725028
 +            state: Rc::downgrade(state),
 +        });
 +        FOLLOWED.with(|followed| *followed.borrow_mut() = now);
-+        self.tell_menu(state);
 +    }
 +
 +    fn unfollow(&self) {
@@ -469,28 +387,10 @@ index 000000000..7a7725028
 +        });
 +    }
 +
-+    /// Says once that the menu opened: when the popup has the focus and its tree is there.
-+    #[doc(hidden)] pub fn tell_menu(&mut self, state: &RefCell<AdapterState>) {
-+        if !self.focused || self.is_menu_told {
-+            return;
-+        }
-+        let opened = state.try_borrow().ok().and_then(|s| s.adapter.menu_event(true));
-+        if let Some(opened) = opened {
-+            self.is_menu_told = true;
-+            CoreAdapter::raise_events(opened);
-+        }
-+    }
-+
-+    /// The popup goes, its panel still there: says that the menu closed, and gives the focus back
-+    /// to the window the popup opened from. A popup opened from a popup leaves that to the first.
++    /// The popup goes, its panel still there: gives the focus back to the window the popup opened
++    /// from. A popup opened from a popup leaves that to the first.
 +    #[doc(hidden)] pub fn close(&mut self, view: &Weak<NSView>, state: &RefCell<AdapterState>) {
 +        let is_heard = state.try_borrow().is_ok_and(|s| s.adapter.is_active());
-+        if self.is_menu_told {
-+            let closed = state.try_borrow().ok().and_then(|s| s.adapter.menu_event(false));
-+            if let Some(closed) = closed {
-+                CoreAdapter::raise_events(closed);
-+            }
-+        }
 +        self.unfollow();
 +        let handler = HANDLERS.with(|all| all.borrow_mut().remove(&self.key));
 +        drop(handler);

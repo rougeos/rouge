@@ -828,6 +828,13 @@ def rows_focused(client, rows):
     return [n["name"] for n in rows if FOCUSED in client.node(n["path"])["states"]]
 
 
+def holders(client, rows):
+    """The role and the name of what holds each row directly, each once. Role 33 is a menu."""
+    above = [re.findall(r"'(/[^']*)'", client.prop(n["path"], "Accessible", "Parent")) for n in rows]
+    held = [client.node(p[-1]) if p else {"role": "?", "name": ""} for p in above]
+    return sorted({(n["role"], n["name"]) for n in held})
+
+
 def press_row(client, row):
     """A row pressed from the bus; its answer, "" when the bus refuses the call (atspi.py)."""
     return client.call(row["path"], "org.a11y.atspi.Action.DoAction", "0")
@@ -847,6 +854,9 @@ def read(work, surfaces):
         open_menu(a, ctl, w)
         rows = rows_read(client, names)
         check(f"os.{path}.reader.items", [n["name"] for n in rows] == names, {"rows": [(n["role"], n["name"]) for n in rows], "open": is_open(a)})
+        # A group between a menu and its rows takes VoiceOver's own press from them (macOS).
+        held = holders(client, rows)
+        check(f"os.{path}.reader.menu", held == [("33", "Edge")], {"held by": held})
         moves = []
         for name in names[:2]:
             key(ctl, DOWN)
