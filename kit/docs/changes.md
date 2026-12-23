@@ -29,6 +29,17 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. The picture of the song playing: `player.artwork` in `@rouge-kit/system`** (T677). Read with
+  `useSystemValue(player.artwork)`, beside `player.current`: 128 by 128 pixels as `decodedImage` takes
+  them, or `undefined`.
+  - `player.current` has a new field, `track`, the song's number. Show a picture only when its own
+    `track` is that one: it comes after the song.
+  - Watch it only where it is drawn: each new song then starts a program.
+  - The program that finds it is not in the image yet (T675): until it is, no song has a picture.
+    First it takes one that a player sends inside its message, and a file of a sandboxed app's own;
+    not a web address ([packages/system/README.md](../packages/system/README.md),
+    "`player.artwork`").
+
 - **Note. Starting an installed app again reaches the one that is open** (T661;
   [proposals/second-start.md](proposals/second-start.md)). A click on its icon arrives as an activate, a
   file opened with it as an open, as for an app of the image. Before, the second start found the name

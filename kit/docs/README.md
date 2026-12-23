@@ -93,6 +93,7 @@ reference; the parts dated in their text are records.
 | [proposals/hybrid-components.md](proposals/hybrid-components.md) | Hybrid apps: components written in Rust inside an app and used typed from TSX; what a developer writes, three places the component could run, four ways to produce its TypeScript types, loading and shipping its native part, the path to an all-Rust app, a prototype of the type generation; for the owner's choice (T395, 2026-12-22) |
 | [proposals/held-input.md](proposals/held-input.md) | Input in order: a press or a key that comes while the app is still answering the one before is held until the app has answered; what is held, what never waits, the bound, the cost and the checks (T444, 2026-12-22; the choices are the kit coordinator's) |
 | [proposals/quick-look.md](proposals/quick-look.md) | Quick Look: the interface an app calls (`<QuickLook>`), why it holds wherever the panel is drawn, the keyboard, what the framework lacks for it, and the bars proposed; for the kit coordinator to rule on (T102, 2026-12-23) |
+| [proposals/now-playing-artwork.md](proposals/now-playing-artwork.md) | The picture of what is playing: who finds, fetches and decodes what a player names, which addresses are followed, the bounds, and what is seen (T677, 2026-12-23) |
 
 ## The design language
 
