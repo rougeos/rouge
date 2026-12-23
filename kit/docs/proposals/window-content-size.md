@@ -2,7 +2,7 @@
 
 **Status: the design for T668, 2026-12-23.** The kit coordinator has ruled on it and the apps side
 agrees (section 9). The prop is written, with the renderer's patch and the compositor's 8 points
-(section 8); `useDisplayScale` is not. What an app's author needs is in
+(section 8); `useDisplayScale` is a task of its own (T762). What an app's author needs is in
 [app-structure.md](../app-structure.md#a-window-that-opens-at-its-documents-size).
 
 **How claims are marked.** **(R)** read in our code, on main or on T590's branch, and not run.
@@ -20,9 +20,8 @@ case we see space around)."
   window keeps its size, and a later value does nothing.
 - A size the person set wins over it. It wins over `kit.size`. `kit.minSize` and the room on the
   screen bound it.
-- A point and a screen pixel are kept apart. The prop is in points. An app that wants one image
-  pixel on one screen pixel divides by the display's scale, which it cannot read today: a hook is
-  proposed.
+- The prop is in points, and so is a picture at 100%: one image pixel is one point, at every scale
+  of the display (the owner, section 3). Preview gives the picture's own width and height.
 - **Two things differ from what was expected.** A picture too big for the screen should keep its
   shape, or nearly every camera photo opens with bands at its sides (section 2). And a window for
   each document needs several windows in one app, which the framework does not have (section 5).
@@ -134,41 +133,27 @@ having the compositor tell every app a room that much smaller. It is a question 
 **A point** is the unit of every size an app writes. **A screen pixel** is a dot of the display. At
 a scale of 1 they are the same. At a scale of 2, a point is 2 × 2 pixels.
 
-Which of the two an image pixel fills at 100% is the owner's to say (T685). The prop is the same for
-both answers; only what Preview passes differs:
+**One image pixel is one point at 100%** (T685). The owner, 2026-12-23: "My first choice would be 1
+pixel image = 1 point. But check what macOS does." The apps side checked: Apple's guide documents
+the same default for images. So Preview passes `{ width: image.width, height: image.height }`, and
+divides by nothing.
 
-- one image pixel is **one point**: `{ width: image.width, height: image.height }`;
-- one image pixel is **one screen pixel**: the same, each divided by the scale.
+The other answer was one image pixel on one screen pixel: the same, each divided by the scale. What
+Preview's window is, with its minimum of 500 × 320 and enough room on the screen, and what it would
+have been:
 
-What Preview's window would be, with its minimum of 500 × 320 and enough room on the screen:
-
-| Image | Scale 1, both answers | Scale 2, a point | Scale 2, a screen pixel |
+| Image | Scale 1, both answers | Scale 2, a point (chosen) | Scale 2, a screen pixel |
 | --- | --- | --- | --- |
 | 864 × 540 | 880 × 592 | 880 × 592 | **500 × 322**, 26 of space at each side |
 | 320 × 200 | 500 × 320 | 500 × 320 | 500 × 320 |
 | 1600 × 1000 | 1616 × 1052 | 1616 × 1052 | 816 × 552 |
 
-The first row is worth seeing before the choice is made: with screen pixels, an 864-pixel picture
-on a display of scale 2 is under the minimum width.
-
-**Reading the scale.** An app cannot read it today: nothing in the packages gives it (R). Proposed:
-
-```ts
-const scale = useDisplayScale(); // 1, 1.25, 2: screen pixels in a point, on this window's display
-```
-
-- Preview needs it for its picture as well as its window: `<Image fit="none">` draws an image pixel
-  on a point (R).
-- It is right before the window is first shown. The backend knows the scale before the first
-  frame (R). The app's first render may come sooner than that (C): the window then waits for the
-  render that follows the scale, so that a size worked out from a wrong one is never used.
-- A size that is not whole is rounded up to a whole point: 864 pixels at a scale of 1.25 are 691.2
-  points, and the content is 692 wide.
+**Reading the scale.** Neither the window's size nor `<Image fit="none">`, which draws an image pixel
+on a point (R), needs it. An app that has a picture decoded at the size it is shown does:
+`useDisplayScale` (T762).
 
 **A second display.** The window keeps its size in points when it moves to a display of another
-scale. `useDisplayScale` changes, and the app draws again. With screen pixels, a picture shown at
-100% then takes twice the points, or half; whether Preview keeps 100% or keeps the picture fitted
-is Apps' to say. Our compositor drives one display today (R), so this is seen on macOS only.
+scale, and a picture at 100% keeps its place in it.
 
 ## 4. A window that is restored
 
@@ -248,7 +233,6 @@ another size. All fail on main, where the prop does not exist.
 | very small, 320 × 200, minimum 500 × 320 | the window is the minimum; the picture is in the middle at its own size, not enlarged |
 | too big, 6000 × 4000, 6000 × 500, 1200 × 8000 | the window is inside the room; with `isProportional` the content keeps the picture's shape down to the minimum |
 | with a sidebar; with no `WindowContent` | the content is what was asked |
-| in screen pixels, at scale 2 and 1.25 | the window's buffer holds the picture pixel for pixel |
 | late, at 100 ms and at 2 s, with `isLoading` | the first opens at the document's size; the second at `kit.size`, and stays |
 | given again after the window is shown | nothing moves; one line in development |
 | a kept size with it | the kept size is used (with T565) |
@@ -291,7 +275,7 @@ content").
   entry, so the prop would do nothing there).
 
 In order: the prop and the size on Linux with the fork's patch and the first checks; macOS;
-`useDisplayScale`; then T565's kept size and T681's early size as they land.
+then T565's kept size and T681's early size as they land.
 
 ## 9. Ruled, agreed and open
 
@@ -301,8 +285,8 @@ In order: the prop and the size on Linux with the fork's patch and the first che
 2. `isProportional` is built: the owner allows space around a picture only at the minimum size, and
    the app cannot compute it.
 3. The 8 points at the edge of the room are told to every app by the compositor, as its own commit.
-4. `useDisplayScale` is designed here, and built only if the owner's answer on T685 is screen
-   pixels. It is then its own commit in T668.
+4. `useDisplayScale` is not needed for this. It is built all the same, for pictures decoded at the
+   size they are shown, as T762.
 5. T565 reports only sizes the person set. T681's early size is an optional step.
 6. The measured layout during T590's hold is tried first, since the rest leans on it. If it does not
    work, that comes back for a ruling before any size is added up by hand.
@@ -316,6 +300,8 @@ In order: the prop and the size on Linux with the fork's patch and the first che
 - With no size at 150 ms, the window opens at `kit.size` with its loading state, and the picture is
   then fitted with no visible resize.
 
-**Open.** The owner's, already asked by the apps side in T685: a point or a screen pixel, a window
-for each document or one that is reused, and a PDF's first size. For a PDF kept at 920 × 620,
+**Answered by the owner** (T685, 2026-12-23): one image pixel is one point at 100%.
+
+**Open.** The owner's, already asked by the apps side in T685: a window for each document or one that
+is reused, and a PDF's first size. For a PDF kept at 920 × 620,
 Preview leaves the prop out and `kit.size` applies.
