@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:45Z
+updated: 2026-12-23T19:45Z
 blocked: Waiting for feedback on the Attach and Save design. The real granting path depends on the portal.
 waiting: the owner
 parent: T651
@@ -164,3 +164,4 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-23T18:40Z Kit measured 14.9 seconds for 1,000 items on a simulated slow volume. During confirmation, keep the dialog visible with a progress indication and Cancel available. Do not give an estimate when the number of remaining items is unknown.
   - T948 checks the portal knows the user can still cancel. The design review remains open.
 - 2026-12-23T18:45Z Kit confirmed the waiting interval. Report true from first presentation to close, including matching, reloading and checking the selection. Report false while a closed dialog is handing off. Omit a caller that has gone away. T948 exercised both versions against controlled time.
+- 2026-12-23T19:45Z T997 found that a selected folder disables Attach and Save can submit the draft instead of navigating. With focus in the table, let the default action enter the folder. In the filename field preserve submit. Navigation never grants the folder. See T943 and T1001.

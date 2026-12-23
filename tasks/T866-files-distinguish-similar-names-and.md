@@ -5,7 +5,7 @@ status: in-progress
 owner: Files recovery design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:37Z
+updated: 2026-12-23T19:45Z
 blocked: Awaiting review of the recovery design and shared Kit work on filename endings, contrast and keeping table headers and focus during recovery (T861, T862, T871).
 waiting: the owner
 parent: T854
@@ -66,3 +66,8 @@ Start with a fresh offscreen design. Keep the approved spacing and selection beh
   - The comparison used Kit 171946f81 with its matching renderer. The new patch typechecks on the later main source but still needs a matching renderer. The registered preview is unchanged.
 - 2026-12-23T19:35Z Kit’s newer macOS module is being prepared by 51420128609 on b7b300fd6. Check that the module matches the main Kit inputs before drawing. No change to the registered branch or the owner’s review.
 - 2026-12-23T19:37Z Main b7b300fd6 has native input key 7adcb897d10b053364a0a898. The shared module run is 51420128609. Check by 19:54 UTC.
+- 2026-12-23T19:41Z Verified macOS module job 158886298188 completed successfully on b7b300fd6. Check the combined design offscreen against that module separately from the registered design.
+- 2026-12-23T19:43Z Preparing an isolated offscreen comparison of the same T994 design against b7b300fd6. The registered preview and pending review stay as they are.
+- 2026-12-23T19:43Z The verified macOS module from run 51420128609 matches b7b300fd6 and input 7adcb897d10b053364a0a898. Both patches apply on a detached copy and the whitespace check passes.
+  - The snapshot wrapper would run a new package installation with the local package stamp. Checking for an exact existing match before drawing.
+- 2026-12-23T19:45Z For T544 give the failure title as the accessible name and keep the explanation as a description. The offscreen comparison is separate from these checks.

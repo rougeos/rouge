@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:27Z
+updated: 2026-12-23T19:45Z
 waiting: the owner
 parent: T572
 preview: canvas kit/t644-files-default-source: Open With; Default App Unavailable; No Other App; App Failed to Start; Only One Viewer; Can’t Read Preferences
@@ -100,3 +100,5 @@ Keep the current selection and folder on cancellation, failure or a missing app.
   - “Copy this file out of the temporary folder before opening it in another app.”
 - 2026-12-23T14:24Z T854 and T855 reproduced clipping at 680 × 360. Six viewer choices partly hide both buttons. With nine the actions are gone. Kit T860 tracks the constraint. Keep the controls available while the choices scroll.
 - 2026-12-23T14:27Z Kit accepted the T860 case. Its proposal keeps the title and buttons visible and lets the description and choices scroll in a limited height. Verify focus tracking in the shared overlay.
+- 2026-12-23T19:45Z T997 found that accessible Open selects and invokes in one call. The draft checks the requested name against the previous selection. A newly selected document can miss its first Open.
+  - Bind the request to the invoked key and folder. Dispatch once when that selection matches, and discard it on navigation or another selection. Preserve T921 ordering for an explicit multi-file Open. T1001 covers Table availability.

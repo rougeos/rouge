@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:34Z
+updated: 2026-12-23T19:45Z
 blocked: The controller and native trial passed. Waiting for T976 on main, the T659 design review, actual Table integration and the normal workflow.
 parent: T659
 ---
@@ -97,3 +97,4 @@ Files currently knows that a row is a link. The row alone does not say what it p
 - 2026-12-23T19:34Z Confirmed 61 of 61 on x86_64 gh-51418797263, including the same native batch, byte name and destination changes as arm64. File links, broken links and loops stayed disabled. Entering a folder link kept the Save draft. A destination change did not open either folder.
   - This exercised the chooser with controlled rows. The scratch fixture reported a React act warning in each run. Clean up that boundary before promoting the trial to a suite. No change is active in the real dialogs.
 - 2026-12-23T19:34Z blocked: The controller and native trial passed. Waiting for T976 on main, the T659 design review, actual Table integration and the normal workflow.
+- 2026-12-23T19:45Z Integrate the default action from T659 on the focused table. Confirm folder links enter their current destination without granting the link or submitting a Save draft. Kit T1001 covers accessible availability.
