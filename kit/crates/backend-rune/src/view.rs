@@ -330,8 +330,6 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // Its part in the window's shape on our compositor (shape.rs): what moves the window, what
     // keeps its presses there, where the controls go.
     e = crate::shape::element(e, h, n, id);
-    // Its part in the window's material on our compositor (material.rs).
-    e = crate::material::element(e, n, id);
     if let Some(r) = forced_ring.as_ref().filter(|_| boxed.is_none()) {
         // A preview of keyboard focus: the ring drawn as the focus ring is, but always.
         e = e.outline(r.0, r.1, paint::cv(&r.2, dark))
@@ -352,6 +350,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some(m) = &p.matched {
         e = e.matched(m.clone())
     }
+    // Its part in the window's material on our compositor (material.rs).
+    e = crate::material::element(e, n, id, plan.layout.is_none() && p.matched.is_none());
     // UI-thread bindings
     if let Some(binds) = &p.bind {
         let mut sh = shared();

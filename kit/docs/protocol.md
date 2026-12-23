@@ -314,12 +314,14 @@ off. So a style paints the opaque form by default and the translucent tint only 
 is: the frame's chrome is `bg-chrome translucent:bg-material`.
 
 - **Linux, on our compositor** (a window opened for its shape, above, whose compositor also
-  offers `desktop/compositor/protocols/rouge-material-v1.xml`): after each frame the backend
-  tells the compositor the marked elements' rectangles as drawn (at most 16, whole points), and
-  reads its answer, whether it draws the blur (it does not when the desktop turned it off). The blur's size and strength are the compositor's
-  own; nothing of what is behind comes back to the app. The
-  background the backend paints behind every window's content is painted beside the marked
-  elements only while the window is translucent: under them it would hide the blur.
+  offers `desktop/compositor/protocols/rouge-material-v1.xml`): the backend tells the compositor
+  the marked elements' rectangles (at most 16, whole points), and reads its answer, whether it
+  draws the blur (it does not when the desktop turned it off). The blur's size and strength are
+  the compositor's own; nothing of what is behind comes back to the app.
+  - The rectangles go with the frame that draws the elements there, from the window's first. An
+    element that moves on a curve is the exception: it is told as drawn, one frame late.
+  - The background the backend paints behind every window's content is painted beside the marked
+    elements only while the window is translucent: under them it would hide the blur.
 - **Elsewhere, for now:** nothing is asked, and `translucent:` never applies.
 
 The Rust interface (designed, specs/13-app-framework.md, section 5) takes the same names: the

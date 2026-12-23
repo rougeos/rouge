@@ -525,8 +525,9 @@ mod wl {
         };
         SHAPED.with(|s| {
             let mut s = s.borrow_mut();
-            if s.as_ref().is_some_and(|s| s.toplevel_ptr != toplevel) {
-                // Another toplevel: the old one's shape went with it (only destroy is allowed).
+            if s.as_ref().is_some_and(|s| s.toplevel_ptr != toplevel || !s.toplevel.is_alive()) {
+                // Another toplevel, maybe at the same address (a window opened again): the old
+                // one's shape went with it (only destroy is allowed).
                 *s = None;
             }
             if s.is_none() {

@@ -13,7 +13,10 @@ compositor's control socket (`material`: what it draws):
 - the compositor turns its blur off (`set_material`): the app is told, and the frame's fill is the
   opaque form (`bg-chrome`); on again, translucent again;
 - the window resized: the rectangle told follows, and sampled frames of the material's new part
-  show no stale pixels (each the same as at rest).
+  show no stale pixels (each the same as at rest);
+- the rectangle is told with the frame that draws the material there, from the window's opening on
+  and through the resize, never after it (the app's count of those told late, `late`, stays 0): a
+  frame late, the new part shows what is behind the window not blurred.
 
 What the chrome shows (over a window of two flat colors, red at the start and blue at the end, in
 light and in dark): the color behind each of its ends, which nothing of ours may lie over (the
@@ -29,7 +32,11 @@ What is opaque (the window opens with alpha on our compositor, and says what is 
 - the divided layout (no material): the whole window less its corners, and a material window
   wholly behind it costs no blur while it stays there (its picture is kept, not made again);
 - a panel of material that jumps 200 points in one frame, beside parts declared opaque: no frame
-  shows a stale or dark pixel where it lands.
+  shows a stale or dark pixel where it lands, and its rectangle is told with that frame.
+
+A window opened again: an app that runs without a window has its window closed and opened again,
+KEPT_CLOSES times in one process, and each window is shaped and blurred as the first (matched by
+its address alone, a new window was sometimes taken for the closed one, whose objects are dead).
 
 Then the same app in the session's compositor, which has no such protocol: nothing is asked
 (`window`'s `material` is null) and the frame is the opaque form.
@@ -50,7 +57,7 @@ after an app's report waits for them in the compositor's frames (`frames`, then 
 frames at most, and never for a fixed pause: on-again-shown and the jump case's rest do.
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import os, shutil, sys, tempfile, threading, time
+import json, os, shutil, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -65,6 +72,8 @@ from kitapp import find  # noqa: E402
 
 # The window's own background in light (kit_core::theme::window_background).
 BACKGROUND = (0xF4, 0xF5, 0xF8)
+# How many times the kept app's window is closed and opened again.
+KEPT_CLOSES = 6
 
 
 def alpha(fill):
@@ -202,6 +211,7 @@ def run(scale, work):
         stale = [c for c in seen if c is not None and ref is not None and max(abs(c[k] - ref[k]) for k in range(3)) > 4
                  and c != px(at_rest, points[1])]
         check(f"{tag}.resized-no-stale", ref is not None and not stale, {"at_rest": ref, "seen": seen})
+        check(f"{tag}.with-its-frame", m.get("late") == 0, {"material": m})
     except Exception as e:  # noqa: BLE001
         check(f"{tag}.ran", False, repr(e))
     finally:
@@ -322,6 +332,8 @@ def run_jump(scale, work):
         moved = px(shot(), 340, 230)
         check(f"{tag}.no-stale", not bad and max(abs(moved[k] - panel[k]) for k in range(3)) <= 4,
               {"bad": bad[:12], "n_bad": len(bad), "pictures": n, "frames": sorted(frames_seen)[:30], "since": f0, "panel": panel, "content": content, "after": moved})
+        after = a.inspect.call("window").get("material") or {}
+        check(f"{tag}.with-its-frame", after.get("late") == 0 and after.get("rects") != m.get("rects"), {"before": m, "after": after})
     except Exception as e:  # noqa: BLE001
         check(f"{tag}.ran", False, repr(e))
     finally:
@@ -466,6 +478,46 @@ def run_behind(scale, work):
         stop(comp, log, log_path, f"compositor-material-behind-{scale}.log")
 
 
+def run_kept(scale, work):
+    """An app that runs without a window: its window closed and opened again in one process."""
+    name = f"kit-material-kept-{scale}"
+    comp, log, log_path, rt, ctl = start(scale, work, name)
+    tag = f"material.kept.scale-{scale}"
+    a, seen = None, []
+    try:
+        folder = os.path.join(work, name)
+        os.mkdir(folder)
+        with open(os.path.join(folder, "package.json"), "w") as f:
+            json.dump({"name": "material-kept", "private": True, "kit": {"id": "com.rougeos.test.MaterialKept", "runsWithoutWindow": True}}, f)
+        a = open_app(140 + scale, rt, name, {"APP_WINDOW_LAYOUT": "kept"}, cwd=folder)
+
+        def as_wanted():
+            """The one window, not seen before, shaped and its material blurred."""
+            if a.p.poll() is not None:
+                return "ended"
+            ws = window(ctl)
+            if len(ws) != 1 or ws[0]["id"] in seen or not ws[0].get("shape"):
+                return None
+            stats = ask(ctl, {"cmd": "material"}).get("stats") or {}
+            return ws[0]["id"] if stats.get("materials") == 1 and stats.get("admitted") == 1 else None
+        for _ in range(KEPT_CLOSES + 1):
+            got = wait_for(as_wanted, 5, 0.02)
+            if not isinstance(got, int):
+                break
+            seen.append(got)
+            if len(seen) <= KEPT_CLOSES:
+                ask(ctl, {"cmd": "close", "id": got})
+        check(f"{tag}.reopened", len(seen) == KEPT_CLOSES + 1 and a.p.poll() is None,
+              {"windows": seen, "wanted": KEPT_CLOSES + 1, "exit": a.p.poll(), "now": window(ctl),
+               "app": open(a.err_path, errors="replace").read()[-600:]})
+    except Exception as e:  # noqa: BLE001
+        check(f"{tag}.ran", False, repr(e))
+    finally:
+        if a:
+            a.stop()
+        stop(comp, log, log_path, f"compositor-material-kept-{scale}.log")
+
+
 def run_elsewhere():
     """The session's compositor, which has no material protocol: nothing asked, opaque."""
     a = None
@@ -502,6 +554,7 @@ def main():
             run_divided(scale, work)
             run_jump(scale, work)
             run_behind(scale, work)
+        run_kept(1, work)
         run_elsewhere()
     finally:
         shutil.rmtree(work, ignore_errors=True)

@@ -3,7 +3,7 @@
 // search field, and in the content a switch between the toolbar's control sizes, so one window
 // shows where the window's own controls go at each size.
 import { useState, type FC } from "react";
-import { render } from "@rouge-kit/react";
+import { render, Window } from "@rouge-kit/react";
 import { squarePen } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import { Column, IconButton, Row, SearchField, SegmentedControl, Toolbar, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame, type ControlSize } from "../../src/index.ts";
@@ -94,6 +94,9 @@ const ColorsEnd = tiwi.view`
   bg-[#2040c0]
 `;
 
+// How long the kept app's window stays closed before it opens again (KeptWindow).
+const REOPEN_MS = 100;
+
 // A window that marks a panel (JumpPanel) and paints nothing else (APP_WINDOW_LAYOUT=bare): the
 // framework's own background is beside it.
 const BareRoot = tiwi(Column)`
@@ -181,4 +184,23 @@ const AppWindow: FC = () => {
   );
 };
 
-render(<AppWindow />);
+// The window of an app that runs without one, opened again a moment after each close (material.py,
+// APP_WINDOW_LAYOUT=kept, started in a folder whose package.json declares `kit.runsWithoutWindow`).
+const KeptWindow: FC = () => {
+  const [isOpen, setOpen] = useState(true);
+
+  if (!isOpen) return null;
+
+  return (
+    <Window
+      onClose={() => {
+        setOpen(false);
+        setTimeout(() => setOpen(true), REOPEN_MS);
+      }}
+    >
+      <AppWindow />
+    </Window>
+  );
+};
+
+render(MODE === "kept" ? <KeptWindow /> : <AppWindow />);

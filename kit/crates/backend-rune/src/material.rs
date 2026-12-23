@@ -5,12 +5,11 @@
 //! that names the protocol, as shape.rs is for the window's shape.
 //!
 //! Only for a window opened for our compositor's shape (shape.rs, `active`): the same compositor,
-//! the same frameless window. After each drawn frame, [`frame_drawn`] tells the compositor the
-//! marked elements' rectangles as drawn, when they changed (whole points from the window's
-//! top-left; the compositor cuts them to the window's rounded outline), and reads its answer,
-//! whether it draws the blur: that is the window's `translucent` state (`Host::translucent`), for
-//! `translucent:` styles. A compositor that does not offer the protocol, or does not draw it,
-//! leaves the state off, and the material's opaque form is painted.
+//! the same frameless window. The compositor is told the marked elements' rectangles when they
+//! change (whole points from the window's top-left; it cuts them to the window's rounded
+//! outline), and answers whether it draws the blur: that is the window's `translucent` state
+//! (`Env::translucent`), for `translucent:` styles. A compositor that does not offer the protocol,
+//! or does not draw it, leaves the state off, and the material's opaque form is painted.
 //!
 //! The objects are made on the window's own Wayland connection, for the window's own surface
 //! (`rune::wayland_surface`), and made again for a new one. Their events go to a queue of ours,
@@ -18,16 +17,21 @@
 //! window draws nothing (its blur turned off or on), and the view is then run again at once.
 //!
 //! From the first frame. The frame being built that first has a marked element opens our objects
-//! ([`is_translucent`]), so the compositor's answer is known before that frame is painted, and
-//! its rectangles, as laid out, are told before its commit ([`ground`]): the first frame with
-//! the material shows the blur, never the opaque form first.
+//! ([`is_translucent`]), so the compositor's answer is known before that frame is painted: the
+//! first frame with the material shows the blur, never the opaque form first.
+//!
+//! With its own frame. The rectangles are told before the frame that has them is painted, so that
+//! they go with its commit ([`ground`]): told after it, one frame would show the tint over what is
+//! behind the window as it is, not blurred, wherever the material just came (a window made wider,
+//! a panel that jumps). That needs to know where the material will be drawn: where it is laid out,
+//! unless it moves there on a curve. Then it is told after each drawn frame, one frame late.
 //!
 //! Nothing of ours lies under the material. The background the backend paints behind every
 //! window's content (view.rs) would hide the blur: the tint would be mixed with it. While the
 //! window is translucent it is painted beside the material only ([`ground`]), where an app that
-//! marks a part of its window may paint nothing. In a frame where the material moves it is left
-//! out whole: where the material will be drawn on its way is not known, and a frame of the
-//! background under it would flash.
+//! marks a part of its window may paint nothing. In a frame where the material moves on a curve it
+//! is left out whole: where the material will be drawn on its way is not known, and a frame of
+//! the background under it would flash.
 //!
 //! What is opaque. Such a window opens with alpha (window.rs), so that its material's tint is
 //! translucent over the blur; it still tells the compositor what is opaque, on its surface, with
@@ -35,8 +39,9 @@
 //! - painted in the opaque form: the whole window, less its corners (the compositor's);
 //! - translucent: the window less the material's rectangles, once they and the window's size
 //!   are what they were at the frame before and our background is painted beside them; while
-//!   they change, nothing (the smaller when one must lag); and from the opaque form to the translucent one, nothing first, a frame before
-//!   the translucent form is painted, so that no translucent pixel is ever declared opaque.
+//!   they change, nothing (the smaller when one must lag); and from the opaque form to the
+//!   translucent one, nothing first, a frame before the translucent form is painted, so that no
+//!   translucent pixel is ever declared opaque.
 //! The renderer leaves the region to us (`rune::wayland_host_owns_opaque_region`, the fork's
 //! patch `host-opaque-region`): it is told only when it changes. Something that may move the
 //! material (a batch of the app's applied, a new size) clears it before that frame is drawn, so
@@ -55,9 +60,33 @@ use crate::view::Host;
 /// The protocol's bound: at most 16 rectangles a surface.
 const RECTS_MAX: usize = 16;
 
+/// A marked element. Rectangles are in window points; one with no area: not yet.
+struct Part {
+    /// As drawn, written by the renderer as it paints.
+    drawn: Live<[f32; 4]>,
+    /// As laid out for the frame last built.
+    laid: [f32; 4],
+    /// It lands at once where it is laid out: nothing moves it there on a curve.
+    lands: bool,
+    /// The last drawn frame had it where it was laid out.
+    at_rest: bool,
+}
+
+impl Part {
+    fn new() -> Self {
+        Part { drawn: Live::new([0.0; 4]), laid: [0.0; 4], lands: false, at_rest: false }
+    }
+
+    /// Whether the frame being built draws it at `to`, where it is laid out.
+    fn is_drawn_at(&self, to: &[f32; 4]) -> bool {
+        let drawn = self.drawn.get();
+        !has_area(&drawn) || is_near(&drawn, to) || (self.lands && self.at_rest)
+    }
+}
+
 thread_local! {
-    /// The marked elements, with their rectangles as drawn (window points).
-    static PARTS: RefCell<HashMap<NodeId, Live<[f32; 4]>>> = RefCell::new(HashMap::new());
+    /// The marked elements.
+    static PARTS: RefCell<HashMap<NodeId, Part>> = RefCell::new(HashMap::new());
     static TOO_MANY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The window's size as last built, in points.
     static SIZE: std::cell::Cell<(f32, f32)> = const { std::cell::Cell::new((0.0, 0.0)) };
@@ -68,8 +97,9 @@ thread_local! {
 /// The most rectangles the opaque region is made of; past it, nothing is declared opaque.
 const OPAQUE_MAX: usize = 64;
 
-/// A node as it is built: when it is marked, its drawn rectangle published.
-pub(crate) fn element(e: El, n: &Node, id: NodeId) -> El {
+/// A node as it is built: when it is marked, its drawn rectangle published. `lands`: it has no
+/// curve to move on, its own or one it follows.
+pub(crate) fn element(e: El, n: &Node, id: NodeId, lands: bool) -> El {
     if !crate::shape::active() || !crate::shape::on_window_thread() {
         return e;
     }
@@ -77,8 +107,12 @@ pub(crate) fn element(e: El, n: &Node, id: NodeId) -> El {
         PARTS.with(|m| m.borrow_mut().remove(&id));
         return e;
     }
-    let live = PARTS.with(|m| m.borrow_mut().entry(id).or_insert_with(|| Live::new([0.0; 4])).clone());
-    e.drawn_rect_into(&live)
+    PARTS.with(|m| {
+        let mut m = m.borrow_mut();
+        let part = m.entry(id).or_insert_with(Part::new);
+        part.lands = lands;
+        e.drawn_rect_into(&part.drawn)
+    })
 }
 
 /// The marked elements of the tree, those of the frame being built.
@@ -92,9 +126,8 @@ fn marked(h: &Host) -> impl Iterator<Item = (&NodeId, &Node)> {
 pub(crate) fn is_translucent(h: &Host) -> bool {
     #[cfg(target_os = "linux")]
     if crate::shape::active() {
-        if marked(h).next().is_some() && wl::open_for_window() {
-            // Nothing of this window is laid out yet.
-            SIZE.with(|c| c.set((0.0, 0.0)));
+        if marked(h).next().is_some() {
+            wl::open_for_window();
         }
         return wl::drawn();
     }
@@ -108,49 +141,48 @@ pub(crate) enum Ground {
     /// Behind everything, as in any window: it is not translucent, or has no material.
     Whole,
     /// In these rectangles (x, y, width, height), beside the material; none in a frame where
-    /// the material moves.
+    /// the material moves on a curve.
     Beside(Vec<[i32; 4]>),
 }
 
-/// The window's own background for the frame being built. The material's place is read from the
-/// layout, which settles before the frame is painted (`Cx::window_layout`: the view runs again
-/// in the same commit when what it read moved), and is told to the compositor here the first
-/// time, for the frame's own commit.
+/// The window's own background for the frame being built, and the material's rectangles told for
+/// that frame's own commit. Its place is read from the layout, which settles before the frame is
+/// painted (`Cx::window_layout`: the view runs again in the same commit when what it read moved).
 pub(crate) fn ground(h: &Host, cx: &Cx<Host>, env: &Env) -> Ground {
     GROUND.with(|g| g.set(true));
     if !env.translucent {
         return Ground::Whole;
     }
-    let size = (env.width, env.height);
-    let before = SIZE.with(std::cell::Cell::get);
-    let left_out = || {
-        GROUND.with(|g| g.set(false));
-        Ground::Beside(Vec::new())
-    };
-    if before != (0.0, 0.0) && before != size && marked(h).next().is_some() {
-        // A new size: the material moves. Not read, so that a resize runs one view a frame.
-        return left_out();
-    }
     let laid: Vec<(NodeId, [f32; 4])> = marked(h).filter_map(|(id, n)| Some((*id, cx.window_layout(&n.key)?))).filter(|(_, r)| has_area(r)).collect();
     if laid.is_empty() {
         return Ground::Whole;
     }
-    #[cfg(target_os = "linux")]
-    wl::tell_first(rounded(laid.iter().map(|(_, r)| *r)));
-    let moves = PARTS.with(|m| {
-        let m = m.borrow();
-        laid.iter().any(|(id, to)| m.get(id).map(Live::get).is_some_and(|at| has_area(&at) && (0..4).any(|i| (at[i] - to[i]).abs() > 0.5)))
+    let is_known = PARTS.with(|m| {
+        let mut m = m.borrow_mut();
+        laid.iter().fold(true, |is_known, (id, to)| {
+            let Some(part) = m.get_mut(id) else { return is_known };
+            part.laid = *to;
+            is_known && part.is_drawn_at(to)
+        })
     });
-    if moves {
-        return left_out();
+    if !is_known {
+        // Told as drawn, after the frame (`frame_drawn`).
+        GROUND.with(|g| g.set(false));
+        return Ground::Beside(Vec::new());
     }
+    #[cfg(target_os = "linux")]
+    wl::tell_for_frame(rounded(laid.iter().map(|(_, r)| *r)));
     let holes: Vec<[i32; 4]> = laid.iter().map(|(_, r)| grown(r)).collect();
     // In too many parts: painted whole, as nothing is then declared opaque either.
-    less(vec![[0, 0, size.0.ceil() as i32, size.1.ceil() as i32]], &holes).map_or(Ground::Whole, Ground::Beside)
+    less(vec![[0, 0, env.width.ceil() as i32, env.height.ceil() as i32]], &holes).map_or(Ground::Whole, Ground::Beside)
 }
 
 fn has_area(r: &[f32; 4]) -> bool {
     r[2] > 0.0 && r[3] > 0.0
+}
+
+fn is_near(a: &[f32; 4], b: &[f32; 4]) -> bool {
+    a.iter().zip(b).all(|(a, b)| (a - b).abs() <= 0.5)
 }
 
 /// A rectangle grown to whole points.
@@ -187,7 +219,7 @@ pub(crate) fn layout_may_change() {
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 /// The marked rectangles as last drawn, grown to whole points (what the opaque region leaves out).
 fn covered() -> Vec<[i32; 4]> {
-    PARTS.with(|m| m.borrow().values().map(Live::get).filter(has_area).map(|r| grown(&r)).collect())
+    PARTS.with(|m| m.borrow().values().map(|p| p.drawn.get()).filter(has_area).map(|r| grown(&r)).collect())
 }
 
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -245,9 +277,10 @@ fn subtract(a: [i32; 4], b: [i32; 4]) -> Vec<[i32; 4]> {
 }
 
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-/// The marked rectangles as last drawn, as they are told.
+/// The marked rectangles as last drawn, as they are told: as laid out for one that is there, as
+/// `ground` tells it (what is drawn may be moved to whole pixels).
 fn current() -> Vec<[i32; 5]> {
-    rounded(PARTS.with(|m| m.borrow().values().map(Live::get).collect::<Vec<_>>()).into_iter())
+    rounded(PARTS.with(|m| m.borrow().values().map(|p| if p.at_rest { p.laid } else { p.drawn.get() }).collect::<Vec<_>>()).into_iter())
 }
 
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -276,13 +309,15 @@ fn rounded(rects: impl Iterator<Item = [f32; 4]>) -> Vec<[i32; 5]> {
     rects
 }
 
-/// After each drawn frame of the window: the rectangles told when they changed, and the
-/// compositor's answer read. A change of either asks for one more frame (whose commit carries
-/// the rectangles); a change of the answer also runs the view again, for `translucent:` styles.
+/// After each drawn frame of the window: the rectangles told when they are not those told for the
+/// frame (`ground`), and the compositor's answer read. A change of either asks for one more frame
+/// (whose commit carries the rectangles); a change of the answer also runs the view again, for
+/// `translucent:` styles.
 pub(crate) fn frame_drawn() {
     if !crate::shape::active() {
         return;
     }
+    PARTS.with(|m| m.borrow_mut().values_mut().for_each(|p| p.at_rest = is_near(&p.drawn.get(), &p.laid)));
     #[cfg(target_os = "linux")]
     {
         let frame = Frame {
@@ -332,11 +367,12 @@ fn answered(_drawn: bool) {
     });
 }
 
-/// The inspect interface's `window` request: what was last told, and the compositor's answer.
+/// The inspect interface's `window` request: what was last told, the compositor's answer, and how
+/// often translucent material was told only after the frame that drew it (`late`).
 pub(crate) fn report() -> serde_json::Value {
     #[cfg(target_os = "linux")]
-    if let Some((rects, drawn, opaque)) = wl::told() {
-        return serde_json::json!({ "rects": rects, "drawn": drawn, "opaque": opaque });
+    if let Some((rects, drawn, opaque, late)) = wl::told() {
+        return serde_json::json!({ "rects": rects, "drawn": drawn, "opaque": opaque, "late": late });
     }
     serde_json::Value::Null
 }
@@ -385,6 +421,8 @@ mod wl {
         qh: QueueHandle<Answer>,
         material: RougeMaterialV1,
         told: Option<Vec<[i32; 5]>>,
+        /// How many times the rectangles changed after a translucent frame had drawn them.
+        late: u64,
         /// The answer last handed to the view (the form it paints).
         drawn: bool,
         /// The opaque region was cleared for the translucent form, which is handed to the view
@@ -479,6 +517,7 @@ mod wl {
                 qh,
                 material,
                 told: None,
+                late: 0,
                 // At once: nothing was declared opaque on this surface yet.
                 drawn,
                 cleared: false,
@@ -546,7 +585,8 @@ mod wl {
         };
         MARKED.with(|m| {
             let mut m = m.borrow_mut();
-            if m.as_ref().is_some_and(|m| m.surface_ptr == surface) {
+            // The same address may be another surface: a window opened again, its closed one's freed.
+            if m.as_ref().is_some_and(|m| m.surface_ptr == surface && m.surface.is_alive()) {
                 return false;
             }
             // Another surface: the old one's object went with it (only destroy is allowed).
@@ -565,12 +605,13 @@ mod wl {
         MARKED.with(|m| m.borrow().as_ref().is_some_and(|m| m.drawn))
     }
 
-    /// The first rectangles of a window, told before the frame that has them is painted: they go
-    /// with its commit.
-    pub(super) fn tell_first(rects: Vec<[i32; 5]>) {
+    /// The rectangles of the frame being built, told before it is painted: they go with its
+    /// commit.
+    pub(super) fn tell_for_frame(rects: Vec<[i32; 5]>) {
         MARKED.with(|m| {
-            if let Some(marked) = m.borrow_mut().as_mut().filter(|m| m.told.as_ref().is_none_or(Vec::is_empty)) {
-                marked.tell(rects);
+            if let Some(marked) = m.borrow_mut().as_mut()
+                && marked.tell(rects)
+            {
                 let _ = marked.conn.flush();
             }
         })
@@ -632,7 +673,10 @@ mod wl {
             // A new region goes out with a commit: one frame for it.
             want |= marked.set_opaque(opaque);
             marked.last = Some(now);
-            want |= marked.tell(current());
+            if marked.tell(current()) {
+                want = true;
+                marked.late += u64::from(marked.drawn);
+            }
             let _ = marked.conn.flush();
             (want, changed.is_some())
         })
@@ -652,9 +696,9 @@ mod wl {
         })
     }
 
-    /// What was last told, and the compositor's answer.
-    pub(super) fn told() -> Option<(Vec<[i32; 5]>, bool, Vec<[i32; 4]>)> {
-        MARKED.with(|m| m.borrow().as_ref().map(|m| (m.told.clone().unwrap_or_default(), m.drawn, m.opaque.clone().unwrap_or_default())))
+    /// What was last told, the compositor's answer, and how often it was told late.
+    pub(super) fn told() -> Option<(Vec<[i32; 5]>, bool, Vec<[i32; 4]>, u64)> {
+        MARKED.with(|m| m.borrow().as_ref().map(|m| (m.told.clone().unwrap_or_default(), m.drawn, m.opaque.clone().unwrap_or_default(), m.late)))
     }
 }
 
@@ -691,10 +735,22 @@ mod tests {
     }
 
     #[test]
+    fn a_part_is_told_with_its_frame_unless_it_moves_on_a_curve() {
+        let (from, to) = ([0.0, 0.0, 640.0, 400.0], [0.0, 0.0, 720.0, 400.0]);
+        let part = |drawn, lands, at_rest| Part { drawn: Live::new(drawn), laid: from, lands, at_rest };
+        assert!(part([0.0; 4], false, false).is_drawn_at(&to), "its first frame");
+        assert!(part(from, true, true).is_drawn_at(&to), "it lands at once");
+        assert!(!part(from, false, true).is_drawn_at(&to), "it moves on a curve");
+        assert!(!part(from, true, false).is_drawn_at(&to), "it was drawn elsewhere than laid out");
+        assert!(part(to, false, true).is_drawn_at(&to), "it did not move");
+    }
+
+    #[test]
     fn too_many_holes_declare_nothing() {
         let holes: Vec<[i32; 4]> = (0..40).map(|i| [i * 15 + 3, i * 9 + 2, 4, 4]).collect();
         assert!(opaque((640.0, 400.0), 0, &holes).is_empty());
     }
+
     #[test]
     fn what_is_declared_opaque_is_within_the_background() {
         let panel = grown(&[40.3, 195.0, 199.4, 119.5]);
