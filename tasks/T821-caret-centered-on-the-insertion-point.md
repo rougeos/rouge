@@ -5,7 +5,7 @@ status: queued
 owner: no agent yet
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:50Z
+updated: 2026-12-23T14:53Z
 ---
 
 ## Goal
@@ -21,3 +21,7 @@ Found by the emoji picker's agent on 2026-12-23.
 - [ ] The caret is centered on the insertion point in every text input, at scale 1, 1.5 and 2, on whole pixels
 - [ ] At the start and the end of a line it is not cut by the field's edge
 - [ ] kit/docs/caret.md says so; the pictures and the caret's checks hold it
+
+## Log
+
+- 2026-12-23T14:53Z From the emoji picker's work (T616): the same shift draws the caret over the first letter of a placeholder, in an empty focused field. Seen in 8x off-screen pictures, with and without a side padding. No task of its own: centering the caret is the fix to try first.

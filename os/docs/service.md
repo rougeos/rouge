@@ -64,6 +64,7 @@ Start from `os/services/example/units/rouge-example.service` and its socket. It 
 | `UMask=0077` | Files that others can read | Nothing |
 | `LimitCORE=0` | Core dumps of a process that holds secrets | Debugging by core dump |
 | `MemoryMax=`, `TasksMax=` | A runaway or a flood taking the machine | Set your real numbers and say how you chose them |
+| `MemorySwapMax=0` | A service at its `MemoryMax=` going on into swap. Without this line the limit ends nothing: what is over it is swapped out, the service and its callers slow down, and the flood goes on (seen on the desktop's portal service, T340) | A service that keeps much memory it rarely reads. Say so, and give it a real number |
 | `StateDirectory=rouge/area/services/<service>`, `StateDirectoryMode=0700` | (Where your state lives; next section) | |
 | `Requires=`/`After=rouge-machine-area.service`, `AssertPathIsMountPoint=/var/lib/rouge/area` | Starting before your state can be read, or with the area not mounted: the area's service can be active with nothing mounted, and your state folder and a new secret would then go to `/var`, in memory (seen; the dependency alone did not stop it). The assert is checked before systemd makes any folder | A machine with no TPM has no machine area: your service does not start there |
 

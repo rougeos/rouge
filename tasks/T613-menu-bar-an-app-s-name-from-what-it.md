@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:13Z
+updated: 2026-12-23T15:30Z
 blocked: step 2 (names read from installed apps' own files) starts after T677's artwork has landed: the same agent does both
 ---
 
@@ -87,3 +87,12 @@ Two steps:
   - Hidden removes the id from later folders, and a shadowed entry's window class goes;
   - the four checks repaired. A small tool now sees every call the helper makes about a file, so a check can leave one unanswered (a hung file system) and can say what was opened.
   - Next: that run, then each fault put in on the build machine to see its check fail, and the numbers measured again.
+- 2026-12-23T14:52Z On it again after the restart. Its run of 50add09f (51353071146): every check of the apps passes but one, and the fault was in the checks' own tool.
+  - Folders that are not there were said not to answer. The tool that sees the helper's calls never answered one whose path it could not read, and Rust's library makes such a call once, with no path, to learn whether the kernel has it. The folder's thread was stuck on the tool, not in the helper.
+  - The tool now lets such a call go on.
+  - Found in the numbers of the same run, and changed: one more app installed was told after 212 ms, 110 before the repairs. The file an installer writes beside the entry cost a rest of its own. All that comes in one rest is now looked at together.
+  - Main is merged in, so that the run that goes now is of what would land.
+- 2026-12-23T15:17Z The hosted run on 844e83754 is green on arm64, and the coordinator has read and accepted the reader's three files whole.
+  - One comment corrected since (42d84b5cc).
+  - The fourteen faults are waiting for a place on the build machine. After them: the numbers and the as-built notes in the documents.
+- 2026-12-23T15:30Z The documents now hold the green run's figures and what was built otherwise (ea1557da7). The faults still wait for a place on the build machine.
