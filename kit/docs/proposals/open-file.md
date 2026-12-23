@@ -181,6 +181,22 @@ holds that now.
 | files up to the bound on all bytes | 72 ms | 2.1 MB |
 | the worst single file at its bound (512 KB) | 4 ms | 12 MB |
 
+**Real entries,** 2,117 of them from about 1,370 Fedora packages, read on 2026-12-23. 449 declare a kind:
+
+| | |
+| --- | --- |
+| 403 | have a place for a file that the rule takes |
+| 39 | have no place for one |
+| 7 | are refused by the rule |
+
+- **None of the 7 is a loss for files.** Four are VLC's, for discs (`dvd://%f`); VLC's own entry is taken.
+  Two are old ones with a quoted `%c`. One hands an address to a shell (`sh -c "… %u; …"`), which is what
+  the rule is for.
+- **The 39 with no place** are opened by GIO and KDE, which add the file at the end. Ours leaves them out.
+  An app installed as a Flatpak would gain nothing by it: with no place, Flatpak passes no file on, and
+  the app would get a path that its sandbox cannot see.
+- The image's own three entries are all taken or have no kind (read by the OS coordinator).
+
 **Not run yet:** a real user manager, since the build machine's container has none, so an app's own scope
 was tried only in part (a held process, on the image, by the OS coordinator); a real Flatpak; Files' own
 unit as the caller.
@@ -206,6 +222,11 @@ unit as the caller.
 
 ## Known limits
 
+- **A sandboxed app can change the file it is opened with.** Flatpak's file forwarding always asks for
+  reading and writing, and nothing in the app or its entry changes that (tried on the image by the OS
+  coordinator, T701). Reading alone is possible: this code would give the document itself, with that right
+  only, and start the app with the path it got. Which apps get which right is the owner's question on T625,
+  the same as for an Open dialog. Until it is answered, no app may say that it cannot change the file.
 - **An app that answers with the bus's own errors** is asked again until the 10 seconds end. The errors
   "nobody has this name" and "disconnected" mean that the app was ending, and they do not say who sent
   them. An app outside a sandbox can send them itself; it only delays its own opening.

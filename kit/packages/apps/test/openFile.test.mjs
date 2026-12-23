@@ -5,7 +5,7 @@
 //
 // Not reached here: the scope a started app gets of the user manager, which no container has, and
 // a process in a sandbox (crates/core/src/apps.rs has that answer).
-import { after, before, test } from "node:test";
+import { after, afterEach, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
@@ -74,6 +74,9 @@ after(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
+// The apps of a test are its own, also when it fails.
+afterEach(() => rmSync(at("installed/applications"), { recursive: true, force: true }));
+
 const file = (name) => {
   const path = Buffer.concat([Buffer.from(at("files") + "/"), Buffer.from(name)]);
   writeFileSync(path, "");
@@ -91,8 +94,9 @@ const program = (name, more = "") =>
   put(
     at("bin", name),
     `#!/bin/sh
+output=$(readlink /proc/$$/fd/1)
 { printf '%s\\n' "$@"; echo "kit=\${KIT_PROBE-none} session=\${SESSION_PROBE-none} in=$(pwd)"
-  grep SigIgn /proc/self/status; ls /proc/$$/fd | tr '\\n' ' '; readlink /proc/$$/fd/0; } >"$0.part"
+  grep SigIgn /proc/self/status; ls /proc/$$/fd | tr '\\n' ' '; readlink /proc/$$/fd/0; echo "output=$output"; } >"$0.part"
 mv "$0.part" "$0.report"
 ${more}
 `,
@@ -135,7 +139,6 @@ test("a program gets the file's exact name, the session's variables and nothing 
   // Its three standard ones (Node marks the last two as closed when a program begins), and the
   // shell's own: its hold on its script (10 or 255, by the shell) and on the output it set aside.
   assert.match(open, /^0 1 (10 )?2 (255 )?\/dev\/null$/);
-  forget("org.example.Exec");
 });
 
 test("a started program goes on when the app that started it ends", { skip }, async () => {
@@ -145,19 +148,23 @@ test("a started program goes on when the app that started it ends", { skip }, as
   execFileSync(process.execPath, ["--input-type=module", "-e", code], { stdio: ["ignore", "inherit", "inherit"] });
   assert.ok(!existsSync(at("bin/outlives.done")));
   await until(() => existsSync(at("bin/outlives.done")), "end of the program");
-  forget("org.example.Exec");
 });
 
 test("a program starts whole from a process that has closed its own input and output", { skip }, async () => {
   entry("org.example.Exec", `Exec=${program("closed")} %f`);
+  // The native module is loaded first: its own files would take the two numbers.
   const code = `import { closeSync } from "node:fs";
-    import { openFile } from ${JSON.stringify(new URL("../src/index.ts", import.meta.url).href)};
+    import { appsForFile, openFile } from ${JSON.stringify(new URL("../src/index.ts", import.meta.url).href)};
+    const path = ${JSON.stringify(file("closed.kit").toString())};
+    await appsForFile(path);
     closeSync(0);
     closeSync(1);
-    process.exit((await openFile(${JSON.stringify(file("closed.kit").toString())})).kind === "delivered" ? 0 : 1);`;
+    process.exit((await openFile(path)).kind === "delivered" ? 0 : 1);`;
   execFileSync(process.execPath, ["--input-type=module", "-e", code], { stdio: ["ignore", "ignore", "inherit"] });
-  assert.match((await report("closed")).at(-2), /^0 1 (10 )?2 (255 )?\/dev\/null$/);
-  forget("org.example.Exec");
+  // Its output is nobody's: not the link it was held by, which had the number of ours.
+  const [, , , open, output] = await report("closed");
+  assert.match(open, /^0 1 (10 )?2 (255 )?\/dev\/null$/);
+  assert.equal(output, "output=/dev/null");
 });
 
 test("a bus that does not answer keeps a program from starting, and no bus at all does not", { skip }, async () => {
@@ -184,7 +191,6 @@ test("a bus that does not answer keeps a program from starting, and no bus at al
     if (XDG_RUNTIME_DIR !== undefined) process.env.XDG_RUNTIME_DIR = XDG_RUNTIME_DIR;
     silent.close();
   }
-  forget(id);
 });
 
 test("no app, several, a choice that is gone, and no file", { skip }, async () => {
@@ -219,7 +225,6 @@ test("no app, several, a choice that is gone, and no file", { skip }, async () =
 test("a program that cannot begin", { skip }, async () => {
   entry("org.example.Bad", `Exec=${put(at("bin/bad"), "no program", 0o755)} %f`);
   assert.equal((await openFile(file("d.kit"))).kind, "startFailed");
-  forget("org.example.Bad");
 });
 
 test("an app of ours that runs takes a file, and its refusals are told apart", { skip }, async () => {
@@ -238,7 +243,6 @@ test("an app of ours that runs takes a file, and its refusals are told apart", {
   assert.ok(kinds.has("delivered") && kinds.has("refused"), [...kinds].join());
   assert.deepEqual(many.find((r) => r.kind === "refused"), { kind: "refused", reason: "byApp", app });
   ours.kill("SIGKILL");
-  forget(id);
 });
 
 test("an app of ours that does not run is started by the bus, or cannot be", { skip }, async () => {
@@ -249,7 +253,6 @@ test("an app of ours that does not run is started by the bus, or cannot be", { s
   service(id, `echo $$ >${at("started.pid")}; exec env KIT_OPENS=${KIND} ${process.execPath} ${receiver} ${id} --from-bus`);
   assert.deepEqual(await openFile(path), { kind: "delivered", app: { id, name: id } });
   children.push(Number(readFileSync(at("started.pid"), "utf8")));
-  forget(id);
 });
 
 test("an app is not started for a request that was given up", { skip }, async () => {
@@ -266,7 +269,6 @@ test("an app is not started for a request that was given up", { skip }, async ()
   // The same app, asked for and not given up, is.
   assert.equal((await openFile(path)).kind, "startFailed");
   assert.ok(existsSync(at("given-up.started")));
-  forget(id);
 });
 
 test("an app of the system's with no unit of the system's is not used, running or not", { skip }, async () => {
@@ -308,7 +310,6 @@ test("an app whose own files never answer leaves four threads waiting, however o
   await until(() => waiting() === 0, "end of the reads");
   assert.equal((await openFile(path)).kind, "delivered");
   app.kill("SIGKILL");
-  forget(id);
 });
 
 test("an app that never answers is asked once, and can be given up", { skip }, async () => {
@@ -328,5 +329,4 @@ test("an app that never answers is asked once, and can be given up", { skip }, a
   assert.deepEqual(await both[0], { kind: "noAnswer", app });
   assert.ok(Date.now() - began < 16_000, `${Date.now() - began} ms`);
   hung.kill("SIGKILL");
-  forget(id);
 });
