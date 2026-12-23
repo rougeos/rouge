@@ -31,10 +31,10 @@
 //!   thread is begun for it.
 //! - [`release`]: at the start of `closing` (and at the end of a start by the bus of an app that is
 //!   not kept, whose calls were all refused or that had none, [`first_call`]) the gate shuts
-//!   ([`shut`]): an open still being judged is answered `Ending` at once, and every call from then
-//!   on is answered `com.rougeos.Launch.Ending` at the top of the handler, with nothing of it read or judged, or
-//!   is left unread when the connection closes (the bus then answers its caller `NoReply`). Then
-//!   the name is let go, and what the bus had already routed here is read for at most
+//!   ([`Gate::settle`]): an open still being judged is answered `Ending` at once, and every call from
+//!   then on is answered `com.rougeos.Launch.Ending` at the top of the handler, with nothing of it read
+//!   or judged, or is left unread when the connection closes (the bus then answers its caller
+//!   `NoReply`). Then the name is let go, and what the bus had already routed here is read for at most
 //!   DRAIN_WITHIN. Our launcher sends a launch answered `Ending` again, to the next process.
 //!
 //! **What a launch is answered, when a start by the bus takes it before the app's code has loaded**
