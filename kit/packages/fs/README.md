@@ -1,11 +1,11 @@
 # @rouge-kit/fs
 
-What Node's own calls cannot do safely with a person's files. Five today: renaming an item without
-ever replacing another ([D505](../../../decisions/D505-rename-without-overwriting.md)), moving one to
-another folder in the same way, moving one to the Trash and back, opening an item only if it is a
-regular file, and knowing later whether an item is still the same one. Everything else an app does
-with files is `node:fs`. It runs in the app, with the app's own permissions; there is no service
-behind it.
+What Node's own calls cannot do safely with a person's files. Six today: renaming an item without
+ever replacing another ([D505](../../../decisions/D505-rename-without-overwriting.md)), moving or
+copying one to another folder in the same way, moving one to the Trash and back, opening an item only
+if it is a regular file, and knowing later whether an item is still the same one. Everything else an
+app does with files is `node:fs`. It runs in the app, with the app's own permissions; there is no
+service behind it.
 
 ## `renameWithoutReplacing(directory, from, to)`
 
@@ -103,6 +103,61 @@ Only `moved` changed anything:
 - `intoItself`, `missing` and `unsupported` are told apart by a look at the folders after the system
   refused. If they change in that moment, the reason can be the wrong one; nothing was moved.
 - The same folder given twice is a rename, and answers as one.
+
+## `copyWithoutReplacing(from, to, { signal, onProgress })`
+
+Copies one regular file to another open folder, only if its name is free there, with a count to show
+and a way to stop.
+
+```ts
+const stop = new AbortController();
+const result = await copyWithoutReplacing(
+  { directory: work, name: "Film.mov" },
+  { directory: archive, name: "Film.mov" },
+  { signal: stop.signal, onProgress: ({ phase, completedBytes, totalBytes }) => show(phase, completedBytes, totalBytes) },
+);
+```
+
+- **Nothing has the name until the copy is whole and on the disk.** The name is then given in one call
+  of the system's, which never replaces. After any answer but `copied` there is nothing new in the
+  destination. The source is only read.
+- **If the app ends in the middle**, nothing is left over on btrfs, ext4 or XFS: the unfinished file
+  has no name, and the system gives its room back. On FAT, exFAT and macOS it is a hidden file,
+  `.copy-….part`, and stays.
+- **Two files of one volume can share their data** (btrfs, XFS, APFS). The copy is then made at once:
+  `isShared` is true, `completedBytes` is 0 and `onProgress` is not called. Show no speed.
+- **Each copy has a thread of its own**, so a long one does not hold up the app's other file work. How
+  many run at once is the app's choice.
+- Its permissions and its modification date come with it, where the volume can hold them. Not kept
+  today: extended attributes, and the holes of a sparse file, which take their full size.
+
+**`onProgress`** is called at most every 100 ms and at each change of `phase`:
+
+| `phase` | |
+| --- | --- |
+| `copying` | First at 0 bytes. `totalBytes` is the file's size when it was opened. |
+| `finalizing` | All is written, and the disk is waited for. The copy can still fail. |
+
+**`signal`** stops the copy. Wait for the result, which alone tells how it ended: a copy that has its
+name already is `copied`, and in `finalizing` a cancel can take a moment.
+
+| `kind` | |
+| --- | --- |
+| `copied` | Done, with `completedBytes` and `isShared`. |
+| `exists` | The destination has an item of that name. `sizes` has the `incoming` and the `existing` one, in bytes; it is missing if that item is not a regular file, or came while the file was copied. |
+| `missing` | The source has no entry of that name. |
+| `notRegular` | The entry is a folder, a link (which is not followed), a pipe or a device. |
+| `sourceChanged` | The file changed while it was read. A new call reads it again. |
+| `canceled` | |
+| `noSpace` | The destination's volume is full, or the person's share of it. |
+| `unsupported`, `invalidName` | As for the rename. `unsupported` comes before any data is copied. |
+| `failed` | Any other reason, as the system's `code`, with the `side` it is about: `from` or `to`. A file too large for a FAT volume is `EFBIG`. |
+
+- `exists` is first looked for before anything is copied, and decided at the end.
+- A change of the source is known by its size and its modification time. A program that sets the time
+  back is not noticed.
+- To move a file to another volume, do not delete the source on `copied` alone: the name may not have
+  reached the disk yet. That is not part of this package today.
 
 ## The Trash: `moveToTrash`, `putBack`, `readTrashRecord`
 
@@ -315,6 +370,8 @@ The operations are in `kit_core::fs`, with the same results:
 - `rename_without_replacing` (`crates/core/src/fs.rs`): `Result<(), RenameError>`.
 - `move_without_replacing` (`crates/core/src/fs/moving.rs`): `Result<(), MoveError>`.
 - `open_regular_file` (`crates/core/src/fs/open.rs`): `Result<File, OpenError>`.
+- `copy_without_replacing` (`crates/core/src/fs/copy.rs`): `Result<Copied, CopyError>`. It blocks until
+  the end, so give it a thread; a `CopyControl` shared with it has the count and the cancel.
 - `move_to_trash`, `put_back` and `read_trash_record` (`crates/core/src/fs/trash.rs`):
   `Result<OsString, TrashError>`, `Result<bool, TrashError>` (true if the record is left) and
   `Result<TrashRecord, RecordError>`.

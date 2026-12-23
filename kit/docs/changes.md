@@ -116,6 +116,14 @@ Each entry says what changed, and one of:
   or at the size it last had, until the window was resized. It is now drawn at the box's size. An app
   that gave each its own `testID` to get around it may go back to one.
 
+- **New. A copy with a count and a cancel, never replacing anything: `copyWithoutReplacing` in
+  `@rouge-kit/fs`** (T800; [packages/fs/README.md](../packages/fs/README.md)). For one regular file,
+  between two folders the app has open.
+  - Nothing has the name until the copy is whole and on the disk. A cancel or a refusal leaves
+    nothing.
+  - `isShared` says that the volume made the copy at once, without writing: show no speed then.
+  - A folder, extended attributes and sparse files are not covered yet.
+
 - **New. To the Trash and back, never replacing anything: `moveToTrash`, `putBack` and
   `readTrashRecord` in `@rouge-kit/fs`** (T784; [packages/fs/README.md](../packages/fs/README.md)).
   - Over a Trash folder the app has open, in the freedesktop layout. One item a call.
