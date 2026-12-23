@@ -485,7 +485,7 @@ def run_kept(scale, work):
     tag = f"material.kept.scale-{scale}"
     a, seen = None, []
     try:
-        folder = os.path.join(work, name)
+        folder = os.path.join(work, name + "-app")
         os.mkdir(folder)
         with open(os.path.join(folder, "package.json"), "w") as f:
             json.dump({"name": "material-kept", "private": True, "kit": {"id": "com.rougeos.test.MaterialKept", "runsWithoutWindow": True}}, f)
