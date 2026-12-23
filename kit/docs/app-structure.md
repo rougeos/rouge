@@ -471,9 +471,10 @@ An app that shows Open and Save dialogs for others (`serveFileRequests`, `@rouge
 ordinary window for each, over the window that asked:
 
 ```tsx
-<Window key={request.id} title={request.title ?? t`Open`} parent={request.parent} isModal={request.isModal} onClose={cancel}>
+<Window key={request.id} id={`dialog:${request.id}`} title={request.title ?? t`Open`} parent={request.parent} isModal={request.isModal} onClose={cancel}>
 ```
 
+- `id` is one of its own for each request, so that two dialogs at once are two windows.
 - `parent` is the window that asked, as the request gives it: the dialog opens over it and stays over it.
   It is handed on and nothing else, never shown or logged.
 - `isModal` holds that window while the dialog is open: it takes no press and no key. It is let go when the
