@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T18:15Z
+updated: 2026-12-23T18:27Z
 blocked: Waiting for owner feedback on the full setup design. T864 separately covers the first sign-in boundary.
 waiting: the owner
 parent: T118
@@ -83,3 +83,5 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-23T14:39Z blocked: Waiting for owner feedback on the full setup design. T864 separately covers the first sign-in boundary.
 - 2026-12-23T14:39Z T870 tracks confirmation labels that end in an ellipsis in a narrow panel. The short sample fits. Kit has the longer example.
 - 2026-12-23T18:15Z Kit T870 is on main in 91f0ea560. Confirmation labels can wrap, and pressing any line changes the checkbox. Allow the row to grow for translations. The current design preview stays unchanged.
+- 2026-12-23T18:27Z The T964 replay restored three unfinished choices across two Back actions. Cancelling both edits resumed the partial Mail selection. Reordering the questions kept every draft but changed which edit came first.
+  - Derive progress from stable answers and drafts. Retain the order in which edits were reopened if exact Back history must survive rearrangement. Personal choices in Settings remain authoritative. T864 and the design review remain open.

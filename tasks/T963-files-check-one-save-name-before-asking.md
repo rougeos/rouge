@@ -5,7 +5,8 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:23Z
+updated: 2026-12-23T18:27Z
+blocked: Waiting for Apps review and Kit verification on both Linux targets.
 parent: T659
 ---
 
@@ -17,11 +18,19 @@ Preserve the public Open selection rules and the no-check trial. Leave the real 
 
 ## Done when
 
-- [ ] Observe a suggestion once its location is ready. For a typed name coalesce edits or flush the current name on the first Save action before Replace. Reject an invalid name. Keep the caller’s exact folder, name and typed result separate from display labels.
-- [ ] Test a changed parent, a newly occupied name, a hidden file, a lost caller and two requests. A late reply or a new listing must never authorize a stale Replace. Only missing can confirm an absent destination. Do not give out an identity or hold a directory while waiting.
+- [x] Observe a suggestion once its location is ready. For a typed name coalesce edits or flush the current name on the first Save action before Replace. Reject an invalid name. Keep the caller’s exact folder, name and typed result separate from display labels.
+- [x] Test a changed parent, a newly occupied name, a hidden file, a lost caller and two requests. A late reply or a new listing must never authorize a stale Replace. Only missing can confirm an absent destination. Do not give out an identity or hold a directory while waiting.
 - [ ] Review against the Kit handoff and run the relevant tests on both Linux targets before landing. Include cancellation, concurrent Open requests and retained window selections.
 
 ## Log
 
 - 2026-12-23T18:23Z started
 - 2026-12-23T18:23Z Starting from ea6b8ffc4. Reusing the existing folder stamp and path checks with a separate one-name Save mode. Keep Open membership strict and retain one observation per draft through the Replace question. A changed listing invalidates it without a new automatic read.
+- 2026-12-23T18:26Z Kit clarified that the original failed or unavailable answer for a listed regular file goes to the check after explicit Replace. An absent name requires missing. A failed parent cannot establish a free destination. No new observation is taken for Replace.
+  - A first test expected the file leaf for an absent suggested file. T954 correctly prefers the explicit draft when both are given. The corrected test now observes that draft as soon as its folder is ready.
+- 2026-12-23T18:27Z Unsigned four-file change sent for Apps review. The controlled 24-character edit made one identity call after settling. The 250 ms interval is the trial value from T960. Pressing Save earlier flushed the current name. Replace reused the original typed answer.
+  - A new file during the check invalidated a positive reply before completion even without watch delivery. Pending observations stopped on edit, visit or cancellation. A simultaneous Open completed independently. A byte parent and a new name were checked with the isolated T941 Kit module.
+  - Strict types passed with Kit a3a7eb578 overlaid in scratch. Six suites passed 170 Linux arm64 checks plus the unreadable-folder check with reduced permissions. Seven unrelated checks skipped. macOS passed 150 with 28 skips. Six repeats of eight focused checks passed. No real pin, visual behavior or T929 policy.
+- 2026-12-23T18:27Z checked: Observe a suggestion once its location is ready. For a typed name coalesce edits or flush the current name on the first Save action before Replace. Reject an invalid name. Keep the caller’s exact folder, name and typed result separate from display labels.
+- 2026-12-23T18:27Z checked: Test a changed parent, a newly occupied name, a hidden file, a lost caller and two requests. A late reply or a new listing must never authorize a stale Replace. Only missing can confirm an absent destination. Do not give out an identity or hold a directory while waiting.
+- 2026-12-23T18:27Z blocked: Waiting for Apps review and Kit verification on both Linux targets.
