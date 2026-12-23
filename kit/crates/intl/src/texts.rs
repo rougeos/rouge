@@ -17,8 +17,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::Deserialize;
 
+use crate::data::FormatData;
 use crate::format::{format, Part};
-use crate::formats::{Clock, FormatData};
+use crate::formats::Clock;
 use crate::language::{with_parents, Rules};
 use crate::message::Message;
 use crate::msg::{text_of, Msg, Value};

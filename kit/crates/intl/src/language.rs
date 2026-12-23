@@ -1,5 +1,5 @@
 //! What is particular to a language: its plural rules, how it writes a number, its direction, and
-//! the languages it falls back to. Only this module and `formats.rs` name ICU4X. The data used here
+//! the languages it falls back to. This module and `data.rs` are those that know ICU4X. The data used here
 //! is ICU4X's own, compiled in (17 KB for every language), so that a program writes a plural with
 //! no file on disk.
 

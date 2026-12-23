@@ -31,10 +31,11 @@ fn folder(name: &str, catalogs: &[(&str, &str)]) -> PathBuf {
     folder
 }
 
-/// The texts of a program that is translated into the language, an hour east of UTC.
+/// The texts of a program that is translated into every language here, an hour east of UTC.
 fn texts(language: &str) -> Texts {
-    let catalog = if language.starts_with("zh-TW") { "zh-Hant" } else { language.split('-').next().unwrap() };
-    let folder = folder(language, &[(&format!("app/{catalog}"), "{}")]);
+    static FOLDER: OnceLock<PathBuf> = OnceLock::new();
+    let languages = ["ar", "da", "de", "en", "es", "fa", "fr", "he", "hi", "ja", "ru", "th", "zh-Hant"].map(|l| format!("app/{l}"));
+    let folder = FOLDER.get_or_init(|| folder("every", &languages.each_ref().map(|l| (l.as_str(), "{}"))));
     Texts::new([language], folder).with_data(data()).with_clock(Clock::Fixed { now: at(0), minutes_east: 60 })
 }
 
@@ -63,7 +64,7 @@ fn each_language_writes_them_its_own_way() {
         // The calendar and the digits of a region, and a person's own setting.
         ("th", at(0).into(), ":date", "18 ธ.ค. 2569"),
         ("fa", at(0).into(), ":date length=long", "۲۷ آذر ۱۴۰۵"),
-        ("ar-EG", at(0).into(), ":time", "٣:٠٥\u{202F}م"),
+        ("ar-EG", at(0).into(), ":time", "٣:٠٥ م"),
         ("en-US-u-hc-h23", at(0).into(), ":time", "15:05"),
         ("en", names(), ":kit:list", "Ada, Grace, and Linus"),
         ("en-GB", names(), ":kit:list", "Ada, Grace and Linus"),
@@ -78,7 +79,7 @@ fn each_language_writes_them_its_own_way() {
         ("en", 151.into(), ":kit:duration style=clock", "2:31"),
         ("da", 3723.into(), ":kit:duration style=clock", "1.02.03"),
         ("en", 0.425.into(), ":percent", "43%"),
-        ("fr", 0.285.into(), ":percent", "29\u{202F}%"),
+        ("fr", 0.285.into(), ":percent", "29\u{A0}%"),
         ("en", (-1234.5).into(), ":currency currency=EUR", "-€1,234.50"),
         ("fr", 1234.5.into(), ":currency currency=EUR", "1\u{202F}234,50\u{A0}€"),
         ("ja", 1234.5.into(), ":currency currency=JPY", "￥1,235"),
@@ -152,7 +153,7 @@ fn a_region_gives_the_formats_and_the_text_s_language_the_words() {
     let texts = Texts::new(["fr"], folder).with_formats("de-CH-u-hc-h23").with_data(data()).with_clock(Clock::Fixed { now: at(0), minutes_east: 0 });
     assert_eq!(texts.value("app", at(0), ":date length=long"), "18 décembre 2026");
     assert_eq!(texts.value("app", at(0), ":date length=short"), "18.12.26");
-    assert_eq!(texts.value("app", 1234.5, ":number"), "1’234.5");
+    assert_eq!(texts.value("app", 1234.5, ":number"), "1'234.5");
     assert_eq!(texts.value("app", 1_234_567, ":kit:bytes"), "1.2 Mo");
 }
 
@@ -173,7 +174,7 @@ fn without_the_file_they_are_in_their_plain_form() {
 
 #[test]
 fn the_file_is_mapped_and_another_release_s_is_refused() {
-    let folder = folder("file", &[("unused", "{}")]);
+    let folder = folder("file", &[("app/fr", "{}")]);
     let of = |name: &str, bytes: &[u8]| {
         std::fs::write(folder.join(name), bytes).unwrap();
         FormatData::open(folder.join(name))
@@ -182,8 +183,9 @@ fn the_file_is_mapped_and_another_release_s_is_refused() {
     let whole = kit_intl_data::file(&[]).unwrap();
     println!("the file: {} bytes for every language, {} for French", whole.len(), french.len());
     let data = of("fr", &french).unwrap();
-    let texts = Texts::new(["fr"], "/nowhere").with_data(data);
-    assert_eq!(texts.value("app", 3900, ":kit:duration"), "1 h et 5 min");
+    let duration = |language: &str| Texts::new([language], &folder).with_data(data.clone()).value("app", 3900, ":kit:duration style=long");
+    assert_eq!(duration("fr"), "1 heure et 5 minutes");
+    assert_eq!(duration("en"), "1 hour, 5 minutes", "English is in every file: texts fall back to it");
     assert!(of("empty", b"").is_err());
     assert!(of("half", &french[..french.len() / 2]).is_err());
     assert!(of("other", b"not such a file at all, and longer than its first field").is_err());

@@ -1,104 +1,18 @@
-//! Dates, times, relative times, lists, durations, percents and currencies, as a language and a
-//! region write them. Beside `language.rs` this is the only module that names ICU4X.
-//!
-//! How each language writes them is in one file, which the image's programs map and a sandboxed
-//! app carries ([`FormatData`]). With no file every format has a plain form (`2026-12-18 14:05`),
-//! so that a program can write its journal before the desktop is there.
-//!
-//! What comes from `icu_experimental`, whose interface may change at each release: relative times,
-//! the names of units, percents and currencies.
+//! Dates, times, relative times, lists, durations, percents and currencies: what is told of a
+//! value, in which units, and its plain form (`2026-12-18 14:05`), which needs no file, so that a
+//! program can write its journal before the desktop is there. How a language writes them is in
+//! `data.rs`.
 
-use std::fs::File;
-use std::io;
-use std::os::fd::AsRawFd;
-use std::path::Path;
-use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use fixed_decimal::Decimal;
 use icu_calendar::types::RataDie;
 use icu_calendar::{Date, Iso};
-use icu_datetime::fieldsets::builder::{DateFields, FieldSetBuilder};
-use icu_datetime::options::{Length, TimePrecision};
-use icu_datetime::DateTimeFormatter;
-use icu_decimal::provider::{DecimalDigitsV1, DecimalSymbolsV1};
 use icu_decimal::DecimalFormatter;
-use icu_experimental::dimension::currency::formatter::CurrencyFormatter;
-use icu_experimental::dimension::currency::CurrencyType;
-use icu_experimental::dimension::percent::formatter::PercentFormatter;
-use icu_experimental::dimension::provider::units::categorized_display_names::UnitsNamesDurationCoreV1;
-use icu_experimental::duration::provider::UnitsDurationDigitalV1;
-use icu_experimental::relativetime::options::Numeric;
-use icu_experimental::relativetime::{RelativeTimeFormatter, RelativeTimeFormatterOptions};
-use icu_list::options::{ListFormatterOptions, ListLength};
-use icu_list::ListFormatter;
-use icu_locale_core::{DataLocale, Locale};
-use icu_locale_fallback::LocaleFallbacker;
-use icu_plurals::provider::PluralsCardinalV1;
-use icu_plurals::PluralRules;
-use icu_provider::prelude::*;
-use icu_provider_adapters::fallback::LocaleFallbackProvider;
-use icu_provider_blob::BlobDataProvider;
-use icu_time::{DateTime, Time};
-use serde::Deserialize;
-use yoke::Yokeable;
+use icu_locale_core::Locale;
 
+use crate::data::{FormatData, ListKind, Written};
 use crate::language::{digits, round};
-
-// ------------------------------------------------------------------ the data
-
-/// How every language writes dates, lists and the rest: the file that `kit-intl-data` makes.
-#[derive(Clone)]
-pub struct FormatData(Arc<LocaleFallbackProvider<BlobDataProvider>>);
-
-impl FormatData {
-    /// Opens the file. It is mapped, so that the programs that open it share its memory, and it
-    /// stays mapped until the program ends: open it once. The file must never be written to in
-    /// place, as one of the image never is.
-    pub fn open(path: impl AsRef<Path>) -> io::Result<FormatData> {
-        let file = File::open(path)?;
-        let length = file.metadata()?.len() as usize;
-        // SAFETY: a new mapping of an open file, read-only, that is never unmapped. Nothing writes
-        // to the file (see above), so the bytes do not change under the slice.
-        let bytes: &'static [u8] = unsafe {
-            let start = libc::mmap(std::ptr::null_mut(), length, libc::PROT_READ, libc::MAP_PRIVATE, file.as_raw_fd(), 0);
-            if start == libc::MAP_FAILED {
-                return Err(io::Error::last_os_error());
-            }
-            std::slice::from_raw_parts(start.cast(), length)
-        };
-        FormatData::included(bytes)
-    }
-
-    /// The same file, carried by the program: `include_bytes!`.
-    pub fn included(bytes: &'static [u8]) -> io::Result<FormatData> {
-        let file = BlobDataProvider::try_new_from_static_blob(bytes).map_err(io::Error::other)?;
-        let data = FormatData(Arc::new(LocaleFallbackProvider::new(file, LocaleFallbacker::new().static_to_owned())));
-        // A file made for another release of ICU4X opens, and has nothing that is asked of it.
-        ListFormatter::try_new_and_unstable(&data, Default::default(), Default::default()).map_err(io::Error::other)?;
-        Ok(data)
-    }
-}
-
-/// The plural rules and the number symbols are compiled in, and left out of the file.
-impl<M> DataProvider<M> for FormatData
-where
-    M: DataMarker,
-    for<'de> <M::DataStruct as Yokeable<'de>>::Output: Deserialize<'de>,
-{
-    fn load(&self, req: DataRequest) -> Result<DataResponse<M>, DataError> {
-        fn compiled_in<C: DataMarker, M: DataMarker>(from: &impl DataProvider<C>, req: DataRequest) -> Result<DataResponse<M>, DataError> {
-            let DataResponse { metadata, payload } = from.load(req)?;
-            Ok(DataResponse { metadata, payload: payload.dynamic_cast()? })
-        }
-        match M::INFO.id {
-            id if id == DecimalSymbolsV1::INFO.id => compiled_in::<DecimalSymbolsV1, M>(&icu_decimal::provider::Baked, req),
-            id if id == DecimalDigitsV1::INFO.id => compiled_in::<DecimalDigitsV1, M>(&icu_decimal::provider::Baked, req),
-            id if id == PluralsCardinalV1::INFO.id => compiled_in::<PluralsCardinalV1, M>(&icu_plurals::provider::Baked, req),
-            _ => self.0.as_deserializing().load(req),
-        }
-    }
-}
 
 // ------------------------------------------------------------------ time
 
@@ -160,13 +74,13 @@ fn machine_s_zone(ms: i64) -> i64 {
     }
 }
 
-struct Wall {
+pub(crate) struct Wall {
     /// Days since 1970-01-01.
     day: i64,
-    date: Date<Iso>,
-    hour: u8,
-    minute: u8,
-    second: u8,
+    pub date: Date<Iso>,
+    pub hour: u8,
+    pub minute: u8,
+    pub second: u8,
     ms: u16,
 }
 
@@ -232,7 +146,7 @@ pub(crate) struct Formats {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Unit {
+pub(crate) enum Unit {
     Second,
     Minute,
     Hour,
@@ -253,34 +167,16 @@ impl Formats {
         Formats { data: None, clock: Clock::Machine, locale, decimal }
     }
 
-    /// A date, a time or both, with MF2's names for their options; what is not given is the
-    /// default: year, month and day, of medium length, to the minute.
+    /// As the language writes it, when there is a file and the file has it.
+    fn written(&self, write: impl FnOnce(&dyn Written, &Locale) -> Option<String>) -> Option<String> {
+        write(self.data.as_ref()?.0.as_ref(), &self.locale)
+    }
+
+    /// A date (its fields and length), a time (its precision) or both, with MF2's names for each;
+    /// an empty one is the default: year, month and day, of medium length, to the minute.
     pub fn date_time(&self, ms: i64, date: Option<(&str, &str)>, precision: Option<&str>) -> String {
         let wall = self.clock.wall(ms);
-        let written = || {
-            let mut fields = FieldSetBuilder::new();
-            if let Some((date_fields, length)) = date {
-                fields.date_fields = Some(match date_fields {
-                    "year-month-day-weekday" => DateFields::YMDE,
-                    "month-day" => DateFields::MD,
-                    "month-day-weekday" => DateFields::MDE,
-                    "year-month" => DateFields::YM,
-                    "weekday" => DateFields::E,
-                    _ => DateFields::YMD,
-                });
-                fields.length = Some(match length {
-                    "long" => Length::Long,
-                    "short" => Length::Short,
-                    _ => Length::Medium,
-                });
-            }
-            fields.time_precision = precision.map(|p| if p == "second" { TimePrecision::Second } else { TimePrecision::Minute });
-            let fields = fields.build_composite_datetime().ok()?;
-            let formatter = DateTimeFormatter::try_new_unstable(self.data.as_ref()?, (&self.locale).into(), fields).ok()?;
-            let time = Time::try_new(wall.hour, wall.minute, wall.second, 0).ok()?;
-            Some(formatter.format(&DateTime { date: wall.date, time }).to_string())
-        };
-        written().unwrap_or_else(|| {
+        self.written(|data, locale| data.date_time(locale, &wall, date, precision)).unwrap_or_else(|| {
             let date = date.map(|_| wall.plain_date());
             let time = precision.map(|p| wall.plain_time(p == "second"));
             [date, time].into_iter().flatten().collect::<Vec<_>>().join(" ")
@@ -299,48 +195,17 @@ impl Formats {
             (s @ 3600..86_400, _) => (Unit::Hour, s / 3600),
             (_, 1..7) => (Unit::Day, days),
             (_, 7..30) => (Unit::Week, days / 7),
-            (_, 30..365) => (Unit::Month, (days as f64 / 30.44) as i64),
-            _ => (Unit::Year, (days as f64 / 365.25) as i64),
+            (_, 30..365) => (Unit::Month, ((days as f64 / 30.44) as i64).max(1)),
+            _ => (Unit::Year, ((days as f64 / 365.25) as i64).max(1)),
         };
-        let n = Decimal::from(n.max(if unit == Unit::Second { 0 } else { 1 }) * seconds.signum());
-        self.written_relative(unit, n, is_short).unwrap_or_else(|| self.date_time(ms, Some(("", "")), Some("")))
-    }
-
-    fn written_relative(&self, unit: Unit, n: Decimal, is_short: bool) -> Option<String> {
-        use RelativeTimeFormatter as R;
-        let data = self.data.as_ref()?;
-        // Words for now, yesterday and tomorrow. "Last month" would be wrong of 35 days ago.
-        let has_words = matches!(unit, Unit::Second | Unit::Day);
-        let options = RelativeTimeFormatterOptions::default().with_numeric(if has_words { Numeric::Auto } else { Numeric::Always });
-        let locale = (&self.locale).into();
-        let formatter = match (unit, is_short) {
-            (Unit::Second, false) => R::try_new_long_second_unstable(data, locale, options),
-            (Unit::Second, true) => R::try_new_short_second_unstable(data, locale, options),
-            (Unit::Minute, false) => R::try_new_long_minute_unstable(data, locale, options),
-            (Unit::Minute, true) => R::try_new_short_minute_unstable(data, locale, options),
-            (Unit::Hour, false) => R::try_new_long_hour_unstable(data, locale, options),
-            (Unit::Hour, true) => R::try_new_short_hour_unstable(data, locale, options),
-            (Unit::Day, false) => R::try_new_long_day_unstable(data, locale, options),
-            (Unit::Day, true) => R::try_new_short_day_unstable(data, locale, options),
-            (Unit::Week, false) => R::try_new_long_week_unstable(data, locale, options),
-            (Unit::Week, true) => R::try_new_short_week_unstable(data, locale, options),
-            (Unit::Month, false) => R::try_new_long_month_unstable(data, locale, options),
-            (Unit::Month, true) => R::try_new_short_month_unstable(data, locale, options),
-            (Unit::Year, false) => R::try_new_long_year_unstable(data, locale, options),
-            (Unit::Year, true) => R::try_new_short_year_unstable(data, locale, options),
-        };
-        Some(formatter.ok()?.format(n).to_string())
+        let n = Decimal::from(n * seconds.signum());
+        self.written(|data, locale| data.relative(locale, unit, n, is_short)).unwrap_or_else(|| self.date_time(ms, Some(("", "")), Some("")))
     }
 
     /// "Ada, Grace and Linus", or with "or".
     pub fn list(&self, texts: &[String], is_or: bool) -> String {
-        let written = || {
-            let (data, locale) = (self.data.as_ref()?, (&self.locale).into());
-            let options = Default::default();
-            let formatter = if is_or { ListFormatter::try_new_or_unstable(data, locale, options) } else { ListFormatter::try_new_and_unstable(data, locale, options) };
-            Some(formatter.ok()?.format(texts.iter()).to_string())
-        };
-        written().unwrap_or_else(|| texts.join(", "))
+        let kind = if is_or { ListKind::Or } else { ListKind::And };
+        self.written(|data, locale| data.list(locale, texts, kind)).unwrap_or_else(|| texts.join(", "))
     }
 
     /// A length of time, by its two largest units ("1 hr, 5 min", "1 hour, 5 minutes"), or as a
@@ -362,42 +227,25 @@ impl Formats {
                 parts.push((n, *name, *plain));
             }
         }
-        let written = || {
-            let data = self.data.as_ref()?;
-            let (width, length) = if style == "long" { ("long", ListLength::Wide) } else { ("short", ListLength::Short) };
-            let units: Vec<String> = parts.iter().map(|(n, name, _)| self.unit(data, *n, name, width)).collect::<Option<_>>()?;
-            let list = ListFormatter::try_new_unit_unstable(data, (&self.locale).into(), ListFormatterOptions::default().with_length(length)).ok()?;
-            Some(list.format(units.iter()).to_string())
-        };
-        written().unwrap_or_else(|| parts.iter().map(|(n, _, plain)| format!("{n} {plain}")).collect::<Vec<_>>().join(" "))
-    }
-
-    /// "5 min" or "5 minutes". ICU4X's own formatter of units takes a unit only from data that is
-    /// compiled in, so its names are read here.
-    fn unit(&self, data: &FormatData, n: u64, name: &str, width: &str) -> Option<String> {
-        let (locale, attributes) = (DataLocale::from(&self.locale.id), format!("{width}-{name}"));
-        let id = DataIdentifierBorrowed::for_marker_attributes_and_locale(DataMarkerAttributes::try_from_str(&attributes).ok()?, &locale);
-        let names: DataResponse<UnitsNamesDurationCoreV1> = data.load(DataRequest { id, ..Default::default() }).ok()?;
-        let plural = PluralRules::try_new_cardinal((&self.locale).into()).ok()?;
-        let n = Decimal::from(n);
-        Some(names.payload.get().get((&n).into(), &plural).interpolate((self.decimal.format(&n),)).to_string())
+        let written = self.written(|data, locale| {
+            let (width, kind) = if style == "long" { ("long", ListKind::Units) } else { ("short", ListKind::ShortUnits) };
+            let units = parts.iter().map(|(n, name, _)| data.unit(locale, *n, &format!("{width}-{name}"), &self.decimal));
+            data.list(locale, &units.collect::<Option<Vec<_>>>()?, kind)
+        });
+        written.unwrap_or_else(|| parts.iter().map(|(n, _, plain)| format!("{n} {plain}")).collect::<Vec<_>>().join(" "))
     }
 
     fn clock_duration(&self, seconds: u64) -> String {
-        let locale = DataLocale::from(&self.locale.id);
-        let request = DataRequest { id: DataIdentifierBorrowed::for_locale(&locale), ..Default::default() };
-        let digital: Option<DataResponse<UnitsDurationDigitalV1>> = self.data.as_ref().and_then(|data| data.load(request).ok());
-        let separator = digital.as_ref().map_or(":", |d| &d.payload.get().separator);
-        let (h, m, s) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
         let padded = |n: u64, width: i16| {
             let mut n = Decimal::from(n);
             n.absolute.pad_start(width);
-            n
+            self.decimal.format(&n).to_string()
         };
         // The separator is the language's. What comes first is written with no zero before it.
-        let parts = if h > 0 { vec![(h, 1), (m, 2), (s, 2)] } else { vec![(m, 1), (s, 2)] };
-        let parts = parts.into_iter().map(|(n, width)| self.decimal.format(&padded(n, width)).to_string());
-        parts.collect::<Vec<_>>().join(separator)
+        let separator = self.written(|data, locale| data.clock_separator(locale));
+        let (h, m, s) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
+        let parts = if h > 0 { vec![padded(h, 1), padded(m, 2), padded(s, 2)] } else { vec![padded(m, 1), padded(s, 2)] };
+        parts.join(separator.as_deref().unwrap_or(":"))
     }
 
     /// A share of one: 0.42 is "42%".
@@ -405,21 +253,12 @@ impl Formats {
         let Some(mut share) = digits(n) else { return format!("{n}%") };
         share.multiply_pow10(2);
         round(&mut share, 0);
-        let written = || {
-            let formatter = PercentFormatter::try_new_unstable(self.data.as_ref()?, (&self.locale).into(), Default::default()).ok()?;
-            Some(formatter.format(&share).to_string())
-        };
-        written().unwrap_or_else(|| format!("{share}%"))
+        self.written(|data, locale| data.percent(locale, &share)).unwrap_or_else(|| format!("{share}%"))
     }
 
     /// An amount of a currency, given by its code, with as many digits as the currency has.
     pub fn currency(&self, n: f64, code: &str) -> String {
         let Some(amount) = digits(n) else { return format!("{code} {n}") };
-        let written = || {
-            let currency = CurrencyType::try_from_str(code).ok()?;
-            let formatter = CurrencyFormatter::try_new_symbol_unstable(self.data.as_ref()?, (&self.locale).into(), currency, Default::default()).ok()?;
-            Some(formatter.format_fixed_decimal(&amount).to_string())
-        };
-        written().unwrap_or_else(|| format!("{code} {amount}"))
+        self.written(|data, locale| data.currency(locale, &amount, code)).unwrap_or_else(|| format!("{code} {amount}"))
     }
 }

@@ -127,13 +127,11 @@ macro_rules! one_for_all_languages {
 }
 one_for_all_languages!(icu::calendar::provider::CalendarJapaneseModernV1, icu::experimental::dimension::provider::currency::fractions::CurrencyFractionsV1);
 
-/// The file's bytes, with the languages named and their regions (`fr`, `zh`), or with every
-/// language ICU4X publishes when none is.
+/// The file's bytes, with the languages named and their regions (`fr`, `zh`) and with English,
+/// which texts fall back to; or with every language ICU4X publishes when none is named.
 pub fn file(languages: &[&str]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     let mut families = languages.iter().map(|l| Ok(DataLocaleFamily::with_descendants(l.parse()?))).collect::<Result<Vec<_>, Box<dyn std::error::Error>>>()?;
-    if families.is_empty() {
-        families.push(DataLocaleFamily::FULL);
-    }
+    families.push(if languages.is_empty() { DataLocaleFamily::FULL } else { DataLocaleFamily::with_descendants("en".parse()?) });
     let mut bytes = Vec::new();
     let driver = ExportDriver::new(families, DeduplicationStrategy::Maximal.into(), LocaleFallbacker::new().static_to_owned());
     driver.export(&Published, BlobExporter::new_with_sink(Box::new(&mut bytes)))?;

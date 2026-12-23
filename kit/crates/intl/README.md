@@ -120,7 +120,8 @@ let data = FormatData::open("/usr/share/kit/formats")?;   // once, for the life 
 let texts = Texts::new(languages, "/usr/share/kit/messages").with_data(data);
 ```
 
-- `cargo run -p kit-intl-data -- FILE [LANGUAGE ...]` makes it, for the languages named or for all.
+- `cargo run -p kit-intl-data -- FILE [LANGUAGE ...]` makes it, for the languages named and English, or
+  for all.
 - A file made for another release of ICU4X is refused when it is opened.
 - With no file, and in `in_english()`, each has a plain form: `2026-12-18 14:05`, `1 h 5 min`,
   `EUR 12.5`.
@@ -141,7 +142,7 @@ A value may be a name that another program or a person chose, and the text may b
 ## What comes from ICU4X
 
 Everything particular to a language comes from ICU4X, and only `src/language.rs` and
-`src/formats.rs` name it.
+`src/data.rs` know it.
 
 | What | From |
 | --- | --- |
@@ -162,7 +163,7 @@ Everything particular to a language comes from ICU4X, and only `src/language.rs`
   which units a duration and a relative time are told in, and the sizes of files, which are messages
   of the domain `kit-intl` because ICU4X has no such units.
 - `icu_experimental`'s interface may change at each release, so a move of its version is work on
-  `:kit:relative`, `:kit:duration`, `:percent` and `:currency` (`src/formats.rs`), and on the list of
+  `:kit:relative`, `:kit:duration`, `:percent` and `:currency` (`src/data.rs`), and on the list of
   what the file holds (`data/src/lib.rs`).
 
 Licences: ICU4X's crates and their data are under Unicode-3.0, which asks for its notice in the
