@@ -787,6 +787,35 @@ mod tests {
         }
     }
 
+    /// Real ones, FAT and exFAT (tests/ci/fs-volumes.sh): no file there can be without a name.
+    #[test]
+    fn to_a_stick() {
+        let Some(sticks) = std::env::var_os("KIT_FS_STICKS") else {
+            println!("skipped: no stick (KIT_FS_STICKS)");
+            return;
+        };
+        for stick in std::env::split_paths(&sticks) {
+            let (work, archive) = (Scratch::new("stick"), Scratch::within(&stick, "stick"));
+            let content = content();
+            write_old(&work, b"a", &content);
+            let mut hidden = Vec::new();
+            let copied = go(&work, b"a", &archive, b"b", Way::default(), |_| hidden = archive.names()).unwrap();
+            println!("on a stick, {}: {copied:?}, meanwhile {} file", stick.display(), hidden.len());
+            assert!(hidden.len() == 1 && hidden[0].starts_with(b".copy-"), "{hidden:?}");
+            assert_eq!(archive.names(), vec![b"b".to_vec()]);
+            assert!(fs::read(archive.path(b"b")).unwrap() == content, "another content");
+            assert!(matches!(go(&work, b"a", &archive, b"b", Way::default(), |_| ()), Err(CopyError::Exists(Some(_)))));
+            let taken = go(&work, b"a", &archive, b"c", Way::default(), |phase| {
+                if phase == CopyPhase::Finalizing {
+                    archive.write(b"c", "theirs");
+                }
+            });
+            assert!(matches!(taken, Err(CopyError::Exists(None))), "{taken:?}");
+            assert_eq!(archive.read(b"c").as_deref(), Some("theirs"));
+            assert_eq!(archive.names(), vec![b"b".to_vec(), b"c".to_vec()]);
+        }
+    }
+
     /// The process ends in the middle, as in a crash.
     #[cfg(target_os = "linux")]
     #[test]

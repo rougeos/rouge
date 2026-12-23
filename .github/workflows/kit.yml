@@ -548,6 +548,17 @@ jobs:
         kit/tests/ci/box.sh start ${{ matrix.suite == 'unit-pictures' && '--rust' || '' }}
     - name: Run ${{ matrix.suite }}
       run: kit/tests/ci/suite.sh ${{ matrix.suite }}
+    - name: File operations on btrfs and ext4, and an item's identity after a remount
+      # On the runner itself: mounting takes root, which the suites' container does not have. It uses
+      # the unit suite's test program, in that container's image.
+      if: ${{ !cancelled() && matrix.suite == 'unit-pictures' }}
+      timeout-minutes: 4
+      run: |
+        t=$(date +%s); code=0
+        kit/tests/ci/fs-volumes.sh >"$KIT_CI_LOGS/fs-volumes.log" 2>&1 || code=$?
+        cat "$KIT_CI_LOGS/fs-volumes.log"
+        printf 'fs-volumes\t%s\t%s\n' "$code" "$(( $(date +%s) - t ))" >>"$KIT_CI_LOGS/stages.tsv"
+        exit "$code"
     - name: Summary
       if: ${{ !cancelled() }}
       run: python3 kit/tests/ci/summary.py "$KIT_CI_LOGS" "${{ matrix.suite }} ($RUNNER_ARCH)"
