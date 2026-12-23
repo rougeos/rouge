@@ -27,22 +27,14 @@ enable getty@.service
 enable reboot.target
 
 # --- Network ----------------------------------------------------------------
-# Wired network (DHCP on every wired card), and the sockets it listens on.
-enable systemd-networkd.service
-enable systemd-networkd.socket
-enable systemd-networkd-varlink.socket
-enable systemd-networkd-varlink-metrics.socket
-enable systemd-networkd-resolve-hook.socket
-# Waits for the network, only when something asks for network-online.target;
-# nothing in the boot does (spec 24 section 12.1). Enabled so that such a
-# request still waits.
-enable systemd-networkd-wait-online.service
-# Network configuration from ip= and the like on the kernel command line.
-# Not needed (our signed command line carries none), but systemd-networkd's
-# [Install] section enables it with networkd (Also=) whatever a preset says,
-# so it is listed here and kept from running by a drop-in of
-# rouge/presets.bst.
-enable systemd-network-generator.service
+# The network (T897): a cable by DHCP on every wired card, and Wi-Fi with
+# wpa_supplicant below. It takes its two companions with it (Also=): the
+# dispatcher, started only when a network changes, and the wait, only when
+# something asks for network-online.target; nothing in the boot does (spec 24
+# section 12.1).
+enable NetworkManager.service
+enable NetworkManager-dispatcher.service
+enable NetworkManager-wait-online.service
 # DNS.
 enable systemd-resolved.service
 enable systemd-resolved-monitor.socket

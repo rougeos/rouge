@@ -65,7 +65,6 @@ depends:
 - freedesktop-sdk.bst:vm/base-filesystem.bst
 - freedesktop-sdk.bst:vm/config/flathub.bst
 - freedesktop-sdk.bst:vm/config/journald.bst
-- freedesktop-sdk.bst:vm/config/networkd.bst
 - freedesktop-sdk.bst:vm/config/pipewire.bst
 - freedesktop-sdk.bst:vm/config/resolved.bst
 - freedesktop-sdk.bst:vm/config/sudo.bst
@@ -87,6 +86,8 @@ depends:
 # kernel in the image can ask for (rouge/firmware.bst).
 - rouge/firmware.bst
 - rouge/machine-area.bst
+# NetworkManager, with its saved networks in that area (T897).
+- rouge/network.bst
 # Compressed swap (zram) and the session's layout under pressure (T085).
 - rouge/memory.bst
 - rouge/presets.bst

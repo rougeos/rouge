@@ -371,7 +371,7 @@ def t_baseline():
 # left it after the boot finished (the manager's FinishTimestampMonotonic) was
 # started later, by a timer for instance (fwupd-refresh.timer fires within
 # the hour), and is reported but not counted. Template instances
-# (systemd-networkd-wait-online@eth0.service) are listed only once loaded,
+# (a name with @ and a card's name) are listed only once loaded,
 # which is enough: an instance the boot never loaded never ran.
 NET_WAIT_UNITS = (
     "echo \"finish $(systemctl show -P FinishTimestampMonotonic)\"; "
@@ -562,7 +562,7 @@ def t_startup():
             # For the inventory of what runs at boot (spec 24 section 12).
             ("blame (all)", "systemd-analyze blame --no-pager 2>&1"),
             ("sockets, timers and paths", "systemctl list-units --type=socket,timer,path --no-legend --plain --no-pager 2>&1"),
-            ("network", "networkctl --no-pager 2>&1 | head -8; ip -color=never -4 -br addr"),
+            ("network", "nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device 2>&1 | head -8; ip -color=never -4 -br addr"),
             ("failed units", "systemctl --failed --no-legend --plain | head -20"),
             ("our presets", OUR_PRESETS),
             ("enable links", ENABLE_LINKS),
@@ -901,6 +901,108 @@ def t_esp_check():
     record("S4", title, crit, ok,
            f"before the reset:\n{before}\nmarker after the reset: {marker}\n{st}\n"
            f"[the check's output]\n{fsck}\n{logs}")
+
+
+# --- Networks: a cable by itself, and Wi-Fi that belongs to the computer (T897) ---
+
+NET_KEPT = "/var/lib/rouge/area/shared/networkmanager"
+NET_NAME, NET_WORD = "rouge-test-wifi", "correct horse battery staple"
+# Two virtual radios of the kernel's (mac80211_hwsim), which hear each other:
+# the second is a base station with a password (wpa_supplicant's own access
+# point mode, a process of the test's), the first is the computer's.
+NET_RADIOS = (
+    "modprobe mac80211_hwsim radios=2; for i in $(seq 40); do r=$(ls -d /sys/class/net/*/phy80211 2>/dev/null | cut -d/ -f5 | sort | tr '\\n' ' '); "
+    "[ $(echo $r | wc -w) = 2 ] && break; sleep 0.25; done; set -- $r; echo \"radios $r\"; "
+    "for i in $(seq 40); do nmcli device set $2 managed no 2>/dev/null && break; sleep 0.25; done; "
+    f"printf 'ctrl_interface=/run/rouge-test-ap\\nnetwork={{{{\\nssid=\"{NET_NAME}\"\\nmode=2\\nfrequency=2412\\nkey_mgmt=WPA-PSK\\nproto=RSN\\n"
+    f"pairwise=CCMP\\npsk=\"{NET_WORD}\"\\n}}}}\\n' > /run/rouge-test-ap.conf; "
+    "systemd-run --quiet --collect --unit=rouge-test-ap wpa_supplicant -i $2 -D nl80211 -c /run/rouge-test-ap.conf; "
+    "for i in $(seq 40); do wpa_cli -p /run/rouge-test-ap -i $2 status 2>/dev/null | grep -q '^wpa_state=COMPLETED' && break; sleep 0.25; done; "
+    "echo \"station $(wpa_cli -p /run/rouge-test-ap -i $2 status 2>&1 | grep -E '^(wpa_state|mode)=' | tr '\\n' ' ')\"").replace("{{", "{").replace("}}", "}")
+NET_JOIN = (
+    "set -- $(ls -d /sys/class/net/*/phy80211 | cut -d/ -f5 | sort); "
+    f"nmcli connection add type wifi con-name {NET_NAME} ifname $1 ssid {NET_NAME} wifi-sec.key-mgmt wpa-psk "
+    f"wifi-sec.psk '{NET_WORD}' ipv4.method manual ipv4.addresses 10.77.0.2/24 ipv6.method disabled 2>&1; "
+    f"nmcli -w 60 connection up {NET_NAME} 2>&1; echo \"join rc=$?\"")
+NET_STATE = "; ".join([
+    "set -- $(ls -d /sys/class/net/*/phy80211 2>/dev/null | cut -d/ -f5 | sort)",
+    'echo "area $(mountpoint -q /var/lib/rouge/area && echo open || echo closed)"',
+    'echo "service $(systemctl show -P ActiveState NetworkManager.service) $(systemctl show -P Result NetworkManager.service)"',
+    'echo "wifi $(nmcli -g GENERAL.STATE,GENERAL.CONNECTION device show $1 2>&1 | tr "\\n" " ")"',
+    'echo "heard $(wpa_cli -p /run/rouge-test-ap -i $2 all_sta 2>/dev/null | grep -c "^$(cat /sys/class/net/$1/address)$")"',
+    'echo "address $(cat /sys/class/net/$1/address 2>/dev/null)"',
+    f'echo "folder $(stat -c %a:%U {NET_KEPT} 2>&1) $(findmnt -nro FSTYPE -T {NET_KEPT} 2>&1)"',
+    f'echo "saved $(cd {NET_KEPT} && stat -c %a:%U:%n * 2>/dev/null | tr "\\n" " ")"',
+    f'echo "elsewhere $(ls -A /etc/NetworkManager/system-connections 2>/dev/null | tr "\\n" " ")"',
+    'echo "people $(loginctl list-users --no-legend | awk "{print \\$2}" | tr "\\n" " ")"'])
+# The cable (every test machine has one, with QEMU's own DHCP server): an
+# address, a way out and a name server, with nothing saved.
+NET_CABLE = "; ".join([
+    "for i in $(seq 120); do ip -4 route show default | grep -q . && break; sleep 0.5; done",
+    'echo "cable-address $(ip -4 -o addr show scope global | awk "\\$4 ~ /^10\\.0\\.2\\./ {print \\$2, \\$4}")"',
+    'echo "cable-way-out $(ip -4 route show default | head -1)"',
+    'echo "cable-names $(resolvectl dns --no-pager 2>/dev/null | grep -c "10\\.0\\.2\\.3")"',
+    'echo "cable-up-at $(systemctl show -P ActiveEnterTimestampMonotonic network.target) of $(systemctl show -P FinishTimestampMonotonic)"'])
+
+
+def cable_ok(f):
+    return (" 10.0.2." in " " + f.get("cable-address", "") and "via 10.0.2.2" in f.get("cable-way-out", "")
+            and f.get("cable-names", "0") != "0")
+
+
+def t_network():
+    """NW1, NW2, NW3: a cable works by itself from the first start, a Wi-Fi
+    network joined once is joined again after a restart with nobody signed
+    in, and the cable works with a machine area that does not open (T897)."""
+    title = "A cable works by itself, from a new disk's first start"
+    crit = ("The first start of a new disk, with nothing saved and nobody signed in: the wired card has an address, a way "
+            "out and a name server from DHCP, and NetworkManager runs")
+    title2 = "A Wi-Fi network joined once is joined again after a restart, with nobody signed in"
+    crit2 = ("Two virtual radios, one of them a base station with a password: the computer joins it, both sides say so, and "
+             f"the network is one file in the machine area ({NET_KEPT}, folder and file root's alone) and nowhere in /etc. "
+             "After a restart, with no account signed in but the console's root, the computer joins it by itself")
+    title3 = "A cable works with a machine area that does not open"
+    crit3 = ("The same disk started with another TPM: the area is closed, NetworkManager runs with its folder in memory, the "
+             "saved network is not known, and the cable works as in NW1")
+    d = overlay("NW1")
+    with vm(d, "NW1") as v:
+        v.login(300)
+        _, cable = v.run(NET_CABLE, timeout=120)
+        _, first = v.run(NET_STATE)
+        _, radios = v.run(NET_RADIOS, timeout=90)
+        _, join = v.run(NET_JOIN, timeout=120)
+        _, one = v.run(NET_STATE)
+        mark = v.mark()
+        v.send("\nsystemctl reboot\n")
+        again, radios2, two, cable2 = relogin(v, mark), "", "", ""
+        if again:
+            _, cable2 = v.run(NET_CABLE, timeout=120)
+            _, radios2 = v.run(NET_RADIOS, timeout=90)
+            v.run(f"for i in $(seq 90); do nmcli -g GENERAL.STATE,GENERAL.CONNECTION device | grep -q . ; "
+                  f"nmcli -t -f NAME,STATE connection show --active | grep -qx '{NET_NAME}:activated' && break; sleep 1; done", timeout=150)
+            _, two = v.run(NET_STATE)
+            v.poweroff()
+    z, f, g = esp_fields(first), esp_fields(one), esp_fields(two)
+    record("NW1", title, crit, cable_ok(esp_fields(cable)) and z.get("service") == "active success" and z.get("saved") == "",
+           f"{cable}\n{first}")
+
+    def joined(x):
+        return (x.get("wifi", "").startswith("100 (") and x.get("wifi", "").split()[-1:] == [NET_NAME] and x.get("heard") == "1"
+                and x.get("folder") == "700:root btrfs" and x.get("saved", "").split() == [f"600:root:{NET_NAME}.nmconnection"]
+                and x.get("elsewhere") == "")
+    record("NW2", title2, crit2,
+           again and "join rc=0" in join and joined(f) and joined(g) and g.get("people", "").split() == ["root"]
+           and cable_ok(esp_fields(cable2)),
+           f"{radios}\n{join}\n[joined]\n{one}\n[after the restart{'' if again else ': NO LOGIN'}]\n{radios2}\n{two or tail(v)}\n{cable2}")
+    with vm(d, "NW3") as v:
+        v.login(300)
+        _, cable = v.run(NET_CABLE, timeout=120)
+        _, st = v.run(NET_STATE)
+        v.poweroff()
+    c = esp_fields(st)
+    record("NW3", title3, crit3,
+           c.get("area") == "closed" and c.get("service") == "active success" and c.get("folder") == "700:root tmpfs"
+           and c.get("saved") == "" and cable_ok(esp_fields(cable)), f"{cable}\n{st}")
 
 
 # What a refused start prints on the serial console, after which no login
@@ -3477,6 +3579,13 @@ def t_play():
               "of its reader closing the output while it decodes or after ten bytes of a 16 MB answer, and of its caller being killed (each with a pipe and with a "
               "pair of sockets), no process of the request is left; a file the caller had open is closed in the helper. The programs are root's, mode 0755, and the helper links glibc and libgcc_s only")
     checks11, ev11 = {}, []
+    # G13, recorded from the same machine and session (task T897).
+    title13 = "The signed-in person uses the network and cannot read a saved password"
+    crit13 = ("Root saves a Wi-Fi network for the whole computer. The person at the screen sees that it is there, and holds the "
+              "right to switch networks, but not the one to change the computer's (which is also the one that hands out "
+              "passwords): GetSecrets is refused, nmcli shows them no password, they cannot delete the network, and its file "
+              "in the machine area is closed to them. Root reads the password, so there was one to read")
+    checks13, ev13 = {}, []
     files_unit = "app-com.rougeos.Files.service"
     # Every process running Files, the start a launcher makes included
     # (rouge-dev-app's ends with the folder): pgrep's extended pattern.
@@ -3595,6 +3704,7 @@ def t_play():
             record("G9", title9, crit9, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G10", title10, crit10, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G11", title11, crit11, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            record("G13", title13, crit13, False, f"the TEST image lacks the play set or the painter:\n{out}")
             return
         v.run("mkdir -p /run/g7 && chmod 755 /run/g7", check=True)
 
@@ -3764,6 +3874,38 @@ def t_play():
                      f"echo pipewire=$({mgr} systemctl --user is-active pipewire.service pipewire.socket wireplumber.service "
                      f"| tr '\\n' ' ')", timeout=60)
         ev9.append(f"--- the services it reads (recorded)\n{o}")
+
+        # G13: a network saved for the computer, asked for by this user.
+        word = "wrong horse battery staple"
+        show = "nmcli -s -g 802-11-wireless-security.psk connection show rouge-test-word"
+        call = "busctl call org.freedesktop.NetworkManager $p org.freedesktop.NetworkManager.Settings.Connection"
+        _, o = v.run(
+            f"nmcli connection add type wifi con-name rouge-test-word ssid rouge-test-word wifi-sec.key-mgmt wpa-psk "
+            f"wifi-sec.psk '{word}' connection.autoconnect no >/dev/null 2>&1; "
+            "p=$(busctl call org.freedesktop.NetworkManager /org/freedesktop/NetworkManager/Settings org.freedesktop.NetworkManager.Settings "
+            "GetConnectionByUuid s \"$(nmcli -g connection.uuid connection show rouge-test-word)\" | cut -d'\"' -f2); echo \"path $p\"; "
+            f"echo \"root-reads $({show} 2>&1)\"; "
+            f"echo \"sees $({mgr} nmcli -g NAME connection show 2>&1 | grep -cx rouge-test-word)\"; "
+            f"echo \"rights $({mgr} nmcli -t -f PERMISSION,VALUE general permissions 2>&1 | grep -E 'network-control|modify.system' | tr '\\n' ' ')\"; "
+            f"echo \"shown $({mgr} {show} 2>&1 | tr '\\n' ' ')\"; "
+            f"echo \"asks $({mgr} {call} GetSecrets s 802-11-wireless-security 2>&1)\"; "
+            f"echo \"deletes $({mgr} {call} Delete 2>&1)\"; "
+            f"echo \"file $({mgr} sh -c 'cat {NET_KEPT}/rouge-test-word.nmconnection' 2>&1)\"; "
+            f"echo \"still $(nmcli -g NAME connection show | grep -cx rouge-test-word) $(test -s {NET_KEPT}/rouge-test-word.nmconnection && echo kept)\"; "
+            "nmcli connection delete rouge-test-word >/dev/null 2>&1", timeout=90)
+        f13 = esp_fields(o)
+        checks13["root reads the password: there is one"] = f13.get("root-reads") == word
+        checks13["the person sees the network and may switch networks"] = (
+            f13.get("sees") == "1" and "org.freedesktop.NetworkManager.network-control:yes" in f13.get("rights", ""))
+        checks13["the person may not change the computer's networks"] = (
+            "org.freedesktop.NetworkManager.settings.modify.system:" in f13.get("rights", "")
+            and "org.freedesktop.NetworkManager.settings.modify.system:yes" not in f13.get("rights", ""))
+        checks13["GetSecrets is refused"] = "Insufficient privileges" in f13.get("asks", "")
+        checks13["nothing the person asked for holds the password"] = (
+            word not in "\n".join(f13.get(k, word) for k in ("shown", "asks", "file")))
+        checks13["the network's file is closed to them"] = "Permission denied" in f13.get("file", "")
+        checks13["they cannot delete it"] = f13.get("still") == "1 kept" and "Insufficient privileges" in f13.get("deletes", "")
+        ev13.append(o)
 
         # G11: the picture helper, in this user's session.
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "picture-guest.py"), "/run/g7/picture-guest.py")
@@ -4876,6 +5018,7 @@ def t_play():
     record("G9", title9, crit9, all(checks9.values()) and bool(checks9), f"checks: {checks9}\n" + "\n".join(ev9))
     record("G10", title10, crit10, all(checks10.values()) and bool(checks10), f"checks: {checks10}\n" + "\n".join(ev10))
     record("G11", title11, crit11, all(checks11.values()) and bool(checks11), f"checks: {checks11}\n" + "\n".join(ev11))
+    record("G13", title13, crit13, all(checks13.values()) and bool(checks13), f"checks: {checks13}\n" + "\n".join(ev13))
 
 
 # --- the development door (task T216, os/docs/dev-image.md) --------------------
@@ -6284,6 +6427,7 @@ TESTS["PD"] = t_product_dev_door  # the product refuses it
 TESTS["N1"] = t_node  # Node from source in the TEST image (task T231)
 TESTS["F1"] = t_fonts  # the image's font preferences and font caches (task T373)
 TESTS["DL1"] = t_delivery  # an app of ours on the shared framework, from a signed repository (task T245); records DL1, DL2 and DL3
+TESTS["NW1"] = t_network  # the network (task T897): the cable, Wi-Fi over a restart, and no machine area; records NW1, NW2 and NW3
 TESTS["S2"] = t_esp_check  # a check of the ESP that hangs, fails or finds it dirty (task T308); records S2, S3 and S4
 
 
