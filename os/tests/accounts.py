@@ -12,7 +12,7 @@ machine area's key comes from it).
     os/tests/accounts.py --disk test.raw --out OUTDIR --parts O,A,B-power,...
         [--keys KEYDIR] [--short] [--arch aarch64 --accel hvf --code F --vars-template F]
 
-Parts: O (the ordinary path), FP (Flatpak: F1 to F3 and F5 to F7, os/tests/flatpak-guest.py), SV (the
+Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13 and F15, os/tests/flatpak-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV12, os/tests/service-guest.py), CT (containers: CT1 to CT9,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
 os/tests/audio-dsp-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
@@ -1611,6 +1611,57 @@ def judge_folders(fo, h):
     }
 
 
+def judge_portal(p, after, person="u1"):
+    """F15's verdicts, by name, from what flatpak-guest.py portal() saw."""
+    AT_ONCE, STARTED = 1000, 5000  # ms: an answer, and one that starts the front end
+
+    def said(run, name="settings"):
+        return (p.get(run) or {}).get(name) or {} if isinstance(run, str) else (run or {}).get(name) or {}
+
+    def reads(run, scheme, blue=False, within=AT_ONCE):
+        s = said(run)
+        w = s.get("words", "")
+        accent = "'accent-color': <(0.0, 0.0, 1.0)>" in w
+        return (s.get("rc") == 0 and s["ms"] < within and f"'color-scheme': <uint32 {scheme}>" in w and accent == blue
+                and "'font-name': <'Inter 9.75'>" in w and "'monospace-font-name': <'Fira Code 9'>" in w)
+
+    def not_there(run, name="file", words=("No such interface", "UnknownMethod", "UnknownInterface")):
+        s = said(run, name)
+        return s.get("rc", 0) != 0 and s["ms"] < AT_ONCE and any(w in s["words"] for w in words)
+
+    def no_backend(run):
+        """Its defaults or an error, soon, and never the service's values."""
+        s = said(run)
+        return "rc" in s and s["ms"] < STARTED and "color-scheme" not in s["words"]
+    hidden = ("ServiceUnknown", "AccessDenied")
+    signals = (p.get("change") or {}).get("signals") or []
+    dm = p.get("damage") or {}
+    six = p.get("kill_six") or {}
+    kinds = ("broken", "one_megabyte", "link", "pipe", "missing")
+    return {
+        "folder": re.match(rf"{person} 700 directory$", p.get("folder", "")) is not None and p.get("removed") is True
+                  and after == f"{person} 700 directory",
+        "defaults": reads("first", 0, within=STARTED),
+        "fonts": all(f"font={f}" in (p.get("first") or {}).get("out", "")
+                     for f in ("InterVariable.ttf", "InterVariable-Italic.ttf", "FiraCode-VF.ttf")),
+        "dark": reads("dark", 1, True),
+        "change": any(0 <= t < 1 and "color-scheme" in w and "uint32 2" in w for t, w in signals),
+        "damage, running": all(reads((dm.get(k) or {}).get("running"), *((0, False) if k == "missing" else (1, True)))
+                               and dm[k].get("same_process") is True for k in kinds),
+        "damage, at the start": all(reads((dm.get(k) or {}).get("started"), 0) for k in kinds),
+        "stopped": reads("stopped", 1, True),
+        "killed": reads("killed", 1, True) and len(set(p.get("killed_pids") or [])) == 2,
+        "killed six times": reads("killed_six", 1, True) and len(set(six.get("pids") or []) - {"0"}) == 6
+                            and 0 <= six.get("ms", -1) < 10000,
+        "masked": no_backend("masked"),
+        "front end's start, masked": no_backend("masked_front_start"),
+        "back": reads("back", 1, True, STARTED),
+        "file dialog": not_there("first") and not_there("masked_front_start"),
+        "backend's own name": not_there("first", "backend", hidden) and not_there("ceiling_flag", "backend", hidden)
+                              and (p.get("host") or [1])[0] == 0,
+    }
+
+
 def part_fp():
     """F1 to F3 and F5 to F7 (F4, a real Flathub install, is later): the
     session's variables, an install from a small signed repository made in
@@ -1936,6 +1987,28 @@ def part_fp():
            "daily cleaning (whose timer is active), loses them once past the age (the line's own, with a second for "
            "30 days), and is empty after a sign-out and sign-in, hidden files included, while cache and data are kept",
            all(f12.values()), ", ".join(f"{k} {v}" for k, v in f12.items()) + "\n" + json.dumps(fo, indent=1)[:9000])
+
+    # F15: the desktop's portal service (T341).
+    po = r.get("portal", {})
+    f15 = judge_portal(po, r.get("portal_folder", {}).get("after"))
+    def ms(run):
+        return ((po.get(run) or {}).get("settings") or {}).get("ms")
+    record("F15", "A sandboxed app reads the desktop's appearance through the portal, and waits for nothing",
+           "under the TEST image's ceiling, an app reads light or dark, the accent and the fonts' names through the "
+           "settings portal, and has the three font files; with the person's file replaced, it is told within a second. "
+           "A file that is broken, of 1 MB, a link or a pipe leaves what was understood while the service runs and gives "
+           "the defaults at its start, a missing one the defaults, each answered within a second by the same process. "
+           "With the service stopped, killed, or killed six times within ten seconds, the next question starts it again; with it masked an app gets an answer "
+           "without its values or an error, also when the front end itself has to start, within 5 s. The file dialog, "
+           "which nobody answers yet, is refused within a second. The app cannot reach the service's own name, also "
+           "when it asks for it, while the person's program can. ~/config/desktop is there at sign-in, the person's, "
+           "0700, and is made again at the next sign-in. Recorded: the front end's start with the service and with it "
+           "masked, and a question while the service is frozen",
+           all(f15.values()), ", ".join(f"{k} {v}" for k, v in f15.items())
+           + f"\nms, first question of an app: front end to start, service there {ms('front_start')}; service masked "
+           f"{ms('masked_front_start')}; front end running, service masked {ms('masked')}; service frozen {ms('frozen')}; "
+           f"a change told after {[s[0] for s in (po.get('change') or {}).get('signals') or []]} s\n"
+           + json.dumps(po, indent=1)[:14000])
 
     # F11: an app without a scope of its own does not start (patch 0004).
     sc = r.get("scope", {})

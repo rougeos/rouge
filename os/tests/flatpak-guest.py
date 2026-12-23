@@ -1000,6 +1000,170 @@ def scope(user):
     return res
 
 
+# --- F15: the desktop's portal service (T341) ---------------------------------
+
+BACKEND = "org.freedesktop.impl.portal.desktop.rouge"
+# What the app asks, one line an answer: its name, gdbus's status, the time
+# the call took, and the words. gdbus gives up after 60 s, longer than D-Bus's
+# own 25, so a wait shows as one.
+PORTAL_SH = r"""
+export LC_ALL=C
+portal="--dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop"
+call() {
+  n=$1; shift; t=${EPOCHREALTIME/./}; out=$(gdbus call --session --timeout 60 "$@" 2>&1); rc=$?
+  echo "$n rc=$rc ms=$(( (${EPOCHREALTIME/./} - t) / 1000 )) ${out//$'\n'/ }"
+}
+for what in "$@"; do case $what in
+  settings) call settings $portal --method org.freedesktop.portal.Settings.ReadAll "['org.freedesktop.appearance', 'org.gnome.desktop.interface']" ;;
+  file) call file $portal --method org.freedesktop.portal.FileChooser.OpenFile "" "Open" "{}" ;;
+  backend) call backend --dest BACKEND --object-path /org/freedesktop/portal/desktop --method org.freedesktop.impl.portal.Settings.ReadAll "[]" ;;
+  fonts) for f in InterVariable.ttf InterVariable-Italic.ttf FiraCode-VF.ttf; do [ -s /run/host/fonts/rouge/$f ] && echo "font=$f"; done ;;
+  watch) gdbus monitor --session $portal | while read -r l; do echo "$EPOCHREALTIME $l"; done ;;
+esac; done
+""".replace("BACKEND", BACKEND)
+
+
+def portal(user):
+    """The settings portal as a sandboxed app sees it, under the TEST image's
+    own ceiling, with the person's file changed and damaged, and the service
+    stopped, killed, frozen and masked. The session here has no compositor:
+    the one thing its leader gives the manager that this needs, the desktop's
+    name, is set as the leader sets it (G3 asks in a real session)."""
+    home = f"/home/{user}"
+    folder, unit, front = f"{home}/config/desktop", "rouge-portal.service", "xdg-desktop-portal.service"
+    script = f"{WORK}/portal.sh"
+    with open(script, "w") as f:
+        f.write(PORTAL_SH)
+    os.chmod(script, 0o644)
+
+    def ctl(what):
+        return as_user(user, f"systemctl --user {what}")
+
+    def app(what, flags=""):
+        out = as_user(user, f"flatpak run {flags} --command=bash {APP} -c \"$(cat {script})\" portal {what}", timeout=240)[1]
+        res = {"out": out[-3000:]}
+        for name, rc, ms, words in re.findall(r"^(\w+) rc=(\d+) ms=(\d+) (.*)$", out, re.M):
+            res[name] = {"rc": int(rc), "ms": int(ms), "words": words[:1500]}
+        return res
+
+    def put(make):
+        """MAKE writes $n, which then takes the file's place in one step."""
+        return as_user(user, f"cd {folder} && n=.new && rm -f $n && {make} && mv -T $n appearance.json")
+
+    def pid():
+        return ctl(f"show -P MainPID {unit}")[1].strip()
+
+    def json_file(text):
+        return put(f"printf '%s' '{text}' > $n")
+    dark = '{"colorScheme":"dark","accentColor":"#0000ff"}'
+    res = {"folder": sh(f"stat -c '%U %a %F' {folder}")[1],
+           "wanted": sh("readlink /usr/lib/systemd/user/graphical-session.target.wants/" + unit)[1]}
+    res["desktop"] = ctl("set-environment XDG_CURRENT_DESKTOP=Rouge")
+    ctl(f"stop {front} {unit}")
+    res["first"] = app("settings settings file backend fonts")
+    res["ceiling_flag"] = app("backend", f"--talk-name={BACKEND}")
+    res["host"] = as_user(user, f"gdbus call --session --dest {BACKEND} --object-path /org/freedesktop/portal/desktop "
+                                "--method org.freedesktop.impl.portal.Settings.ReadAll '[]'")
+    res["put"] = json_file(dark)
+    time.sleep(0.5)
+    res["dark"] = app("settings")
+
+    # A change while the app listens.
+    log = f"{home}/user/fg-portal-watch"
+    watch = subprocess.Popen(drop(user) + ["env", f"XDG_RUNTIME_DIR=/run/user/{uid_of(user)}",
+                                           f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid_of(user)}/bus", "systemd-run", "--user",
+                                           "--wait", "--quiet", "--collect", "--", "sh", "-c",
+                                           f"flatpak run --command=bash {APP} -c \"$(cat {script})\" portal watch > {log} 2>&1"])
+    try:
+        for _ in range(100):
+            if os.path.exists(log) and "is owned by" in open(log).read():
+                break
+            time.sleep(0.1)
+        time.sleep(0.5)
+        # The moment after the new file is in its place, by the same clock.
+        done = as_user(user, f"cd {folder} && printf '%s' '{{\"colorScheme\":\"light\",\"accentColor\":\"#0000ff\"}}' > .new && "
+                             "date +%s.%N && mv -T .new appearance.json")
+        time.sleep(3)
+        text = open(log).read()
+        res["change"] = {"replaced": done[1], "log": text[-1500:]}
+        seen = [(float(t), words) for t, words in re.findall(r"^(\d+\.\d+) (.*SettingChanged.*)$", text, re.M)]
+        res["change"]["signals"] = [[round(t - float(done[1].split()[0]), 3), words] for t, words in seen]
+    finally:
+        as_user(user, f"flatpak kill {APP}")
+        watch.wait(timeout=60)
+
+    # Each damage twice: while the service runs, and at its start.
+    damages = {"broken": "printf '{\"colorScheme\":\"light\"' > $n",
+               "one_megabyte": "{ printf '{\"colorScheme\":\"light\"}'; head -c 1048576 /dev/zero | tr '\\0' ' '; } > $n",
+               "link": f"printf '{{\"colorScheme\":\"light\"}}' > {home}/user/fg-portal-target && ln -s {home}/user/fg-portal-target $n",
+               "pipe": "mkfifo $n"}
+    res["damage"] = {}
+    for name, make in damages.items():
+        json_file(dark)
+        time.sleep(0.5)
+        before = pid()
+        d = {"made": put(make)}
+        time.sleep(0.5)
+        d["running"] = app("settings")
+        d["same_process"] = before == pid() != "0"
+        d["restart"] = ctl(f"restart {unit}")
+        d["started"] = app("settings")
+        res["damage"][name] = d
+    json_file(dark)
+    time.sleep(0.5)
+    before = pid()
+    d = res["damage"]["missing"] = {"made": as_user(user, f"rm {folder}/appearance.json")}
+    time.sleep(0.5)
+    d["running"] = app("settings")
+    d["same_process"] = before == pid() != "0"
+    d["restart"] = ctl(f"restart {unit}")
+    d["started"] = app("settings")
+
+    # The service gone, in each way.
+    json_file(dark)
+    ctl(f"restart {front}")
+    res["stop"] = ctl(f"stop {unit}")
+    res["stopped"] = app("settings")
+    before = pid()
+    res["kill"] = ctl(f"kill -s KILL {unit}")
+    res["killed"] = app("settings")
+    res["killed_pids"] = [before, pid()]
+    # Killed six times within ten seconds, each time once it is up again: the
+    # bus and the unit's own restart both start it, and no limit on starts
+    # may leave it down.
+    asks = (f"gdbus call --session --timeout 5 --dest {BACKEND} --object-path /org/freedesktop/portal/desktop "
+            "--method org.freedesktop.impl.portal.Settings.ReadAll '[]' > /dev/null 2>&1")
+    rc, out = as_user(user, f"t=${{EPOCHREALTIME/./}}; for i in 1 2 3 4 5 6; do {asks}; systemctl --user show -P MainPID {unit}; "
+                            f"systemctl --user kill -s KILL {unit}; done 2>&1; echo ms=$(( (${{EPOCHREALTIME/./}} - t) / 1000 ))")
+    res["kill_six"] = {"out": out[-600:], "pids": re.findall(r"^(\d+)$", out, re.M), "ms": int((re.findall(r"^ms=(\d+)$", out, re.M) or [-1])[0])}
+    res["killed_six"] = app("settings")
+    ctl(f"reset-failed {unit}")
+    # Recorded only: a process that is there and does not answer.
+    ctl(f"kill -s STOP {unit}")
+    res["frozen"] = app("settings")
+    ctl(f"kill -s CONT {unit}")
+    # The front end's own start, which every app that asks waits for: with
+    # the service, then with it masked.
+    ctl(f"stop {front}")
+    res["front_start"] = app("settings settings")
+    res["mask"] = ctl(f"mask --runtime --now {unit}")
+    res["masked"] = app("settings settings")
+    ctl(f"stop {front}")
+    res["masked_front_start"] = app("settings settings file")
+    res["masked_journal"] = as_user(user, f"systemctl --user status --no-pager -n 15 {front} | cut -c1-240")[1]
+    res["unmask"] = ctl(f"unmask --runtime {unit}")
+    ctl(f"stop {front}")
+    res["back"] = app("settings")
+    res["journal"] = sh(f"journalctl -b --no-pager -o cat _UID={uid_of(user)} USER_UNIT={unit} | tail -40 | cut -c1-300")[1]
+    # An account from before the folder: the next sign-in makes it (folders()
+    # signs out and in; portal_folder() looks).
+    as_user(user, f"rm -rf {folder} {log} {home}/user/fg-portal-target")
+    res["removed"] = not os.path.exists(folder)
+    ctl("unset-environment XDG_CURRENT_DESKTOP")
+    ctl(f"stop {front} {unit}")
+    return res
+
+
 # --- F12: each app's folders (T756) -------------------------------------------
 
 # What an app does with its folders, one act per start ($1).
@@ -1384,9 +1548,11 @@ def main():
     # After leaks: both write under /var/lib (the grants), and the ceiling
     # mounts over /usr/share.
     step("scope", lambda: scope(user))
+    step("portal", lambda: portal(user))
     step("ceiling", lambda: ceiling(user))
     # Signs the user out and in again.
     step("folders", lambda: folders(user, pw))
+    step("portal_folder", lambda: {"after": sh(f"stat -c '%U %a %F' /home/{user}/config/desktop")[1]})
     step("delete_data", lambda: delete_data(user))
     step("remove", lambda: remove(user))
     step("repair", lambda: repair(third, third_pw))
