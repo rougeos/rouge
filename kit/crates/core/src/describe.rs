@@ -172,12 +172,13 @@ pub fn style_json(s: &Style, dark: bool) -> Value {
             put(k, json!(x));
         }
     }
-    // As the wire has it: true for an ellipsis, false for neither, "fade".
+    // As the wire has it: true for an ellipsis, false for neither, "fade", "middle".
     if let Some(t) = s.truncate {
         put("truncate", match t {
             Truncate::Off => json!(false),
             Truncate::Ellipsis => json!(true),
             Truncate::Fade => json!("fade"),
+            Truncate::Middle => json!("middle"),
         });
     }
     if let Some(x) = s.truncate_fade {

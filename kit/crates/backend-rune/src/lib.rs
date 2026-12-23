@@ -22,6 +22,7 @@ mod closing;
 #[cfg(target_os = "linux")]
 mod command_token;
 mod content_size;
+mod cut_text;
 mod display_scale;
 mod drags;
 mod draggable;
@@ -673,6 +674,10 @@ impl Backend for RuneBackend {
                     }
                     false
                 });
+                json!(true)
+            }
+            Request::CutText { req, id, at } => {
+                cut_text::ask(req, id, at);
                 json!(true)
             }
             Request::ActivationToken { req } => {

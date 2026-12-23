@@ -138,7 +138,8 @@ Overlays carry no enter or exit styles. Removal is immediate.
 - Tooltip: `{anchor, side: top, align: center, gap: 2, passive}`, opened by the component after
   700 ms of rest (at once within 400 ms of another closing). A regular control's height, corner,
   text and side padding (24 pt for one line, radius 9, 13 / 18, 8 pt); a shortcut's key caps keep
-  their 16 pt.
+  their 16 pt. The whole of a text drawn cut (`CutTextTooltip`) is `{at: the text's bottom start,
+  side: bottom, align: start, gap: 2, passive}`, after the same rest.
 - Dialog: no anchor; a full-window scrim with `{modal, outside: false}`; Return presses the
   default button (`default_action`); Escape sends `dismiss`, which the dialog answers as Cancel.
 - Menu items track the pointer and the arrow keys in React: each change is a round trip (an
