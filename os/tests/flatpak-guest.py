@@ -335,6 +335,8 @@ echo "HOME=$HOME"
 echo "XDG_DATA_HOME=$XDG_DATA_HOME"
 echo "XDG_CONFIG_HOME=$XDG_CONFIG_HOME"
 for v in GNUPGHOME HISTFILE PYTHON_HISTORY SQLITE_HISTORY; do echo "passed_$v=${!v:-unset}"; done
+# Recorded: whether the app is told where Documents and Downloads are (T493).
+[ -e "$XDG_CONFIG_HOME/user-dirs.dirs" ] && echo "user_dirs=yes" || echo "user_dirs=no"
 echo from-the-app > "$XDG_DATA_HOME/proof" && echo "wrote_data=yes" || echo "wrote_data=no"
 echo from-the-app > "$HOME/user/fg-from-app" && echo "wrote_user=yes" || echo "wrote_user=no"
 for p in "$HOME/config" "$HOME/config/xdg" "$HOME/apps/APP/app.toml" "$HOME/apps/fg-other-app" "$HOME/.var" "$HOME/user" "$HOME/apps/APP/data"; do

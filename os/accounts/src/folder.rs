@@ -1405,7 +1405,23 @@ impl Images for Disk {
     }
 }
 
-/// The inside of a new folder, its top level mounted at `top`.
+/// The standard folders (D407), as xdg-user-dirs 0.20 names them: the three
+/// that `layout` makes in Home (`user`), and Home itself for the others. The
+/// file is the person's from then on; nothing here reads it or writes it again.
+const USER_DIRS: &str = r#"XDG_DOCUMENTS_DIR="$HOME/user/Documents"
+XDG_DOWNLOAD_DIR="$HOME/user/Downloads"
+XDG_PROJECTS_DIR="$HOME/user/Projects"
+XDG_DESKTOP_DIR="$HOME/user"
+XDG_MUSIC_DIR="$HOME/user"
+XDG_PICTURES_DIR="$HOME/user"
+XDG_PUBLICSHARE_DIR="$HOME/user"
+XDG_TEMPLATES_DIR="$HOME/user"
+XDG_VIDEOS_DIR="$HOME/user"
+"#;
+
+/// The inside of a new folder, its top level mounted at `top`. The person has
+/// no process yet and the stage is root's alone (0700), so nobody else can
+/// put a link in the way of what is made here.
 fn layout(top: &Path, rec: &Record) -> Res<Vec<String>> {
     let (uid, gid) = (rec.uid, rec.gid);
     let home = top.join("home");
@@ -1424,14 +1440,18 @@ fn layout(top: &Path, rec: &Record) -> Res<Vec<String>> {
     }
     // git uses $XDG_CONFIG_HOME/git/config only if it exists (spec 04
     // section 9.3); the XDG folders live in config/xdg.
-    for d in ["config/xdg", "config/xdg/config", "config/xdg/config/git", "config/xdg/data", "config/xdg/state"] {
+    // The last three are the standard folders (D407), named in USER_DIRS.
+    for d in ["config/xdg", "config/xdg/config", "config/xdg/config/git", "config/xdg/data", "config/xdg/state",
+              "user/Documents", "user/Downloads", "user/Projects"] {
         let p = home.join(d);
         std::fs::create_dir_all(&p).map_err(|e| format!("mkdir {}: {e}", p.display()))?;
         own(&p, uid, gid, 0o700)?;
     }
-    let git = home.join("config/xdg/config/git/config");
-    std::fs::write(&git, b"").map_err(|e| format!("{}: {e}", git.display()))?;
-    own(&git, uid, gid, 0o600)?;
+    for (f, text) in [("git/config", ""), ("user-dirs.dirs", USER_DIRS)] {
+        let p = home.join("config/xdg/config").join(f);
+        std::fs::write(&p, text).map_err(|e| format!("{}: {e}", p.display()))?;
+        own(&p, uid, gid, 0o600)?;
+    }
     crate::session::at_creation(&home.to_string_lossy(), uid, gid)?;
     write_folder_copy(top, rec)?;
     let entries = mounts::root_entries(&home.to_string_lossy());
@@ -1676,6 +1696,29 @@ mod tests {
         sign_in(disk, user, &vk);
         std::fs::write(format!("{}/user/known", home_of(user)), known).unwrap();
         vk
+    }
+
+    // The standard folders (D407): the three and the file that names them,
+    // the person's own, whole at the first sign-in.
+    #[test]
+    #[ignore = "needs root in a private mount namespace, libcryptsetup, dm-crypt and btrfs: sudo unshare -m --propagation private <test binary> --ignored"]
+    fn a_new_folder_has_the_standard_folders() {
+        use std::os::unix::fs::MetadataExt;
+        let images = crate::store::temp_dir("d407");
+        fresh_paths();
+        let disk = Disk { home: images.clone() };
+        let user = "d407u";
+        signed_in_folder(&disk, user, b"");
+        let home = PathBuf::from(home_of(user));
+        let top = std::fs::metadata(home.join("user")).unwrap();
+        for (p, mode) in [("user/Documents", 0o40700), ("user/Downloads", 0o40700), ("user/Projects", 0o40700),
+                          ("config/xdg/config/user-dirs.dirs", 0o100600)] {
+            let m = std::fs::symlink_metadata(home.join(p)).unwrap();
+            assert_eq!((m.mode(), m.uid(), m.gid()), (mode, top.uid(), top.gid()), "{p}");
+        }
+        assert_eq!(std::fs::read_to_string(home.join("config/xdg/config/user-dirs.dirs")).unwrap(), USER_DIRS);
+        close(user).unwrap();
+        let _ = std::fs::remove_dir_all(&images);
     }
 
     fn sign_in(disk: &Disk, user: &str, vk: &crate::steps::VolumeKey) {

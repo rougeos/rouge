@@ -385,6 +385,25 @@ def large_ok(ld):
     beyond = [r["partition_used"] - r["image_allocated"] for r in rounds]
     return beyond[1] - beyond[0] < LARGE_BOUNDS["leak_mib"] << 20
 
+def standard_folders_ok(sf):
+    """O30: what the guest read of a new account (u1) and an older one (u2)."""
+    new, old = sf.get("new", {}), sf.get("old", {})
+    home = "/home/u1/user"
+    others = ("desktop", "music", "pictures", "public", "templates", "videos")
+    glib = {"documents": f"{home}/Documents", "download": f"{home}/Downloads", **{k: home for k in others}}
+    keys = {"DOCUMENTS": "/Documents", "DOWNLOAD": "/Downloads", "PROJECTS": "/Projects",
+            **{k: "" for k in ("DESKTOP", "MUSIC", "PICTURES", "PUBLICSHARE", "TEMPLATES", "VIDEOS")}}
+    lines = sorted(f'XDG_{k}_DIR="$HOME/user{v}"' for k, v in keys.items())
+    return (new.get("home") == {d: f"40700 {new.get('ids')}" for d in ("Documents", "Downloads", "Projects")}
+            and new.get("file") == f"100600 {new.get('ids')}"
+            and sorted((new.get("text") or "").splitlines()) == lines
+            and new.get("glib") == glib
+            and all((sf.get(k) or {}).get("ok") is True for k in ("stripped", "out", "in"))
+            and list(old.get("home", {})) == ["documents"] and "file" in old and old["file"] is None
+            and old.get("glib") == {"desktop": "/home/u2/Desktop", "documents": None, "download": None,
+                                    **{k: None for k in others[1:]}})
+
+
 def part_o():
     b = Box("O")
     b.boot()
@@ -432,6 +451,15 @@ def part_o():
            json.dumps(res, indent=1) + f"\nusers {bool(users_ok)} wheel {wheel_ok} shadow {shadow_ok}\n" + out)
 
     b.ag("prep", "u1", "in")
+    sf = b.ag("standardfolders", "u1", "u2")["result"]
+    record("O30", "A new account has Documents, Downloads and Projects, and an existing one is not changed (D407)",
+           "at u1's first sign-in Home (user/) holds exactly Documents, Downloads and Projects, directories of the "
+           "user's, 0700; ~/config/xdg/config/user-dirs.dirs, the user's, 0600, names the three, and Home for desktop, "
+           "music, pictures, public, templates and videos; from the session GLib answers the same (it knows no "
+           "projects folder). u2, made to look like an older account (the three folders and the file removed, a folder "
+           "documents made), has after a sign-out and a sign-in only that folder and no file; what GLib answers then is "
+           "Desktop in the folder's root, and nothing for the others",
+           standard_folders_ok(sf), json.dumps(sf, indent=1))
     rw = b.ag("root-write", "u1")["result"]
     rc, out = b.run("findmnt -R -o TARGET,FSTYPE,OPTIONS /home/u1 | cut -c1-90; "
                     "btrfs subvolume list /home/u1; blkid -o value -s TYPE /dev/mapper/home-u1; "
