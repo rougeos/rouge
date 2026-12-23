@@ -52,10 +52,6 @@ started it.
 
 ## 3. The names
 
-The messages themselves, with their types and limits, are designed in
-[desktop/portal/docs/file-dialogs.md](../../../desktop/portal/docs/file-dialogs.md) (T935). Where the two differ, that
-page is the newer one.
-
 - **To the portal:** `org.freedesktop.impl.portal.desktop.rouge`, at `/org/freedesktop/portal/desktop`,
   started by the bus as a unit of the session. Its interfaces here: `FileChooser` and `AppChooser`
   (Open With).

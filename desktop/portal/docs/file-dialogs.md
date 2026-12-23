@@ -91,8 +91,8 @@ Alive  () -> (as ids)
 - **One name** is not empty, not `.` or `..`, and holds no slash and no zero byte.
 - **Texts are cleaned** before they are sent: no line breaks, no control characters, nothing that turns the direction of writing around. They are shown as the app's words.
 - **What is only a hint is left out** when it is wrong. What the request cannot do without (`filters`, `names`) ends the request when it is past its limit.
-- **What Files cannot show is refused, never made simpler.** Files says once, as it registers, what it serves: open files, open folders, save, save several, filters. The framework's half answers `NotSupported` to anything else, a kind or a key it does not know included, before Files' code sees the request. A request for a folder, or to save several names, must not come back as one plain file (found by Apps, T936). `several` is no such case: it allows more than one file, and an answer with one is right. Files and the service can also be of different versions.
-- **Filters have to be in the first version.** Most apps send them, so refusing them would refuse most requests. They help the person to choose and forbid nothing: by the interface's own text, a file that fits no filter may still be picked.
+- **What Files cannot show is refused, never made simpler.** Files says once, as it registers, what it serves: open files, open folders, save, save several, and filters as a word of their own. The framework's half answers `NotSupported` to anything else, a kind or a key it does not know included, before Files' code sees the request. A request for a folder, or to save several names, must not come back as one plain file (found by Apps, T936). `several` is no such case: it allows more than one item, and an answer with one is right. So where Files cannot show several, of files or of folders, it gets the request without that word. Files and the service can also be of different versions.
+- **Filters have to be in the first version.** Most apps send them, so until Files can show them, most requests are refused. An empty list is no filter. They help the person to choose and forbid nothing: by the interface's own text, a file that fits no filter may still be picked.
 - **Which filter comes first:** the one in `filter`. Left out: the first of the list. An app may name one filter and send an empty list, to apply that one always: it then goes to Files as a list of one, with `filter` 0. One that is not in the app's own list is left out (the front end refuses such an app already; read).
 - **A name that is not text** can come in `file` and in `names`, which are bytes. In a Save dialog whose field holds text only, such a file leaves the field empty, in the right folder: the person types a name, and nothing is saved under a changed name unseen. `saveSeveral` has to carry the bytes.
 - **The app's extra menus** (`choices`) are not sent. The service answers them with the app's own first values (decided, the kit coordinator).
@@ -141,7 +141,7 @@ The asking app is told the same for all that end it. The log says which one it w
 - **Several names to save** are a request of their own, `saveSeveral`, with one folder for all of them. Until Files can show it, it answers `NotSupported`.
 - **A folder itself, or one selected in it:** both are one item (the empty name, or the folder's name). Which of the two the button means is the dialog's to make clear.
 - **Files gives no descriptor.** It gives the framework's half the folder, the names and what it knew of each item, byte for byte; that half opens the folder, compares, and sends.
-- **The types** that Files' code uses are in the older page, section 3, once this one is read (T625's agent writes them).
+- **The types** that Files' code uses are in the older page, section 3 (T625).
 
 ## 5. How a chosen file is handed over
 
@@ -150,9 +150,10 @@ The asking app is told the same for all that end it. The log says which one it w
 | What | Who has it | From | Until |
 | --- | --- | --- | --- |
 | The identity of the shown folder and of each selected item | Files | the item is selected | it is no longer selected, or the dialog closes |
-| The choice: the open folder; for each item its name, device and inode | the framework's half | `pinChoice` has compared | the answer is sent, the request ends, or `choose` settles without it |
+| The choice: the open folder; for each item its name, device and inode | the framework's half | `pinChoice` has compared | the answer is sent, a new choice takes its place, Files gives it back, the request ends, or `choose` settles without it |
 | The same, from the message | this service | the answer comes | the look ends |
 
+- **One choice for a request at a time.** `pinChoice` belongs to its request. A second attempt closes the folder of the first at once, though the dialog stays open, and a result that comes late never takes the place of a newer one. Files can also give a choice back without a new one.
 - **Where nothing proves which file it is** (FAT, exFAT, network folders, FUSE), the choice goes on: "cannot tell" is not "changed" (decided, the kit coordinator). Stopping would refuse every file on a USB stick.
 - **From the selection on, and not before** (decided, the kit coordinator): what a person chose is what they selected, not what was drawn before that. Taking the identity of every row as the folder is listed would cover that time too. It is done only if a folder of 10,000 rows shows that it costs nothing one can see.
 
@@ -185,7 +186,7 @@ If one of these fails, the whole request ends with an error. An answer is never 
 
 | | Opened by | Closed |
 | --- | --- | --- |
-| The folder, in the framework's half | `pinChoice`, as the person confirms | when the answer is sent, the request ends, or `choose` settles without it |
+| The folder, in the framework's half | `pinChoice`, as the person confirms | as in the table above |
 | The copy in the service | the bus | when the look ends: 5 seconds at most, or when a disk that did not answer does |
 | The copy in an answer that comes too late | the bus | as the message is dropped, unread |
 
@@ -274,6 +275,7 @@ For the outside readers.
 - A Files that hangs, crashes, never starts, loses a request, answers twice, answers late, or answers for another id. The next request works.
 - An answer that does not fit: too many items, a link to a file, a link put in the place of a chosen file, a pipe, a folder for a file, an item replaced since, a file the person cannot read, a deleted folder, a path in place of a name.
 - A file the person cannot write, and an app that only shows files.
+- A choice that has changed, and a second one in the same dialog: the first folder is closed at once, and a late result of the first is not sent.
 - A USB stick (FAT), where the numbers may change with nothing changed: open and save both work.
 - A Files that is quitting as the request comes: the next one gets it, and only that one. A Files that ends as it starts.
 - A caller that is not the front end. Every limit of section 4, one past it.
