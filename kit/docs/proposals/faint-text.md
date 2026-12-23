@@ -11,6 +11,8 @@ text`, three entries, branch `kit/t862-faint-text`).
   the second gray, `text-secondary`, is black at 58%.
 - So text keeps two inks, primary and secondary. What the third gray drew takes the second. The
   placeholder's own gray goes too.
+- The second gray reads on every opaque surface. On the see-through material in dark, over a white
+  window, small text in it is 3.8 to 1: a fault of today's that this proposal leaves open.
 - What cannot be used is primary at 40%, in both appearances, and nothing else is that faint.
 - The accent as text takes a darker shade in light. Yellow on white is 1.9 to 1 today.
 
@@ -37,9 +39,30 @@ an empty folder, as the pictures give.
 5.1 / 6.2 in a table, 4.8 / 5.4 in a sidebar). What changes is the ink: the title, the toolbar's
 icons and the table's header go to the third gray.
 
-**Two places where secondary falls short in dark:** a menu over a pure white backdrop (3.8 to 1), and
-a button on the window's material (3.9). The library draws primary on that button already; in an
-inactive window its icon would take secondary, and 3 to 1 is enough for an icon.
+**Where secondary falls short, in dark only.** The table's figures are for a window's own opaque
+surfaces, and for a menu over a window like them. On the see-through material, what is behind
+counts:
+
+| On the material, dark | Secondary | Placeholder |
+| --- | --- | --- |
+| Over a dark wallpaper | 5.6 to 5.7 | 4.3 to 4.5 |
+| Over a light wallpaper | 4.6 | 2.9 to 3.0 |
+| Over a white window | 3.8 | 2.3 |
+
+These are the launcher's panel under our compositor, read from its pictures (T1068); the last row
+is computed for the panel's color there. A menu over pure white computes to the same 3.8 and 2.3.
+In light secondary holds even over black (4.6), and the placeholder does not (2.8).
+
+So the second gray in the placeholder's place helps on the material too: the launcher's "Search"
+goes from 2.9 to 4.6 over a light wallpaper, and from 2.3 to 3.8 over a white window, where text
+of its size needs 3. Small text in the second gray is at 3.8 over a white window: the launcher's
+"Apps" today, a menu's shortcuts and group labels once they take it (2.1 today). **This proposal
+does not mend that.** It takes one of three things: primary for that text, a second gray of 68% on
+the material, or a material of 84% in dark and not 76%. The last one changes the material's look,
+which has a design round of its own.
+
+A button on the window's material is the other place (3.9). The library draws primary on it
+already; in an inactive window its icon would take secondary, and 3 to 1 is enough for an icon.
 
 **Disabled controls** fade to 40% in light and 65% in dark. Their labels are 2.4 to 2.7 to 1 in light,
 and 4.2 to 6.7 in dark, where secondary text is 6 to 7: in dark a disabled button looks like
