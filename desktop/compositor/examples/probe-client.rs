@@ -1397,10 +1397,7 @@ fn main() {
                         };
                         let _ = sh.send_request(request);
                     }
-                    ["disable", n] => {
-                        let bits = shape_proto::rouge_window_shape_v1::Control::from_bits_retain(n.parse().unwrap());
-                        sh.unwrap().set_disabled_controls(bits);
-                    }
+                    ["disable", n] => sh.unwrap().set_disabled_controls(n.parse().unwrap()),
                     ["commit"] => wn.surface.commit(),
                     ["second"] => {
                         mgr.get_window_shape(&wn.toplevel, &cx.qh, ());

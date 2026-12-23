@@ -83,6 +83,9 @@ pub const SANE: i64 = 65536;
 /// The controls' block: three buttons, in points (decorations.rs draws them).
 pub const CONTROLS_W: i32 = 54;
 pub const CONTROLS_H: i32 = 14;
+/// The buttons as `set_disabled_controls` has them.
+const CLOSE_BIT: u32 = shape::Control::Close as u32;
+const MINIMIZE_BIT: u32 = shape::Control::Minimize as u32;
 
 /// A rectangle of a region, normalized: inside ±SANE, not empty.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -272,12 +275,12 @@ impl Dispatch2<RougeWindowShapeV1, Comp> for ShapeObject {
             // Since version 2: on an object of version 1 the library ends the
             // client itself (`invalid_method`), and this is not reached.
             shape::Request::SetDisabledControls { controls } => {
-                let WEnum::Value(controls) = controls else {
+                if controls & !(CLOSE_BIT | MINIMIZE_BIT) != 0 {
                     violation(res, shape::Error::BadControl as u32, "bad_control", "a control that is neither close nor minimize");
                     return;
-                };
+                }
                 with_data(surface, |d| {
-                    d.pending.disabled = controls.bits();
+                    d.pending.disabled = controls;
                     d.dirty = true;
                 });
             }
@@ -430,7 +433,7 @@ impl Comp {
 
     /// Whether the window's close button is drawn disabled.
     pub fn is_close_disabled(&self, w: &Window) -> bool {
-        self.disabled_now(w) & shape::Control::Close.bits() != 0
+        self.disabled_now(w) & CLOSE_BIT != 0
     }
 
     /// Whether a press at `pos` (global) is in a window's drag region:
@@ -465,8 +468,8 @@ impl Comp {
         let drawn = w.user_data().get::<std::cell::RefCell<crate::state::WinData>>().map(|d| d.borrow().frame.drawn).unwrap_or(0);
         let radius_drawn = self.shape_radius(w).map(|_| drawn);
         let bits = self.disabled_now(w);
-        let named = [(shape::Control::Close, "close"), (shape::Control::Minimize, "minimize")];
-        let disabled: Vec<&str> = named.into_iter().filter(|(c, _)| bits & c.bits() != 0).map(|(_, name)| name).collect();
+        let named = [(CLOSE_BIT, "close"), (MINIMIZE_BIT, "minimize")];
+        let disabled: Vec<&str> = named.into_iter().filter(|(bit, _)| bits & bit != 0).map(|(_, name)| name).collect();
         self.with_shape(w, |s| {
             let drag = s.drag.as_ref().map(|rects| {
                 rects

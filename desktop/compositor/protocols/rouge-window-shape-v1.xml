@@ -147,14 +147,16 @@
 
     <!-- Version 3. -->
 
-    <enum name="control" bitfield="true" since="3">
+    <enum name="control" since="3">
+      <description summary="a button, as a bit of a set of them"/>
       <entry name="close" value="1" summary="the close button"/>
       <entry name="minimize" value="2" summary="the minimize button"/>
     </enum>
 
     <request name="set_disabled_controls" since="3">
       <description summary="which buttons are drawn disabled">
-        The buttons that do nothing now, for a window that has to stay for a while:
+        The sum of the control entries whose buttons do nothing now; any other bit is
+        a protocol error (bad_control). For a window that has to stay for a while:
         it is the one place that shows work under way. The compositor draws them
         disabled, its own at the place asked and those of a server-side frame
         alike. None is the default. The zoom button cannot be disabled.
@@ -167,7 +169,7 @@
         it had disabled none. A client gains nothing from it but a dimmed button
         on its own window.
       </description>
-      <arg name="controls" type="uint" enum="control"/>
+      <arg name="controls" type="uint" summary="a sum of control entries"/>
     </request>
   </interface>
 </protocol>

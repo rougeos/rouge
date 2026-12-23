@@ -638,10 +638,8 @@ mod wl {
         /// For a compositor that knows it: an older one draws them live, and they do nothing.
         fn set_disabled(&self, d: &Declared) {
             if self.shape.version() >= 3 {
-                let mut off = Control::empty();
-                off.set(Control::Close, d.is_close_off);
-                off.set(Control::Minimize, d.is_minimize_off);
-                self.shape.set_disabled_controls(off);
+                let bit = |is_off: bool, control: Control| if is_off { control as u32 } else { 0 };
+                self.shape.set_disabled_controls(bit(d.is_close_off, Control::Close) | bit(d.is_minimize_off, Control::Minimize));
             }
         }
 
