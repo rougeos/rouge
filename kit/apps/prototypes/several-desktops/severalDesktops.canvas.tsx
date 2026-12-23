@@ -21,6 +21,8 @@ const WAYS: { value: WallpaperWay; label: string }[] = [
   { value: "stays", label: "B: the wallpaper stands still" },
 ];
 
+const DOTS = "Dots in the bar";
+
 const HOW = "Swipe with two fingers sideways over the screen: the desktops follow, and where you lift decides. The arrow keys and the dots in the bar go to a desktop as well. Past the third there is an empty one, which goes when you leave it.";
 
 const FAKE = "What is fake: the windows, the bar and the dock are drawn. On the real desktop it is three or four fingers. The distance here is in points of scrolling, which the Mac makes longer for a fast stroke: the real one is measured on the touchpad, so take from this only whether it feels too far or too near.";
@@ -100,7 +102,7 @@ const Try: FC = () => {
       <Values>
         <Value label="Between two desktops" value={k.gap} min={0} max={80} step={4} onChange={gap => setKnobs({ gap })} />
         <Value label="One desktop takes" value={k.distance} min={100} max={1000} step={50} onChange={distance => setKnobs({ distance })} />
-        <Switch isChecked={k.dots} onChange={dots => setKnobs({ dots })} testID="desktops-has-dots">Dots in the bar</Switch>
+        <Switch isChecked={k.dots} onChange={dots => setKnobs({ dots })} testID="desktops-has-dots">{DOTS}</Switch>
       </Values>
       <Note>{FAKE}</Note>
     </Layout>

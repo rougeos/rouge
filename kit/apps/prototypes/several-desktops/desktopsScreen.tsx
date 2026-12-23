@@ -2,17 +2,19 @@
 // of desktops moves under them.
 import { memo, type FC, type ReactNode } from "react";
 import { Pressable, Row, WindowFrame } from "@rouge-kit/components";
-import { t } from "@rouge-kit/intl";
+import { t, Tr } from "@rouge-kit/intl";
 import type { SwipeEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { DESKTOPS, type DrawnDesktop, type Tint } from "./desktops.ts";
+import { DESKTOPS, type DrawnDesktop } from "./desktops.ts";
 import { DrawnContent } from "./drawnContent.tsx";
 
 //
 // Constants.
 //
 
-export const SCREEN = { width: 900, height: 563 };
+const SCREEN = { width: 900, height: 563 };
+
+const CLOCK = "Wed 23 Dec 9:41";
 
 const DOCK = ["bg-sky-500", "bg-emerald-500", "bg-amber-500", "bg-violet-500", "bg-rose-500"] as const;
 
@@ -146,14 +148,13 @@ const Tile = tiwi.view`
 // Drawn once: the row moves it without drawing it again.
 const Desktop: FC<DesktopProps> = memo(props => {
   const { desktop, hasWallpaper, isChosen } = props;
-  const windows = desktop?.windows ?? [];
   return (
     <>
       {hasWallpaper ? <Wallpaper role="none" /> : undefined}
-      {windows.map((w, i) => (
+      {desktop?.windows.map((w, i) => (
         <Place key={w.title} style={{ left: w.x, top: w.y }}>
-          <WindowFrame title={w.title} width={w.width} height={w.height} isActive={isChosen && i === windows.length - 1}>
-            <DrawnContent kind={w.kind} tint={desktop!.tint as Tint} />
+          <WindowFrame title={w.title} width={w.width} height={w.height} isActive={isChosen && i === desktop.windows.length - 1}>
+            <DrawnContent kind={w.kind} tint={desktop.tint} />
           </WindowFrame>
         </Place>
       ))}
@@ -184,20 +185,20 @@ export const DesktopsScreen: FC<DesktopsScreenProps> = props => {
       {slots}
       <Bar>
         <BarText $bold testID={`${testID}-app`}>{DESKTOPS[chosen]?.app ?? "Files"}</BarText>
-        <BarText>File</BarText>
-        <BarText>Edit</BarText>
-        <BarText>View</BarText>
+        <BarText><Tr>File</Tr></BarText>
+        <BarText><Tr>Edit</Tr></BarText>
+        <BarText><Tr>View</Tr></BarText>
         <Spacer />
         {hasDots && count > 1 ? (
           <Row testID={`${testID}-dots`}>
-            {Array.from({ length: count }, (_, i) => (
-              <DotPress key={i} label={t`Desktop ${i + 1}`} onPress={() => onGo?.(i)} testID={`${testID}-dot-${i}`}>
-                <Dot role="none" $on={i === chosen} />
+            {Array.from({ length: count }, (_, i) => i + 1).map(place => (
+              <DotPress key={place} label={t`Desktop ${place}`} onPress={() => onGo?.(place - 1)} testID={`${testID}-dot-${place - 1}`}>
+                <Dot role="none" $on={place - 1 === chosen} />
               </DotPress>
             ))}
           </Row>
         ) : undefined}
-        <BarText>Wed 23 Dec 9:41</BarText>
+        <BarText>{CLOCK}</BarText>
       </Bar>
       <Dock role="none" style={{ left: (SCREEN.width - 5 * 36 - 4 * 6 - 12) / 2 }}>
         {DOCK.map(color => <Tile key={color} role="none" className={color} />)}

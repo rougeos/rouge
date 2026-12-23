@@ -46,6 +46,7 @@ const Page = tiwi(Column)`
         p-2
         bg-window-content
       `,
+      tiles: "bg-window-content",
       terminal: `
         gap-1
         p-4
@@ -93,13 +94,10 @@ const Tiles = tiwi.view`
   flex
   flex-row
   flex-wrap
-  content-start
+  shrink-0
   gap-3
   w-full
-  h-full
   p-4
-  overflow-hidden
-  bg-window-content
 `;
 
 const Tile = tiwi(Mark)`
@@ -115,11 +113,9 @@ const Tile = tiwi(Mark)`
 export const DrawnContent: FC<DrawnContentProps> = props => {
   const { kind, tint } = props;
 
-  if (kind === "tiles") {
-    return <Tiles>{TILES.map(i => <Tile key={i} role="none" $tint={tint} />)}</Tiles>;
-  }
   return (
     <Page $kind={kind}>
+      {kind === "tiles" ? <Tiles>{TILES.map(i => <Tile key={i} role="none" $tint={tint} />)}</Tiles> : undefined}
       {kind === "text" ? LINES.map((l, i) => <Line key={i}>{l}</Line>) : undefined}
       {kind === "terminal" ? OUTPUT.map((l, i) => <Output key={i}>{l}</Output>) : undefined}
       {kind === "list" ? ROWS.map(r => (
