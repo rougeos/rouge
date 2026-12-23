@@ -2,7 +2,7 @@
 
 use kit_core::props::Spelling;
 use kit_core::protocol::{Kind, Op, decode_batch};
-use kit_core::tree::{Effect, Tree};
+use kit_core::tree::{Effect, Place, Tree};
 use serde_json::{Map, Value, json};
 
 fn props(v: Value) -> Map<String, Value> {
@@ -289,7 +289,7 @@ fn shell_surfaces_are_at_the_top_of_the_tree_with_their_place() {
 }
 
 #[test]
-fn a_root_is_drawn_with_what_is_at_the_top_in_no_root() {
+fn what_is_at_the_top_in_no_root_is_drawn_with_the_first() {
     let roots = |t: &Tree| t.roots().map(|(id, _)| id).collect::<Vec<_>>();
     let drawn = |t: &Tree, root| t.drawn_in(root).collect::<Vec<_>>();
     // An app whose window has no node: no root, and the window draws all of the top.
@@ -301,7 +301,8 @@ fn a_root_is_drawn_with_what_is_at_the_top_in_no_root() {
     apply(&mut t, r#"[["c",3,"window",{}],["c",4,"text",{}],["a",3,4,0],["a",0,3,2],["c",5,"window",{}],["a",0,5,0]]"#);
     assert_eq!(roots(&t), vec![3, 5]);
     assert_eq!(drawn(&t, 3), vec![1, 3, 2]);
-    assert_eq!(drawn(&t, 5), vec![1, 2, 5]);
+    assert_eq!(drawn(&t, 5), vec![5]);
+    assert_eq!([1, 3, 4, 5].map(|id| t.root_of(id)), [Some(3), Some(3), Some(3), Some(5)]);
     // A surface is a root as a window is.
     apply(&mut t, r#"[["c",6,"shell_surface",{"shell":{"name":"bar","level":"aboveWindows"}}],["a",0,6,0],["d",0,1],["d",0,2]]"#);
     assert_eq!(roots(&t), vec![3, 5, 6]);
@@ -313,6 +314,55 @@ fn a_root_is_drawn_with_what_is_at_the_top_in_no_root() {
     apply(&mut t, r#"[["d",0,3]]"#);
     assert_eq!(roots(&t), vec![5, 6]);
     assert!(!t.nodes.contains_key(&4));
+}
+
+#[test]
+fn a_batch_says_which_roots_it_changed_and_where_its_effects_go() {
+    let mut t = Tree::default();
+    apply(
+        &mut t,
+        r#"[["c",1,"shell_surface",{"shell":{"name":"bar","level":"aboveWindows"}}],["c",2,"input",{}],["a",1,2,0],["a",0,1,0],
+            ["c",3,"shell_surface",{"shell":{"name":"dock","level":"aboveWindows"}}],["c",4,"text",{"text":"a"}],["a",3,4,0],["a",0,3,0]]"#,
+    );
+    assert_eq!(t.take_touched(), vec![1, 3]);
+    assert_eq!(t.take_effects_by_root(), vec![(Place::Root(1), Effect::InputCreated(2))]);
+    // One surface changes: the other is not named.
+    apply(&mut t, r#"[["t",4,"b"]]"#);
+    assert_eq!(t.take_touched(), vec![3]);
+    apply(&mut t, r#"[["v",2,"typed",0],["f",4],["b"],["sv","width",3]]"#);
+    assert_eq!(t.take_touched(), vec![1]);
+    assert_eq!(
+        t.take_effects_by_root(),
+        vec![
+            (Place::Root(1), Effect::InputReplaced(2)),
+            (Place::Root(3), Effect::Focus("n4".into())),
+            (Place::EveryRoot, Effect::Blur),
+            (Place::Program, Effect::Value("width".into(), 3.0)),
+        ]
+    );
+    // Made in one batch and put in the tree by a later one: told then.
+    apply(&mut t, r#"[["c",5,"input",{}]]"#);
+    assert!(t.take_touched().is_empty() && t.take_effects_by_root().is_empty());
+    apply(&mut t, r#"[["a",3,5,0]]"#);
+    assert_eq!(t.take_effects_by_root(), vec![(Place::Root(3), Effect::InputCreated(5))]);
+    assert_eq!(t.take_touched(), vec![3]);
+    // What goes is told where it was, and made and gone in one batch is not told of but for what
+    // is answered.
+    apply(&mut t, r#"[["d",0,1],["c",6,"input",{}],["d",0,6],["ff",6,9]]"#);
+    assert_eq!(t.take_touched(), vec![1]);
+    assert_eq!(
+        t.take_effects_by_root(),
+        vec![
+            (Place::Root(1), Effect::InputRemoved(2)),
+            (Place::Program, Effect::Deleted(vec![1, 2])),
+            (Place::Program, Effect::InputRemoved(6)),
+            (Place::Program, Effect::Deleted(vec![6])),
+            (Place::Program, Effect::FocusFirst(6, 9)),
+        ]
+    );
+    // At the top in no root: the first root's.
+    apply(&mut t, r#"[["c",7,"text",{"text":"loose"}],["a",0,7,0]]"#);
+    assert_eq!(t.take_touched(), vec![3]);
 }
 
 #[test]

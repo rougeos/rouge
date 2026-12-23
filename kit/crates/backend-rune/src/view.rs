@@ -792,7 +792,7 @@ fn content(h: &Host, mut parent: El, env: Env) -> El {
 
 pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     // Before the time of the view is counted: the app may answer here (docs/threads.md).
-    crate::display_scale::seen(cx.env().scale);
+    crate::display_scale::seen(h.root, cx.env().scale);
     let t0 = Instant::now();
     h.built.set(0);
     let (width, height) = cx.window_size();
@@ -812,6 +812,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     // Read here, so the view runs again when it changes (rare: a client connects or leaves).
     crate::ASSISTIVE.store(cx.a11y_active(), std::sync::atomic::Ordering::Relaxed);
     h.env.set(Some(env));
+    h.program.last_env.set(Some(env));
     crate::window::before_build(cx);
     #[cfg(feature = "overlay-surfaces")]
     crate::popups::before_build();

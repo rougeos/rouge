@@ -520,8 +520,18 @@ pub enum Event {
     /// `ArrowDown`, `ArrowLeft`, `ArrowRight`, `Enter`, `Escape`, `Tab`, `Backspace`, `Delete`,
     /// `Home`, `End`, `PageUp`, `PageDown`. `cmd` is the platform's shortcut modifier (Command
     /// on macOS, Control elsewhere). `repeat`: the key was held down and came again by itself.
+    /// `root`: the surface that had the keyboard, by its node, as for [`Event::DisplayScale`].
     #[serde(rename = "key")]
-    Key { key: String, shift: bool, cmd: bool, alt: bool, ctrl: bool, repeat: bool },
+    Key {
+        key: String,
+        shift: bool,
+        cmd: bool,
+        alt: bool,
+        ctrl: bool,
+        repeat: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        root: Option<NodeId>,
+    },
     /// A key named in a node's `keys` prop, pressed while that node or a descendant had focus.
     /// The key does nothing else (the node handles it). Names as for [`Event::Key`].
     #[serde(rename = "keydown")]
@@ -577,9 +587,14 @@ pub enum Event {
     Closing { reason: ClosingReason },
     /// The scale of the display the app's window (or its shell surface) is on, in pixels a point,
     /// 1.5 included: sent when it changes, and as the app connects when it is known already and
-    /// not 1, which is what an app takes it to be until told.
+    /// not 1, which is what an app takes it to be until told. `root`: the surface it is of, by its
+    /// node; none for the one window of an app that has no node for it.
     #[serde(rename = "displayscale")]
-    DisplayScale { scale: f64 },
+    DisplayScale {
+        scale: f64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        root: Option<NodeId>,
+    },
     /// The laid-out size of a node with the `follows_size` prop, in points: after its first layout,
     /// then when it changes. A move is no change, nor is hiding it.
     #[serde(rename = "size")]

@@ -12,7 +12,8 @@ import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, releaseLaunche
 import { runClosing } from "./closing.ts";
 import { goesOnAfterErrors } from "./errors.ts";
 import { runQuitRequest } from "./unfinishedWork.ts";
-import { PictureScale, setWindowScale } from "./displayScale.ts";
+import { PictureScale, setDisplayScale } from "./displayScale.ts";
+import { surfaceOf, type Surface } from "./surfaces.ts";
 import { cancelRelease, releaseSoon } from "./release.ts";
 import type { TNodeWire } from "./template.ts";
 import { uncaughtView } from "./uncaught.ts";
@@ -824,18 +825,35 @@ export interface KeyPress {
   /** The key was held down and came again by itself. */
   repeat: boolean;
 }
-const keyListeners = new Set<(e: KeyPress) => void>();
+interface KeyListener {
+  readonly hear: (e: KeyPress) => void;
+  readonly surface: Surface | undefined;
+}
+const keyListeners = new Set<KeyListener>();
 
-/** Listen to window-level keys; returns the function that stops listening. */
-export function addKeyListener(fn: (e: KeyPress) => void): () => void {
-  keyListeners.add(fn);
-  return () => keyListeners.delete(fn);
+/** Listen to window-level keys; returns the function that stops listening. `surface`: in a program
+ *  of several, the one the listener is for (`SurfaceContext`): it hears a key only when that one
+ *  has the keyboard. A listener for none hears every key. */
+export function addKeyListener(hear: (e: KeyPress) => void, surface?: Surface): () => void {
+  const listener = { hear, surface };
+  keyListeners.add(listener);
+  return () => {
+    keyListeners.delete(listener);
+  };
 }
 
-/** Hands a key that an element took on to the window, as if the element had not taken it: for a
- *  key it wants only at times (a list's Space, which is type-select's while a name is typed). */
-export function passKey(e: KeyPress) {
-  for (const l of [...keyListeners]) l(e);
+/** A key that no element of `surface` used. */
+function hearKey(e: KeyPress, surface: Surface | undefined) {
+  for (const l of [...keyListeners]) if (!surface || !l.surface || l.surface === surface) l.hear(e);
+}
+
+/** Hands a key that an element took on to the window, or to the surface the element is in, as if
+ *  the element had not taken it: for a key it wants only at times (a list's Space, which is
+ *  type-select's while a name is typed). */
+export function passKey(e: KeyPress, element?: HostNode | null) {
+  let top = element ?? undefined;
+  while (top?.parent) top = top.parent;
+  hearKey(e, surfaceOf(top?.id));
 }
 
 // Events where only the latest value counts, merged while the app is behind (T119; docs/
@@ -917,7 +935,7 @@ function handle(m: any, traced = false) {
   // Before the trace below: what it carries is never written to a log (launch.ts).
   if (m.t === "activationtoken") return answerLaunchEnvironment(m.req, m.token);
   if (m.t === "cuttext") return answerCutText(m.req, m.text === undefined ? undefined : { text: m.text, rect: m.rect });
-  if (m.t === "displayscale") return setWindowScale(m.scale);
+  if (m.t === "displayscale") return setDisplayScale(m.scale, m.root);
   if (m.t === "launch") {
     // A launch after such a close waits until the `<Window>` has been told (claimWindow). Once
     // the app has committed with no `<Window>`, one that shows the app asks for a window again:
@@ -957,7 +975,7 @@ function handle(m: any, traced = false) {
     const at = wall();
     try {
       const e: KeyPress = { key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, repeat: !!m.repeat };
-      passKey(e);
+      hearKey(e, surfaceOf(m.root));
       if (timingInputs()) tracer().event = { t: "key", at, handlerEnd: wall() };
     } catch (e) {
       log("[react] key handler error", (e as Error)?.stack ?? e);

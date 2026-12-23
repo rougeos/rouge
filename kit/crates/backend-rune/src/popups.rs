@@ -251,7 +251,7 @@ pub(crate) fn before_build() {
 fn still_wanted(h: &Host, id: NodeId) -> bool {
     h.tree().nodes.get(&id).and_then(|n| n.props.overlay.as_ref()).is_some_and(|o| {
         enabled() && (o.anchor.is_some() || o.at.is_some()) && !o.passive
-    }) && crate::overlay::attached(h, id)
+    }) && h.tree().root_of(id).is_some()
 }
 
 /// The overlay `id`, built as `content` (with its `modal` behavior), goes to a popup placed

@@ -491,7 +491,7 @@ pub fn frame_encoded(f: &rune::FrameEncoded) {
         let st = *crate::STATS.lock().unwrap();
         let (views, view_us, built) = p.views;
         p.views = (st.views, st.view_us, st.built);
-        let mut fr = json!({"at": wall(f.at()), "started": f.started().map(wall), "update": f.update_ms(), "encode": f.encode_ms(), "lists": lists.clone(), "seq": p.last_seq,
+        let mut fr = json!({"window": f.window(), "at": wall(f.at()), "started": f.started().map(wall), "update": f.update_ms(), "encode": f.encode_ms(), "lists": lists.clone(), "seq": p.last_seq,
             "view": (st.view_us - view_us) / 1000.0, "views": st.views - views, "built": st.built - built,
             "assistive": crate::ASSISTIVE.load(std::sync::atomic::Ordering::Relaxed)});
         if !WATCH.is_empty() {

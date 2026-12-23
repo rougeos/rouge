@@ -214,10 +214,14 @@ pub(crate) fn give_token(req: u64) {
         let token = token.as_deref().and_then(kit_core::launch::token).map(str::to_string);
         crate::emit(Event::ActivationToken { req, token });
     };
-    match crate::shell::overlay() {
-        Some(o) => o.activation_token(answer),
-        None => answer(None),
-    }
+    let Some(h) = crate::HANDLE.get().filter(|_| crate::shell::active()) else { return answer(None) };
+    h.app.update_if(move |h, _tx| {
+        match crate::shell::last_used(h) {
+            Some(o) => o.activation_token(answer),
+            None => answer(None),
+        }
+        false
+    });
 }
 
 /// The app's window, when open, comes forward (the renderer's request collapses with others).

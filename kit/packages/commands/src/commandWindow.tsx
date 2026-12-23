@@ -4,7 +4,7 @@
 // bar) reads them. It draws again whenever the registry changes (its children do not), and looks
 // for conflicts then: after the commit that changed the registry, never in the middle of one
 // (D220: a conflict throws in a development build).
-import { addKeyListener, native, WindowActionsContext } from "@rouge-kit/react";
+import { addKeyListener, native, SurfaceContext, WindowActionsContext } from "@rouge-kit/react";
 import { useContext, useEffect, useLayoutEffect, useMemo, type FC, type ReactNode } from "react";
 import { CommandPlaceContext, useRegistryVersion } from "./hooks.ts";
 import type { CommandRegistry } from "./registry.ts";
@@ -33,7 +33,8 @@ export const CommandWindow: FC<CommandWindowProps> = props => {
   const actions = useContext(WindowActionsContext);
   useLayoutEffect(() => registry.setWindowActions(actions), [registry, actions]);
   const place = useMemo(() => ({ registry, scope: registry.root }), [registry]);
-  useEffect(() => (isActive ? addKeyListener((e) => { registry.key(e); }) : undefined), [registry, isActive]);
+  const surface = useContext(SurfaceContext);
+  useEffect(() => (isActive ? addKeyListener((e) => { registry.key(e); }, surface) : undefined), [registry, isActive, surface]);
   // Published in the batch of the commit that changed it: computed when the batch is sent.
   useLayoutEffect(() => {
     if (!isActive) {
