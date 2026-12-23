@@ -1,6 +1,6 @@
 import type { AppsResult } from "@rouge-kit/apps";
 
-type DefaultApp = Omit<Extract<AppsResult, { kind: "apps" }>, "kind"> & {
+export type DefaultApp = Omit<Extract<AppsResult, { kind: "apps" }>, "kind"> & {
   readonly group: "file" | "web" | "mail";
   readonly name: string | undefined;
   readonly extensions: readonly string[];

@@ -1,58 +1,81 @@
-import { useEffect, useEffectEvent, useState } from "react";
-import { readSettingsLink, type AppsResult, type SettingsPage } from "@rouge-kit/apps";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import { readSettingsLink } from "@rouge-kit/apps";
 import { controller, onLaunch } from "@rouge-kit/react";
+import type { DefaultApp, prepareDefaultAppsSearch } from "./defaultAppsSearch.ts";
 
 //
 // Types.
 //
 
-// The same choice Files gets for a file. Settings needs a reader by kind,
-// including link handlers. A well-formed kind may have no row here.
 type KindAppsResult =
-  | Extract<AppsResult, { kind: "apps" }>
+  | (DefaultApp & { readonly kind: "apps" })
   | { readonly kind: "unknownKind" }
   | { readonly kind: "unavailable"; readonly reason: "sandboxed" | "timedOut" };
 
-export type DefaultAppsInvitation =
+type Answer = KindAppsResult | { readonly kind: "failed" };
+
+type Selection =
   | { readonly kind: "page" }
-  | { readonly kind: "loading" }
-  | { readonly kind: "failed" }
-  | KindAppsResult;
+  | { readonly kind: "manual"; readonly fileKind: string }
+  | { readonly kind: "invited"; readonly fileKind: string; readonly detail?: { readonly snapshot: symbol; readonly answer: Answer } };
 
 //
 // Controller.
 //
 
-// Keep the caller's text out of the result. Only the local row can name a
-// choice, including when the saved app is gone or preferences are unreadable.
+// Prepare search once per list or language change. An invited type without
+// a handler may have a detail even though it has no row in the list.
 export const useDefaultAppsInvitation = controller(function useDefaultAppsInvitation(
   appsForKind: (kind: string) => Promise<KindAppsResult>,
-): DefaultAppsInvitation | undefined {
+  search: ReturnType<typeof prepareDefaultAppsSearch>,
+  query: string,
+) {
   const findChoice = useEffectEvent(appsForKind);
-  const [invitation, setInvitation] = useState<SettingsPage | DefaultAppsInvitation>();
+  const [selection, setSelection] = useState<Selection>();
+  // Keep only a token with the answer, never an earlier list.
+  const snapshot = useMemo(() => Symbol(), [search]);
+  const { rows, selected } = search(query, selection && selection.kind !== "page" ? selection.fileKind : undefined);
+  const invitation = selection?.kind === "invited" ? selection : undefined;
+  const answer = invitation?.detail?.snapshot === snapshot ? invitation.detail.answer : undefined;
+  const request = !selected && !answer ? invitation : undefined;
 
   useEffect(() => onLaunch(launch => {
     if (launch.kind !== "link") return;
     const page = readSettingsLink(launch.uri);
-    if (page?.page === "apps.defaults") setInvitation(page);
+    if (page?.page !== "apps.defaults") return;
+    setSelection(page.kind ? { kind: "invited", fileKind: page.kind } : { kind: "page" });
   }), []);
 
   useEffect(() => {
-    if (!invitation || !("page" in invitation) || !invitation.kind) return;
-    const kind = invitation.kind;
+    if (!request) return;
+    let active = true;
     const read = async () => {
-      let result: DefaultAppsInvitation;
+      let result: Answer;
       try {
-        result = await findChoice(kind);
+        result = await findChoice(request.fileKind);
       } catch {
         result = { kind: "failed" };
       }
-      // Two identical links are two invitations. Never replace a newer one.
-      setInvitation(current => current === invitation ? result : current);
+      if (!active) return;
+      // Follow Kit's canonical kind after an alias. Only Kit's row or
+      // answer reaches the page, never the text from the link.
+      const fileKind = result.kind === "apps" ? result.fileKind : request.fileKind;
+      setSelection(current => current === request
+        ? { kind: "invited", fileKind, detail: { snapshot, answer: result } }
+        : current);
     };
     void read();
-  }, [invitation]);
+    return () => { active = false; };
+  }, [request, snapshot]);
 
-  if (!invitation || !("page" in invitation)) return invitation;
-  return invitation.kind ? { kind: "loading" } : { kind: "page" };
+  const detail = selected ? { ...selected, kind: "apps" as const }
+    : request ? { kind: "loading" as const }
+    : selection?.kind === "page" ? selection : answer;
+
+  return {
+    rows,
+    detail,
+    // Leaving the page clears the selection and retires any lookup.
+    select: (fileKind: string | undefined) => setSelection(fileKind === undefined ? undefined : { kind: "manual", fileKind }),
+  };
 });
