@@ -357,6 +357,8 @@ pub struct Comp {
     /// rouge_material_v1's global (material.rs), and whether materials are
     /// drawn.
     pub material_global: crate::material::MaterialGlobal,
+    /// The wallpaper's color, which the materials' fills are tinted by (fill.rs, `set_tint`).
+    pub tint: crate::fill::Tint,
     /// Each framed window's shadow and corners for the next frame (frames.rs).
     pub frame_draws: crate::frames::Draws,
     /// The desktop's rounded corners (corners.rs): off until set.
@@ -533,6 +535,7 @@ impl Comp {
             painter,
             shape_global,
             material_global,
+            tint: Default::default(),
             frame_draws: Default::default(),
             desktop_corners: Default::default(),
             wallpaper: crate::wallpaper::Wallpaper::new(crate::wallpaper::Source::None),

@@ -22,7 +22,9 @@
 //!   the rule does not depend on the parts' order. The parts' insides less
 //!   their corners and the outline's (`inside`) have a share of 1: that is
 //!   the material's opaque region; the rest of the parts is drawn with the
-//!   cut, all parts in one pass (`edges`).
+//!   cut, all parts in one pass (the two together: `pieces`). A part of which
+//!   the window's mode shows only some is cut straight there and keeps its
+//!   own curve (`PxPart::cut`).
 //! - **Its place** (`place`): its parts within its outline, cut to the
 //!   output, made disjoint. Nothing in front is taken away, on either
 //!   painter: so moving anything over a material blurs nothing again. One
@@ -68,7 +70,7 @@
 //!   wait.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     fmt::Write as _,
     hash::{Hash, Hasher},
     time::{Duration, Instant},
@@ -78,10 +80,10 @@ use smithay::{
     backend::{
         allocator::Fourcc,
         renderer::{
-            Bind, Frame, ImportMem, Offscreen, Renderer, Texture,
+            Bind, Color32F, Frame, ImportMem, Offscreen, Renderer, Texture,
             damage::OutputDamageTracker,
             element::{Element, Id, Kind, RenderElement, UnderlyingStorage},
-            gles::{GlesRenderer, GlesTexProgram, GlesTexture, Uniform, UniformName, UniformType},
+            gles::{GlesFrame, GlesRenderer, GlesTexProgram, GlesTexture, Uniform, UniformName, UniformType},
             pixman::{PixmanRenderer, PixmanTexture},
             utils::{CommitCounter, DamageBag, DamageSet, DamageSnapshot, OpaqueRegions},
         },
@@ -103,10 +105,10 @@ pub const SIGMA_PT: f64 = 30.0;
 pub const SATURATION: f32 = 2.4;
 /// The most rectangles a material's own pieces are made of (its parts made
 /// disjoint, its inside, its edges, its opaque region; its parts are at most
-/// 16, the protocol's bound). Past it the pieces are their box, the inside
+/// 16, the protocol's bound). Past it the pieces are rows of them (`rows`), the inside
 /// none (nothing claimed opaque, every part drawn with the cut): more work,
 /// never a wrong picture.
-const PIECES_MAX: usize = 64;
+pub(crate) const PIECES_MAX: usize = 64;
 /// The side of the picture of our own a blur tried again is made of, at most, in pixels.
 const TRY_PX: i32 = 64;
 /// The most the admitted materials' pictures hold together, as outputs'
@@ -150,25 +152,34 @@ pub fn levels(sigma: f64) -> (u32, f32) {
 }
 
 /// A rounded rectangle in the pass's pixels: a part of a material, or a
-/// window's outline. Its rectangle, and the radius of each corner (top-left,
-/// top-right, bottom-right, bottom-left), at most half its smaller side.
+/// window's outline. What of it is seen, the radius of each corner (top-left,
+/// top-right, bottom-right, bottom-left), at most half its smaller side, and
+/// the whole of it, whose corners they are: the same rectangle but where it
+/// is cut (`cut`).
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct PxPart {
     pub rect: Rect,
     pub radii: [f32; 4],
+    pub shape: Rect,
 }
 
 impl PxPart {
     /// Its radii bounded by half its smaller side.
     pub fn new(rect: Rect, radii: [f32; 4]) -> PxPart {
         let m = rect.size.w.min(rect.size.h).max(0) as f32 / 2.0;
-        PxPart { rect, radii: radii.map(|r| r.clamp(0.0, m)) }
+        PxPart { rect, radii: radii.map(|r| r.clamp(0.0, m)), shape: rect }
+    }
+
+    /// Only what of it is within `to`, cut straight there: its corners stay where they are, and
+    /// the cut makes no new one. None: none of it is.
+    pub(crate) fn cut(&self, to: Rect) -> Option<PxPart> {
+        clip(self.rect, to).map(|rect| PxPart { rect, ..*self })
     }
 
     /// The squares at its round corners where the curve is (1.25 times the
-    /// radius, and the pixel beyond), within half its sides.
+    /// radius, and the pixel beyond), within half its sides: the whole of it, cut or not.
     pub fn squares(&self) -> Vec<Rect> {
-        let Rectangle { loc, size } = self.rect;
+        let Rectangle { loc, size } = self.shape;
         let mut out = Vec::new();
         for (i, r) in self.radii.iter().enumerate() {
             if *r <= 0.0 {
@@ -186,8 +197,8 @@ impl PxPart {
     }
 
     /// Moved by `d`.
-    fn shifted(&self, d: Point<i32, Physical>) -> PxPart {
-        PxPart { rect: shift(self.rect, d), radii: self.radii }
+    pub(crate) fn shifted(&self, d: Point<i32, Physical>) -> PxPart {
+        PxPart { rect: shift(self.rect, d), radii: self.radii, shape: shift(self.shape, d) }
     }
 }
 
@@ -208,14 +219,14 @@ fn of_ends(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
 }
 
 /// `r` moved by `d`.
-fn shift(r: Rect, d: Point<i32, Physical>) -> Rect {
+pub(crate) fn shift(r: Rect, d: Point<i32, Physical>) -> Rect {
     let (x0, y0, x1, y1) = ends(r);
     let (dx, dy) = (i64::from(d.x), i64::from(d.y));
     of_ends(x0 + dx, y0 + dy, x1 + dx, y1 + dy)
 }
 
 /// `r` within `to`; None when they do not meet.
-fn clip(r: Rect, to: Rect) -> Option<Rect> {
+pub(crate) fn clip(r: Rect, to: Rect) -> Option<Rect> {
     let (ax0, ay0, ax1, ay1) = ends(r);
     let (bx0, by0, bx1, by1) = ends(to);
     let (x0, y0, x1, y1) = (ax0.max(bx0), ay0.max(by0), ax1.min(bx1), ay1.min(by1));
@@ -249,7 +260,7 @@ fn covers(a: Rect, b: Rect) -> bool {
 }
 
 /// Rectangles made disjoint, the earlier kept whole; None past `PIECES_MAX`.
-fn disjoint(rects: impl IntoIterator<Item = Rect>) -> Option<Vec<Rect>> {
+pub(crate) fn disjoint(rects: impl IntoIterator<Item = Rect>) -> Option<Vec<Rect>> {
     let mut out: Vec<Rect> = Vec::new();
     for r in rects {
         if r.is_empty() {
@@ -301,21 +312,113 @@ pub fn inside(parts: &[PxPart], outline: Option<&PxPart>) -> Option<Vec<Rect>> {
     }
 }
 
-/// Where the parts are drawn with the cut, all parts at once (disjoint): their corners' and
-/// the outline's squares within them, less `inside`. With no inside, or past the bound, the
-/// parts themselves (made disjoint, or their box): the cut gives every pixel its share there
-/// too. With `inside`, these and the inside cover the parts: a pixel of a part not in a corner
-/// square is in the inside.
-pub fn edges(parts: &[PxPart], outline: Option<&PxPart>, inside: Option<&[Rect]>) -> Vec<Rect> {
-    let rects: Vec<Rect> = parts.iter().filter_map(|p| within(p, outline)).collect();
-    let whole = || disjoint(rects.iter().copied()).unwrap_or_else(|| rects.iter().copied().reduce(merge).into_iter().collect());
-    let Some(inside) = inside else { return whole() };
+/// Where the material's share is 1 (`inside`), and where the parts are drawn with the cut, all
+/// at once (their corners' and the outline's squares within them, less the inside): together
+/// each pixel of the parts once, and no other pixel.
+pub fn pieces(parts: &[PxPart], outline: Option<&PxPart>) -> (Vec<Rect>, Vec<Rect>) {
+    // Past a bound of either, all of it is cut: the cut gives every pixel its share there too.
+    usual(parts, outline).unwrap_or_else(|| (Vec::new(), rows(&rects(parts, outline))))
+}
+
+/// `pieces` within `PIECES_MAX` of each; None past it.
+pub(crate) fn usual(parts: &[PxPart], outline: Option<&PxPart>) -> Option<(Vec<Rect>, Vec<Rect>)> {
+    let inside = inside(parts, outline)?;
+    let edges = corners(parts, outline, &inside)?;
+    Some((inside, edges))
+}
+
+/// The parts, each cut to the outline's rectangle.
+pub(crate) fn rects(parts: &[PxPart], outline: Option<&PxPart>) -> Vec<Rect> {
+    parts.iter().filter_map(|p| within(p, outline)).collect()
+}
+
+/// The parts' corners' and the outline's squares within the parts, less `inside`: disjoint, and
+/// from it too. None past the bound.
+fn corners(parts: &[PxPart], outline: Option<&PxPart>, inside: &[Rect]) -> Option<Vec<Rect>> {
     let mut near = Vec::new();
     for (p, r) in parts.iter().filter_map(|p| within(p, outline).map(|r| (p, r))) {
         near.extend(p.squares().into_iter().chain(outline.map(|o| o.squares()).unwrap_or_default()).filter_map(|s| clip(s, r)));
     }
-    let Some(near) = disjoint(near) else { return whole() };
-    subtract_capped(near, inside.iter().copied(), PIECES_MAX).unwrap_or_else(whole)
+    subtract_capped(disjoint(near)?, inside.iter().copied(), PIECES_MAX)
+}
+
+/// The union of `rects`, disjoint, whatever they are: a row between each two of their tops and
+/// bottoms. Of a material's sixteen parts, at most 31 rows of 16. One sweep down them: a row looks
+/// only at those it crosses.
+pub(crate) fn rows(rects: &[Rect]) -> Vec<Rect> {
+    let bottom = |r: &Rect| r.loc.y.saturating_add(r.size.h);
+    let mut by_top: Vec<&Rect> = rects.iter().filter(|r| !r.is_empty()).collect();
+    by_top.sort_unstable_by_key(|r| r.loc.y);
+    let mut ys: Vec<i32> = by_top.iter().flat_map(|r| [r.loc.y, bottom(r)]).collect();
+    ys.sort_unstable();
+    ys.dedup();
+    let mut coming = by_top.into_iter().peekable();
+    let mut crossed: Vec<&Rect> = Vec::new();
+    let mut out = Vec::new();
+    for (y0, y1) in ys.iter().zip(ys.iter().skip(1)) {
+        crossed.retain(|r| bottom(r) > *y0);
+        while let Some(r) = coming.next_if(|r| r.loc.y <= *y0) {
+            crossed.push(r);
+        }
+        let mut spans: Vec<(i32, i32)> = crossed.iter().map(|r| (r.loc.x, r.loc.x.saturating_add(r.size.w))).collect();
+        spans.sort_unstable();
+        let mut joined: Vec<(i32, i32)> = Vec::new();
+        for (x0, x1) in spans {
+            match joined.last_mut() {
+                Some(last) if x0 <= last.1 => last.1 = last.1.max(x1),
+                _ => joined.push((x0, x1)),
+            }
+        }
+        out.extend(joined.into_iter().map(|(x0, x1)| Rect::new((x0, *y0).into(), (x1.saturating_sub(x0), y1.saturating_sub(*y0)).into())));
+    }
+    out
+}
+
+/// Rectangles with each of their pixels once: as they are when no two of them meet (what the
+/// damage tracker gives an element, however many), else their exact union.
+pub(crate) fn once(rects: Vec<Rect>) -> Vec<Rect> {
+    if apart(&rects) { rects } else { rows(&rects) }
+}
+
+/// Whether no two of `rects` meet: one sweep down them, so that many cost little more than each.
+fn apart(rects: &[Rect]) -> bool {
+    // Where each begins and ends, from the top; at one height, the ends first.
+    let mut at: Vec<(i64, bool, i64, i64)> = Vec::with_capacity(rects.len() * 2);
+    for r in rects.iter().filter(|r| !r.is_empty()) {
+        let (x0, y0, x1, y1) = ends(*r);
+        at.extend([(y0, true, x0, x1), (y1, false, x0, x1)]);
+    }
+    at.sort_unstable();
+    // Those the sweep is in, left to right: they do not meet, or it had stopped.
+    let mut open: BTreeMap<i64, i64> = BTreeMap::new();
+    for (_, begins, x0, x1) in at {
+        if !begins {
+            open.remove(&x0);
+        } else if open.range(..x1).next_back().is_some_and(|(_, end)| *end > x0) {
+            return false;
+        } else {
+            open.insert(x0, x1);
+        }
+    }
+    true
+}
+
+/// Parts and their outline cut to `guard` (`guard_of`), and the box of what is left, if any.
+pub(crate) fn cut_to(parts: &[PxPart], outline: Option<PxPart>, guard: Rect) -> (Vec<PxPart>, Option<PxPart>, Option<Rect>) {
+    // The whole of a part too: a corner the guard makes is never seen.
+    let cut = |p: &PxPart| clip(p.rect, guard).map(|rect| PxPart { rect, ..PxPart::new(clip(p.shape, guard).unwrap_or(rect), p.radii) });
+    let around = outline.as_ref().and_then(cut);
+    let parts: Vec<PxPart> = if outline.is_some() && around.is_none() { Vec::new() } else { parts.iter().filter_map(cut).collect() };
+    let geo = match (parts.iter().map(|p| p.rect).reduce(merge), around) {
+        (Some(b), Some(o)) => clip(b, o.rect),
+        (b, _) => b,
+    };
+    (parts, around, geo)
+}
+
+/// The output's pixels grown by more than a corner's curve and the blur's reach.
+pub(crate) fn guard_of(out: Size<i32, Physical>, scale: f64) -> Rect {
+    grow(Rectangle::from_size(out), out.w.max(out.h).max(margin(scale)))
 }
 
 /// Where a surface's material is, in the pass's pixels: its parts as the
@@ -406,18 +509,8 @@ impl<T> MaterialElement<T> {
     /// the blur's reach: a cut part's new corner is never seen), where they enter the prepass:
     /// every rectangle made from them after that lies within it. None left: no place.
     fn enter(&mut self, guard: Rect) {
-        let had = self.outline.is_some();
-        self.outline = self.outline.and_then(|o| clip(o.rect, guard).map(|r| PxPart::new(r, o.radii)));
-        self.parts = if had && self.outline.is_none() {
-            Vec::new()
-        } else {
-            self.parts.iter().filter_map(|p| clip(p.rect, guard).map(|r| PxPart::new(r, p.radii))).collect()
-        };
-        let bbox = self.parts.iter().map(|p| p.rect).reduce(merge);
-        let geo = match (bbox, self.outline) {
-            (Some(b), Some(o)) => clip(b, o.rect),
-            (b, _) => b,
-        };
+        let (parts, outline, geo) = cut_to(&self.parts, self.outline, guard);
+        (self.parts, self.outline) = (parts, outline);
         self.geo = geo.unwrap_or_else(|| Rectangle::new(clip(self.geo, guard).map_or(guard.loc, |g| g.loc), (0, 0).into()));
     }
 
@@ -519,6 +612,20 @@ pub trait MaterialDraw: Renderer + Sized {
         parts: &[PxPart],
         outline: Option<&PxPart>,
     ) -> Result<(), Self::Error>;
+
+    /// A fill's edges (fill.rs) in its `tone` (premultiplied), cut by the same rule: `pics` is
+    /// what they are drawn from, `at` the fill's place, `edges` where to draw (disjoint, from
+    /// `at`'s top-left).
+    #[allow(clippy::too_many_arguments)]
+    fn draw_fill_edges(
+        frame: &mut Self::Frame<'_, '_>,
+        pics: &[(Self::TextureId, Rect)],
+        tone: [f32; 4],
+        at: Rect,
+        edges: &[Rect],
+        parts: &[PxPart],
+        outline: Option<&PxPart>,
+    ) -> Result<(), Self::Error>;
 }
 
 /// pixman: the picture holds the coverage already (`cpu`), drawn as it is.
@@ -536,6 +643,28 @@ impl MaterialDraw for PixmanRenderer {
         let rel: Vec<Rect> = damage.iter().map(|r| shift(*r, Point::from((at.loc.x.saturating_neg(), at.loc.y.saturating_neg())))).collect();
         let src = Rectangle::from_size((at.size.w as f64, at.size.h as f64).into());
         frame.render_texture_from_to(tex, src, at, &rel, &[], Transform::Normal, 1.0)
+    }
+
+    /// Each picture holds the tone and the coverage already (fill.rs, `corner`).
+    fn draw_fill_edges(
+        frame: &mut Self::Frame<'_, '_>,
+        pics: &[(PixmanTexture, Rect)],
+        _tone: [f32; 4],
+        at: Rect,
+        edges: &[Rect],
+        _parts: &[PxPart],
+        _outline: Option<&PxPart>,
+    ) -> Result<(), Self::Error> {
+        for (tex, place) in pics {
+            let back = Point::from((place.loc.x.saturating_neg(), place.loc.y.saturating_neg()));
+            let rel: Vec<Rect> = edges.iter().filter_map(|e| clip(*e, *place)).map(|r| shift(r, back)).collect();
+            if rel.is_empty() {
+                continue;
+            }
+            let src = Rectangle::from_size((place.size.w as f64, place.size.h as f64).into());
+            frame.render_texture_from_to(tex, src, shift(*place, at.loc), &rel, &[], Transform::Normal, 1.0)?;
+        }
+        Ok(())
     }
 }
 
@@ -571,34 +700,62 @@ impl MaterialDraw for GlesRenderer {
         if edges.is_empty() {
             return Ok(());
         }
-        let e = rel(edges);
-        let programs = frame.egl_context().user_data().get::<Programs>().cloned();
-        let to_px = crate::render::fragment_to_pixels(frame);
-        let (Some(pr), Some(to_px)) = (programs, to_px) else {
+        let edges = rel(edges);
+        match cutting(frame, parts, outline, [1.0; 4]) {
+            Some((program, inputs)) => frame.render_texture_from_to(tex, src, at, &edges, &[], Transform::Normal, 1.0, Some(&program), &inputs),
             // No program: square corners rather than nothing.
-            return frame.render_texture_from_to(tex, src, at, &e, &[], Transform::Normal, 1.0, None, &[]);
-        };
-        let f = |r: Rect| [r.loc.x as f32, r.loc.y as f32, r.size.w as f32, r.size.h as f32];
-        // No outline: a zero width says so to the program.
-        let (orect, oradii) = outline.map_or(([0.0; 4], [0.0; 4]), |o| (f(o.rect), o.radii));
-        let n = parts.len().min(PARTS_MAX);
-        let mut uniforms = vec![
-            Uniform::new("to_px", smithay::backend::renderer::gles::UniformValue::Matrix3x3 { matrices: vec![to_px], transpose: false }),
-            Uniform::new("orect", orect),
-            Uniform::new("oradii", oradii),
-            Uniform::new("count", n as f32),
-        ];
-        let mut rads = [[0.0f32; 4]; PARTS_MAX / 4];
-        for (k, name) in RECT_NAMES.iter().enumerate() {
-            let p = parts.get(k).filter(|_| k < n);
-            uniforms.push(Uniform::new(*name, p.map_or([0.0; 4], |p| f(p.rect))));
-            rads[k / 4][k % 4] = p.map_or(0.0, |p| p.radii[0]);
+            None => frame.render_texture_from_to(tex, src, at, &edges, &[], Transform::Normal, 1.0, None, &[]),
         }
-        for (k, name) in RAD_NAMES.iter().enumerate() {
-            uniforms.push(Uniform::new(*name, rads[k]));
-        }
-        frame.render_texture_from_to(tex, src, at, &e, &[], Transform::Normal, 1.0, Some(&pr.cut), &uniforms)
     }
+
+    /// One white pixel stretched over it, given the tone and the coverage by the program.
+    fn draw_fill_edges(
+        frame: &mut Self::Frame<'_, '_>,
+        pics: &[(GlesTexture, Rect)],
+        tone: [f32; 4],
+        at: Rect,
+        edges: &[Rect],
+        parts: &[PxPart],
+        outline: Option<&PxPart>,
+    ) -> Result<(), Self::Error> {
+        let Some((px, _)) = pics.first() else { return Ok(()) };
+        match cutting(frame, parts, outline, tone) {
+            Some((program, inputs)) => {
+                let src = Rectangle::from_size((1.0, 1.0).into());
+                frame.render_texture_from_to(px, src, at, edges, &[], Transform::Normal, 1.0, Some(&program), &inputs)
+            }
+            // The prepass found the program: only a pass of no pixels, or a context lost since.
+            None => Frame::draw_solid(frame, at, edges, Color32F::from(tone)),
+        }
+    }
+}
+
+/// The program that cuts by the coverage rule over `parts` and `outline` (the pass's pixels) and
+/// multiplies by `tone`, with its inputs; None: there is none, or the pass has no pixels.
+fn cutting(frame: &mut GlesFrame<'_, '_>, parts: &[PxPart], outline: Option<&PxPart>, tone: [f32; 4]) -> Option<(GlesTexProgram, Vec<Uniform<'static>>)> {
+    let program = frame.egl_context().user_data().get::<Programs>()?.cut.clone();
+    let to_px = crate::render::fragment_to_pixels(frame)?;
+    let f = |r: Rect| [r.loc.x as f32, r.loc.y as f32, r.size.w as f32, r.size.h as f32];
+    // No outline: a zero width says so to the program.
+    let (orect, oradii) = outline.map_or(([0.0; 4], [0.0; 4]), |o| (f(o.shape), o.radii));
+    let n = parts.len().min(PARTS_MAX);
+    let mut uniforms = vec![
+        Uniform::new("to_px", smithay::backend::renderer::gles::UniformValue::Matrix3x3 { matrices: vec![to_px], transpose: false }),
+        Uniform::new("orect", orect),
+        Uniform::new("oradii", oradii),
+        Uniform::new("count", n as f32),
+        Uniform::new("tone", tone),
+    ];
+    let mut rads = [[0.0f32; 4]; PARTS_MAX / 4];
+    for (k, name) in RECT_NAMES.iter().enumerate() {
+        let p = parts.get(k).filter(|_| k < n);
+        uniforms.push(Uniform::new(*name, p.map_or([0.0; 4], |p| f(p.shape))));
+        rads[k / 4][k % 4] = p.map_or(0.0, |p| p.radii[0]);
+    }
+    for (k, name) in RAD_NAMES.iter().enumerate() {
+        uniforms.push(Uniform::new(*name, rads[k]));
+    }
+    Some((program, uniforms))
 }
 
 /// An element drawn moved by `-by`: the backdrop's elements, into a picture
@@ -839,6 +996,8 @@ pub struct Cache<T> {
     /// The log said a failure in this run of failing frames.
     fail_said: bool,
     pub stats: Stats,
+    /// The materials' fills (fill.rs), beside the blur and outside all its bounds.
+    pub fills: crate::fill::Cache<T>,
 }
 
 impl<T> Default for Cache<T> {
@@ -855,6 +1014,7 @@ impl<T> Default for Cache<T> {
             fail: false,
             fail_said: false,
             stats: Stats::default(),
+            fills: Default::default(),
         }
     }
 }
@@ -895,7 +1055,7 @@ impl<T> Cache<T> {
 
     /// Whether another frame is wanted since last asked: the caller draws again shortly.
     pub fn take_refresh(&mut self) -> bool {
-        std::mem::take(&mut self.refresh)
+        std::mem::take(&mut self.refresh) | self.fills.take_refresh()
     }
 
     /// Whether the compositor's grab moves or resizes a window. At a grab's end one frame is
@@ -1017,7 +1177,7 @@ fn place<T>(m: &MaterialElement<T>, out: Rect) -> Option<(Vec<Rect>, Rect)> {
 
 /// Whether one opaque rectangle of one element in front of the material at `i` covers all of
 /// `at`: then it is skipped in this frame.
-fn covered<R>(elems: &[OutElem<R>], i: usize, at: Rect, scale: f64) -> bool
+pub(crate) fn covered<R>(elems: &[OutElem<R>], i: usize, at: Rect, scale: f64) -> bool
 where
     R: Renderer + smithay::backend::renderer::ImportAll + ImportMem + crate::render::RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
@@ -1118,8 +1278,7 @@ where
 
 /// Where a material drawn is opaque: its inside where it is seen (relative
 /// to `geo`); nothing past the bound.
-fn opaque_of(inside: Option<&[Rect]>, seen: &[Rect], geo: Rect) -> Vec<Rect> {
-    let Some(inside) = inside else { return Vec::new() };
+fn opaque_of(inside: &[Rect], seen: &[Rect], geo: Rect) -> Vec<Rect> {
     let back = Point::<i32, Physical>::from((geo.loc.x.saturating_neg(), geo.loc.y.saturating_neg()));
     let mut out = Vec::new();
     for a in inside {
@@ -1142,6 +1301,7 @@ fn look_of<T>(m: &MaterialElement<T>, at: Rect) -> u64 {
     hash_rect(&mut h, m.geo);
     for part in m.parts.iter().chain(m.outline.iter()) {
         hash_rect(&mut h, part.rect);
+        hash_rect(&mut h, part.shape);
         for r in part.radii {
             r.to_bits().hash(&mut h);
         }
@@ -1170,7 +1330,10 @@ fn drop_unfit<K: Hash + Eq, T>(entries: &mut HashMap<K, Entry<T>>, fits: &HashMa
 /// what changed. `out`: the pass's pixels.
 pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], scale: f64, out: Size<i32, Physical>, cache: &mut Cache<GlesTexture>) {
     let any = elems.iter().any(|e| matches!(e, OutElems::Material(_)));
-    if any && !cache.no_programs && !programs(r) {
+    let fills = elems.iter().any(|e| matches!(e, OutElems::Fill(_)));
+    // (The fills' corners are cut by the blur's program; with none, they are in steps.)
+    let made = (any || fills) && programs(r);
+    if any && !cache.no_programs && !made {
         // Drawn without, and the clients told (render.rs, after the frame).
         cache.no_programs = true;
     }
@@ -1179,11 +1342,14 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
         let _ = r.upscale_filter(smithay::backend::renderer::TextureFilter::Linear);
         let _ = r.downscale_filter(smithay::backend::renderer::TextureFilter::Linear);
     }
+    // First: a blur reads the fills of the windows behind it.
+    crate::fill::prepass_gles(r, elems, scale, out, &mut cache.fills, made);
     prepass(r, elems, scale, out, cache, false, |r, scratch, behind, job| blur_gles(r, behind, job, &mut scratch.gles_chain));
 }
 
 /// Gives every admitted material of `elems` its picture (pixman), as `prepass_gles`.
 pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRenderer>], scale: f64, out: Size<i32, Physical>, cache: &mut Cache<PixmanTexture>) {
+    crate::fill::prepass_pixman(r, elems, scale, out, &mut cache.fills);
     prepass(r, elems, scale, out, cache, true, |r, scratch, behind, job| blur_pixman(r, behind, job, &mut scratch.pixman))
 }
 
@@ -1238,7 +1404,7 @@ where
         cache.finish(t0, None);
         return;
     }
-    let guard = grow(out_rect, out.w.max(out.h).max(margin(scale)));
+    let guard = guard_of(out, scale);
     for &i in &idx {
         if let OutElems::Material(m) = &mut elems[i] {
             m.enter(guard);
@@ -1360,11 +1526,10 @@ where
         entry.drawn = drew;
         let (tex, inside_px, edges_px, opaque) = match &entry.tex {
             Some(tx) => {
-                let ins = inside(&o.parts, o.outline.as_ref());
-                let opaque = opaque_of(ins.as_deref(), &seen, o.geo);
-                let edges_px = edges(&o.parts, o.outline.as_ref(), ins.as_deref());
+                let (ins, edges_px) = pieces(&o.parts, o.outline.as_ref());
+                let opaque = opaque_of(&ins, &seen, o.geo);
                 // Drawn where the material is now.
-                (Some((tx.clone(), at)), ins.unwrap_or_default(), edges_px, opaque)
+                (Some((tx.clone(), at)), ins, edges_px, opaque)
             }
             None => (None, Vec::new(), Vec::new(), Vec::new()),
         };
@@ -1507,6 +1672,7 @@ uniform vec4 rads[4];
 uniform float count;
 uniform vec4 orect;
 uniform vec4 oradii;
+uniform vec4 tone;
 
 float sd_continuous(vec2 p, vec2 hs, float r) {
     float m = min(hs.x, hs.y);
@@ -1551,7 +1717,7 @@ void main() {
     }
     float o = orect.z > 0.0 ? cover(px, orect, oradii) : 1.0;
     float share = o * (1.0 - miss);
-    vec4 color = texture2D(tex, v_coords) * alpha * share;
+    vec4 color = texture2D(tex, v_coords) * alpha * share * tone;
 "#;
 
 /// Compile the blur's programs into the renderer's context, once; false if
@@ -1579,6 +1745,7 @@ fn programs(r: &mut GlesRenderer) -> bool {
                     UniformName::new("orect", UniformType::_4f),
                     UniformName::new("oradii", UniformType::_4f),
                     UniformName::new("count", UniformType::_1f),
+                    UniformName::new("tone", UniformType::_4f),
                 ]
                 .into_iter()
                 .chain(RECT_NAMES.iter().chain(RAD_NAMES.iter()).map(|n| UniformName::new(*n, UniformType::_4f)))
@@ -1593,7 +1760,7 @@ fn programs(r: &mut GlesRenderer) -> bool {
             true
         }
         Err(e) => {
-            tracing::warn!("material: the blur's shaders could not be compiled ({e}); materials are drawn without their blur, and the clients are told");
+            tracing::warn!("material: the blur's shaders could not be compiled ({e}); materials are drawn without their blur, their fills with corners in steps, and the clients of a material are told");
             r.egl_context().user_data().insert_if_missing(|| Failed);
             false
         }
@@ -1740,9 +1907,9 @@ pub mod cpu {
         e * (f - 1.0) / (g.0 * g.0 + g.1 * g.1).sqrt().max(1e-6)
     }
 
-    /// How much of the pixel centered at (x, y) a part covers.
-    fn coverage(p: &PxPart, x: f32, y: f32) -> f32 {
-        let r = p.rect;
+    /// How much of the pixel centered at (x, y) a part covers, the whole of it (`PxPart::shape`).
+    pub(crate) fn coverage(p: &PxPart, x: f32, y: f32) -> f32 {
+        let r = p.shape;
         let (x0, y0, x1, y1) = (r.loc.x as f32, r.loc.y as f32, r.loc.x.saturating_add(r.size.w) as f32, r.loc.y.saturating_add(r.size.h) as f32);
         if x < x0 || y < y0 || x > x1 || y > y1 {
             return 0.0;
@@ -2201,9 +2368,9 @@ mod tests {
         assert!(o > 1.5 && o < 2.0, "{o}");
     }
 
-    /// The opaque region agrees with what is drawn: over random parts and outlines, every pixel of `inside`
-    /// has a share of 1, and every pixel of a part within the outline's
-    /// rectangle is in `inside` or in one of the `edges` (the cut draws it).
+    /// The opaque region agrees with what is drawn: over random parts, outlines and cuts, every
+    /// pixel of the inside has a share of 1, and every pixel of a part within the outline's
+    /// rectangle is once in the inside or in the edges (the cut draws it), and no other is.
     #[test]
     fn inside_and_edges_agree_with_the_share() {
         let mut seed = 0x9e37_79b9_7f4a_7c15u64;
@@ -2220,23 +2387,71 @@ mod tests {
                     PxPart::new(Rect::new((x, y).into(), (1 + next(70), 1 + next(70)).into()), [next(24) as f32, next(24) as f32, next(24) as f32, next(24) as f32])
                 })
                 .collect();
+            // Every other time, only what a rectangle lets be seen of them.
+            let to = Rect::new((next(50), next(50)).into(), (20 + next(90), 20 + next(90)).into());
+            let parts: Vec<PxPart> = if next(2) == 0 { parts } else { parts.iter().filter_map(|p| p.cut(to)).collect() };
             let outline = (next(2) == 0).then(|| PxPart::new(Rect::new((next(10), next(10)).into(), (60 + next(60), 60 + next(60)).into()), [next(30) as f32; 4]));
-            let ins = inside(&parts, outline.as_ref());
-            let eds = edges(&parts, outline.as_ref(), ins.as_deref());
-            let c = cpu::Cover { parts: &parts, outline: outline.as_ref(), inside: ins.as_deref() };
-            let has = |v: &[Rect], x: i32, y: i32| v.iter().any(|r| r.contains((x, y)));
+            let (ins, eds) = pieces(&parts, outline.as_ref());
+            let c = cpu::Cover { parts: &parts, outline: outline.as_ref(), inside: Some(&ins) };
+            let has = |v: &[Rect], x: i32, y: i32| v.iter().filter(|r| r.contains((x, y))).count();
             for y in 0..140 {
                 for x in 0..140 {
                     let in_part = parts.iter().filter_map(|p| within(p, outline.as_ref())).any(|r| r.contains((x, y)));
-                    let inner = ins.as_deref().is_some_and(|i| has(i, x, y));
-                    if inner {
+                    let (inner, edge) = (has(&ins, x, y), has(&eds, x, y));
+                    if inner > 0 {
                         assert_eq!(c.share(x as f32 + 0.5, y as f32 + 0.5), 1.0, "({x}, {y}) inside");
                     }
-                    if in_part {
-                        assert!(inner || has(&eds, x, y), "({x}, {y}) drawn by nothing");
-                    }
+                    assert_eq!(inner + edge, usize::from(in_part), "({x}, {y}) drawn {inner} and {edge} times");
                 }
             }
         }
+    }
+
+    /// A part of which only some is seen keeps its own curve, and has none where it is cut.
+    #[test]
+    fn a_cut_part_keeps_its_curve() {
+        let whole = PxPart::new(Rect::new((10, 10).into(), (100, 80).into()), [20.0; 4]);
+        let to = Rect::new((0, 0).into(), (60, 200).into());
+        let seen = whole.cut(to).unwrap();
+        assert_eq!(seen.rect, Rect::new((10, 10).into(), (50, 80).into()));
+        for y in 0..100 {
+            for x in 0..60 {
+                let (x, y) = (x as f32 + 0.5, y as f32 + 0.5);
+                assert_eq!(cpu::coverage(&seen, x, y), cpu::coverage(&whole, x, y), "({x}, {y})");
+            }
+        }
+        // Straight at the cut (59 is its last column), round at its own corner.
+        assert_eq!(cpu::coverage(&seen, 59.5, 10.5), 1.0);
+        assert_eq!(cpu::coverage(&seen, 10.5, 10.5), 0.0);
+        assert_eq!(whole.cut(Rect::new((200, 0).into(), (10, 10).into())), None);
+        // The guard keeps both: a part far past it is brought to it, one within it is as it was.
+        let (parts, _, _) = cut_to(&[seen], None, Rect::new((-500, -500).into(), (2000, 2000).into()));
+        assert_eq!(parts, vec![seen]);
+    }
+
+    /// Many rectangles that do not meet stay as they are; two that do become their union.
+    #[test]
+    fn each_pixel_once() {
+        use std::io::Write as _;
+        let at = |x: i32, y: i32, w: i32, h: i32| Rect::new((x, y).into(), (w, h).into());
+        // Sides that touch do not meet.
+        let grid: Vec<Rect> = (0..10_000).map(|i| at(i % 100 * 3, i / 100 * 3, 3, 3)).collect();
+        let t = Instant::now();
+        assert_eq!(once(grid.clone()), grid);
+        let kept = t.elapsed();
+        // The same with one more over them all: the union is their box, a row for each of theirs.
+        let mut over = grid;
+        over.push(at(0, 0, 300, 300));
+        let t = Instant::now();
+        assert_eq!(once(over).len(), 100);
+        // (Not through `println!`, which a passing test keeps to itself.)
+        let _ = writeln!(std::io::stderr(), "NOTE 10,000 rectangles that do not meet: {kept:?}; with one over them all: {:?}", t.elapsed());
+        let two = vec![at(0, 0, 10, 10), at(5, 5, 10, 10)];
+        let union = once(two);
+        assert_eq!(union.iter().map(|r| r.size.w * r.size.h).sum::<i32>(), 175);
+        assert!(apart(&union));
+        // One that begins under another's end, in its columns, and one inside another.
+        assert!(apart(&[at(0, 0, 10, 10), at(2, 10, 4, 4), at(10, 0, 5, 20)]));
+        assert!(!apart(&[at(0, 0, 10, 10), at(20, 0, 5, 5), at(4, 4, 1, 1)]));
     }
 }

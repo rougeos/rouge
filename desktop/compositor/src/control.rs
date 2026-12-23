@@ -37,6 +37,9 @@
 //!   {"cmd":"scrolling"} how a finger's travel becomes scroll distance
 //!                       (scroll.rs): `gain`, `v_half`, `top`, `v_grow`, the
 //!                       defaults
+//!   {"cmd":"set_tint","color":"#ba6047"}  what the materials' fills are
+//!                       tinted by (fill.rs) in place of the wallpaper's
+//!                       color; null for none. Only with test input on
 //!   {"cmd":"set_scrolling","gain":1,"v_half":130,"top":2.5,"v_grow":5000}
 //!                       any of them set now, the others kept;
 //!                       "gain":"default" alone for the defaults
@@ -144,7 +147,10 @@ enum Request {
     /// again (schedule.rs, `Health`; 10 s otherwise). Both only with test input on (a headless
     /// compositor started for the check); like every request here, on the control socket
     /// (mode 0600, off unless asked), never on the Wayland socket: no client reaches them.
-    SetMaterial { on: bool, freeze: Option<String>, fail: Option<bool>, retry_ms: Option<u64> },
+    SetMaterial { on: bool, freeze: Option<String>, fail: Option<bool>, retry_ms: Option<u64>, steps: Option<bool> },
+    /// The color the materials' fills are tinted by (fill.rs), in place of the wallpaper's own:
+    /// "#rrggbb", or null for none. The check's alone.
+    SetTint { color: Option<String> },
     Windows,
     /// The output's last frame as a PNG; `rect` (x, y, width, height in pixels): only that part
     /// of it, cut to the output (a check sampling frames quickly).
@@ -876,8 +882,28 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }})
         }
         Request::Feed => json!({"ok": true, "feed": state.feed_report()}),
-        Request::Material => json!({"ok": true, "drawn": state.material_global.drawn, "stats": state.backend.material_stats()}),
-        Request::SetMaterial { on, freeze, fail, retry_ms } => {
+        Request::Material => json!({
+            "ok": true, "drawn": state.material_global.drawn, "stats": state.backend.material_stats(),
+            "fill": state.backend.material_fills(), "tint": state.tint.by.map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")),
+        }),
+        Request::SetTint { color } => {
+            let tint = match color.as_deref() {
+                None => Ok(None),
+                Some(c) => match c.strip_prefix('#').filter(|h| h.len() == 6 && h.bytes().all(|b| b.is_ascii_hexdigit())).and_then(|h| u32::from_str_radix(h, 16).ok()) {
+                    Some(v) => Ok(Some([(v >> 16) as u8, (v >> 8) as u8, v as u8])),
+                    None => Err("color: #rrggbb, or null"),
+                },
+            };
+            // The wallpaper's color is the wallpaper's to give: another is the check's alone.
+            match tint.and_then(|t| if state.test_input { Ok(t) } else { Err("test input is off") }) {
+                Err(e) => json!({"ok": false, "error": e}),
+                Ok(tint) => {
+                    state.set_tint(tint);
+                    json!({"ok": true})
+                }
+            }
+        }
+        Request::SetMaterial { on, freeze, fail, retry_ms, steps } => {
             let freeze = match freeze.as_deref() {
                 None => Ok(None),
                 Some("auto") => Ok(Some(None)),
@@ -885,8 +911,9 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 Some("off") => Ok(Some(Some(false))),
                 Some(_) => Err("freeze: auto, on or off"),
             };
-            // Failing every blur is the check's alone.
-            let freeze = if (fail.is_some() || retry_ms.is_some()) && !state.test_input { Err("fail, retry_ms: test input is off") } else { freeze };
+            // Failing every blur, and every fill in steps, are the check's alone.
+            let checks = fail.is_some() || retry_ms.is_some() || steps.is_some();
+            let freeze = if checks && !state.test_input { Err("fail, retry_ms, steps: test input is off") } else { freeze };
             match freeze {
                 Err(e) => json!({"ok": false, "error": e}),
                 Ok(f) => {
@@ -902,6 +929,9 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                     }
                     if let Some(fail) = fail {
                         state.backend.set_material_fail(fail);
+                    }
+                    if let Some(steps) = steps {
+                        state.backend.set_fills_in_steps(steps);
                     }
                     if let Some(ms) = retry_ms {
                         state.backend.set_material_retry(std::time::Duration::from_millis(ms.clamp(1, 600_000)));

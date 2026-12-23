@@ -150,6 +150,16 @@ impl Backend {
         shrink.blur_pixman.set_fail(fail);
     }
 
+    /// The check's: no fill's corner can be cut smooth, or as they can (fill.rs, `steps`).
+    pub fn set_fills_in_steps(&mut self, steps: bool) {
+        let shrink = match self {
+            Backend::Headless(h) => &mut h.shrink,
+            Backend::Udev(u) => &mut u.shrink,
+        };
+        shrink.blur_gles.fills.in_steps = steps;
+        shrink.blur_pixman.fills.in_steps = steps;
+    }
+
     /// A move or resize by the pointer is under way (blur.rs, `Cache::held`).
     pub fn set_material_held(&mut self, held: bool) {
         let shrink = match self {
@@ -198,6 +208,16 @@ impl Backend {
             Backend::Udev(u) => &mut u.shrink,
         };
         shrink.blur_gles.take_refresh() | shrink.blur_pixman.take_refresh()
+    }
+
+    /// The materials' fills (fill.rs): what the control socket reports, of the painter in use.
+    pub fn material_fills(&self) -> crate::fill::Stats {
+        let shrink = match self {
+            Backend::Headless(h) => &h.shrink,
+            Backend::Udev(u) => &u.shrink,
+        };
+        let (gles, pixman) = (shrink.blur_gles.fills.stats(), shrink.blur_pixman.fills.stats());
+        if pixman.renewed > 0 { pixman } else { gles }
     }
 
     /// The materials' blurs (blur.rs): what the control socket reports.

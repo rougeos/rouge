@@ -86,6 +86,8 @@ smithay::backend::renderer::element::render_elements! {
     Full=FullElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>,
     /// A surface's material: the blur of what is behind it (blur.rs).
     Material=crate::blur::MaterialElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>,
+    /// What a surface asked its material to be filled with, tinted (fill.rs).
+    Fill=crate::fill::FillElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>,
 }
 
 /// The scene's elements for a renderer.
@@ -123,6 +125,8 @@ pub struct SceneInput<'a> {
     pub grip_tints: &'a crate::grips_show::Tints,
     /// Whether surfaces' materials are blurred (material.rs, blur.rs).
     pub material: bool,
+    /// The wallpaper's color, for the materials' fills (fill.rs).
+    pub tint: crate::fill::Tint,
     /// The window the compositor's own grab moves or resizes (blur.rs, the
     /// move rule).
     pub grabbed: Option<&'a Window>,
@@ -158,6 +162,7 @@ macro_rules! scene_input {
             // Off for a failure, the materials stay in the scene, drawn as nothing, so that a
             // blur can be tried again on one (schedule.rs, `Health`).
             material: $c.material_global.drawn || $c.material_global.off_for_failure,
+            tint: $c.tint,
             grabbed: $c.grab_window.as_ref(),
             focused: $c.seat.get_keyboard().and_then(|k| k.current_focus()).and_then(|f| $c.window_of(&f)),
         }
@@ -1406,9 +1411,11 @@ where
         if let Some(geo) = map.layer_geometry(l) {
             let loc = geo.loc.to_physical_precise_round(scale);
             out.extend(l.render_elements::<WaylandSurfaceRenderElement<R>>(r, loc, Scale::from(scale), 1.0).into_iter().map(OutElems::Surface));
-            // A layer's material behind it (its popups' are not drawn yet).
+            // A layer's material behind it, its fill first (its popups' are not drawn yet).
+            let parts = crate::blur::parts_px(l.wl_surface(), loc, scale);
+            out.extend(crate::fill::FillElement::new(l.wl_surface(), parts.clone(), None, s.tint).map(OutElems::Fill));
             if s.material
-                && let Some(m) = crate::blur::MaterialElement::new(l.wl_surface(), crate::blur::parts_px(l.wl_surface(), loc, scale), None)
+                && let Some(m) = crate::blur::MaterialElement::new(l.wl_surface(), parts, None)
             {
                 out.push(OutElems::Material(m));
             }
@@ -1469,12 +1476,12 @@ where
         // way, with nothing of a frame, so that its material has its place.
         let bare = crate::frames::Frame::default();
         let frame = match frame.filter(|f| f.draws()) {
-            None if s.material && has_material(w) => Some(&bare),
+            None if has_material(w, s.material) => Some(&bare),
             f => f,
         };
         match frame {
             None => out.extend(w.render_elements::<WaylandSurfaceRenderElement<R>>(r, render_loc, Scale::from(scale), 1.0).into_iter().map(OutElems::Surface)),
-            Some(f) => window_framed(r, &mut out, w, f, origin - out_geo.loc, out_geo.loc, scale, s.material, s.grabbed == Some(w), s.focused.as_ref() == Some(w)),
+            Some(f) => window_framed(r, &mut out, w, f, origin - out_geo.loc, out_geo.loc, scale, s.material, s.tint, s.grabbed == Some(w), s.focused.as_ref() == Some(w)),
         }
     }
     if front_full {
@@ -1520,6 +1527,7 @@ fn window_framed<R>(
     origin: Point<i32, Logical>,
     scale: f64,
     material: bool,
+    tint: crate::fill::Tint,
     grabbed: bool,
     focused: bool,
 ) where
@@ -1542,8 +1550,10 @@ fn window_framed<R>(
             render_elements_from_surface_tree(r, popup.wl_surface(), at, scale, 1.0, Kind::Unspecified).into_iter().map(OutElems::Surface),
         );
         // A popup's material behind it: what is behind it may be its
-        // window, another window or the desktop (blur.rs).
-        if material && let Some(mut m) = crate::blur::MaterialElement::new(popup.wl_surface(), crate::blur::parts_px(popup.wl_surface(), at, scale), None) {
+        // window, another window or the desktop (blur.rs). Its fill first.
+        let parts = crate::blur::parts_px(popup.wl_surface(), at, scale);
+        out.extend(crate::fill::FillElement::new(popup.wl_surface(), parts.clone(), None, tint).map(OutElems::Fill));
+        if material && let Some(mut m) = crate::blur::MaterialElement::new(popup.wl_surface(), parts, None) {
             m.grabbed = grabbed;
             if focused {
                 m.rank = m.rank.min(1);
@@ -1558,15 +1568,24 @@ fn window_framed<R>(
     // The window's own material, behind its shadow (which is then not in
     // its backdrop), cut by its rounded outline; none when fullscreen (no
     // outline, and nothing of the desktop behind it to show).
+    let outline = f.outline.map(|(rect, radius, bottom_only)| {
+        let r = (radius as f64 * scale) as f32;
+        crate::blur::PxPart::new(placed(rect), if bottom_only { [0.0, 0.0, r, r] } else { [r; 4] })
+    });
+    // Its parts, cut straight to what the mode lets be seen, as its surfaces are; the outline
+    // stays whole, as theirs does.
+    let parts = || -> Vec<crate::blur::PxPart> {
+        let parts = crate::blur::parts_px(surface, render_loc, scale);
+        match f.clip.map(placed) {
+            Some(c) => parts.iter().filter_map(|p| p.cut(c)).collect(),
+            None => parts,
+        }
+    };
     let own = || -> Option<crate::blur::MaterialElement<R::TextureId>> {
         if !material || f.backdrop.is_some() {
             return None;
         }
-        let outline = f.outline.map(|(rect, radius, bottom_only)| {
-            let r = (radius as f64 * scale) as f32;
-            crate::blur::PxPart::new(placed(rect), if bottom_only { [0.0, 0.0, r, r] } else { [r; 4] })
-        });
-        let mut m = crate::blur::MaterialElement::new(surface, crate::blur::parts_px(surface, render_loc, scale), outline)?;
+        let mut m = crate::blur::MaterialElement::new(surface, parts(), outline)?;
         m.grabbed = grabbed;
         if focused {
             m.rank = m.rank.min(1);
@@ -1585,9 +1604,11 @@ fn window_framed<R>(
             }
         }
     };
-    // The window's material, then its shadow behind it, which its backdrop
-    // leaves out (blur.rs, `skip`).
+    // The window's fill (whatever the blur does, and fullscreen too: the
+    // client painted nothing there; fill.rs), its material, then its shadow
+    // behind it, which its backdrop leaves out (blur.rs, `skip`).
     let shadow_behind = |r: &mut R, out: &mut Vec<OutElem<R>>, m: Option<crate::blur::MaterialElement<R::TextureId>>| {
+        out.extend(crate::fill::FillElement::new(surface, parts(), outline, tint).map(OutElems::Fill));
         let at = m.map(|m| {
             out.push(OutElems::Material(m));
             out.len() - 1
@@ -1692,12 +1713,15 @@ fn window_framed<R>(
     }
 }
 
-/// Whether a window or one of its popups has a material set.
-fn has_material(w: &Window) -> bool {
+/// Whether a window or one of its popups has a material that draws something: its blur, when
+/// blurs are drawn (`blurred`), or its fill.
+fn has_material(w: &Window, blurred: bool) -> bool {
     let Some(tl) = w.toplevel() else { return false };
     let surface = tl.wl_surface();
-    crate::material::rects_of(surface).is_some_and(|p| !p.is_empty())
-        || PopupManager::popups_for_surface(surface).any(|(p, _)| crate::material::rects_of(p.wl_surface()).is_some_and(|p| !p.is_empty()))
+    let draws = |s: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface| {
+        (blurred || crate::material::fill_of(s).is_some()) && crate::material::rects_of(s).is_some()
+    };
+    draws(surface) || PopupManager::popups_for_surface(surface).any(|(p, _)| draws(p.wl_surface()))
 }
 
 /// One element of a frame as the damage tracker draws it (T588): while its
