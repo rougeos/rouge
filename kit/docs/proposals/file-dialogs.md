@@ -55,13 +55,14 @@ started it.
 - **To the portal:** `org.freedesktop.impl.portal.desktop.rouge`, at `/org/freedesktop/portal/desktop`,
   started by the bus as a unit of the session. Its interfaces here: `FileChooser` and `AppChooser`
   (Open With).
-- **To Files:** an interface of ours on Files' own name.
-  - `Choose(id, what, options)`: shows one dialog, and answers when the person has chosen or cancelled.
-    It alone starts Files if it does not run, with no ordinary window.
-  - `Close(id)`: takes that dialog away.
-  - `Alive()`: gives the ids of the dialogs it holds. It is answered by the app's own code, not by the
-    framework's bus thread, which goes on answering when the app hangs.
-- **The id is a number of the service's own**, never used twice, and not the portal's path for the
+- **To Files:** an interface of ours on Files' own name: `Choose`, `Close` and `Alive`. Their types, limits
+  and errors are in `desktop/portal/docs/file-dialogs.md` (T935), sections 3 to 6. Where the two pages differ,
+  that one holds.
+  - None of the three starts Files. The service has it started first, with no ordinary window, and sends them
+    to the process that then holds Files' name.
+  - `Alive` is answered by the app's own code, not by the framework's bus thread, which goes on answering
+    when the app hangs.
+- **The id is the service's own**, never used twice, and not the portal's path for the
   request. The asking app chooses the end of that path and can use it again (tried), so a late answer to
 request. The asking app chooses the end of that path and can use it again (tried), so a late answer to
   one request could be taken for the next.
@@ -72,13 +73,17 @@ request. The asking app chooses the end of that path and can use it again (tried
 
 Decided by the kit coordinator on 2026-12-23: one `AbortSignal` for each request, each request delivered
 once, and an answer after a cancellation dropped by the service. The types below fit Files' own module, as the
-apps coordinator said the same day (T845, T659). **Nothing of them is built.**
+apps coordinator said the same day (T845, T659). What an answer holds, and `pinChoice`, are from the reading of
+T935's page, and taken by the kit coordinator the same day. `Identity` and `EntryIdentity` are those of
+`@rouge-kit/fs`. **Nothing of them is built.**
 
 ```ts
 /** Files registers this once, before its first render, as `onLaunch`. Returns what removes it. */
 export function serveFileRequests(server: FileRequestServer): () => void;
 
 export interface FileRequestServer {
+  /** What Files can show. The rest is refused before `choose` hears of it. */
+  readonly serves: readonly ("openFiles" | "openFolders" | "openSeveral" | "save" | "saveSeveral")[];
   /** Called once for each request. It settles with what the person did. A rejection is a failure. */
   readonly choose: (request: FileRequest, signal: AbortSignal) => Promise<FileAnswer>;
   /** The ids of the requests that Files has: those being prepared and those on the screen. */
@@ -90,8 +95,9 @@ export type FileRequest = OpenRequest | SaveRequest | SaveSeveralRequest;
 interface AnyRequest {
   /** Never the same twice while Files runs, also when the service was started again. */
   readonly id: string;
-  /** Who asks, by the portal's word. The name is cleaned and cut: safe to show. */
-  readonly app: { readonly id: string | undefined; readonly name: string };
+  /** Who asks, by the portal's word. The name is that of the installed app: safe to show. None: the app
+   *  gave no id, or none is installed under it. */
+  readonly app: { readonly id: string | undefined; readonly name: string | undefined };
   /** For the dialog's <Window>, and nothing else (section 7). None: a dialog of its own. */
   readonly parent: WindowParent | undefined;
   readonly isModal: boolean;
@@ -107,7 +113,7 @@ export interface OpenRequest extends AnyRequest {
   readonly picks: "files" | "folders";
   readonly allowsSeveral: boolean;
   readonly filters: readonly FileFilter[];
-  /** The index of the filter to begin with. */
+  /** The filter to begin with: its index in `filters`, from 0. None: the app named none of them. */
   readonly filter: number | undefined;
 }
 
@@ -121,7 +127,7 @@ export interface SaveRequest extends AnyRequest {
   readonly filter: number | undefined;
 }
 
-/** One folder for several files, whose names the app gives. */
+/** One folder for several files, whose names the app gives: each one name, and none twice. */
 export interface SaveSeveralRequest extends AnyRequest {
   readonly kind: "saveSeveral";
   readonly names: readonly FilePath[];
@@ -135,8 +141,39 @@ export interface FileFilter {
 }
 
 export type FileAnswer =
-  | { readonly kind: "chosen"; readonly paths: readonly FilePath[]; readonly filter: number | undefined }
+  | { readonly kind: "chosen"; readonly choice: PinnedChoice; readonly filter: number | undefined }
   | { readonly kind: "canceled" };
+
+/** What the person confirmed, before `choose` settles: opens the folder, looks at each item in it, and says
+ *  which are no longer what the dialog showed. It sends nothing. */
+export function pinChoice(picked: Picked): Promise<PinResult>;
+
+export interface Picked {
+  readonly folder: FilePath;
+  /** What `identifyEntries` said of the folder when it was shown. */
+  readonly folderIdentity: Identity;
+  readonly items: readonly PickedItem[];
+}
+
+export interface PickedItem {
+  /** Its name in the folder, or "" for the folder itself. */
+  readonly name: FilePath;
+  /** What `identifyEntries` said of it while it was shown: `missing` for a new name. */
+  readonly identity: EntryIdentity;
+}
+
+export type PinResult =
+  /** `changed`: the indexes of the items that are now another file, are gone, or are there where nothing was. */
+  | { readonly kind: "pinned"; readonly choice: PinnedChoice; readonly changed: readonly number[] }
+  /** The folder is gone, is another one, or could not be opened. */
+  | { readonly kind: "folderUnavailable" }
+  /** Items that no app can be given: a link, a pipe, a device. Their indexes. */
+  | { readonly kind: "notAllowed"; readonly items: readonly number[] };
+
+/** The open folder and its items. The framework's: Files only passes it on. */
+export interface PinnedChoice {
+  readonly [pinned]: true;
+}
 ```
 
 - **The signal** is aborted when the asking app gives up or ends, when the service ends the request, and when
@@ -147,14 +184,43 @@ export type FileAnswer =
   promises: a dialog that Files lost would then be listed for ever.
 - **Requests that come before Files has registered** wait for it, as launches do. A request opens no ordinary
   window and is no launch, so `onLaunch` hears nothing.
-- **A request that Files cannot draw yet fails:** `choose` rejects, and the asking app gets response 2. Files
-  never answers it in part or as another kind. At first that is `saveSeveral`, until Files can show the
-  folder, the names, those that are taken and every new name before the person confirms.
-- **An Open that allows several** may be answered with one file, which is all that Files' first version picks.
+- **A request that Files cannot draw yet** is left out of `serves`. The framework answers it `NotSupported`, and
+  the asking app gets response 2. Files never answers it in part or as another kind. At first that is
+  `saveSeveral`, until Files can show the folder, the names, those that are taken and every new name before the
+  person confirms. A rejection of `choose` is `Failed`, whatever its reason.
+- **An Open that allows several** may be answered with one file. So one that `serves` has no `openSeveral` for
+  is not refused: Files is given it with `allowsSeveral` false.
 - **`FilePath`** is that of `@rouge-kit/apps`: text, or bytes for a name that is not text. The service passes
-  `folder`, `file` and `names` byte for byte. `filter` is an index in the request's own list, both ways.
-- **`paths`** holds one path for a save, and for `saveSeveral` one for each name, in the same order. Files may
+  `folder`, `file` and `names` byte for byte. A save's suggested name is always text, by the portal's own type.
+- **`filter`** is an index in the request's own list, both ways, from 0. In an answer it is left out when the
+  request had no filter or the dialog used none. One past the list's end is a mistake in Files, and the request
+  fails.
+- **The items** are one for a save, and for `saveSeveral` one for each name, in the same order. Files may
   have changed a name, when the folder has a file called that already.
+
+### From the person's choice to the answer
+
+| | Who holds it | Until |
+| --- | --- | --- |
+| The identity of the folder, and of an item from when it is selected | Files, from `identifyEntries` | the dialog closes |
+| The open folder | the framework, from `pinChoice` | the answer is sent, the signal is aborted, or `choose` settles without it |
+| The folder in the message | the service | its own look ends |
+
+- **Files gives no descriptor and gets none.** It names the folder, and the framework opens it. So nothing has to
+  be copied before Files closes a folder of its own.
+- **The identity is taken when the person selects the item,** not at the confirmation (the kit coordinator,
+  2026-12-23): what they chose is what they selected, not what was drawn before. Taking it for every row as the
+  folder is listed waits for a measurement of 10,000 rows that shows no cost one can see.
+- **A changed item comes back to the dialog before it closes.** `pinChoice` answers while `choose` still waits, and
+  Files does what the owner says of T929: ask again, or go on with the same `choice`, which holds the item as
+  it is now. Neither answer changes the types.
+- **"Cannot tell" is not "changed"** (the kit coordinator, 2026-12-23). FAT, exFAT, network folders and FUSE prove
+  no item. There the choice goes on, as elsewhere in Files; stopping would refuse every file on a USB stick.
+- **A link is never handed over,** also if the dialog lets one be chosen: any program that can write in the folder
+  could have put it there, to a file it may not read. A folder reached through a link is opened as what it
+  leads to, and what is chosen is in that one.
+- **Between Files and the service** the item goes with its device and inode. That is a check against a mistake,
+  not proof: some file systems give a number again at once.
 - **Which rights the app gets** is the service's to say (section 10), so the request does not carry it.
 - **It lives in `@rouge-kit/apps`,** though Files alone uses it (the kit coordinator, 2026-12-23).
 - **Left out at first** (the same): the extra menus an app may ask for in the dialog (the portal's `choices`,
@@ -208,10 +274,10 @@ The numbers are a first guess, to be set by a measurement of Files under load.
 
 ## 6. What is not trusted
 
-- **Who calls the service.** Only the portal: the process that holds the portal's name and runs in the
-  portal's own unit, checked as a launch's caller is. Another process of the person could otherwise
-  show a dialog in any app's name. A sandboxed app cannot reach this name.
-- **Who calls Files' interface.** Only the service, checked in the same way.
+- **Who calls the service.** Only the portal: the process that holds the portal's name. Its unit is not asked
+  for: a program of the person's can put itself in any unit's group (T935's page, section 3). A sandboxed app
+  cannot reach this name.
+- **Who calls Files' interface.** Only the service, by its name in the same way, and never a sandboxed process.
 - **What the app sends:** a title, labels, filters, a folder, names. All of it is text from outside:
   bounded, cleaned before it is shown, and shown as the app's words. A suggested name is one name, never
   a path.
