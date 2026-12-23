@@ -567,10 +567,15 @@ the window's own buttons, which lie over the content's top left. UNJUDGED (exit 
 with its reason, as for the flick. Its time, with the window's path alone (run 51227565212):
 34 s, of which `npm ci` 5 s and the bundle under 1 s.
 
-What it does not: no other window, no test, no snapshot; the canvas's macOS scripts, the JavaScript
-workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when
+What it does not: no other window, no test but the one below, no snapshot; the canvas's macOS
+scripts, the JavaScript workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when
 it runs, so they are not checked; x86_64 Macs are not built for. A patched renderer
 (`KIT_RUNE_PATCH` in `build-mac`) is a local matter and is not built here.
+
+Its last check, `macos.rename` (T641), runs the tests of `@rouge-kit/fs` with the module just built:
+a rename that never replaces another item, on a Mac's own file system. It opens no window and
+compiles nothing in Rust. Its line gives the counts, the two sides of the race, what a rename that
+changes only the case of a name answers there, and the time it took.
 
 It needs only the few seconds of `plan` (and on `main` not even that), so it runs beside the Linux builds and does not delay them. On a `kit/` branch it runs only when Rust or its build changed, or when asked ("What runs where"). Measured on
 2026-12-17: 9m17s cold (10m52s at the next pin, on 2026-12-18; the build 8m24s, the renderer's main crate included; packing the
@@ -579,6 +584,31 @@ unpacking 9 s, the toolchain 9 s, our three crates 2m43s), while a run's last ar
 ends about 14 minutes after the push. A deliberate macOS-only type error in the backend failed
 it with the compiler's error as FAIL lines while the Linux jobs of the same commit passed (run
 50182099566). Hosted macOS minutes are not billed for a public repository.
+
+## The module main keeps
+
+A worktree whose Rust is main's does not compile the native module for macOS on the development
+Mac: it takes the one the workflow `kit-mac-module` made (T673). On the evening of 2026-12-22 eight
+builds stood in line on that Mac, and the previews of the design rounds waited behind them.
+
+- **Who makes it.** `.github/workflows/kit-mac-module.yml`, on `main` only, builds the module as the
+  macOS job above does, stamps it (`apps/canvas/dev/addon-inputs`), loads it once in Node and keeps
+  it as the artifact `kit-mac-module-<key>` for 3 days (about 16 MB). The key is a hash of the
+  module's inputs, so a state that has its module already ends in seconds.
+- **When.** On a push to `main` that changes those inputs. A landing whose commit says `[skip ci]`
+  starts nothing: `kit/tests/tools/ci module [OLD]` after it starts the workflow, and does nothing
+  when main's Rust did not change since `OLD` or when the module is kept already. It has its own
+  line, apart from main's full runs: one at a time, the newest state next.
+- **What a worktree takes** (`apps/canvas/dev/addon-prebuilt`, from `build-mac`): only an artifact of
+  that workflow, on `main`, in this repository, started by a push or by hand, whose commit git finds
+  in `origin/main` with the same inputs as the worktree. The bytes must have the digest GitHub
+  gives, the module the hash its facts and its stamp say, and the stamp must match the worktree
+  file by file. Anything else is refused with one line that says why, and the module is compiled as
+  before.
+- **What it may do.** It reads the repository and its artifacts, and nothing more; its actions are
+  pinned; it has no `pull_request` trigger and must not get one, since what it makes runs on a
+  person's own machine. The unit job checks these (`tests/ci/mac_module_test.py`).
+- **Who uses it.** The previews and the pictures of a worktree. The main checkout compiles its own.
 
 ## The renderer's compile on a 16 GB runner
 
@@ -728,6 +758,8 @@ Both need a `gh` token with the `read:packages` and `delete:packages` scopes
   image pinned in `tests/ci/image_fonts.py` from the registry (2.1 GB streamed, about 80 s on
   the remote machine) and keeps only the fonts. A failed read makes the part UNJUDGED with the
   reason.
+- From `main` to the development Mac: the native module for macOS, `kit-mac-module-<key>` (about
+  16 MB, kept 3 days; "The module main keeps", above).
 - Nothing goes in the repository's Actions cache: the OS builds need all of it.
 
 ## What stays local

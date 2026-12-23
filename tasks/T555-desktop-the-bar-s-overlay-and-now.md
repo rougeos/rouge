@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T07:24Z
+updated: 2026-12-23T07:33Z
 waiting: the owner
 preview: canvas kit/t555-now-playing: Menu bar: now playing, real data; Menu bar: now playing; Menu bar: now playing panel; Menu bar: on the laptop's screen
 ---
@@ -286,3 +286,4 @@ What is not known yet and comes first, as a short written design: where each val
   - The library's IconButton already had a round form (isRound) and a disabled state, so nothing changed in the library.
   - A fault found and fixed on the way: the hash gave a negative number for almost half the songs, which then all got the first gradient. Now 12,000 made-up songs spread evenly (938 to 1,061 each).
   - Looked at: all 8 bar entries, light and dark, at scales 1 and 2. Type check clean. The flip in motion is not verified.
+- 2026-12-23T07:33Z From the OS coordinator's reading with real players (T680, asked of the owner): today the bar shows no player from several sandboxed browsers and players, since they take a name on the bus that the image's rules refuse. The bar's own work is not changed by it, but its trial on the image is.

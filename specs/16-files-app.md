@@ -14,7 +14,9 @@ Decided elsewhere and binding here: the file manager shows a user's `user` folde
 
 ## Standard folders
 
-[D407](../decisions/D407-the-standard-folders-of-a-person.md) specifies Documents, Downloads and Projects for new accounts. Display translated labels and keep the exact on-disk names for navigation and file operations. Read the configured Documents and Downloads locations from the account’s user directories. Ignore locations outside Home, avoid duplicate Home shortcuts and recognize Projects in Home as an ordinary folder. Files never creates these on behalf of an existing account. T658 covers the sidebar design and translation. A person’s own Desktop folder remains visible in the list like any other folder.
+[D407](../decisions/D407-the-standard-folders-of-a-person.md) specifies Documents, Downloads and Projects for new accounts. Files and the Open and Save dialogs read all three locations from the account’s `user-dirs.dirs` through Kit (T660 and T689). Display translated labels and keep the exact on-disk names for navigation and file operations.
+
+Show a shortcut only for a configured folder that exists inside Home. Skip Home itself and show each destination once. For example, if `XDG_PROJECTS_DIR` points to a folder called Code, the Projects shortcut opens Code. If the entry is absent, a folder named Projects remains an ordinary folder in the listing. Files leaves existing accounts intact, including any Desktop folder. T658 covers the sidebar design and translation.
 
 ## Quick Look and native file dialogs
 
@@ -118,7 +120,7 @@ Check two windows on the same folder, Back and Forward, revisiting from the side
 
 - **Dialog routing (T659, T664).** How does the portal request a window in Files, attach it to the caller and handle a stalled process? T340 and T341 cover the desktop portal service.
 
-- **Thumbnail lifetime (T524, D507).** How long should Files retain thumbnails, and can Quick Look reuse them without exposing the cache directory? Check how to exclude a rebuildable cache inside app storage from history and backups.
+- **Thumbnail lifetime (T524, D507).** Should thumbnails survive sign-out and be included in history and backups (T682, Q511)? At 2×, 10,000 thumbnails in the proportions of the five sample images would take about 27 MiB of raw pixels. The proposed 32 MiB limit would also need to cover storage overhead. Quick Look reuse and the limit remain open.
 - **Folder views (T637, Q507).** [Compare the options](#folder-sort-options) for how long a local sort should last and what a person can explicitly save as a default.
 
 - **Cloud storage (Q209).** The owner included Files in the [adapter discussion](19-adapters.md) on 2026-12-21. How other apps open a cloud item, offline access and the scope of backups remain open.

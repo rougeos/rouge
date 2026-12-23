@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T07:32Z
+updated: 2026-12-23T07:42Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t634-files-actions: New folder and rename
@@ -28,6 +28,9 @@ The design preview must work with sample items only. The actual operations are a
 - 2026-12-23T07:27Z agent, iteration 2: Accepting an unchanged name now closes Rename and keeps the selection. There is no rename request or conflict warning.
   - Try Return twice on Book list.txt. A change of capitalization still counts as an edit. An existing name such as Projects still gives a warning.
   - your turn: How do Rename and New Folder feel with these cases?
+- 2026-12-23T07:42Z agent, iteration 3: Rename now selects the name up to the last extension. In Book list.txt, typing replaces Book list and keeps .txt. In report.tar.gz, it keeps .gz.
+  - A folder, .profile, a name ending in a dot and a name without an extension all start fully selected. The highlight appeared in all six focused offscreen samples. A mouse click places the caret where you click.
+  - your turn: Does opening Rename with Return give you the right selection in the interactive sample?
 
 ## Done when
 
@@ -58,3 +61,11 @@ The design preview must work with sample items only. The actual operations are a
 - 2026-12-23T07:29Z Kit confirmed I should start one matching build. The documented native-input comparison found no match among 38 stamped modules. One offscreen draw is queued with reuse enabled under the normal lock.
   - The staged dialog preserves a file’s final extension only when the base and suffix are both nonempty. Folders, a lone dotfile, a trailing dot and names without extensions select the entire name.
 - 2026-12-23T07:32Z The shared queue began at 07:29:16 UTC. After three minutes, one native build remains ahead. The staged module targets 1d35177c5. Newer revisions require their own input comparison.
+- 2026-12-23T07:35Z The native build acquired the shared lock at 07:35:35 UTC, after 6 minutes 19 seconds in the queue. The existing preview is still available.
+- 2026-12-23T07:40Z The native module built in 262 seconds. Its stamp matches 1d35177c5. It does not match current main after the motion change. Files typecheck passed and all nine standard light and dark samples drew.
+- 2026-12-23T07:41Z The standard canvas suppresses initial focus. In one offscreen session only the first preset received it. Opened each preset in a fresh offscreen drawing, without synthetic input. All six accessibility trees report the name field focused.
+  - The highlights select Book list in Book list.txt and report.tar in report.tar.gz. Project.1 as a folder, .profile, Notes. and README are each selected in full. Awaiting review before updating the existing preview.
+- 2026-12-23T07:41Z Reviewed six individual offscreen renders with keyboard focus. Rename selects “Book list” in Book list.txt and “report.tar” in report.tar.gz. The whole name is selected for .profile, README, Notes. and the folder Project.1.
+  - Only the first field took focus in the combined render. Separate focused renders confirmed the behavior. Cleared the next sample for the design thread. This is a visual check without typing or changing any file.
+- 2026-12-23T07:42Z The preview was idle. Fast-forwarded its existing branch to 1d35177c5, verified all prior edits were preserved, and copied only the reviewed name field change. The focused entry’s draw reused the matching module and typecheck passed.
+  - Iteration 3 retains the single interactive entry. The isolated focus draws confirm the highlighted text, while the interactive keyboard path still awaits owner feedback.
