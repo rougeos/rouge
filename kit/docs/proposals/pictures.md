@@ -155,9 +155,11 @@ the base's image tests (agreed with the OS coordinator).
 ## 7. What is measured
 
 - **The bar: 100 ms from the key press to the picture on screen**, a 24-megapixel JPEG at the panel's
-  size. The helper takes 84 ms of it (975 × 650, x86_64 test machine, a Node process), so about 16 ms
-  are left for the open, the message to the worker and the frame. **Not shown to be met.** If the
-  panel misses it, the coordinator is told before anything is built around it.
+  size. The helper takes 91 ms of it (the median of 20, 88 to 94; 975 × 650, a photo of 10 MB, x86_64
+  test machine, a Node process), so 9 ms are left for the open, the message to the worker and the
+  frame. **Not measured yet, and a miss of about one frame is expected for that photo.** The
+  coordinator accepts it (2026-12-23), if the thumbnail stands until the picture is there and the
+  change is not seen as a jump. An ordinary photo is measured beside it.
 - **A list of thumbnails** through Node's pipe: the worker's time for each, and whether a scroll or an
   arrow key waits. A native thread is proposed only if this asks for it.
 
@@ -165,7 +167,7 @@ the base's image tests (agreed with the OS coordinator).
 
 1. `readPicture` with the stand-in's checks (done). Preview and Files can write against it.
 2. `useDisplayScale` (section 2).
-3. The panel on it, the real helper's checks, the bar measured.
+3. The panel on it (done), the real helper's checks (done), the bar measured on the image.
 4. In a Flatpak (section 5), with the base's side.
 
 ## 9. Open

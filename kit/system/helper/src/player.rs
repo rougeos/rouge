@@ -2,9 +2,10 @@
 //! players that announce themselves on the session bus by the media player interface (MPRIS).
 //!
 //! What the app is told, one line each time it changes:
-//! - `noService`: no session bus;
+//! - `noService`: no session bus that answers;
 //! - `unknown`: a player is there that the helper has not read (past the cap of players kept, or
-//!   one that did not answer), and none of those it has read is playing;
+//!   one that did not answer), and none of those it has read is playing; or the bus lets nobody
+//!   follow it;
 //! - a value: `isPresent` (false with no player), then the player's `player` (a small number the
 //!   helper counts, never a bus name), its `name`, `title`, `artist` and `state`, and what it says
 //!   it can do (`canPlay`, `canPause`, `canGoNext`, `canGoPrevious`); the track's `length` in
@@ -13,8 +14,9 @@
 //!
 //! The position is read, never polled: a player does not signal it as it moves. It is read with
 //! the player whole, again at a change of track, of state or of rate, and a seek (`Seeked`) says it
-//! with no read. One read at a time a player: a change during one has it read once more after,
-//! and a seek during one has its answer dropped, the seek being as new. A length or position that
+//! with no read. One read at a time a player: a change during one has it read once more after
+//! (spaced, for a player that says something during each: reads.rs), and a seek during one has its
+//! answer dropped, the seek being as new. A length or position that
 //! is negative, not a number, past a week, or a position more than 5 s past the length, is not
 //! believed: null. A rate outside 0.1 to 10 is taken as 1.
 //!
@@ -30,7 +32,8 @@
 //! A write `{"action":"play"|"pause"|"next"|"previous","player":N}` goes to the player shown, and
 //! only if N is still its number: a write pressed on another player is answered superseded and
 //! touches nobody. Nothing is polled: the helper sleeps on its channel until the bus, the app or a
-//! call's end says something, or until the next line may be written.
+//! call's end says something, or until the next line may be written. Only while there is no bus, or
+//! none that answers, does it try again by the clock (bus.rs).
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::ops::RangeInclusive;
 use std::time::Duration;
@@ -40,13 +43,16 @@ use kit_artwork::song::{Digest, song};
 use serde_json::{Value as Json, json};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot;
+use tokio::task::JoinHandle;
 use tokio::time::Instant;
 use zbus::message::Type as MessageType;
 use zbus::zvariant::{OwnedValue, Value};
 use zbus::{Connection, MatchRule, MessageStream};
 
 use crate::artwork::{self, Address, Asker, Song, Step};
+use crate::bus::{self, Failure, Tries};
 use crate::lines;
+use crate::reads::{Reads, Who};
 
 const SOURCE: &str = "player.current";
 const PREFIX: &str = "org.mpris.MediaPlayer2";
@@ -78,18 +84,16 @@ const RATES: RangeInclusive<f64> = 0.1..=10.0;
 
 enum Event {
     Input(Vec<u8>),
-    InputEnded,
     /// A name of the namespace changed owner: (name, old owner, new owner).
     Owner(String, String, String),
     /// A player's properties changed: (its unique name, the interface, the values, the names of
     /// those that changed without their value).
     Changed(String, String, HashMap<String, OwnedValue>, Vec<String>),
-    /// A player was read: its unique name, and its root's and player's properties, with when the
-    /// player's answered.
-    Read(String, Option<(HashMap<String, OwnedValue>, HashMap<String, OwnedValue>, Instant)>),
-    /// A player's position was read: its unique name, the count of its position's changes when the
-    /// read was sent, and the value with when it came.
-    Position(String, u64, Option<(OwnedValue, Instant)>),
+    /// A player was read: its root's and player's properties, with when the player's answered.
+    Read(Who, Option<(HashMap<String, OwnedValue>, HashMap<String, OwnedValue>, Instant)>),
+    /// A player's position was read: the count of its position's changes when the read was sent,
+    /// and the value with when it came.
+    Position(Who, u64, Option<(OwnedValue, Instant)>),
     /// A player said it seeked: its unique name, the position, and when it was heard.
     Seeked(String, i64, Instant),
     /// A write's call ended.
@@ -99,62 +103,64 @@ enum Event {
     BusEnded,
 }
 
-/// Writes the source's state, and again at each change, until the input ends or the bus goes.
+/// Writes the source's state, and again at each change, until the bus goes. The input's end ends
+/// the process from the input's own thread, whatever this one waits for.
 pub async fn run() {
-    let (tx, rx) = unbounded_channel::<Event>();
+    let (tx, mut rx) = unbounded_channel::<Event>();
     crate::input::spawn(
         {
             let tx = tx.clone();
             move |line| tx.send(Event::Input(line)).is_ok()
         },
-        {
-            let tx = tx.clone();
-            move || {
-                let _ = tx.send(Event::InputEnded);
-            }
-        },
+        || std::process::exit(0),
     );
 
-    let conn = match Connection::session().await {
-        Ok(conn) => conn,
-        Err(e) => {
-            eprintln!("kit-system: player: no session bus: {e}");
-            lines::send(&json!({ "source": SOURCE, "state": "noService" }));
-            return with_no_players(rx).await;
-        }
+    let mut tries = Tries::new("player");
+    let mut before = BeforeBus::default();
+    let (conn, players) = loop {
+        let failure = match before.during(connect(&tx), &mut rx).await {
+            // Not beside `during`, which would pass over what the players say meanwhile.
+            Ok((conn, listener)) => match bus::step("list the players", players_now(&conn)).await {
+                Ok(players) => break (conn, players),
+                Err(failure) => {
+                    listener.abort();
+                    failure
+                }
+            },
+            Err(failure) => failure,
+        };
+        before.failed(failure.state);
+        before.during(tokio::time::sleep(tries.failed(failure)), &mut rx).await;
     };
-    if let Err(e) = subscribe(&conn, &tx).await {
-        eprintln!("kit-system: player: cannot subscribe: {e}");
-        lines::send(&json!({ "source": SOURCE, "state": "unknown" }));
-        return with_no_players(rx).await;
-    }
 
-    let mut rx = rx;
     let mut model = Model::default();
     let mut reads = Reads::default();
     // The players whose position alone is being read, and those of them to be asked once more after.
-    let mut reading_position: HashSet<String> = HashSet::new();
-    let mut stale_position: HashSet<String> = HashSet::new();
-    // The players there at the start: the first line waits until each is read or its bound ends.
-    let mut is_starting = true;
-    for (name, owner) in players_now(&conn).await {
-        if model.name_owned(&name, &owner) && reads.begin(&owner) {
-            spawn_read(&conn, &tx, owner);
+    let mut reading_position: HashSet<Who> = HashSet::new();
+    let mut stale_position: HashSet<Who> = HashSet::new();
+    // The players there at the start: the first line waits until each has answered once, or its
+    // bound has ended. What one says meanwhile, which has it read again, holds up nobody.
+    let mut starting: HashSet<Who> = HashSet::new();
+    for (name, owner) in players {
+        if model.name_owned(&name, &owner)
+            && let Some(who) = model.who(&owner)
+            && reads.want(&who, Instant::now())
+        {
+            starting.insert(who.clone());
+            spawn_read(&conn, &tx, who);
         }
     }
     let mut out = Throttle::default();
     let mut writes = Writes::default();
     // The artwork: whether the app watches it, its rules, the way to end the run there is, and the
     // last line's song and picture.
-    let mut is_artwork_watched = false;
+    let mut is_artwork_watched = before.is_artwork_watched;
     let mut asker = Asker::default();
     let mut cancel: Option<oneshot::Sender<()>> = None;
     let mut last_artwork = None;
 
     loop {
-        if is_starting && reads.under_way.is_empty() {
-            is_starting = false;
-        }
+        let is_starting = !starting.is_empty();
         // The line held for a new track's position, until when.
         let mut held = None;
         if !is_starting {
@@ -185,8 +191,10 @@ pub async fn run() {
                 }
                 Step::Cancel => drop(cancel.take()),
                 Step::Read(owner) => {
-                    if reads.begin_for_artwork(&owner) {
-                        spawn_read(&conn, &tx, owner);
+                    if let Some(who) = model.who(&owner)
+                        && reads.want_for_artwork(&who, now)
+                    {
+                        spawn_read(&conn, &tx, who);
                     }
                 }
                 Step::Wait(until) => break until,
@@ -197,7 +205,7 @@ pub async fn run() {
             last_artwork = Some(asker.shown());
             lines::send(&asker.line());
         }
-        let event = match out.due.into_iter().chain(held).chain(ask_at).min() {
+        let event = match out.due.into_iter().chain(held).chain(ask_at).chain(reads.next_due()).min() {
             Some(at) => match tokio::time::timeout_at(at, rx.recv()).await {
                 Ok(Some(e)) => e,
                 Ok(None) => return,
@@ -205,6 +213,9 @@ pub async fn run() {
                     let now = Instant::now();
                     if out.due.is_some_and(|due| due <= now) {
                         out.flush(now);
+                    }
+                    for who in reads.due(now) {
+                        spawn_read(&conn, &tx, who);
                     }
                     continue;
                 }
@@ -217,71 +228,82 @@ pub async fn run() {
         // Whether this is the answer of the read for the artwork, and if so whether there is one.
         let mut was_read = None;
         match event {
-            Event::InputEnded | Event::BusEnded => return,
+            Event::BusEnded => return,
             Event::Owner(name, old, new) => {
-                if !old.is_empty() {
+                if let Some(who) = model.who(&old) {
+                    model.name_lost(&name, &old);
+                    if !model.is_kept(&who) {
+                        reads.forget(&who);
+                        starting.remove(&who);
+                    }
+                } else if !old.is_empty() {
                     model.name_lost(&name, &old);
                 }
-                if !new.is_empty() && model.name_owned(&name, &new) && reads.begin(&new) {
-                    spawn_read(&conn, &tx, new);
+                if !new.is_empty()
+                    && model.name_owned(&name, &new)
+                    && let Some(who) = model.who(&new)
+                    && reads.want(&who, Instant::now())
+                {
+                    spawn_read(&conn, &tx, who);
                 }
             }
             Event::Changed(owner, interface, values, invalidated) => {
-                let applied = model.apply(&owner, &interface, &values, Instant::now());
-                // A player not read yet (it did not answer), or one that names what changed
-                // without its value: read whole again; and once more after a read in flight.
-                let needs_read = matches!(applied, Applied::ReadAgain) || (matches!(applied, Applied::Done | Applied::Moved) && !invalidated.is_empty());
-                if reads.under_way.contains(&owner) {
-                    if !matches!(applied, Applied::Ignored) {
-                        reads.stale.insert(owner);
-                    }
-                } else if needs_read {
-                    reads.begin(&owner);
-                    spawn_read(&conn, &tx, owner);
-                } else if matches!(applied, Applied::Moved) {
-                    if reading_position.contains(&owner) {
-                        stale_position.insert(owner);
-                    } else if let Some(count) = model.position_count(&owner) {
-                        reading_position.insert(owner.clone());
-                        spawn_read_position(&conn, &tx, owner, count);
+                let now = Instant::now();
+                let applied = model.apply(&owner, &interface, &values, now);
+                if let Some(who) = model.who(&owner).filter(|_| !matches!(applied, Applied::Ignored)) {
+                    // A player not read yet (it did not answer), or one that names what changed
+                    // without its value: read whole again; and once more after a read in flight.
+                    if matches!(applied, Applied::ReadAgain) || !invalidated.is_empty() || reads.is_under_way(&who) {
+                        if reads.want(&who, now) {
+                            spawn_read(&conn, &tx, who);
+                        }
+                    } else if matches!(applied, Applied::Moved) {
+                        if reading_position.contains(&who) {
+                            stale_position.insert(who);
+                        } else if let Some(count) = model.position_count(&owner) {
+                            reading_position.insert(who.clone());
+                            spawn_read_position(&conn, &tx, who, count);
+                        }
                     }
                 }
             }
             Event::Seeked(owner, us, at) => {
                 let applied = model.seeked(&owner, us, at);
-                if reads.under_way.contains(&owner) {
-                    if !matches!(applied, Applied::Ignored) {
-                        reads.stale.insert(owner);
-                    }
-                } else if matches!(applied, Applied::ReadAgain) {
-                    reads.begin(&owner);
-                    spawn_read(&conn, &tx, owner);
+                if let Some(who) = model.who(&owner)
+                    && (matches!(applied, Applied::ReadAgain) || reads.is_under_way(&who))
+                    && reads.want(&who, Instant::now())
+                {
+                    spawn_read(&conn, &tx, who);
                 }
             }
-            Event::Read(owner, props) => {
-                let (is_for_artwork, is_stale) = reads.ended(&owner);
-                was_read = is_for_artwork.then_some(props.is_some());
-                match props {
-                    Some((root, player, at)) => model.read(&owner, &root, &player, !is_starting, at),
-                    None => {
-                        eprintln!("kit-system: player: a player did not answer in {} s; left out until it changes", CALL_LIMIT.as_secs());
-                        model.position_not_read(&owner);
+            Event::Read(who, props) => {
+                let ended = reads.ended(&who, Instant::now());
+                was_read = ended.is_for_artwork.then_some(props.is_some());
+                let is_news = !starting.remove(&who);
+                // Not of a player that has gone, nor taken for another on its connection since.
+                if model.is_kept(&who) {
+                    match props {
+                        Some((root, player, at)) => model.read(&who.owner, &root, &player, is_news, at),
+                        None => {
+                            eprintln!("kit-system: player: a player did not answer in {} s; left out until it changes", CALL_LIMIT.as_secs());
+                            model.position_not_read(&who.owner);
+                        }
                     }
                 }
-                if is_stale && model.is_kept(&owner) {
-                    reads.begin(&owner);
-                    spawn_read(&conn, &tx, owner);
+                if ended.is_again {
+                    spawn_read(&conn, &tx, who);
                 }
             }
-            Event::Position(owner, count, got) => {
-                reading_position.remove(&owner);
-                if stale_position.remove(&owner) {
-                    if let Some(count) = model.position_count(&owner) {
-                        reading_position.insert(owner.clone());
-                        spawn_read_position(&conn, &tx, owner, count);
+            Event::Position(who, count, got) => {
+                reading_position.remove(&who);
+                let is_stale = stale_position.remove(&who);
+                if model.is_kept(&who) {
+                    if !is_stale {
+                        model.position_read(&who.owner, count, got);
+                    } else if let Some(count) = model.position_count(&who.owner) {
+                        reading_position.insert(who.clone());
+                        spawn_read_position(&conn, &tx, who, count);
                     }
-                } else {
-                    model.position_read(&owner, count, got);
                 }
             }
             Event::Called(id, result) => writes.called(id, result),
@@ -302,104 +324,87 @@ pub async fn run() {
     }
 }
 
-/// The reads of players whole that are under way, one at a time for each.
+/// Before there is a bus: what the app has been told, and whether it watches the artwork.
 #[derive(Default)]
-struct Reads {
-    under_way: HashSet<String>,
-    /// The players that said something during theirs. Its answer and a change can reach the loop in
-    /// another order than the player sent them, so such a player is read once more after, which no
-    /// change can then be older than.
-    stale: HashSet<String>,
-    /// The player to be read because it told the artwork program another song than it had told here;
-    /// and whether the read under way is that one: one begun before may hold the song before.
-    for_artwork: Option<(String, bool)>,
+struct BeforeBus {
+    state: Option<&'static str>,
+    is_artwork_watched: bool,
 }
 
-impl Reads {
-    /// Whether to send one now: not beside another of the same player.
-    fn begin(&mut self, owner: &str) -> bool {
-        self.under_way.insert(owner.to_string())
+impl BeforeBus {
+    /// Does `work`, and answers the app meanwhile: with no player to be known, a watch of the
+    /// artwork is told that there is no service, and each write is unavailable. What the bus of a
+    /// try that failed had still sent is passed over.
+    async fn during<T>(&mut self, work: impl Future<Output = T>, rx: &mut UnboundedReceiver<Event>) -> T {
+        let mut work = std::pin::pin!(work);
+        loop {
+            let done = async { Err(work.as_mut().await) };
+            match futures_lite::future::or(done, async { Ok(rx.recv().await) }).await {
+                Err(done) => return done,
+                Ok(Some(Event::Input(line))) => match artwork::is_watched(&line) {
+                    Some(is_watched) => {
+                        self.is_artwork_watched = is_watched;
+                        self.say_no_artwork();
+                    }
+                    None => {
+                        let id = serde_json::from_slice::<Json>(&line).ok().and_then(|o| o["id"].as_u64());
+                        lines::send(&answer(id, json!({ "result": "unavailable" })));
+                    }
+                },
+                Ok(_) => {}
+            }
+        }
     }
 
-    /// The same for the artwork. With one under way, the one after it is it.
-    fn begin_for_artwork(&mut self, owner: &str) -> bool {
-        let is_begun = self.begin(owner);
-        if !is_begun {
-            self.stale.insert(owner.to_string());
+    /// A try failed: said when it is news.
+    fn failed(&mut self, state: &'static str) {
+        let is_first = self.state.is_none();
+        if self.state.replace(state) != Some(state) {
+            lines::send(&json!({ "source": SOURCE, "state": state }));
         }
-        self.for_artwork = Some((owner.to_string(), is_begun));
-        is_begun
+        if is_first {
+            self.say_no_artwork();
+        }
     }
 
-    /// One ended: whether it was the artwork's, and whether the player is to be read once more.
-    fn ended(&mut self, owner: &str) -> (bool, bool) {
-        self.under_way.remove(owner);
-        let is_for_artwork = matches!(&self.for_artwork, Some((o, true)) if o.as_str() == owner);
-        if is_for_artwork {
-            self.for_artwork = None;
-        } else if let Some((o, is_begun)) = &mut self.for_artwork
-            && o.as_str() == owner
-        {
-            *is_begun = true;
+    /// Not before the source itself has said anything.
+    fn say_no_artwork(&self) {
+        if self.is_artwork_watched && self.state.is_some() {
+            lines::send(&json!({ "source": artwork::SOURCE, "state": "noService" }));
         }
-        (is_for_artwork, self.stale.remove(owner))
     }
 }
 
-/// With no player to be known, until the input ends: a watch of the artwork is told that there is
-/// no service, and each write is unavailable.
-async fn with_no_players(mut rx: UnboundedReceiver<Event>) {
-    while let Some(event) = rx.recv().await {
-        match event {
-            Event::Input(line) => match artwork::is_watched(&line) {
-                Some(true) => lines::send(&json!({ "source": artwork::SOURCE, "state": "noService" })),
-                Some(false) => {}
-                None => {
-                    let id = serde_json::from_slice::<Json>(&line).ok().and_then(|o| o["id"].as_u64());
-                    lines::send(&answer(id, json!({ "result": "unavailable" })));
-                }
-            },
-            Event::InputEnded => return,
-            _ => {}
-        }
-    }
+/// One try: the session bus, followed, with the task that hears it. The task is the last step: no
+/// signal comes on the channel before this is done.
+async fn connect(tx: &UnboundedSender<Event>) -> Result<(Connection, JoinHandle<()>), Failure> {
+    let conn = bus::connection("session bus", Connection::session()).await?;
+    let listener = bus::step("subscribe", subscribe(&conn, tx)).await?;
+    Ok((conn, listener))
 }
 
 /// The names of the namespace now, with their owners.
-async fn players_now(conn: &Connection) -> Vec<(String, String)> {
-    let call = async {
-        let names: Vec<String> = conn
-            .call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "ListNames", &())
-            .await?
-            .body()
-            .deserialize()?;
-        let mut found = Vec::new();
-        for name in names.into_iter().filter(|n| is_player_name(n)) {
-            let owner: zbus::Result<String> = async {
-                conn.call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "GetNameOwner", &(&name,))
-                    .await?
-                    .body()
-                    .deserialize()
-            }
-            .await;
-            // Gone between the two calls: its owner's change is on its way.
-            if let Ok(owner) = owner {
-                found.push((name, owner));
-            }
+async fn players_now(conn: &Connection) -> zbus::Result<Vec<(String, String)>> {
+    let names: Vec<String> = conn
+        .call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "ListNames", &())
+        .await?
+        .body()
+        .deserialize()?;
+    let mut found = Vec::new();
+    for name in names.into_iter().filter(|n| is_player_name(n)) {
+        let owner: zbus::Result<String> = async {
+            conn.call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "GetNameOwner", &(&name,))
+                .await?
+                .body()
+                .deserialize()
         }
-        zbus::Result::Ok(found)
-    };
-    match tokio::time::timeout(CALL_LIMIT, call).await {
-        Ok(Ok(found)) => found,
-        Ok(Err(e)) => {
-            eprintln!("kit-system: player: cannot list the players: {e}");
-            Vec::new()
-        }
-        Err(_) => {
-            eprintln!("kit-system: player: the bus did not list its names in {} s", CALL_LIMIT.as_secs());
-            Vec::new()
+        .await;
+        // Gone between the two calls: its owner's change is on its way.
+        if let Ok(owner) = owner {
+            found.push((name, owner));
         }
     }
+    Ok(found)
 }
 
 fn is_player_name(name: &str) -> bool {
@@ -409,7 +414,7 @@ fn is_player_name(name: &str) -> bool {
 /// The names of the namespace changing owner, and every player's change of properties, on the
 /// loop's channel. Subscribed before the first read, so that a change between the two is not
 /// lost. The bus filters both, so that the bus's other traffic never wakes the helper.
-async fn subscribe(conn: &Connection, tx: &UnboundedSender<Event>) -> zbus::Result<()> {
+async fn subscribe(conn: &Connection, tx: &UnboundedSender<Event>) -> zbus::Result<JoinHandle<()>> {
     let owners = MatchRule::builder()
         .msg_type(MessageType::Signal)
         .sender("org.freedesktop.DBus")?
@@ -433,7 +438,7 @@ async fn subscribe(conn: &Connection, tx: &UnboundedSender<Event>) -> zbus::Resu
     let changes = MessageStream::for_match_rule(changes, conn, Some(256)).await?;
     let seeks = MessageStream::for_match_rule(seeks, conn, Some(256)).await?;
     let tx = tx.clone();
-    tokio::spawn(async move {
+    Ok(tokio::spawn(async move {
         let mut events = owners.or(changes).or(seeks);
         while let Some(m) = events.next().await {
             let Ok(m) = m else { continue };
@@ -458,19 +463,18 @@ async fn subscribe(conn: &Connection, tx: &UnboundedSender<Event>) -> zbus::Resu
             }
         }
         let _ = tx.send(Event::BusEnded);
-    });
-    Ok(())
+    }))
 }
 
 /// Reads a player whole, in a task of its own with its bound, so that a player that never answers
 /// holds up nobody.
-fn spawn_read(conn: &Connection, tx: &UnboundedSender<Event>, owner: String) {
+fn spawn_read(conn: &Connection, tx: &UnboundedSender<Event>, who: Who) {
     let conn = conn.clone();
     let tx = tx.clone();
     tokio::spawn(async move {
         let get_all = |interface: &'static str| {
             let conn = conn.clone();
-            let owner = owner.clone();
+            let owner = who.owner.clone();
             async move {
                 let reply = conn
                     .call_method(Some(owner.as_str()), PATH, Some("org.freedesktop.DBus.Properties"), "GetAll", &(interface,))
@@ -495,17 +499,17 @@ fn spawn_read(conn: &Connection, tx: &UnboundedSender<Event>, owner: String) {
             }
             Err(_) => None,
         };
-        let _ = tx.send(Event::Read(owner, props));
+        let _ = tx.send(Event::Read(who, props));
     });
 }
 
 /// Reads a player's position alone, in a task of its own with its bound. `count` is the count of
 /// its position's changes when sent: an answer that comes after another change is dropped.
-fn spawn_read_position(conn: &Connection, tx: &UnboundedSender<Event>, owner: String, count: u64) {
+fn spawn_read_position(conn: &Connection, tx: &UnboundedSender<Event>, who: Who, count: u64) {
     let conn = conn.clone();
     let tx = tx.clone();
     tokio::spawn(async move {
-        let call = conn.call_method(Some(owner.as_str()), PATH, Some("org.freedesktop.DBus.Properties"), "Get", &(PLAYER_INTERFACE, "Position"));
+        let call = conn.call_method(Some(who.owner.as_str()), PATH, Some("org.freedesktop.DBus.Properties"), "Get", &(PLAYER_INTERFACE, "Position"));
         let got = match tokio::time::timeout(CALL_LIMIT, call).await {
             Ok(Ok(reply)) => {
                 let at = Instant::now();
@@ -518,7 +522,7 @@ fn spawn_read_position(conn: &Connection, tx: &UnboundedSender<Event>, owner: St
                 None
             }
         };
-        let _ = tx.send(Event::Position(owner, count, got));
+        let _ = tx.send(Event::Position(who, count, got));
     });
 }
 
@@ -1091,8 +1095,14 @@ impl Model {
         read().min_by_key(|(_, p)| first_name(p)).map(|(o, p)| (o.as_str(), p))
     }
 
-    fn is_kept(&self, owner: &str) -> bool {
-        self.players.contains_key(owner)
+    /// The player kept under this unique name.
+    fn who(&self, owner: &str) -> Option<Who> {
+        self.players.get(owner).map(|p| Who { owner: owner.to_string(), id: p.id })
+    }
+
+    /// Whether it is still that one: a player that left and came back is another.
+    fn is_kept(&self, who: &Who) -> bool {
+        self.players.get(&who.owner).is_some_and(|p| p.id == who.id)
     }
 
     fn shown_id(&self) -> Option<u64> {
@@ -1433,18 +1443,20 @@ mod tests {
     }
 
     #[test]
-    fn a_read_for_the_artwork_is_one_begun_after_it_was_wanted() {
-        let mut reads = Reads::default();
-        assert!(reads.begin_for_artwork("a"));
-        assert_eq!(reads.ended("a"), (true, false));
-        // One under way when it is wanted is not it; the next is, and another player's is not.
-        assert!(reads.begin("a") && reads.begin("b"));
-        assert!(!reads.begin_for_artwork("a"));
-        assert_eq!((reads.ended("b"), reads.ended("a")), ((false, false), (false, true)));
-        assert!(reads.begin("a"));
-        assert_eq!((reads.ended("a"), reads.under_way.len(), reads.stale.len()), ((true, false), 0, 0));
-        assert!(reads.begin("a"));
-        assert_eq!(reads.ended("a"), (false, false), "once");
+    fn a_player_that_comes_back_on_its_connection_is_another() {
+        let mut m = Model::default();
+        add(&mut m, "a", "Paused", false);
+        let before = m.who(":1.a").expect("a player");
+        // A second name, and one of the two lost: the same player.
+        assert!(!m.name_owned(&format!("{PREFIX}.a.instance1"), ":1.a"));
+        m.name_lost(&format!("{PREFIX}.a"), ":1.a");
+        assert!(m.is_kept(&before));
+        // The last one lost, and one taken again: another, not read yet.
+        m.name_lost(&format!("{PREFIX}.a.instance1"), ":1.a");
+        assert!(!m.is_kept(&before) && m.who(":1.a").is_none());
+        assert!(m.name_owned(&format!("{PREFIX}.a"), ":1.a"));
+        assert!(!m.is_kept(&before) && m.who(":1.a").is_some_and(|now| now.id != before.id));
+        assert_eq!(line(&m)["state"], "unknown");
     }
 
     #[test]

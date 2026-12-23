@@ -1,0 +1,97 @@
+import { useEffect, useMemo, useReducer, useState } from "react";
+import { controller } from "@rouge-kit/react";
+import {
+  appsService, callService,
+  type InstalledAccess, type InstalledApp, type OfferedApp, type ServiceResult,
+} from "@rouge-kit/system";
+
+export interface AccessSelection {
+  readonly id: string;
+  /** A catalogue may only know the source. Look then identifies the build. */
+  readonly offer?: { readonly source: string; readonly commit?: string };
+  /** The copy that runs, from List. It may come from a different source. */
+  readonly installed?: Pick<InstalledApp, "id" | "place" | "source" | "commit">;
+}
+
+type Report<T> =
+  | { readonly kind: "loading" }
+  | { readonly kind: "changed" }
+  | ServiceResult<T & {
+    /** Requests in the package, including rights already given to every app.
+     *  Undefined when the service has no answer. Says nothing about prompts at runtime. */
+    readonly hasRequests: boolean | undefined;
+  }>;
+
+export interface AppAccessController {
+  readonly offered: Report<OfferedApp> | undefined;
+  readonly installed: Report<InstalledAccess> | undefined;
+  readonly reload: () => void;
+}
+
+interface Request<T> {
+  readonly id: string;
+  readonly source: string;
+  readonly commit?: string;
+  readonly place?: InstalledApp["place"];
+  readonly read: (signal: AbortSignal) => Promise<ServiceResult<T>>;
+}
+
+function useReport<T extends OfferedApp | InstalledAccess>(request: Request<T> | undefined): Report<T> | undefined {
+  const [last, setLast] = useState<{ readonly request: Request<T>; readonly report: Report<T> }>();
+
+  useEffect(() => {
+    if (!request) return;
+    const reading = new AbortController();
+    void request.read(reading.signal).then(result => {
+      if (reading.signal.aborted) return;
+      if (result.kind !== "done") {
+        setLast({ request, report: result });
+        return;
+      }
+      const app = result.value;
+      if (app.id !== request.id || app.source !== request.source || !app.commit ||
+          (request.commit !== undefined && app.commit !== request.commit) ||
+          ("place" in app && app.place !== request.place)) {
+        setLast({ request, report: { kind: "changed" } });
+        return;
+      }
+      // Keep the details even when the rules are unreadable. A refused
+      // request can have a granted part. Both lists stay exactly as Kit read them.
+      const rights = "permissions" in app ? app.permissions : app.access;
+      const hasRequests = rights.kind === "value"
+        ? rights.value.refused.length > 0 || rights.value.gets.some(item => item.isAsked)
+        : undefined;
+      setLast({ request, report: { kind: "done", value: { ...app, hasRequests } } });
+    });
+    return () => reading.abort();
+  }, [request]);
+
+  // A changed selection must hide the old answer on this render, before
+  // cleanup runs. Returning to the same build creates a fresh request too.
+  if (!request) return undefined;
+  return last?.request === request ? last.report : { kind: "loading" };
+}
+
+export const useAppAccess = controller(function useAppAccess(
+  selection: AccessSelection | undefined,
+  call: typeof callService = callService,
+): AppAccessController {
+  const [revision, reload] = useReducer((n: number) => n + 1, 0);
+  const id = selection?.id;
+  const source = selection?.offer?.source;
+  const commit = selection?.offer?.commit;
+  const copy = selection?.installed;
+  const offered = useMemo<Request<OfferedApp> | undefined>(() => {
+    if (!id || !source) return undefined;
+    return { id, source, commit, read: signal => call(appsService.look, { id, source }, { signal }) };
+  }, [call, id, source, commit, revision]);
+  const installed = useMemo<Request<InstalledAccess> | undefined>(() => {
+    if (!id || copy?.id !== id) return undefined;
+    return {
+      id, source: copy.source, commit: copy.commit, place: copy.place,
+      read: signal => call(appsService.access, { id }, { signal }),
+    };
+  }, [call, id, copy?.id, copy?.source, copy?.commit, copy?.place, revision]);
+
+  return { offered: useReport(offered), installed: useReport(installed), reload };
+});
