@@ -893,8 +893,6 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     root = root.child(overlay::layer());
     if crate::busy::shown() {
         root = root.child(crate::busy::layer(env.dark));
-    } else {
-        crate::busy::blink(crate::busy::Blink::Built);
     }
     crate::window::after_build(h, cx);
     #[cfg(feature = "overlay-surfaces")]

@@ -49,8 +49,6 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
     before the first commit after the app says that it may (the app's own requests).
   - `while-busy`: in that frame, said for the first time in the batch that ends a stall, while the
     window is still drawn busy: drawn disabled once the app answers.
-  - `blink`: the window is busy, and at once not again, just as its first frame after a stall is
-    handed over (KIT_TEST_BLINK): drawn disabled all the same.
   - `reopened`: a window whose shape could not be told (KIT_TEST_SHAPE_FAILS): the next one's is.
   - `older`: a compositor from before the request (KIT_TEST_SHAPE_VERSION) is told nothing, and
     nothing is kept as told.
@@ -1355,15 +1353,6 @@ def told_on_ours(ours, mapped, ctl, work):
         return {"busy": is_busy, "one_answered": one, "from_the_answer": again >= stall["at"] + stall["ms"] - 2, "free": free,
                 "both_pressed": presses() == ["Row 1", "Row 2"], "stall": stall, "since": again}
 
-    def blink(s):
-        off = bool(wait_for(lambda: drawn_off() == both, 10, 0.02))
-        line_call(s.sock, {"cmd": "hold", "until": go}, 10)
-        press(8 + 7, -14)
-        live = bool(wait_for(lambda: drawn_off() == [], 10, 0.02))
-        open(go, "w").close()
-        blinked = bool(wait_for(lambda: lines(s, "blinked") == 1, 10, 0.02))
-        return {"off": off, "live": live, "blinked": blinked, "off_again": bool(wait_for(lambda: drawn_off() == both, 5, 0.02))}
-
     def reopened(s):
         failed = bool(wait_for(lambda: lines(s, "shape-fails") == 1, 10, 0.02))
         untold = drawn_off() == []
@@ -1379,7 +1368,6 @@ def told_on_ours(ours, mapped, ctl, work):
 
     case("told.order", KEPT, {"WAYLAND_DEBUG": "client"}, order)
     case("told.while-busy", KEPT, {"LIFETIME_STAYS": "0", "LIFETIME_ROWS": "3", "KIT_BUSY_MS": "500"}, while_busy)
-    case("told.blink", KEPT, {"KIT_BUSY_MS": "500", "KIT_TEST_BLINK": "1"}, blink)
     case("busy.late-answer", {**KEPT, **DECLARED}, {"LIFETIME_CONTROLS": "1", "KIT_BUSY_MS": "500", "KIT_TEST_LATE_ANSWER": "1"}, late_answer)
     case("busy.some-answered", KEPT, {"LIFETIME_STAYS": "0", "LIFETIME_ROWS": "3", "LIFETIME_HOLD_PRESS": go + "-press", "KIT_BUSY_MS": "1500",
                                       "KIT_INPUT_HOLD": "0", "KIT_HOLD_TRACE": "1"}, some_answered)

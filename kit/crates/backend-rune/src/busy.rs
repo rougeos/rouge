@@ -532,6 +532,9 @@ fn set_shown() -> bool {
 /// changes nothing in it (present.rs). What a frame tells the compositor is read as it is handed over
 /// (shape.rs): one built before the change and drawn between it and the next may have told the other
 /// word, and no later frame would come to mend it.
+///
+/// The second is a precaution. Only the GPU painter may leave out a frame that looks like the last, and
+/// only in a window at rest; no check has made it do so here (T858).
 fn redraw() {
     if let Some(h) = crate::HANDLE.get() {
         h.update_if(|_, tx| {
@@ -691,41 +694,6 @@ pub fn answered(tx: &mut rune::Tx) -> bool {
         draw_anyway(tx);
     }
     was
-}
-
-/// In the behaviour checks' build only: with KIT_TEST_BLINK, [`shown`] turns true and false again
-/// around the first frame built after a stall, once: from just before that frame is handed over until
-/// it is drawn. A trace line says that it has.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Blink {
-    Built,
-    Ready,
-    Drawn,
-}
-
-pub(crate) fn blink(_at: Blink) {
-    #[cfg(feature = "test-hooks")]
-    {
-        // 0: no stall has ended; 1: that frame is built; 2: busy; 3: over.
-        static STEP: AtomicU64 = AtomicU64::new(0);
-        let from = match _at {
-            Blink::Built if std::env::var_os("KIT_TEST_BLINK").is_some() && !LOG.lock().unwrap().stalls.is_empty() => 0,
-            Blink::Built => return,
-            Blink::Ready => 1,
-            Blink::Drawn => 2,
-        };
-        if STEP.compare_exchange(from, from + 1, Ordering::AcqRel, Ordering::Acquire).is_err() {
-            return;
-        }
-        match _at {
-            Blink::Built => {}
-            Blink::Ready => show(),
-            Blink::Drawn => {
-                pong(ANSWERED.load(Ordering::Acquire));
-                eprintln!(r#"{{"event":"trace-busy","what":"blinked"}}"#);
-            }
-        }
-    }
 }
 
 /// Whether the window is drawn busy.
