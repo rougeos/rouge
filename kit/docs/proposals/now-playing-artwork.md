@@ -112,10 +112,16 @@ architectures.
 
 ## Who may ask, and for what
 
-The request is a player's unique name on the bus and nothing else. The program asks the bus for
-that player's `mpris:artUrl` itself, and for the process behind the name (`ProcessFD` in the
-connection's credentials), on one connection. So the socket cannot be used to fetch an address of
-the asker's choosing.
+The request is a player's unique name on the bus, and a digest of the song and of the address the
+asker read there. The program asks the bus for that player's metadata itself, and for the process
+behind the name (`ProcessFD` in the connection's credentials), on one connection. So the socket
+cannot be used to fetch an address of the asker's choosing.
+
+**The digest ties the picture to its song.** The program reads the player later than the asker did,
+and by then it may have gone on, or answer another address than it announced. If the two digests are
+not those of what it says now, the answer is `changed`, before anything is opened: without this, one
+song's picture was shown and kept with another's. Both sides make it with one function, of a
+published algorithm with no key, since they are two processes and may be of two builds.
 
 **A sandboxed app does not speak on the bus itself: a proxy process does** (seen on our image). So
 the process behind the name is not the app's, and finding no sign of a sandbox in it proves
@@ -234,7 +240,9 @@ number in both sources, so that a picture is never shown with another song. And:
 - **What is right stays.** While the track is the same, its picture stays until another has come,
   and an address that gives nothing takes nothing away.
 - **An answer is for the player and the track it was asked for.** If either has changed, or the bus
-  was lost, it is dropped.
+  was lost, it is dropped. If the player said another song to the program, there is none, it counts
+  in the limits, and it is not asked again by itself: the player's word of its change is the next
+  request.
 - **A picture that comes late:** a browser was seen to name it up to 2 seconds after the song
   starts, so a new address for the same track is the usual case, not a rare one. A file that is not
   there yet is asked for again after 1 second and after 3, while the track is the same.

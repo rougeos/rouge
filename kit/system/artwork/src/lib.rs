@@ -4,14 +4,15 @@
 //! a picture inside the message (`data:`) and a file of a sandboxed app's own. No web address is
 //! followed, and no name is looked up.
 //!
-//! One run is one request: a line with a player's unique name on the session bus (`:1.42`), on the
-//! connection given as the standard input. The answer is `picture` on a line and 128 by 128
-//! pixels, 4 bytes each (red, green, blue, alpha, straight), or `none` on a line. The connection
-//! closed with no answer is `none` too. No reason is given, to the caller or to a log: a reason
-//! would tell what a person listens to.
+//! One run is one request, on the connection given as the standard input: a line with a player's
+//! unique name on the session bus (`:1.42`), a space, and what is wanted of it (song.rs). The answer
+//! is `picture` on a line and 128 by 128 pixels, 4 bytes each (red, green, blue, alpha, straight);
+//! `none` on a line; or `changed` on a line: the player now says another song, or another address,
+//! than was asked for. The connection closed with no answer is `none` too. No other reason is given,
+//! to the caller or to a log: a reason would tell what a person listens to.
 //!
-//! The request never carries an address: the player's own is read from the bus here, so a caller
-//! cannot have one of its choosing followed.
+//! The request never carries an address, only its number: the player's own is read from the bus
+//! here, so a caller cannot have one of its choosing followed.
 mod address;
 mod bytes;
 mod decode;
@@ -29,13 +30,15 @@ use std::time::{Duration, Instant};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
 use address::Address;
+use song::Wanted;
+
 pub use player::group_of;
 
 /// The whole of a run, the decoder's time in it. The unit ends what is left a second later.
 const LIMIT: Duration = Duration::from_secs(5);
 /// How long the request may take to come whole.
 const REQUEST_LIMIT: Duration = Duration::from_secs(1);
-/// The longest request: a unique name and its newline.
+/// The longest request: a unique name, what is wanted, and a newline.
 const MAX_REQUEST: usize = 256;
 
 /// What a run takes from outside, which the checks stand in for (fake-artwork): the shipped program
@@ -47,24 +50,32 @@ pub struct Outside {
     pub group_of: fn(i32) -> Option<String>,
 }
 
+enum Answer {
+    Picture(Vec<u8>),
+    None,
+    /// The player says something else than was asked for.
+    Changed,
+}
+
 pub fn run(outside: Outside) -> ExitCode {
     let end = Instant::now() + LIMIT;
     let Ok(connection) = std::io::stdin().as_fd().try_clone_to_owned() else { return ExitCode::FAILURE };
     let mut connection = UnixStream::from(connection);
-    let Some(unique) = request(&connection) else { return ExitCode::FAILURE };
+    let Some((unique, wanted)) = request(&connection) else { return ExitCode::FAILURE };
     end_with_caller(&connection, end);
 
-    let answer = picture(&unique, &outside);
+    let answer = answer(&unique, wanted, &outside);
     // An answer that cannot be written has nobody left to want it, which is no failure.
     let _ = match &answer {
-        Some(pixels) => connection.write_all(b"picture\n").and_then(|()| connection.write_all(pixels)),
-        None => connection.write_all(b"none\n"),
+        Answer::Picture(pixels) => connection.write_all(b"picture\n").and_then(|()| connection.write_all(pixels)),
+        Answer::None => connection.write_all(b"none\n"),
+        Answer::Changed => connection.write_all(b"changed\n"),
     };
     ExitCode::SUCCESS
 }
 
-/// The request's name, if it comes whole in its time and is a unique name.
-fn request(connection: &UnixStream) -> Option<String> {
+/// The request, if it comes whole in its time and is one.
+fn request(connection: &UnixStream) -> Option<(String, Wanted)> {
     use std::io::Read;
     let end = Instant::now() + REQUEST_LIMIT;
     let mut line = Vec::new();
@@ -80,8 +91,10 @@ fn request(connection: &UnixStream) -> Option<String> {
         }
     }
     line.pop();
-    let name = String::from_utf8(line).ok()?;
-    is_unique_name(&name).then_some(name)
+    let line = String::from_utf8(line).ok()?;
+    let (name, wanted) = line.split_once(' ')?;
+    let wanted = Wanted::parse(wanted)?;
+    is_unique_name(name).then(|| (name.to_string(), wanted))
 }
 
 /// `:1.42`: the bus gives these, and never gives one twice.
@@ -112,9 +125,18 @@ fn end_with_caller(connection: &UnixStream, end: Instant) {
     });
 }
 
-fn picture(unique: &str, outside: &Outside) -> Option<Vec<u8>> {
-    let player = player::read(unique)?;
-    let file = match address::parse(&player.address)? {
+fn answer(unique: &str, wanted: Wanted, outside: &Outside) -> Answer {
+    let Some(player) = player::read(unique) else { return Answer::None };
+    // Before anything is opened or decoded. The player was read once: the address followed is the
+    // one compared.
+    match song::address(&player.metadata).filter(|address| Wanted::of(&player.metadata, address) == wanted) {
+        Some(address) => picture(&player, address, outside).map_or(Answer::None, Answer::Picture),
+        None => Answer::Changed,
+    }
+}
+
+fn picture(player: &player::Player, address: &str, outside: &Outside) -> Option<Vec<u8>> {
+    let file = match address::parse(address)? {
         Address::Inside(bytes) => bytes::sealed(&bytes[..])?,
         Address::File(path) => {
             let app = player.sandboxed_app(outside.group_of)?;

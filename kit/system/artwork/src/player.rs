@@ -1,5 +1,5 @@
-//! The player on the session bus: the address of its picture, and whether it is positively known
-//! to be a sandboxed app.
+//! The player on the session bus: what it says is playing, and whether it is positively known to be
+//! a sandboxed app.
 //!
 //! A sandboxed app does not speak on the bus itself, a proxy process does (os/docs/service.md), so
 //! nothing seen in that process says that it is not sandboxed. What names the app is the control
@@ -14,6 +14,7 @@ use zbus::Connection;
 use zbus::zvariant::{OwnedValue, Value};
 
 use crate::folder;
+use crate::song::Metadata;
 
 const PATH: &str = "/org/mpris/MediaPlayer2";
 const PLAYER_INTERFACE: &str = "org.mpris.MediaPlayer2.Player";
@@ -21,14 +22,14 @@ const PLAYER_INTERFACE: &str = "org.mpris.MediaPlayer2.Player";
 const MAX_FACTS: u64 = 64 * 1024;
 
 pub struct Player {
-    pub address: String,
+    pub metadata: Metadata,
     user: Option<u32>,
     /// The process that holds the connection, as the bus gives it: never another one, even once its
     /// number is another's.
     process: Option<OwnedFd>,
 }
 
-/// The player that has `unique` on the session bus, and the picture it names now.
+/// The player that has `unique` on the session bus, and what it says is playing now.
 pub fn read(unique: &str) -> Option<Player> {
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().ok()?;
     runtime.block_on(async {
@@ -49,10 +50,7 @@ pub fn read(unique: &str) -> Option<Player> {
             .await
             .ok()?;
         let metadata: OwnedValue = reply.body().deserialize().ok()?;
-        let metadata = HashMap::<String, OwnedValue>::try_from(metadata).ok()?;
-        let Value::Str(address) = &**metadata.get("mpris:artUrl")? else { return None };
-        let address = address.as_str().to_string();
-        Some(Player { address, user, process })
+        Some(Player { metadata: Metadata::try_from(metadata).ok()?, user, process })
     })
 }
 
@@ -188,8 +186,12 @@ mod tests {
         assert_eq!(pid_of(&process), Some(child.id() as i32));
         assert!(is_running(&process));
         child.kill().unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(200));
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while is_running(&process) && std::time::Instant::now() < end {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
         assert!(!is_running(&process), "ended, not collected");
+        assert_eq!(pid_of(&process), Some(child.id() as i32), "not collected");
         child.wait().unwrap();
         assert!(!is_running(&process));
         assert_eq!(pid_of(&process), None, "collected");

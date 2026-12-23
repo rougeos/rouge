@@ -5,6 +5,10 @@
 const MAX_ADDRESS: usize = 4096;
 /// The most a picture inside an address may be, decoded.
 const MAX_INSIDE: usize = 1 << 20;
+/// The longest type before it.
+const MAX_HEAD: usize = 256;
+/// The longest address that is the picture itself.
+const MAX_WITH_INSIDE: usize = "data:".len() + MAX_HEAD + ",".len() + MAX_INSIDE.div_ceil(3) * 4;
 
 #[derive(Debug, PartialEq)]
 pub enum Address {
@@ -14,12 +18,21 @@ pub enum Address {
     File(Vec<u8>),
 }
 
+/// Longer than any address followed: no part of it needs to be read.
+pub fn is_too_long(text: &str) -> bool {
+    let is_inside = text.as_bytes().get(..5).is_some_and(|scheme| scheme.eq_ignore_ascii_case(b"data:"));
+    text.len() > if is_inside { MAX_WITH_INSIDE } else { MAX_ADDRESS }
+}
+
 pub fn parse(text: &str) -> Option<Address> {
+    if is_too_long(text) {
+        return None;
+    }
     let (scheme, rest) = text.split_once(':')?;
     if scheme.eq_ignore_ascii_case("data") {
         return inside(rest).map(Address::Inside);
     }
-    if text.len() > MAX_ADDRESS || !scheme.eq_ignore_ascii_case("file") {
+    if !scheme.eq_ignore_ascii_case("file") {
         return None;
     }
     // No host, not even this one's name; no query and no fragment.
@@ -31,7 +44,7 @@ pub fn parse(text: &str) -> Option<Address> {
 fn inside(rest: &str) -> Option<Vec<u8>> {
     let (head, text) = rest.split_once(',')?;
     let head = head.as_bytes();
-    let is_base64 = head.len() <= 256 && head.len() >= 7 && head[head.len() - 7..].eq_ignore_ascii_case(b";base64");
+    let is_base64 = head.len() <= MAX_HEAD && head.len() >= 7 && head[head.len() - 7..].eq_ignore_ascii_case(b";base64");
     if !is_base64 || text.len() > MAX_INSIDE.div_ceil(3) * 4 {
         return None;
     }

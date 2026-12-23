@@ -1,9 +1,10 @@
 """kit-artwork against stand-in players on a private session bus (T677, step 1).
 
-    python3 tests/artwork.py TARGET_DIR
+    python3 tests/artwork.py TARGET_DIR [bound]
 
-TARGET_DIR holds kit-artwork, kit-system-fake-artwork and kit-system-fake-player (cargo's release
-folder). Prints one PASS or FAIL line a case, and exits non-zero on any FAIL.
+TARGET_DIR holds kit-artwork, kit-system-fake-artwork, kit-system-fake-player and kit-system (cargo's
+release folder). Prints one PASS or FAIL line a case, and exits non-zero on any FAIL. With `bound`,
+only the cases of a picture and the song it was read from.
 
 The program checked is kit-system-fake-artwork: kit-artwork's own code with a stand-in for the
 base's decoding helper, and control groups read from a file, since a check cannot put a process in
@@ -14,11 +15,14 @@ The cases: a picture inside the message, for any player; a file in each of a san
 folders; every file that is refused (another app's, above the folder, through a link at the end, in
 the middle and in the folder's own place, a pipe, a folder, a socket, one too large, an empty one)
 and, for each, that no decoder was started; every doubt about who the player is; the addresses not
-followed; what the decoder is given; its answers that are not whole; the requests that are not one;
-the caller closing; a player that never answers; and that nothing is printed.
+followed; what the decoder is given; its answers that are not whole, or whole from one that then
+failed; a request for another song or address than the player says now; the requests that are not
+one; the caller closing, and the decoder ending with it; a player that never answers; and that
+nothing is printed.
 
 Then `kit-system player` with that program behind its socket, a run a connection as the service
-manager starts them: nothing asked while the artwork is not watched; the song's picture after the
+manager starts them: a player that says one song and answers with another, or goes on between the
+two, whose picture is never shown or kept with the first; nothing asked while the artwork is not watched; the song's picture after the
 song's own line, with its number; a file its player writes late; a newer song canceling the run of
 the last; a song with none; the limits on starts under a player that changes its address or its song
 all the time; answers that are not whole; no socket at all; and the helper at rest.
@@ -56,7 +60,7 @@ bus_pid = int(daemon.stdout.split()[1])
 decoder = os.path.join(state, "decoder")
 with open(decoder, "w") as f:
     f.write(f"""#!/usr/bin/python3 -I
-import fcntl, json, os, sys, time
+import fcntl, json, os, select, sys, time
 given = os.pread(0, 64, 0)
 seals = fcntl.fcntl(0, fcntl.F_GET_SEALS)
 fds = sorted(os.listdir("/proc/self/fd"))
@@ -76,8 +80,11 @@ elif word == "long":
     pixels += b"x"
 elif word == "endless":
     pixels = pixels * 400
-elif word == "hang":
-    time.sleep(60)
+elif word == "hang":  # until the other end of its output goes, as the base's decoder watches for it
+    gone = select.poll()
+    gone.register(1, 0)
+    gone.poll(60000)
+    sys.exit(1)
 elif word == "killed":  # as the kernel ends it, over the unit's memory
     os.write(1, json.dumps(line).encode() + b"\\n" + pixels[:1000])
     os.kill(os.getpid(), 9)
@@ -85,10 +92,28 @@ elif word == "silent":
     sys.exit(1)
 os.write(1, json.dumps(line).encode() + b"\\n")
 sys.stdout.buffer.write(pixels)
+sys.stdout.flush()
+if word == "failed":  # all of an answer, then the end of a failure
+    os._exit(3)
 """)
 os.chmod(decoder, 0o755)
 env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=daemon.stdout.split()[0], HOME=home, XDG_RUNTIME_DIR=runtime,
            KIT_FAKE_DECODER=decoder, KIT_FAKE_GROUPS=groups)
+
+
+def digest(kind, data, d=0x6c62272e07bb014262b821756295c58d):
+    """The published 128-bit FNV-1a of a part (its kind, its length, itself) after those before it:
+    kit_artwork::song's, written a second time, so that a change of it is seen here."""
+    for byte in kind + len(data).to_bytes(8, "little") + data:
+        d = ((d ^ byte) * 0x0000000001000000000000000000013b) & ((1 << 128) - 1)
+    return d
+
+
+def wanted(track, title, address):
+    """What a request asks for: the song (its id, its title, no artist) and its picture's address."""
+    song = digest(b"s", f"/org/mpris/MediaPlayer2/Track/{track}".encode())
+    song = digest(b"-", b"", song) if title is None else digest(b"s", title.encode(), song)
+    return f"{digest(b'-', b'', song):032x}{digest(b's', address.encode()):032x}"
 
 
 class Fake:
@@ -96,7 +121,7 @@ class Fake:
 
     def __init__(self, name):
         self.proc = subprocess.Popen([FAKE, name], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
-        self.buf = b""
+        self.buf, self.track, self.title, self.address = b"", 0, None, None
         assert self.line() == "fake-player: ready"
         _, _, self.unique, pid = self.line().split()
         self.pid = int(pid)
@@ -116,9 +141,17 @@ class Fake:
         self.tell({"title": "A", "artUrl": address})
 
     def tell(self, change):
+        if "title" in change:
+            self.title, self.track = change["title"], self.track + 1
+        self.track = change.get("track", self.track)
+        self.address = change.get("artUrl", self.address)
         self.proc.stdin.write((json.dumps(change) + "\n").encode())
         self.proc.stdin.flush()
         assert self.line() == "fake-player: set"
+
+    def request(self):
+        """The request for the song it has."""
+        return f"{self.unique} {wanted(self.track, self.title, self.address or '')}\n".encode()
 
 
 class Service:
@@ -258,22 +291,38 @@ printed = []
 
 
 def ask(player, address=None, program=ARTWORK):
-    """The fill byte of the picture answered, None for `none`, or what else came; and the number of
-    decoders started for it."""
+    """The fill byte of the picture answered, None for `none`, "changed", or what else came; and the
+    number of decoders started for it."""
     if address is not None:
         player.names(address)
     before = len(starts())
-    run = Run(f"{player.unique}\n".encode(), program)
+    run = Run(player.request(), program)
     got, status = run.answer()
     printed.append(run.printed)
     n = len(starts()) - before
     ask.last = run
-    if got == b"none\n" and status == 0:
-        return None, n
+    if got in (b"none\n", b"changed\n") and status == 0:
+        return None if got == b"none\n" else "changed", n
     head, pixels = got[:8], got[8:]
     if head == b"picture\n" and len(pixels) == SIDE * SIDE * 4 and len(set(pixels)) == 1 and status == 0:
         return chr(pixels[0]), n
     return (status, got[:40], len(got)), n
+
+
+def is_gone(start):
+    """Whether a decoder has ended, collected or not."""
+    try:
+        with open(f"/proc/{start['pid']}/stat") as f:
+            return f.read().rsplit(")", 1)[1].split()[0] == "Z"
+    except FileNotFoundError:
+        return True
+
+
+def is_gone_soon(start, limit=0.5):
+    end = time.monotonic() + limit
+    while not is_gone(start) and time.monotonic() < end:
+        time.sleep(0.005)
+    return is_gone(start)
 
 
 def write(path, data=b"ok A"):
@@ -281,6 +330,41 @@ def write(path, data=b"ok A"):
     with open(path, "wb") as f:
         f.write(data)
     return path
+
+
+def only_of_its_song(player):
+    """The helper asks for one song, and the player says another by the time the program reads it."""
+    a, b = inside(b"ok A"), inside(b"ok B")
+    player.tell({"title": "Before", "status": "Playing", "artUrl": None})
+    helper = Helper()
+    helper.watch("player.artwork")
+    helper.until(lambda: False, 0.3)
+
+    def pictures(title, seconds):
+        """Every picture there was a line of while the player's last word was `title`."""
+        seen, end = set(), time.monotonic() + seconds
+        while time.monotonic() < end:
+            helper.until(lambda: False, 0.02)
+            if helper.current["title"] == title and helper.picture():
+                seen.add(helper.picture())
+        return seen
+
+    # A player that answers with B whoever asks, and never says so.
+    player.tell({"title": "Lies", "track": 900, "artUrl": a, "atRead": {"title": "Other", "track": 901, "artUrl": b}})
+    seen = pictures("Lies", 1.5)
+    report(helper.current["title"] == "Lies" and seen == set(), "bound.answers-another", f"pictures shown with its song: {sorted(seen)}")
+    # A player that has gone on to B, its word of it 0.4 s behind.
+    n = len(service.starts)
+    player.tell({"title": "A", "track": 910, "artUrl": a, "atRead": {"title": "B", "track": 911, "artUrl": b, "announceAfter": 400}})
+    seen = pictures("A", 0.3)
+    is_b = helper.shows("B", "B")
+    report(seen == set() and is_b, "bound.goes-on", f"with A: {sorted(seen)}; then B's own: {is_b}, {len(service.starts) - n} runs")
+    # A again: its own picture, asked for, and not what came while it was wanted the first time.
+    n = len(service.starts)
+    player.tell({"title": "A", "track": 910, "artUrl": a})
+    seen = pictures("A", 1.5)
+    report(seen == {"A"} and len(service.starts) - n == 1, "bound.nothing-wrong-kept", f"with A again: {sorted(seen)}, {len(service.starts) - n} run")
+    helper.end()
 
 
 def put_in(entries):
@@ -303,6 +387,10 @@ own_runtime = os.path.join(runtime, "app", APP)
 
 try:
     player = Fake("a")
+    if sys.argv[2:] == ["bound"]:
+        service = Service()
+        only_of_its_song(player)
+        sys.exit(1 if failed else 0)
     # A process of the instance, as its pid file names one.
     member = subprocess.Popen(["sleep", "600"])
 
@@ -326,6 +414,8 @@ try:
     report(is_[0] == "x", "inside-largest", f"{is_}, {ask.last.took * 1000:.0f} ms, peak {ask.last.peak} KB")
     is_ = ask(player, inside(b"x" * ((1 << 20) + 1)))
     report(is_ == (None, 0), "inside-too-large", str(is_))
+    is_ = ask(player, inside(b"x" * (2 << 20)))
+    report(is_ == ("changed", 0), "address-too-long-is-none", str(is_))
 
     # A sandboxed app's three folders.
     make_known()
@@ -385,7 +475,6 @@ try:
         "web-plain": "http://127.0.0.1/a.png",
         "other-host": "file://example.org/tmp/cover.png",
         "no-scheme": "/tmp/cover.png",
-        "nothing": "",
     }.items():
         is_ = ask(player, address)
         report(is_ == (None, 0) and ask.last.took < 2, f"refused.{name}", f"{is_}, {ask.last.took * 1000:.0f} ms")
@@ -437,15 +526,37 @@ try:
     report(is_ == ("A", 1), "known-again", str(is_))
 
     # The decoder's answers that are not a whole one, and its end with them.
-    for word in ["error", "wrong", "short", "long", "endless", "killed", "silent"]:
+    for word in ["error", "wrong", "short", "long", "endless", "killed", "silent", "failed"]:
         is_ = ask(player, inside(f"{word} x".encode()))
         report(is_ == (None, 1) and ask.last.took < 2, f"decoder-{word}", f"{is_}, {ask.last.took * 1000:.0f} ms")
     is_ = ask(player, inside(b"ok I"), SHIPPED)
     report(is_ == (None, 0), "shipped-takes-no-setting", f"kit-artwork itself runs no stand-in: {is_}")
 
+    # Asked for another song, or another address, than the player says now: nothing is opened or
+    # decoded, and the answer says so.
+    player.tell({"title": "Now", "artUrl": inside(b"ok N")})
+    for name, request in {
+        "title": wanted(player.track, "Before", player.address),
+        "track": wanted(player.track - 1, "Now", player.address),
+        "address": wanted(player.track, "Now", inside(b"ok B")),
+    }.items():
+        before = len(starts())
+        run = Run(f"{player.unique} {request}\n".encode())
+        got, status = run.answer()
+        printed.append(run.printed)
+        report((got, status, len(starts()) - before) == (b"changed\n", 0, 0), f"another-song.{name}", f"{got[:40]}, status {status}")
+    is_ = ask(player)
+    report(is_ == ("N", 1), "another-song.its-own", str(is_))
+    is_ = ask(player, "")
+    report(is_ == ("changed", 0), "another-song.no-address-now", str(is_))
+
     # Requests that are not one.
+    some = b"0" * 64
     for name, request, least, most in [
-        ("well-known-name", b"org.mpris.MediaPlayer2.a\n", 0, 1),
+        ("well-known-name", b"org.mpris.MediaPlayer2.a " + some + b"\n", 0, 1),
+        ("no-song", player.unique.encode() + b"\n", 0, 1),
+        ("song-cut-short", player.unique.encode() + b" " + some[1:] + b"\n", 0, 1),
+        ("song-not-a-number", player.unique.encode() + b" " + some[1:] + b"g\n", 0, 1),
         ("address", b"file:///tmp/cover.png\n", 0, 1),
         ("too-long", b":1." + b"1" * 300 + b"\n", 0, 1),
         ("too-long-no-end", b":1." + b"1" * 5000, 0, 1),
@@ -456,7 +567,7 @@ try:
         got, status = run.answer()
         printed.append(run.printed)
         report(got == b"" and status == 1 and least <= run.took <= most, f"request.{name}", f"{got[:40]}, status {status}, {run.took * 1000:.0f} ms")
-    run = Run(b":1.99999\n")
+    run = Run(b":1.99999 " + some + b"\n")
     got, status = run.answer()
     printed.append(run.printed)
     report((got, status) == (b"none\n", 0), "request.nobody", f"{got[:40]}, status {status}")
@@ -464,7 +575,7 @@ try:
     # The caller closes while the decoder is at work: both end at once.
     player.names(inside(b"hang x"))
     before = len(starts())
-    run = Run(f"{player.unique}\n".encode())
+    run = Run(player.request())
     while len(starts()) == before:
         time.sleep(0.01)
     at = time.monotonic()
@@ -473,22 +584,28 @@ try:
     status = run.proc.wait(5)
     took = time.monotonic() - at
     printed.append(run.printed)
-    report(status == 0 and took < 0.2, "caller-closes", f"status {status}, {took * 1000:.0f} ms")
+    is_ended = is_gone_soon(starts()[-1])
+    report(status == 0 and took < 0.2 and is_ended, "caller-closes",
+           f"status {status}, {took * 1000:.0f} ms; the decoder {'ended' if is_ended else 'STILL THERE'}, by its output's other end alone")
 
     # A decoder that never answers, and a player that never does: the whole run is bounded.
-    run = Run(f"{player.unique}\n".encode())
+    run = Run(player.request())
     got, status = run.answer()
     printed.append(run.printed)
-    report(got == b"" and status == 1 and 4.8 <= run.took <= 5.6, "decoder-hangs", f"{got[:40]}, status {status}, {run.took:.2f} s")
+    report(got == b"" and status == 1 and 4.8 <= run.took <= 5.6 and is_gone_soon(starts()[-1]), "decoder-hangs", f"{got[:40]}, status {status}, {run.took:.2f} s")
     os.kill(player.pid, signal.SIGSTOP)
-    run = Run(f"{player.unique}\n".encode())
+    run = Run(player.request())
     got, status = run.answer()
     printed.append(run.printed)
     os.kill(player.pid, signal.SIGCONT)
     report(got == b"" and status == 1 and 4.8 <= run.took <= 5.6, "player-hangs", f"{got[:40]}, status {status}, {run.took:.2f} s")
 
-    # The helper, asking.
+    # A picture is shown, and kept, only for the song it was read from.
     service = Service()
+    only_of_its_song(player)
+    service.starts.clear()
+
+    # The helper, asking.
     player.tell({"title": "One", "status": "Playing", "artUrl": inside(b"ok 1")})
     helper = Helper()
     helper.until(lambda: False, 1.0)

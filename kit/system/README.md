@@ -171,10 +171,13 @@ base64, or `null` for none. Its line comes after the song's own, never before, a
 only with the song of its number.
 
 The helper opens no picture. It asks `kit-artwork` for the player shown, by its unique name on the
-bus, and only while the source is watched (`helper/src/artwork.rs`):
+bus and what it read of its song, and only while the source is watched (`helper/src/artwork.rs`):
 
 - **When:** at a new song, and at a new address for the same one. The address itself is kept as a
-  number, since it can be a megabyte of text.
+  number, since it can be a megabyte of text; one longer than any that is followed is no address.
+- **A picture is that of the song it was asked for.** The program reads the player again, later than
+  the helper did. If the player then says another song or address, there is no picture, nothing is
+  kept, and it is not asked again by itself: the player's own word of the change is the next request.
 - **One run at a time.** A newer wish ends the run there is and waits for its end; the latest is
   the one served. An answer for another song or address than the one wanted is dropped.
 - **Limits:** for each player three starts at once and then one a second, ten for one song; for all
@@ -213,22 +216,29 @@ its first step: a picture inside the player's message (`data:`), and a file of a
 
 - **How it is started:** by a socket of the account's service manager,
   `$XDG_RUNTIME_DIR/kit-artwork.sock`, one instance a connection, which is its standard input.
-- **The request** is a line: a player's unique name on the session bus. Never an address: it reads
-  the player's own from the bus, with who the player is.
-- **The answer** is `picture` on a line and 65,536 bytes, or `none` on a line. It gives no reason
-  and prints nothing: a reason would tell what a person listens to.
+- **The request** is a line: a player's unique name on the session bus, a space, and 64 hexadecimal
+  digits, a digest of the song (its id, title and artists, whole) and one of its picture's address
+  (`artwork/src/song.rs`, which the helper uses too). Never an address: it reads the player's own
+  from the bus, with who the player is.
+- **The answer** is `picture` on a line and 65,536 bytes; `none` on a line; or `changed` on a line,
+  before anything is opened: the player now says something else than was asked for. It gives no
+  other reason and prints nothing: a reason would tell what a person listens to.
 - **Who may name a file:** a player whose process, by the descriptor the bus gives, is in the scope
   of a running instance of a sandboxed app, whose facts say the same app and name another process
   of that scope. Every doubt is "no": such a player may send a picture inside its message, no more.
 - **Which file:** in the app's own `/tmp`, its data folder or its runtime folder, found from the
   folder above that the app cannot replace, with no link followed at any step.
 - **The bytes** are copied into a sealed memory file, 10 MB at most, and that is all the decoder is
-  given. The decoder is the base's picture helper (T675), with a sandbox of its own.
+  given. The decoder is the base's picture helper (T675), with a sandbox of its own. Its answer
+  counts only if it is whole and the decoder then ends as a success.
 - **Its time** is 5 seconds in all, and a second for the request to come whole. The caller closing
   its side ends it at once.
 
-What its unit must hold is in the design, "One run for one picture". The unit is the base's. Two
-things about it are easy to undo by mistake:
+**It is not in the image yet.** Its socket and its unit are the base's, and come once the base's
+decoder is there (T675). Until then nothing listens, and `player.artwork` is a song with no picture.
+
+What its unit must hold is in the design, "One run for one picture". Two things about it are easy to
+undo by mistake:
 
 - **Four hardening lines are left out on purpose:** `RestrictNamespaces` and `SystemCallFilter`, since
   the decoder makes namespaces for its own sandbox, and `PrivateTmp` and the `Protect` ones, since

@@ -30,6 +30,8 @@ mod tests {
     fn whole_and_never_changed_again() {
         let mut file = sealed(&b"hello"[..]).expect("a file");
         assert!(file.write_all(b"more").is_err());
+        file.seek(SeekFrom::Start(0)).unwrap();
+        assert!(file.write_all(b"HELLO").is_err(), "written over, at its length");
         assert!(file.set_len(1).is_err());
         assert!(file.set_len(9).is_err());
         let mut text = String::new();

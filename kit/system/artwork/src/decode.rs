@@ -10,7 +10,8 @@ const SIDE: usize = 128;
 /// The longest first line the helper writes, its newline included.
 const MAX_LINE: u64 = 1024;
 
-/// SIDE by SIDE pixels, 4 bytes each; `None` for an error or for any answer but a whole one.
+/// SIDE by SIDE pixels, 4 bytes each; `None` for an error, for any answer but a whole one, and for
+/// one whose helper then ended as a failure.
 pub fn decode(helper: &Path, picture: File) -> Option<Vec<u8>> {
     let size = format!("{SIDE}x{SIDE}");
     let mut child = Command::new(helper)
@@ -27,8 +28,8 @@ pub fn decode(helper: &Path, picture: File) -> Option<Vec<u8>> {
     if answer.is_none() {
         let _ = child.kill();
     }
-    let _ = child.wait();
-    answer
+    let is_success = child.wait().is_ok_and(|status| status.success());
+    answer.filter(|_| is_success)
 }
 
 fn read_answer(from: impl Read) -> Option<Vec<u8>> {
@@ -69,12 +70,14 @@ mod tests {
             ("{\"protocol\":2,\"width\":128,\"height\":128}\n", 65536),
             ("{\"protocol\":1,\"error\":\"damaged\"}\n", 0),
             ("{\"protocol\":1,\"error\":\"damaged\",\"width\":128,\"height\":128}\n", 65536),
-            ("{\"protocol\":1,\"width\":128,\"height\":128}", 0),
             ("", 0),
             ("\n", 65536),
         ] {
             assert_eq!(answer(line, pixels), None, "{line:?} {pixels}");
         }
         assert_eq!(answer(&format!("{}{good}", " ".repeat(1024)), 65536), None, "a line too long");
+        // All that is read of a line, a whole answer but for its newline, then all the pixels.
+        let good = good.trim_end();
+        assert_eq!(answer(&format!("{good}{}", " ".repeat(1024 - good.len())), 65536), None, "a line with no end");
     }
 }

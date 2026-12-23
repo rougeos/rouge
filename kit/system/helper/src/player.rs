@@ -32,7 +32,6 @@
 //! touches nobody. Nothing is polled: the helper sleeps on its channel until the bus, the app or a
 //! call's end says something, or until the next line may be written.
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
-use std::hash::{BuildHasher, RandomState};
 use std::ops::RangeInclusive;
 use std::time::Duration;
 
@@ -95,8 +94,8 @@ enum Event {
     Seeked(String, i64, Instant),
     /// A write's call ended.
     Called(u64, Json),
-    /// The run for a picture ended: its pixels in base64, or none.
-    Artwork(Option<String>),
+    /// The run for a picture ended.
+    Artwork(artwork::Answer),
     BusEnded,
 }
 
@@ -179,12 +178,12 @@ pub async fn run() {
         asker.want(model.song().filter(|_| is_artwork_watched && !is_starting), now);
         let ask_at = loop {
             match asker.next(now) {
-                Step::Start(owner) => {
+                Step::Start(key) => {
                     let (end, ended) = oneshot::channel();
                     cancel = Some(end);
                     let tx = tx.clone();
                     tokio::spawn(async move {
-                        let _ = tx.send(Event::Artwork(artwork::run(owner, ended).await));
+                        let _ = tx.send(Event::Artwork(artwork::run(key, ended).await));
                     });
                 }
                 Step::Cancel => drop(cancel.take()),
@@ -281,7 +280,7 @@ pub async fn run() {
                 }
             }
             Event::Called(id, result) => writes.called(id, result),
-            Event::Artwork(pixels) => asker.ended(pixels, Instant::now()),
+            Event::Artwork(answer) => asker.ended(answer, Instant::now()),
             Event::Input(line) => match artwork::is_watched(&line) {
                 Some(is_watched) => {
                     is_artwork_watched = is_watched;
@@ -803,8 +802,6 @@ pub struct Model {
 struct Counts {
     start: u64,
     song: u64,
-    /// Makes one number of a text, another one in each helper.
-    hasher: RandomState,
 }
 
 impl Model {
@@ -959,10 +956,7 @@ impl Model {
                 counts.song += 1;
                 (p.song, p.song_identity) = (counts.song, identity);
             }
-            p.artwork = metadata.get("mpris:artUrl").and_then(|v| match &**v {
-                Value::Str(s) => Address::of(s.as_str(), &counts.hasher),
-                _ => None,
-            });
+            p.artwork = Address::of(&metadata);
             p.length = metadata.get("mpris:length").and_then(number).and_then(believed_length);
         }
         if is_said("Rate") {

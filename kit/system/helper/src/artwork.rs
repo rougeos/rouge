@@ -3,8 +3,10 @@
 //! confinement. This side decides when to ask, and touches no address and no picture's file.
 //!
 //! The program is started by a socket of the account's service manager, one run a connection. The
-//! request is the player's unique name on a line; the answer is `picture` on a line and the
-//! pixels, or `none` on a line; no whole answer is `none`.
+//! request is a line: the player's unique name, and the song and address wanted, as numbers
+//! (kit_artwork::song). The answer is `picture` on a line and the pixels; `none` on a line; or
+//! `changed`: the player, read again, says something else, so there is nothing to show for what was
+//! asked, and its own change brings the next request. No whole answer is `none`.
 //!
 //! When it is asked (kit/docs/proposals/now-playing-artwork.md, "When a picture is asked for"):
 //! at a new song or a new address for the same one, one run at a time, the latest wish waiting; for
@@ -12,12 +14,12 @@
 //! minute for all players together. While the song is the same its picture stays until another has
 //! come. The last eight pictures are kept, in memory only.
 use std::collections::{HashMap, VecDeque};
-use std::hash::{BuildHasher, RandomState};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use futures_lite::future;
-use kit_artwork::song::Digest;
+use kit_artwork::song::{self, Digest, Metadata, Wanted};
 use serde_json::{Value as Json, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::UnixStream;
@@ -32,6 +34,7 @@ const SOCKET: &str = "kit-artwork.sock";
 const SIDE: usize = 128;
 const PIXELS: usize = SIDE * SIDE * 4;
 const HEAD: &[u8] = b"picture\n";
+const CHANGED: &[u8] = b"changed\n";
 /// The most a run may take, its end by the service manager in it (6 s).
 const RUN_LIMIT: Duration = Duration::from_secs(7);
 
@@ -65,26 +68,44 @@ pub struct Song {
 /// What a player names a picture by, kept as a number: it can be a megabyte of text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Address {
-    pub hash: u64,
+    pub digest: Digest,
     /// `file:`, which may not be there yet.
     pub is_file: bool,
 }
 
 impl Address {
-    pub fn of(text: &str, hasher: &RandomState) -> Option<Address> {
+    /// The one a player names; none if it is longer than any that is followed.
+    pub fn of(metadata: &Metadata) -> Option<Address> {
+        let text = song::address(metadata)?;
         let is_file = text.get(..5).is_some_and(|s| s.eq_ignore_ascii_case("file:"));
-        (!text.is_empty()).then(|| Address { hash: hasher.hash_one(text), is_file })
+        Some(Address { digest: Digest::of(text), is_file })
     }
 }
 
-/// What a picture was asked for by: the player, the song and the address.
-type Key = (String, Digest, u64);
+/// What a picture is asked for by, and kept by.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Key {
+    owner: String,
+    /// The player's number: another one for a player that went and came back under its unique name.
+    player: u64,
+    wanted: Wanted,
+}
+
+/// What a run gave.
+#[derive(Debug, PartialEq)]
+pub enum Answer {
+    /// The pixels, in base64.
+    Picture(String),
+    None,
+    /// The player said another song, or another address.
+    Changed,
+}
 
 /// What to do now.
 #[derive(Debug, PartialEq)]
 pub enum Step {
-    /// Start a run for the player of this unique name.
-    Start(String),
+    /// Start a run for this.
+    Start(Key),
     /// End the run there is: its answer is wanted no longer. Its end is still to come.
     Cancel,
     /// Nothing until this moment, if none comes first from outside.
@@ -148,7 +169,8 @@ impl Asker {
 
     fn key(&self) -> Option<Key> {
         let song = self.song.as_ref()?;
-        Some((song.owner.clone(), song.identity, self.address?.hash))
+        let wanted = Wanted { song: song.identity, address: self.address?.digest };
+        Some(Key { owner: song.owner.clone(), player: song.player, wanted })
     }
 
     pub fn next(&mut self, now: Instant) -> Step {
@@ -167,7 +189,7 @@ impl Asker {
         }
         self.starts.retain(|at| *at + WINDOW > now);
         self.paid_by.retain(|_, at| *at > now);
-        let paid_by = self.paid_by.get(&key.0).copied().unwrap_or(now);
+        let paid_by = self.paid_by.get(&key.owner).copied().unwrap_or(now);
         let mut from = due.max(paid_by.checked_sub(EACH * (AT_ONCE - 1)).unwrap_or(now));
         if self.starts.len() >= MAX_IN_WINDOW {
             from = from.max(self.starts[self.starts.len() - MAX_IN_WINDOW] + WINDOW);
@@ -177,35 +199,36 @@ impl Asker {
         }
         self.for_song += 1;
         self.starts.push_back(now);
-        self.paid_by.insert(key.0.clone(), paid_by + EACH);
+        self.paid_by.insert(key.owner.clone(), paid_by + EACH);
         self.due = None;
-        let owner = key.0.clone();
-        self.running = Some((key, asked, false));
-        Step::Start(owner)
+        self.running = Some((key.clone(), asked, false));
+        Step::Start(key)
     }
 
-    /// The run ended, with a picture's pixels in base64 or with none.
-    pub fn ended(&mut self, pixels: Option<String>, now: Instant) {
+    /// The run ended.
+    pub fn ended(&mut self, answer: Answer, now: Instant) {
         let Some((key, asked, is_canceled)) = self.running.take() else { return };
         if is_canceled || self.key().as_ref() != Some(&key) {
             return;
         }
-        match pixels {
-            Some(pixels) => {
+        match answer {
+            Answer::Picture(pixels) => {
                 self.count += 1;
                 let picture = Arc::new(Picture { number: self.count, pixels });
                 self.picture = Some(picture.clone());
                 self.kept.push_front((key, picture));
                 self.kept.truncate(MAX_KEPT);
             }
-            None if self.address.is_some_and(|a| a.is_file) => self.due = AGAIN.get(asked).map(|after| (now + *after, asked + 1)),
-            None => {}
+            Answer::None if self.address.is_some_and(|a| a.is_file) => self.due = AGAIN.get(asked).map(|after| (now + *after, asked + 1)),
+            // Changed: not asked again until the player says what it said to the program.
+            Answer::None | Answer::Changed => {}
         }
     }
 
-    /// What tells two lines apart, and is cheap to compare: the song and its picture's number.
-    pub fn shown(&self) -> (Option<u64>, Option<u64>) {
-        (self.song.as_ref().map(|s| s.track), self.picture.as_ref().map(|p| p.number))
+    /// What tells two lines apart, and is cheap to compare: the player, the song and its picture's
+    /// number.
+    pub fn shown(&self) -> (Option<u64>, Option<u64>, Option<u64>) {
+        (self.song.as_ref().map(|s| s.player), self.song.as_ref().map(|s| s.track), self.picture.as_ref().map(|p| p.number))
     }
 
     pub fn line(&self) -> Json {
@@ -224,31 +247,47 @@ pub fn is_watched(line: &[u8]) -> Option<bool> {
     Some(line.get("watch")?.as_array()?.iter().any(|name| name == SOURCE))
 }
 
-/// One run: the pixels in base64, or `None`. `cancel` sent, or dropped, asks the program to end; it
-/// is waited for, so that there is never a second one beside it.
-pub async fn run(owner: String, cancel: oneshot::Receiver<()>) -> Option<String> {
-    tokio::time::timeout(RUN_LIMIT, exchange(owner, cancel)).await.ok().flatten()
+/// One run. `cancel` sent, or dropped, asks the program to end; it is waited for, so that there is
+/// never a second one beside it.
+pub async fn run(key: Key, cancel: oneshot::Receiver<()>) -> Answer {
+    let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") else { return Answer::None };
+    let path = PathBuf::from(runtime).join(SOCKET);
+    tokio::time::timeout(RUN_LIMIT, exchange(path, key, cancel)).await.unwrap_or(Answer::None)
 }
 
-async fn exchange(owner: String, cancel: oneshot::Receiver<()>) -> Option<String> {
-    let path = std::path::Path::new(&std::env::var_os("XDG_RUNTIME_DIR")?).join(SOCKET);
-    let mut connection = UnixStream::connect(path).await.ok()?;
-    connection.write_all(format!("{owner}\n").as_bytes()).await.ok()?;
-    let mut answer = Vec::new();
-    // One byte more than an answer is taken: there must be none.
-    let read = async { (&mut connection).take((HEAD.len() + PIXELS + 1) as u64).read_to_end(&mut answer).await.is_ok() };
+async fn exchange(path: PathBuf, key: Key, cancel: oneshot::Receiver<()>) -> Answer {
+    let mut connection = None;
+    let asked = async { Some(ask(&mut connection, path, &key).await.unwrap_or(Answer::None)) };
     let canceled = async {
         let _ = cancel.await;
-        false
+        None
     };
-    if !future::or(read, canceled).await {
-        // The program ends at this; its end closes the connection.
-        connection.shutdown().await.ok()?;
+    // The cancel is looked at first: one that is there already means no connection at all.
+    if let Some(answer) = future::or(canceled, asked).await {
+        return answer;
+    }
+    // The program ends at this; its end closes the connection.
+    if let Some(mut connection) = connection
+        && connection.shutdown().await.is_ok()
+    {
         let mut rest = [0; 4096];
         while connection.read(&mut rest).await.is_ok_and(|n| n > 0) {}
-        return None;
     }
-    answer.strip_prefix(HEAD).filter(|pixels| pixels.len() == PIXELS).map(base64)
+    Answer::None
+}
+
+/// The request and its answer, the connection left in `connection` for whoever cancels this.
+async fn ask(connection: &mut Option<UnixStream>, path: PathBuf, key: &Key) -> Option<Answer> {
+    let connection = connection.insert(UnixStream::connect(path).await.ok()?);
+    connection.write_all(format!("{} {}\n", key.owner, key.wanted).as_bytes()).await.ok()?;
+    // One byte more than an answer is taken: there must be none.
+    let mut answer = Vec::new();
+    connection.take((HEAD.len() + PIXELS + 1) as u64).read_to_end(&mut answer).await.ok()?;
+    Some(match answer.strip_prefix(HEAD) {
+        Some(pixels) if pixels.len() == PIXELS => Answer::Picture(base64(pixels)),
+        _ if answer == CHANGED => Answer::Changed,
+        _ => Answer::None,
+    })
 }
 
 fn base64(bytes: &[u8]) -> String {
@@ -266,6 +305,7 @@ fn base64(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use zbus::zvariant::{OwnedValue, Value};
 
     fn digest(n: u64) -> Digest {
         Digest::of(&n.to_string())
@@ -275,16 +315,24 @@ mod tests {
         Song { owner: format!(":1.{player}"), player, track, identity: digest(track) }
     }
 
-    fn file(hash: u64) -> Option<Address> {
-        Some(Address { hash, is_file: true })
+    fn file(address: u64) -> Option<Address> {
+        Some(Address { digest: digest(address), is_file: true })
     }
 
-    fn inside(hash: u64) -> Option<Address> {
-        Some(Address { hash, is_file: false })
+    fn inside(address: u64) -> Option<Address> {
+        Some(Address { digest: digest(address), is_file: false })
     }
 
-    fn start(player: u64) -> Step {
-        Step::Start(format!(":1.{player}"))
+    fn key(player: u64, song: u64, address: u64) -> Key {
+        Key { owner: format!(":1.{player}"), player, wanted: Wanted { song: digest(song), address: digest(address) } }
+    }
+
+    fn start(player: u64, song: u64, address: u64) -> Step {
+        Step::Start(key(player, song, address))
+    }
+
+    fn picture(pixels: &str) -> Answer {
+        Answer::Picture(pixels.to_string())
     }
 
     fn pixels(asker: &Asker) -> Option<String> {
@@ -301,62 +349,100 @@ mod tests {
         a.want(Some((song(1, 1), None)), t);
         assert_eq!(a.next(t), IDLE);
         a.want(Some((song(1, 1), inside(5))), t);
-        assert_eq!((a.next(t), a.next(t)), (start(1), IDLE));
-        a.ended(Some("A".into()), t);
+        assert_eq!((a.next(t), a.next(t)), (start(1, 1, 5), IDLE));
+        a.ended(picture("A"), t);
         assert_eq!((pixels(&a).as_deref(), a.next(t + 9 * S)), (Some("A"), IDLE));
         // Again the same, then another address that gives nothing, then none at all.
         a.want(Some((song(1, 1), inside(5))), t);
         assert_eq!(a.next(t), IDLE);
         a.want(Some((song(1, 1), inside(6))), t);
-        assert_eq!(a.next(t), start(1));
+        assert_eq!(a.next(t), start(1, 1, 6));
         assert_eq!(pixels(&a).as_deref(), Some("A"), "it stays while another is found");
-        a.ended(None, t);
+        a.ended(Answer::None, t);
         a.want(Some((song(1, 1), None)), t);
         assert_eq!((pixels(&a).as_deref(), a.next(t + 9 * S)), (Some("A"), IDLE));
         // A new song has none of it.
         a.want(Some((song(1, 2), None)), t);
-        assert_eq!((pixels(&a), a.shown()), (None, (Some(2), None)));
+        assert_eq!((pixels(&a), a.shown()), (None, (Some(1), Some(2), None)));
+        // Nor has another player with no song told apart by its number: its line is another.
+        a.want(Some((song(2, 2), None)), t);
+        assert_eq!(a.shown(), (Some(2), Some(2), None));
     }
 
     #[test]
     fn a_newer_wish_cancels_and_the_latest_is_served() {
         let (mut a, t) = (Asker::default(), Instant::now());
         a.want(Some((song(1, 1), inside(1))), t);
-        assert_eq!(a.next(t), start(1));
+        assert_eq!(a.next(t), start(1, 1, 1));
         a.want(Some((song(1, 2), inside(2))), t);
         assert_eq!((a.next(t), a.next(t)), (Step::Cancel, IDLE));
         a.want(Some((song(1, 3), inside(3))), t);
         assert_eq!(a.next(t), IDLE, "the one canceled has not ended");
-        a.ended(Some("1".into()), t);
-        assert_eq!((pixels(&a), a.next(t)), (None, start(1)));
-        a.ended(Some("3".into()), t);
+        a.ended(picture("1"), t);
+        assert_eq!((pixels(&a), a.next(t)), (None, start(1, 3, 3)));
+        a.ended(picture("3"), t);
         assert_eq!(pixels(&a).as_deref(), Some("3"));
         // Away and back during a run: the canceled answer is not taken, and it is asked again.
         a.want(Some((song(1, 4), inside(4))), t + 9 * S);
-        assert_eq!(a.next(t + 9 * S), start(1));
+        assert_eq!(a.next(t + 9 * S), start(1, 4, 4));
         a.want(Some((song(1, 5), inside(5))), t + 9 * S);
         assert_eq!(a.next(t + 9 * S), Step::Cancel);
         a.want(Some((song(1, 4), inside(4))), t + 9 * S);
-        a.ended(Some("4".into()), t + 9 * S);
-        assert_eq!((pixels(&a), a.next(t + 9 * S)), (None, start(1)));
+        a.ended(picture("4"), t + 9 * S);
+        assert_eq!((pixels(&a), a.next(t + 9 * S)), (None, start(1, 4, 4)));
         // Nothing shown, or nobody watching.
         a.want(None, t + 9 * S);
-        assert_eq!((a.next(t + 9 * S), a.shown()), (Step::Cancel, (None, None)));
+        assert_eq!((a.next(t + 9 * S), a.shown()), (Step::Cancel, (None, None, None)));
     }
 
     #[test]
     fn a_file_not_there_is_asked_twice_more() {
         let (mut a, t) = (Asker::default(), Instant::now());
         a.want(Some((song(1, 1), file(1))), t);
-        assert_eq!(a.next(t), start(1));
-        a.ended(None, t);
+        assert_eq!(a.next(t), start(1, 1, 1));
+        a.ended(Answer::None, t);
         assert_eq!(a.next(t), Step::Wait(Some(t + S)));
-        assert_eq!(a.next(t + S), start(1));
-        a.ended(None, t + S);
+        assert_eq!(a.next(t + S), start(1, 1, 1));
+        a.ended(Answer::None, t + S);
         assert_eq!(a.next(t + S), Step::Wait(Some(t + 3 * S)));
-        assert_eq!(a.next(t + 3 * S), start(1));
-        a.ended(None, t + 3 * S);
+        assert_eq!(a.next(t + 3 * S), start(1, 1, 1));
+        a.ended(Answer::None, t + 3 * S);
         assert_eq!(a.next(t + 60 * S), IDLE);
+    }
+
+    #[test]
+    fn a_player_that_said_another_song_has_no_picture_and_is_not_asked_again() {
+        let (mut a, t) = (Asker::default(), Instant::now());
+        a.want(Some((song(1, 1), file(1))), t);
+        assert_eq!(a.next(t), start(1, 1, 1));
+        a.ended(Answer::Changed, t);
+        assert_eq!((pixels(&a), a.next(t + 60 * S)), (None, IDLE), "a file, which a plain none would have asked for twice more");
+        // Its own word of the change is the next request, and the first song kept nothing.
+        a.want(Some((song(1, 2), file(2))), t + 60 * S);
+        assert_eq!(a.next(t + 60 * S), start(1, 2, 2));
+        a.ended(picture("2"), t + 60 * S);
+        a.want(Some((song(1, 1), file(1))), t + 60 * S);
+        assert_eq!((pixels(&a), a.next(t + 60 * S)), (None, start(1, 1, 1)));
+    }
+
+    #[test]
+    fn a_cancel_that_is_there_already_makes_no_connection() {
+        let path = std::env::temp_dir().join(format!("kit-artwork-test-{}", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let listening = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        listening.set_nonblocking(true).unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let connects = |is_canceled: bool| {
+            let (end, cancel) = oneshot::channel();
+            let end = (!is_canceled).then_some(end);
+            runtime.block_on(async {
+                let _ = tokio::time::timeout(Duration::from_millis(200), exchange(path.clone(), key(1, 1, 1), cancel)).await;
+            });
+            drop(end);
+            listening.accept().is_ok()
+        };
+        assert_eq!((connects(false), connects(true)), (true, false));
+        std::fs::remove_file(&path).unwrap();
     }
 
     #[test]
@@ -373,12 +459,12 @@ mod tests {
                     other => break assert_eq!((other, i >= 10), (IDLE, true)),
                 }
             }
-            a.ended(None, now);
+            a.ended(Answer::None, now);
         }
         assert_eq!(at, [0, 0, 0, 1, 2, 3, 4, 5, 6, 7].map(Duration::from_secs));
         // The next song is not held to the last one's ten.
         a.want(Some((song(1, 2), inside(1))), t + 60 * S);
-        assert_eq!(a.next(t + 60 * S), start(1));
+        assert_eq!(a.next(t + 60 * S), start(1, 2, 1));
     }
 
     #[test]
@@ -391,7 +477,7 @@ mod tests {
             a.want(Some((song(i, i), inside(i))), now);
             if let Step::Start(_) = a.next(now) {
                 starts.push(now);
-                a.ended(None, now);
+                a.ended(Answer::None, now);
             }
         }
         assert_eq!(starts.len(), 90, "three minutes");
@@ -405,19 +491,25 @@ mod tests {
         for i in 1..=9 {
             let now = t + S * i as u32;
             a.want(Some((song(1, i), inside(i))), now);
-            assert_eq!(a.next(now), start(1));
-            a.ended(Some(i.to_string()), now);
+            assert_eq!(a.next(now), start(1, i, i));
+            a.ended(picture(&i.to_string()), now);
         }
         // Played again: another number of song, the same identity.
         let again = |i: u64| Some((Song { track: 100 + i, ..song(1, i) }, inside(i)));
         a.want(again(2), t + 20 * S);
         assert_eq!((pixels(&a).as_deref(), a.next(t + 20 * S)), (Some("2"), IDLE));
         a.want(again(1), t + 20 * S);
-        assert_eq!((pixels(&a), a.next(t + 20 * S)), (None, start(1)));
+        assert_eq!((pixels(&a), a.next(t + 20 * S)), (None, start(1, 1, 1)));
         // The same song and address of another player is another picture.
-        a.ended(None, t + 20 * S);
+        a.ended(Answer::None, t + 20 * S);
         a.want(Some((Song { identity: digest(3), ..song(2, 200) }, inside(3))), t + 20 * S);
-        assert_eq!((pixels(&a), a.next(t + 20 * S)), (None, start(2)));
+        assert_eq!((pixels(&a), a.next(t + 20 * S)), (None, start(2, 3, 3)));
+        // And of the same one, gone and come back under another number.
+        a.ended(Answer::None, t + 20 * S);
+        a.want(Some((song(1, 3), inside(3))), t + 20 * S);
+        assert_eq!(pixels(&a).as_deref(), Some("3"));
+        a.want(Some((Song { player: 9, ..song(1, 3) }, inside(3))), t + 20 * S);
+        assert_eq!((pixels(&a), a.next(t + 20 * S)), (None, Step::Start(Key { player: 9, ..key(1, 3, 3) })));
     }
 
     #[test]
@@ -429,10 +521,11 @@ mod tests {
         assert_eq!(is_watched(br#"{"watch":[]}"#), Some(false));
         assert_eq!(is_watched(br#"{"write":"player.current","id":1}"#), None);
         assert_eq!(is_watched(b"x"), None);
-        let hasher = RandomState::new();
-        assert_eq!(Address::of("", &hasher), None);
-        assert!(Address::of("FILE:///a", &hasher).is_some_and(|a| a.is_file));
-        assert!(Address::of("data:,a", &hasher).is_some_and(|a| !a.is_file));
-        assert!(Address::of("\u{e9}\u{e9}\u{e9}", &hasher).is_some_and(|a| !a.is_file));
+        let address = |text: &str| Address::of(&Metadata::from([("mpris:artUrl".to_string(), OwnedValue::try_from(Value::from(text.to_string())).unwrap())]));
+        assert_eq!(address(""), None);
+        assert!(address("FILE:///a").is_some_and(|a| a.is_file));
+        assert!(address("data:,a").is_some_and(|a| !a.is_file));
+        assert!(address("\u{e9}\u{e9}\u{e9}").is_some_and(|a| !a.is_file));
+        assert_eq!(address(&"file:///a".repeat(1000)), None, "too long to be followed");
     }
 }

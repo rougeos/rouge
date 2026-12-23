@@ -30,7 +30,11 @@
 //! track (its `mpris:trackid`), at 0.
 //!
 //! `{"artUrl":"file:///…"}` is its picture's address, any text (`null` for none), the track staying
-//! the same. After `ready` it says `fake-player: is :1.42 PID`, its unique name and its process.
+//! the same. `{"track":N}` after a title makes its track the Nth, as when a song is played again.
+//! `{"atRead":{"title":"B",…,"announceAfter":MS}}` changes its song (title, track and address) as
+//! its metadata is next read, and answers that read with the new one; it says so on the bus MS
+//! later, or never with no `announceAfter`.
+//! After `ready` it says `fake-player: is :1.42 PID`, its unique name and its process.
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
 use std::sync::{Arc, Mutex};
@@ -62,6 +66,8 @@ struct State {
     /// As its JSON said; `None`: a stream.
     length: Option<serde_json::Value>,
     art_url: Option<String>,
+    /// The change to make as its metadata is next read.
+    at_read: Option<serde_json::Value>,
     rate: serde_json::Value,
     /// Where it was, in microseconds, and when.
     position: i64,
@@ -112,6 +118,19 @@ impl State {
     fn settle(&mut self) {
         self.position = self.position_now();
         self.since = Instant::now();
+    }
+
+    fn set_song(&mut self, change: &serde_json::Value) {
+        if let Some(v) = change.get("title") {
+            self.title = v.as_str().map(str::to_string);
+            self.new_track();
+        }
+        if let Some(n) = change.get("track").and_then(|v| v.as_u64()) {
+            self.track = n as u32;
+        }
+        if let Some(v) = change.get("artUrl") {
+            self.art_url = v.as_str().map(str::to_string);
+        }
     }
 
     fn new_track(&mut self) {
@@ -218,7 +237,18 @@ impl Player {
     }
     #[zbus(property)]
     fn metadata(&self) -> HashMap<String, OwnedValue> {
-        self.0.lock().unwrap().metadata()
+        let mut s = self.0.lock().unwrap();
+        if let Some(change) = s.at_read.take() {
+            s.set_song(&change);
+            if let Some(ms) = change.get("announceAfter").and_then(|v| v.as_u64()) {
+                let say_so = self.1.clone();
+                tokio::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
+                    let _ = say_so.send(None);
+                });
+            }
+        }
+        s.metadata()
     }
     #[zbus(property)]
     fn can_control(&self) -> bool {
@@ -295,6 +325,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         track: 0,
         length: None,
         art_url: None,
+        at_read: None,
         rate: serde_json::json!(1.0),
         position: 0,
         since: Instant::now(),
@@ -397,15 +428,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     s.settle();
                     s.rate = v.clone();
                 }
-                if let Some(v) = change.get("title") {
-                    s.title = v.as_str().map(str::to_string);
-                    s.new_track();
+                s.set_song(&change);
+                if let Some(v) = change.get("atRead") {
+                    s.at_read = Some(v.clone());
                 }
                 if let Some(v) = change.get("length") {
                     s.length = (!v.is_null()).then(|| v.clone());
-                }
-                if let Some(v) = change.get("artUrl") {
-                    s.art_url = v.as_str().map(str::to_string);
                 }
                 if let Some(us) = change.get("position").and_then(|v| v.as_i64()) {
                     s.position = us;

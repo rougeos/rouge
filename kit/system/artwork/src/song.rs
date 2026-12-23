@@ -1,8 +1,13 @@
-//! What a song is, as a number made here for both sides of a request: the player helper, which
-//! asks for a picture, and the program, which reads the player again to find it.
+//! What a request is for: a song and the address of its picture, each as a number made here for both
+//! sides. The player helper asks by what it read of the player; the program reads the player again,
+//! later, and by then it may say something else. The two numbers tell, so a picture is only ever
+//! that of the song it was asked for.
 use std::collections::HashMap;
+use std::fmt;
 
 use zbus::zvariant::{OwnedValue, Value};
+
+use crate::address;
 
 /// What a player says is playing, as it sent it (the interface's `Metadata`).
 pub type Metadata = HashMap<String, OwnedValue>;
@@ -52,6 +57,43 @@ pub fn song(metadata: &Metadata) -> Digest {
     })
 }
 
+/// The address of the song's picture, if it names one, and one no longer than is ever followed.
+pub fn address(metadata: &Metadata) -> Option<&str> {
+    match &**metadata.get("mpris:artUrl")? {
+        Value::Str(text) => Some(text.as_str()).filter(|t| !t.is_empty() && !address::is_too_long(t)),
+        _ => None,
+    }
+}
+
+/// What a request is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Wanted {
+    pub song: Digest,
+    pub address: Digest,
+}
+
+impl Wanted {
+    /// The song of `metadata`, and `address`, its picture's.
+    pub fn of(metadata: &Metadata, address: &str) -> Wanted {
+        Wanted { song: song(metadata), address: Digest::of(address) }
+    }
+
+    pub fn parse(text: &str) -> Option<Wanted> {
+        if text.len() != 64 || !text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+            return None;
+        }
+        let digest = |part: &str| u128::from_str_radix(part, 16).ok().map(Digest);
+        Some(Wanted { song: digest(&text[..32])?, address: digest(&text[32..])? })
+    }
+}
+
+/// As a request has it: 64 hexadecimal digits.
+impl fmt::Display for Wanted {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "{:032x}{:032x}", self.song.0, self.address.0)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -92,5 +134,33 @@ mod tests {
         // Its length and its picture are not what it is.
         let more = metadata(&[("xesam:title", Value::from("A")), ("mpris:length", Value::from(5i64)), ("mpris:artUrl", Value::from("data:,a"))]);
         assert_eq!(song(&more), song(&songs[1]));
+    }
+
+    #[test]
+    fn what_is_wanted_is_written_and_read() {
+        let one = metadata(&[("xesam:title", Value::from("A"))]);
+        let wanted = Wanted::of(&one, "data:,a");
+        assert_ne!(wanted, Wanted::of(&one, "data:,b"));
+        assert_ne!(wanted, Wanted::of(&metadata(&[]), "data:,a"));
+        let text = wanted.to_string();
+        assert_eq!((text.len(), Wanted::parse(&text)), (64, Some(wanted)));
+        let small = Wanted { song: Digest(1), address: Digest(0) };
+        assert_eq!(Wanted::parse(&small.to_string()), Some(small));
+        for bad in ["", &text[1..], &format!("{text}0"), &text.to_uppercase(), &format!("+{}", &text[1..]), &"\u{e9}".repeat(32)] {
+            assert_eq!(Wanted::parse(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn an_address_too_long_is_none() {
+        let named = |text: String| address(&metadata(&[("mpris:artUrl", Value::from(text))])).map(str::len);
+        assert_eq!(address(&metadata(&[])), None);
+        assert_eq!(address(&metadata(&[("mpris:artUrl", Value::from(5u32))])), None);
+        assert_eq!(named(String::new()), None);
+        assert_eq!(named(format!("file:///{}", "a".repeat(4088))), Some(4096));
+        assert_eq!(named(format!("file:///{}", "a".repeat(4089))), None);
+        // The largest picture followed inside an address, and one no picture followed is as long as.
+        assert!(named(format!("data:image/png;base64,{}", "A".repeat((1usize << 20).div_ceil(3) * 4))).is_some());
+        assert_eq!(named(format!("data:image/png;base64,{}", "A".repeat(2 << 20))), None);
     }
 }
