@@ -10,9 +10,11 @@
   once, and the app goes on (what a development build says is in decodedImage.test.mjs);
 - a page of 2000 by 3000 (24 MB): once the app's array is let go, the process has grown by at most
   PAGE_COPIES of it, and by next to nothing once it is taken away;
+- 2,000 pictures of 32 by 32: what each takes beyond its 4 KiB, and nothing once they are let go;
 - 200 pictures of 4 MiB (800 MiB, three times the most a process may hold) made and dropped with no
   release: none is refused, which needs the engine to collect them as they come; then none is held
-  and the memory is back.
+  and the memory is back, but for the room the allocator keeps (ROOM), which a second 200 do not
+  widen.
 
     python3 packages/components/test/decoded_pixels.py [cpu|gpu]
 """
@@ -30,10 +32,16 @@ BUNDLE = os.path.join(HERE, "app", "dist", "decodedPixels.mjs")
 RED, BLUE, GRAY = (224, 48, 48), (48, 80, 224), (216, 216, 216)
 PAGE = 24_000_000
 MIB = 1 << 20
-# The most copies of a page's pixels the process keeps while it shows one, the painter's included.
-PAGE_COPIES = 2.6
-# What may stay after pictures are gone: the allocator's and the engine's own room.
-LEFT = 24 * MIB
+# The most copies of a page's pixels the process keeps while it shows one: the core's and the
+# painter's (measured 1.8 to 2.05 with each painter).
+PAGE_COPIES = 2.3
+# What may stay after pictures are gone (measured under 2 MiB).
+LEFT = 8 * MIB
+# The free top of a thread's arena that glibc keeps for the next allocations: up to twice the
+# largest block it has seen freed, 64 MiB at most. malloc_trim does not return it.
+ROOM = 64 * MIB
+# What a picture of 32 by 32 may take in use beside its pixels: its objects on both sides.
+SMALL_OBJECTS = 1024
 
 
 def private(a):
@@ -50,6 +58,10 @@ def private(a):
 
 def held(a):
     return a.inspect.call("memory")["pixels"]
+
+
+def in_use(a):
+    return a.inspect.call("memory")["malloc"]["in_use"]
 
 
 def main():
@@ -113,17 +125,29 @@ def main():
         left = private(a) - before
         check("decoded-pixels.page.gone", held(a)["bytes"] < PAGE and left <= LEFT, {"left_mib": round(left / MIB, 1), "held": held(a)})
 
-        before, had = private(a), held(a)
-        a.inspect.act("do-many")
-        most = 0
-        for _ in range(600):
-            most = max(most, held(a)["bytes"])
-            if not (out(a, "many") or "").startswith("0 made"):
-                break
-            time.sleep(0.05)
-        check("decoded-pixels.many.none-refused", out(a, "many") == "200 made, 0 refused", {"many": out(a, "many"), "most_held_mib": round(most / MIB)})
+        # In use by the allocator's own count: the process's memory also grows by the holes the
+        # app's arrays leave between the pictures.
+        before, used, had = private(a), in_use(a), held(a)
+        a.inspect.act("do-small")
+        grown, each = private(a) - before, (in_use(a) - used) / 2000
+        check("decoded-pixels.small.each", held(a)["pictures"] == had["pictures"] + 2000 and 4096 <= each <= 4096 + SMALL_OBJECTS,
+              {"in_use_each": round(each), "process_each": round(grown / 2000)})
+        a.inspect.act("do-small")
         left = private(a) - before
-        check("decoded-pixels.many.gone", held(a) == had and left <= LEFT, {"held": held(a), "had": had, "left_mib": round(left / MIB, 1)})
+        check("decoded-pixels.small.gone", held(a) == had and left <= LEFT, {"held": held(a), "left_mib": round(left / MIB, 1)})
+
+        before, had, left = private(a), held(a), []
+        for turn in (1, 2):
+            a.inspect.act("do-many")
+            most = 0
+            for _ in range(600):
+                most = max(most, held(a)["bytes"])
+                if (out(a, "many") or "").endswith(f"turn {turn}"):
+                    break
+                time.sleep(0.05)
+            check(f"decoded-pixels.many.none-refused.{turn}", out(a, "many") == f"200 made, 0 refused, turn {turn}", {"many": out(a, "many"), "most_held_mib": round(most / MIB)})
+            left.append(private(a) - before)
+        check("decoded-pixels.many.gone", held(a) == had and left[0] <= ROOM and left[1] - left[0] <= LEFT, {"held": held(a), "had": had, "left_mib": [round(v / MIB, 1) for v in left]})
     finally:
         a.stop()
     print(f"{len(failures)} failures", flush=True)

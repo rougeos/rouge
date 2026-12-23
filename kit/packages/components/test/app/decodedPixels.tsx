@@ -100,7 +100,7 @@ const Out: FC<OutProps> = props => {
 const App: FC = () => {
   const [, setTicks] = useState(0);
   const [page, setPage] = useState<DecodedImage>();
-  const [many, setMany] = useState({ made: 0, refused: 0 });
+  const [many, setMany] = useState({ made: 0, refused: 0, turn: 0 });
   const small = useRef<readonly DecodedImage[]>([]);
   const told = useRef<string[]>([]);
   const tell = (text: string) => {
@@ -114,7 +114,7 @@ const App: FC = () => {
       if (decodedImage({ width: 1024, height: 1024, rgba: new Uint8Array(4 << 20).fill(seen.made + 1) }).kind === "decoded") seen.made++;
       else seen.refused++;
       if (seen.made + seen.refused < MANY) setTimeout(next, 0);
-      else setMany(seen);
+      else setMany((old) => ({ ...seen, turn: old.turn + 1 }));
     };
     next();
   };
@@ -142,7 +142,7 @@ const App: FC = () => {
       <Act id="do-many" onPress={makeMany} />
       <Act id="do-collect" onPress={collect} />
       <Out id="out-told" value={told.current.join(",")} />
-      <Out id="out-many" value={`${many.made} made, ${many.refused} refused`} />
+      <Out id="out-many" value={`${many.made} made, ${many.refused} refused, turn ${many.turn}`} />
     </Page>
   );
 };
