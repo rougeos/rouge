@@ -37,7 +37,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "conformance"))
-from kitapp import SESSION, App, centre, find  # noqa: E402
+from kitapp import App, centre, find, send_input  # noqa: E402
 from speed import runner_speed, too_slow  # noqa: E402
 
 # A key waits for at most the stream event ahead of it.
@@ -55,8 +55,7 @@ CLICK_GAP_S = 0.4
 
 
 def send(text):
-    with open(os.path.join(SESSION, "vinput"), "w") as f:
-        f.write(text)
+    send_input(text)
 
 
 def stamps(a, name):
