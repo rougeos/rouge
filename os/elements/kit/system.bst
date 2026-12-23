@@ -1,16 +1,19 @@
 # The framework's helper for system values, kit-system (kit/system, kit
 # T570, D228; this element, T571): the battery and power from the power
 # service on the system bus, and the sound output through the sound
-# server's own tools. TEST and dev images only, with the framework:
-# os/files/product-absent names this element.
+# server's own tools. With it, from the same workspace and the same build,
+# kit-artwork (kit T677, T882): the picture of the song that plays. TEST and
+# dev images only, with the framework: os/files/product-absent names this
+# element.
 #
 #   /usr/lib/rouge/kit/kit-system          beside the native module, in the folder the
 #                                          launcher's KIT_ADDON names, where the package
 #                                          @rouge-kit/system looks for it; root's, 0755
+#   /usr/lib/rouge/kit/kit-artwork         beside it; root's, 0755
 #   /usr/share/licenses/rouge-kit-system/  our LICENSE, and each compiled crate's licence
 #                                          files with an index
 #
-# What it is at run time (kit/system/README.md): a child of an app on a
+# What kit-system is at run time (kit/system/README.md): a child of an app on a
 # pipe, started at the app's first watch of a value and ended when the app
 # closes its input. It holds no privilege (no setuid, no file
 # capabilities), listens on no socket and takes no bus name: it reads the
@@ -22,6 +25,12 @@
 # (libgcc_s, as the native module does) and no other library: no libdbus,
 # nothing of PipeWire's. G9 holds it to that list.
 #
+# kit-artwork is one: a socket of the person's service manager starts it, and
+# what it reads is chosen by the players. This element only builds it. Its
+# socket, its unit and its threat list are the service rouge-now-playing's
+# (services/now-playing/now-playing.bst, os/services/now-playing/README.md),
+# a change to it goes to both outside readers, and G14 checks it.
+#
 # Built from our repository at the commit kit/node-host.bst is pinned to
 # (a build step refuses another: the package that starts it and the helper
 # speak one protocol), then the cargo-vendor source (docs/cargo-source.md),
@@ -30,7 +39,8 @@
 # own lock: none of its crates enters kit's workspace, the renderer's build
 # or the compositor's. The helper is two packages of ours: kit-system, and
 # the library half of kit-artwork, which it links (what a song is, and what a
-# request for its picture says). The lock names 81 crates besides ours; Cargo
+# request for its picture says). So every crate of the program kit-artwork is
+# one of the helper's too, and the licence step's list covers both. The lock names 81 crates besides ours; Cargo
 # resolves a lock for every platform, so all 81 are vendored, and 58 are
 # compiled on Linux, the same on x86_64 and aarch64. Moving the commit: with the other five
 # elements, `os/tools/bst source track kit/system.bst`, then the git_repo
@@ -89,16 +99,16 @@ config:
     fi
     echo "helper and module both at commit $h"
   # rust-toolchain.toml names the toolchain rustup would fetch; the element
-  # builds with freedesktop-sdk's Rust. The stand-in power service
-  # (fake-power) is for kit's checks only and is not built.
+  # builds with freedesktop-sdk's Rust. The stand-ins (fake-power, fake-player
+  # and fake-artwork) are for kit's checks only and are not built.
   - |
     cd kit/system
     rm -f rust-toolchain.toml
     echo "$(rustc --version); $(cargo --version)"
-    cargo build --release --frozen --offline -p kit-system --jobs "${MAXJOBS}"
+    cargo build --release --frozen --offline -p kit-system -p kit-artwork --jobs "${MAXJOBS}"
 
   install-commands:
-  - install -Dm755 kit/system/target/release/kit-system "%{install-root}%{kitdir}/kit-system"
+  - install -Dm755 -t "%{install-root}%{kitdir}" kit/system/target/release/kit-system kit/system/target/release/kit-artwork
   - install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"
   # Licences (as kit/node-host.bst's step, on the crates compiled), held to
   # the README's list of record. The build sandbox has no sed or grep: plain

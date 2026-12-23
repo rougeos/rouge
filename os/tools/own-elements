@@ -78,7 +78,7 @@ cache_elements() {
   # The service skeleton with its tests, and two test elements of the TEST
   # image's stack: missing from this list until the review of 2026-12-21
   # (T411), so built again in every run (`check` below now says so).
-  printf '%s\n' services/example/example.bst services/audio-dsp/audio-dsp.bst test/flatpak-ceiling.bst test/machine-secret-none.bst
+  printf '%s\n' services/example/example.bst services/audio-dsp/audio-dsp.bst services/now-playing/now-playing.bst test/flatpak-ceiling.bst test/machine-secret-none.bst
   # The graphics test tools (task T069), TEST image only.
   printf '%s\n' test/anvil.bst test/gfx-client.bst test/kmscube.bst test/graphics-helper.bst test/graphics.bst
   # Our own compositor (task T240), TEST/dev image only for now.

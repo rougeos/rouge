@@ -136,6 +136,12 @@ An app that reads a system value (the battery, the sound output: `@rouge-kit/sys
 - Its crates: all of the lock's are vendored (Cargo resolves a lock for every platform, so a folder with only the compiled ones fails an offline build); the build fails if the crates compiled are not exactly the list of record in `kit/system/README.md`, which the framework's coordinator keeps with the lock. Their licence files go to `/usr/share/licenses/rouge-kit-system`.
 - Its check: integrity G9, recorded by `t_play` with G7 and G8: where it is, its mode, owner and capabilities, what it links, the two sound tools; then, as the signed-in user, `kit-system power` and `kit-system sound` each print their protocol line and a line of the exact shape within a second, and end when their input closes.
 
+## The picture of the song that plays
+
+The menu bar gets it through the same helper (`player.artwork`), which asks a second program of the framework's, `/usr/lib/rouge/kit/kit-artwork`: one run for one picture, started by a socket of the person's service manager (task T882). `kit/system.bst` builds both, from the same workspace and at the same commit. The socket, the unit, its limits and the threat list are the service `rouge-now-playing`: [os/services/now-playing/README.md](../services/now-playing/README.md). Its check is integrity G14.
+
+A sandboxed player's picture may be a file in its `/tmp`, its data folder or its runtime folder. A player outside a sandbox, an app of ours included, sends the picture inside its message (`data:`).
+
 ## Pictures and PDF pages an app does not trust
 
 An app gets the pixels of a picture, or of a page of a PDF, from the base's picture helper, `/usr/libexec/rouge/picture-helper` (task T675), through the framework's one call. It decodes in a sandbox made for that one file. [picture-helper.md](picture-helper.md) has the interface, the limits, what an app's unit must allow, and the check, integrity G11.

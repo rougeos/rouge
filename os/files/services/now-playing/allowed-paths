@@ -1,0 +1,6 @@
+# Where the element services/now-playing/now-playing.bst may install files,
+# checked by os/tools/service-check within its own outer bound. The program is
+# the framework's (kit/system.bst), so it is not here.
+usr/lib/systemd/user/rouge-now-playing-artwork.socket
+usr/lib/systemd/user/rouge-now-playing-artwork@.service
+usr/lib/systemd/user/default.target.wants/rouge-now-playing-artwork.socket

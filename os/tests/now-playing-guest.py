@@ -12,7 +12,8 @@ decoder and control groups written by hand; this holds what needs the image: a r
 real decoder, and the unit's limits.
 
 For the time of the test APP has a grant for one folder of the test's, read-only: this machine's
-Python, since the runtime has none. It gives APP nothing of the user's.
+Python, since the runtime has none. It gives APP nothing of the user's. A grant file that was there
+is put back as it was.
 
 Prints one JSON object on its last line: {"checks": {name: true or false}, "seen": {...}}.
 """
@@ -300,8 +301,9 @@ def user(*command, **more):
     return subprocess.run([*AS_USER, *command], capture_output=True, text=True, timeout=60, **more)
 
 
-def quiet(within=3.0):
-    """The seconds until no run is left, in the control groups and in the manager; or None."""
+def quiet(within=8.0):
+    """The seconds until no run is left, in the control groups and in the manager; or None. The menu
+    bar of a session asks too, for the same songs, so one of its runs may be the last."""
     start = time.monotonic()
     while time.monotonic() - start < within:
         if not runs() and not user("systemctl", "--user", "list-units", "--all", "--plain", "--no-legend", f"{NAME}@*").stdout.strip():
@@ -470,8 +472,9 @@ def players():
         burst(outside)
         journal([outside, app])
     finally:
-        with contextlib.suppress(OSError):
-            os.unlink(mine)
+        for left in (mine, "/tmp/cover.png", *(f"{HOME}/apps/{APP}/{n}" for n in ("data/cover.png", "data/link.png", "tmp/cover.png"))):
+            with contextlib.suppress(OSError):
+                os.unlink(left)
         for p in (outside, app):
             with contextlib.suppress(Exception):
                 p.ends()
@@ -666,7 +669,7 @@ def journal(them):
     lines = [json.loads(l) for l in text.splitlines()]
     says = lambda l: l["MESSAGE"] if isinstance(l.get("MESSAGE"), str) else repr(l.get("MESSAGE"))
     runs_ = [says(l) for l in lines if f"{NAME}@" in l.get("USER_UNIT", "") + l.get("_SYSTEMD_USER_UNIT", "")]
-    told = [says(l) for l in lines if any(w in says(l) for w in ("cover.png", "through the helper", "base64", "after the burst", *(p.unique + " " for p in them)))]
+    told = [says(l) for l in lines if any(w in says(l) for w in ("cover.png", "through the helper", "base64", "after the burst", *(f"{p.unique} {p.request().split()[1].decode()[:16]}" for p in them)))]
     SEEN["the journal"] = {"lines": len(lines), "of the runs": sorted(set(runs_))[:20], "how many": len(runs_), "of a song": told[:5]}
     CHECKS["the journal has the person's other units, and names no song, address or path"] = bool(lines) and not told
     CHECKS["a run that went well leaves no line in it"] = not [l for l in runs_ if re.search(r"Start|Deactivated|Consumed|Finish", l)]
@@ -675,6 +678,7 @@ def journal(them):
 def main():
     global BEGAN
     BEGAN = time.time()
+    was = open(GRANT, "rb").read() if os.path.exists(GRANT) else None
     for part in (installed, make_python, sandbox, players):
         start = time.monotonic()
         try:
@@ -685,6 +689,10 @@ def main():
         SEEN[f"{part.__name__}, seconds"] = round(time.monotonic() - start, 1)
     with contextlib.suppress(OSError):
         os.unlink(GRANT)
+    if was is not None:
+        with open(GRANT, "wb") as f:
+            f.write(was)
+        os.chmod(GRANT, 0o644)
     shutil.rmtree(WORK, ignore_errors=True)
     print(json.dumps({"checks": CHECKS, "seen": SEEN}))
 
