@@ -1,24 +1,55 @@
-//! Pictures: an `image` element draws a picture from a file or from bytes, fitted to its box
-//! (`docs/images.md`). The box comes from layout alone, so nothing moves when the picture
-//! arrives or fails; until it is ready, and when it fails, the element draws what its style
-//! draws.
+//! Pictures: an `image` element draws a picture from a file, from bytes or from pixels another
+//! process decoded, fitted to its box (`docs/images.md`). The box comes from layout alone, so
+//! nothing moves when the picture arrives or fails; until it is ready, and when it fails, the
+//! element draws what its style draws.
 //!
 //! Everything here is in our words: where a picture comes from, how it fits, where it sits, the
 //! size it is held at. Which library decodes it is the backend's business.
 
+use std::any::Any;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::protocol::Op;
 
 /// Where a picture comes from.
-#[derive(Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum Source {
     /// A file, by its path.
     Path(String),
     /// Bytes the interface handed over beside its batches ([`put_bytes`]), by their number.
     Bytes(u64),
+    /// Pixels decoded elsewhere, handed over beside the batches ([`put_pixels`]), by their number.
+    /// Nothing decodes them again.
+    Pixels(Named),
+}
+
+/// Pixels as an element names them. The element keeps them while it draws them, whoever else lets
+/// them go.
+#[derive(Clone, Debug)]
+pub struct Named {
+    pub id: u64,
+    /// `None` when they were not held any more when the element was given them.
+    pub pixels: Option<Arc<Pixels>>,
+}
+
+impl PartialEq for Named {
+    fn eq(&self, o: &Named) -> bool {
+        self.id == o.id
+    }
+}
+
+impl Eq for Named {}
+
+impl<'de> Deserialize<'de> for Named {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let id = u64::deserialize(d)?;
+        Ok(Named { id, pixels: pixels(id) })
+    }
 }
 
 /// How a picture fits its box.
@@ -124,7 +155,8 @@ pub enum FailKind {
     Unsupported,
     /// A format the framework decodes, but the file or bytes are broken.
     Corrupt,
-    /// Larger than the limits (a side over 8192 pixels, or more than 256 MiB).
+    /// Larger than the limits (a side over 8192 pixels, or more than 256 MiB; for decoded pixels,
+    /// more than [`MAX_PIXELS_BYTES`], or than what is left of [`MAX_ALL_PIXELS_BYTES`]).
     TooLarge,
 }
 
@@ -249,6 +281,142 @@ pub fn bytes(id: u64) -> Option<Arc<[u8]>> {
     bytes_store().lock().unwrap().get(&id).cloned()
 }
 
+/// The longest side of a picture handed over as pixels.
+pub const MAX_PIXELS_SIDE: u32 = 8192;
+/// The most bytes one picture handed over as pixels may have: 128 MiB, 8192 by 4096 pixels.
+pub const MAX_PIXELS_BYTES: usize = 128 << 20;
+/// The most bytes all the pixels a process holds at once may have: 256 MiB.
+pub const MAX_ALL_PIXELS_BYTES: usize = 256 << 20;
+
+/// A picture decoded elsewhere: its size and its pixels, four bytes each (red, green, blue and
+/// straight alpha, sRGB), the top row first. The one copy of them in memory: what draws them shares
+/// it. They live as long as something holds them: the interface's object, a batch on its way, an
+/// element, a template list's record.
+pub struct Pixels {
+    pub id: u64,
+    pub size: [u32; 2],
+    pub rgba: Arc<[u8]>,
+    /// What the backend made to draw them, kept and dropped with them.
+    pub drawn: OnceLock<Box<dyn Any + Send + Sync>>,
+}
+
+impl std::fmt::Debug for Pixels {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Pixels({}, {} by {})", self.id, self.size[0], self.size[1])
+    }
+}
+
+impl PartialEq for Pixels {
+    fn eq(&self, o: &Pixels) -> bool {
+        self.id == o.id
+    }
+}
+
+impl Drop for Pixels {
+    fn drop(&mut self) {
+        let mut store = pixels_store().lock().unwrap();
+        store.held.remove(&self.id);
+        store.bytes -= self.rgba.len();
+    }
+}
+
+/// The pixels held now, by number. It holds none itself.
+#[derive(Default)]
+struct PixelsStore {
+    last: u64,
+    bytes: usize,
+    held: HashMap<u64, Weak<Pixels>>,
+}
+
+fn pixels_store() -> &'static Mutex<PixelsStore> {
+    static STORE: OnceLock<Mutex<PixelsStore>> = OnceLock::new();
+    STORE.get_or_init(Default::default)
+}
+
+/// The size of a picture said to be `width` by `height` pixels in `len` bytes, or why it is refused.
+/// All three come from another process and are believed only as far as they agree: a side that is
+/// no whole number of pixels, or none, and a length that is not the size's are `Corrupt`.
+pub fn check_pixels(width: f64, height: f64, len: usize) -> Result<[u32; 2], FailKind> {
+    let side = |v: f64| {
+        if !v.is_finite() || v < 1.0 || v.fract() != 0.0 {
+            Err(FailKind::Corrupt)
+        } else if v > f64::from(MAX_PIXELS_SIDE) {
+            Err(FailKind::TooLarge)
+        } else {
+            Ok(v as u32)
+        }
+    };
+    let size = [side(width)?, side(height)?];
+    let bytes = (size[0] as usize).checked_mul(size[1] as usize).and_then(|n| n.checked_mul(4)).ok_or(FailKind::TooLarge)?;
+    if bytes > MAX_PIXELS_BYTES {
+        return Err(FailKind::TooLarge);
+    }
+    if bytes != len {
+        return Err(FailKind::Corrupt);
+    }
+    Ok(size)
+}
+
+/// Copies a picture's pixels, once, for [`Source::Pixels`], under a number never given twice; or
+/// says why it is refused ([`check_pixels`], and `TooLarge` past [`MAX_ALL_PIXELS_BYTES`]).
+pub fn put_pixels(width: f64, height: f64, rgba: &[u8]) -> Result<Arc<Pixels>, FailKind> {
+    let size = check_pixels(width, height, rgba.len())?;
+    let id = {
+        let mut store = pixels_store().lock().unwrap();
+        store.bytes = store.bytes.checked_add(rgba.len()).filter(|b| *b <= MAX_ALL_PIXELS_BYTES).ok_or(FailKind::TooLarge)?;
+        store.last += 1;
+        store.last
+    };
+    // Copied outside the lock: the frame being drawn looks pixels up.
+    let made = Arc::new(Pixels { id, size, rgba: Arc::from(rgba), drawn: OnceLock::new() });
+    pixels_store().lock().unwrap().held.insert(id, Arc::downgrade(&made));
+    Ok(made)
+}
+
+/// The pixels under `id`, while something holds them.
+pub fn pixels(id: u64) -> Option<Arc<Pixels>> {
+    pixels_store().lock().unwrap().held.get(&id)?.upgrade()
+}
+
+/// How many pictures are held as pixels, and their bytes.
+pub fn pixels_held() -> (usize, usize) {
+    let store = pixels_store().lock().unwrap();
+    (store.held.len(), store.bytes)
+}
+
+/// The number of the pixels a field of a template list's record names, `{"pixels": N}`.
+pub fn named_by(field: &Value) -> Option<u64> {
+    field.as_object().filter(|o| o.len() == 1)?.get("pixels")?.as_u64()
+}
+
+/// The pixels that `ops` name, for a batch to hold until its ops are applied: by then the interface
+/// may have let them go.
+pub fn named_in(ops: &[Op]) -> Vec<Arc<Pixels>> {
+    let prop = |props: &Map<String, Value>| props.get("image")?.get("source").and_then(named_by);
+    let mut out = vec![];
+    for op in ops {
+        match op {
+            Op::Create { props, .. } | Op::Patch { changes: props, .. } => out.extend(prop(props).and_then(pixels)),
+            Op::Records { records, .. } => out.extend(records.iter().flat_map(fields_named).filter_map(pixels)),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The numbers of the pixels that a template list's record names in its fields.
+pub fn fields_named(record: &Value) -> impl Iterator<Item = u64> + '_ {
+    record.as_object().into_iter().flat_map(|r| r.values().filter_map(named_by))
+}
+
+/// The size, in points, of a picture of `size` pixels fitted whole in a box: its own shape, as
+/// large as the box takes. No side is under a point, so a very long picture is still seen.
+pub fn fitted(size: [u32; 2], inside: [f32; 2]) -> [f32; 2] {
+    let [w, h] = size.map(|v| v as f32);
+    let scale = (inside[0] / w).min(inside[1] / h);
+    [(w * scale).max(1.0).min(inside[0]), (h * scale).max(1.0).min(inside[1])]
+}
+
 /// What is wrong with an image element that its types could not catch, for the development
 /// log: no `image` prop; a box that its style does not give (both sides, or one side and an
 /// aspect ratio), since the picture's own size never sets it; an empty accessible name.
@@ -284,6 +452,8 @@ mod tests {
         assert_eq!(i.source, Source::Bytes(7));
         assert_eq!(i.fit, Fit::Cover);
         assert_eq!(i.align.shares(), [1.0, 1.0]);
+        let i: Image = serde_json::from_str(r#"{"source":{"pixels":0}}"#).unwrap();
+        assert!(matches!(i.source, Source::Pixels(Named { id: 0, pixels: None })), "a number nothing holds");
         assert!(serde_json::from_str::<Image>(r#"{"source":{"path":"/a"},"align":"middle"}"#).is_err());
         assert!(serde_json::from_str::<Image>(r#"{"source":{"path":"/a"},"fit":"scale-down"}"#).is_err());
     }
@@ -353,6 +523,86 @@ mod tests {
         assert_eq!(bytes(991).as_deref(), Some(&b"abc"[..]));
         drop_bytes(991);
         assert!(bytes(991).is_none());
+    }
+
+    #[test]
+    fn pixels_are_believed_only_when_their_size_and_length_agree() {
+        assert_eq!(check_pixels(3.0, 2.0, 24), Ok([3, 2]));
+        assert_eq!(check_pixels(8192.0, 4096.0, 128 << 20), Ok([8192, 4096]), "the largest");
+        for (w, h, len, want, why) in [
+            (3.0, 2.0, 23, FailKind::Corrupt, "a byte short"),
+            (3.0, 2.0, 25, FailKind::Corrupt, "a byte over"),
+            (3.0, 2.0, 18, FailKind::Corrupt, "three bytes a pixel"),
+            (3.0, 2.0, 0, FailKind::Corrupt, "no bytes"),
+            (0.0, 2.0, 0, FailKind::Corrupt, "no width"),
+            (3.0, 0.0, 0, FailKind::Corrupt, "no height"),
+            (0.0, 0.0, 0, FailKind::Corrupt, "no size"),
+            (-3.0, -2.0, 24, FailKind::Corrupt, "negative sides, whose product is right"),
+            (1.5, 4.0, 24, FailKind::Corrupt, "part of a pixel"),
+            (f64::NAN, 2.0, 24, FailKind::Corrupt, "not a number"),
+            (f64::INFINITY, 2.0, 24, FailKind::Corrupt, "endless"),
+            (8193.0, 1.0, 8193 * 4, FailKind::TooLarge, "a side over"),
+            (1.0, 8193.0, 8193 * 4, FailKind::TooLarge, "the other side over"),
+            (4294967296.0, 4294967296.0, 0, FailKind::TooLarge, "a product that wraps to nothing"),
+            (1073741824.0, 4.0, 0, FailKind::TooLarge, "a length that wraps in 32 bits"),
+            (8192.0, 4097.0, 8192 * 4097 * 4, FailKind::TooLarge, "sides within, bytes over"),
+            (8192.0, 8192.0, 4, FailKind::TooLarge, "bytes over by what it says"),
+        ] {
+            assert_eq!(check_pixels(w, h, len), Err(want), "{why}");
+        }
+    }
+
+    // One test for all that the process's store does: tests share it, and its total.
+    #[test]
+    fn pixels_are_held_once_within_the_total_while_something_holds_them() {
+        assert_eq!(put_pixels(2.0, 1.0, &[0; 7]).unwrap_err(), FailKind::Corrupt);
+        assert_eq!(pixels_held(), (0, 0), "a refused picture leaves nothing");
+
+        let a = put_pixels(2.0, 1.0, &[1, 2, 3, 4, 5, 6, 7, 8]).unwrap();
+        assert_eq!((a.size, &a.rgba[..]), ([2, 1], &[1, 2, 3, 4, 5, 6, 7, 8][..]));
+        assert!(Arc::ptr_eq(&a, &pixels(a.id).unwrap()), "one copy, shared");
+        assert_eq!(pixels_held(), (1, 8));
+
+        // An element, a batch and a record each keep them, whatever the interface lets go.
+        let id = a.id;
+        let element: Image = serde_json::from_value(serde_json::json!({"source": {"pixels": id}})).unwrap();
+        let ops = [
+            Op::Create { id: 1, kind: crate::protocol::Kind::Image, props: serde_json::from_value(serde_json::json!({"image": {"source": {"pixels": id}}})).unwrap() },
+            Op::Records { id: 2, start: 0, delete: 0, records: vec![serde_json::json!({"k": 1, "p": {"pixels": id}, "n": {"pixels": "no"}}), serde_json::json!({"k": 2, "p": null})] },
+            Op::Text { id: 3, text: "none".into() },
+        ];
+        let batch = named_in(&ops);
+        assert_eq!(batch.iter().map(|p| p.id).collect::<Vec<_>>(), [id, id]);
+        drop(a);
+        drop(element);
+        assert_eq!(pixels_held(), (1, 8), "the batch has them");
+        drop(batch);
+        assert_eq!(pixels_held(), (0, 0), "nothing has them");
+        assert!(pixels(id).is_none());
+
+        // Two of the largest and not a byte more.
+        let large = vec![0u8; MAX_PIXELS_BYTES];
+        let b = put_pixels(8192.0, 4096.0, &large).unwrap();
+        assert!(b.id > id, "a number is never given twice");
+        let c = put_pixels(8192.0, 4096.0, &large).unwrap();
+        assert_eq!(pixels_held(), (2, MAX_ALL_PIXELS_BYTES));
+        assert_eq!(put_pixels(1.0, 1.0, &[0; 4]).unwrap_err(), FailKind::TooLarge, "over the total");
+        drop(b);
+        assert_eq!(pixels_held(), (1, MAX_PIXELS_BYTES), "a refused one took nothing of the total");
+        drop(put_pixels(1.0, 1.0, &[0; 4]).unwrap());
+        drop(c);
+        assert_eq!(pixels_held(), (0, 0));
+    }
+
+    #[test]
+    fn a_picture_is_fitted_whole_at_its_own_shape() {
+        let inside = [16.0, 16.0];
+        assert_eq!(fitted([64, 64], inside), [16.0, 16.0]);
+        assert_eq!(fitted([64, 32], inside), [16.0, 8.0], "wide");
+        assert_eq!(fitted([32, 64], inside), [8.0, 16.0], "tall");
+        assert_eq!(fitted([4, 2], inside), [16.0, 8.0], "small");
+        assert_eq!(fitted([8192, 1], inside), [16.0, 1.0], "never thinner than a point");
+        assert_eq!(fitted([1, 8192], [16.0, 0.5]), [1.0, 0.5], "nor larger than the box");
     }
 
     #[test]
