@@ -1,4 +1,4 @@
-//! The list of what an installed app's bundle relies on in the core: `kit/interface/core.json`
+//! The list of what an installed app's bundle relies on in the core: `packages/cli/interface/core.json`
 //! (docs/interface-number.md). It is made here from the code, and held to it:
 //!
 //! - the props are asked of serde itself (`shapes.rs`);
@@ -28,7 +28,7 @@ const SYSTEM_MENU: &str = include_str!("../../src/system_menu.rs");
 const TEMPLATE: &str = include_str!("../../src/template.rs");
 
 fn folder() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../interface")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packages/cli/interface")
 }
 
 fn found() -> shapes::Found {
@@ -186,13 +186,13 @@ fn lines(v: &Value, depth: usize, out: &mut String) {
             out.push_str("{\n");
             for (i, (k, v)) in m.iter().enumerate() {
                 out.push_str(&format!("{pad}{}: ", json!(k)));
-                // The batches and the rest are whole examples: one a line.
-                lines(v, if v.is_array() { depth.max(1) + 1 } else { depth + 1 }, out);
+                lines(v, depth + 1, out);
                 out.push_str(if i + 1 < m.len() { ",\n" } else { "\n" });
             }
             out.push_str(&format!("{end}}}"));
         }
-        Value::Array(a) if depth < 3 && a.iter().any(|v| v.is_object()) => {
+        // Whole examples, one a line.
+        Value::Array(a) if a.iter().any(|v| v.is_object()) => {
             out.push_str("[\n");
             for (i, v) in a.iter().enumerate() {
                 out.push_str(&format!("{pad}{v}{}", if i + 1 < a.len() { ",\n" } else { "\n" }));
@@ -225,9 +225,11 @@ fn the_list_is_the_code() {
         return;
     }
     if old != text {
-        let (was, is): (BTreeSet<_>, BTreeSet<_>) = (old.lines().collect(), text.lines().collect());
-        let diff: Vec<_> = was.difference(&is).map(|l| format!("- {}", l.trim())).chain(is.difference(&was).map(|l| format!("+ {}", l.trim()))).collect();
-        panic!("kit/interface/core.json is not what the code takes and tells:\n{}\nKIT_INTERFACE=write cargo test -p kit-core --test interface writes it (docs/interface-number.md)", diff.join("\n"));
+        let bare = |t: &str| t.lines().map(|l| l.trim_end_matches(',').to_string()).collect::<Vec<_>>();
+        let (was, is) = (bare(&old), bare(&text));
+        let only = |a: &[String], b: &[String], sign| a.iter().filter(|l| !b.contains(l)).map(|l| format!("{sign} {}", l.trim())).collect::<Vec<_>>();
+        let diff = [only(&was, &is, "-"), only(&is, &was, "+")].concat();
+        panic!("kit/packages/cli/interface/core.json is not what the code takes and tells:\n{}\nKIT_INTERFACE=write cargo test -p kit-core --test interface writes it (docs/interface-number.md)", diff.join("\n"));
     }
 }
 
@@ -345,7 +347,7 @@ fn every_event_has_its_example() {
 }
 
 /// What was published under this number and is still in use: read by today's code. The rest of the
-/// comparison (names, types, events) needs no code and is `kit/interface/compare.mjs`.
+/// comparison (names, types, events) needs no code and is `packages/cli/interface/compare.mjs`.
 #[test]
 fn what_was_published_is_still_read() {
     let version: Value = serde_json::from_str(&std::fs::read_to_string(folder().join("version.json")).unwrap()).unwrap();

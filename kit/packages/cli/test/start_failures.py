@@ -19,6 +19,8 @@ The cases:
   interface thread;
 - `throws-after-render`: a bundle that throws after the test app's bundle, imported first, has
   loaded the renderer, connected to the window and rendered;
+- `interface`: a bundle built for a later interface of the framework, and one that does not say for
+  which (docs/interface-number.md): refused before a window opens and before any of it runs;
 - `dev`: a missing entry, and an entry that throws while loading, in dev mode.
 - `starts`: a bundle that loads starts, and is still running after the others' second.
 - `lone`: the launcher as the image has it, one file that esbuild bundled from cli.mjs with the
@@ -31,7 +33,7 @@ The cases:
 
 Linux, in the headless session (tests/lib/session.sh), after behaviour.sh has built the test app.
   python3 start_failures.py"""
-import os, re, shutil, subprocess, sys, time
+import json, os, re, shutil, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -48,6 +50,9 @@ HANG_S = 20
 LIMIT_S = 1.0
 # The launcher's line that ends a start (packages/cli/node/start-failure.mjs).
 FAILURE_LINE = re.compile(r"kit-react (start|dev): ")
+with open(os.path.join(KIT, "packages", "cli", "interface", "version.json")) as f:
+    # The first line of every bundle this framework serves (packages/cli/node/interface-line.mjs).
+    INTERFACE_LINE = f"// kit-interface {json.load(f)['version']}\n"
 
 
 def start(name, args, cwd=WORK, cli=CLI, env=None):
@@ -78,14 +83,14 @@ def start(name, args, cwd=WORK, cli=CLI, env=None):
             "after_error_s": round(t1 - failed_at, 2) if failed_at else None, "stderr": text[-600:]}
 
 
-def failed_loudly(name, args, path, window, cwd=WORK, cli=CLI, env=None):
-    """The case ends with a failing code, names `path`, and ends within the limit: of the start
-    (no window) or of its error line (a window had opened)."""
+def failed_loudly(name, args, path, window, cwd=WORK, cli=CLI, env=None, says=""):
+    """The case ends with a failing code, names `path`, says `says`, and ends within the limit: of
+    the start (no window) or of its error line (a window had opened)."""
     seen = start(name, args, cwd, cli, env)
     seen["path"] = path
     in_time = seen["s"] <= LIMIT_S if not window else seen["after_error_s"] is not None and seen["after_error_s"] <= LIMIT_S
     check(f"start-failures.{name}", isinstance(seen["code"], int) and seen["code"] != 0
-          and path in seen["stderr"] and in_time, seen)
+          and path in seen["stderr"] and says in seen["stderr"] and in_time, seen)
 
 
 def write(path, text):
@@ -119,12 +124,19 @@ def main():
         print("UNJUDGED start-failures.unreadable-file: run as root, who reads a file with no read permission", flush=True)
 
     throws = os.path.join(WORK, "throws.mjs")
-    write(throws, 'throw new Error("thrown while loading");\n')
+    write(throws, INTERFACE_LINE + 'throw new Error("thrown while loading");\n')
     failed_loudly("throws", ["start", "--bundle", throws], throws, window=True)
     failed_loudly("throws-interface", ["start", "--bundle", throws, "--interface"], throws, window=True)
     after = os.path.join(WORK, "after-render.mjs")
-    write(after, f'import {BUILT!r};\nthrow new Error("thrown after the app was drawn");\n')
+    write(after, INTERFACE_LINE + f'import {BUILT!r};\nthrow new Error("thrown after the app was drawn");\n')
     failed_loudly("throws-after-render", ["start", "--bundle", after], after, window=True)
+
+    ran = os.path.join(WORK, "ran")
+    for name, line, says in (("later", "// kit-interface 9999.0\n", "the framework is too old"), ("unnamed", "", "the app is too old")):
+        other = os.path.join(WORK, f"{name}.mjs")
+        write(other, f'{line}import("node:fs").then((fs) => fs.writeFileSync({ran!r}, ""));\n')
+        failed_loudly(f"interface-{name}", ["start", "--bundle", other], other, window=False, says=says)
+    check("start-failures.interface-nothing-ran", not os.path.exists(ran), {"file": ran})
 
     css = os.path.join(TEST_APP, "app.css")
     no_entry = os.path.join(WORK, "nowhere.tsx")

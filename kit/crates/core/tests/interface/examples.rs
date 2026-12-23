@@ -237,7 +237,7 @@ pub fn requests() -> Vec<Value> {
         json!({
             "op": "system-menu", "id": 7, "anchor": "edit", "selected": "copy", "minWidth": 160.0, "gap": 2.0, "iconSize": 14.0, "iconStroke": 1.5,
             "entries": [
-                {"value": "copy", "label": "Copy", "icon": {"v": 24, "o": "M4 12h16"}, "shortcut": "Mod+C", "isChecked": true},
+                {"value": "copy", "label": "Copy", "icon": {"v": 20, "o": "M4 12h16"}, "shortcut": "Mod+C", "isChecked": true},
                 {"separator": true},
                 {"group": "Change"},
                 {"label": "More", "isDisabled": true, "entries": [{"value": "upper", "label": "Upper", "isDestructive": true}]},
