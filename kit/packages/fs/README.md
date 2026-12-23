@@ -395,7 +395,8 @@ became of the link.
 - A link may lead out of `within` and back, and an absolute one may go through a link above it: with
   `/home` a link to `/var/home`, both ways to a person's folder are the same.
 - **Nothing outside is looked at** but the folders above `within`. A link to a network share elsewhere
-  is `other` at once, and the share is not asked.
+  is `other` at once, and the share is not asked. So is a link that goes through another folder outside,
+  even if it comes back.
 - **A disk that stops answering holds one thread, whatever is asked.** Until it answers again, what
   leads into it is `unknown` at once, and the other links are told as ever.
 - Calls take turns. Give up the one for a folder that is no longer shown.

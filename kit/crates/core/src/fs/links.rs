@@ -497,6 +497,8 @@ mod tests {
                 ("circle of two again", "circle of two", LinkTarget::Other),
                 ("a longer and longer way", "a longer and longer way/x", LinkTarget::Other),
                 ("beside home", "../../another", LinkTarget::Other),
+                // It comes back, but a folder outside would have to be looked into.
+                ("through one beside home", "../../another/../person/Work", LinkTarget::Other),
                 ("above home", "../..", LinkTarget::Other),
                 ("the system", "/usr/share", LinkTarget::Other),
                 ("the root", "/", LinkTarget::Other),
