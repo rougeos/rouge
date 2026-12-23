@@ -118,7 +118,7 @@ export interface InstalledAccess {
   /** The installed build: another than `look`'s when the source offers a newer one. */
   readonly source: string;
   readonly commit: string;
-  readonly access: Given<AppPermissions, "not-readable" | "too-many">;
+  readonly access: Given<AppPermissions, "not-readable" | "rules-not-readable" | "too-many">;
 }
 
 export interface OfferedApp {
@@ -136,9 +136,10 @@ export interface OfferedApp {
   readonly brings: readonly AppExtra[];
   /** Whether it can be installed, or why not. */
   readonly can: "yes" | "AlreadyInstalled" | "OtherSource" | "Reserved" | "NoRuntime" | "not-known";
-  /** What this build would get here. `not-given`: the source does not say. `too-many`: more than the
-   *  service passes on, which is never a part of the list. */
-  readonly permissions: Given<AppPermissions, "not-given" | "not-readable" | "too-many">;
+  /** What this build would get here. `not-given`: the source does not say. `rules-not-readable`: this
+   *  computer's own rules cannot be read, and an app started now gets nothing; it was not refused
+   *  anything. `too-many`: more than the service passes on, which is never a part of the list. */
+  readonly permissions: Given<AppPermissions, "not-given" | "not-readable" | "rules-not-readable" | "too-many">;
 }
 
 export type CatalogueRefresh =
@@ -292,7 +293,7 @@ function readOffered(answer: unknown): OfferedApp {
     disk: countOf(o.disk),
     brings: listOf(o.brings, readExtra),
     can: oneOf(o.can, ["yes", "AlreadyInstalled", "OtherSource", "Reserved", "NoRuntime"]),
-    permissions: given(o, "permissions", readPermissions, ["not-given", "not-readable", "too-many"]),
+    permissions: given(o, "permissions", readPermissions, ["not-given", "not-readable", "rules-not-readable", "too-many"]),
   };
 }
 
@@ -303,7 +304,7 @@ function readAccess(answer: unknown): InstalledAccess {
     place: placeOf(o.place),
     source: textOf(o.source),
     commit: textOf(o.commit),
-    access: given(o, "access", readPermissions, ["not-readable", "too-many"]),
+    access: given(o, "access", readPermissions, ["not-readable", "rules-not-readable", "too-many"]),
   };
 }
 

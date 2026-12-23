@@ -143,7 +143,7 @@ test("what an app gets: asked for nothing, not known, and words of a later servi
   assert.equal(isAnythingAsked(read({ access: { gets: [EVERY_APP], refused: [] } })), false);
   assert.equal(isAnythingAsked(read({ access: { gets: [{ ...EVERY_APP, asked: true }], refused: [] } })), true);
   assert.deepEqual(read({ access: { gets: [], refused: [] } }), { kind: "value", value: { gets: [], refused: [] } });
-  for (const reason of ["not-readable", "too-many"]) assert.deepEqual(read({ access_missing: reason }), { kind: "missing", reason });
+  for (const reason of ["not-readable", "rules-not-readable", "too-many"]) assert.deepEqual(read({ access_missing: reason }), { kind: "missing", reason });
   assert.deepEqual(read({ access_missing: "a later reason" }), { kind: "missing", reason: "not-known" });
   // Nothing is left out: another kind keeps its name and level, another level and condition are as they came.
   const later = { gets: [
