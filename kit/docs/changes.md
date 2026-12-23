@@ -29,6 +29,14 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. Every installed app runs with two of the C library's memory pools** (T522;
+  [environment.md](environment.md), "The memory pools"). 34 to 42 MB less private memory an app on arm64
+  and 1 to 4 on x86_64, with starts and frames as before. The scripts that start an app set it, on the
+  image and in a Flatpak; nothing is declared.
+  - A program your app starts is no longer handed `MALLOC_ARENA_MAX`, whoever set it.
+  - An app that runs without a window no longer starts itself a second time, which cost about 14 ms.
+  - `npx kit-react start` in a checkout does not set the limit, so an app reads heavier there.
+
 - **New. One program can show several shell surfaces** (T808; [shell-surfaces.md](shell-surfaces.md),
   "Several surfaces"). For the desktop's own parts; an app with a window sees no difference.
   - Mount as many `<ShellSurface>` as you want, each with its own name, level, size, pointer, keyboard,

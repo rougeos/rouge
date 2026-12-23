@@ -633,11 +633,9 @@ What changes for an app that declares it:
 - **Its JavaScript runs in a worker** (the default, [threads.md](threads.md)): the interface
   thread runs Node's loop through the window's state, which the app gives up while it has none.
   The launcher refuses the other models for it.
-- **Its memory with no window.** The window's drawing parts are given back when it closes. On
-  Linux the launcher starts itself once again as it starts (the same process, `execve`) with the
-  allocator's pools set to two (`MALLOC_ARENA_MAX=2`), unless the environment sets them already:
-  without it the pools of the process's threads held most of what a kept process held (T486's
-  figures, in the proposal, section 2). And 50 ms after the window's tree is released, the
+- **Its memory with no window.** The window's drawing parts are given back when it closes. As every
+  installed app, it runs with two of the C library's memory pools
+  ([environment.md](environment.md), "The memory pools"). And 50 ms after the window's tree is released, the
   framework asks the worker's JavaScript heap for one collection that gives its pages back (V8's
   last resort), unless a launch, a window or the process's end comes first (T541;
   `packages/react/src/release.ts`): Files held 40 to 43 MB at rest after 60 closes with it, flat,
@@ -650,7 +648,7 @@ What changes for an app that declares it:
   what is dead, not what the app holds: a cache kept in the worker across the close costs its size
   for as long as the app is kept, so keep there only what makes the next window fast.
 
-- **What a program it starts inherits.** `MALLOC_ARENA_MAX=2` and the `KIT_` variables
+- **What a program it starts inherits.** The `KIT_` variables
   (`KIT_APP_ID`, `KIT_RUNS_WITHOUT_WINDOW`, `KIT_WINDOWLESS`), as any app's child inherits
   `KIT_APP_ID`: an app that starts others' programs clears from their environment what it does
   not mean to pass.

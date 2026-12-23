@@ -15,17 +15,16 @@ test("the unit is named as spec 32 names an app's unit, escaped as systemd escap
   assert.equal(systemdEscape(".x/y z"), "\\x2ex-y\\x20z");
 });
 
-test("an app that runs without a window starts with none, with two pools, and comes back after a crash", () => {
+test("an app that runs without a window starts with none, and comes back after a crash", () => {
   const f = serviceFiles({ id: "com.rougeos.Files", name: "Files", runsWithoutWindow: true }, { installed: "/usr/lib/rouge/apps/files" });
   assert.deepEqual(Object.keys(f), ["applications/com.rougeos.Files.desktop", "dbus-1/services/com.rougeos.Files.service", "systemd/user/app-com.rougeos.Files.service"]);
   const unit = f["systemd/user/app-com.rougeos.Files.service"];
   assert.match(unit, /^ExecStart=\/usr\/bin\/kit-react start --app \/usr\/lib\/rouge\/apps\/files --bundle \/usr\/lib\/rouge\/apps\/files\/dist\/app\.mjs --windowless --from-bus$/m);
-  assert.match(unit, /^Environment=MALLOC_ARENA_MAX=2$/m);
   assert.match(unit, /^Slice=app\.slice$/m);
   // The unit follows the app's name (T579): stopped as the name goes, started once it is owned.
   assert.match(unit, /^Type=dbus$/m);
   assert.match(unit, /^BusName=com\.rougeos\.Files$/m);
-  assert.deepEqual(keys(unit), ["Description", "StartLimitIntervalSec", "Type", "BusName", "Slice", "ExecStart", "ExecStopPost", "Environment", "Restart", "RestartSec", "RestartSteps", "RestartMaxDelaySec", "TimeoutStopSec"]);
+  assert.deepEqual(keys(unit), ["Description", "StartLimitIntervalSec", "Type", "BusName", "Slice", "ExecStart", "ExecStopPost", "Restart", "RestartSec", "RestartSteps", "RestartMaxDelaySec", "TimeoutStopSec"]);
   const bus = f["dbus-1/services/com.rougeos.Files.service"];
   assert.deepEqual(keys(bus), ["Name", "Exec", "SystemdService"]);
   assert.match(bus, /^Exec=\/bin\/false$/m);
@@ -33,9 +32,9 @@ test("an app that runs without a window starts with none, with two pools, and co
   assert.match(f["applications/com.rougeos.Files.desktop"], /^DBusActivatable=true$/m);
 });
 
-test("an app without the field starts with its window, without the pools, and is not restarted", () => {
+test("an app without the field starts with its window, and is not restarted", () => {
   const unit = serviceFiles({ id: "com.rougeos.Tasks", name: "Tasks" }, { installed: "/usr/lib/rouge/apps/tasks" })["systemd/user/app-com.rougeos.Tasks.service"];
-  assert.doesNotMatch(unit, /--windowless|MALLOC_ARENA_MAX|Restart=/);
+  assert.doesNotMatch(unit, /--windowless|Restart=/);
   assert.match(unit, /^ExecStart=.* --from-bus$/m);
   assert.deepEqual(keys(unit), ["Description", "StartLimitIntervalSec", "Type", "BusName", "Slice", "ExecStart", "ExecStopPost", "TimeoutStopSec"]);
   assert.match(unit, /^Type=dbus$/m);

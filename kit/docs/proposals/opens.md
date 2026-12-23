@@ -224,7 +224,7 @@ started either by the bus, for a call it holds, or by a start through the unit, 
 launch to the app once its name is owned (step 2). A process started with `--from-bus`:
 
 1. Runs the launcher: `cli.mjs` and `launch.mjs`. These read the declaration, set the
-   environment, give a kept app its second start with the two pools (`keptArenas`), load the
+   environment, load the
    native module, and set the default fonts and autocorrect.
 2. Claims its name (`claimInstance`, `bus.rs`), serving its object before it asks for the name, as
    today.

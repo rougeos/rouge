@@ -606,8 +606,6 @@ Type=dbus
 BusName=com.rougeos.Files
 Slice=app.slice
 ExecStart=/usr/bin/kit-react start --app /usr/lib/rouge/apps/files --windowless
-# Only for an app that runs without a window: saves the launcher's one new start (step 1).
-Environment=MALLOC_ARENA_MAX=2
 # Only for an app that runs without a window: after a crash, 1 s, then longer each time, to 30 s.
 Restart=on-failure
 RestartSec=1
@@ -939,6 +937,9 @@ window of 40 rows), ten rounds each:
 Private memory (smaps' Private_Dirty) 34.2 MB with the window open, 32.9 MB kept with none. The
 launcher's new start costs about 14 ms of every cold start of such an app; a unit file that sets
 `MALLOC_ARENA_MAX=2` itself (step 3) saves it.
+
+Since T522 there is no second start: the script that starts any installed app sets the limit before
+Node runs ([environment.md](../environment.md), "The memory pools"), and the units do not name it.
 
 **Step 2. A launch that reaches it (kit).**
 

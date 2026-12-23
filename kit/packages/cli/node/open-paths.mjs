@@ -31,7 +31,7 @@ const REPLACEMENT = "\uFFFD";
 /** The options of kit-react's commands that take a value. The argument after one is its value,
  *  whatever it looks like, never an option of its own (`--bundle --new-instance` names a bundle,
  *  and starts no instance of its own). Every reader of a command line goes through this table
- *  (readArgs): the split at `--files` and `--`, the paths, the start again's rewrite, and
+ *  (readArgs): the split at `--files` and `--`, the paths, the app's folder, and
  *  cli.mjs's `opt` and `flag`. */
 export const VALUE_OPTIONS = new Set(["--app", "--bundle", "--size", "--title-bar", "--open", "--entry", "--css", "--out", "--id", "--name", "--installed", "--launcher", "--order", "--framework", "--arch"]);
 
@@ -65,27 +65,11 @@ export function splitStart(argv) {
 /** A path made absolute against `cwd` as an open passes it on: nothing folded. */
 const absolute = (p, cwd) => (p.startsWith("/") ? p : `${cwd.endsWith("/") ? cwd : `${cwd}/`}${p}`);
 
-/** A start's arguments with what names a place made absolute against `cwd`, the folder the
- *  person started from, nothing folded (a `..` after a link is the system's to follow, as the
- *  first process's change of folder follows it): each `--open` path, each after `--files`, and
- *  `--app`'s folder. The start changes folder to `--app`'s, and an app that runs
- *  without a window starts itself again (launch.mjs, keptArenas): that second process is handed
- *  these, so that it opens what the first was asked to. Call it after openPaths has checked them. */
-export function absoluteStart(argv, cwd) {
-  const { items, end, files } = readArgs(argv);
-  const out = [...argv];
-  for (const { name, value, at } of items) {
-    if ((name !== "--open" && name !== "--app") || value === undefined) continue;
-    if (name === "--app") appFolder(value, cwd);
-    out[at + 1] = absolute(value, cwd);
-  }
-  files.forEach((p, i) => (out[end + 1 + i] = absolute(p, cwd)));
-  return out;
-}
-
-/** `--app`'s folder, refused by the rule a path is (openPaths): one that holds U+FFFD may be
- *  another folder than the one meant, and so may a relative one from a folder whose name does. */
-function appFolder(v, cwd) {
+/** Refuses `--app`'s folder by the rule a path is refused by (openPaths): one that holds U+FFFD may
+ *  be another folder than the one meant, and so may a relative one from a folder whose name does. */
+export function checkAppFolder(own, cwd) {
+  const v = readArgs(own).items.find(({ name }) => name === "--app")?.value;
+  if (v === undefined) return;
   if (v.includes(REPLACEMENT)) {
     throw new Error(`--app: the folder's name holds U+FFFD, which stands for bytes of the command line that are not UTF-8, so it may be another folder than the one meant: give the app's folder by a name that is text`);
   }

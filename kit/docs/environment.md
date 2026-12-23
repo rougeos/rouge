@@ -24,6 +24,7 @@ the backend, whatever the app.
 | `KIT_OVERLAY_SURFACES` | `crates/backend-rune/src/popups.rs` | `1`: menus, selects and context menus open in a surface of their own and may leave their window (docs/overlays.md). Default: drawn in the window. |
 | `KIT_OVERLAY_TRACE` | `crates/backend-rune/src/popups.rs` | `1`: print when each overlay's first frame is out, and where each one in a surface of its own was placed. |
 | `KIT_THREAD` | `packages/cli/node/launch.mjs` | Where a production bundle's JavaScript runs: `worker` (the default, D76) or `interface` (`docs/threads.md`). `kit-react start --interface`, `--worker` and `--single` choose the same way. Dev mode always uses a worker. |
+| `MALLOC_ARENA_MAX` | The C library, as the process starts | At most this many pools of memory, where it would keep one for each thread. The two scripts that start an installed app set 2 (`os/files/kit-launcher/kit-react`, `os/files/delivery/kit-run`) unless it is set; `launch.mjs` then takes it from the app's environment, so no program the app starts has it. "The memory pools", below, says why. A start in a checkout does not set it; the checks do (`tests/lib/kitapp.py`). |
 | `KIT_TITLE` | `launch.mjs` | The window's title. Default `kit`. |
 | `KIT_TITLE_BAR` | `crates/core/src/backend.rs` (`TitleBar::from_env`) | `hidden`: open the window without its title bar, the app drawing its own bar (docs/protocol.md, "The window's title bar"). Default `shown`. `kit-react start` and `dev` set it from `--title-bar`, or else from `kit.titleBar` in the app's package.json (T561); `launch` from its `titleBar` option. Set by hand, it counts only where neither says. |
 | `KIT_SIZE_ASKED` | `packages/react/src/reconciler.ts` | `1`: this start was given a size (`--size`, or `launch({ size })`), which wins over the one the app gives its window's content (`<Window initialContentSize>`, T668). The launcher's own channel to the app's thread: it sets it, and clears it for a start with no size of its own. |
@@ -41,6 +42,28 @@ the backend, whatever the app.
 | `KIT_LAUNCHED_AT` | `packages/react/src/reconciler.ts` | Set by the launcher (wall-clock milliseconds) so the app can report its start-up time. Not set by hand. |
 | `KIT_WEB_DATA` | `crates/node-host/src/web.rs` | The web view's profile folder. Default: `kit-web` in the system's temporary folder. |
 | `KIT_CEF_DIR`, `KIT_WEB_HELPER`, `KIT_WEB_FLAGS` | `crates/web-cef` | The stand-in web engine's distribution folder, its helper executable, and extra engine flags (`docs/web-view.md`, `crates/web-cef/fetch.sh`). |
+
+### The memory pools
+
+Measured with `tests/bench/pools.py` (T522) on hosted runners with 4 processors, the window open, four
+rounds in turn (runs 51429120979, 51429226781, 51429216012). Private memory in MB, for Messages, Tasks
+and Files:
+
+| | Nothing set | Two pools | The C library's huge pages off |
+| --- | --- | --- | --- |
+| arm64, huge pages for those that ask | 91 / 142 / 102 | 52 / 109 / 65 | 52 / 110 / 64 |
+| arm64, huge pages for everyone | 95 / 149 / 106 | 53 / 113 / 70 | 55 / 113 / 69 |
+| x86_64, huge pages for everyone | 57 / 113 / 68 | 54 / 111 / 67 | 56 / 113 / 69 |
+
+- **Why arm64 gains so much more:** there the C library asks for huge pages itself, so each of an
+  app's 22 pools holds 2 MB, whatever is in it.
+- **Why not the library's huge pages off,** which gives as much back: it made a start on arm64 4 to 21 ms
+  longer. Two pools cost no start time that shows.
+- **Why not the kernel's setting:** the first row is with huge pages only for those that ask, and the
+  library asks.
+- **Frames** were alike in every column to the 95th percentile, while a list glides. Over 25 ms: 2 of about
+  110,000, one with two pools and one with huge pages off.
+- Not measured: the painter on a graphics card.
 
 ## Diagnostics and measurements
 

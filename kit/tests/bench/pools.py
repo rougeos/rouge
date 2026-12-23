@@ -16,9 +16,7 @@ list with pictures decoded beside it. Told of each:
 - `frame`: from one frame to the next while the list glides; `work`: a frame's own update and encoding.
   The longest ones are what a person sees, so p99 and the longest are told beside the middle.
 
-`none` gives the variable a value the C library refuses, so that it uses its own limit, and Files does
-not start itself again with two pools as it otherwise does (packages/cli/node/launch.mjs, keptArenas).
-That it holds is seen from the count of pools. `-small` also has the C library ask for no huge pages:
+`none` gives the variable a value the C library refuses, so that it uses its own limit. That it holds is seen from the count of pools. `-small` also has the C library ask for no huge pages:
 where it does ask, each pool that is touched at all holds a whole one, 2 MB (`huge`). A bench, not a check: it fails only when it cannot measure.
 """
 import argparse, json, os, random, re, shutil, statistics, subprocess, sys, tempfile, time
