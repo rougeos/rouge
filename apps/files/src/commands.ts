@@ -1,4 +1,4 @@
-import { Back, command, defineShortcuts, Forward, SelectAll, STANDARD_SHORTCUTS } from "@rouge-kit/commands";
+import { Back, command, defineShortcuts, Forward, SelectAll, STANDARD_ALTERNATES, STANDARD_SHORTCUTS } from "@rouge-kit/commands";
 import { t } from "@rouge-kit/intl";
 
 //
@@ -16,4 +16,6 @@ export const FILES_KEYMAP = defineShortcuts([Open, Back, Forward, EnclosingFolde
   "edit.selectAll": "Mod+A",
 }, {
   "file.open": "Mod+Down",
+  "go.back": STANDARD_ALTERNATES["go.back"],
+  "go.forward": STANDARD_ALTERNATES["go.forward"],
 });
