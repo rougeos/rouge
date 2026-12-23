@@ -168,12 +168,32 @@ class Fake:
         self.proc.wait(5)
 
 
-def start_helper(extra_env=None, drop=(), stderr=None, program=HELPER):
+# What the helpers say on their standard error, but where a case reads it: apart, so that it breaks no
+# line of the results.
+log = open(os.path.join(state, "log"), "w+b")
+
+
+def start_helper(extra_env=None, drop=(), stderr=log, program=HELPER):
     e = dict(env, **(extra_env or {}))
     for k in drop:
         e.pop(k, None)
     proc = subprocess.Popen([program, "player"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr, env=e)
     return proc, Lines(proc)
+
+
+def close(proc):
+    """Closes a helper's input: how it ended, and the seconds it took. One that goes on is a failure."""
+    t = time.monotonic()
+    proc.stdin.close()
+    try:
+        code = proc.wait(2)
+    except subprocess.TimeoutExpired:
+        code = None
+        proc.kill()
+        proc.wait()
+    if code != 0:
+        report(False, "a-helper-ends-with-its-input", f"exit {code}")
+    return code, time.monotonic() - t
 
 
 def send(proc, obj):
@@ -219,7 +239,7 @@ try:
     send(helper, {"write": SOURCE, "id": 1, "value": {"action": "play", "player": 1}})
     line = out.json()
     report(line == {"source": SOURCE, "write": 1, "result": "unavailable"}, "no-bus-write", json.dumps(line))
-    helper.stdin.close(); helper.wait(2)
+    close(helper)
 
     # A bus that lets nobody follow it: nothing is known, and a watch of the artwork and a write are
     # answered as with no bus.
@@ -241,7 +261,7 @@ try:
     lines = [line, out.json(), out.json()]
     report(lines == [{"source": SOURCE, "state": "unknown"}, {"source": "player.artwork", "state": "noService"},
                      {"source": SOURCE, "write": 1, "result": "unavailable"}], "no-subscription", json.dumps(lines))
-    helper.stdin.close(); helper.wait(2)
+    close(helper)
     os.kill(int(deaf.stdout.split()[1]), signal.SIGTERM)
 
     # No address given: the bus in the session's runtime folder, as zbus finds it, by a player there.
@@ -250,7 +270,7 @@ try:
     out.json()
     line = out.json()
     report(value(line) and value(line)["title"] == "Near", "no-address-the-runtime-folders-bus", json.dumps(line))
-    helper.stdin.close(); helper.wait(2)
+    close(helper)
     near.quit()
 
     # The bus, no player.
@@ -553,7 +573,7 @@ try:
     until_value(out, lambda v: v["appId"] == "org.example.beta" and v["state"] == "playing")
     was = anonymous(helper.pid)
     for f in many:
-        f.begin({"flood": 4000})
+        f.begin({"flood": 100_000})
     times = []
     for i in range(4):
         time.sleep(0.8)
@@ -566,6 +586,14 @@ try:
     report(max(times) <= 1.0 and len(are_flooding) == len(many), "one-among-31-that-speak-without-end-is-shown",
            f"after {', '.join(f'{t * 1000:.0f}' for t in times)} ms, {len(are_flooding)} of {len(many)} speaking still")
     report(grown <= 2048, "and-the-helper-does-not-grow", f"{grown} kB more than the {was} before")
+    # A helper that starts among them: its first value is as soon there.
+    t = time.monotonic()
+    other, other_out = start_helper()
+    other_out.json()
+    line = other_out.json(5.0)
+    took = time.monotonic() - t
+    report(value(line) and value(line)["isPresent"] and took <= 2.0, "one-that-starts-among-them-too", f"{json.dumps(value(line) and value(line)['title'])} in {took:.2f} s")
+    close(other)
     for f in many:
         f.proc.kill()
         f.proc.wait()
@@ -596,7 +624,7 @@ try:
     fresh_out.json(); fresh_out.json()
     time.sleep(1)
     print(f"INFO player.helper-memory: a helper started with two players there, {memory(fresh.pid)}", flush=True)
-    fresh.stdin.close(); fresh.wait(2)
+    close(fresh)
 
     # A player's words in the log, from a read it refuses and from a write that it answers as if it
     # had gone: still a line of the helper's own, with no control character, and cut.
@@ -609,7 +637,7 @@ try:
         delta.tell({"gone": words, "status": "Playing"})
         v, _ = until_value(other_out, lambda v: v["appId"] == "org.example.delta" and v["state"] == "playing")
         a, _ = write(other, other_out, 1, "next", v and v["player"])
-        other.stdin.close(); other.wait(2)
+        close(other)
         said.seek(0)
         got = said.read().decode()
     lines = got.splitlines()
@@ -664,7 +692,7 @@ try:
     v, _ = until_value(other_out, lambda v: v["title"] == "Back", 1.0)
     report(was and v and v["player"] != was["player"] and v["appId"] == "org.example.back", "one-that-comes-back-is-another", f"{was and was['player']}, then {json.dumps(v)}")
     back.quit()
-    other.stdin.close(); other.wait(2)
+    close(other)
     beta.tell({"status": "Paused"})
     out.drain(0.8)
 
@@ -702,17 +730,12 @@ try:
     v, _ = until_value(shipped_out, lambda v: v["title"] == "shipped")
     report(v and v["appId"] is None, "app-of-no-app-by-the-shipped-program", json.dumps(v))
     one.quit()
-    shipped.stdin.close(); shipped.wait(2)
+    close(shipped)
     out.drain()
 
     # The input closed: the helper ends at once.
-    t = time.monotonic()
-    helper.stdin.close()
-    try:
-        code = helper.wait(2)
-    except subprocess.TimeoutExpired:
-        code = None
-    report(code == 0, "ends-with-its-input", f"exit {code} in {time.monotonic() - t:.2f} s")
+    code, took = close(helper)
+    report(code == 0 and took < 1.0, "ends-with-its-input", f"exit {code} in {took:.2f} s")
     beta.quit(); delta.quit()
 
     # The first connection or the subscription fails, and the bus is right later: said meanwhile, a
@@ -758,9 +781,8 @@ try:
         helper, out = start_helper({"DBUS_SESSION_BUS_ADDRESS": f"unix:path={path}"})
         out.json()
         time.sleep(0.2)
-        t = time.monotonic()
-        helper.stdin.close()
-        report(helper.wait(2) == 0 and time.monotonic() - t < 1.0, f"{name}-ends-while-it-starts", f"{time.monotonic() - t:.2f} s")
+        code, took = close(helper)
+        report(code == 0 and took < 1.0, f"{name}-ends-while-it-starts", f"{took:.2f} s")
         helper, out = start_helper({"DBUS_SESSION_BUS_ADDRESS": f"unix:path={path}"})
         t = time.monotonic()
         out.json()
@@ -780,10 +802,12 @@ try:
         v, _ = until_value(out, lambda v: v["title"] == "Late" and v["state"] == "playing")
         report(v is not None, f"{name}-then-followed", json.dumps(v and v["title"]))
         late.quit()
-        t = time.monotonic()
-        helper.stdin.close()
-        report(helper.wait(2) == 0 and time.monotonic() - t < 1.0, f"{name}-ends-with-its-input")
+        code, took = close(helper)
+        report(code == 0 and took < 1.0, f"{name}-ends-with-its-input", f"{took:.2f} s")
 finally:
+    log.seek(0)
+    for line in log.read().decode(errors="replace").splitlines():
+        print("LOG", line[:200])
     for pid in [bus_pid, *others]:
         try:
             os.kill(pid, signal.SIGTERM)

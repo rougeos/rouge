@@ -131,7 +131,9 @@ nothing. What names the app is the proxy's control group, `app-flatpak-<app id>-
 which an app cannot leave. The number in it names the running instance, and its rights are in
 `$XDG_RUNTIME_DIR/.flatpak/<instance>/info`, as they are after the image's permission ceiling: the
 network is `shared=network;` there. The app cannot reach that file. The folder's `pid` file must name
-a process of the same scope. (All seen on our image, x86_64, 2026-12-23.) An app's id is never taken
+a process of the same scope. (All seen on our image, x86_64, 2026-12-23.) A browser may run a second
+instance of itself for its own sandboxed parts, with a scope of its own and no proxy: the player's
+proxy is in the first, which passes all of the above (seen with Chromium, the same day). An app's id is never taken
 from what the player says of itself: one browser gives another name there.
 
 | The player | May name |
