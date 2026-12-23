@@ -1,12 +1,12 @@
 ---
 id: T632
 title: Files — Declare the Home folder limit for desktop requests
-status: queued
-owner: apps coordinator
+status: in-progress
+owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T06:10Z
-blocked: Waiting for the Kit implementation of the agreed launch check in T630
+updated: 2026-12-23T10:10Z
+blocked: The declaration and regression are staged for Apps review. Exercising the updated launch fixture needs Kit T630 and a Linux files-home run.
 parent: T594
 ---
 
@@ -18,7 +18,7 @@ A person using Show in Files outside Home should get feedback from the requestin
 
 ## Done when
 
-- [ ] Adopt the Kit declaration and keep the existing checks for readable folders in Home.
+- [x] Adopt the Kit declaration and keep the existing checks for readable folders in Home.
 - [ ] Verify the error reaches a caller and the current window, folder, selection and saved state stay intact. Verify a valid folder still opens.
 - [ ] Land on main and tell OS which revision to test.
 
@@ -27,3 +27,24 @@ A person using Show in Files outside Home should get feedback from the requestin
 - 2026-12-23T06:06Z blocked: Waiting for the Kit declaration in T630
 - 2026-12-23T06:10Z Kit agreed to opensWithin set to home, resolved as the user folder. The caller error will be com.rougeos.Launch.NotInHome with no path. Kit has not shipped this yet. OS will verify the result over the session bus.
 - 2026-12-23T06:10Z blocked: Waiting for the Kit implementation of the agreed launch check in T630
+- 2026-12-23T08:40Z unblocked: Kit published the implementation candidate 761af390e for T630. Stage the Files declaration and caller checks locally while Kit finishes its reviews and workflow. Landing still depends on T630.
+- 2026-12-23T08:40Z started: Prepare the existing Home-only launch policy on the Kit candidate in an isolated checkout. Preserve the Files validation and keep the running window, selection and saved state unchanged on refusal.
+- 2026-12-23T08:40Z assigned: Files actions agent
+- 2026-12-23T08:40Z Read D504, T630 and T631. Staging the Files declaration at the Kit 761af390e candidate. Checking existing launch and window-state fixtures before adding focused coverage. No change to the system image.
+- 2026-12-23T08:44Z Staged opensWithin home beside the existing directory declaration in the Files package. Its folder and readability checks are unchanged. Updated the Files README and the existing Linux launch fixture.
+  - The fixture now calls org.freedesktop.Application.Open at com.rougeos.Files, /com/rougeos/Files. It expects com.rougeos.Launch.NotInHome without the path. The windowless branch checks this before its first valid Work open, preserving the bus owner with no window or saved row. The visible checks compare the active process, rows, selection and complete saved record including sort direction after bus and command-line refusals.
+  - The Kit candidate accepted the declaration and applied the expected app ID, type and scope. Focused typechecking and whitespace passed. Eight nonvisual startup checks and four folder and saved-state checks passed. The Python fixture parses. The new bus assertions need the Linux files-home part once T630 is ready. The installed image check belongs to T631.
+- 2026-12-23T08:44Z checked: Adopt the Kit declaration and keep the existing checks for readable folders in Home.
+- 2026-12-23T08:44Z blocked: The declaration and regression are staged for Apps review. Exercising the updated launch fixture needs Kit T630 and a Linux files-home run.
+- 2026-12-23T08:44Z Reviewed the three-file change against 761af390e. The declaration leaves the Files implementation unchanged. The new checks cover an existing window and a running Files with no window, then follow each refusal with a valid open.
+  - Asked Kit about including this in the T630 workflow after its reviews. The actual Linux calls and the installed check on T631 are still pending.
+- 2026-12-23T08:44Z Signed the three reviewed Files paths locally at 64af90112e2224737e72d48af7f9f614919726d8 on kit/t632-files-home. The worktree is clean. No push or workflow. Waiting for Kit T630.
+- 2026-12-23T08:45Z Verified the signature is present, the parent is 761af390e and the diff contains only the three reviewed Files paths. Kit agreed to one joint run with T630 after its review changes and will request the head then. Apps will land only T632 after T630 reaches main.
+- 2026-12-23T08:48Z Kit is correcting a case where Home has two links in its path. Asked which part is linked and what path reaches Files. The Linux cache opens the final user directory without following a link and expects requests under the original Home spelling. Keep those checks while confirming the supported account layout.
+- 2026-12-23T08:49Z Checked the account layout against section 1.1 of spec 04. The account root is mounted read-only with a writable user subvolume. Kit confirmed the linked Home example does not apply to this image and withdrew that proposed change.
+  - Keep the existing Home spelling and the check on its final directory. The joint run still waits for the remaining Kit review follow-up.
+- 2026-12-23T08:50Z Reviewed Kit’s 14946abf4 update against D504 and T557. The agreed caller error covers requests outside Home. Kit can still accept multiple folders within Home, an internal link or a path with a parent step. Files declines those and leaves the original listing intact. A caller can receive success for those three requests.
+  - Kept the current single-folder behavior for this run. The broader question of waiting for Files to accept a request remains separate.
+- 2026-12-23T09:43Z The staged Files change 64af90112 merges cleanly with Kit T630 at b89de8a9f. The result adds only the three reviewed Files paths. The patch also applies cleanly on main with T635. Kit now accepts opensWithin in the packaging declaration.
+  - Use the updated Kit branch for the joint run. The original branch includes an older Kit version and cannot be merged into main directly.
+- 2026-12-23T10:10Z Preflighted the Files declaration against the latest Kit T630 at d698c97a8. The merge is clean and preserves exactly the reviewed Files diff in three paths. Kit has queued the CLI check. T706 and T707 use a separate joint run.

@@ -1,11 +1,11 @@
 ---
 id: T584
 title: Launch serving: bounds against one misbehaving local client
-status: in-progress
+status: done
 owner: launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T06:55Z
+updated: 2026-12-23T08:35Z
 ---
 
 ## Goal
@@ -21,11 +21,11 @@ Also from that look: a message that is no launch at all (a ping, an introspectio
 
 ## Done when
 
-- [ ] The caller's read is bounded off the serving thread; a caller that was allowed is remembered by its unique name and costs no question again; a check for each
-- [ ] A slow open does not hold an activate past its bound: the design chosen and written first (judging off the serving thread, or one open in flight with the rest refused at once)
-- [ ] A start with no window reaches a process that holds the name without the app's code, and is sent again when that process is ending: the call it uses named with its licence to exist, since it is a new thing a client can ask
-- [ ] A message that is no launch: decided with a measurement of what the bus library lets us see, either noted as a refusal for a start by the bus or written as a limit with its reason
-- [ ] Both outside readers on the serving file as landed, before merging
+- [x] The caller's read is bounded off the serving thread; a caller that was allowed is remembered by its unique name and costs no question again; a check for each
+- [x] A slow open does not hold an activate past its bound: the design chosen and written first (judging off the serving thread, or one open in flight with the rest refused at once)
+- [x] A start with no window reaches a process that holds the name without the app's code, and is sent again when that process is ending: the call it uses named with its licence to exist, since it is a new thing a client can ask
+- [x] A message that is no launch: decided with a measurement of what the bus library lets us see, either noted as a refusal for a start by the bus or written as a limit with its reason
+- [x] Both outside readers on the serving file as landed, before merging
 
 ## Log
 
@@ -201,3 +201,24 @@ Also from that look: a message that is no launch at all (a ping, an introspectio
 - 2026-12-23T06:04Z Train merge for the joint run: pushed 723de628c [skip ci] with main b84653c30, t530 04c6f4259, t535 e95c9296f, t596 5aac5949c; one conflict, changes.md, entries kept in landing order; pin c1ac1d45.
 - 2026-12-23T06:05Z The landing goes as a train of four, on one hosted run of the tree main will end at: kit/t584-serving-bounds at 723de628 holds main (b84653c3), the blur's app half (04c6f425), menus built in (e95c9296), the input tool's fix (5aac5949) and launch serving's step 3, with the renderer pinned at c1ac1d45 everywhere. The coordinator checked that it contains the four heads and main, and started the run at 06:08Z. When it is read green the four land as one squash each, in that order, and main's kit tree is compared with the run's.
 - 2026-12-23T06:55Z On main, 2026-12-23, after run 51262188453, read by the coordinator on both architectures and macOS; main's code equals the tree it judged.
+- 2026-12-23T08:35Z No work is left here on the agent's side: all of it is on main (074ec8af), which is why the task went quiet. It waits for the coordinator to go through the Done when items and close it.
+  - Where to read each: callers remembered, kit_core::launch::Verdicts; the slow open, opens.md, "A running app"; the start with no window and a message that is no launch, opens.md, "An app the bus starts: option C".
+- 2026-12-23T08:35Z checked: The caller's read is bounded off the serving thread; a caller that was allowed is remembered by its unique name and costs no question again; a check for each
+- 2026-12-23T08:35Z checked: A slow open does not hold an activate past its bound: the design chosen and written first (judging off the serving thread, or one open in flight with the rest refused at once)
+- 2026-12-23T08:35Z checked: A start with no window reaches a process that holds the name without the app's code, and is sent again when that process is ending: the call it uses named with its licence to exist, since it is a new thing a client can ask
+- 2026-12-23T08:35Z checked: A message that is no launch: decided with a measurement of what the bus library lets us see, either noted as a refusal for a start by the bus or written as a limit with its reason
+- 2026-12-23T08:35Z checked: Both outside readers on the serving file as landed, before merging
+- 2026-12-23T08:35Z done
+
+## Result
+
+One misbehaving program of the person's can no longer keep an app's launches from being served. Each way found has a bound, and a check.
+
+- A flood of calls from one connection costs that connection only.
+- A slow disk behind an Open no longer holds up an activate: answered in 2 to 10 ms meanwhile.
+- A start that meets a process not running the app's code goes on by itself. This needed no new call that any program could send.
+- A message that is no launch opens nothing.
+
+Both outside readers read the serving code before it landed, and their findings were fixed (run 51254391661, then 51262188453 on the landed tree).
+
+One accepted limit is written down: a caller that keeps sending slow Opens can hold the one slot for them, and others are told busy for up to 12 s.

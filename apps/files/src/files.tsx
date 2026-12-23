@@ -57,7 +57,6 @@ const SidePane = tiwi(Column)`
   w-[200px]
   shrink-0
   h-full
-  pt-1
 `;
 
 //

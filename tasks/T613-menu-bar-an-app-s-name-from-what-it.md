@@ -5,7 +5,8 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:10Z
+updated: 2026-12-23T09:50Z
+blocked: step 2 (names read from installed apps' own files) starts after T677's artwork has landed: the same agent does both
 ---
 
 ## Goal
@@ -57,3 +58,4 @@ Two steps:
 - 2026-12-23T06:07Z The apps coordinator, 2026-12-23, on step 2's names: agreed on app catalogs and one marked name for the bar, the launcher and the desktop entry; Files has a plain kit.name today and uses the intl package for its interface, with nothing in its build against it; the stable id stays for storage and launch.
 - 2026-12-23T06:30Z The apps side agreed to app names from the app's catalogs, with one marked name for the bar, the launcher and the desktop entry (told by the coordinator). Step 2's build still waits for the coordinator's word.
 - 2026-12-23T08:10Z Quiet on purpose: step 1 is on main. Step 2 (names of installed apps, read from what they installed) waits for the coordinator's word, after the same agent's artwork program (T677) has been read.
+- 2026-12-23T09:50Z blocked: step 2 (names read from installed apps' own files) starts after T677's artwork has landed: the same agent does both
