@@ -135,15 +135,16 @@ parent takes no clicks and no keys, and a press on it brings the dialog forward.
 - **It ends when the dialog closes, when the parent closes, or when Files does not answer.** The 15
   seconds of section 4 have no part in it: they are how the asking app learns that nobody will answer.
 
-**When a new dialog takes the keyboard:** only if the asking window is still the active one, and nothing
-was typed or pressed since the request. Otherwise it opens above its parent without the keyboard, and the
-person goes on typing. So a slow start swallows no typing, and takes nothing from a draft opened later.
-It must fit the rules of the activation tokens (T511).
+**When a new dialog takes the keyboard:** only if its parent has it at that moment, and the person is not
+typing there. Otherwise it opens above its parent without the keyboard, and the person goes on typing. So
+a slow start does not interrupt typing, and takes nothing from a draft opened later.
 
-**Open:** how the compositor knows what came since the request. It sees only the dialog appear, and the
-portal's request for a file carries no activation token, unlike Open With's (read). It could count from
-the moment the asking app got its window's handle, which is just before the request for an app that takes
-one each time, but not for one that keeps it. To be settled with T511.
+The compositor needs to know nothing of the request, which carries no activation token (read). **What
+counts as typing is open**, to be settled with the activation tokens (T511):
+- the kit coordinator's start: a key pressed in the parent in the last half second;
+- that would also catch the person who opens the dialog by the keyboard, since Ctrl+O, or Return on
+  Attach, is itself a key pressed just before. So, proposed: **two plain keys in the last second**, not
+  counting modifiers, and counting again from zero after a shortcut. The numbers are to be tuned.
 
 **When Files does not answer,** two cases:
 - **Its drawing thread hangs.** The compositor pings an app when the person acts on its window, and marks
@@ -151,9 +152,9 @@ one each time, but not for one that keeps it. To be settled with T511.
   hold is let go; an answer takes it again if the dialog is still there.
 - **Its JavaScript hangs in the worker,** the framework's default. The drawing thread still answers the
   ping, so the compositor sees nothing. The framework can: `Alive` comes in outside the app's code. If the
-  app has not answered it for 3 seconds, the framework takes the modal mark off the dialog, and puts it
-  back when the app answers. That is 8 seconds at most, with a question every 5. **Open:** this second
-  half is not agreed yet.
+  app has not answered it for 3 seconds, the framework takes the modal mark off the dialog. It puts it
+  back with the answer, if the dialog still has the keyboard. That is 8 seconds at most, with a question
+  every 5. The protocol lets a shown window change its mark (`unset_modal`, read).
 
 **What the compositor does with the parent.** The dialog opens centered over it, is kept above it, and is
 raised, minimized and moved to another desktop with it. When it closes, the keyboard goes back to the
@@ -215,6 +216,7 @@ Once the compositor has its part (T664):
   stuck;
 - a press on a held window, and the app's other window meanwhile;
 - a slow start, with typing going on in the asking window, and with a second draft opened meanwhile;
+- a dialog opened by Ctrl+O and by Return on a button, which shows at once and takes the keyboard;
 - two drafts of Mail, each with an Attach dialog, one draft closed;
 - a handle that expires;
 - a dialog that ends after the person went to another window, and one whose window is closed.
