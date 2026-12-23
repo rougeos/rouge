@@ -65,6 +65,8 @@ export type StartResult =
   - From an ordinary window there is no token yet: the app opens all the same, maybe behind.
   - `openFile` gets the same in this step.
 - **Same bounds as opening a file:** 10 seconds to start, 12 for the answer, and a `signal`.
+- **Asked to start, it may have it.** From that moment a start that is given up, or that nobody answers for, is
+  `noAnswer`. A file is different: until the app is there and is sent the file, giving up is `canceled`.
 
 ## Settled
 

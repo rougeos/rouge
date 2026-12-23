@@ -78,7 +78,8 @@ export type StartResult =
   /** This process runs in a sandbox, where no app can be started this way. */
   | { readonly kind: "refused"; readonly reason: "sandboxed" }
   | { readonly kind: "refused"; readonly reason: "byApp"; readonly app: TargetApp }
-  /** It was asked and gave no answer in time. It may still open. */
+  /** It was asked, or was being started, and nothing came of it in time, or before the `signal`. It may
+   *  still open. */
   | { readonly kind: "noAnswer"; readonly app: TargetApp }
   /** It could not be started, or needs a terminal. Its name is its id where its entry could not be read
    *  in time. */

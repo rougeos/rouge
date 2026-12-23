@@ -1737,6 +1737,15 @@ impl Deliver for Apps {
             eprintln!("kit: {} was not opened{}: {why}", launch::printable(id), if uris.is_empty() { "" } else { " with a file" });
             Handed::NotStarted
         };
+        // Asked to start, with no answer that says it will not. The files are still here; with none, the
+        // start was all there was, and it may have it.
+        let not_seen = |why: &str| {
+            if !uris.is_empty() {
+                return not_started(why);
+            }
+            eprintln!("kit: {} may have started, or not: {why}", launch::printable(id));
+            Handed::NoAnswer
+        };
         let Some(path) = object_path(id) else { return not_started("its id is not a bus name") };
         let conn = match BusAt::for_request(handing).connect(SETUP_WITHIN) {
             Ok(c) => c,
@@ -1751,6 +1760,8 @@ impl Deliver for Apps {
             platform_data.insert(TOKEN_IN_CALL.into(), Value::Str(token));
         }
         let mut deadline = Instant::now() + UNIT_WITHIN;
+        // Of an app too whose processes each end as they are asked, however long each takes to say so.
+        let last = deadline + FORWARD_OPEN_WITHIN;
         let start = |deadline: Instant| match &unit {
             Some(unit) => start_unit(&conn, unit).map(drop),
             // Answered once the app holds the name, or cannot be started.
@@ -1767,14 +1778,14 @@ impl Deliver for Apps {
                 Ok(owner) => {
                     let sent = Instant::now();
                     let within = if asked.is_some() { FORWARD_OPEN_WITHIN } else { RUNNING_OPEN_WITHIN };
+                    let within = within.min(last.saturating_duration_since(sent));
                     match open_in(&conn, &owner, &path, uris, &platform_data, within, handing) {
                         Some(Handed::Taken) if asked.is_none() => return Handed::TakenByRunning,
                         Some(reply) => return reply,
                         None => {}
                     }
                     // Not time spent waiting for the name.
-                    deadline += sent.elapsed();
-                    handing.did_not_arrive();
+                    deadline = (deadline + sent.elapsed()).min(last);
                 }
                 Err(NoOwner::Gone) => {}
                 Err(why) => return not_started(&why.line(id, unit.as_deref())),
@@ -1786,7 +1797,8 @@ impl Deliver for Apps {
                 return Handed::NotHanded;
             }
             if Instant::now() >= deadline {
-                return not_started(&format!("it did not take its name within {} s", UNIT_WITHIN.as_secs()));
+                let why = format!("it did not take its name within {} s", UNIT_WITHIN.as_secs());
+                return if asked.is_some() { not_seen(&why) } else { not_started(&why) };
             }
             // As in `through_unit`: a run that ended after it was asked for, never seen to start.
             if let (Some(unit), Some((_, _, since))) = (&unit, asked)
@@ -1796,10 +1808,15 @@ impl Deliver for Apps {
             }
             if asked.is_none_or(|(times, at, _)| at.elapsed() >= launch::unit_again_after(times)) {
                 let (times, since) = asked.map_or_else(|| (0, monotonic_us()), |(times, _, since)| (times, since));
+                // Here and not only above: the manager was asked since.
+                if !handing.may_start() {
+                    return Handed::NotHanded;
+                }
                 if let Err(e) = start(deadline)
                     && asked.is_none()
                 {
-                    return not_started(&launch::printable(&e.to_string()));
+                    let why = launch::printable(&e.to_string());
+                    return if launch::after_call(call_error(&e).as_deref()) == AfterCall::Unknown { not_seen(&why) } else { not_started(&why) };
                 }
                 asked = Some((times + 1, Instant::now(), since));
             }
@@ -1950,14 +1967,15 @@ fn start_as_service(conn: &Connection, manager: &str, id: &str, command: &Comman
     }
 }
 
-/// `Open` with `uris`, or `Activate` with none, sent to `owner`, whose answer is waited for `within`. None when it is known
-/// not to have reached the app, which was ending: another process may take its name.
+/// `Open` with `uris`, or `Activate` with none, sent to `owner`, whose answer is waited for `within`.
+/// Sent again to one that is busy, unless the request was given up meanwhile. None when it is known not to
+/// have reached the app, which was ending: another process may take its name.
 fn open_in(conn: &Connection, owner: &str, path: &str, uris: &[String], platform_data: &VarDict, within: Duration, handing: &Handing) -> Option<Handed> {
-    if !handing.may_go() {
-        return Some(Handed::NotHanded);
-    }
     let first_sent = Instant::now();
     loop {
+        if !handing.may_go() {
+            return Some(Handed::NotHanded);
+        }
         let left = within.saturating_sub(first_sent.elapsed());
         let answer: Result<(), _> = if uris.is_empty() {
             conn.call(Some(owner), path, Some(APPLICATION), "Activate", &(platform_data.clone(),), left)
@@ -1967,8 +1985,15 @@ fn open_in(conn: &Connection, owner: &str, path: &str, uris: &[String], platform
         let Err(e) = answer else { return Some(Handed::Taken) };
         let name = call_error(&e);
         match launch::after_call(name.as_deref()) {
-            AfterCall::Again if first_sent.elapsed() + launch::BUSY_AGAIN_EVERY < within => std::thread::sleep(launch::BUSY_AGAIN_EVERY),
-            AfterCall::Retry => return None,
+            // It has nothing of the call: until the next, the files are here.
+            AfterCall::Again if first_sent.elapsed() + launch::BUSY_AGAIN_EVERY < within => {
+                handing.did_not_arrive();
+                std::thread::sleep(launch::BUSY_AGAIN_EVERY);
+            }
+            AfterCall::Retry => {
+                handing.did_not_arrive();
+                return None;
+            }
             AfterCall::DidNotStart => return Some(Handed::NotStarted),
             AfterCall::Unknown => return Some(Handed::NoAnswer),
             AfterCall::Again | AfterCall::Refused => return Some(Handed::Refused(name.unwrap_or_default())),

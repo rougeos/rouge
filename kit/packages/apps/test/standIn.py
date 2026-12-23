@@ -3,6 +3,7 @@
     python3 standIn.py manager FILE [ANSWER ...]
     python3 standIn.py ending ID MS
     python3 standIn.py taking ID FILE
+    python3 standIn.py busy ID FILE
 
 - `manager`: the person's service manager, for the one call that starts a program: it writes what it
   was asked to FILE, as JSON, starts the program as it was told, and says how that went once its
@@ -13,6 +14,7 @@
   its name is free again.
 - `taking`: an app that takes every launch. Each is a line of FILE, as JSON: its files' addresses (null
   when it is only asked to come forward) and the token it carries.
+- `busy`: the same, but it answers every one that it is judging another open.
 
 Prints "ready" once it owns its name. Built on GIO through ctypes, as tests/lib/fake_portal.py."""
 import ctypes, json, os, subprocess, sys, time
@@ -135,19 +137,22 @@ def ending(name, ms):
     serve(name, "/" + name.replace(".", "/"), APPLICATION, "org.freedesktop.Application", open_file)
 
 
-def taking(name, file):
+def taking(name, file, is_busy=False):
     def open_file(_conn, params, invocation):
         *files, data = value(params)
         with open(file, "a") as f:
             f.write(json.dumps({"files": files[0] if files else None, "token": dict(data).get("activation-token")}) + "\n")
-        answer(invocation, None)
+        if is_busy:
+            refuse(invocation, b"com.rougeos.Launch.Busy", b"it judges another")
+        else:
+            answer(invocation, None)
 
     serve(name, "/" + name.replace(".", "/"), APPLICATION, "org.freedesktop.Application", open_file)
 
 
 if sys.argv[1] == "manager":
     manager(sys.argv[2], sys.argv[3:])
-elif sys.argv[1] == "taking":
-    taking(sys.argv[2], sys.argv[3])
+elif sys.argv[1] in ("taking", "busy"):
+    taking(sys.argv[2], sys.argv[3], sys.argv[1] == "busy")
 else:
     ending(sys.argv[2], int(sys.argv[3]))

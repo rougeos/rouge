@@ -712,8 +712,8 @@ fn stalled(late: Late, at: &Mutex<Option<String>>) -> Refusal {
 }
 
 /// In the behaviour checks' build (the `test-hooks` feature), with KIT_TEST_SLOW_STAT_MS: a slow disk
-/// that the checks can make. It waits that many milliseconds for a path whose last part begins with
-/// `kit-slow`.
+/// that the checks can make, of files and of programs. It waits that many milliseconds for a path whose last
+/// part begins with `kit-slow`.
 #[cfg(feature = "test-hooks")]
 pub(crate) fn wait_as_a_slow_disk(path: &Path) {
     if path.file_name().is_some_and(|name| name.as_encoded_bytes().starts_with(b"kit-slow")) {

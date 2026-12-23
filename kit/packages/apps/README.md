@@ -74,7 +74,8 @@ export const useOpenItem = controller(function useOpenItem(): OpenItemController
   (`appsForFiles`: `tooMany`). Say it before you ask.
 - **At most 16 programs are started by one call.** Some apps take one file at a time and are started once for
   each. If such an app's files would need more starts than are left, it gets none of them, and each is
-  answered `tooMany`. Apps of ours are not concerned: they get one launch, however many the files.
+  answered `tooMany`. When one start fails or is not answered, the app's next files are not tried
+  (`startFailed`). Apps of ours are not concerned: they get one launch, however many the files.
 - **It answers when every app has.** The apps are asked at the same time. An app that is started once for each
   file can take longer than the 45 seconds; pass a `signal`. Giving up answers for each file: `delivered` if its
   app had taken it, `noAnswer` if it was on its way, else `canceled`.
@@ -91,7 +92,7 @@ for the desktop's parts and the apps we ship.
 | `canceled` | | Given up through the `signal` before it was asked anything. |
 | `appMissing` | | It is not installed any more, or is disabled. |
 | `refused` | `reason`, `app` | `byApp`: the app refused. `sandboxed`, with no `app`: this app runs in a sandbox. |
-| `noAnswer` | `app` | It was asked and gave no answer in time. It may still open. |
+| `noAnswer` | `app` | It was asked, or was being started, and nothing came of it in time or before you gave it up. It may still open. |
 | `startFailed` | `app` | It could not be started, or needs a terminal. |
 
 - **An app that only its command line reaches is `started` every time,** also when a copy of it runs: any
@@ -134,7 +135,9 @@ For a file. Only `delivered` handed the file over, and `noAnswer` may have. No s
 - **A name that is not text goes only where bytes can**, whether the app takes a path or an address: today
   to an app that is started where there is no user manager. Everywhere else it is `nameNotCarried`.
 - **More than three files on a disk that does not answer** can keep those after them in the call from being
-  looked at: all are then `fileUnreadable`, `ETIMEDOUT`, after 10 seconds.
+  looked at: all are then `fileUnreadable`, `ETIMEDOUT`, after 10 seconds. The files before them still open.
+- **An app whose program is on a disk that does not answer** is listed all the same, and its files are
+  `startFailed`. Whether it is there is not known, and another app is not used in its place unasked.
 - **An entry that would have a shell run the file's name is left out** (`sh -c %f`, `sh -c 'view '%f`): a
   name can hold a command. `sh -c 'view "$1"' sh %f` is taken.
 

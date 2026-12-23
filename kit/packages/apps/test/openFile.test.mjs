@@ -283,6 +283,7 @@ test("a bus that does not answer keeps a program from starting, and no bus at al
 test("with a user manager, a program is a service of the manager's and has nothing of this app", options, async () => {
   const id = "org.example.my-app";
   entry(id, `Path=${at("bin")}\nExec=${program("service", 'echo $PPID >"$0.part"; mv "$0.part" "$0.parent"')} --one "two words" %f`);
+  process.env.KIT_TEST_USER_MANAGER = "1";
   const manager = await standIn("manager", at("asked.json"));
   try {
     const path = file("$HOME ${HOME} %h \\x20'.kit").toString();
@@ -320,6 +321,7 @@ test("with a user manager, a program is a service of the manager's and has nothi
     entry(id, `Exec=${put(at("bin/bad"), "no program", 0o755)} %f`);
     assert.deepEqual(await openFile(path), { kind: "startFailed", app: { id, name: id } });
   } finally {
+    process.env.KIT_TEST_USER_MANAGER = "0";
     await endManager(manager);
   }
 });
@@ -406,14 +408,18 @@ test("a user manager that is not there for a moment is waited for, and this app 
     assert.deepEqual(await givenUp, { kind: "canceled" });
     assert.deepEqual(await openFile(path), { kind: "startFailed", app });
     assert.ok(!existsSync(at("bin/waited.report")));
+    process.env.KIT_TEST_PRESS_TOKEN = "of-the-press";
     const asked = openFile(path);
     await sleep(500);
-    // The first answer is the bus's own, for a manager that ends just before it is asked.
+    // The first answer is the bus's own, for a manager that ends just before it is asked: the next is
+    // asked the same, the press's token with it.
     manager = await standIn("manager", at("waited.json"), "error:org.freedesktop.DBus.Error.ServiceUnknown");
     assert.deepEqual(await asked, { kind: "delivered", app });
     await until(() => existsSync(at("bin/waited.parent")), "report of its parent");
     assert.equal(Number(readFileSync(at("bin/waited.parent"), "utf8")), manager.pid);
+    assert.deepEqual(JSON.parse(readFileSync(at("waited.json"), "utf8")).properties.Environment, ["XDG_ACTIVATION_TOKEN=of-the-press"]);
   } finally {
+    delete process.env.KIT_TEST_PRESS_TOKEN;
     process.env.KIT_TEST_USER_MANAGER = "0";
     await endManager(manager);
   }
@@ -507,18 +513,26 @@ test("an app of ours takes as many files as a request holds, and one more opens 
   ours.kill("SIGKILL");
 });
 
-test("a file on a disk that does not answer keeps no other from its app", options, async () => {
+test("files on a disk that does not answer, and an app whose program is on one, keep no other from its app", options, async () => {
   entry("org.example.Exec", `Exec=${program("beside")} %F`);
-  const [slow, a, b] = [file("kit-slow.kit"), file("beside a.kit"), file("beside b.kit")].map(String);
+  const onDisk = "org.example.OnDisk";
+  entry(onDisk, `Exec=${program("kit-slow-program")} %F`, "x-kit/other");
+  // As many as may be read at once, three of them first.
+  const slow = Array.from({ length: 4 }, (_, i) => file(`kit-slow ${i}.kit`));
+  const [a, b, other] = [file("beside a.kit"), file("beside b.kit"), file("beside.other")].map(String);
   process.env.KIT_TEST_SLOW_STAT_MS = "11000";
   try {
     const began = Date.now();
-    const results = await openFiles([slow, a, b]);
-    assert.deepEqual(results.map((r) => r.code ?? r.kind), ["ETIMEDOUT", "delivered", "delivered"]);
-    assert.ok(Date.now() - began < 10_900, `${Date.now() - began} ms`);
+    const results = await openFiles([...slow.slice(0, 3), a, other, b, slow[3]]);
+    const late = Array(3).fill("ETIMEDOUT");
+    assert.deepEqual(results.map((r) => r.code ?? r.kind), [...late, "delivered", "startFailed", "delivered", "ETIMEDOUT"]);
+    // Whether that app is there is not known: it is named, and no other is used.
+    assert.equal(results[4].app.id, onDisk);
+    // 10 seconds for the files, 3 for the programs.
+    assert.ok(Date.now() - began < 13_900, `${Date.now() - began} ms`);
     assert.deepEqual((await report("beside")).slice(0, 2), [a, b]);
-    // The read that was left ends: the next request finds every place free.
-    await sleep(1500);
+    // The files' reads that were left have ended: the next request finds their places free.
+    assert.equal((await openFile(a)).kind, "delivered");
   } finally {
     delete process.env.KIT_TEST_SLOW_STAT_MS;
   }
@@ -604,6 +618,41 @@ test("an app is not started for a request that was given up", options, async () 
   // The same app, asked for and not given up, is.
   assert.equal((await openFile(path)).kind, "startFailed");
   assert.ok(existsSync(at("given-up.started")));
+});
+
+test("an app that is being started has been asked to, also when the start is given up", options, async () => {
+  const id = "org.example.Starting";
+  const app = { id, name: id };
+  entry(id, "DBusActivatable=true");
+  // It never takes its name.
+  service(id, `echo $$ >${at("starting.pid")}; exec sleep 60`);
+  const stop = new AbortController();
+  const [start, givenUp, opening] = [startApp(id), startApp(id, { signal: stop.signal }), openFile(file("starting.kit"), { signal: stop.signal })];
+  await until(() => existsSync(at("starting.pid")), "start of the app");
+  await sleep(300);
+  children.push(Number(readFileSync(at("starting.pid"), "utf8")));
+  stop.abort();
+  assert.deepEqual(await givenUp, { kind: "noAnswer", app });
+  assert.deepEqual(await opening, { kind: "canceled" }, "the file is still here");
+  assert.deepEqual(await start, { kind: "noAnswer", app }, "nothing says that it will not start");
+});
+
+test("an app that is busy is asked again, and no more once the request is given up", options, async () => {
+  const id = "org.example.Busy";
+  entry(id, "DBusActivatable=true");
+  const app = await standIn("busy", id, at("busy.json"));
+  const asked = () => (existsSync(at("busy.json")) ? readFileSync(at("busy.json"), "utf8").trim().split("\n").length : 0);
+  const stop = new AbortController();
+  const opening = openFile(file("busy.kit"), { signal: stop.signal });
+  await until(() => asked() === 2, "second launch");
+  // It has answered, and is asked four times a second.
+  await sleep(60);
+  stop.abort();
+  assert.deepEqual(await opening, { kind: "canceled" });
+  const before = asked();
+  await sleep(1000);
+  assert.equal(asked(), before);
+  app.kill("SIGKILL");
 });
 
 test("an app that was ending is not started again for a request given up meanwhile", options, async () => {

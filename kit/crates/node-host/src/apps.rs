@@ -8,9 +8,8 @@ use std::os::unix::ffi::OsStringExt;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use kit_core::apps::{self, App, Candidates, DefaultFrom, Outcome, Places, Reason, RefusedBy, Request, Unreadable};
+use kit_core::apps::{self, App, Candidates, DefaultFrom, Disks, Outcome, Places, Reason, RefusedBy, Request, Unreadable};
 use kit_core::backend::Backend;
-use kit_core::stuck::Stuck;
 use napi::Env;
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
@@ -129,7 +128,8 @@ impl From<std::result::Result<Candidates, Outcome>> for AppsAnswer {
     }
 }
 
-/// One request to open files, or to start an app, made before it and kept by the caller to give it up.
+/// One request to open files, or to start an app, made before it and kept by the caller to give it up. It
+/// serves once: used again, it would give the first one's answers.
 #[napi]
 pub struct OpenRequest(Request);
 
@@ -148,11 +148,10 @@ impl OpenRequest {
     }
 }
 
-/// Reads left waiting on a dead disk, counted over the process's requests. Many files may be opened
-/// at one moment, so each read waits its turn.
-fn stuck() -> &'static Stuck {
-    static STUCK: OnceLock<Stuck> = OnceLock::new();
-    STUCK.get_or_init(Stuck::in_turn)
+/// Reads left waiting on a dead disk, counted over the process's requests.
+fn disks() -> &'static Disks {
+    static DISKS: OnceLock<Disks> = OnceLock::new();
+    DISKS.get_or_init(Disks::default)
 }
 
 /// `ask` on a thread of its own, its answers the promise's. The session's variables are read here,
@@ -180,28 +179,28 @@ fn for_press(request: &Request) {
 /// for its kind. One answer for each, in their order. `request` was made for as many.
 #[napi(ts_return_type = "Promise<AppsAnswer[]>")]
 pub fn open_files<'a>(env: &'a Env, paths: Vec<Uint8Array>, with: Option<String>, request: &OpenRequest) -> Result<Object<'a>> {
-    if request.0.count() != paths.len() {
-        return Err(Error::from_reason("the request was made for another number of files"));
+    if !request.0.claim(paths.len()) {
+        return Err(Error::from_reason("the request was used already, or made for another number of files"));
     }
     for_press(&request.0);
     let (request, deliver) = (request.0.clone(), crate::backend().apps());
-    on_a_thread(env, paths, move |paths, places| apps::open(paths, with.as_deref(), places, stuck(), deliver, &request).into_iter().map(AppsAnswer::from).collect())
+    on_a_thread(env, paths, move |paths, places| apps::open(paths, with.as_deref(), places, disks(), deliver, &request).into_iter().map(AppsAnswer::from).collect())
 }
 
 /// JavaScript thread: starts the app `id`, or has the one that runs come forward. One answer.
 /// `request` was made for one.
 #[napi(ts_return_type = "Promise<AppsAnswer[]>")]
 pub fn start_app<'a>(env: &'a Env, id: String, request: &OpenRequest) -> Result<Object<'a>> {
-    if request.0.count() != 1 {
-        return Err(Error::from_reason("the request was not made for one start"));
+    if !request.0.claim(1) {
+        return Err(Error::from_reason("the request was used already, or not made for one start"));
     }
     for_press(&request.0);
     let (request, deliver) = (request.0.clone(), crate::backend().apps());
-    on_a_thread(env, Vec::new(), move |_, places| vec![apps::start(&id, places, stuck(), deliver, &request).into()])
+    on_a_thread(env, Vec::new(), move |_, places| vec![apps::start(&id, places, disks(), deliver, &request).into()])
 }
 
 /// JavaScript thread: for each file of `paths` (absolute), the apps for it and the default among them.
 #[napi(ts_return_type = "Promise<AppsAnswer[]>")]
 pub fn apps_for_files(env: &Env, paths: Vec<Uint8Array>) -> Result<Object<'_>> {
-    on_a_thread(env, paths, |paths, places| apps::candidates(paths, places, stuck()).into_iter().map(AppsAnswer::from).collect())
+    on_a_thread(env, paths, |paths, places| apps::candidates(paths, places, disks()).into_iter().map(AppsAnswer::from).collect())
 }

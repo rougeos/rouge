@@ -18,15 +18,17 @@
 //!   their order: in one launch, or in one start of a program that takes several. The apps are asked at
 //!   the same time. One that takes a file at a time is started once for each, and no more than
 //!   [`MAX_STARTS`] programs are started by one request.
-//! - **What can wait for ever is bounded:** each file, and the folders with the apps' programs, are
-//!   looked at on threads of their own, left behind past [`LOOK_WITHIN`].
+//! - **What can wait for ever is bounded:** each file, the system's own files and each app's program are
+//!   looked at on threads of their own, left behind past [`LOOK_WITHIN`], and counted apart ([`Disks`]):
+//!   a file on a dead disk keeps no other from its app, and neither does an app on one.
 
+use std::cell::Cell;
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::Receiver;
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use crate::entries::{self, Defaults, Entry, Folder, Locale};
@@ -47,11 +49,11 @@ pub const REFUSING: &str = "rouge-not-opened";
 /// The folders that a unit may have of its own, under these very names (`PrivateTmp=`): in them, the same
 /// path can be another file for the app that is given it.
 const OWN_FOLDERS: [&str; 2] = ["/tmp", "/var/tmp"];
-/// How long reading the files' kinds, the entries and the lists may take: a disk that has to wake
-/// answers in it, one that never answers is given up.
+/// How long looking at the files, the entries, the lists and the programs may take: a disk that has to
+/// wake answers in it, one that never answers is given up.
 pub const LOOK_WITHIN: Duration = opens::JUDGE_WITHIN;
 /// What the entries and the lists still have of it, at the least, when a file has used it up: its disk
-/// may be dead, and the other files' is not.
+/// may be dead, and the other files' is not. And the programs, after them.
 const APPS_WITHIN: Duration = Duration::from_secs(3);
 /// How long an app waits for the token of the person's press, before it is reached without one. The
 /// compositor was asked as the request was made, and has had the reading of the files to answer.
@@ -284,9 +286,10 @@ pub enum Reply {
 }
 
 /// How an app is reached: the backend's, over the session bus and the user manager. Each asks
-/// `handing.may_go()` just before the files go, and sends nothing if it says no. It also asks
-/// `handing.is_given_up()` before it starts an app; one that is being started as the request is given
-/// up may still open, without the files. Several apps are reached at the same time.
+/// `handing.may_go()` just before the files go, each time they do, and sends nothing if it says no. It
+/// also asks `handing.may_start()` just before it has an app started that the files go to once it is
+/// there; one that is being started as the request is given up may still open, without the files. Several
+/// apps are reached at the same time.
 pub trait Deliver: Sync {
     /// `Open` with `uris` on the app's name, or `Activate` with none, the app started if it does not
     /// run. `is_image`: the image's entry names it. The files' names are text.
@@ -382,13 +385,27 @@ pub fn is_handed_on(variable: &str) -> bool {
 #[derive(Clone)]
 pub struct Request {
     state: Arc<Mutex<State>>,
-    /// Where the token of the press comes, until an app has it.
-    press: Arc<Mutex<Option<Receiver<Option<String>>>>>,
+    press: Arc<Mutex<Press>>,
 }
 
 struct State {
     is_given_up: bool,
+    /// It has been used ([`Request::claim`]).
+    is_claimed: bool,
     files: Vec<Stage>,
+}
+
+/// The token of the person's press, for the window of one app.
+#[derive(Default)]
+enum Press {
+    /// Nobody pressed, or the compositor has none for it.
+    #[default]
+    None,
+    /// On its way from the compositor.
+    Coming(Receiver<Option<String>>),
+    Here(String),
+    /// With what was sent to the app.
+    Sent(String),
 }
 
 #[derive(Clone)]
@@ -416,22 +433,28 @@ impl State {
 impl Request {
     /// For as many files as [`open`] will be given.
     pub fn new(files: usize) -> Request {
-        Request { state: Arc::new(Mutex::new(State { is_given_up: false, files: vec![Stage::Here; files] })), press: Arc::default() }
+        Request { state: Arc::new(Mutex::new(State { is_given_up: false, is_claimed: false, files: vec![Stage::Here; files] })), press: Arc::default() }
+    }
+
+    /// Takes it for the one use it has: [`open`] with `files` of them, or [`start`] with one. False when
+    /// it was used before, whose answers it still has, or made for another number.
+    pub fn claim(&self, files: usize) -> bool {
+        let mut state = self.state();
+        state.files.len() == files && !std::mem::replace(&mut state.is_claimed, true)
     }
 
     /// The request is for a press of the person's, whose token comes through `token`: it lets one app's
     /// window come forward with the keyboard, once (desktop/compositor/docs/activation.md).
     pub fn for_press(&self, token: Receiver<Option<String>>) {
-        *self.press.lock().unwrap_or_else(|e| e.into_inner()) = Some(token);
+        *self.press() = Press::Coming(token);
+    }
+
+    fn press(&self) -> MutexGuard<'_, Press> {
+        self.press.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
-    }
-
-    /// How many files it is for.
-    pub fn count(&self) -> usize {
-        self.state().files.len()
     }
 
     /// Gives up every file that is not on its way yet, and says what became of each: `Canceled`, no app
@@ -446,6 +469,13 @@ impl Request {
         let mut state = self.state();
         files.iter().for_each(|&i| state.files[i] = stage.clone());
     }
+
+    /// Notes the answers of these files, all at once: whoever gives the request up meanwhile is told all
+    /// of an app's answer or nothing of it.
+    fn answer(&self, answers: Vec<(usize, Outcome)>) {
+        let mut state = self.state();
+        answers.into_iter().for_each(|(i, outcome)| state.files[i] = Stage::Answered(outcome));
+    }
 }
 
 /// A request's files that go to one app: what a delivery asks before it sends.
@@ -456,23 +486,53 @@ pub struct Handing<'a> {
     app: App,
     /// It is the request's one app that comes forward.
     is_in_front: bool,
+    /// There is no file: the app is to be started, and that is all.
+    is_start: bool,
+    /// Such an app's start was asked for ([`Handing::may_start`]).
+    is_started: Cell<bool>,
     places: &'a Places,
 }
 
-impl Handing<'_> {
-    /// The token of the person's press, for this app to come forward with: given once, and waited for
-    /// [`PRESS_WITHIN`]. None when nobody pressed, or the token is another app's.
+impl<'a> Handing<'a> {
+    fn new(request: &'a Request, files: &'a [usize], app: App, places: &'a Places) -> Handing<'a> {
+        Handing { request, files, app, is_in_front: false, is_start: false, is_started: Cell::new(false), places }
+    }
+
+    /// The token of the person's press, for this app to come forward with, waited for [`PRESS_WITHIN`].
+    /// It goes with one thing that is sent, and with the next only when that did not arrive
+    /// ([`Handing::did_not_arrive`]). None when nobody pressed, or the token is another app's.
     pub fn press_token(&self) -> Option<String> {
         if !self.is_in_front {
             return None;
         }
-        let coming = self.request.press.lock().unwrap_or_else(|e| e.into_inner()).take()?;
-        coming.recv_timeout(PRESS_WITHIN).ok()?.filter(|t| launch::token(t).is_some())
+        let mut press = self.request.press();
+        let token = match std::mem::take(&mut *press) {
+            Press::Coming(coming) => coming.recv_timeout(PRESS_WITHIN).ok()?.filter(|t| launch::token(t).is_some())?,
+            Press::Here(token) => token,
+            other => {
+                *press = other;
+                return None;
+            }
+        };
+        *press = Press::Sent(token.clone());
+        Some(token)
     }
 
-    /// Whether the request was given up: asked before an app is started for it.
+    /// Whether the request was given up.
     pub fn is_given_up(&self) -> bool {
         self.request.state().is_given_up
+    }
+
+    /// Whether the app may be started, asked just before it is, for files that go to it once it is there.
+    /// They can be given up until then. With no file the start is all that was asked for: from a yes on
+    /// the app may have it, whatever becomes of the rest.
+    pub fn may_start(&self) -> bool {
+        if !self.is_start {
+            return !self.is_given_up();
+        }
+        let may_go = self.may_go();
+        self.is_started.set(self.is_started.get() || may_go);
+        may_go
     }
 
     /// Whether the files may go, asked just before they do. A yes is remembered: they can no longer be
@@ -486,10 +546,20 @@ impl Handing<'_> {
         true
     }
 
-    /// The files are known not to have reached the app after all. They can be given up in time again;
-    /// if the request was given up meanwhile, nothing more is started or sent for it.
+    /// The files are known not to have reached the app after all, nor the token that went with them.
+    /// They can be given up in time again; if the request was given up meanwhile, nothing more is started
+    /// or sent for it.
     pub fn did_not_arrive(&self) {
-        self.request.set(self.files, Stage::Here);
+        if !self.is_started.get() {
+            self.request.set(self.files, Stage::Here);
+        }
+        if self.is_in_front {
+            let mut press = self.request.press();
+            if let Press::Sent(token) = &mut *press {
+                let token = std::mem::take(token);
+                *press = Press::Here(token);
+            }
+        }
     }
 
     /// A variable of the session's, as [`Places`] read it: a delivery is on a thread that may not
@@ -507,11 +577,17 @@ impl Handing<'_> {
 /// An app that is there: its entry, and the program its command line runs, found with it.
 struct Installed {
     entry: Entry,
-    /// None for an app reached on the bus, and for one whose line cannot be read.
+    /// None for an app reached on the bus, for one whose line cannot be read, and for one whose program
+    /// is on a disk that did not answer ([`Apps::find`]).
     program: Option<PathBuf>,
 }
 
 impl Installed {
+    /// Whether a disk has to be asked for a program of `entry`'s.
+    fn has_program(entry: &Entry) -> bool {
+        entry.try_exec.is_some() || !entry.is_reached_on_bus()
+    }
+
     /// None when a program it says it needs is not there, or the one it runs.
     fn find(entry: Entry, places: &Places) -> Option<Installed> {
         let find = |name: &str| find_program(name.as_ref(), &places.programs);
@@ -534,6 +610,13 @@ impl Installed {
         let args = self.entry.command(&bytes).ok()?;
         let dir = self.entry.dir.as_ref().map(PathBuf::from).filter(|d| d.is_absolute()).unwrap_or_else(|| places.home.clone());
         Some(Command { program: self.program.clone()?, args, is_name_text: paths.iter().all(|p| p.to_str().is_some()), dir, env: places.env.clone() })
+    }
+
+    /// Whether the way to it carries the name of the file at `path`: the session bus, which the user
+    /// manager is asked on too, carries text alone. Asked of the name itself: made into an address, it
+    /// would look like text.
+    fn can_be_given(&self, path: &Path, places: &Places) -> bool {
+        path.to_str().is_some() || !(self.entry.is_reached_on_bus() || places.has_manager)
     }
 }
 
@@ -562,30 +645,37 @@ struct Kinds {
 }
 
 impl Kinds {
-    /// What the file at `path` is: more than one kind when its name matches two equally. None for a file
-    /// that is given to no app ([`Places::own_folders`]). `kinds`: read once for a request, when its
-    /// first file is there.
-    fn of(path: &Path, places: &Places, kinds: &OnceLock<Kinds>) -> std::io::Result<Option<Vec<Kind>>> {
-        #[cfg(feature = "test-hooks")]
-        opens::wait_as_a_slow_disk(path);
-        let what = opens::kind_at(path)?;
-        let kinds = kinds.get_or_init(|| Kinds { mime: MimeDb::read(&places.mime).unwrap_or_default(), text: entries::read_kinds(&places.text_kinds) });
+    fn read(places: &Places) -> Kinds {
+        Kinds { mime: MimeDb::read(&places.mime).unwrap_or_default(), text: entries::read_kinds(&places.text_kinds) }
+    }
+
+    /// The kinds of the file at `path`, which is a `what`: more than one when its name matches two equally.
+    fn of(&self, path: &Path, what: &PathKind) -> Vec<Kind> {
         let names = match what {
             PathKind::Folder => vec![opens::FOLDER.to_string()],
             PathKind::Other(kind) => vec![kind.to_string()],
             // Only the matching of globs reads the name as text.
-            PathKind::File => kinds.mime.file_kinds(&path.file_name().unwrap_or_default().to_string_lossy()),
+            PathKind::File => self.mime.file_kinds(&path.file_name().unwrap_or_default().to_string_lossy()),
         };
-        if goes_through(path, &places.own_folders) {
-            return Ok(None);
-        }
-        // Whether the person may read it, found out by opening it: before any app starts. A pipe
-        // or a device is not opened, which could do something, and no app is used for one.
-        if !names[0].starts_with("inode/") || names[0] == opens::FOLDER {
-            entries::open_now(path)?;
-        }
-        Ok(Some(names.into_iter().map(|name| Kind { is_text: kinds.text.contains(&name), name }).collect()))
+        names.into_iter().map(|name| Kind { is_text: self.text.contains(&name), name }).collect()
     }
+}
+
+/// What the file at `path` is: all that its own disk is asked, and nothing of the system's is read here.
+/// None for a file that is given to no app ([`Places::own_folders`]).
+fn look_at(path: &Path, places: &Places) -> std::io::Result<Option<PathKind>> {
+    #[cfg(feature = "test-hooks")]
+    opens::wait_as_a_slow_disk(path);
+    let what = opens::kind_at(path)?;
+    if goes_through(path, &places.own_folders) {
+        return Ok(None);
+    }
+    // Whether the person may read it, found out by opening it: before any app starts. A pipe
+    // or a device is not opened, which could do something, and no app is used for one.
+    if !matches!(what, PathKind::Other(_)) {
+        entries::open_now(path)?;
+    }
+    Ok(Some(what))
 }
 
 /// The apps that are there, and which of them is whose choice.
@@ -599,10 +689,29 @@ struct Apps {
 }
 
 impl Apps {
-    fn read(kinds: &[Kind], with: Option<&str>, places: &Places) -> Apps {
+    /// The entries of the apps that declare one of `kinds`, or of the app `with`.
+    fn entries(kinds: &[Kind], with: Option<&str>, places: &Places) -> Vec<Entry> {
         let is_wanted = |e: &Entry| e.id != REFUSING && with.map_or_else(|| declares(e, kinds), |id| e.id == id);
-        let installed = entries::read_installed(&places.folders, &places.locale).into_iter().filter(is_wanted).filter_map(|e| Installed::find(e, places)).collect();
-        Apps { installed, saved: Defaults::read(&places.saved), image: Defaults::read(&places.image) }
+        entries::read_installed(&places.folders, &places.locale).into_iter().filter(is_wanted).collect()
+    }
+
+    /// The apps of `entries` that are there: those whose programs are. Each is looked for by itself, so
+    /// that a program on a disk that does not answer keeps no other app from being found. Whether that one
+    /// is there is not known: it stays, since another would else be used in its place, unasked; it is its
+    /// own start that fails.
+    fn find(entries: Vec<Entry>, places: &Arc<Places>, programs: &Stuck, within: Duration) -> Vec<Installed> {
+        let deadline = Instant::now() + within;
+        let find = |i: usize| {
+            let entry = entries[i].clone();
+            if !Installed::has_program(&entry) {
+                return Some(Installed { entry, program: None });
+            }
+            let places = Arc::clone(places);
+            let look = move || Installed::find(entry, &places);
+            let found = programs.run("kit-open-look", deadline.saturating_duration_since(Instant::now()), look);
+            found.unwrap_or_else(|_| Some(Installed { entry: entries[i].clone(), program: None }))
+        };
+        a_few_at_a_time(entries.len(), find).into_iter().flatten().collect()
     }
 
     /// The apps that can be offered for a file of `kinds`, by name.
@@ -708,6 +817,8 @@ fn declares(entry: &Entry, kinds: &[Kind]) -> bool {
 /// A program by its whole path, or by its name in one of `folders`: a file that can be run.
 fn find_program(name: &Path, folders: &[PathBuf]) -> Option<PathBuf> {
     let can_run = |p: &PathBuf| {
+        #[cfg(feature = "test-hooks")]
+        opens::wait_as_a_slow_disk(p);
         let Ok(meta) = std::fs::metadata(p) else { return false };
         #[cfg(unix)]
         let is_program = std::os::unix::fs::PermissionsExt::mode(&meta.permissions()) & 0o111 != 0;
@@ -724,6 +835,50 @@ fn find_program(name: &Path, folders: &[PathBuf]) -> Option<PathBuf> {
     folders.iter().map(|f| f.join(name)).find(can_run)
 }
 
+/// The reads that a process has under way, over all its requests, each waited for within a bound and left
+/// behind past it ([`Stuck`]). Three counts, so that what a dead disk holds up is only what is on it.
+pub struct Disks {
+    /// Of the files to open.
+    files: Stuck,
+    /// Of the system's own: the entries, the lists and the MIME database.
+    system: Stuck,
+    /// Of the apps' programs, which may be anywhere.
+    programs: Stuck,
+}
+
+impl Default for Disks {
+    fn default() -> Disks {
+        // Many files may be opened at one moment: each read waits its turn.
+        Disks { files: Stuck::in_turn(), system: Stuck::in_turn(), programs: Stuck::in_turn() }
+    }
+}
+
+/// `look` at each number below `count`, in their order, by as many threads as may read at once: one that
+/// waits for its disk does not keep the others from theirs.
+fn a_few_at_a_time<T: Send>(count: usize, look: impl Fn(usize) -> T + Sync) -> Vec<T> {
+    let next = AtomicUsize::new(0);
+    let one_by_one = || {
+        let mut out = Vec::new();
+        loop {
+            let i = next.fetch_add(1, Ordering::Relaxed);
+            if i >= count {
+                return out;
+            }
+            out.push((i, look(i)));
+        }
+    };
+    let mut looked = std::thread::scope(|s| {
+        // One that cannot be started leaves its share to the others.
+        let start = |_| std::thread::Builder::new().name("kit-open-files".into()).spawn_scoped(s, &one_by_one).ok();
+        let others: Vec<_> = (1..count.min(MAX_STUCK)).filter_map(start).collect();
+        let mut out = one_by_one();
+        out.extend(others.into_iter().flat_map(|o| o.join().unwrap_or_else(|fault| std::panic::resume_unwind(fault))));
+        out
+    });
+    looked.sort_by_key(|(i, _)| *i);
+    looked.into_iter().map(|(_, found)| found).collect()
+}
+
 /// What was read for a request: each file's kinds, or its answer, and the apps.
 struct Look {
     files: Vec<Result<Vec<Kind>, Outcome>>,
@@ -731,9 +886,10 @@ struct Look {
 }
 
 impl Look {
-    /// Everything of a request that waits for a disk but the delivery's own, within [`LOOK_WITHIN`]. The
-    /// files are looked at a few at a time, so that one on a dead disk does not keep the others from it.
-    fn at(paths: &[PathBuf], with: Option<&str>, places: &Places, stuck: &Stuck) -> Look {
+    /// Everything of a request that waits for a disk but the delivery's own, within [`LOOK_WITHIN`]: the
+    /// files, then what the system has on them, then the apps' programs. No file is looked at once the
+    /// request `is_given_up`.
+    fn at(paths: &[PathBuf], with: Option<&str>, places: &Places, disks: &Disks, is_given_up: &(dyn Fn() -> bool + Sync)) -> Look {
         let none = |why: RefusedBy| Look { files: vec![Err(Outcome::Refused(why)); paths.len()], apps: Apps::default() };
         if places.is_sandboxed {
             return none(RefusedBy::Sandbox);
@@ -743,53 +899,46 @@ impl Look {
         }
         let deadline = Instant::now() + LOOK_WITHIN;
         let left = || deadline.saturating_duration_since(Instant::now());
-        let (kinds, places) = (Arc::new(OnceLock::<Kinds>::new()), Arc::new(places.clone()));
-        let file = |path: &PathBuf| {
-            let (path, kinds, places) = (path.clone(), Arc::clone(&kinds), Arc::clone(&places));
-            match stuck.run("kit-open-look", left(), move || Kinds::of(&path, &places, &kinds)) {
-                Ok(Ok(Some(kinds))) => Ok(kinds),
+        let places = Arc::new(places.clone());
+        let look = |i: usize| {
+            if is_given_up() {
+                return Err(Outcome::Canceled);
+            }
+            let (path, places) = (paths[i].clone(), Arc::clone(&places));
+            match disks.files.run("kit-open-look", left(), move || look_at(&path, &places)) {
+                Ok(Ok(Some(what))) => Ok(what),
                 Ok(Ok(None)) => Err(Outcome::Refused(RefusedBy::TemporaryFolder)),
                 Ok(Err(e)) if matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory) => Err(Outcome::FileMissing),
                 Ok(Err(e)) => Err(Outcome::FileUnreadable(e.raw_os_error().map_or(Unreadable::ByApp, Unreadable::Error))),
                 Err(late) => Err(unread(late)),
             }
         };
-        let next = AtomicUsize::new(0);
-        let one_by_one = || {
-            let mut out = Vec::new();
-            loop {
-                let i = next.fetch_add(1, Ordering::Relaxed);
-                let Some(path) = paths.get(i) else { return out };
-                out.push((i, file(path)));
+        let looked = a_few_at_a_time(paths.len(), look);
+        let there: Vec<(PathBuf, PathKind)> = paths.iter().zip(&looked).filter_map(|(path, what)| Some((path.clone(), what.as_ref().ok()?.clone()))).collect();
+        if there.is_empty() {
+            return Look { files: looked.into_iter().map(|what| what.map(|_| Vec::new())).collect(), apps: Apps::default() };
+        }
+        let read = {
+            let (with, places) = (with.map(str::to_string), Arc::clone(&places));
+            move || {
+                let kinds = Kinds::read(&places);
+                let files: Vec<Vec<Kind>> = there.iter().map(|(path, what)| kinds.of(path, what)).collect();
+                let mut all: Vec<Kind> = Vec::new();
+                for kind in files.iter().flatten() {
+                    if !all.contains(kind) {
+                        all.push(kind.clone());
+                    }
+                }
+                (files, Apps::entries(&all, with.as_deref(), &places), Defaults::read(&places.saved), Defaults::read(&places.image))
             }
         };
-        let mut looked = std::thread::scope(|s| {
-            // One that cannot be started leaves its files to the others.
-            let start = |_| std::thread::Builder::new().name("kit-open-files".into()).spawn_scoped(s, &one_by_one).ok();
-            let others: Vec<_> = (1..paths.len().min(MAX_STUCK)).filter_map(start).collect();
-            let mut out = one_by_one();
-            out.extend(others.into_iter().flat_map(|o| o.join().unwrap_or_else(|fault| std::panic::resume_unwind(fault))));
-            out
-        });
-        looked.sort_by_key(|(i, _)| *i);
-        let mut files: Vec<_> = looked.into_iter().map(|(_, file)| file).collect();
-
-        let mut all: Vec<Kind> = Vec::new();
-        for kind in files.iter().flatten().flatten() {
-            if !all.contains(kind) {
-                all.push(kind.clone());
+        match disks.system.run("kit-open-look", left().max(APPS_WITHIN), read) {
+            Ok((kinds, entries, saved, image)) => {
+                let mut kinds = kinds.into_iter();
+                let files = looked.into_iter().map(|what| what.map(|_| kinds.next().unwrap_or_default())).collect();
+                Look { files, apps: Apps { installed: Apps::find(entries, &places, &disks.programs, left().max(APPS_WITHIN)), saved, image } }
             }
-        }
-        if all.is_empty() {
-            return Look { files, apps: Apps::default() };
-        }
-        let with = with.map(str::to_string);
-        match stuck.run("kit-open-look", left().max(APPS_WITHIN), move || Apps::read(&all, with.as_deref(), &places)) {
-            Ok(apps) => Look { files, apps },
-            Err(late) => {
-                files.iter_mut().filter(|f| f.is_ok()).for_each(|f| *f = Err(unread(late)));
-                Look { files, apps: Apps::default() }
-            }
+            Err(late) => Look { files: looked.into_iter().map(|what| what.and(Err(unread(late)))).collect(), apps: Apps::default() },
         }
     }
 }
@@ -805,8 +954,8 @@ fn unread(late: Late) -> Outcome {
 
 /// The apps for each file of `paths` (absolute), and the one that opening it would use. The error is
 /// one of `FileMissing`, `FileUnreadable` and `Refused` (never by an app).
-pub fn candidates(paths: &[PathBuf], places: &Places, stuck: &Stuck) -> Vec<Result<Candidates, Outcome>> {
-    let Look { files, apps } = Look::at(paths, None, places, stuck);
+pub fn candidates(paths: &[PathBuf], places: &Places, disks: &Disks) -> Vec<Result<Candidates, Outcome>> {
+    let Look { files, apps } = Look::at(paths, None, places, disks, &|| false);
     let of = |kinds: Vec<Kind>| {
         let found = apps.candidates(&kinds);
         Candidates {
@@ -820,13 +969,15 @@ pub fn candidates(paths: &[PathBuf], places: &Places, stuck: &Stuck) -> Vec<Resu
 
 /// Opens the files at `paths` (absolute), each in the app `with` or in the default for its kind: one
 /// answer for each, in their order. `request` is for as many.
-pub fn open(paths: &[PathBuf], with: Option<&str>, places: &Places, stuck: &Stuck, deliver: &dyn Deliver, request: &Request) -> Vec<Outcome> {
-    let Look { files, apps } = Look::at(paths, with, places, stuck);
-    // Each app with its files, in the order of its first.
+pub fn open(paths: &[PathBuf], with: Option<&str>, places: &Places, disks: &Disks, deliver: &dyn Deliver, request: &Request) -> Vec<Outcome> {
+    let Look { files, apps } = Look::at(paths, with, places, disks, &|| request.state().is_given_up);
+    // Each app with its files, in the order of its first. One that it cannot be given is not among them:
+    // it needs no start, and no app comes forward for it.
     let mut parcels: Vec<Parcel> = Vec::new();
     for (i, file) in files.iter().enumerate() {
         match file.as_ref().map_err(Outcome::clone).and_then(|kinds| apps.app_for(kinds, with)) {
             Err(outcome) => request.set(&[i], Stage::Answered(outcome)),
+            Ok(app) if !app.can_be_given(&paths[i], places) => request.set(&[i], Stage::Answered(Outcome::NameNotCarried(App::from(&app.entry)))),
             Ok(app) => match parcels.iter_mut().find(|p| p.app.entry.id == app.entry.id) {
                 Some(parcel) => parcel.files.push(i),
                 None => parcels.push(Parcel { app, files: vec![i] }),
@@ -847,15 +998,13 @@ pub fn open(paths: &[PathBuf], with: Option<&str>, places: &Places, stuck: &Stuc
     });
     let front = parcels.first().map(|p| p.app.entry.id.as_str()).unwrap_or_default();
     let handover = &Handover { paths, files: &files, front, places, deliver, request };
-    // At the same time, so that an app that hangs holds up no other. With no thread to be had, on this one.
+    // At the same time, so that an app that hangs holds up no other. With no thread to be had for some,
+    // those are reached from this one, once all the others are under way.
     std::thread::scope(|s| {
         let Some((last, others)) = parcels.split_last() else { return };
-        for parcel in others {
-            if std::thread::Builder::new().name("kit-open-app".into()).spawn_scoped(s, move || handover.hand(parcel)).is_err() {
-                handover.hand(parcel);
-            }
-        }
-        handover.hand(last);
+        let start = |parcel| std::thread::Builder::new().name("kit-open-app".into()).spawn_scoped(s, move || handover.hand(parcel));
+        let left: Vec<&Parcel> = others.iter().filter(|&parcel| start(parcel).is_err()).collect();
+        left.into_iter().chain([last]).for_each(|parcel| handover.hand(parcel));
     });
     request.state().outcomes()
 }
@@ -892,39 +1041,28 @@ impl Handover<'_> {
     /// Hands `parcel` over, and notes the answer of each of its files.
     fn hand(&self, parcel: &Parcel) {
         let entry = &parcel.app.entry;
-        let (text, other): (Vec<usize>, Vec<usize>) = parcel.files.iter().partition(|&&i| self.paths[i].to_str().is_some());
         if entry.is_reached_on_bus() {
-            // Asked of the name itself: made into an address, it would look like text.
-            self.settle(entry, &other, Reply::NotText);
-            if !text.is_empty() {
-                let uris: Vec<String> = text.iter().map(|&i| entries::file_uri(self.paths[i].as_os_str().as_encoded_bytes())).collect();
-                let reply = self.deliver.on_bus(&entry.id, entry.is_image, &uris, &self.handing(entry, &text));
-                self.settle(entry, &text, reply);
-            }
+            let uris: Vec<String> = parcel.files.iter().map(|&i| entries::file_uri(self.paths[i].as_os_str().as_encoded_bytes())).collect();
+            let reply = self.deliver.on_bus(&entry.id, entry.is_image, &uris, &self.handing(entry, &parcel.files));
+            self.settle(entry, &parcel.files, reply);
         } else if entry.takes_several() {
-            let reply = self.start(parcel.app, &parcel.files);
-            if reply == Reply::NotText && !text.is_empty() {
-                // Nothing was sent: the files whose names can go there do.
-                self.settle(entry, &other, reply);
-                let reply = self.start(parcel.app, &text);
-                self.settle(entry, &text, reply);
-            } else {
-                self.settle(entry, &parcel.files, reply);
-            }
+            self.settle(entry, &parcel.files, self.start(parcel.app, &parcel.files));
         } else {
-            let mut is_unanswered = false;
-            for file in &parcel.files {
-                let file = std::slice::from_ref(file);
-                // What did not answer for one is not asked for the next, each for as long again.
-                let reply = if is_unanswered { Reply::NotStarted } else { self.start(parcel.app, file) };
-                is_unanswered |= reply == Reply::NoAnswer;
-                self.settle(entry, file, reply);
+            for (i, file) in parcel.files.iter().enumerate() {
+                let reply = self.start(parcel.app, std::slice::from_ref(file));
+                let is_over = matches!(reply, Reply::NoAnswer | Reply::NotStarted);
+                self.settle(entry, std::slice::from_ref(file), reply);
+                // What did not answer for one, or would not start it, is not asked for the next, each for
+                // as long again.
+                if is_over {
+                    return self.settle(entry, &parcel.files[i + 1..], Reply::NotStarted);
+                }
             }
         }
     }
 
     fn handing<'b>(&'b self, entry: &Entry, files: &'b [usize]) -> Handing<'b> {
-        Handing { request: self.request, files, app: App::from(entry), is_in_front: entry.id == self.front, places: self.places }
+        Handing { is_in_front: entry.id == self.front, ..Handing::new(self.request, files, App::from(entry), self.places) }
     }
 
     /// One start of the app's program with `files`.
@@ -938,7 +1076,7 @@ impl Handover<'_> {
 
     /// Notes what `reply`, the app's to all of `files`, says of each.
     fn settle(&self, entry: &Entry, files: &[usize], reply: Reply) {
-        for &i in files {
+        let of = |&i: &usize| {
             let app = App::from(entry);
             let outcome = match &reply {
                 Reply::Taken | Reply::TakenByRunning => Outcome::Delivered(app),
@@ -948,8 +1086,9 @@ impl Handover<'_> {
                 Reply::Refused(name) => refused(name, app, self.files[i].as_ref().map(|kinds| kinds[0].name.clone()).unwrap_or_default()),
                 Reply::NotText => Outcome::NameNotCarried(app),
             };
-            self.request.set(&[i], Stage::Answered(outcome));
-        }
+            (i, outcome)
+        };
+        self.request.answer(files.iter().map(of).collect());
     }
 }
 
@@ -959,22 +1098,27 @@ impl Handover<'_> {
 ///
 /// Whether it ran is known of an app reached on the bus, which has one process. One with a command line
 /// only is started each time, and may itself hand over to a copy that runs.
-pub fn start(id: &str, places: &Places, stuck: &Stuck, deliver: &dyn Deliver, request: &Request) -> Outcome {
+pub fn start(id: &str, places: &Places, disks: &Disks, deliver: &dyn Deliver, request: &Request) -> Outcome {
+    let outcome = start_now(id, places, disks, deliver, request);
+    request.answer(vec![(0, outcome.clone())]);
+    outcome
+}
+
+fn start_now(id: &str, places: &Places, disks: &Disks, deliver: &dyn Deliver, request: &Request) -> Outcome {
     if places.is_sandboxed {
         return Outcome::Refused(RefusedBy::Sandbox);
     }
+    let deadline = Instant::now() + LOOK_WITHIN;
     let look = {
         let (id, places) = (id.to_string(), places.clone());
-        move || Apps::read(&[], Some(&id), &places).installed.into_iter().next()
+        move || Apps::entries(&[], Some(&id), &places)
     };
-    let app = match stuck.run("kit-open-look", LOOK_WITHIN, look) {
-        Ok(Some(app)) => app,
-        Ok(None) => return Outcome::AppMissing,
-        // Its name is not known, nor whether it is there.
-        Err(_) => return Outcome::StartFailed(App { id: id.to_string(), name: entries::clean(id) }),
-    };
+    // Its name is not known, nor whether it is there.
+    let Ok(entries) = disks.system.run("kit-open-look", LOOK_WITHIN, look) else { return Outcome::StartFailed(App { id: id.to_string(), name: entries::clean(id) }) };
+    let within = deadline.saturating_duration_since(Instant::now()).max(APPS_WITHIN);
+    let Some(app) = Apps::find(entries, &Arc::new(places.clone()), &disks.programs, within).into_iter().next() else { return Outcome::AppMissing };
     let entry = &app.entry;
-    let handing = Handing { request, files: &[0], app: App::from(entry), is_in_front: true, places };
+    let handing = Handing { is_in_front: true, is_start: true, ..Handing::new(request, &[0], App::from(entry), places) };
     let reply = if entry.needs_terminal {
         Reply::NotStarted
     } else if entry.is_reached_on_bus() {
@@ -983,16 +1127,16 @@ pub fn start(id: &str, places: &Places, stuck: &Stuck, deliver: &dyn Deliver, re
         app.command(&[], places).map_or(Reply::NotStarted, |command| deliver.start(&entry.id, &command, &handing))
     };
     let app = App::from(entry);
-    let outcome = match reply {
+    match reply {
         Reply::TakenByRunning => Outcome::Activated(app),
         Reply::Taken => Outcome::Started(app),
+        // Given up once it was being started: it may be there yet, not asked to come forward.
+        Reply::NotHanded if handing.is_started.get() => Outcome::NoAnswer(app),
         Reply::NotHanded => Outcome::Canceled,
         Reply::Refused(_) => Outcome::Refused(RefusedBy::App(app)),
         Reply::NoAnswer => Outcome::NoAnswer(app),
         Reply::NotStarted | Reply::NotText => Outcome::StartFailed(app),
-    };
-    request.set(&[0], Stage::Answered(outcome.clone()));
-    outcome
+    }
 }
 
 /// What an app's refusal says to the caller, by its error's name (crate::launch's, for an app of
@@ -1108,7 +1252,7 @@ mod tests {
         /// Several files in one request, each answer in short, and what was sent, by the app.
         fn open_all(&self, files: &[&str], with: Option<&str>, sent: &dyn Deliver) -> Vec<String> {
             let paths: Vec<PathBuf> = files.iter().map(|f| self.0.join(f)).collect();
-            open(&paths, with, &self.places(), &Stuck::in_turn(), sent, &Request::new(paths.len())).iter().map(short).collect()
+            open(&paths, with, &self.places(), &Disks::default(), sent, &Request::new(paths.len())).iter().map(short).collect()
         }
 
         fn candidates(&self, file: &str) -> (Vec<String>, Option<String>) {
@@ -1122,12 +1266,16 @@ mod tests {
     }
 
     fn open_one(path: &Path, with: Option<&str>, places: &Places, deliver: &dyn Deliver, request: &Request) -> Outcome {
-        let [outcome]: [Outcome; 1] = open(&[path.to_path_buf()], with, places, &Stuck::default(), deliver, request).try_into().unwrap();
+        let [outcome]: [Outcome; 1] = open(&[path.to_path_buf()], with, places, &Disks::default(), deliver, request).try_into().unwrap();
         outcome
     }
 
+    fn open_one_with(path: &Path, places: &Places, disks: &Disks, request: &Request) -> Outcome {
+        open(&[path.to_path_buf()], None, places, disks, &Sent::new(Reply::Taken), request).remove(0)
+    }
+
     fn candidates_one(path: &Path, places: &Places) -> Result<Candidates, Outcome> {
-        let [found]: [Result<Candidates, Outcome>; 1] = candidates(&[path.to_path_buf()], places, &Stuck::default()).try_into().unwrap();
+        let [found]: [Result<Candidates, Outcome>; 1] = candidates(&[path.to_path_buf()], places, &Disks::default()).try_into().unwrap();
         found
     }
 
@@ -1561,7 +1709,7 @@ mod tests {
         let w = World::new("start");
         w.app("home", "org.a", "image/png;");
         let of = |id: &str| {
-            let look = Look::at(&[w.0.join("files/a.png")], Some(id), &w.places(), &Stuck::default());
+            let look = Look::at(&[w.0.join("files/a.png")], Some(id), &w.places(), &Disks::default(), &|| false);
             look.apps.installed[0].command(&[Path::new("/x.png")], &w.places()).unwrap()
         };
         assert_eq!((of("org.a").program, of("org.a").dir), (w.0.join("bin/view"), w.0.join("home")));
@@ -1591,7 +1739,7 @@ mod tests {
             assert!(!is_handed_on(ours), "{ours}");
         }
         // Its program was found in the look, and is not looked for again.
-        let look = Look::at(&[w.0.join("files/a.png")], None, &w.places(), &Stuck::default());
+        let look = Look::at(&[w.0.join("files/a.png")], None, &w.places(), &Disks::default(), &|| false);
         w.remove("bin/view");
         assert_eq!(look.apps.installed[0].command(&[Path::new("/x.png")], &w.places()).unwrap().program, w.0.join("bin/view"));
     }
@@ -1707,7 +1855,7 @@ mod tests {
         w.app("flatpak", "org.a", "image/png;");
         let sent = Sent::new(Reply::Taken);
         let (request, places) = (Request::new(1), w.places());
-        let handing = Handing { request: &request, files: &[0], app: app("org.a"), is_in_front: false, places: &places };
+        let handing = Handing::new(&request, &[0], app("org.a"), &places);
         assert!(!handing.is_given_up());
         assert_eq!(request.give_up(), [Outcome::Canceled]);
         assert!(handing.is_given_up());
@@ -1715,7 +1863,7 @@ mod tests {
         assert_eq!(open_one(&png, None, &w.places(), &sent, &request), Outcome::Canceled);
         assert!(sent.lines().is_empty());
         let request = Request::new(1);
-        assert!(Handing { request: &request, files: &[0], app: app("org.a"), is_in_front: false, places: &places }.may_go());
+        assert!(Handing::new(&request, &[0], app("org.a"), &places).may_go());
         assert_eq!(request.give_up(), [Outcome::NoAnswer(app("org.a"))]);
         // Answered already: that answer stays.
         let request = Request::new(1);
@@ -1726,7 +1874,7 @@ mod tests {
     #[test]
     fn a_file_that_did_not_arrive_can_be_given_up_again() {
         let (request, places) = (Request::new(1), World::new("again").places());
-        let handing = Handing { request: &request, files: &[0], app: app("org.a"), is_in_front: false, places: &places };
+        let handing = Handing::new(&request, &[0], app("org.a"), &places);
         assert!(handing.may_go());
         handing.did_not_arrive();
         assert!(!handing.is_given_up() && handing.may_go(), "it goes to the app's next process");
@@ -1738,7 +1886,7 @@ mod tests {
         assert_eq!((handing.variable("LANG"), handing.variable("HOME")), (Some("C".as_ref()), None));
         // Given up once it is known not to have arrived: in time.
         let request = Request::new(1);
-        let handing = Handing { request: &request, files: &[0], app: app("org.a"), is_in_front: false, places: &places };
+        let handing = Handing::new(&request, &[0], app("org.a"), &places);
         assert!(handing.may_go());
         handing.did_not_arrive();
         assert_eq!(request.give_up(), [Outcome::Canceled]);
@@ -1800,28 +1948,33 @@ mod tests {
         all.iter().for_each(|f| drop(w.put(f, "")));
         let go = |of: &[(&str, usize)]| {
             let (sent, files) = (Sent::new(Reply::Taken), names(of));
-            let mut answers = w.open_all(&files.iter().map(String::as_str).collect::<Vec<_>>(), None, &sent);
-            answers.dedup();
-            (answers, sent.lines().len())
+            let answers = w.open_all(&files.iter().map(String::as_str).collect::<Vec<_>>(), None, &sent);
+            // How many in a row have each answer, and how many starts and launches there were.
+            let mut runs: Vec<String> = Vec::new();
+            answers.chunk_by(|a, b| a == b).for_each(|same| runs.push(format!("{} {}", same.len(), same[0])));
+            (runs.join(", "), sent.lines().len())
         };
-        assert_eq!(go(&[("png", 16)]), (vec!["to org.png".into()], 16));
-        assert_eq!(go(&[("png", 17)]), (vec!["too many".into()], 0));
+        assert_eq!(go(&[("png", 16)]), ("16 to org.png".into(), 16));
+        assert_eq!(go(&[("png", 17)]), ("17 too many".into(), 0));
         // The first has its ten, the second would need more than are left, and the others still go: one
         // start for all of a program's files, and a launch on the bus is none.
-        assert_eq!(go(&[("png", 10), ("txt", 10), ("two", 17), ("py", 17)]), (vec!["to org.png".into(), "too many".into(), "to org.two".into(), "to org.py".into()], 12));
-        assert_eq!(go(&[("png", 10), ("txt", 6), ("two", 1)]).0, ["to org.png", "to org.txt", "too many"]);
+        assert_eq!(go(&[("png", 10), ("txt", 10), ("two", 17), ("py", 17)]), ("10 to org.png, 10 too many, 17 to org.two, 17 to org.py".into(), 12));
+        assert_eq!(go(&[("png", 10), ("txt", 6), ("two", 1)]), ("10 to org.png, 6 to org.txt, 1 too many".into(), 16));
     }
 
     #[test]
     fn more_files_than_a_request_holds_open_nothing() {
         let w = World::new("too-many");
         by(&w, "org.bus", "", "image/png;");
-        for (n, answer, sent_times) in [(MAX_FILES, "to org.bus", 1), (MAX_FILES + 1, "too many", 0)] {
+        // The number that `@rouge-kit/apps` tells its callers.
+        assert_eq!(MAX_FILES, 256);
+        for (n, answer, sent_files) in [(MAX_FILES, "to org.bus", vec![MAX_FILES]), (MAX_FILES + 1, "too many", vec![])] {
             let sent = Sent::new(Reply::Taken);
             assert_eq!(w.open_all(&vec!["files/a.png"; n], None, &sent), vec![answer; n]);
-            assert_eq!(sent.lines().len(), sent_times);
+            // Each launch, by how many files it carries.
+            assert_eq!(sent.lines().iter().map(|line| line.matches("file://").count()).collect::<Vec<_>>(), sent_files);
         }
-        let found = candidates(&vec![w.0.join("files/a.png"); MAX_FILES + 1], &w.places(), &Stuck::in_turn());
+        let found = candidates(&vec![w.0.join("files/a.png"); MAX_FILES + 1], &w.places(), &Disks::default());
         assert!(found.len() == MAX_FILES + 1 && found.iter().all(|f| *f == Err(Outcome::Refused(RefusedBy::TooMany))));
     }
 
@@ -1852,34 +2005,68 @@ mod tests {
             ["org.bus no image/png", "to org.one", "org.bus no text/x-python", "org.one?", "failed org.one", "failed org.one"]
         );
         assert_eq!(*mixed.0.lock().unwrap(), 2);
+        // Nor after one that could not be started: with no manager there, each would wait for it as long.
+        let sent = Sent::new(Reply::NotStarted);
+        assert_eq!(w.open_all(&["files/1.txt", "files/2.txt", "files/3.txt"], None, &sent), ["failed org.one"; 3]);
+        assert_eq!(sent.lines().len(), 1);
     }
 
     #[test]
     fn a_request_given_up_between_two_starts_says_what_became_of_each_file() {
-        /// Gives the request up once the first file is taken, and again while the next is on its way.
-        struct Stops<'a>(&'a Request, Mutex<Vec<Vec<String>>>);
+        /// Starts the first, and gives the request up before the second goes, or just after.
+        struct Stops<'a> {
+            request: &'a Request,
+            is_before: bool,
+            starts: Mutex<usize>,
+            told: Mutex<Vec<String>>,
+        }
         impl Deliver for Stops<'_> {
             fn on_bus(&self, _: &str, _: bool, _: &[String], _: &Handing) -> Reply {
                 unreachable!()
             }
             fn start(&self, _: &str, _: &Command, handing: &Handing) -> Reply {
-                if self.1.lock().unwrap().is_empty() && self.0.state().outcomes()[0] == Outcome::Canceled {
-                    assert!(handing.may_go());
-                    return Reply::Taken;
+                let give_up = || *self.told.lock().unwrap() = self.request.give_up().iter().map(short).collect();
+                let mut starts = self.starts.lock().unwrap();
+                *starts += 1;
+                if *starts == 2 && self.is_before {
+                    give_up();
                 }
                 let may_go = handing.may_go();
-                self.1.lock().unwrap().push(self.0.give_up().iter().map(short).collect());
+                if *starts == 2 && !self.is_before {
+                    give_up();
+                }
                 if may_go { Reply::Taken } else { Reply::NotHanded }
             }
         }
         let w = World::new("given-up-each");
         by(&w, "org.one", "view %f", "text/plain;");
         let paths: Vec<PathBuf> = ["1", "2", "3"].iter().map(|f| w.put(&format!("files/{f}.txt"), "")).collect();
-        let request = Request::new(3);
-        let stops = Stops(&request, Mutex::default());
-        let answers: Vec<_> = open(&paths, None, &w.places(), &Stuck::in_turn(), &stops, &request).iter().map(short).collect();
-        assert_eq!(answers, ["to org.one", "to org.one", "canceled"]);
-        assert_eq!(stops.1.lock().unwrap()[0], ["to org.one", "org.one?", "canceled"], "what the caller is told as it gives up");
+        // What the caller is told as it gives up, and what became of each in the end.
+        for (is_before, told, answers) in [(true, ["to org.one", "canceled", "canceled"], ["to org.one", "canceled", "canceled"]), (false, ["to org.one", "org.one?", "canceled"], ["to org.one", "to org.one", "canceled"])] {
+            let request = Request::new(3);
+            let stops = Stops { request: &request, is_before, starts: Mutex::default(), told: Mutex::default() };
+            let got: Vec<_> = open(&paths, None, &w.places(), &Disks::default(), &stops, &request).iter().map(short).collect();
+            assert_eq!((got, stops.told.into_inner().unwrap()), (answers.map(String::from).to_vec(), told.map(String::from).to_vec()));
+        }
+    }
+
+    #[test]
+    fn an_apps_answer_is_that_of_all_its_files_at_every_moment() {
+        let w = World::new("one-answer");
+        by(&w, "org.bus", "", "image/png;");
+        let paths = vec![w.0.join("files/a.png"); MAX_FILES];
+        for _ in 0..20 {
+            let request = Request::new(MAX_FILES);
+            std::thread::scope(|s| {
+                let opening = s.spawn(|| open(&paths, None, &w.places(), &Disks::default(), &Sent::new(Reply::Taken), &request));
+                while !opening.is_finished() {
+                    // As one who gives up is told, without giving up.
+                    let mut now: Vec<String> = request.state().outcomes().iter().map(short).collect();
+                    now.dedup();
+                    assert_eq!(now.len(), 1, "{now:?}");
+                }
+            });
+        }
     }
 
     #[cfg(target_os = "linux")]
@@ -1899,19 +2086,31 @@ mod tests {
         let w = World::new("several-not-text");
         let paths = [w.0.join("files/a.png"), w.0.join("files").join(OsStr::from_bytes(b"\xff.png")), w.put("files/b.png", "")];
         fs::write(&paths[1], "").unwrap();
-        for exec in ["", "view %F", "view %f"] {
+        let places = Places { has_manager: true, ..w.places() };
+        let (a, b) = (paths[0].display(), paths[2].display());
+        let uri = |path: &Path| entries::file_uri(path.as_os_str().as_encoded_bytes());
+        for (exec, lines) in [
+            ("", vec![format!("bus org.a false {} {}", uri(&paths[0]), uri(&paths[2]))]),
+            ("view %F", vec![format!("start org.a {a} {b}")]),
+            ("view %f", vec![format!("start org.a {a}"), format!("start org.a {b}")]),
+        ] {
             by(&w, "org.a", exec, "image/png;");
             let text = Text(Sent::new(Reply::Taken));
-            let answers: Vec<_> = open(&paths, None, &w.places(), &Stuck::in_turn(), &text, &Request::new(3)).iter().map(short).collect();
-            assert_eq!(answers, ["to org.a", "name: org.a", "to org.a"], "{exec}");
-            assert_eq!(text.0.lines().len(), if exec == "view %f" { 2 } else { 1 }, "{exec}");
+            let answers: Vec<_> = open(&paths, None, &places, &Disks::default(), &text, &Request::new(3)).iter().map(short).collect();
+            assert_eq!((answers, text.0.lines()), (["to org.a", "name: org.a", "to org.a"].map(String::from).to_vec(), lines), "{exec}");
         }
+        // It would start nothing, so it takes no start from the files that can go.
+        by(&w, "org.a", "view %f", "image/png;");
+        let many: Vec<PathBuf> = [&paths[1]].into_iter().chain(std::iter::repeat_n(&paths[0], MAX_STARTS)).cloned().collect();
+        let text = Text(Sent::new(Reply::Taken));
+        let answers: Vec<_> = open(&many, None, &places, &Disks::default(), &text, &Request::new(many.len())).iter().map(short).collect();
+        assert_eq!((answers[0].as_str(), answers.iter().filter(|a| *a == "to org.a").count()), ("name: org.a", MAX_STARTS));
     }
 
     /// A start of `id`, and what was sent for it.
     fn start_one(w: &World, id: &str, reply: Reply) -> (Outcome, Vec<String>) {
         let sent = Sent::new(reply);
-        (start(id, &w.places(), &Stuck::default(), &sent, &Request::new(1)), sent.lines())
+        (start(id, &w.places(), &Disks::default(), &sent, &Request::new(1)), sent.lines())
     }
 
     #[test]
@@ -1941,7 +2140,12 @@ mod tests {
             assert_eq!(start_one(&w, id, Reply::Taken), (Outcome::AppMissing, vec![]), "{id}");
         }
         let inside = Places { is_sandboxed: true, ..w.places() };
-        assert_eq!(start("org.line", &inside, &Stuck::default(), &Sent::new(Reply::Taken), &Request::new(1)), Outcome::Refused(RefusedBy::Sandbox));
+        // Whoever gives it up once it is over is told the answer it had.
+        for (id, places, outcome) in [("org.line", &inside, Outcome::Refused(RefusedBy::Sandbox)), ("org.nothing", &w.places(), Outcome::AppMissing)] {
+            let request = Request::new(1);
+            assert_eq!(start(id, places, &Disks::default(), &Sent::new(Reply::Taken), &request), outcome);
+            assert_eq!(request.give_up(), [outcome]);
+        }
     }
 
     #[test]
@@ -1950,50 +2154,170 @@ mod tests {
         w.app("flatpak", "org.a", "image/png;");
         let (sent, request) = (Sent::new(Reply::Taken), Request::new(1));
         assert_eq!(request.give_up(), [Outcome::Canceled]);
-        assert_eq!((start("org.a", &w.places(), &Stuck::default(), &sent, &request), sent.lines()), (Outcome::Canceled, vec![]));
+        assert_eq!((start("org.a", &w.places(), &Disks::default(), &sent, &request), sent.lines()), (Outcome::Canceled, vec![]));
     }
 
-    /// A delivery that notes which app was given the press's token.
+    #[test]
+    fn a_start_given_up_as_the_app_is_starting_may_have_it_and_a_file_does_not() {
+        /// Has the app started, and the request is given up before the app is there.
+        struct Slow<'a>(&'a Request, Mutex<Vec<Outcome>>);
+        impl Deliver for Slow<'_> {
+            fn on_bus(&self, _: &str, _: bool, _: &[String], handing: &Handing) -> Reply {
+                assert!(handing.may_start());
+                // Asked, it did not take the call as it was ending: the start is not undone by that.
+                handing.did_not_arrive();
+                *self.1.lock().unwrap() = self.0.give_up();
+                assert!(!handing.may_start() && !handing.may_go());
+                Reply::NotHanded
+            }
+            fn start(&self, _: &str, _: &Command, _: &Handing) -> Reply {
+                unreachable!()
+            }
+        }
+        let w = World::new("start-as-it-starts");
+        by(&w, "org.a", "", "image/png;");
+        let request = Request::new(1);
+        let slow = Slow(&request, Mutex::default());
+        assert_eq!(start("org.a", &w.places(), &Disks::default(), &slow, &request), Outcome::NoAnswer(app("org.a")));
+        assert_eq!(*slow.1.lock().unwrap(), [Outcome::NoAnswer(app("org.a"))]);
+        let request = Request::new(1);
+        let slow = Slow(&request, Mutex::default());
+        assert_eq!(open_one(&w.0.join("files/a.png"), None, &w.places(), &slow, &request), Outcome::Canceled);
+        assert_eq!(*slow.1.lock().unwrap(), [Outcome::Canceled]);
+    }
+
+    #[test]
+    fn a_request_serves_once_and_for_as_many_as_it_was_made_for() {
+        let request = Request::new(2);
+        assert_eq!([1, 3, 2, 2].map(|files| request.claim(files)), [false, false, true, false]);
+        assert!(!request.clone().claim(2), "nor by another who has it");
+    }
+
+    #[test]
+    fn a_dead_disk_holds_up_only_what_is_on_it() {
+        let w = World::new("dead-disk");
+        by(&w, "org.bus", "", "image/png;");
+        by(&w, "org.line", "view %f", "text/plain;");
+        w.put("files/a.txt", "");
+        let paths = [w.0.join("files/a.png"), w.0.join("files/a.txt")];
+        let hold = |stuck: &Stuck| {
+            for _ in 0..MAX_STUCK {
+                assert_eq!(stuck.run("t", Duration::from_millis(20), || std::thread::sleep(Duration::from_secs(3))), Err(Late::Past));
+            }
+        };
+        let go = |disks: &Disks| {
+            let sent = Sent::new(Reply::Taken);
+            let answers: Vec<_> = open(&paths, None, &w.places(), disks, &sent, &Request::new(2)).iter().map(short).collect();
+            let started = start("org.bus", &w.places(), disks, &sent, &Request::new(1));
+            (answers, started == Outcome::Started(app("org.bus")))
+        };
+        // Files: no other is looked at, and an app starts.
+        let disks = Disks::default();
+        hold(&disks.files);
+        assert_eq!(go(&disks), (vec!["FileUnreadable(TimedOut)".into(); 2], true));
+        // Programs: an app that needs none is not concerned. One that is not found is not said to be gone.
+        let disks = Disks::default();
+        hold(&disks.programs);
+        assert_eq!(go(&disks), (vec!["to org.bus".into(), "failed org.line".into()], true));
+        assert_eq!(candidates(&paths[1..], &w.places(), &disks)[0].as_ref().unwrap().apps, [app("org.line")]);
+    }
+
+    #[test]
+    fn no_file_is_looked_at_once_the_request_is_given_up() {
+        let w = World::new("given-up-look");
+        w.app("flatpak", "org.a", "image/png;");
+        // Every place is taken, for a while: a file that is looked at waits for its turn.
+        let disks = Disks::default();
+        let held: Vec<_> = (0..MAX_STUCK).map(|_| disks.files.begin("t", || std::thread::sleep(Duration::from_secs(3)))).collect();
+        assert!(held.iter().all(Result::is_ok));
+        let (request, began) = (Request::new(1), Instant::now());
+        request.give_up();
+        assert_eq!(open_one_with(&w.0.join("files/a.png"), &w.places(), &disks, &request), Outcome::Canceled);
+        assert!(began.elapsed() < Duration::from_secs(1), "{:?}", began.elapsed());
+    }
+
+    /// A delivery that notes which app was given the press's token, and with what files. It carries no name
+    /// that is not text.
     struct Pressed(Mutex<Vec<String>>);
 
-    impl Deliver for Pressed {
-        fn on_bus(&self, _: &str, _: bool, _: &[String], _: &Handing) -> Reply {
-            Reply::NotStarted
-        }
-
-        fn start(&self, id: &str, _: &Command, handing: &Handing) -> Reply {
-            self.0.lock().unwrap().push(format!("{id} {:?}", handing.press_token()));
+    impl Pressed {
+        fn note(&self, id: &str, files: String, handing: &Handing) -> Reply {
+            let token = handing.press_token().unwrap_or_default();
+            assert_eq!(handing.press_token(), None, "it goes with one thing");
+            self.0.lock().unwrap().push(format!("{id} [{files}] {token}"));
             Reply::Taken
         }
+    }
+
+    impl Deliver for Pressed {
+        fn on_bus(&self, id: &str, _: bool, uris: &[String], handing: &Handing) -> Reply {
+            self.note(id, uris.iter().map(|u| u.rsplit('/').next().unwrap()).collect::<Vec<_>>().join(" "), handing)
+        }
+
+        fn start(&self, id: &str, command: &Command, handing: &Handing) -> Reply {
+            self.note(id, command.args[1..].iter().map(|a| String::from_utf8_lossy(a).rsplit('/').next().unwrap().to_string()).collect::<Vec<_>>().join(" "), handing)
+        }
+    }
+
+    /// A request for a press, whose token has come.
+    fn pressed(files: usize, token: Option<&str>) -> Request {
+        let (request, (tx, rx)) = (Request::new(files), std::sync::mpsc::channel());
+        tx.send(token.map(str::to_string)).unwrap();
+        request.for_press(rx);
+        request
     }
 
     #[test]
     fn a_press_brings_one_app_forward_that_of_the_first_file() {
         let w = World::new("press");
-        let request = |files: usize, token: Option<&str>| {
-            let (request, (tx, rx)) = (Request::new(files), std::sync::mpsc::channel());
-            tx.send(token.map(str::to_string)).unwrap();
-            request.for_press(rx);
-            request
-        };
+        // What was sent to each app, in its order, one app after the other.
         let given = |go: &dyn Fn(&Pressed)| {
-            let pressed = Pressed(Mutex::default());
-            go(&pressed);
-            let mut lines = pressed.0.into_inner().unwrap();
-            lines.sort();
+            let noted = Pressed(Mutex::default());
+            go(&noted);
+            let mut lines = noted.0.into_inner().unwrap();
+            lines.sort_by_key(|line| line.split(' ').next().map(str::to_string));
             lines
         };
-        let start = |request: Request| given(&|to| _ = start("org.a", &w.places(), &Stuck::default(), to, &request));
+        let start = |request: Request| given(&|to| _ = start("org.a", &w.places(), &Disks::default(), to, &request));
         w.app("flatpak", "org.a", "image/png;");
         w.app("flatpak", "org.b", "text/plain;");
-        assert_eq!(start(request(1, Some("abc"))), [r#"org.a Some("abc")"#]);
+        assert_eq!(start(pressed(1, Some("abc"))), ["org.a [] abc"]);
         // Nobody pressed; the compositor has none for it; what came is no token.
-        for request in [Request::new(1), request(1, None), request(1, Some("a b"))] {
-            assert_eq!(start(request), ["org.a None"]);
+        for request in [Request::new(1), pressed(1, None), pressed(1, Some("a b"))] {
+            assert_eq!(start(request), ["org.a [] "]);
         }
         let paths: Vec<PathBuf> = ["files/none.png", "files/b.txt", "files/a.png", "files/c.txt"].iter().map(|f| w.0.join(f)).collect();
         paths[1..].iter().for_each(|p| fs::write(p, "").unwrap());
-        let lines = given(&|to| _ = open(&paths, None, &w.places(), &Stuck::in_turn(), to, &request(4, Some("abc"))));
-        assert_eq!(lines, ["org.a None", "org.b None", r#"org.b Some("abc")"#]);
+        let lines = given(&|to| _ = open(&paths, None, &w.places(), &Disks::default(), to, &pressed(4, Some("abc"))));
+        assert_eq!(lines, ["org.a [a.png] ", "org.b [b.txt] abc", "org.b [c.txt] "], "the first start of the app, and no other");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_file_that_goes_to_no_app_brings_none_forward() {
+        use std::os::unix::ffi::OsStrExt;
+        let w = World::new("press-not-text");
+        by(&w, "org.bus", "", "image/png;");
+        by(&w, "org.line", "view %f", "text/plain;");
+        let paths = [w.0.join("files").join(OsStr::from_bytes(b"\xff.png")), w.0.join("files/b.txt"), w.0.join("files/a.png")];
+        paths.iter().for_each(|p| fs::write(p, "").unwrap());
+        let noted = Pressed(Mutex::default());
+        open(&paths, None, &w.places(), &Disks::default(), &noted, &pressed(3, Some("abc")));
+        let mut lines = noted.0.into_inner().unwrap();
+        lines.sort();
+        assert_eq!(lines, ["org.bus [a.png] ", "org.line [b.txt] abc"]);
+    }
+
+    #[test]
+    fn a_token_that_did_not_arrive_goes_with_what_is_sent_next() {
+        let (request, places) = (pressed(1, Some("abc")), World::new("token-again").places());
+        let handing = Handing { is_in_front: true, ..Handing::new(&request, &[0], app("org.a"), &places) };
+        let token = Some("abc".to_string());
+        assert_eq!((handing.press_token(), handing.press_token()), (token.clone(), None));
+        handing.did_not_arrive();
+        assert_eq!((handing.press_token(), handing.press_token()), (token, None));
+        // Another app's news says nothing of it.
+        Handing::new(&request, &[0], app("org.b"), &places).did_not_arrive();
+        assert_eq!(handing.press_token(), None);
     }
 }

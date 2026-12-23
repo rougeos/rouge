@@ -335,11 +335,18 @@ export const MAX_FILES: number;
 - **`openFile(path)`** stays, and is the same code with one path.
 - **How the files are looked at:** four at a time, all within the 10 seconds that one file has today. A file on a
   disk that does not answer is `fileUnreadable`, and the others open. More than three of them hold every place,
-  and those after them are answered the same. The entries and the lists are read once, after the files, and have
-  3 seconds at least.
-- **A start that nobody answers for** ends that app's turn: the files after it are answered `startFailed` and not
-  tried, or sixteen starts would each wait their 10 seconds.
-- **A name that is not text** is left out where only text can go, and that app's other files go.
+  and those after them are answered the same.
+- **Then what the system has on them:** the entries, the lists and the MIME database, read once, in 3 seconds at
+  least. Then the apps' programs, each looked for by itself, in 3 seconds at least.
+- **The three are counted apart,** so a dead disk holds up only what is on it. Four files that never answer keep
+  no app from starting, and an app whose program is on such a disk keeps no other app from its files. That app
+  itself is not said to be gone: its own files are `startFailed`, and no other app is used in its place.
+- **A start that fails, or that nobody answers for,** ends that app's turn: the files after it are answered
+  `startFailed` and not tried, or sixteen starts would each wait their 10 seconds.
+- **A name that is not text** is left out where only text can go, and that app's other files go. It takes none of
+  the sixteen starts, and no app comes forward for it.
+- **Giving up stops everything that has not begun:** no further file is looked at, no app is started, and one that
+  answered "busy" is not asked again.
 
 **Decided by the kit coordinator, 2026-12-23:**
 
@@ -363,8 +370,20 @@ is missing or cannot be read, and the bound on all starts together.
 and one with no app among others; as many starts as there may be, one more, and an app that fits after one that
 does not; 256 files and 257; an app's refusal, which is its own files' alone; a request given up between two
 starts. With real processes (`packages/apps/test/openFile.test.mjs`): sixteen files in one launch, on two
-processors; two apps, a missing file and one with no app in one request; an app of ours given 256 files; a file
-whose disk does not answer, beside two that open; an app that hangs beside one that answers, and giving that up.
+processors; two apps, a missing file and one with no app in one request; an app of ours given 256 files; four
+files whose disk does not answer and an app whose program is on one, beside two that open; an app that hangs
+beside one that answers, and giving that up; an app that is busy, asked again until the request is given up.
+
+**Read by one outside reader,** 2026-12-23, as the fourth decision asks: fifteen findings.
+
+- One came from an older copy of a file. Two changed nothing: one is about the system's own disk, without which
+  nothing runs, and the other is the limit below.
+- Twelve are repaired, and five checks that proved less than they said now prove it. The main ones: what can wait
+  for ever is counted apart; an app's answer is that of all its files at every moment; a start that was asked for
+  and given up is `noAnswer`; nothing is sent again once a request is given up.
+
+**A known limit:** 256 addresses near the longest a path may be, for a program that takes them (`%U`), are more than
+the system lets a program be given. It does not start, and each file is `startFailed`.
 
 ## An app that only shows files (D239; decided, not built)
 
