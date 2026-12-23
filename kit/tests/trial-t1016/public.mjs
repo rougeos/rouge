@@ -63,3 +63,23 @@ if (mode === "cancel") {
     await new Promise((done) => setTimeout(done, 100));
   }
 }
+
+if (mode === "bus") {
+  // `flatpak-spawn` killed at every moment of a start, the output left open: what --watch-bus ends.
+  const HELPER = "/app/lib/kit/libexec/rouge/picture-helper";
+  const took = [];
+  for (let i = 0; i < 200; i++) {
+    const file = await open(paths[0], "r");
+    const child = spawn("/usr/bin/flatpak-spawn", ["--sandbox", "--no-network", "--watch-bus", "--directory=/", HELPER, "--in-flatpak", "--fit", "4000x4000"], { stdio: [file.fd, "pipe", "ignore"] });
+    child.stdout.resume();
+    const gone = new Promise((done) => child.on("close", () => done(true)));
+    await new Promise((done) => setTimeout(done, 20 + (i % 40)));
+    const from = performance.now();
+    child.kill("SIGKILL");
+    const isGone = await Promise.race([gone, new Promise((done) => setTimeout(done, 3000, false))]);
+    took.push(isGone ? Math.round(performance.now() - from) : `after ${20 + (i % 40)} ms: never`);
+    child.stdout.destroy();
+    await file.close();
+  }
+  console.log(`bus: ms until the output closed: ${took.join(" ")}`);
+}
