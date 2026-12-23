@@ -231,6 +231,7 @@ Each entry says what changed, and one of:
     as an effect that writes each time its component is drawn. React's error ("Maximum update depth
     exceeded") or the stack's overflow is what ends the round. Correct the effect; do not try again.
 
+
 - **New. Go to a place in the song: a `seek` write on `player.current`** (T837). `canSeek` says where
   it can be asked; `set({ action: "seek", player, track, seconds })` asks. It names the song, so a press
   as the song changes moves nothing in the next one.
