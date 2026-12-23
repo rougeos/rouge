@@ -126,7 +126,11 @@ a time: while it is, another open is answered `Busy` before any of its paths is 
 is begun for it. A judging begun for each `Busy` and let go would be counted with the stuck reads
 below, and a launcher sending its open again would soon fill the cap with its own retries. The
 cost: while one open waits on a slow folder, another waits too, even one on a disk that answers,
-for up to 10 s. At `closing`, the gate shuts and a pending open is answered `Ending` before
+for up to 10 s. A written limit (the kit coordinator, 2026-12-23): a caller that keeps sending
+opens of a folder that answers in a few seconds (slow, not dead) can hold the one slot most of the
+time, so that other callers' opens are answered `Busy` until our launcher's 12 s run out. The
+per-caller rate does not stop it, since one open at a time is enough. It takes a process of the
+same person, which can do worse to them elsewhere; no fairness rule is built. At `closing`, the gate shuts and a pending open is answered `Ending` before
 the name goes. A reply that the thread holding it drops unsent (a panic, an early return) is
 answered `org.freedesktop.DBus.Error.Failed` by the bus library, never left to the caller's
 timeout.
