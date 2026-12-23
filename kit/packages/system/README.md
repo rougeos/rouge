@@ -89,7 +89,8 @@ in the order of their bus names: so two apps can show different players until on
 
 The text is another app's: `name` is cut to 128 characters, `title` and `artist` to 256, control
 characters become a space, the bidirectional controls go, and nothing left is `undefined`. The
-value changes at most ten times a second, the last one winning.
+value changes at most ten times a second: a change after a quiet moment shows at once, and those
+that follow it within 100 ms are held to the end of the 100 ms, the last one winning.
 
 `noService` when there is no session bus. `unknown` while a player is there that the helper has not
 read (it did not answer, or more than 32 are there) and none of those read is playing.

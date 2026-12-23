@@ -27,15 +27,16 @@ Lines of JSON on its standard output, one a message.
   `detail`, the service's own words), `unavailable` (nothing to write to: no service, no output,
   no tool, or one that did not answer), `invalid` (not a value the source takes; no tool is run)
   or `superseded` (a later write of the same kind replaced it before it ran, or, for the player,
-  another player is shown). A write is a request: the value the app
-  shows afterwards is the one read back.
+  another player is shown). A write is a request: the value the app shows afterwards is the one
+  read back.
 - When it ends for any other reason (the bus went, it failed), every value of its family is
   unknown in the app, and the package starts it again after a pause: 1 second, doubled at each
   end to 30, and 1 again once one has run a minute.
 
 Nothing in the helper polls. Between two changes its threads sleep in a read: for power the
 runtime's on the bus and the input's; for sound the monitor's reader, the input's and the main
-loop's on its channel; for the player the runtime's (which holds its loop) and the input's. The checks below count their wakeups.
+loop's on its channel; for the player the runtime's (which holds its loop) and the input's. The
+checks below count their wakeups.
 
 ## The families
 
@@ -109,8 +110,9 @@ a task of its own bounded at 2 seconds, so that a player that never answers hold
   characters (C0, C1, the line and paragraph separators) become a space, the bidirectional
   controls go, the ends are trimmed, and nothing left is `null`.
 - **Ten lines a second at most.** A player can change its title as often as it likes; the helper
-  wakes for each, the app does not: a line comes at least 100 ms after the one before, the last
-  value winning, and no change waits longer than that.
+  wakes for each, the app does not. A change that comes 100 ms or more after the last line goes
+  at once; one that comes sooner waits for the 100 ms to end, a later one replacing it. So a press
+  of play after a quiet moment shows with no delay, and no change waits longer than 100 ms.
 - **The cap.** At most 32 players are kept; past that a newcomer is not read (said once on
   standard error). While a player is there that the helper has not read (past the cap, or one
   that did not answer, read again at its next change) and none of those read is playing, the
