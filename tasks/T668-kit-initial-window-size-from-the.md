@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:04Z
+updated: 2026-12-23T09:40Z
 parent: T643
 ---
 
@@ -45,3 +45,4 @@ Please advise on requesting a size for a newly opened document and keeping the w
 - 2026-12-23T08:04Z The kit coordinator ruled on the design: accepted, with isProportional; recorded in the note, commit 067a65e59.
   - useDisplayScale is built only if the owner's answer on T685 is screen pixels.
   - First thing to try in code: a layout during T590's hold. No code until T590 is on main; its full run is going.
+- 2026-12-23T09:40Z T590 is on main (366af2e78): the code starts. main is merged into the branch; the renderer's pin is 0a1cf38f. First the layout during the hold, then the rest; one remote job when everything is written.

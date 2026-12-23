@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:15Z
+updated: 2026-12-23T09:47Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -100,3 +100,7 @@ Lean: 1
 - 2026-12-23T09:15Z The coordinator has read the design. Its rulings on the frame times are written into the page (branch kit/t609-security-context).
   - Now, on a branch of its own (kit/t609-listener): the compositor's own source for its Wayland socket, with a limit on descriptors, a reserve for the desktop's pieces and a share of connections for each process. The security contexts' sockets will use the same source.
   - Then the protocol, then the table of globals.
+- 2026-12-23T09:47Z Branch kit/t609-listener, three commits (head 686c9bb11), waits for its job on the build machine:
+  - the compositor takes connections with its own source; its limit on descriptors is raised, a few are kept for the desktop's own pieces, and a process has 128 connections at most;
+  - when descriptors run short, the process whose buffers hold the most is disconnected and told why.
+  - Two new steps of the headless check, connections and buffers_held: both renderers, five runs at 2 processors and five at 4 on the arm64 build machine, all pass. Buffers from the graphics card are not offered headless, so their count is read and not run.
