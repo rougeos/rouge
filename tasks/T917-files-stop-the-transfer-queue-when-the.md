@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:14Z
+updated: 2026-12-23T18:32Z
 blocked: Landed in 171946f81. Checking arm64 run 51395703930 and x86_64 run 51398035679 before closure, by 18:52 UTC.
 parent: T856
 ---
@@ -45,3 +45,5 @@ Use generated requests. Leave the visual handoff and the Quit question with T856
 - 2026-12-23T18:04Z blocked: Landed in 171946f81. Checking arm64 run 51395703930 and x86_64 run 51398035679 before closure, by 18:52 UTC.
 - 2026-12-23T18:14Z Read arm64 job 158816070024 in run 51398035679 on d6579deaa. Ending a session closed transfer admission before teardown. A browser close left it open.
   - Store passed 18 tests and Files passed 327. The check for a missing image helper skipped because the helper was present. The x86_64 result is outstanding.
+- 2026-12-23T18:32Z J5 run 51395703930 at e9e1406d4 did run both Linux targets. Read jobs 158804605974 and 158824952367. Each passed 282 Files and 12 Store checks. The Files missing-helper case skipped with its helper installed.
+  - The run failed. Four x86_64 system helper checks failed in the area of T937. Two macOS Kit picture cases timed out. Told Kit and kept K2 verification separate.

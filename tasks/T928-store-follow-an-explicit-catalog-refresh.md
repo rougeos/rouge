@@ -5,7 +5,7 @@ status: in-progress
 owner: Store inventory agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:14Z
+updated: 2026-12-23T18:32Z
 blocked: Verified the reviewed patch in Kit run 51398035679 at d6579deaa. Waiting for arm64 and x86_64 results by 18:52 UTC.
 parent: T508
 ---
@@ -49,3 +49,4 @@ Build the nonvisual operation with generated sources. Do not contact a real cata
 - 2026-12-23T17:47Z blocked: Verified the reviewed patch in Kit run 51398035679 at d6579deaa. Waiting for arm64 and x86_64 results by 18:52 UTC.
 - 2026-12-23T18:14Z Read arm64 job 158816070024 in run 51398035679 on d6579deaa. Only an explicit refresh started a request. Late replies could not end a newer refresh.
   - Store passed 18 tests and Files passed 327. The check for a missing image helper skipped because the helper was present. The x86_64 result is outstanding.
+- 2026-12-23T18:32Z Kit landed 1f959d884. Compared every file in apps/ at ccb7327f2 on main against d6579deaa from run 51398035679. The trees match. Still checking x86_64.

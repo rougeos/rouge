@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:14Z
+updated: 2026-12-23T18:32Z
 blocked: Verified the reviewed patch in Kit run 51398035679 at d6579deaa. Waiting for arm64 and x86_64 results by 18:52 UTC.
 parent: T644
 ---
@@ -44,3 +44,4 @@ Exercise the T713 and T921 controllers without launching a real viewer or changi
 - 2026-12-23T17:47Z blocked: Verified the reviewed patch in Kit run 51398035679 at d6579deaa. Waiting for arm64 and x86_64 results by 18:52 UTC.
 - 2026-12-23T18:14Z Read arm64 job 158816070024 in run 51398035679 on d6579deaa. Explicit Open reached a slow viewer after navigation, a changed selection or a new listing.
   - Store passed 18 tests and Files passed 327. The check for a missing image helper skipped because the helper was present. The x86_64 result is outstanding.
+- 2026-12-23T18:32Z Kit landed 6b0394247. Compared every file in apps/ at ccb7327f2 on main against d6579deaa from run 51398035679. The trees match. Still checking x86_64.

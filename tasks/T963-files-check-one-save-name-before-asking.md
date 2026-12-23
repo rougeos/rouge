@@ -5,8 +5,8 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:27Z
-blocked: Waiting for Apps review and Kit verification on both Linux targets.
+updated: 2026-12-23T18:31Z
+blocked: Waiting for Kit verification on both Linux targets.
 parent: T659
 ---
 
@@ -34,3 +34,12 @@ Preserve the public Open selection rules and the no-check trial. Leave the real 
 - 2026-12-23T18:27Z checked: Observe a suggestion once its location is ready. For a typed name coalesce edits or flush the current name on the first Save action before Replace. Reject an invalid name. Keep the caller’s exact folder, name and typed result separate from display labels.
 - 2026-12-23T18:27Z checked: Test a changed parent, a newly occupied name, a hidden file, a lost caller and two requests. A late reply or a new listing must never authorize a stale Replace. Only missing can confirm an absent destination. Do not give out an identity or hold a directory while waiting.
 - 2026-12-23T18:27Z blocked: Waiting for Apps review and Kit verification on both Linux targets.
+- 2026-12-23T18:28Z unblocked
+- 2026-12-23T18:28Z First review found that the caller cannot tell when a Replace question is ready. Returning a positive signal only from the checked first Save, with no identity or name attached. The second call still requires the same displayed state.
+- 2026-12-23T18:30Z The checked first Save now returns askReplace only for an eligible listed file. Nothing about its identity is returned. A premature Replace and a stale view return no prompt. The second call still requires the original displayed state.
+  - Strict Files types and a separate caller check through fileRequests passed. Linux arm64 passed 171 with seven skips including a separate run for the unreadable folder. macOS passed 150 with 28 skips. All six runs of eight focused checks passed.
+  - Revised unsigned patch adfe3b584e7b2800ff7dfaf1bf140d1c483939a34842e15362be5a8d384048e5.
+- 2026-12-23T18:30Z blocked: Waiting for Apps review of the revised patch and Kit verification on both Linux targets.
+- 2026-12-23T18:30Z Signed 765bb517a6f3fa9cf96396273eeab4a29a822ff3 locally after Apps review. Verified parent ea6b8ffc4 and the approved patch byte for byte. Waiting for native Kit checks on both targets.
+- 2026-12-23T18:30Z blocked: Waiting for Kit verification on both Linux targets.
+- 2026-12-23T18:31Z The caller can now distinguish a checked request for Replace from an invalid, interrupted or stale decision. Verified the signature, parent ea6b8ffc4 and reviewed four-file patch in 765bb517a. Sent to Kit for joint verification. T966 rehearses the handoff separately.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:20Z
+updated: 2026-12-23T18:32Z
 blocked: Landed in 171946f81. Checking arm64 run 51395703930 and x86_64 run 51398035679 before closure, by 18:52 UTC.
 parent: T814
 ---
@@ -49,3 +49,5 @@ Use a measured interval. Keep unknown speed distinct from a real stall. Leave di
 - 2026-12-23T18:14Z Read arm64 job 158816070024 in run 51398035679 on d6579deaa. The first poll delivered zero and the new count together without creating an impossible speed.
   - Store passed 18 tests and Files passed 327. The check for a missing image helper skipped because the helper was present. The x86_64 result is outstanding.
 - 2026-12-23T18:20Z Kit supplied six actual callback sequences in message 7684 from run 51399789469. T962 is checking the speed meter with the previous and proposed write sizes. The slow disks were rate-limited test devices.
+- 2026-12-23T18:32Z J5 run 51395703930 at e9e1406d4 did run both Linux targets. Read jobs 158804605974 and 158824952367. Each passed 282 Files and 12 Store checks. The Files missing-helper case skipped with its helper installed.
+  - The run failed. Four x86_64 system helper checks failed in the area of T937. Two macOS Kit picture cases timed out. Told Kit and kept K2 verification separate.
