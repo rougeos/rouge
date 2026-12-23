@@ -283,6 +283,7 @@ Built locally in this prototype, plainly marked, and not added to the component 
 - **Form row** (`formRow.tsx`): label, optional description, control at the end; a hairline between rows; at least 40 pt tall; a wide variant with the control under the label; a classic-form variant with a label column ending against the control. (T279: form rows, labeled content.)
 - **Marked row**: the tint a search result leaves on the setting it opened, until the next press.
 - **Rows that lead somewhere** (`itemRows.tsx`): icon or tile or initials, title, detail, value, chevron; also with a switch or a button at the end. (T279: list in a form, disclosure.)
+  - The same rows for a list as long as the person's own (every app, the largest files, every network known): only the rows in view are drawn, while the group keeps its look, and its heading and footnote scroll with it. The prototype's groups are short and draw every row. `<VirtualList>` can already hold such a row; what is missing is the group around it. (Found by T802.)
 - **Status header** (`statusPanel.tsx`): a large tile, a headline that may turn to the danger color, a detail, an optional meter and one action. For update, backup and battery.
 - **Picture choices** (`pictureChoices.tsx`): a row of pictures with labels, the chosen one framed in the accent. For light or dark, the wallpaper.
 - **Step chooser** (`scaleChooser.tsx`): a few steps shown as samples, with words at the two ends, no number. For the display's size.
