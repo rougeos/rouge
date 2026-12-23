@@ -81,7 +81,10 @@ impl Worker {
         });
         let said = loop {
             let left = limits.silence.min(end.saturating_duration_since(Instant::now()));
-            match heard.recv_timeout(left) {
+            // Without time left, a word that waits already is not taken: one
+            // that never stops talking would have no end.
+            let word = if left.is_zero() { Err(RecvTimeoutError::Timeout) } else { heard.recv_timeout(left) };
+            match word {
                 Ok(Ok(Said::Fetched(percent))) => on_percent(percent),
                 Ok(Ok(last)) => break Ok(last),
                 Ok(Err(e)) => break Err(format!("the worker's word is not one: {e}")),
@@ -162,7 +165,8 @@ mod tests {
         let limits = Limits { silence: s, total: s };
         let worker = Worker { program: program.clone(), apps: Apps::of_account(dir.clone(), dir.join("rules")), one: limits, refresh: limits };
         let start = Instant::now();
-        let said = worker.answer(&Call::List, &|_| {});
+        // Who hears it takes a while over each word, so that words wait.
+        let said = worker.answer(&Call::List, &|_| std::thread::sleep(Duration::from_millis(20)));
         let took = start.elapsed();
         let pid = std::fs::read_to_string(program.with_extension("pid")).unwrap().trim().to_string();
         std::fs::remove_dir_all(&dir).unwrap();
@@ -184,6 +188,15 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(20));
             }
         }
+    }
+
+    // A worker whose words are always waiting ends with its time all the
+    // same: here it has said all of them, and its answer, long before.
+    #[test]
+    fn a_worker_that_talks_ends_on_time() {
+        let (said, _, took) = by("talks", &format!("echo $$ > \"$0.pid\"; for i in {{1..300}}; do echo '{{\"Fetched\":1}}'; done; {ANSWERS}"));
+        assert!(matches!(said, Said::Failed(Reason::Failed)), "{said:?}");
+        assert!(took < Duration::from_secs(3), "{took:?}");
     }
 
     // A process that left the group (`set -m` gives each job its own) lives

@@ -18,7 +18,10 @@ use std::io::{BufRead, BufReader, Read, Write};
 
 /// The most it unpacks: Flathub's catalogue is some 60 MB unpacked.
 const UNPACKED_MAX: u64 = 1 << 30;
-const MEMORY_MAX: u64 = 256 << 20;
+/// It keeps one text at a time. 6 MB is enough for Flathub's catalogue, whose
+/// longest text has 2,456 bytes (54 MB unpacked, 2026-12-23). Eight at once
+/// must fit in the unit's memory (rouge-apps.service).
+const MEMORY_MAX: u64 = 16 << 20;
 const TIME_MAX: u64 = 20;
 /// The most builds of one app that are given.
 const LISTED_MAX: usize = 16;

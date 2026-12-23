@@ -238,10 +238,15 @@ pub(crate) trait Kernel {
     fn cgroup_id(&self, path: &str) -> io::Result<u64>;
 }
 
+/// The kernel's overflow user, `nobody` (/proc/sys/kernel/overflowuid).
+const OVERFLOW: u32 = 65534;
+
 pub(crate) fn decide<K: Kernel>(k: &K, cred: io::Result<Cred>, pidfd: io::Result<K::Pidfd>) -> Result<Caller, Refused> {
     let cred = cred.map_err(|e| refuse(format!("no peer credentials ({e})")))?;
-    // The kernel's "no user" (overflow, or not recorded): never a user.
-    if cred.uid == u32::MAX {
+    // The kernel's "no user" (not recorded), and the overflow user: in a user
+    // namespace, every account that the namespace does not know, root among
+    // them, has that one number. Neither says who it is.
+    if matches!(cred.uid, u32::MAX | OVERFLOW) {
         return Err(refuse("the peer has no user ID"));
     }
     // No pidfd, no answer: a process number alone may name another process.

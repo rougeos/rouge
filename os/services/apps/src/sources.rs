@@ -2,6 +2,7 @@
 //! the image does. No other source is ever asked: the person may add one
 //! with `flatpak`, but not through this service.
 
+use crate::flatpak::KeyFile;
 use std::path::{Path, PathBuf};
 
 /// Where the image describes them (rouge-flatpak-remotes reads the same).
@@ -71,8 +72,12 @@ pub fn of_image(folders: &Folders) -> Vec<Source> {
 /// changed it since the sign-in put it right. The answer is why not.
 pub fn check(source: &Source, installation: &Path) -> Result<(), String> {
     let repo = installation.join("repo");
-    let config = std::fs::read_to_string(repo.join("config")).map_err(|e| format!("the account's configuration: {e}"))?;
-    let has = |key: &str| option(&config, &format!("[remote \"{}\"]", source.name), key);
+    let config = std::fs::read(repo.join("config")).map_err(|e| format!("the account's configuration: {e}"))?;
+    // By GLib's own reader, as the library has it: another could see a line
+    // of one source's as another's.
+    let config = KeyFile::read(&config).map_err(|e| format!("the account's configuration: {}", e.to_string().escape_debug()))?;
+    let group = format!("remote \"{}\"", source.name);
+    let has = |key: &str| config.value(&group, key).ok();
     for key in ["gpg-verify", "gpg-verify-summary"] {
         if has(key).as_deref() != Some("true") {
             return Err(format!("{key} is not on"));
@@ -87,22 +92,6 @@ pub fn check(source: &Source, installation: &Path) -> Result<(), String> {
         }
     }
     Ok(())
-}
-
-/// A key of a group (`[Application]`) of a GLib key file. The last one
-/// counts, as for GLib; so does a group written in two places.
-pub fn option(config: &str, group: &str, key: &str) -> Option<String> {
-    let (mut is_inside, mut found) = (false, None);
-    for line in config.lines() {
-        if line.starts_with('[') {
-            is_inside = line.trim_end() == group;
-        } else if let (true, Some((k, v))) = (is_inside, line.split_once('=')) {
-            if k.trim() == key {
-                found = Some(v.trim().to_string());
-            }
-        }
-    }
-    found
 }
 
 #[cfg(test)]
@@ -161,6 +150,12 @@ mod tests {
         // Said twice: the last counts, wherever it stands.
         assert_eq!(with(&format!("{good}gpg-verify=false\n")), (true, false));
         assert_eq!(with(&format!("{good}\n[remote \"flathub\"]\ngpg-verify=false\n")), (false, true));
+        // A group's name may have a space before it: GLib, and so the
+        // library, reads it as that group.
+        assert_eq!(with(&format!("{good} [remote \"flathub\"]\ngpg-verify=false\n")), (false, true));
+        assert_eq!(with(&format!("{good}\t[remote \"flathub\"]\ngpg-verify-summary=false\n")), (false, true));
+        // What the library cannot read is not checked.
+        assert_eq!(with(&format!("{good}nonsense\n")), (false, false));
         assert_eq!(with(good), (true, true));
         std::fs::write(d.join("repo/ours.trustedkeys.gpg"), "").unwrap();
         assert_eq!(with(good), (true, false));

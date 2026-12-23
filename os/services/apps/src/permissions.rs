@@ -59,6 +59,10 @@ pub fn of(metadata: &[u8], every: &[u8], here: Here) -> Or<Permissions> {
     let always = here(&KeyFile::new()).and_then(|(gets, _)| read(&gets)).map_err(rules)?;
     let (gets, refused) = here(&metadata).map_err(app)?;
     let (gets, refused) = (read(&gets).map_err(app)?, read(&refused).map_err(app)?);
+    // The library is asked again for each that is refused.
+    if refused.len() > ASKED_MAX || gets.len() > ASKED_MAX + always.len() {
+        return Err("too-many");
+    }
 
     let mut gets: Vec<Given> = gets
         .into_iter()
@@ -439,6 +443,21 @@ mod tests {
         let most = of(folders(ASKED_MAX).as_bytes(), EVERY, &counted).unwrap();
         assert_eq!((most.gets.len(), most.refused.len(), calls.get()), (2, ASKED_MAX - 1, ASKED_MAX + 1));
         assert_eq!(of(folders(ASKED_MAX + 1).as_bytes(), EVERY, &counted).err(), Some("too-many"));
+        // A library that makes more of one wish than anyone may ask for is
+        // asked no further. All that may be asked, given, is no such thing,
+        // even with what every app has.
+        let made = |gets: String, refused: String| {
+            calls.set(0);
+            let of_wish = |asked: &KeyFile| {
+                calls.set(calls.get() + 1);
+                let (gets, refused) = if asked.keys()?.is_empty() { (ALWAYS, "") } else { (gets.as_str(), refused.as_str()) };
+                Ok((KeyFile::read(gets.as_bytes())?, KeyFile::read(refused.as_bytes())?))
+            };
+            (of(b"[Context]\nfilesystems=~/1;\n", EVERY, &of_wish).map(|p| p.gets.len()), calls.get())
+        };
+        assert_eq!(made(folders(ASKED_MAX + 1), String::new()), (Ok(ASKED_MAX + 1), 2));
+        assert_eq!(made(folders(ASKED_MAX + 2), String::new()), (Err("too-many"), 2));
+        assert_eq!(made(folders(1), folders(ASKED_MAX + 1)), (Err("too-many"), 2));
         let long = |n: usize| format!("[Context]\nfilesystems=~/{};\n", "x".repeat(n));
         let frame = long(0).len();
         assert_eq!(of(long(METADATA_MAX - frame).as_bytes(), EVERY, &counted).unwrap().refused.len(), 1);

@@ -1,6 +1,6 @@
 //! What is installed, and what an app of a source is.
 
-use crate::flatpak::{self, Error, Installation, Installed, Kind, Offered, Piece, Remote};
+use crate::flatpak::{self, Error, Installation, Installed, KeyFile, Kind, Offered, Piece, Remote};
 use crate::failure::{is_offline, reason};
 use crate::names::{self, Listed, Names};
 use crate::rules;
@@ -82,11 +82,10 @@ impl Apps {
                     None => Err("source-off"),
                     Some(_) => match installation.offered(&s.name, false) {
                         Ok(all) => Ok(all.into_iter().map(|o| (o.piece, o.commit)).collect()),
+                        Err(e) if is_never_asked(&e) => Err("never-asked"),
                         Err(e) => {
-                            if !is_never_asked(&e) {
-                                eprintln!("rouge-apps: what {} offered cannot be read: {}", s.name, plain(&e));
-                            }
-                            Err("never-asked")
+                            eprintln!("rouge-apps: what {} offered cannot be read: {}", s.name, plain(&e));
+                            Err("not-known")
                         }
                     },
                 };
@@ -131,7 +130,7 @@ impl Apps {
             })
             .collect();
 
-        let shared = account.iter().filter(|i| i.piece.kind == Kind::Runtime).try_fold(0u64, |sum, i| sum.checked_add(i.disk));
+        let shared = account.iter().filter(|i| i.piece.kind == Kind::Runtime).try_fold(0u64, |sum, i| sum.checked_add(i.disk).filter(|s| *s <= flatpak::SIZE_MAX));
         let sources = known
             .iter()
             .map(|s| SourceState {
@@ -177,7 +176,7 @@ impl Apps {
         // The runtime, here already, from this source, or from another one.
         let is_here = |p: &Piece| account.iter().chain(image).any(|i| i.piece == *p);
         let metadata = app.metadata();
-        let runtime = sources::option(&String::from_utf8_lossy(&metadata), "[Application]", "runtime").and_then(|r| Piece::runtime(&r));
+        let runtime = KeyFile::read(&metadata)?.value("Application", "runtime").ok().and_then(|r| Piece::runtime(&r));
         let mut brings = Vec::new();
         let mut has_runtime = runtime.as_ref().is_some_and(is_here);
         if let (Some(runtime), false) = (&runtime, has_runtime) {

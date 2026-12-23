@@ -61,6 +61,48 @@ while piece := ours.recv(65536):
     rest += piece
 print(json.dumps({"root": os.stat("/usr").st_uid, "said": json.loads(rest.rstrip(b"\0") or "null"), "words": p.communicate()[1]}))
 """
+# A catalogue whose one app has a name of 200 MB, in 200 KB; and a List again
+# and again while six Looks read it. Shows each answer on a line.
+HOSTILE = r"""
+import gzip, sys
+with gzip.open(sys.argv[1], "wb", 1) as f:
+    f.write(f'<components><component><bundle type="flatpak">{sys.argv[2]}</bundle><name>'.encode())
+    for _ in range(200):
+        f.write(b"a" * (1 << 20))
+    f.write(b"</name></component></components>")
+"""
+# Run by the rules' unit in the place of its program (`FILE`): what each call
+# that changes a file without opening it says there, and two that reach what
+# is shared with the person's other programs. `ask SOCKET` shows its answer.
+CHANGES = r"""
+import ctypes, errno, json, os, platform, socket, sys
+if sys.argv[1] == "ask":
+    s, said = socket.socket(socket.AF_UNIX), b""
+    s.connect(sys.argv[2])
+    while piece := s.recv(65536):
+        said += piece
+    sys.exit(print(said.decode()))
+path = sys.argv[1]
+name, c, here = path.encode(), ctypes.CDLL(None, use_errno=True), -100
+fd = os.open(path, os.O_RDONLY)
+keyctl = {"x86_64": 250, "aarch64": 219}[platform.machine()]
+calls = {
+    "chmod": lambda: c.chmod(name, 0o640), "fchmod": lambda: c.fchmod(fd, 0o640), "fchmodat": lambda: c.fchmodat(here, name, 0o640, 0),
+    "fchmodat2": lambda: c.syscall(452, here, name, 0o640, 0), "chown": lambda: c.chown(name, os.getuid(), -1),
+    "utimensat": lambda: c.utimensat(here, name, None, 0), "futimens": lambda: c.futimens(fd, None),
+    "setxattr": lambda: c.setxattr(name, b"user.a", b"x", 1, 0), "removexattr": lambda: c.removexattr(name, b"user.a"),
+    "lsetxattr": lambda: c.lsetxattr(name, b"user.a", b"x", 1, 0), "lremovexattr": lambda: c.lremovexattr(name, b"user.a"),
+    "fsetxattr": lambda: c.fsetxattr(fd, b"user.a", b"x", 1, 0), "fremovexattr": lambda: c.fremovexattr(fd, b"user.a"),
+    "setxattrat": lambda: c.syscall(463, here, name, 0, b"user.a", None, 0), "removexattrat": lambda: c.syscall(466, here, name, 0, b"user.a"),
+    "file_setattr": lambda: c.syscall(469, here, name, None, 0, 0),
+    "shmget": lambda: c.shmctl(c.shmget(0, 4096, 0o1600), 0, None), "keyctl": lambda: c.syscall(keyctl, 0, -4, 0),
+}
+said = {}
+for call, do in calls.items():
+    ctypes.set_errno(0)
+    said[call] = "done" if do() >= 0 else errno.errorcode.get(ctypes.get_errno(), "?")
+os.write(0, json.dumps(said).encode())
+"""
 # How long the rules' unit takes for an app that asks for as much as the most
 # demanding of Flathub's 4,224 does (43 things, December 2026), and for one at
 # the service's limit.
@@ -144,8 +186,9 @@ class Service:
         return fg.as_user(self.user, f"systemctl --user show -P {what} {UNIT}")[1].strip()
 
     def restart(self):
-        """The refusals that are logged are the first and one in a hundred."""
-        fg.as_user(self.user, f"systemctl --user stop {UNIT}")
+        """The refusals that are logged are the first and one in a hundred.
+        More starts than five in ten seconds are the test's own doing."""
+        fg.as_user(self.user, f"systemctl --user stop {UNIT}; systemctl --user reset-failed {UNIT}")
         self.mark = time.time()
 
     def logged(self, words, where=f"_SYSTEMD_USER_UNIT={UNIT}"):
@@ -287,6 +330,27 @@ def permissions(s, test):
     note("its rules' unit is hardened too, and one process", "NoNewPrivs:\t1" in waits[1] and "Seccomp:\t2" in waits[1] and "Threads:\t1" in waits[1]
          and waits[1].startswith("1 process\n"), waits)
 
+    # Landlock does not look at a change of a file's mode, times or
+    # attributes: the unit's filter does. The unit itself runs the probe, and
+    # once more with nothing but its filter taken away.
+    with open(f"{WORK}/changes.py", "w") as f:
+        f.write(CHANGES)
+    drop, target = f"/run/user/{s.uid}/systemd/user/rouge-apps-rules@.service.d", f"/home/{user}/user/to-change"
+    fg.as_user(user, f"mkdir -p {drop}; echo mine > {target}")
+    changes, modes = {}, {}
+    for how, line in (("its filter", ""), ("no filter", "SystemCallFilter=\\n")):
+        out = fg.as_user(user, f"chmod 600 {target}; printf '[Service]\\n{line}ExecStart=\\nExecStart=/usr/bin/python3 -I {WORK}/changes.py {target}\\n' > {drop}/probe.conf; "
+                               f"systemctl --user daemon-reload; python3 -I {WORK}/changes.py ask {s.rules}")
+        changes[how] = s.read(out)
+        modes[how] = fg.sh(f"stat -c %a {target}")[1]
+    fg.as_user(user, f"rm {drop}/probe.conf {target}; rmdir --ignore-fail-on-non-empty {drop}; systemctl --user daemon-reload")
+    known = fg.sh("systemd-analyze --no-pager syscall-filter @file-system")[1].split()
+    allowed = fg.as_user(user, "systemctl --user show -P SystemCallFilter rouge-apps-rules@probe.service")[1].split()
+    missed = [n for n in known if n in allowed and re.search("chmod|chown|utime|setattr|setxattr|removexattr", n)]
+    note("its rules' unit cannot change a file by its name", len(changes["its filter"]) == 18 and set(changes["its filter"].values()) == {"EPERM"}
+         and len(changes["no filter"]) == 18 and "EPERM" not in changes["no filter"].values() and changes["no filter"]["chmod"] == "done"
+         and modes == {"its filter": "600", "no filter": "640"} and "openat" in allowed and "chmod" in known and not missed, (changes, modes, missed, len(allowed)))
+
     with open(f"{WORK}/times.py", "w") as f:
         f.write(TIMES)
     evidence.append("--- how long its rules' unit takes (recorded, not judged)\n" + fg.as_user(user, f"python3 -I {WORK}/times.py {s.rules}", timeout=180)[1])
@@ -403,6 +467,19 @@ def run(user):
          and after == path and os.path.exists(f"{after}/appstream.xml.gz") and again == ({"step": "done", "changed": False}, None),
          (during, main, left, after, again))
 
+    # A hostile catalogue costs its own app its name, and nobody else a call.
+    with open(f"{WORK}/hostile.py", "w") as f:
+        f.write(HOSTILE)
+    file, main = f"{path}/appstream.xml.gz", s.show("MainPID")
+    hostile = fg.as_user(user, f"mv {file} {file}.whole; python3 -I {WORK}/hostile.py {file} app/{APP}/$(flatpak --default-arch)/stable; stat -c %s {file}; t=$(mktemp -d); "
+                               f"for i in 1 2 3 4 5 6; do {s.client('Look', {'id': APP, **test})} > $t/$i & done; "
+                               f"for i in 1 2 3 4 5 6 7 8; do {s.client('List')}; done; wait; cat $t/*; rm -r $t; mv {file}.whole {file}", timeout=300)
+    said_all = [json.loads(line)["answers"] for line in hostile[1].splitlines()[1:]]
+    lists, looks = said_all[:8], said_all[8:]
+    note("a hostile catalogue costs its app the name, and nobody a call", len(lists) == 8 and all("apps" in (a[0].get("parameters") or {}) for a in lists)
+         and len(looks) == 6 and all((a[0].get("parameters") or {}).get("name_missing") == "not-listed" for a in looks)
+         and s.show("MainPID") == main and s.show("OOMPolicy") == "continue", (hostile, main, s.show("MainPID"), s.show("Result")))
+
     installed = fg.as_user(user, f"flatpak install --user -y --noninteractive {SOURCE} {APP}", timeout=900)
     listed = s.one("List")[0]
     app = {a["id"]: a for a in listed.get("apps", [])}.get(APP, {})
@@ -443,8 +520,8 @@ def run(user):
     s.restart()
     r = s.read(fg.sh(s.client("List")))
     # The unit has a user namespace of its own, where every account but its
-    # person's is "nobody": root is refused as another account.
-    log = s.logged("caller refused: a process in another user's slice")
+    # person's is "nobody": root is refused as no account at all.
+    log = s.logged("caller refused: the peer has no user ID")
     note("root is refused", refused(r) and log[0], (r, log))
     r = s.read(fg.sh(s.client("List", socket=s.rules)))
     # It has no namespace of its own, and knows root for what it is.

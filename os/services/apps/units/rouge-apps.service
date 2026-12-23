@@ -41,6 +41,10 @@ MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources
+# The person's shared memory, message queues and keys. Pipes are of that group
+# too: each call's process, and gpg, are spoken to through them.
+SystemCallFilter=~@ipc @keyring
+SystemCallFilter=pipe pipe2
 SystemCallErrorNumber=EPERM
 LimitCORE=0
 # GLib's own file and settings code, not a desktop's modules in this process.
@@ -52,6 +56,8 @@ Environment=GIO_USE_VFS=local GSETTINGS_BACKEND=memory MALLOC_ARENA_MAX=1
 # kernel's file cache included: 181 MB in a Refresh, 1 MB at rest; 81 tasks
 # with eight Looks at once. About twice that.
 MemoryMax=384M
+# Past it the kernel ends one process, a call's: not the service with it.
+OOMPolicy=continue
 TasksMax=160
 Restart=on-failure
 RestartSec=1

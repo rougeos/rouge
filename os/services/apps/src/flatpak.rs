@@ -216,11 +216,6 @@ unsafe fn texts(list: ffi::Texts) -> Vec<String> {
 /// A GObject we hold one reference to.
 struct Object(NonNull<c_void>);
 
-// SAFETY: GObject's reference count is atomic, and the objects here are read
-// only after they are made (an installation is documented as thread-safe).
-unsafe impl Send for Object {}
-unsafe impl Sync for Object {}
-
 impl Object {
     fn ptr(&self) -> *mut c_void {
         self.0.as_ptr()
@@ -329,6 +324,11 @@ impl Installed {
     }
 }
 
+/// The largest size that is given on. A source says what it likes, and the
+/// interface's numbers have a sign: one above this would make a whole answer
+/// unreadable.
+pub const SIZE_MAX: u64 = i64::MAX as u64;
+
 /// An app or runtime that a source offers.
 pub struct Offered {
     pub piece: Piece,
@@ -339,11 +339,11 @@ pub struct Offered {
 impl Offered {
     pub fn download(&self) -> u64 {
         // SAFETY: a live FlatpakRemoteRef, here and below.
-        unsafe { ffi::flatpak_remote_ref_get_download_size(self.object.ptr()) }
+        unsafe { ffi::flatpak_remote_ref_get_download_size(self.object.ptr()) }.min(SIZE_MAX)
     }
 
     pub fn disk(&self) -> u64 {
-        unsafe { ffi::flatpak_remote_ref_get_installed_size(self.object.ptr()) }
+        unsafe { ffi::flatpak_remote_ref_get_installed_size(self.object.ptr()) }.min(SIZE_MAX)
     }
 
     /// The app's own file of what it is and asks for; empty when the source
@@ -419,7 +419,7 @@ impl Installation {
                         piece: Piece::of(&o),
                         commit: text(ffi::flatpak_ref_get_commit(o.ptr())).unwrap_or_default(),
                         source: text(ffi::flatpak_installed_ref_get_origin(o.ptr())).unwrap_or_default(),
-                        disk: ffi::flatpak_installed_ref_get_installed_size(o.ptr()),
+                        disk: ffi::flatpak_installed_ref_get_installed_size(o.ptr()).min(SIZE_MAX),
                         is_current: ffi::flatpak_installed_ref_get_is_current(o.ptr()) != 0,
                         name: text(ffi::flatpak_installed_ref_get_appdata_name(o.ptr())),
                         version: text(ffi::flatpak_installed_ref_get_appdata_version(o.ptr())),
@@ -441,7 +441,7 @@ impl Installation {
                     Remote {
                         name: text(ffi::flatpak_remote_get_name(o.ptr())).unwrap_or_default(),
                         is_disabled: ffi::flatpak_remote_get_disabled(o.ptr()) != 0,
-                        default_branch: taken(ffi::flatpak_remote_get_default_branch(o.ptr())),
+                        default_branch: taken(ffi::flatpak_remote_get_default_branch(o.ptr())).filter(|b| !b.is_empty()),
                         catalogue: path_of(ffi::flatpak_remote_get_appstream_dir(o.ptr(), null())).unwrap_or_default(),
                         asked: path_of(ffi::flatpak_remote_get_appstream_timestamp(o.ptr(), null())).unwrap_or_default(),
                     }

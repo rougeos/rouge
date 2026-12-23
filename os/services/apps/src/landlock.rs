@@ -1,7 +1,12 @@
-//! Landlock: from a point on, this process reads the folders it named and
-//! can do nothing else to a file: open, change, make or start another. It
-//! needs no privilege and no namespace, so root's files are still root's.
+//! Landlock: from a point on, this process reads the folders it named, and
+//! can open, make, take away, start or change the contents of no other file.
+//! It needs no privilege and no namespace, so root's files are still root's.
 //! By the kernel's own interface (linux/landlock.h).
+//!
+//! It does not stop what works on a name without opening it. Changing a
+//! mode, a time or an attribute is closed by the unit's filter of system
+//! calls. Looking stays possible: whether a name exists, and what the kernel
+//! says of it (size, times, attributes, where a link leads).
 
 use std::ffi::CString;
 use std::io::{Error, ErrorKind, Result};

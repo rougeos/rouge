@@ -308,6 +308,33 @@ fn a_source_from_the_first_look_to_an_update() {
     assert_eq!(both.look("org.example.Lost", "elsewhere").err(), Some(Reason::UnknownSource));
 }
 
+/// What a source says of itself is bounded, and what is not said is no word.
+#[test]
+fn a_source_that_says_too_much_or_nothing() {
+    let dir = fresh("huge");
+    sh(&dir, &format!("cp -a {} repo", base().join("repo").display()));
+    publish(
+        &dir.join("repo"),
+        r#"ostree --repo=repo commit -b "app/org.example.Huge/$ARCH/stable" --tree="ref=app/org.example.Lost/$ARCH/stable" --add-metadata='xa.installed-size=uint64 18446744073709551615' \
+  --add-metadata='xa.download-size=uint64 18446744073709551615' --add-metadata-string=xa.metadata="$(cat "$BASE/org.example.Editor/metadata" | sed s/Editor/Huge/)
+""#,
+    );
+    let apps = account(&format!("{}/ok", serve(dir.join("repo"))));
+    let huge = apps.look("org.example.Huge", SOURCE).unwrap();
+    assert_eq!((huge.can, huge.disk, huge.download), (Can::Yes, i64::MAX as u64, i64::MAX as u64));
+
+    // Its list is here, and is none.
+    install(&apps, EDITOR);
+    assert_eq!(apps.list().unwrap().apps[0].update, Ok(false));
+    sh(&apps.account, "echo nonsense | tee repo/tmp/cache/summaries/*.idx > /dev/null");
+    assert_eq!(apps.list().unwrap().apps[0].update, Err("not-known"));
+    sh(&apps.account, "rm repo/tmp/cache/summaries/*");
+    assert_eq!(apps.list().unwrap().apps[0].update, Err("never-asked"));
+
+    sh(&apps.account, &format!("ostree --repo=repo config set --group='remote \"{SOURCE}\"' xa.default-branch ''"));
+    assert_eq!(apps.list().unwrap().sources[0].branch, Err("not-given"));
+}
+
 /// The branch that Look takes, by the rule the interface file promises, and
 /// the catalogue's entry of that branch.
 #[test]
@@ -341,12 +368,15 @@ fn an_app_in_two_branches() {
 fn a_runtime_from_another_source() {
     let dir = fresh("no-runtime");
     sh(&dir, &format!("cp -a {} repo; for r in $(ostree --repo=repo refs | grep ^runtime/); do ostree --repo=repo refs --delete $r; done", base().join("repo").display()));
-    // One that names an app of the source as its runtime. Flatpak's own tool
-    // exports none like it.
+    // Three that Flatpak's own tool does not export: one names an app of the
+    // source as its runtime, one names a second runtime in a group with a
+    // space before it, and one is no key file.
     publish(
         &dir.join("repo"),
-        r#"ostree --repo=repo commit -b "app/org.example.Odd/$ARCH/stable" --tree="ref=app/org.example.Lost/$ARCH/stable" \
-  --add-metadata-string=xa.metadata="$(printf '[Application]\nname=org.example.Odd\nruntime=app/org.example.Editor/%s/stable\n' "$ARCH")""#,
+        r#"odd() { ostree --repo=repo commit -b "app/org.example.$1/$ARCH/stable" --tree="ref=app/org.example.Lost/$ARCH/stable" --add-metadata-string=xa.metadata="$(printf "$2" "$ARCH" "$ARCH")"; }
+odd Odd '[Application]\nname=x\nruntime=app/org.example.Editor/%s/stable\n'
+odd Twice '[Application]\nname=x\nruntime=org.example.Platform/%s/1\n\n[Other]\nx=y\n [Application]\nruntime=org.example.Missing/%s/1\n'
+odd Broken '[Application]\nname=x\nnonsense\n'"#,
     );
     let (own, others) = (serve(dir.join("repo")), serve(base().join("repo")));
     let of = |sources: &[(&str, &str)]| {
@@ -369,6 +399,13 @@ fn a_runtime_from_another_source() {
     assert_eq!((odd.can, ids(&odd).len()), (Can::NoRuntime, 0), "an app is no runtime");
     // All were asked, and none has it.
     assert_eq!(of(&[]).look(EDITOR, SOURCE).unwrap().can, Can::NoRuntime);
+
+    // The library reads the second runtime of the two, and nothing of what is
+    // no key file.
+    let apps = of(&[("good", "ok")]);
+    let twice = apps.look("org.example.Twice", SOURCE).unwrap();
+    assert_eq!((twice.can, ids(&twice).len()), (Can::NoRuntime, 0));
+    assert_eq!(apps.look("org.example.Broken", SOURCE).err(), Some(Reason::Failed));
 
     // One that is silent is not waited for when another had the runtime the
     // last time it was asked.

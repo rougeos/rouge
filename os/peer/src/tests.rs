@@ -122,13 +122,18 @@ fn the_second_querys_error_is_kept() {
 }
 
 // Neon D3: the kernel's "no user" is never a user, even in a slice of
-// that number.
+// that number. Nor is the overflow user, which a service in a user namespace
+// sees in the place of root and of every other account: not as a user, and
+// not as a system unit.
 #[test]
 fn the_overflow_uid_is_refused() {
-    let p = "/user.slice/user-4294967295.slice/user@4294967295.service/app.slice/x.scope";
-    let mut k = Fake::new(vec![info(4242, u32::MAX, 20), info(4242, u32::MAX, 20)], p);
-    k.ids.insert(p.into(), 20);
-    assert_eq!(decide(&k, cred(u32::MAX), Ok(())).unwrap_err().reason(), "the peer has no user ID");
+    for uid in [u32::MAX, 65534] {
+        for p in [format!("/user.slice/user-{uid}.slice/user@{uid}.service/app.slice/x.scope"), "/system.slice/foo.service".into()] {
+            let mut k = Fake::new(vec![info(4242, uid, 20), info(4242, uid, 20)], &p);
+            k.ids.insert(p.clone(), 20);
+            assert_eq!(decide(&k, cred(uid), Ok(())).unwrap_err().reason(), "the peer has no user ID", "{uid} {p}");
+        }
+    }
 }
 
 // Row 2. A check that fell back to the process number (T113, Gemini): when
