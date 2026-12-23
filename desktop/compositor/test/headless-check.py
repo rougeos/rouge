@@ -9682,14 +9682,24 @@ def popup_keyboard(renderer, target, work):
     menu open: the keyboard is on no dead surface."""
     rt = os.path.join(work, renderer + "-popup-keyboard")
     os.mkdir(rt, 0o700)
+    sock = os.path.join(rt, "shell.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    shell = os.path.join(target, "examples", "probe-client")
     comp, ctl, cenv, log = start(renderer, target, rt, "wayland-popup-keyboard",
-                                 {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_LOG": "warn,rouge_compositor=info,rouge_compositor::popup_grab=debug"})
-    probes = []
+                                 {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_LOG": "warn,rouge_compositor=info,rouge_compositor::popup_grab=debug"},
+                                 ("--shell", f"{shell} --connect {sock}"))
+    probes, sh = [], None
     grabs = lambda: ask(ctl, {"cmd": "info"}).get("grabs")  # noqa: E731
     mapped = lambda: [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]]  # noqa: E731
     focused = lambda: [w["id"] for w in mapped() if w["focused"]]  # noqa: E731
     free = {"pointer": False, "keyboard": False}
     try:
+        # A bar, a shell piece that never takes the keyboard: another
+        # client's surface for a press outside a menu.
+        sh = ShellProbe(listener)
+        sh("layer bar top 0 28 222222 anchor=tlr exclusive=28 keyboard=none")
         b = Probe(target, cenv)
         probes.append(b)
         b("toplevel 500 300 aa5533")
@@ -9800,41 +9810,100 @@ def popup_keyboard(renderer, target, work):
                   f"{renderer}: ({sub}) then Escape in the menu: the keyboard on the window at once ({kf2}, grabs {g2}), "
                   f"the next letter there: {k2} (T583)")
 
-        # 5. A press outside the menus, on another app's window or on
-        # nothing, while the submenu is open (D63, the classic rule): it
-        # dismisses the whole chain and is consumed: delivered to no client,
-        # its release neither; the keyboard on the menus' window at the
-        # press, which stays the active one; the other app gets no button
-        # and no keyboard. The app then destroys its menus, as on
-        # popup_done; the first click on its window after that is its
-        # window's, and the window keeps the keyboard.
+        # 5. A press outside the menus while the submenu is open (D63, the
+        # classic rule), on another app's window, on the bar (a shell piece:
+        # another client) or on nothing: it dismisses the whole chain and is
+        # consumed. No client gets it or its release; it activates and
+        # raises nothing; the keyboard is on the menus' window at the press,
+        # which stays the active one and on top. The app then destroys its
+        # menus, as on popup_done; the first click on its window after that
+        # is its window's, and the window keeps the keyboard.
         inside = lambda w, x, y, m=0: w["x"] - m <= x < w["x"] + w["width"] + m and w["y"] - m <= y < w["y"] + w["height"] + m  # noqa: E731
-        wa, wb = next(w for w in mapped() if w["id"] == wa["id"]), next(w for w in mapped() if w["id"] == wb["id"])
+        by_id = lambda i: next(w for w in mapped() if w["id"] == i)  # noqa: E731
+        wa, wb = by_id(wa["id"]), by_id(wb["id"])
         on_b = next(((x, y) for y in range(wb["y"] + 5, wb["y"] + wb["height"], 10) for x in range(wb["x"] + 5, wb["x"] + wb["width"], 10)
                      if not inside(wa, x, y, 24)), None)
-        on_nothing = next(((x, y) for y in range(30, SIZE[1] - 30, 10) for x in range(30, SIZE[0] - 30, 10)
+        on_bar = (SIZE[0] - 20, 10)
+        on_nothing = next(((x, y) for y in range(60, SIZE[1] - 30, 10) for x in range(30, SIZE[0] - 30, 10)
                            if not any(inside(w, x, y, 24) for w in mapped())), None)
-        for where, at_ in (("another app's window", on_b), ("nothing", on_nothing)):
+        top = lambda: mapped()[-1]["id"]  # noqa: E731
+        for where, at_, other in (("another app's window", on_b, b), ("the bar", on_bar, sh), ("nothing", on_nothing, None)):
             r, ev = opened("hover")
-            b("kevents")
-            d0, pb0 = int(a("popup-done").split()[1]), b("pointer").split()
+            o0 = other("pointer").split() if other else []
+            if other:
+                other("kevents")
+            d0 = int(a("popup-done").split()[1])
             ask(ctl, {"cmd": "test_button", "x": at_[0], "y": at_[1], "state": "press"})
             g, kf, d1 = grabs(), a("kfocus"), int(a("popup-done").split()[1])
             ask(ctl, {"cmd": "test_button", "x": at_[0], "y": at_[1], "state": "release"})
-            pb1, kb, f = b("pointer").split(), b("kevents"), focused()
+            o1, kb = (other("pointer").split(), other("kevents")) if other else ([], "kevents -")
+            f, t = focused(), top()
             a("popup-destroy")
-            got = int(pb1[3]) - int(pb0[3]) if len(pb0) > 3 and len(pb1) > 3 else None
-            check(at_ is not None and r == ("ok done 0", "ok done 0") and g == free and kf == "kfocus main" and d1 - d0 == 2
-                  and got == 0 and kb == "kevents -" and f == [wa["id"]],
-                  f"{renderer}: a press on {where} {at_} with a submenu open: at the press, the grabs {g}, A's keyboard {kf}, "
-                  f"popups dismissed {d1 - d0} of 2; after its release, the other app's button events {got}, its keyboard {kb}, "
-                  f"focused {f} (A is {wa['id']}) (T583)")
+            got = int(o1[3]) - int(o0[3]) if len(o0) > 3 and len(o1) > 3 else (0 if not other else None)
+            check(at_ is not None and r == ("ok done 0", "ok done 0") and g == free and kf == "kfocus main" and d1 - d0 == 2,
+                  f"{renderer}: a press on {where} {at_} with a submenu open: at the press, the whole chain dismissed ({d1 - d0} of 2), "
+                  f"the grabs {g}, A's keyboard {kf} (T583)")
+            check(got == 0 and kb == "kevents -",
+                  f"{renderer}: ({where}) the press and its release consumed: {where}'s client got {got} button events and no keyboard ({kb}) (T583)")
+            check(f == [wa["id"]] and t == wa["id"],
+                  f"{renderer}: ({where}) nothing activated or raised: focused {f}, on top {t} (A is {wa['id']}) (T583)")
             o0 = a("order")
             ask(ctl, {"cmd": "test_click", "x": pt[0], "y": pt[1]})
             kfa, f2, o = a("kfocus"), focused(), a("order")
             check(kfa == "kfocus main" and f2 == [wa["id"]] and "kleave" not in o.split(),
-                  f"{renderer}: then the first click on A's window: A's keyboard {kfa}, focused {f2}, A told since the menus went "
+                  f"{renderer}: ({where}) then the first click on A's window: A's keyboard {kfa}, focused {f2}, A told since the menus went "
                   f"{o0}, at the click {o} (T583)")
+
+        # After the consumed press the pointer is simply over the other
+        # app's window; the next press there is any first press on it: the
+        # press goes to it, and its window comes forward at the release
+        # (D213).
+        r, ev = opened("hover")
+        ask(ctl, {"cmd": "test_button", "x": on_b[0], "y": on_b[1], "state": "press"})
+        ask(ctl, {"cmd": "test_button", "x": on_b[0], "y": on_b[1], "state": "release"})
+        a("popup-destroy")
+        p0 = b("pointer").split()
+        ask(ctl, {"cmd": "test_button", "x": on_b[0], "y": on_b[1], "state": "press", "still": True})
+        p1, f1 = b("pointer").split(), focused()
+        ask(ctl, {"cmd": "test_button", "x": on_b[0], "y": on_b[1], "state": "release", "still": True})
+        p2, f2, t2, kb = b("pointer").split(), focused(), top(), b("kfocus")
+        n1 = int(p1[3]) - int(p0[3]) if len(p0) > 3 and len(p1) > 3 else None
+        n2 = int(p2[3]) - int(p0[3]) if len(p0) > 3 and len(p2) > 3 else None
+        check(n1 == 1 and f1 == [wa["id"]] and n2 == 2 and f2 == [wb["id"]] and t2 == wb["id"] and kb == "kfocus main",
+              f"{renderer}: the next press on the other app's window, after the consumed one, is a first press: the press to it ({n1} of 1) "
+              f"with A still focused ({f1}), then at the release {n2} of 2, focused {f2}, on top {t2}, its keyboard {kb} (B is {wb['id']}) (T583)")
+        wa, wb = by_id(wa["id"]), by_id(wb["id"])
+        on_a = next(((x, y) for y in range(wa["y"] + 5, wa["y"] + wa["height"], 10) for x in range(wa["x"] + 5, wa["x"] + wa["width"], 10)
+                     if not inside(wb, x, y, 4)), None)
+        ask(ctl, {"cmd": "test_click", "x": on_a[0], "y": on_a[1]})
+        pt = on_a
+
+        # A press on the menus' own app, on its window outside the menus,
+        # goes through the grab as before: to the window, and the menus stay
+        # (the app decides).
+        r, ev = opened("hover")
+        p0, d0 = a("pointer").split(), int(a("popup-done").split()[1])
+        ask(ctl, {"cmd": "test_button", "x": pt[0], "y": pt[1], "state": "press"})
+        ask(ctl, {"cmd": "test_button", "x": pt[0], "y": pt[1], "state": "release"})
+        p1, d1, g = a("pointer").split(), int(a("popup-done").split()[1]), grabs()
+        a("popup-destroy")
+        n = int(p1[3]) - int(p0[3]) if len(p0) > 3 and len(p1) > 3 else None
+        check(n == 2 and d1 == d0 and g == {"pointer": True, "keyboard": True},
+              f"{renderer}: a press on the menus' own window outside them goes to it through the grab ({n} of 2 button events), "
+              f"the menus stay ({d1 - d0} dismissed, grabs {g}) (T583)")
+
+        # A wheel turn over another app's window with a menu open (as it is,
+        # README): the grab gives it to no client there, and the menus stay.
+        r, ev = opened("hover")
+        s0 = b("scrolled")
+        ask(ctl, {"cmd": "test_motion", "x": on_b[0], "y": on_b[1]})
+        ask(ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120})
+        s1, g = b("scrolled"), grabs()
+        a("popup-destroy")
+        check(s1 == s0 and g == {"pointer": True, "keyboard": True},
+              f"{renderer}: a wheel turn over another app's window with a menu open reaches no client ({s0} -> {s1}) and the menus stay "
+              f"(grabs {g}) (T583)")
+        ask(ctl, {"cmd": "test_click", "x": pt[0], "y": pt[1]})
 
         # 6. The app gone with its menu open (no destroy request: the
         # connection closed): no input needed for the keyboard to leave its
@@ -9859,7 +9928,10 @@ def popup_keyboard(renderer, target, work):
     finally:
         for pr in probes:
             pr.close()
+        if sh:
+            sh.close()
         stop(comp, log)
+        listener.close()
 
 
 def desktop_press(renderer, target, work):

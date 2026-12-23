@@ -945,6 +945,14 @@ What a client can and cannot do today:
   so `popup_gone` (state.rs) moves them at the popup's destruction (T583; `popup_keyboard`). A
   submenu keeps the keyboard's grab whatever serial it grabs with, and the window is told no
   leave or enter as it opens (the order of the grabs in the `grab` handler; docs/upstream.md).
+  A press outside a menu chain, on another app's window, on a shell piece (the bar) or on
+  nothing, dismisses the whole chain and is consumed, as in the classic interface (D63): no client
+  gets it or its release, nothing is activated or raised, and the keyboard is on the menus' own
+  window, which stays the active one. The next press there is a first press like any other. A
+  press on the menus' own app goes through the grab to it, and the app decides. A wheel turn
+  outside the menus' app while a menu is open reaches no client (the grab gives the pointer's
+  focus to no surface outside its client) and leaves the menu open; that is kept as it is. Touch
+  has no path in the compositor yet, so none of this applies to it (T583; `popup_keyboard`).
 - The keyboard goes to the focused window only, and the pointer to the surface under it. A click
   focuses the window the hit surface belongs to. A client sees another's windows only through
   what the data device carries (the clipboard and drag and drop, which any client can read once

@@ -1374,6 +1374,16 @@ impl Comp {
             self.press_kept(button);
             return;
         }
+        // A press outside a menu chain, on nothing or on another client's
+        // surface, dismisses the chain and is consumed (D63): no client gets
+        // it or its release, and the keyboard goes back to the menus' window,
+        // which stays the active one. Smithay's popup pointer grab would hand
+        // the same press to the surface under the pointer once it has
+        // dismissed the chain (T583; docs/upstream.md).
+        if state == smithay::backend::input::ButtonState::Pressed && self.menu_press_outside(pos) {
+            self.press_kept(button);
+            return;
+        }
         let mut first_click = None;
         if state == smithay::backend::input::ButtonState::Pressed && !pointer.is_grabbed() {
             if self.surface_under(pos).is_none()
@@ -2036,6 +2046,41 @@ impl Comp {
             }
             self.client_grab = None;
         }
+    }
+
+    /// A press at `pos` while a popup grab of ours holds the pointer, on
+    /// nothing or on a surface of another client than the grab's: the whole
+    /// chain dismissed and both grabs ended here (the pointer grab's own end
+    /// puts the keyboard on the chain's window); true if so, and the press
+    /// is then the caller's to keep from every client (T583).
+    fn menu_press_outside(&mut self, pos: Point<f64, Logical>) -> bool {
+        use smithay::desktop::{PopupPointerGrab, PopupUngrabStrategy};
+        let Some((client, serial, mut grab)) = self.client_grab.as_ref().and_then(|g| Some((g.client.clone(), g.serial, g.popup.clone()?))) else {
+            return false;
+        };
+        let pointer = self.seat.get_pointer().unwrap();
+        if !pointer.with_grab(|s, g| s == serial && g.is::<PopupPointerGrab<Comp>>()).unwrap_or(false) {
+            return false;
+        }
+        let under = self.surface_under(pos).map(|(s, _)| s);
+        if under.and_then(|s| s.client()).is_some_and(|c| c.id() == client) {
+            return false;
+        }
+        let _ = grab.ungrab(PopupUngrabStrategy::All);
+        pointer.unset_grab(self, smithay::utils::SERIAL_COUNTER.next_serial(), smithay::backend::input::InputTime::now());
+        let keyboard = self.seat.get_keyboard().unwrap();
+        if keyboard.with_grab(|s, g| s == serial && g.is::<smithay::desktop::PopupKeyboardGrab<Comp>>()).unwrap_or(false) {
+            // Not ended by the pointer grab's end (its serial no longer the
+            // keyboard grab's): ended here, the keyboard on the root.
+            keyboard.unset_grab(self);
+            if let Some(root) = self.client_grab.as_ref().and_then(|g| g.popup_root.clone()).filter(|r| r.alive()) {
+                keyboard.set_focus(self, Some(root), smithay::utils::SERIAL_COUNTER.next_serial());
+            }
+        }
+        self.client_grab = None;
+        // The pointer's focus follows what is under it now, at the loop's pass.
+        self.pointer_recheck = true;
+        true
     }
 
     /// The pointer's focus again, where it stands: after the scene under it
