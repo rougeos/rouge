@@ -1072,7 +1072,13 @@ What a client can and cannot do today:
     worth of pixels (`PICTURES_OUTPUTS`, each charged at least 16 KiB). From the first that does
     not fit on, every one is drawn without: no picture, no frame asked. A material not on the
     output, or wholly covered by one opaque rectangle of one element in front, takes no part and
-    no room. At most 128 materials are looked at a frame (`LOOKED_MAX`); past them, drawn without.
+    no room, and is not counted as drawn without for a cap.
+  - At most 128 materials are looked at a frame for admission (`LOOKED_MAX`, which bounds the
+    cover test): every look counts, also of a material off the output or wholly covered. So 128
+    such materials ahead in the order leave every later one without its blur, with both caps
+    empty. The focused window's client can do that to every other window; a client in front, to
+    the windows behind it. Preparing admission (the parts cut where they enter, the places, the
+    sort) is linear in the materials in the scene, like drawing them.
   - Who goes without when the caps are full: everything after the first that does not fit, in
     that order, a smaller one included (none jumps ahead of another frame by frame): the windows
     furthest back. An app that puts 32 material surfaces, or two outputs' worth of them, in front
@@ -1081,23 +1087,34 @@ What a client can and cannot do today:
   - A client that changes its own size around the memory cap flips, frame by frame, the blur of
     the unfocused windows behind it in the order, and only those: what comes before it in the
     order does not depend on it.
-  - The caps bound a frame's work too: every admitted material whose picture is stale is blurred
-    in that frame, so a frame makes at most 32 blurs, of pictures that together hold at most two
-    outputs' worth, each reading its picture's box and the blur's reach, cut to the output.
+  - What the caps bound: at most 32 blur jobs a frame and two outputs' worth of pictures. They
+    do not bound the pixels read: each job reads its box grown by the blur's reach (90 points),
+    cut to the output, so many small or thin materials read several outputs' worth a frame
+    while what is behind them changes. Measured once by the check (32 thin full-width materials,
+    each blurred every frame): its NOTE line "(reads)" gives the blurs a frame and the
+    milliseconds. An accepted limit; there is no cap on the work read.
   - A picture lives only while its material is admitted in the current frame: all others are
-    dropped before anything is made, and a stale picture is dropped before its new one is made.
-  - Memory held at its peak, as outputs' worth of pixels: the pictures (at most 2) and the
-    passes' scratch. OpenGL ES: the chain of halvings, at most 4/3 of an output; at most 3.4 in
-    all. pixman: the backdrop's picture (1), and while a blur runs its read-back pixels (1) and
-    its blurred pixels before upload (1), with its shrunk working pictures (a few percent); about
-    5 in all. Between frames, the pictures and the
-    scratch: at most 3.4 and 3. The scratch is freed when no material is admitted.
+    dropped before anything is made. An admitted one's old picture of another size or scale is
+    dropped before any blur, and any stale picture before its new one is made, so the pictures
+    held never pass what admission summed.
+  - Memory held at its peak, as outputs' worth of pixels: the pictures (at most 2, as charged:
+    each at least 16 KiB) and the passes' scratch.
+    - OpenGL ES: the chain of halvings, 4/3 of the region read (at most one output) plus the
+      rounding up at each halving; about 3.4 in all.
+    - pixman: the backdrop's picture (1); while a blur runs, its read-back pixels (1) and its
+      blurred pixels before upload (1); its shrunk working pictures, 28 bytes a shrunk pixel,
+      about 11% of an output for a whole-output region at scale 1 (3% at scale 2). About 5.1 in
+      all at scale 1.
+    - Between frames, the pictures and the scratch: about 3.4 and 3. The scratch is freed when
+      no material is admitted.
   - A picture is kept with the place where it was made; moved (a frozen picture), it is drawn
     where the material is now, and is made again when it is no longer frozen.
   - A material's place is its parts within its outline, cut to the output; nothing in front is
-    taken away, on either painter. So moving anything over a material blurs nothing again. A
-    client in front can change what is seen of a material each frame by moving an opaque surface
-    over it; that costs no blur (what is in front is drawn over the picture).
+    taken away, on either painter. So moving anything over a material blurs nothing again, short
+    of covering it whole: a material wholly covered takes no part and its picture is dropped,
+    and uncovering it costs one blur. A client in front can change what is seen of a material
+    each frame by moving an opaque surface over it; that costs no blur (what is in front is
+    drawn over the picture).
   - A blur fails only by a step the renderer refuses: drawing what is behind (other clients'
     content: on pixman their shm buffers are read at that moment, and a buffer that cannot be
     read fails that draw), a picture that cannot be allocated (at most the output's size plus
@@ -1105,13 +1122,18 @@ What a client can and cannot do today:
     Any of them draws that material without in that frame, and the frame counts once toward the
     blur's health. Three failing frames in a row turn the blur off for every window; a failing
     frame asks for another only while the blur is on. So failures ask for at most three frames,
-    then only the retry's timer draws one. Its end of frame runs on every frame, one with no
-    material included.
+    then only the retry's timer draws one; the frame that turns it off asks for one more, in
+    which the blurs drawn earlier in it go, with their pictures and the scratch. Its end of
+    frame runs on every prepass that draws its materials, one with no material included; a
+    prepass while the blur is off is not one of its frames.
   - Once off, one blur of a small picture of the compositor's own (over nothing: no client's
     material is needed, so a client that stops declaring one when told cannot keep the blur off)
-    is tried again after 10 s. A try that
-    fails doubles the wait, up to 5 minutes. One that is drawn turns the blur on, and the clients
-    are told only after a whole frame with none failing. The wait goes back to 10 s only once the
+    is tried again after 10 s. A try that fails doubles the wait, up to 5 minutes. One that is
+    drawn turns the blur on, and the clients are told only by a later prepass that drew its
+    materials with none failing, never by the try's own. Nothing is placed or admitted while
+    the blur is off.
+  - The programs that could not be made (OpenGL ES) are not made again: the blur stays off for
+    the renderer's life, and the clients are told. The wait goes back to 10 s only once the
     blur has stayed on for as long as the wait it served; off again before that, it doubles. So
     each of on and off is told at most once a wait.
   - Rectangles: a client's geometry and another element's go through 64-bit helpers in one
@@ -1130,6 +1152,9 @@ What a client can and cannot do today:
   - Frozen is only for a move by the compositor's own grab: a client that moves its own
     rectangles is blurred again, within the same caps. A frozen drag held still asks for no
     frame, and its end asks for one.
+  - One output: the cache, the blur's health and what the clients are told belong to the one
+    output this compositor draws (its first stage). A second output needs a rule for who owns
+    all three.
 - **The pixman picture's `unsafe`** (`render.rs`, `compose_pixman`). Smithay at our pin has no
   pixman picture that can be both the target of a pass and a texture, so the shrink way keeps its
   pixels as an allocation of its own, reached only through a raw pointer, and makes an image over
@@ -1411,8 +1436,14 @@ least of a bench's frames; judged on pixman, printed on OpenGL ES), and what bin
 moving its own rectangle is never frozen; a move let go and taken again within a frame, the rule
 then freezing, is frozen from its first frame; and a frozen drag held still draws no frame. A
 buffer made unreadable under a material leaves the compositor alive and the blur drawn. pixman's
-one blur at scale 2 is printed, not judged. Admission, the decision and the blur's health are
-unit cases (`cargo test`, `schedule.rs`), with the rectangle helpers at i32's ends (`blur.rs`).
+one blur at scale 2 is printed, not judged. On both painters, a window dragged across a
+material's edge and inside it for a hundred frames blurs nothing again; a material wholly
+covered takes no part and is not counted as turned away; geometry at i32's ends (an opaque
+region, a part, a window geometry) is drawn under the checked profile; and the pixels read by 32
+thin full-width materials blurred every frame are printed (reads). Admission, the decision and
+the blur's health are unit cases (`cargo test`, `schedule.rs`), with the rectangle helpers at
+i32's ends, the try's prepass, the unfit pictures dropped first and a picture of another region
+stale (`blur.rs`).
 
 Then the outside reviews' round on the shape (`shape_review`, each check naming its point), each
 part on a compositor of its own: `set_controls` and a window geometry at the limits of an int, the

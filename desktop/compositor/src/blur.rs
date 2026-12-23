@@ -736,15 +736,38 @@ impl Mask {
     }
 }
 
+/// What a picture is made from, but for what is behind: the scale, the box it covers, the region
+/// its blur reads (the box and the blur's reach, cut to the output) and (pixman) what its alpha
+/// was made from.
+#[derive(Clone, Default, PartialEq, Debug)]
+struct Made {
+    scale: f64,
+    at: Rect,
+    region: Rect,
+    mask: Option<Mask>,
+}
+
+impl Made {
+    /// A picture made from `self` can be drawn for `now`, moved with it: the same scale, size
+    /// and mask.
+    fn fits(&self, now: &Made) -> bool {
+        self.scale == now.scale && self.at.size == now.at.size && self.mask == now.mask
+    }
+
+    /// It shows what `now` reads, but for what is behind: it fits, at the same place, from the
+    /// same region (an output of another size cuts the blur's reach otherwise).
+    fn same(&self, now: &Made) -> bool {
+        self.fits(now) && self.at.loc == now.at.loc && self.region == now.region
+    }
+}
+
 /// An admitted material's picture across frames, with what it was made from (its place, scale,
 /// mask and what was behind), its element's id and damage, and its last blurs' times. It lives
 /// only while its material is admitted.
 struct Entry<T> {
     id: Id,
-    scale: f64,
-    /// The box the picture covers, and (pixman) what its alpha was made from.
-    at: Rect,
-    mask: Option<Mask>,
+    /// What its picture was made from: none until one is made.
+    made: Made,
     behind: Behind,
     tex: Option<T>,
     bytes: usize,
@@ -760,9 +783,7 @@ impl<T> Entry<T> {
     fn new() -> Entry<T> {
         Entry {
             id: Id::new(),
-            scale: 0.0,
-            at: Rectangle::default(),
-            mask: None,
+            made: Made::default(),
             behind: Behind::default(),
             tex: None,
             bytes: 0,
@@ -841,21 +862,23 @@ impl<T> Default for Cache<T> {
 /// For the control socket's `material`.
 #[derive(Default, Clone, serde::Serialize)]
 pub struct Stats {
-    /// Blurs made since start.
+    /// Blurs of materials made since start (a blur tried again while off counts in neither this
+    /// nor `failed`).
     pub blurs: u64,
     /// The last blur's time, in ms, and the last prepass's (all of its blurs); the least blur
     /// since the check last set it to 0 (its bench).
     pub last_blur_ms: f64,
     pub least_blur_ms: f64,
     pub last_prepass_ms: f64,
-    /// Pictures kept, and the bytes they and the passes' scratch pictures hold between frames.
+    /// Pictures kept, and the bytes they and the passes' scratch pictures hold between frames, as
+    /// charged (each picture at least `PICTURE_MIN`), not their pixels' bytes.
     pub kept: usize,
     pub bytes: usize,
     /// The last prepass: materials in the scene, and how many were admitted.
     pub materials: usize,
     pub admitted: usize,
-    /// Since start: materials drawn without for the caps (one a frame each), pictures drawn
-    /// frozen (one a frame each, pixman's move rule), and blurs that failed.
+    /// Since start: materials turned away by a cap (one a frame each; a wholly covered one is
+    /// not), pictures drawn frozen (one a frame each, pixman's move rule), and blurs that failed.
     pub without: u64,
     pub frozen: u64,
     pub failed: u64,
@@ -906,21 +929,44 @@ impl<T> Cache<T> {
         self.no_programs || !self.health.told_on()
     }
 
-    /// The end of every prepass: whether a blur failed in it (schedule.rs, `Health`).
-    fn finish(&mut self, t0: Instant, failed: bool) {
-        match self.health.end_frame(Instant::now(), failed) {
-            Told::Off(n, wait) => tracing::warn!(
-                "material: {n} frames in a row had a blur failing; materials are drawn without their blur and the clients told, until a blur tried again in {} s is drawn",
-                wait.as_secs_f64()
-            ),
-            Told::On => tracing::warn!("material: a whole frame drawn with no blur failing; the clients are told the blur is drawn again"),
-            Told::Same => {}
+    /// A blur tried again while off, and its result: drawn, the blur is on and a frame is asked,
+    /// in which the materials are drawn (the clients are told after it, `finish`).
+    fn tried_again(&mut self, now: Instant, res: Result<(), String>) {
+        self.health.tried(now, res.is_ok());
+        match res {
+            Ok(()) => {
+                self.refresh = true;
+                tracing::warn!("material: a blur tried again was drawn; materials are drawn again, and the clients told once a whole frame has none failing");
+            }
+            Err(e) => tracing::warn!("material: a blur tried again failed ({e}); the next try in {} s", self.health.wait().as_secs_f64()),
         }
-        if !failed {
-            self.fail_said = false;
+    }
+
+    /// The end of every prepass. `frame`: whether a blur failed in it, for a prepass that drew
+    /// its materials (schedule.rs, `Health`); None for one while the blur is off, which drew
+    /// none and is no frame of Health's (a try drawn there is told on only by a later prepass
+    /// that drew its materials with none failing).
+    fn finish(&mut self, t0: Instant, frame: Option<bool>) {
+        if let Some(failed) = frame {
+            match self.health.end_frame(Instant::now(), failed) {
+                Told::Off(n, wait) => {
+                    tracing::warn!(
+                        "material: {n} frames in a row had a blur failing; materials are drawn without their blur and the clients told, until a blur tried again in {} s is drawn",
+                        wait.as_secs_f64()
+                    );
+                    // One frame, so that the blurs drawn earlier in this one go, and their
+                    // pictures and the scratch with them.
+                    self.refresh = true;
+                }
+                Told::On => tracing::warn!("material: a whole frame drawn with no blur failing; the clients are told the blur is drawn again"),
+                Told::Same => {}
+            }
+            if !failed {
+                self.fail_said = false;
+            }
+            // A failing frame asks for another only while the blur is on.
+            self.refresh |= failed && !self.health.off();
         }
-        // A failing frame asks for another only while the blur is on.
-        self.refresh |= failed && !self.health.off();
         self.again = false;
         self.stats.kept = self.entries.values().filter(|e| e.tex.is_some()).count();
         self.stats.bytes = self.entries.values().fold(self.scratch.bytes(), |s, e| s.saturating_add(e.bytes));
@@ -1105,6 +1151,21 @@ fn look_of<T>(m: &MaterialElement<T>, at: Rect) -> u64 {
     h.finish()
 }
 
+/// Drops the picture of every entry in `fits` whose picture is of another size or scale than the
+/// box it is admitted with: it would be blurred again anyway, and held until its turn it could
+/// pass, with the new pictures made before it, what admission summed.
+fn drop_unfit<K: Hash + Eq, T>(entries: &mut HashMap<K, Entry<T>>, fits: &HashMap<K, Rect>, scale: f64) {
+    for (k, e) in entries.iter_mut() {
+        if let Some(at) = fits.get(k)
+            && e.tex.is_some()
+            && (e.made.scale != scale || e.made.at.size != at.size)
+        {
+            e.tex = None;
+            e.bytes = 0;
+        }
+    }
+}
+
 /// Gives every admitted material of `elems` its picture (OpenGL ES), blurring again
 /// what changed. `out`: the pass's pixels.
 pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], scale: f64, out: Size<i32, Physical>, cache: &mut Cache<GlesTexture>) {
@@ -1150,6 +1211,33 @@ where
     let t0 = Instant::now();
     let out_rect = Rectangle::from_size(out);
     let idx: Vec<usize> = elems.iter().enumerate().filter_map(|(i, e)| matches!(e, OutElems::Material(_)).then_some(i)).collect();
+    if cache.no_programs || cache.health.off() {
+        // Off: one blur tried again when its time comes, of a small picture of our own through
+        // the same passes, over nothing (so that no client's material, nor its content, is
+        // needed: a client told the blur is off may stop declaring one, or cover it whole);
+        // one that succeeds turns it on for the next frame (schedule.rs, `Health`). Nothing is placed
+        // or admitted while off, and this prepass is no frame of Health's (`finish`).
+        let now = Instant::now();
+        if !cache.no_programs && cache.health.due(now) {
+            let at = Rectangle::from_size((out.w.clamp(1, TRY_PX), out.h.clamp(1, TRY_PX)).into());
+            let parts = [PxPart::new(at, [0.0; 4])];
+            let (seen, inside) = ([at], [at]);
+            let job = Job { region: region_of(at, out_rect, scale), at, seen: &seen, parts: &parts, outline: None, inside: Some(&inside), scale };
+            let res = if cache.fail { Err("made to fail by the check".into()) } else { blur(r, &mut cache.scratch, &[], &job).map(|_| ()) };
+            cache.tried_again(now, res);
+        }
+        for &i in &idx {
+            if let OutElems::Material(m) = &mut elems[i] {
+                m.take_no_part();
+            }
+        }
+        cache.entries.clear();
+        cache.scratch = Scratch::default();
+        cache.stats.materials = idx.len();
+        cache.stats.admitted = 0;
+        cache.finish(t0, None);
+        return;
+    }
     let guard = grow(out_rect, out.w.max(out.h).max(margin(scale)));
     for &i in &idx {
         if let OutElems::Material(m) = &mut elems[i] {
@@ -1160,17 +1248,31 @@ where
     let places: Vec<Option<(Vec<Rect>, Rect)>> = idx.iter().map(|&i| if let OutElems::Material(m) = &elems[i] { place(m, out_rect) } else { None }).collect();
     let ranks: Vec<u8> = idx.iter().map(|&i| if let OutElems::Material(m) = &elems[i] { m.rank } else { 2 }).collect();
     let kept_max = PICTURES_OUTPUTS.saturating_mul(picture_bytes(out_rect));
+    // Looked at and taking no part (wholly covered): not turned away by a cap.
+    let mut no_part = vec![false; idx.len()];
     let admitted = admit(&ranks, ADMIT_MAX, kept_max, |k| {
         let (_, at) = places[k].as_ref()?;
-        (!covered(elems, idx[k], *at, scale)).then(|| charged(*at))
+        let b = (!covered(elems, idx[k], *at, scale)).then(|| charged(*at));
+        no_part[k] = b.is_none();
+        b
     });
     let keys: HashSet<ObjectId> =
         idx.iter().zip(&admitted).filter(|(_, a)| **a).filter_map(|(&i, _)| if let OutElems::Material(m) = &elems[i] { Some(m.key.clone()) } else { None }).collect();
     cache.entries.retain(|k, _| keys.contains(k));
+    // An admitted one's old picture that no longer fits (another size or scale) goes now, not at
+    // its turn: the pictures held never pass what admission summed.
+    let fits: HashMap<ObjectId, Rect> = (0..idx.len())
+        .filter(|&k| admitted[k])
+        .filter_map(|k| match (&elems[idx[k]], &places[k]) {
+            (OutElems::Material(m), Some((_, at))) => Some((m.key.clone(), *at)),
+            _ => None,
+        })
+        .collect();
+    drop_unfit(&mut cache.entries, &fits, scale);
     let st = &mut cache.stats;
     st.materials = idx.len();
     st.admitted = keys.len();
-    let over = idx.iter().zip(&places).zip(&admitted).filter(|((_, p), a)| p.is_some() && !**a).count();
+    let over = (0..idx.len()).filter(|&k| places[k].is_some() && !admitted[k] && !no_part[k]).count();
     st.without = st.without.saturating_add(over as u64);
     if over > 0 && !st.told_over {
         st.told_over = true;
@@ -1180,37 +1282,6 @@ where
         let OutElems::Material(m) = &elems[i] else { return None };
         Some(Own { key: m.key.clone(), parts: m.parts.clone(), outline: m.outline, geo: m.geo, grabbed: m.grabbed, look: look_of(m, at) })
     };
-    if cache.no_programs || cache.health.off() {
-        // Off: one blur tried again when its time comes, of a small picture of our own through
-        // the same passes, over nothing (so that no client's material, nor its content, is
-        // needed: a client told the blur is off may stop declaring one, or cover it whole);
-        // one that succeeds turns it on for the next frame (schedule.rs, `Health`).
-        let now = Instant::now();
-        if !cache.no_programs && cache.health.due(now) {
-            let at = Rectangle::from_size((out.w.clamp(1, TRY_PX), out.h.clamp(1, TRY_PX)).into());
-            let parts = [PxPart::new(at, [0.0; 4])];
-            let (seen, inside) = ([at], [at]);
-            let job = Job { region: region_of(at, out_rect, scale), at, seen: &seen, parts: &parts, outline: None, inside: Some(&inside), scale };
-            let res = if cache.fail { Err("made to fail by the check".into()) } else { blur(r, &mut cache.scratch, &[], &job).map(|_| ()) };
-            cache.health.tried(now, res.is_ok());
-            match res {
-                Ok(()) => {
-                    cache.refresh = true;
-                    tracing::warn!("material: a blur tried again was drawn; materials are drawn again, and the clients told once a whole frame has none failing");
-                }
-                Err(e) => tracing::warn!("material: a blur tried again failed ({e}); the next try in {} s", cache.health.wait().as_secs_f64()),
-            }
-        }
-        for &i in &idx {
-            if let OutElems::Material(m) = &mut elems[i] {
-                m.take_no_part();
-            }
-        }
-        cache.entries.clear();
-        cache.scratch = Scratch::default();
-        cache.finish(t0, false);
-        return;
-    }
     if keys.is_empty() {
         // None admitted: the passes' scratch pictures go too.
         cache.scratch = Scratch::default();
@@ -1228,10 +1299,10 @@ where
         let entry = cache.entries.entry(o.key.clone()).or_insert_with(Entry::new);
         let region = region_of(at, out_rect, scale);
         let now = behind_of(elems, i, region, scale);
-        let mask = masked.then(|| Mask::of(at, &o.parts, o.outline.as_ref(), &seen));
-        let reusable = entry.tex.is_some() && entry.scale == scale && entry.at.size == at.size && (!masked || entry.mask == mask);
-        let moved = entry.at.loc != at.loc;
-        let stale = cache.again || !reusable || moved || changed(elems, i, &entry.behind, &now, region, scale);
+        let made = Made { scale, at, region, mask: masked.then(|| Mask::of(at, &o.parts, o.outline.as_ref(), &seen)) };
+        let reusable = entry.tex.is_some() && entry.made.fits(&made);
+        let moved = entry.made.at.loc != at.loc;
+        let stale = cache.again || !reusable || !entry.made.same(&made) || changed(elems, i, &entry.behind, &now, region, scale);
         let slow = masked && cache.freeze.unwrap_or(median(&entry.times) > FREEZE_OVER_MS);
         let (dec, frozen) = decide(Now { stale, reusable, moved, grabbed: o.grabbed && !cache.again, slow });
         if frozen {
@@ -1252,9 +1323,7 @@ where
                     blurred = true;
                     entry.bytes = charged(at);
                     entry.tex = Some(tex);
-                    entry.at = at;
-                    entry.scale = scale;
-                    entry.mask = mask;
+                    entry.made = made;
                     // As it is now: what behind was made again in this frame is in this picture.
                     entry.behind = now;
                     st.blurs = st.blurs.saturating_add(1);
@@ -1310,7 +1379,7 @@ where
             el.edges = edges_px;
         }
     }
-    cache.finish(t0, failed);
+    cache.finish(t0, Some(failed));
 }
 
 /// The backdrop behind a material drawn into a picture of `region`.
@@ -1633,7 +1702,7 @@ fn blur_pixman(
     let outline = job.outline.map(|o| o.shifted(back));
     let inside = job.inside.map(rel);
     let cover = cpu::Cover { parts: &parts, outline: outline.as_ref(), inside: inside.as_deref() };
-    let pic = cpu::blur(&px, size.w as usize, size.h as usize, sigma_px(job.scale), SATURATION, shift(at, back), &rel(job.seen), &cover);
+    let pic = cpu::blur(&px, size.w as usize, size.h as usize, sigma_px(job.scale), SATURATION, shift(at, back), &rel(job.seen), &cover)?;
     r.import_memory(&pic, Fourcc::Abgr8888, (at.size.w, at.size.h).into(), false).map_err(|e| format!("{e:?}"))
 }
 
@@ -1760,13 +1829,14 @@ pub mod cpu {
     /// The blurred, saturated picture of `at` (inside the source's
     /// `w`×`h` RGBA8 rows), as premultiplied RGBA8 rows of `at`'s size: its
     /// share (`cover`) where it is seen, transparent elsewhere. All
-    /// rectangles in the source's pixels; `seen` disjoint.
+    /// rectangles in the source's pixels; `seen` disjoint. An error when the source is not
+    /// its `w`×`h` rows: a failed blur, never a transparent picture.
     #[allow(clippy::too_many_arguments)]
-    pub fn blur(src: &[u8], w: usize, h: usize, sigma: f64, sat: f32, at: Rect, seen: &[Rect], cover: &Cover<'_>) -> Vec<u8> {
+    pub fn blur(src: &[u8], w: usize, h: usize, sigma: f64, sat: f32, at: Rect, seen: &[Rect], cover: &Cover<'_>) -> Result<Vec<u8>, String> {
         let (aw, ah) = (at.size.w.max(0) as usize, at.size.h.max(0) as usize);
         let mut out = vec![0u8; aw * ah * 4];
-        if w == 0 || h == 0 || src.len() < w * h * 4 {
-            return out;
+        if w == 0 || h == 0 || src.len() < w.saturating_mul(h).saturating_mul(4) {
+            return Err(format!("the backdrop read back is {} bytes, not {w}x{h}", src.len()));
         }
         // Shrunk by box averages.
         let d = factor(sigma);
@@ -1847,7 +1917,7 @@ pub mod cpu {
                 }
             }
         }
-        out
+        Ok(out)
     }
 
     #[cfg(test)]
@@ -1876,7 +1946,7 @@ pub mod cpu {
             let part = PxPart::new(at, [40.0; 4]);
             let parts = [part];
             let ins = super::super::inside(&parts, None);
-            let out = blur(&src, w, h, 16.0, 1.0, at, &[at], &Cover { parts: &parts, outline: None, inside: ins.as_deref() });
+            let out = blur(&src, w, h, 16.0, 1.0, at, &[at], &Cover { parts: &parts, outline: None, inside: ins.as_deref() }).unwrap();
             let px = |x: usize, y: usize| out[(y * w + x) * 4];
             assert!(px(128, 128) > 150, "the center stays bright: {}", px(128, 128));
             // One deviation outside the square's edge: lit, but less.
@@ -1891,7 +1961,9 @@ pub mod cpu {
             let src = vec![128u8; 64 * 64 * 4];
             let at = rect(0, 0, 64, 64);
             let parts = [PxPart::new(at, [0.0; 4])];
-            let out = blur(&src, 64, 64, 8.0, 2.4, at, &[at], &Cover { parts: &parts, outline: None, inside: None });
+            let out = blur(&src, 64, 64, 8.0, 2.4, at, &[at], &Cover { parts: &parts, outline: None, inside: None }).unwrap();
+            // A source shorter than its rows: an error, never a transparent picture.
+            assert!(blur(&src[..64], 64, 64, 8.0, 2.4, at, &[at], &Cover { parts: &parts, outline: None, inside: None }).is_err());
             assert!(out.chunks(4).all(|p| (p[0] as i32 - 128).abs() <= 1 && p[0] == p[1] && p[1] == p[2] && p[3] == 255));
         }
 
@@ -1997,6 +2069,73 @@ mod tests {
         let over: Rect = Rectangle::new((1900, 1000).into(), (i32::MAX - 10, i32::MAX - 10).into());
         assert_eq!(clip(over, out), Some(Rectangle::new((1900, 1000).into(), (20, 80).into())));
         assert_eq!(clip(out, out), Some(out));
+    }
+
+    /// The prepass's end of frame and its try while off, as the prepass calls them: the frame
+    /// that turns the blur off asks for one more; the try's own prepass is no frame of Health's,
+    /// so the clients are told on only by a later one that drew its materials with none failing.
+    #[test]
+    fn the_try_is_not_the_clean_frame() {
+        let mut c = Cache::<()>::default();
+        c.set_retry_first(Duration::ZERO);
+        let t0 = Instant::now();
+        c.finish(t0, Some(true));
+        c.finish(t0, Some(true));
+        let _ = c.take_refresh();
+        c.finish(t0, Some(true));
+        assert!(c.told_off() && c.health.off());
+        assert!(c.take_refresh(), "the frame that turns it off asks for one more");
+        // The off prepass: a try drawn, then its own end, which is no frame.
+        assert!(c.health.due(Instant::now()));
+        c.tried_again(Instant::now(), Ok(()));
+        c.finish(t0, None);
+        assert!(!c.health.off() && c.told_off(), "on, but not told in the try's own prepass");
+        assert!(c.take_refresh());
+        c.finish(t0, Some(false));
+        assert!(!c.told_off(), "told after a prepass that drew its materials with none failing");
+    }
+
+    /// Admitted pictures of another size go before any blur: held never passes what admission
+    /// summed (front 0.9, middle 0.9, back 0.1 of an output becoming 0.9, 0.1, 0.9).
+    #[test]
+    fn unfit_pictures_go_first() {
+        const OUT: i32 = 1000;
+        let rect = |w: i32| Rectangle::<i32, Physical>::from_size((w, OUT).into());
+        let entry = |w: i32| {
+            let mut e = Entry::<()>::new();
+            e.tex = Some(());
+            e.made.scale = 1.0;
+            e.made.at = rect(w);
+            e.bytes = picture_bytes(rect(w));
+            e
+        };
+        let was = [900, 900, 100];
+        let now = [900, 100, 900];
+        let mut entries: HashMap<usize, Entry<()>> = (0..3).map(|k| (k, entry(was[k]))).collect();
+        let fits: HashMap<usize, Rect> = (0..3).map(|k| (k, rect(now[k]))).collect();
+        drop_unfit(&mut entries, &fits, 1.0);
+        let summed: usize = now.iter().map(|w| picture_bytes(rect(*w))).sum();
+        let held = |e: &HashMap<usize, Entry<()>>| e.values().map(|e| e.bytes).sum::<usize>();
+        let mut most = held(&entries);
+        // Back to front, each blurred to its new size.
+        for k in (0..3).rev() {
+            let e = entries.get_mut(&k).unwrap();
+            e.bytes = picture_bytes(rect(now[k]));
+            most = most.max(held(&entries));
+        }
+        assert!(most <= summed, "held at most {most}, admission summed {summed}");
+        assert!(entries[&0].tex.is_some(), "the one of the same size is kept");
+    }
+
+    /// A picture read from another region is stale, though it fits: an output of another size
+    /// cuts the blur's reach otherwise.
+    #[test]
+    fn another_region_is_stale() {
+        let at: Rect = Rectangle::new((10, 10).into(), (100, 80).into());
+        let was = Made { scale: 1.0, at, region: Rectangle::new((0, 0).into(), (200, 180).into()), mask: None };
+        let now = Made { region: Rectangle::new((0, 0).into(), (150, 180).into()), ..was.clone() };
+        assert!(was.fits(&now) && !was.same(&now));
+        assert!(was.same(&was.clone()));
     }
 
     /// The other helpers at i32's ends: an opaque region of i32::MAX on a surface at a positive

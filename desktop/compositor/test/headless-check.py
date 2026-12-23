@@ -10525,6 +10525,51 @@ def materials(renderer, target, work):
             for pr in (pg, pf, pb):
                 pr.close()
                 probes.remove(pr)
+            # A material wholly covered by an opaque window in front takes no
+            # part and is not counted as turned away by a cap.
+            pb, wb = new(f"toplevel 200 150 {LIGHT}")
+            pb("material win rects 0 0 200 150 0")
+            pb("material win commit")
+            back = byid(wb)
+            pf, wf = new("toplevel 400 300 777777")
+            for c in ("shape drag 0 0 400 40", "shape commit", "opaque"):
+                pf(c)
+            front = byid(wf)
+            ask(ctl, {"cmd": "test_drag", "x": front["x"] + 200, "y": front["y"] + 20, "to_x": back["x"] + 150, "to_y": back["y"] - 30})
+            wait_for(lambda: byid(wf)["x"] == back["x"] - 50, 5)
+            s0 = stats()
+            ask(ctl, {"cmd": "bench", "frames": 3, "reblur": True}, timeout=60)
+            s1 = stats()
+            at = byid(wf)
+            check(s1["materials"] == 1 and s1["admitted"] == 0 and s1["without"] == s0["without"],
+                  f"{name}: a material wholly covered: {s1['materials']} in the scene, {s1['admitted']} admitted, "
+                  f"{s1['without'] - s0['without']} counted drawn without (the front at {at['x']},{at['y']}, the material's window at "
+                  f"{back['x']},{back['y']}) (covered)")
+            for pr in (pf, pb):
+                pr.close()
+                probes.remove(pr)
+            # What the caps do not bound, measured once (an accepted limit):
+            # the pixels read. 32 thin full-width materials, every one blurred
+            # in each frame as if what is behind changed (the bench's reblur):
+            # each job reads its box grown by the blur's reach.
+            thin = []
+            for k in range(32):
+                pr, _ = new(f"toplevel {SIZE[0] - 40} 8 {LIGHT}")
+                pr(f"material win rects 0 0 {SIZE[0] - 40} 8 0")
+                pr("material win commit")
+                thin.append(pr)
+            wait_for(lambda: stats()["materials"] == 32, 10)
+            s0 = stats()
+            bench = ask(ctl, {"cmd": "bench", "frames": 6, "reblur": True}, timeout=300)
+            s1 = stats()
+            ms = sorted(bench.get("ms", [])) if bench.get("ok") else []
+            print(f"    NOTE {name}: 32 thin full-width materials ({SIZE[0] - 40}x8 pt), each blurred every frame: "
+                  f"{s1['admitted']} admitted, {(s1['blurs'] - s0['blurs']) / 6:.1f} blurs a frame, the prepass {s1['last_prepass_ms']:.1f} ms, "
+                  f"a whole frame {ms[len(ms) // 2] if ms else 0:.1f} ms (median of 6); each job reads its box and "
+                  f"{round(30 * 3)} pt around it, cut to the output (reads), recorded", flush=True)
+            for pr in thin:
+                pr.close()
+                probes.remove(pr)
             # A part near the window's corner, not on it, is
             # cut by the window's outline; none of the blur past the corner.
             p, wid = new(f"toplevel 240 160 {DARK}")
@@ -10727,10 +10772,10 @@ def materials(renderer, target, work):
             # Blurs made to fail no more: that alone does not end it; the next try does.
             ask(ctl, {"cmd": "set_material", "on": True, "fail": False})
             back = wait_for(lambda: ask(ctl, {"cmd": "material"})["drawn"] and stats()["kept"] >= 1, 5)
-            check(bool(off) and t1 - t0 == 1 and s1["failed"] - s0["failed"] == 3
+            check(bool(off) and t1 - t0 == 1 and s1["failed"] - s0["failed"] == 3 and s1["admitted"] == 0
                   and bool(failed_try) and bool(back) and again() - a0 == 1 and told_on() - o0 == 1,
                   f"{name}: one window whose blur fails every frame: off {bool(off)} after {s1['failed'] - s0['failed']} failures, "
-                  f"said {t1 - t0} times; a try that failed {bool(failed_try)}; "
+                  f"said {t1 - t0} times, {s1['admitted']} admitted while off; a try that failed {bool(failed_try)}; "
                   f"back by itself {bool(back)}, the try said {again() - a0} times, the clients told {told_on() - o0} times (failing)")
             p.close()
             probes.remove(p)
