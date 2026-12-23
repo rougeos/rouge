@@ -1511,8 +1511,8 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&s
         };
     };
     let mut platform_data = VarDict::new();
-    if let Some(token) = std::env::var("XDG_ACTIVATION_TOKEN").ok().as_deref().and_then(launch::token) {
-        platform_data.insert("activation-token".into(), Value::Str(token.to_string()));
+    if let Some(token) = crate::command_token::get() {
+        platform_data.insert("activation-token".into(), Value::Str(token));
     }
     let Some(path) = object_path(id) else { return Forward::Done(Claim::First) };
     hold_before_send();
@@ -1570,6 +1570,11 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&s
 /// it running), and the launch goes to the process that then owns the name, checked as any owner.
 fn through_unit(conn: &Connection, id: &str, unit: &str, own: Option<&Launch>) -> Claim {
     eprintln!("kit: {id} is installed: this start goes to it through its unit {unit} (a build of your own of the app runs with kit-react dev, under its .Devel id)");
+    // Asked before the unit starts: someone who types on meanwhile makes it open nothing, and the
+    // window still asks for attention with it.
+    if own.is_some() {
+        crate::command_token::get();
+    }
     // Owned already: by the unit, the launch goes to it; by another program, refused at once. The
     // unit is started only when nobody holds the name.
     let owner: Result<String, _> = conn.call(Some(BUS), BUS_PATH, Some(BUS), "GetNameOwner", &(id,), CREDENTIALS_WITHIN);

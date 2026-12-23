@@ -1660,8 +1660,14 @@ def from_bus(work):
                 calls.append(edge.call_later("Open", f"['file://{f}']", "{}"))
                 time.sleep(0.003)
             answers = [(c.communicate(timeout=40)[0], c.returncode) for c in calls]
+            delivered = lambda: [p for l in edge.launches()[known:] if l["kind"] == "open" for p in l["paths"]]
+            taken = {f for f, (_, rc) in zip(folders, answers) if rc == 0}
+            # Each answered 0 is waited for: on a loaded machine one was delivered 314 ms after its
+            # answer. Then the same half second as ever for what must not come: a second delivery,
+            # or one of an open answered otherwise.
+            wait_for(lambda: taken <= set(delivered()), 10, 0.05)
             time.sleep(0.5)
-            got = [p for l in edge.launches()[known:] if l["kind"] == "open" for p in l["paths"]]
+            got = delivered()
             kinds = []
             for f, (text, rc) in zip(folders, answers):
                 n = got.count(f)
