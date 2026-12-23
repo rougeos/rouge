@@ -85,9 +85,7 @@ Decided and waiting for a first app of ours as a Flatpak: the core apps' read-on
 
 Asked by the desktop, from the design for an app that outlives its last window (D225), and waiting for the framework's launch step: the session's part (Files started at sign-in with no window, the memory guard ending a windowless system app first; T518) and the image's part (an app's three launch files installed from its declaration, the list of system apps, the image test; T519). The unit's name is agreed (spec 32).
 
-A fault of 2026-12-22, closed when a second run of `main` is seen warm: the Actions cache fell back to 10 GB and every x86_64 entry was evicted; the owner raised the limit the same day (T538).
-
-With it, so that it cannot cost hours again: an image job that is cut by its time limit, or fails late, keeps what it had built, and the x86_64 job may run 360 minutes (T567; on `main` since 2026-12-22, its cut path tested on a branch, its ordinary path read on `main`'s next run).
+A fault of 2026-12-22, closed the same day: the Actions cache fell back to 10 GB and every x86_64 entry was evicted; the owner raised the limit, and `main`'s next run was warm again (an x86_64 image job of 18 minutes; 32 GB held of the 100 allowed) (T538). With it, so that it cannot cost hours again: an image job that is cut by its time limit, or fails late, keeps what it had built, and the x86_64 job may run 360 minutes (T567, done: its cut path tested on a branch, its ordinary path read on `main`).
 
 What the fault showed, measured: a cold x86_64 build is about 320 minutes of work done one element at a time, 155 of them on parts of freedesktop-sdk that its public cache does not serve, 89 on the kernel. Making a cold build fit one run with room to spare is T592; it waits behind the bricks, since a warm build is about half an hour.
 
