@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T03:30Z
+updated: 2026-12-23T03:38Z
 ---
 
 ## Goal
@@ -396,3 +396,9 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - It was off screen with its frame unchanged, the app alive and frontmost, and key lost 0.93 s after the outside step's press.
   - Cause: the check opens the window without its title bar, so macOS's three buttons lie over the content's top left, and the press on the test app's first button (behind, centered about 44,23 under a 44-point bar) hit the minimize button.
   - Fix 5ab07a22e (local, not pushed while the run goes on): the check's points avoid the buttons' rects, read from the inspect window report. The outside line records the point and the rects.
+- 2026-12-23T03:38Z The coordinator, 2026-12-23: hosted run 51232652458 on 53d30d3eb read: both architectures green, 0 FAIL, no failed stage; every popup line passes on Linux with no known mark left.
+  - Measured there, on software rendering: a menu in a surface of its own shows its first frame 37 ms after the press (20 ms for a menu in the window), and 388 kB more memory while open.
+  - On macOS one line is unjudged, and the agent found why: the check pressed the window's own minimize button. Its fix is written and no run has seen it.
+  - Not landed yet: the branch also changes the compositor (a window's popup is kept in the usable area, so a menu slides below the bar), and no compositor run has seen that. One last round: main merged, the fix pushed, a job on the build machine, then both workflows on that head.
+  - The coordinator's rule for the round: landed behind its switch if Linux is green on both workflows; a macOS line unjudged for a new reason becomes its own task and does not hold it; a failure holds it.
+  - The OS coordinator was told the workflow change and its time (one step of 34 to 40 s in the macOS job) and has no objection.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T03:30Z
+updated: 2026-12-23T03:37Z
 ---
 
 ## Goal
@@ -26,3 +26,9 @@ The fix belongs in the tool or in the one sending function the scripts share, no
 
 - 2026-12-23T03:30Z assigned: t448-resize-corners
 - 2026-12-23T03:30Z started
+- 2026-12-23T03:37Z The hosted failure read again (run 51216044846, behaviour-2 x86_64).
+  - held_drag.py's first drag: the open for "up", sent right after the last move with no gap, raised BrokenPipeError at its write.
+  - The later parts (held-scroll, held-stream) sent through the same vinput and passed, so the tool was alive: its reader had closed for a moment, not died.
+  - First reproduction on the build machine, at 2 CPUs: 0 of 18,000 sends failed, idle and with 3 busy loops, at 8 ms, 2 ms and no gap.
+  - The window (between the tool reading its end of file and closing its end) is a few microseconds, so a plain loop rarely meets it.
+  - Next: 200,000 sends in the held drag's pattern at 2 and 4 CPUs, and main's tool held 1 ms after each end of file to show the mechanism.
