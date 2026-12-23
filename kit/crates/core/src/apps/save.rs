@@ -436,10 +436,14 @@ mod tests {
         w
     }
 
-    /// As the tool on a slow disk: it reads the whole list, and a while later puts a new one in its place.
-    fn slow(seconds: f32) -> String {
-        format!("PATH=/usr/bin:/bin; cat mimeapps.list > new.$$; : > started; sleep {seconds}; echo \"$1=$2\" >> new.$$; mv new.$$ mimeapps.list")
+    /// As the tool on a slow disk: it reads the whole list, and after `wait` puts a new one in its place.
+    fn slow(wait: &str) -> String {
+        format!("PATH=/usr/bin:/bin; cat mimeapps.list > new.$$; : > started; {wait}; echo \"$1=$2\" >> new.$$; mv new.$$ mimeapps.list")
     }
+
+    /// Longer for one kind than for the other: without the lock, a choice that was read back as saved is then lost to
+    /// a list that was read before it.
+    const OUT_OF_STEP: &str = "sleep 0.05; [ $1 = image/png ] && sleep 0.15";
 
     fn is_chosen(w: &World, kind: &str, app: &str) -> bool {
         default(w, kind) == Ok((app.into(), DefaultFrom::Person))
@@ -460,7 +464,7 @@ mod tests {
 
     /// Chooses the two apps in turn for `kind`, each time looking whether the last choice is still there.
     fn choose_in_turn(w: &World, tool: &str, kind: &str) {
-        let (rounds, script) = if tool == "slow" { (10, slow(0.05)) } else { (40, String::new()) };
+        let (rounds, script) = if tool == "slow" { (10, slow(OUT_OF_STEP)) } else { (40, String::new()) };
         let mut changed = 0;
         for round in 0..rounds {
             let [last, next] = if round % 2 == 0 { ["org.b", "org.a"] } else { ["org.a", "org.b"] };
@@ -481,7 +485,7 @@ mod tests {
         for tool in ["slow", "real"] {
             let w = world_of_two(&format!("save-two-{tool}"));
             // Here before the other process looks for it.
-            w.put("config/mime", &slow(0.05));
+            w.put("config/mime", &slow(OUT_OF_STEP));
             let mut other = in_a_process(&w, "two_processes_that_save_at_once_lose_no_choice", tool);
             choose_in_turn(&w, tool, "text/plain");
             assert!(other.wait().unwrap().success(), "{tool}");
@@ -514,7 +518,7 @@ mod tests {
     #[test]
     fn a_process_that_ends_leaves_the_lock_to_its_tool() {
         if let Some((w, _)) = work() {
-            save_with(&w, &slow(1.5), "image/png", "org.a");
+            save_with(&w, &slow("sleep 1.5"), "image/png", "org.a");
             return;
         }
         let w = world_of_two("save-ends");
