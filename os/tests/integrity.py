@@ -2363,13 +2363,13 @@ def t_session():
             v.run(f"{U} sh -c 'printf \"{{\\\"colorScheme\\\":\\\"dark\\\"}}\" > ~/config/desktop/.new && "
                   "mv ~/config/desktop/.new ~/config/desktop/appearance.json'")
             time.sleep(0.5)
-            _, state = v.run(f"{mgr} systemctl --user show -P ActiveState -P SubState rouge-portal.service | tr '\\n' ' '")
+            _, state = v.run(f"{mgr} systemctl --user show -P ActiveState -P SubState rouge-portal.service")
             rcp, said = rcrun(f"{U} flatpak run --command=bash com.rougeos.test.Wayland -c 'gdbus call --session --timeout 20 "
                               "--dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop "
                               "--method org.freedesktop.portal.Settings.ReadOne org.freedesktop.appearance color-scheme'", timeout=60, lines=3)
             checks["a Flatpak app reads the person's dark through the portal service, started with the session"] = (
-                state.strip() == "active running" and rcp == 0 and "uint32 1" in said)
-            ev.append(f"--- the portal service: {state}; what the app read (rc {rcp}): {said}")
+                state.split() == ["active", "running"] and rcp == 0 and "uint32 1" in said)
+            ev.append(f"--- the portal service: {' '.join(state.split())}; what the app read (rc {rcp}): {said}")
             # The desktop's name stands in the session's unit and in the front
             # end's own (T341): the two must agree.
             _, names = v.run(f"{mgr} systemctl --user show-environment | sed -n 's/^XDG_CURRENT_DESKTOP=/manager=/p'; "
@@ -5712,7 +5712,9 @@ def f1_cases(families):
     """(pattern, the family it must give)."""
     ui = next((f for f in ("Inter", "Inter Variable") if f in families), "Noto Sans")
     cases = [("sans-serif", "Noto Sans"), ("serif", "Noto Serif"), ("monospace", "Noto Sans Mono"),
-             ("system-ui", ui), ("emoji", "Noto Color Emoji")]
+             # A bare hyphen starts a size in a pattern: `system-ui` asks for
+             # the family "system", and any fallback answers (T341).
+             ("system\\-ui", ui), ("emoji", "Noto Color Emoji")]
     for lang, v in F1_HAN.items():
         for fam, name in F1_HAN_FAMILY.items():
             if lang.startswith("zh-H") and fam != "sans-serif":
