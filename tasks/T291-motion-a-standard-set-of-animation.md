@@ -5,7 +5,7 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T05:24Z
+updated: 2026-12-23T06:30Z
 waiting: the owner
 preview: canvas kit/t291-round: Desktop: notifications and controls on black (compare); Motion: appearing and leaving, today and the standard (compare); Motion: a drag's return, today and the standard (compare); Motion: changes of size, today and the standard (compare)
 ---
@@ -203,3 +203,4 @@ Lean: 1
   - The apps coordinator is told. The transition-beside-a-spring fault is T614, next.
 - 2026-12-23T05:24Z The coordinator landed the standard on main (6bef165b, with D229; hosted run 51248981920 green on both architectures). The round goes on in the thread: the owner's answer on which places take the standard; the adoption branch will be cut from main.
 - 2026-12-23T05:24Z checked: The owner has chosen; the choice is recorded as a decision
+- 2026-12-23T06:30Z After a restart of the session (06:29Z): the thread read, nothing from the owner since iteration 4 (04:40Z); the wait on the thread and the message listener run again. Waiting on the owner: which places take the standard.

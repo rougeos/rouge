@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T06:26Z
+updated: 2026-12-23T06:29Z
 parent: T524
 ---
 
@@ -44,3 +44,5 @@ Please provide a way to show an already decoded picture in the icon slot and req
   - Color space can be added later as a field.
   - The comparison prop pictureLook is for comparison only.
   - Starting step a: onRowsInView, in JavaScript only.
+- 2026-12-23T06:29Z Resumed after a restart of the session. The worktree is intact and nothing was pushed yet.
+  - onRowsInView is written in the table and type-checks. Its behaviour part comes next.
