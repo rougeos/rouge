@@ -5,10 +5,10 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T07:32Z
+updated: 2026-12-23T08:19Z
 waiting: the owner
 parent: T651
-preview: canvas kit/t659-files-dialogs: Attach a Picture; Save a Picture
+preview: canvas kit/t659-shared-panel: Attach a Picture; Save a Picture
 ---
 
 ## Goal
@@ -25,6 +25,11 @@ A person should be able to attach a picture in another app, try several pictures
   - In Attach a Picture, select a picture. Press Space to preview, Up or Down to compare, and Escape to dismiss. Attach it, edit the draft, then try Change Picture and Cancel.
   - In Save a Picture, try a fresh name or double-click 01 Dawn.svg to copy its name. Save asks before replacing a file and defaults to Cancel.
   - your turn: Do the choices and the return to the draft feel clear in both dialogs?
+- 2026-12-23T08:17Z agent, iteration 2: Attach and Save now share the Quick Look panel from Files. It leaves the action buttons clear, even in a small window.
+  - Select a picture and press Space. Escape or the panel’s close button dismisses just the picture. The chooser’s Cancel and window close return directly to the draft.
+  - In Save, try typing a name with spaces in Save As. The field keeps its own name while you compare pictures.
+  - The pictures and Mail draft are simulated. I checked the layouts and picture changes offscreen. Live typing, keys and clicks still need checking.
+  - your turn: How does switching between comparing pictures and completing the dialog feel?
 
 ## Done when
 
@@ -77,3 +82,24 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-23T07:32Z Reviewed Kit’s draft for routing the dialogs. The existing plan for one desktop portal service would keep drawing and selection in Files. A responsive chooser could stay open as long as needed.
   - Asked Kit to test a cold start, cancellation during confirmation and two open dialogs. Portal routing and access on Open are still owner choices after the trial.
 - 2026-12-23T07:32Z Kit confirmed the three cases for the portal trial and will include window parenting in its design (T664). After the trial Kit will ask the owner in Tasks which program answers the portal and whether Open grants reading only or also writing. No timeout on a person using a responsive dialog.
+- 2026-12-23T07:35Z Kit’s revised draft lets each request finish independently and drops late confirmations. A cold start can miss the first check while the dialog opens. The 15 second limit if Files stops responding is still a proposal. During a stall, the caller can receive an error while the dialog remains on screen.
+  - A Mail draft closed while another is open should cancel its own Attach request. Losing just a parent handle is a separate case for review. The portal trial has not run yet.
+- 2026-12-23T07:36Z Kit clarified modality. A modal dialog holds input in its parent only while its request is alive. Other windows stay usable. Releasing the request should release the parent even if Files is still stalled. Keep keyboard focus on the current window if the person switched away.
+- 2026-12-23T07:38Z Kit revised the proposal in #4244. The hold on a modal parent would start when the dialog first appears and end when either window closes or Files stops responding to the compositor. A second Attach press in the same window would be refused while waiting.
+  - The portal’s proposed 15 second limit concerns when to return an error. A dialog that appears late should leave the keyboard with the person typing in another draft.
+- 2026-12-23T08:10Z Stage the shared Kit Quick Look panel from T650 inside Attach and Save. Keep the existing samples in place through review. Check that the panel fits above the action row, tracks the selected item and lets Save keep its text input.
+  - This design trial still uses generated items. It will not authorize access or write a file.
+- 2026-12-23T08:10Z Preparing both Mail examples on the same Kit panel as Files T650, in a separate checkout. Keep the registered dialogs unchanged. Reuse the existing 534e88374 host and generated images only.
+- 2026-12-23T08:12Z The staged Attach and Save dialogs now use the same Kit Quick Look component and generated pictures as T650. The native module was cloned from that worktree with the same stamp. No native compilation. Focused typecheck passed.
+  - Save dismisses the picture on field focus or editing. Escape belongs to the panel while it’s open. Replacement confirmation has its own command scope. Checking the layout and focus draws next.
+- 2026-12-23T08:13Z The first narrow draw exposed Quick Look covering the action buttons when centered over the entire chooser. Moving it inside the browser area.
+  - The second grouped entry with the same generated picture stayed on Loading at 6115 ms and 6051 ms. Save alone showed it at 689 ms. Sent the reproduction to Kit T102. The old sample remains available.
+- 2026-12-23T08:13Z I saw Quick Look cover Cancel and part of Attach in the minimum-size window. Save alone showed High noon, but after Attach the same picture stayed on Loading. Keep the current preview while Kit investigates T102.
+  - Keep the whole action row clear. Escape should dismiss the picture first. Clicking the chooser’s Cancel or its window close should cancel the request at once and preserve the draft.
+- 2026-12-23T08:15Z The updated chooser keeps the 520 × 240 panel above the action row at 680 × 360. Attach follows the selected generated picture and Save As retains its own name. The focused offscreen Save sample placed the caret after Cover.svg.
+  - Kit’s 85c87962c reconciler changed the repeated grouped Save picture from Loading at 6157 ms to the full image at 1032 ms. The narrow case changed from 6106 to 736 ms. The original grouped Kit lake also appeared at 121 ms. I inspected both appearances and sent the result to Kit. No native build or change to the live preview.
+  - The chooser window close and Cancel end the request immediately. The panel close dismisses just the picture. The code routes Escape to the picture first. Live keyboard and pointer behavior still need verification.
+- 2026-12-23T08:17Z Reviewed the grouped Attach and Save results with Kit’s 85c87962c fix. Both sizes show the picture and leave the action row clear. Compared with separate draws, light pictures match exactly. Dark pictures differ by one level on one toolbar pixel. The replacement prompt still defaults to Cancel.
+  - Cleared the corrected design for the next iteration. These are offscreen drawings with generated files. Keyboard and pointer interaction and the real portal remain unverified.
+- 2026-12-23T08:17Z preview: canvas kit/t659-shared-panel: Attach a Picture; Save a Picture
+- 2026-12-23T08:19Z Registered iteration 2 on kit/t659-shared-panel while the preview was idle. Both entries use the generated Mail draft and pictures. The prior checkout remains available for rollback.
