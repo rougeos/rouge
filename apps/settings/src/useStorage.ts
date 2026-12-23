@@ -1,0 +1,53 @@
+import { controller } from "@rouge-kit/react";
+
+// The part of T813's read-only report used by Settings. All sizes are bytes.
+// A missing measurement is distinct from a measured zero.
+export type AppStorage = {
+  readonly id: string;
+  readonly name: string;
+  readonly bytes: number | undefined;
+} & (
+  | { readonly isInstalled: true; readonly program: number | undefined; readonly data: number | undefined;
+      readonly cache: number | undefined; readonly temporary: number | undefined }
+  | { readonly isInstalled: false; readonly retained: number | undefined }
+);
+
+export interface StorageReport {
+  readonly diskCapacity: number;
+  readonly account: {
+    readonly capacity: number;
+    readonly used: number;
+    readonly free: number;
+    readonly growth: number | undefined;
+    readonly available: number | undefined;
+    readonly rest: number;
+    readonly parts: readonly { readonly tone: "files" | "apps" | "rest" | "free"; readonly bytes: number }[];
+    readonly reclaimableCache: number | undefined;
+  };
+  readonly apps: readonly AppStorage[];
+  readonly appTotals?: { readonly programs: number; readonly data: number; readonly total: number };
+  readonly files: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly folder: string;
+    readonly bytes: number;
+    readonly logicalSize: number;
+  }[];
+  readonly sharedRuntimes: number | undefined;
+  readonly system: number | undefined;
+  readonly reserve: number | undefined;
+  // The service may supply a combined figure only. No account has a path or contents.
+  readonly others: {
+    readonly total: number;
+    readonly accounts: readonly { readonly id: string; readonly label: string; readonly bytes: number }[] | undefined;
+  } | undefined;
+}
+
+export interface StorageController {
+  readonly report: StorageReport | undefined;
+}
+
+export const useStorage = controller(function useStorage(): StorageController {
+  // Until the read-only service exists, only the canvas has a report.
+  return { report: undefined };
+});

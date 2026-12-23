@@ -1,0 +1,174 @@
+// The Storage pane at the width of T372's page, without a second Settings window.
+// All measurements and names are invented. Nothing reads a disk or launches Files.
+import { useState, type FC } from "react";
+import { entry } from "@rouge-kit/canvas";
+import { Column, IconButton, Row } from "@rouge-kit/components";
+import { chevronLeft } from "@rouge-kit/icons";
+import { t } from "@rouge-kit/intl";
+import { fake, Fakes } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
+import { StorageBreakdown, type StoragePage } from "./storageBreakdown.tsx";
+import { useStorage, type StorageReport } from "./useStorage.ts";
+
+//
+// Constants.
+//
+
+const GB = 1_000_000_000;
+const REPORT: StorageReport = {
+  diskCapacity: 512 * GB,
+  account: {
+    capacity: 314 * GB, used: 234 * GB, free: 80 * GB, growth: 72 * GB, available: 152 * GB,
+    rest: 0, reclaimableCache: 6 * GB,
+    parts: [
+      { tone: "files", bytes: 170 * GB },
+      { tone: "apps", bytes: 64 * GB },
+      { tone: "free", bytes: 80 * GB },
+    ],
+  },
+  appTotals: { programs: 10 * GB, data: 64 * GB, total: 74 * GB },
+  apps: [
+    { id: "photos", name: "Photo Editor", isInstalled: true, bytes: 24 * GB, program: 4 * GB, data: 17 * GB, cache: 2 * GB, temporary: GB },
+    { id: "music", name: "Music Player", isInstalled: true, bytes: 18 * GB, program: 2 * GB, data: 14 * GB, cache: 2 * GB, temporary: 0 },
+    { id: "maps", name: "Trail Maps", isInstalled: false, bytes: 14 * GB, retained: 14 * GB },
+    { id: "calls", name: "Video Calls", isInstalled: true, bytes: 8 * GB, program: 2 * GB, data: 5 * GB, cache: GB, temporary: 0 },
+    { id: "browser", name: "Browser", isInstalled: true, bytes: 6 * GB, program: GB, data: 4 * GB, cache: GB, temporary: 0 },
+    { id: "mail", name: "Mail", isInstalled: true, bytes: 4 * GB, program: GB, data: 3 * GB, cache: 0, temporary: 0 },
+  ],
+  files: [
+    { id: "coast", name: "Coastal walk.mov", folder: "Movies", bytes: 31 * GB, logicalSize: 31 * GB },
+    { id: "disk", name: "Test machine.img", folder: "Projects/Virtual machines", bytes: 28 * GB, logicalSize: 120 * GB },
+    { id: "edits", name: "Coastal walk.mov", folder: "Movies/Exports", bytes: 14 * GB, logicalSize: 14 * GB },
+    { id: "garden", name: "Garden renders.zip", folder: "Downloads", bytes: 9 * GB, logicalSize: 9 * GB },
+    { id: "audio", name: "Field recordings.zip", folder: "Documents/Audio", bytes: 7 * GB, logicalSize: 7 * GB },
+    { id: "scan", name: "Book scans.zip", folder: "Documents/Archive", bytes: 3 * GB, logicalSize: 3 * GB },
+  ],
+  sharedRuntimes: 12 * GB,
+  system: 24 * GB,
+  reserve: 8 * GB,
+  others: { total: 60 * GB, accounts: undefined },
+};
+
+const INDIVIDUAL: StorageReport = {
+  ...REPORT,
+  others: {
+    total: 60 * GB,
+    accounts: [
+      { id: "partner", label: "Partner", bytes: 42 * GB },
+      { id: "child", label: "Child", bytes: 18 * GB },
+    ],
+  },
+};
+
+const PARTIAL: StorageReport = {
+  ...REPORT,
+  account: {
+    ...REPORT.account, growth: undefined, available: undefined, rest: 64 * GB, reclaimableCache: undefined,
+    parts: [
+      { tone: "files", bytes: 170 * GB },
+      { tone: "rest", bytes: 64 * GB },
+      { tone: "free", bytes: 80 * GB },
+    ],
+  },
+  apps: [], appTotals: undefined,
+  sharedRuntimes: undefined, system: undefined, reserve: undefined, others: undefined,
+};
+
+//
+// Props.
+//
+
+interface StoragePreviewProps {
+  readonly defaultPage: StoragePage;
+}
+
+//
+// Style.
+//
+
+const Pane = tiwi(Column)`
+  w-full
+  h-full
+  bg-window-content
+`;
+
+const Header = tiwi(Row)`
+  h-10
+  px-4
+  gap-1
+  items-center
+  shrink-0
+`;
+
+const Title = tiwi.text`
+  text-xs
+  font-semibold
+  text-primary
+`;
+
+const Scroll = tiwi.scroll`
+  grow
+  min-h-0
+  w-full
+`;
+
+const Page = tiwi(Column)`
+  w-full
+  max-w-[620px]
+  self-center
+  px-6
+  pt-2
+  pb-8
+`;
+
+//
+// Component.
+//
+
+const StoragePreview: FC<StoragePreviewProps> = props => {
+  const { defaultPage } = props;
+  const { report } = useStorage();
+  const [path, setPath] = useState<StoragePage[]>(defaultPage.kind === "overview"
+    ? [defaultPage] : [{ kind: "overview" }, defaultPage]);
+  const page = path.at(-1)!;
+  const title = page.kind === "app" ? report?.apps.find(app => app.id === page.id)?.name ?? t`App`
+    : page.kind === "apps" ? t`Apps` : page.kind === "files" ? t`Large Files` : t`Storage`;
+
+  return (
+    <Pane role="none">
+      <Header role="none">
+        {page.kind !== "overview" && (
+          <IconButton label={path.at(-2)?.kind === "apps" ? t`Back to Apps` : t`Back to Storage`}
+            icon={chevronLeft} testID="storage-back" onPress={() => setPath(path.slice(0, -1))} />
+        )}
+        <Title role="heading">{title}</Title>
+      </Header>
+      <Scroll key={page.kind} role="none">
+        <Page role="none">
+          <StorageBreakdown page={page} testID="storage" onOpen={next => setPath([...path, next])} />
+        </Page>
+      </Scroll>
+    </Pane>
+  );
+};
+
+//
+// Entries.
+//
+
+const sample = (name: string, page: StoragePage, report: StorageReport | undefined, height: number, width = 620) =>
+  entry(name, () => (
+    <Fakes fakes={[fake(useStorage, () => ({ report }))]}>
+      <StoragePreview defaultPage={page} />
+    </Fakes>
+  ), { group: "Apps/Settings", size: [width, height], padding: 0 });
+
+export const Storage = sample("Storage", { kind: "overview" }, REPORT, 920);
+export const Compact = sample("Storage in a small window", { kind: "overview" }, REPORT, 660, 470);
+export const People = sample("Storage with account totals", { kind: "overview" }, INDIVIDUAL, 960);
+export const Apps = sample("Storage by app", { kind: "apps" }, REPORT, 540);
+export const App = sample("Storage in an app", { kind: "app", id: "photos" }, REPORT, 420);
+export const Kept = sample("Storage after removing an app", { kind: "app", id: "maps" }, REPORT, 420);
+export const Files = sample("Storage by file", { kind: "files" }, REPORT, 450);
+export const Partial = sample("Storage with missing figures", { kind: "overview" }, PARTIAL, 450);
+export const Unavailable = sample("Storage unavailable", { kind: "overview" }, undefined, 260);
