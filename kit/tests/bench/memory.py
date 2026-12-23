@@ -49,7 +49,9 @@ def kind_of(path, start, end, perms, before):
     if path.startswith("[stack"):
         return "thread stacks"
     if not path or path.startswith("["):
-        if start % POOL == 0 and end - start <= POOL and perms.startswith("rw"):
+        # A pool can be several mappings in a row, its first 2 MB one of them (huge pages).
+        if perms.startswith("rw") and end - start <= POOL and (start % POOL == 0 or (
+                before and before["end"] == start and before["kind"] == "C library: further pools")):
             return "C library: further pools"
         guard = before and not before["path"] and before["perms"] == "---p" and before["end"] == start and before["end"] - before["start"] <= 65536
         return "thread stacks" if guard and perms.startswith("rw") and end - start <= 16 << 20 else "other of its own (V8, large blocks)"
@@ -170,14 +172,16 @@ HOLDERS = [(name, re.compile(pattern)) for name, pattern in (
     ("the renderer, the rest", r"!<*rune"),
     ("Node, the rest", r"^node!"),
 )]
+REST = 2  # the last of them, only where no other knows any caller
 NOBODY = re.compile(r"^heap\.so!|!(<?alloc::|<?core::|<?std::|<?hashbrown|__rust|__rdl|__rg|malloc|calloc|realloc|operator new|<alloc|<core|<std|<hashbrown)")
 
 
 def holder_of(stack):
-    for frame in stack:
-        for name, pattern in HOLDERS:
-            if pattern.search(frame):
-                return name
+    for known in (HOLDERS[:-REST], HOLDERS[-REST:]):
+        for frame in stack:
+            for name, pattern in known:
+                if pattern.search(frame):
+                    return name
     return next((f.split("!")[0] for f in stack if not NOBODY.search(f)), "?")
 
 
@@ -248,7 +252,7 @@ def by_holder(pid, path, stacks):
     return {f"{w}: {h}": kb for (w, h), kb in told.items()}
 
 
-def start(name, painter, work, heap, more):
+def start(name, painter, work, heap, more, added):
     folder, _, _, _ = APPS[name]
     bundle = f"{folder}/dist/app.mjs"
     env = {"KIT_SYSTEM_HELPER": "/nonexistent"} if name == "shell" else {}
@@ -256,11 +260,11 @@ def start(name, painter, work, heap, more):
         env |= {"TASKS_DIR": os.path.join(REPO, "tasks"), "TASK_TOOL": os.path.join(REPO, "tools", "task")}
     if heap:
         env |= {"LD_PRELOAD": heap, "KIT_HEAP": os.path.join(work, "heap"), "KIT_HEAP_V8": os.path.join(work, "v8")}
-        # The app's own code runs in a worker, which no preload of Node's reaches: V8's count is
-        # taken by a line at the end of the app's bundle.
+    if added:
+        # The app's own code runs in a worker, which no preload of Node's reaches.
+        with open(f"{folder}/dist/memory.mjs", "w") as f:
+            f.write("\n".join(open(p).read() for p in (bundle, *added)))
         bundle = f"{folder}/dist/memory.mjs"
-        with open(bundle, "w") as f:
-            f.write(open(f"{folder}/dist/app.mjs").read() + "\n" + open(os.path.join(HERE, "memory", "v8.mjs")).read())
     a = App(bundle=bundle, cwd=folder, size="1000x700" if APPS[name][3] else None, painter=painter, env=env | more)
     try:
         if APPS[name][3]:
@@ -288,10 +292,12 @@ def main():
     ap.add_argument("--node", default=kitapp.NODE)
     ap.add_argument("--cli", default=kitapp.CLI)
     ap.add_argument("--installed")
+    ap.add_argument("--add", action="append", default=[], help="a file of JavaScript to run at the end of the app's bundle: a trial too")
     ap.add_argument("--env", action="append", default=[], help="KEY=VALUE for the program: a trial of a setting")
     ap.add_argument("--out", default=os.environ.get("KIT_JOB_FILES") or RESULTS)
     args = ap.parse_args()
     more = dict(e.split("=", 1) for e in args.env)
+    added = args.add + ([os.path.join(HERE, "memory", "v8.mjs")] if args.heap else [])
     names, painters = args.apps.split(","), args.painter.split(",")
     for name in names:
         if args.installed:
@@ -312,7 +318,7 @@ def main():
         for r in range(args.rounds):
             for name in names:
                 for painter in painters:
-                    a = start(name, painter, work, heap, more)
+                    a = start(name, painter, work, heap, more, added)
                     try:
                         one = {"app": name, "painter": painter, "first_ms": round(a.first["ms"] - a.spawn_ms) if a.first else None, "threads": len(os.listdir(f"/proc/{a.p.pid}/task")), "maps": by_mapping(smaps(a.p.pid)),
                                "kit": a.inspect.call("memory")}
