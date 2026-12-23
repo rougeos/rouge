@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:37Z
+updated: 2026-12-23T16:22Z
 ---
 
 ## Goal
@@ -42,3 +42,9 @@ It matters if it is ours: a person's quick second click somewhere else must neve
   - Seen beside it: about 60 ms pass between the first click's handler and the second's, in good bursts too. One block with the hold trace is added to see where they go.
 - 2026-12-23T07:01Z Waiting: seven jobs are queued on the build machine; the long run starts when the queue is empty. Reading the hold's source and the check's wait meanwhile.
 - 2026-12-23T07:37Z Paused behind T511 by the coordinator's order; the long run still starts by itself when the build machine's queue is empty.
+- 2026-12-23T16:09Z The long run has started on the build machine: 20261223-160838-7eb0, up to 3,000 bursts, 2 processors, the plain and the logged arm taking turns, on main at afacedfb4.
+- 2026-12-23T16:22Z The long run ended (20261223-160838-7eb0, 1,500 bursts, 2 processors): 18 wrong reads, every one late, none lost. No person loses a click.
+  - In the plain arm 8 of 1,300; the second control was chosen 7 to 38 ms after the check had looked. In the arms with logs 10 of 200, 8 to 40 ms.
+  - The cause is the check's wait: it asks the app whether it is idle right after it has handed the clicks to the input tool, and the app says yes when the clicks have not reached it yet. A fixed 0.1 s then has to cover the whole way.
+  - The time between the two clicks' handlers (61 ms in the middle, 52 to 70) is ours and on purpose: the second click waits until the app has answered the first (T444). Its press waits 33 ms and its release 51 ms.
+  - Next: the wait is for the answer itself, with a bound, and 3,000 of 3,000 on the build machine.

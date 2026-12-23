@@ -5,7 +5,7 @@ status: in-progress
 owner: first-run agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T15:40Z
+updated: 2026-12-23T16:51Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -89,3 +89,14 @@ The building starts the same way for both answers.
 - 2026-12-23T15:40Z The second container trial passes. Four answers given in a burst are seen, listed and applied in 326 ms by one run; a single change in 332 ms.
   - Bad files (empty, a link, 200 MB) are moved aside and named. With no area, a new language, zone or name is refused.
   - Pushed to base/computer-answers for its first run: the TEST image and the test CA1 only.
+- 2026-12-23T15:49Z For the size review: the image carries 24 MB of languages in old character sets (174 entries that are not UTF-8), which nothing of ours uses. Left as they are.
+- 2026-12-23T16:30Z First run red (51371718409): the product, twice. CA1 (set, restart, read back) and CA3 (closed area) pass on the image.
+  - An ordering loop: the watch on the folder was placed before the start's basic part, and the machine area after it. systemd breaks such a loop by dropping a job; in one start of six it dropped the machine area itself, and nobody could have signed in. Only on this branch. Fixed; systemd's own check finds the loop before and none after.
+  - CA2: a power cut can leave the computer's name empty, because systemd's service does not write it through to the disk. Our step now keeps a good copy and puts it back.
+- 2026-12-23T16:49Z Pushed the repair, with main merged; the run names CA1 only.
+  - Tried first: 21 unit tests, 19 of 20 planted faults caught (the last one is covered by a second check), 55,000 runs against files that change meanwhile, and power cuts on a small disk: the name was lost in 2 of 40 before, in none of 40 after.
+  - GitHub's shared budget of calls is spent, so the run's state is not known for now.
+- 2026-12-23T16:49Z Looking first at the three TPM units that failed after the third power cut of the test: which error, and whether the TPM counts such cuts toward a lockout.
+- 2026-12-23T16:51Z The three TPM units that failed after the third cut: the return code is not in the logs that were kept, so lockout is not confirmed.
+  - It fits Q131 (b): systemd's own NvPCR indexes count one failure for each power cut. The test's software TPM allows 3 (spec 23, section 6.9), the lab PC's 32, and they failed after the third cut.
+  - Our own keys are not touched by it: the machine ID and the machine area came from the TPM at that same start. No run for this.

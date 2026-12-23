@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T15:42Z
+updated: 2026-12-23T16:51Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -72,3 +72,18 @@ A firmware update being written always holds a restart, whatever you choose here
 - 2026-12-23T15:42Z The page now says how long a cover can stay after Begun: 45 s for a sign-out, 30 s for a restart or a shutdown.
   - The call stays open, and a last reply says Failed when it did not go on. The two cases where nobody can tell are named, with their time.
   - Read in the source, not run yet.
+- 2026-12-23T15:48Z The polkit rule holds, tried against the image's own login service in a container.
+  - One user without privilege can restart and shut down past a full block, with someone else signed in, and with both at once. It can start the sign-out's unit, and no other. Everyone else is refused.
+  - A restart that is taken back is signalled after 5.3 s. If the login service dies meanwhile no signal comes, so the service needs its own limit of 10 s.
+  - Still to try, on an image: that a restart closes a folder in time when a program ignores the order to end.
+- 2026-12-23T15:51Z Pushed to base/leave: the test LV1 alone, before any code of the service.
+  - A restart is asked while a person is signed in, with a program that ignores the order to end, one that takes 3 s to save, and 150 MB just written. The folder must close within 30 s with nothing lost.
+- 2026-12-23T16:30Z First run of the restart test red (51373882009): the test, and a finding about today's image.
+  - The image: nothing was lost and the folder closed cleanly, but 90 s after the request. The program that ignores the order to end got systemd's full 90 s, and the account service only begins to close the folder once all the person's programs are gone. Its own rule of 5 s and then by force does not apply at a restart.
+  - The test: the 150 MB were never written (the image has no runuser), and the check said whole when it compared nothing with nothing. The 30 s limit was my guess and contradicts the page.
+  - Next: the test repaired, with a timeline. No repair of the image before that is read.
+- 2026-12-23T16:49Z Pushed the repaired restart test, with main merged; the run names LV1 only.
+  - It now writes the 150 MB for real, checks that they are there, and prints a timeline: who was told to end and when, when the folder closed, when the machine went down.
+  - Its limit is what the units allow today, 120 s for the person's programs and 10 s to close. Whether 90 s is acceptable is a question of its own, after the timeline.
+- 2026-12-23T16:51Z Direction from the coordinator: a restart follows the same rule as a sign-out. The limit goes into the person's service manager and user@.service, not into the account service, and the number is proposed from the new timeline.
+  - Read meanwhile: nothing in the image sets that limit today, so systemd's 90 s and 120 s hold. The compositor has 10 s of its own, the test session's unit 20 s.

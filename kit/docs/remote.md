@@ -55,8 +55,8 @@ kit/tests/tools/remote run --hosted kit/t061-menu-keys -- '...'   # start and wa
   its x86_64 jobs. `--task` and `--as` say what for and who, in the run's name;
   without them the tool reads the task in the branch's name and its owner on the board.
 - The checkout holds one commit. For another: `git fetch -q --depth 1 origin BRANCH` in the command.
-- The output can be read once the run has ended, not before. `wait` asks GitHub once every two
-  minutes and ends after 90.
+- The output can be read once the run has ended, not before. `wait` reads the
+  answer that all waits share, at most a minute old ([ci.md](ci.md)), and ends after 90 minutes.
 - Exit status: as below, with 1 for a run that ended before its command did, 3 when GitHub does not
   answer a start or a stop, and 4 when a run has not ended. A start whose answer was lost is never
   given again: `list` shows whether the run exists.

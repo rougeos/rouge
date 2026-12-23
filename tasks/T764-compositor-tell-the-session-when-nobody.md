@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:29Z
+updated: 2026-12-23T16:09Z
 ---
 
 ## Goal
@@ -120,3 +120,4 @@ Lean: 1
 - 2026-12-23T13:50Z checked: Checks, the README, a run read, both outside readers, landed; the OS coordinator told of the new global
 - 2026-12-23T14:27Z answered: option 1 (Yes, while the app's window can be seen. The menu bar shows which app does it, with a way to stop it. (my pick))
 - 2026-12-23T14:29Z The owner answered the question on other apps (2026-12-23, passed on by the kit coordinator, D241): "Yes, while the app's window can be seen. The menu bar shows which app does it, with a way to stop it." It is work of its own, after T810. This task stays open for real devices only.
+- 2026-12-23T16:09Z Nothing runs here: what is left is the reading on the laptop (the power button at a wake, real devices), at the owner's next restart of it.

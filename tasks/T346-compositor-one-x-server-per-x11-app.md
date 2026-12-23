@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T15:32Z
+updated: 2026-12-23T16:45Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -69,3 +69,4 @@ Lean: 1
   - Seen: drags between an X11 app and any other app do nothing yet. That is Kit's next part, and waits for the license answer.
   - Next: the OS side's part (the element, the units, the Flatpak patch), after T527's first stage. One question for the owner is with the coordinator.
 - 2026-12-23T15:32Z asked: May the first release open older apps with two limits: nothing can be dragged out of them, and they open only when installed as apps? Some apps still draw their windows the older Linux way (X11). Krita, Audacity, FreeCAD and VLC are among them, as their public packages are made today. On Rouge each of them runs walled off from the others, as you decided. **What works.** They open, look and behave like other windows, and copy and paste works with every app. Dragging a file from Files into one of them is still to be built; I would not release these apps without it. **Limit 1: dragging out.** Dragging a picture or a file out of one of these apps does nothing, also when the other app is an older one. You would save it and open it from Files. This can come in a later version. **Limit 2: downloaded programs.** Krita, Audacity and FreeCAD are also offered on their own sites as a file you download and start directly, outside our app system. A program started that way finds no older-style display, so if it needs one it does not open. The same program installed as an app does. I recommend yes: both limits touch few people, and waiting for the first one would hold back all of these apps. (1: Yes, with both limits; 2: Not without dragging out: these apps wait until it works; 3: Also open downloaded programs that need the older way)
+- 2026-12-23T16:45Z OS coordinator: the base's half has its own task, T919: the program's element, the two units and the change to our Flatpak. It starts when T527's first stage is on main.

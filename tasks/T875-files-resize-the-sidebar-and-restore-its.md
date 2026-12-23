@@ -5,7 +5,7 @@ status: in-progress
 owner: Files sidebar design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:01Z
+updated: 2026-12-23T16:32Z
 blocked: Waiting for the sidebar design review. After approval, check the keyboard, focus, cancelled drags and saved widths with Kit T822 on both Linux targets.
 waiting: the owner
 parent: T822
@@ -72,3 +72,4 @@ Use the shared split view from Kit T822. A person can drag the sidebar divider, 
 - 2026-12-23T15:59Z Reviewed all six final drawings at e80972007. The 480 point minimum keeps 48 more points for filenames in the compact window. The hidden example keeps the same selection and fills the card. Verified both signatures, the focused titles and the clean design worktree.
 - 2026-12-23T15:59Z blocked: Waiting for the sidebar design review. After approval, check the keyboard, focus, cancelled drags and saved widths with Kit T822 on both Linux targets.
 - 2026-12-23T16:01Z The separate width and visibility checks are also in shared run 51375569159 on 1fb2b3752. The design worktree remains separate from this run.
+- 2026-12-23T16:32Z The saved-state checks passed on arm64. Kit Quick Look prevented x86_64 from starting in that run. Run 51380399829 includes the correction. No change to the design review.
