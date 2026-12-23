@@ -165,7 +165,8 @@ test("a program starts whole from a process that has closed its own input and ou
     closeSync(1);
     process.exit((await openFile(path)).kind === "delivered" ? 0 : 1);`;
   execFileSync(process.execPath, ["--input-type=module", "-e", code], { stdio: ["ignore", "ignore", "inherit"] });
-  // Its output is nobody's: not the link it was held by, which had the number of ours.
+  // Its output is nobody's: not the link it was held by, nor the pipe that Node's event loop makes
+  // in a process that is forked with its handlers. Both would take the number of ours.
   const [, , , open, output] = await report("closed");
   assert.match(open, /^0 1 (10 )?2 (255 )?\/dev\/null$/);
   assert.equal(output, "output=/dev/null");

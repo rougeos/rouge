@@ -19,8 +19,12 @@ use std::time::{Duration, Instant};
 use kit_core::apps::Command;
 
 unsafe extern "C" {
-    /// `fork` without the handlers and locks of the C library's own: the one that may be called in
-    /// a process forked from one with other threads (glibc 2.34; the `libc` crate does not declare it).
+    /// `fork` without the C library's locks and without the handlers that libraries leave it to run
+    /// in the new process (glibc 2.34; the `libc` crate does not declare it). It may be called in a
+    /// process forked from one with other threads. And it leaves the new process's files alone:
+    /// Node's event loop has a handler that makes a pipe, with the first numbers that are free. In
+    /// a process that has closed its own output, the program would have that pipe as its output,
+    /// read by nobody, and end by a signal as it prints.
     fn _Fork() -> libc::pid_t;
 }
 
@@ -90,7 +94,7 @@ pub fn start<E>(program: &Program, adopt: impl FnOnce(u32) -> Result<(), E>) -> 
     }
     // SAFETY: the child calls `child` alone, which keeps to calls that are safe there and never
     // returns; every pointer it is given lives in this frame, which the child has a copy of.
-    let first = unsafe { libc::fork() };
+    let first = unsafe { _Fork() };
     if first == 0 {
         unsafe { child(program.path.as_ptr(), args.as_ptr(), env.as_ptr(), program.dir.as_ptr(), theirs.as_raw_fd(), last_signal) }
     }
