@@ -29,6 +29,10 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. A password field needs no group around it to be named** (T984). A screen reader is given the
+  field's own `label`, as for any field. The inspect interface's `tree`, which checks read, left it
+  out and has it now. A group you put around one only for its name can go: with it the name is said
+  twice.
 - **New. Alt+Left and Alt+Right run Back and Forward outside macOS** (T548;
   [commands.md](commands.md), "The mouse's back and forward buttons"). They are in
   `STANDARD_ALTERNATES`. A field that has the focus keeps them, to move by a word. The key shown in

@@ -42,7 +42,7 @@ def lock_bar_checks(a):
     the date as one group; Left and Right in the field go through everyone, a press on a picture
     makes that person the one in the middle, and Escape goes back to the first person."""
     def named():
-        return node(a, "lock-secret-group").get("label")
+        return node(a, "lock-field").get("label")
 
     def wait_label(want, tries=16):
         for _ in range(tries):

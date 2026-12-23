@@ -1,7 +1,8 @@
 // Elements with an accessible description beside their name, and without (test/description.py, T544):
 // an empty state named by its title and described by its sentence, a button whose description
 // changes when it is pressed, one with a name alone, and a status and a button named by a long text
-// of their own. And a password field, which a button fills (T984).
+// of their own. And a password field, which a button fills, with a status that says how many letters it
+// has (T984).
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -61,6 +62,9 @@ const App: FC = () => {
         <Text>{LONG_BUTTON}</Text>
       </Item>
       <TextInput label="Password for Ada" value={password} placeholder="Password" isSecure testID="password" onChange={setPassword} />
+      <Item role="status" aria-label={`${password.length} letters`} testID="letters">
+        <Text>{password.length}</Text>
+      </Item>
       <Item role="button" aria-label="Fill" onPress={() => setPassword(SECRET)} testID="fill">
         <Text>Fill</Text>
       </Item>
