@@ -150,7 +150,7 @@ const program = (name, more = "") =>
     `#!/bin/sh
 output=$(readlink /proc/$$/fd/1)
 { printf '%s\\n' "$@"; echo "kit=\${KIT_PROBE-none} session=\${SESSION_PROBE-none} in=$(pwd)"
-  grep SigIgn /proc/self/status; ls /proc/$$/fd | tr '\\n' ' '; readlink /proc/$$/fd/0; echo "output=$output"; } >"$0.part"
+  grep SigIgn /proc/self/status; ls /proc/$$/fd >"$0.fds"; tr '\\n' ' ' <"$0.fds"; readlink /proc/$$/fd/0; echo "output=$output"; } >"$0.part"
 mv "$0.part" "$0.report"
 ${more}
 `,
@@ -195,6 +195,7 @@ test("a program gets the file's exact name, the session's variables and nothing 
   assert.equal(BigInt(`0x${ignored.replace(/SigIgn:\s*/, "")}`) & ~(3n << 31n), 0n, ignored);
   // Its three standard ones (Node marks the last two as closed when a program begins), and the
   // shell's own: its hold on its script (10 or 255, by the shell) and on the output it set aside.
+  // Listed into a file: the shell can still hold the ends of a pipe while the first of its programs looks.
   assert.match(open, /^0 1 (10 )?2 (255 )?\/dev\/null$/);
 });
 
