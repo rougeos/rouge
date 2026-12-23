@@ -1,11 +1,11 @@
 ---
 id: T596
 title: Checks: a line of test input can meet a broken pipe
-status: queued
-owner: coordinator
+status: in-progress
+owner: t448-resize-corners
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T01:55Z
+updated: 2026-12-23T03:30Z
 ---
 
 ## Goal
@@ -21,3 +21,8 @@ The fix belongs in the tool or in the one sending function the scripts share, no
 - [ ] The cause is shown by a reproduction (a loop of sends at the build machine, pinned at 2 processors), not assumed
 - [ ] The tool never sees its pipe end while it runs (it holds a writing end itself, or the like), and a send that fails says so as a FAIL line and does not end the script
 - [ ] The behaviour parts that send test input pass ten rounds at 2 and at 4 processors on the build machine, and a hosted run on both architectures is read
+
+## Log
+
+- 2026-12-23T03:30Z assigned: t448-resize-corners
+- 2026-12-23T03:30Z started

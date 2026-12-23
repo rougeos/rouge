@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T03:19Z
+updated: 2026-12-23T03:30Z
 ---
 
 ## Goal
@@ -392,3 +392,7 @@ It meets blur behind windows (T530): outside its window a menu's material has on
 - 2026-12-23T02:55Z The coordinator, 2026-12-23: a fourth hosted run is started on 53d30d3e (main merged, with the popup keyboard fix): the build-guard test accepts the checks' added feature; the two known marks and the second presses are gone, the part passing in 30 s at 2 and at 4 processors on the build machine by the agent.
   - macOS: the popup's line was unjudged because the helper found no window of ours under the trigger's point, after 26 presses at that same point had worked; our window lost the keyboard about then. The run before could not say why, so the helper now prints every window on screen when that happens. The macOS step took 33.7 s of the job's 7 m 13 s (the install 5 s, the bundle under 1 s, the check about 28 s).
 - 2026-12-23T03:19Z Hosted run 51232652458 on 53d30d3eb is in progress (started 02:55Z). The coordinator reads it; I wait for its word and do not push.
+- 2026-12-23T03:30Z Hosted run 51232652458, macOS job: the new evidence shows our window minimized.
+  - It was off screen with its frame unchanged, the app alive and frontmost, and key lost 0.93 s after the outside step's press.
+  - Cause: the check opens the window without its title bar, so macOS's three buttons lie over the content's top left, and the press on the test app's first button (behind, centered about 44,23 under a 44-point bar) hit the minimize button.
+  - Fix 5ab07a22e (local, not pushed while the run goes on): the check's points avoid the buttons' rects, read from the inspect window report. The outside line records the point and the rects.

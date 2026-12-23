@@ -5,7 +5,7 @@ status: in-progress
 owner: launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T03:23Z
+updated: 2026-12-23T03:31Z
 ---
 
 ## Goal
@@ -101,3 +101,9 @@ Also from that look: a message that is no launch at all (a ping, an introspectio
   - Step 3, the deferred reply, goes on; the OS and apps coordinators are told of the visible change.
 - 2026-12-23T03:23Z Step 2 is on main as 310bd8ab (coordinator, hosted run 51230700509).
   - Step 3 begun: the deferred-reply patch for the fork, written against the pin 03710ffd, to come under kit/patches/rune/proposed/.
+- 2026-12-23T03:29Z Step 3: the fork patch for a deferred reply is written, kit/patches/rune/proposed/dbus-deferred-reply.patch (4c61b6133), with its note in the patches' README.
+  - Sent to the coordinator to read; asked how the fork commit and the pin are sequenced, and where the dropped-reply case is proven.
+  - Main merged into the branch (358906954), a conflict in kit/docs/changes.md resolved by keeping both entries.
+- 2026-12-23T03:31Z Coordinator (#3513): a check-only job for the patch first, then the fork commit; no unit case in the renderer's suite, the kit checks are the proof.
+  - The patch is now on the fork's b6b84cf9 (pin-2026-12-23a), without the unit case (456a1a82d).
+  - Remote job 20261223-033133-c21f: the fork exported at b6b84cf9 under the slot's build/t584, the patch applied, cargo check of rune-dbus (its own lock) and of kit-backend-rune and kit-node-host with the fork's crates by path; its own target folder, removed at the end.

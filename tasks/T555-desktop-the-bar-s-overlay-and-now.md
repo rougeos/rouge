@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T03:29Z
+updated: 2026-12-23T03:30Z
 ---
 
 ## Goal
@@ -214,3 +214,4 @@ What is not known yet and comes first, as a short written design: where each val
   - The first hosted run had failed: the bar's checks built the helper in a test box with no Rust. The build job now builds it (32 s arm64, 29 s x86_64) and hands it over; the OS coordinator was told the figures before the workflow change landed and saw no reason to hold it.
   - Docs follow-up landed as f5e8a415.
   - Left of this task: the brightness (waits for the base's value), now playing from the player value (on main since 61507078), and the held key at the real tool's write speed, for the laptop's trial. The coordinator's own look at the pill is in progress.
+- 2026-12-23T03:30Z Step 3 started (now playing in the running bar, from player.current): branch kit/t555-now-playing from main at a8d638da. A design note goes to the coordinator before any build.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T03:25Z
+updated: 2026-12-23T03:32Z
 ---
 
 ## Goal
@@ -331,3 +331,8 @@ This task is the compositor's part and the framework's request for it (Q96): how
 - 2026-12-23T03:25Z App half: the renderer pin moved to pin-2026-12-23a (b6b84cf9, the coordinator's commit of host-opaque-region on the fork; its diff from 03710ffd matches the proposed patch line for line).
   - c02bc5d92 on kit/t530-material-app, on top of the merge 59798acae, pushed with [skip ci]. Cargo.toml and the lock name the new revision; the patch file leaves proposed/ with its row updated.
   - Remote job 20261223-032526-a195 (release only, CARGO_INCREMENTAL=0, kit's target, outputs removed at the end): the compositor's materials step, the backend's unit cases and clippy, and the behaviour parts material, shape and windows against our compositor.
+- 2026-12-23T03:32Z The coordinator, 2026-12-23: the compositor's half landed on main as 3cc024bd (one signed commit, 17 files, 5,228 lines added), from 68a09c3f on hosted compositor run 51236897046 read by the coordinator.
+  - The run: four compositor parts and the touchpad green, 2,679 passes, 0 failed, 0 panics, no failed stage; the materials step 0 failed on both painters, 33 s each.
+  - The worst case the check records, on a hosted runner: 32 thin full-width materials each blurred every frame take a whole frame of 36 ms on the CPU painter and 168 ms on OpenGL ES over software GL. No real-GPU figure yet.
+  - Both outside readers read the cut before it landed; the six fixes from their reading are in it. What is left is T608.
+  - Next: the framework's half (the window prop and the style variant), on the renderer fork's new pin, which holds the opaque-region patch the coordinator read and pushed.
