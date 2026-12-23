@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T05:37Z
+updated: 2026-12-23T05:38Z
 ---
 
 ## Goal
@@ -61,3 +61,6 @@ The fix belongs in the tool or in the one sending function the scripts share, no
   - Fix on kit/t596-input-pipe (5aac5949): the tool opens its pipe once for reading and writing and never sees an end of file; every sender goes through one function that fails loudly. 0 failures and 0 lines lost in the same 630,000 sends.
   - Found beside it, on main too: one second click of 15 lost in a one-write burst, about once in ten rounds. A fault of its own, to become a task.
   - Hosted run to be started by the coordinator when the agent's 4-CPU rounds end.
+- 2026-12-23T05:38Z Ten rounds at 4 CPUs (run 20261223-045827-e7b3, head 5aac5949c): 469 of 470 PASS, 0 UNJUDGED, 0 failed sends, 0 broken pipes, 0 stopped scripts.
+  - The one FAIL is the back-to-back loss again (pointer-control, round 9): older than this change (main's tool does it too), not the pipe's; described to the coordinator for a task of its own.
+  - Left for the coordinator: the hosted run on both architectures, on 5aac5949c. Nothing of this task is left on the build machine.
