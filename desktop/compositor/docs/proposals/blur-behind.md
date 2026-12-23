@@ -217,7 +217,8 @@ time, a plane a channel, and so is the first step; the picture is the same to th
 | Files, scale 2: one blur | 77.3 ms | 18.8 ms | 95.7 ms | 24.1 ms |
 
 - At scale 1 both windows' first pass is within a frame. At scale 2 a blur of windows this large still
-  takes more than one.
+  takes more than one. It stays so: we ship to no machine that has scale 2 and no graphics card.
+- A dragged window keeps its blur live more often, since fewer blurs take more than `FREEZE_OVER_MS`.
 - pixman's figures in this section's first table and above are from before this.
 
 The match with the framework's own material (job 20261222-191426-5f91): flat blocks under a
