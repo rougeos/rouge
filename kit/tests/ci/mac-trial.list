@@ -1,0 +1,8 @@
+# What this branch tries: see mac-trial beside this file. T973: the prototype of a sideways swipe that
+# goes back and forward, with strokes posted as a trackpad sends them. The renderer is the pin's own.
+patches=()
+keep=()
+parts() {
+  bundle swipeTrial.tsx swipeTrial.mjs
+  part swipe.mac 240 python3 kit/packages/components/test/swipe_mac.py
+}
