@@ -5,10 +5,11 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:52Z
+updated: 2026-12-23T14:58Z
+blocked: Waiting for owner feedback on the earlier and new Downloads locations.
 waiting: the owner
 parent: T493
-preview: canvas kit/t658-files-folders: Browse Home; Redirected Downloads
+preview: canvas kit/t658-files-folders: Browse Home; After changing the Downloads folder
 ---
 
 ## Goal
@@ -30,6 +31,9 @@ Start with the path and display model. Keep the active Quick Look and Files acti
 - 2026-12-23T11:56Z agent: I gave the second example a confusing name. Imagine you normally save downloads in Downloads. Later you choose Work/Incoming for new downloads. Your old Downloads folder still contains your earlier files.
   - In that example, clicking “Downloads (Incoming)” in the sidebar takes you to the new files. Opening “Downloads” in Home takes you to the old ones. Both are made up for the preview. Nothing has moved on your machine.
   - The question is whether the sidebar should say “Downloads (Incoming)” or just “Incoming” when you change where downloads go. In the ordinary case, it just says “Downloads”.
+- 2026-12-23T14:56Z agent, iteration 2: Browse Home shows an ordinary Downloads folder. The second example shows what happens after you choose Work/Incoming for new downloads.
+  - Click Work/Incoming to find Trail map.pdf. Click Downloads under Earlier downloads to see City guide.pdf where you left it. Both locations use sample files.
+  - Does having both destinations in the sidebar make it clear where to look?
 
 ## Done when
 
@@ -96,3 +100,10 @@ Start with the path and display model. Keep the active Quick Look and Files acti
 - 2026-12-23T14:25Z The T855 review confirmed the example does not show where Incoming lives. Keep the normal Downloads setup in the first example. Make the old and new locations visible together when the example changes the downloads folder.
 - 2026-12-23T14:51Z Revising the second example after T854. Show where earlier downloads are and where new downloads will go. Keep the first example on the standard Downloads folder.
 - 2026-12-23T14:52Z Reviewing the ordinary account and the older Downloads folder beside Work/Incoming. Staging both drawings separately and keeping the registered titles stable.
+- 2026-12-23T14:54Z Browse Home still shows ordinary Downloads. The second example opens Work/Incoming under New downloads. Earlier downloads opens Downloads. This history comes from the generated account, never from guessing the purpose of a folder.
+  - The two localized labels and exact paths fit in both appearances. The focused type check passed. Sent both drafts for review with their existing titles.
+- 2026-12-23T14:55Z preview: canvas kit/t658-files-folders: Browse Home; After changing the Downloads folder
+- 2026-12-23T14:55Z Kept Browse Home first and renamed the second example After changing the Downloads folder. Verified its earlier folder shows City guide.pdf and its new folder shows Trail map.pdf.
+  - Signed original Files design 193f9fa32 and follow-up b33471051 locally on kit/t658-files-folders. Both themes match the staged drawings. Files TypeScript and whitespace checks passed. The previous Kit overlays and lockfile change remain separate. No account access, push or workflow.
+- 2026-12-23T14:58Z Reviewed the two rendered paths and posted iteration 2 under the clearer title. The old and new locations are known only for this sample. The ordinary first example is unchanged.
+- 2026-12-23T14:58Z blocked: Waiting for owner feedback on the earlier and new Downloads locations.
