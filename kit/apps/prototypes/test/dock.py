@@ -54,12 +54,13 @@ def away(a):
     pointer("move", int(x), int(y))
 
 
-def on_the_way(a, do, name, count=6):
-    """Pictures of the display one after the other from `do()` on, as fast as they can be taken."""
+def on_the_way(a, do, name, count=9, every=0.06):
+    """Pictures of the display from `do()` on, one each `every` seconds."""
     o = window_rect(a.p.pid)
     do()
     t0 = time.time()
     for i in range(count):
+        time.sleep(max(0, t0 + i * every - time.time()))
         at = round((time.time() - t0) * 1000)
         subprocess.run(["grim", "-l", "0", "-g", f"{o['x']},{o['y']} {o['width']}x{o['height']}", os.path.join(OUT, f"{name}-{i}-{at}ms.png")], timeout=10)
 
@@ -119,7 +120,8 @@ def main():
         time.sleep(0.4)
         shot(a, "08-photos-menu")
         check("dock.menu", any("menu" in i for i in ids(a)), [i for i in ids(a) if "photos" in i])
-        key("Escape")
+        click(a, "dock-photos-menu-quit")
+        check("dock.force-quit", wait_for(lambda: node(a, "dock-photos").get("label") == "Photos"), node(a, "dock-photos").get("label"))
 
         click(a, "dock-folder-downloads")
         check("dock.folder", wait_for(lambda: "dock-panel-downloads" in ids(a)), node(a, "dock-panel-downloads").get("bounds"))
@@ -137,6 +139,12 @@ def main():
         print("the pointer at the edge calls it")
         recorded(a, lambda: pointer("move", int(x), int(y)), ["dock"])
         shot(a, "11-called")
+        click(a, "dock-folder-invoices")
+        away(a)
+        time.sleep(1)
+        check("dock.stays-with-a-folder-open", "dock-panel-invoices" in ids(a), node(a, "dock").get("bounds"))
+        shot(a, "11b-called-folder")
+        key("Escape")
         x, y = centre(a, "dock-calendar")
         pointer("move", int(x), int(y))
         time.sleep(0.8)
