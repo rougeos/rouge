@@ -5454,7 +5454,7 @@ def t_delivery():
         v.login(300)
         v.run("mkdir -p /run/apprepo && mount LABEL=apprepo /run/apprepo", check=True)
         checks, ev = phase("setup /run/apprepo/repo /run/apprepo/app-publish", 600)
-        for title, cmd in (("the user is made", f"NEWPASSWORD='{pw}' rouge-accounts create {user} --size 3G"),
+        for title, cmd in (("the user is made", f"NEWPASSWORD='{pw}' rouge-accounts create {user} --size 1G"),
                            ("and signed in", f"PASSWORD='{pw}' rouge-accounts signin {user}"),
                            ("and has a session", f"rouge-session start {user}")):
             rc, _ = v.run(f"{cmd} > /run/dl.cmd 2>&1", timeout=300)
