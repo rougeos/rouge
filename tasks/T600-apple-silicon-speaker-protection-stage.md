@@ -5,9 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T12:56Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T14:20Z
 ---
 
 ## Goal
@@ -44,6 +42,23 @@ I recommend yes, with you next to it.
 1. Yes, with me next to it: I say in the thread when I am ready (Recommended)
 2. Yes, run it without me, and leave the headphones for later
 3. Not yet
+
+## Answer
+
+- 2026-12-23T14:16Z option 1: Yes, with me next to it: I say in the thread when I am ready (Recommended)
+- 2026-12-23T14:17Z option 1: Yes, with me next to it: I say in the thread when I am ready (Recommended); I'm ready. Go.
+
+## Thread
+
+- 2026-12-23T14:17Z agent: Thank you. The Mac coordinator starts now.
+  - First a few checks with no sound. If one fails, nothing plays and you read it here.
+  - Then one soft tone of 3 seconds, alone. Please write here how it sounded: clean, a click, a crackle, or nothing.
+  - After a clean tone: one minute of steady sound, a few short bursts, then the headphones in and out.
+  - A line here says when the first sound is about to come, and how to stop it.
+- 2026-12-23T14:19Z agent: Silent checks passed (kernel lease uid=853 verified, non-853 refused with EPERM on Speaker Protection/Volume Unlock/Crossover, -30.00 dB ceiling loaded, Built-in Speakers ready).
+  - Starting Step 1 now: a single 3-second soft 440 Hz tone at -36 dB, stopping right after. If anything sounds wrong, hold the power button to cut power immediately.
+- 2026-12-23T14:20Z agent: Stopped before playing any sound (nothing was unlocked or played, and the laptop is cleaned up).
+  - Our startup safety check refused to start because the real speaker volume control has another range than our profile for this laptop expects. Per our safety rule we stopped immediately on the first error — no need to wait next to the laptop right now. I am checking the exact hardware volume range and coordinating the fix with the OS coordinator before asking again.
 
 ## Done when
 
@@ -193,3 +208,14 @@ I recommend yes, with you next to it.
   - Residual risk: at -30.00 dB (~0.1% power) with the kernel ADT gain_policy cap and 20 Hz DC blocker, thermal or mechanical coil damage risk is negligible; remaining low-probability risks are audible pops/clicks on stream start/stop or an unexpected real-DMA interaction in macaudio (still bounded by the 100 ms kernel lease timer and ADT gain cap).
   - Proven only on fake backends / dual snd-aloop so far: real macaudio DMA jitter and SNDRV_PCM_IOCTL_DELAY drift vs snd-aloop hrtimer rate shift; real TAS5770 hardware ramp-up/ramp-down acoustics on grant, release, SIGTERM, and SIGKILL; live macaudio lease renewals during real hardware playback; physical 3.5 mm jack plug/unplug routing (C5 #2), short notification latency, and initial headphone volume.
 - 2026-12-23T12:56Z asked: May we play the first sound through the MacBook's own speakers? This is the first time our speaker protection drives the real speakers. The program passed all its tests on virtual sound cards, two outside reviewers read it, and their findings are fixed. The next step can only be done on the laptop. What you would hear, about 65 seconds of sound in all, at the level of a quiet room: - a soft tone for 3 seconds; - a steady test sound for one minute; - a few short bursts, where we stop or kill the program on purpose: the sound must end at once. How loud it can get: the program cannot go above -30 dB, about 0.1% of the speakers' full power, and the kernel has a limit of its own behind it. If something goes wrong: the test stops at the first error. If the program crashes, the kernel mutes the speakers at once; if it freezes, within a tenth of a second. The risk, plainly: at this level, damage to the speakers is very unlikely. A click or a pop when the sound starts or stops is possible. What nobody has seen yet is how the real sound hardware behaves with our program; that is what this test is for. What stays on the laptop: nothing. It runs from memory, and the internal disk is not touched. It helps if you are next to it: only a person can hear a crackle or a sudden jump. With you there we would also plug headphones in and out, half a minute more. I recommend yes, with you next to it. (1: Yes, with me next to it: I say in the thread when I am ready (Recommended); 2: Yes, run it without me, and leave the headphones for later; 3: Not yet)
+- 2026-12-23T14:16Z answered: option 1 (Yes, with me next to it: I say in the thread when I am ready (Recommended))
+- 2026-12-23T14:17Z answered: option 1 (Yes, with me next to it: I say in the thread when I am ready (Recommended)); I'm ready. Go.
+- 2026-12-23T14:17Z OS coordinator: the owner said yes to the first sound on the laptop's own speakers, with one condition: next to it, and only after writing in this task's thread that it can begin.
+  - Until that message from the owner is in the thread, nothing plays: no tone, no short trial, no 'silent' unlock of the speakers.
+  - The yes covers the test as asked and nothing more: about 65 seconds at the level and with the limits written in the question, then the headphones in and out. A louder level, a longer run or a second try after an error is a new question.
+  - The test stops at the first error, and what was heard is written down here in the owner's words.
+- 2026-12-23T14:17Z OS coordinator: the owner's start word is on the task (14:17Z): "I'm ready. Go." The Mac coordinator has it. The silent checks come first, then the 3-second tone alone, then the owner's word on how it sounded, then the rest.
+- 2026-12-23T14:20Z G3 Step 1 stopped cleanly before any sound or speaker unlock (zero audio played, full cleanup completed):
+  - Silent preflight passed: speaker_protection_uid=853 verified, non-853 (uid 1000) refused with EPERM on Speaker Protection / Speaker Volume Unlock / Speaker Protection Crossover, F10_PASS, Built-in Speakers default sink ready.
+  - Startup fail-closed check refused to proceed before granting lease: the program ended by itself, because the real volume control has another range than the profile expects.
+  - Zero speaker unlock taken (dmesg confirms no grant); per #6373 safety rule, stopped immediately with no retry and cleaned up all volatile staging.
