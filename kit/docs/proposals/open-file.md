@@ -66,7 +66,7 @@ export type AppsResult =
 | --- | --- | --- |
 | `delivered` | `app` | The running app took the file, or the app was started with it. Never "opened": the app may still decline it. |
 | `cancelled` | | The caller gave the request up before anything was handed over; from step 2, also the person who dismissed the chooser. |
-| `needsChoice` | `fileKind`, `apps`, `reason` | No default, several apps. `reason` is `noDefault`, or `savedAppUnavailable`: the app the person chose is gone, or no longer opens this kind. There `apps` may hold only one. |
+| `needsChoice` | `fileKind`, `apps`, `reason` | No default, several apps. `reason` is `noDefault`, or `savedAppUnavailable`: the app the person chose is gone or no longer opens this kind, or the list of their choices cannot be read. There `apps` may hold only one. |
 | `noApp` | `fileKind`, `reason` | No installed app declares this kind. |
 | `fileMissing` | | Nothing has this path. |
 | `fileUnreadable` | `code` | The person may not read it (`EACCES`), or its disk or network folder failed or did not answer. Found before any app starts. |
@@ -75,7 +75,7 @@ export type AppsResult =
 | `nameNotCarried` | `app` | This app cannot be given this name, because it is not text or is too long. |
 | `refused` | `reason`, `app` | `byApp`: the app refused for another reason: a folder outside what it shows (T630), too many calls. `sandboxed`, with no `app`: the caller runs in a sandbox. |
 | `noAnswer` | `app` | The app was asked and did not answer in time. It may have the file: nothing is sent again. |
-| `startFailed` | `app` | The app could not be started. |
+| `startFailed` | `app` | The app could not be started, or needs a terminal. |
 
 - **Access refused is two results:** `fileUnreadable` with `EACCES` is about the file, `refused` is
   about the app.
@@ -116,12 +116,15 @@ It runs in the calling app, with that app's permissions. No service, bus name or
 one we have, and GIO is not linked or run: this step writes no default.
 
 **How an app is started:**
-- **On the bus**, when the entry says `DBusActivatable` and is not a Flatpak's: all of ours.
+- **On the bus**, when the entry says `DBusActivatable` and is not a Flatpak's: all of ours. An entry of
+  the image's with no unit of the image's is not used: nothing would tell who holds its name.
 - **By its `Exec` line** otherwise. A Flatpak always goes this way, with its file forwarding: on the
   bus it would get a path that its sandbox cannot see.
 - **Never as part of the caller.** An app started from Files would sit in Files' own unit, and end
   when Files does. So it gets a scope of its own in `app.slice` (spec 32), asked of the user manager
-  before it runs. It keeps none of the caller's open files or of the framework's variables.
+  before it runs. It keeps none of the caller's open files or of the framework's variables. A session
+  that has no user manager has no scopes, and the app starts without one; a bus that is there and does
+  not answer is a failure, and nothing starts.
 - **An id that the image names is the image's entry**, as for names in the menu bar
   ([app-names.md](app-names.md), 5.2): no file in the person's folder can stand in for our Files.
 
@@ -169,12 +172,27 @@ unit as the caller.
 
 - An entry with no place for a file in its `Exec` line, or one that needs a terminal, is not offered:
   the file would be lost, and there is no terminal of ours to open.
-- A place for a file inside quotes makes the line unusable. It is there for a shell to read, and the
-  file's name would then be read as a command.
+- **A place for a file stands alone, or ends an option** that has no quotes in it (`%f`, `--file=%f`,
+  `-o%f`). Anywhere else, or with a percent sign inside quotes, the line is unusable: in `sh -c 'view
+  '%f` a shell would read the file's name as a command.
+- **The person's choice is the first app of its line.** If that one is gone, the person is asked and the
+  next is not taken. A file whose name gives it two kinds with two different choices asks too.
+- **A list that is there and cannot be read,** or is too long, is not taken for an empty one. The
+  person's: every open asks. The image's: only the person's own choices are used.
 - `type/*` in `MimeType=` counts for nothing. An app names its kinds.
 - `Hidden=true` removes an app from every folder after it, but never one that the image names.
 - `[Removed Associations]` and the lists under `/etc/xdg` are not read: only the person's list and the
   image's are.
+
+## Known limits
+
+- **An app that answers with the bus's own errors** is asked again until the 10 seconds end. The errors
+  "nobody has this name" and "disconnected" mean that the app was ending, and they do not say who sent
+  them. An app outside a sandbox can send them itself; it only delays its own opening.
+- **A pipe or a device put in the file's place** between the look and the opening is opened, without
+  waiting, and then left out. A pinned opening (T690) replaces this.
+- **A command line can still name a shell itself:** `sh -c %f` runs the file's name as a command. The
+  entry's own author asked for that, and could as well run any other program.
 
 ## The chooser, and Files drawing it (step 2, not built)
 

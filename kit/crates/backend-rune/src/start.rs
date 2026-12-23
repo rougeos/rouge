@@ -18,6 +18,12 @@ use std::time::{Duration, Instant};
 
 use kit_core::apps::Command;
 
+unsafe extern "C" {
+    /// `fork` without the handlers and locks of the C library's own: the one that may be called in
+    /// a process forked from one with other threads (glibc 2.34; the `libc` crate does not declare it).
+    fn _Fork() -> libc::pid_t;
+}
+
 /// What is run: a program by its path (never looked for in PATH here, never a shell), its
 /// arguments with its own name first, its whole environment and its working folder.
 pub struct Program {
@@ -72,6 +78,7 @@ pub fn start<E>(program: &Program, adopt: impl FnOnce(u32) -> Result<(), E>) -> 
     let args = pointers(&program.args);
     let env = pointers(&program.env);
     let (ours, theirs) = pair().map_err(NotStarted::Process)?;
+    let last_signal = libc::SIGRTMAX();
 
     // No signal is handled between the fork and the reset of the handlers in the new process.
     let mut all = unsafe { std::mem::zeroed::<libc::sigset_t>() };
@@ -85,7 +92,7 @@ pub fn start<E>(program: &Program, adopt: impl FnOnce(u32) -> Result<(), E>) -> 
     // returns; every pointer it is given lives in this frame, which the child has a copy of.
     let first = unsafe { libc::fork() };
     if first == 0 {
-        unsafe { child(program.path.as_ptr(), args.as_ptr(), env.as_ptr(), program.dir.as_ptr(), theirs.as_raw_fd()) }
+        unsafe { child(program.path.as_ptr(), args.as_ptr(), env.as_ptr(), program.dir.as_ptr(), theirs.as_raw_fd(), last_signal) }
     }
     let forked = if first < 0 { Err(io::Error::last_os_error()) } else { Ok(()) };
     // SAFETY: puts this thread's own mask back.
@@ -103,9 +110,11 @@ pub fn start<E>(program: &Program, adopt: impl FnOnce(u32) -> Result<(), E>) -> 
     // A refusal drops `ours`: the held process reads the end and ends.
     adopt(pid).map_err(NotStarted::NotAdopted)?;
     // SAFETY: one byte of ours, on a socket we own; no signal if the other end has gone.
-    let told = unsafe { libc::send(ours.as_raw_fd(), [RUN].as_ptr().cast(), 1, libc::MSG_NOSIGNAL) };
-    if told != 1 {
-        return Err(NotStarted::Program(io::Error::last_os_error()));
+    while unsafe { libc::send(ours.as_raw_fd(), [RUN].as_ptr().cast(), 1, libc::MSG_NOSIGNAL) } != 1 {
+        let e = io::Error::last_os_error();
+        if e.kind() != io::ErrorKind::Interrupted {
+            return Err(NotStarted::Program(e));
+        }
     }
     match hear(ours.as_raw_fd(), BEGUN_WITHIN) {
         // Closed as the program began.
@@ -119,13 +128,14 @@ pub fn start<E>(program: &Program, adopt: impl FnOnce(u32) -> Result<(), E>) -> 
 /// child and nothing of ours has to wait for its end.
 ///
 /// # Safety
-/// Called in a process just forked, with pointers that end in a null and descriptors of its own.
-unsafe fn child(path: *const c_char, args: *const *const c_char, env: *const *const c_char, dir: *const c_char, link: RawFd) -> ! {
+/// Called in a process just forked, with pointers that end in a null and descriptors of its own,
+/// `link` above the three standard ones.
+unsafe fn child(path: *const c_char, args: *const *const c_char, env: *const *const c_char, dir: *const c_char, link: RawFd, last_signal: c_int) -> ! {
     unsafe {
         // A session of its own: no terminal of ours, none of its signals. The second process is
         // not its leader, so that it never takes a terminal by opening one.
         libc::setsid();
-        match libc::fork() {
+        match _Fork() {
             0 => {}
             -1 => {
                 say(link, FAILED, *libc::__errno_location());
@@ -135,7 +145,7 @@ unsafe fn child(path: *const c_char, args: *const *const c_char, env: *const *co
         }
         // The system keeps ignored signals across the program's start (Node ignores SIGPIPE).
         // The two the C library keeps for itself refuse, which is fine.
-        for signal in 1..=libc::SIGRTMAX() {
+        for signal in 1..=last_signal {
             libc::signal(signal, libc::SIG_DFL);
         }
         let mut none = std::mem::zeroed::<libc::sigset_t>();
@@ -157,10 +167,15 @@ unsafe fn child(path: *const c_char, args: *const *const c_char, env: *const *co
         }
         // Every descriptor but the three standard ones and this link, which closes as the program
         // begins. Closed now and not then: held here, a connection of ours would stay open, and a
-        // name owned with it, if our process ended meanwhile.
+        // name owned with it, if our process ended meanwhile. The program is not run with one that
+        // could not be closed.
         let link_number = link as libc::c_uint;
-        libc::syscall(libc::SYS_close_range, 3 as libc::c_uint, link_number - 1, 0 as libc::c_uint);
-        libc::syscall(libc::SYS_close_range, link_number + 1, libc::c_uint::MAX, 0 as libc::c_uint);
+        for (first, last) in [(3, link_number - 1), (link_number + 1, libc::c_uint::MAX)] {
+            if first <= last && libc::syscall(libc::SYS_close_range, first, last, 0 as libc::c_uint) < 0 {
+                say(link, FAILED, *libc::__errno_location());
+                libc::_exit(1);
+            }
+        }
 
         say(link, HELD, libc::getpid());
         let mut word = 0u8;
@@ -212,7 +227,9 @@ fn hear(link: RawFd, within: Duration) -> io::Result<Option<(u8, c_int)>> {
     }
 }
 
-/// Two ends of one link that keeps messages apart, neither passed on to a program.
+/// Two ends of one link that keeps messages apart, neither passed on to a program. Both above the
+/// three standard numbers, which a process started with one of them closed has free: the new process
+/// makes those its own.
 fn pair() -> io::Result<(OwnedFd, OwnedFd)> {
     let mut ends = [0; 2];
     // SAFETY: the array holds two descriptors, as the call asks.
@@ -220,7 +237,9 @@ fn pair() -> io::Result<(OwnedFd, OwnedFd)> {
         return Err(io::Error::last_os_error());
     }
     // SAFETY: both were just made, and nothing else holds them.
-    Ok(unsafe { (OwnedFd::from_raw_fd(ends[0]), OwnedFd::from_raw_fd(ends[1])) })
+    let (ours, theirs) = unsafe { (OwnedFd::from_raw_fd(ends[0]), OwnedFd::from_raw_fd(ends[1])) };
+    // A copy made this way has a number from 3 on, and closes as a program begins.
+    Ok((ours.try_clone()?, theirs.try_clone()?))
 }
 
 /// Waits for the first process, which ends as soon as it has made the second.

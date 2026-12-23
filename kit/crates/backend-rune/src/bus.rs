@@ -936,13 +936,16 @@ impl NoOwner {
 /// The process that holds `id`, by its own name on the bus, once it is checked as one to send a
 /// launch to ([`launch::check_owner`]). `shipped`: the app's unit, when the image ships it.
 fn checked_owner(conn: &Connection, id: &str, shipped: Option<&str>) -> Result<String, NoOwner> {
+    // One count for the process: an owner whose root never answers, asked for again and again,
+    // leaves no more threads waiting than that.
+    static STUCK: OnceLock<Stuck> = OnceLock::new();
     let owner: Result<String, _> = conn.call(Some(BUS), BUS_PATH, Some(BUS), "GetNameOwner", &(id,), CREDENTIALS_WITHIN);
     let owner = match owner {
         Ok(o) => o,
         Err(e) if e.error_name() == Some(NAME_HAS_NO_OWNER) => return Err(NoOwner::Gone),
         Err(e) => return Err(NoOwner::Unsaid(launch::printable(&e.to_string()))),
     };
-    let read = caller_of(conn, &owner, own_uid(), &Stuck::default(), CREDENTIALS_WITHIN);
+    let read = caller_of(conn, &owner, own_uid(), STUCK.get_or_init(Stuck::default), CREDENTIALS_WITHIN);
     if read == Read::Gone {
         return Err(NoOwner::Gone);
     }
@@ -1094,9 +1097,10 @@ fn shipped_unit(id: &str) -> Option<String> {
 pub(crate) struct Apps;
 
 impl Deliver for Apps {
-    /// Started if it does not run: by its unit when the image ships the app, else by the bus. The
-    /// call goes to the process that then holds the name, checked as [`forward`] checks it, and
-    /// never to the name: what is asked is what was checked.
+    /// Started if it does not run: by its unit when it is the image's, else by the bus. The call goes
+    /// to the process that then holds the name, checked as [`forward`] checks it, and never to the
+    /// name: what is asked is what was checked. An entry of the image's without a unit of the image's
+    /// is not used: there would be nothing to check the holder of the name by.
     fn on_bus(&self, id: &str, is_image: bool, uri: &str, handing: &Handing) -> Handed {
         let not_started = |why: &str| {
             eprintln!("kit: {} was not opened with a file: {why}", launch::printable(id));
@@ -1108,6 +1112,9 @@ impl Deliver for Apps {
             Err(e) => return not_started(&format!("no session bus ({})", launch::printable(&e.to_string()))),
         };
         let unit = if is_image { shipped_unit(id) } else { None };
+        if is_image && unit.is_none() {
+            return not_started("its entry is the system's, which has no unit for it");
+        }
         let start = || match &unit {
             Some(unit) => start_unit(&conn, unit).map(drop),
             // Answered once the app holds the name, or cannot be started.
@@ -1127,6 +1134,9 @@ impl Deliver for Apps {
             }
             // Nobody holds the name, or its holder is ending. Asked again as in `through_unit`:
             // a start asked for while the app was ending did nothing.
+            if handing.is_given_up() {
+                return Handed::NotHanded;
+            }
             if Instant::now() >= deadline {
                 return not_started(&format!("it did not take its name within {} s", UNIT_WITHIN.as_secs()));
             }
@@ -1149,6 +1159,9 @@ impl Deliver for Apps {
             eprintln!("kit: {} was not started: its command line holds a zero byte", launch::printable(id));
             return Handed::NotStarted;
         };
+        if handing.is_given_up() {
+            return Handed::NotHanded;
+        }
         let started = start::start(&program, |pid| {
             own_scope(id, pid).map_err(Some)?;
             if handing.may_go() { Ok(()) } else { Err(None) }
@@ -1187,16 +1200,29 @@ fn open_in(conn: &Connection, owner: &str, path: &str, uri: &str, handing: &Hand
     }
 }
 
+/// Whether the session has a bus, answering or not: an address for it, or its socket where the
+/// address is looked for without one.
+fn has_session_bus() -> bool {
+    let set = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty());
+    let folder = || set("XDG_RUNTIME_DIR").unwrap_or_else(|| format!("/run/user/{}", own_uid()).into());
+    set("DBUS_SESSION_BUS_ADDRESS").is_some() || Path::new(&folder()).join("bus").symlink_metadata().is_ok()
+}
+
 /// Moves the process `pid`, held, into a scope of its own in `app.slice` (spec 32), and waits until
-/// it is there. A session with no user manager on its bus, or no bus (a test's, a system of another
-/// kind), has no scopes: the app is then started without one, said once in the log.
+/// it is there. A session that has no bus, or whose bus answers that no user manager is on it (a
+/// test's, a system of another kind), has no scopes: the app is then started without one, said once
+/// in the log. A bus that is there and does not answer is a failure: the app would end with this one.
 fn own_scope(id: &str, pid: u32) -> Result<(), String> {
     let without = || {
         static SAID: std::sync::Once = std::sync::Once::new();
         SAID.call_once(|| eprintln!("kit: no user manager on the session bus: an app started from here gets no scope of its own"));
         Ok(())
     };
-    let Ok(conn) = Connection::session_timeout(SETUP_WITHIN) else { return without() };
+    let conn = match Connection::session_timeout(SETUP_WITHIN) {
+        Ok(conn) => conn,
+        Err(_) if !has_session_bus() => return without(),
+        Err(e) => return Err(format!("the session bus did not answer ({})", launch::printable(&e.to_string()))),
+    };
     let scope = launch::scope_name(id, std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), pid));
     let pids = Value::Array(Signature::new("u").map_err(|e| e.to_string())?, vec![Value::U32(pid)]);
     let properties: Vec<(String, Value)> = vec![

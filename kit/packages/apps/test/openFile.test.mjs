@@ -8,7 +8,9 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { once } from "node:events";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -78,6 +80,11 @@ const file = (name) => {
   return path;
 };
 const entry = (id, lines, kinds = KIND) => put(at("installed/applications", `${id}.desktop`), `[Desktop Entry]\nType=Application\nName=${id}\nMimeType=${kinds};\n${lines}\n`);
+/** The bus's own file for `id`: how it starts the app. */
+const service = (id, command) => {
+  put(at("data/dbus-1/services", `${id}.service`), `[D-BUS Service]\nName=${id}\nExec=/bin/sh -c "${command}"\n`);
+  execFileSync("dbus-send", ["--session", "--print-reply", "--dest=org.freedesktop.DBus", "/", "org.freedesktop.DBus.ReloadConfig"]);
+};
 const forget = (...ids) => ids.forEach((id) => rmSync(at("installed/applications", `${id}.desktop`)));
 /** A program that writes its report beside itself, then `more`. */
 const program = (name, more = "") =>
@@ -141,6 +148,45 @@ test("a started program goes on when the app that started it ends", { skip }, as
   forget("org.example.Exec");
 });
 
+test("a program starts whole from a process that has closed its own input and output", { skip }, async () => {
+  entry("org.example.Exec", `Exec=${program("closed")} %f`);
+  const code = `import { closeSync } from "node:fs";
+    import { openFile } from ${JSON.stringify(new URL("../src/index.ts", import.meta.url).href)};
+    closeSync(0);
+    closeSync(1);
+    process.exit((await openFile(${JSON.stringify(file("closed.kit").toString())})).kind === "delivered" ? 0 : 1);`;
+  execFileSync(process.execPath, ["--input-type=module", "-e", code], { stdio: ["ignore", "ignore", "inherit"] });
+  assert.match((await report("closed")).at(-2), /^0 1 (10 )?2 (255 )?\/dev\/null$/);
+  forget("org.example.Exec");
+});
+
+test("a bus that does not answer keeps a program from starting, and no bus at all does not", { skip }, async () => {
+  const id = "org.example.Exec";
+  entry(id, `Exec=${program("scoped")} %f`);
+  const path = file("scoped.kit");
+  const { DBUS_SESSION_BUS_ADDRESS, XDG_RUNTIME_DIR } = process.env;
+  const silent = createServer(() => {}).listen(at("silent"));
+  await once(silent, "listening");
+  try {
+    // Started without a scope of its own, it would end with this process on the image.
+    for (const socket of ["nobody", "silent"]) {
+      process.env.DBUS_SESSION_BUS_ADDRESS = `unix:path=${at(socket)}`;
+      assert.deepEqual(await openFile(path), { kind: "startFailed", app: { id, name: id } }, socket);
+    }
+    assert.ok(!existsSync(at("bin/scoped.report")));
+    delete process.env.DBUS_SESSION_BUS_ADDRESS;
+    process.env.XDG_RUNTIME_DIR = at("home");
+    assert.equal((await openFile(path)).kind, "delivered");
+    await report("scoped");
+  } finally {
+    process.env.DBUS_SESSION_BUS_ADDRESS = DBUS_SESSION_BUS_ADDRESS;
+    delete process.env.XDG_RUNTIME_DIR;
+    if (XDG_RUNTIME_DIR !== undefined) process.env.XDG_RUNTIME_DIR = XDG_RUNTIME_DIR;
+    silent.close();
+  }
+  forget(id);
+});
+
 test("no app, several, a choice that is gone, and no file", { skip }, async () => {
   const path = file("c.kit");
   assert.deepEqual(await openFile(path), { kind: "noApp", fileKind: KIND, reason: "noDefault" });
@@ -194,13 +240,68 @@ test("an app of ours that does not run is started by the bus, or cannot be", { s
   entry(id, "DBusActivatable=true");
   const path = file("f.kit");
   assert.deepEqual(await openFile(path), { kind: "startFailed", app: { id, name: id } });
-  put(
-    at("data/dbus-1/services", `${id}.service`),
-    `[D-BUS Service]\nName=${id}\nExec=/bin/sh -c "echo $$ >${at("started.pid")}; exec env KIT_OPENS=${KIND} ${process.execPath} ${receiver} ${id} --from-bus"\n`,
-  );
-  execFileSync("dbus-send", ["--session", "--print-reply", "--dest=org.freedesktop.DBus", "/", "org.freedesktop.DBus.ReloadConfig"]);
+  service(id, `echo $$ >${at("started.pid")}; exec env KIT_OPENS=${KIND} ${process.execPath} ${receiver} ${id} --from-bus`);
   assert.deepEqual(await openFile(path), { kind: "delivered", app: { id, name: id } });
   children.push(Number(readFileSync(at("started.pid"), "utf8")));
+  forget(id);
+});
+
+test("an app is not started for a request that was given up", { skip }, async () => {
+  const id = "org.example.GivenUp";
+  entry(id, "DBusActivatable=true");
+  service(id, `echo >${at("given-up.started")}`);
+  const path = file("given-up.kit");
+  const stop = new AbortController();
+  const asked = openFile(path, { signal: stop.signal });
+  stop.abort();
+  assert.deepEqual(await asked, { kind: "cancelled" });
+  await sleep(1000);
+  assert.ok(!existsSync(at("given-up.started")));
+  // The same app, asked for and not given up, is.
+  assert.equal((await openFile(path)).kind, "startFailed");
+  assert.ok(existsSync(at("given-up.started")));
+  forget(id);
+});
+
+test("an app of the system's with no unit of the system's is not used, running or not", { skip }, async () => {
+  const id = "org.example.Image";
+  const own = put(at("image/applications", `${id}.desktop`), `[Desktop Entry]\nType=Application\nName=${id}\nDBusActivatable=true\nMimeType=${KIND};\n`);
+  service(id, `echo >${at("image.started")}`);
+  const path = file("image.kit");
+  const failed = { kind: "startFailed", app: { id, name: id } };
+  assert.deepEqual(await openFile(path), failed);
+  assert.ok(!existsSync(at("image.started")));
+  const other = await running(id);
+  assert.deepEqual(await openFile(path), failed);
+  other.kill("SIGKILL");
+  rmSync(own);
+});
+
+test("an app whose own files never answer leaves four threads waiting, however often it is asked", { skip }, async () => {
+  const id = "org.example.Stuck";
+  entry(id, "DBusActivatable=true");
+  const app = await running(id);
+  const path = file("stuck.kit");
+  const waiting = () =>
+    readdirSync("/proc/self/task").filter((task) => {
+      try {
+        return readFileSync(`/proc/self/task/${task}/comm`, "utf8").trim() === "kit-caller-root";
+      } catch {
+        return false;
+      }
+    }).length;
+  process.env.KIT_TEST_FOREIGN_COMM = readFileSync(`/proc/${app.pid}/comm`, "utf8").trim();
+  process.env.KIT_TEST_SLOW_ROOT_MS = "5000";
+  try {
+    for (let i = 0; i < 7; i++) assert.equal((await openFile(path)).kind, "startFailed");
+    assert.equal(waiting(), 4);
+  } finally {
+    delete process.env.KIT_TEST_FOREIGN_COMM;
+    delete process.env.KIT_TEST_SLOW_ROOT_MS;
+  }
+  await until(() => waiting() === 0, "end of the reads");
+  assert.equal((await openFile(path)).kind, "delivered");
+  app.kill("SIGKILL");
   forget(id);
 });
 

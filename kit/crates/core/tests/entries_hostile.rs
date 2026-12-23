@@ -62,16 +62,18 @@ fn check(what: &str, bytes: &[u8]) {
     let Parsed::App(e) = parsed else { return };
     assert!(!e.name.is_empty() && e.name.chars().count() <= MAX_NAME_CHARS && !e.name.chars().any(char::is_control), "{what}: {:?}", e.name);
     assert!(e.kinds.len() <= MAX_KINDS && e.kinds.iter().all(|k| k.contains('/') && !k.contains('*')), "{what}");
-    // A file's name reaches the program whole, in one argument, as one of its two forms, or the
-    // command line is refused.
+    // A file's name reaches the program whole, in one argument, as one of its two forms, alone or as
+    // the end of an option, or the command line is refused.
     let path = b"/tmp/$(x) \"'`;\\ %f\n\xff";
     let (command, took, _) = measured(|| e.command(path));
     assert!(took < ONE_FILE, "{what}: {took:?} for its command line");
     if let Ok(args) = command {
-        assert!(args.len() <= MAX_ARGS, "{what}");
+        assert!(args.len() <= MAX_ARGS && args.iter().all(|a| a.len() <= MAX_ARG_BYTES), "{what}");
         let uri = file_uri(path).into_bytes();
         let holds = |a: &Vec<u8>, p: &[u8]| a.windows(p.len()).any(|w| w == p);
-        assert_eq!(args.iter().filter(|a| holds(a, path) || holds(a, &uri)).count(), 1, "{what}: {args:?}");
+        let with_it: Vec<_> = args.iter().filter(|a| holds(a, path) || holds(a, &uri)).collect();
+        let is_whole = |a: &Vec<u8>| [path.as_slice(), &uri].iter().any(|p| a == p || (a[0] == b'-' && a.ends_with(p)));
+        assert!(matches!(with_it[..], [a] if is_whole(a)), "{what}: {args:?}");
     }
 }
 
@@ -120,7 +122,7 @@ fn entries_of_pieces_in_any_order_keep_every_promise() {
     let _alone = alone();
     const PIECES: &[&str] = &[
         "[Desktop Entry]", "[", "]", "\n", "\n", "\n", "=", ";", "Type=Application", "Name=", "Name[fr]=", "Name[", "Hidden=", "true", "MimeType=", "image/png", "image/*", "*/*", "/", "Exec=", "Exec=view ",
-        "%f", "%F", "%u", "%U", "%i", "%c", "%k", "%%", "%", "%d", "%x", "\"", "'", "\\", "\\\\", "\\s", "\\n", " ", " ", "\t", "\r", "a", "é", "\u{202e}", "\0", "#", "$(x)", "`", "@@", "Icon=i", "Terminal=true",
+        "%f", "%F", "%u", "%U", "-o%f", "'sh -c '", "%i", "%c", "%k", "%%", "%", "%d", "%x", "\"", "'", "\\", "\\\\", "\\s", "\\n", " ", " ", "\t", "\r", "a", "é", "\u{202e}", "\0", "#", "$(x)", "`", "@@", "Icon=i", "Terminal=true",
         "DBusActivatable=true", "X-Flatpak=a", "[Default Applications]", "a.desktop",
     ];
     // Always the same run (xorshift).
@@ -263,6 +265,34 @@ fn a_flood_of_bytes_is_read_to_its_bound() {
     let (found, took, held) = measured(|| read_installed(&folders(&t), &Locale::default()));
     println!("hostile bytes: {} entries in {} ms, {} KB held", found.len(), took.as_millis(), held / 1024);
     assert!(found.iter().any(|e| e.id == "ours") && found.len() <= most + 2, "{}", found.len());
+    assert!(took < Duration::from_secs(20) && held < ONE_FILE_HOLDS, "{took:?} {held}");
+}
+
+/// Files that say they are empty and are not, each read to its bound and left out: they are counted
+/// too, so that reading ends, and the image's app is there.
+#[cfg(target_os = "linux")]
+#[test]
+fn what_is_read_and_left_out_is_counted() {
+    let _alone = alone();
+    // The kernel's list of its symbols, a few megabytes made as they are read.
+    let endless = Path::new("/proc/kallsyms");
+    if std::fs::read(endless).map_or(0, |b| b.len() as u64) <= MAX_FILE_BYTES {
+        println!("hostile left out: not checked, this kernel's {} is short", endless.display());
+        return;
+    }
+    let t = temp("left-out");
+    std::fs::write(t.0.join("image/ours.desktop"), GOOD).unwrap();
+    for i in 0..2 * MAX_TOTAL_BYTES / MAX_FILE_BYTES {
+        std::os::unix::fs::symlink(endless, t.0.join(format!("home/a{i}.desktop"))).unwrap();
+    }
+    // Read after the person's folder: never reached.
+    let last = t.0.join("last");
+    std::fs::create_dir(&last).unwrap();
+    std::fs::write(last.join("last.desktop"), GOOD).unwrap();
+    let all = [folders(&t).to_vec(), vec![Folder { path: last, is_image: false }]].concat();
+    let (found, took, held) = measured(|| read_installed(&all, &Locale::default()));
+    println!("hostile left out: {} entries in {} ms, {} KB held", found.len(), took.as_millis(), held / 1024);
+    assert_eq!(found.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["ours"]);
     assert!(took < Duration::from_secs(20) && held < ONE_FILE_HOLDS, "{took:?} {held}");
 }
 

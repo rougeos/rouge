@@ -11,14 +11,15 @@
 //! - a file is a regular one of at most [`MAX_FILE_BYTES`], read to there and never further, and
 //!   left out when it is longer (cut short, it could say something else);
 //! - all folders together, at most [`MAX_FILES`] names are looked at and [`MAX_TOTAL_BYTES`] read,
-//!   the image's folder first, so that nothing in the person's can keep an app of the image out;
+//!   what is then left out counted too, and the image's folder first, so that nothing in the
+//!   person's can keep an app of the image out;
 //! - a folder reached by a link is not entered, nor one deeper than [`MAX_DEPTH`].
 //!
 //! What a disk that never answers costs is the caller's to bound (crate::stuck).
 
 use std::collections::{HashMap, HashSet};
-use std::fs::File;
-use std::io::Read;
+use std::fs::{File, Metadata};
+use std::io::{self, ErrorKind, Read};
 use std::path::{Path, PathBuf};
 
 use crate::opens;
@@ -38,8 +39,9 @@ pub const MAX_KINDS: usize = 1024;
 pub const MAX_NAME_CHARS: usize = 64;
 /// The most arguments a command line may make.
 pub const MAX_ARGS: usize = 256;
-/// The most bytes one argument may come to, its codes filled in (what the system takes).
-pub const MAX_ARG_BYTES: usize = 128 * 1024;
+/// The most bytes one argument may come to, its codes filled in: what the system takes, with the
+/// zero that ends it.
+pub const MAX_ARG_BYTES: usize = 128 * 1024 - 1;
 
 /// The group of a desktop entry that describes the app, and of a list that holds the defaults.
 const ENTRY: &str = "Desktop Entry";
@@ -60,7 +62,7 @@ pub struct Entry {
     pub wm_class: Option<String>,
     /// The kinds it declares, lowercased: the names as written, no wildcard.
     pub kinds: Vec<String>,
-    /// Kept out of the lists of apps (`NoDisplay`). It may still open files.
+    /// Kept out of the menus of apps (`NoDisplay`); it opens files as any other.
     pub is_unlisted: bool,
     /// Reached on the session bus (`DBusActivatable`).
     pub is_on_bus: bool,
@@ -263,9 +265,10 @@ pub enum BadCommand {
     /// A quote left open, a backslash at the end, more than [`MAX_ARGS`] arguments, or one of
     /// more than [`MAX_ARG_BYTES`].
     Malformed,
-    /// A field code that is not one, or one inside quotes: `sh -c "view %f"` would have the shell
-    /// read the file's name as a command. Or one in the program's own word, where the file itself
-    /// could be what is run.
+    /// A field code that is not one, or a percent sign or a code's letter inside quotes. Or a place
+    /// for the file inside another word, but for the end of an option (`--file=%f`): `sh -c 'view
+    /// '%f` would have the shell read the file's name as a command. Or a code in the program's own
+    /// word, where the file itself could be what is run.
     BadCode,
     /// No place for a file (`%f`, `%F`, `%u`, `%U`), or more than one.
     NoPlace,
@@ -277,48 +280,51 @@ impl Entry {
     /// and the platform's reader have them; nothing else has a meaning, `$`, `;` and `>` included.
     pub fn command(&self, path: &[u8]) -> Result<Vec<Vec<u8>>, BadCommand> {
         let line = self.exec.as_deref().ok_or(BadCommand::None)?;
-        let mut out: Vec<Vec<u8>> = Vec::new();
+        let mut out = Args::default();
         let mut places = 0;
         for word in words(line)? {
+            let is_program = out.0.is_empty();
             // `%i` alone is two arguments, or none.
             if let [(b'%', false), (b'i', false)] = word[..] {
-                if out.is_empty() {
+                if is_program {
                     return Err(BadCommand::BadCode);
                 }
                 if let Some(icon) = &self.icon {
-                    out.extend([b"--icon".to_vec(), icon.clone().into_bytes()]);
+                    out.add(b"--icon".to_vec())?;
+                    out.add(icon.clone().into_bytes())?;
                 }
                 continue;
             }
+            let is_option = word.first() == Some(&(b'-', false)) && word.iter().all(|&(_, is_quoted)| !is_quoted);
             let mut arg = Vec::with_capacity(word.len());
             let mut had_code = false;
-            let mut letters = word.iter();
-            while let Some(&(b, is_quoted)) = letters.next() {
+            let mut at = 0;
+            while let Some(&(b, is_quoted)) = word.get(at) {
+                // Here too, and not only once it is whole: a line of codes can come to far more.
                 if arg.len() > MAX_ARG_BYTES {
                     return Err(BadCommand::Malformed);
                 }
+                at += 1;
                 if b != b'%' {
                     arg.push(b);
                     continue;
                 }
-                let Some(&(code, _)) = letters.next() else { return Err(BadCommand::BadCode) };
+                let Some(&(code, false)) = word.get(at).filter(|_| !is_quoted) else { return Err(BadCommand::BadCode) };
+                at += 1;
                 if code == b'%' {
                     arg.push(b'%');
                     continue;
                 }
-                if is_quoted {
-                    return Err(BadCommand::BadCode);
-                }
                 had_code = true;
+                if matches!(code, b'f' | b'F' | b'u' | b'U') {
+                    if word.len() != 2 && !(is_option && at == word.len()) {
+                        return Err(BadCommand::BadCode);
+                    }
+                    places += 1;
+                }
                 match code {
-                    b'f' | b'F' => {
-                        places += 1;
-                        arg.extend_from_slice(path);
-                    }
-                    b'u' | b'U' => {
-                        places += 1;
-                        arg.extend_from_slice(file_uri(path).as_bytes());
-                    }
+                    b'f' | b'F' => arg.extend_from_slice(path),
+                    b'u' | b'U' => arg.extend_from_slice(file_uri(path).as_bytes()),
                     b'c' => arg.extend_from_slice(self.name.as_bytes()),
                     b'k' => arg.extend_from_slice(self.file.as_os_str().as_encoded_bytes()),
                     // Of older specifications, to be taken out.
@@ -326,23 +332,20 @@ impl Entry {
                     _ => return Err(BadCommand::BadCode),
                 }
             }
-            if had_code && out.is_empty() {
+            if had_code && is_program {
                 return Err(BadCommand::BadCode);
             }
             // A word that was only a code with nothing to say is no argument.
             if !(had_code && arg.is_empty()) {
-                out.push(arg);
-            }
-            if out.len() > MAX_ARGS {
-                return Err(BadCommand::Malformed);
+                out.add(arg)?;
             }
         }
-        match out.first() {
+        match out.0.first() {
             None => return Err(BadCommand::None),
             Some(program) if program.is_empty() => return Err(BadCommand::Malformed),
             Some(_) => {}
         }
-        if places == 1 { Ok(out) } else { Err(BadCommand::NoPlace) }
+        if places == 1 { Ok(out.0) } else { Err(BadCommand::NoPlace) }
     }
 
     /// Whether the entry can be handed a file at all: on the bus, or by a command line with a place
@@ -358,10 +361,24 @@ impl Entry {
     }
 }
 
+/// A command line's arguments, as many and as long as they may be.
+#[derive(Default)]
+struct Args(Vec<Vec<u8>>);
+
+impl Args {
+    fn add(&mut self, arg: Vec<u8>) -> Result<(), BadCommand> {
+        if self.0.len() == MAX_ARGS || arg.len() > MAX_ARG_BYTES {
+            return Err(BadCommand::Malformed);
+        }
+        self.0.push(arg);
+        Ok(())
+    }
+}
+
 /// One byte of a command line's word, and whether it was quoted.
 type Letter = (u8, bool);
 
-/// A command line's words, their quotes taken off.
+/// A command line's words, their quotes taken off: at most [`MAX_ARGS`].
 fn words(line: &str) -> Result<Vec<Vec<Letter>>, BadCommand> {
     let mut out: Vec<Vec<Letter>> = Vec::new();
     let mut word: Option<Vec<Letter>> = None;
@@ -404,7 +421,7 @@ fn words(line: &str) -> Result<Vec<Vec<Letter>>, BadCommand> {
         }
     }
     out.extend(word);
-    Ok(out)
+    if out.len() > MAX_ARGS { Err(BadCommand::Malformed) } else { Ok(out) }
 }
 
 /// A `file:` URI for a path's bytes: every byte but letters, digits, `/` and `-._~` escaped, so
@@ -422,34 +439,44 @@ pub fn file_uri(path: &[u8]) -> String {
     out
 }
 
-/// A list of default apps (`mimeapps.list`): for each kind, the ids of its line, first best.
+/// A list of default apps (`mimeapps.list`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Defaults(HashMap<String, Vec<String>>);
+pub struct Defaults {
+    /// For each kind, what its line names, first best, as written: an entry's file name, or a word
+    /// that no entry has.
+    lines: HashMap<String, Vec<String>>,
+    /// It is there and could not be read, or is too long: what it says is not known.
+    pub is_unread: bool,
+}
 
 impl Defaults {
     /// From the list's bytes: its `[Default Applications]` only. An association someone added is
     /// no proof that an app opens a kind, and is not read.
     pub fn parse(bytes: &[u8]) -> Defaults {
-        let mut out = HashMap::new();
-        for (kind, apps) in keys(bytes, DEFAULTS).0 {
-            let ids: Vec<String> = apps.split(';').filter_map(|a| a.trim_ascii().strip_suffix(".desktop")).filter(|a| !a.is_empty()).take(MAX_KINDS).map(str::to_string).collect();
-            if let Some(kind) = one_kind(kind)
-                && !ids.is_empty()
-            {
-                out.insert(kind, ids);
-            }
+        // What is not text is kept as a sign of it: a line whose name cannot be read is a choice
+        // still, of an app that is not there.
+        let text = String::from_utf8_lossy(bytes).replace('\0', "\u{fffd}");
+        let mut lines = HashMap::new();
+        for (kind, names) in keys(text.as_bytes(), DEFAULTS).0 {
+            let Some(kind) = one_kind(kind) else { continue };
+            lines.insert(kind, names.split(';').map(str::trim_ascii).filter(|n| !n.is_empty()).take(MAX_KINDS).map(str::to_string).collect());
         }
-        Defaults(out)
+        Defaults { lines, is_unread: false }
     }
 
-    /// The list in `file`; an empty one when there is none, or it cannot be read within bounds.
+    /// The list in `file`; an empty one when there is none.
     pub fn read(file: &Path) -> Defaults {
-        read_within(file, MAX_FILE_BYTES).map(|b| Defaults::parse(&b)).unwrap_or_default()
+        match read_within(file, MAX_FILE_BYTES, &mut { MAX_FILE_BYTES }) {
+            Ok(bytes) => Defaults::parse(&bytes),
+            // Not there. A link to a list that is not is one that cannot be read.
+            Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) && file.symlink_metadata().is_err() => Defaults::default(),
+            Err(_) => Defaults { is_unread: true, ..Default::default() },
+        }
     }
 
-    /// The ids named for `kind`; none is an empty list.
+    /// What the line for `kind` names; none is an empty list.
     pub fn for_kind(&self, kind: &str) -> &[String] {
-        self.0.get(kind).map_or(&[], Vec::as_slice)
+        self.lines.get(kind).map_or(&[], Vec::as_slice)
     }
 }
 
@@ -475,7 +502,7 @@ pub fn read_installed(folders: &[Folder], locale: &Locale) -> Vec<Entry> {
         while let Some((dir, prefix, depth)) = todo.pop() {
             let Ok(names) = std::fs::read_dir(&dir) else { continue };
             for item in names {
-                if files_left == 0 {
+                if files_left == 0 || bytes_left == 0 {
                     return out;
                 }
                 files_left -= 1;
@@ -494,8 +521,7 @@ pub fn read_installed(folders: &[Folder], locale: &Locale) -> Vec<Entry> {
                     continue;
                 }
                 let file = item.path();
-                let Some(bytes) = read_within(&file, MAX_FILE_BYTES.min(bytes_left)) else { continue };
-                bytes_left -= bytes.len() as u64;
+                let Ok(bytes) = read_within(&file, MAX_FILE_BYTES, &mut bytes_left) else { continue };
                 match parse_entry(&id, &file, folder.is_image, &bytes, locale) {
                     Parsed::App(entry) => {
                         known.insert(id);
@@ -512,26 +538,25 @@ pub fn read_installed(folders: &[Folder], locale: &Locale) -> Vec<Entry> {
     out
 }
 
-/// A regular file's bytes, if it holds at most `most`. A link is followed (Flatpak's exports are
-/// links). It is looked at before it is opened, since opening a device or a pipe can do something
-/// or wait; opened so that a pipe put in its place meanwhile does not wait either; and looked at
-/// again once open. One that grows while it is read is read to `most` and left out.
-pub(crate) fn read_within(file: &Path, most: u64) -> Option<Vec<u8>> {
-    if !std::fs::metadata(file).ok()?.is_file() {
-        return None;
-    }
-    let open = open_now(file).ok()?;
-    let meta = open.metadata().ok()?;
-    if !meta.is_file() || meta.len() > most {
-        return None;
-    }
-    let mut out = Vec::with_capacity(meta.len() as usize);
-    open.take(most + 1).read_to_end(&mut out).ok()?;
-    (out.len() as u64 <= most).then_some(out)
+/// A regular file's bytes, if it holds at most `most` and what is `left` to read; what was read is
+/// taken off `left`, kept or not. A link is followed (Flatpak's exports are links). It is looked at
+/// before it is opened, since opening a device or a pipe can do something or wait; opened so that a
+/// pipe put in its place meanwhile does not wait either; and looked at again once open. One that
+/// grows while it is read is read to its bound and left out.
+fn read_within(file: &Path, most: u64, left: &mut u64) -> io::Result<Vec<u8>> {
+    let is_kept = |meta: Metadata| if meta.is_file() && meta.len() <= most { Ok(meta) } else { Err(io::Error::from(ErrorKind::InvalidData)) };
+    is_kept(std::fs::metadata(file)?)?;
+    let open = open_now(file)?;
+    let mut out = Vec::with_capacity(is_kept(open.metadata()?)?.len() as usize);
+    let most = most.min(*left);
+    let read = open.take(most + 1).read_to_end(&mut out);
+    *left = left.saturating_sub(out.len() as u64);
+    read?;
+    if out.len() as u64 <= most { Ok(out) } else { Err(ErrorKind::InvalidData.into()) }
 }
 
 /// Opens a file for reading without waiting for the other end of a pipe, nor taking a terminal.
-pub(crate) fn open_now(file: &Path) -> std::io::Result<File> {
+pub(crate) fn open_now(file: &Path) -> io::Result<File> {
     let mut options = File::options();
     options.read(true);
     #[cfg(target_os = "linux")]
@@ -622,6 +647,8 @@ mod tests {
         ok("view %i --title %c %U", &["view", "--icon", "its-icon", "--title", "App", "file:///tmp/a%20b"]);
         ok("view %k %f", &["view", "/a/org.example.App.desktop", "/tmp/a b"]);
         ok("view %d%m 100%% %f", &["view", "100%", "/tmp/a b"]);
+        ok("view -o%u", &["view", "-ofile:///tmp/a%20b"]);
+        ok("view --title=%c--%f", &["view", "--title=App--/tmp/a b"]);
         ok(r#""/opt/My App/view" "a \"b\" \$c \\\\ \d" '' 'x "y"' z\\ z %f"#, &["/opt/My App/view", r#"a "b" $c \ \d"#, "", r#"x "y""#, "z z", "/tmp/a b"]);
         ok(
             "/usr/bin/flatpak run --command=view --file-forwarding org.example.App @@u %U @@",
@@ -637,6 +664,25 @@ mod tests {
             (r#"sh -c "view %f""#, BadCommand::BadCode),
             ("sh -c 'view %f'", BadCommand::BadCode),
             (r"view \%f", BadCommand::BadCode),
+            // A place for the file inside a word, where another program could read it as its own.
+            ("sh -c 'view '%f", BadCommand::BadCode),
+            (r#"sh -c "view "%f"#, BadCommand::BadCode),
+            (r"sh -c view\ %f", BadCommand::BadCode),
+            ("sh -c view;%f", BadCommand::BadCode),
+            ("view a%f", BadCommand::BadCode),
+            ("view %fa", BadCommand::BadCode),
+            ("view %f%c", BadCommand::BadCode),
+            ("view file:%f", BadCommand::BadCode),
+            ("view --file=%f.bak", BadCommand::BadCode),
+            ("view --file='a b'%f", BadCommand::BadCode),
+            ("view '-e a='%f", BadCommand::BadCode),
+            // Half in quotes, or wholly: `%%` as any other.
+            ("view %'f'", BadCommand::BadCode),
+            (r"view %\f", BadCommand::BadCode),
+            ("view '%'f", BadCommand::BadCode),
+            ("view --title '%c' %f", BadCommand::BadCode),
+            ("view '100%%' %f", BadCommand::BadCode),
+            ("view '%i' %f", BadCommand::BadCode),
             ("view %x %f", BadCommand::BadCode),
             ("view %f %", BadCommand::BadCode),
             ("%f", BadCommand::BadCode),
@@ -654,9 +700,23 @@ mod tests {
             assert_eq!(command(exec), Err(why), "{exec}");
         }
         assert_eq!(app("").command(b"/a"), Err(BadCommand::None));
-        assert_eq!(command(&format!("{}%f", "a ".repeat(MAX_ARGS + 1))), Err(BadCommand::Malformed));
         assert!(!app("Terminal=true\nExec=view %f").takes_files());
         assert!(!app("DBusActivatable=true\nX-Flatpak=org.example.App\nExec=view").takes_files(), "a Flatpak goes by its command line only");
+    }
+
+    #[test]
+    fn arguments_are_as_many_and_as_long_as_they_may_be_and_no_more() {
+        // The last word, the icon's two and a long icon are held to the limits as all others.
+        let of = |more: usize, end: &str| command(&format!("{}{end}", "a ".repeat(more)));
+        assert_eq!(of(MAX_ARGS - 1, "%f").unwrap().len(), MAX_ARGS);
+        assert_eq!(of(MAX_ARGS, "%f"), Err(BadCommand::Malformed));
+        assert_eq!(of(MAX_ARGS - 3, "%f %i").unwrap().len(), MAX_ARGS);
+        assert_eq!(of(MAX_ARGS - 2, "%f %i"), Err(BadCommand::Malformed));
+        assert_eq!(words(&"a ".repeat(MAX_ARGS)).unwrap().len(), MAX_ARGS);
+        assert_eq!(words(&format!("{}a", "a ".repeat(MAX_ARGS))), Err(BadCommand::Malformed));
+        let icon = |n: usize| app(&format!("Icon={}\nExec=view %i %f", "i".repeat(n))).command(b"/a").map(|a| a[2].len());
+        assert_eq!((icon(MAX_ARG_BYTES), icon(MAX_ARG_BYTES + 1)), (Ok(MAX_ARG_BYTES), Err(BadCommand::Malformed)));
+        assert_eq!(command(&format!("view %f {}", "a".repeat(MAX_ARG_BYTES + 1))), Err(BadCommand::Malformed));
     }
 
     #[test]
@@ -669,12 +729,20 @@ mod tests {
     #[test]
     fn a_list_gives_its_default_group_only() {
         let d = Defaults::parse(
-            b"[Added Associations]\nimage/png=added.desktop;\n[Default Applications]\nimage/png=a.desktop;b.desktop;\nIMAGE/GIF = c.desktop\nimage/*=d.desktop\nimage/webp=nothing\n[Removed Associations]\nimage/bmp=e.desktop\n",
+            b"[Added Associations]\nimage/png=added.desktop;\n[Default Applications]\nimage/png=a.desktop;b.desktop;\nIMAGE/GIF = c.desktop\nimage/*=d.desktop\nimage/x-none=;;\n[Removed Associations]\nimage/bmp=e.desktop\n",
         );
-        assert_eq!(d.for_kind("image/png"), ["a", "b"]);
-        assert_eq!(d.for_kind("image/gif"), ["c"]);
-        for none in ["image/*", "image/webp", "image/bmp", "text/plain"] {
+        assert_eq!(d.for_kind("image/png"), ["a.desktop", "b.desktop"]);
+        assert_eq!(d.for_kind("image/gif"), ["c.desktop"]);
+        for none in ["image/*", "image/x-none", "image/bmp", "text/plain"] {
             assert!(d.for_kind(none).is_empty(), "{none}");
+        }
+    }
+
+    #[test]
+    fn a_line_that_cannot_be_read_names_something_still() {
+        let d = Defaults::parse(b"[Default Applications]\na/word=nothing\na/bytes=\xff.desktop;b.desktop\na/nul=c\0.desktop\n");
+        for (kind, name) in [("a/word", "nothing"), ("a/bytes", "\u{fffd}.desktop"), ("a/nul", "c\u{fffd}.desktop")] {
+            assert_eq!(d.for_kind(kind)[0], name);
         }
     }
 }

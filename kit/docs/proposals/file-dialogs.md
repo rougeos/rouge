@@ -1,7 +1,7 @@
 # Open, Save and Open With for every app: what stands between the portal and Files
 
 A design for the kit, apps and OS coordinators (T625, step 2; T659, T340, T341). Nothing is built, and
-nothing will be before the owner has chosen the place in section 2. "Read" means read in the source of the
+nothing will be before both outside readers have read it. "Read" means read in the source of the
 image's portal, xdg-desktop-portal 1.22.1. "Tried" means seen on 2026-12-23 with a real portal, 1.22.2,
 and stand-ins for Files and for the service (section 9). Nothing has been tried with Files or on the image.
 
@@ -36,10 +36,13 @@ So a crash of Files is covered whoever answers the portal, and a hang is not.
 | A fault in it takes along | nothing more than Files | the dialogs | every portal of the desktop, until it is started again |
 | What must be reviewed | Files, a whole app, reached by every sandbox | a small program | a small program, reviewed once for all portals |
 
-**Recommended: the desktop's portal service.** It was agreed on 2026-12-21 (T340) as one service of the
-desktop for every portal. It draws nothing and reads no file of the person's. The dialogs become two of
-its interfaces, so this adds no process of its own, as the apps coordinator prefers. It does change the
-order: the service comes with the dialogs or before them.
+**Decided by the kit coordinator on 2026-12-23: the desktop's portal service,** as agreed on 2026-12-21
+(T340), one service of the desktop for every portal. The apps coordinator has asked the owner about the
+side of Files in it (T692); Files is not tied to it before that answer.
+
+The service draws nothing and reads no file of the person's. The dialogs become two of its interfaces, so
+this adds no process of its own, as the apps coordinator prefers. It does change the order: the service
+comes with the dialogs or before them.
 
 **No process that runs today fits.** The compositor must not: a fault there ends the session. The menu
 bar and the dock are apps like Files and can hang like it. `kit-system` belongs to the app that
@@ -256,11 +259,16 @@ Both outside readers read this design and the code before anything merges.
 
 ## 10. For the owner
 
-1. **The place** (section 2): the desktop's portal service (lean), a process for the dialogs only, or
-   Files itself, a hang of which would then stop every app's dialogs.
+**What an Open gives a sandboxed app:** reading and writing (the kit coordinator's pick, and ours), or
+reading only.
 
-   Whatever the choice, a dialog of a hung Files stays on the screen until Files goes on or is quit,
-   since Files draws it (D509). An app that is not ours can also leave its dialog open, if it closes the
-   window that asked and does not give up the request.
-2. **What an Open gives a sandboxed app:** reading only (lean), or reading and writing. An editor needs
-   to write what it opened, so with the lean it asks again at its first save.
+- **With reading only, the editors people have cannot save.** The portal refuses to open the file for
+  writing, and no app gets more access without another dialog. GNOME's text editor then says "Failed to
+  save document", and the person has to find Save As (read).
+- **The usual dialog gives both.** GTK's gives writing unless its box "Open files read-only" is ticked
+  (read).
+- What it costs: a person who picks a file for a look has let that app change it.
+
+Whatever the answer, a dialog of a hung Files stays on the screen until Files goes on or is quit, since
+Files draws it (D509). An app that is not ours can also leave its dialog open, if it closes the window
+that asked and does not give up the request.

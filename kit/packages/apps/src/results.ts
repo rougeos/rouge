@@ -9,8 +9,8 @@ export interface InstalledApp {
   readonly name: string;
 }
 
-/** Why no app is used without asking: nobody chose one and several could, or the app the person
- *  chose is gone or no longer opens this kind. */
+/** Why no app is used without asking: nobody chose one and several could; or the app the person
+ *  chose is gone or no longer opens this kind, or the list of their choices cannot be read. */
 export type ChoiceReason = "noDefault" | "savedAppUnavailable";
 
 /** Why nothing can be said of the file itself. */
@@ -44,7 +44,7 @@ export type OpenResult =
   | { readonly kind: "refused"; readonly reason: "byApp"; readonly app: InstalledApp }
   /** The app was asked and gave no answer in time. It may have the file: never sent again. */
   | { readonly kind: "noAnswer"; readonly app: InstalledApp }
-  /** The app could not be started. */
+  /** The app could not be started, or needs a terminal. */
   | { readonly kind: "startFailed"; readonly app: InstalledApp }
   | FileFailure;
 

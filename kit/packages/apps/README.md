@@ -57,7 +57,7 @@ Only `delivered` handed the file over, and `noAnswer` may have. No second app is
 | --- | --- | --- |
 | `delivered` | `app` | The running app took the file, or was started with it. Never say "opened": the app may still decline it. |
 | `cancelled` | | Given up through the `signal` before anything was handed over. |
-| `needsChoice` | `fileKind`, `apps`, `reason` | `noDefault`: several apps could, and nobody chose. `savedAppUnavailable`: the app the person chose is gone, or no longer opens this kind; `apps` may then hold only one. |
+| `needsChoice` | `fileKind`, `apps`, `reason` | `noDefault`: several apps could, and nobody chose. `savedAppUnavailable`: the app the person chose is gone or no longer opens this kind, or their list of choices cannot be read; `apps` may then hold only one. |
 | `noApp` | `fileKind`, `reason` | No installed app declares this kind. |
 | `fileMissing` | | Nothing has this path. |
 | `fileUnreadable` | `code` | The person may not read it (`EACCES`), or its disk or network folder failed (`ETIMEDOUT` when it did not answer). No `code`: the app could not read it. |
@@ -66,7 +66,7 @@ Only `delivered` handed the file over, and `noAnswer` may have. No second app is
 | `nameNotCarried` | `app` | The app cannot be given this name: it is not text, which our own apps cannot take yet, or it is too long. |
 | `refused` | `reason`, `app` | `byApp`: the app refused for another reason of its own. `sandboxed` (no `app`): this app runs in a sandbox, where files are not opened this way yet. |
 | `noAnswer` | `app` | The app was asked and gave no answer in time. It may have the file: do not send it again. |
-| `startFailed` | `app` | The app could not be started. |
+| `startFailed` | `app` | The app could not be started, or needs a terminal. |
 
 - **`fileKind`** is a MIME type, for code and never to show.
 - **An app's `name`** is safe to show, and is the only text of a result that is.

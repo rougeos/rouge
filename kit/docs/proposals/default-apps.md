@@ -204,8 +204,9 @@ StartupNotify=false
   the image's, so an entry there with the same name would take its place. Flatpak installs only
   entries named after the app's id, and an id has at least two dots: no app can ship this name. A
   name such as `com.rougeos.NotOpened.desktop` could be taken by an app of that id.
-- **`NoDisplay=true`, never `Hidden=true`.** The first keeps it out of every list of apps and still
-  lets it be a default; the second means "deleted", and GIO would pass over it.
+- **`NoDisplay=true`, never `Hidden=true`.** The first keeps it out of the menus of apps and still
+  lets it be a default; the second means "deleted", and GIO would pass over it. It does not keep an app
+  out of Open With, where entries made only to open files belong: ours leaves this one out by its name.
 - **No `MimeType=`.** The image's stand-in had none and was used every time. With one, the entry
   would be offered as an app for those kinds, and T564's lint rightly refuses three of them.
 - **No `DBusActivatable=`.** That needs a bus name, so a name with dots.
