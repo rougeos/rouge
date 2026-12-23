@@ -11,6 +11,9 @@ quickLook.test.mjs; here is what only a window shows:
   - a press on the panel does not reach the row under it, and the list keeps the keys after a press
     on the picture and after one on a control; a row beside the panel still takes its press;
   - Space held down shows the panel once, however often the key repeats;
+  - from a list and from a table, on a row the app selected and on one pressed: Up and Down move the
+    selection a row at a time with the panel open, and after it is dismissed; the picture drawn is
+    each row's own;
   - the picture drawn is the file's (its color, from the window's pixels).
 
 Linux, in the headless session (tests/lib/session.sh).
@@ -23,24 +26,29 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import App, find, centre, pointer  # noqa: E402
-from behaviour import bounds, check, click, failures, key, out, wait_for  # noqa: E402
+from behaviour import bounds, check, click, failures, focused, key, out, wait_for  # noqa: E402
 
 RED, BLUE, GREEN = (0xc0, 0x30, 0x30), (0x30, 0x50, 0xc0), (0x30, 0xa0, 0x40)
+
+
+def near(c, want):
+    return max(abs(c[i] - want[i]) for i in range(3)) <= 6
+
+
+def picture_color(a, work):
+    """The color in the middle of the panel's picture area, from the window's pixels."""
+    b = bounds(a, "ql")
+    path = os.path.join(work, "shot.png")
+    a.inspect.call("snapshot", path=path, rect=[int(b[0]), int(b[1]), int(b[2]), int(b[3])])
+    im = Image.open(path).convert("RGB")
+    return im.getpixel((im.width // 2, int(im.height * 0.55)))
 
 
 def run(a, work):
     shown = lambda id="ql": find(a.tree(), id) is not None
     name = lambda: (find(a.tree(), "ql-name") or {}).get("label") or (find(a.tree(), "ql-name") or {}).get("text")
 
-    def color():
-        """The color in the middle of the panel's picture area, from the window's pixels."""
-        b = bounds(a, "ql")
-        path = os.path.join(work, "shot.png")
-        a.inspect.call("snapshot", path=path, rect=[int(b[0]), int(b[1]), int(b[2]), int(b[3])])
-        im = Image.open(path).convert("RGB")
-        return im.getpixel((im.width // 2, int(im.height * 0.55)))
-
-    near = lambda c, want: max(abs(c[i] - want[i]) for i in range(3)) <= 6
+    color = lambda: picture_color(a, work)
 
     key("space")
     check("quick-look.space-shows", wait_for(shown) and out(a, "selected") == "f0", {"name": name()})
@@ -112,18 +120,69 @@ def run(a, work):
     check("quick-look.no-file-left-open", wait_for(lambda: out(a, "open") == "0"), out(a, "open"))
 
 
-def main():
+def arrows(a, work, what):
+    """Up and Down with the panel open, over `what`, from the row "f3" the app selected at the
+    start; then again from a row pressed. Each step says what had the focus and the color drawn:
+    red in even rows' pictures, blue in odd rows', the thumbnail green."""
+    shown = lambda: find(a.tree(), "ql") is not None
+
+    def steps(name, start):
+        seen = [("start", out(a, "selected"), focused(a))]
+        key("space")
+        opened = wait_for(shown)
+        drawn = []
+
+        def look(row):
+            want = BLUE if row % 2 else RED
+            wait_for(lambda: near(picture_color(a, work), want))
+            drawn.append((f"f{row}", picture_color(a, work), near(picture_color(a, work), want)))
+
+        seen.append(("space", out(a, "selected"), focused(a)))
+        if opened:
+            look(start)
+        for k, by in (("Down", 1), ("Down", 1), ("Up", -1)):
+            start += by
+            key(k)
+            wait_for(lambda: out(a, "selected") == f"f{start}")
+            seen.append((k, out(a, "selected"), focused(a)))
+            if opened:
+                look(start)
+        key("space")
+        closed = wait_for(lambda: not shown())
+        key("Up")
+        wait_for(lambda: out(a, "selected") == f"f{start - 1}")
+        seen.append(("closed, Up", out(a, "selected"), focused(a)))
+        want = ["f%d" % n for n in (start - 1, start - 1, start, start + 1, start, start - 1)]
+        check(f"quick-look.arrows-{what}-{name}", bool(opened) and bool(closed) and [s[1] for s in seen] == want, seen)
+        check(f"quick-look.pictures-{what}-{name}", len(drawn) == 4 and all(d[2] for d in drawn), drawn)
+
+    steps("row-selected", 3)
+    # The row pressed: the selected one's place, two rows down, left of the panel.
+    b = bounds(a, "files")
+    pointer("move", int(b[0] + 40), int(b[1] + b[3] * 0.4))
+    pointer("click")
+    wait_for(lambda: out(a, "selected") != "f3")
+    steps("row-pressed", int(out(a, "selected")[1:]))
+
+
+def launched(check_app, env):
     work = tempfile.mkdtemp(prefix="kit-quick-look-")
-    a = App(bundle=os.path.join(HERE, "app", "dist", "quick_look.mjs"), size="760x560", env={"QL_DIR": work})
+    a = App(bundle=os.path.join(HERE, "app", "dist", "quick_look.mjs"), size="760x560", env={"QL_DIR": work, **env})
     try:
         a.wait_first_frame()
         a.wait_sockets()
         a.inspect.idle(5)
         time.sleep(0.5)
-        run(a, work)
+        check_app(a, work)
     finally:
         a.stop()
         shutil.rmtree(work, ignore_errors=True)
+
+
+def main():
+    for what in ("table", "list"):
+        launched(lambda a, work, what=what: arrows(a, work, what), {"QL_FROM": what, "QL_START": "f3"})
+    launched(run, {})
     print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))
     sys.exit(len(failures))
 

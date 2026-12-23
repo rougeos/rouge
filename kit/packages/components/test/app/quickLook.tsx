@@ -1,7 +1,9 @@
 // Quick Look over a list that lies under it, on real files (test/quick_look.py, T102): twenty
 // pictures written to QL_DIR at the start, each opened after its own delay: the first after 1.5 s,
 // the others after 0.1 s. The readouts: the row selected, what the panel asked for, how many
-// files are open, how often Space ran the command, and how often a held Space came again. The keys arrive as an app's do: Space at the list's scope, Escape at the panel.
+// files are open, how often Space ran the command, and how often a held Space came again. The keys
+// arrive as an app's do: Space at the list's scope, Escape at the panel. QL_FROM=table shows the
+// files in a table, QL_START names the row selected at the start.
 import { writeFileSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
@@ -9,13 +11,15 @@ import { useEffect, useState, type FC } from "react";
 import { CloseQuickLook, CommandScope, CommandWindow, defineShortcuts, ShowQuickLook, useCommandHandler, useCommandRegistry } from "@rouge-kit/commands";
 import { addKeyListener, render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { List, QuickLook, type QuickLookItem } from "../../src/index.ts";
+import { List, QuickLook, Table, type QuickLookItem, type TableColumn } from "../../src/index.ts";
 
 //
 // Constants.
 //
 
 const DIR = process.env.QL_DIR ?? "";
+const IS_TABLE = process.env.QL_FROM === "table";
+const START = process.env.QL_START ?? "f0";
 const COLORS = ["#c03030", "#3050c0"];
 const KEYMAP = defineShortcuts([ShowQuickLook, CloseQuickLook], { "file.quickLook": "Space", "file.closeQuickLook": "Escape" });
 const handles = { open: 0, listeners: new Set<() => void>() };
@@ -48,6 +52,8 @@ const ITEMS: readonly QuickLookItem[] = Array.from({ length: 20 }, (_, i) => {
   };
 });
 const ROWS = ITEMS.map(({ id, name }) => ({ id, title: name }));
+const COLUMNS: readonly TableColumn<QuickLookItem>[] = [{ id: "name", title: "Name", value: ({ name }) => name }];
+const rowKey = ({ id }: QuickLookItem) => id;
 
 //
 // Props.
@@ -91,7 +97,7 @@ const Out: FC<OutProps> = props => {
 };
 
 const Files: FC = () => {
-  const [selected, setSelected] = useState("f0");
+  const [selected, setSelected] = useState(START);
   const [isLooking, setIsLooking] = useState(false);
   const [said, setSaid] = useState<string[]>([]);
   const [opened, setOpened] = useState(0);
@@ -112,7 +118,11 @@ const Files: FC = () => {
   return (
     <>
       <Pane>
-        <List label="Pictures" items={ROWS} selected={[selected]} shouldAutoFocus testID="files" onSelectionChange={ids => setSelected(ids[0] ?? selected)} />
+        {IS_TABLE ? (
+          <Table label="Pictures" rows={ITEMS} rowKey={rowKey} columns={COLUMNS} selected={[selected]} shouldAutoFocus testID="files" onSelectionChange={ids => setSelected(ids[0] ?? selected)} />
+        ) : (
+          <List label="Pictures" items={ROWS} selected={[selected]} shouldAutoFocus testID="files" onSelectionChange={ids => setSelected(ids[0] ?? selected)} />
+        )}
       </Pane>
       <Out id="out-selected" v={selected} />
       <Out id="out-said" v={said.join(",")} />
