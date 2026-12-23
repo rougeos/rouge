@@ -369,9 +369,25 @@ The service keeps one record for each request, in one place, changed by one task
 
 So the two lines go into the image in the same change as a Files that serves the dialogs, and never before it.
 
+**What an installed app does until then** (tried on 2026-12-23 with published Flatpak apps on hosted machines: Flatpak 1.18.6 as released, the front end 1.22.1, access to the home folder taken away). First with the two files as the image has them, `FileChooser` not named:
+
+| | At Open and at Save, the person sees | In the app's log |
+| --- | --- | --- |
+| **GTK 4** (Text Editor) | nothing: no dialog and no error | nothing about it |
+| **Qt 6** (KWrite) | Qt's own dialog, on the sandbox's empty home folder. A file saved there is gone once the app has ended | one line: the version of `FileChooser` could not be read |
+| **GTK 3** (gedit) | its own dialog, the same empty folder and the same loss | nothing about it |
+| **GTK 3 through `GtkFileChooserNative`** (a few lines of our own in gedit's sandbox) | nothing. The program then aborts on an assertion in GTK: when it lets go of the dialog, by GTK's source | the assertion |
+
+Then with `FileChooser` named in both, and a stand-in for Files that chooses:
+
+- Text Editor and KWrite open the chosen file and save in Documents. The lines through `GtkFileChooserNative` are given both files.
+- **gedit still shows its own dialog, and what it saves is still lost.** It never asks the portal, so serving the dialogs does not repair such an app. What the system does with a file that an app writes in its sandbox's home is open, and is the base system's. How many published apps do as gedit does was not counted.
+
+Not covered by this trial: the image, whose Flatpak has patches of ours and a permission ceiling; our compositor (it ran in another one); x86_64; the real Files. The apps were ended with `flatpak kill`, not from their own menu.
+
 **Only the image can show:** Flatpak's own proxy and the permission ceiling in between (the ceiling of the TEST image lists `FileChooser` already), this service within its unit, and Files started by its own.
 
-**With the real Files, on the image:** a GTK app, a Qt app, Firefox and a sandboxed app each open and save a file; the sandboxed one cannot reach the file next to it. The cases of the older page's section 9 for the asking window come with T664.
+**With the real Files, on the image:** a GTK app, a Qt app, Firefox and a sandboxed app each open and save a file; the sandboxed one cannot reach the file next to it. One app that does not ask the portal, such as gedit: what becomes of a file it saves. The cases of the older page's section 9 for the asking window come with T664.
 
 **On the image, before the dialogs are offered:** what the service sees through a folder that Files has opened (the path, the rights, a group's file, a disk mounted in the home folder after the service started), and how many descriptors the bus carries. Tried in a Linux machine of ours, not yet on the image, with the program confined by its unit's lines (2026-12-23):
 
