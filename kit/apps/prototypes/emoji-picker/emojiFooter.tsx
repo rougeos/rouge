@@ -66,10 +66,11 @@ const Layout = tiwi(Row)`
   border-line-1
 `;
 
-// One width for every emoji, so that the name beside it stays put.
+// One width for every emoji, so that the name beside it stays put; under the grid's first column.
 const Shown = tiwi(CrossFade)`
   shrink-0
   w-8
+  -ms-0.5
 `;
 
 // The place the name or the hint crosses in: the room left beside the emoji, whatever the words.

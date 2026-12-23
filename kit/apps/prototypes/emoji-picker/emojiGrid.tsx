@@ -27,6 +27,9 @@ export const COLUMNS: Record<Density, number> = { roomy: 8, regular: 9, dense: 1
 
 export const CELL: Record<Density, number> = { roomy: 40, regular: 36, dense: 32 };
 
+/** A section header's height (h-7). */
+export const HEADER = 28;
+
 //
 // Props.
 //

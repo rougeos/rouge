@@ -169,6 +169,9 @@ The prototype shows each choice. Its entries' titles are in section 7.
   and the word to search for next time. A screen reader gets the same name from the cell.
 - **Section headers** ("Frequently Used", "Smileys and Feelings") in the grid's own scroll, not
   fixed. Search results have no header.
+- **The grid fades toward its two ends** as it scrolls (the library's `scroll-fade`). The owner,
+  2026-12-23: "Should scrollfade the list." A selection moved by the arrows stops clear of the
+  fade.
 
 ### 2.2 Search
 
@@ -209,10 +212,12 @@ The owner's standing wish, elsewhere: "great, fast search".
 - **Nine categories plus Frequently Used:** Smileys and Feelings; People and Gestures; Animals
   and Nature; Food and Drink; Activities; Travel and Places; Objects; Symbols; Flags. The names
   are ours; the grouping will follow the chosen data set.
-- **A bar of icon buttons**, one per category, with their names as labels and tooltips. Pressing
-  one clears the search and scrolls the grid so that its header is at the top. The category in
-  view is checked as the grid scrolls (not in the prototype: the list does not yet report its
-  scroll, see section 2.12).
+- **A bar of icon buttons**, one per category, with their names as labels: icons of 16 points in
+  28-point buttons. The first version had 12 in 20; the owner, 2026-12-23: "Category icons are too
+  small."
+- **Pressing one** clears the search and scrolls the grid so that its header is at the top, just
+  under the fade. The category in view is checked as the grid scrolls (not in the prototype: the
+  list does not yet report its scroll, see section 2.12).
 - **Where the bar sits** is an owner question. A compare entry shows the foot, as on the Mac and
   the phone, or under the search. I propose the foot: it keeps the search next to the grid it
   filters, and it is where the Mac puts it.
@@ -294,7 +299,11 @@ The focus goes back to the field when the panel closes, whichever way it closed.
 - **Opening:** a short fade with a slight scale from the caret, as a menu opens.
 - **Closing:** a short fade.
 - **With reduced motion:** neither. The panel appears and disappears at once.
-- **Scrolling** to a category is immediate with reduced motion, and a short glide otherwise.
+- **Scrolling** to a category is immediate with reduced motion, and a short glide otherwise (the
+  prototype jumps).
+- **The foot:** a new selection cross-fades with a blur, the emoji and its name each in the
+  library's `CrossFade`. The owner, 2026-12-23: "Should crossblurfade the select emoji on the bar
+  at the bottom." With reduced motion, a short fade with no blur.
 
 ### 2.10 Accessibility
 
@@ -595,3 +604,9 @@ Under Prototypes/Emoji picker:
 - Blocks: the picker inside our own apps' canvas entries, which today stand a hidden copy of the
   text in for the caret and append what they insert. In the system both come through the
   compositor (section 4), so this is for the canvas and for an in-app fallback only.
+
+**A row shown at a list's top.**
+- Smallest example: `native.show(list, { top: "h:food" })` putting that record at the list's
+  start, clear of its fade (today a row can only be centered, or brought into view).
+- Blocks: nothing. The prototype adds up its rows' heights and scrolls to the sum, which every
+  list with sections would have to repeat.

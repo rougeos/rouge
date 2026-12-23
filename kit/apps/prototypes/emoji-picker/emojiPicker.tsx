@@ -16,7 +16,7 @@ import { CATEGORIES, standIn, withTone, type Emoji, type Tone } from "./emoji.ts
 import { buildIndex, search } from "./search.ts";
 import { cellKey, gridOf, move, selectionIn, type CellKey, type Move, type Section, type SectionId } from "./rows.ts";
 import { EmojiSearchField } from "./emojiSearchField.tsx";
-import { COLUMNS, EmojiGrid, type Density } from "./emojiGrid.tsx";
+import { CELL, COLUMNS, EmojiGrid, HEADER, type Density } from "./emojiGrid.tsx";
 import { EmojiCategoryBar } from "./emojiCategoryBar.tsx";
 import { EmojiFooter, TONE_SAMPLE, type OpenTones } from "./emojiFooter.tsx";
 import { useEmojiPicker } from "./useEmojiPicker.ts";
@@ -35,6 +35,9 @@ export type ToneChoice = "default" | "emoji" | "both";
 
 /** The frequently used emoji shown: two rows. */
 const FREQUENT_ROWS = 2;
+
+/** How far under the list's top a category's header lands, its text clear of the fade there. */
+const FADE_CLEARANCE = 20;
 
 /** The rows a page key moves. */
 const PAGE_ROWS = 6;
@@ -137,7 +140,7 @@ export const EmojiPicker: FC<EmojiPickerProps> = props => {
   });
   const list = useRef<HostNode>(null);
   // Where the list must show once the change that moves it is drawn.
-  const toShow = useRef<"start" | { row: string } | { visible: string } | undefined>(undefined);
+  const toShow = useRef<"start" | { header: string } | { visible: string } | undefined>(undefined);
 
   const columns = COLUMNS[density];
   const index = useMemo(() => buildIndex(catalog), [catalog]);
@@ -176,9 +179,18 @@ export const EmojiPicker: FC<EmojiPickerProps> = props => {
   const current = selection !== undefined ? grid.places.get(selection)?.cell : undefined;
 
   useLayoutEffect(() => {
-    if (list.current && toShow.current) {
-      native.show(list.current, toShow.current);
-      toShow.current = undefined;
+    const place = toShow.current;
+    if (!list.current || !place) {
+      return;
+    }
+    toShow.current = undefined;
+    if (typeof place === "object" && "header" in place) {
+      // A list can center a row or bring it into view, not put it at its top: from the heights.
+      const above = grid.records.slice(0, grid.records.findIndex((r) => r.key === place.header));
+      const y = above.reduce((sum, r) => sum + (r.isHeader ? HEADER : CELL[density]), 0);
+      native.scrollTo(list.current, 0, Math.max(0, y - FADE_CLEARANCE));
+    } else {
+      native.show(list.current, place);
     }
   });
 
@@ -266,7 +278,7 @@ export const EmojiPicker: FC<EmojiPickerProps> = props => {
     setOpenTones(undefined);
     const first = section === "recent" ? frequent[0] : catalog.find((e) => e.category === section);
     setSelected(first ? cellKey(section, first) : undefined);
-    toShow.current = { row: `h:${section}` };
+    toShow.current = { header: `h:${section}` };
   };
 
   const bar = (

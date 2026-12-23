@@ -50,7 +50,7 @@ const Layout = tiwi(Row)`
   items-center
   justify-between
   shrink-0
-  px-2
+  px-3
 
   ${{
     place: {
