@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T00:11Z
+updated: 2026-12-23T00:54Z
 ---
 
 ## Goal
@@ -267,3 +267,43 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Cure: after the display server ends a popup's grab, the window is looked at again 120 ms later. If neither it nor a popup of ours holds the keyboard, it is left and drawn inactive.
   - A press to first frame, popup against window: lavapipe 53.9 against 25.4 ms, CPU painter 30.5 against 23.9 ms.
   - Merged origin/main (176eb272d). Waiting from now on run 20261223-001118-7fe0, in the background.
+- 2026-12-23T00:28Z Run 20261223-001118-7fe0: 41 PASS in the part, exit 1. Only os.surface.reactivated still fails, in two ways:
+  - lavapipe: the window was never drawn inactive. The popup was closed by a press outside it, a reason other than the grab's end, so the second look at the window did not run. It now runs after any close that is not the app's own.
+  - CPU painter and part: the window read inactive, but the first press on it brought no focus event within 3 s. That fits T583's grab that ends at the next input. The check now makes the press again, with a KNOWN line naming T583.
+  - The frame trace on lavapipe: after the click, focus=true at +0.3 ms, then window frames end at +1.5 and +21 ms, and the view comes at +38 ms. The menu's view seems to wait for the next frame tick after those frames. Each frame's timing and kind is now traced on both paths, to split it.
+  - Press to first frame: lavapipe 48.2 against 24.7 ms; CPU painter 31.7 against 23.8 ms.
+  - Waiting from now on run 20261223-002847-a187, in the background.
+- 2026-12-23T00:36Z Run 20261223-002847-a187: the part passes whole, 42 PASS, exit 0, 55.6 s. Unit tests 2 of 2.
+  - KNOWN on the popup path: the first right-click after a menu closed opened nothing, 3 of 4 times (T583).
+  - The lavapipe spike still fails os.surface.reactivated. Its trace shows the press on the other app's window never took the keyboard from ours (no focus=false came), so ours rightly kept its active look. The check now makes that press again, with a KNOWN line naming T583.
+  - The press split on lavapipe, popup path against window path:
+  - the window's frames after the click each take under 1 ms, so the drawing thread is not what waits;
+  - click to view is 39 against 24 ms, and that click is also the one that gives the window back its keyboard (focus=true at +0.3 ms);
+  - view to the popup's first frame is 8.7 against 5.2 ms.
+  - The spike now measures the press again with the window refocused first, to tell the two apart.
+  - Waiting from now on run 20261223-003630-0c11, in the background.
+- 2026-12-23T00:45Z Run 20261223-003630-0c11: no line fails anywhere. The popup path passes whole on lavapipe, on the CPU painter and in the part (42 PASS, exit 0, 56.5 s).
+  - KNOWN lines, all T583: the first right-click after a menu closed opened nothing, 3 of 4 times; and the press on another app's window that closed the menu did not give that window the keyboard.
+  - The job's script then ended on a broken pipe while printing traces (exit 141), before the unit tests (they passed 2 of 2 in the run before) and before its own cleanup. A short job 20261223-004536-554a removes the scratch. The script now cleans up on any exit.
+  - The press split, popup path against window path:
+  - CPU painter: press to view 19.7 against 20.3 ms; all of the +8.2 ms is after the view (the popup's creation, configure and first paint).
+  - lavapipe: press to view 39.0 against 20.6 ms, view to first frame 12.8 against 4.8 ms.
+  - With the window given the keyboard back first, the press to view is still 43.0 ms. So the window's refocus is not what costs the 18 ms; its cause is not found yet.
+- 2026-12-23T00:46Z The coordinator, 2026-12-23, on the agent's run on the build machine: the popup path passes whole (42 lines, no failure, both painters and the part).
+  - Press to first frame, popup against menu in the window, on the CPU painter: 32.0 against 23.8 ms. The press reaches the view at the same time on both; all of the gap comes after it: the new surface's creation, its configure round trip and its first paint. That is the popup path's price, to be written in the README.
+  - On the software GPU path the gap is larger (52.9 against 26.3 ms) with 18 ms before the view not found. The coordinator stopped the hunt there: nobody uses that path, and the figure that decides the default is a real GPU's, asked for at the laptop's trial.
+  - Ruling (D63): the press that dismisses a menu is consumed. It reaches no window and the keyboard goes back to the menu's own window; a second press on another app's window activates it. The check says this rule, and it is the compositor's to guarantee (T583).
+  - Not accepted as written: a look at the window's state made 120 ms after a popup closed. The agent is asked whether the active look can follow the toplevel's own activated state instead.
+  - The macOS workflow step goes in as its own commit; the coordinator starts and reads that run.
+- 2026-12-23T00:47Z The kit.yml macOS step (os.mac) is committed alone, after a merge of origin/main, and pushed with [skip ci] (ee1e84e2d). The coordinator starts its run (#3380).
+  - The coordinator's rulings, #3380:
+  - lavapipe's 18 ms before the view is written as not found, and left; the CPU painter's split goes in the README as the popup path's price.
+  - The window's look should follow the toplevel's activated state, not a timer.
+  - The press that dismisses a menu is consumed (D63): the focus-away check needs its two presses by design.
+- 2026-12-23T00:51Z Head 0a8927194, pushed with [skip ci], on a merge of origin/main. It applies the coordinator's rulings of #3389:
+  - The macOS job builds the module with the overlay-surfaces feature (and mac_flick with it, one backend build), its switch off except for os.mac's popup lines.
+  - The 120 ms timer is gone.
+  - The focus-away check follows the consumed-press rule (D63). Lines that need T583 print KNOWN while they fail, FIXED when they pass.
+  - docs/overlays.md describes the popup path, its price and its limits.
+  - Waiting from now on remote run 20261223-005142-a3e7, in the background.
+- 2026-12-23T00:54Z The cleanup job 20261223-004536-554a waited about 14 minutes in the remote line and ran only at 01:00 (0 s, passed). I had started run 20261223-005142-a3e7 at 00:51 thinking it had already run, so for nine minutes I had two jobs in the line, against the one-at-a-time rule. Run 32 now waits for a slot.

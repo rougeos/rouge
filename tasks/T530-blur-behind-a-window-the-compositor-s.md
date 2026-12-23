@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T00:20Z
+updated: 2026-12-23T00:50Z
 ---
 
 ## Goal
@@ -267,3 +267,18 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - Job 20261222-235121-ae98: unit, clippy, the materials step, the whole check.
 - 2026-12-23T00:20Z Job 20261222-235121-ae98 at f466501a7: unit 37/37, the materials step 108 passed and 0 failed, clippy clean, the whole check exit 0 with 2601 passes. Head sent for the fourth look.
   - The unreadable-buffer case: on pixman one frame of the output is lost before the client is ended (on main, not the blur's); on OpenGL ES nothing is lost. Reported to the coordinator.
+- 2026-12-23T00:31Z The coordinator, 2026-12-23: the fourth outside look (second reader, on f466501a7) found new faults, and the stop condition set before it applies: the scheduler is cut down, with no fifth round of fixes.
+  - Checked by the coordinator in the code: a frame with no material returns before the scheduler's step and the health's end of frame; a material held out for room asks for no frame when its hold ends, so at rest it stays without its blur; a material's place is what is seen of it, so an opaque window dragged over its edge blurs it again every frame (any change in front, on the CPU painter), where the README said that costs no blur.
+  - Named by the reader and left to the agent to settle: 32-bit rectangle operations left on client-given geometry; every error while drawing what is behind counted as the client's, which with the coordinator's last ruling asked for frames with no end.
+  - The cut: the decision becomes a pure function of the current frame. Materials are admitted in order (the shell's, the focused window's, the rest front to back) within a cap on their number and on their pictures' memory; every admitted one that is stale is blurred in that frame, and the others are drawn without. A picture lives only while its material is admitted. Nothing in front is subtracted from a material's place. Any failure counts once a frame toward the one health rule, which runs on every frame.
+  - Removed: claims owed across frames, the hold for room, pictures kept for materials out of the frame, the give-up for one material, the caps on what is in front.
+  - The coordinator's ruling of the round before (a failure to draw what is behind counts toward nothing) is withdrawn.
+  - The cut is read once by both outside readers before it lands. The reader's text is kept untracked in the coordinator's build folder.
+- 2026-12-23T00:46Z The fourth look's cut, coded as ruled (f9126cde4, local; pushed after T588's job):
+  - schedule.rs is a pure admission (rank, then front to back, within 32 and two outputs' worth of pictures) and a keep-or-blur decision; Health is kept, its end of frame on every frame.
+  - Owed claims, the room hold, deferral, the per-material give-up, idle pictures, known and Fail's split are gone.
+  - A material's place has nothing in front taken away; wholly covered by one opaque rectangle, it is skipped.
+  - Rectangle work on client or element geometry goes through 64-bit helpers in one place; a material's own parts are cut to the output grown by an output where they enter.
+  - Frozen kept: decided per frame from the grab flag and the picture's own record.
+  - schedule.rs is 400 lines with its tests (was 1700).
+- 2026-12-23T00:50Z The cut pushed (f9126cde4) and its job started: 20261223-005045-e0a1 (build, unit cases, the materials step, clippy, the whole check on both painters). T588's job was stopped, parked by the coordinator.
