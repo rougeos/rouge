@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:14Z
+updated: 2026-12-23T11:40Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t634-files-inline: New folder and rename
@@ -89,3 +89,8 @@ The design preview must work with sample items only. The actual operations are a
   - This is a generated display example. The registered canvas is unchanged while Kit T754 is pending.
 - 2026-12-23T11:14Z preview: canvas kit/t634-files-inline: New folder and rename
 - 2026-12-23T11:14Z Iteration 4 uses the reviewed extension sample on kit/t634-files-inline. The old preview process had closed and the earlier branch is retained. New Folder and Rename still use the same dialog during work on inline editing.
+- 2026-12-23T11:18Z Staged Files against the T754 proposed Table edit type, separately from iteration 4. Return supplies a full name and initial selection by row key. Invalid names retain the draft and produce a localized message below the table. New Folder keeps its dialog.
+  - The type-only trial passed with the proposed declaration. Kit’s control is pending, so there is no integrated render or claim about live focus yet.
+- 2026-12-23T11:33Z Applied the canvas panning fix T674 to this sample at 90a55eb0b and the prior one at a84c4dd00. The canvas sources match main and both typechecks passed. Files edits and the selected samples are unchanged. No gesture sent to the preview.
+- 2026-12-23T11:40Z Integrated the T754 Table editor from 4626b5c26 in a separate sample. The editor shows Book list.txt with Book list highlighted. The Projects collision keeps the field focused and marks it invalid, with a message below the rows even at 680 × 360. New Folder stays a dialog.
+  - Both light and dark preset drawings used an existing module. The interactive sample passed its focused typecheck, and canvas sources match main. No live key or pointer input tested. Iteration 4 remains available during review.

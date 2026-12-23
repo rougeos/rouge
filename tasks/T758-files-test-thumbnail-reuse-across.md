@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:23Z
+updated: 2026-12-23T11:40Z
 parent: T524
 ---
 
@@ -18,8 +18,8 @@ Measure repeated folder opens and actual on-disk size. The initial 32 MiB limit 
 ## Done when
 
 - [x] Compare cold and warm requests after a restart using generated images and a fresh process. Measure storage including overhead, deferred work and eviction. Keep Quick Look independent.
-- [ ] Verify exact byte names and recheck current access, identity and freshness before reuse. Reject changed, replaced, deleted and inaccessible originals. Check interrupted and malformed cache entries.
-- [ ] Report reproducible results, remaining platform dependencies and the implementation recommendation. No live thumbnail writes or changes to the design sample.
+- [x] Verify exact byte names and recheck current access, identity and freshness before reuse. Reject changed, replaced, deleted and inaccessible originals. Check interrupted and malformed cache entries.
+- [x] Report reproducible results, remaining platform dependencies and the implementation recommendation. No live thumbnail writes or changes to the design sample.
 
 ## Log
 
@@ -42,3 +42,14 @@ Measure repeated folder opens and actual on-disk size. The initial 32 MiB limit 
   - The interrupted write check explicitly spawns a child, runs BEGIN and UPDATE and calls process.exit before COMMIT without closing the database. A later worker observed the last valid bytes. This does not simulate power failure or a mid-page write.
 - 2026-12-23T11:23Z The first 230-second Linux lock deadline passed before the fixture started. No byte-name result claimed yet. Keeping a single bounded retry pending while checking account continuity. The interruption trial was a real process exit before commit.
 - 2026-12-23T11:23Z Reviewed the setup, capacity measurements and interruption check. The fixtures use four-byte seeds and generated pixels, with native macOS opens. The interruption covered process exit before commit only. Asked that the reproduction report its own rerun data.
+- 2026-12-23T11:27Z The single retry also expired after 230 seconds, still waiting for the local Linux lock. No fixture or operation failed. The Linux byte-name case is unverified. The reproducible scratch check takes two direct node invocations once a slot is available.
+- 2026-12-23T11:27Z Two 230-second waits ended before Node started. T711 measured 304 seconds of waiting for a 1.30-second arm64 check in the same period. Combining the cold and warm filename checks with T765 in one bounded slot, with separate results. The repeated waits tell us nothing about filename handling.
+- 2026-12-23T11:28Z Grouped the two Linux processes with T765’s existing arm64 check. One slot request at 11:28:27 UTC with a 640-second limit, separate scratch folders, logs and exit codes. No separate Linux job.
+- 2026-12-23T11:30Z The combined T765 and T758 check has waited two minutes under the local load limit. No additional Linux jobs. The reproduction now accepts an alternate summary file. Its output from the existing 30 samples was byte-identical with both invocation forms.
+- 2026-12-23T11:39Z Linux arm64 finished at 11:39:01 UTC. Cold and warm processes each exited 0. The invalid byte FF and the literal text backslash-xFF before .png remained two independent keys with distinct generated results. The first process saw no hits, the second reused both. Each closed all four handles.
+  - The fixture used actual Linux byte names, T711 and an opener relative to the supplied parent descriptor. The image host was controlled. One sandbox setup error was fixed within the grouped deadline. Two lock waits took about 415 and 196 seconds. The grouped checks themselves took three seconds.
+- 2026-12-23T11:39Z checked: Verify exact byte names and recheck current access, identity and freshness before reuse. Reject changed, replaced, deleted and inaccessible originals. Check interrupted and malformed cache entries.
+- 2026-12-23T11:39Z Recommendation for T524 and D513. Keep disk writes off until T756 confirms history and backup exclusions and T757 identifies the app cache. A missing or unwritable cache stays in memory. Ask Kit for verified pixel bytes at decode time and measure the real helper before selecting a format or limit.
+  - For reproduction, run the isolated T711 visible queue with 60 matching generated rows, five fresh processes per mode at each of zero and 5 ms delay. For capacity, insert 12,000 rows with the five T524 aspect ratios and then all squares. Meter filesystem allocation and overhead, leave headroom for temporary writes and coalesce recency updates off the foreground thread. Keep Quick Look independent. No live data, design or production format changed.
+- 2026-12-23T11:39Z checked: Report reproducible results, remaining platform dependencies and the implementation recommendation. No live thumbnail writes or changes to the design sample.
+- 2026-12-23T11:40Z Reviewed both arm64 logs. The two exact keys returned 385 and 462 on each launch, with zero cold hits and two warm hits. Both processes closed all four handles and exited successfully. The trial supports measuring real decode costs before choosing the limit.

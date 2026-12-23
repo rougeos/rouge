@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:22Z
-blocked: Submitted signed a532a16f6 to Kit for joint checks with T630 at d698c97a8. The three Files paths match the reviewed change. Waiting for the caller refusals and the valid open on both Linux architectures.
+updated: 2026-12-23T11:38Z
+blocked: All 19 executed jobs at b70730b6f passed on run 51313029983. Waiting only for Kit T630 on main.
 parent: T594
 ---
 
@@ -19,7 +19,7 @@ A person using Show in Files outside Home should get feedback from the requestin
 ## Done when
 
 - [x] Adopt the Kit declaration and keep the existing checks for readable folders in Home.
-- [ ] Verify the error reaches a caller and the current window, folder, selection and saved state stay intact. Verify a valid folder still opens.
+- [x] Verify the error reaches a caller and the current window, folder, selection and saved state stay intact. Verify a valid folder still opens.
 - [ ] Land on main and tell OS which revision to test.
 
 ## Log
@@ -55,3 +55,8 @@ A person using Show in Files outside Home should get feedback from the requestin
 - 2026-12-23T10:45Z blocked: Submitted signed a532a16f6 to Kit for joint checks with T630 at d698c97a8. The three Files paths match the reviewed change. Waiting for the caller refusals and the valid open on both Linux architectures.
 - 2026-12-23T10:47Z Verified that Kit joint run 51313029983 on b70730b6f includes a532a16f6 and has the same Files tree. Kit lands T630 first. Check back at 11:32 UTC if no result.
 - 2026-12-23T11:22Z At 11:21 UTC, workflow 51313029983 still matched b70730b6f. The arm64 jobs and macOS passed. The x86_64 build had started. The caller refusals still need both detailed results.
+- 2026-12-23T11:33Z At the 11:32 UTC deadline, five x86_64 jobs were still running. Asked Kit once for T630 status. I read the arm64 behaviour log. Both ordinary and windowless launches passed the external-folder refusals over the bus and CLI, the initial refusal saved no window and the valid folder opened. All 50 arm64 Files unit tests passed.
+- 2026-12-23T11:37Z Read both behaviour-1 logs at b70730b6f. On arm64 and x86_64 a refused request before the first window left no saved row. With a window open, the selection and folder survived both bus and command-line refusals. The next valid request opened its folder. Files unit tests passed 50 of 50 on each. One other x86_64 job still running at 11:36 UTC.
+- 2026-12-23T11:37Z checked: Verify the error reaches a caller and the current window, folder, selection and saved state stay intact. Verify a valid folder still opens.
+- 2026-12-23T11:37Z blocked: Waiting for the last workflow job and for Kit to land the T630 launch check before applying the three reviewed Files paths.
+- 2026-12-23T11:38Z blocked: All 19 executed jobs at b70730b6f passed on run 51313029983. Waiting only for Kit T630 on main.
