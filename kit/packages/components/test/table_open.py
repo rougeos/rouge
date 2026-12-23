@@ -7,8 +7,9 @@ a folder and a link to a folder are entered, a file is chosen, a link to a file 
   which a table does not take, presses the window's default button; Select All leaves the disabled
   row out;
 - an assistive client on Linux, over AT-SPI: a row's press selects it and opens nothing, as does
-  asking the table to select the row, which the platform sends as the same press; the row's action
-  named Open opens it. A disabled row has neither.
+  asking the table to select the row, which the platform sends as the same press; asked to take a
+  row out, the table refuses and changes nothing; the row's action named Open opens it. Rows say
+  whether they can be selected and are, and a disabled row says so and offers nothing.
 
 Linux, in the shard's session:
 
@@ -69,34 +70,54 @@ def client(a):
     time.sleep(1.0)
     rows = {n["name"]: n for n in c.walk() if "folder" in n["name"] or "file" in n["name"]}
     print("rows", {k: [v["role"], v["ifaces"], c.call(v["path"], f"{ACTION}.GetActions")] for k, v in rows.items()}, flush=True)
-    named = lambda word: next((n for name, n in rows.items() if name.startswith(word)), None)
+    named = lambda word: next((n for name, n in rows.items() if name.startswith(word) and n["role"] == "90"), None)
     names = lambda n: re.findall(r"\('([^']*)', '[^']*', '[^']*'\)", c.call(n["path"], f"{ACTION}.GetActions")) if n else None
     projects, report, old = named("Projects"), named("report"), named("old")
-    before = state(a)
+    # One row selected, another than those asked for below.
+    click(a, "v-music")
+    before = becomes(a, selected="music")
 
     c.call(report["path"], f"{ACTION}.DoAction", "0")
     s = becomes(a, selected="report")
     check("table-open.client-press-selects", s == {**before, "selected": "report"}, s)
 
-    # Asked to select a row, and to take a selected one out: each must be granted, and open nothing.
+    # Asked to select a row: granted, it is selected alone, and nothing opens. The header may count
+    # as a row, so the row's place is the one that selects it.
     table = next((n for n in c.walk() if n["name"] == "Files" and "Table" in n["ifaces"]), None)
-    seen = {}
-    for method, index in (("AddRowSelection", "1"), ("RemoveRowSelection", "1")):
-        reply = table and c.call(table["path"], f"org.a11y.atspi.Table.{method}", index)
-        time.sleep(0.5)
-        seen[method] = [reply, state(a)["selected"]]
+    ask = lambda method, index: table and c.call(table["path"], f"org.a11y.atspi.Table.{method}", str(index))
+    seen, place = {}, None
+    for index in range(4):
+        seen[index] = [ask("AddRowSelection", index), becomes(a, selected="projects")["selected"]]
+        if seen[index][1] == "projects":
+            place = index
+            break
     s = state(a)
-    check("table-open.client-selects-a-row", "true" in (seen["AddRowSelection"][0] or "") and "projects" in seen["AddRowSelection"][1], seen)
-    check("table-open.client-select-opens-nothing", s["entered"] == before["entered"] and s["chosen"] == before["chosen"], {**s, **seen})
-    said = {n["name"]: n["states"] for n in (projects, report, old) if n}
-    check("table-open.client-hears-a-disabled-row", bool(old) and not {8, 24} & set(old["states"]) and {8, 24} <= set(projects["states"]), said)
+    check("table-open.client-selects-a-row", place is not None and "true" in seen[place][0], seen)
+    check("table-open.client-select-opens-nothing", place is not None and s["entered"] == before["entered"] and s["chosen"] == before["chosen"], s)
+    # Asked to take it out, alone and among others: refused, and never the press that would select it
+    # alone or open it.
+    alone = [ask("RemoveRowSelection", place or 0), (time.sleep(0.5), state(a))[1]]
+    click(a, "v-report"), key("ctrl+a")
+    several = becomes(a, selected="music,projects,report,notes")
+    among = [ask("RemoveRowSelection", place or 0), (time.sleep(0.5), state(a))[1]]
+    check("table-open.client-deselect-is-no-press", place is not None and alone[1] == s and among[1] == several and several["selected"].count(",") == 3,
+          {"alone": alone, "among": among})
+    # Read again with one row selected. AT-SPI's states: enabled 8, selectable 22, selected 23, sensitive 24.
+    click(a, "v-report")
+    becomes(a, selected="report")
+    rows = {n["name"]: n for n in c.walk() if n["name"] in rows}
+    projects, report, old = named("Projects"), named("report"), named("old")
+    said = {n["name"]: [n["states"], names(n)] for n in (projects, report, old) if n}
+    has = lambda n, *want: [w in n["states"] for w in want]
+    check("table-open.client-hears-what-can-be-selected", has(projects, 22, 23) == [True, False] and has(report, 22, 23) == [True, True], said)
+    check("table-open.client-hears-a-disabled-row", bool(old) and has(old, 8, 24, 22) == [False] * 3 and has(projects, 8, 24) == [True, True], said)
+    check("table-open.client-actions", names(projects) == ["click", "Open"] and names(report) == ["Open"] and not names(old), said)
 
     at = (names(projects) or []).index("Open") if "Open" in (names(projects) or []) else None
     if at is not None:
         c.call(projects["path"], f"{ACTION}.DoAction", str(at))
     s = becomes(a, selected="projects", entered=f"{before['entered']},projects")
     check("table-open.client-opens-by-name", s == {**before, "selected": "projects", "entered": f"{before['entered']},projects"}, {"actions": names(projects), **s})
-    check("table-open.client-disabled-row-has-no-action", old is not None and not names(old), {"found": bool(old), "actions": names(old)})
 
 
 def main():

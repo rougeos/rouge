@@ -134,7 +134,7 @@ field read gives a placeholder. What the function returns is walked, components 
   the walker call the component once per value; where only the style differs, the node gets a
   **style chosen by the field** (`styles: [{by, cases}]`). A boolean variant needs no `.is`;
 - `when(cond, <El/>)` shows an element only for records where `cond` is truthy;
-- `onPress` and `onLongPress` handlers stay in JavaScript, numbered. A press on a template row, or
+- `onPress`, `onLongPress` and `accessibleActions` handlers stay in JavaScript, numbered. A press on a template row, or
   on a part of it, sends `row` with the record's key and the handler's number; the handler then
   runs with `f` reading the pressed record's real fields (`f.id` is that row's id), as long as it
   reads them before it returns.
@@ -153,7 +153,7 @@ field, from what they sent before. So an app may make its items, rows and column
 
 **What a template cannot express** is an error at that first render, naming the element and the
 reason: a component that uses hooks, a field inside a computed style object, an event other than
-a press or a held press, a component whose structure (not only its style) depends on a field, more
+a press, a held press or a named action, a component whose structure (not only its style) depends on a field, more
 than one field driving one component's variants. Such rows are written differently: as a `<VirtualList>`, or,
 for one row of an otherwise plain list, with `reactRow` (T754):
 
@@ -195,6 +195,25 @@ eight (T872):
 - It is a prop of every element, in a list or not. The time is not a prop.
 
 Checked by `long-press.*` in the behaviour suite.
+
+### A row for assistive technology
+
+`Table` and `List` do this (T947); a list of your own that selects says it on the row's element:
+
+```tsx
+<Line role="row" aria-selected={r.isSelected} aria-disabled={r.state.eq("off")} pressSelects
+  onPress={() => select(r.key)} accessibleActions={[{ name: t`Open`, onInvoke: () => open(r.key) }]}>
+```
+
+- `pressSelects` says that a press selects and does no more. The row then says that it can be selected
+  or is, and a screen reader's request to select it arrives as `onPress`. That request replaces the
+  selection, as a plain press does.
+- A selected row offers a client no press: the platforms ask to take a row out of the selection by
+  pressing it, which would select it alone. The request is refused.
+- What a double press does needs `accessibleActions`: a client has one press, and it selects.
+- `aria-disabled` may depend on a field. The row then takes no press and offers no action.
+
+Checked by `table-open.*` in the behaviour suite.
 
 ### Three rows in the template form
 
@@ -253,8 +272,8 @@ Nothing of the renderer appears here (spec 13, section 2).
 | inspect `{"op":"lists"}` | Each list's visible rows in the last frame and which were empty slots; `record: true` starts recording every presented frame, `record: false` stops and returns it. |
 | inspect `{"op":"scroll","id":S,"y":N,"glide":ms}` | Scroll by id, at once or gliding (a fling or a scroll-bar jump in a script). |
 
-A template node: `{kind, props, bind: {id, label, text, checked, selected, expanded, shown, glyph, filled, pixels}, styles:
-[{by, cases}], on: {press: n, longPress: n}, children}`, where `kind` is `view`, `text`, `icon` or `image`. An
+A template node: `{kind, props, bind: {id, label, text, checked, selected, expanded, shown, glyph, filled, pixels, disabled}, styles:
+[{by, cases}], on: {press: n, longPress: n, actions: [n]}, children}`, where `kind` is `view`, `text`, `icon` or `image`. An
 image draws decoded pixels only, which a field names (`pixels`): a file or bytes would be decoded
 after the row is drawn, and a row is whole in its first frame. Fitted whole (`contain`) in a box of
 both sides in points, it takes the picture's own shape inside that box, so that its corners and its

@@ -29,6 +29,17 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. A screen reader can open a table's row, and hears which rows it can select** (T947;
+  [lists.md](lists.md), "A row for assistive technology"). Nothing to change in an app.
+  - A row of a table that has `onOpen` offers the action Open: it selects the row and calls `onOpen`,
+    as a double press does. A press only selects it, as before.
+  - An unselected row of a table says that it can be selected. A disabled row, in a table or a list,
+    says that it is disabled and offers nothing. A selected row offers no press.
+  - `onOpen` hears a double press and this action, and no key: Return is the window's default button
+    or a command. In a chooser, let that button go into a folder that is selected.
+  - Your own Select All must leave disabled rows out: the table draws them as not selected, but keys
+    you put in `selected` stay in your state.
+- **New. `accessibleActions` and `pressSelects` on any element**, for a list of your own (T947).
 - **Note. A list or a table sends only the rows that show something else** (T926;
   [lists.md](lists.md), "A template list: rows the core builds"). `List` and `Table` took an item for
   changed when it was another object, so an app that maps its rows at each render sent the whole list

@@ -21,7 +21,7 @@ export type { Paint, PieceAnswer, PieceFailure, PieceKind, PieceRequest, ServeOp
 export type { ImageProps, ImageSource, ImageFit, ImageAlign, ImageErrorKind } from "./image.tsx";
 export type { ShellSurfaceProps } from "./shellSurface.tsx";
 export type { WebViewHandle, WebViewProps, WebViewState } from "./webView.tsx";
-export type { Binding, Cursor, Role, CompiledStyle, Intrinsics, ZoomEvent, AdjustEvent, TrackEvent, Glyph, KeyDownEvent, PressEvent, IconProps, BaseProps, TextProps, SceneProps, OverlaySpec, ScrollPlace, TextCaret, TextSelection, FocusPlace } from "./elements.ts";
+export type { Binding, Cursor, Role, CompiledStyle, Intrinsics, ZoomEvent, AccessibleAction, AdjustEvent, TrackEvent, Glyph, KeyDownEvent, PressEvent, IconProps, BaseProps, TextProps, SceneProps, OverlaySpec, ScrollPlace, TextCaret, TextSelection, FocusPlace } from "./elements.ts";
 export {
   axis, step, stops, within,
   type DragConstraint, type DragDrives, type DragEvent, type DraggableSpec, type DragLength, type DragLimits, type DragPadding, type DragPlace,
