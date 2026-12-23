@@ -87,11 +87,15 @@ The owner approved **Browse Home**, iteration 4 of T484, for the first version o
 
 **Decided in [D518](../decisions/D518-files-transfer-speeds.md) (T797).** Show transfer speeds for copies and moves that transfer data. For a rename on one volume, show the operation and its outcome without inventing a byte rate.
 
+[Files hosts the transfer windows](../decisions/D236-the-desktops-parts-are-one-program.md) alongside Quick Look and the native file dialogs. Each view follows the same operations (T814). Closing a transfer window leaves the work running. What happens on an explicit quit is still open (Q519).
+
 **Design round.** Try one window with all transfers, a compact summary and an individual transfer in its own window. Let a person move between them without starting a second operation. Keep the speed visible in the compact summary. Preserve the source, destination, progress and any question that needs an answer.
 
 T798 measures the rate from completed bytes over elapsed time. Count each transfer once. Distinguish measuring, stalled and finished. A full byte count can precede finalization. Keep the total unknown while Files is still discovering items. Kit T804 covers the progress bar.
 
-Kit T800 covers cancellable copies between open folders. T726 and T727 cover a move on one volume without replacing an existing file. Cross-volume source removal and recovery remain open. T799 asks whether work stays with Files or survives quitting it (Q519).
+Kit T800 starts with cancellable copies of a regular file between open folders. A name conflict leaves the existing item alone. Keeping both tries a new name. If the source changes during the copy, discard the incomplete result and let the person retry. Show success only when the destination exists under its final name.
+
+T726 and T727 cover a move on one volume without replacing an existing file. Cross-volume source removal, recovery and the lifetime of unfinished work (T799) remain open.
 
 ## Restoring a selection
 

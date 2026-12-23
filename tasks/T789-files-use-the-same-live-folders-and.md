@@ -5,7 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T12:22Z
+updated: 2026-12-23T12:39Z
+blocked: Waiting for the coordinator’s joint Linux run and review of b040722a6. The local arm64 slot timed out before the raw byte exercise. No second run queued.
 parent: T775
 ---
 
@@ -17,8 +18,8 @@ Show no second copy of the listing. Keep an existing selection, search and histo
 
 ## Done when
 
-- [ ] Exercise generated directories with a real cache, duplicate-looking names, search, back and forward and a changed or removed ancestor. Keep the active view independent of a slow sibling and discard stale callbacks.
-- [ ] Measure overlapping reads and active watches while moving down a deep tree and leaving it. Exercise window and dialog independence. Keep visual verification and view preference decisions in T775 and T786.
+- [x] Exercise generated directories with a real cache, duplicate-looking names, search, back and forward and a changed or removed ancestor. Keep the active view independent of a slow sibling and discard stale callbacks.
+- [x] Measure overlapping reads and active watches while moving down a deep tree and leaving it. Exercise window and dialog independence. Keep visual verification and view preference decisions in T775 and T786.
 
 ## Log
 
@@ -31,3 +32,11 @@ Show no second copy of the listing. Keep an existing selection, search and histo
 - 2026-12-23T12:21Z A repeat on the Mac exposed two timing assumptions in the new checks. A late watch notification can still be refreshing a replacement after a visible snapshot appears. It can also trigger a second read after the first was shared. Separating deliberate refresh from the gesture and checking overlap during the held read.
 - 2026-12-23T12:22Z Signed local b040722a69d87950982f61c837566a184d8ea7a8. No conflicts with 7fee972a2. The updated checks wait for rows that the cache still accepts and count overlapping reads while the first is held. Navigation and row tests passed three times on macOS, 14 plus the skipped Linux byte case each time.
   - One Linux arm64 navigation run requested through the shared lock at 12:22:17 UTC. Bounded to 180 seconds, reusing existing Node modules. No build or install.
+- 2026-12-23T12:24Z checked: Measure overlapping reads and active watches while moving down a deep tree and leaving it. Exercise window and dialog independence. Keep visual verification and view preference decisions in T775 and T786.
+- 2026-12-23T12:24Z The Linux check has waited over two minutes for the shared heavy lock. Nothing from the test process yet. Its one bounded request ends at 12:25:17 UTC. No competing run was started.
+- 2026-12-23T12:25Z Reviewed b040722a6. The navigation call publishes the path and selected keys together. The callback requires the same mounted column and listing. Sent the nonvisual branch to Kit for both Linux checks. The generated design in T775 stays independent.
+- 2026-12-23T12:25Z The bounded Linux request ended after 180 seconds in the shared queue. No test process started. The Linux byte-name case remains unverified until the joint run. No retry. The local branch merges cleanly with T785 c41b29de3.
+  - The Mac covered two numeric names with identical sort order, an unmounted column, parent replacement, independent dialog state, search and navigation while another folder read was held.
+- 2026-12-23T12:25Z checked: Exercise generated directories with a real cache, duplicate-looking names, search, back and forward and a changed or removed ancestor. Keep the active view independent of a slow sibling and discard stale callbacks.
+- 2026-12-23T12:28Z blocked: Waiting for the coordinator’s joint Linux run and review of b040722a6. The local arm64 slot timed out before the raw byte exercise. No second run queued.
+- 2026-12-23T12:39Z Verified ac1406b53 includes b040722a6 and 7fee972a2 in workflow 51332363008. Check the actual app cases on both architectures by 13:14 UTC.

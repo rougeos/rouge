@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:52Z
+updated: 2026-12-23T12:38Z
 blocked: Reviewed the import resolution, both app trees and lockfile. Pushed 0c180092d and sent Kit the joint run requirements including the T730 correction. Waiting for the T681 workflow.
 parent: T524
 ---
@@ -65,3 +65,6 @@ Use generated content and a controlled Kit call until T681 exists. Keep thumbnai
 - 2026-12-23T11:39Z blocked: Combined signed change is ready for coordinator review and the joint workflow with Kit T681, T102 and T726.
 - 2026-12-23T11:40Z blocked: Reviewed the import resolution, both app trees and lockfile. Pushed 0c180092d and sent Kit the joint run requirements including the T730 correction. Waiting for the T681 workflow.
 - 2026-12-23T11:52Z Kit started joint workflow 51324320934 at 11:46 UTC. Verified that cf5e0f863 includes 0c180092d, T681 with its timeout, T102, T726 and the test correction in e4e4e9a0d. Both app trees match the submitted source. Check the individual results by 12:31 UTC.
+- 2026-12-23T12:15Z At 12:13 UTC the arm64 job in 51324320934 passed 130 Files cases. The no-helper fallback was skipped in this configuration. The x86_64 result remains outstanding.
+- 2026-12-23T12:32Z At the 12:31 UTC check six x86_64 jobs were still running after 45 minutes. Asked Kit for one handoff. Read the passing corrected eviction check on arm64.
+- 2026-12-23T12:38Z Read 51324320934 on cf5e0f863. All 19 executed jobs succeeded, seven skipped. Both Linux targets passed 130 Files and 15 Preview cases with one configuration skip in each app. The corrected folder eviction check passed in both logs. Waiting on the Kit dependencies before integration.
