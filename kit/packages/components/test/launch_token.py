@@ -30,13 +30,14 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from behaviour import check, failures  # noqa: E402
 from kitapp import App, CLI, NODE, PAINTER_ENV  # noqa: E402
 from lifetime import BUNDLE, Early  # noqa: E402
-from painter import COMPOSITOR, ask, wait_for  # noqa: E402
+from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
 
 SHELL = os.path.join(HERE, "app", "dist", "shell.mjs")
 APP = {"id": "com.rougeos.test.LaunchToken"}
 NAME = "kit-launch-token"
-# The buttons' centres in the bar, 40 high: 80 wide, from 16 and from 112.
+# The buttons' centres in the bar, 40 high: 80 wide, from 16 and from 112. Its colour.
 OPEN, BARE = (56, 20), (152, 20)
+BAR = (0xC0, 0x20, 0x40)
 ROUNDS = 3
 # How long the late start waits before it runs: past the click that follows the press.
 LATE_S = 1.0
@@ -98,8 +99,8 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
         other.wait_first_frame(30)
         theirs = wait_for(lambda: next((w for w in windows() if w.get("app_id") != APP["id"]), None), 30)
         launched = wait_for(lambda: len(app.events("launch")) == 1, 10)
-        # The bar keeps its space: a window opens below it once it is up.
-        bar = wait_for(lambda: ask(ctl, {"cmd": "scale"})["outputs"][0]["usable"][1] == 40, 30)
+        # The bar on the screen: its space alone is kept before it is drawn (T390).
+        bar = wait_for(lambda: near(pixel(png_rows(ask(ctl, {"cmd": "picture"})["png"]), 600, 20), BAR), 30)
         if not (mine and theirs and launched and bar):
             check("launch-token.ready", False, {"mine": mine, "theirs": theirs, "launched": launched, "bar": bar,
                                                 "log": open(log_path, errors="replace").read()[-1200:]})

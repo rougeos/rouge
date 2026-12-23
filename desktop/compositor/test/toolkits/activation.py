@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """What other toolkits do with an activation token they are started with
 (T511; docs/activation.md): real GTK 4, Qt 6 Widgets, Firefox and Chromium
-under our compositor's headless backend, each started for a press the person
-made in another app's window (the probe client's), as a launcher starts it.
+under our compositor's headless backend, each started for a key the person
+pressed in another app's window (the probe client's), which has the keyboard
+at that moment, as a launcher starts it.
 
     start         the press's token in XDG_ACTIVATION_TOKEN
     start-bare    without it
@@ -122,12 +123,15 @@ def main():
         probe = Probe(target, dict(os.environ, XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY="toolkits"))
         probe("toplevel 300 200 3355aa")
         mine = windows()[0]
-        at = (mine["x"] + 20, mine["y"] + 20)
 
         def press():
-            """The person clicks the probe's window; the token for that press."""
-            ctl.ask({"cmd": "test_click", "x": at[0], "y": at[1]})
-            probe("pointer")
+            """The person goes to the probe's window and presses a key there; the
+            token for that press. By the window's id: the app's may cover it."""
+            ctl.ask({"cmd": "test_focus", "id": mine["id"]})
+            ctl.ask({"cmd": "test_key", "code": 30})
+            if [w["id"] for w in windows() if w["focused"]] != [mine["id"]]:
+                raise RuntimeError("the probe's window does not have the keyboard")
+            probe("keys")
             return probe("token last").split()[-1]
 
         for name in args.only.split(","):
