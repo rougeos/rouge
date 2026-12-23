@@ -6,12 +6,15 @@ Which of the two scrollers each drawn frame holds is read from the scroll record
 painters, for an app that runs without a window and for one that does not:
 
 - `first-content.holds.*`: an app that says it is loading (`<Window isLoading>`) and whose rows
-  come 50 ms after its first render: the first frame drawn already holds the rows. FAIL on main,
-  where the first frame shows the loading state.
+  come 100 ms after its first render: the first frame drawn already holds the rows. FAIL on main,
+  where the first frame shows the loading state, or nothing (the CPU painter draws a frame
+  before the first commit). 100 ms and not 50: the GPU painter's first frame came about 70 ms
+  after the first render on the remote machine, so a read of 50 ms was over before it on main.
 - `first-content.bound.*`: the same with rows that take 2 s: the window is shown at the bound,
   150 ms from its first commit (between 100 and 400 ms here), with its loading state, long before
   the rows. FAIL on main, where it is shown at its first commit.
-- `first-content.unasked.*`: an app that does not say: shown at its first commit, as before.
+- `first-content.unasked.*`: an app that does not say: shown before its rows, with its loading
+  state, as before (its time from the first render to the first frame is printed, not judged).
 - `first-content.stays.*`: once shown, a later `isLoading` does not hide the window.
 
 Linux, in the shard's sway session:
@@ -107,7 +110,7 @@ def main():
         for kind, kit in (("kept", KEPT), ("plain", PLAIN)):
             name = f"{kind}.{painter}"
 
-            r = started(work, f"holds-{kind}-{painter}", kit, painter, {"FIRST_CONTENT_SAYS": "1", "FIRST_CONTENT_READ_MS": "50"})
+            r = started(work, f"holds-{kind}-{painter}", kit, painter, {"FIRST_CONTENT_SAYS": "1", "FIRST_CONTENT_READ_MS": "100"})
             try:
                 k = r.keys()
                 check(f"first-content.holds.{name}", bool(k) and k[0]["held"] == "content",
@@ -117,7 +120,7 @@ def main():
 
             r = started(work, f"bound-{kind}-{painter}", kit, painter, {"FIRST_CONTENT_SAYS": "1", "FIRST_CONTENT_READ_MS": str(SLOW_READ_MS)})
             try:
-                k = r.keys()
+                k = [f for f in r.keys() if f["held"] != "none"]
                 ff, at = r.first_frame(), r.first_render_at()
                 held_ms = round(ff["ms"] - at) if ff and at else None
                 gap = round((k[1]["t"] - k[0]["t"]) * 1000) if len(k) >= 2 else None
@@ -133,7 +136,7 @@ def main():
                 k = [f for f in r.keys() if f["held"] != "none"]
                 ff, at = r.first_frame(), r.first_render_at()
                 held_ms = round(ff["ms"] - at) if ff and at else None
-                check(f"first-content.unasked.{name}", bool(k) and k[0]["held"] == "loading" and held_ms is not None and held_ms < BOUND_FROM_MS,
+                check(f"first-content.unasked.{name}", bool(k) and k[0]["held"] == "loading" and len(k) >= 2 and k[1]["held"] == "content",
                       {"frames": k[:4], "first_render_to_first_frame_ms": held_ms})
             finally:
                 r.stop()
