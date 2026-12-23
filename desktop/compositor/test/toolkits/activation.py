@@ -11,13 +11,19 @@ made in another app's window (the probe client's), as a launcher starts it.
                   process that runs; Qt has no such thing)
     second-bare   the same without it
 
+The browsers are also run as a person starts them: `firefox-tab` and
+`chromium-tab` open a page the second time, which the open window takes as a
+new tab, and `chromium-window` a new window without `--app`. For a tab, which
+opens no window, `keyboard` and `attention` are the open window's.
+
 Each case is one JSON line: `map_ms`, from the start to the new window on the
 screen; `given`, whether the window was activated with the token it was given,
 and `before_buffer`, whether that came before the window's first buffer (its
 window then opens in front, and not behind for a moment); `others`, the
 activations with any other token; `asked` and `asked_serial`, the tokens the
-app asked for itself and how many named an input event; and what the
-compositor says at the end: `keyboard` and `attention` of the new window.
+app asked for itself and how many named an input event; `asked_ids`, the app
+ids those requests named; and what the compositor says at the end: the
+window's `app_id`, and its `keyboard` and `attention`.
 
 The app's own side is read from libwayland's log of it (WAYLAND_DEBUG), which
 holds the tokens: it stays in the run's folder and goes with it.
@@ -41,6 +47,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PAGE = "data:text/html,<title>toolkit-page</title>"
 OBJ = r"[#@](\d+)"
 ACTIVATE = re.compile(rf'xdg_activation_v1{OBJ}\.activate\("([^"]*)", wl_surface{OBJ}\)')
+APP_ID = re.compile(rf'xdg_activation_token_v1{OBJ}\.set_app_id\("([^"]*)"\)')
 ATTACH = re.compile(rf"wl_surface{OBJ}\.attach\(wl_buffer{OBJ}")
 
 
@@ -58,16 +65,19 @@ class Probe:
         return self.p.stdout.readline().strip() if r else "(no answer)"
 
 
-def command(name, root, profile):
+def command(name, root, profile, second=False):
     if name == "gtk4":
         return [sys.executable, os.path.join(HERE, "gtk_list.py")]
     if name == "qt-widgets":
         return [sys.executable, os.path.join(HERE, "qt_widgets.py")]
     if name == "firefox":
         return [os.path.join(root, "usr/lib64/firefox/firefox"), "--profile", profile, "--new-window", PAGE]
+    if name == "firefox-tab":
+        return [os.path.join(root, "usr/lib64/firefox/firefox"), "--profile", profile, PAGE]
+    page = {"chromium": [f"--app={PAGE}"], "chromium-tab": [PAGE], "chromium-window": ["--new-window", PAGE] if second else [PAGE]}[name]
     return [os.path.join(root, "usr/lib64/chromium-browser/chromium-browser"), "--ozone-platform=wayland", "--no-sandbox",
             "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-component-update",
-            "--password-store=basic", f"--user-data-dir={profile}", f"--app={PAGE}"]
+            "--password-store=basic", f"--user-data-dir={profile}"] + page
 
 
 def read_log(path, start, token):
@@ -75,7 +85,7 @@ def read_log(path, start, token):
     with open(path, errors="replace") as f:
         f.seek(start)
         lines = f.read().splitlines()
-    out = {"given": False, "before_buffer": None, "others": 0, "asked": 0, "asked_serial": 0}
+    out = {"given": False, "before_buffer": None, "others": 0, "asked": 0, "asked_serial": 0, "asked_ids": []}
     drawn = set()
     for line in lines:
         if a := ATTACH.search(line):
@@ -89,6 +99,8 @@ def read_log(path, start, token):
             out["asked"] += 1
         elif re.search(rf"xdg_activation_token_v1{OBJ}\.set_serial\(", line):
             out["asked_serial"] += 1
+        elif a := APP_ID.search(line):
+            out["asked_ids"] = sorted({*out["asked_ids"], a.group(2)})
     return out
 
 
@@ -96,7 +108,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default="build/toolkits/root")
     ap.add_argument("--target", default="target/checked", help="where the compositor and its examples were built")
-    ap.add_argument("--only", default="gtk4,qt-widgets,firefox,chromium")
+    ap.add_argument("--only", default="gtk4,qt-widgets,firefox,firefox-tab,chromium,chromium-window,chromium-tab")
     ap.add_argument("--settle", type=float, default=3.0, help="how long after the window's map the app is still watched")
     args = ap.parse_args()
     root, target = os.path.abspath(args.root), os.path.abspath(args.target)
@@ -133,32 +145,33 @@ def main():
                 proc = subprocess.Popen(argv, env=env if bare else dict(env, XDG_ACTIVATION_TOKEN=token), stdout=log,
                                         stderr=subprocess.STDOUT, start_new_session=True)
                 new = None
-                while time.monotonic() - t0 < 40 and not new:
+                # A tab opens no window: a while, in case it does after all.
+                is_tab = case.startswith("second") and name.endswith("-tab")
+                while time.monotonic() - t0 < (3 if is_tab else 40) and not new:
                     new = next((w for w in windows() if w["id"] not in before), None)
                     time.sleep(0.01)
                 took = round((time.monotonic() - t0) * 1000)
                 time.sleep(args.settle)
-                now = next((w for w in windows() if new and w["id"] == new["id"]), {})
+                now = next((w for w in windows() if (w["id"] == new["id"] if new else is_tab and w["id"] != mine["id"])), {})
                 print(json.dumps({"toolkit": name, "case": case, "map_ms": took if new else None,
                                   **read_log(log_path, start, None if bare else token),
-                                  "keyboard": now.get("focused"), "attention": now.get("attention")}), flush=True)
-                if not new:
+                                  "app_id": now.get("app_id"), "keyboard": now.get("focused"), "attention": now.get("attention")}), flush=True)
+                if not new and not is_tab:
                     print(open(log_path, errors="replace").read()[-1500:].replace(token, "TOKEN"), flush=True)
                 return proc
 
             for bare in ("", "-bare"):
                 profile = os.path.join(work, f"{name}{bare}-profile")
                 os.makedirs(profile)
-                if name == "firefox":
+                if name.startswith("firefox"):
                     with open(os.path.join(profile, "user.js"), "w") as f:
                         for k, v in toolkits.FIREFOX_PREFS.items():
                             f.write(f'user_pref("{k}", {toolkits.pref_value(v)});\n')
                 # One log for the app's two starts: the second's is written by the process that runs.
                 log_path = os.path.join(work, f"{name}{bare}.log")
-                argv = command(name, root, profile)
-                procs = [run("start" + bare, log_path, argv)]
+                procs = [run("start" + bare, log_path, command(name, root, profile))]
                 if name != "qt-widgets":
-                    procs.append(run("second" + bare, log_path, argv))
+                    procs.append(run("second" + bare, log_path, command(name, root, profile, second=True)))
                 for p in reversed(procs):
                     toolkits.stop_window(p)
                 end = time.monotonic() + 10
