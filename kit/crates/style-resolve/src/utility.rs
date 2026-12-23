@@ -355,6 +355,13 @@ impl Resolver {
                 return Ok(keys.iter().map(|k| Set(k, n(px))).collect());
             }
         }
+        // From or to a size in percent (utilities.css): enter-scale-94, in the renderer's range.
+        for (p, key, kind) in [("enter-scale-", "enter", "scale"), ("exit-scale-", "exit", "scale"), ("enter-zoom-", "enter", "zoom")] {
+            if let Some(v) = after(p) {
+                let size = v.parse::<u16>().ok().filter(|s| (50..=110).contains(s)).ok_or_else(bad)?;
+                return Ok(vec![Set(key, json!(format!("{kind}-{size}")))]);
+            }
+        }
         // How long after it mounts an element's entrance starts (utilities.css): whole
         // milliseconds, or a time in brackets.
         if let Some(v) = after("enter-delay-") {
