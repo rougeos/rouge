@@ -33,6 +33,7 @@ T1018 follows the next Kit changes through the existing screens. Check scrolling
    - T911 corrects the first speed reading when Kit reports zero and the current byte count together. Check individual and combined speeds against elapsed copy time.
    - In T962 replay Kit’s measurements on slow disks (T914). Check what people see between updates and when the last write is waiting for confirmation.
    - In T1020 read live speeds from the same queue in the collapsed summary, the combined window and each separate view. An empty file must never hide the speed of another transfer. Keep the example windows in T797 available for review.
+   - In T1024 try Keep Both with two views and a change in the destination folder. A name in the confirmation may already be taken by the time someone answers. Keep existing files intact and check what happens to a second answer.
    - T927 found that the first copy could change the destination before the rest were checked. In T930 validate the original selection together, then queue one job per file before dispatch.
    - For same-volume moves (T932), check all selected files before the first rename changes either folder. Reuse the copy queue and report each move independently.
    - In T953 four views of 1,000 short transfers spent 506 ms rebuilding the list over the batch. In T955 reuse unchanged rows. Keep speed readings current and actions available as soon as the queue changes.

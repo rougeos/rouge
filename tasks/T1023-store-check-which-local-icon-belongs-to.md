@@ -5,7 +5,7 @@ status: in-progress
 owner: Store inventory agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:25Z
+updated: 2026-12-23T20:27Z
 parent: T508
 ---
 
@@ -23,3 +23,5 @@ Compare the inputs the publisher and service provide with what the Store can act
 ## Log
 
 - 2026-12-23T20:25Z started
+- 2026-12-23T20:26Z The service contract gives an active catalog directory with 64 and 128 pixel PNGs by app ID. Look supplies branch and commit, with no icon or catalog revision. Kit packages SVG and metainfo, while the publisher still needs T669 to produce app-info and PNGs. Inspecting the existing public XML samples separately from generated image files.
+- 2026-12-23T20:27Z Counted exact-architecture Flatpak app records in the existing public T516 XML samples. Of 3,061 aarch64 and 3,509 x86_64 records, 2,869 and 3,306 respectively declare ID.png at both 64 and 128 at scale one. Another 135 and 142 use a different cached name, while 57 and 61 declare none. The samples contain no PNG files. This is metadata coverage only.
