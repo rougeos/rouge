@@ -12,10 +12,11 @@ The owner, 2026-12-22, on the faults of our own popup menus on macOS (T621):
 
 Gains, the strongest first:
 
-- **The two faults of our own popup menus on macOS are gone (T621).** Command-W closes the window
-  with a menu open, and a press on the desktop beside an open menu only closes the menu. In a
-  popup of our own, Command-W does not reach the window, and the press on the desktop reaches the
-  desktop too, which moves every window aside.
+- **Of the two faults of our own popup menus on macOS (T621), one is gone and one improved.**
+  - Gone: Command-W closes the window with a menu open. With a popup of ours open it does not
+    reach the window.
+  - Improved: a press on the desktop beside an open menu closes the menu and the windows stay,
+    but Finder comes to the front. With a menu of ours the same press moves every window aside.
 - The menu leaves the window at its edges, which is what the owner asked for, and has the
   system's material: nothing of ours blurs what is behind it.
 - Keys, type-ahead, Escape, a press held and released on an item: the system's own.
@@ -132,7 +133,8 @@ app with `KIT_SYSTEM_MENUS=1`:
 
 - opens, leaves the window, chooses by the keys, by typing and by the pointer, a press held on the
   trigger and released on an item, a submenu, a select and a context menu;
-- the press outside, on our window and on the desktop: consumed;
+- the press outside, on our window (consumed) and on the desktop (the menu closes, the windows
+  stay where they are);
 - Command-W with the menu open; and what a shortcut of an open menu's item does, told and not
   judged;
 - the window's frames and a timer of the app's while it is open, against a second with it closed.
@@ -156,8 +158,9 @@ system.
 - Work as asked: opening past the window's edge, Escape, the arrows and Enter, a typed letter, a
   press, a press held and released on an item, and the select over its trigger with the chosen
   item checked.
-- The press outside is consumed, on our window and on the desktop. In both of our own paths the
-  one on the desktop reaches it, and macOS moves the windows aside (T621).
+- The press outside is consumed on our window. On the desktop it closes the menu and Finder comes
+  to the front, but the windows stay where they are. In both of our own paths macOS moves them
+  aside as well (T621).
 - Command-W closes the window with the menu open. In a popup of our own it does not (T621).
 - Command-C with Copy in the open menu chooses Copy and closes the menu.
 - The menu is as wide as its text (71 points for five short items, ours 160), and covers about 5
