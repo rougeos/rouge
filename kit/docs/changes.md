@@ -40,6 +40,7 @@ Each entry says what changed, and one of:
   - `setUnfinishedWork` takes a `windowId`, when the work is one window's: the others then close at once.
   - A launch brings the window used last forward, as before. Choosing another, and bringing one forward from
     the app, come next.
+  - The commands of each `<CommandWindow>` are kept by window: a second one's no longer replace the first's.
   - The checks name a window by its `id` in the inspect interface (`"surface"`).
 
 - **New. `<Window title>` says what the window is called** (T820; [app-structure.md](app-structure.md),

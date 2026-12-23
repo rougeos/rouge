@@ -13,7 +13,7 @@ import { runClosing } from "./closing.ts";
 import { goesOnAfterErrors } from "./errors.ts";
 import { runQuitRequest } from "./unfinishedWork.ts";
 import { PictureScale, setDisplayScale } from "./displayScale.ts";
-import { surfaceOf, type Surface } from "./surfaces.ts";
+import { elementOf, surfaceOf, type Surface } from "./surfaces.ts";
 import { cancelRelease, releaseSoon } from "./release.ts";
 import type { TNodeWire } from "./template.ts";
 import { uncaughtView } from "./uncaught.ts";
@@ -217,8 +217,9 @@ let answeredInput: { n: number; received: number; handled: number; committing?: 
 let flushQueued = false;
 // The app's commands, published to the core (`cm`, docs/commands.md): read when the batch is
 // sent, so the last change of a task is what goes, once, with that task's commits.
-let commandsSource: (() => unknown) | undefined;
-let commandsSent: string | undefined;
+/** By the window they are of, and as sent by its element; those of an app without a `<Window>` by none. */
+const commandsSource = new Map<Surface | undefined, () => unknown>();
+const commandsSent = new Map<number | undefined, string>();
 // `native.focusFirst` calls waiting for the batch, and the promises waiting for their answers.
 let focusAsks: { target: HostNode | RefObject<HostNode | null>; answer: (found: boolean) => void }[] = [];
 let lastAsk = 0;
@@ -250,20 +251,27 @@ function sendFocusAsks() {
   }
 }
 
+function sendCommands() {
+  for (const id of [...commandsSent.keys()]) if (id !== undefined && !surfaceOf(id)) commandsSent.delete(id);
+  for (const [surface, read] of commandsSource) {
+    const id = surface && elementOf(surface);
+    // Its window has gone meanwhile.
+    if (surface && id === undefined) continue;
+    const text = JSON.stringify(read());
+    if (text === commandsSent.get(id)) continue;
+    commandsSent.set(id, text);
+    ops.push(id === undefined ? ["cm", JSON.parse(text)] : ["cm", JSON.parse(text), id]);
+  }
+  commandsSource.clear();
+}
+
 function flush(force = false) {
   // The `<Window>` that is to be told of an early close was never open: it goes first (claimWindow).
   if (thread.teller && thread.closedUnclaimed) return;
   if (focusAsks.length) sendFocusAsks();
   syncHandles();
   syncSizes();
-  if (commandsSource) {
-    const text = JSON.stringify(commandsSource());
-    commandsSource = undefined;
-    if (text !== commandsSent) {
-      commandsSent = text;
-      ops.push(["cm", JSON.parse(text)]);
-    }
-  }
+  if (commandsSource.size) sendCommands();
   if (ops.length === 0 && !(force && answering !== undefined) && !answeredInput) {
     // Nothing to send: whether these commits were to land at once or move is moot, and must not
     // be kept for the next batch (an `instantly` commit that changed nothing made the next motion
@@ -1895,7 +1903,7 @@ export const native = {
   /** Publishes the app's commands to the core (docs/commands.md): `read` is called when the
    *  batch is sent, and what it returns goes with it unless it is what was sent last. The
    *  inspect interface reports it (`{"op":"commands"}`). */
-  publishCommands: (read: () => unknown) => { commandsSource = read; scheduleFlush(); },
+  publishCommands: (read: () => unknown, surface?: Surface) => { commandsSource.set(surface, read); scheduleFlush(); },
   /** Whether the system shows this app's menus, for the life of the process: on macOS it does
    *  (docs/proposals/system-menus.md). Asked while a component renders, so a tree with no
    *  window behind it (a test's renderer) is answered no, and loads nothing. */

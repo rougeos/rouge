@@ -144,6 +144,10 @@ pub trait Inspector: Send + Sync {
     fn layout(&self, _surface: Option<&str>) -> Result<crate::review::Layout, String> {
         Err("this backend cannot report its layout".into())
     }
+    /// The root of the tree that a request for `surface` is about ([`crate::tree::Tree::roots`]).
+    fn root(&self, _surface: Option<&str>) -> Result<crate::NodeId, String> {
+        Ok(crate::ROOT)
+    }
     /// Runs `f` on the drawing thread with read access to the core's tree and overrides.
     fn read_core(&self, _f: crate::review::ReadFn) -> Result<Value, String> {
         Err("this backend gives no access to the core's tree".into())

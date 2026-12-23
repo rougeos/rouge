@@ -222,6 +222,7 @@ pub fn batches() -> Vec<Value> {
             ["rd", 8, 0, 2, [{"id": "r1"}]],
             ["sv", "width", 120.5],
             ["cm", {"menus": []}],
+            ["cm", {"menus": []}, 1],
         ]}),
     ]
 }

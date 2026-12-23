@@ -41,10 +41,10 @@ export const CommandWindow: FC<CommandWindowProps> = props => {
     if (!isActive) {
       return undefined;
     }
-    const publish = () => native.publishCommands(() => registry.snapshot());
+    const publish = () => native.publishCommands(() => registry.snapshot(), surface);
     publish();
     return registry.subscribe(publish);
-  }, [registry, isActive]);
+  }, [registry, isActive, surface]);
 
   return <CommandPlaceContext.Provider value={place}>{children}</CommandPlaceContext.Provider>;
 };

@@ -10,7 +10,7 @@ import fs, { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { createElement as h, useContext, useEffect, useState } from "react";
+import { createElement as h, useContext, useEffect, useLayoutEffect, useState } from "react";
 
 mkdirSync(fileURLToPath(new URL("../node_modules", import.meta.url)), { recursive: true });
 const dir = mkdtempSync(fileURLToPath(new URL("../node_modules/.test-", import.meta.url)));
@@ -249,6 +249,31 @@ test("what a window tells of itself reaches the listeners in it, and one that co
   send({ t: "windowfocus", root: gone, on: true, ms: 40 });
   await set(["a", "b", "c"]);
   assert.deepEqual([heard, hearLate.b()], [[], []]);
+});
+
+test("each window publishes its own commands", async () => {
+  const kit = await load();
+  const docs = { a: ["one"], b: ["two"], c: ["one"] };
+  const publish = {};
+  const Content = ({ id }) => {
+    const surface = useContext(kit.SurfaceContext);
+    useLayoutEffect(() => (publish[id] = () => kit.native.publishCommands(() => docs[id], surface))(), [surface]);
+    return null;
+  };
+  const { App, set } = appOf(kit, [], (id) => h(Content, { id }));
+  await show(kit, h(App));
+  const sent = () => batches.splice(0).flatMap((x) => x.ops).filter(([op]) => op === "cm").map(([, doc, root]) => [doc[0], root]);
+  const [a, b, c] = ["a", "b", "c"].map(rootOf);
+  assert.deepEqual(sent(), [["one", a], ["two", b], ["one", c]], "all in one batch, the same text too");
+  docs.b = ["three"];
+  publish.a(); publish.b();
+  await turns();
+  assert.deepEqual(sent(), [["three", b]], "only what changed");
+  // One published in no window, and one of a window that has gone.
+  kit.native.publishCommands(() => ["app"]);
+  publish.c();
+  await set(["a", "b"]);
+  assert.deepEqual(sent(), [["app", undefined]]);
 });
 
 test("Close Window is asked of the window it is in", async () => {
