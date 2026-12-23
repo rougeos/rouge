@@ -1,12 +1,11 @@
 ---
 id: T1044
 title: Files — Try Set Default and Open with separate answers for each action
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:12Z
-blocked: Replay ready for Apps review. T1050 covers the nonvisual implementation.
+updated: 2026-12-23T21:13Z
 parent: T644
 ---
 
@@ -39,3 +38,10 @@ Use an isolated trial with a controlled recipient and generated documents. Keep 
 - 2026-12-23T21:12Z checked: Try failure, cancellation, uncertain replies and a change of selection during either step. Check that a later answer never opens the new selection, repeats a write or retries an uncertain launch. Keep T925 and T929 distinct.
 - 2026-12-23T21:12Z checked: Record which results the current interfaces can preserve, the smallest changes needed and any choice that belongs to the owner. Check with Kit before relying on the proposal.
 - 2026-12-23T21:12Z blocked: Replay ready for Apps review. T1050 covers the nonvisual implementation.
+- 2026-12-23T21:13Z done
+
+## Result
+
+Checked both logs and replay inputs. Eight Open Once cases wrote nothing. Saving separately from the view duplicated one write and allowed one after the choice expired.
+
+All 61 checks of the guarded action passed on Linux arm64 with a controlled host. T1050 implements that action. T644 retains the design review. No installed viewer or real preferences were used.

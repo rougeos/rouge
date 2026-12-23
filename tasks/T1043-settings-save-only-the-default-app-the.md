@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings defaults agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:09Z
+updated: 2026-12-23T21:16Z
 blocked: Waiting for the joint Linux workflow with Kit T625 on both architectures and Apps review before landing.
 parent: T645
 ---
@@ -35,3 +35,4 @@ Keep the page design, reset and installed tests separate. Exercise the public re
 - 2026-12-23T21:08Z Signed 8664ec1f07ba93c32e9649cf8f2caf1c61f634d4 locally on kit/t1043-settings-save. Verified SSH signature, parent 561377b63 and unchanged approved two-file Settings diff 4fdb86d8b301 before and after signing. Clean worktree, no push.
 - 2026-12-23T21:08Z blocked: Waiting for the joint Linux workflow with Kit T625 on both architectures and Apps review before landing.
 - 2026-12-23T21:09Z Verified the two-file patch and signature at 8664ec1f0. The public writer was from 6a43907ff. The test host gave controlled answers. Sent the reviewed change to Kit for a joint run after T625.
+- 2026-12-23T21:16Z Kit accepted the signed Settings change for the combined branch after T1051. Settings and Files run in different processes. Kit is checking that saving one default preserves the other, even if a caller stops waiting.
