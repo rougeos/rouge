@@ -130,8 +130,10 @@ export interface KindsUnavailable {
 
 /** What became of a choice that was to be saved. Read the kind again after any of them. */
 export type SaveResult =
-  /** The person's list has it, read back. */
-  | { readonly kind: "saved" }
+  /** The person's list has it, read back. `didOthersChange`, here and in `failed`: another maker's program wrote the
+   *  list at the same moment, and the choices for other kinds are not what they were. Nothing is put back: read all
+   *  the kinds again, and say it. */
+  | { readonly kind: "saved"; readonly didOthersChange: boolean }
   /** No file or link has this kind here, as for {@link KindResult}. */
   | { readonly kind: "unknownKind" }
   /** The app is not installed any more, or does not open the kind. */
@@ -140,8 +142,9 @@ export type SaveResult =
    *  It can come where the kind's own default is shown, for a fault in another line. */
   | { readonly kind: "choicesUnreadable" }
   /** It was not written, or for the web only half. Saving it again is safe. */
-  | { readonly kind: "failed" }
-  /** In a sandbox nothing was done. `timedOut`: it may still be saved. */
+  | { readonly kind: "failed"; readonly didOthersChange: boolean }
+  /** In a sandbox nothing was done. `timedOut`: it is not known. Another save may be under way that does not end, or a
+   *  disk does not answer. */
   | KindsUnavailable;
 
 /** The apps for a selection. */

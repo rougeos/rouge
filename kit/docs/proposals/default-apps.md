@@ -377,13 +377,25 @@ through a shell, as the system values for sound are written.
   first, by the tool's own strict rule and not by our reader's, which passes over a bad line. If the list
   would not load, it writes nothing and says why.
   - The same for a list that loads and has none of the tool's groups: it starts from an empty one then too.
-  - A check gives the tool itself some two thousand lists, each one byte away from a good one, and holds that none
+  - A check gives the tool itself 1,832 lists, each one byte or one line away from a good one, and holds that none
     that we call whole loses a choice.
 - **A list that is a link** is written where it leads. The tool follows links by itself and looks for a path that is not
   whole in the folder it runs in, so it is run in the list's. A chain of links that it would follow to another file
   is not written.
 - **The choice is read back**, and only then said to be saved. The tool is ended if it takes more than 10 s; it
   replaces the list in one step, so the list is then the old one or the new one.
+- **One save at a time for the person, over all processes** (T1051; the rule is the kit coordinator's, 2026-12-23). The
+  tool reads the whole list and writes it again, so of two at once one would be lost. A lock on
+  `$XDG_RUNTIME_DIR/rouge-default-apps.lock` is held around the reading, the tool and the reading back.
+  - It is held by what does the work: the thread that reads and writes, and the tool itself, which inherits it. A
+    caller that stops waiting does not let it go. Neither does a process that ends while its tool runs: the lock
+    goes when the tool has ended too.
+  - A save waits for it at most 10 s. Then it is said to be not known, and it writes nothing later: the person may
+    have chosen again meanwhile.
+  - With no run-time folder, or no lock to be had in it, nothing is written.
+  - **Not covered: another maker's program that writes the list,** `gio mime` typed by hand among them. It takes no
+    lock of ours. So the reading back also looks whether the choices for other kinds are what they were just before.
+    If not, the answer says it, and nothing is put back.
 
 The image has GIO's: `/usr/bin/gio`; the freedesktop `xdg-mime` is not on it (OS coordinator,
 tried on the image in a throwaway account, 2026-12-22). What was seen:

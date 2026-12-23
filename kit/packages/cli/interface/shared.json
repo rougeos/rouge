@@ -62,6 +62,10 @@
       "extensions": "readonly extensions: readonly string[]",
       "found": "readonly found: AppsAnswer"
     },
+    "SaveAnswer": {
+      "kind": "readonly kind: \"saved\" | \"failed\" | \"unknownKind\" | \"appUnavailable\" | \"choicesUnreadable\" | \"sandboxed\" | \"timedOut\"",
+      "didOthersChange": "readonly didOthersChange?: boolean"
+    },
     "NativeMatchCancel": {
       "cancel": "cancel(): void"
     },

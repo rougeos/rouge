@@ -199,12 +199,16 @@ test("a kind is answered as a file is, with what to show of it", async () => {
 });
 
 test("a choice that is saved says what became of it", async () => {
-  for (const kind of ["saved", "unknownKind", "appUnavailable", "choicesUnreadable", "failed"]) {
-    answer = kind;
-    assert.deepEqual(await saveDefaultApp("a/b", viewer.id), { kind });
+  const results = [
+    { kind: "saved", didOthersChange: false }, { kind: "failed", didOthersChange: true },
+    { kind: "unknownKind" }, { kind: "appUnavailable" }, { kind: "choicesUnreadable" },
+  ];
+  for (const result of results) {
+    answer = result;
+    assert.deepEqual(await saveDefaultApp("a/b", viewer.id), result);
   }
   for (const reason of ["sandboxed", "timedOut"]) {
-    answer = reason;
+    answer = { kind: reason };
     assert.deepEqual(await saveDefaultApp("a/b", viewer.id), { kind: "unavailable", reason });
   }
   assert.deepEqual(calls.splice(-7), Array(7).fill(["a/b", viewer.id]));

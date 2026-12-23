@@ -270,20 +270,28 @@ pub fn apps_for_kinds(env: &Env, kind: Option<String>) -> Result<Object<'_>> {
     })
 }
 
+/// What became of a choice, by name. `didOthersChange`: of `saved` and `failed`, whether the choices for other kinds
+/// changed meanwhile.
+#[napi(object)]
+pub struct SaveAnswer {
+    pub kind: String,
+    pub did_others_change: Option<bool>,
+}
+
 /// JavaScript thread: saves the installed app `id` as the one that opens `kind`, by any of its names and not
-/// trusted. What became of it, by name.
+/// trusted.
 #[napi(ts_return_type = "Promise<SaveAnswer>")]
 pub fn save_default_app(env: &Env, kind: String, id: String) -> Result<Object<'_>> {
     on_a_thread(env, move |places| {
-        let answer = match save::save(&kind, &id, places, disks()) {
-            Saved::Saved => "saved",
-            Saved::UnknownKind => "unknownKind",
-            Saved::AppUnavailable => "appUnavailable",
-            Saved::ChoicesUnreadable => "choicesUnreadable",
-            Saved::Unavailable(Unavailable::Sandboxed) => "sandboxed",
-            Saved::Unavailable(Unavailable::TimedOut) => "timedOut",
-            Saved::Failed => "failed",
+        let (kind, did_others_change) = match save::save(&kind, &id, places, disks()) {
+            Saved::Saved { did_others_change } => ("saved", Some(did_others_change)),
+            Saved::UnknownKind => ("unknownKind", None),
+            Saved::AppUnavailable => ("appUnavailable", None),
+            Saved::ChoicesUnreadable => ("choicesUnreadable", None),
+            Saved::Unavailable(Unavailable::Sandboxed) => ("sandboxed", None),
+            Saved::Unavailable(Unavailable::TimedOut) => ("timedOut", None),
+            Saved::Failed { did_others_change } => ("failed", Some(did_others_change)),
         };
-        answer.to_string()
+        SaveAnswer { kind: kind.into(), did_others_change }
     })
 }

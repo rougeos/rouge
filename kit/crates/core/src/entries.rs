@@ -558,10 +558,10 @@ impl Defaults {
         read_list(file).map_or_else(|_| Defaults { is_unread: true, ..Default::default() }, |bytes| Defaults::parse(&bytes.unwrap_or_default()))
     }
 
-    /// The kinds that have a line.
-    #[cfg(test)]
-    pub(crate) fn kinds(&self) -> impl Iterator<Item = &str> {
-        self.lines.keys().map(String::as_str)
+    /// The list without its lines for `kinds`.
+    pub(crate) fn without(mut self, kinds: &[String]) -> Defaults {
+        self.lines.retain(|kind, _| !kinds.contains(kind));
+        self
     }
 
     /// What the line for `kind` names; none is an empty list.

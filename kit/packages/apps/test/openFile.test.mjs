@@ -611,6 +611,9 @@ test("a kind has the apps that a file of it has, the person's choice with them",
 
 test("a choice is saved by the platform's own tool, and files go by it", options, async () => {
   const choices = at("config/mimeapps.list");
+  const before = process.env.XDG_RUNTIME_DIR;
+  mkdirSync(at("run"), { recursive: true });
+  process.env.XDG_RUNTIME_DIR = at("run");
   entry("org.example.One", "Exec=/bin/true %f", `${KIND};x-scheme-handler/http;x-scheme-handler/https`);
   entry("org.example.Two", "Exec=/bin/true %f");
   const chosen = async (kind) => {
@@ -620,11 +623,11 @@ test("a choice is saved by the platform's own tool, and files go by it", options
   try {
     assert.deepEqual(await chosen(KIND), [undefined, undefined, "noDefault"]);
     for (const id of ["org.example.Two", "org.example.One"]) {
-      assert.deepEqual(await saveDefaultApp(KIND, id), { kind: "saved" });
+      assert.deepEqual(await saveDefaultApp(KIND, id), { kind: "saved", didOthersChange: false });
       assert.deepEqual(await chosen(KIND), [id, "person", undefined]);
       assert.deepEqual(await openFile(file("saved.kit")), { kind: "delivered", app: { id, name: id } });
     }
-    assert.deepEqual(await saveDefaultApp("x-scheme-handler/https", "org.example.One"), { kind: "saved" });
+    assert.deepEqual(await saveDefaultApp("x-scheme-handler/https", "org.example.One"), { kind: "saved", didOthersChange: false });
     assert.match(readFileSync(choices, "utf8"), /^x-scheme-handler\/http=org\.example\.One\.desktop$/m);
     // Nothing is written for a choice that cannot be made, or over a list with a line that the tool cannot read.
     const damaged = `${readFileSync(choices, "utf8")}no known line\n`;
@@ -634,6 +637,8 @@ test("a choice is saved by the platform's own tool, and files go by it", options
     assert.deepEqual(await saveDefaultApp("x-kit/none", "org.example.Two"), { kind: "unknownKind" });
     assert.equal(readFileSync(choices, "utf8"), damaged);
   } finally {
+    if (before === undefined) delete process.env.XDG_RUNTIME_DIR;
+    else process.env.XDG_RUNTIME_DIR = before;
     rmSync(choices, { recursive: true, force: true });
   }
 });

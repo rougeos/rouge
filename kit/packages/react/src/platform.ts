@@ -56,8 +56,11 @@ export interface KindAnswer {
 }
 
 /** What became of an app that was to be saved as a kind's default. */
-export type SaveAnswer =
-  | "saved" | "unknownKind" | "appUnavailable" | "choicesUnreadable" | "sandboxed" | "timedOut" | "failed";
+export interface SaveAnswer {
+  readonly kind: "saved" | "failed" | "unknownKind" | "appUnavailable" | "choicesUnreadable" | "sandboxed" | "timedOut";
+  /** Of the first two: the choices for other kinds changed meanwhile. */
+  readonly didOthersChange?: boolean;
+}
 
 /** One request to open files, or to start an app, to give it up: what became of each, in their order. */
 export interface NativeOpenRequest {

@@ -35,6 +35,8 @@ Each entry says what changed, and one of:
   - `saved` was read back. The next file that is opened goes by it.
   - `choicesUnreadable`: the person's list is damaged. Nothing is written, so that no other choice is lost.
   - `https` saves the browser for http too.
+  - Two apps that save at the same moment wait for each other, and both choices are kept (T1051).
+    `didOthersChange` says that a program of another maker changed other choices meanwhile.
   - No reset yet (T575). Build the native module again.
 - **New. The default app for a kind of file, with no file: `appsForKind(kind)` and `openableKinds()`** of
   `@rouge-kit/apps` (T999; [packages/apps/README.md](../packages/apps/README.md), "Kinds of file"). For Settings'

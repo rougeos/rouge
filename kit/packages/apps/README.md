@@ -176,6 +176,11 @@ if (result.kind !== "saved") say(result);
 - **Save also the app that is the default already,** when its `defaultFrom` is `onlyApp` and the person picks it:
   a second app that is installed later then changes nothing.
 - **`saved`** means that the choice was read back. The next `appsForKind` and the next file opened go by it.
+- **Two apps may save at the same moment,** Settings and Files say: each waits for the other, for up to 10 seconds,
+  and both choices are kept. One that waited in vain is `timedOut`, and is not written later.
+- **`didOthersChange`,** of `saved` and `failed`: choices for other kinds changed meanwhile. Only a program that is not
+  ours can do that, since it does not wait for us, nor we for it. Nothing is put back. Read all the kinds again,
+  and say it.
 - **`choicesUnreadable`:** the list of the person's choices has something that would make the system's tool lose the
   others. Nothing was written. `appsForKind` may still show a default, for it passes over a damaged line.
 - **`failed`:** nothing was written, or for the web only http. It can be saved again.

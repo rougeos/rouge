@@ -16,6 +16,15 @@ export async function saveDefaultApp(kind: string, appId: string): Promise<SaveR
   if (!host.saveDefaultApp) {
     throw new Error("saving a default app: the native module is older than @rouge-kit/apps; build it again");
   }
-  const answer = await host.saveDefaultApp(kind, appId);
-  return answer === "sandboxed" || answer === "timedOut" ? { kind: "unavailable", reason: answer } : { kind: answer };
+  const { kind: answer, didOthersChange = false } = await host.saveDefaultApp(kind, appId);
+  switch (answer) {
+    case "saved":
+    case "failed":
+      return { kind: answer, didOthersChange };
+    case "sandboxed":
+    case "timedOut":
+      return { kind: "unavailable", reason: answer };
+    default:
+      return { kind: answer };
+  }
 }
