@@ -29,6 +29,11 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. A picture shown twice stays when one of the two goes** (T102). Two `Image`s with the same
+  `bytes` array share them. When one that had rendered more than once was removed, the other lost
+  them too, and stayed empty from the next time it had to decode: a thumbnail shown right after
+  another panel with the same one, or a row's after the panel closed and the row changed size.
+
 - **Note. Autocorrect also corrects the common slips: "teh" becomes "the"** (T343; the owner's
   choice; `crates/autocorrect/README.md`). On Linux, in a field that corrects (a `TextArea` as it
   is, or `spelling="correct"`).
