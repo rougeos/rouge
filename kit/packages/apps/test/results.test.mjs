@@ -35,6 +35,7 @@ test("each answer has its own fields and no other", async () => {
     [{ kind: "kindNotOpened", app, fileKind }, { kind: "kindNotOpened", app, fileKind }],
     [{ kind: "nameNotCarried", app }, { kind: "nameNotCarried", app }],
     [{ kind: "refused", app, reason: "byApp" }, { kind: "refused", app, reason: "byApp" }],
+    [{ kind: "refused", app, reason: "notInHome" }, { kind: "refused", app, reason: "notInHome" }],
     [{ kind: "refused", reason: "sandboxed" }, { kind: "refused", reason: "sandboxed" }],
     [{ kind: "noAnswer", app }, { kind: "noAnswer", app }],
     [{ kind: "startFailed", app }, { kind: "startFailed", app }],

@@ -42,6 +42,7 @@ Each entry says what changed, and one of:
   - An app is offered only for the kinds its entry declares by name: `image/*` counts for none. An
     editor that declares `text/plain` is offered for scripts and JSON too, by the system's own list.
   - Our own apps cannot be given a name that is not text yet (T663): the answer is `nameNotCarried`.
+  - An app that opens only what is in Home says so: `refused`, with the reason `notInHome`.
   - To use it: add `"@rouge-kit/apps": "*"` to the app's dependencies, run `npm install` at the
     root, and build the native module again.
 

@@ -50,8 +50,9 @@ export type OpenResult =
   | { readonly kind: "kindNotOpened"; readonly app: InstalledApp; readonly fileKind: string }
   /** This app cannot be given this name: it is not text, or is too long. */
   | { readonly kind: "nameNotCarried"; readonly app: InstalledApp }
-  /** The app refused the request for another reason of its own. */
-  | { readonly kind: "refused"; readonly reason: "byApp"; readonly app: InstalledApp }
+  /** The app refused the request: it opens only what is in Home and the file is not (`notInHome`), or
+   *  for another reason of its own. */
+  | { readonly kind: "refused"; readonly reason: "notInHome" | "byApp"; readonly app: InstalledApp }
   /** The app was asked and gave no answer in time. It may have the file: never sent again. */
   | { readonly kind: "noAnswer"; readonly app: InstalledApp }
   /** The app could not be started, or needs a terminal. */
@@ -95,7 +96,7 @@ export function resultOf(answer: AppsAnswer): OpenResult | AppsResult {
     case "startFailed":
       return { kind, app };
     case "refused":
-      return answer.reason === "sandboxed" ? { kind, reason: "sandboxed" } : { kind, reason: "byApp", app };
+      return answer.reason === "sandboxed" ? { kind, reason: "sandboxed" } : { kind, reason: answer.reason === "notInHome" ? "notInHome" : "byApp", app };
     case "fileUnreadable":
       return { kind, code: answer.isTimedOut ? "ETIMEDOUT" : answer.errno ? getSystemErrorName(-answer.errno) : undefined };
     case "cancelled":

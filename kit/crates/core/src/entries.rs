@@ -257,6 +257,26 @@ pub fn parse_entry(id: &str, file: &Path, is_image: bool, bytes: &[u8], locale: 
     Parsed::App(Box::new(e))
 }
 
+/// Whether a shell would run argument `at`, the file's name: a shell is named before it, and it is what
+/// follows a `-c` (`sh -c %f`, also behind `env`, or as a Flatpak's `--command=sh`). A file named
+/// `a;reboot;.png` would then be a command. A name that a shell only passes on is an argument as any
+/// other: `sh -c 'view "$1"' sh %f`. A script's own `-c` is taken for the shell's: which words are a
+/// shell's options is not known here.
+fn is_run_by_a_shell(args: &[Vec<u8>], at: usize) -> bool {
+    const SHELLS: [&[u8]; 12] = [b"sh", b"bash", b"rbash", b"dash", b"ash", b"zsh", b"ksh", b"mksh", b"yash", b"fish", b"csh", b"tcsh"];
+    let is_shell = |a: &Vec<u8>| {
+        let program = a.strip_prefix(b"--command=").unwrap_or(a);
+        program.rsplit(|&b| b == b'/').next().is_some_and(|name| SHELLS.contains(&name))
+    };
+    // Read up to the first slash: a file's name at the end of an option has no say in it.
+    let takes_code = |a: &Vec<u8>| {
+        let option = a.split(|&b| b == b'/').next().unwrap_or(a);
+        option.starts_with(b"--command") || (option.starts_with(b"-") && !option.starts_with(b"--") && option.contains(&b'c'))
+    };
+    let is_passed_over = |a: &Vec<u8>| a.starts_with(b"-") || matches!(&a[..], b"@@" | b"@@u");
+    args[..at].iter().any(is_shell) && (takes_code(&args[at]) || args[..at].iter().rev().take_while(|a| is_passed_over(a)).any(takes_code))
+}
+
 /// Why a command line cannot be made into arguments for a file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BadCommand {
@@ -267,8 +287,8 @@ pub enum BadCommand {
     Malformed,
     /// A field code that is not one, or a percent sign or a code's letter inside quotes. Or a place
     /// for the file inside another word, but for the end of an option (`--file=%f`): `sh -c 'view
-    /// '%f` would have the shell read the file's name as a command. Or a code in the program's own
-    /// word, where the file itself could be what is run.
+    /// '%f` would have the shell read the file's name as a command, as `sh -c %f` would. Or a code in
+    /// the program's own word, where the file itself could be what is run.
     BadCode,
     /// No place for a file (`%f`, `%F`, `%u`, `%U`), or more than one.
     NoPlace,
@@ -281,7 +301,7 @@ impl Entry {
     pub fn command(&self, path: &[u8]) -> Result<Vec<Vec<u8>>, BadCommand> {
         let line = self.exec.as_deref().ok_or(BadCommand::None)?;
         let mut out = Args::default();
-        let mut places = 0;
+        let (mut places, mut place) = (0, 0);
         for word in words(line)? {
             let is_program = out.0.is_empty();
             // `%i` alone is two arguments, or none.
@@ -320,7 +340,7 @@ impl Entry {
                     if word.len() != 2 && !(is_option && at == word.len()) {
                         return Err(BadCommand::BadCode);
                     }
-                    places += 1;
+                    (places, place) = (places + 1, out.0.len());
                 }
                 match code {
                     b'f' | b'F' => arg.extend_from_slice(path),
@@ -345,7 +365,11 @@ impl Entry {
             Some(program) if program.is_empty() => return Err(BadCommand::Malformed),
             Some(_) => {}
         }
-        if places == 1 { Ok(out.0) } else { Err(BadCommand::NoPlace) }
+        match places {
+            1 if is_run_by_a_shell(&out.0, place) => Err(BadCommand::BadCode),
+            1 => Ok(out.0),
+            _ => Err(BadCommand::NoPlace),
+        }
     }
 
     /// Whether the entry can be handed a file at all: on the bus, or by a command line with a place
@@ -660,6 +684,13 @@ mod tests {
             "/usr/bin/flatpak run --command=view --file-forwarding org.example.App @@u %U @@",
             &["/usr/bin/flatpak", "run", "--command=view", "--file-forwarding", "org.example.App", "@@u", "file:///tmp/a%20b", "@@"],
         );
+        // A shell that passes the name on, or runs a script with it; and a `-c` with no shell.
+        ok(r#"sh -c 'view "$1"' sh %f"#, &["sh", "-c", r#"view "$1""#, "sh", "/tmp/a b"]);
+        ok("bash -e /opt/view --file=%f", &["bash", "-e", "/opt/view", "--file=/tmp/a b"]);
+        ok("sh /opt/view -o%f", &["sh", "/opt/view", "-o/tmp/a b"]);
+        ok("view -c %f", &["view", "-c", "/tmp/a b"]);
+        ok("/usr/bin/flatpak run --command=view org.example.App -c @@ %f @@", &["/usr/bin/flatpak", "run", "--command=view", "org.example.App", "-c", "@@", "/tmp/a b", "@@"]);
+        ok("flatpak run --command=sh org.example.App /app/view @@ %f @@", &["flatpak", "run", "--command=sh", "org.example.App", "/app/view", "@@", "/tmp/a b", "@@"]);
         // Nothing here is a shell's: what would be its signs are words like any other.
         ok("view $HOME ; rm > x | y `z` & %f", &["view", "$HOME", ";", "rm", ">", "x", "|", "y", "`z`", "&", "/tmp/a b"]);
     }
@@ -668,6 +699,14 @@ mod tests {
     fn a_command_line_that_cannot_be_trusted_with_a_file_is_refused() {
         for (exec, why) in [
             (r#"sh -c "view %f""#, BadCommand::BadCode),
+            // Alone in its word, and what a shell runs.
+            ("sh -c %f", BadCommand::BadCode),
+            ("/usr/bin/bash -e -lc -- %f", BadCommand::BadCode),
+            ("env A=b dash -c %u", BadCommand::BadCode),
+            ("bash -o pipefail -c %f", BadCommand::BadCode),
+            ("fish --command=%f", BadCommand::BadCode),
+            ("fish -c%f", BadCommand::BadCode),
+            ("/usr/bin/flatpak run --branch=stable --command=sh --file-forwarding org.example.App -c @@ %f @@", BadCommand::BadCode),
             ("sh -c 'view %f'", BadCommand::BadCode),
             (r"view \%f", BadCommand::BadCode),
             // A place for the file inside a word, where another program could read it as its own.

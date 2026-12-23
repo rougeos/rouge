@@ -64,13 +64,21 @@ Only `delivered` handed the file over, and `noAnswer` may have. No second app is
 | `appMissing` | | `openFileWith`: that app is not installed any more, or is disabled. |
 | `kindNotOpened` | `app`, `fileKind` | The app does not open this kind. |
 | `nameNotCarried` | `app` | The app cannot be given this name: it is not text, which our own apps cannot take yet, or it is too long. |
-| `refused` | `reason`, `app` | `byApp`: the app refused for another reason of its own. `sandboxed` (no `app`): this app runs in a sandbox, where files are not opened this way yet. |
+| `refused` | `reason`, `app` | `notInHome`: the app opens only what is in Home, and the file is not. `byApp`: the app refused for another reason of its own. `sandboxed` (no `app`): this app runs in a sandbox, where files are not opened this way yet. |
 | `noAnswer` | `app` | The app was asked and gave no answer in time. It may have the file: do not send it again. |
 | `startFailed` | `app` | The app could not be started, or needs a terminal. |
 
 - **`fileKind`** is a MIME type, for code and never to show.
 - **An app's `name`** is safe to show, and is the only text of a result that is.
 - **On a Mac, in development,** no app is installed this way: every file gives `noApp`.
+
+## Limits
+
+- **An app is offered only when its entry has a place for a file.** Of 449 real entries that declare a
+  kind, 39 have none and are left out. Some systems add the file at the end of such a line; here the app
+  is not offered, since nothing says that it would read it.
+- **An entry that would have a shell run the file's name is left out** (`sh -c %f`, `sh -c 'view '%f`): a
+  name can hold a command. `sh -c 'view "$1"' sh %f` is taken.
 
 ## Checks
 

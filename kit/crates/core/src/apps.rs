@@ -92,6 +92,8 @@ pub enum Unreadable {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RefusedBy {
     App(App),
+    /// The app opens only what is in Home, and the file is not.
+    NotInHome(App),
     /// This process runs in a sandbox, which this way of opening cannot serve.
     Sandbox,
 }
@@ -600,6 +602,8 @@ fn refused(name: &str, app: App, kind: String) -> Outcome {
         Outcome::FileUnreadable(Unreadable::ByApp)
     } else if is(Refusal::Stalled { path: None }) {
         Outcome::FileUnreadable(Unreadable::TimedOut)
+    } else if is(Refusal::NotInHome) {
+        Outcome::Refused(RefusedBy::NotInHome(app))
     } else {
         Outcome::Refused(RefusedBy::App(app))
     }
@@ -1121,7 +1125,9 @@ mod tests {
             (refusal(Refusal::NotText), Outcome::NameNotCarried(a())),
             (refusal(Refusal::Unreadable { path: "/x".into() }), Outcome::FileUnreadable(Unreadable::ByApp)),
             (refusal(Refusal::Stalled { path: None }), Outcome::FileUnreadable(Unreadable::TimedOut)),
+            (refusal(Refusal::NotInHome), Outcome::Refused(RefusedBy::NotInHome(a()))),
             (refusal(Refusal::TooFast), Outcome::Refused(RefusedBy::App(a()))),
+            (refusal(Refusal::NotACopy), Outcome::Refused(RefusedBy::App(a()))),
             (Reply::Refused("org.example.Other".into()), Outcome::Refused(RefusedBy::App(a()))),
         ] {
             let (got, sent) = w.open_with("files/a.png", None, reply);

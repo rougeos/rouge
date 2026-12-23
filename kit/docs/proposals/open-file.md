@@ -82,7 +82,7 @@ export type AppsResult =
 | `appMissing` | | `openFileWith` only: that app is no longer installed, or is disabled. |
 | `kindNotOpened` | `app`, `fileKind` | `openFileWith`: the app does not declare this kind. Either call: the running app refused it for that. |
 | `nameNotCarried` | `app` | This app cannot be given this name, because it is not text or is too long. |
-| `refused` | `reason`, `app` | `byApp`: the app refused for another reason: a folder outside what it shows (T630), too many calls. `sandboxed`, with no `app`: the caller runs in a sandbox. |
+| `refused` | `reason`, `app` | `notInHome`: the app opens only what is in Home, and the file is not (T630). `byApp`: the app refused for another reason, such as too many calls. `sandboxed`, with no `app`: the caller runs in a sandbox. |
 | `noAnswer` | `app` | The app was asked and did not answer in time. It may have the file: nothing is sent again. |
 | `startFailed` | `app` | The app could not be started, or needs a terminal. |
 
@@ -212,6 +212,9 @@ unit as the caller.
 - **A place for a file stands alone, or ends an option** that has no quotes in it (`%f`, `--file=%f`,
   `-o%f`). Anywhere else, or with a percent sign inside quotes, the line is unusable: in `sh -c 'view
   '%f` a shell would read the file's name as a command.
+- **Nor may the name be the very thing that a shell runs:** in a line that names a shell, what follows a
+  `-c` (`sh -c %f`, also behind `env` or as a Flatpak's `--command=sh`). A name that a shell only passes on
+  is an argument as any other: `sh -c 'view "$1"' sh %f` is taken.
 - **The person's choice is the first app of its line.** If that one is gone, the person is asked and the
   next is not taken. A file whose name gives it two kinds with two different choices asks too.
 - **`text/plain` counts for the image's text kinds,** and for no other: scripts, JSON and the like, 37 today,
@@ -248,8 +251,8 @@ unit as the caller.
 - **A pipe or a device put in a file's place** between the look and the opening is opened, without
   waiting, and then left out. In the same way a folder can be changed for a link and entered. A pinned
   opening (T690) replaces this.
-- **A command line can still name a shell itself:** `sh -c %f` runs the file's name as a command. The
-  entry's own author asked for that, and could as well run any other program.
+- **Only shells are known by name.** An entry that gives the file's name to another program as its code
+  (`python -c %f`) is taken: its own author asked for that, and could as well run anything else.
 
 ## The chooser, and Files drawing it (step 2, not built)
 
