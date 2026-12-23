@@ -124,6 +124,7 @@ Popped out, a transfer goes on: only its view is made again.
 - **While work is under way** (T858) the person's close of any window waits for the app's answer, half a
   second at most, as the one window's does today. Files' last browser is not its last window when a
   transfer or a chooser is open beside it, and its collapsed transfers must still go somewhere (D524).
+  An app that says which window the work belongs to is asked for that one and for the last one only.
 
 **The `id` says which window it is.** One that a commit removes closes, and one that it adds opens, at a
 size of its own.
@@ -133,7 +134,9 @@ size of its own.
   (T858), unchanged.
 - **Nothing is missing in between.** When one commit removes a window and adds another, the old one goes
   once the new one has its first frame, at most half a second later. So Files' last browser can close
-  into its transfers, as the owner asked (T799), whatever else is open.
+  into its transfers, as the owner asked (T799), whatever else is open. Should the new one be replaced
+  before its first frame, the old one waits for the one in its place, within the same half second.
+  Another window's frame never ends that wait.
 - **What happens to a window reaches that window.** Every event names it by its element, which is never
   used twice. A close, a resize or a late answer for one that is gone is dropped, and never reaches the
   one in its place.
