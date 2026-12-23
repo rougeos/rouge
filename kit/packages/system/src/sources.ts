@@ -1,6 +1,8 @@
 // The sources an app may read, one typed value each (D228, kit/system/README.md). A source names
-// the helper's family that serves it and turns the helper's JSON into its type; the list grows by
-// need, and is never a general binding to the bus.
+// the helper's family that serves it and turns the helper's JSON into its type, or, where the
+// value is in files alone, reads it in the app's own process; the list grows by need, and is never
+// a general binding to the bus.
+import { observeStandardFolders, type StandardFolders } from "./standardFolders.ts";
 
 /** What a source holds: not known yet (or the helper is away), no service to ask, or a value. */
 export type SystemValue<T> =
@@ -8,7 +10,19 @@ export type SystemValue<T> =
   | { readonly kind: "noService" }
   | { readonly kind: "value"; readonly value: T };
 
-export interface Source<T> {
+export type Source<T> = HelperSource<T> | OwnSource<T>;
+
+/** A source read in the app's own process, from files alone: no helper. */
+export interface OwnSource<T> {
+  /** A family of its own: it holds this source and no other. */
+  readonly family: string;
+  readonly name: string;
+  /** Calls `onValue` with the value once it is read, never at once, and with each new one, until
+   *  the returned function is called. */
+  readonly observe: (onValue: (value: T) => void) => () => void;
+}
+
+export interface HelperSource<T> {
   /** The helper's family (`kit-system FAMILY`). */
   readonly family: string;
   /** The source's name on the helper's lines. */
@@ -19,7 +33,7 @@ export interface Source<T> {
 }
 
 /** A source that takes writes of `W`: a request, whose answer is the value read back. */
-export interface WritableSource<T, W> extends Source<T> {
+export interface WritableSource<T, W> extends HelperSource<T> {
   /** The write as the helper's JSON. */
   readonly write: (value: W) => unknown;
 }
@@ -62,7 +76,7 @@ function readBattery(json: unknown): Battery {
   };
 }
 
-const battery: Source<Battery> = { family: "power", name: "power.battery", read: readBattery };
+const battery: HelperSource<Battery> = { family: "power", name: "power.battery", read: readBattery };
 
 /** The power family: the battery. */
 export const power = { battery } as const;
@@ -195,3 +209,8 @@ const current: WritableSource<MediaPlayer, MediaPlayerWrite> = {
 
 /** The player family: the media player shown. */
 export const player = { current } as const;
+
+const standard: OwnSource<StandardFolders> = { family: "folders", name: "folders.standard", observe: observeStandardFolders };
+
+/** The folders family: the person's Documents and Downloads. */
+export const folders = { standard } as const;
