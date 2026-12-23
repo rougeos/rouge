@@ -21,7 +21,7 @@ if [ ! -e "$D/root/done" ]; then
     if [ -L "$l" ] && [ ! -e "$l" ]; then t=$(readlink "$l"); [ -e "/usr/lib64/$t" ] && ln -sf "/usr/lib64/$t" "$l"; fi
   done
   # Chromium's packages put some of its libraries in folders of their own.
-  ls -d "$D"/root/usr/lib64/*/ | while read -r d; do ls "$d"*.so* >/dev/null 2>&1 && echo "${d%/}"; done > "$D/root/libdirs" || true
+  ls -d "$D"/root/usr/lib64/*/ "$D"/root/usr/lib64/pipewire-*/jack/ 2>/dev/null | while read -r d; do ls "$d"*.so* >/dev/null 2>&1 && echo "${d%/}"; done > "$D/root/libdirs" || true
   touch done
   cd - >/dev/null
 fi

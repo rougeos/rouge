@@ -65,15 +65,15 @@ PAGE = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>first-frame</t
 </head><body><script>
 const fill = () => { document.body.innerHTML = "<i></i>".repeat(60) + "<p>The quick brown fox jumps over the lazy dog</p>"; };
 LATE ? setTimeout(fill, 300) : fill();
-// The page's own sign: its content is there and two frames have been asked for since.
-const drawn = new Promise(done => {
-  const look = () => document.querySelector("p") ? requestAnimationFrame(() => requestAnimationFrame(done)) : requestAnimationFrame(look);
+// The page's own sign: its content is there. (Not by animation frames: a hidden window gets none.)
+const filled = new Promise(done => {
+  const look = () => document.querySelector("p") ? done() : setTimeout(look, 5);
   look();
 });
 </script></body></html>"""
 
 # Shown at once; or hidden (HIDDEN) until ready-to-show, until the page's own
-# sign, or until a copy of the drawn page was taken after that sign. A line on stdin opens another. Each step is told with its time.
+# sign, or until a copy of the page was taken after that sign. A line on stdin opens another. Each step is told with its time.
 ELECTRON = """const { app, BrowserWindow } = require("electron");
 const mark = name => console.log("mark", name, Date.now());
 const open = () => {
@@ -82,8 +82,8 @@ const open = () => {
   const show = () => { mark("show"); win.show(); };
   win.once("ready-to-show", () => { mark("ready-to-show"); if (hidden === "ready") show(); });
   win.webContents.once("did-finish-load", () => mark("did-finish-load"));
-  win.loadURL(process.env.PAGE).then(() => win.webContents.executeJavaScript("drawn.then(() => 1)"))
-    .then(() => { mark("page-drawn"); if (hidden === "copied") return win.webContents.capturePage(); if (hidden === "sign") show(); })
+  win.loadURL(process.env.PAGE).then(() => win.webContents.executeJavaScript("filled.then(() => 1)"))
+    .then(() => { mark("page-filled"); if (hidden === "copied") return win.webContents.capturePage(); if (hidden === "sign") show(); })
     .then(copy => { if (copy) { mark("copied"); show(); } });
 };
 app.whenReady().then(open);

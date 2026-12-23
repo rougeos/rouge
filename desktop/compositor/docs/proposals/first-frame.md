@@ -21,15 +21,15 @@ judgement, not tried.
 - **GTK, Qt and FeatherPad windows come with their content** in their first frame (M).
 - **Firefox, Chromium, GNOME Text Editor and Electron do not.** From a cold start the page or the
   text comes 19 to 191 ms after the window (M).
-- **An Electron app hidden until `ready-to-show` still shows one blank frame here**, about 18 ms, with
-  neither its page nor its menu bar (M). Electron sends that event when the page has been laid out,
-  before it is drawn (D: its source, version 45.8.2). Whether the window really stays hidden until
-  the event is not proven yet (section 2, "Not settled").
-- **That one frame is the case the compositor can take away safely**: its picture is wholly one
-  color, which no other window tried here was, X11 Electron's apart (M).
+- **Electron's way of hiding a window until its page is ready works here** (M). While a page took 1 s
+  to come, no window of the app existed for the compositor. It came with the app's `show()`.
+- **One blank frame is left, about 18 ms, when that window has the system's frame** (M, every start).
+  With `frame: false` there was none: the first frame held the page in 6 starts of 6 (M).
+- **That one frame is the case the compositor can take away safely**: every pixel of it has the same
+  color, which was true of no window tried here that was not blank (M).
 - **Recommendation (E):** hold back a new window only while its picture is wholly one color, 100 ms
-  at most (section 4, b). Leave the other blanks to their apps, or soften them with an opening that
-  fades in (section 4, d), which is a question of look.
+  at most (section 4, b). **It does not cure Firefox**, whose page is blank for 191 ms under its own
+  toolbar, nor Chromium or the text editor.
 
 ## 2. What the apps show today
 
@@ -84,11 +84,35 @@ share of the whole first picture that is its most common color.
 - The GTK, Qt and Electron windows marked "ours" are a few lines each, with their content ready. They
   show what the toolkit does, not what every app does with it.
 
-**Not settled.** The pages here load in a few tens of milliseconds, so a window that waits for
-`ready-to-show` and one that does not come up at nearly the same time. That a slow page keeps the
-window hidden, and that an author's own sign sent after the page is drawn does or does not take away
-the last blank frame, are cases `electron-ready-slow` and `electron-sign-late` of the script. They
-have not been run.
+### Hidden windows, a terminal and a video player
+
+A second run the same day (three starts each; the pointer moved out of the pictures; the pixels
+counted leave out the window's outer 12 points, which our frame rounds, and take colors within 3 of
+255 as the same).
+
+| App | Compositor first has a window | First frame | Not of the one color in it | Content after |
+| --- | --- | --- | --- | --- |
+| Electron, page takes 1 s, shown at once | 134 ms | 173 ms, blank | its menu bar | 1,019 ms |
+| Electron, page takes 1 s, until `ready-to-show` | **1,174 ms** (`show()` was called at 1,173) | 1,192 ms, blank | **0 pixels** | 19 ms |
+| The same with `frame: false` | 1,229 ms | 1,268 ms, **the page** | half of it | at once |
+| Electron on X11, until `ready-to-show` | 159 ms | 176 ms, blank | 0 pixels | 18 ms |
+| foot (a terminal), a list of files | 43 ms | 79 ms, its text | its text and title bar | at once |
+| foot, an empty screen | 12 ms | 49 ms, empty on purpose | its title bar and cursor | at once |
+
+- The times are medians, each column by itself. In each start the window came 1 to 3 ms after the
+  app called `show()`.
+- Chromium's web app opened one second window of three wholly in one color, for 21 ms.
+
+**What failed in that run, and is not known:**
+
+- **An app's own sign.** The page was to say when its content was in and two animation frames had
+  passed. In a hidden window that sign never came (15 starts of 15), so the window never opened. An
+  author must not wait for animation frames in a hidden window. A sign sent as soon as the content is
+  in the page has not been tried.
+- **The video player** (mpv) did not start: a library was missing from the way the packages were
+  unpacked. What a player that starts black would suffer is therefore reasoned in section 4, not
+  measured.
+- Both are put right in the script, and the corrected cases have not been run.
 
 ## 3. What each toolkit offers its app's author
 
@@ -98,7 +122,7 @@ draw in it. They differ in whether they tell the author when that is.
 
 | Toolkit | The window waits by | Who says the content is ready | What is left blank |
 | --- | --- | --- | --- |
-| Electron | `show: false`, then `win.show()` on `ready-to-show` (D) | Electron, at the page's first layout | One frame (M), and all the time a page's own script takes to fill it (M). An app that loads data should show its window on a sign of its own |
+| Electron | `show: false`, then `win.show()` on `ready-to-show` (D) | Electron, at the page's first layout | One frame with the system's frame, none with `frame: false` (M). And all the time a page's own script takes to fill it (M) |
 | GTK 4, GTK 3 | not calling `present()` (`show_all()` in GTK 3) until the data is there (D) | the app | An app that presents first and loads after |
 | Qt Widgets | not calling `show()` (D) | the app; `QSplashScreen` covers a long start (D) | the same |
 | Qt Quick | `visible` is false by default (D): bind it to the data's state | the app | an app that sets `visible: true` and loads after |
@@ -107,7 +131,9 @@ draw in it. They differ in whether they tell the author when that is.
 
 - **Electron**: the documentation says `ready-to-show` comes when the page "has been rendered" and that
   there is then "no visual flash". In the source it is sent at the first layout that is not empty (D),
-  and one blank frame follows (M).
+  and with the system's frame one blank frame follows (M).
+- **An Electron app that loads its own data** needs a sign of its own, later than `ready-to-show`. That
+  sign must not wait for animation frames (M, section 2).
 - **Electron's documentation** gives two ways. `ready-to-show` is the first. For an app where
   that comes too late, it advises showing the window at once with a `backgroundColor` near the
   app's own (D). The second way is a blank window by the owner's rule, only not a white one. The
@@ -138,17 +164,22 @@ until a longest wait has passed. How strict "one color" is decides everything:
 
 | Rule | What it would have caught here (M) | Who waits for nothing |
 | --- | --- | --- |
-| The whole picture, 99.9% | Electron hidden until `ready-to-show`; Electron on X11 | An app whose window is wholly one color on purpose |
-| The whole picture, 98% | the same, the web app, the text editor | Also an empty document in the text editor: 98.5%, the same as the blank one |
-| Only below the title bar, 98% | nearly all of them | Every empty document, terminal before its prompt, new tab |
+| Every pixel of the picture the same | Electron hidden until `ready-to-show`; Electron on X11; Chromium's web app once in three second windows | A window wholly of one color on purpose. None of the apps tried |
+| 98% of the picture | also the web app from cold, and the text editor | An empty document in the text editor: 98.5%, the same as its blank window |
+| 98% of what is below the title bar | nearly all of them | Every empty document, empty terminal and new tab |
 
-**Only the first is worth building.** The blank frames it caught lasted 17 to 37 ms, so 100 ms is a
+**Only the first is worth building.** The blank frames it caught lasted 17 to 39 ms, so 100 ms is a
 longest wait with room to spare. The other two cannot tell a blank window from an empty document.
 
-**What an app of one color on purpose would suffer:** its window opens 100 ms late, every time. That
-is a video player or a game that starts black, a drawing canvas or a presentation with no bar of its
-own. An app with a title bar or a menu of its own is not touched. A second window of such an app waits
-too.
+**What an app of one color on purpose would suffer (E, not measured):** its window opens late by the
+time until its picture has a second color, and by 100 ms at most.
+
+- A video player that starts black waits until the first picture that is not all black. A film that
+  fades in slowly waits the full 100 ms.
+- A game that starts black, a drawing canvas or a full-screen slide of one color waits the full 100 ms.
+- It is the same at every opening, a second window included.
+- An app with a title bar or a menu of its own is not held. The empty terminal and the empty document
+  were not (M).
 
 **What it costs (E):** several days with its checks, in the path every window takes.
 
@@ -181,7 +212,10 @@ then hardly seen, because it is there while the window is still nearly clear.
 - Of the blanks measured here it would soften those of 19 to 56 ms well, Firefox's second window
   partly, and Firefox's cold start (191 ms) and late content (about 300 ms) not at all (E).
 - It hides short blanks only, and it does not keep the rule to the letter.
-- It is a choice of look, which goes through a design round with the owner. The cost is small (E):
+- **It goes against the design's rule**, "No entrance animation by default; frame-perfect is the
+  baseline" (owner, 2026-12-15,
+  [D62](../../../../decisions/D062-design-language-first-choices.md)). It would need the owner to judge
+  that this motion is needed. The cost is small (E):
   one opacity a window, for as long as it lasts. How our own apps' windows open would have to be the
   same.
 
@@ -194,6 +228,8 @@ that sign, and an app that would send ours can as well wait before it draws.
 
 For the owner, through the coordinator. The options can be combined.
 
-1. **(b), strict**: hold back a window that is wholly one color, 100 ms at most. The recommendation.
-2. **(d)**: new windows fade in. A question of look, for a design round.
+1. **(b), strict**: hold back a window while every pixel of it is the same color, 100 ms at most. The
+   recommendation. It takes away the last blank frame of an Electron app that hides its window, and
+   does not cure Firefox, Chromium or the text editor.
+2. **(d)**: new windows of other toolkits fade in. Against the rule of no entrance animation by default.
 3. **(a)**: leave it to the apps.
