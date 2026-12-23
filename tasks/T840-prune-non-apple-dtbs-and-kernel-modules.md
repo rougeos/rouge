@@ -1,11 +1,11 @@
 ---
 id: T840
 title: Prune non-Apple DTBs and kernel modules in Apple variant kernel (T835 B2)
-status: queued
+status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T16:13Z
+updated: 2026-12-23T16:28Z
 ---
 
 ## Goal
@@ -33,3 +33,5 @@ Measured in T835: /usr/lib/modules/7.4.0-rouge-apple is 399 MiB (144 MiB DTBs ac
 - 2026-12-23T16:13Z os-coordinator cleared d9a9e2f9d (#7044) after adding Touch Bar (DRM_ADP, DRM_PANEL_SUMMIT), built-in Mac Ethernet (TIGON3, NET_VENDOR_AQUANTIA, AQTION), USB_UAS, restoring pluggable pro PCIe NIC/audio drivers, and adding post-install assertions; signed tag rouge-apple-7.4.0-rev3 pushed to rougeos/linux-apple.
   - Note: a kernel change on variant=apple costs one cold compile (~95 min), so future kernel changes will be batched together as this rev3 batch (T840 + T604 + T601) was.
   - Next: once mac/t602-fwextract-isp (51376326551) lands, rebase mac/t840-kernel-rev3 onto main with kernel.bst pinned to rouge-apple-7.4.0-rev3 and MemorySwapMax=0 beside MemoryMax= on biometrics/wireless-load/audio-dsp, push once, and run the dtbs/apple compatible driver-coverage check on the built image.
+- 2026-12-23T16:28Z started
+- 2026-12-23T16:28Z Rebased mac/t840-kernel-rev3 onto origin/main (after 44c96245e), pinned kernel.bst to rouge-apple-7.4.0-rev3-0-g2be8c9b24e9a, added MemorySwapMax=0 to biometrics/wireless-load/audio-dsp units (HEAD f355bb345, all 4 commits SSH-signed), pushed once, and started cold variant=apple CI run 51381760279 (~95 min).
