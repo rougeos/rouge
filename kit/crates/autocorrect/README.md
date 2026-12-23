@@ -13,11 +13,11 @@ Nothing calls this crate yet: a field asks for corrections from stage 3.
 `Words::correction(word, accepted)`, for one language. A word is corrected only when every letter
 is a small letter of the language's alphabet (no capital, digit, apostrophe, dot, `@`, `/`, `_`,
 nor a letter of another script) and it is at most 32 letters long; the dictionary rejects it; the
-list does not know it (its top 300,000 words, which hold names, brands and slang that the
-dictionary lacks); and of the words one edit away that the dictionary accepts (a letter dropped,
-added or replaced, two neighbours swapped, keeping the first letter or swapping the first two),
-the most frequent is in the list's top 20,000, at least 30 times as frequent as the next one,
-and not on the never list.
+list does not know it (its top 300,000 words, which hold names, brands and slang that the dictionary
+lacks), but for the common slips below; and of the words one edit away that the dictionary accepts
+(a letter dropped, added or replaced, two neighbours swapped, keeping the first letter or swapping
+the first two), the most frequent is in the list's top 20,000, at least 30 times as frequent as the
+next one, and not on the never list.
 
 One change from the rule as the bench measured it: the shipped file holds counts for the top
 20,000 only, so a known word outside the top counts as frequent as the last word of the top.
@@ -27,13 +27,15 @@ slips 1,811 / 35 against 1,853 / 41, changes on news text 24 against 28 and on w
 against 87; German slips 1,643 / 31 against 1,687 / 33, news 34 against 40. A little less
 corrected, fewer wrong changes.
 
-Two variants lift the protection of known words for the misspellings common in print (`teh`,
-`untill`), while the owner chooses (T343): `Variant::CommonSlips` (a swap or a doubled letter,
-into one of the first 1,000 words) and `Variant::CommonTypos` (any edit, into one of the first
-1,000). They are off by default and set for the process by a dev setting (`set_variant`, from the
-canvas); their measurement is in docs/proposals/autocorrect.md, section 2.7, and their floors in
-`tests/floors.rs`. In a field checked in several languages, `correction_in` corrects only when no
-language's dictionary accepts the word and the languages' rules agree.
+The common slips: the misspellings frequent in print are among the known words (`teh`, `untill`,
+`adress`). A known word outside the top 20,000 is corrected when the correction swaps two
+neighbouring letters, drops one of a doubled pair or doubles a letter, and is one of the first
+1,000 words. Every other known word stays as typed: `wifi` never becomes `wife`. The owner chose
+this form on 2026-12-23 (T343) over the rule without it and over one that corrected any slip into
+a common word; the three are measured in docs/proposals/autocorrect.md, section 2.7.
+
+In a field checked in several languages, `correction_in` corrects only when no language's
+dictionary accepts the word and the languages' rules agree.
 
 ## Where it runs, and what it waits for
 

@@ -166,53 +166,39 @@ Whoever got the press.
 ## Other toolkits
 
 **Measured** under our compositor with `test/toolkits/activation.py` (Fedora 44's packages, aarch64). Each was
-started for a press in another app's window, then the same command again while it was open.
+started for a key pressed in another app's window, then the same command again, with that other window in front
+and the keyboard in it.
 
-| Toolkit | Started with a token | A second start, handed to the open app | Started without one |
-| --- | --- | --- | --- |
-| GTK 4.22.5 | uses it | uses it | asks for its own, naming an input event, and uses that |
-| Qt 6.11.3 (Widgets) | uses it | (has none of its own) | asks for its own with no event, and uses that |
-| Firefox 162 | uses it | uses it | asks for its own, and uses that |
-| Chromium 159 (`--app`) | uses it | **does not:** the open process asks for its own | asks for its own, and uses that |
+| Toolkit | Started with a token | A second start, handed to the open app |
+| --- | --- | --- |
+| GTK 4.22.5 | uses it | uses it |
+| Qt 6.11.3 (Widgets) | uses it | (has none of its own) |
+| Firefox 162, a new window | uses it | uses it |
+| Firefox 162, a new tab | uses it | uses it |
+| Chromium 159, a new window | uses it | uses it |
+| Chromium 159, a new tab | uses it | uses it |
+| Chromium 159, `--app` | uses it | **does not:** the open process asks for its own, and uses that |
 
 - Each that uses the token does so before its window's first buffer. The window opens in front at once, never
   behind for a moment.
-- A token an app asks for itself, for a press that went elsewhere, opens nothing. Its window gets the mark.
-- From the start to the window: 69 to 720 ms.
+- Without a token, each asks for its own and uses that. For a press that went elsewhere it opens nothing: a new
+  tab in Firefox or Chromium left the browser behind, with the mark.
+- From the start to the window: 46 to 547 ms.
 - Electron was not run. It is on Wayland by default since [38.2](https://electronjs.org/blog/tech-talk-wayland)
   and uses the token it was started with
   ([change](https://ayakael.net/mirrors/electron/commit/c9c8f5b3a3038d3ed8bbe8e4533396df64ee1231)).
 
-**Open: Chromium's second start.** Someone who presses the browser's icon while it is open would get the new
-window behind, with the mark.
+**A rule by app id is not built** (the kit coordinator, 2026-12-23). It would have let the window of an app that
+does not hand its token in count as asked for, by the app id the window claims; of Chromium's cases only `--app`
+needs it, a second window of a web app that is already open, and a program with no sandbox could have used it to
+pose as another app once:
 
-**The shape of an answer** (the kit coordinator's; for the second landing, if the figures ask for it). What
-counts is the launch the shell made, not the client's word:
-
-- A piece of the shell names the app X it starts when it asks for the token (`set_app_id`, part of the
-  protocol). Only a name given by one of the shell's own clients counts.
-- While that token is good and not spent, the first new window of app id X may spend it. Then it is gone.
-- Only a window of a client that already had one of app id X when the press came. That is Chromium's case. A
-  fresh start hands its token in, in all four toolkits, and needs no such rule. To take X's place, a program
-  would have to show itself as X beforehand.
-
-**How is a client that only claims X's id told apart?**
-
-- **A sandboxed client:** by the id its sandbox gave, once the compositor knows it (T609). The app id the
-  client sets is not looked at, so an app sandboxed as Y never takes X's place.
-- **A client with no sandbox:** it cannot be told apart for certain. Our launches put each app in a unit named
-  after its id, which the compositor could read from the client's process. That stops a mistake, not an attack:
-  a program of the same person can start a unit of any name.
-
-**What is lost if it is not told apart?** A program with no sandbox could pose as X once, for one press on X's
-icon:
-
-- The other program's window opens in front with the keyboard, where the person expects X's. It could look like
-  X and ask for a password. X's own window then opens behind, with the mark.
-- It must open its window after the press and before X's, which took 0.1 s in Chromium's case. No client is told
-  of another's press. A program with no sandbox can see X's second start among the processes; a sandboxed one
-  cannot.
-- It ends with the person's next press, and never happens while they type.
+| Chromium's second start | The token it was given | The new or open window |
+| --- | --- | --- |
+| `--new-window` | used | in front, with the keyboard |
+| a new tab | used | in front, with the keyboard |
+| `--app` | not used | behind, with the mark, once the second landing's rule holds |
+| a new tab, started without a token | (none) | behind, with the mark |
 
 **An app started from a terminal** opens under the terminal, with the mark, and the keyboard stays in the
 terminal. A shell does not make tokens, and the compositor cannot tell a program the person just started from

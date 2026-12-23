@@ -14,7 +14,9 @@ Decided elsewhere and binding here: the file manager shows a user's `user` folde
 
 ## Standard folders
 
-[D407](../decisions/D407-the-standard-folders-of-a-person.md) specifies Documents, Downloads and Projects for new accounts. Display translated labels and keep the exact on-disk names for navigation and file operations. Read the configured Documents and Downloads locations from the account’s user directories. Ignore locations outside Home, avoid duplicate Home shortcuts and recognize Projects in Home as an ordinary folder. Files never creates these on behalf of an existing account. T658 covers the sidebar design and translation. A person’s own Desktop folder remains visible in the list like any other folder.
+[D407](../decisions/D407-the-standard-folders-of-a-person.md) specifies Documents, Downloads and Projects for new accounts. Files and the Open and Save dialogs read all three locations from the account’s `user-dirs.dirs` through Kit (T660 and T689). Display translated labels and keep the exact on-disk names for navigation and file operations.
+
+Show a shortcut only for a configured folder that exists inside Home. Skip Home itself and show each destination once. For example, if `XDG_PROJECTS_DIR` points to a folder called Code, the Projects shortcut opens Code. If the entry is absent, a folder named Projects remains an ordinary folder in the listing. Files leaves existing accounts intact, including any Desktop folder. T658 covers the sidebar design and translation.
 
 ## Quick Look and native file dialogs
 
@@ -26,7 +28,23 @@ Kit supplies the Quick Look caller interface (T102). Sandboxed apps use the [Fil
 
 T659 starts with attaching a picture. Check the dialog above the caller with Files running and after it has stopped. Try two callers, a closed caller and a preview that fails. Verify that cancelling leaves the selection private. With an app that starts without broad file access, confirm one picture and check that a sibling is still inaccessible.
 
-Measure time to the first usable listing, memory and cancellation while another window is busy. Check the response to a stalled Files process. If Files crashes with two dialogs open, both callers must receive cancellation and the next request must be able to start Files. Verify that Save only grants access to the chosen destination.
+Measure time to the first usable listing, memory and cancellation while another window is busy. Keep a responsive dialog open as long as the person needs. If the caller cancels before the dialog appears, suppress the window. Ignore a late confirmation for a request that has ended.
+
+If Files crashes with two dialogs open, both callers must receive an error and the next request must be able to start Files. Verify that Save only grants access to the chosen destination.
+
+### When the selected file changes
+
+The Files and Kit integration plan (T650, T102, T681) gives each version of the selected item its own identifier. Change it when the selection changes or Files detects new content, including a replacement under the same name. Discard a late picture for an earlier identifier. If a folder reports no changes, a person may need to reopen Quick Look to see an edit.
+
+Renaming an unrelated file should leave the selected picture visible. In the T650 trial, a folder change during opening triggers one extra check of the selected entry. Files compares the parent directory, the exact row and the file’s device, inode, size, modification time and metadata change time. It can do this without scanning the folder again or waiting for a notification.
+
+The listing records names and kinds. The first open establishes the file’s identity. If the file was already replaced and no notification arrived, Quick Look reads the current file at that name.
+
+When the person moves to another item or dismisses the panel, Kit signals Files to stop opening the old item. Files closes handles it still owns. Kit closes any file handed to it, even if it arrives after dismissal.
+
+Quick Look compares the open file’s size, modification time and metadata change time before and after decoding. If they change, keep any thumbnail while retrying once from the beginning of the same file. If the file changes again, stop loading and show the ordinary icon and unavailable message until the item changes or the panel reopens.
+
+Before keeping a thumbnail (T524), Files also checks that the directory entry still refers to the same file. An open file can outlive its name.
 
 ## Opening documents
 
@@ -34,7 +52,15 @@ Measure time to the first usable listing, memory and cancellation while another 
 
 T644 covers the Files interaction using Kit T625. The first read-only window opens folders only.
 
-For T576 the Apps coordinator requested `com.rougeos.Files.desktop` as the image default for `inode/directory` wherever the image ships that entry with folder support. Installing a second app that accepts folders should leave Files as the default. A person’s explicit choice takes precedence. The default does not extend Files’ access beyond Home. OS will check the behavior on the image.
+The [image defaults](../os/docs/desktop-entries.md) include `com.rougeos.Files.desktop` for `inode/directory` where Files ships with folder support (T576). Installing another folder browser leaves that default intact. A person’s explicit choice takes precedence. The default does not extend Files’ access beyond Home.
+
+The shared chooser in Files and Settings (T644, T645) needs to distinguish a saved preference from the app that would open a file today.
+
+- With only one viewer installed, **Always** still saves a choice. If another viewer is installed later, that explicit choice holds. Opening once leaves the preference alone.
+- If the chosen viewer is missing, offer the available alternatives. Opening once preserves the original choice in case the viewer returns.
+- If preferences cannot be read, allow **Open Once** with a compatible app. Disable **Always** and explain why. Leave the preference file untouched.
+
+Use Kit’s list of compatible apps. Kit will use the image’s `text-kinds.list` to include plain-text editors for scripts and other file types the system treats as text. Keep the system’s refusal entry out of the chooser.
 
 ## First read-only window
 
@@ -116,9 +142,9 @@ Check two windows on the same folder, Back and Forward, revisiting from the side
 
 ## Open
 
-- **Dialog routing (T659, T664).** How does the portal request a window in Files, attach it to the caller and handle a stalled process? T340 and T341 cover the desktop portal service.
+- **Dialog routing (Q513, T692).** Should the desktop’s shared portal service (T340, T341) handle requests to Files and return an error if Files stops responding? Kit tried this with a real portal and simulated services. T659 and T664 cover the real dialogs and their parent windows. T625 asks whether Open gives an app permission to save changes to the chosen file.
 
-- **Thumbnail lifetime (T524, D507).** How long should Files retain thumbnails, and can Quick Look reuse them without exposing the cache directory? Check how to exclude a rebuildable cache inside app storage from history and backups.
+- **Thumbnail lifetime (T524, D507).** Should thumbnails survive sign-out and be included in history and backups (T682, Q511)? At 2×, 10,000 thumbnails in the proportions of the five sample images would take about 27 MiB of raw pixels. The proposed 32 MiB limit would also need to cover storage overhead. Quick Look reuse and the limit remain open.
 - **Folder views (T637, Q507).** [Compare the options](#folder-sort-options) for how long a local sort should last and what a person can explicitly save as a default.
 
 - **Cloud storage (Q209).** The owner included Files in the [adapter discussion](19-adapters.md) on 2026-12-21. How other apps open a cloud item, offline access and the scope of backups remain open.

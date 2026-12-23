@@ -8,6 +8,9 @@
   "kit": {
     "id": "com.rougeos.Template",
     "name": "Template",
+    "summary": "Keep a list of short notes",
+    "description": "Add short notes to a list, and remove the ones you no longer need.",
+    "icon": "icon.svg",
     "hasWindow": true,
     "minSize": [360, 280],
     "size": [480, 560],

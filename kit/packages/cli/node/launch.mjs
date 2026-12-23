@@ -242,9 +242,14 @@ function claimInstance(host, decl, { open, windowless, isNewInstance, fromBus })
   if (claim === "forwarded" || claim === "answered" || claim === "yielded") process.exit(0);
 }
 
+/** Our checks' variable for a window shown before its content (docs/environment.md): read by the
+ *  native module as it makes the window, then taken from this process's environment, so that
+ *  neither the app's code nor a program it starts (another app's launch among them) has it. */
+const TEST_SHOWS = "KIT_TEST_SHOW_BEFORE_CONTENT";
+
 /** What is this start's alone, and no child's of the app: the variables that name the shell's
- *  descriptors, and the token its own first window comes forward with (T511). */
-const START_ONLY = ["WAYLAND_SOCKET", "ROUGE_SHELL_FEED", "XDG_ACTIVATION_TOKEN"];
+ *  descriptors, the token its own first window comes forward with (T511), and that one. */
+const START_ONLY = ["WAYLAND_SOCKET", "ROUGE_SHELL_FEED", "XDG_ACTIVATION_TOKEN", TEST_SHOWS];
 
 /** The environment the app's worker starts with: the process's, without those. */
 function workerEnv() {
@@ -322,6 +327,7 @@ export async function launch({ bundle, dev, css, size, single = false, thread, t
     const url = pathToFileURL(file).href;
     const trace = process.env.KIT_HERE_TRACE ? (m) => process.stderr.write(`kit-here: ${m}\n`) : () => {};
     const start = () => {
+      delete process.env[TEST_SHOWS]; // read as the window was made (runHere), before this
       trace("importing the app");
       import(url).then(() => trace("app loaded"), (e) => failStart(host, "start", `the app's bundle ${file} failed to load`, e));
     };
@@ -342,6 +348,7 @@ export async function launch({ bundle, dev, css, size, single = false, thread, t
     if (process.platform !== "linux") throw new Error("the single-context variant is Linux only");
     globalThis.__kitHost = host; // the platform module reuses it
     host.runOnThread(title, w, h, backendArgs);
+    delete process.env[TEST_SHOWS]; // read as the call made the window's settings
     try {
       await import(pathToFileURL(file).href);
     } catch (e) {

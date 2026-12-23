@@ -1,26 +1,97 @@
 #!/bin/sh
-# Adds to the user's Flatpak installation each remote the image names
-# (/usr/share/rouge/flatpak/remotes/<name>.flatpakrepo, its key included)
-# that the installation does not have (specs/03-app-model.md section 4.1).
-# Run as the user when their session starts (rouge-flatpak-remotes.service).
+# Gives the user's Flatpak installation the remotes the image names
+# (specs/03-app-model.md section 4.1). Run as the user when their session
+# starts (rouge-flatpak-remotes.service). Two kinds:
 #
-# A remote the installation already has, enabled or disabled, is not
-# touched: not even through remote-add --if-not-exists, which would still
-# reset the remote's filter from the file. A remote the user removed is
-# added again at the next sign-in. One file that fails does not stop the
-# others; the script then exits non-zero. The directory may be given as
-# the first argument (for tests).
+#   remotes/<name>.flatpakrepo   someone else's (Flathub), its key inside the file
+#   sources/<name>.source        ours: `url=` and `title=` lines and no key. The
+#                                keys are the image's alone (/usr/share/ostree/
+#                                trusted.gpg.d), never the account's (D406)
+#
+# A .flatpakrepo remote the installation already has, enabled or disabled,
+# is not touched: not even through remote-add --if-not-exists, which would
+# still reset the remote's filter from the file. One of ours is read back at
+# every sign-in and put right (see `ours` below); whether the user disabled
+# it is kept. A remote the user removed is added again at the next sign-in.
+#
+# One file that fails does not stop the others; the script then exits
+# non-zero. The two directories may be given as arguments (for tests).
 set -u
 dir=${1:-/usr/share/rouge/flatpak/remotes}
+sources=${2:-/usr/share/rouge/flatpak/sources}
+repo=${FLATPAK_USER_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/flatpak}/repo
+
+say() { echo "rouge-flatpak-remotes: $*" >&2; }
+
+# What the installation's configuration says of one of our sources.
+option() { ostree --repo="$repo" config get --group="remote \"$1\"" "$2" 2>/dev/null; }
+
+# Ours is as it must be: both signature checks on, at the image's address, and
+# trusting no key but the image's. A key file of its own in the account would
+# be used INSTEAD of the image's folder, and gpgkeypath beside it.
+checked() {
+  [ "$(option "$1" gpg-verify)" = true ] &&
+  [ "$(option "$1" gpg-verify-summary)" = true ] &&
+  [ "$(option "$1" url)" = "$2" ] &&
+  [ -z "$(option "$1" gpgkeypath)" ] &&
+  [ ! -e "$repo/$1.trustedkeys.gpg" ]
+}
+
+# ours NAME URL TITLE. Written with ostree's own command, because it writes
+# the whole entry in one replacement of the file: the source is there with its
+# checks or it is not there. `flatpak remote-add` would not do: from a
+# .flatpakrepo with no key it leaves the checks off, and from an address it
+# writes the address first and the checks after (flatpak_dir_modify_remote),
+# so that a crash between the two leaves an unchecked source.
+ours() {
+  checked "$1" "$2" && return 0
+  disabled=$(option "$1" xa.disable)
+  [ -z "$(option "$1" url)" ] || say "$1 was not as the image has it: put right"
+  rm -f "$repo/$1.trustedkeys.gpg"
+  ostree --repo="$repo" remote add --force \
+    --set=gpg-verify=true --set=gpg-verify-summary=true \
+    --set=xa.title="$3" --set=xa.title-is-set=true \
+    ${disabled:+"--set=xa.disable=$disabled"} "$1" "$2"
+  checked "$1" "$2" && return 0
+  # Better no source than one that is not checked.
+  if ostree --repo="$repo" remote delete --if-exists "$1"; then
+    say "$1 cannot be made a checked source: removed"
+  else
+    say "$1 is NOT a checked source and cannot be removed"
+  fi
+  return 1
+}
+
 have=$(flatpak remotes --user --show-disabled --columns=name) || {
-  echo "rouge-flatpak-remotes: cannot list the user's remotes" >&2
+  say "cannot list the user's remotes"
   exit 1
 }
 rc=0
+
+# Ours first: they need no network.
+for f in "$sources"/*.source; do
+  [ -e "$f" ] || continue
+  name=$(basename -- "$f" .source)
+  url=$(sed -n 's/^url=//p' "$f")
+  title=$(sed -n 's/^title=//p' "$f")
+  if [ -z "$url" ] || [ -z "$title" ]; then
+    say "$f names no url or no title"
+    rc=1
+    continue
+  fi
+  ours "$name" "$url" "$title" || rc=1
+done
+
 for f in "$dir"/*.flatpakrepo; do
   [ -e "$f" ] || continue
   name=$(basename -- "$f" .flatpakrepo)
   if printf '%s\n' "$have" | grep -qxF -- "$name"; then
+    continue
+  fi
+  # Without its key, remote-add would add it with the checks off.
+  if ! grep -q '^GPGKey=.' "$f"; then
+    say "$f holds no key: not added"
+    rc=1
     continue
   fi
   # remote-add writes the remote, then fetches its extra metadata, which
@@ -31,7 +102,7 @@ for f in "$dir"/*.flatpakrepo; do
   if flatpak remotes --user --show-disabled --columns=name | grep -qxF -- "$name"; then
     continue
   fi
-  echo "rouge-flatpak-remotes: adding $name from $f failed" >&2
+  say "adding $name from $f failed"
   rc=1
 done
 exit $rc

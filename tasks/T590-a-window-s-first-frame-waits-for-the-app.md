@@ -5,7 +5,8 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:12Z
+updated: 2026-12-23T09:39Z
+blocked: the laptop trial: the opening time on a real graphics card
 ---
 
 ## Goal
@@ -33,9 +34,9 @@ Lean: 1
 ## Done when
 
 - [x] A short design, read by the coordinator: what the first presentation waits for, its bound, what an app can and need not say, the cases of a close and of a second launch during the wait
-- [ ] A check that fails on main: the first frame presented of a started app holds its first content, on both painters and on macOS; a slow app's window is shown at the bound
+- [x] A check that fails on main: the first frame presented of a started app holds its first content, on both painters and on macOS; a slow app's window is shown at the bound
 - [ ] The time from start to the first frame with content is no later than main's second frame, measured
-- [ ] changes.md says it; the apps coordinator is told
+- [x] changes.md says it; the apps coordinator is told
 
 ## Log
 
@@ -163,3 +164,26 @@ Lean: 1
   - The merge of main and the docs pushed [skip ci] at 4f4bfb499. The pin there still has the motion fault.
 - 2026-12-23T07:12Z Confirmed on one build (job 20261223-065447-3db4 on d501dfa1f): the parts fade and table-columns fail 9 checks with the hold, none with it off (KIT_TEST_SHOW_BEFORE_CONTENT).
   - The fix is being tried over caret, switch, fade, table-columns, main, tables, lists and first-content (job 20261223-071202-5081).
+- 2026-12-23T07:50Z The motion fix holds: 493 PASS, 0 FAIL over caret, switch, fade, table-columns, main, tables, lists and first-content (job 20261223-071202-5081).
+  - The follow-up patch is with the coordinator for the fork; the tracked patch file holds the whole.
+  - Left for the hosted run: prototypes, conformance, and the follow-up's first macOS build.
+- 2026-12-23T07:52Z The fork's follow-up is pushed by the coordinator (0a1cf38f, tag first-present-hold-2); its tree equals the one tested. Pinned, main merged (b2051e51b), pushed [skip ci] at 887f88a8f: the head for the full run.
+- 2026-12-23T07:53Z The motion fault is fixed: a window drawn on the processor kept its animations stopped after its hold ended. 493 checks pass and none fails on Linux arm64 with the fix.
+  - The full hosted run is going at 887f88a8f, both processors and macOS.
+- 2026-12-23T08:41Z The full run is green: 51280405072 on 887f88a8f, arm64, x86_64 and macOS, its logs read by the agent: 0 FAIL in every job.
+  - The parts the motion fault broke (main, prototypes, lists, fade, table-columns, conformance) pass on both architectures. first-content 36 of 36 on arm64.
+  - macOS: the first shown window holds its content, PASS; the flick under reduced motion is judged now, PASS.
+  - Unjudged on macOS: the surface half of os.mac after its desktop step. The window does not come back after a press on the desktop. main's last two runs and the train's stop on the same message, earlier in the check, so it is not from this change.
+  - Unjudged on x86_64: the parts that need our compositor, not built there.
+  - Left: the landing, with the fork's branch moved to 0a1cf38f in the same step.
+- 2026-12-23T08:42Z main merged at 2b2d09d6c, pushed [skip ci]: two conflicts, the workflow (both new macOS steps kept) and changes.md. The green run judged the head before this merge; job 20261223-084201-5b4c checks the merged one on Linux.
+- 2026-12-23T08:42Z The full run 51280405072 is read by the coordinator: 0 failed on arm64, x86_64 and macOS.
+  - main has moved under seven of its files, so the landing waits for one run of the joint tree (kit/joint-train-1223 at 352755f82): main, T590, T539 with T649, T674 with T656 and the shared picture's fix, and T689.
+- 2026-12-23T08:50Z The build machine's job on the merged head (20261223-084201-5b4c) was stopped before it ran, at the coordinator's word: the joint tree's hosted run holds that merge.
+- 2026-12-23T09:39Z checked: A check that fails on main: the first frame presented of a started app holds its first content, on both painters and on macOS; a slow app's window is shown at the bound
+- 2026-12-23T09:39Z checked: changes.md says it; the apps coordinator is told
+- 2026-12-23T09:39Z Landed on main at 366af2e78 (run 51289442285 on the joint tree, every job green on arm64, x86_64 and macOS, read job by job).
+  - The renderer's pin is 0a1cf38f, tag pin-2026-12-23c; the fork's branch moved forward to it.
+  - With the hold, the first frame comes 2 to 4 ms after the content is ready on the CPU painter and 16 to 17 ms on the GPU painter, which was a software one there.
+  - Left: the same figure on a real graphics card, at the laptop trial. Item 3 stays open for it.
+- 2026-12-23T09:39Z blocked: the laptop trial: the opening time on a real graphics card

@@ -1,11 +1,11 @@
 ---
 id: T678
 title: Lab PC: shared with the Flatpak coordinator, in slots
-status: queued
+status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T07:27Z
+updated: 2026-12-23T07:41Z
 ---
 
 ## Goal
@@ -29,3 +29,8 @@ How it is shared:
 
 - 2026-12-23T07:27Z Coordinator: the way in is made and tried: a key that only runs commands as the test account in its session; no root, no KVM, no plug
   - Front and Select come first. DaVinci Resolve Studio needs an X server, which we do not have (T346): it waits
+- 2026-12-23T07:33Z Coordinator: first slot given to the Flatpak coordinator, 07:33Z to 08:35Z, for two apps
+- 2026-12-23T07:33Z started
+- 2026-12-23T07:40Z Coordinator: Front 3.84.1 and Select 0.27.0 looked at on the lab PC: both start on Wayland with the graphics card, draw sharply and close cleanly; Front's typing and copy and paste work
+  - Neither can open a link: the image has no portal backend, so the portal offers no OpenURI. Sign-in through a browser waits for that (T576, T625)
+- 2026-12-23T07:41Z Coordinator: first slot over at 07:41Z, 8 minutes used; the guest removed its apps, their data and its source. The machine is free

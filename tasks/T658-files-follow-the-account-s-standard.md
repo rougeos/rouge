@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T07:23Z
+updated: 2026-12-23T09:40Z
 waiting: the owner
 parent: T493
 preview: canvas kit/t658-files-folders: Browse Home; Redirected Downloads
@@ -55,3 +55,30 @@ Start with the path and display model. Keep the active Quick Look and Files acti
 - 2026-12-23T07:23Z Reviewed the light Home sample and the dark redirected account. Downloads (Incoming) in Favorites is distinct from the ordinary Downloads folder, which stays visible alongside Desktop. Cleared the two samples for review in the task.
 - 2026-12-23T07:23Z unblocked: Apps reviewed both sample layouts and the distinction between the configured and ordinary folders.
 - 2026-12-23T07:23Z preview: canvas kit/t658-files-folders: Browse Home; Redirected Downloads
+- 2026-12-23T07:35Z Kit reported 36 passing package checks on x86_64, including 17 for folders. The first folder value arrived 0.6 to 2.8 ms after subscribing. I checked that only the package README differs between the tested source and the proposed package at 7d5ea539c.
+  - After Kit lands T660, share the controller with the dialogs. Handle two labels resolving to one folder, unknown versus missing, path changes and names represented as bytes. The installed app and aarch64 still need checks.
+- 2026-12-23T07:37Z Shared useStandardFolders with T659. Dialogs plan to reuse this controller once integrated. The current binding matches Kit’s 7d5ea539c source. The two owner samples remain injected and unchanged.
+  - Plan after approval. Check one sidebar destination when Documents and Downloads point to the same folder. Unknown should delay only optional preloads. A settled missing folder should give no shortcut or guessed destination.
+  - Change a redirect while inside the old destination and check that the shortcut updates while the current location and Back history retain their exact keys. Cover nested byte names, literal names resembling escaped bytes and matching translations using the real location keys throughout.
+- 2026-12-23T08:06Z The account service candidate in T493 at 778c8ed7f writes XDG_PROJECTS_DIR. Our original T660 brief assumed there was no entry. Kit’s reader currently supplies only Documents and Downloads.
+  - Asked Kit and OS to align the reader and account behavior before wiring the sidebar. Old accounts must keep their existing folders. The current design samples stay in place.
+- 2026-12-23T08:08Z Kit accepted Projects in T689 after T660. A configured destination must exist within Home. A folder named Projects without a mapping stays visible in the ordinary listing. Staging the third binding separately from the live review.
+- 2026-12-23T08:08Z OS confirmed the reader rules. The T493 account fixture places Projects under the directory shown as Home, alongside Documents and Downloads. Reviewed that line at 778c8ed7f. The Files spec and Apps plan now reference T689.
+- 2026-12-23T08:10Z Staged all three account destinations against T689 at 269facd0c. The focused type check resolved Kit’s new StandardFolders.projects. No API mismatch. T689’s own checks are still pending.
+  - The original, unmapped and redirected Projects samples drew in light and dark with the existing host. Without a mapping, Projects remains a normal folder in Home with no sidebar link. With a redirect to Projects/Atlas, the link reads Projects (Atlas). The owner’s two live examples were left unchanged.
+- 2026-12-23T08:10Z Inspected the three staged Home views using Kit’s 269facd0c type. With no mapping, Projects remains in Home and has no favorite. The default gives one Projects shortcut. A redirect to Projects/Atlas reads Projects (Atlas) and leaves the root folder in place.
+  - The registered examples are unchanged. Checks against real account data and the installed app are still pending.
+- 2026-12-23T08:30Z Read T660 on main at 09edf4a72. Its interface and implementation supply Documents and Downloads. Despite the commit title, Projects still needs the T689 follow-up. The staged design already uses that third field. Notified Kit.
+- 2026-12-23T08:32Z The joint workflow for T635 and T689 contains the same Kit system package as 2b9837cd2. Projects is still pending that workflow and Kit’s landing. The existing sample uses the staged interface.
+- 2026-12-23T08:36Z Kit reports the Files Home sidebar and content card both start at 44 pt on 5f9ec02a in the arm64 run 51283217446. Keep using the Kit layout without a local adjustment. The shared change still awaits landing.
+- 2026-12-23T08:55Z Verified Kit T539 on main at 9b02bc863. Files now uses the standard sidebar fade without extra padding above the list. The shared check compares the top of the sidebar list with the content card. Kit measured both at 44 pt.
+  - The active designs still use their matching earlier Kit versions. Keep the change from main when integrating them. No removed sidebar API remains in these samples.
+- 2026-12-23T08:59Z OS landed the standard folders for new accounts at a2f819832. The account fixture names Documents, Downloads and Projects. Other save locations use Home or are disabled. Existing accounts stay as they are.
+  - Check the exact fixture against the staged three-folder reader without touching a real account. The installed image still needs verification after publication.
+- 2026-12-23T09:00Z On arm64 Linux, the exact nine USER_DIRS lines in OS c972fac7a passed through Kit 2b9837cd2 and the staged Files mapping. The new account got one Home, one Documents, one Downloads and one Projects. The last three were preloaded once each.
+  - Removing the Projects line gave only Home, Documents and Downloads, whether Projects already existed or was absent. The account contents, names and metadata were unchanged in all three disposable fixtures.
+  - This used Kit’s real folder observer and current value. It ran the extracted controller and mapping with stand-ins for React hooks and translated text. No real account, portal or UI was exercised.
+- 2026-12-23T09:00Z For precision, the preload count above is the number of times a path appeared in the hints Files generated. This check stopped before the folder cache consumed those hints.
+- 2026-12-23T09:01Z Reviewed the Linux fixture source and result. Its account source is byte-for-byte the one in c972fac7a. The exact configuration and both older account cases gave the expected shortcuts and preload hints. The full installed account and localized sidebar checks remain open.
+- 2026-12-23T09:40Z Kit landed Projects in 62a80091b. Compared its entire system package with the T689 candidate used in the earlier Linux account tests and found no differences. The new and legacy account checks therefore used the same reader now on main.
+  - This is a separate landing from T635. The current sample and the installed account checks remain open.

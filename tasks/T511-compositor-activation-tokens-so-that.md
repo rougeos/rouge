@@ -1,11 +1,13 @@
 ---
 id: T511
 title: Compositor: activation tokens, so that focus goes only where the person asked
-status: queued
-owner: coordinator
+status: in-progress
+owner: t448-resize-corners
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:46Z
+updated: 2026-12-23T08:58Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -18,8 +20,62 @@ What a window does when it opens without a valid token is the owner's (T486's qu
 
 A new thing a client can learn or cause through the compositor: both outside readers before it merges.
 
+## Choice
+
+May every app, sandboxed ones included, ask for a window to come forward?
+
+This is what makes pressing an open app's icon bring it to the front, and a link in one app open the browser on top. Today neither works.
+
+The rule is that it only works off your own last key press or click: once, within 10 seconds, and not if you have pressed anything since. An app that asks without that gets nothing but a mark that says it wants attention. It learns nothing about other apps.
+
+One effect you would notice: an app you start by typing a command in a terminal opens behind the terminal, with a mark, and the keyboard stays in the terminal. That follows from your earlier ruling that a window nobody asked for never takes the keyboard. We can't tell a program you just typed from one that started itself. Say so if you want terminals to be an exception.
+
+1. Yes, every app may ask, under that rule
+2. Yes, but look for a way to let apps started from a terminal open in front
+3. Only our own apps for now
+
+Lean: 1
+
 ## Done when
 
 - [ ] The compositor implements the activation protocol with the token rules (issued for a recent key or button press of the client that has the keyboard, single use, short life, void on later input elsewhere); the launcher's and the dock's launches carry a token
 - [ ] A window that opens without a valid token: the owner's rule, behind a switch until answered; popups and dialogs of the focused client unchanged
 - [ ] Checks in the compositor's parts for each token rule and for a token that must be refused; read by both outside readers; on main
+
+## Log
+
+- 2026-12-23T07:37Z assigned: t448-resize-corners
+- 2026-12-23T07:37Z started
+- 2026-12-23T07:46Z Design note written, for the coordinator's word: desktop/compositor/docs/activation.md on kit/t511-activation (4e961ac43). No code yet.
+  - The rule: a token stands for the person's last press, and is good while that press is still the last one, once, for at most 10 s.
+  - Found while reading: our renderer asks for a token without naming a press, so its tokens would open nothing until a small patch to our fork.
+  - Correction to this task's text: D225, point 4, settles what a window without a valid token does. The words 'behind a switch until answered' in the goal and in the second item no longer hold; no switch is built.
+  - Not measured yet: whether GTK, Qt, Firefox and Chromium really hand in the token they are started with.
+- 2026-12-23T07:48Z The design note is accepted (4e961ac43): a token stands for the person's last press, once, for at most 10 s. Return sets the typing count to zero.
+  - It lands in two parts. First, tokens are honored and an open app comes forward. The rule for windows without a token comes second, once our own starts carry tokens and the other toolkits are measured.
+- 2026-12-23T07:48Z The design is accepted by the coordinator (10 s; Return sets the typing count to zero; the mark's look is a design round of the owner's). Two landings:
+  - First: tokens are given and honored, so an open app comes forward. A new window without a token still takes the keyboard, as today.
+  - Second: the rule for windows without a token, once the strip, the launcher, the renderer and the image's opener pass tokens, and GTK, Qt, Firefox and Chromium are measured.
+  - Started on the first.
+- 2026-12-23T07:49Z asked: May every app, sandboxed ones included, ask for a window to come forward? This is what makes pressing an open app's icon bring it to the front, and a link in one app open the browser on top. Today neither works. The rule is that it only works off your own last key press or click: once, within 10 seconds, and not if you have pressed anything since. An app that asks without that gets nothing but a mark that says it wants attention. It learns nothing about other apps. One effect you would notice: an app you start by typing a command in a terminal opens behind the terminal, with a mark, and the keyboard stays in the terminal. That follows from your earlier ruling that a window nobody asked for never takes the keyboard. We can't tell a program you just typed from one that started itself. Say so if you want terminals to be an exception. (1: Yes, every app may ask, under that rule; 2: Yes, but look for a way to let apps started from a terminal open in front; 3: Only our own apps for now)
+- 2026-12-23T07:52Z Part 1, the compositor's side is written and pushed, not compiled yet: 011eb05f1 on kit/t511-activation.
+  - The rule is a module with no Wayland in it (desktop/compositor/src/activation.rs) and 10 unit tests; a headless step, activation, has a check for each token that works and each that must be refused.
+  - The build machine has nine jobs waiting; asked the coordinator for a place in the line.
+  - Next: the renderer's patch, the framework and the strip.
+- 2026-12-23T07:54Z Correction: our renderer needs no patch. It already names the last press when it asks for a token, and has a call that gives a layer surface a token for a program it starts. An earlier entry here said otherwise; it was read in a function nothing of ours calls.
+  - Left on our side: the framework hands on the token a launch carries, one call for the strip and the launcher, and the image's opener passes the variable on.
+- 2026-12-23T07:59Z The framework's side of the first landing is written, on kit/t511-activation (e9a17515b); not compiled yet, its job waits in the build machine's line.
+  - A launch's token goes to the compositor with the window it shows. launchEnvironment() gives a bar what a program it starts needs, and the development strip uses it.
+  - A new part, launch-token, checks the whole way under our compositor: with the token the app comes forward; without it, or after a press elsewhere, it keeps its place and asks for attention.
+- 2026-12-23T08:02Z Waiting on the build machine's line, last of 10: one job (20261223-080218-8000, on b28780838) compiles both halves for the first time and runs their checks.
+  - The same job measures what GTK, Qt, Firefox and Chromium do with a token they are started with (test/toolkits/activation.py), which the second landing waits for.
+  - Also written: an app's own start token is no longer in the environment its code passes on to what it starts.
+- 2026-12-23T08:28Z First job (20261223-080218-8000, on b28780838): failed on small faults, fixed; the next is queued and goes on to the whole headless check if its first parts pass.
+  - The compositor compiles: 169 unit tests pass, all 10 mutants are caught, and the new step passes on both renderers but for one line whose set-up was wrong.
+  - The framework's native module did not compile (a missing import), so the check of the whole way has judged nothing yet.
+  - Measured: GTK 4.22, Qt 6.11, Firefox 162 and Chromium 159 all use the token they are started with, before their window's first buffer. A second start of Chromium, while it is open, does not: the running process asks for its own. That one is with the coordinator.
+- 2026-12-23T08:53Z Second job (20261223-083200-3881): the case this work started from works under our compositor. A press in a bar on an app that is already open brings it forward with the keyboard, 3 of 3; after a press elsewhere it stays behind, marked.
+  - The compositor's new step passes on both renderers; the framework's tests and the launches part pass.
+  - Failed on the new check's own set-up (a press before the bar was drawn, an old build of its test app). Fixed. The whole headless check has not run yet.
+  - Correction on the toolkits: an ordinary second start of Chromium does hand its token in; only --app does not. The second-start figures are measured again, because the app may have had the keyboard already.
+- 2026-12-23T08:58Z OS coordinator: rouge-dev-app now passes XDG_ACTIVATION_TOKEN on by its name (on main at a2f819832). With a token the app has it and it is on no command line; without one it is absent
