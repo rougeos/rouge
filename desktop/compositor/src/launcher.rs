@@ -38,6 +38,10 @@
 //! - **The feed** (feed.rs) tells that piece, each once done:
 //!   `{"launcher":"opened"}`, `{"launcher":"closed"}`, and
 //!   `{"launcher":"wanted"}` at a key that found no panel ready.
+//! - **It comes back** when the piece asks, `{"launcher":"open"}`, because an
+//!   app that was started from it did not open: only while nobody has the
+//!   keyboard for that app and nothing was typed (opening.rs). It comes with
+//!   its next picture, which says why, or `PICTURE` later if it has that.
 
 use std::{
     collections::VecDeque,
@@ -69,6 +73,8 @@ pub const PATIENCE: Duration = Duration::from_secs(2);
 /// A key older than this opens nothing, however long the process took to start:
 /// the person has given up.
 const GIVEN_UP: Duration = Duration::from_secs(10);
+/// How long the panel that is asked for waits for its next picture.
+const PICTURE: Duration = Duration::from_millis(50);
 /// The openings whose times are kept.
 const SHOWN_MAX: usize = 64;
 
@@ -122,6 +128,8 @@ pub struct Launcher {
     tick: Option<RegistrationToken>,
     waits: Option<Waits>,
     timer: Option<RegistrationToken>,
+    /// The piece asked for its panel: it comes with its next picture.
+    is_asked: bool,
     /// Its process was ended as it had no panel, and none was shown since.
     was_ended: bool,
     /// The time of the key that opened it, until a frame with it is on the
@@ -144,6 +152,7 @@ impl Default for Launcher {
             tick: None,
             waits: None,
             timer: None,
+            is_asked: false,
             was_ended: false,
             key_us: None,
             is_queued: false,
@@ -263,10 +272,37 @@ impl Comp {
         {
             tracing::info!("the launcher opens, ready {} ms after its key", w.since.elapsed().as_millis());
             self.launcher_open(None);
-        } else {
+        } else if !(self.launcher.is_asked && self.launcher_comes_back()) {
             self.launcher_call();
         }
         true
+    }
+
+    /// The piece asks for its panel, as an app did not open.
+    pub fn launcher_asked(&mut self) {
+        if self.launcher.is_open || !self.is_opening_untouched() {
+            tracing::debug!("the launcher does not come back: the person went on");
+            return;
+        }
+        self.launcher.is_asked = true;
+        let soon = Timer::from_duration(PICTURE);
+        if let Err(e) = self.handle.insert_source(soon, |_, _, state| {
+            state.launcher_comes_back();
+            TimeoutAction::Drop
+        }) {
+            tracing::warn!("the launcher comes back with its next picture only: no timer ({e})");
+        }
+    }
+
+    /// The panel that was asked for opens, if it is ready and the person has
+    /// not gone on. Whether it did.
+    fn launcher_comes_back(&mut self) -> bool {
+        let is_asked = self.launcher.is_asked && self.is_opening_untouched();
+        self.launcher.is_asked = is_asked;
+        if is_asked && self.launcher_is_ready() {
+            self.launcher_open(None);
+        }
+        self.launcher.is_open
     }
 
     /// Whether a surface is the panel's, a subsurface's or a menu's of it.
@@ -384,7 +420,7 @@ impl Comp {
             return;
         }
         let s = &mut self.launcher;
-        (s.is_open, s.waits, s.key_us, s.is_queued) = (true, None, key_us, false);
+        (s.is_open, s.waits, s.key_us, s.is_queued, s.is_asked) = (true, None, key_us, false, false);
         self.launcher_unwatch();
         self.feed_launcher("opened");
         self.layers_changed();
