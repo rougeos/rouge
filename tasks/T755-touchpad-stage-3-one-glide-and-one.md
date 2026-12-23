@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:25Z
+updated: 2026-12-23T14:55Z
 ---
 
 ## Goal
@@ -67,3 +67,12 @@ The engine takes its input from one small type, so that our own reading of the t
   - Qt Quick's 88 of 100 is accepted, to be said in the table with its reason. A mouse that moves over the window goes on ending nothing.
   - Two fingers stop a glide in every app, as the owner tried and found right in our own. In our apps, read in the renderer's source: exactly two resting fingers stop it, and so does a button, a wheel or a key that scrolls. One finger does not, resting or moving the pointer, nor do three.
   - So the ending for a touchpad that moves the pointer goes away again. It is written, not pushed while the runs go, and is being tried on the seven toolkits first.
+- 2026-12-23T14:31Z Read by the coordinator: desktop run 51354134611 on 21f318ecb, 3,173 lines, 0 failed. The framework's run 51354142111 is going. It lands after T609.
+- 2026-12-23T14:51Z On it again after the sessions were stopped. The two-finger ending is written and checked but for one toolkit, Electron, which runs again now.
+  - Nothing is pushed while the framework's run is being read.
+- 2026-12-23T14:55Z The two-finger ending is committed on kit/t755-one-scroll (de5d81b7f), not pushed: it goes in with the next head, once T609 is on main.
+  - Tried on the seven toolkits, 4 tries each: one finger that rests, and one that then moves the pointer over the window, leave the whole glide; two fingers stop it. None adds a glide of its own.
+  - Headless, on both renderers: a line each for a mouse, for one finger that rests and moves the pointer, and for three fingers. glides, holds and scrolling: 0 failed.
+  - In our own apps: that one resting finger lets the glide go on is checked by the framework's run (hold.one). That it also goes on when the finger then moves the pointer is read in the renderer's source, not run.
+  - The framework's run 51354142111 on 21f318ecb: every scroll, flick, hold and lift line passed. Two lines failed, both about a window's first content (first-content, gpu); the coordinator has them looked at.
+  - The third and fourth items stay open until the next head's runs are read.
