@@ -28,11 +28,13 @@ if (result.kind === "picture" && !signal.aborted) {
 
 It is called from a controller, so that a canvas entry and a test put pictures of their own there.
 
-- **The file** stays the caller's, who closes it once the call has settled. The call does not look
+- **The file** stays the caller's, who closes it once the call has settled. The helper gets it opened
+  again, for reading only, so nothing it does moves the caller's place in it. The call does not look
   whether the file changed: compare `fstat` before and after if it matters.
 - **`formats`** is always given. A list names the ones it draws, and a PDF named `.jpg` then starts no
   PDF decoder. A viewer gives `PICTURE_FORMATS`.
-- **`signal`** ends the decoding. The answer is `canceled`, once nothing of it runs any more. An
+- **`signal`** ends the decoding. The answer is `canceled`, once the helper has ended. One that does not
+  end is given up 15 s after its start, and can outlive the answer. An
   answer can come just before the signal: look at the signal before showing it, and `release()` a
   picture that is not shown.
 - **`onFacts`**, for a window that takes its size from the picture. It is told the format, the
@@ -53,6 +55,8 @@ It is called from a controller, so that a canvas entry and a test put pictures o
     size differs, the picture's is right. A window that is already shown keeps its size.
 - **How many at once** is the caller's to keep, for each process: one for each picture being looked
   at, started at once, and two thumbnails with `isBackground`.
+- **In a Flatpak a read can wait for its turn,** also one that nobody cancels: four helpers run at once
+  there, canceled ones that have not gone yet included, and a read with `onFacts` is two.
 
 | `kind` | What it means | To the person |
 | --- | --- | --- |
@@ -68,7 +72,9 @@ It is called from a controller, so that a canvas entry and a test put pictures o
 | `canceled` | `signal` fired | Nothing |
 
 It rejects only for a mistake in the caller's code, such as a page of 0 or a closed file. The reason
-of a `failed` is written to the log, without the file's name.
+of a `failed` is written to the log, in one of a few fixed sentences: never the file's name, nor a word of
+the helper's, which can repeat a part of the file. Outside production the first one of each has the first
+line of what the helper said beside it.
 
 ## `readPixels(request)`
 
