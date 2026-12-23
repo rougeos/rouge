@@ -1,12 +1,11 @@
 ---
 id: T785
 title: Files — Restore only selections that still identify the same item
-status: in-progress
+status: done
 owner: Files restoration agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:07Z
-blocked: Waiting for matching native Kit T784 and T794 and both hosted Linux architecture checks.
+updated: 2026-12-23T15:07Z
 parent: T737
 ---
 
@@ -18,8 +17,8 @@ Keep unavailable folders recoverable. An old database without proof must open sa
 
 ## Done when
 
-- [ ] Cover edits in place, replacements, changed parent, missing or unavailable entries, mixed selections and exact byte names. Never open or change an item to restore a highlight.
-- [ ] Upgrade an older database without losing other windows or unrelated work. Measure 1, 100 and 12,000 selections against T740 and exercise restart and late results. Verify on both Linux architectures.
+- [x] Cover edits in place, replacements, changed parent, missing or unavailable entries, mixed selections and exact byte names. Never open or change an item to restore a highlight.
+- [x] Upgrade an older database without losing other windows or unrelated work. Measure 1, 100 and 12,000 selections against T740 and exercise restart and late results. Verify on both Linux architectures.
 
 ## Log
 
@@ -103,3 +102,13 @@ Keep unavailable folders recoverable. An old database without proof must open sa
 - 2026-12-23T13:56Z Kit combined the matching revisions in run 51348775704 at 5f027db1a. Verified the commits in that run. Check the two Linux results by 15:03 UTC. This replaces the separate deadlines.
 - 2026-12-23T13:57Z Kit verified that the btrfs fix at 6105c48f8 keeps an identity after remount on ARM64. Use the matching native module for the Files trial. A prior module can give a false unavailable reading. FAT and exFAT have no usable identity.
 - 2026-12-23T14:07Z Verified inclusion in Kit run 51351437019 at 7660310d6. Check both Linux results by 15:16 UTC. This replaces the earlier deadline for this work.
+- 2026-12-23T15:07Z Verified the Files sources in ebdbe88b8 and reviewed both Linux logs of 51351437019 at 7660310d6. Each passed 229 Files checks with one unrelated icon case skipped. The only failing job had a separate T625 failure in Kit on x86_64. That code stays out.
+  - Both targets passed the v1 upgrade, identity, raw name, delayed observation and pending sort cases. Kit T784 and T794 landed in eee2747e3.
+- 2026-12-23T15:07Z checked: Cover edits in place, replacements, changed parent, missing or unavailable entries, mixed selections and exact byte names. Never open or change an item to restore a highlight.
+- 2026-12-23T15:07Z checked: Upgrade an older database without losing other windows or unrelated work. Measure 1, 100 and 12,000 selections against T740 and exercise restart and late results. Verify on both Linux architectures.
+- 2026-12-23T15:07Z unblocked: The matching native Kit and Files changes are on main.
+- 2026-12-23T15:07Z done
+
+## Result
+
+Landed in ebdbe88b8. Files restores confirmed items in the original folder and keeps the sorting choice. Missing proof leaves the highlight clear. T737 covers relaunch with a supplied key.
