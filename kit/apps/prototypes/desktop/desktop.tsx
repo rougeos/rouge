@@ -155,6 +155,16 @@ export interface DesktopCrop {
   readonly onDesktopPress: () => void;
 }
 
+/** An app that does not answer (T662): its name in the bar while it is in front, its menus, which
+ *  cannot act, and what is over its window. */
+export interface DesktopStuckApp {
+  readonly id: AppId;
+  readonly name: ReactNode;
+  /** Its menus stay in their places, faint; otherwise they go until it answers. */
+  readonly hasFaintMenus: boolean;
+  readonly overWindow: ReactNode;
+}
+
 export interface DesktopProps {
   readonly layout?: DesktopLayout;
   /** The app focused when the desktop opens (null: none). Default: Messages, in front. */
@@ -173,6 +183,13 @@ export interface DesktopProps {
   /** Previews only: false draws no windows, for a preview that shows only the bar (a strip of
    *  the screen's top, T313); the bar keeps the focused app's menus. */
   readonly hasWindows?: boolean;
+  /** Previews only: the apps with a window; the others have quit (T662). Default: both. */
+  readonly apps?: readonly AppId[];
+  readonly stuckApp?: DesktopStuckApp;
+  /** Previews only: drawn after the focused app's menus, and before the status items (T662: the two
+   *  places tried for an app with no window). */
+  readonly menusEnd?: ReactNode;
+  readonly statusStart?: ReactNode;
   /** Previews only: an item drawn after the clock, at the bar's end (the launcher's search item, T143). */
   readonly statusEnd?: ReactNode;
   /** The clock opens a panel (T203); without it, the clock is text, as before. */
@@ -389,6 +406,16 @@ const AppName = tiwi.view`
   items-center
   h-6
   px-2
+`;
+
+// A menu's title of an app that does not answer: in its place, faint, and it takes no press.
+const FaintTitle = tiwi.view`
+  flex
+  flex-row
+  items-center
+  h-6
+  px-2
+  text-white/35
 `;
 
 const Spacer = tiwi.view`
@@ -655,7 +682,7 @@ const AppButton: FC<AppButtonProps> = props => {
 };
 
 export const Desktop: FC<DesktopProps> = props => {
-  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, hasDock = true, hasWindows = true, statusEnd, clock, controlCenter, crop, wallpaper, isBarHidden, barMotion, windowsScale = 1, testID = "desktop" } = props;
+  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, hasDock = true, hasWindows = true, statusEnd, apps = APPS, stuckApp, menusEnd, statusStart, clock, controlCenter, crop, wallpaper, isBarHidden, barMotion, windowsScale = 1, testID = "desktop" } = props;
   const isFrosted = useContext(Frost);
   const [focused, setFocused] = useState<AppId | null>(initialFocus);
   // Back to front.
@@ -685,6 +712,7 @@ export const Desktop: FC<DesktopProps> = props => {
     return (
       <Place key={app} $at={showsFocusedOnly && layout === "bar-and-dock" ? `${app}-alone` : `${app}-${layout}`} role="none">
         {win}
+        {stuckApp?.id === app ? stuckApp.overWindow : null}
         {isActive ? null : <Cover role="button" aria-label={strings.activate(MENUS[app].name)} focusable={false} onPress={() => focus(app)} testID={`${testID}-${app}-cover`} />}
       </Place>
     );
@@ -721,13 +749,22 @@ export const Desktop: FC<DesktopProps> = props => {
       {hasBar ? (
         <OnBlack.Provider value={isBlack}>
         <TopBar role="group" aria-label={strings.menuBar} testID={`${testID}-menubar`} $look={f?.look ?? "plain"} style={frameStyle}>
-          {focused ? (
+          {focused && focused === stuckApp?.id ? (
+            <>
+              {stuckApp.name}
+              {stuckApp.hasFaintMenus ? MENUS[focused].menus.map(m => (
+                <FaintTitle key={String(m.title)} role="none"><Text $tone="inherit">{m.title}</Text></FaintTitle>
+              )) : null}
+            </>
+          ) : focused ? (
             <>
               <AppName role="none"><Text $weight="semibold" $tone={isBlack ? "inherit" : undefined} testID={`${testID}-app-name`}>{MENUS[focused].name}</Text></AppName>
               <MenuTitles app={focused} menus={MENUS[focused].menus} commands={commandsOf(focused)} onAction={act(focused)} testID={`${testID}-bar`} defaultOpen={openMenu} />
             </>
           ) : null}
+          {menusEnd}
           <Spacer role="none" />
+          {statusStart}
           <Status clock={clock} controlCenter={controlCenter} end={statusEnd} testID={testID} />
         </TopBar>
         </OnBlack.Provider>
@@ -735,7 +772,7 @@ export const Desktop: FC<DesktopProps> = props => {
       {below(<>
       <Area role="none" style={{ mt: -barHidden, scale: windowsScale, ...moveStyle }}>
         <Background role="none" onPress={pressBackground} testID={`${testID}-background`} />
-        {hasWindows ? (showsFocusedOnly ? order.filter((app) => app === focused) : order).map(windowOf) : null}
+        {hasWindows ? order.filter((app) => apps.includes(app) && (!showsFocusedOnly || app === focused)).map(windowOf) : null}
       </Area>
       {hasBar && hasDock ? (
         <DockRow role="none" style={c?.isDockRecentered ? { pr: c.isOpen ? c.width : 0 } : undefined}>
