@@ -2,33 +2,13 @@ import { fstat } from "node:fs";
 import { promisify } from "node:util";
 import { useLayoutEffect, useMemo, useState } from "react";
 import type { FileFacts, OpenFile } from "@rouge-kit/fs";
+import { PICTURE_FORMATS, readPicture, type PictureRequest, type PictureResult } from "@rouge-kit/pictures";
 import { controller, type DecodedImage } from "@rouge-kit/react";
 import { sameDocument } from "./documentSource.ts";
 
-// Private until Kit publishes the T681 types. The source supplies a new
-// read-only handle per request. A new selection gets a new source, even
-// when the previous document had the same name.
+// One read-only handle per request. A new selection gets a new source,
+// even when the previous document had the same name.
 type OpenDocument = (signal: AbortSignal) => Promise<OpenFile & { readonly facts?: FileFacts }>;
-type Size = { readonly width: number; readonly height: number };
-const formats = ["jpeg", "png", "webp", "avif", "gif", "jxl", "tiff", "bmp", "svg", "pdf"] as const;
-type PictureFormat = typeof formats[number];
-type PictureResult =
-  | { readonly kind: "picture"; readonly image: DecodedImage; readonly format: PictureFormat;
-      readonly original: Size & { readonly unit: "pixels" | "points" };
-      readonly page: number; readonly pages: number }
-  | { readonly kind: "noSuchPage"; readonly pages: number }
-  | { readonly kind: "unsupported" | "damaged" | "locked" | "tooLarge" | "outOfTime" | "failed" | "canceled" };
-
-type ReadPicture = (request: {
-  readonly file: OpenFile;
-  readonly size: Size;
-  readonly fit: "contain";
-  readonly page: number;
-  readonly formats: readonly PictureFormat[];
-  readonly isBackground: false;
-  readonly signal: AbortSignal;
-}) => Promise<PictureResult>;
-
 export type DocumentController = { readonly kind: "loading" } | PictureResult;
 
 // A new page can start while a canceled one winds down. A page waiting
@@ -49,10 +29,10 @@ function pump() {
 const stat = promisify(fstat);
 
 export const useDocument = controller(function useDocument(
-  open: OpenDocument, page: number, size: Size, readPicture: ReadPicture,
+  open: OpenDocument, page: number, size: PictureRequest["size"], read = readPicture,
 ): DocumentController {
   const { width, height } = size;
-  const request = useMemo(() => ({ open, page, width, height, readPicture }), [open, page, width, height, readPicture]);
+  const request = useMemo(() => ({ open, page, width, height, read }), [open, page, width, height, read]);
   const [loaded, setLoaded] = useState<{ request: typeof request; result: PictureResult }>();
 
   useLayoutEffect(() => {
@@ -66,9 +46,9 @@ export const useDocument = controller(function useDocument(
         signal.throwIfAborted();
         const before = file.facts ?? await stat(file.fd, { bigint: true });
         signal.throwIfAborted();
-        const result = await request.readPicture({
+        const result = await request.read({
           file, size: { width: request.width, height: request.height }, fit: "contain",
-          page: request.page, formats, isBackground: false, signal,
+          page: request.page, formats: PICTURE_FORMATS, isBackground: false, signal,
         });
         if (result.kind === "picture") {
           image = result.image;

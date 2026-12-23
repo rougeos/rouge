@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:31Z
+updated: 2026-12-23T13:17Z
 parent: T723
 ---
 
@@ -35,3 +35,16 @@ Two items can have identical names. An occupied name, a changed original folder 
   - The record of another program, without our lines or with a path outside Home, is read and says what is missing.
   - Found while writing: a very long name that is not text would have been cut to nothing; it is cut where the room ends.
   - Types pass. It waits, as T794, for T726 on main and the build machine.
+- 2026-12-23T12:36Z Pushed: kit/t784-trash at 0f41e691a, over T794's branch. Types pass; the Rust is not compiled yet. One remote job covers both.
+- 2026-12-23T12:43Z The hosted run 51333901588 failed to compile on arm64 and macOS: two calls in the Node binding were ambiguous beside a method of the binding library. The core compiled on both; no test ran.
+  - Fixed and pushed at 4953d0877. The coordinator is asked for another run.
+- 2026-12-23T12:45Z The coordinator asked me to start the second hosted run: kit/t784-trash at b6118c59c, arm64 and macOS, with the checks on mounted btrfs and ext4.
+- 2026-12-23T12:47Z Files (T819) prepares Undo and Put Back on these calls. Answered: compare the parent and the item with the record before putting back; the path is relative to the folder that holds the Trash.
+  - The place of the Trash is the OS's to confirm (T783, queued).
+  - Noted for the README: an item that is already in the Trash must not be moved to it again; nothing refuses that.
+- 2026-12-23T12:55Z The apps' coordinator asks that the move to the Trash can be told which item is meant, as the way back can.
+  - Written in the worktree, not pushed while the run goes: moveToTrash takes the item's identity and answers otherItem for another one under its name. Nothing changes without it.
+  - The coordinator is asked whether it belongs to this task; my advice is yes.
+- 2026-12-23T12:56Z The coordinator agreed that the expected item belongs to this task (a message between agents). It is written with its sentence in the README about what it does not hold, and is pushed once the running hosted run is read; that head then gets a run of its own.
+- 2026-12-23T13:17Z Hosted run 51335576383 at b6118c59c: the Trash's checks pass on macOS, on ext4 and on btrfs, in arm64. The run failed on the identity on btrfs only (T794).
+  - Head 6105c48f8 pushed: the expected item (answer otherItem), the btrfs repair, main merged. It waits for the coordinator's hosted run.

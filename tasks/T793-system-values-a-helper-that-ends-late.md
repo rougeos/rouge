@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:31Z
+updated: 2026-12-23T13:22Z
 ---
 
 ## Goal
@@ -31,3 +31,11 @@ Two smaller limits in the same place, for the battery: the power helper waits wi
   - The power helper tries a missing or silent bus again after 1 s, doubled to 60, as the sound helper does.
   - A battery the service does not speak of is unknown.
 - 2026-12-23T12:31Z The checks of 54253417a wait in the build machine's line since 12:22Z: place 5 of 9 now, two jobs at a time. Work goes on with T613 meanwhile.
+- 2026-12-23T12:40Z Still waiting for the build machine: in its line since 12:22Z, now second of eight. Nothing else is left before the report.
+- 2026-12-23T12:49Z The coordinator started a hosted run on 54253417a with x86_64, as the build machine has twelve jobs in line. The job there stays, for what only it shows: main's versions failing the new checks.
+- 2026-12-23T12:55Z Checked on the build machine (aarch64), 54253417a, all green:
+  - the helper's build and unit tests; the power checks twice, 42 of 42 each; the player's checks; the licences; the package's tests three times, 43 of 43.
+  - Main's versions fail the new checks, as they must: 4 of the package's 15 family tests with main's family.ts, 7 power checks with main's power.rs.
+  - No wakeup at rest: the app, its helper and a helper alone, 0 each.
+  - Left: the hosted run's result, with x86_64.
+- 2026-12-23T13:22Z The apps coordinator tried 54253417a from Settings (T498): the failure is there on the earlier source, where a late answer replaced 51 percent with no battery, and gone with it, over ten subscriptions ended and begun again and one app ended while it watched. Nothing new is asked.

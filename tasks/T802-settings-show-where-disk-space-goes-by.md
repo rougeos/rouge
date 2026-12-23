@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-t498
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T12:39Z
+updated: 2026-12-23T13:36Z
+blocked: Waiting for the owner’s review of iteration 1. T813 integration follows its landing. T803 and T817 cover live measurements.
 waiting: the owner
 parent: T498
 preview: canvas kit/t802-storage-preview: Storage; Storage with account totals; Storage with missing figures
@@ -66,3 +67,9 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
 - 2026-12-23T12:39Z Prepared a separate local integration worktree for the battery controller and storage pane. Resolved the two Settings dependency conflicts by keeping both dependency sets and the battery test script.
   - The registered design branch is unchanged. T813 will integrate separately after it lands.
 - 2026-12-23T12:39Z Reviewed the updated overview, app breakdown, missing readings and account variants. The installed size estimate separates the 10 GB program total from 64 GB of account data and 12 GB shared. Confirmed the registered three-entry canvas and the first thread iteration.
+- 2026-12-23T12:39Z Signed local integration 043efca6d on kit/t802-settings-integration combines 506b17638 and 23251e6d6. The targeted strict type check passed for the storage pane and battery controller together.
+  - All three T802 worktrees are clean. The design round remains on ad297a3b7.
+- 2026-12-23T12:39Z blocked: Waiting for the owner’s review of iteration 1. T813 integration follows its landing. T803 and T817 cover live measurements.
+- 2026-12-23T13:24Z For live totals, withhold the app sum until the private usage inventory and active program list agree. Do not collapse duplicate app IDs, treat missing measurements as zero, or count an image program as account space. OS T803 has the coverage question. The visual sample is unchanged.
+- 2026-12-23T13:26Z OS confirmed the T803 requirements. A measured empty set differs from partial coverage. An app installed over an image copy has two locations and one active copy. Only measured whole categories get totals. Shared runtimes and unmatched space remain separate. The form of the fields is pending.
+- 2026-12-23T13:36Z The 74 GB combined sample in this design is superseded. T803 separates 10 GB of estimated installed files from 64 GB of allocated account data. Keep both visible separately. T813 is correcting the independent model before another design iteration.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:33Z
+updated: 2026-12-23T12:42Z
 parent: T797
 ---
 
@@ -39,3 +39,11 @@ Propose the smallest cancellable Kit operation. Detect conflicts, preserve exist
   - The sizes for a taken name are optional: given when the first look has them, left out when the name is taken only at the end.
   - Folders, deleting the source, extended attributes and sparse files are follow-ups of their own.
   - The design still waits for the kit coordinator's word; no code yet.
+- 2026-12-23T12:36Z The coordinator accepted the design (a message between agents), with three remarks:
+  - If counting what reached the disk costs more than about 5% of the copy, or is not true on btrfs, the count is of what was written, and the finalizing phase carries the wait.
+  - Holes in sparse files are a second step, a task of its own.
+  - A volume that fills up is a result of its own, noSpace, with the side.
+  - The code starts after T784.
+- 2026-12-23T12:42Z Written on its own branch over T784's, committed in the worktree only, not compiled: the copy in the core with 16 checks, the Node binding on a thread of its own, the package with 9 tests.
+  - The order of the progress readings is checked against a made-up module: zero first, the last count, then finalizing, also for a copy faster than the timer.
+  - The measurement of what counting the disk's bytes costs goes with the next remote job.

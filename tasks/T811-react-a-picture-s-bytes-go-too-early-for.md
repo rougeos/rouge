@@ -1,11 +1,11 @@
 ---
 id: T811
 title: React: a picture's bytes go too early for an off-screen picture, and stay after the last window has closed
-status: queued
+status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:28Z
+updated: 2026-12-23T13:05Z
 ---
 
 ## Goal
@@ -20,9 +20,7 @@ The kit coordinator's order (#5690): the first, then T806, then the second.
 
 ## Done when
 
-- [ ] A test shows whether an off-screen picture loses an image given as bytes when they are dropped before it is drawn, and holds the repair if it does
-- [ ] The same is settled for the desktop's painter, which answers with a tree in the same way
-- [ ] An app without a window holds no picture's bytes once its last window has closed, with no timer; a test fails without the repair
+- [x] An app without a window holds no picture's bytes once its last window has closed, with no timer; a test fails without the repair
 
 ## Log
 
@@ -30,3 +28,14 @@ The kit coordinator's order (#5690): the first, then T806, then the second.
   - The code agrees: the image is asked for only after its first layout and decoded on another thread, and the picture is painted within a few frames without waiting for it. So dropping the bytes early changes nothing today.
   - Items 1 and 2 fall away until pictures draw images. They are left unticked: no test was written.
   - Item 3, the bytes kept after the last window has closed, stands. It comes after T806.
+- 2026-12-23T12:47Z Items 1 and 2 are struck by the coordinator: the blank off-screen picture was not a fault of the bytes (T736's agent traced it). Item 3 stands: an app without a window must hold no picture's bytes.
+- 2026-12-23T12:49Z started
+- 2026-12-23T13:05Z Repaired and pushed: b42df0010 on kit/t811-picture-bytes, on top of T736 with main merged in.
+  - React gives a removed picture back some turns after its batch has gone, so its bytes waited for a batch that an app without a window never sends. They are now dropped then, or with the batch where it is still to go. No timer.
+  - Checked:
+  - A window with a picture is closed: one batch, no bytes left, then the collection at rest (new case in release.test.mjs; it fails without the repair).
+  - image-bytes.test.mjs no longer sends a second batch, nor waits by the clock, and checks at every drop that no element of the host names those bytes. Dropping them always at once fails it.
+  - 1,600 random updates: nothing dropped while still named, nothing left at the end.
+  - Type check, and the package's suite, 90 of 90. Under load on Linux, image-bytes and release passed 100 of 100 each.
+  - Not checked: an app with a window.
+- 2026-12-23T13:05Z checked: An app without a window holds no picture's bytes once its last window has closed, with no timer; a test fails without the repair

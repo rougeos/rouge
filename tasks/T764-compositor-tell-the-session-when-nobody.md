@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:31Z
+updated: 2026-12-23T13:19Z
 waiting: the owner
 ---
 
@@ -80,3 +80,30 @@ Lean: 1
   - Head now 89f13906e (the step's measured time only). Not checked: a real device's events, a real lid, a real sleep, a hosted run.
 - 2026-12-23T12:31Z checked: A program that keeps the screen awake is respected, and what may do so is written down
 - 2026-12-23T12:31Z checked: Not offered to apps; a check for it (T609's table)
+- 2026-12-23T12:44Z Both outside readers have answered (15 findings, several the same). Judged against the code; the fixes are pushed and being built.
+  - Taken:
+  - The session's return from another console counted as the person (both, high). A service can bring a console back with nobody there, at a wake for one. It no longer counts: the first event of a device does.
+  - 'At most one wake-up in the shortest time asked for' was false: with a key every 600 ms and 1 s asked for, a model of the rule wakes 99 times a minute. Each input now moves the one timer, so typing wakes nothing.
+  - Whether a surface was shown could be read between two frames, when a surface hidden and shown again still has its old answer. It is now read right after a frame pass, and at the session's pause, only.
+  - A laptop folded into a tablet no longer counts, since that switch is told again whenever its device appears. Folding it back does.
+  - The least time of 100 ms is gone: 0 is told at once, and once after each input.
+  - Not taken, with why:
+  - The timer lost when it cannot be set: in the pinned library setting one cannot fail (read in its source, its checksum the lock file's). The code now keeps one timer all the same.
+  - An input read before a timer that is overdue: that is the library's order and the better one, since the person is back. It has a check now.
+  - The whole time again after a film ends: meant, and in the README.
+  - A cap on requests: only our own pieces can ask. To be looked at again if apps ever may.
+  - Refused test requests counting as input: the check's own interface only.
+- 2026-12-23T12:45Z A correction to the entry before: the fixes are pushed (264c26b05) but not being built. The build machine refused the job, 14 GB of disk free where a run needs 15, twice. As its guide says, the workflow does it instead.
+  - Two more from the coordinator's reading (message 5842): the old timer now stays until the new one stands, and the README says why the whole time starts again after a film (it would darken the screen at once on whoever watched it).
+  - Still owed on the build machine, since the workflow cannot do it: the breaks made on purpose, now four, with the right one for a film that starts with nobody there and a new one for the timer. No headless check can cover the session's return from another console; that fix is by reading only.
+- 2026-12-23T12:46Z Two hosted runs of 264c26b05 were started by the coordinator: desktop 51335583236 and kit 51335577549 (with x86_64). T764 lands only after the four breaks have been seen to fail (message 5854); the coordinator is making room on the build machine.
+  - The condition on the missing cap is written beside the rule in src/globals.rs (03c142b27, a comment only), not pushed until the runs have ended.
+- 2026-12-23T12:46Z The build machine has room again: job 20261223-124607-6061 is started on 264c26b05, the same commit as the hosted runs, with the whole check and the four breaks.
+- 2026-12-23T12:57Z Hosted desktop run 51335583236 on 264c26b05: every part green, no FAIL, 187 unit tests pass. nobody_there gave 0 failed with pixman and with OpenGL ES (16.9 s each, as its table says), the two new lines included, and the lines where a person's program and an app bind the shell's globals by number are there with both. Still to come: the kit run and the build machine's job with the four breaks.
+- 2026-12-23T13:17Z Kit run 51335577549 at 13:07 UTC: seven of the eight arm64 test jobs green, behaviour-2 going, x86_64 after it. The build machine's job with the four breaks is still in line.
+- 2026-12-23T13:19Z Build machine job 20261223-124607-6061 on 264c26b05, read whole: lint and 187 unit tests pass, the step `nobody_there`, the sandboxed clients and seven neighboring steps pass on both renderers. The four breaks each fail, on the lines meant for them:
+  - a surface not seen keeps awake too: 5 lines (covered, hidden, seen again, never shown);
+  - a keep-awake that starts is taken for the person: 4 lines, the first being "a film that starts with nobody there tells nobody that someone is back";
+  - the timer left where it was at an input: 1 line, 3 wake-ups while someone types;
+  - offered to everyone: 4 lines, a person's program and an app, both by what is offered and by binding the number.
+  - Kit run 51335577549: all arm64 jobs green; x86_64 is building.
