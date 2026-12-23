@@ -380,8 +380,8 @@ enum Code {
     Loaded,
     /// It failed as it loaded, and the process is about to end: nothing opens.
     Failed,
-    /// The process began to end while it loaded, and the app was handed nothing: the launches were
-    /// taken back, and a caller sends its own again, to the next process.
+    /// The process was told to end while it loaded, and the app was handed nothing: the launches
+    /// were taken back, and a caller sends its own again, to the next process ([`release`]).
     Ended,
 }
 
@@ -683,9 +683,9 @@ impl Drop for Ended {
         if std::thread::panicking() {
             shut(&self.0);
         }
-        // `shut` settles the answers that wait as a process begins to end. What waits still here is
-        // of an app that lost its bus: none can be sent, and it goes on with the launches it was
-        // given.
+        // `release` settles the answers that wait as a process begins to end. What waits still here
+        // is of an app that goes on, with the launches it was given, after a panic here or without
+        // its bus (then none of these can be sent).
         code_settled(&self.0, || (Code::Loaded, "gone"));
         self.1.close();
         set_released(&self.0);
@@ -944,16 +944,9 @@ fn set_released(shared: &Shared) {
 /// again to the next process. Its judging goes on until its verdict or its bound, holding its
 /// place in the count of reads until its thread ends (kit_core::stuck); its answering thread then
 /// finds nothing to answer.
-///
-/// So are the launches that wait for the app's code to load, if the app was not handed them yet:
-/// they are taken back, so that one sent again is not acted on twice. Once the app's thread has
-/// connected it has them, whether its code has loaded to its end or not, and they are answered as
-/// taken. A launch given just before the gate shut, whose answer comes to wait only now, finds the
-/// same said in `loading`.
 fn shut(shared: &Shared) {
     let pending = close(&mut held(&shared.ending), shared);
     answer_ending(shared, pending);
-    code_settled(shared, || if crate::launches::take_back() { (Code::Ended, "taken-back") } else { (Code::Loaded, "ended") });
 }
 
 /// The gate shut, under its lock (`gate`): the open still pending taken out, to be answered once
@@ -1025,9 +1018,18 @@ fn answer_given(shared: &Shared, reply: Reply) {
 
 /// From the start of `closing`: calls are answered `Ending`, and the name is let go, waited for
 /// at most [`RELEASE_WITHIN`].
-pub(crate) fn release() {
+///
+/// The launches that wait for the app's code to load are settled too. `is_stopped`: the process was
+/// told to end (a stop signal), and not by the person. Then those the app was not handed yet are
+/// taken back and answered `Ending`: nothing opened for them, and sent again they are acted on once.
+/// They are answered as taken once the app's thread has connected, for it has them, whether its
+/// code has loaded to its end or not; and when the person closed or quit the app, which sent again
+/// they would open once more. A launch given just before the gate shut, whose answer comes to wait
+/// only now, finds the same said in `loading`.
+pub(crate) fn release(is_stopped: bool) {
     let Some(shared) = held(&SERVING).clone() else { return };
     shut(&shared);
+    code_settled(&shared, || if is_stopped && crate::launches::take_back() { (Code::Ended, "taken-back") } else { (Code::Loaded, "ended") });
     shared.wakeup.wake();
     let (done, cv) = &shared.released;
     let _ = cv.wait_timeout_while(held(done), RELEASE_WITHIN, |is_done| !*is_done);

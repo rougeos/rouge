@@ -250,9 +250,10 @@ code runs, so a caller was told that all was well when the code then failed, and
   and the start ends with status 1. The process dies: the bus ends the call.
 - It still loads 10 s after the first launch that waits (`LOADED_WITHIN`): answered as taken, which
   it was. An app that hangs is the desktop's to show.
-- The process begins to end meanwhile: a launch the app was not handed yet is taken back and answered
-  `Ending`, so the caller sends it again to the next process and it is acted on once. One the app
-  was handed is answered as taken.
+- The process is told to end meanwhile (a stop signal: the end of the session, an update): a launch
+  the app was not handed yet is taken back and answered `Ending`, so the caller sends it again to the
+  next process and it is acted on once. One the app was handed is answered as taken. So is every one
+  when the person closes or quits the app: sent again, it would open what they just closed.
 - What waits is bounded by the rate every launch passes, 50 a second from all callers: some 550
   answers of under 100 bytes.
 
