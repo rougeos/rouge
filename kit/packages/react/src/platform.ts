@@ -23,6 +23,14 @@ export const isBun = typeof (globalThis as any).Bun !== "undefined";
 export const inWorker = !isMainThread;
 export const runtimeName = isBun ? "bun" : "node";
 
+/** A file the native module opened: closed by `close`, or when the object is collected. */
+export interface NativeOpenedFile {
+  /** -1 once `close` was called. */
+  readonly fd: number;
+  readonly facts: { dev: bigint; ino: bigint; size: bigint; mtimeNs: bigint; ctimeNs: bigint };
+  close(): Promise<void>;
+}
+
 export interface NativeHost {
   run(title: string, width: number, height: number, args: string[]): void;
   runOnThread(title: string, width: number, height: number, args: string[]): void;
@@ -55,6 +63,13 @@ export interface NativeHost {
   renameWithoutReplacing?(directory: number, from: Uint8Array, to: Uint8Array): Promise<
     | { kind: "renamed" | "exists" | "missing" | "unsupported" }
     | { kind: "invalidName"; name: "from" | "to" }
+    | { kind: "failed"; errno: number }
+  >;
+  /** Opens an entry of an open directory for reading only if it is a regular file (`@rouge-kit/fs`;
+   *  absent from older modules). */
+  openRegularFile?(directory: number, name: Uint8Array): Promise<
+    | NativeOpenedFile
+    | { kind: "notRegular" | "missing" | "invalidName" }
     | { kind: "failed"; errno: number }
   >;
   /** Dev setting (T343): the English word list stands in for the dictionary where the platform's checker
