@@ -10,19 +10,51 @@ export interface CatalogEntry {
   readonly categoryLabel?: string;
   readonly summary?: string;
   readonly description?: string;
-  readonly artwork?: string;
+  /** AppStream icon declarations. An omitted scale means one. */
+  readonly artwork?: readonly {
+    readonly type: string;
+    readonly name: string;
+    readonly width: number;
+    readonly height: number;
+    readonly scale?: number;
+  }[];
 }
 
-interface Listing extends CatalogEntry {
+interface Icon {
+  readonly size: 64 | 128;
+  readonly name: string;
+}
+
+export interface Listing extends Omit<CatalogEntry, "artwork"> {
+  /** Uncontested scale-one leaves in the source's icon folders. The files may be missing. */
+  readonly artwork: readonly Icon[];
   readonly source: string;
+  /** The exact List answer that supplied this catalog, even if the path is reused. */
+  readonly origin: AppSource;
   readonly id: string;
   readonly branch: string;
+}
+
+// Take the cached name directly from the declaration. Keep claims
+// even for a branch that loses search or has conflicting copies.
+function declaredIcons(entry: CatalogEntry, owners: Map<string, string | undefined>): Icon[] {
+  if (!entry.artwork?.length) return [];
+  const icons = new Map<string, Icon>();
+  for (const { type, name, width, height, scale = 1 } of entry.artwork) {
+    if (type !== "cached" || scale !== 1 || (width !== 64 && width !== 128) || height !== width ||
+        typeof name !== "string" || !/^[A-Za-z0-9_-][A-Za-z0-9._-]{0,250}\.png$/.test(name)) continue;
+    const path = `${width}/${name}`;
+    owners.set(path, owners.has(path) && owners.get(path) !== entry.bundle ? undefined : entry.bundle);
+    icons.set(path, { size: width, name });
+  }
+  return [...icons.values()].sort((a, b) => a.size - b.size || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
 /** Pass the source from the List that started the read. A replacement can have
  *  the same path, timestamp and branches, but gets a new source object. */
 export function prepareListings(source: AppSource, architecture: string, entries: readonly CatalogEntry[]) {
   const apps = new Map<string, Map<string, Listing | undefined>>();
+  const owners = new Map<string, string | undefined>();
   if (source.isOn && source.catalogue.kind === "value") {
     for (const entry of entries) {
       const [kind, id, arch, branch, extra] = entry.bundle.split("/");
@@ -34,13 +66,15 @@ export function prepareListings(source: AppSource, architecture: string, entries
         branches = new Map();
         apps.set(id, branches);
       }
+      const artwork = declaredIcons(entry, owners);
       const previous = branches.get(branch);
       if (!branches.has(branch)) {
-        const { bundle, name, publisher, categoryLabel, summary, description, artwork } = entry;
-        branches.set(branch, { bundle, name, publisher, categoryLabel, summary, description, artwork, source: source.name, id, branch });
+        const { bundle, name, publisher, categoryLabel, summary, description } = entry;
+        branches.set(branch, { bundle, name, publisher, categoryLabel, summary, description, artwork, origin: source, source: source.name, id, branch });
       } else if (previous && (previous.name !== entry.name || previous.summary !== entry.summary ||
           previous.publisher !== entry.publisher || previous.categoryLabel !== entry.categoryLabel ||
-          previous.description !== entry.description || previous.artwork !== entry.artwork)) {
+          previous.description !== entry.description || previous.artwork.length !== artwork.length ||
+          artwork.some((icon, i) => icon.size !== previous.artwork[i].size || icon.name !== previous.artwork[i].name))) {
         // Trial rule: conflicting copies supply no details. Keep the branch
         // present so search cannot silently promote a different build.
         branches.set(branch, undefined);
@@ -51,6 +85,14 @@ export function prepareListings(source: AppSource, architecture: string, entries
   const preferred = source.branch.kind === "value" ? source.branch.value : undefined;
   const rows: Listing[] = [];
   for (const branches of apps.values()) {
+    // Resolve only after every build has claimed its files. A size needs
+    // one declared name and one owning bundle, regardless of input order.
+    for (const [key, listing] of branches) {
+      if (!listing?.artwork.length) continue;
+      const artwork = listing.artwork.filter(({ size, name }, i, icons) =>
+        icons[i - 1]?.size !== size && icons[i + 1]?.size !== size && owners.get(`${size}/${name}`) === listing.bundle);
+      if (artwork.length !== listing.artwork.length) branches.set(key, { ...listing, artwork });
+    }
     const branch = preferred && branches.has(preferred) ? preferred : branches.has("stable") ? "stable"
       : Array.from(branches.keys()).sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)))[0];
     const listing = branches.get(branch);

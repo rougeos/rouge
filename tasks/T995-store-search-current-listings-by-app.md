@@ -5,7 +5,7 @@ status: in-progress
 owner: Store catalog agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:37Z
+updated: 2026-12-23T20:22Z
 blocked: Waiting for coordinated Linux checks and integration review.
 parent: T508
 ---
@@ -43,3 +43,4 @@ Follow the current design’s search and ordering rules where defined. Handle mi
 - 2026-12-23T19:35Z blocked: Waiting for coordinated Linux checks and integration review.
 - 2026-12-23T19:36Z Rechecked the signed patch b363a59c4 against the two reviewed files. The matching keys normalize equivalent Unicode spellings and preserve the spelling shown to the person. Sent to Kit after T987. Check both Linux suites before closing.
 - 2026-12-23T19:37Z Kit accepted b363a59c4 for the fifth joint run. Its parent change T987 has the identical patch in the fourth run as 447d55984.
+- 2026-12-23T20:22Z Reviewed Kit’s joint branch at c2c449a1d. The patch in 6e02361c3 matches the signed Apps change byte for byte. The combined Linux checks and landing are still ahead.

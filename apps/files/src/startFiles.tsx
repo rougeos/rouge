@@ -188,7 +188,7 @@ export async function startFiles(
       );
     };
 
-    const open = async (restoreKey?: string, paths?: readonly string[]) => {
+    const open = async (restoreKey?: string, paths?: readonly (string | Buffer)[]) => {
       if (finished || pending || (!paths && active)) {
         return;
       }

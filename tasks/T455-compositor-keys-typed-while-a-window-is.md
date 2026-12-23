@@ -5,7 +5,7 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T19:56Z
+updated: 2026-12-23T20:38Z
 blocked: the launcher (T143): it is built with it and not before
 ---
 
@@ -56,3 +56,4 @@ Design first. It touches who gets keystrokes, so it is read by both outside read
   - Its first compile and checks are running. The queue comes after both outside readings.
 - 2026-12-23T19:56Z First run (gh-51421604355): 281 unit tests pass, and the new step passes with both renderers. Two things to repair, both done: an import that nothing used, and one older check of the activation tokens.
   - That check typed a key into a window right after the bar's press. By this rule the key now reaches nobody, so the check ends the wait with Escape first. The second run is going.
+- 2026-12-23T20:38Z The first landing stands on the launcher's repairs now: kit/t455-hold 5d28431b8. The panel that comes back also waits for a held mouse button. Its steps run on both renderers.

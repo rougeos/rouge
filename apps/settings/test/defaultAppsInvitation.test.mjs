@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { after, beforeEach, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
-import { act, createElement } from "react";
+import { act, createElement, StrictMode } from "react";
 
 const app = fileURLToPath(new URL("..", import.meta.url));
 const root = join(app, "../../build");
@@ -14,8 +14,8 @@ after(() => rm(dir, { recursive: true, force: true }));
 const bundle = join(dir, "receive.mjs");
 await build({
   stdin: {
-    contents: `export { useDefaultAppsInvitation } from "./useDefaultAppsInvitation.ts";
-      export { prepareDefaultAppsSearch } from "./defaultAppsSearch.ts";
+    contents: `export { useDefaultApps } from "./useDefaultApps.ts";
+      export { setLanguage } from "@rouge-kit/intl";
       export { render } from "@rouge-kit/react";`,
     resolveDir: join(app, "src"),
   },
@@ -28,15 +28,46 @@ await build({
 
 // Deliver launches through Kit's real queue. No window, native module or preference writer.
 let send;
+const lists = [];
+const reads = [];
+beforeEach(() => {
+  lists.length = reads.length = 0;
+  setLanguage("en");
+});
+
+function nativeRow({ group, name, extensions, ...found }) {
+  return { group, name: name ?? null, extensions, found: { kind: "apps", ...found } };
+}
+
 globalThis.__kitHost = {
   connect(receive) { send = receive; },
   apply() {},
-  request() { return "null"; },
+  request(json) {
+    assert.equal(JSON.parse(json).op, "language");
+    return "null";
+  },
+  appsForKinds(kind) {
+    const pending = Promise.withResolvers();
+    if (kind === null) {
+      lists.push(pending);
+    } else {
+      reads.push({
+        kind,
+        reject: pending.reject,
+        resolve(answer) {
+          if (answer.kind === "apps") pending.resolve({ kinds: [nativeRow(answer)] });
+          else pending.resolve({ kinds: [], unavailable: answer.reason });
+        },
+      });
+    }
+    return pending.promise;
+  },
   dropBytes() {},
 };
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-const { useDefaultAppsInvitation, prepareDefaultAppsSearch, render } = await import(pathToFileURL(bundle).href);
+const { useDefaultApps, setLanguage, render } = await import(pathToFileURL(bundle).href);
 const link = uri => send(JSON.stringify({ t: "launch", kind: "link", uri }));
+const resolveList = rows => act(async () => lists.at(-1).resolve({ kinds: rows.map(nativeRow) }));
 const page = "rouge-settings:apps.defaults";
 const pdf = "application/pdf";
 const browser = "x-scheme-handler/https";
@@ -48,21 +79,17 @@ const row = {
 };
 
 test("first and later invitations select only local choices and keep Files' reasons and defaults", async () => {
-  const reads = [];
-  const search = prepareDefaultAppsSearch([], "en", () => "");
   let current;
   const Read = () => {
-    current = useDefaultAppsInvitation(kind => {
-      const pending = Promise.withResolvers();
-      reads.push({ kind, ...pending });
-      return pending.promise;
-    }, search, "").detail;
+    current = useDefaultApps("").detail;
     return null;
   };
   await act(async () => {
     render(createElement(Read));
     link(page + "?kind=application%2Fpdf&app=caller");
   });
+  assert.equal(reads.length, 0);
+  await resolveList([]);
   assert.deepEqual(current, { kind: "loading" });
   assert.equal(reads[0].kind, pdf);
   await act(async () => reads[0].resolve(row));
@@ -138,40 +165,33 @@ test("first and later invitations select only local choices and keep Files' reas
 });
 
 test("only a missing invited detail needs a lookup, scoped to its selection and list", async () => {
-  const reads = [];
-  const lookup = kind => {
-    const pending = Promise.withResolvers();
-    reads.push({ kind, ...pending });
-    return pending.promise;
-  };
   const { kind, ...listed } = row;
   const browserRow = { ...listed, fileKind: browser, group: "web", name: undefined, extensions: [] };
   const noViewer = { ...row, apps: [], reason: "noDefault" };
   const installed = { ...listed, defaultId: appChoice.id, defaultFrom: "onlyApp", reason: undefined };
-  const prepare = rows => prepareDefaultAppsSearch(Object.freeze(rows), "en", () => "Browser");
-  let search = prepare([browserRow]);
   let current;
   const Read = ({ query }) => {
-    current = useDefaultAppsInvitation(lookup, search, query);
+    current = useDefaultApps(query);
     return null;
   };
   const show = (query = "") => act(async () => render(createElement(Read, { query })));
   const invite = kind => act(async () => link(page + "?kind=" + kind));
-  const refresh = rows => {
-    search = prepare(rows);
-    return show();
+  const refresh = async rows => {
+    await act(async () => current.refresh());
+    await resolveList(rows);
   };
 
   await show();
+  await resolveList([browserRow]);
   await invite("application/x-pdf");
   assert.equal(reads[0].kind, "application/x-pdf");
   await act(async () => reads[0].resolve(noViewer));
   assert.deepEqual(current.detail, noViewer);
-  assert.deepEqual(current.rows, [browserRow]);
+  assert.deepEqual(current.list.kinds, [browserRow]);
   for (const query of [".pdf", "pdf", "browser", ""]) {
     await show(query);
     assert.deepEqual(current.detail, noViewer);
-    assert.deepEqual(current.rows, query.includes("pdf") ? [] : [browserRow]);
+    assert.deepEqual(current.list.kinds, query.includes("pdf") ? [] : [browserRow]);
   }
   assert.equal(reads.length, 1);
 
@@ -184,7 +204,7 @@ test("only a missing invited detail needs a lookup, scoped to its selection and 
   await act(async () => reads[1].resolve({ kind: "unavailable", reason: "timedOut" }));
   await show("browser");
   assert.deepEqual(current.detail, { kind, ...installed });
-  assert.deepEqual(current.rows, [browserRow]);
+  assert.deepEqual(current.list.kinds, [browserRow]);
   await invite(pdf);
   assert.deepEqual(current.detail, { kind, ...installed });
   assert.equal(reads.length, 2);
@@ -223,7 +243,152 @@ test("only a missing invited detail needs a lookup, scoped to its selection and 
   assert.equal(current.detail.kind, "loading");
   await act(async () => reads[7].resolve(noViewer));
   assert.deepEqual(current.detail, { kind, ...installed });
-  assert.deepEqual(current.rows, [browserRow]);
+  assert.deepEqual(current.list.kinds, [browserRow]);
   assert.equal(reads.length, 8);
+  await act(async () => render(null));
+});
+
+test("refresh keeps the intent through failure and coalesces pending reads, including repeated mount effects", async () => {
+  const { kind, ...listed } = row;
+  const installed = { ...listed, defaultId: appChoice.id, defaultFrom: "person", reason: undefined };
+  const browserRow = { ...listed, fileKind: browser, group: "web", name: undefined, extensions: [] };
+  const mailRow = { ...browserRow, fileKind: mail, group: "mail" };
+  let current;
+  const Read = ({ query }) => {
+    current = useDefaultApps(query);
+    if (current.list.kind !== "kinds") {
+      assert.equal(current.list.kinds, undefined);
+      assert.equal(current.detail, undefined);
+    }
+    return null;
+  };
+  const show = (query = "") => act(async () => render(createElement(StrictMode, null, createElement(Read, { query }))));
+  const refresh = () => act(async () => current.refresh());
+  const invite = type => act(async () => link(page + "?kind=" + type));
+  const unavailable = reason => act(async () => lists.at(-1).resolve({ kinds: [], unavailable: reason }));
+
+  await show();
+  await invite(pdf);
+  await refresh();
+  await refresh();
+  await show(".pdf");
+  assert.equal(lists.length, 1);
+  assert.equal(reads.length, 0);
+  await unavailable("timedOut");
+  assert.deepEqual(current.list, { kind: "unavailable", reason: "timedOut" });
+  await refresh();
+  await resolveList([installed]);
+  assert.deepEqual(current.detail, { kind, ...installed });
+
+  await refresh();
+  assert.equal(current.list.kind, "loading");
+  await refresh();
+  assert.equal(lists.length, 3);
+  await unavailable("sandboxed");
+  assert.deepEqual(current.list, { kind: "unavailable", reason: "sandboxed" });
+  await refresh();
+  await act(async () => lists.at(-1).reject(new Error("private")));
+  assert.deepEqual(current.list, { kind: "failed" });
+  await refresh();
+  await resolveList([listed]);
+  assert.equal(current.detail.reason, "savedAppUnavailable");
+  await act(async () => current.select(pdf));
+  await refresh();
+  await unavailable("timedOut");
+  await refresh();
+  await resolveList([{ ...listed, reason: "choicesUnreadable" }]);
+  assert.equal(current.detail.reason, "choicesUnreadable");
+  assert.equal(lists.length, 7);
+
+  await refresh();
+  await invite("application/x-pdf");
+  await invite(mail);
+  await resolveList([browserRow, mailRow]);
+  assert.equal(current.detail.fileKind, mail);
+  await show("browser");
+  assert.deepEqual(current.list.kinds, [browserRow]);
+  await act(async () => setLanguage("pseudo-long"));
+  await show("Måîļ");
+  assert.deepEqual(current.list.kinds, [mailRow]);
+  await act(async () => setLanguage("en"));
+  assert.equal(lists.length, 8);
+  assert.equal(reads.length, 0);
+
+  // Neither a previous detail nor a pending list may restore the selection
+  // after leaving. A fresh mount must not inherit either answer.
+  await invite(pdf);
+  assert.equal(reads.length, 1);
+  await refresh();
+  await act(async () => reads[0].resolve(row));
+  await act(async () => current.select(undefined));
+  await resolveList([installed]);
+  assert.equal(current.detail, undefined);
+  await refresh();
+  const retired = lists.at(-1);
+  await act(async () => render(null));
+  await show();
+  await resolveList([]);
+  await act(async () => retired.resolve({ kinds: [nativeRow(installed)] }));
+  assert.deepEqual(current.list, { kind: "kinds", kinds: [] });
+  assert.equal(current.detail, undefined);
+  assert.equal(lists.length, 11);
+  await act(async () => render(null));
+});
+
+test("an older host without the reader fails cleanly and the invitation survives retry", async () => {
+  let current;
+  const Read = () => {
+    current = useDefaultApps("");
+    return null;
+  };
+  const host = globalThis.__kitHost;
+  const reader = host.appsForKinds;
+  host.appsForKinds = undefined;
+  try {
+    await act(async () => {
+      render(createElement(Read));
+      link(page + "?kind=" + pdf);
+    });
+    assert.deepEqual(current.list, { kind: "failed" });
+    assert.equal(current.detail, undefined);
+  } finally {
+    host.appsForKinds = reader;
+  }
+  await act(async () => current.refresh());
+  await resolveList([row]);
+  assert.deepEqual(current.detail, row);
+  assert.equal(lists.length, 1);
+  assert.equal(reads.length, 0);
+  await act(async () => render(null));
+});
+
+test("a page invitation waits for a successful list and can be retired before retry", async () => {
+  let current;
+  const Read = () => {
+    current = useDefaultApps("");
+    return null;
+  };
+  await act(async () => {
+    render(createElement(Read));
+    link(page);
+  });
+  assert.equal(current.list.kind, "loading");
+  assert.equal(current.detail, undefined);
+  await act(async () => lists[0].resolve({ kinds: [], unavailable: "timedOut" }));
+  assert.equal(current.detail, undefined);
+  await act(async () => link(page));
+  assert.equal(current.detail, undefined);
+  await act(async () => current.refresh());
+  assert.equal(current.detail, undefined);
+  await resolveList([]);
+  assert.deepEqual(current.detail, { kind: "page" });
+
+  await act(async () => current.refresh());
+  assert.equal(current.detail, undefined);
+  await act(async () => current.select(undefined));
+  await resolveList([row]);
+  assert.equal(current.detail, undefined);
+  assert.equal(lists.length, 3);
+  assert.equal(reads.length, 0);
   await act(async () => render(null));
 });

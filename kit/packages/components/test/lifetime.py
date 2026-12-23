@@ -184,7 +184,8 @@ STEADY_FOR_S = 5.0
 # empty (closing.rs), RELEASE_WAIT_S being past its 200 ms. Private memory over the start, on the
 # remote machine's container (docs/ci.md, `lifetime`; job 13 of T541): ten runs 20.1 to 24.1 MB;
 # with the reconciler keeping removed descendants, 170 MB; with the core's node map kept, 47.1 to
-# 50.8 MB (that fault is bounded: no growth from close 40 to 60).
+# 50.8 MB (that fault is bounded: no growth from close 40 to 60; since T581 the map's slots are
+# small, about 0.1 MB in all, and a map kept is not seen here).
 CYCLES = 30
 CYCLES_ROWS = 1000
 BUTTON_CLOSES = 60

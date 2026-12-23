@@ -5,7 +5,7 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:01Z
+updated: 2026-12-23T20:19Z
 ---
 
 ## Goal
@@ -50,3 +50,7 @@ Read on 2026-12-23 in the renderer (T791): it says so only with a feature that a
   - Tried on the Mac: Tab, Shift-Tab, Escape then Tab, a menu item on Control-Tab, and all of it again with Keyboard navigation on.
   - Not tried: Full Keyboard Access. It is a person's own setting of the system, which we do not change on a runner.
   - The patch goes into the pin after tree D's. The coordinator then names the base, and I make the branch that lands. Nothing to do until then.
+- 2026-12-23T20:19Z The branch that lands is made: `kit/t991-on-e` at 641ee172c, one commit on the base the coordinator named.
+  - It has the check, its app and helper, the workflow's step, and the entry for app authors.
+  - It goes in with the renderer's next pin or after it. On the pin of today the check fails on the Mac, as it should.
+  - The words in the document's text, "Press Control-Tab to leave the text.", come with T791.

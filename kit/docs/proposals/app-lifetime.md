@@ -1,6 +1,7 @@
 # An app that outlives its last window, and a launch that reaches it (T486)
 
-**Status: accepted by the owner, 2026-12-22 (D225); nothing of it is built yet.** The owner said
+**Status: accepted by the owner, 2026-12-22 (D225), and built since: how it works is in
+[app-structure.md](../app-structure.md), "An app that runs without a window" and "Launches".** The owner said
 yes to the six leans of section 10, adding that an app ends when its last window closes unless it
 shows a status icon (D173). The decision is in `decisions/D225-an-app-may-outlive-its-last-window.md`;
 this document stays as the design, with its measurements and the steps of the build.
@@ -335,7 +336,7 @@ onLaunch((launch: Launch) => { … }): () => void;
 
 type Launch =
   | { readonly kind: "activate" }
-  | { readonly kind: "open"; readonly paths: readonly string[] }
+  | { readonly kind: "open"; readonly paths: readonly (string | Buffer)[] }
   | { readonly kind: "action"; readonly name: string; readonly input?: string };
 ```
 
@@ -391,7 +392,7 @@ through the portal, whose backend is ours and is unsandboxed.
 | Call | What a caller can cause | Bounds |
 | --- | --- | --- |
 | `Activate` | The app's window shown or raised. It takes the keyboard only with a valid activation token (section 5) | Requests collapse to the latest (the renderer's window requests already do **(R)** `rune-host/src/app/handle.rs`); at most one window opened per call |
-| `Open` | The app shows these paths: Files lists a folder, or shows a file in its folder | Local `file:` URIs only (`file:///path`, `file://localhost/path`; other schemes and hosts refused, unless the app declares them); at most 64 URIs; each names an absolute path of at most 4,096 bytes once its escapes are decoded (a URI as sent at most 16 + 3 × 4,096 bytes); refused: a bad escape (anything but `%` and two hexadecimal digits), an escaped slash or NUL, a raw character a URI must escape (a blank, a control character, `"`, `<`, `>`, `\`, `^`, a backtick, `{`, `|`, `}`), a query or a fragment, bytes that are not UTF-8. Raw characters beyond ASCII are taken (an IRI's). The path is passed on **as given**: `.`, `..` and repeated slashes are the file system's to resolve, on the app's thread (`/a/link/../x` is not `/a/x` when `link` is a link); never followed as a command; the app reads a path as data and never runs or opens what it names with another program |
+| `Open` | The app shows these paths: Files lists a folder, or shows a file in its folder | Local `file:` URIs only (`file:///path`, `file://localhost/path`; other schemes and hosts refused, unless the app declares them); at most 64 URIs; each names an absolute path of at most 4,096 bytes once its escapes are decoded (a URI as sent at most 16 + 3 × 4,096 bytes); refused: a bad escape (anything but `%` and two hexadecimal digits), an escaped slash or NUL, a raw character a URI must escape (a blank, a control character, `"`, `<`, `>`, `\`, `^`, a backtick, `{`, `|`, `}`), a query or a fragment. Bytes that are not UTF-8 are given to the app as bytes (T663). Raw characters beyond ASCII are taken (an IRI's). The path is passed on **as given**: `.`, `..` and repeated slashes are the file system's to resolve, on the app's thread (`/a/link/../x` is not `/a/x` when `link` is a link); never followed as a command; the app reads a path as data and never runs or opens what it names with another program |
 | `ActivateAction` | One action the app's declaration exports, with an input of the declared type | An action not exported is refused; the input is checked against its declared type; no action that deletes, sends, writes or changes a setting may be exported (a review rule for the declaration, like the destructive button's mark, D213) |
 
 **What a caller can never reach this way:** the app's data or database, any command that is not
@@ -574,8 +575,8 @@ name under `com.rougeos.Launch.` (`UnknownCaller`, `OtherUser`, `Sandboxed`, `To
 `/proc/<pid>/cgroup` (`0::`), as written, and a process with none (a system of v1 only) is
 `UnknownCaller`. A bus that gives `ProcessFD` (Linux 6.5, with dbus-broker 34 or dbus-daemon
 1.16): without it the app owns no name and says so in one line at its start, or does not start when
-that start is its unit's (T714). Paths in UTF-8: the
-app's interface is text, so a name that is not UTF-8 is refused (`NotText`, T558).
+that start is its unit's (T714). A path that is
+not UTF-8 is given to the app as its bytes (T663).
 
 **On the image, said exactly.** The forwarding start compares the owner with the unit only when the
 image ships the app's unit: when `/usr/lib/systemd/user/app-<id>.service` exists. That folder is

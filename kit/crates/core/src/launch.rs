@@ -41,22 +41,22 @@
 //!    open carries at most [`MAX_URIS`] local `file:` URIs, each naming an absolute
 //!    path of at most [`MAX_PATH_BYTES`] once its escapes are decoded; an action is one the app
 //!    exports, with the input its declaration gives it. Else refused (`TooLong`, `TooMany`,
-//!    `NotAFile`, `BadPath`, `NotText`, `UnknownAction`, `BadInput`). What an open names is then
+//!    `NotAFile`, `BadPath`, `UnknownAction`, `BadInput`). What an open names is then
 //!    judged by what the app opens (crate::opens), within a bound (`Stalled`). An app that declares
 //!    a scheme of links (`kit.links`, T646) is opened with one such link instead, alone and within
 //!    [`check_link`]'s bounds, else refused (`BadLink`).
 //!
 //! A path is passed on as given, its escapes decoded: `.`, `..` and repeated slashes are the file
 //! system's to resolve, on the app's own thread (a link on the way makes `/a/link/../x` another
-//! file than `/a/x`). Nothing on disk is read here.
+//! file than `/a/x`). One that is not UTF-8 is passed on as its bytes, which the app cannot take
+//! for text ([`Launch::Open`], T663). Nothing on disk is read here.
 //!
 //! Identity only ever restricts here: it grants no permission. A launch does act on the running
 //! app (its window, its live state), which a start of a process of its own would not reach: what
 //! it may ask is what these rules and the app's exported actions bound. What these rules need of
 //! the system: control groups v2 only (the file `/proc/PID/cgroup` is its one `0::` line; our
 //! image has no v1 hierarchy), and a bus that gives `ProcessFD` (Linux 6.5, with dbus-broker 34
-//! or dbus-daemon 1.16); paths in UTF-8 (the app's interface is text). What they cannot enforce
-//! is in the proposal, section 4.
+//! or dbus-daemon 1.16). What they cannot enforce is in the proposal, section 4.
 //!
 //! A second start of the app (`kit-react start`) that finds the name owned checks the owner
 //! before it sends anything ([`check_owner`]): never a Flatpak's process; on a system whose image
@@ -67,9 +67,12 @@
 //! On such a system a start from outside the unit goes through it ([`route`]).
 
 use std::collections::{HashMap, VecDeque};
+use std::ffi::{OsStr, OsString};
+use std::os::unix::ffi::OsStringExt;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 
 /// The longest link an app is given, in bytes (T646): the name of a page and of one thing on it.
 pub const MAX_LINK_BYTES: usize = 512;
@@ -137,8 +140,13 @@ pub const BUSY_AGAIN_EVERY: Duration = Duration::from_millis(250);
 pub enum Launch {
     /// Show the app: its window brought forward, or opened.
     Activate,
-    /// Show these files or folders: absolute paths, as given.
-    Open { paths: Vec<String> },
+    /// Show these files or folders: absolute paths, as given. In the event, one that is text is a
+    /// string, and one that is not UTF-8 is `{"bytes":"2f61ff"}`, its bytes in hexadecimal: the
+    /// app's side makes a `Buffer` of it.
+    Open {
+        #[serde(serialize_with = "given_paths")]
+        paths: Vec<OsString>,
+    },
     /// Follow this link, of a scheme the app declares: text anybody may have written, a web page
     /// included. Within [`check_link`]'s bounds, and nothing else is known of it.
     Link { uri: String },
@@ -148,6 +156,32 @@ pub enum Launch {
         #[serde(skip_serializing_if = "Option::is_none")]
         input: Option<String>,
     },
+}
+
+fn given_paths<S: Serializer>(paths: &[OsString], serializer: S) -> Result<S::Ok, S::Error> {
+    #[derive(Serialize)]
+    #[serde(untagged)]
+    enum Given<'a> {
+        Text(&'a str),
+        Bytes { bytes: String },
+    }
+    serializer.collect_seq(paths.iter().map(|path| match path.to_str() {
+        Some(text) => Given::Text(text),
+        None => Given::Bytes { bytes: path.as_encoded_bytes().iter().map(|b| format!("{b:02x}")).collect() },
+    }))
+}
+
+/// A path as a message or a log line names it: each byte that is not UTF-8 as `\xE9`, the rest as
+/// it is, as Files shows such a name. For a person to read, never to find the file by.
+pub fn shown(path: &Path) -> String {
+    let mut out = String::new();
+    for chunk in path.as_os_str().as_encoded_bytes().utf8_chunks() {
+        out.push_str(chunk.valid());
+        for byte in chunk.invalid() {
+            out.push_str(&format!("\\x{byte:02X}"));
+        }
+    }
+    out
 }
 
 /// Why a call is not acted on. Each is answered to the caller as an error named by [`Refusal::name`].
@@ -172,10 +206,6 @@ pub enum Refusal {
     /// A `file:` URI whose path is not absolute, or has a bad escape, an escaped slash, a NUL, or a
     /// raw character a URI must escape.
     BadPath,
-    /// A `file:` URI whose path, its escapes decoded, is not valid UTF-8: an app is given names as
-    /// text (`onLaunch`'s paths are strings), so a name that is not text is refused on every
-    /// route. A name that holds a real U+FFFD is text, and is passed on as it is.
-    NotText,
     /// An open with a link of a scheme the app declares that is not one link alone, or is out of
     /// its bounds ([`check_link`]).
     BadLink,
@@ -186,7 +216,8 @@ pub enum Refusal {
     /// An open, to an app that declares no kind it opens (`kit.opens`; crate::opens).
     OpensNothing,
     /// An open of a path not of a kind the app declares: the first such path, its kind (None: a
-    /// file, for an app that opens no kind of file), and the kinds the app declares.
+    /// file, for an app that opens no kind of file), and the kinds the app declares. A refusal's
+    /// path is as [`shown`] writes it.
     KindNotOpened { path: String, kind: Option<String>, opens: Vec<String> },
     /// An open of a path outside the one place the app opens files and folders in, the person's
     /// Home (`kit.opensWithin`; crate::opens::Within), or of any path when that place cannot be
@@ -224,7 +255,6 @@ impl Refusal {
             Refusal::TooLong => "com.rougeos.Launch.TooLong",
             Refusal::NotAFile => "com.rougeos.Launch.NotAFile",
             Refusal::BadPath => "com.rougeos.Launch.BadPath",
-            Refusal::NotText => "com.rougeos.Launch.NotText",
             Refusal::BadLink => "com.rougeos.Launch.BadLink",
             Refusal::UnknownAction => "com.rougeos.Launch.UnknownAction",
             Refusal::BadInput => "com.rougeos.Launch.BadInput",
@@ -265,7 +295,6 @@ impl Refusal {
             Refusal::TooLong => format!("over a bound: a path of {MAX_PATH_BYTES} bytes, an input of {MAX_INPUT_BYTES}, an action's name of {MAX_ACTION_NAME_BYTES}, or the call's size"),
             Refusal::NotAFile => "only local file: URIs are opened (file:///path or file://localhost/path)".into(),
             Refusal::BadPath => "a file: URI whose path is not absolute, or has a bad escape, an escaped slash, a NUL, or a raw character it must escape".into(),
-            Refusal::NotText => "a file: URI whose path is not text (bytes that are not UTF-8): an app is given names as text".into(),
             Refusal::BadLink => format!("a link is opened alone, at most {MAX_LINK_BYTES} bytes of visible ASCII"),
             Refusal::UnknownAction => "the app exports no such action".into(),
             Refusal::BadInput => "the action's input is not the one it takes".into(),
@@ -616,7 +645,7 @@ pub fn check_uri_bounds(uris: &[String]) -> Result<(), Refusal> {
 /// read: a request is judged path by path in the order given, each its name and then `each`
 /// (its kind, crate::opens), and the refusal is the first path's that fails. The bound on the
 /// number of URIs comes before any of them.
-pub fn check_open_each(uris: &[String], mut each: impl FnMut(&str) -> Result<(), Refusal>) -> Result<Launch, Refusal> {
+pub fn check_open_each(uris: &[String], mut each: impl FnMut(&Path) -> Result<(), Refusal>) -> Result<Launch, Refusal> {
     if uris.is_empty() {
         return Ok(Launch::Activate);
     }
@@ -624,7 +653,7 @@ pub fn check_open_each(uris: &[String], mut each: impl FnMut(&str) -> Result<(),
     let mut paths = Vec::with_capacity(uris.len());
     for uri in uris {
         let path = file_path(uri)?;
-        each(&path)?;
+        each(Path::new(&path))?;
         paths.push(path);
     }
     Ok(Launch::Open { paths })
@@ -656,12 +685,12 @@ pub fn check_link(uris: &[String], schemes: &[String]) -> Option<Result<Launch, 
 /// This start's own open, from its command line (`kit-react start --open PATH`, made absolute by
 /// the launcher): the same bounds as an open that comes on the bus, so that what a first start
 /// takes, a second one can hand over. None is an activate, as there.
-pub fn check_own_open(paths: &[String]) -> Result<Launch, Refusal> {
+pub fn check_own_open(paths: &[OsString]) -> Result<Launch, Refusal> {
     check_own_open_each(paths, |_| Ok(()))
 }
 
 /// [`check_own_open`], path by path as [`check_open_each`]: each path's bounds, then `each`.
-pub fn check_own_open_each(paths: &[String], mut each: impl FnMut(&str) -> Result<(), Refusal>) -> Result<Launch, Refusal> {
+pub fn check_own_open_each(paths: &[OsString], mut each: impl FnMut(&Path) -> Result<(), Refusal>) -> Result<Launch, Refusal> {
     if paths.is_empty() {
         return Ok(Launch::Activate);
     }
@@ -669,26 +698,29 @@ pub fn check_own_open_each(paths: &[String], mut each: impl FnMut(&str) -> Resul
         return Err(Refusal::TooMany);
     }
     for p in paths {
-        each(check_path(p)?)?;
+        check_path(p)?;
+        each(Path::new(p))?;
     }
     Ok(Launch::Open { paths: paths.to_vec() })
 }
 
 /// A path as an open passes it on: absolute, without a NUL, at most [`MAX_PATH_BYTES`].
-fn check_path(path: &str) -> Result<&str, Refusal> {
-    if path.len() > MAX_PATH_BYTES {
+fn check_path(path: &OsStr) -> Result<(), Refusal> {
+    let bytes = path.as_encoded_bytes();
+    if bytes.len() > MAX_PATH_BYTES {
         return Err(Refusal::TooLong);
     }
-    if !path.starts_with('/') || path.contains('\0') {
+    if !bytes.starts_with(b"/") || bytes.contains(&0) {
         return Err(Refusal::BadPath);
     }
-    Ok(path)
+    Ok(())
 }
 
 /// The absolute path a local `file:` URI names, its escapes decoded: `file:///PATH` or
 /// `file://localhost/PATH` (the scheme and the host in any case). A query or a fragment is
-/// refused, not dropped. Raw characters beyond ASCII are taken as their UTF-8 (an IRI's).
-pub fn file_path(uri: &str) -> Result<String, Refusal> {
+/// refused, not dropped. Raw characters beyond ASCII are taken as their UTF-8 (an IRI's); escapes
+/// may stand for any bytes, UTF-8 or not.
+pub fn file_path(uri: &str) -> Result<OsString, Refusal> {
     let rest = uri.get(..7).filter(|s| s.eq_ignore_ascii_case("file://")).map(|_| &uri[7..]).ok_or(Refusal::NotAFile)?;
     let path = if rest.starts_with('/') {
         rest
@@ -703,7 +735,7 @@ pub fn file_path(uri: &str) -> Result<String, Refusal> {
     if path.bytes().any(|b| b <= b' ' || b == 0x7f || b"\"<>\\^`{|}".contains(&b)) {
         return Err(Refusal::BadPath);
     }
-    let decoded = String::from_utf8(decode_escapes(path)?).map_err(|_| Refusal::NotText)?;
+    let decoded = OsString::from_vec(decode_escapes(path)?);
     check_path(&decoded)?;
     Ok(decoded)
 }
@@ -736,8 +768,8 @@ fn decode_escapes(s: &str) -> Result<Vec<u8>, Refusal> {
 
 /// A `file:` URI for an absolute path: every byte but letters, digits, `/` and `-._~` escaped.
 /// What [`check_own_open`] takes, [`check_open`] takes back as the same path.
-pub fn file_uri(path: &str) -> String {
-    crate::entries::file_uri(path.as_bytes())
+pub fn file_uri(path: &OsStr) -> String {
+    crate::entries::file_uri(path.as_encoded_bytes())
 }
 
 /// What an exported action takes.
@@ -1307,16 +1339,22 @@ mod tests {
                     "file:///my report", "file:///a\tb", "file:///a\nb", "file:///a<b", "file:///a\\b", "file:///a{b}", "file:///a|b", "file:///a^b", "file:///a`b", "file:///a\"b"] {
             assert_eq!(open(&[bad]), Err(Refusal::BadPath), "{bad}");
         }
-        // Bytes that are not UTF-8 once decoded are not text: refused by their own name, a
-        // lone byte, a sequence cut short, an overlong one, a surrogate's.
-        for bad in ["file:///%FF", "file:///a/%ff%fe", "file:///caf%C3", "file:///%C0%AF", "file:///%ED%A0%80"] {
-            assert_eq!(open(&[bad]), Err(Refusal::NotText), "{bad}");
+        // Bytes that are not UTF-8 once decoded are passed on as they are: a lone byte, a
+        // sequence cut short, an overlong one (no slash of it), a surrogate's.
+        let bytes = |b: &[u8]| OsString::from_vec(b.to_vec());
+        for (uri, path) in [("file:///%FF", &b"/\xff"[..]), ("file:///a/%ff%fe", b"/a/\xff\xfe"), ("file:///caf%C3", b"/caf\xc3"), ("file:///%C0%AF", b"/\xc0\xaf"), ("file:///%ED%A0%80", b"/\xed\xa0\x80")] {
+            assert_eq!(open(&[uri]), Ok(Launch::Open { paths: vec![bytes(path)] }), "{uri}");
         }
+        // The bounds and the refused bytes are the same for them.
+        for bad in ["file:///%FF%00", "file:///%FF%2F", "file:///%FF b"] {
+            assert_eq!(open(&[bad]), Err(Refusal::BadPath), "{bad}");
+        }
+        assert_eq!(open(&[&format!("file:///{}", "%FF".repeat(MAX_PATH_BYTES))]), Err(Refusal::TooLong));
         // A real U+FFFD is text: passed on as it is, escaped or raw.
         assert_eq!(open(&["file:///a/%EF%BF%BD"]), Ok(Launch::Open { paths: vec!["/a/\u{fffd}".into()] }));
         assert_eq!(open(&["file:///a/\u{fffd}"]), Ok(Launch::Open { paths: vec!["/a/\u{fffd}".into()] }));
-        // One name that is not text refuses the whole call: nothing else is opened in its place.
-        assert_eq!(open(&["file:///ok", "file:///%FF"]), Err(Refusal::NotText));
+        // One name that is not text keeps no other from opening, and their order is kept.
+        assert_eq!(open(&["file:///ok", "file:///%FF", "file:///b"]), Ok(Launch::Open { paths: vec!["/ok".into(), bytes(b"/\xff"), "/b".into()] }));
         // Raw characters beyond ASCII are taken as their UTF-8 (an IRI's).
         assert_eq!(open(&["file:///caf\u{e9}"]), Ok(Launch::Open { paths: vec!["/caf\u{e9}".into()] }));
         assert_eq!(open(&["file:///a?x=1"]), Err(Refusal::NotAFile));
@@ -1358,12 +1396,12 @@ mod tests {
 
     #[test]
     fn a_starts_own_open_has_the_same_bounds() {
-        let own = |p: &[&str]| check_own_open(&p.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        let own = |p: &[&str]| check_own_open(&p.iter().map(OsString::from).collect::<Vec<_>>());
         assert_eq!(own(&["/a/./b/../c"]), Ok(Launch::Open { paths: vec!["/a/./b/../c".into()] }));
         assert_eq!(own(&["relative"]), Err(Refusal::BadPath));
         assert_eq!(own(&["/a\0b"]), Err(Refusal::BadPath));
         assert_eq!(own(&[]), Ok(Launch::Activate));
-        assert_eq!(check_own_open(&vec!["/a".to_string(); MAX_URIS + 1]), Err(Refusal::TooMany));
+        assert_eq!(check_own_open(&vec!["/a".into(); MAX_URIS + 1]), Err(Refusal::TooMany));
         assert_eq!(own(&[&format!("/{}", "a".repeat(MAX_PATH_BYTES))]), Err(Refusal::TooLong));
         // What a start takes, its handing over takes: the path as a URI, every byte escaped
         // that must be, passes the open's bounds and comes back the same.
@@ -1371,7 +1409,11 @@ mod tests {
         let longest = format!("/{}", "\u{e9}".repeat((MAX_PATH_BYTES - 1) / 2));
         for p in [wide.as_str(), longest.as_str(), "/a b/%/?#/\u{1F600}"] {
             assert_eq!(own(&[p]), Ok(Launch::Open { paths: vec![p.into()] }), "{p}");
-            assert_eq!(check_open(&[file_uri(p)]), Ok(Launch::Open { paths: vec![p.into()] }), "{p}");
+            assert_eq!(check_open(&[file_uri(p.as_ref())]), Ok(Launch::Open { paths: vec![p.into()] }), "{p}");
+        }
+        let odd = OsString::from_vec(b"/caf\xe9 %/\xff".to_vec());
+        for taken in [check_own_open(std::slice::from_ref(&odd)), check_open(&[file_uri(&odd)])] {
+            assert_eq!(taken, Ok(Launch::Open { paths: vec![odd.clone()] }));
         }
     }
 
@@ -1798,7 +1840,7 @@ mod tests {
         // A second on, with how many were not written.
         assert_eq!(said.allow(&Refusal::OtherUser, t + Duration::from_millis(1000)), Some(2));
         assert_eq!(said.allow(&Refusal::OtherUser, t + Duration::from_millis(1001)), None);
-        for r in [Refusal::UnknownCaller, Refusal::TooFast, Refusal::TooMany, Refusal::BadPath, Refusal::NotText] {
+        for r in [Refusal::UnknownCaller, Refusal::TooFast, Refusal::TooMany, Refusal::BadPath, Refusal::NotAFile] {
             assert_eq!(said.allow(&r, t), Some(0));
             assert_eq!(said.allow(&r, t), None);
         }
@@ -1815,10 +1857,21 @@ mod tests {
     }
 
     #[test]
+    fn a_path_that_is_not_text_is_named_with_its_odd_bytes_escaped() {
+        let named = |b: &[u8]| shown(Path::new(&OsString::from_vec(b.to_vec())));
+        assert_eq!(named("/a/é\u{fffd}.png".as_bytes()), "/a/é\u{fffd}.png");
+        assert_eq!(named(b"/caf\xe9.png"), "/caf\\xE9.png");
+        assert_eq!(named(b"/\xe2\x82/\xff\xfe"), "/\\xE2\\x82/\\xFF\\xFE");
+    }
+
+    #[test]
     fn a_launch_is_encoded_as_the_app_reads_it() {
         let v = |l: Launch| serde_json::to_value(l).unwrap();
         assert_eq!(v(Launch::Activate), serde_json::json!({"kind": "activate"}));
         assert_eq!(v(Launch::Open { paths: vec!["/a".into()] }), serde_json::json!({"kind": "open", "paths": ["/a"]}));
+        // Text is a string, a real U+FFFD in it too; only what is not UTF-8 is its bytes.
+        assert_eq!(v(Launch::Open { paths: vec!["/\u{fffd}".into(), OsString::from_vec(b"/a\xff".to_vec())] }),
+                   serde_json::json!({"kind": "open", "paths": ["/\u{fffd}", {"bytes": "2f61ff"}]}));
         assert_eq!(v(Launch::Action { name: "n".into(), input: None }), serde_json::json!({"kind": "action", "name": "n"}));
     }
 

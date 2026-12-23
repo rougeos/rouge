@@ -69,6 +69,10 @@
     "NativeMatchCancel": {
       "cancel": "cancel(): void"
     },
+    "NativeShown": {
+      "identity": "readonly identity?: Uint8Array",
+      "isMissing": "readonly isMissing?: boolean"
+    },
     "NativeOpenedFile": {
       "fd": "readonly fd: number",
       "facts": "readonly facts: {dev: bigint; ino: bigint; size: bigint; mtimeNs: bigint; ctimeNs: bigint}",
@@ -110,6 +114,13 @@
     "startApp": "startApp?(appId: string, request: NativeOpenRequest): Promise<AppsAnswer[]>",
     "matchFilters": "matchFilters?(names: Uint8Array, count: number, filters: {kinds: string[]; patterns: string[]}[], cancel: NativeMatchCancel): Promise<Uint8Array | null>",
     "MatchCancel": "MatchCancel?: new () => NativeMatchCancel",
+    "serveFileRequests": "serveFileRequests?(serves: readonly string[], onEvent: (event: string) => void): number | null",
+    "stopFileRequests": "stopFileRequests?(number: number): void",
+    "takeFileRequest": "takeFileRequest?(number: number, id: string): string | null",
+    "listFileRequests": "listFileRequests?(number: number, question: number, ids?: readonly string[], areWaiting?: readonly boolean[]): void",
+    "settleFileRequest": "settleFileRequest?(id: string, outcome: \"chosen\" | \"canceled\" | \"failed\", attempt?: number, filter?: number): string | null",
+    "releaseChoice": "releaseChoice?(id: string): void",
+    "pinChoice": "pinChoice?(id: string, picked: {readonly folder: Uint8Array; readonly folderShown: NativeShown; readonly names: readonly Uint8Array[]; readonly shown: readonly NativeShown[]; readonly areFolders: boolean; readonly mayBeNew: boolean;}): Promise<{readonly kind: \"pinned\" | \"changed\" | \"noAnswer\" | \"folderUnavailable\" | \"notAllowed\" | \"superseded\"; readonly items?: readonly number[]; readonly attempt?: number;}>",
     "renameWithoutReplacing": "renameWithoutReplacing?(directory: number, from: Uint8Array, to: Uint8Array): Promise<| {kind: \"renamed\" | \"exists\" | \"missing\" | \"unsupported\"} | {kind: \"invalidName\"; name: \"from\" | \"to\"} | {kind: \"failed\"; errno: number}>",
     "moveWithoutReplacing": "moveWithoutReplacing?(fromDirectory: number, from: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array): Promise<| {kind: \"moved\" | \"exists\" | \"missing\" | \"otherItem\" | \"otherVolume\" | \"intoItself\" | \"unsupported\"} | {kind: \"invalidName\"; name: \"from\" | \"to\"} | {kind: \"failed\"; errno: number}>",
     "openRegularFile": "openRegularFile?(directory: number, name: Uint8Array): Promise<| NativeOpenedFile | {kind: \"notRegular\" | \"missing\" | \"invalidName\"} | {kind: \"failed\"; errno: number}>",

@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T20:15Z
+updated: 2026-12-23T20:31Z
 parent: T165
 ---
 
@@ -60,3 +60,4 @@ Three later stages of the plan (4, 5 and 7) and the base system's part (T172) bu
   - The formats' data is one file, made by a small program (kit/crates/intl/data) from ICU4X's published crates; it is mapped, or carried by a program.
   - With no file every format has a plain form (2026-12-18 14:05), for a journal.
   - Unicode's texts for fourteen languages are not put in the repository: a command run by hand compares against the platform's Intl, and the checks hold a short list.
+- 2026-12-23T20:31Z Step 1's whole run (51425098509, c116f55b3) is read by the coordinator: 0 FAIL on arm64 and macOS. It is in the fifth tree.
