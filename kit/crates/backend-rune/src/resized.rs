@@ -31,6 +31,10 @@ pub(crate) fn seen(cx: &Cx<Host>, size: (f32, f32)) {
         return;
     }
     let before = BEFORE.replace(size);
+    if was_held && size != before {
+        // The renderer opens the next window at this size; the app says which it is to have.
+        crate::first_content::leaves_a_size();
+    }
     let is_its_own = !cx.is_maximized() && !cx.is_full_screen() && !cx.tiled_edges().is_some_and(|e| e.any());
     if was_held && is_its_own && size != before {
         crate::emit(Event::WindowResized { width: size.0, height: size.1 });

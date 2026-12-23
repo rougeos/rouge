@@ -1942,7 +1942,7 @@ size.
 
 ### Window: whether the person is resizing the window (T565)
 
-`proposed/window-being-resized.patch`, written on the fork's `f809ec8b`. It applies with
+`proposed/window-being-resized.patch`, written on the fork's `f809ec8b`; it applies on `f17fb003` as it is, and with
 `proposed/held-present-fitted.patch` too, in either order.
 
 - **What**: `Cx::is_being_resized()`, true while the person drags an edge or a corner of the window.

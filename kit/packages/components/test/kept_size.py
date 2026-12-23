@@ -14,7 +14,8 @@ Sizes are the window's own, in points.
   next time at the app's first size.
 - `.over-content`: the size kept goes over the one of the window's content.
 - `.minimum`: one under the window's smallest size opens at that.
-- `.screen`: one larger than the screen is cut to it, and the app is not told.
+- `.screen`: one larger than the screen is cut to it, from the first frame, and the app is not told.
+  On Linux in our compositor, which tells a window the room it has; sway does not.
 - `.flag`: `--size` wins.
 - `.full-screen` (Linux): a window made full screen and back is not told.
 
@@ -29,11 +30,13 @@ import json, os, subprocess, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from window_min_prop import IS_MAC, KIT, Window, build_pointer, check, failures, not_judged, unjudged  # noqa: E402
-from content_size import windows  # noqa: E402
+from content_size import COMPOSITOR, Session, windows  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "keptSize.mjs")
 FIRST, MIN, LARGER, KEPT = (720, 560), (400, 300), (700, 500), (740, 520)
 KIT_SECTION = {"id": "com.rougeos.test.KeptSize", "runsWithoutWindow": True, "size": list(FIRST), "minSize": list(MIN)}
+# What our compositor gives a window of its screen (content_size.py).
+ROOM = (1440, 820)
 # How long a size too many is waited for: one that does not come cannot be waited for.
 QUIET_S = 0.5
 
@@ -143,6 +146,23 @@ def full_screen(folder):
         w.stop()
 
 
+def in_our_compositor(folder):
+    if not os.access(COMPOSITOR, os.X_OK):
+        if os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
+            check("kept-size.screen", False, {"error": "no compositor, and this run must have one"})
+        else:
+            print("UNJUDGED kept-size.screen: SKIPPED, no compositor (KIT_COMPOSITOR)", flush=True)
+        return
+    session = Session(folder, 1)
+    try:
+        if session.started():
+            opens("screen", folder, None, ROOM, {**session.env, "KEPT_SIZE": "9000x9000"})
+        else:
+            check("kept-size.screen", False, {"compositor": open(session.log_path, errors="replace").read()[-1500:]})
+    finally:
+        session.stop()
+
+
 def main():
     os.chdir(KIT)
     os.makedirs(os.path.join(KIT, "build"), exist_ok=True)
@@ -164,7 +184,10 @@ def main():
         opens("next-start", work, pointer, KEPT, {"KEPT_SIZE": kept})
         opens("over-content", work, pointer, KEPT, {"KEPT_SIZE": kept, "KEPT_CONTENT": "300x200"})
         opens("minimum", work, pointer, MIN, {"KEPT_SIZE": "200x150"})
-        opens("screen", work, pointer, None, {"KEPT_SIZE": "9000x9000"})
+        if IS_MAC:
+            opens("screen", work, pointer, None, {"KEPT_SIZE": "9000x9000"})
+        else:
+            in_our_compositor(work)
         opens("flag", work, pointer, (640, 480), {"KEPT_SIZE": kept}, "640x480")
     return 1 if failures else 2 if unjudged else 0
 
