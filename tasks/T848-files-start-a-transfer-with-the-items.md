@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:33Z
+updated: 2026-12-23T14:57Z
 blocked: Waiting on review and Linux availability. The native copy and move cases remain unverified on both architectures.
 parent: T814
 ---
@@ -40,3 +40,4 @@ Keep this work independent of the transfer windows, explicit Quit and cross-volu
 - 2026-12-23T14:23Z Published signed b2ad3c10f for Kit’s next shared two-architecture check, including the added no-watch case. No separate run.
 - 2026-12-23T14:28Z Kit accepted the branch for a joint run on both Linux targets after 1223z. T800 and T834 have their own run in progress.
 - 2026-12-23T14:33Z Kit reports the selected item passed on ext4, btrfs and macOS. T834 corrected the removed destination error on ext4 in 33db2df96. Its run is 51356930423. No change to the Files interface.
+- 2026-12-23T14:57Z Kit T834 reports all 86 filesystem checks passed on btrfs and ext4 on arm64 in run 51356930423 at 33db2df96. The x86_64 result is still needed before integration.

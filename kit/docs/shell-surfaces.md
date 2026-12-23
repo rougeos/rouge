@@ -118,7 +118,8 @@ with the same fields.
     written once a minute (`"goesOn":true`), and everything goes on.
   - The parts share one JavaScript thread, so a part does no work on it that could take longer than
     a frame.
-  The painter, the development strip and the background are programs of their own.
+  The painter and the development strip are programs of their own, and the wallpaper is the
+  compositor's (T810).
 - **A piece that ends is started again** (T809): after 100 ms, then after twice as long each time
   it ends again, 30 s at most, and it is never given up. After a run of a minute the wait starts
   over. In a piece with no `Part`, an error that nothing catches (in a timer, a promise, a socket's
