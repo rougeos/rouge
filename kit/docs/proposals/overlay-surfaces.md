@@ -218,7 +218,7 @@ differs:
 
 - The parent is a layer surface (`zwlr_layer_surface_v1.get_popup`), and the bar's tree runs in
   the renderer's shell overlay (`shell.rs`), not a window. The popup host binds to a window only:
-  P5.
+  P5. Section 17 is the plan for it (T879).
 - The bar never has the keyboard. A menu opened from it by a press gets a grab (the client has
   the pointer); one opened by a key (a system shortcut) has no serial of its own and needs
   another route, later.
@@ -344,3 +344,64 @@ into the image's, whose element names its own features); the popup path runs onl
   a menu reaches no window and the keyboard goes back to the menu's own (D63); the check's lines
   (`os.surface.focus-away-consumed`, `focus-away-second`, `reactivated`) pass, and no
   right-click needs a second press.
+
+## 17. A menu out of a shell surface (T879)
+
+The coordinator, 2026-12-23: everything of the bar stands on this (the system menu, the apps'
+menus, the Control Center, T868's sign), so it comes before screen readers (P2). A developer writes
+`Menu` in a `<ShellSurface>` as in a window.
+
+**Always in a surface of its own.** In a shell surface a menu has no other place: the bar's is 126
+points tall. So there the popup path is on whatever `KIT_OVERLAY_SURFACES` says. Accepted for the
+first version: a screen reader does not read such a menu yet, and its material is opaque until the
+compositor's blur covers popups (T530).
+
+What follows was read in the sources, not run.
+
+**The compositor.** Its rules allow it today:
+
+- A popup's grab is accepted from a layer surface, for a press the client itself received (its last
+  16 inputs are remembered) while it has the pointer. The bar need not have the keyboard.
+- Such a popup is kept within the whole output, not the usable area.
+- No headless step opens a popup from a layer surface. One is added: opened by a press, the keyboard
+  in the menu, a press on a window and on the desktop, the keyboard back where it was.
+
+**The renderer (P5, `popup-of-layer`).** A layer surface and the popups share one connection, so a
+popup needs only another kind of parent. From its window a popup host takes four things, and an
+overlay on a layer surface has each:
+
+| | From a window | From a layer surface |
+| --- | --- | --- |
+| Parent object | its `xdg_surface`, given to `get_popup` | none given to `get_popup`; then the layer surface's own `get_popup`, before the first commit |
+| The press for the grab | the listener on its surface | the serial its own input code keeps, presses only |
+| Geometry | the window's geometry | the surface's size, from 0, 0 |
+| Scale and wake | the window's handle | the overlay's handle |
+
+- `PopupHost::bind_overlay` beside `bind_window`; the rest of the host does not change.
+- The popups go before their parent: when the surface is hidden, closed or made again, the host
+  dismisses them first, as the protocol asks.
+
+**Our backend.** `popups.rs` binds to the window when it is made; for a shell app it binds to the
+overlay once that is shown, and again when it is shown anew. `enabled()` is true for a shell app.
+The rest works on the tree and stays.
+
+**Along the bar with a menu open.** The pointer's moves over the bar should still reach it, being
+the same app's surface. To see when it runs:
+
+- The next menu opens after the first is destroyed, with the first press's serial: whether the
+  renderer still offers that serial, and the compositor still takes it.
+- The layer that catches a press outside a menu fills the bar's tree: it must not hide the other
+  titles from the pointer.
+- The keyboard must not go to the window and back between two menus.
+
+**Opened by a key** (not in the first version). The bar reads the system's keys from the
+compositor's feed, so it has no input of its own to show for a grab. The way: the compositor accepts
+a popup's grab without one from a piece whose file says `keys = system`, for a short time after a
+key it told that piece of, once for each key. The right stays in the piece's file, as the keys
+themselves do; no other app gains anything. It needs a word in the popup's request that says which
+key it answers, so it is designed with the shortcut that first needs it.
+
+**Checks,** each seen to fail without the change: the compositor's step above; and on our
+compositor, a test app with a bar: opens by a press, leaves the bar's surface, arrows and Enter,
+Escape, the keyboard back to the window that had it, a press on another window and on the desktop, a
+submenu, from one title to the next, and the bar hidden with its menu open.
