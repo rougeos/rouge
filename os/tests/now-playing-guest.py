@@ -1,0 +1,693 @@
+#!/usr/bin/env python3
+"""Guest side of G14, the picture of what is playing (os/services/now-playing, T882). Runs as root
+inside the booted TEST image, standard library only, with a user signed in and a Flatpak app
+installed for them (its runtime holds bash).
+
+    now-playing-guest.py USER APP
+
+What it does: made-up players on the user's session bus, one that is an app of the image and one
+inside APP's sandbox, and a request for the picture of each through the socket the image ships, as
+the user. Kit's own checks of the program are in kit/system/tests/artwork.py, over a stand-in
+decoder and control groups written by hand; this holds what needs the image: a real sandbox, the
+real decoder, and the unit's limits.
+
+For the time of the test APP has a grant for one folder of the test's, read-only: this machine's
+Python, since the runtime has none. It gives APP nothing of the user's.
+
+Prints one JSON object on its last line: {"checks": {name: true or false}, "seen": {...}}.
+"""
+import base64
+import contextlib
+import glob
+import json
+import os
+import pwd
+import re
+import shutil
+import signal
+import socket
+import stat
+import struct
+import subprocess
+import sys
+import threading
+import time
+import traceback
+import zlib
+
+USER, APP = pwd.getpwnam(sys.argv[1]), sys.argv[2]
+UID, HOME, RUNTIME = USER.pw_uid, USER.pw_dir, f"/run/user/{USER.pw_uid}"
+PROGRAM = "/usr/lib/rouge/kit/kit-artwork"
+HELPER = "/usr/lib/rouge/kit/kit-system"
+UNITS = "/usr/lib/systemd/user"
+NAME = "rouge-now-playing-artwork"
+SOCKET = f"{RUNTIME}/rouge-now-playing/artwork"
+LINK = f"{RUNTIME}/kit-artwork.sock"
+GROUPS = f"/sys/fs/cgroup/user.slice/user-{UID}.slice/user@{UID}.service/app.slice"
+LOADER = "/usr/libexec/glycin-loaders/2+/glycin-image-rs"
+JPEG = "/usr/libexec/rouge/picture-decoders/jpeg"
+WORK = "/run/now-playing-test"
+GRANT = f"/var/lib/rouge/flatpak/grants/{APP}"
+SIDE = 128
+CHECKS, SEEN = {}, {}
+AS_USER = ["setpriv", f"--reuid={UID}", f"--regid={USER.pw_gid}", "--init-groups", "--", "env", "-i", "PATH=/usr/bin:/bin",
+           f"HOME={HOME}", f"XDG_RUNTIME_DIR={RUNTIME}", f"DBUS_SESSION_BUS_ADDRESS=unix:path={RUNTIME}/bus"]
+IN_MANAGER = [*AS_USER, "systemd-run", "--user", "--quiet", "--wait", "--pipe", "--collect"]
+
+# The four quarters of every picture here, and a second set for a picture that must not be shown.
+QUARTERS = [(200, 60, 40), (40, 160, 60), (40, 60, 200), (128, 128, 128)]
+OTHERS = [(0, 0, 0), (250, 250, 0), (0, 250, 250), (250, 0, 250)]
+
+# A media player as the public interface has it, on the bus in DBUS_SESSION_BUS_ADDRESS. The machine
+# has no D-Bus library for Python, so it speaks the bus's own form. A line of JSON on its input,
+# {"title", "art", "keep"}, is a new song; `keep` ({path: base64}) are files it writes first, as a
+# player writes a cover. It says its unique name, then "set" for each.
+PLAYER = r'''
+import base64, json, os, socket, struct, sys, threading
+name = sys.argv[1]
+song = {"track": 0}
+
+class Out(bytearray):
+    def to(self, n): self.extend(bytes(-len(self) % n)); return self
+    def u(self, v): self.to(4).extend(struct.pack("<I", v))
+    def s(self, v): v = v.encode(); self.u(len(v)); self.extend(v + b"\0")
+    def g(self, v): self.extend(bytes([len(v)]) + v.encode() + b"\0")
+    def v(self, sig, v): self.g(sig); self.put(sig, v)
+    def put(self, sig, v):
+        if sig in "so": self.s(v)
+        elif sig == "b": self.u(int(v))
+        elif sig == "x": self.to(8).extend(struct.pack("<q", v))
+        elif sig == "d": self.to(8).extend(struct.pack("<d", v))
+        elif sig == "a{sv}": self.array(8, v.items(), lambda kv: (self.to(8), self.s(kv[0]), self.v(*kv[1])))
+    def array(self, align, items, put):
+        self.u(0); at = len(self); self.to(align); start = len(self)
+        for i in items: put(i)
+        self[at - 4:at] = struct.pack("<I", len(self) - start)
+
+serial = 0
+def message(kind, fields, body=b""):
+    global serial
+    serial += 1
+    m = Out(struct.pack("<cBBBII", b"l", kind, 0, 1, len(body), serial))
+    def field(f): m.to(8).append(f[0]); m.g(f[1]); m.u(f[2]) if f[1] == "u" else m.g(f[2]) if f[1] == "g" else m.s(f[2])
+    m.array(8, fields, field)
+    bus.sendall(m.to(8) + body)
+
+def call(member, sig="", *args):
+    body = Out()
+    for a in args: body.u(a) if isinstance(a, int) else body.s(a)
+    message(1, [(1, "o", "/org/freedesktop/DBus"), (2, "s", "org.freedesktop.DBus"), (3, "s", member), (6, "s", "org.freedesktop.DBus")]
+            + ([(8, "g", sig)] if sig else []), bytes(body))
+
+def read():
+    def whole(n):
+        b = b""
+        while len(b) < n:
+            c = bus.recv(n - len(b))
+            if not c: os._exit(0)
+            b += c
+        return b
+    head = whole(16)
+    kind, (size, _, fields) = head[1], struct.unpack("<III", head[4:])
+    raw, at, f = head + whole((fields + 7) // 8 * 8), 16, {}
+    while at < 16 + fields:
+        at = (at + 7) // 8 * 8
+        code, n = raw[at], raw[at + 1]
+        sig = raw[at + 2:at + 2 + n].decode(); at += n + 3
+        if sig == "g":
+            f[code] = raw[at + 1:at + 1 + raw[at]].decode(); at += raw[at] + 2; continue
+        at = (at + 3) // 4 * 4
+        v, = struct.unpack_from("<I", raw, at); at += 4
+        if sig != "u":
+            v, at = raw[at:at + v].decode(), at + v + 1
+        f[code] = v
+    f["serial"], = struct.unpack("<I", head[8:12])
+    return kind, f, whole(size)
+
+def text(body, at=0):
+    n, = struct.unpack_from("<I", body, at)
+    return body[at + 4:at + 4 + n].decode(), (at + 4 + n + 1 + 3) // 4 * 4
+
+def player():
+    data = {"mpris:trackid": ("o", "/song/%d" % song["track"])}
+    if "title" in song: data["xesam:title"] = ("s", song["title"])
+    if song.get("art"): data["mpris:artUrl"] = ("s", song["art"])
+    return {"PlaybackStatus": ("s", "Playing"), "Metadata": ("a{sv}", data), "Rate": ("d", 1.0), "Position": ("x", 0),
+            "CanPlay": ("b", True), "CanPause": ("b", True), "CanGoNext": ("b", True), "CanGoPrevious": ("b", True), "CanControl": ("b", True)}
+
+def serve():
+    while True:
+        kind, f, body = read()
+        if kind == 2 and "unique" not in song:  # the bus's answer to Hello, the first of all
+            song["unique"] = text(body)[0]
+            print(song["unique"], os.getpid(), flush=True)
+        if kind != 1: continue
+        to = [(5, "u", f["serial"]), (6, "s", f[7])]
+        out = Out()
+        interface, at = text(body) if f.get(3) in ("Get", "GetAll") else ("", 0)
+        has = {"org.mpris.MediaPlayer2": {"Identity": ("s", "A made-up player")}, "org.mpris.MediaPlayer2.Player": player()}.get(interface, {})
+        if f.get(3) == "GetAll":
+            out.put("a{sv}", has); message(2, to + [(8, "g", "a{sv}")], bytes(out))
+        elif f.get(3) == "Get" and text(body, at)[0] in has:
+            out.v(*has[text(body, at)[0]]); message(2, to + [(8, "g", "v")], bytes(out))
+        else:
+            message(3, to + [(4, "s", "org.freedesktop.DBus.Error.UnknownMethod")])
+
+bus = socket.socket(socket.AF_UNIX)
+bus.connect(os.environ["DBUS_SESSION_BUS_ADDRESS"].split("path=", 1)[1].split(",")[0])
+bus.sendall(b"\0AUTH EXTERNAL " + str(os.getuid()).encode().hex().encode() + b"\r\n")
+assert bus.recv(4096).startswith(b"OK")
+bus.sendall(b"BEGIN\r\n")
+call("Hello")
+call("RequestName", "su", "org.mpris.MediaPlayer2." + name, 4)
+threading.Thread(target=serve, daemon=True).start()
+for line in sys.stdin:
+    new = json.loads(line)
+    for path, data in new.pop("keep", {}).items():
+        path = os.path.expandvars(path)
+        with open(path, "wb") as f: f.write(base64.b64decode(data))
+    if "link" in new: os.symlink(*map(os.path.expandvars, new.pop("link")))
+    new["art"] = os.path.expandvars(new.get("art", ""))
+    song.update(new, track=song["track"] + 1)
+    print("set", song["track"], new["art"][:200], flush=True)
+'''
+
+# What a program finds of the socket: each path it could be at, tried by connecting to it. The bus
+# is tried in the same way, so that a "no" is a reading.
+FINDS = r'''
+import json, os, socket, sys
+run = os.environ["XDG_RUNTIME_DIR"]
+def can(path):
+    s = socket.socket(socket.AF_UNIX); s.settimeout(5)
+    try: s.connect(path); return "connected"
+    except OSError as e: return type(e).__name__
+names = [run + "/rouge-now-playing/artwork", run + "/kit-artwork.sock"]
+names += ["/run/host" + n for n in names] + ["/run/host/root" + n for n in names]
+if os.path.exists("/.flatpak-info"):
+    names += ["/proc/%s/root%s" % (p, n) for p in filter(str.isdigit, os.listdir("/proc")) for n in names[:2]]
+got = {n: can(n) for n in names}
+print(json.dumps({"bus": can(os.environ["DBUS_SESSION_BUS_ADDRESS"].split("path=", 1)[1].split(",")[0]), "reached": sorted(n for n in got if got[n] == "connected"),
+                  "tried": len(got), "folder": sorted(os.listdir(run))}))
+'''
+
+
+def png(colors, side=SIDE):
+    """A picture with a color in each quarter."""
+    half = side // 2
+    rows = [b"\0" + bytes(colors[i]) * half + bytes(colors[i + 1]) * half for i in (0, 2)]
+    chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", side, side, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows[0] * half + rows[1] * half)) + chunk(b"IEND", b""))
+
+
+def text64(data):
+    return base64.b64encode(data).decode()
+
+
+COVER, SECRET = png(QUARTERS), png(OTHERS)
+INSIDE = "data:image/png;base64," + text64(COVER)
+
+
+def shown(answer, colors=QUARTERS, by=8):
+    """Whether an answer is a whole picture with these colors in its quarters."""
+    head, pixels = answer[:8], answer[8:]
+    if head != b"picture\n" or len(pixels) != SIDE * SIDE * 4:
+        return False
+    for i, c in enumerate(colors):
+        at = ((SIDE * (1 + 2 * (i // 2)) // 4) * SIDE + SIDE * (1 + 2 * (i % 2)) // 4) * 4
+        if any(abs(a - b) > by for a, b in zip(pixels[at:at + 4], (*c, 255))):
+            return False
+    return True
+
+
+def digest(kind, data, d=0x6c62272e07bb014262b821756295c58d):
+    """The published 128-bit FNV-1a of a part, after those before it (kit/system/artwork/src/song.rs)."""
+    for byte in kind + len(data).to_bytes(8, "little") + data:
+        d = (d ^ byte) * 0x0000000001000000000000000000013b & ((1 << 128) - 1)
+    return d
+
+
+class Player:
+    """A made-up player, a process of its own. `before` is the command it is started by."""
+
+    def __init__(self, name, before, python, script):
+        self.proc = subprocess.Popen([*before, *python, script, name], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        self.unique, self.pid = self.proc.stdout.readline().split()
+        self.track = 0
+
+    def says(self, title, art, **more):
+        self.proc.stdin.write(json.dumps({"title": title, "art": art, **more}) + "\n")
+        self.proc.stdin.flush()
+        said = self.proc.stdout.readline().split(" ", 2)
+        self.track, self.title, self.art = int(said[1]), title, art if art.startswith("data:") else said[2].strip()
+        return self
+
+    def request(self):
+        song = digest(b"-", b"", digest(b"s", self.title.encode(), digest(b"s", f"/song/{self.track}".encode())))
+        return f"{self.unique} {song:032x}{digest(b's', self.art.encode()):032x}\n".encode()
+
+    def ends(self):
+        self.proc.stdin.close()
+        self.proc.wait(20)
+
+
+@contextlib.contextmanager
+def as_the_user():
+    os.setegid(USER.pw_gid)
+    os.seteuid(UID)
+    try:
+        yield
+    finally:
+        os.seteuid(0)
+        os.setegid(0)
+
+
+def connect():
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(20)
+    with as_the_user():
+        s.connect(SOCKET)
+    return s
+
+
+def ask(player):
+    """All that is answered for the player's song, as the user; and the seconds."""
+    start = time.monotonic()
+    got = b""
+    with connect() as s:
+        try:
+            s.sendall(player.request())
+            while chunk := s.recv(65536):
+                got += chunk
+        except OSError as e:
+            got += f"<{type(e).__name__}>".encode()
+    return got, round(time.monotonic() - start, 3)
+
+
+def one(name, player, want, colors=QUARTERS):
+    """One check: a picture of these colors, or this answer and no other."""
+    got, s = ask(player)
+    CHECKS[name] = shown(got, colors) if want == "picture" else got == want
+    SEEN[name] = [got[:60].decode("latin-1"), len(got), s]
+
+
+def runs():
+    """The control groups of the runs there are."""
+    return glob.glob(f"{GROUPS}/**/{NAME}@*.service", recursive=True)
+
+
+def user(*command, **more):
+    return subprocess.run([*AS_USER, *command], capture_output=True, text=True, timeout=60, **more)
+
+
+def quiet(within=3.0):
+    """The seconds until no run is left, in the control groups and in the manager; or None."""
+    start = time.monotonic()
+    while time.monotonic() - start < within:
+        if not runs() and not user("systemctl", "--user", "list-units", "--all", "--plain", "--no-legend", f"{NAME}@*").stdout.strip():
+            return round(time.monotonic() - start, 2)
+        time.sleep(0.05)
+    SEEN.setdefault("left behind", []).append(runs())
+    return None
+
+
+class Watch(threading.Thread):
+    """What a run takes, read from its control group as it goes: the most of its memory, by kind, and
+    the most tasks. The group is gone with the run, so the last reading is what there is."""
+
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.most, self.ended = {}, threading.Event()
+        self.start()
+
+    def run(self):
+        while not self.ended.is_set():
+            for g in runs():
+                with contextlib.suppress(OSError, ValueError):
+                    for name in ("memory.peak", "pids.peak"):
+                        with open(f"{g}/{name}") as f:
+                            self.keep(name, int(f.read()))
+                    with open(f"{g}/memory.events") as f:
+                        self.keep("ended for memory", int(re.search(r"^oom_kill (\d+)", f.read(), re.M)[1]))
+                    with open(f"{g}/memory.stat") as f:
+                        said = dict(l.split() for l in f)
+                    self.keep("not files", int(said["anon"]) + int(said["shmem"]) + int(said["kernel"]))
+            time.sleep(0.001)
+
+    def keep(self, name, value):
+        self.most[name] = max(value, self.most.get(name, 0))
+
+    def end(self):
+        self.ended.set()
+        self.join()
+        return self.most
+
+
+class Instead:
+    """`text` in the place of a program of the image, by a mount over it."""
+
+    def __init__(self, program, text):
+        self.program, self.stand_in = program, f"{WORK}/stand-in"
+        with open(self.stand_in, "w") as f:
+            f.write(text)
+        os.chmod(self.stand_in, 0o755)
+
+    def __enter__(self):
+        subprocess.run(["mount", "--bind", self.stand_in, self.program], check=True)
+
+    def __exit__(self, *_):
+        subprocess.run(["umount", self.program], check=True)
+
+
+def make_python():
+    """This machine's Python with the few modules the scripts import, for the sandbox."""
+    shutil.rmtree(WORK, ignore_errors=True)
+    os.makedirs(f"{WORK}/bin", mode=0o755)
+    os.chmod(WORK, 0o755)
+    for name, text in (("player.py", PLAYER), ("finds.py", FINDS)):
+        with open(f"{WORK}/{name}", "w") as f:
+            f.write(text)
+    used = subprocess.run(["python3", "-I", "-S", "-c", """if True:
+        import base64, json, os, socket, struct, sys, threading
+        import encodings.idna, encodings.latin_1, encodings.ascii
+        "a".encode("idna")
+        print(json.dumps([sorted({m.__file__ for m in sys.modules.values() if getattr(m, "__file__", None)}),
+                          sorted({l.split()[-1] for l in open("/proc/self/maps") if ".so" in l}), os.__file__]))"""],
+                          capture_output=True, text=True, check=True, timeout=60).stdout
+    modules, libraries, landmark = json.loads(used)
+    stdlib = os.path.dirname(landmark)
+    for m in modules:
+        to = f"{WORK}/lib/{os.path.basename(stdlib)}/{os.path.relpath(m, stdlib)}"
+        os.makedirs(os.path.dirname(to), exist_ok=True)
+        shutil.copyfile(m, to)
+    for l in libraries:
+        if not l.startswith(stdlib):
+            os.makedirs(f"{WORK}/so", exist_ok=True)
+            shutil.copyfile(l, f"{WORK}/so/{os.path.basename(l)}")
+    shutil.copyfile(os.path.realpath("/usr/bin/python3"), f"{WORK}/bin/python3")
+    subprocess.run(["chmod", "-R", "a+rX", WORK], check=True)
+    os.chmod(f"{WORK}/bin/python3", 0o755)
+    with open(GRANT, "w") as f:
+        f.write(f"rouge-flatpak-grant 1\n# G14: this run only\nfilesystem {WORK}:ro\n")
+    os.chmod(GRANT, 0o644)
+
+
+HERE = ["/usr/bin/python3", "-I"]
+THERE = ["-c", f'export LD_LIBRARY_PATH={WORK}/so PYTHONHOME={WORK}; exec {WORK}/bin/python3 -S -B "$@"', "-"]
+
+
+def in_app(*asks):
+    return [*IN_MANAGER, "--", "flatpak", "run", f"--filesystem={WORK}:ro", *asks, "--command=bash", APP]
+
+
+def an_app(name):
+    """As an app of the image runs: a unit with an app's name."""
+    return [*IN_MANAGER, "--slice=app.slice", f"--unit=app-org.example.{name}@1.service", "--"]
+
+
+def installed():
+    files = [PROGRAM, f"{UNITS}/{NAME}.socket", f"{UNITS}/{NAME}@.service"]
+    modes = {p: [os.lstat(p).st_uid, oct(os.lstat(p).st_mode)] for p in files if os.path.lexists(p)}
+    CHECKS["the program and its units are root's, 0755 and 0644"] = modes == {
+        p: [0, "0o100755" if p == PROGRAM else "0o100644"] for p in files}
+    try:
+        caps = os.getxattr(PROGRAM, "security.capability").hex()
+    except OSError as e:
+        caps = e.strerror
+    links = subprocess.run(["ldd", PROGRAM], capture_output=True, text=True).stdout
+    names = {os.path.basename(line.split()[0]) for line in links.splitlines() if line.strip()}
+    CHECKS["the program holds no capability"] = caps == os.strerror(61)
+    CHECKS["the program links the C library alone, and nothing that reads a picture"] = "libc.so.6" in names and names <= {
+        "linux-vdso.so.1", "libc.so.6", "libm.so.6", "libgcc_s.so.1", "ld-linux-x86-64.so.2", "ld-linux-aarch64.so.1"}
+    said = user("systemctl", "--user", "show", "-p", "ActiveState,SubState,Result,FragmentPath,DropInPaths,NAccepted", f"{NAME}.socket").stdout
+    CHECKS["the socket listens since the person's service manager started"] = all(
+        w in said.splitlines() for w in ("ActiveState=active", "SubState=listening", "Result=success", f"FragmentPath={UNITS}/{NAME}.socket", "DropInPaths="))
+    of = {p: [os.lstat(p).st_uid, stat.filemode(os.lstat(p).st_mode)] for p in (os.path.dirname(SOCKET), SOCKET) if os.path.lexists(p)}
+    CHECKS["its folder is the person's, 0700, and it 0600"] = of == {os.path.dirname(SOCKET): [UID, "drwx------"], SOCKET: [UID, "srw-------"]}
+    CHECKS["the name the framework connects to leads to it"] = os.path.realpath(LINK) == SOCKET
+    CHECKS["no process of it at rest"] = not runs()
+    SEEN["installed"] = [modes, caps, sorted(names), said, of]
+
+
+def players():
+    """Who may name what."""
+    outside = Player("made-up", an_app("player"), HERE, f"{WORK}/player.py")
+    app = Player(APP, in_app(), THERE, f"{WORK}/player.py")
+    # Files of the person's, in no app's folder, which both players name. The first is read by the
+    # player outside itself, so that its refusal is not a file that is not there.
+    mine = f"{HOME}/user/now-playing-test.png"
+    with as_the_user():
+        with open(mine, "wb") as f:
+            f.write(SECRET)
+    try:
+        group = open(f"/proc/{outside.pid}/cgroup").read().strip()
+        SEEN["the players"] = [outside.unique, group, app.unique]
+        one("no sandbox: a picture inside its message", outside.says("inside", INSIDE), "picture")
+        one("no sandbox: a file it can read itself is not shown", outside.says("file", f"file://{mine}"), b"none\n")
+        cover = {"/tmp/cover.png": text64(COVER)}
+        one("no sandbox: nor one in /tmp", outside.says("tmp", "file:///tmp/cover.png", keep=cover), b"none\n")
+        one("a sandboxed app: a picture inside its message", app.says("inside", INSIDE), "picture")
+        for where, folder in (("its /tmp", "/tmp"), ("its data folder", "$XDG_DATA_HOME"), ("its runtime folder", f"$XDG_RUNTIME_DIR/app/{APP}")):
+            path = f"{folder}/cover.png"
+            one(f"a sandboxed app: a file in {where}", app.says(where, f"file://{path}", keep={path: text64(COVER)}), "picture")
+        # Recorded and not judged: the image names this one in TMPDIR (os/docs/apps.md), and the
+        # program does not know it.
+        got, _ = ask(app.says("TMPDIR", "file://$TMPDIR/cover.png", keep={"$TMPDIR/cover.png": text64(COVER)}))
+        SEEN["a sandboxed app: a file in its TMPDIR"] = [app.art, got[:8].decode("latin-1")]
+        one("a sandboxed app: a file of the person's elsewhere", app.says("elsewhere", f"file://{mine}"), b"none\n")
+        one("a sandboxed app: a link in its folder to that file",
+            app.says("link", "file://$XDG_DATA_HOME/link.png", link=[mine, "$XDG_DATA_HOME/link.png"]), b"none\n")
+        web(app)
+        # The other program's number for the song is not this one's.
+        app.says("one", INSIDE)
+        old = app.request()
+        app.says("two", INSIDE)
+        with connect() as s:
+            s.sendall(old)
+            CHECKS["a request for a song that is over"] = s.recv(100) == b"changed\n"
+        through_the_helper(app)
+        limits(outside)
+        burst(outside)
+        journal([outside, app])
+    finally:
+        with contextlib.suppress(OSError):
+            os.unlink(mine)
+        for p in (outside, app):
+            with contextlib.suppress(Exception):
+                p.ends()
+
+
+def web(app):
+    """No address of the web is followed, this machine's own included."""
+    listener = socket.create_server(("127.0.0.1", 0))
+    port = listener.getsockname()[1]
+    try:
+        for address in (f"http://127.0.0.1:{port}/a.png", f"https://127.0.0.1:{port}/a.png", f"https://localhost:{port}/a.png"):
+            one(f"an address of the web: {address.replace(str(port), 'PORT')}", app.says("web", address), b"none\n")
+        listener.settimeout(0.2)
+        try:
+            listener.accept()
+            asked = True
+        except TimeoutError:
+            asked = False
+        socket.create_connection(("127.0.0.1", port), 5).close()
+        listener.settimeout(5)
+        listener.accept()
+        CHECKS["and nobody came to that port, which the test itself then reached"] = not asked
+    finally:
+        listener.close()
+
+
+def through_the_helper(app):
+    """What the menu bar does: the framework's helper, which finds the player and the socket itself."""
+    app.says("through the helper", "file:///tmp/cover.png", keep={"/tmp/cover.png": text64(COVER)})
+    p = subprocess.Popen([*AS_USER, HELPER, "player"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    p.stdin.write('{"watch":["player.current","player.artwork"]}\n')
+    p.stdin.flush()
+    end = threading.Timer(15, p.kill)
+    end.start()
+    said, picture = {}, None
+    for line in p.stdout:
+        line = json.loads(line)
+        said[line.get("source")] = line.get("value") or {}
+        now, art = said.get("player.current", {}), said.get("player.artwork", {})
+        if now.get("title") == "through the helper" and art.get("pixels") and art.get("track") == now.get("track"):
+            picture = b"picture\n" + base64.b64decode(art["pixels"])
+            break
+    end.cancel()
+    p.stdin.close()
+    p.stdout.close()
+    p.wait(10)
+    CHECKS["the framework's helper shows a sandboxed app's picture"] = picture is not None and shown(picture)
+    SEEN["the helper"] = {k: {a: str(b)[:60] for a, b in v.items()} for k, v in said.items()}
+
+
+# In the picture library's loader's place: memory it has written to, up to its own limit of 1 GiB.
+GREEDY = """#!/usr/bin/python3 -IS
+import time
+held = []
+while True:
+    held.append(b"x" * (16 << 20))
+"""
+# In the JPEG decoder's place: one that never ends. It says first that it is confined, as all do.
+ENDLESS = "#!/usr/bin/bash\nprintf C >&4\nwhile :; do :; done\n"
+JPEG_HEAD = "data:image/jpeg;base64," + text64(b"\xff\xd8\xff\xe0" + b"\0" * 400)
+
+
+def limits(player):
+    """The unit's: the largest picture fits, and what goes past ends with an answer and leaves nothing."""
+    unit = dict(l.split("=", 1) for l in user(
+        "systemctl", "--user", "show", "-p", "MemoryMax,MemorySwapMax,TasksMax,RuntimeMaxUSec,LimitCORE,NoNewPrivileges,OOMPolicy,PrivateTmp,ProtectSystem,ProtectHome,"
+        "RestrictNamespaces,PrivateUsers,CollectMode,KillSignal", f"{NAME}@1.service").stdout.splitlines())
+    SEEN["the unit"] = unit
+    most = int(unit["MemoryMax"])
+    for name, picture in LARGE.items():
+        watch = Watch()
+        got, s = ask(player.says(name, "data:image/avif;base64," + picture.replace("\n", "")))
+        taken = watch.end()
+        CHECKS[f"{name}: shown"] = shown(got, by=12)
+        CHECKS[f"{name}: a fifth of the memory limit is left, and half of the tasks"] = (
+            0 < taken.get("not files", 0) <= most * 0.8 and 0 < taken.get("pids.peak", 0) <= int(unit["TasksMax"]) / 2)
+        SEEN[name] = [got[:8].decode("latin-1"), s, taken]
+    with Instead(LOADER, GREEDY):
+        watch = Watch()
+        got, s = ask(player.says("greedy", INSIDE))
+        taken = watch.end()
+        SEEN["a decoder that takes all the memory"] = [got[:40].decode("latin-1"), s, taken]
+        CHECKS["a decoder over the memory limit is ended, and the answer is none"] = got == b"none\n" and taken.get("ended for memory", 0) >= 1
+        CHECKS["nothing of it is left"] = quiet() is not None
+    with Instead(JPEG, ENDLESS):
+        got, s = ask(player.says("endless", JPEG_HEAD))
+        SEEN["a decoder that never ends"] = [got[:40].decode("latin-1"), s]
+        CHECKS["a decoder that never ends: none, in under 5 seconds"] = got == b"none\n" and 2.5 < s < 5
+        CHECKS["nothing of that is left either"] = quiet() is not None
+        # The program itself stopped, which its own limit of 5 seconds cannot see: the unit's can.
+        start = time.monotonic()
+        with connect() as s:
+            s.sendall(player.says("stopped", JPEG_HEAD).request())
+            stopped = {}
+            while not stopped and time.monotonic() - start < 3:
+                time.sleep(0.02)
+                for g in runs():
+                    with contextlib.suppress(OSError), open(f"{g}/cgroup.procs") as f:
+                        for pid in f.read().split():
+                            with contextlib.suppress(OSError), open(f"/proc/{pid}/comm") as c:
+                                stopped[pid] = c.read().strip()
+            for pid in stopped:
+                with contextlib.suppress(OSError):
+                    os.kill(int(pid), signal.SIGSTOP)
+            try:
+                got = s.recv(100)
+            except OSError as e:
+                got = type(e).__name__.encode()
+        took = round(time.monotonic() - start, 2)
+        SEEN["a run that is stopped"] = [stopped, got[:40].decode("latin-1"), took]
+        CHECKS["a run that is stopped: ended by the service manager after 6 seconds"] = "kit-artwork" in stopped.values() and got == b"" and 5.5 < took < 7.5
+        CHECKS["and nothing is left of it"] = quiet() is not None
+    one("a picture after all that", player.says("after the limits", INSIDE), "picture")
+
+
+# The control: the same socket with systemd's own limit on starts and none on polling.
+CONTROL = """[Socket]
+ListenStream=%t/now-playing-control
+Accept=yes
+MaxConnections=2
+PollLimitBurst=0
+"""
+
+
+def burst(player):
+    """300 connections at once, over systemd's own limit of 200 starts in two seconds."""
+    folder = f"{RUNTIME}/systemd/user"
+    state = lambda unit: user("systemctl", "--user", "show", "-P", "ActiveState", "-P", "Result", f"{unit}.socket").stdout.split()
+
+    def connects(path):
+        done = 0
+        with as_the_user():
+            for _ in range(300):
+                with contextlib.suppress(OSError), socket.socket(socket.AF_UNIX) as s:
+                    s.connect(path)
+                    done += 1
+        return done
+
+    with as_the_user():
+        os.makedirs(folder, exist_ok=True)
+        for name, text in (("now-playing-control.socket", CONTROL), ("now-playing-control@.service", "[Unit]\nCollectMode=inactive-or-failed\n[Service]\nExecStart=true\n")):
+            with open(f"{folder}/{name}", "w") as f:
+                f.write(text)
+    user("systemctl", "--user", "daemon-reload")
+    user("systemctl", "--user", "start", "now-playing-control.socket")
+    before, n = state("now-playing-control"), connects(f"{RUNTIME}/now-playing-control")
+    end = time.monotonic() + 10
+    while state("now-playing-control")[0] == "active" and time.monotonic() < end:
+        time.sleep(0.2)
+    SEEN["the control's burst"] = [before, n, state("now-playing-control")]
+    CHECKS["the control: such a burst breaks a socket with systemd's own limits"] = before == ["active", "success"] and state("now-playing-control") == ["failed", "trigger-limit-hit"]
+    user("systemctl", "--user", "stop", "now-playing-control.socket")
+    for name in ("now-playing-control.socket", "now-playing-control@.service"):
+        os.unlink(f"{folder}/{name}")
+    user("systemctl", "--user", "daemon-reload")
+    user("systemctl", "--user", "reset-failed", "now-playing-control.socket")
+
+    player.says("after the burst", INSIDE)
+    n, start, tries, got = connects(SOCKET), time.monotonic(), 0, b""
+    while not shown(got) and time.monotonic() - start < 40:
+        tries += 1
+        got, _ = ask(player)
+    SEEN["the burst"] = {"connected": n, "a picture again after": round(time.monotonic() - start, 1), "tries": tries, "state": state(NAME)}
+    CHECKS["300 connections at once: a picture again within 30 seconds"] = n == 300 and shown(got) and time.monotonic() - start < 30
+    CHECKS["the socket never broke"] = state(NAME) == ["active", "success"]
+    CHECKS["nothing of the burst is left"] = quiet() is not None
+
+
+def sandbox():
+    """The socket, from inside the app and from outside; the app also asks for its folder."""
+    said = {}
+    for name, command in (("outside", [*AS_USER, *HERE]), ("in the app", [*in_app(), *THERE]),
+                          ("in the app, which asks for the folder", [*in_app("--filesystem=xdg-run/rouge-now-playing", "--filesystem=xdg-run/kit-artwork.sock"), *THERE])):
+        p = subprocess.run([*command, f"{WORK}/finds.py"], capture_output=True, text=True, timeout=60)
+        try:
+            said[name] = json.loads(p.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            said[name] = {"failed": (p.stdout + p.stderr)[-600:]}
+    SEEN["who finds the socket"] = said
+    CHECKS["a program of the person's reaches it, by both its names"] = {SOCKET, LINK} <= set(said["outside"].get("reached", []))
+    for name in list(said)[1:]:
+        CHECKS[f"{name}: the bus is reached, and the socket at no path"] = (
+            said[name].get("bus") == "connected" and said[name].get("reached") == [] and said[name].get("tried", 0) >= 6)
+    quiet()
+
+
+def journal(them):
+    """What the journal has of all that: no song, no address, no path, and no line for a run."""
+    subprocess.run(["journalctl", "--sync"], timeout=60)
+    since = f"@{int(BEGAN)}"
+    text = subprocess.run(["journalctl", "--no-pager", "-o", "json", f"--since={since}", f"_UID={UID}"], capture_output=True, text=True, timeout=60).stdout
+    lines = [json.loads(l) for l in text.splitlines()]
+    says = lambda l: l["MESSAGE"] if isinstance(l.get("MESSAGE"), str) else repr(l.get("MESSAGE"))
+    runs_ = [says(l) for l in lines if f"{NAME}@" in l.get("USER_UNIT", "") + l.get("_SYSTEMD_USER_UNIT", "")]
+    told = [says(l) for l in lines if any(w in says(l) for w in ("cover.png", "through the helper", "base64", "after the burst", *(p.unique + " " for p in them)))]
+    SEEN["the journal"] = {"lines": len(lines), "of the runs": sorted(set(runs_))[:20], "how many": len(runs_), "of a song": told[:5]}
+    CHECKS["the journal has the person's other units, and names no song, address or path"] = bool(lines) and not told
+    CHECKS["a run that went well leaves no line in it"] = not [l for l in runs_ if re.search(r"Start|Deactivated|Consumed|Finish", l)]
+
+
+def main():
+    global BEGAN
+    BEGAN = time.time()
+    for part in (installed, make_python, sandbox, players):
+        start = time.monotonic()
+        try:
+            part()
+        except Exception:
+            CHECKS[f"{part.__name__} ran to its end"] = False
+            SEEN[f"{part.__name__} stopped"] = traceback.format_exc()[-1500:]
+        SEEN[f"{part.__name__}, seconds"] = round(time.monotonic() - start, 1)
+    with contextlib.suppress(OSError):
+        os.unlink(GRANT)
+    shutil.rmtree(WORK, ignore_errors=True)
+    print(json.dumps({"checks": CHECKS, "seen": SEEN}))
+
+
+LARGE = {}
+main()

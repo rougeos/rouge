@@ -1,0 +1,27 @@
+# Where the picture of the song that plays is asked for (os/services/now-playing/README.md). The
+# framework's helper for the menu bar connects here; each connection starts one run of the picture
+# program, rouge-now-playing-artwork@.service.
+[Unit]
+Description=Picture of what is playing (socket)
+Documentation=https://github.com/rougeos/rouge/blob/main/os/services/now-playing/README.md
+
+[Socket]
+ListenStream=%t/rouge-now-playing/artwork
+SocketMode=0600
+DirectoryMode=0700
+# The name that the framework's helper connects to today (kit/system/helper/src/artwork.rs, SOCKET).
+# It goes once the helper uses the one above.
+Symlinks=%t/kit-artwork.sock
+Accept=yes
+# The helper has one run at a time. The second place is for one that is on its way out; a connection
+# past it is closed at once.
+MaxConnections=2
+# A burst makes the socket wait, a second at most, and never breaks it. systemd's other limit (200
+# starts in two seconds) would close it until the next sign-in, so it is off. Refused connections
+# count in both.
+PollLimitIntervalSec=1s
+PollLimitBurst=25
+TriggerLimitIntervalSec=0
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,42 @@
+# One picture for one request, then it ends (os/services/now-playing/README.md). The program is the
+# framework's (kit/system/artwork); this unit holds what it may use, itself and the decoder that it
+# starts together.
+#
+# Two kinds of line are left out on purpose, and adding one breaks it:
+#
+# - A system-call filter, and everything that systemd makes one for: SystemCallFilter=,
+#   SystemCallArchitectures=, RestrictNamespaces=, RestrictAddressFamilies=, RestrictRealtime=,
+#   RestrictSUIDSGID=, LockPersonality=, MemoryDenyWriteExecute=. The decoder makes a sandbox of its
+#   own, with namespaces and a filter. Where it cannot, there is no picture.
+# - Everything that makes a mount namespace: PrivateTmp=, PrivateDevices=, PrivateNetwork=,
+#   PrivateUsers= and all of the Protect ones. In a person's service manager it comes with a user
+#   namespace, from which the program cannot read in /proc who the player is: a sandboxed player's
+#   file would never be shown.
+[Unit]
+Description=Picture of what is playing
+Documentation=https://github.com/rougeos/rouge/blob/main/os/services/now-playing/README.md
+# A run that failed leaves no unit behind.
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/lib/rouge/kit/kit-artwork
+# The connection is its input. Without the next two lines it would be its output and its errors too.
+StandardInput=socket
+StandardOutput=null
+StandardError=null
+# No line in the journal for each song: its hour alone would say when a person listened.
+LogLevelMax=warning
+# The program ends itself after 5 seconds. This ends what is left, a decoder that hangs included, and
+# at once: nothing here has anything to finish.
+RuntimeMaxSec=6
+KillSignal=SIGKILL
+# The decoder's memory and processes count here.
+MemoryMax=512M
+MemorySwapMax=0
+TasksMax=64
+# When the kernel ends the decoder for its memory, the program lives on and answers that there is no
+# picture.
+OOMPolicy=continue
+LimitCORE=0
+NoNewPrivileges=yes
+UMask=0077
