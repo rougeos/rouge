@@ -5,7 +5,7 @@ status: in-progress
 owner: Files recovery design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:35Z
+updated: 2026-12-23T19:37Z
 blocked: Awaiting review of the recovery design and shared Kit work on filename endings, contrast and keeping table headers and focus during recovery (T861, T862, T871).
 waiting: the owner
 parent: T854
@@ -65,3 +65,4 @@ Start with a fresh offscreen design. Keep the approved spacing and selection beh
 - 2026-12-23T19:33Z T861 and T871 have landed. In the T994 comparison I can read the two revision numbers and both extensions with or without selection. Name and Kind remain visible above Retry and Go Up. The item count and Favorites label are still faint.
   - The comparison used Kit 171946f81 with its matching renderer. The new patch typechecks on the later main source but still needs a matching renderer. The registered preview is unchanged.
 - 2026-12-23T19:35Z Kit’s newer macOS module is being prepared by 51420128609 on b7b300fd6. Check that the module matches the main Kit inputs before drawing. No change to the registered branch or the owner’s review.
+- 2026-12-23T19:37Z Main b7b300fd6 has native input key 7adcb897d10b053364a0a898. The shared module run is 51420128609. Check by 19:54 UTC.

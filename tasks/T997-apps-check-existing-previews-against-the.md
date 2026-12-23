@@ -5,7 +5,7 @@ status: in-progress
 owner: t997-apps-kit-review
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:35Z
+updated: 2026-12-23T19:37Z
 parent: T854
 ---
 
@@ -23,3 +23,5 @@ T994 prepared the Files recovery patch on an earlier renderer. Identify whether 
 ## Log
 
 - 2026-12-23T19:35Z started: Comparing main, registered app previews and open local implementation branches against Kit’s listed changes. Source-only review and local module stamps. No preview changes or workflow queries.
+- 2026-12-23T19:37Z Mapped the 16 T854/T855 previews plus T866 and T875. Kit b7b300fd6 and c6471b11f both require 7adcb897d10b053364a0a898.
+  - The local main and prebuilt module stamps have no match. T994 still needs a comparison on the current host. The earlier drawing used 171946f81. Workflow availability is a separate coordinator check.

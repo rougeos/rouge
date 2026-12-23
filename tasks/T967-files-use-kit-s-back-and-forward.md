@@ -5,8 +5,8 @@ status: in-progress
 owner: Files commands agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:05Z
-blocked: Waiting for the joint workflow with the shared shortcuts. Test the physical mouse separately with the installed app.
+updated: 2026-12-23T19:37Z
+blocked: Waiting for the joint Kit checks and landing. Verify both Linux unit logs before closing.
 parent: T117
 ---
 
@@ -42,3 +42,5 @@ Adopt the shared commands from T548 in the existing Files browser. Keep the same
 - 2026-12-23T18:45Z blocked: Waiting for the joint workflow with the shared shortcuts. Test the physical mouse separately with the installed app.
 - 2026-12-23T18:59Z Verified that cb51f8ab5 in Kit's 3818613bc includes 1703eb1df with the same patch. The main shortcuts and their Linux alternatives are now together for the next run.
 - 2026-12-23T19:05Z Kit confirmed the fourth run can include both history changes. It may land after arm64 and macOS pass. Check both Linux results before closing.
+- 2026-12-23T19:37Z Verified the Files and Store sources in Kit 87ea5bb0b. The Files tree matches 3818613bc and the Store matches 756657790. Kit run 51420238207 is in progress. Check arm64 by 20:12 UTC and both targets by 20:44 UTC.
+- 2026-12-23T19:37Z blocked: Waiting for the joint Kit checks and landing. Verify both Linux unit logs before closing.

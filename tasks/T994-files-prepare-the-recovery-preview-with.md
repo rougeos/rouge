@@ -1,11 +1,11 @@
 ---
 id: T994
 title: Files — Prepare the recovery preview with the shared table and filename controls
-status: in-progress
+status: done
 owner: t994-files-design
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:33Z
+updated: 2026-12-23T19:36Z
 parent: T866
 ---
 
@@ -32,3 +32,10 @@ Keep the current owner preview unchanged until review. Leave behavior checks and
 - 2026-12-23T19:32Z checked: Identify the exact Kit version and renderer. Compare the selected and unselected filenames, empty table and failed read at 680 × 360 in both themes offscreen where possible. Explain any missing input.
 - 2026-12-23T19:32Z checked: Hand off a focused design patch for coordinator review. State what the registered preview would need and what depends on the owner.
 - 2026-12-23T19:33Z Reviewed the two changes in FilesTable and the comparison drawn with the matching earlier Kit build. Both filename endings and revisions are distinct. The failed read and empty folder retain their headers. The item count and Favorites still need T862. Keep the registered preview intact until the newer Kit and canvas can run together.
+- 2026-12-23T19:36Z done
+
+## Result
+
+The reviewed design comparison is in c6471b11f. The selected filename keeps its extension and revision. A failed folder keeps the column headers above the recovery actions.
+
+The comparison used a matching earlier renderer. The actual preview and owner review remain in T866.

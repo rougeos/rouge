@@ -1,11 +1,11 @@
 ---
 id: T645
 title: Settings — Common defaults, searchable file types and direct links
-status: queued
+status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T09:03Z
+updated: 2026-12-23T19:37Z
 parent: T572
 ---
 
@@ -30,3 +30,5 @@ Keep the same values as Files. Coordinate with Kit T372 for the design and T625 
   - Asked Kit T625 about explicitly saving today’s only viewer before installing a second. An inferred choice can disappear as the installed apps change. An explicit choice must survive.
 - 2026-12-23T09:01Z Kit confirmed that a saved choice must be distinct from a default inferred from one installed app. If preferences cannot be read, show that problem separately from an unavailable app and leave the preferences untouched. Kit will read the OS text-type list.
 - 2026-12-23T09:03Z Kit confirmed the proposed result fields for T625. defaultFrom distinguishes a person, the image and the sole installed app. choicesUnreadable disables changing the preference, while savedAppUnavailable allows choosing a replacement. A text editor appearing for a script still saves the choice for the script type itself.
+- 2026-12-23T19:37Z started
+- 2026-12-23T19:37Z Kit T646 has landed. T998 checks the receiving logic for a first and later invitation. Keep the actual page with T372 and use the same source of defaults as Files. No change to a preference on opening.
