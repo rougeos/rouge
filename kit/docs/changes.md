@@ -29,6 +29,13 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. Tab can type a tab in a text, and an element can say how it is used** (T791).
+  - `<input multiline insertsTab>`: Tab types a tab at the caret. Control-Tab goes on to the next
+    control, Shift-Tab or Shift-Control-Tab to the one before. Without it Tab moves the focus, as
+    before. It is for the text of a document (`DocumentText` has it); a `TextArea` in a form keeps Tab
+    for the focus.
+  - `aria-description`, on any element: what a screen reader says after the name. A field with
+    `insertsTab` needs it, since nobody can guess its way out: "Press Control-Tab to leave the text."
 - **New. A file's name that does not fit can be cut in its middle, so that its end stays**
   (T861; [packages/style/README.md](../packages/style/README.md), "Middle truncation"). "North coast
   survey 2026 rev 2.pdf" is drawn as "North coast surv…rev 2.pdf", not "North coast survey 20…".

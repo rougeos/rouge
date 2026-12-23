@@ -357,6 +357,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A native menu's icons, red, least width and gap on macOS (`popup-menu-items.patch`, `bc1a9012`, in the pin from `432b3e09`): `PopupItem::icon`, `PopupMenu::icon`, `min_width` and `gap`, and a destructive item in red | macOS job: `os.system.place` (the gap and the least width). The icons and the red are in that check's pictures, which a person compares: nothing fails without them. Without the patch kit does not build (`system_menus.rs`) | T624 |
 | A linear gradient's parts drawn over their own stretch only (`gradient-segment-quads.patch`, `0e794089`, in the pin from `432b3e09`): the same pixels for less work on the GPU | behaviour `gpu-pictures.gradients` holds the pixels. Nothing fails without the patch: gradients of several stops only cost more | T684 |
 | A see-through window opens on the CPU painter on Wayland (`wayland-transparent-cpu-first.patch`, `432b3e09`, tag `pin-2026-12-23d`): its first frame as early as an opaque window's | behaviour `see-through-start.on-cpu` and `.no-later`, which fail without the patch | T766 |
+| Tab types a tab in a field that asks (`tab-types-in-a-text.patch`, proposed): `El::tab_inserts`, with Ctrl+Tab as the way out | behaviour `document-tab`: `document-tab.typed-at-the-caret`, `.control-tab.goes-on`, `.control-tab.shows-the-focus`, `.alone.control-tab-stays` |
 
 ## Worth offering upstream
 
@@ -2038,6 +2039,30 @@ size.
 - **Rebase**: `opens_on_cpu` in `rune-host`'s `window/cpu_first.rs`, and the comments that say
   which windows open on the painter.
 - **In the pin** since 2026-12-23: `432b3e09` (tag `pin-2026-12-23d`), on `0e794089`.
+
+### Text editing: a field where Tab types a tab
+
+- **What**: `El::tab_inserts(true)` on a multi-line field. Tab is then typed there as any character
+  is: over the selection, at every caret, undone with the typing around it. Ctrl+Tab and
+  Ctrl+Shift+Tab move the focus as Tab and Shift+Tab do elsewhere, and show it as they do. Shift+Tab
+  still moves the focus back. Off by default: a field that does not ask is as before. The file is
+  `proposed/tab-types-in-a-text.patch`, about 60 lines, most of them in `rune-runtime`'s
+  `input/keys.rs`.
+- **What it leaves alone**: a read-only or disabled field, a one-line field and a secure one keep Tab
+  for the focus. In a rich list item or code block, `indent_with_tab` comes first. A window's keymap
+  and `on_key_preview` come before all of it, so an app that binds Ctrl+Tab still has it.
+- **Why**: T791. The text of a document takes Tab, in every editor of notes. Done in our backend, the
+  tab could be put in the text, but nothing we can call moves the focus on by the order Tab goes in,
+  with its dialogs, groups and wrap; and a field that takes Tab must have a key that leaves it
+  (WCAG 2.1.2).
+- **Used by**: `insertsTab` on `<input multiline>`, which `DocumentText` sets.
+- **Tests**: none in the renderer. Behaviour `document-tab`
+  (`packages/components/test/document_tab.py`). @RESULT@
+- **To drop it**: `insertsTab` needs another way, or Tab leaves a document's text again.
+- **Upstream**: general; worth offering.
+- **Rebase**: the point in `route_key_after_keymap_with_commands` where Tab in a rich list is taken,
+  just before `focus_key`; and each place that lists a field's settings (`rune-el`'s `el/input/`, and
+  `memo/verify/diff/handlers.rs`).
 
 ## Open
 

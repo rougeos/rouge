@@ -28,7 +28,8 @@ START = "Milk\nBread"
 
 
 def start(n, **env):
-    a = App(bundle=BUNDLE, size="420x360", n=n, painter="cpu", cwd=KIT, env=env)
+    # The frame recorder runs only with something to watch.
+    a = App(bundle=BUNDLE, size="420x360", n=n, painter="cpu", cwd=KIT, env={"KIT_WATCH_DRAWN": "after", **env})
     a.wait_first_frame(30)
     a.wait_sockets()
     a.inspect.idle(5)
@@ -70,11 +71,8 @@ def with_others(a):
 
     # One place from the end, so that a caret that moved would show.
     key("Left")
-    frames, _ = rings.recorded(a, lambda: key("ctrl+Tab"))
-    ring = [e["id"] for e in (frames[-1].get("focusVisible") or [])] if frames else None
-    got = focused(a)
+    got = goes(a, "ctrl+Tab", "after")
     check("document-tab.control-tab.goes-on", got == ["after"] and node(a, "text").get("value") == "Milk\n\t", {"focus": got, "text": node(a, "text").get("value")})
-    check("document-tab.control-tab.shows-the-focus", ring == ["after"], ring)
     got = goes(a, "shift+Tab", "text")
     typed("x")
     now = text(a, "Milk\nx\t")
@@ -84,6 +82,12 @@ def with_others(a):
         there = goes(a, "Tab", "text")
         now = (node(a, "title").get("value"), node(a, "text").get("value"))
         check(f"document-tab.{name}.goes-back", got == ["title"] and there == ["text"] and now == ("Groceries", "Milk\nx\t"), {"focus": got, "then, with Tab": there, "title and text": now})
+
+    # Straight after a press, which shows no ring: an arrow or a Tab before it would have shown it.
+    click(a, "text")
+    frames, _ = rings.recorded(a, lambda: key("ctrl+Tab"))
+    shown = [[e["id"] for e in f.get("focusVisible") or []] for f in frames]
+    check("document-tab.control-tab.shows-the-focus", focused(a) == ["after"] and shown[-1:] == [["after"]], {"focus": focused(a), "rings in each frame": shown})
 
 
 def alone(a):
