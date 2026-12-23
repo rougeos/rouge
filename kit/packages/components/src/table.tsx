@@ -726,7 +726,7 @@ export function Table<T>(props: TableProps<T>) {
   const m = useMetrics(size);
   const headerLower = labelStyle(useMetrics("small"));
   const rowHeight = rowHeightGiven ?? ROW_HEIGHTS[size];
-  const cols = columns.slice(0, MAX_COLUMNS) as readonly TableColumn<unknown>[];
+  const cols = useMemo(() => columns.slice(0, MAX_COLUMNS) as readonly TableColumn<unknown>[], [columns]);
   const order = useMemo(() => rows.map(rowKey), [rows, rowKey]);
   const disabled = useMemo(() => new Set(isDisabled ? rows.filter(isDisabled).map(rowKey) : []), [rows, rowKey, isDisabled]);
   const byKey = useMemo(() => new Map(rows.map((r) => [rowKey(r), r])), [rows, rowKey]);
@@ -744,6 +744,14 @@ export function Table<T>(props: TableProps<T>) {
   // The same for every row: a constant of the template's icon, not a field of the records.
   const isIconFilled = !!cols[0]?.isIconFilled;
   const pictureOf = cols[0]?.picture;
+  // Read at each render, as `picture` promises: an app may keep its columns and look the pictures up
+  // in a map it changes. The same ones again are the same list, which prepares no row.
+  const read = pictureOf && rows.map((row) => pictureOf(row as never));
+  const kept = useRef(read);
+  if (read?.length !== kept.current?.length || read?.some((p, i) => p !== kept.current?.[i])) {
+    kept.current = read;
+  }
+  const pictures = kept.current;
 
   // The template's handlers are captured once: they reach the current props through this.
   const open = useRef(onOpen);
@@ -829,7 +837,7 @@ export function Table<T>(props: TableProps<T>) {
       // The cursor's row draws the ring, unless its selection already shows the focus.
       const isCursor = s.state.cursor === key && !(isOn && selectionShowsFocus(look));
       const sig = `${sel}${band}${isCursor ? "c" : ""}`;
-      const picture = pictureOf?.(row as never) ?? null;
+      const picture = pictures?.[i] ?? null;
       const old = cache.current.get(key);
       if (old && old.row === row && old.sig === sig && old.rec.p0 === picture) {
         next.set(key, old);
@@ -846,7 +854,7 @@ export function Table<T>(props: TableProps<T>) {
     });
     cache.current = next;
     return out;
-  }, [rows, order, s.state.selected, s.state.cursor, disabled, family, look, isAlternating, cols]);
+  }, [rows, order, s.state.selected, s.state.cursor, disabled, family, look, isAlternating, cols, pictures]);
 
   // Resizable columns: the widths the template and the header cells were built with, and the
   // shared values (one per column, named for this table) that move them from there.

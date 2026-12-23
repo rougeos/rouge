@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:26Z
+updated: 2026-12-23T12:02Z
 ---
 
 ## Goal
@@ -50,3 +50,9 @@ The cure is a patch to our renderer fork: the Wayland window reports a change of
   - It is the patch's fault: it told 'inactive' at the first frame's callback, and in that run sway sent the callback before the activated state.
   - Fixed in 440c39569: at that callback the patch asks the display server for an answer (wl_display.sync) and waits for it, since anything already owed comes before.
   - Not compiled yet. A remote job will open the window 80 times on sway with the old patch and with the new one.
+- 2026-12-23T11:46Z The fix is run and passes: remote job 20261223-113018-30fd on 440c39569.
+  - Corrected: the fault was no rare race. With the patch as pinned, 80 of 80 windows opened in front on sway were told inactive first, since sway always sends the first frame's callback before the activated state.
+  - With the fix 0 of 80. The part active-look passes twice, 10 lines each, on sway and under our compositor; the parts beside it give 118 PASS and no failure.
+  - Head 9aa888f03 with main merged in (conflicts in two documents only). The merged code is not compiled yet.
+  - Waiting for the coordinator's new pin and its hosted run.
+- 2026-12-23T12:02Z The corrected patch is on the fork's work branch window-activated-2 (ee439e169). It goes into one pin with T668, T684 and T766, so that the renderer moves once; one hosted run judges all four (#5454).

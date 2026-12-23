@@ -5,7 +5,7 @@ status: queued
 owner: unstarted
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T05:22Z
+updated: 2026-12-23T12:47Z
 ---
 
 ## Goal
@@ -28,3 +28,4 @@ Same for an about panel.'
 ## Log
 
 - 2026-12-21T05:22Z Asked for by the Tasks app's rebuild (T296, 2026-12-21), which keeps its own until the library has them: a notice, an inline error line, and a labelled form field.
+- 2026-12-23T12:47Z For the groups of a settings page as long as the person's own data (networks, apps, accounts): drawn with VirtualList inside the group's look, not as a Column of rows. The case comes from the Settings design (T372).

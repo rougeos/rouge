@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:34Z
+updated: 2026-12-23T12:28Z
 ---
 
 ## Goal
@@ -34,3 +34,22 @@ The second step is to know which apps are GTK (shared with T755, which needs the
   - The trial names its app by a start option, off by default. Who is GTK is T755's rule, shared later; its agent is told what is needed and how scrolling is converted.
   - Found: our compositor offers neither touch nor a text-input protocol today, so those two items can only be described, not checked.
 - 2026-12-23T11:34Z The first cut is written and pushed: a window's own points converted at its edge (src/app_scale.rs), and a step of the headless check, app_scaled, at 1, 1.25, 1.5 and 2. Nothing has compiled yet: the build machine's queue is full, so the hosted desktop run is the first build.
+- 2026-12-23T11:52Z Waiting on the build machine: the trial's run is sixth in its line (two jobs at a time). The first compile showed one inference error, fixed.
+  - The run builds, runs clippy, the check's new step, then real GTK 4, libadwaita and GTK 3 windows at 1, 1.25, 1.5 and 2, and Firefox and Chromium.
+  - Added to it: the font raised by the account's stylesheet instead of the portal, which browsers do not read. If GTK looks the same that way, the browsers' question goes away for GTK 4.
+- 2026-12-23T12:09Z The first run on the build machine: a real GTK 4 window at three quarters works.
+  - GTK 4 and libadwaita at 1, 1.25, 1.5 and 2: every pixel of the window and its open menu is what the toolkit draws by itself at that scale. No softness is added.
+  - Presses, the menu's items, typing, resizing by an edge, moving by the bar and a change of the screen's scale work in real GTK 4, libadwaita and GTK 3 windows.
+  - Raising GTK's font by the account's stylesheet gives the same picture as raising it through the portal, so the portal could go on saying our own size to everything else.
+  - Found and fixed: the software renderer shrank GTK 3 by dropping pixels (its one filter is set for enlarging). The GPU renderer was right.
+  - Not yet explained: selecting text by a drag reported nothing, in all three toolkits. The next run has the same steps in a window that is not scaled, to tell the trial's script from the compositor.
+  - The new check's step had 12 failures a renderer; those I read were its own rounding, fixed, and the next run is to show it.
+  - Waiting: the next run is seventh in the build machine's line.
+- 2026-12-23T12:16Z Waiting on the build machine: eighth of eight in its line, two jobs at a time, not moved in ten minutes.
+  - What waits on it: the check's new step after its fixes, the seventeen steps beside it, the browsers, and the pictures. The first run's pictures were lost, cut out of its log because it was too long; the next run sends less.
+  - Meanwhile: the README's section is on the branch, and the report is being written.
+- 2026-12-23T12:19Z The coordinator started the hosted desktop run on the branch at 8c17d511b: it judges the checks. The build machine keeps only what the runner cannot do: browsers, the unscaled control for the selection, and the pictures.
+- 2026-12-23T12:28Z The hosted desktop run on 8c17d511b is green, read whole: 3,059 checks pass, none failed, none unjudged, 186 unit tests.
+  - The new step (app_scaled) passes on both renderers at 1, 1.25, 1.5 and 2: the scale told, sizes, one for one drawing, pointer, scroll, keys, menus' places, resizing by either edge, maximized, fullscreen and back, a change of scale, an app nobody named. 19 and 21 s.
+  - A frame costs the same scaled or not: 3.64 and 3.62 ms on the software renderer, 16.12 and 16.07 ms on OpenGL on the runner's processors (four large windows).
+  - Left on the build machine: browsers, the unscaled control for the text selection, the pictures.

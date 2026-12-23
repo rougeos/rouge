@@ -1,0 +1,4 @@
+// @rouge-kit/pictures: the pixels of a picture or a PDF page that the app did not make
+// (docs/proposals/pictures.md).
+export { PICTURE_FORMATS, readPicture } from "./readPicture.ts";
+export type { PictureFormat, PictureRequest, PictureResult } from "./readPicture.ts";

@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T11:46Z
+updated: 2026-12-23T11:47Z
 ---
 
 ## Goal
@@ -34,3 +34,8 @@ To settle in the design: which program does it (a small service of the account, 
 ## Log
 
 - 2026-12-23T11:46Z Coordinator: the owner's next idea builds on this: Files shows the apps folder as a list of apps, and a double click starts one (T771, area apps). Deleting one there needs this clean-up
+- 2026-12-23T11:47Z Coordinator: the owner, 2026-12-23, on deleting an app but keeping its data: 'keep uninstalled app data as a sort of greyed out thing at the bottom' of Files' list of apps (T771). What it asks of this task:
+  - Three states and not two: installed; removed with its data kept; gone. The app's record says which, so that a folder with data alone is never taken for an app to install again.
+  - Removing an app and keeping its data: the program, its permissions, its menu entry, cache and tmp go; data, config and state stay. The record keeps the app's name, icon and source, which would go with the program.
+  - Installed again from the same source, it finds its data. From another source under the same id, it does not get the data without a question: ids can be claimed by someone else.
+  - Deleting the folder itself still removes everything

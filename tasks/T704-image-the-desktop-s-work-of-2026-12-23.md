@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T11:45Z
+updated: 2026-12-23T12:00Z
 ---
 
 ## Goal
@@ -74,3 +74,6 @@ What it brings: no window is shown before its first content (T590), the blur beh
   - G8: Files refuses a path outside Home with com.rougeos.Launch.NotInHome (T631; T630 at 91c3f27d, T632 to land).
   - The registry test's kept list: wp_security_context_manager_v1 (T609 at a793d4b40), and the idle notice if it has landed (T764), offered to the shell's own pieces only.
   - T643's and T759's work on Files needs nothing in the image
+- 2026-12-23T12:00Z Coordinator: the desktop coordinator's list of what the next pin holds besides the renderer's part:
+  - T661 (2310ebc4): a second start hands over only to a copy of the same app that lists itself. Checks 11 to 19 of kit/docs/proposals/second-start.md are the image's to run; 17, 18 and 19 need a real sandbox.
+  - T630 (91c3f27d) with T632, T688, T697, T135; and xdg_activation_v1 (T511) if it lands today: the owner answered that every app may ask for a window to come forward, under the rule of the person's last press (as relayed).

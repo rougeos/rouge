@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-23T10:52Z
+updated: 2026-12-23T12:02Z
 ---
 
 ## Goal
@@ -63,3 +63,5 @@ Mandatory follow-up task before wiring any sign-in, unlock, or approval consumer
 - 2026-12-23T08:07Z OS coordinator: the shortened design (root only, one connection for one request, on the service skeleton) is read and approved with five small changes. It is built after T600 and the variant's proofs
 - 2026-12-23T08:08Z os-coordinator approved the root-only Varlink design (80888d40c, #4414) with 5 refinements (drop redundant matched field, immediate NotFound on 0 prints without touching sensor, explicit max timeout + 'timeout' status, never log finger id/label, never touch os/peer). Queued behind T600 and Batch 1 proofs.
 - 2026-12-23T10:52Z Started root-only Varlink + rouge-peer rewrite on mac/t477-biometrics-varlink (synced with main 253cc2fef) following approved hardware/apple/docs/biometrics-varlink-design.md (#4414).
+- 2026-12-23T12:02Z Completed root-only Varlink + rouge-peer rewrite on mac/t477-biometrics-varlink (commit ea629cd14, SSH-signed, local only; 23 files, +3721/-10596, net -6875 lines).
+  - Verified in rouge-base: 16/16 --no-default-features (debug & release), 25/25 --features mock (debug & release, incl. 9 varlink_e2e tests), clippy 0 warnings on both feature sets, 454K stripped release binary with zero mock/legacy strings, systemd-run seccomp test under exact unit SystemCallFilter (9/9 PASS; ~@ipc negative control blocked pipe2), udevadm verify PASS, service-check users PASS.

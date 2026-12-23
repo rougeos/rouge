@@ -14,7 +14,8 @@
 //
 // A write is a line on the helper's input, {"write":source,"id":N,"value":…}; its answer is a line
 // with the same id and a result (done, refused with the service's words, unavailable, invalid,
-// superseded). A helper that ends answers nothing more: its writes in flight are unavailable.
+// superseded). A source served on demand (HelperSource) is served once a line says that it is
+// watched, {"watch":[source,…]}: the whole list, each time it changes. A helper that ends answers nothing more: its writes in flight are unavailable.
 import type { Source, SystemValue, WritableSource } from "./sources.ts";
 
 /** A write's answer. `refused` carries the service's own words; the value shown after a write
@@ -236,6 +237,18 @@ function start(family: Family): void {
   child.on("exit", (code, signal) => over(signal ? `ended by ${signal}` : `ended with ${code}`));
   const helper: Helper = { end: () => child.stdin.end(), send: (line) => child.stdin.write(line) };
   family.helper = helper;
+  // A helper serves none of them until it is told.
+  if ([...family.watchers.keys()].some((name) => isOnDemand(family.sources.get(name)))) tellWatched(family);
+}
+
+function isOnDemand(source: Source<unknown> | undefined): boolean {
+  return source !== undefined && "isOnDemand" in source && source.isOnDemand === true;
+}
+
+/** Tells the helper which of the sources it serves on demand are watched. */
+function tellWatched(family: Family): void {
+  const names = [...family.watchers.keys()].filter((name) => isOnDemand(family.sources.get(name)));
+  family.helper?.send(`${JSON.stringify({ watch: names })}\n`);
 }
 
 /** Calls `onChange` each time `source`'s value changes, until the returned function is called.
@@ -254,6 +267,7 @@ export function watch<T>(source: Source<T>, onChange: () => void): () => void {
   if (!f.values.has(source.name)) f.values.set(source.name, UNKNOWN);
   const watching = f.watchers.get(source.name) ?? new Set();
   f.watchers.set(source.name, watching);
+  const isFirst = watching.size === 0;
   watching.add(onChange);
   if (f.helper === undefined && f.restart === undefined && !f.isRefused) {
     if ("observe" in source) {
@@ -261,11 +275,20 @@ export function watch<T>(source: Source<T>, onChange: () => void): () => void {
     } else {
       start(f);
     }
+  } else if (isFirst && isOnDemand(f.sources.get(source.name))) {
+    tellWatched(f);
   }
   return () => {
-    watching.delete(onChange);
+    const isLast = watching.delete(onChange) && watching.size === 0;
     if (watching.size === 0) f.watchers.delete(source.name);
-    if (f.watchers.size > 0) return;
+    if (f.watchers.size > 0) {
+      if (isLast && isOnDemand(f.sources.get(source.name))) {
+        // Served no longer: what it held is not known to be so from now on.
+        f.values.set(source.name, UNKNOWN);
+        tellWatched(f);
+      }
+      return;
+    }
     // Nothing of the family is watched any more: its helper ends, and its values are forgotten.
     clearTimeout(f.restart);
     f.restart = undefined;

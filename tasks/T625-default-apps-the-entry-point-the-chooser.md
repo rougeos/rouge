@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:30Z
+updated: 2026-12-23T12:47Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -160,3 +160,22 @@ Lean: 1
   - The proof of 8988c0ef7 still waits for room on the build machine.
 - 2026-12-23T11:30Z The change for an app's own folders is in this round, on the coordinator's word (#5181): 47c5fcae3, with a unit test and an end-to-end one. One remote job runs on that head: 20261223-112452-cc88.
   - The OS coordinator read on the image what a private /tmp does to a program started from Files: a sandboxed app starts with no permission at all. No app of the image gets a private /tmp until opened apps are started through the user manager, which open-file.md names as the next step.
+- 2026-12-23T11:55Z The head for the second reader is sent to the coordinator: df2106785, main merged.
+  - Run on arm64: the core's tests and all 18 package tests pass (20261223-114048-af9e). At 47c5fcae3 each fix in the native module, and the change for an app's own folders, was taken out alone: only its own check failed each time (20261223-112452-cc88).
+  - In the merge the opener took main's rule for starting a unit again (T693): less and less often, not every 200 ms.
+  - Not run: x86_64, the kit workflow, a real user manager, a real Flatpak, Files' own unit as the caller. Formatting is unchecked.
+  - Next: main's T630 is merged while the reader reads.
+- 2026-12-23T12:01Z main merged into the branch: the check of who holds an app's name now follows main's rule for sandboxed copies (T661).
+  - Then the coordinator's four points: `notInHome` is a reason of its own; T661's NotACopy stays 'refused by the app', held by a check; the README says that 39 of 449 real entries have no place for a file; an entry whose shell would run the file's name (`sh -c %f`) is left out.
+  - Next: one remote job, with the count of the shell forms over the real entries.
+- 2026-12-23T12:18Z The second reader's answer is judged, point by point, and sent to the coordinator.
+  - Eleven of its twelve faults are real and will be fixed; the twelfth (a descriptor's number) is safe today and is made explicit.
+  - The largest: an app started by its command line becomes a service of the person's manager, no longer a process forked from the caller. That part goes to a reader again.
+- 2026-12-23T12:24Z The coordinator agreed to both leans: a name that is not text answers nameNotCarried, and an opened app gets the service manager's own environment.
+  - The fixes are written, each with a check where one can be written; the remote job runs them, and takes each fix out in turn.
+  - The base's coordinator extends the limit on an app's processes to the new units before this lands.
+- 2026-12-23T12:25Z Waiting for the build machine: the job on 9562e83b6 is tenth in its line (two run at once).
+  - Nothing of this head has been compiled yet. The next reader's prompt is written meanwhile, and is made again from the head that passes.
+- 2026-12-23T12:47Z Found, on the coordinator's rule about binaries left in a build slot: my mutation jobs left the last native module they built, with one fix taken out, in the slot (slot 2 from 10:42Z, slot 1 from 11:39Z, each until the next build there).
+  - The script now deletes it. The job in the queue was sent before that and will leave one more: told to the coordinator.
+- 2026-12-23T12:47Z Correction to the entry before: slot 1 held such a module from 10:05Z as well, until the next build there, and again from 11:39Z.
