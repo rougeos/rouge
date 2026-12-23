@@ -472,11 +472,12 @@ the 20 closes each case is judged on:
 | `cycles`, the reconciler keeping removed descendants, three runs | 51.5 to 53.2 | 23.5 to 24.4 |
 
 The room of 2 MB, 100 KB a close, is 2.5 times the worst good reading and 9 times under the smaller
-fault. The private growth stays in the line as a figure. Memory that is neither the allocator's nor
-the script heap's (a mapping of the renderer's own) is not in this verdict; `cycles`' bound over the
-start and `rest` are still on private memory. Both have the room for the swing: over the start 10.8
-to 21.3 MB of 34 in the same 49 readings, and `rest` -0.1 to 4.6 MB of 16. `rest` is there to judge
-what the machine holds, so in-use bytes would not do.
+fault. The private memory keeps a wide room of its own over the same 20 closes, 16 MB: twice the
+most seen with nothing kept, it is there for memory mapped outside the allocator and the script
+heap (a buffer a window, for one), which the count of what is in use does not see, from 0.8 MB a
+close. `cycles`' bound over the start and `rest` are still on private memory alone. Both have the
+room for the swing: over the start 10.8 to 21.3 MB of 34 in the same 49 readings, and `rest` -0.1
+to 4.6 MB of 16. `rest` is there to judge what the machine holds, so in-use bytes would not do.
 
 The cycles of the two cases take about 8 s and 3 s on the remote machine's container (4.0 s for 30
 of the buttons' in T541's runs), and each settled read about 1 s more. `rest`, the buttons' page opened and closed 60

@@ -16,12 +16,12 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
 - **memory**: the kept process's private memory (smaps' Private_Dirty) with no window, under
   KEPT_PRIVATE_KB; its figure with the window open is in the line.
 - **cycles**: a page of 1,000 buttons opened and closed 60 times, kept between: from close 40 to
-  60 the memory in use grows within IN_USE_ROOM_KB, and after the last close the private memory is
-  within LEVEL_ROOM_KB of the windowless start's (T541: nothing of a closed window is kept, its
-  room in the core's tables included).
+  60 the memory in use grows within IN_USE_ROOM_KB and the private memory within PRIVATE_ROOM_KB,
+  and after the last close the private memory is within LEVEL_ROOM_KB of the windowless start's
+  (T541: nothing of a closed window is kept, its room in the core's tables included).
 - **list-cycles**: a list of 1,000 rows built from a template, opened and closed 30 times: the
-  memory in use after the last close is within IN_USE_ROOM_KB of the tenth close's (T541: a list
-  that goes takes its rows with it).
+  memory in use after the last close is within IN_USE_ROOM_KB of the tenth close's, and the
+  private memory within PRIVATE_ROOM_KB (T541: a list that goes takes its rows with it).
 - **rest**: a page of 1,000 buttons opened and closed REST_CLOSES times, kept between, its
   private memory read with no collection of the check's own (what the machine holds): after the
   last close within REST_ROOM_KB of the REST_FROM-th, each read after a collection at rest (T541:
@@ -139,13 +139,17 @@ LIST_ROWS = 1000
 LIST_FROM = 10
 # The room of both cases for what is in use (T696): the native allocations' bytes (the allocator's
 # own count) and the worker's JavaScript heap, over 20 closes in each, so 100 KB a close. Not the
-# private memory, which stays in the line as a figure: it also counts free pages, held at one
+# private memory, which has a wide room of its own (below): it also counts free pages, held at one
 # reading and given back at the other. In 49 readings of each case on the workflow's runners
 # (2026-12-23) it grew by up to 4.3 MB (list-cycles) and 7.6 MB (cycles) with nothing kept, while
 # what is in use grew by 0.2 to 0.8 MB and -0.7 to 0.3 MB. With the faults of T541 put back, what
 # is in use grew by 17.9 MB (each list's scratch tree kept) and 23.5 MB (the reconciler keeping
 # removed descendants) at the least (docs/ci.md, `lifetime`).
 IN_USE_ROOM_KB = 2 * 1024
+# The room of both cases for the private memory over the same 20 closes, wide enough for the free
+# pages' swing (7.6 MB at most in those readings): it is there for memory mapped outside the
+# allocator and the script heap, which the count above does not see, from 0.8 MB a close.
+PRIVATE_ROOM_KB = 16 * 1024
 # The rest case (T541): the page of the cycles case, its memory read as it is, with no collection
 # of the check's own: the worker's heap is what the framework's collection at rest gave back
 # (react's release.ts). Without it Files held 115 to 123 MB at its 60th close, 40 to 43 with it.
@@ -671,9 +675,9 @@ def cycles_on_sway(work):
         last_kb, last = settled_kb(s)
         secs = round(time.monotonic() - t, 1)
         growth_kb, parts = in_use_growth(late, last)
-        check("lifetime.sway.cycles", growth_kb <= IN_USE_ROOM_KB and last_kb - start_kb <= LEVEL_ROOM_KB,
+        check("lifetime.sway.cycles", growth_kb <= IN_USE_ROOM_KB and last_kb - late_kb <= PRIVATE_ROOM_KB and last_kb - start_kb <= LEVEL_ROOM_KB,
               {**parts, "start_kb": start_kb, f"close_{LATE_FROM}_kb": late_kb, f"close_{BUTTON_CLOSES}_kb": last_kb,
-               "private_growth_kb": last_kb - late_kb, "over_start_kb": last_kb - start_kb, "level_room_kb": LEVEL_ROOM_KB,
+               "private_growth_kb": last_kb - late_kb, "private_room_kb": PRIVATE_ROOM_KB, "over_start_kb": last_kb - start_kb, "level_room_kb": LEVEL_ROOM_KB,
                "median_open_ms": median([m for m in opens if m is not None]), "s": secs})
         # Whole, past the verdict line's length: the collection's and the native side's figures.
         print("  lifetime.sway.cycles " + json.dumps({"start": start, "late": late, "last": last}), flush=True)
@@ -696,8 +700,8 @@ def list_cycles_on_sway(work):
         last_kb, last = settled_kb(s)
         secs = round(time.monotonic() - t, 1)
         growth_kb, parts = in_use_growth(at_from, last)
-        check("lifetime.sway.list-cycles", growth_kb <= IN_USE_ROOM_KB,
-              {**parts, f"close_{LIST_FROM}_kb": from_kb, f"close_{CYCLES}_kb": last_kb, "private_growth_kb": last_kb - from_kb, "s": secs})
+        check("lifetime.sway.list-cycles", growth_kb <= IN_USE_ROOM_KB and last_kb - from_kb <= PRIVATE_ROOM_KB,
+              {**parts, f"close_{LIST_FROM}_kb": from_kb, f"close_{CYCLES}_kb": last_kb, "private_growth_kb": last_kb - from_kb, "private_room_kb": PRIVATE_ROOM_KB, "s": secs})
         print("  lifetime.sway.list-cycles " + json.dumps({"from": at_from, "last": last}), flush=True)
     finally:
         s.stop()
