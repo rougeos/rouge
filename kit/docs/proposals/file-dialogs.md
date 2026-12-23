@@ -92,9 +92,8 @@ export interface FileRequestServer {
 
 export interface ActiveRequest {
   readonly id: string;
-  /** The dialog's first picture is on the screen, and Files waits for the person. Not while Files prepares the
-   *  dialog, nor while it hands over a choice: that work has a time limit, the person has none. True again when
-   *  a choice was not taken and the person goes on choosing. */
+  /** The dialog is on the screen and the person has it, from its first picture until it closes: also while
+   *  `pinChoice` runs, for Cancel works meanwhile. The person has no time limit. Files' own work has one. */
   readonly isWaitingForPerson: boolean;
 }
 
@@ -186,7 +185,7 @@ export type PinResult =
   /** Items that are now another file, are gone, or are there where nothing was: their indexes. Nothing is held.
    *  To go on with what is there now, ask `identifyEntries` again and call once more. */
   | { readonly kind: "changed"; readonly items: readonly number[] }
-  /** The disk did not answer within 5 seconds, or an earlier look at it still waits. */
+  /** The disk stood still for 5 seconds, or this took 30 in all. */
   | { readonly kind: "noAnswer" }
   /** The folder is gone, is another one, or could not be opened. */
   | { readonly kind: "folderUnavailable" }
@@ -252,8 +251,9 @@ export interface PinnedChoice {
 - **A changed item is never part of a choice.** `pinChoice` answers while `choose` still waits, with what changed
   and with no choice, so that one nobody looked at cannot slip through. Files then does what the owner says of
   T929: it asks the person again, or takes the identity as it is now and calls once more. The types fit both.
-- **`pinChoice` has 5 seconds,** and one look at a time for one disk. Past them it answers `noAnswer`: the dialog
-  stays, and says that the folder does not answer.
+- **`pinChoice` waits while the look gets on:** until no item was done for 5 seconds, and for 30 in all, its wait
+  for a turn included. Past either it answers `noAnswer`: the dialog stays, and says that the folder does not
+  answer. There is one look at a time for one disk. Cancel works meanwhile: `releaseChoice` ends the wait at once.
 - **A request holds one choice at most** (the apps and the kit coordinator, 2026-12-23). A second attempt
   replaces the first, and the first one's folder is closed at once, though the dialog stays open. A slow
   `pinChoice` that a later one has overtaken answers `superseded`. `choose` fails if it settles with a choice

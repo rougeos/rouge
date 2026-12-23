@@ -32,7 +32,6 @@ export function serveFileRequests(server: FileRequestServer): () => void {
       log(`[apps] a file dialog failed: ${String((error as Error)?.stack ?? error)}`);
     }
     turns.delete(id);
-    ended.abort();
     const attempt = answer?.kind === "chosen" ? choices.get(answer.choice) ?? 0 : undefined;
     const outcome = answer?.kind === "chosen" || answer?.kind === "canceled" ? answer.kind : "failed";
     // Of one that ended before, this goes nowhere.

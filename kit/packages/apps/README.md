@@ -199,14 +199,16 @@ const stop = serveFileRequests({
 | `changed` | `items` | These are now other files, are gone, or took a name that was free. Show them again, and ask again before anything is replaced. |
 | `notAllowed` | `items` | No app can be given these: a link, a pipe, a device, or a folder where files are chosen. |
 | `folderUnavailable` | | The folder is gone, is another one, or could not be opened. |
-| `noAnswer` | | The disk did not answer within 5 seconds. The person can try again or choose another place. |
-| `superseded` | | Another `pinChoice` or `releaseChoice` came after it, or the request ended. |
+| `noAnswer` | | The disk stood still for 5 seconds, or it took 30 in all. The person can try again or choose another place. |
+| `superseded` | | Another `pinChoice` or `releaseChoice` came after it, or the request ended. It comes at once. |
 
+- **Many files on a slow disk can take up to 30 seconds.** Show that the dialog is at work, and keep Cancel
+  working: call `releaseChoice`, and `pinChoice` answers `superseded`.
 - **On a USB stick or a network folder nothing may prove which file is which.** The choice then goes on: only a file
   that is gone, or one that took a free name, is `changed` there.
 - **`active` says which requests you have,** when the desktop asks. One that is not in it for 15 seconds is ended.
-  `isWaitingForPerson` is true only while the dialog is on the screen and the person has it: that has no time limit,
-  and your own work has one.
+  `isWaitingForPerson` is true from the dialog's first picture until it closes, `pinChoice` included. The person has
+  no time limit. What you do before and after has one: about 10 seconds from the close to the answer.
 - **When Files quits,** a request that `choose` was called for has failed. One that it was not called for goes to the
   next Files.
 

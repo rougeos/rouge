@@ -16,9 +16,9 @@ export interface FileRequestServer {
 
 export interface ActiveRequest {
   readonly id: string;
-  /** The dialog's first picture is on the screen, and the app waits for the person. Not while the app prepares the
-   *  dialog, nor while it hands over a choice: that work has a time limit, the person has none. True again when a
-   *  choice was not taken and the person goes on choosing. */
+  /** The dialog is on the screen and the person has it, from its first picture until it closes: also while
+   *  `pinChoice` runs, for Cancel works meanwhile. The person has no time limit. The app's own work before and after
+   *  has one. */
   readonly isWaitingForPerson: boolean;
 }
 
@@ -29,12 +29,14 @@ export type Served =
 
 /** What belongs to one request, from the call of `choose` until it settles. */
 export interface RequestTurn {
-  /** Aborted when nobody waits for the answer any more: close the dialog. Nothing says why. */
+  /** Aborted when nobody waits for the answer any more: close the dialog. Nothing says why. Not aborted when
+   *  `choose` settles by itself. */
   readonly signal: AbortSignal;
   /** What the person confirmed: opens the folder, looks at each item in it, and holds the choice if all are still
-   *  what the dialog showed. It sends nothing. A new call lets go of what the last one held, at once. */
+   *  what the dialog showed. It sends nothing. A new call lets go of what the last one held, at once. Many items
+   *  on a slow disk can take up to 30 seconds. */
   readonly pinChoice: (picked: Picked) => Promise<PinResult>;
-  /** Lets go of what is held: the person went back to choosing. */
+  /** Lets go of what is held, and gives up a `pinChoice` under way: the person went back to choosing. */
   readonly releaseChoice: () => void;
 }
 
@@ -117,13 +119,14 @@ export type PinResult =
   /** Items that are now another file, are gone, or are there where nothing was: their indexes. Nothing is held. To
    *  go on with what is there now, ask `identifyEntries` again and call once more. */
   | { readonly kind: "changed"; readonly items: readonly number[] }
-  /** The disk did not answer within 5 seconds, or an earlier look at it still waits. */
+  /** The disk stood still for 5 seconds, or this took 30 in all. */
   | { readonly kind: "noAnswer" }
   /** The folder is gone, is another one, or could not be opened. */
   | { readonly kind: "folderUnavailable" }
   /** Items that no app can be given: a link, a pipe, a device. Their indexes. */
   | { readonly kind: "notAllowed"; readonly items: readonly number[] }
-  /** Another `pinChoice` or `releaseChoice` came after this one, or the signal was aborted. Nothing is held. */
+  /** Another `pinChoice` or `releaseChoice` came after this one, or the signal was aborted. Nothing is held. It
+   *  comes at once, whatever the disk does. */
   | { readonly kind: "superseded" };
 
 declare const pinned: unique symbol;

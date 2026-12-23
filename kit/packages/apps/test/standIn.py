@@ -95,7 +95,7 @@ def value(v):
     if kind in (b"s", b"o"):
         return string_of(v, None).decode()
     if kind in numbers:
-        return numbers[kind](v)
+        return bool(numbers[kind](v)) if kind == b"b" else numbers[kind](v)
     return value(inside(v)) if kind == b"v" else [value(child(v, i)) for i in range(count(v))]
 
 

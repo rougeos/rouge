@@ -10,7 +10,8 @@
 //! - A link is never an item. Any program that can write in the folder could have put it there, to a file that
 //!   it may not read itself.
 //!
-//! A disk may never answer. [`Looks`] waits [`WITHIN`] for one, and has one look at a time for each.
+//! A disk may never answer. [`Looks`] has one look at a time for each, waits while it gets on, and gives it up
+//! once it stands still.
 
 use std::ffi::{CStr, CString, OsStr};
 use std::fs::File;
@@ -19,15 +20,22 @@ use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use super::{Choice, Item, There};
 use crate::fs::{Identities, IdentityError, identify_entries};
-use crate::stuck::{Late, Stuck};
 
+/// A look that has done no item for so long stands still. The service has the same two bounds.
+const STILL_AFTER: Duration = Duration::from_secs(5);
 /// For one look, the wait for its turn included.
-pub const WITHIN: Duration = Duration::from_secs(5);
+const WITHIN: Duration = Duration::from_secs(30);
+/// Looks at one moment, each at a disk of its own. One that stands still keeps its place until the disk answers.
+const MAX_LOOKS: usize = 4;
+/// How often one who waits sees whether to go on.
+const MOMENT: Duration = Duration::from_millis(50);
 
 /// What the dialog knew of the folder or of an item in it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -64,23 +72,27 @@ pub enum Looked {
     FolderUnavailable,
 }
 
-/// Looks at `picked`. It blocks for as long as the disk does.
-pub fn look(picked: &Picked) -> Looked {
-    look_with(picked, || ())
+/// Looks at `picked`. It blocks for as long as the disk does. `goes_on` is asked before each item, and None is a
+/// look that did not go on.
+pub fn look(picked: &Picked, goes_on: impl Fn() -> bool) -> Option<Looked> {
+    look_with(picked, goes_on, || ())
 }
 
 /// `meanwhile` runs between the two looks at each name: where the checks put something else in its place.
-fn look_with(picked: &Picked, meanwhile: impl Fn()) -> Looked {
+fn look_with(picked: &Picked, goes_on: impl Fn() -> bool, meanwhile: impl Fn()) -> Option<Looked> {
     // For reading: the volume's own number is not given to a descriptor that only leads to the folder. A link
     // to a folder leads into it.
     let options = libc::O_DIRECTORY | libc::O_CLOEXEC;
-    let Ok(folder) = File::options().read(true).custom_flags(options).open(&picked.folder) else { return Looked::FolderUnavailable };
+    let Ok(folder) = File::options().read(true).custom_flags(options).open(&picked.folder) else { return Some(Looked::FolderUnavailable) };
     let own = identify_entries(folder.as_fd(), std::iter::empty::<&OsStr>()).directory;
     if !is_same(&picked.folder_shown, &own) {
-        return Looked::FolderUnavailable;
+        return Some(Looked::FolderUnavailable);
     }
     let (mut items, mut changed, mut not_allowed) = (Vec::new(), Vec::new(), Vec::new());
     for (at, (name, shown)) in (0..).zip(&picked.items) {
+        if !goes_on() {
+            return None;
+        }
         match look_at(&folder, name, shown, picked, &meanwhile) {
             Ok(item) => items.push(item),
             Err(Unfit::Changed) => changed.push(at),
@@ -88,16 +100,16 @@ fn look_with(picked: &Picked, meanwhile: impl Fn()) -> Looked {
         }
     }
     if !not_allowed.is_empty() {
-        return Looked::NotAllowed(not_allowed);
+        return Some(Looked::NotAllowed(not_allowed));
     }
     if !changed.is_empty() {
-        return Looked::Changed(changed);
+        return Some(Looked::Changed(changed));
     }
     // It leads to the folder and lists nothing.
-    match pin(&folder, c".", libc::O_DIRECTORY) {
+    Some(match pin(&folder, c".", libc::O_DIRECTORY) {
         Ok(folder) => Looked::Same(Choice { folder: folder.into(), items }),
         Err(_) => Looked::FolderUnavailable,
-    }
+    })
 }
 
 enum Unfit {
@@ -172,78 +184,116 @@ fn has_lasting_numbers(file: &File) -> bool {
     [0x9123_683E, 0xEF53, 0x5846_5342, 0x0102_1994].contains(&file_system)
 }
 
-/// The looks under way, each waited for within a bound and left to its disk past it. One at a time for each
-/// mount, and [`crate::stuck::MAX_STUCK`] in all.
+/// The looks under way, each on a thread of its own: one at a time for each mount, and [`MAX_LOOKS`] in all.
 pub struct Looks {
-    all: Stuck,
-    mounts: Arc<Mounts>,
+    under_way: Arc<UnderWay>,
+    still_after: Duration,
+    within: Duration,
 }
 
 impl Default for Looks {
     fn default() -> Looks {
-        Looks { all: Stuck::in_turn(), mounts: Arc::default() }
+        Looks { under_way: Arc::default(), still_after: STILL_AFTER, within: WITHIN }
     }
 }
 
 #[derive(Default)]
-struct Mounts {
-    /// Each mount that is looked at, and whether that look is past its bound.
-    busy: Mutex<Vec<(PathBuf, bool)>>,
-    changed: Condvar,
+struct UnderWay {
+    looks: Mutex<Vec<Arc<Look>>>,
+    /// A look has ended.
+    ended: Condvar,
 }
 
-impl Mounts {
-    fn busy(&self) -> MutexGuard<'_, Vec<(PathBuf, bool)>> {
-        self.busy.lock().unwrap_or_else(PoisonError::into_inner)
+impl UnderWay {
+    fn looks(&self) -> MutexGuard<'_, Vec<Arc<Look>>> {
+        self.looks.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
-/// A look's hold on its mount, let go as its thread ends.
-struct Turn {
-    mounts: Arc<Mounts>,
+struct Look {
     mount: PathBuf,
+    /// When it began, or last went on to an item.
+    moved: Mutex<Instant>,
+    /// Nobody waits for it any more.
+    is_left: AtomicBool,
+}
+
+impl Look {
+    fn stood_for(&self) -> Duration {
+        self.moved.lock().unwrap_or_else(PoisonError::into_inner).elapsed()
+    }
+}
+
+/// A look's place among those under way, given back as its thread ends.
+pub struct Turn {
+    look: Arc<Look>,
+    under_way: Arc<UnderWay>,
+}
+
+impl Turn {
+    /// The look goes on to its next item, unless nobody waits for it.
+    pub fn goes_on(&self) -> bool {
+        *self.look.moved.lock().unwrap_or_else(PoisonError::into_inner) = Instant::now();
+        !self.look.is_left.load(Ordering::Relaxed)
+    }
 }
 
 impl Drop for Turn {
     fn drop(&mut self) {
-        self.mounts.busy().retain(|(mount, _)| *mount != self.mount);
-        self.mounts.changed.notify_all();
+        self.under_way.looks().retain(|look| !Arc::ptr_eq(look, &self.look));
+        self.under_way.ended.notify_all();
     }
 }
 
 impl Looks {
-    /// `look` at the folder `at`, on a thread of its own, within `within`. An error: the disk did not answer, or
-    /// an earlier look at it still waits.
-    pub fn run<T: Send + 'static>(&self, at: &Path, within: Duration, look: impl FnOnce() -> T + Send + 'static) -> Result<T, Late> {
-        let began = Instant::now();
+    /// `look` at the folder `at`, waited for as long as it gets on and `is_wanted`. None: the disk did not answer,
+    /// an earlier look at it still waits, or it is not wanted any more.
+    pub fn run<T: Send + 'static>(&self, at: &Path, is_wanted: impl Fn() -> bool, look: impl FnOnce(&Turn) -> T + Send + 'static) -> Option<T> {
+        let until = Instant::now() + self.within;
         let mounts = std::fs::read("/proc/self/mountinfo").unwrap_or_default();
-        let mount = mount_of(at, &mounts);
-        let turn = self.turn(&mount, began + within)?;
-        let looked = self.all.run("kit-pin", within.saturating_sub(began.elapsed()), move || {
-            let _turn = turn;
-            look()
-        });
-        if matches!(looked, Err(Late::Past)) {
-            if let Some(busy) = self.mounts.busy().iter_mut().find(|(busy, _)| *busy == mount) {
-                busy.1 = true;
+        let turn = self.turn(mount_of(at, &mounts), until, &is_wanted)?;
+        let own = Arc::clone(&turn.look);
+        let (tell, looked) = channel();
+        let run = move || {
+            let found = look(&turn);
+            drop(turn);
+            _ = tell.send(found);
+        };
+        std::thread::Builder::new().name("kit-pin".into()).spawn(run).ok()?;
+        loop {
+            match looked.recv_timeout(MOMENT.min(self.still_after)) {
+                Ok(found) => return Some(found),
+                Err(RecvTimeoutError::Timeout) if is_wanted() && !self.is_still(&own) && Instant::now() < until => {}
+                Err(_) => {
+                    own.is_left.store(true, Ordering::Relaxed);
+                    return None;
+                }
             }
-            self.mounts.changed.notify_all();
         }
-        looked
     }
 
-    /// The turn for `mount`, waited for while the look that has it may still answer.
-    fn turn(&self, mount: &Path, until: Instant) -> Result<Turn, Late> {
-        let mut busy = self.mounts.busy();
-        while let Some((_, is_past)) = busy.iter().find(|(busy, _)| busy == mount) {
-            let rest = until.saturating_duration_since(Instant::now());
-            if *is_past || rest.is_zero() {
-                return Err(Late::Full);
+    /// The turn for `mount`, waited for while the looks before it get on.
+    fn turn(&self, mount: PathBuf, until: Instant, is_wanted: &impl Fn() -> bool) -> Option<Turn> {
+        let mut looks = self.under_way.looks();
+        loop {
+            let before = looks.iter().find(|look| look.mount == mount);
+            if before.is_none() && looks.len() < MAX_LOOKS {
+                break;
             }
-            busy = self.mounts.changed.wait_timeout(busy, rest).unwrap_or_else(PoisonError::into_inner).0;
+            // For its own disk, or for any place.
+            let is_stuck = before.map_or_else(|| looks.iter().all(|look| self.is_still(look)), |look| self.is_still(look));
+            if is_stuck || !is_wanted() || Instant::now() >= until {
+                return None;
+            }
+            looks = self.under_way.ended.wait_timeout(looks, MOMENT).unwrap_or_else(PoisonError::into_inner).0;
         }
-        busy.push((mount.to_path_buf(), false));
-        Ok(Turn { mounts: Arc::clone(&self.mounts), mount: mount.to_path_buf() })
+        let look = Arc::new(Look { mount, moved: Mutex::new(Instant::now()), is_left: AtomicBool::new(false) });
+        looks.push(Arc::clone(&look));
+        Some(Turn { look, under_way: Arc::clone(&self.under_way) })
+    }
+
+    fn is_still(&self, look: &Look) -> bool {
+        look.stood_for() >= self.still_after
     }
 }
 
@@ -270,6 +320,11 @@ mod tests {
     use super::*;
     use std::fs;
     use std::sync::mpsc::channel;
+
+    /// A look to its end.
+    fn look(picked: &Picked) -> Looked {
+        super::look(picked, || true).expect("it goes on")
+    }
 
     /// A folder of a test's own, in memory where there is such a place: that proves which item is which.
     struct Scratch(PathBuf);
@@ -396,7 +451,7 @@ mod tests {
         for shown in [picked.items[0].1.clone(), Shown::Unproven] {
             picked.items[0].1 = shown;
             let replace = || fs::rename(scratch.write("other"), &path).expect("replaced");
-            assert_eq!(changed(look_with(&picked, replace)), [0]);
+            assert_eq!(changed(look_with(&picked, || true, replace).expect("it goes on")), [0]);
             picked = scratch.shown(&["a"]);
         }
         assert_eq!(same(look(&picked)).items.len(), 1);
@@ -463,31 +518,102 @@ mod tests {
     }
 
     #[test]
-    fn one_look_at_a_time_for_a_disk_and_none_behind_one_that_hangs() {
-        const SHORT: Duration = Duration::from_millis(100);
-        const LONG: Duration = Duration::from_secs(10);
-        let looks = Looks::default();
+    fn a_look_ends_before_the_next_item_when_nobody_waits() {
+        let scratch = Scratch::new("left");
+        scratch.write("a");
+        scratch.write("b");
+        let left = std::cell::Cell::new(1);
+        assert!(super::look(&scratch.shown(&["a", "b"]), || left.replace(0) > 0).is_none() && left.get() == 0);
+    }
+
+    const STEP: Duration = Duration::from_millis(100);
+
+    fn looks(still_after: Duration, within: Duration) -> Looks {
+        Looks { under_way: Arc::default(), still_after, within }
+    }
+
+    /// There is one of these in every process, and it is not the disk of `/`.
+    const OTHER: &str = "/proc";
+
+    #[test]
+    fn a_disk_that_does_not_answer_holds_up_no_other() {
+        let looks = looks(STEP * 5, STEP * 100);
         let (answer, disk) = channel::<()>();
-        // The first is past its bound: the next is refused at once.
-        assert_eq!(looks.run(Path::new("/"), SHORT, move || disk.recv()), Err(Late::Past));
         let began = Instant::now();
-        assert_eq!(looks.run(Path::new("/"), LONG, || ()), Err(Late::Full));
-        assert!(began.elapsed() < LONG / 2);
-        // Another disk is looked at meanwhile: there is one in every process.
-        assert_eq!(looks.run(Path::new("/proc"), LONG, || 1), Ok(1));
+        assert!(looks.run(Path::new("/"), || true, move |_| disk.recv()).is_none());
+        assert!((STEP * 5..STEP * 50).contains(&began.elapsed()));
+        // The next there is refused at once.
+        let began = Instant::now();
+        assert!(looks.run(Path::new("/"), || true, |_| ()).is_none() && began.elapsed() < STEP * 4);
+        assert_eq!(looks.run(Path::new(OTHER), || true, |_| 1), Some(1));
         // Once it has answered, it is looked at again.
         answer.send(()).expect("it waits");
-        while !looks.mounts.busy().is_empty() {
-            std::thread::sleep(Duration::from_millis(1));
+        while !looks.under_way.looks().is_empty() {
+            std::thread::sleep(MOMENT / 50);
         }
-        assert_eq!(looks.run(Path::new("/"), LONG, || 2), Ok(2));
-        // One that may still answer is waited for.
+        assert_eq!(looks.run(Path::new("/"), || true, |_| 2), Some(2));
+    }
+
+    #[test]
+    fn a_look_that_gets_on_is_waited_for_and_so_is_the_one_before() {
+        let looks = looks(STEP * 5, STEP * 100);
+        let slow = |turn: &Turn| (0..10).all(|_| (std::thread::sleep(STEP), turn.goes_on()).1);
+        let (began, waits) = channel();
         std::thread::scope(|scope| {
-            let (began, waits) = channel();
-            let first = scope.spawn(|| looks.run(Path::new("/"), LONG, move || (began.send(()), std::thread::sleep(SHORT)).0.is_ok()));
+            // Twice as long as one may stand still.
+            let first = scope.spawn(|| looks.run(Path::new("/"), || true, move |turn| (began.send(()).is_ok(), slow(turn))));
             waits.recv().expect("it began");
-            assert_eq!(looks.run(Path::new("/"), LONG, || 3), Ok(3));
-            assert_eq!(first.join().expect("no panic"), Ok(true));
+            assert_eq!(looks.run(Path::new("/"), || true, |_| 3), Some(3));
+            assert_eq!(first.join().expect("no panic"), Some((true, true)));
         });
+    }
+
+    #[test]
+    fn a_look_has_an_end_however_it_gets_on() {
+        let looks = looks(STEP * 5, STEP * 10);
+        let (tell, end) = channel();
+        let endless = move |turn: &Turn| {
+            while turn.goes_on() {
+                std::thread::sleep(MOMENT / 10);
+            }
+            _ = tell.send(());
+        };
+        let began = Instant::now();
+        assert!(looks.run(Path::new("/"), || true, endless).is_none());
+        assert!((STEP * 10..STEP * 50).contains(&began.elapsed()));
+        // It hears that nobody waits.
+        assert!(end.recv_timeout(STEP * 50).is_ok());
+    }
+
+    #[test]
+    fn what_is_not_wanted_any_more_is_not_waited_for() {
+        let looks = looks(STEP * 50, STEP * 100);
+        let (answer, disk) = channel::<()>();
+        let began = Instant::now();
+        let is_wanted = || began.elapsed() < STEP;
+        assert!(looks.run(Path::new("/"), is_wanted, move |_| disk.recv()).is_none());
+        // Nor is its turn.
+        assert!(looks.run(Path::new("/"), is_wanted, |_| ()).is_none());
+        assert!(began.elapsed() < STEP * 40);
+        drop(answer);
+    }
+
+    #[test]
+    fn no_more_than_a_few_looks_at_one_moment() {
+        let looks = looks(STEP * 5, STEP * 100);
+        let own = |at: usize| looks.turn(format!("/{at}").into(), Instant::now() + STEP * 100, &|| true);
+        let mut turns: Vec<Turn> = (0..MAX_LOOKS).map(|at| own(at).expect("a turn")).collect();
+        // Another disk's look waits for a place while one gets on, and not when all stand still.
+        std::thread::scope(|scope| {
+            let next = scope.spawn(|| own(MAX_LOOKS).is_some());
+            std::thread::sleep(STEP);
+            assert!(!next.is_finished());
+            turns.pop();
+            assert!(next.join().expect("no panic"));
+        });
+        turns.push(own(MAX_LOOKS).expect("a turn"));
+        std::thread::sleep(STEP * 6);
+        let began = Instant::now();
+        assert!(own(MAX_LOOKS + 1).is_none() && began.elapsed() < STEP * 4);
     }
 }

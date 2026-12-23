@@ -7,14 +7,14 @@
 import { after, afterEach, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, openSync, closeSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { identifyEntries } from "@rouge-kit/fs";
 import { loadHost } from "@rouge-kit/react/platform";
 import { serveFileRequests } from "../src/index.ts";
+import { picked } from "./picked.mjs";
 
 // In memory where there is such a place: that proves which file is which.
 const root = mkdtempSync(join(existsSync("/dev/shm") ? "/dev/shm" : tmpdir(), "kit-dialogs-test-"));
@@ -119,16 +119,6 @@ const folder = (...names) => {
   for (const name of names) writeFileSync(join(path, name), name);
   return path;
 };
-/** What a dialog that shows `names` now would pass on. */
-const picked = async (path, names) => {
-  const fd = openSync(path, "r");
-  try {
-    const { directory, entries } = await identifyEntries(fd, names);
-    return { folder: path, folderIdentity: directory, items: names.map((name, i) => ({ name, identity: entries[i] })) };
-  } finally {
-    closeSync(fd);
-  }
-};
 /** Another file takes the name. */
 const replace = (path, name) => {
   writeFileSync(join(path, ".new"), "another");
@@ -146,7 +136,7 @@ const chosen = ({ error, body, files }) => {
 
 test("only the desktop's portal service may ask", options, async () => {
   const { come } = serve(canceled);
-  const all = () => Promise.all([choose("a"), ask("Close", "('a',)"), ask("Alive", "()")]);
+  const all = () => Promise.all([choose("a"), ask("Close", "('other',)"), ask("Alive", "()")]);
   assert.deepEqual((await all()).map(({ error }) => error), [DENIED, DENIED, DENIED]);
   await owns(true);
   assert.deepEqual((await all()).map(({ error, body }) => error ?? body), [["canceled", []], [], [[]]]);
@@ -187,12 +177,17 @@ test("a request waits for the app's code, which has it as it was asked", options
 test("the person's choice is sent with its folder, open", options, async () => {
   await owns(true);
   const path = folder("a b", "c", "d");
-  serve(async (request, { pinChoice }) => {
+  let ownSignal;
+  serve(async (request, { pinChoice, releaseChoice, signal }) => {
+    // As an app may tidy up: a choice that is being sent is not let go by it.
+    signal.addEventListener("abort", releaseChoice);
+    ownSignal = signal;
     const result = await pinChoice(await picked(path, ["c", "a b"]));
     assert.equal(result.kind, "pinned");
     return { kind: "chosen", choice: result.choice, filter: 1 };
   });
   const answer = chosen(await choose("1", "open", "'several': <true>, 'filters': <[('A', [(uint32 0, '*')]), ('B', [])]>"));
+  assert.equal(ownSignal.aborted, false);
   const own = statSync(path);
   assert.deepEqual(answer.folder, { to: path, leadsOnly: true, device: own.dev, inode: own.ino });
   assert.equal(answer.filter, 1);
@@ -289,12 +284,13 @@ test("a choice stands until another is begun, and goes with no other request", o
     turn.releaseChoice();
     return choice;
   })).error, `${ERROR}Failed`);
-  assert.equal((await open("4", async (turn) => {
-    const pin = pinned(turn);
-    await new Promise((resolve) => setImmediate(resolve));
-    turn.releaseChoice();
-    return pin;
+  let released;
+  assert.equal((await open("4", async ({ pinChoice, releaseChoice }) => {
+    const looking = pinChoice(await picked(path, ["a"]));
+    releaseChoice();
+    return (released = await looking).choice;
   })).error, `${ERROR}Failed`);
+  assert.deepEqual(released, { kind: "superseded" });
 });
 
 test("a close, and a service that goes, end a request at once", options, async () => {
@@ -391,4 +387,32 @@ test("one part of the app serves at a time", options, async () => {
   assert.equal(await ended(turn.signal), true);
   stop();
   assert.throws(() => serveFileRequests({ serves: ["print"], choose: never, active: () => [] }), /print/);
+});
+
+test("the Files that the portal service is checked with does as the title says", options, async () => {
+  // This process has the name: another bus.
+  const [address, pid] = execFileSync("dbus-daemon", ["--session", "--fork", "--print-address=1", "--print-pid=1", `--address=unix:path=${at("bus-2")}`], { encoding: "utf8" }).trim().split("\n");
+  const env = { ...process.env, DBUS_SESSION_BUS_ADDRESS: address };
+  const program = (command, ...args) => {
+    const child = spawn(command, [fileURLToPath(new URL(args[0], import.meta.url)), ...args.slice(1)], { env, stdio: ["pipe", "pipe", "inherit"] });
+    const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+    return { child, line: async () => (await lines.next()).value };
+  };
+  const [files, portal] = [program(process.execPath, "files.mjs"), program("python3", "standIn.py", "service")];
+  try {
+    assert.deepEqual([await files.line(), await portal.line()], ["ready", "ready"]);
+    const tell = async (line) => {
+      portal.child.stdin.write(`${JSON.stringify(line)}\n`);
+      return JSON.parse(await portal.line());
+    };
+    await tell({ owns: true });
+    const path = folder("a", "b c");
+    const asked = (n, title) => tell({ n, member: "Choose", args: `('${n}', 'open', @a{sv} {'several': <true>, 'folder': ${bytes(path)}, 'title': <'${title}'>})` });
+    assert.deepEqual(chosen(await asked(1, '["b c", "a"]')).items.map(({ name }) => name), ["b c", "a"]);
+    assert.deepEqual((await asked(2, "cancel")).body, ["canceled", []]);
+  } finally {
+    files.child.kill("SIGKILL");
+    portal.child.kill("SIGKILL");
+    process.kill(Number(pid), "SIGKILL");
+  }
 });

@@ -121,26 +121,27 @@ impl From<NativePicked> for Picked {
 
 #[cfg(target_os = "linux")]
 fn pin(id: &str, attempt: u32, picked: Picked) -> PinAnswer {
-    use kit_core::file_requests::choice::{Looked, Looks, WITHIN, look};
+    use kit_core::file_requests::choice::{Looked, Looks, look};
     static LOOKS: std::sync::OnceLock<Looks> = std::sync::OnceLock::new();
     let folder = picked.folder.clone();
-    let looked = LOOKS.get_or_init(Looks::default).run(&folder, WITHIN, move || look(&picked));
-    if !requests().is_wanted(id, attempt) {
+    let is_wanted = || requests().is_wanted(id, attempt);
+    let looked = LOOKS.get_or_init(Looks::default).run(&folder, is_wanted, move |turn| look(&picked, || turn.goes_on()));
+    if !is_wanted() {
         return answer("superseded");
     }
     let of_items = |kind: &str, items: Vec<u32>| PinAnswer { items: Some(items), ..answer(kind) };
-    match looked {
-        Ok(Looked::Same(choice)) => {
+    match looked.flatten() {
+        Some(Looked::Same(choice)) => {
             if requests().hold(id, attempt, choice) {
                 PinAnswer { attempt: Some(attempt), ..answer("pinned") }
             } else {
                 answer("superseded")
             }
         }
-        Ok(Looked::Changed(items)) => of_items("changed", items),
-        Ok(Looked::NotAllowed(items)) => of_items("notAllowed", items),
-        Ok(Looked::FolderUnavailable) => answer("folderUnavailable"),
-        Err(_) => answer("noAnswer"),
+        Some(Looked::Changed(items)) => of_items("changed", items),
+        Some(Looked::NotAllowed(items)) => of_items("notAllowed", items),
+        Some(Looked::FolderUnavailable) => answer("folderUnavailable"),
+        None => answer("noAnswer"),
     }
 }
 
