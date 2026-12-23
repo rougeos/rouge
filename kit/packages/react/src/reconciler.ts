@@ -545,6 +545,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.range) w.range = p.range;
   if (p.movesWindow) w.moves_window = true;
   if (p.takesPointer) w.takes_pointer = true;
+  if (p.isFloatingPanel) w.floating_panel = true;
   if (p.ignoresAutoFocus) w.ignores_autofocus = true;
   if (p.windowControls) w.window_controls = p.windowControls;
   if (p.windowRadius !== undefined) w.window_radius = p.windowRadius;
@@ -692,6 +693,8 @@ export interface KeyPress {
   cmd: boolean;
   alt: boolean;
   ctrl: boolean;
+  /** The key was held down and came again by itself. */
+  repeat: boolean;
 }
 const keyListeners = new Set<(e: KeyPress) => void>();
 
@@ -699,6 +702,12 @@ const keyListeners = new Set<(e: KeyPress) => void>();
 export function addKeyListener(fn: (e: KeyPress) => void): () => void {
   keyListeners.add(fn);
   return () => keyListeners.delete(fn);
+}
+
+/** Hands a key that an element took on to the window, as if the element had not taken it: for a
+ *  key it wants only at times (a list's Space, which is type-select's while a name is typed). */
+export function passKey(e: KeyPress) {
+  for (const l of [...keyListeners]) l(e);
 }
 
 // Events where only the latest value counts, merged while the app is behind (T119; docs/
@@ -809,8 +818,8 @@ function handle(m: any, traced = false) {
     currentPriority = DiscreteEventPriority;
     const at = wall();
     try {
-      const e: KeyPress = { key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl };
-      for (const l of [...keyListeners]) l(e);
+      const e: KeyPress = { key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, repeat: !!m.repeat };
+      passKey(e);
       if (timingInputs()) tracer().event = { t: "key", at, handlerEnd: wall() };
     } catch (e) {
       log("[react] key handler error", (e as Error)?.stack ?? e);
@@ -889,7 +898,7 @@ function handle(m: any, traced = false) {
         break;
       }
       case "zoom": p.onZoom?.({ scale: m.scale, x: m.x, y: m.y, phase: m.phase, wheel: !!m.wheel }); break;
-      case "keydown": p.onKeyDown?.({ key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, target: node }); break;
+      case "keydown": p.onKeyDown?.({ key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, repeat: !!m.repeat, target: node }); break;
     }
   } catch (e) {
     log("[react] handler error", (e as Error)?.stack ?? e);
