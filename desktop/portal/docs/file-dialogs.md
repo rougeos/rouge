@@ -360,6 +360,17 @@ The service keeps one record for each request, in one place, changed by one task
 
 **Not covered yet:** folders and several names, which are not served; a second choice in one dialog and a changed item, which are `pinChoice`'s; FAT itself (the stand-in's disk has no lasting numbers either). By hand and not in the check: a file the person may use only through a group, and the flood within the unit's limits.
 
+**With the front end in between, in a Linux machine** (tried by hand, 2026-12-23, with xdg-desktop-portal 1.22.1, the image's version, and 1.22.2). The two files of `units/` with `FileChooser` named in both, the real document portal, both halves, and the stand-alone Files of the step `framework`:
+
+- **The front end goes by the two files alone.** With the dialogs named it offers them, and its start does not start Files. The first request does.
+- **An app in a sandbox** (bubblewrap, with what Flatpak writes about it) opened two files, wrote to one, and saved under a new name and over a file. It saw nothing else of the folder. A file the person cannot write it could only read. 1,000 files took 0.9 s, the reading included.
+- **A GTK 4 app outside a sandbox** asks for our dialogs by itself, with no setting, as soon as they are named. Until then it shows its own. Told to use portals only, as it does in a sandbox, it showed nothing at all until then, and no error either.
+- **Named, and no Files:** the app hears 2 at once. **Named, and a Files that does not serve them:** nothing appears for 30 seconds, then 2. GTK shows no dialog of its own in either case.
+
+So the two lines go into the image in the same change as a Files that serves the dialogs, and never before it.
+
+**Only the image can show:** Flatpak's own proxy and the permission ceiling in between (the ceiling of the TEST image lists `FileChooser` already), this service within its unit, and Files started by its own.
+
 **With the real Files, on the image:** a GTK app, a Qt app, Firefox and a sandboxed app each open and save a file; the sandboxed one cannot reach the file next to it. The cases of the older page's section 9 for the asking window come with T664.
 
 **On the image, before the dialogs are offered:** what the service sees through a folder that Files has opened (the path, the rights, a group's file, a disk mounted in the home folder after the service started), and how many descriptors the bus carries. Tried in a Linux machine of ours, not yet on the image, with the program confined by its unit's lines (2026-12-23):
@@ -391,4 +402,4 @@ The service keeps one record for each request, in one place, changed by one task
 | The framework's half in Files: the three messages, the signal for each request, `pinChoice` | T625's agent, once this page is accepted |
 | The dialog, the shared folder list, the first 500 ms, the whole place of a save, filters, the limit of 1,000, `saveSeveral` | Apps (T659, T936) |
 | The asking window: parent, hold, focus | T664. Two dialogs of one window's handle: the compositor's library lets go of the last one only (read), a repair of its own |
-| `FileChooser` in `rouge.portal` and `rouge-portals.conf`, the unit, the checks on the image, the front end's last step | the base system (T341) |
+| `FileChooser` in `rouge.portal` and `rouge-portals.conf`, with the Files that serves it (section 10), the unit, the checks on the image, the front end's last step | the base system (T341) |
