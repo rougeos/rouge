@@ -378,10 +378,10 @@ pub trait Backend: Sync {
     /// the sink as [`crate::painter::Event::Failed`].
     fn painter_answer(&self, _serial: u32, _answer: Result<crate::painter::Answer, String>) {}
 
-    /// The app's JavaScript thread has ended while the window is open (a worker that exited,
-    /// whatever the reason): nothing will answer events again. The window says so in the log and
-    /// is drawn busy from now on, rather than drawing normally and ignoring input
-    /// (docs/threads.md, "Busy state"). `why` is for the log.
+    /// The app's JavaScript thread has ended (a worker that exited, whatever the reason): nothing
+    /// will answer events again. The window says so in the log and is drawn busy from now on,
+    /// rather than drawing normally and ignoring input (docs/threads.md, "Busy state"). With no
+    /// window open, the process ends with status 1. `why` is for the log.
     fn app_gone(&self, _why: &str) {}
 
     /// The app has handled every event the backend sent before its `ping` numbered `seq`
