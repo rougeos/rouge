@@ -171,8 +171,8 @@ The other answers:
 - The layout is the freedesktop Trash specification's, so other programs read these records and these
   calls read theirs. The identities are two lines of our own, `X-Rouge-Parent` and `X-Rouge-Item`,
   which the specification has other programs skip.
-- `item` is compared just before the move, in another call of the system's. A program that changes the
-  Trash in that moment can defeat it. The move still replaces nothing.
+- `item` is compared before the move, in another call of the system's, so a program that puts another
+  item under the name between the two is not noticed, on either way; the move still replaces nothing.
 - Not here: listing, deleting for good and emptying the Trash.
 
 ## `openRegularFile(directory, name)`
