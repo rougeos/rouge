@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T04:52Z
+updated: 2026-12-23T05:15Z
 ---
 
 ## Goal
@@ -374,3 +374,7 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - The check now waits for the event: after on-again, the compositor's frames are read until the band's pixel is no longer the opaque fill (at most 10 frames, or 3 s if none come). The baseline is taken after that; the bound is unchanged.
   - A new case, on-again-shown, fails if the tint does not show with no other input. Its trace (frames after the report, pixel) is printed.
   - c3ddfa1eb, pushed with [skip ci] (with the changes entry, 9b99e0ad1). Job 20261223-045201-d714 runs the material part 20 times pinned at 2 CPUs and 20 at 4, to tell the check's fault from a real one by the traces.
+- 2026-12-23T05:15Z The failing line is the check's fault, not a fault a person would see. Job 20261223-045201-d714 (c3ddfa1eb), the material part 20 times pinned at 2 CPUs and 20 at 4: 40 runs, 31 passed each, 0 failed.
+  - The traces: right after the app reports the translucent form, the compositor's last frame still shows the opaque fill (229) in 11 of 40 runs at scale 1 and 5 of 40 at scale 2. Every time, the very next frame the compositor draws shows the tint (253), with no other input.
+  - So the old baseline, read once at once, would have failed about one run in four at scale 1. Scale 2 is not different in kind: it passed on the hosted run by chance.
+  - The jump case had the same pattern behind a 0.3 s pause: now it waits for the frames too (2f721e593). Job 20261223-051524-ef9d runs the part 10 times at 2 and 4 CPUs on it.

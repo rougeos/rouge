@@ -5,7 +5,7 @@ status: in-progress
 owner: launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T05:02Z
+updated: 2026-12-23T05:15Z
 ---
 
 ## Goal
@@ -185,3 +185,9 @@ Also from that look: a message that is no launch at all (a ping, an introspectio
 - 2026-12-23T05:02Z Hosted run 51248683862 on 3342dd72 failed on one line (arm64; the rest skipped after it): launches.from-bus.quiet-end, 1,999 ms seen against a quiet time of 2,000 ms.
   - The coordinator's reading: the app ended as it should; the line compares two clocks of different origins at the edge. The agent confirms by evidence (what the line measured in earlier green runs) before the line is changed, and no bound is loosened without its argument written beside it.
   - It joins the commit set that answers the fresh review; the next run is the one to land on.
+- 2026-12-23T05:15Z The coordinator read the last commit set itself (3342dd72 to a0cc4377: bus.rs whole diff, stuck.rs, the checks):
+  - a reply is now taken out and the launch given in one function whose order makes the gate free before the reply can be dropped, a panic included, with a unit case; a poisoned lock is taken all the same, with the reason written;
+  - the serving thread's end closes the connection on every way out, so a panic no longer leaves the name owned while a deferred open is pending (new check: answered Ending and the name let go within 1.5 s);
+  - a kept app's late call is an ordinary launch, decided under the same lock as the time (new check);
+  - quiet-end is judged on the app's own clock, and what a person waits has its own line with argued bounds; the lock watch says UNJUDGED when no build watched.
+  - Found sound. Hosted run started on a0cc4377 as overflow while the build machine's queue is five deep; it is the run to land on.

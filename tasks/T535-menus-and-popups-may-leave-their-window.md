@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T05:10Z
+updated: 2026-12-23T05:13Z
 ---
 
 ## Goal
@@ -455,3 +455,4 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - the module built as suite.sh now builds it (overlay-surfaces by default);
   - the compositor's steps;
   - the part at 2 and 4 CPUs.
+- 2026-12-23T05:13Z Run 20261223-051006-82d3 is waiting for a slot: 4th of 4 in the remote machine's line at 05:13Z (two kit jobs at once).

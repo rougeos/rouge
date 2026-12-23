@@ -5,7 +5,7 @@ status: in-progress
 owner: window snapping agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T05:00Z
+updated: 2026-12-23T05:15Z
 ---
 
 ## Goal
@@ -117,3 +117,5 @@ Lean: 1
   - Clippy clean; 157 unit tests pass.
   - The step took 24 s.
   - Fixed in d52e573c8; three rounds at 2 and at 4 CPUs and the whole headless check are running.
+- 2026-12-23T05:15Z The coordinator started the desktop workflow on d52e573c8 (run 51254381001) because the build machine's queue is five deep. My remote job stays queued.
+  - No push to the branch until the coordinator has read that run.

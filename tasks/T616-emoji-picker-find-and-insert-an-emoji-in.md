@@ -5,7 +5,7 @@ status: in-progress
 owner: emoji picker agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T04:58Z
+updated: 2026-12-23T05:12Z
 ---
 
 ## Goal
@@ -34,3 +34,7 @@ Design first, with the owner, in the canvas (design rounds): research, a written
 - 2026-12-23T04:58Z Study read (public documentation of macOS, Windows 11, GNOME and GTK, the phone; the Wayland text-input, input-method and virtual-keyboard texts; the data sets and their licenses) and the compositor surveyed as it is today
   - The compositor has no text-input, input-method or virtual-keyboard protocol yet, no XWayland, and knows nothing of a caret; the system keys reach one shell piece through its feed (T555)
   - The prototype's search measured at the full count: 3,813 emoji (the runtime's own Unicode 17 tables, names made up by a generator), median 0.24 ms, p95 0.46 ms a keystroke, search and the grid's rows together
+- 2026-12-23T05:12Z Prototype built and pictured off-screen: ten canvas entries in Prototypes/Emoji picker.
+  - The pictures draw stand-ins (a letter and a tone number), never emoji artwork; real glyphs only live, or locally on request.
+  - Search measured at 3,813 emoji with made-up names: about 0.24 ms median, 0.46 ms at the 95th percentile, per keystroke.
+  - Next: the written study and proposal.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T05:11Z
+updated: 2026-12-23T05:14Z
 ---
 
 ## Goal
@@ -72,3 +72,4 @@ To design first, short: what 'has content' means for the framework (the first co
   - the 1 s bound for an app whose first commit never comes is accepted with its cost written, and the cold start of Files on the image is read against it before landing;
   - no unit cases in the renderer that nobody may run: the proof is our own checks.
   - It lands after T584 step 3, on top of that pin.
+- 2026-12-23T05:14Z The coordinator accepted gate a's design with five additions, written in at 3eadbcde0: what is not held and its checks, release-to-presented measured on its own (16 ms gate), the 1 s bound's cost and the Files cold figure to read, one compositor tried, no renderer unit cases.

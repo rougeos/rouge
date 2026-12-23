@@ -5,7 +5,7 @@ status: in-progress
 owner: t131-emoji
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T05:10Z
+updated: 2026-12-23T05:15Z
 preview: page Emoji sets compared
 ---
 
@@ -136,3 +136,4 @@ Lean: 1
   - finding: the Emoji 18.0 additions that are one code point (cracking face, the two thumbs, monarch, pickle, lighthouse, meteor, eraser, net) draw as a missing-glyph box in every font, although the fonts have them; with a skin tone or U+FE0F after them they draw from the emoji font
   - cause, from the renderer's source: a grapheme goes to the emoji font when it holds U+FE0F, a keycap, a skin tone, a flag or a tag, or when its first character is Emoji_Presentation in its Unicode 17.0 data; the 18.0 characters are not in that data
   - remote job 20261223-051044-a542 started for the Linux pictures and measurements (both painters)
+- 2026-12-23T05:15Z Waiting on the remote machine: run 20261223-051044-a542 is fifth in the line for its two slots (05:15Z); the Mac work goes on meanwhile
