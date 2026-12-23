@@ -5,7 +5,10 @@
 // left them.
 //
 // When the look has the title in the page, the header's own is 14 pt semibold and drawn only while
-// the page's has scrolled under the header.
+// the page's has scrolled under the header. It comes and goes in place on the motion standard's
+// Appear (kit/docs/motion.md): 0.25 s in, 0.2 s out, springs with no bounce (owner, 2026-12-23:
+// "make sure to use our standard springs"). The class stands alone, with no `transition` beside it,
+// which would win over it (T614).
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { CrossFade, Row } from "@rouge-kit/components";
@@ -34,8 +37,6 @@ const Layout = tiwi(Row)`
   shrink
   text-primary
   inactive:text-tertiary
-  transition
-  motion-state
 
   ${{
     align: {
@@ -47,7 +48,14 @@ const Layout = tiwi(Row)`
         justify-center
       `,
     },
-    isAway: `opacity-0`,
+    presence: {
+      always: ``,
+      shown: `motion-appear`,
+      away: `
+        opacity-0
+        motion-appear-out
+      `,
+    },
   }}
 `;
 
@@ -57,9 +65,10 @@ const Layout = tiwi(Row)`
 
 export const PageTitle: FC<PageTitleProps> = props => {
   const { look, title, isTitleInPage, align, testID } = props;
+  const presence = look.titlePlace === "header" ? "always" : isTitleInPage ? "away" : "shown";
 
   return (
-    <Layout role="heading" aria-label={title} $align={align} $isAway={isTitleInPage} testID={testID} style={headerText(look)}>
+    <Layout role="heading" aria-label={title} $align={align} $presence={presence} testID={testID} style={headerText(look)}>
       <CrossFade align={align} resize="instant" testID={`${testID}-text`}>{title}</CrossFade>
     </Layout>
   );

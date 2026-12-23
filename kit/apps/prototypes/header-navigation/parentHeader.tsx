@@ -97,11 +97,11 @@ export const ParentHeader: FC<ParentHeaderProps> = props => {
   const back = useCommand(Back);
 
   return (
-    <PageHeaderBar look={look} testID={testID}>
+    <PageHeaderBar look={look} isStartPlain={look.backFill === "plain"} testID={testID}>
       <StartSide role="none">
         {parentTitle === undefined ? null : (
           <BackSlot role="none">
-            <Button size={look.controlSize} icon={chevronLeft} label={t`Back to ${parentTitle}`} shortcut={back.shortcut} isDisabled={!back.isEnabled} testID={`${testID}-back`} onPress={() => back.invoke()}>
+            <Button size={look.controlSize} variant={look.backFill === "plain" ? "light" : "base"} isBare={look.backFill === "plain"} icon={chevronLeft} label={t`Back to ${parentTitle}`} shortcut={back.shortcut} isDisabled={!back.isEnabled} testID={`${testID}-back`} onPress={() => back.invoke()}>
               {parentTitle}
             </Button>
           </BackSlot>

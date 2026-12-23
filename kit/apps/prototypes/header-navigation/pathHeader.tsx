@@ -89,7 +89,7 @@ export const PathHeader: FC<PathHeaderProps> = props => {
   const { size, lh } = headerText(look);
 
   return (
-    <PageHeaderBar look={look} testID={testID}>
+    <PageHeaderBar look={look} isStartPlain={false} testID={testID}>
       <Path role="navigation" aria-label={title} testID={`${testID}-path`}>
         {ancestors.map((crumb, depth) => (
           <Step key={crumb.id} role="none">

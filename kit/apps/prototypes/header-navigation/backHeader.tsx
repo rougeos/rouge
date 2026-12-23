@@ -31,8 +31,8 @@ export const BackHeader: FC<BackHeaderProps> = props => {
   const back = useCommand(Back);
 
   return (
-    <PageHeaderBar look={look} testID={testID}>
-      <IconButton size={look.controlSize} icon={chevronLeft} label={back.title} shortcut={back.shortcut} isDisabled={!back.isEnabled} testID={`${testID}-back`} onPress={() => back.invoke()} />
+    <PageHeaderBar look={look} isStartPlain={look.backFill === "plain"} testID={testID}>
+      <IconButton size={look.controlSize} isBare={look.backFill === "plain"} icon={chevronLeft} label={back.title} shortcut={back.shortcut} isDisabled={!back.isEnabled} testID={`${testID}-back`} onPress={() => back.invoke()} />
       <PageTitle look={look} title={title} isTitleInPage={isTitleInPage} align="start" testID={`${testID}-title`} />
     </PageHeaderBar>
   );

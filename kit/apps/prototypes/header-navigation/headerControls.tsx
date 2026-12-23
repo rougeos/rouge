@@ -2,21 +2,32 @@
 // trying the header's look while the window is used (owner, 2026-12-23: "Make sure to have controls
 // in the toolbar to the left of the content so that we can evaluate options"). A look to start from
 // sets everything at once; every control under it changes one value of the look. The entry owns the
-// values; this shows them and reports changes.
+// values; this shows them and reports changes. The app is a choice of the panel too, so that a look
+// is kept when going from Settings to Messages: Messages has no page to go back to, so what is about
+// Back changes nothing there.
 import type { FC, ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Column, RadioGroup, Row, SegmentedControl, Select, Slider } from "@rouge-kit/components";
-import { LOOKS, type HeaderLook, type HeaderMaterial, type HeaderPlacement, type LookId, type TitlePlace, type TitleWeight } from "./headerLook.ts";
+import { LOOKS, type HeaderLine, type HeaderLook, type HeaderMaterial, type HeaderPlacement, type LookId, type TitlePlace, type TitleWeight } from "./headerLook.ts";
 import { PATTERNS, type HeaderPattern } from "./navigationWindow.tsx";
+
+//
+// Types.
+//
+
+/** The app the header is shown in. */
+export type HeaderApp = "settings" | "messages";
 
 //
 // Props.
 //
 
 interface HeaderControlsProps {
+  readonly app: HeaderApp;
   readonly look: HeaderLook;
   readonly pattern: HeaderPattern;
   readonly testID: string;
+  readonly onApp: (app: HeaderApp) => void;
   readonly onLook: (look: HeaderLook) => void;
   readonly onPattern: (pattern: HeaderPattern) => void;
 }
@@ -128,13 +139,17 @@ const NumberRow: FC<NumberRowProps> = props => {
 };
 
 export const HeaderControls: FC<HeaderControlsProps> = props => {
-  const { look, pattern, testID, onLook, onPattern } = props;
+  const { app, look, pattern, testID, onApp, onLook, onPattern } = props;
   const named = LOOKS.find((l) => (Object.keys(l.look) as (keyof HeaderLook)[]).every((k) => l.look[k] === look[k]));
   const set = (change: Partial<HeaderLook>) => onLook({ ...look, ...change });
   const isBlurred = look.material === "blur" || look.material === "soft";
 
   return (
     <Layout role="group" aria-label="Header" testID={testID}>
+      <Section title="App">
+        <SegmentedControl<HeaderApp> label="App" value={app} size="small" hasEqualSegments testID={`${testID}-app`}
+          options={[{ value: "settings", label: "Settings" }, { value: "messages", label: "Messages" }]} onChange={onApp} />
+      </Section>
       <Section title="Start From">
         <RadioGroup<LookId | "changed"> label="Start from" value={named?.id ?? "changed"} testID={`${testID}-looks`}
           options={LOOKS.map((l) => ({ value: l.id, label: l.label }))}
@@ -149,11 +164,15 @@ export const HeaderControls: FC<HeaderControlsProps> = props => {
           options={[{ value: "500", label: "Medium" }, { value: "600", label: "Semibold" }, { value: "700", label: "Bold" }]} onChange={(titleWeight) => set({ titleWeight })} />
       </Section>
       <Section title="Header">
+        <SegmentedControl<HeaderLine> label="The title's line" value={look.line} size="small" hasEqualSegments testID={`${testID}-line`}
+          options={[{ value: "toolbar", label: "Toolbar's Line" }, { value: "header", label: "Its Own Middle" }]} onChange={(line) => set({ line })} />
         <NumberRow label="Height" value={look.height} min={28} max={80} step={2} shown={`${look.height} pt`} isDisabled={false} testID={`${testID}-height`} onChange={(height) => set({ height })} />
         <SegmentedControl<HeaderPlacement> label="Where it starts" value={look.placement} size="small" hasEqualSegments testID={`${testID}-placement`}
           options={[{ value: "card", label: "Card's Edge" }, { value: "column", label: "Panels' Edge" }]} onChange={(placement) => set({ placement })} />
         <SegmentedControl<HeaderLook["controlSize"]> label="Size of Back" value={look.controlSize} size="small" hasEqualSegments testID={`${testID}-controls`}
           options={[{ value: "regular", label: "Back 24 pt" }, { value: "large", label: "Back 28 pt" }]} onChange={(controlSize) => set({ controlSize })} />
+        <SegmentedControl<HeaderLook["backFill"]> label="Back's fill" value={look.backFill} size="small" hasEqualSegments testID={`${testID}-back-fill`}
+          options={[{ value: "filled", label: "Back Filled" }, { value: "plain", label: "Back Plain" }]} onChange={(backFill) => set({ backFill })} />
       </Section>
       <Section title="Under the Header">
         <SegmentedControl<HeaderMaterial> label="What scrolls under the header" value={look.material} size="small" hasEqualSegments testID={`${testID}-material`}
@@ -162,7 +181,7 @@ export const HeaderControls: FC<HeaderControlsProps> = props => {
         <NumberRow label="Color" value={look.tint} min={0} max={1} step={0.05} shown={`${Math.round(look.tint * 100)}%`} isDisabled={!isBlurred} testID={`${testID}-tint`} onChange={(tint) => set({ tint })} />
       </Section>
       <Section title="Pattern">
-        <Select label="Pattern" value={pattern} size="small" width={248} testID={`${testID}-pattern`}
+        <Select label="Pattern" value={pattern} size="small" width={248} isDisabled={app === "messages"} testID={`${testID}-pattern`}
           options={PATTERNS.map(({ value, label }) => ({ value, label }))} onChange={(value) => onPattern(value as HeaderPattern)} />
       </Section>
     </Layout>

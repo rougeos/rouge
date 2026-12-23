@@ -2,9 +2,11 @@
 // design is (T372): the unified layout, a sidebar of areas 236 pt wide with the search field at
 // its top just under the window's lights, and the content's card at full height (owner, T372:
 // "Content should be full height, like the messages app."), drawn over the bar's place so that
-// its header sits beside the lights. The header is one of four patterns (`pattern`) in one look
-// (`look`, headerLook.ts); every other part of the window is the same, so they can be compared on
-// the same pages.
+// its header sits beside the lights and the toolbar's button over the sidebar (owner, 2026-12-23:
+// "add a button in the toolbar, above the sidebar, so that I can see how this now header component
+// aligns with toolbars"). The header is one of four patterns (`pattern`) in one look (`look`,
+// headerLook.ts); every other part of the window is the same, so they can be compared on the same
+// pages.
 //
 // What happens on a page change: the content is the new page's at once, from its top (no
 // entrance animation, D63, components' rule 36), and the title takes the old one's place with the
@@ -17,7 +19,8 @@
 import { useMemo, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
-import { barMetrics, SearchField, Sidebar, useMetrics, WindowContent, WindowFrame, type SidebarSection } from "@rouge-kit/components";
+import { barMetrics, IconButton, Row, SearchField, Sidebar, useMetrics, WindowContent, WindowFrame, type SidebarSection } from "@rouge-kit/components";
+import { panelLeftClose } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import { PAGE_KEYMAP, PAGE_MENUS } from "./commands.ts";
 import { AREAS, PAGES, pathOf, searchPages } from "./pages.ts";
@@ -26,7 +29,7 @@ import { BackHeader } from "./backHeader.tsx";
 import { HistoryHeader } from "./historyHeader.tsx";
 import { PageBody } from "./pageBody.tsx";
 import { PageCommands } from "./pageCommands.tsx";
-import { titleText, type HeaderLook } from "./headerLook.ts";
+import { titleText, underHeader, type HeaderLook } from "./headerLook.ts";
 import { PageHeading } from "./pageHeading.tsx";
 import { ParentHeader } from "./parentHeader.tsx";
 import { PathHeader } from "./pathHeader.tsx";
@@ -50,10 +53,6 @@ export const PATTERNS: readonly { readonly value: HeaderPattern; readonly label:
   { value: "path", label: "C. Path" },
   { value: "parent", label: "D. Back Names the Parent" },
 ];
-
-/** The fade under a header that has no bar: its length, and how far under the header it ends, in points. */
-const FADE = 24;
-const FADE_REACH = 8;
 
 /** The page's large title starts this far under the header, in points (pageHeading.tsx). */
 const HEADING_TOP = 12;
@@ -99,14 +98,22 @@ const SidePane = tiwi.view`
   w-[236px]
   shrink-0
   h-full
-  gap-1
+`;
+
+// The toolbar's stretch over the sidebar, as Messages has its New Message button (T153, T163): a row
+// drawn up over the bar (a negative top margin of the bar's height, set in the component), its
+// button centered on the lights' line and its end on the search field's.
+const ToolbarRow = tiwi(Row)`
+  items-center
+  justify-end
+  shrink-0
+  px-2.5
 `;
 
 const SearchBox = tiwi.view`
   shrink-0
   px-2.5
-  pt-0.5
-  pb-2
+  pb-3
 `;
 
 // The content's column, drawn over the bar's place (a negative top margin of the bar's height,
@@ -180,6 +187,10 @@ export const NavigationWindow: FC<NavigationWindowProps> = props => {
       <WindowFrame title={t`Settings`} width={width} height={height} toolbar={<view role="none" />} layout="unified" testID={testID}>
         <Body role="none">
           <SidePane role="none">
+            <ToolbarRow role="none" style={{ mt: -bar.height, h: bar.height }}>
+              {/* An example of a toolbar's button, to line the header up with: it does nothing. */}
+              <IconButton icon={panelLeftClose} label={t`Hide Sidebar`} size="large" testID={`${testID}-toolbar-button`} />
+            </ToolbarRow>
             <SearchBox role="none">
               <SearchField value={query} label={t`Search Settings`} placeholder={t`Search`} size="large" testID={`${testID}-search`} onChange={setQuery} />
             </SearchBox>
@@ -189,8 +200,7 @@ export const NavigationWindow: FC<NavigationWindowProps> = props => {
           <FullHeight role="none" style={{ mt: -bar.height }}>
             <WindowContent testID={`${testID}-content`}>
               <PageScroll key={pageKey} role="none" initialScroll={isInitiallyAtEnd && page.id === firstPage ? "end" : undefined}
-                style={{ pt: look.height, ...(look.material === "fade" ? { fade: true, fade_s: FADE, fade_e: 0, fade_inset_s: look.height - FADE + FADE_REACH } : {}) }}
-                testID={`${testID}-scroll`} onScroll={({ y }) => setTitleUnder(y > HEADING_TOP + titleText(look.titleSize, look.titleWeight).lh)}>
+                style={underHeader(look)} testID={`${testID}-scroll`} onScroll={({ y }) => setTitleUnder(y > HEADING_TOP + titleText(look.titleSize, look.titleWeight).lh)}>
                 {look.titlePlace === "page" ? <PageHeading look={look} title={title} testID={`${testID}-heading`} /> : null}
                 {isSearching ? (
                   <SearchResults results={results} testID={`${testID}-results`} onOpen={open} />
