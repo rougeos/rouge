@@ -91,7 +91,7 @@ cache_elements() {
   # The desktop's portal backend (task T341), TEST/dev image only: a small
   # Rust build.
   echo services/portal/portal.bst
-  # The framework's launcher and the background app (task T257), TEST/dev
+  # The framework's launcher and the desktop's program (T257, T809), TEST/dev
   # image only; small, so in this entry.
   echo kit/launcher.bst
   # The play set (task T299): TEST/dev image only, small too.
