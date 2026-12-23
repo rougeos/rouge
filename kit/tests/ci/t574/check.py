@@ -14,11 +14,12 @@ UNITS, BUS = f"{HOME}/.config/systemd/user", f"{HOME}/.local/share/dbus-1/servic
 APP, COMP, SOCK = f"app-{ID}.service", "rouge-compositor.service", "wayland-7"
 ENV = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=f"unix:path={RT}/bus")
 TIMES = 4
+LOG = f"{RT}/units.log"
 failed = []
 
 
-def run(*argv, timeout=30):
-    p = subprocess.run(argv, env=ENV, capture_output=True, text=True, timeout=timeout)
+def run(*argv, timeout=30, cwd=None):
+    p = subprocess.run(argv, env=ENV, cwd=cwd, capture_output=True, text=True, timeout=timeout)
     return p.returncode, (p.stdout + p.stderr).strip()
 
 
@@ -75,12 +76,15 @@ def case(name, change=None, drop_in=None):
     print(f"## {name}", flush=True)
     out = f"{RT}/files"
     shutil.rmtree(out, ignore_errors=True)
-    code, said = run(LAUNCHER, "service-files", "--installed", f"{REPO}/apps/files", "--launcher", LAUNCHER, "--out", out)
+    code, said = run(LAUNCHER, "service-files", "--installed", f"{REPO}/apps/files", "--launcher", LAUNCHER, "--out", out, cwd=f"{REPO}/apps/files")
     assert code == 0, said
     unit = open(f"{out}/systemd/user/{APP}").read()
     write(f"{UNITS}/{APP}", change(unit) if change else unit)
     write(f"{BUS}/{ID}.service", open(f"{out}/dbus-1/services/{ID}.service").read())
     shutil.rmtree(f"{UNITS}/{APP}.d", ignore_errors=True)
+    write(f"{UNITS}/{APP}.d/80-log.conf", f"[Service]\nStandardOutput=append:{LOG}\nStandardError=append:{LOG}\n")
+    open(LOG, "w").close()
+    n = len(failed)
     if drop_in:
         write(f"{UNITS}/{APP}.d/90-check.conf", drop_in)
     wants = f"{UNITS}/graphical-session.target.wants/{APP}"
@@ -120,7 +124,12 @@ def case(name, change=None, drop_in=None):
         ctl("stop", COMP)
         gone = wait_for(lambda: not active(APP), 10)
         check(f"{name}: stops with the session", bool(gone), props(APP, "ActiveState", "SubState", "Result"))
+    except Exception as e:
+        check(f"{name}: ran to its end", False, repr(e))
     finally:
+        if len(failed) > n:
+            print("    the app's unit said:", open(LOG, errors="replace").read()[-1500:], flush=True)
+            print("    ", ctl("status", "--no-pager", APP, COMP)[1][-1500:], flush=True)
         ctl("stop", COMP, APP)
         wait_for(lambda: not active(APP) and not active(COMP), 10)
 
@@ -136,6 +145,8 @@ StartLimitIntervalSec=0
 Slice=session.slice
 Type=notify
 NotifyAccess=main
+StandardOutput=append:{RT}/compositor.log
+StandardError=append:{RT}/compositor.log
 ExecStart={COMPOSITOR} --headless --size 1200x800 --renderer pixman --socket {SOCK} --control --no-shell-folders --wallpaper none
 ExecStopPost=-/bin/sh {REPO}/os/files/test-session/compositor-stopped
 ExecStopPost=-/usr/bin/systemctl --user stop graphical-session.target
