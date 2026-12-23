@@ -79,6 +79,30 @@ test("a window is an element at the top, that says what it is called", async () 
   await turns();
 });
 
+test("a window says the window it belongs to, and whether it holds that one", async () => {
+  const dialog = (props) => h(Window, { onClose() {}, id: "dialog", ...props }, h("view", { id: "a" }));
+  batches.length = 0;
+  render(dialog({ parent: { handle: "wayland:one" }, isModal: true }));
+  await turns();
+  const [, id, , props] = batches.flatMap((b) => b.ops).find(([op, , kind]) => op === "c" && kind === "window");
+  assert.deepEqual(props.window, { id: "dialog", parent: "wayland:one", modal: true });
+  // The same handle in another object says nothing new; without a parent nothing is held.
+  batches.length = 0;
+  render(dialog({ parent: { handle: "wayland:one" }, isModal: true }));
+  await turns();
+  assert.deepEqual(batches.flatMap((b) => b.ops), []);
+  render(dialog({ parent: { handle: "wayland:one" } }));
+  await turns();
+  render(dialog({ isModal: true }));
+  await turns();
+  assert.deepEqual(batches.flatMap((b) => b.ops), [
+    ["u", id, { window: { id: "dialog", parent: "wayland:one", modal: false } }],
+    ["u", id, { window: { id: "dialog" } }],
+  ]);
+  render(null);
+  await turns();
+});
+
 test("the window's first commit says it, with its content", async () => {
   assert.deepEqual(await shown(window({ isClosable: false })), [[true, { closable: false, minimizable: true }]]);
 });

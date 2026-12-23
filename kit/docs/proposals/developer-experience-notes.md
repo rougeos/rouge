@@ -1,5 +1,8 @@
 # The developer experience, as the code examples show it (T148)
 
+**State: a study** (T148, 2026-12-18), not kept current: notes for the owner, with no ruling on them
+yet.
+
 Notes for the owner, written while writing the canvas's code examples (Code examples, in the
 canvas; `kit/apps/canvas/examples`). Each item is a place where the code a developer writes today
 is longer, less obvious or less consistent than it could be, with the code as the examples have

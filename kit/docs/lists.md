@@ -137,7 +137,10 @@ field read gives a placeholder. What the function returns is walked, components 
 - `onPress`, `onLongPress` and `accessibleActions` handlers stay in JavaScript, numbered. A press on a template row, or
   on a part of it, sends `row` with the record's key and the handler's number; the handler then
   runs with `f` reading the pressed record's real fields (`f.id` is that row's id), as long as it
-  reads them before it returns.
+  reads them before it returns. Everything else a handler uses, it keeps from the first render,
+  since the row function runs only then: a prop, a state or a function that changes later is still
+  the old one in it. A handler reads what may change through a ref set at each render, as the
+  library's lists do (`live.current = press`, and in the row `onPress={() => live.current(f.id)}`).
 
 The template and the records cross to the core once (`tlist`, op `rd`); afterwards only splices
 of what changed, found by identity (a live query keeps a row's identity while it is unchanged,

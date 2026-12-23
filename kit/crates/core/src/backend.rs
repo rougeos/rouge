@@ -365,6 +365,11 @@ pub trait Backend: Sync {
     /// end now, before [`CLOSING_BOUND`].
     fn closing_done(&self) {}
 
+    /// The app's code was handed something to answer that is no event of the drawing side: another
+    /// app's file dialog, or the question whether it is there. It counts as unanswered until that
+    /// code has come to it. On any thread.
+    fn expect_answer(&self) {}
+
     /// How another app is given a file ([`crate::apps::open`]). Without a way of the backend's
     /// own, none can be. Asked for on the JavaScript thread, and used on others.
     fn apps(&self) -> &(dyn crate::apps::Deliver + Sync) {

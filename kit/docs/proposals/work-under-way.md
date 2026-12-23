@@ -1,8 +1,10 @@
 # Work under way: a window that stays, a question before the app quits, and one before the session ends (T858)
 
-**Status: agreed on 2026-12-23** by the coordinators of the apps (Files: T799, T856, D524), of the OS
-(T859, spec 34 section 5) and of Kit; their answers are under each one's points below. Steps 1
-to 4 are written. It holds only the interface, what each side does, and the steps.
+**State: partly built** (T858). Steps 1 to 4 are built: [app-structure.md](../app-structure.md).
+Step 5, the desktop's dialog, begins with a design round.
+
+Agreed on 2026-12-23 by the coordinators of the apps (Files: T799, T856, D524), of the OS
+(T859, spec 34 section 5) and of Kit; their answers are under each one's points below. It holds only the interface, what each side does, and the steps.
 
 How claims are marked: **(R)** read in our code or the renderer's at our pin; **(S)** read in the
 login service's source, systemd 261, not tried; **(A)** assumed.
@@ -104,9 +106,9 @@ window, on an active one too. No glyph under the pointer, no press, and announce
 - **No answer is waited for.** With work set, the app simply stays. With none, a quit does not wait
   for the app's code, so an app that hangs with nothing to lose quits at once.
 - **An app that does not take the question up.** The framework sees whether the app's thread has
-  taken the event. After 2 s without, it counts as not responding, which the desktop shows with the
-  app's name and a way to end it (T662, not built). Until that exists, a second Quit after those 2 s
-  ends the app.
+  taken the event. After 3 s without, it is not answering, which the desktop shows with the app's name
+  and a way to end it ([app-states.md](app-states.md), T662, not built). Until that exists, a second
+  Quit ends the app, 2 s after the first as the code has it now.
 - **Found while reading: an app of ours has no way to quit.** **(R)** `role("quit")` is drawn
   disabled unless the app handles it, and nothing public ends the app. `role("close")` is the same
   for its window. This gives both roles their handler and exports `quit()`.

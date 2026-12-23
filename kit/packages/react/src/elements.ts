@@ -177,7 +177,8 @@ export interface BaseProps {
   /** Drawn in the window's overlay layer, above the content, placed against an anchor
    *  (docs/overlays.md). */
   overlay?: OverlaySpec;
-  /** A modal overlay asks to close (a press outside it, or Escape); remove it to close it. */
+  /** An overlay asks to close: Escape, unless what is over it or the focused field uses that, and for a
+   *  modal one a press outside it. Remove it to close it. */
   onDismiss?: () => void;
   /** A secondary press (right-click, Control-click) over the element, at a point in the window. */
   onContextMenu?: (at: { x: number; y: number }) => void;
@@ -514,7 +515,7 @@ export interface ShellSurfaceElementProps extends BaseProps {
 
 /** A window of the app (window.tsx): at the top of the tree. */
 export interface WindowElementProps extends BaseProps {
-  window?: { id?: string; title?: HostText };
+  window?: { id?: string; title?: HostText; parent?: string; modal?: boolean };
 }
 
 /** A picture fitted to its box (image.tsx): `image` on the wire as docs/protocol.md gives it,

@@ -99,7 +99,7 @@ def run(work, case, painter, where, env, scale, windows=None):
 
 def on_ours(work):
     from content_size import Session, windows
-    from painter import COMPOSITOR
+    from compositor import COMPOSITOR
 
     if not os.access(COMPOSITOR, os.X_OK):
         where = os.path.relpath(COMPOSITOR, KIT)

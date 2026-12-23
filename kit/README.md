@@ -41,7 +41,7 @@ Dependencies point down. A part may depend only on parts below it.
 | --- | --- | --- |
 | `crates/core` | `kit-core`: the retained tree, the protocol's types and wire decoding, props, style properties, roles, motion, overlays, row templates, surfaces, theme defaults, the inspect interface and its review requests, the `Backend` trait, the file operations behind `packages/fs`. Names no renderer. | internal |
 | `crates/autocorrect` | `kit-autocorrect`: the rule that corrects a typed word, its word lists (under their own licences, `data/NOTICE`) and their loader; names no renderer ([crates/autocorrect/README.md](crates/autocorrect/README.md)). | internal |
-| `crates/intl` | `kit-intl`: messages in the user's language for Rust programs, system services included: MessageFormat 2, plurals, numbers, catalogs, the serialized message (T171; [crates/intl/README.md](crates/intl/README.md)). Needs no other crate of ours. | developers (Rust) |
+| `crates/intl` | `kit-intl`: messages in the user's language for Rust programs, system services included: MessageFormat 2, plurals, numbers, dates, lists, catalogs, the serialized message (T171; [crates/intl/README.md](crates/intl/README.md)). `crates/intl/data` makes the one file its formats are read from. Needs no other crate of ours. | developers (Rust) |
 | `crates/backend-rune` | `kit-backend-rune`: draws the core's tree with Rune and turns Rune's input into the core's events; scrolling physics, rows, the busy state, surfaces ([docs/backend.md](docs/backend.md)). | internal |
 | `crates/node-host` | `kit-node-host`: the Node-API module the launcher loads; the core and the backend behind the protocol's calls; the thread models ([docs/threads.md](docs/threads.md)); web views behind the `web` feature. `build-addon.sh` builds it. | internal |
 | `crates/kit-macros` | `tiwi!`: components declared with Tailwind classes and typed variants, resolved when a Rust app is compiled. | developers (Rust) |
@@ -73,7 +73,7 @@ Dependencies point down. A part may depend only on parts below it.
 | `apps/demo` | The proof's demo app (basics, a SQLite task list, 10,000 rows, text, motion, a measurement screen); the conformance suite drives it. | |
 | `apps/web-demo` | The web view's proof: a small browser. | |
 | `system` | `kit-system`, the helper process behind `packages/system`: one Rust program, its stand-ins for the checks and their checks ([system/README.md](system/README.md)). A Cargo workspace of its own. | internal |
-| `tests` | `conformance/` (the framework as a whole, driven headless), `lib/` (the session, the app runner, the inspect client, input and frames, in Python and shell; a check's verdicts in `checks.py`, what a person does in `driving.py`, what the app shows in `reading.py`), `bench/` (measurements), `data/` (recorded gestures for the scrolling checks), `style-conformance/` (the two resolvers compared), `ci/` (the workflow's scripts and the behaviour shards), `tools/` (`ci` and `remote` for agents, `vinput`, `web-probe`, `a11y-dump.py`, `lock-check.mjs`). | |
+| `tests` | `conformance/` (the framework as a whole, driven headless), `lib/` (the session, the app runner, the inspect client, input and frames, in Python and shell; a check's verdicts in `checks.py`, what a person does in `driving.py`, what the app shows in `reading.py`, our compositor and its pictures in `compositor.py` and `pixels.py`), `bench/` (measurements), `data/` (recorded gestures for the scrolling checks), `style-conformance/` (the two resolvers compared), `ci/` (the workflow's scripts and the behaviour shards), `tools/` (`ci` and `remote` for agents, `vinput`, `web-probe`, `a11y-dump.py`, `lock-check.mjs`). | |
 | `docs` | Reference, how-to, records and proposals, indexed in [docs/README.md](docs/README.md). | |
 | `design` | The design language: tokens (`theme.css`, read by both resolvers and the core), components, inventory, gaps; the icons' sources and research; the cursors' research ([design/README.md](design/README.md)). | |
 | `patches/rune` | A note for each patch we carry on our fork of Rune, and how the fork is moved to a newer upstream. | |
@@ -170,7 +170,7 @@ anywhere the set-up above is in place, from `kit/`:
 | Pictures of every entry at scales 1 and 2, and the checks on them | `packages/components/test/snapshots.sh` (in a session) | pictures |
 | The canvas restarts and switches | `apps/canvas/test/restart.sh`, `switches.sh` | pictures |
 | Conformance: the demo and the canvas headless (inspect, accessibility, functional checks, screens, lists, threads, motion, scrolling, the canvas) | `tests/conformance/run.sh` (`--only GROUP,...`; the groups are listed at the end of `run.py`) | conformance |
-| Benchmarks (start-up, memory, interaction, typing, hot reload, lists, threads) | `tests/bench/bench.sh`, `hmr.sh`, `lists.sh`, the scripts' own headers | not run |
+| Benchmarks (start-up, memory, interaction, typing, hot reload, lists, threads) | `tests/bench/bench.sh`, `hmr.sh`, `lists.sh`; each one is in [tests/bench/README.md](tests/bench/README.md) | not run |
 
 A check prints one line per result: `PASS`, `FAIL`, `KNOWN` (a known failure with its task),
 `FIXED`, `UNJUDGED` (a timing on a machine too loaded to judge it: not a pass) or `REPORT` (a

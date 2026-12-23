@@ -1,6 +1,8 @@
 # Live values for scenes drawn in Rust (a proposal, T295's second stage)
 
-Not built. What a design round on a scene (the lock screen's gold, the liquid pill) needs so that a
+**State: open** (T295). Nothing of it is built.
+
+What a design round on a scene (the lock screen's gold, the liquid pill) needs so that a
 remark shows in seconds instead of after a native build, what it takes, and an estimate.
 
 ## Where it stands

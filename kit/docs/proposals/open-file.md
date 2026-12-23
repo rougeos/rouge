@@ -1,9 +1,11 @@
 # Opening a file from an app: the caller's interface, and where the code lives
 
-The design of T625's step 1, being built on `kit/t625-default-apps`. It is the caller's side of
+**State: built** but for the chooser (T625, T850, D239). How it works now is in
+[packages/apps/README.md](../../packages/apps/README.md).
+
+The design of T625's step 1. It is the caller's side of
 "One way to open a file" in [default-apps.md](default-apps.md), written for Files (T644) and for any
-app of ours that opens a file in another. How to use it is in the package's
-[README](../../packages/apps/README.md).
+app of ours that opens a file in another.
 
 ## What an app calls
 
@@ -290,7 +292,7 @@ namespaces is skipped. Nor a real Flatpak, nor Files as the caller: both are rea
 - **Only shells are known by name.** An entry that gives the file's name to another program as its code
   (`python -c %f`) is taken: its own author asked for that, and could as well run anything else.
 
-## Several files in one call (T850, being built)
+## Several files in one call (T850)
 
 A person selects sixteen photographs and presses Return. The kit coordinator, 2026-12-23: that "is not a corner
 case".
@@ -409,7 +411,7 @@ beside one that answers, and giving that up; an app that is busy, asked again un
 **A known limit:** 256 addresses near the longest a path may be, for a program that takes them (`%U`), are more than
 the system lets a program be given. It does not start, and each file is `startFailed`.
 
-## An app that only shows files (D239; decided, not built)
+## An app that only shows files (D239)
 
 The owner's ruling of 2026-12-23: a file that a person gives to an app, from Files or in an Open dialog, is the
 app's to read and to save. "An app that says it only shows files gets reading only."

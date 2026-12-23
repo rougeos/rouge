@@ -164,6 +164,7 @@ pub const TEXTS: &[(&str, &[&str])] = &[
     ("props::ScrollPlace.top.key", &[]),
     ("props::ScrollPlace.visible", &[]),
     ("props::WindowName.id", &[]),
+    ("props::WindowName.parent", &[]),
     ("props::WindowName.title", &[]),
     ("shell::ShellSurface.display", &[]),
     ("shell::ShellSurface.name", &[]),

@@ -158,6 +158,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     let (mut st, forced_ring) = h.overrides().effective_style(&tree, id, &env);
     let inh2 = inh.with(&st);
     let ts = inh2.text_style();
+    // A box that clips its children and casts a shadow holds them in a box of their own (clip_box.rs).
+    let held = (n.kind == Kind::View).then(|| crate::clip_box::split(&mut st)).flatten();
     if n.kind == Kind::Input
         && !p.multiline
         && let Some(pad) = single_line_input_padding(&st, &ts)
@@ -751,8 +753,17 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             crate::group_press::enter(id, p.forced().press);
             crate::group_focus::enter(&n.key, p.forced().focus, p.focusable == Some(true), p.selected);
         }
+        let mut holder = held.map(|st| crate::clip_box::holder(&n.key, &st, flow, dark));
         for &c in &n.children {
-            e = child(h, e, c, &inh2, env, flow)
+            // What opens over the window is placed against the element, not against its holder.
+            let is_overlay = tree.nodes.get(&c).is_some_and(|n| n.props.overlay.is_some());
+            match holder.take_if(|_| !is_overlay) {
+                Some(inside) => holder = Some(child(h, inside, c, &inh2, env, flow)),
+                None => e = child(h, e, c, &inh2, env, flow),
+            }
+        }
+        if let Some(holder) = holder {
+            e = e.child(holder)
         }
         if group {
             crate::group_press::leave();
@@ -820,7 +831,8 @@ fn reports_scroll(e: El, id: NodeId, p: &kit_core::props::Props) -> El {
 /// Adds node `c` to `parent`: in place, or as an overlay in the window's overlay layer.
 fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Option<Curve>) -> El {
     let tree = h.tree();
-    let overlay = tree.nodes.get(&c).and_then(|n| n.props.overlay.as_ref());
+    let node = tree.nodes.get(&c);
+    let overlay = node.and_then(|n| n.props.overlay.as_ref());
     // The overlays inside this one (a submenu in its menu) know what they are inside.
     #[cfg(feature = "overlay-surfaces")]
     crate::popups::enter(c, overlay);
@@ -828,7 +840,10 @@ fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Optio
     #[cfg(feature = "overlay-surfaces")]
     crate::popups::leave(overlay);
     match overlay {
-        Some(o) => overlay::attach(parent, built, o, c, h.program.overlays.borrow().place(c)),
+        Some(o) => {
+            let place = h.program.overlays.borrow().place(c);
+            overlay::attach(parent, built, o, c, place, node.is_some_and(|n| n.props.listens(listen::DISMISS)))
+        }
         None => parent.child(built),
     }
 }

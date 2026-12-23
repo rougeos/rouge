@@ -1,7 +1,10 @@
 # A window's first presentation waits for its first content
 
-T590, 2026-12-23. The kit coordinator ruled on the choices below the same day (marked "ruled").
-This is the design to build. What is still to be measured is marked so.
+**State: built** (T590), as `<Window isLoading>`: [app-structure.md](../app-structure.md). The
+opening time on a real graphics card is still to be read.
+
+The kit coordinator ruled on the choices below on 2026-12-23 (marked "ruled").
+What was still to be measured then is marked so.
 
 ## The problem
 

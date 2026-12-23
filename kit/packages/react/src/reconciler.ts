@@ -772,8 +772,8 @@ export function toWire(type: string, p: Props, share = false): Props {
     if (p.filled) w.filled = true;
   }
   if (p.window) {
-    const { id: name, title } = p.window;
-    w.window = { ...(name != null && { id: name }), ...(title != null && { title: String(title) }) };
+    const { id: name, title, parent, modal } = p.window;
+    w.window = { ...(name != null && { id: name }), ...(title != null && { title: String(title) }), ...(parent != null && { parent, modal }) };
   }
   for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "measure", "source", "scene", "params", "shape", "shell", "cursor"]) if (p[k] != null) w[k] = p[k];
   // Its handle is another element's prop (`handle_of`), sent by `syncHandles`.

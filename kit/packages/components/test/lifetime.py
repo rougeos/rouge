@@ -27,8 +27,6 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
   last close within REST_ROOM_KB of the REST_FROM-th, each read after a collection at rest (T541:
   the framework collects the worker's heap at the last close; react's release.ts). Its cycles
   reopen at once, which holds each of their closes' collection.
-- **arenas**: the process runs with MALLOC_ARENA_MAX=2 (the launcher's one new start, `execve`,
-  keeps its process id) and an app that does not declare it runs with the allocator's default.
 - **quit**: asked to quit with its window open, then with none: `closing` with `quit`, status 0.
 - **ended**: SIGTERM with no window: `closing` with `ended`, status 0.
 - **gone** (T809): the app's thread ends by an error nothing catches. With no window the process
@@ -137,7 +135,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from login_stand_in import Login  # noqa: E402
 from kitapp import App, CLI, NODE, PAINTER_ENV, find, line_call, window_rect  # noqa: E402
-from painter import COMPOSITOR, ask, wait_for  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 from shape import OBJECT, outlived, requests, told_first  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "lifetime.mjs")
@@ -283,13 +281,6 @@ class Started:
         for line in open(f"/proc/{self.pid}/smaps_rollup"):
             if line.startswith("Private_Dirty:"):
                 return int(line.split()[1])
-
-    def environ(self, key):
-        for kv in open(f"/proc/{self.pid}/environ", "rb").read().split(b"\0"):
-            k, _, v = kv.decode(errors="replace").partition("=")
-            if k == key:
-                return v
-        return None
 
     def stop(self):
         self.a.stop()
@@ -638,7 +629,6 @@ def kept_on_sway(work):
     try:
         cold_ms = round(s.a.first["ms"] - s.a.spawn_ms, 1)
         open_kb = s.private_kb()
-        check("lifetime.sway.arenas", s.environ("MALLOC_ARENA_MAX") == "2", {"MALLOC_ARENA_MAX": s.environ("MALLOC_ARENA_MAX")})
         reopens, problems, kept_kb, first_outside = [], [], None, None
         for i in range(REOPENS):
             before = len([e for e in s.events() if e.get("event") == "window-closed"])
@@ -1200,7 +1190,6 @@ def unchanged_on_sway(work, kept_cold_ms):
     s = Started(work, "sway-plain", PLAIN)
     try:
         cold_ms = round(s.a.first["ms"] - s.a.spawn_ms, 1)
-        check("lifetime.sway.plain-arenas", s.environ("MALLOC_ARENA_MAX") != "2", {"MALLOC_ARENA_MAX": s.environ("MALLOC_ARENA_MAX")})
         sway_close(s.pid)
         code = s.ended()
         check("lifetime.sway.unchanged", code == 0 and s.closings() == ["closed"] and not [e for e in s.events() if e.get("event") == "window-closed"],
