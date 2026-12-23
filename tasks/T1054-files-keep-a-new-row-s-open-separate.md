@@ -5,8 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:26Z
-blocked: Waiting for T1002 and T644 integration, Table eligibility from T1001 and the joint Kit and Files checks.
+updated: 2026-12-23T23:03Z
+blocked: Waiting for joint Kit checks on both Linux targets and landing of the nonvisual change.
 parent: T1002
 ---
 
@@ -42,3 +42,8 @@ If a person sets a default for one file and quickly invokes another row, the new
 - 2026-12-23T21:25Z Signed ce0a8a43c967801f25939a9f5217af079ac9eef9 on kit/t1054-files-invoke. Verified the SSH signature and direct parent f87519ac4. The staged and committed patches match the approved three-file diff, and the committed sources match all three tested hashes. Clean worktree, no push or preview change.
 - 2026-12-23T21:25Z blocked: Waiting for T1002 and T644 integration, Table eligibility from T1001 and the joint Kit and Files checks.
 - 2026-12-23T21:26Z Verified the signature, parent f87519ac4 and exact reviewed diff in ce0a8a43c. The local branch was clean. The corrected guard passed 61 Open and 61 replay cases. No registered preview changed.
+- 2026-12-23T23:02Z unblocked: Kit T1001 and the explicit default writer are on main. Checking the reviewed controller on their actual combined versions, leaving the design and document action disconnected.
+- 2026-12-23T23:02Z Verified the signature of ce0a8a43c and reapplied the patch alone on 1d6eea856 with T1001, T1050 and the actual public writer. The four dropped invocations reproduced on the previous guard. Both sets of 61 passed with this change. Types and structure passed. No interface substitutions.
+  - Sent the controller to Kit for the next joint checks. T644 still owns the appearance and actual table wiring.
+- 2026-12-23T23:02Z blocked: Waiting for joint Kit checks on both Linux targets and landing of the nonvisual change.
+- 2026-12-23T23:03Z Kit confirmed the controller is in the sixth tree on top of T1050. Files type checks and 404 tests passed there. No document action is exposed in the browser.
