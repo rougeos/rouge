@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:05Z
+updated: 2026-12-23T09:49Z
 ---
 
 ## Goal
@@ -102,3 +102,11 @@ It blocks the first real installed app (T245, T656). A program of the image with
   - The launch code's owner read the page first and found two faults in it, both corrected: one rate for all copies would have refused ordinary clicks, and a second start that becomes the app must keep its file.
   - The job runs all launch checks, then breaks the rule in eleven ways and looks for the named checks to fail. It also gives the time a start's claim takes with the rule and without it.
 - 2026-12-23T09:05Z Correction: the job breaks the rule in eight ways, not eleven.
+- 2026-12-23T09:30Z Preview is named as the first app to ship as a package, and its later opens depend on this task.
+  - Two things it needs are not checked yet: that an exported entry asks for the portal's paths, and whether such a path can be written through. Said to the coordinators, for the image's test.
+- 2026-12-23T09:32Z The base system tried a file opened with an exported entry on the lab machine (T701): the portal's path is given, the open copy reads it, and it can be written through too. The note says so.
+- 2026-12-23T09:49Z The rule for sandboxed copies compiles and passes on Linux (aarch64), at ea3bba04e: the core's unit tests, and all launch checks: 135 pass, 0 fail, 4 not judged.
+  - Two starts at once, 20 times: one owner each time.
+  - Broken on purpose in eight ways, every named check fails.
+  - A start's claim takes 0.34 ms with the rule and 0.33 ms without it (no Flatpak proxy between).
+  - One check did not reach the case it was made for (a second start answered Ending, which becomes the app). It has a check of its own now, and a second job is in line.
