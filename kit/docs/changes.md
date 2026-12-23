@@ -29,6 +29,12 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. Files can show other apps' Open and Save dialogs: `serveFileRequests({ serves, choose, active })`** of
+  `@rouge-kit/apps` (T935; [packages/apps/README.md](../packages/apps/README.md), "Dialogs for other apps").
+  - For Files alone. `choose` gets each request, and `turn.pinChoice` looks at the choice once more and holds it.
+  - Until the desktop's portal service is in the image, no request comes.
+  - To use it: build the native module again, and declare `runsWithoutWindow`.
+
 - **New. Which files a dialog's filters let through: `matchFilters(names, filters, { signal })`** of
   `@rouge-kit/apps` (T942; [packages/apps/README.md](../packages/apps/README.md), "Filters of a file dialog").
   - For the app that shows Open and Save dialogs. It goes by the names alone and reads no file.

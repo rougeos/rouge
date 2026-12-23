@@ -24,21 +24,18 @@ export function serveFileRequests(server: FileRequestServer): () => void {
     try {
       answer = await server.choose(request, {
         signal: ended.signal,
-        pinChoice: picked => pin(host, request, picked, ended.signal, choices),
-        releaseChoice: () => {
-          // A request that came later may not have this one's id, but one that ended has nothing to let go.
-          if (!ended.signal.aborted) host.releaseChoice(id);
-        },
+        // Of a request that has ended, nothing is held any more, and this says so.
+        pinChoice: picked => pin(host, request, picked, choices),
+        releaseChoice: () => host.releaseChoice(id),
       });
     } catch (error) {
       log(`[apps] a file dialog failed: ${String((error as Error)?.stack ?? error)}`);
     }
-    if (turns.get(id) === ended) turns.delete(id);
-    // Nobody waits for it, whatever the app's code says now.
-    if (ended.signal.aborted) return;
+    turns.delete(id);
     ended.abort();
     const attempt = answer?.kind === "chosen" ? choices.get(answer.choice) ?? 0 : undefined;
     const outcome = answer?.kind === "chosen" || answer?.kind === "canceled" ? answer.kind : "failed";
+    // Of one that ended before, this goes nowhere.
     const said = host.settleFileRequest(id, outcome, attempt, answer?.kind === "chosen" ? answer.filter : undefined);
     if (said) log(`[apps] a file dialog's answer: ${said}`);
   };
@@ -89,7 +86,6 @@ async function pin(
   host: FileRequestHost,
   request: FileRequest,
   { folder, folderIdentity, items }: Picked,
-  signal: AbortSignal,
   choices: WeakMap<PinnedChoice, number>,
 ): Promise<PinResult> {
   if (items.length < 1 || items.length > most(request) || (request.kind === "saveSeveral" && items.length !== request.names.length)) {
@@ -103,9 +99,7 @@ async function pin(
     areFolders: request.kind === "open" && request.picks === "folders",
     mayBeNew: request.kind !== "open",
   };
-  if (signal.aborted) return { kind: "superseded" };
   const { kind, items: which = [], attempt } = await host.pinChoice(request.id, picked);
-  if (signal.aborted) return { kind: "superseded" };
   switch (kind) {
     case "pinned": {
       const choice = Object.freeze({}) as PinnedChoice;

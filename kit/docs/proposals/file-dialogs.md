@@ -1,7 +1,8 @@
 # Open, Save and Open With for every app: what stands between the portal and Files
 
 A design for the kit, apps and OS coordinators (T625, step 2; T659, T340, T341). Both outside readers have
-read it, and their findings are worked in. Nothing is built. "Read" means read in the source of the
+read it, and their findings are worked in. Built: what Files gets in its code (section 3;
+[packages/apps/README.md](../../packages/apps/README.md), "Dialogs for other apps"). "Read" means read in the source of the
 image's portal, xdg-desktop-portal 1.22.1. "Tried" means seen on 2026-12-23 with a real portal, 1.22.2,
 and stand-ins for Files and for the service (section 9). Nothing has been tried with Files or on the image.
 
@@ -74,7 +75,7 @@ Decided by the kit coordinator on 2026-12-23: one `AbortSignal` for each request
 once, and an answer after a cancellation dropped by the service. The types below fit Files' own module, as the
 apps coordinator said the same day (T845, T659). What an answer holds, and `pinChoice`, are from the reading of
 T935's page, and taken by the kit coordinator the same day. `Identity` and `EntryIdentity` are those of
-`@rouge-kit/fs`. **Nothing of them is built.**
+`@rouge-kit/fs`. They are built in `packages/apps/src/fileRequests.ts`, but for the modal mark (T664).
 
 ```ts
 /** Files registers this once, before its first render, as `onLaunch`. Returns what removes it. */

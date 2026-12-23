@@ -1,6 +1,8 @@
 //! Another app's Open and Save dialogs, for JavaScript (`@rouge-kit/apps`, packages/apps/README.md, "Dialogs for
 //! other apps") over `kit_core::file_requests`.
 
+use std::sync::Arc;
+
 use kit_core::file_requests::{Serves, Settled, requests};
 use napi::Env;
 use napi::bindgen_prelude::*;
@@ -13,7 +15,7 @@ use napi_derive::napi;
 pub fn serve_file_requests(serves: Vec<String>, on_event: Function<String, ()>) -> Result<Option<u32>> {
     let serves = Serves::from_words(&serves).map_err(|word| Error::from_reason(format!("no dialog is called {word}")))?;
     let tell: super::EventFn = on_event.build_threadsafe_function().callee_handled::<false>().build()?;
-    Ok(requests().serve(serves, Box::new(move |event| _ = tell.call(event, ThreadsafeFunctionCallMode::NonBlocking))))
+    Ok(requests().serve(serves, Arc::new(move |event| _ = tell.call(event, ThreadsafeFunctionCallMode::NonBlocking))))
 }
 
 #[napi]

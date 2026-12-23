@@ -59,6 +59,9 @@ process of the session may make them. Checked:
   a link of the scheme it declares and is given it as its first launch, and another while it runs. A
   link with a blank, two links in one call, a link of another scheme and a file are each refused by
   their names, before it runs and while it does, and it is given none of them.
+- **dialog** (T935, in from-bus): an app that is Files by its id, started by the bus, is asked for a file
+  dialog by the desktop's portal service (a stand-in): it goes on at once with no window, and as it is
+  stopped, its code not serving yet, it answers that the next process may have the request.
 - **together**: two starts at once give one process, which is given both launches.
 - **quitting**: a start while the app quits (its `quit` action; no unit, so nothing restarts it)
   gives a new process that owns the name.
@@ -1424,6 +1427,8 @@ def from_bus(work):
     in_home = App(ID + "InHome", "from-bus-in-home", extra={"HOME": f"{account}/linked"}, kit={"opensWithin": "home"})
     # The one app that may declare links, by its id (declaration.mjs, LINK_SCHEMES): T646.
     settings = App("com.rougeos.Settings", "from-bus-link", QUIET_MS, kit={"links": ["rouge-settings"], "opens": []})
+    # The one app that shows other apps' dialogs, by its id (T935). A quiet time that no check waits for.
+    files = App("com.rougeos.Files", "from-bus-dialog", 60_000, is_kept=True)
     app = App(ID, "from-bus")
 
     def reload_services():
@@ -1504,6 +1509,32 @@ def from_bus(work):
               {"deferred": bool(is_deferred), "pending": is_pending, "link": [code, said[-160:]], "file": [file_code, file_said[-160:]],
                "open": [pending.returncode, open_out.strip()[-160:]], "launches": judging.launches()})
         judging.stop()
+
+        # A request for a dialog is no launch: a start whose first launch was refused goes on with it at once,
+        # without a window. Stopped before its code serves requests, it gives this one back.
+        service = subprocess.Popen(["python3", os.path.join(KIT, "packages", "apps", "test", "standIn.py"), "service"],
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        try:
+            tell = lambda line: (service.stdin.write(json.dumps(line) + "\n"), service.stdin.flush())
+            service.stdout.readline()
+            tell({"owns": True})
+            service.stdout.readline()
+            code, said = files.call("Open", "['https://example.com/']", "{}")
+            pid, before = files.owner(), files.events()
+            tell({"n": 1, "member": "Alive", "args": "()"})
+            went_on = wait_for(lambda: [e for e in files.events() if e.get("event") == "evaluated"], 20, 0.02)
+            tell({"n": 2, "member": "Choose", "args": "('1', 'open', @a{sv} {})"})
+            time.sleep(0.5)
+            has_window, is_same = bool(window_rect(pid)), files.owner() == pid
+            files.stop()
+            answers = sorted((json.loads(service.stdout.readline()) for _ in range(2)), key=lambda a: a["n"])
+        finally:
+            service.kill()
+        errors = [a.get("error", "").removeprefix("com.rougeos.FileDialogs1.Error.") for a in answers]
+        check("launches.from-bus.dialog", code != 0 and before == [] and bool(went_on) and is_same and not has_window and files.launches() == []
+              and errors == ["Failed", "Ending"] and files.lines(files.starts) == ["start"],
+              {"refused": said[-160:], "before": before, "went_on": bool(went_on), "window": has_window, "answers": answers,
+               "starts": files.lines(files.starts), "stderr": files.lines(files.err)[-5:]})
 
         # An app that opens only what is in Home, not running (T630): two opens outside it, the
         # second a while after the first, are refused with no window and none of the app's code run,

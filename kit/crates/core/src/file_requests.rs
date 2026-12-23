@@ -12,7 +12,7 @@
 //!
 //! No text of a request is ever logged: it comes from an app that may be in a sandbox.
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::Serialize;
 
@@ -301,7 +301,7 @@ pub enum Settled {
 pub type Listed = Vec<(String, bool)>;
 type Reply<T> = Box<dyn FnOnce(T) + Send>;
 /// Gives an event to the app's code, as JSON, without waiting for it.
-pub type Tell = Box<dyn Fn(String) + Send>;
+pub type Tell = Arc<dyn Fn(String) + Send + Sync>;
 
 #[derive(Serialize)]
 #[serde(tag = "event", rename_all = "camelCase")]
@@ -318,18 +318,16 @@ struct Server {
     tell: Tell,
 }
 
-impl Server {
-    fn tell(&self, event: &Event<'_>) {
-        (self.tell)(serde_json::to_string(event).expect("an event has no key that is not text"));
-    }
+fn say(tell: &Tell, event: &Event<'_>) {
+    tell(serde_json::to_string(event).expect("an event has no key that is not text"));
 }
 
 struct Asked {
     request: FileRequest,
     /// The asking app's name was looked for: the app's code can have the request.
     is_named: bool,
-    /// The app's code has it.
-    is_given: bool,
+    /// The code of the app's that has it, and hears of its end.
+    given_to: Option<Tell>,
     reply: Reply<Answer>,
     /// Of the last choice that was begun or let go.
     attempt: u32,
@@ -409,7 +407,7 @@ impl FileRequests {
             } else if book.asked.len() >= MAX_REQUESTS || book.asked.iter().any(|a| a.request.id == request.id) {
                 Answer::Failed
             } else {
-                book.asked.push(Asked { request, is_named: false, is_given: false, reply, attempt: 0, held: None });
+                book.asked.push(Asked { request, is_named: false, given_to: None, reply, attempt: 0, held: None });
                 return;
             };
             after.replies.push((reply, refusal));
@@ -444,7 +442,7 @@ impl FileRequests {
     pub fn quit(&self) {
         self.with(|book, after| {
             book.is_quitting = true;
-            book.end(after, |_| true, |asked| if asked.is_given { Answer::Failed } else { Answer::Ending });
+            book.end(after, |_| true, |asked| if asked.given_to.is_some() { Answer::Failed } else { Answer::Ending });
             after.lists.extend(book.questions.drain(..).map(|question| (question.reply, None)));
         });
     }
@@ -498,7 +496,7 @@ impl FileRequests {
     /// failed. Of one that ended before, nothing is said.
     pub fn settle(&self, id: &str, settled: Settled) -> Result<(), &'static str> {
         self.with(|book, after| {
-            let Some(at) = book.asked.iter().position(|asked| asked.request.id == id && asked.is_given) else { return Ok(()) };
+            let Some(at) = book.asked.iter().position(|asked| asked.request.id == id && asked.given_to.is_some()) else { return Ok(()) };
             let mut asked = book.asked.remove(at);
             let (answer, said) = match settled {
                 Settled::Canceled => (Answer::Canceled, Ok(())),
@@ -522,7 +520,7 @@ impl FileRequests {
     /// None when the request has ended.
     pub fn attempt(&self, id: &str) -> Option<u32> {
         self.with(|book, after| {
-            let asked = book.find(id).filter(|asked| asked.is_given)?;
+            let asked = book.find(id).filter(|asked| asked.given_to.is_some())?;
             asked.attempt = asked.attempt.wrapping_add(1);
             after.closed.extend(asked.held.take());
             Some(asked.attempt)
@@ -565,8 +563,8 @@ impl Book {
         let (ended, rest) = std::mem::take(&mut self.asked).into_iter().partition(is_ended);
         self.asked = rest;
         for asked in ended {
-            if let Some(server) = self.server.as_ref().filter(|_| asked.is_given) {
-                server.tell(&Event::Ended { id: &asked.request.id });
+            if let Some(tell) = &asked.given_to {
+                say(tell, &Event::Ended { id: &asked.request.id });
             }
             let answer = answer(&asked);
             after.end(asked, answer);
@@ -579,19 +577,19 @@ impl Book {
         let Some(server) = &self.server else { return };
         let mut at = 0;
         while let Some(asked) = self.asked.get_mut(at) {
-            if asked.is_named && !asked.is_given {
+            if asked.is_named && asked.given_to.is_none() {
                 if !server.serves.fit(&mut asked.request) {
                     after.end(self.asked.remove(at), Answer::NotSupported);
                     continue;
                 }
-                asked.is_given = true;
-                server.tell(&Event::Request { request: &asked.request });
+                asked.given_to = Some(Arc::clone(&server.tell));
+                say(&server.tell, &Event::Request { request: &asked.request });
             }
             at += 1;
         }
         for question in self.questions.iter_mut().filter(|question| !question.is_asked) {
             question.is_asked = true;
-            server.tell(&Event::Alive { question: question.number });
+            say(&server.tell, &Event::Alive { question: question.number });
         }
     }
 }
@@ -692,7 +690,7 @@ mod tests {
         fn serve(&self, words: &[&str]) -> Option<u32> {
             let words: Vec<String> = words.iter().map(ToString::to_string).collect();
             let tell = self.tell.clone();
-            self.requests.serve(Serves::from_words(&words).expect("known words"), Box::new(move |event| tell.send(event).expect("a scene")))
+            self.requests.serve(Serves::from_words(&words).expect("known words"), Arc::new(move |event| tell.send(event).expect("a scene")))
         }
 
         fn begin(&self, id: &str, kind: &str, with: &[(&str, Field)]) -> Receiver<Answer> {
@@ -701,7 +699,7 @@ mod tests {
             rx
         }
 
-        /// One that the app's code has.
+        /// One that the app's code has, once there is some.
         fn given(&self, id: &str) -> Receiver<Answer> {
             let answer = self.begin(id, "open", &[("filters", filters(2, 1, "*"))]);
             self.requests.named(id, None);
@@ -945,7 +943,16 @@ mod tests {
         assert_eq!(scene.heard(), ["request 1"]);
         scene.requests.settle("1", Settled::Canceled).expect("a right answer");
         assert!(matches!(shown.try_recv(), Ok(Answer::Canceled)));
-        scene.serve(&ALL);
-        assert_eq!(scene.heard(), ["request 2"]);
+        // The first code still hears of the end of what it has, also once there is another.
+        let (kept, last) = (scene.given("3"), scene.serve(&ALL));
+        assert!(last.is_some() && kept.try_recv().is_err());
+        assert_eq!(scene.heard(), ["request 2", "request 3"]);
+        let (tell, others) = channel();
+        scene.requests.stop(last.expect("served"));
+        scene.requests.close("2");
+        scene.requests.serve(Serves::default(), Arc::new(move |event| tell.send(event).expect("a scene")));
+        scene.requests.close("3");
+        assert_eq!(scene.heard(), ["ended 2", "ended 3"]);
+        assert!(others.try_recv().is_err());
     }
 }

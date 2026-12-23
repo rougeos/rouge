@@ -76,7 +76,7 @@ fn look_with(picked: &Picked, meanwhile: impl Fn()) -> Looked {
     let options = libc::O_DIRECTORY | libc::O_CLOEXEC;
     let Ok(folder) = File::options().read(true).custom_flags(options).open(&picked.folder) else { return Looked::FolderUnavailable };
     let own = identify_entries(folder.as_fd(), std::iter::empty::<&OsStr>()).directory;
-    if !is_same(&picked.folder_shown, &own) || !folder.metadata().is_ok_and(|facts| facts.nlink() > 0) {
+    if !is_same(&picked.folder_shown, &own) {
         return Looked::FolderUnavailable;
     }
     let (mut items, mut changed, mut not_allowed) = (Vec::new(), Vec::new(), Vec::new());
