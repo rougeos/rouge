@@ -41,6 +41,10 @@ interface TasksBodyProps {
 // Style.
 //
 
+// The task list's first row below the panels' top line, in points: the list pane's pt-1 and the
+// list's own 3 pt content inset. The sidebar's first row is level with it (owner, T150).
+const FIRST_ROW = 7;
+
 const Body = tiwi(Row)`
   relative
   w-full
@@ -49,14 +53,14 @@ const Body = tiwi(Row)`
 `;
 
 // The sidebar on the window's background, as the Files prototype's (no background or edge of its
-// own). Its first row level with the first row inside the panels, not with the panels' top edge
-// (owner, T150): 7 pt down, as the task list's first row is (the list pane's pt-1 and the list's
-// own 3 pt content inset). The check tasks.sidebar-level-with-first-row holds the two together.
+// own). The sidebar starts on the panels' top line, where its scroll fade begins (T539), and its
+// first row is level with the first row inside the panels (owner, T150): FIRST_ROW is the room
+// inside the sidebar, not padding here. The check tasks.sidebar-level-with-first-row holds the two
+// together.
 const Lists = tiwi(Column)`
   w-[200px]
   shrink-0
   h-full
-  pt-[7px]
 `;
 
 // The panels (owner, T150: "let's try to have the list and the details be two different panels
@@ -195,7 +199,7 @@ export const TasksBody: FC<TasksBodyProps> = props => {
   return (
     <Body role="none">
       <Lists role="none">
-        <Sidebar label={t`Lists`} sections={sections} selected={s.view} onSelect={(id) => s.setView(id as View)} testID={`${testID}-sidebar`} />
+        <Sidebar label={t`Lists`} sections={sections} selected={s.view} onSelect={(id) => s.setView(id as View)} topInset={FIRST_ROW} testID={`${testID}-sidebar`} />
       </Lists>
       {panels === "two" ? (
         <>

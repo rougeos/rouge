@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:31Z
+updated: 2026-12-23T08:50Z
 ---
 
 ## Goal
@@ -56,3 +56,15 @@ One operation in @rouge-kit/fs, beside the rename that never replaces (T641), so
 - 2026-12-23T08:09Z blocked: waiting for T641 to be on main
 - 2026-12-23T08:30Z started: T641 is on main (9503a59c), so the code starts, on the branch kit/t690-open-regular-file.
 - 2026-12-23T08:31Z unblocked
+- 2026-12-23T08:35Z The operation is written and pushed: kit/t690-open-regular-file at 92e649429 (Rust, the Node binding, the package, its checks). Only type-checked so far.
+  - Remote job 20261223-083454-ab60 waits in the line. It runs every check, and two versions that are wrong on purpose: one opens by the name again after reading the type, one opens first and reads the type after. The checks must catch both.
+  - A file is closed by our own module and not by Node, which is expected to warn, in the worker where an app runs, about a descriptor it did not open; the job shows whether it does.
+- 2026-12-23T08:35Z The documents are written: the package's README with the Mac's limit, the entry in changes.md, a pointer in the app guide.
+  - Asked the kit coordinator whether the macOS job may run all the tests of the package, and not only the rename's; the workflow file is not changed before the answer.
+- 2026-12-23T08:36Z The kit coordinator agreed: the macOS job's step runs all the tests of the package, under the name macos.fs. Committed and pushed with the documents; nothing names the old step any more. The remote job in the line checks the code of the commit before, which has not changed.
+- 2026-12-23T08:50Z Remote job 20261223-083454-ab60 (arm64) ended red, for two faults in the checks and one test of another package; the operation itself passed.
+  - Rust: the four crates 268 passed, 0 failed. Both versions wrong on purpose are caught.
+  - Node does warn, in a worker, about closing a descriptor it did not open, so the module closes the file itself.
+  - Two checks of the package are rewritten: one expected a number to be given again at once, the other hardly ever met the change it was about.
+  - A timing test of the standard folders (T660) failed in the workspace's run; this branch does not touch it, and the kit coordinator knows.
+  - Job 20261223-085046-aa49 runs everything again at ccd22ed7c.

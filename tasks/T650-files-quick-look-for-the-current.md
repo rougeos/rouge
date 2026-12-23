@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T08:19Z
+updated: 2026-12-23T08:44Z
 waiting: the owner
 parent: T102
 preview: canvas kit/t650-shared-panel: Quick Look
@@ -174,3 +174,10 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
 - 2026-12-23T08:18Z Confirmed Kit T672 on main at 44b75403. It covers changing a picture in the same box and replacing an image that has the same test identifier. The repeated-picture fix in 85c87962c is separate and has passed the grouped offscreen reproductions in T659. Kit will verify and land it separately.
 - 2026-12-23T08:19Z Applied only Kit’s 85c87962c reconciler to the inactive design checkout. The existing Quick Look entry and all Files and component changes stayed in place.
   - Files typechecking and offscreen draws passed. All eight frames of the selection and loading sequences match the earlier reviewed draws byte for byte. High noon returned unchanged after Last light and Dawn.
+- 2026-12-23T08:41Z The shared file reader trial passed 46 checks, including opening a foreground picture while the thumbnail slot was busy. The real Kit open operation and decoder were represented by stand-ins.
+  - Asked Kit how Quick Look should discard a picture if an in-place edit reaches disk before the watcher reports it. The caller can check the source after a borrowed decode. The panel currently owns closing the file.
+- 2026-12-23T08:42Z Recommended that Kit check the open file before and after decoding, retry once if it changed and end the wait without displaying a result known to be unstable. The Kit coordinator is reviewing this.
+  - Files needs to refresh the panel when the selected entry changes under the same name. A held file alone cannot identify a replacement. Keep checks of the current listing for stored thumbnails. Avoid reading metadata for every entry.
+- 2026-12-23T08:42Z Kit confirmed the revised rule. If the file changes during the first read, keep its thumbnail and retry from the beginning of the same open file. A second change ends the wait with the ordinary icon and unavailable message. A new item id can try again.
+  - Kit T681 will check that decoding twice from the same open file works. Files must give the panel a new id for a known change to the selected source. Without a watch event, reopening can be necessary.
+- 2026-12-23T08:44Z The isolated cache trial detected a JPEG replaced under the same name without reading every file’s metadata. A PDF replaced under the same name kept its old row even after the event. Staging a focused refresh fix under T524. This does not choose which formats ship in Quick Look.

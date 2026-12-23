@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-23T08:19Z
+updated: 2026-12-23T08:46Z
 ---
 
 ## Goal
@@ -149,3 +149,11 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
 - 2026-12-23T08:19Z The kit coordinator started the full run on 1f4d39503, macOS included. The targeted Linux run was stopped, since it would show the same.
   - The fix for the shared picture runs ahead of the rest in a joint run and lands as its own commit.
   - Waiting for the coordinator to read the run. Nothing is pushed until then.
+- 2026-12-23T08:44Z The full run on 1f4d39503 ended red on arm64. macOS and three of the behaviour jobs are green.
+  - To explain: two of the new reopen checks, a canceled press that still activated, the tree of tables, a label off center in the canvas entry, and four entries' first frame.
+  - Reading the logs now.
+- 2026-12-23T08:46Z The red run is explained, but for one part. None of it is the panel or the framework.
+  - The two reopen checks pressed End, which scrolls a list and selects nothing: the check was wrong and now steps with Down.
+  - A stored tree lacked a readout added for the Space check. A label in the canvas entry stood beside the panel. Three entries did not say that their picture loads after the first frame.
+  - The canceled press that activated looks like a runner that stood still for 0.7 s; 71 earlier runs pass. It is repeated nine times to see.
+  - Pushed: fe73340d3. The four parts wait for a slot: 20261223-084622-178f.

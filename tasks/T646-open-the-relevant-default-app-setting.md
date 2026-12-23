@@ -5,7 +5,8 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:18Z
+updated: 2026-12-23T08:58Z
+blocked: Waits for the entry point for files to land (T625): the same agent builds it next, on that code. The owner has answered; nothing is asked of them.
 parent: T572
 ---
 
@@ -71,3 +72,4 @@ Lean: 1
 - 2026-12-23T07:07Z The owner chose option 1 and asked whether Linux has a standard way to request a change of default app. The answer is written from public sources and sent to the kit coordinator to read first.
   - In short: a standard command exists, it changes the default without asking, and sandboxed apps cannot use it. The portals have no such request; one was proposed in 2017 and closed.
 - 2026-12-23T07:18Z The owner's answer is written in kit/docs/proposals/settings-links.md: every installed app may invite, with no question first, only on a press. The link is the way it is done, and what Linux offers today is written beside it.
+- 2026-12-23T08:58Z blocked: Waits for the entry point for files to land (T625): the same agent builds it next, on that code. The owner has answered; nothing is asked of them.
