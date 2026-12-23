@@ -29,6 +29,18 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. A table tells its app which rows are in view: `Table`'s `onRowsInView`** (T642;
+  `table.tsx`). For work an app does only for the rows a person sees, such as a file's thumbnail.
+  - `onRowsInView={(keys) => …}` gives the rows' keys in the order shown: every row at least
+    partly in view, and at most two more just outside it. `[]` when the table has no rows.
+  - It is called when those keys change: the table opens, scrolls, changes height, is sorted, is
+    given other rows or another folder's. Never twice in a row with the same keys, and not at all
+    while nothing changes.
+  - During a fast scroll it is called as often as every frame. Bound the work in the app: keep only
+    the last call's keys waiting, run a few at a time, and drop what left the view.
+  - `TemplateList` has `onVisibleRange={(first, last) => …}`, the indexes alone, for a list of an
+    app's own.
+
 - **New. The standard motion: six purposes as classes, each a spring with no bounce** (T291,
   D229; [motion.md](motion.md)). Something that moves names what it is doing and takes its class,
   the same in TSX and in Rust's `tiwi!`:
