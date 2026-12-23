@@ -208,10 +208,16 @@ def settled(a, ctl, size, want_width=None, timeout=10):
     return wait_for(ready, timeout, 0.2)
 
 
-def edge(ctl, scale, w, bar):
+def edge(ctl, scale, w, bar, saved_as):
     """The top edge in the compositor's picture, on a column 40 points in from the bar's end, by
-    rows: `beyond` the outside line, the line `outside`, the line `inside`, and the `body`."""
-    rows = png_rows(ask(ctl, {"cmd": "picture"})["png"])
+    rows: `beyond` the outside line, the line `outside`, the line `inside`, and the `body`. The
+    picture is kept among the results, to be looked at."""
+    png = ask(ctl, {"cmd": "picture"})["png"]
+    saved = os.path.join(KIT, "tests", "results", "shape")
+    os.makedirs(saved, exist_ok=True)
+    with open(os.path.join(saved, saved_as), "wb") as f:
+        f.write(png)
+    rows = png_rows(png)
     x, y = round((w["x"] + bar[0] + bar[2] - 40) * scale), round(w["y"] * scale)
     at = {"inside": y, "body": y + 3 * scale}
     if y > scale:
@@ -233,7 +239,7 @@ def run(scale, work):
         seen = {}
 
         def both_lines():
-            seen.update(edge(ctl, scale, w, bar))
+            seen.update(edge(ctl, scale, w, bar, f"edge-{scale}.png"))
             # Against the shadow a pixel further out, the line takes about a quarter of what is
             # left of the ground.
             return "outside" in seen and sum(seen["outside"]) < 0.85 * sum(seen["beyond"]) and sum(seen["inside"]) > sum(seen["body"]) + 30
@@ -295,7 +301,7 @@ def run(scale, work):
                 got = {}
 
                 def no_line():
-                    got.update(edge(ctl, scale, w, bar))
+                    got.update(edge(ctl, scale, w, bar, f"edge-zoomed-{scale}.png"))
                     return near(got["inside"], got["body"])
                 check(f"{tag}.zoomed.no-edge", bool(wait_for(no_line, 5)), {k: got.get(k) for k in ("inside", "body")})
     except Exception as e:  # noqa: BLE001
