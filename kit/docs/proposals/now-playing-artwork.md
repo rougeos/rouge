@@ -118,8 +118,12 @@ the asker's choosing.
 
 **A sandboxed app does not speak on the bus itself: a proxy process does** (seen on our image). So
 the process behind the name is not the app's, and finding no sign of a sandbox in it proves
-nothing. What names the app is the proxy's control group, `app-flatpak-<app id>-<n>.scope`, which an
-app cannot leave.
+nothing. What names the app is the proxy's control group, `app-flatpak-<app id>-<instance>.scope`,
+which an app cannot leave. The number in it names the running instance, and its rights are in
+`$XDG_RUNTIME_DIR/.flatpak/<instance>/info`, as they are after the image's permission ceiling: the
+network is `shared=network;` there. The app cannot reach that file. The folder's `pid` file must name
+a process of the same scope. (All seen on our image, x86_64, 2026-12-23.) An app's id is never taken
+from what the player says of itself: one browser gives another name there.
 
 | The player | May name |
 | --- | --- |
@@ -133,7 +137,7 @@ one that has exited and is not yet collected still accepts a signal, so a signal
 question.
 
 This grants nothing by an app's name (D183). A program outside a sandbox could put itself in a
-group of that form, and would gain what it has already: the person's files and network. It is
+group of that form, or write that file, and would gain what it has already: the person's files and network. It is
 given less here only because nothing says what it is. Our own apps send `data:`.
 
 ## Which addresses
@@ -143,9 +147,11 @@ At most 4 KB of text, but for `data:`. Whatever is not listed is "no picture": o
 
 ### `file:`
 
-The folders of a sandboxed app: its own `/tmp`, its data folder (`~/apps/<app id>/data`), and
-`$XDG_RUNTIME_DIR/app/<app id>`. The path the player names, as it sees it, is turned into one of
-these; the app id is a single name in it, never `.` or `..`.
+The folders of a sandboxed app: its own `/tmp` (outside, `$XDG_RUNTIME_DIR/.flatpak/<app id>/tmp`),
+its data folder (`~/apps/<app id>/data`), and `$XDG_RUNTIME_DIR/app/<app id>`. The path the player
+names, as it sees it, is turned into one of these; the app id is a single name in it, never `.` or
+`..`. Two browsers were seen to use the first two: each writes a page's picture to a file of its
+own and names that, so a page does not choose the path.
 
 1. **To the folder.** Every step from a root the app cannot write (`$HOME`, `$XDG_RUNTIME_DIR`) is
    taken with no link followed (`RESOLVE_NO_SYMLINKS`, `RESOLVE_NO_MAGICLINKS`), and each must be a
@@ -181,6 +187,9 @@ up, since a lookup alone can carry data out.
 
 **Known limits.**
 
+- **A picture beside the song shows a gradient.** A player of the person's own files may name a cover
+  in the person's folders (one was seen to). The instance's rights say which of them it may read,
+  so a later version can follow them; each is one more root to walk from.
 - **A media server at home shows gradients.** A player with the network could ask such a server
   itself. But a web page could name a local address through a browser that passes addresses on, and
   we would make the request the page cannot. So local addresses need a reason to trust the player,
@@ -222,8 +231,9 @@ The player helper asks when the bar watches the picture (a new source, `player.a
   and an address that gives nothing takes nothing away.
 - **An answer is for the player and the track it was asked for.** If either has changed, or the bus
   was lost, it is dropped.
-- **A file not there yet:** asked once more after a second, since a player can announce a track
-  before it has written the picture. To judge with real players.
+- **A picture that comes late:** a browser was seen to name it up to 2 seconds after the song
+  starts, so a new address for the same track is the usual case, not a rare one. A file that is not
+  there yet is asked for once more after a second.
 
 ### Kept
 
@@ -270,19 +280,17 @@ setting the shipped program reads.
 - **`data:` and gradients alone in the first version.** The owner asked for the real artwork.
 - **A web client of our own instead of libcurl.** More to get wrong than it removes.
 - **No `file:` from a browser,** against a page that names a picture in the browser's own folders.
-  Browsers are thought to write the page's picture to a file of their own and name that: to check
-  with a real one. Until then the folder rule alone holds.
+  Both browsers read on our image name a file they wrote themselves: refusing it would take the
+  picture from every page that plays.
 
 ## Open
 
-All but the last are read on the test machine by the OS coordinator, with two or three real players:
-
-- What real players name, and whether any answer needs a redirect. The first version follows none
-  unless they do; if it does, each is a new request held to every rule here, the lookup's included.
-- Where a running instance's rights are found on the host, whether they show the network after the
-  image's permission ceiling, how the instance is matched to the scope, and whether the app can
-  write there.
-- Whether an app's `/tmp` is found outside by its id or by its instance.
+- **Real players are not seen at all today** (T680, the owner's to rule): several browsers and
+  players take a name on the bus that the image's rules refuse a sandboxed app. The readings here
+  were made with it allowed.
+- No player read so far gives a web address; one that is known to needs an account, and was not
+  tried. The first version follows no redirect unless that one needs it; if so, each is a new
+  request held to every rule here, the lookup's included.
 - How our image resolves names: by the system's resolver, or inside the process that asks.
 - Not covered: a picture handed over through the document portal.
 - `player.artwork` starts work the bar alone wants, while other apps watch `player.current`. The
