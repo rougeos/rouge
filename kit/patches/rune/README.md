@@ -2222,7 +2222,9 @@ size.
   when the renderer's Tab move shows no ring. What our own fields cannot show was tried once with a
   small headless program, 19 cases: a read-only field, two carets, a rich list and paragraph, a
   one-line and a secure field, a field that does not ask. The part lands with the pin that carries the
-  patch: without it the backend does not compile. Not tried on macOS or x86_64.
+  patch: without it the backend does not compile. Not
+  tried on x86_64. On macOS `os.mac.document-tab` asks whether the window hears Ctrl+Tab at all; it has
+  not run yet.
 - **To drop it**: `insertsTab` needs another way, or Tab leaves a document's text again.
 - **Upstream**: general; worth offering.
 - **Rebase**: the point in `route_key_after_keymap_with_commands` where Tab in a rich list is taken,

@@ -679,6 +679,11 @@ stands still for one more frame (the inspect request `present`) again and again,
 the renderer chooses and with its software one, and holds a still window to drawing nothing. A
 request fails when no frame was drawn for it. The runner's display gives no frame a time on screen,
 so its answers say `discarded`, or `sent` after 3 s, and both count.
+Another, `os.mac.document-tab` (T791; `packages/components/test/document_tab_mac.py`), asks whether a
+window hears Control-Tab, the key that leaves a document's text, or macOS keeps it for itself; and
+that Tab types there, Shift-Tab goes back, and Escape then Tab leaves too. Its keys are posted through
+the system. A line that fails with "the system keeps Control-Tab" means that the text's description
+is not true on a Mac. UNJUDGED, with why, where a press or a key did not reach the text.
 
 What it does not: no other window, no test but the one below, no snapshot; the canvas's macOS
 scripts, the JavaScript workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when
