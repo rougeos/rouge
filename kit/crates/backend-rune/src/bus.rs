@@ -89,6 +89,11 @@ const FORWARD_WITHIN: Duration = Duration::from_secs(LOADED_WITHIN.as_secs() + 2
 /// that spins up), and may then have as the first launch that waits for the app's code: the two one
 /// after the other. The owner's answer, not a time-out, says what became of it.
 const FORWARD_OPEN_WITHIN: Duration = Duration::from_secs(kit_core::opens::JUDGE_WITHIN.as_secs() + FORWARD_WITHIN.as_secs());
+/// The same for a file opened in an app that ran before it was asked ([`Apps`]): the judging, and
+/// room. The person waits for this, so an app that hangs is said sooner. One that another start has
+/// just begun answers within it too, unless its paths are slow to read as well: that is no answer in
+/// time, and is said as that.
+const RUNNING_OPEN_WITHIN: Duration = Duration::from_secs(kit_core::opens::JUDGE_WITHIN.as_secs() + 2);
 /// How long a credentials question may take: the bus answers it from what it holds.
 const CREDENTIALS_WITHIN: Duration = Duration::from_millis(200);
 /// How long a start keeps asking for the name while its owner ends (closing's bound is 200 ms).
@@ -1752,7 +1757,8 @@ impl Deliver for Apps {
             match checked_owner(&conn, id, unit.as_deref(), &Sandbox::None) {
                 Ok(owner) => {
                     let sent = Instant::now();
-                    if let Some(reply) = open_in(&conn, &owner, &path, uri, handing) {
+                    let within = if asked.is_some() { FORWARD_OPEN_WITHIN } else { RUNNING_OPEN_WITHIN };
+                    if let Some(reply) = open_in(&conn, &owner, &path, uri, within, handing) {
                         return reply;
                     }
                     // Not time spent waiting for the name.
@@ -1926,20 +1932,20 @@ fn start_as_service(conn: &Connection, manager: &str, id: &str, command: &Comman
     }
 }
 
-/// `Open` with one file, sent to `owner`. None when it is known not to have reached the app, which
-/// was ending: another process may take its name.
-fn open_in(conn: &Connection, owner: &str, path: &str, uri: &str, handing: &Handing) -> Option<Handed> {
+/// `Open` with one file, sent to `owner`, whose answer is waited for `within`. None when it is known
+/// not to have reached the app, which was ending: another process may take its name.
+fn open_in(conn: &Connection, owner: &str, path: &str, uri: &str, within: Duration, handing: &Handing) -> Option<Handed> {
     if !handing.may_go() {
         return Some(Handed::NotHanded);
     }
     let first_sent = Instant::now();
     loop {
-        let within = FORWARD_OPEN_WITHIN.saturating_sub(first_sent.elapsed());
-        let answer: Result<(), _> = conn.call(Some(owner), path, Some(APPLICATION), "Open", &(vec![uri.to_string()], VarDict::new()), within);
+        let left = within.saturating_sub(first_sent.elapsed());
+        let answer: Result<(), _> = conn.call(Some(owner), path, Some(APPLICATION), "Open", &(vec![uri.to_string()], VarDict::new()), left);
         let Err(e) = answer else { return Some(Handed::Taken) };
         let name = call_error(&e);
         match launch::after_call(name.as_deref()) {
-            AfterCall::Again if first_sent.elapsed() + launch::BUSY_AGAIN_EVERY < FORWARD_OPEN_WITHIN => std::thread::sleep(launch::BUSY_AGAIN_EVERY),
+            AfterCall::Again if first_sent.elapsed() + launch::BUSY_AGAIN_EVERY < within => std::thread::sleep(launch::BUSY_AGAIN_EVERY),
             AfterCall::Retry => return None,
             AfterCall::DidNotStart => return Some(Handed::NotStarted),
             AfterCall::Unknown => return Some(Handed::NoAnswer),
