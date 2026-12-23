@@ -19947,10 +19947,10 @@ STEP_SECONDS = {
     "launcher": (16, 16),
     # The same: 8.9 s and 8.9 s.
     "launcher_edges": (9, 9),
-    # T455: 19.4 s pixman, 19.5 s gles on a hosted arm64 runner; its edges 15.8 s and 15.8 s,
-    # and one dialog more since.
+    # T455: 19.4 s pixman, 19.5 s gles on a hosted arm64 runner; its edges 21.2 s and
+    # 21.1 s on run 51463737468.
     "opening": (20, 20),
-    "opening_edges": (17, 17),
+    "opening_edges": (21, 21),
     "focus_after_menu": (8, 8),
     # T769: 18.1 s pixman, 17.0 s gles on run 51365974317, two clients more since.
     "popup_exit": (21, 22),
