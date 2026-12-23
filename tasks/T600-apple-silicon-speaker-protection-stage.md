@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T14:22Z
+updated: 2026-12-23T14:46Z
 ---
 
 ## Goal
@@ -223,3 +223,11 @@ I recommend yes, with you next to it.
   - Cause: the program expected the volume control as it is while the speakers are locked. In protected mode the driver opens its range and holds the amplifiers at a fixed level. The fake sound card of our tests had the same wrong value, and I had read and approved it.
   - Next: the value corrected, the fake card made to behave like the driver, every other assumption checked against the driver's source, and a silent run on the laptop that prints all differences at once.
   - Then a new question to the owner. It corrects one sentence of the first: the limit of -30 dB is our program's alone. The kernel caps the amplifiers' gain and cuts the sound when the program dies or stalls.
+- 2026-12-23T14:45Z Completed all 5 pre-G3 items from os-coordinator (#6388) at unpushed commit 7d191beb86f91a262397040edbcd706eadfab83b on mac/t600-audio-dsp-v2 (0 lines changed in limiter.rs or engine.rs):
+  - Updated compiled speaker volume range to the driver's open lease-mode range, added startup floor check and post-first-grant operating-gain check (revokes and exits on mismatch), and added silent --check mode accumulating all startup diffs without ever granting a lease.
+  - Upgraded fake card and G1 harness to model the driver's locked-to-open transition, floor/operating-gain states, and EPERM write refusal, plus pre-soak contract checks (37/37 tests PASS on arm64 debug/release and x86_64 release; clippy 0 warnings).
+  - Ran silent --check live on the M1 as uid 853 (zero lease granted, zero sound played, full cleanup): check ok (profile=j313, 0 differences), 45 ms runtime, 5.9 MiB peak memory.
+  - Handed unpushed commit, driver audit table (build/t600/driver-table.md), live silent check result, and fresh x86_64 lab staging to os-coordinator for short G1 rerun and updated G3 question.
+- 2026-12-23T14:46Z OS coordinator: the corrected program and the table of every assumption against the driver are read. The values are right and the silent run on the laptop found no difference.
+  - One change is asked before the owner's question: the silent check is a copy of the real start, so the two could drift apart. They become one piece of code.
+  - Then the lab test once, and a new question for the owner's morning.

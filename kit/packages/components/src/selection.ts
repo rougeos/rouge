@@ -68,7 +68,8 @@ function only(k: string): SelectionState {
   return { selected: new Set([k]), anchor: k, cursor: k };
 }
 
-const isSame = (a: readonly string[], b: readonly string[]): boolean => {
+/** Whether two selections are the same rows, in whichever order. */
+export const isSame = (a: readonly string[], b: readonly string[]): boolean => {
   if (a === b) return true;
   if (a.length !== b.length) return false;
   const has = new Set(a);
