@@ -239,6 +239,8 @@
 //!                                                press, the last release or the last pointer enter, with none,
 //!                                                or with N, and the window's surface if there is one:
 //!                                                "token TEXT"
+//!   start PATH [left|apart]                      another of these, driven through the socket at PATH, as a
+//!                                                terminal starts a program: "started PID"
 //!   tokens N                                     N tokens asked with no serial: "tokens FIRST LAST"
 //!   activate TEXT                                xdg_activation_v1.activate on the window's surface: "ok"
 //!   still N                                      N commits with nothing new (no buffer, no damage): "ok"
@@ -2094,6 +2096,21 @@ fn main() {
                 t.destroy();
                 act.destroy();
                 format!("token {}", cx.state.tokens.pop().unwrap_or_else(|| "(none)".into()))
+            }
+            // Another of these, driven through the socket at `path`, as a
+            // terminal starts a program: this process's child, or left behind
+            // by a shell that is the leader of its session (`left`), or in a
+            // session of its own (`apart`).
+            ["start", path, how @ ..] => {
+                let me = std::env::current_exe().unwrap();
+                let script = match how {
+                    ["left"] => "(\"$0\" --connect \"$1\" &); sleep 3",
+                    ["apart"] => "setsid -f \"$0\" --connect \"$1\"",
+                    _ => "exec \"$0\" --connect \"$1\"",
+                };
+                let mut c = std::process::Command::new("setsid");
+                c.args(["sh", "-c", script]).arg(me).arg(path).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null());
+                format!("started {}", c.spawn().unwrap().id())
             }
             ["tokens", n] => {
                 let act: XdgActivationV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("xdg_activation_v1");

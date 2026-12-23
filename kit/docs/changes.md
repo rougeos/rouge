@@ -280,6 +280,8 @@ Each entry says what changed, and one of:
     with the reason `temporaryFolder` and no `app`, from `appsForFile` too. Say that a copy elsewhere opens.
   - To use it: add `"@rouge-kit/apps": "*"` to the app's dependencies, run `npm install` at the
     root, and build the native module again.
+  - A command typed in a terminal is asked for too: `kit-react start` of an app that is open brings
+    it in front of the terminal, unless you typed on meanwhile.
 
 - **Note. React's transitions and `Suspense` work; before, using one ended the app** (T733):
   `startTransition`, `useTransition`, `useDeferredValue`, `useActionState`, `useOptimistic`,
