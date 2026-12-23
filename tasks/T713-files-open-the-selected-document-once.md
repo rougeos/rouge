@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:22Z
+updated: 2026-12-23T11:23Z
 blocked: Reviewed d29cae876. Waiting for T625 and Kit’s joint checks of the path-based API on both architectures.
 parent: T644
 ---
@@ -44,3 +44,5 @@ Work on opening once and listing compatible apps only. Changing a default, chang
 - 2026-12-23T11:21Z OS accepted the installed-handler and user-font checks in T756. The proposed directory mapping is still under investigation.
 - 2026-12-23T11:22Z Kit found that the direct launch of another program can pass on the Files data and cache environment. TMPDIR is already filtered. OS will wait for Kit T625 before enabling the new variables for Files.
   - Check that an independent handler sees the session data and cache, no Files temporary directory and no forwarded host aliases. A helper working inside Files should retain its app environment. Exercise a second launch with Files already running.
+- 2026-12-23T11:22Z OS reproduced missing account handlers in a standalone GIO check when only the app-specific data location was set. Searching the session data directory first in XDG_DATA_DIRS restored those handlers. This was off the image. Actual dispatch, fonts and the environment received by the opened app remain for T756 after T625.
+- 2026-12-23T11:23Z Kit accepted the T625 change. If the environment supplies session data or cache locations under HOST_XDG names, the launched app receives those under their ordinary names. The host aliases and temporary directory stay out of that launch. No change is expected before the OS supplies the new variables. Code review and image proof are pending.
