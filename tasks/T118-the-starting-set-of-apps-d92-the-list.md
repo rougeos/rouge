@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-18
-updated: 2026-12-23T10:02Z
+updated: 2026-12-23T10:04Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -118,3 +118,5 @@ Lean: 1
   - “I can help if you have questions about the overarching goal, but don't depend on me for details. You can pile up decisions in my inbox, and advance other things in the meantime.”
   - Resolve routine implementation details within Apps. Bring major product and architecture choices to the owner in Tasks. Advance independent work across the queue.
 - 2026-12-23T10:02Z asked: After Files, Quick Look and Preview, which outcome should guide the next group of apps? I recommend starting with Notes. It gives us a real text editor where each edit should appear in the next render and survive an app update. Then Settings and Onboarding can share live system settings. Task Manager and the store can follow as the OS interfaces become available. We can instead focus on the experience from first sign-in, or on finding and installing apps. Work on Files, Quick Look and Preview continues in parallel. (1: Notes first, then Settings and Onboarding; 2: First sign-in first, with Settings and Onboarding; 3: App installation and management first, with the store and Task Manager)
+- 2026-12-23T10:04Z Added a backup check for a gap between assignments. It reads Apps status every two and a half minutes alongside the existing listeners. Five minutes without active implementation triggers one wake and new work rearms it.
+  - It recognized T706 and T707 as active. Seventeen isolated checks passed, including recovery from a failed status read. No simulated owner messages were posted. A live idle gap has not occurred yet.

@@ -96,7 +96,10 @@ pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId) ->
                 tx.live_only();
             });
         }
-        let watch = el().w(0.0).h(0.0).anchored(key.clone(), side(o.side), align(o.align), o.gap);
+        // Its own name: a layout is told once per element, and an overlay that replaces another
+        // in one commit against the same anchor would take the old watch's place and be told
+        // nothing (a submenu the pointer opened, handed to the keyboard).
+        let watch = el().key(format!("kit-watch-{id}")).w(0.0).h(0.0).anchored(key.clone(), side(o.side), align(o.align), o.gap);
         return owner.portal(LAYER, crate::popups::want(id, o, key, content, watch));
     }
     #[cfg(feature = "overlay-surfaces")]

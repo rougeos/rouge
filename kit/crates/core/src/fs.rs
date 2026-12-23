@@ -1,8 +1,8 @@
-//! Changes to the person's files that the platform's ordinary calls cannot make safely
-//! (packages/fs/README.md; D505). One today: renaming an entry of an open directory only if its
-//! new name is free, which never replaces another item, even one created a moment before by
-//! another program. The check and the rename are one call of the system's, so nothing can come
-//! between them.
+//! What the platform's ordinary calls cannot do safely with the person's files
+//! (packages/fs/README.md; D505). Two today: opening an entry only if it is a regular file
+//! (`open.rs`), and, here, renaming an entry of an open directory only if its new name is free,
+//! which never replaces another item, even one created a moment before by another program. The
+//! check and the rename are one call of the system's, so nothing can come between them.
 //!
 //! - Linux: `renameat2` with `RENAME_NOREPLACE`. A file system that does not take the flag answers
 //!   `EINVAL` (NFS, 9p, a FUSE file system whose program has no such call): the operation answers
@@ -43,6 +43,10 @@ use std::fmt;
 use std::io;
 use std::os::fd::{AsRawFd, BorrowedFd};
 use std::os::unix::ffi::OsStrExt;
+
+mod open;
+
+pub use open::{OpenError, open_regular_file};
 
 /// Which of the two names of a rename.
 ///
@@ -211,10 +215,10 @@ mod tests {
 
     /// A fresh folder under the system's temporary folder (`TMPDIR`), removed when dropped: never
     /// a person's files.
-    struct Scratch(PathBuf);
+    pub(super) struct Scratch(PathBuf);
 
     impl Scratch {
-        fn new(tag: &str) -> Scratch {
+        pub(super) fn new(tag: &str) -> Scratch {
             static N: AtomicU32 = AtomicU32::new(0);
             let n = N.fetch_add(1, Ordering::Relaxed);
             let p = std::env::temp_dir().join(format!("kit-fs-{tag}-{}-{n}", std::process::id()));
@@ -222,15 +226,15 @@ mod tests {
             Scratch(p)
         }
 
-        fn dir(&self) -> File {
+        pub(super) fn dir(&self) -> File {
             File::open(&self.0).expect("the scratch folder opens")
         }
 
-        fn path(&self, name: &[u8]) -> PathBuf {
+        pub(super) fn path(&self, name: &[u8]) -> PathBuf {
             self.0.join(OsStr::from_bytes(name))
         }
 
-        fn write(&self, name: &[u8], content: &str) {
+        pub(super) fn write(&self, name: &[u8], content: &str) {
             File::create_new(self.path(name)).unwrap().write_all(content.as_bytes()).unwrap();
         }
 
