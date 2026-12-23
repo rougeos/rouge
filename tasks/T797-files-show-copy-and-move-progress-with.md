@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:45Z
+updated: 2026-12-23T20:18Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t797-files-transfers-design: Apps/Files/Copy and move
@@ -76,3 +76,4 @@ Compare a compact summary, a window with all transfers and a separate window for
 - 2026-12-23T19:03Z Kit T847 reached main with progress tied to writes reaching disk. T962 replayed the T914 timings in Files. On the revised slow-disk traces a rate appeared after 1.1 to 1.2 seconds. A simulated pause showed zero. A same-disk rename shows no speed.
   - The adaptive write interval is still in Kit review. These are queue measurements. The live dialogs and physical removable drive remain unverified.
 - 2026-12-23T19:45Z T997 confirmed the design still uses the T804 progress bar candidate. Keep the exact source and destination details in conflict rows when shortening ordinary filenames.
+- 2026-12-23T20:18Z T1018 found two calculations in the design branch that must stay out of production. Keep the T962 meter on main. Use the queue total across all jobs and combinedRate for just the rows shown together, excluding separate windows. A zero-byte copy must neither hide another job’s speed nor show Measuring on its own. The canvas still uses sample jobs.

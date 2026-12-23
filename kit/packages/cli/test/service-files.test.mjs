@@ -25,7 +25,7 @@ test("an app that runs without a window starts with none, with two pools, and co
   // The unit follows the app's name (T579): stopped as the name goes, started once it is owned.
   assert.match(unit, /^Type=dbus$/m);
   assert.match(unit, /^BusName=com\.rougeos\.Files$/m);
-  assert.deepEqual(keys(unit), ["Description", "StartLimitIntervalSec", "Type", "BusName", "Slice", "ExecStart", "ExecStopPost", "Environment", "Restart", "RestartSec", "RestartSteps", "RestartMaxDelaySec", "TimeoutStopSec"]);
+  assert.deepEqual(keys(unit), ["Description", "StartLimitIntervalSec", "After", "PartOf", "Type", "BusName", "Slice", "ExecStart", "ExecStopPost", "Environment", "Restart", "RestartSec", "RestartSteps", "RestartMaxDelaySec", "TimeoutStopSec"]);
   const bus = f["dbus-1/services/com.rougeos.Files.service"];
   assert.deepEqual(keys(bus), ["Name", "Exec", "SystemdService"]);
   assert.match(bus, /^Exec=\/bin\/false$/m);
@@ -154,6 +154,9 @@ test("no app's unit has a start limit, and only a kept app's is started again, m
     assert.match(unit.Unit, /^StartLimitIntervalSec=0$/m);
     assert.doesNotMatch(unit.Unit + unit.Service, /StartLimitBurst/);
   }
+  // And only a kept app's follows the graphical session (T574).
+  for (const line of ["After=graphical-session.target", "PartOf=graphical-session.target"]) assert.match(kept.Unit, new RegExp(`^${line}$`, "m"));
+  assert.doesNotMatch(other.Unit + other.Service, /graphical-session/);
   for (const line of ["Restart=on-failure", "RestartSec=1", "RestartSteps=5", "RestartMaxDelaySec=30s"]) assert.match(kept.Service, new RegExp(`^${line}$`, "m"));
   assert.doesNotMatch(other.Service, /^Restart/m);
 });
