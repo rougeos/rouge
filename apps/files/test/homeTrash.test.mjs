@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { mkdir, mkdtemp, open, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, open, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { addonPath } from "@rouge-kit/react/addon";
+import * as kit from "@rouge-kit/fs";
 import { FolderCache } from "../src/folderCache.ts";
 import { originalPath, readTrashItem } from "../src/homeTrash.ts";
 
@@ -17,19 +19,21 @@ const target = { key: "note 2", path: "Work", name: "note", parent, item };
 const record = { kind: "read", path: Buffer.from("Work/note"), item, parent };
 const identified = identity => ({ kind: "identified", identity });
 
-// No native call or real Trash. The test supplies each Kit reply, and
-// controls changes to the generated directories independently of watches.
-async function fixture(t) {
-  const build = process.env.FILES_TEST_ROOT ?? fileURLToPath(new URL("../../../build/", import.meta.url));
-  await mkdir(build, { recursive: true });
-  const root = await mkdtemp(join(build, "home-trash-"));
+const build = process.env.FILES_TEST_ROOT ?? fileURLToPath(new URL("../../../build/", import.meta.url));
+
+// A private generated Home on one volume. Only the native exercise
+// supplies Kit itself. The others control each reply independently.
+async function fixture(t, operations, base = build) {
+  if (base === build) await mkdir(build, { recursive: true });
+  const root = await mkdtemp(join(base, "home-trash-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
   for (const path of ["Work", files, info]) await mkdir(join(root, path), { recursive: true });
   const note = join(root, "Work/note");
   await writeFile(note, "new");
-  await writeFile(join(root, files, "note"), "old");
+  if (!operations) await writeFile(join(root, files, "note"), "old");
   const cache = new FolderCache(root);
   const directory = await open(join(root, key));
-  const trash = { directory, key, fs: {
+  const trash = { directory, key, fs: operations ?? {
     identifyEntries: async (_, names) => ({ directory: identified(parent), entries: names.map(() => identified(item)) }),
     readTrashRecord: async () => record,
     moveToTrash: assert.fail,
@@ -42,7 +46,6 @@ async function fixture(t) {
     t.mock.restoreAll();
     syncBuiltinESMExports();
     await directory.close();
-    await rm(root, { recursive: true, force: true });
   });
   await cache.preload("Work");
   return { cache, root, note, trash, listing: cache.get("Work") };
@@ -272,3 +275,89 @@ test("a byte-named parent and leaf reach the controlled operations exactly on Li
     assert.equal(restore.kind, "exists");
     assert.equal(await readFile(path, "utf8"), "raw");
   });
+
+// Linux CI must exercise a matching module. A source-only checkout can
+// still run the controlled checks above.
+let skip = process.platform !== "linux" && "Linux Home volumes";
+if (!skip && !process.env.CI) {
+  try {
+    addonPath();
+  } catch {
+    skip = "needs the Kit native module";
+  }
+}
+
+test("Kit moves and restores in a disposable Home", { skip }, async t => {
+  let unsupported = false;
+  const exercise = async (t, base) => {
+    const { cache, root, trash, listing, note } = await fixture(t, kit, base);
+    const { directory } = await kit.identifyEntries(trash.directory, []);
+    if (directory.kind === "unavailable") {
+      assert.equal((await cache.moveToTrash(trash, "Work", listing, "note")).kind, "unsupported");
+      assert.equal(await readFile(note, "utf8"), "new");
+      for (const path of [files, info]) assert.deepEqual(await readdir(join(root, path)), []);
+      t.diagnostic(`Unsupported volume (${directory.reason}). Refused without a move or record.`);
+      unsupported = true;
+      return;
+    }
+    assert.equal(directory.kind, "identified");
+    const first = await cache.moveToTrash(trash, "Work", listing, "note");
+    assert.equal(first.kind, "trashed");
+    await writeFile(note, "second", { flag: "wx" });
+    await cache.preload("Work");
+    const second = await cache.moveToTrash(trash, "Work", cache.get("Work"), "note");
+    assert.equal(second.kind, "trashed");
+    assert.notEqual(first.undo.key, second.undo.key);
+    assert.deepEqual(cache.get("Work").entries, []);
+    cache.close();
+
+    const reopened = new FolderCache(root);
+    t.after(() => reopened.close());
+    const read = await readTrashItem(trash, second.undo.key);
+    assert.deepEqual(read, { kind: "read", target: second.undo });
+    assert.deepEqual(await reopened.putBack(trash, read.target), { kind: "restored", isRecordLeft: false });
+    assert.equal((await reopened.putBack(trash, first.undo)).kind, "exists");
+    assert.equal(await readFile(note, "utf8"), "second");
+    const payload = join(root, files, first.undo.key);
+    assert.equal(await readFile(payload, "utf8"), "new");
+
+    // Replace the payload after Files has accepted its record, just before
+    // Kit checks the expected identity. Leave both originals available.
+    const aside = join(root, "original");
+    await rename(note, join(root, "restored"));
+    const changing = { ...trash, fs: { ...kit, putBack: async (...args) => {
+      await rename(payload, aside);
+      await writeFile(payload, "replacement", { flag: "wx" });
+      return kit.putBack(...args);
+    } } };
+    assert.equal((await reopened.putBack(changing, first.undo)).kind, "otherItem");
+    assert.equal(await readFile(aside, "utf8"), "new");
+    assert.equal(await readFile(payload, "utf8"), "replacement");
+    assert.equal((await readTrashItem(trash, first.undo.key)).kind, "read");
+    await assert.rejects(readFile(note), { code: "ENOENT" });
+
+    const folder = Buffer.concat([Buffer.from(root + "/"), Buffer.of(0xff)]);
+    const raw = Buffer.concat([folder, Buffer.of(47, 0xfe)]);
+    const literal = Buffer.concat([folder, Buffer.from("/\\xFE")]);
+    await mkdir(folder);
+    await writeFile(raw, "raw");
+    await writeFile(literal, "literal");
+    await reopened.preload("\0ff");
+    const moved = await reopened.moveToTrash(trash, "\0ff", reopened.get("\0ff"), "\0fe");
+    assert.equal(moved.kind, "trashed");
+    assert.deepEqual(reopened.get("\0ff").entries.map(row => row.name), ["\\xFE"]);
+    assert.equal((await reopened.putBack(trash, moved.undo)).kind, "restored");
+    assert.equal(await readFile(raw, "utf8"), "raw");
+    assert.equal(await readFile(literal, "utf8"), "literal");
+  };
+
+  await t.test("Files test volume", t => exercise(t, build));
+  // Hosted containers sometimes expose only an overlay at the checkout.
+  // As in Kit's identity checks, a new memory volume fixture can exercise
+  // the calls there. It proves nothing about identity after a restart.
+  if (unsupported && process.env.CI && process.env.GITHUB_ACTIONS === "true") {
+    unsupported = false;
+    await t.test("hosted temporary memory volume", t => exercise(t, "/dev/shm"));
+  }
+  if (unsupported) assert.fail("UNJUDGED: no tested Home volume supplied identities");
+});
