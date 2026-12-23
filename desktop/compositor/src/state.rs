@@ -104,6 +104,9 @@ pub struct WinData {
     /// configure until the client acknowledges one carrying it carries it
     /// too (one held back included); then the size before comes back.
     pub fit: Option<(Size<i32, Logical>, PendingSize)>,
+    /// The fitted size again, from its acknowledgment until the client's next
+    /// commit, which draws it.
+    pub drawing: PendingSize,
     /// The size its configures ask for (a person's resize, the size back
     /// from maximized), once its client has had it (`size_left`, T983).
     pub taken: PendingSize,
@@ -127,8 +130,18 @@ pub struct WinData {
     pub unasked: bool,
     /// It says that it is a modal dialog (dialogs.rs).
     pub modal: bool,
-    /// What put it above another app's window, if a handle did (foreign.rs).
-    pub through: Option<ObjectId>,
+    /// What it is a dialog of, and its own dialogs (dialogs.rs, `set_over`).
+    pub over: Option<crate::dialogs::Over>,
+    pub dialogs: Vec<Window>,
+    /// The last window that it was a dialog of, by its number.
+    pub belonged: Option<u64>,
+}
+
+impl WinData {
+    /// The fitted size that its client was asked for and has not drawn yet.
+    pub fn asked(&self) -> PendingSize {
+        self.fit.map(|(size, _)| size).or(self.drawing)
+    }
 }
 
 /// Whether nobody has moved or resized a window since the compositor
@@ -154,11 +167,11 @@ pub fn untouched_now(w: &Window) -> bool {
 
 /// Whether a window's client gave it a size other than the one it was
 /// placed at. Not while the fitted size it was asked for at its first
-/// place is still pending, nor while it is maximized or fullscreen (its
+/// place is not drawn yet, nor while it is maximized or fullscreen (its
 /// size is then the compositor's: B4 of the outside review).
 fn resized_by_client(w: &Window, d: &WinData) -> bool {
     crate::mode::mode_of(w) == crate::mode::Mode::Normal
-        && d.fit.is_none()
+        && d.asked().is_none()
         && d.placed_size.is_some_and(|s| s != crate::shape::geometry(w).size)
 }
 
@@ -285,6 +298,8 @@ pub struct Comp {
     /// that ends at the release (`press_kept`): their release goes to no
     /// client either.
     pub kept_presses: Vec<u32>,
+    /// Buttons whose last press was made in a popup (`menu_presses_end`).
+    pub menu_presses: Vec<u32>,
     /// A press on an inactive window's own surface, sent to its app before
     /// the window is activated (`button_input`; T275, C1; D213): the window
     /// is raised and activated at that button's release, at once if the
@@ -539,6 +554,7 @@ impl Comp {
             grab_window: None,
             client_grab: None,
             kept_presses: Vec::new(),
+            menu_presses: Vec::new(),
             activating: None,
             recent_input: VecDeque::new(),
             activation,
@@ -821,6 +837,11 @@ impl Comp {
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         self.activation.settled(window.toplevel().unwrap().wl_surface());
         let window = &self.front_of(window);
+        if self.is_of_another_app(window)
+            && let Some(client) = client_id(window)
+        {
+            self.activation.presses.led_to(&client);
+        }
         self.raise_group(window);
         let surface = window.toplevel().unwrap().wl_surface().clone();
         self.activation.settled(&surface);
@@ -902,7 +923,7 @@ impl Comp {
     /// room, on no step. Sums on the client's sizes saturate (N3).
     fn place(&mut self, window: &Window) -> Point<i32, Logical> {
         const STEPS: i32 = 8;
-        let step = if self.first_fit(window).is_some() || self.parent_of(window).is_some() {
+        let step = if self.first_fit(window).is_some() || crate::dialogs::parent_of(window).is_some() {
             None
         } else {
             let taken: Vec<i32> = self
@@ -930,15 +951,12 @@ impl Comp {
             _ => self.place(window),
         };
         // Its size placed is the one it has, or the fitted size its client
-        // was sent and has not yet acknowledged: the one it is to take, not
+        // was sent and has not drawn yet: the one it is to take, not
         // one counted again now (a decoration asked meanwhile counts the bar
         // that the configure sent did not; B5 of the outside review).
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             let mut d = d.borrow_mut();
-            d.placed_size = Some(match d.fit {
-                Some((fit, _)) => fit,
-                None => crate::shape::geometry(window).size,
-            });
+            d.placed_size = Some(d.asked().unwrap_or_else(|| crate::shape::geometry(window).size));
         }
         at
     }
@@ -1221,6 +1239,8 @@ impl Comp {
     /// sends at the person's (or the control socket's) asking;
     /// never at a client's own request (a move or resize request is
     /// answered without one: its press was pinged when it was delivered).
+    /// One exception: as a dialog begins to hold a window (`hold_begins`), so
+    /// that one that hangs at once does not hold it until the next press.
     pub fn ping_window(&mut self, w: &Window) {
         let Some(tl) = w.toplevel() else { return };
         let Some(id) = client_id(w) else { return };
@@ -1570,6 +1590,7 @@ impl Comp {
             }
             // A new press decides its own release (`press_kept`).
             self.kept_presses.retain(|b| *b != button);
+            self.menu_presses.retain(|b| *b != button);
             // The person's last press from here on, sent to no client until
             // it is (below): wherever this function returns before that, no
             // client has it and the tokens made before it are over.
@@ -1710,6 +1731,9 @@ impl Comp {
         let target = pointer.current_focus();
         if pressed {
             self.note_input(serial, target.as_ref());
+            if target.as_ref().is_some_and(|s| self.in_popup(s)) && self.menu_presses.len() < 32 {
+                self.menu_presses.push(button);
+            }
         }
         pointer.button(self, &smithay::input::pointer::ButtonEvent { button, state, serial, time });
         pointer.frame(self);
@@ -1987,7 +2011,8 @@ fn fit_acked(w: &Window, tl: &ToplevelSurface, acked: PendingSize) {
         d.borrow_mut().fit = None;
     } else if acked == Some(fit) {
         tl.with_pending_state(|s| s.size = before);
-        d.borrow_mut().fit = None;
+        let mut d = d.borrow_mut();
+        (d.fit, d.drawing) = (None, acked);
     }
 }
 
@@ -2152,6 +2177,9 @@ impl CompositorHandler for Comp {
         {
             window.on_commit();
             if root == *surface {
+                if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
+                    d.borrow_mut().drawing = None;
+                }
                 self.shape_commit(&window);
                 if has_buffer(surface) {
                     self.map_if_ready(&window);
@@ -2208,8 +2236,6 @@ impl Comp {
             return;
         }
         self.unmapped.remove(idx);
-        // What closes with it does before it is judged who has the input.
-        self.hold_begins(window);
         // Maximized or fullscreen before it mapped: where its mode puts it.
         // A new window is never held back (T299): one too big for the area
         // is shown at once at its top left and asked, once, for the fitted
@@ -2227,18 +2253,13 @@ impl Comp {
         if self.frames.first_window_ms.is_none() {
             self.frames.first_window_ms = Some(self.ms_since_start());
         }
-        // Not while a grab (a menu, a move) holds the input.
+        // What closes with a hold does before it is seen what grabs the input.
+        self.hold_begins(window, in_front.is_some());
         let grabbed = self.seat.get_keyboard().is_some_and(|k| k.is_grabbed())
             || self.seat.get_pointer().is_some_and(|p| p.is_grabbed());
         match in_front {
             None => self.open_unasked(window),
-            Some(_) if grabbed => {}
-            Some(how) => {
-                if how == crate::activation::InFront::Follows {
-                    self.activation.presses.followed_by_one();
-                }
-                self.focus_window(window);
-            }
+            Some(how) => self.takes_keyboard(window, how),
         }
         // It may have kept the keyboard while unmapped: no focus_changed.
         self.feed_sync();
@@ -2274,7 +2295,7 @@ impl Comp {
             // its next first place is judged again.
             let mut d = d.borrow_mut();
             d.frame.stuck_ended();
-            d.fit = None;
+            (d.fit, d.drawing) = (None, None);
             d.home = None;
         }
         if self.space.element_location(window).is_none() {
@@ -2295,9 +2316,7 @@ impl Comp {
         // The mark goes with the picture.
         self.feed_attention();
         self.unmapped.push(window.clone());
-        if let Some(t) = window.toplevel() {
-            self.dialogs_move_up(t.wl_surface());
-        }
+        self.dialogs_move_up(window);
         self.focus_after_loss(window);
         self.refresh_pointer_focus();
         self.schedule_redraw();
@@ -2307,7 +2326,7 @@ impl Comp {
     /// If `gone` had the keyboard (its own surface, one of its menus or
     /// subsurfaces, or a surface already dead), it goes on (T441): a menu's
     /// grab of it ends first (a grab keeps the keyboard otherwise), then to
-    /// the window it was a dialog of, or on (`keyboard_to_top`).
+    /// the window it was a dialog of (`belongs_to`), or on (`keyboard_to_top`).
     fn focus_after_loss(&mut self, gone: &Window) {
         if !self.keyboard_on(gone) {
             return;
@@ -2324,19 +2343,21 @@ impl Comp {
         {
             self.release_input(std::slice::from_ref(gone), Some(&c.id()));
         }
-        match self.parent_of(gone).filter(|_| self.exclusive_layer().is_none()) {
-            Some(parent) => self.focus_window(&parent),
+        match self.belongs_to(gone).filter(|_| self.exclusive_layer().is_none()) {
+            Some(window) => self.focus_window(&window),
             None => self.keyboard_to_top(),
         }
     }
 
     /// Whether the keyboard is on `gone`: its toplevel's surface, or a menu
-    /// or subsurface of it, or on a surface that is dead.
+    /// or subsurface of it, or on a surface that is dead, if that is not
+    /// another window's: a program that ends goes window by window, and the
+    /// keyboard goes on from the one that had it.
     fn keyboard_on(&self, gone: &Window) -> bool {
         let Some(tl) = gone.toplevel() else { return false };
         let Some(f) = self.seat.get_keyboard().and_then(|k| k.current_focus()) else { return false };
         if !f.alive() {
-            return true;
+            return self.window_for_surface(&f).is_none_or(|w| w == *gone);
         }
         let mut root = f;
         while let Some(parent) = get_parent(&root) {
@@ -2491,14 +2512,23 @@ impl Comp {
     /// The keyboard's part first, as in `popup_gone`: the pointer grab's own
     /// end would put the keyboard on the chain's root, also on a bar that
     /// never takes it (T879).
-    pub(crate) fn end_menus(&mut self, serial: Serial, mut grab: smithay::desktop::PopupGrab<Self>) {
+    pub(crate) fn end_menus(&mut self, serial: Serial, grab: smithay::desktop::PopupGrab<Self>) {
+        self.end_menus_to(serial, grab, None);
+    }
+
+    /// The same, with who gets the keyboard if the menus had it (else
+    /// `keyboard_after_menu` says who).
+    pub(crate) fn end_menus_to(&mut self, serial: Serial, mut grab: smithay::desktop::PopupGrab<Self>, to: Option<&WlSurface>) {
         use smithay::desktop::{PopupKeyboardGrab, PopupPointerGrab, PopupUngrabStrategy};
         let (root, nobody) = self.client_grab.take().map_or((None, false), |g| (g.popup_root, g.nobody));
         let _ = grab.ungrab(PopupUngrabStrategy::All);
         let keyboard = self.seat.get_keyboard().unwrap();
         if keyboard.with_grab(|s, g| s == serial && g.is::<PopupKeyboardGrab<Comp>>()).unwrap_or(false) {
             keyboard.unset_grab(self);
-            self.keyboard_after_menu(root, nobody);
+            match to {
+                Some(to) => keyboard.set_focus(self, Some(to.clone()), smithay::utils::SERIAL_COUNTER.next_serial()),
+                None => self.keyboard_after_menu(root, nobody),
+            }
         }
         let pointer = self.seat.get_pointer().unwrap();
         if pointer.with_grab(|s, g| s == serial && g.is::<PopupPointerGrab<Comp>>()).unwrap_or(false) {
@@ -2506,6 +2536,34 @@ impl Comp {
         }
         // The pointer's focus follows what is under it now, at the loop's pass.
         self.pointer_recheck = true;
+    }
+
+    /// The buttons that are down as the menus of a window that a dialog holds
+    /// now have closed (dialogs.rs, `hold_begins`): each press ends here, and its
+    /// release, when it comes, goes to nobody. The window is told of the end of
+    /// one that was made in it, the one that opened the menu; one made in the
+    /// menu is ended by the menu's own end, and a release now could choose from
+    /// it.
+    pub(crate) fn menu_presses_end(&mut self, window: &Window) {
+        let Some(surface) = window.toplevel().map(|t| t.wl_surface().clone()) else { return };
+        let at = self.space.element_location(window).unwrap_or_default() - window.geometry().loc + self.mode_offset(window);
+        let pointer = self.seat.get_pointer().unwrap();
+        let time = smithay::backend::input::InputTime::now();
+        let down = self.buttons_down.iter().copied().filter(|b| !self.kept_presses.contains(b));
+        let (in_menu, in_window): (Vec<u32>, Vec<u32>) = down.partition(|b| self.menu_presses.contains(b));
+        for (buttons, focus) in [(in_menu, None), (in_window, Some((surface, at.to_f64())))] {
+            if buttons.is_empty() {
+                continue;
+            }
+            let (location, serial) = (pointer.current_location(), smithay::utils::SERIAL_COUNTER.next_serial());
+            pointer.motion(self, focus, &smithay::input::pointer::MotionEvent { location, serial, time });
+            for button in buttons {
+                let (state, serial) = (smithay::backend::input::ButtonState::Released, smithay::utils::SERIAL_COUNTER.next_serial());
+                pointer.button(self, &smithay::input::pointer::ButtonEvent { button, state, serial, time });
+                self.press_kept(button);
+            }
+            pointer.frame(self);
+        }
     }
 
     /// The pointer's focus again, where it stands: after the scene under it
@@ -2716,7 +2774,7 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default(), fit: None, taken: None, placed_size: None, touched: false, home: None, attention: false, unasked: false, modal: false, through: None }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None }));
         self.unmapped.push(window);
     }
 
@@ -2744,10 +2802,14 @@ impl XdgShellHandler for Comp {
         self.unmapped.retain(|w| w.toplevel().is_some_and(|t| t != &surface));
         let Some(window) = window else { return };
         self.space.unmap_elem(&window);
-        self.dialogs_move_up(surface.wl_surface());
+        if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
+            d.borrow_mut().mapped = false;
+        }
+        self.dialogs_move_up(&window);
         self.feed_attention();
         self.end_move_resize(&window);
         self.focus_after_loss(&window);
+        self.dialog_gone(&window);
         self.refresh_pointer_focus();
         self.schedule_redraw();
     }

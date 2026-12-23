@@ -414,6 +414,9 @@ impl Comp {
                 }
             }
             Part::Edges(edges) => self.window_grab(w, button, time, edges),
+            // A held window's own bar (`window_hit`) moves it by the first button
+            // alone, as while it is not held (state.rs, `button_input`).
+            Part::Bar if button != 0x110 && !w.toplevel().is_some_and(decorated) => {}
             // A window whose app is not answering moves from anywhere in
             // it, by the bar's rule when maximized (taken out at the first
             // motion); fullscreen, nothing (D202).
@@ -435,6 +438,13 @@ impl Comp {
             }
             // Minimize is disabled (D202): its press does nothing.
             Part::Button(MINIMIZE) => {}
+            // The dialog that holds the window has come forward. Its app could
+            // not ask about unsaved work under that dialog, and the dialog would
+            // lose its window. The person can close the dialog. Nor does the
+            // release close it, if the hold ends before.
+            Part::Button(CLOSE) if self.holder(w).is_some() => {
+                tracing::info!("close: window {} is held by a dialog: not closed", win_id(w));
+            }
             Part::Button(i) => {
                 self.bar_held = Some(Held { window: win_id(w), part: i, button });
                 self.schedule_redraw();
@@ -457,11 +467,9 @@ impl Comp {
             CLOSE if !self.answering(&w) => {
                 tracing::info!("close: window {} is not answering: not closed (Force Quit is to come)", held.window);
             }
-            // The press brought the dialog that holds it forward. Its app could
-            // not ask about unsaved work under that dialog, and the dialog
-            // would lose its window. The person can close the dialog.
+            // Held since the press.
             CLOSE if self.holder(&w).is_some() => {
-                tracing::info!("close: window {} is held by a dialog: not closed", held.window);
+                tracing::info!("close: window {} is held by a dialog by now: not closed", held.window);
             }
             CLOSE => {
                 self.ping_window(&w);
@@ -491,6 +499,7 @@ impl Comp {
                 let at = self.place_again(&w);
                 if at != loc {
                     self.space.relocate_element(&w, at);
+                    self.dialogs_again(&w);
                 }
             } else if frame_asked(tl) && loc.y < self.usable_rect().loc.y + BAR {
                 let y = self.usable_rect().loc.y + BAR;

@@ -841,6 +841,55 @@ impl Dialogs {
                 cx.roundtrip();
                 "ok".into()
             }
+            // The same request by an app over and over: `modal` or `zoom`, on
+            // and off; `climb`, a parent above the last, `t0`, `t1` and so on.
+            ["flood", what, name, n] => {
+                if *what == "modal" {
+                    self.mark(cx, name, false);
+                }
+                if *what == "show" {
+                    for i in 0..n.parse::<u32>().unwrap() {
+                        self.windows[&format!("s{i}")].win.surface.commit();
+                    }
+                }
+                cx.roundtrip();
+                let top = toplevel(self, name);
+                for i in 0..n.parse::<u32>().unwrap() {
+                    if ["show", "close"].contains(what) {
+                        // `s0`, `s1` and so on, opened `later`.
+                        let name = format!("s{i}");
+                        if *what == "close" {
+                            let Named { win, dialog } = self.windows.remove(&name).unwrap();
+                            dialog.iter().for_each(XdgDialogV1::destroy);
+                            win.toplevel.destroy();
+                            win.xdg.destroy();
+                            win.surface.destroy();
+                        } else {
+                            let win = &mut self.windows.get_mut(&name).unwrap().win;
+                            cx.draw(win);
+                            win.surface.commit();
+                        }
+                        continue;
+                    }
+                    match (*what, i % 2 == 0) {
+                        ("modal", on) => self.mark(cx, name, on),
+                        ("zoom", true) => top.set_maximized(),
+                        ("zoom", false) => top.unset_maximized(),
+                        ("climb", _) => top.set_parent(Some(&toplevel(self, &format!("t{i}")))),
+                        _ => return format!("unknown: {what}"),
+                    }
+                }
+                cx.roundtrip();
+                "ok".into()
+            }
+            // A second xdg_dialog object for one window: an error of the protocol.
+            ["twice", name] => {
+                self.mark(cx, name, true);
+                let m: XdgWmDialogV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("xdg_wm_dialog_v1");
+                m.get_xdg_dialog(&toplevel(self, name), &cx.qh, ());
+                let r = cx.queue.roundtrip(&mut cx.state).is_err();
+                (if r { "the connection ended" } else { "ok" }).into()
+            }
             ["mark", name, how] => {
                 self.mark(cx, name, *how == "modal");
                 cx.roundtrip();
@@ -854,9 +903,9 @@ impl Dialogs {
                 "ok".into()
             }
             // The objects of windows that have gone are used, and destroyed.
-            ["old", "mark"] => {
+            ["old", how @ ("mark" | "unmark")] => {
                 for o in &self.old {
-                    o.set_modal();
+                    if *how == "mark" { o.set_modal() } else { o.unset_modal() }
                 }
                 cx.roundtrip();
                 "ok".into()

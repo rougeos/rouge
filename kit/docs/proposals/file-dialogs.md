@@ -382,10 +382,13 @@ parent takes no clicks and no keys, and a press on it brings the dialog forward.
 - **Its close button does not close it: it brings the dialog forward** (the kit coordinator, 2026-12-23,
   T664). The app could not ask "Save changes?", because that question would be held too, or lie under the
   dialog. Nobody is stuck: the dialog can be closed, and if its app hangs the hold ends. Quitting the app
-  from the menu bar or the dock is never held.
+  from the menu bar or the dock is never held. If the app then asks "Save changes?", that question is under
+  the file dialog, and a press on it gives it the keyboard. No window of the asking app covers the file dialog.
 - The compositor keeps the hold, not the app. With `modal` off nothing is held.
 - **It begins when the dialog is shown** (the kit coordinator, 2026-12-23, T664). If the person is typing in
   the parent just then, their keys still go there until the next press on either of the two.
+- **A second file dialog of the same window** opens under the first, one step to the side, without the
+  keyboard: the person is in the first.
 - **It ends when the dialog closes, when the parent closes, or when Files does not answer.** The 15
   seconds of section 4 have no part in it: they are how the asking app learns that nobody will answer.
 

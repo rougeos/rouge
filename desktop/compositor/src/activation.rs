@@ -37,6 +37,7 @@ use smithay::{
 
 use crate::{
     clients::Key,
+    dialogs::parents,
     feed::Owner,
     launched::{Answer, Asked, Judge, Process, WAITING},
     state::{ClientState, Comp, WinData, client_id, win_id},
@@ -189,6 +190,14 @@ impl<C: PartialEq> Presses<C> {
     /// once there is a lock: no press counts, nor a window that went.
     pub fn forget(&mut self) {
         (self.last, self.closed) = (None, None);
+    }
+
+    /// A dialog of `client`'s over another app's window gets the keyboard: what
+    /// was pressed elsewhere before has led to it, and leads to no window after
+    /// it; nor does one follow another client's that went.
+    pub fn led_to(&mut self, client: &C) {
+        self.last.take_if(|p| p.to.as_ref().is_some_and(|to| to != client));
+        self.closed.take_if(|c| c.client != *client);
     }
 
     /// A window of `client`'s goes that had the keyboard. However many go
@@ -543,7 +552,7 @@ impl Comp {
     /// The window that has the keyboard, or gets it back when the layer
     /// surface that holds it exclusively goes; `Err`: a layer surface has it
     /// that no window waits for, or that a window would take it from.
-    fn keyboard_window(&self) -> Result<Option<Window>, ()> {
+    pub(crate) fn keyboard_window(&self) -> Result<Option<Window>, ()> {
         if self.exclusive_layer().is_some() {
             return self.focus_return.as_ref().and_then(|s| self.window_of(s)).map(Some).ok_or(());
         }
@@ -561,10 +570,12 @@ impl Comp {
     /// (`focus_window`).
     ///
     /// A dialog goes by the window it belongs to: it takes the keyboard from
-    /// that window, or from another dialog of it, whichever app each is of; from
-    /// another app's not while the person types there. So a dialog of another
-    /// app's window never comes forward because its own app has the keyboard
-    /// somewhere else (T664).
+    /// that window, whichever app each is of; from another app's not while the
+    /// person types there. So a dialog of another app's window never comes
+    /// forward because its own app has the keyboard somewhere else. And no
+    /// window takes it by itself from another app's dialog but a dialog of that
+    /// one: not one that only has the same parent, nor for a press or a window
+    /// of before (`Presses::led_to`) (T664; dialogs.rs, rule 1).
     pub fn opens_in_front(&self, window: &Window) -> Option<InFront> {
         let client = client_id(window);
         let Activation { presses, life, .. } = &self.activation;
@@ -572,7 +583,7 @@ impl Comp {
         match self.keyboard_window() {
             Ok(None) => Some(InFront::Free),
             Ok(Some(w)) if client_id(&w) == client && !is_others => Some(InFront::Free),
-            Ok(Some(w)) if self.are_of_one_group(&w, window) && (client_id(&w) == client || !presses.is_typing(now)) => Some(InFront::Free),
+            Ok(Some(w)) if parents(window).any(|p| p == w) && (client_id(&w) == client || !presses.is_typing(now)) => Some(InFront::Free),
             Ok(Some(_)) => client.filter(|c| !is_others && presses.follows(c, now, *life)).map(|_| InFront::Follows),
             Err(()) => None,
         }
@@ -581,14 +592,12 @@ impl Comp {
     /// A new window that does not take the keyboard by itself, just shown: it
     /// goes directly under the window that has it, or under the window that
     /// one is a dialog of, so that it covers nothing the person is at; if it
-    /// is a dialog itself, directly over its parent and its parent's other
-    /// dialogs (dialogs.rs, `stack`). If the last press asked
-    /// for it, by a token, by starting its program or by going to its app, it
-    /// comes forward from there before it is drawn; else it asks for
-    /// attention.
+    /// is a dialog itself, directly over its parent (dialogs.rs, `stack`). If
+    /// the last press asked for it, by a token, by starting its program or by
+    /// going to its app, it comes forward from there before it is drawn; else it
+    /// asks for attention.
     pub fn open_unasked(&mut self, window: &Window) {
-        let has_it = self.keyboard_window().ok().flatten();
-        self.stack(window, has_it.as_ref());
+        self.stack(window);
         if let Some(d) = window.user_data().get::<std::cell::RefCell<WinData>>() {
             d.borrow_mut().unasked = true;
         }
@@ -602,8 +611,9 @@ impl Comp {
         // program started for it. A press that was typing is neither
         // (`launching`): its app opens windows in front while it has the
         // keyboard, and not once the person's own click has brought another
-        // window forward. Nor is a press in a window of its own app one for a
-        // dialog of another app's window (T664): the person was in that one.
+        // window forward. Nor is a press in a window of its own app, or one that
+        // its program was started for, one for a dialog of another app's window
+        // (T664): the person was in that one.
         let client = surface.client();
         let is_others = self.is_of_another_app(window);
         let its = a.presses.launching(Instant::now(), a.life).filter(|(_, to, _)| !is_others && client.as_ref().is_some_and(|c| c.id() == **to)).map(|(n, ..)| n);
@@ -611,7 +621,7 @@ impl Comp {
             self.activation_use(its, surface);
             return;
         }
-        let asked = client.and_then(|c| self.dh.backend_handle().get_client_data(c.id()).ok()).and_then(|d| d.downcast_ref::<ClientState>()?.asked.clone());
+        let asked = client.filter(|_| !is_others).and_then(|c| self.dh.backend_handle().get_client_data(c.id()).ok()).and_then(|d| d.downcast_ref::<ClientState>()?.asked.clone());
         match asked.map(|a| (a.answer.get(), a)) {
             Some((Some(true), a)) => self.activation_use(Some(a.press), surface),
             Some((None, a)) if self.activation.wait_for(&surface, a.press, &a.answer) => {}
@@ -623,7 +633,7 @@ impl Comp {
     /// person did not ask for it. Nothing moves. Until it has the keyboard,
     /// or is no longer shown. Every refusal ends here, and it is one only when
     /// nothing is left that could still say that the person did ask.
-    fn ask_attention(&mut self, w: &Window, why: Refusal) {
+    pub(crate) fn ask_attention(&mut self, w: &Window, why: Refusal) {
         if w.toplevel().is_some_and(|t| self.activation.is_open(t.wl_surface())) {
             return;
         }
@@ -747,6 +757,26 @@ mod tests {
         assert!(p.follows(&MAIL, t, LIFE));
         p.forget();
         assert!(!p.follows(&MAIL, t, LIFE), "after the way out, with no press before it either");
+    }
+
+    #[test]
+    fn once_another_app_s_dialog_has_the_keyboard_no_press_of_before_opens_a_window() {
+        const FILES: u32 = 90;
+        let (mut p, t) = (Presses::default(), Instant::now());
+        press(&mut p, MAIL, 7, t);
+        p.closes(MAIL, t);
+        p.led_to(&FILES);
+        assert!(p.launching(t, LIFE).is_none() && !p.follows(&MAIL, t, LIFE));
+        assert!(p.request(&MAIL, Some(7), None, true, t, LIFE).is_err() && p.spend(Some(1), t, LIFE).is_err());
+        // The dialog's app's own, and the press on it before it is sent, stay.
+        press(&mut p, FILES, 8, t);
+        p.closes(FILES, t);
+        p.led_to(&FILES);
+        assert!(p.launching(t, LIFE).is_some() && p.follows(&FILES, t, LIFE));
+        p.pressed(t, STEP, Stroke::Command);
+        p.led_to(&FILES);
+        p.sent(FILES, 9);
+        assert_eq!(p.request(&FILES, Some(9), None, true, t, LIFE), Ok(3));
     }
 
     #[test]

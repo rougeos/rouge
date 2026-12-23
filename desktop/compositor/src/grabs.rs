@@ -124,7 +124,7 @@ impl Comp {
     /// covers), and the output with its usable area. Not the dialogs that move
     /// along with it.
     fn align_scene(&self, except: &Window) -> crate::align::Scene {
-        let along = self.along(except);
+        let along = crate::dialogs::along(except);
         let others = self
             .space
             .elements()
@@ -215,7 +215,7 @@ impl PointerGrab<Comp> for MoveGrab {
         let was = data.space.element_location(&self.window).unwrap_or(loc);
         data.space.relocate_element(&self.window, loc);
         crate::state::touch(&self.window);
-        data.dialogs_along(&self.window, loc - was);
+        data.dialogs_along(&self.window, Point::from((loc.x.saturating_sub(was.x), loc.y.saturating_sub(was.y))));
         data.schedule_redraw();
     }
 
