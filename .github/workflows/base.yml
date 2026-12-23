@@ -25,7 +25,7 @@ on:
   # its own name here, on that branch only. A push that changes only
   # Markdown under os/ starts no run (the pattern with `!`).
   push:
-    branches: [main]
+    branches: [main, base/person-folders]
     paths: [os/**, '!os/**/*.md', .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml, .github/workflows/dev.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
