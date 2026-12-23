@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T23:32Z
+updated: 2026-12-23T23:40Z
 parent: T1105
 ---
 
@@ -26,3 +26,6 @@ Keep the stale visit and selection checks for desktop requests and chooser callb
 - 2026-12-23T23:31Z started
 - 2026-12-23T23:32Z Hosted Linux run gh-51463933150 with the same Files code confirmed two failures when a document was selected. Open selected the new folder and reported success. When already selected, the same folder opened and one Back returned.
 - 2026-12-23T23:32Z The row action selects through Table before calling Open in the same turn. The SQLite view already holds the selection when navigation compares its previous snapshot. Reproducing with a generated Home, the real browser and the Table row action.
+- 2026-12-23T23:37Z Adapting the local replay to Kit’s real reconciler with a controlled native endpoint. The initial React test renderer only had no way to publish the browser’s active commands. The second run is waiting on the shared Apps lock.
+- 2026-12-23T23:38Z Replayed through the live JavaScript Kit reconciler, Files startup, Table action and SQLite with generated data. The first row action changed selected from Readme.txt to Study while path stayed Home. The host and its event delivery were controlled.
+- 2026-12-23T23:40Z The new integrated regression fails on the base with Home still open. The browser row selection now keeps the exact state it wrote for its matching Open. One Back returns to Home with Study selected. The initial 30 focused checks passed. Checking retained callbacks and alternate input next.

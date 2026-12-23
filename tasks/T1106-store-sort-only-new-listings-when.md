@@ -5,7 +5,8 @@ status: in-progress
 owner: Apps delivery agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T23:33Z
+updated: 2026-12-23T23:41Z
+blocked: Awaiting Apps review of the patch, including the noisy preordered results, before signing and joint checks.
 parent: T508
 ---
 
@@ -31,3 +32,10 @@ Keep the prior order private to this read. Avoid storing extra snapshots, keepin
 - 2026-12-23T23:31Z The first latency pass hit its 95-second timeout during timed repetitions after the reference checks. The guest showed large pauses throughout. Excluding that incomplete run, retrying the same inputs with four balanced pairs per case and a 200-second limit. Timings are for the paired comparison only.
 - 2026-12-23T23:32Z Four balanced pairs finished for both ordinary and preordered data. In the ordinary eight-source case the last publication median fell from 339 to 174 ms, with large scheduling pauses, and the one-source case was 17.5 versus 17.9 ms. Checking comparison counts independently of host timing and separate retained memory.
 - 2026-12-23T23:33Z The direct comparator probe counted 27339 calls in both versions with one source and 1214474 full versus 313381 merged at eight normal sources. This is independent of machine pauses. The preordered measurements printed but the shell encountered a parsing error after a scratch runner edit during execution. Repeating that case using the stable runner.
+- 2026-12-23T23:35Z Four forced-GC pairs at 21632 entries measured about 18875 KiB full versus 18891 KiB merged incremental heap while mounted, 8 versus 9 KiB after exit. Across eight preordered sources, compare calls fell from 335271 to 116251. Separate wall timing remains noisy on this guest.
+- 2026-12-23T23:37Z Preordered replay passed correctness but timing moved opposite T1104. At eight large sources the cumulative full and merged medians were 703 and 1257 ms. Merged won only one of four pairs. The ordinary case won three of four at 1097 and 638 ms. Even one preordered source with equal comparison counts spiked to 163 and 305 ms.
+  - The measured comparison count reduction is repeatable. Recheck wall time on a quieter runner before claiming a gain on sorted inputs. Submitted three files for Apps review with no signature or push.
+- 2026-12-23T23:37Z blocked: Awaiting Apps review of the patch, including the noisy preordered results, before signing and joint checks.
+- 2026-12-23T23:40Z started
+- 2026-12-23T23:40Z Apps review hit the shared lock limit. Preparing a separate, bounded trial using main-thread CPU and elapsed time around each reader fulfillment to commit, comparing ordinary and preordered input. Starting with a short validation and avoiding sustained contention on this guest.
+- 2026-12-23T23:41Z Apps waited two minutes for the busy local test lock on the first attempt. The next independent replay passed all 41 Store checks, types, structure and 72 ordering and lifecycle comparisons per variant. It matched the reported comparison counts exactly. Asked for paired CPU time because the preordered input was slower by elapsed time despite fewer comparisons.
