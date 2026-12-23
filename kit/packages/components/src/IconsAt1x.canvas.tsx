@@ -104,6 +104,7 @@ const Ink = tiwi.icon`
   left-0
   top-0
   text-black
+  dark:text-primary
 `;
 
 const Drawn = tiwi.view`
@@ -115,16 +116,19 @@ const Frame = tiwi.view`
   absolute
   border
   border-black/35
+  dark:border-white/35
 `;
 
 const Band = tiwi.view`
   absolute
   bg-black/10
+  dark:bg-white/12
 `;
 
 const StripName = tiwi.text`
   text-xs
   text-black
+  dark:text-primary
   w-[300px]
   shrink-0
 `;
@@ -150,6 +154,7 @@ const Case = tiwi(Column)`
 const DrawnSheet = tiwi(Column)`
   gap-2
   bg-white
+  dark:bg-surface-1
   p-2
   self-start
 `;
@@ -242,7 +247,7 @@ const Enlarged: FC<CompareProps> = props => {
   return (
     <Sheet>
       <Caption>
-        {`${px} px at scale 1, outline stroke ${stroke} units (${Math.round(stroke * px / 24 * 100) / 100} px today). Each picture is the icon's pixels at scale 1, magnified; under it, the share of touched pixels that are fully opaque. Both come from a model of the drawing: the renderer draws stroke ends and round corners a little lighter, so on its own pixels a fitted outline with stems reads 0.1 to 0.2 lower (docs/icons-at-1x.md). The renderer's own pixels are in the entry "Icons at 1x: ${px} px".`}
+        {`${px} px at scale 1, outline stroke ${stroke} units (${Math.round(stroke * px / 24 * 100) / 100} px today). Each picture is the icon's pixels at scale 1, magnified; under it, the share of touched pixels that are fully opaque. Both come from a model of the drawing, black on white in both appearances (they show coverage); the renderer draws stroke ends and round corners a little lighter, so its fitted outlines read 0.1 to 0.2 lower (docs/icons-at-1x.md). Its own pixels: "Icons at 1x: ${px} px".`}
       </Caption>
       {MODES.map(({ mode, name }) => (
         <Mode key={mode}>
@@ -274,7 +279,7 @@ const Strips: FC<CompareProps> = props => {
   return (
     <Sheet>
       <Caption>
-        {`${px} px at scale 1, outline stroke ${stroke} units (${Math.round(stroke * px / 24 * 100) / 100} px today), drawn by the renderer at this display's scale: one row a way. On a display at scale 2 these rows are drawn at scale 2; the pictures made at scale 1 are the ones to judge. The magnified pictures are in the entry "Icons at 1x, enlarged: ${px} px".`}
+        {`${px} px at scale 1, outline stroke ${stroke} units (${Math.round(stroke * px / 24 * 100) / 100} px today), drawn by the renderer at this display's scale: one row a way, in black on white in light and in the theme's own text color on its own surface in dark. On a display at scale 2 these rows are drawn at scale 2; the pictures made at scale 1 are the ones to judge. The magnified pictures are in the entry "Icons at 1x, enlarged: ${px} px".`}
       </Caption>
       <Mode>
         <Text $size="xs" $weight="semibold">As drawn: outlines, then the filled twins</Text>
