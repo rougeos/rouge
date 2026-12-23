@@ -68,5 +68,5 @@ Split from T619, which keeps the battery and sound glyphs and the bar's clock.
 
 ## Result
 
-On main as dd8f95933: our own Wi-Fi drawing is the Wi-Fi icon everywhere, with two bars, one bar, none lit, and off. Unlit bars are drawn at 30%, as the owner approved.
+On main as dd8f9593d: our own Wi-Fi drawing is the Wi-Fi icon everywhere, with two bars, one bar, none lit, and off. Unlit bars are drawn at 30%, as the owner approved.
 Green on arm64, x86_64 and macOS; the coordinator looked at it in light and dark, in the icon's own page and in the Control Center tiles.

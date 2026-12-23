@@ -1,17 +1,18 @@
 # Menus that leave with the standard exit (T760)
 
-**Status: built, 2026-12-23, but for the owner's answer on two cases** (the select, and a submenu
-that closes with its menu: "To look at", 1 and 2), where what is built is what is proposed here. How
-it works now is in [overlays.md](../overlays.md), "Leaving"; this page keeps the reasons. What a
-closed menu does while it fades, who hears the pointer and the keys meanwhile, and what is checked.
-Sources: **(R)** read in our
-files, **(N)** read in the renderer at its pin, **(M)** measured off-screen on a Mac through the
-inspect interface, on a small app with one modal overlay.
+**Status: built, 2026-12-23.** How it works now is in [overlays.md](../overlays.md), "Leaving"; this
+page keeps the reasons. What a closed menu does while it fades, who hears the pointer and the keys
+meanwhile, and what is checked. Sources: **(R)** read in our files, **(N)** read in the renderer at
+its pin, **(M)** measured off-screen on a Mac through the inspect interface, on a small app with one
+modal overlay.
 
 ## Decided
 
 - The owner, 2026-12-23 (T291): "For appearing and leaving, yes let's move to the spring. For
   dropdowns and menus: instant entrance, and standard exit."
+- The owner, 2026-12-23 (T760), shown a select that fades beside one that goes at once, and a menu and
+  its submenu that shrink beside a pair that fades in place, the first of each being what is proposed
+  here: "1. Let's go with left, but let's not move the menu before it closes. 2. Let's go with left."
 - The standard exit is Appear's way out (D229): a spring of 0.2 s with no bounce, a fade that
   shrinks to 96%. An element with no spring of its own gets it by default (T291).
 - Kit coordinator, 2026-12-23: this covers menus drawn in the window. A menu in a surface of its own
@@ -86,16 +87,24 @@ next (N): over a dialog that its choice opened (M), and over a second context me
 
 ## To look at when it is built
 
-Each could change what is proposed above; the first two are the owner's to see (the canvas entry
-"Menus: how they leave (compare)"). What is measured here was measured off-screen on a Mac, on the
-real components, the exit slowed 8 to 12 times where a picture was needed.
+Each could have changed what is proposed above; the owner saw the first two in a canvas entry made
+for it. What is measured here was measured off-screen on a Mac, on the real components, the exit
+slowed 8 to 12 times where a picture was needed.
 
 1. **The select.** Its list lies with the chosen row over the trigger. While it fades, the trigger's
-   new label shows through the old list, and two different words overlap: from about 50 ms after
-   the choice, when the list is at half strength, to about 140 ms. Proposed: it fades all the same.
+   new label shows through the old list, and two different words overlap for about a tenth of a
+   second. Settled: it fades all the same.
+
+   The owner saw it move as it closed. The list is placed against the chosen row's place, the choice
+   moves that place, and a leaving overlay follows its anchor (N): in its first leaving frame it was
+   a row away, 24 points (M). The anchor is now there only while the list is open, and the renderer
+   keeps a leaving overlay where it was once its anchor is gone (N, M). This holds too where the
+   button is as wide as its word and stands at the right edge of a row.
+
+   A menu whose choice moves its own button still follows the button as it fades (M).
 2. **A menu with a submenu open.** Both leave together, each shrinking, and no gap opens: they share
    4.6 points when open and 1.5 at the end, because the submenu follows the row it is placed
-   against. Proposed: both shrink, as a menu alone.
+   against. Settled: both shrink, as a menu alone.
 3. **The material.** The blur fades with the panel: sharp stripes behind an empty part of it come
    back evenly as it leaves, with no jump when it goes.
 4. **What it is placed against leaves with it.** A submenu stays on its row (2, above), and a context
@@ -111,6 +120,7 @@ real components, the exit slowed 8 to 12 times where a picture was needed.
 - `menu-exit.fades`: closed by Escape, by a choice, by a press outside and by the window losing the
   focus, a menu opens whole in its first frame, then fades for 0.2 s. The same for a context menu, a
   submenu and a select, and for a menu whose choice opens a dialog.
+- `menu-exit.stays`: a select's list, closed by the choice of another row, fades where it was open.
 - `menu-exit.press-behind`: a press on a button behind, in the first frame after the close, reaches it.
 - `menu-exit.keys-at-once`: a letter typed at once after Escape goes to the field that had the focus.
 - `menu-exit.second-right-click`: a second context menu opens during the fade of the first.

@@ -235,7 +235,7 @@ shares no build with the renderer.
 - **The hand-over from the start-up picture** ([spec 35](../../specs/35-early-picture.md)
   section 3). The DRM device is opened without resetting its connectors
   (`DrmDevice::new(fd, false)`). The connector keeps the CRTC already driving it. Nothing is
-  committed before the first frame, which is drawn in full: today, the background color. The
+  committed before the first frame, which is drawn in full: today, the wallpaper. The
   pixel-identical first frame and the fade are a later stage.
 - **Protocols**: compositor, subcompositor, shm, xdg-shell (toplevels, and popups with grabs),
   seat (keyboard, pointer), data device and primary selection, viewporter, fractional scale,
@@ -258,6 +258,28 @@ shares no build with the renderer.
     reserve (the bar, a dock), as windows are placed: a menu that would reach under the bar
     slides or flips off it, by the popup's own positioner rules, as a menu does on macOS. A
     layer surface's popup (the bar's own menus) is kept within the whole output (T535).
+- **The wallpaper** (T810; `src/wallpaper.rs`): the compositor draws it itself, under everything,
+  from the first frame. No program runs to show it (the one that did took about 183 MB).
+  - **What it shows** today is the desktop's gradient: `#3d4a5c` at the top left, `#5b4a6b` on the
+    line through the two other corners and `#8a6a52` at the bottom right, mixed in sRGB. These are
+    the colors and the rule of the program it replaces (`kit/apps/shell-background`), which the
+    check compares. A chosen picture is the task's second part.
+  - **How it is drawn**: one opaque picture at exactly the pixels the scene is composed in, so it
+    is copied and never scaled. It is made at the first frame, and again only when that size
+    changes: another mode, or the shrink way turned on or off or at another whole scale. An exact
+    change of scale keeps it.
+  - **Memory**: one copy, the renderer's (the card's on OpenGL ES, pixman's own there): 4 bytes a
+    pixel, 16 MB at 2560x1600. The shrink way composes at the next whole scale, so its copy is
+    larger: 29 MB there at 1.5.
+  - **In the scene** it is the lowest thing: a window's material blurs it like anything else
+    behind it, the rounded corners are over it, and a full-screen window hides it. A piece on the
+    background layer that covers the display hides it too, so an older image's background program
+    still works over it, and shows the same picture.
+  - **Its color** is the mean of the whole picture, averaged in light (`#5f5064` for the
+    gradient). The compositor keeps it for the tint of windows (T816); no client is told it. The
+    control socket's `wallpaper` says it, where that socket is on.
+  - `--wallpaper none` shows the plain color instead (`BG`): it is for checks that read a color
+    behind windows.
 - **The desktop's rounded corners** (task T431; `src/corners.rs`; the canvas's look in
   `kit/docs/screen-corners.md`). Off by default: with the radius at 0 nothing of it is in the
   scene, and the picture is the one without it, byte for byte. When on:
@@ -352,8 +374,8 @@ shares no build with the renderer.
     Unicode space). Three keys:
 
     ```
-    # /usr/share/rouge/shell.d/background.shell
-    command = /usr/lib/rouge/apps/background/bin/background --shell
+    # /usr/share/rouge/shell.d/panel.shell
+    command = /usr/lib/rouge/apps/panel/bin/panel --shell
     order = 10
     ```
 
@@ -640,7 +662,29 @@ shares no build with the renderer.
     once; three such frames in a row turn the blur off and the clients are told, once. One blur
     is tried again after 10 s, the wait doubling at each failure up to 5 minutes (schedule.rs,
     `Health`). The check's `set_material` `fail` makes every blur fail, and its `retry_ms`
-    shortens the first wait.
+    shortens the first wait; its `steps` draws every fill (below) with its corners in steps.
+- **The material's fill** (task T816; `set_fill`, version 2 of the same protocol; `src/fill.rs`).
+  A client may leave the color over its material to the compositor: it tells the color and its
+  opacity, and paints nothing there. The compositor draws it over the blur and under the surface,
+  cut as the material is.
+  - It is tinted by the wallpaper's color: 30% of the way in hue and chroma, in Oklab. The fill's
+    own opacity is kept, and its lightness but for what sRGB cannot show. So windows follow the
+    wallpaper, and no client is told its color. A client's own picture of its surface does not
+    have the fill in it.
+  - It is drawn in every frame its surface is, whatever the blur does: off, failing, past its caps,
+    or none (fullscreen, where the fill is over black). The client painted nothing there, so a
+    fill left out would be a hole. It is kept with the surface's state: a client that is slow or
+    stopped keeps its fill, in the new tint too.
+  - A new tint is in the next frame, on every window, with no fade.
+  - On OpenGL ES the corners are cut by the blur's program. On pixman they are small pictures,
+    made when the color or the shape changes. Where they are not cut (no program, a picture that
+    waits its turn or is past the bounds), the window's corners are in steps, one row of pixels
+    at a time and never outside its curve, and the material's own are square.
+  - What the window's mode shows of a larger buffer is cut straight, for the fill and the blur: a
+    part keeps its own round corners and gets none where it is cut (`PxPart::cut`).
+  - The color is the mean of the wallpaper the compositor draws (`src/wallpaper.rs`), and there is
+    no tint with no wallpaper. The check gives another with
+    `{"cmd":"set_tint","color":"#ba6047"}` on the control socket, `null` for none.
 - **Where a window resizes** (T448; `src/grips.rs`, one pure function, `grip`, that decides both
   the cursor shown and the resize a press starts; the study, the measurements and the pictures in
   [docs/proposals/resize-grips.md](docs/proposals/resize-grips.md)). For a server-framed window
@@ -849,6 +893,36 @@ shares no build with the renderer.
   - When it cannot take the seat at start (no logind session, or libseat refused), it exits with
     status 69 (`EX_UNAVAILABLE`, shown by systemd as `UNAVAILABLE`) and says why. Any other failure
     exits 1, a bad command line 2.
+- **When nobody is using the machine** (T764, `src/idle.rs`):
+  - A piece of the shell can ask to be told once nobody has used the machine for a time it names, and
+    again at the first input (`ext_idle_notify_v1`, version 2). Dimming, locking and sleeping are for
+    the pieces that ask: the compositor only tells.
+  - There are two kinds of request. The ordinary one is held back while something keeps the screen on,
+    as a film does. The other counts input alone (`get_input_idle_notification`), for what should
+    happen during a film too, such as the keyboard's light going out.
+  - The time counts from the last input, or from the request when that is later. A piece that wants
+    another time destroys its request and makes a new one.
+  - What counts as input is every event of every device: keys (those the compositor keeps included),
+    buttons, motion, scrolling, a touchpad's gestures and resting fingers, touch, a tablet. So do a
+    lid that opens and a laptop folded back from a tablet.
+  - What does not: a key that is held and repeats, a device plugged in or out, a lid that closes, a
+    laptop folded into a tablet, and a window that moves or opens under a still pointer. A game controller is not known to the
+    compositor: a game has to keep the screen on.
+  - The session's return from another console is no input either, since a service can bring it back
+    with nobody there. While another console is shown, this session has no input and its pieces are
+    told so after their time.
+  - Keeping the screen on is asked for a surface (`zwp_idle_inhibit_manager_v1`), and holds only while
+    the last frame showed that surface and the session has the screen. Hidden, covered whole, or gone,
+    it holds nothing. The whole time then starts again, so that a film that ends does not darken the
+    screen at once on whoever watched it.
+  - It never wakes: a film that starts with nobody there tells nobody that someone is back.
+  - It is a request about the screen only. What a closed lid or the person's own Sleep does is not
+    asked of it.
+  - Asleep, the clock stands still, and waking tells nobody anything: the first input does. A piece
+    that wants to know that nobody came makes a new request at the wake.
+  - One timer serves all requests. It wakes the machine only to tell a piece that nobody is there:
+    never while someone types, and never once everyone has been told.
+  - Both are offered to the shell's pieces only (below, "Security notes").
 - **The control socket** is a development and test tool, off unless `--control` is given. It is
   `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.control`, made with mode 0600 (a `--control-path` outside
   `XDG_RUNTIME_DIR` is refused), and its start is logged as a warning:
@@ -864,7 +938,8 @@ shares no build with the renderer.
   is the same user, the socket is mode 0600, and the product session never passes `--control`
   (the test image's session does). The check's `test_click`, `test_key`, `test_motion`,
   `test_scroll`, `test_axis` (one axis frame sent as given, past the feel: the toolkit check's,
-  `test/toolkits/`, docs/toolkits.md), `test_hold` and `test_focus` (the keyboard on a window by its id, mapped or not) answer only on
+  `test/toolkits/`, docs/toolkits.md), `test_hold`, `test_focus` (the keyboard on a window by its id, mapped or not) and
+  `test_idle` (how often the timer for an unused machine woke, how many requests there are) answer only on
   the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`.
 
   | Request | Answer |
@@ -884,6 +959,7 @@ shares no build with the renderer.
   | `{"cmd":"alignment"}` | how a dragged window resists where it lines up (above, "A dragged window resists where it lines up"): `hold` (points of the pointer's travel), `pass_speed` (points a second), `gap` (points), the `default` of each, and a note on the units |
   | `{"cmd":"set_alignment","hold":32,"pass_speed":250,"gap":1}` | any of them set now, the others kept: `hold` from 0 to 200 (0: off), `pass_speed` from 0 to 5000 (0: speed never passes), `gap` a whole number from 0 to 4; or `"default":true` alone for the defaults. A drag in progress takes them at its next motion; held until the session ends, not saved. Answers as `alignment`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"desktop_corners"}` | the desktop's rounded corners: `radius` in points (0: off), `corners` (`all` or `top`), the `area` they round (x, y, width, height in points), whether they are `drawn` now (false when off or under a full-screen window), `square_px` (each round corner's square, a side in the output's pixels at its scale, to crop a picture of exactly them), `scale` and `radius_max` |
+  | `{"cmd":"wallpaper"}` | what is behind everything (above, "The wallpaper"): `shows` (`gradient` or `none`), its mean `color` (null with none), the kept picture's `size` in pixels, how many were made since the start (`makes`) and what the last took (`made_ms`) |
   | `{"cmd":"feed"}` | the focused window's feed: `built`, the state lines built so far, and the `pieces` that have one (never a line's text) |
   | `{"cmd":"set_desktop_corners","radius":16,"corners":"top"}` | either or both set now: `radius` a whole number of points from 0 (off) to 64, or `"default"` (off); `corners` `"all"` or `"top"`. Answers as `desktop_corners`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"frames"}` | the frame log: frames drawn since start, empty repaints, page flips, `ready_ms`, `first_frame_ms`, `first_flip_ms`, `first_window_ms`, `first_window_frame_ms`, the last 64 frames as [ms since start, µs to draw], and `sharp`: the last frame's enlarging filter, sharp (true) or smoothed, for the output's pass and the shrink way's picture (null: not drawn or not known), and `damaged_px`: the pixels damaged in the frames drawn since start (headless only; the sum of each frame's damage rectangles) |
@@ -937,6 +1013,13 @@ What a client can and cannot do today:
   surface shows them. No number of them is refused in ordinary use; when only
   the 256 are left, the process or the app whose buffers hold the most is disconnected and told
   why, if they hold 1,024 or more (or a sixteenth of the limit). The log names it.
+- **How long a person has been away** (T764, `src/idle.rs`) is private (D184). `ext_idle_notifier_v1`
+  tells it, so it is offered on the shell's connections only: no app has it, in a sandbox or not,
+  installed or in development, nor does a program that apps start. No line of the log and no request
+  of the control socket says it.
+- **Keeping the screen on** (`zwp_idle_inhibit_manager_v1`) is on the same rule. Whether an app that is
+  not ours may do it is the owner's to rule, with how the person sees which app does and stops it.
+  Until then a browser's or a player's film does not keep the screen on.
 - **A touchpad's hold** (T449, pointer-gestures, offered to every client): a client that asks for
   a hold object learns, while the pointer's focus is one of its surfaces, that fingers rest on the
   touchpad without moving, whether one or two, and when they lift or start to move (the event
@@ -1297,6 +1380,28 @@ What a client can and cannot do today:
   - Frozen is only for a move by the compositor's own grab: a client that moves its own
     rectangles is blurred again, within the same caps. A frozen drag held still asks for no
     frame, and its end asks for one.
+- **The material's fill** (T816, `set_fill`; for the two outside readers). Any client can ask for
+  one, and nothing comes back to it: no event says that a fill is tinted, by what, or that the
+  tint changed.
+  - What it can learn is timing. A new tint draws a frame, and a client that waits for a frame
+    callback is told of a frame, as for anything else that is drawn. It may guess that something
+    changed on the screen, not what.
+  - The color is one 32-bit number, every value of which is a color: there is nothing to refuse.
+    The only error is the material's own, a request after the surface is gone.
+  - A fill is drawn only inside its own surface, in the parts the client marked, and within its
+    window's outline.
+  - What a frame does for a fill depends on the color its client set, not on the one the tint
+    makes of it: a new color is the same work whatever it comes to (`Look`).
+  - What it costs: one plain rectangle or a few, on both painters; in steps, a hundred or so for a
+    window. OpenGL ES makes nothing for a fill (one white pixel for all of them). On pixman the
+    corners' pictures are made on the CPU again when the client changes its color or shape. One
+    fill's work is bounded (`WORK_EACH`), and so are a frame's (`WORK_FRAME`: the others wait in
+    steps, the longest waiting first) and the bytes of all of them (`KEPT_MAX`: past it, the ones
+    behind stay in steps). A fill under an opaque window has no pictures. No bound leaves a fill
+    out.
+  - Its rectangles are kept from being drawn twice where two meet (`once`): one sweep, whatever
+    they are. The longest list of the unit tests is 10,000: 1.5 ms when none meet, 1.3 ms with one
+    more over them all (an arm64 runner, the checked build).
   - One output: the cache, the blur's health and what the clients are told belong to the one
     output this compositor draws (its first stage). A second output needs a rule for who owns
     all three.
@@ -1320,7 +1425,7 @@ it (`mod_drag`), and docs/window-frames.md describes it as interim.
 
 ## Not in it yet
 
-A background scene; panels; animations; the shape protocol (a window's own radius); several outputs; hot-plug;
+A wallpaper chosen by the person (T810's second part); panels; animations; the shape protocol (a window's own radius); several outputs; hot-plug;
 Xwayland; the session lock; screen capture protocols; input injection; the pointer path of T106;
 the reserved action of T107; minimize; a server frame's hover look; the start-up picture as the first
 frame; a configuration file for the shell's processes; the rule for a new window without an
@@ -1368,6 +1473,7 @@ session: `rouge-compositor`. Options:
 --no-shell-folders                read no folder of shell pieces
 --shell-folders DIR[:DIR...]      read these folders of shell pieces instead, lowest first
 --drm-device /dev/dri/cardN       the card (default: the first with a connected connector)
+--wallpaper gradient|none         what is behind everything (default gradient; none: a plain color, for checks)
 ```
 
 Logs go to stderr (the journal under systemd). The filter is `ROUGE_COMPOSITOR_LOG`, by default
@@ -1512,7 +1618,24 @@ sandbox's socket that is made to block again, and one that is shut down; an id t
 ways; two instances of an app, each known as itself; 512 connections and 256 sandboxes for one app,
 while another app and one with no id open their windows; 256 together for those with no id; the ends
 that are refused, each with its line in the log; and the protocol's errors. `zwp_linux_dmabuf_v1` is not
-offered headless and not compared.
+offered headless and not compared. A program of the person's and an app that bind one of the shell's
+globals by its number are refused.
+
+Then an unused machine (task T764, step `nobody_there`), with two pieces of the shell, one that asks
+and one that shows a film:
+
+- each kind of request is told once after its time, not before, and at the first input again: the
+  pointer, a key, a click, a scroll, fingers on the touchpad (the check's stand-ins for devices);
+- a window that opens, takes the keyboard and goes is no input;
+- the timer's wake-ups are counted while keys come every 50 ms, and after everyone was told;
+- a key that waits while the loop is held past the time asked for: the person who is back is not told
+  gone;
+- the film holds back the ordinary request and not the one for input alone; covered, hidden, asking
+  no longer or ended with its program, it holds nothing; one that starts with nobody there tells
+  nobody that someone is back; one that was never shown holds nothing.
+
+The rule itself, on a clock moved by hand, is in the unit tests. Not checked: a real device's events
+(`of_the_person`, src/udev.rs, lists them), a real lid, and a real sleep.
 
 Then the session's `READY=1` (task T351, step `session_ready`), with `NOTIFY_SOCKET` a socket of
 the check's and `systemctl` a stand-in on `PATH` that writes down what it is asked: a shell process
@@ -1578,6 +1701,9 @@ When a frame time is judged (T586; `judge_frames`, the same for every scene that
   not known.
 - **What it can get wrong:** a machine more than five times slower than usual, for a reason that is
   not processor time, is a FAIL.
+- **On a hosted runner** (run 51314101186), the scene that waits most, six windows with one fullscreen
+  on OpenGL ES, is judged and passes: p95 3.09 ms, the main thread waiting 11% of the time (about
+  29 ms) while other programs ran 0 ms of 260.
 
 Then server frames (task T120, stage 3), by picture and by `windows`, with the test painter's
 styled pieces (each kind and state its own color, `--styled`): a probe that asks server side gets
@@ -1637,6 +1763,28 @@ thin full-width materials blurred every frame are printed (reads). Admission, th
 the blur's health are unit cases (`cargo test`, `schedule.rs`), with the rectangle helpers at
 i32's ends, the try's prepass, the unfit pictures dropped first and a picture of another region
 stale (`blur.rs`).
+
+Then the material's fill (task T816, `fills`), on three compositors (scale 1, 2 and 1.5), over the
+same kind of background. The client paints nothing and tells a color; light and dark, with no tint
+and with two, the picture is the tone the design's own code gives, over the blur, within 3. A fill
+is the same picture as a client painting that color itself, within 2 of 255, and within 24 in the
+corners (printed, not judged, on pixman, and so are the outermost pixels at 1.5, where pixman fades
+a client's stretched buffer). The fill's own outermost pixels are the whole color. With its corners
+in steps it is whole where it was whole, and nowhere outside the curve. No hole: the blur off,
+every blur failing, 34 windows where 32 blurs are admitted (the two left out seen), maximized,
+fullscreen, a popup, a layer surface. Maximized and fullscreen with a buffer past the screen, the
+fill, and the blur alone, reach the screen's corner and are round only at the part's own. A stopped
+client's window takes a new tint. The fill is pending until the commit, and can be taken back; at
+rest, no frame. Eight windows of the largest corners under a new tint, the blur off, are all smooth
+in the end; under an opaque window none keeps a picture on pixman. A new color is one new look, with
+a tint and without. Eleven round parts one over the other fill each of their pixels once, and none
+beside them, nor outside a window's curve. Sixteen round parts with a new color at each frame, then
+20,000 colors, leave the compositor answering (its times printed). A killed client leaves no fill.
+
+And the fill with the wallpaper the compositor draws (`fill_wallpaper`): the tint is the gradient's
+own mean, an opaque fill is the tone the design's code gives for it, light and dark, at scale 1 and
+2, and with no wallpaper there is none. `--pictures DIR` keeps the display with one window that is
+all chrome, tinted and not, to look at; the workflow keeps them beside its log.
 
 Then the outside reviews' round on the shape (`shape_review`, each check naming its point), each
 part on a compositor of its own: `set_controls` and a window geometry at the limits of an int, the
@@ -1811,6 +1959,18 @@ the shrink way:
 - at 1: a maximized window is cut, and a press in the black reaches it; with them on, the pointer
   moved is not a whole frame (`damaged_px`); the scene drawn in full (`bench`) costs at most
   1.2 ms more with them on (MEASURE); a full-screen window is whole, and `drawn` says false.
+
+Then the wallpaper (T810, `wallpaper`), on both renderers at 1, at 1.75 and at 1.75 the shrink
+way. The other steps run with `--wallpaper none`, so that one known color is behind their windows.
+- With nothing asked, the display shows the gradient, within a level of the formula (1.6 in the
+  shrink way, which smooths), and its three colors are the ones in kit's background program. The
+  reported color is the picture's mean in light. One picture was made; at rest nothing is drawn.
+- A window that comes, moves, goes full screen and back, and closes leaves the gradient whole each
+  time, with no other picture made. So does a layer over the whole display, as an older image's
+  background program has.
+- Another scale the exact way keeps the picture; the shrink way makes one of its own size, and
+  going back makes one of the display's.
+- `--wallpaper none` is the plain color, with no picture and no color. Another word is refused.
 
 Then the focused window's feed (T431, `focus_feed`): a piece whose file says `feed = yes` has a
 feed that starts with `{"feed":1}` and `{"focus":null}`; a piece without the key, a `--shell`

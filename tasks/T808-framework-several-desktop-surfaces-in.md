@@ -5,7 +5,7 @@ status: queued
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:55Z
+updated: 2026-12-23T13:59Z
 ---
 
 ## Goal
@@ -41,3 +41,4 @@ What must hold: a script error in one surface leaves the others standing, a surf
   - Accepted from T809's design (kit/docs/proposals/desktop-program.md on its branch): a surface is known by its name, so one removed and mounted again in one update stays on screen; a second one of the same name is not shown, with a line.
 - 2026-12-23T12:55Z The memory job is written, not sent: 1, 2, 3 and 5 surfaces in one process, beside one process each, on both painters; then five with four removed.
   - It uses a trial of several surfaces that has never been compiled. It goes after T668's and T762's jobs.
+- 2026-12-23T13:59Z The memory job is in the line (20261223-135909-1a90).
