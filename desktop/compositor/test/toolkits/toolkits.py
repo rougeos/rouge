@@ -372,6 +372,22 @@ def toolkit_of(pid):
     return sorted(found)
 
 
+def mapped_files(pid):
+    """What a process has mapped that names a file: how much there is to
+    read, how long that takes, the files that are no library, and the program
+    itself. A browser engine linked into its program has no library to go by."""
+    t = time.monotonic()
+    try:
+        text = open(f"/proc/{pid}/maps").read()
+    except OSError as e:
+        return {"error": str(e)}
+    took = time.monotonic() - t
+    names = {" ".join(row.split()[5:]) for row in text.splitlines()}
+    files = {n for n in names if n.startswith("/") and ".so" not in os.path.basename(n)}
+    return {"kb": len(text) // 1024, "ms": round(took * 1000, 2), "program": os.path.basename(os.readlink(f"/proc/{pid}/exe")),
+            "files": sorted({os.path.basename(n) for n in files if not n.startswith(("/dev/", "/memfd:", "/usr/share/", "/tmp/"))})}
+
+
 def stop_window(proc):
     try:
         os.killpg(proc.pid, signal.SIGTERM)
@@ -429,6 +445,11 @@ def slow(sign):
 
 def zeros(n=3, dt=FRAME):
     return [((i + 1) * dt, {"dy": 0.0}) for i in range(n)]
+
+
+def wiggle(n, dt=FRAME):
+    """The pointer moving a point to and fro, a frame apart."""
+    return [((i + 1) * dt, {"motion": 1.0 if i % 2 else -1.0}) for i in range(n)]
 
 
 def stops(mode):
@@ -543,6 +564,12 @@ def cases(sign):
         # Both: the stop time-stamped ahead and the hold.
         "stop-timed-hold": chain(flick(s), glide(s, cut=0.25), 0.001, [(0.0, {"stop_x": True, "stop_y": True, "t_shift": 0.3})],
                                  [(0.0, {"hold": "begin"})], 0.3, [(0.0, {"hold": "end"})]),
+        # Our glide ended at speed by something other than a touch: a key (left Control) or
+        # the pointer moving, with the stop at once and after the wait.
+        "key-stop": chain(flick(s), glide(s, cut=0.25), [(0.001, {"key": 29})], stops("together")),
+        "key-gap-300": chain(flick(s), glide(s, cut=0.25), [(0.001, {"key": 29})], 0.3, stops("together")),
+        "motion-stop": chain(flick(s), glide(s, cut=0.25), [(0.001, {"motion": 1.0})], stops("together"), wiggle(12)),
+        "motion-gap-300": chain(flick(s), glide(s, cut=0.25), wiggle(18), 0.001, stops("together"), wiggle(6)),
         # The wait as designed, with the fingers moving on inside it: one scroll that goes on.
         "gap-scroll": chain(flick(s), glide(s, cut=0.25), 0.05, slow(s), 0.4, stops("together")),
         # How far 100 points go from a wheel, with its high-resolution value.
@@ -577,6 +604,10 @@ def run_case(ctl, positions, frames, stop_at, settle=2.5):
                 req["fingers"] = frame.get("fingers", 2)
             else:
                 req["cancelled"] = bool(frame.get("cancelled"))
+        elif "key" in frame:
+            req = {"cmd": "test_key", "code": frame["key"]}
+        elif "motion" in frame:
+            req = {"cmd": "test_motion", "dx": frame["motion"], "dy": 0.0}
         else:
             req = {"cmd": "test_axis", "source": "finger"}
             req.update({k: v for k, v in frame.items() if k != "t_shift"})
@@ -715,6 +746,7 @@ def main():
     ap.add_argument("--repeat", type=int, default=1)
     ap.add_argument("--out", default=None)
     ap.add_argument("--chromium-flag", action="append", default=[])
+    ap.add_argument("--mapped", action="store_true", help="say which files that are no library each window's process has mapped")
     ap.add_argument("--firefox-pref", action="append", default=[])
     ap.add_argument("--env", action="append", default=[])
     ap.add_argument("--electron", default="build/toolkits/electron/electron", help="the electron program")
@@ -752,6 +784,8 @@ def main():
                 args_scale = 1.0 / float(corrections.get(name, 1.0))
                 maps = toolkit_of(proc.pid)
                 print(json.dumps({"toolkit": name, "known_by_its_libraries": maps}), flush=True)
+                if args.mapped:
+                    print(json.dumps({"toolkit": name, "mapped": mapped_files(proc.pid)}), flush=True)
                 sign = 1
                 for case in args.cases.split(","):
                     for rep in range(args.repeat):
