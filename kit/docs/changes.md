@@ -49,6 +49,8 @@ Each entry says what changed, and one of:
 - **Note. Only `kit-react build` says that an id is outside `com.rougeos`** (T883). A trial package no longer
   says it at each start.
 
+- **New. On macOS an app hears Control-Tab and Shift-Control-Tab** (T991), as on Linux: `Ctrl+Tab` in
+  a table of shortcuts works there, for the next tab for example. The system kept them for itself.
 - **New. Files can show other apps' Open and Save dialogs: `serveFileRequests({ serves, choose, active })`** of
   `@rouge-kit/apps` (T935; [packages/apps/README.md](../packages/apps/README.md), "Dialogs for other apps").
   - For Files alone. `choose` gets each request, and `turn.pinChoice` looks at the choice once more and holds it.
@@ -61,6 +63,13 @@ Each entry says what changed, and one of:
   - `unavailable` now means that something has the name, and nothing proves what.
   - `moveWithoutReplacing` and `moveToTrash` with an `item` follow it: there, a name that is not there is `missing`,
     where it was `otherItem`.
+- **New. The default app for a kind of file, with no file: `appsForKind(kind)` and `openableKinds()`** of
+  `@rouge-kit/apps` (T999; [packages/apps/README.md](../packages/apps/README.md), "Kinds of file"). For Settings'
+  Default Apps.
+  - The apps, the default and the reason are what `appsForFile` says for a file of that kind.
+  - Each kind has a name in the session's language and its endings. The web and mail are in groups of their own.
+  - They only read. Nothing saves a choice yet.
+  - Build the native module again.
 - **New. Which links lead to a folder inside the person's home: `linkedFolders` in `@rouge-kit/fs`**
   (T976; [packages/fs/README.md](../packages/fs/README.md)). `linkedFolders(directory, names,
   { within, signal })` answers for up to 256 links of an open folder. Linux only: on macOS every answer

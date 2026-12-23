@@ -150,6 +150,8 @@ impl Rules {
 #[derive(Default)]
 pub struct MimeDb {
     kinds: Vec<Box<str>>,
+    /// The names of `kinds` that have capitals in the database, as they are there.
+    capitals: HashMap<Box<str>, Box<str>>,
     /// The globs that keep case, for a name as it is.
     as_written: Rules,
     /// The others, lowercased, for a name lowercased.
@@ -175,7 +177,11 @@ impl MimeDb {
                 continue;
             }
             let is_case_sensitive = parts.next().is_some_and(|flags| flags.split(',').any(|f| f == "cs"));
+            let written = kind;
             let kind = kind.to_ascii_lowercase();
+            if kind != written {
+                db.capitals.insert(kind.as_str().into(), written.into());
+            }
             let next = db.kinds.len() as u32;
             let i = *index.entry(kind.clone()).or_insert_with(|| {
                 db.kinds.push(kind.into());
@@ -202,6 +208,35 @@ impl MimeDb {
     pub fn canonical(&self, kind: &str) -> String {
         let k = kind.to_ascii_lowercase();
         self.aliases.get(k.as_str()).map(|c| c.to_string()).unwrap_or(k)
+    }
+
+    /// The kinds that a glob gives, past aliases. One can come more than once.
+    pub fn kinds(&self) -> impl Iterator<Item = String> {
+        self.kinds.iter().map(|kind| self.canonical(kind))
+    }
+
+    /// The file that describes `kind` (canonical, lowercased), in the database's folder.
+    pub fn file_of(&self, kind: &str) -> String {
+        format!("{}.xml", self.capitals.get(kind).map_or(kind, |written| &**written))
+    }
+
+    /// Of each kind, past aliases, the endings that give it to a file (`png`, `tar.gz`), in the database's order.
+    pub fn endings(&self) -> HashMap<String, Vec<String>> {
+        let each = [&self.any_case, &self.as_written].into_iter().flat_map(|rules| &rules.endings);
+        let mut all: Vec<(u32, &str, String)> = each.flat_map(|(ending, rules)| rules.iter().map(move |rule| (rule.order, &ending[..], self.canonical(&self.kinds[rule.kind as usize])))).collect();
+        all.sort();
+        let mut out: HashMap<String, Vec<String>> = HashMap::new();
+        for (_, ending, kind) in all {
+            // Another kind may have the ending with more weight.
+            if self.file_kinds(&format!("a{ending}")).contains(&kind) {
+                let own = out.entry(kind).or_default();
+                let ending = ending[1..].to_string();
+                if !own.contains(&ending) {
+                    own.push(ending);
+                }
+            }
+        }
+        out
     }
 
     /// The kinds a file of this name may be, as the shared MIME-info specification ranks globs:
