@@ -158,18 +158,21 @@ The 1 s figures below are kept for whichever answer has a bound.
 start is slower than 1 s to its first commit, shows nothing for a second (with a bound that shows),
 or nothing until it commits (keep holding). Today it shows an empty window at once.
 
-**What hold 2 costs on the GPU painter (the coordinator's ruling, 2026-12-23).** Under hold 2 the
-GPU painter's first-draw setup (pipelines, glyphs, the atlas) is paid after the release, not
-during the hold, so a window held past its first commit shows later than its release.
+**What hold 2 costs after its release (the coordinator's ruling, 2026-12-23).** A window held past
+its first commit is drawn when it is released: what the release costs is the time from the release
+to the frame on screen.
 
-- **Measured** on the build machine, Mesa's software GL: about 85 ms from the release to the
-  first frame (CPU painter about 13 ms). Hold 1 costs the GPU nothing there: an app that never says
-  it is loading reaches its first frame 64 to 74 ms after its first render, as on main.
-- The figure that decides is a real GPU's: it is on the laptop trial's list. The `bound.*` checks
-  report `release_to_first_frame_ms` (the `trace-launch` line `release` to `first-frame`),
-  measured and not judged on software drivers.
-- If a real GPU's figure is over a frame, one warm-up draw while held (the frame drawn once into an
-  off-screen texture, never presented) comes back with that number. It is not built now.
+- **Measured** on the build machine, Mesa's software GL, from the `trace-launch` lines `release`
+  and `first-frame` (`bound.*`'s `release_to_first_frame_ms`): CPU painter 2 to 4 ms, GPU painter
+  16 to 17 ms, about one frame. The GPU's first-draw setup is not what is paid there: an app that
+  never says it is loading reaches its first frame 67 to 73 ms after its first render on the GPU
+  painter, as on main, and under hold 2 those ms pass during the hold.
+- An earlier estimate of 85 ms (the first render to the first frame, less the 150 ms bound) was
+  wrong: the bound counts from the first commit, which comes after the first render.
+- The figure that decides is a real GPU's: it is on the laptop trial's list, and `bound.*` reports
+  it, measured and not judged on software drivers. If it is over a frame there, one warm-up draw
+  while held (the frame drawn once off screen, never presented) comes back with that number. It
+  is not built now.
 
 Before this lands, Files' cold first-commit figure on the image is read against the bound: T465's,
 or one the OS coordinator gives. If a normal cold start can pass 300 ms, the bound is revisited
