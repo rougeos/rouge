@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T11:07Z
+updated: 2026-12-23T11:14Z
 ---
 
 ## Goal
@@ -111,3 +111,8 @@ The shape (T640's answer):
   - A fault no run on GitHub can show: PNG, SVG and AVIF fail when the library edits the picture, because it starts one thread per processor and 24 do not fit in the decoder's memory limit. Sent back with the results.
   - Both outside readings started on cd07d94e8.
 - 2026-12-23T11:07Z The lab machine's run shows a fault that no other run could: on 24 processors, pictures the library edits (a scaled PNG, an SVG, an AVIF in Display P3) fail for lack of room for threads. Confirming the cause before any fix; nothing is pushed while the outside readings run.
+- 2026-12-23T11:10Z Coordinator: the first outside reading is in. It judged the pictures and declined to judge the walls.
+  - Seven findings taken, two of them real picture faults: a very long picture cut to a square comes out squeezed, and an extreme reduction loses every second pixel.
+  - I read all of the source myself: nothing found against the walls. The second outside reading is still going.
+- 2026-12-23T11:10Z The coordinator's seven rulings on the first outside reading are in; each gets a check that fails first. The thread fault is being reproduced in a VM with 24 processors at the same time. Commits stay local until the second reading's list.
+- 2026-12-23T11:14Z A VM with 24 processors on the Mac's 10 only spins, so I stopped it. The count will be faked instead: a small library, in my container only, that tells the decoders there are 24.

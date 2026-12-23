@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T11:04Z
+updated: 2026-12-23T11:15Z
 ---
 
 ## Goal
@@ -85,3 +85,9 @@ Phase 2 (taking inspiration from speakerguardd): add support in rouge-audio-dsp 
   - Full 600s gate: 8/8 PASS, duration_s=600, underruns=0, f5_denials=0, total_samples=58,265,088, max_abs=67,909,395 <= limit 67,909,395 (-30.00 dB), delay_ms=29.9, recording_sha256=b4a21d6bdc2f5f26... (clean teardown, nothing left behind).
   - Paired with arm64 verification on the same commit: clippy 0 warnings, 23/23 tests debug & release, 541.9s continuous soak on 7.4.0-rev2 (52,016,128 samples, 0 underruns, max_abs=67,909,395).
   - G2 outside readings are now running (whole 206 KB program to Astra + two overlapping halves to Neon); commit 24299b339 stays frozen until the unified G2 list returns. No sound on real speakers before G2 + G3.
+- 2026-12-23T11:12Z Coordinator: G2, two of three outside readings in, judged against the kernel driver by the coordinator.
+  - The ceiling holds: no way found for a sample above -30 dB.
+  - A real fault: the check of how old the sound is, before the lease is renewed, always reads about zero, so a program stopped for 33 ms still renews; and a sound taken before a stop can be played after it. No danger to the speakers (the ceiling and the 100 ms lease stand), but against the rule.
+  - Five findings fall away because the driver itself ends the lease, fades and stops when the program dies or lets go.
+  - One list sent to the Mac coordinator: nine things to change, three to take out, three checks to write first. Then G1 again.
+- 2026-12-23T11:15Z Coordinator: the third reading (the device layer) is in. It names the same fault of age, adds four small points and three things to take out, and finds nothing against the ceiling. The list to the Mac coordinator is complete
