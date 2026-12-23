@@ -144,7 +144,7 @@ last=$CARGO_TARGET_DIR/.last-checkout
 here=$(git rev-parse --show-toplevel)
 if [[ -f $last && $(cat "$last") != "$here" ]]; then
   mlog "another checkout built last: building the workspace's own crates again"
-  cargo clean --release -p kit-core -p kit-backend-rune -p kit-node-host -p kit-style-resolve -p kit-macros >/dev/null 2>&1 || true
+  cargo clean --release -p kit-core -p kit-autocorrect -p kit-backend-rune -p kit-node-host -p kit-style-resolve -p kit-macros >/dev/null 2>&1 || true
 fi
 echo "$here" > "$last"
 
