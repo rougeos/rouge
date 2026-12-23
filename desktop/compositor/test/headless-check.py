@@ -646,6 +646,61 @@ def faults(renderer, target, work):
         stop(comp, log)
 
 
+def unreadable(renderer, target, work):
+    """T588: a client's buffer that was drawn is made unreadable (its pool's
+    file cut under it), and the pointer then moves over its window, so that
+    the next frame reads it. On the CPU painter that read ends the client
+    and fails the draw: the frame must still be drawn for everyone else, at
+    once, without that client's window. A hundred rounds, a new client each
+    (a client that reconnects and repeats): no frame lost, frames drawn after
+    each. On OpenGL ES the buffer was uploaded at commit and is not read
+    again: nothing to lose, the client lives on."""
+    rt = os.path.join(work, renderer + "-unreadable")
+    os.mkdir(rt, 0o700)
+    name = "wayland-unreadable"
+    comp, ctl, cenv, log = start(renderer, target, rt, name, {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+
+    def count(words):
+        return sum(words in l for l in open(os.path.join(rt, name + ".log"), errors="replace"))
+    try:
+        wait_for(lambda: ask(ctl, {"cmd": "frames"})["frames"]["drawn"] >= 1, 2.0)
+        lost0, again0 = count("frame not drawn"), count("drawn again at once without its surfaces")
+        rounds, ended, after = 100, 0, []
+        t0 = time.monotonic()
+        for k in range(rounds):
+            a = Probe(target, cenv)
+            try:
+                before = {w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"]}
+                a("toplevel 200 150 3355aa")
+                r = a("frame 1000")
+                wid = wait_for(lambda: next((w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in before and w["mapped"]), None), 5)
+                w = next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == wid), None)
+                a("pool-cut")
+                drawn0 = ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
+                # Off the window, then over it: its pixels under the pointer are drawn again.
+                ask(ctl, {"cmd": "test_motion", "x": 2, "y": 2})
+                ask(ctl, {"cmd": "test_motion", "x": w["x"] + 50, "y": w["y"] + 50})
+                ok = wait_for(lambda: ask(ctl, {"cmd": "frames"})["frames"]["drawn"] > drawn0, 1.0, 0.01)
+                after.append(bool(ok))
+                if a("frame 200", timeout=3) != "done 1":
+                    ended += 1
+                if k == 0 and r != "done 1":
+                    print(f"    NOTE {renderer}: the first window's frame before the cut: {r!r}", flush=True)
+            finally:
+                a.close()
+        took = time.monotonic() - t0
+        lost, again = count("frame not drawn") - lost0, count("drawn again at once without its surfaces") - again0
+        alive = comp.poll() is None
+        print(f"    NOTE {renderer}: {rounds} rounds in {took:.1f} s: frames not drawn {lost}, drawn again at once {again}, "
+              f"clients ended {ended}, a frame drawn after the cut {sum(after)} of {rounds}", flush=True)
+        check(alive and lost == 0 and all(after),
+              f"{renderer}: a buffer made unreadable after it was drawn, {rounds} rounds of a new client: frames not drawn {lost} "
+              f"(drawn again at once {again}), a frame drawn after each cut {sum(after)} of {rounds}, clients ended {ended}, "
+              f"the compositor lives on {alive} (T588 unreadable)")
+    finally:
+        stop(comp, log)
+
+
 class ShellProbe:
     """examples/probe-client started by the compositor as a shell process
     (--shell): it connects to our socket and takes its commands there."""
@@ -10468,6 +10523,8 @@ STEP_SECONDS = {
     "holds": (6, 6),
     # T431: not yet measured on a runner.
     "desktop_corners": (8, 10),
+    # T588: not yet measured; a hundred rounds of a client each.
+    "unreadable": (30, 30),
     "focus_feed": (8, 8),
     # T560: 2.1 s pixman, 2.1 s gles on run 51150798927.
     "desktop_press": (3, 3),
@@ -10574,7 +10631,7 @@ def main():
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, desktop_press, system_keys, focus_after_menu, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, desktop_press, system_keys, focus_after_menu, pieces, pieces_review, faults, unreadable, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.only:
