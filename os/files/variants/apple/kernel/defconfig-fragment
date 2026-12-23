@@ -1,6 +1,9 @@
 # Universal Apple Silicon (M1-M5) kernel config fragment for variant=apple.
 # Appended onto arm64 defconfig before fdsdk/rouge config scripts run.
 CONFIG_ARCH_APPLE=y
+CONFIG_PINCTRL=y
+CONFIG_BACKLIGHT_CLASS_DEVICE=y
+CONFIG_TMPFS=y
 CONFIG_RUST=y
 CONFIG_USERFAULTFD=y
 CONFIG_HWMON=y
@@ -57,6 +60,7 @@ CONFIG_ARM64_APPLE_AMX=y
 CONFIG_ARM64_APPLE_FP_PRESERVE=y
 CONFIG_ARM64_APPLE_X86_FLAGS=y
 CONFIG_ARM64_APPLE_X86_FP=y
+CONFIG_ARM64_MEMORY_MODEL_CONTROL=y
 CONFIG_COMMON_CLK_APPLE_NCO=y
 CONFIG_EDAC_APPLE_SOC=m
 CONFIG_I2C_APPLE=y
@@ -175,7 +179,7 @@ CONFIG_IIO_AOP_SENSOR_MOTION=m
 CONFIG_IIO_AOP_SENSOR_TEMP=m
 
 # Audit-hardening disables (hardware/apple/docs/kernel-audit/7.4.0-aurora-beta.md):
-# keep experimental 4K user-page compat off until T604 and disable debug/import knobs.
+# keep experimental 4K user-page compat off (T604) and disable debug/import knobs.
 # CONFIG_ARM64_USER4K_EXPERIMENTAL is not set
 # CONFIG_TYPEC_TPS6598X_DEBUG_COMMANDS is not set
 # CONFIG_DRM_APPLE_DEBUG is not set
