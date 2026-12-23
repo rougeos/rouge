@@ -7,18 +7,19 @@
 // the content panels take it too; and whether the chrome is the material, over a blur of the
 // wallpaper, or opaque, as a window is drawn where the blur is not offered.
 //
-// The chrome's tint is the frame's own fill (a WindowChromeContext material). The content card is
+// The last switch is the windows' edge in light: today's one line, or the double line dark has
+// (edge-lines.ts). In dark it changes nothing.
+//
+// The chrome's tint is the frame's own fill (tintedWindow.tsx). The content card is
 // the library's and has no tint yet, so here a wash over the card stands in for it (wallpaper-tint.ts,
 // `washTones`): it moves the card's text 3% towards its colour too, which a real tint would not.
 import { useRef, useState, type FC } from "react";
 import type { TrackEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { t } from "@rouge-kit/intl";
-import { WindowChromeContext } from "@rouge-kit/components";
-import { Files } from "../files/files.tsx";
-import { Messages } from "../messages/messages.tsx";
 import { MATERIAL } from "./material.ts";
 import { DESKTOP_H, DESKTOP_W, MENU_H, type Place, type WindowId } from "./desktop.ts";
+import { TintedWindow } from "./tintedWindow.tsx";
 import { WallpaperField } from "./wallpaperField.tsx";
 import { TintPanel } from "./tintPanel.tsx";
 import { useTintSwitches, type TintChoices } from "./tint-switches.ts";
@@ -126,11 +127,7 @@ export const TintDesktop: FC<TintDesktopProps> = props => {
     const card = CARD[id](w, h);
     return (
       <view key={id} testID={`tint-${id}-place`} style={{ abs: places[id] }} follow={{ axes: "both", within: { y: [MENU_H, null] } }}>
-        <WindowChromeContext.Provider value={{ material: chromeStyle(choices.chrome, s, k), onBarTrack: track(id) }}>
-          {id === "files"
-            ? <Files width={w} height={h} isActive={front === "files"} testID="tint-files" />
-            : <Messages start={4} width={w} height={h} isActive={front === "messages"} testID="tint-messages" />}
-        </WindowChromeContext.Provider>
+        <TintedWindow app={id} w={w} h={h} chrome={chromeStyle(choices.chrome, s, k)} edge={choices.edge} isActive={front === id} testID={`tint-${id}`} onBarTrack={track(id)} />
         {wash ? <Wash role="none" style={{ abs: [card[0], card[1]], w: card[2], h: card[3], radius: CARD_RADIUS, fill: wash, opacity: WASH }} /> : null}
       </view>
     );

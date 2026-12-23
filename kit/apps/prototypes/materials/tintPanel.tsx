@@ -6,7 +6,7 @@ import { Tr, t, type Text } from "@rouge-kit/intl";
 import { Column, Row, SegmentedControl } from "@rouge-kit/components";
 import { MATERIAL } from "./material.ts";
 import {
-  CHROME_CHOICES, SCOPE_CHOICES, SOURCE_CHOICES, STRENGTH_CHOICES, WALLPAPER_CHOICES, type TintSwitches,
+  CHROME_CHOICES, EDGE_CHOICES, SCOPE_CHOICES, SOURCE_CHOICES, STRENGTH_CHOICES, WALLPAPER_CHOICES, type TintSwitches,
 } from "./tint-switches.ts";
 
 //
@@ -98,6 +98,10 @@ export const TintPanel: FC<TintPanelProps> = props => {
       <Line>
         <Label><Tr>Windows</Tr></Label>
         <SegmentedControl options={CHROME_CHOICES} value={choices.chrome} onChange={set("chrome")} label={t`Window chrome`} size="small" testID={`${testID}-chrome`} />
+      </Line>
+      <Line>
+        <Label><Tr>Light edge</Tr></Label>
+        <SegmentedControl options={EDGE_CHOICES} value={choices.edge} onChange={set("edge")} label={t`Window edge in light`} size="small" testID={`${testID}-edge`} />
       </Line>
       <Samples>
         {samples.map((s, i) => (

@@ -1,6 +1,18 @@
 # Windows tinted by the wallpaper (T612)
 
-An exploration for a design round with the owner. Nothing here is decided.
+An exploration for a design round with the owner. The tint is settled in the round; nothing is built
+outside the canvas.
+
+**What was settled.** The owner, 2026-12-23, in the round: "Ok for: Whole picture. Strong. Chrome.
+Material."
+
+- The tint is the whole picture's mean colour, at the strongest step (30% of its hue and chroma, the
+  surface's lightness kept), on the window's chrome only, with the material.
+- These are the entry's first state. The other options stay in its panel.
+
+**What is being tried.** The owner, in the same message: "in dark mode there's what looks like a double
+border, light and dark. I like that effect. Can we try having the same effect in light mode?" That
+is section 6.
 
 The owner, 2026-12-22: "have an agent explore the same "tint windows with wallpaper" option that
 macOS has. That would help make our window background material look less grey all the time".
@@ -12,8 +24,9 @@ What is here:
 - how text reads on each, as numbers;
 - what each candidate would ask of the compositor and the framework. None of that is built.
 
-The entries are in the canvas's Lab/Materials group: "Wallpaper tint: choose" and "Wallpaper tint:
-the tones" (`apps/prototypes/materials/wallpaperTint.canvas.tsx`).
+The entries are in the canvas's Lab/Materials group: "Wallpaper tint: choose", "Wallpaper tint: the
+tones" and "Window edge: light, today and the double line"
+(`apps/prototypes/materials/wallpaperTint.canvas.tsx`).
 
 ## 1. What macOS does
 
@@ -239,7 +252,9 @@ a client's own translucent fill.
 **With the content panels**, either candidate needs the same token on the content's card, at its
 smaller share. Nothing more is asked of the compositor.
 
-## 5. Recommendation, for the owner to judge in the round
+## 5. The recommendation, as it was put to the owner
+
+The owner took its source and its surfaces, and chose Strong and the material (above).
 
 **Whole picture, Medium, chrome only.** It does what the owner asked: the windows stop being grey
 over a coloured wallpaper, and they stay grey over a grey one. It costs one colour per output and
@@ -255,9 +270,34 @@ part that should stay neutral for an app's own content.
 The opaque chrome matters most. It is what a window is drawn with until the compositor blurs
 behind windows (T530), and wherever the blur is not offered.
 
-## 6. Open
+## 6. The window's edge: the double line, tried in light
 
-- Which candidate, strength and surfaces, and whether light and dark take the same share: the
-  owner's, in T612's thread.
+In dark, a window's edge is two lines, both the theme's:
+
+- outside, 1 pt of black at 90% (85% without focus): the first layer of `shadow-window`;
+- inside, 0.5 pt of white at 20%: the frame's own ring, `line-2`.
+
+In light the outside line is transparent and the inside one is black at 20%, so there is one line. Over
+the Gray wallpaper it has nearly the wallpaper's own tone and is lost. Over another light window it is
+thin.
+
+The entry "Window edge: light, today and the double line" puts the same two lines in light, dark
+outside and light inside, beside today's one (`edge-lines.ts`):
+
+- outside, 1 pt of black at 22%;
+- inside, 0.5 pt of white at 90%, in place of today's black one;
+- the same with and without focus.
+
+It shows both over Warm, over Gray and over another light window (the case of T622). On a near-white
+chrome the inside line hardly shows, since white has nowhere lighter to go; the outside line does the
+separating there. On a tinted chrome both show. In dark nothing changes.
+
+"Wallpaper tint: choose" has the same switch, "Light edge".
+
+## 7. Open
+
+- The double line in light, and its two strengths: the owner's, in T612's thread. The real windows'
+  edge is T622's.
+- Whether light and dark take the same share of the tint.
 - Whether a lightness that follows the wallpaper (macOS's way) is wanted on top.
 - Whether the switch to turn it off is a setting of its own, as on macOS since version 11.
