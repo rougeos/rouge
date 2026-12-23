@@ -17,6 +17,8 @@ The track's length and position: read with the track, moving while it plays (and
 while it does), still when paused, a seek, a storm of seeks held to ten lines a second, a new
 track never with the last one's position, a stream with no length, lengths, positions and rates
 that lie, a position not answered (null in 2 s) or refused, and a seek of a player not shown.
+A place in the track (T837): done and read back, said by the player or not, past the end, on a song
+or a player that is not the one shown, waiting, not a place, one it cannot do, refused, not answered.
 The app behind a player (T825, D408): a sandboxed app, an app in its own unit, and nobody for a
 program that takes another app's name on the bus and in what it says of itself, for a unit that is
 not the image's and for a sandbox whose facts name another app; and nobody, by the shipped program,
@@ -185,10 +187,10 @@ def until_value(out, pred, timeout=5.0):
     return None, seen
 
 
-def write(proc, out, id, action, player, timeout=6.0):
+def write(proc, out, id, action, player, timeout=6.0, **more):
     """A write, and its answer (with the seconds it took); the values seen meanwhile are kept."""
     t = time.monotonic()
-    send(proc, {"write": SOURCE, "id": id, "value": {"action": action, "player": player}})
+    send(proc, {"write": SOURCE, "id": id, "value": {"action": action, "player": player, **more}})
     end = time.monotonic() + timeout
     while (line := out.json(max(0.0, end - time.monotonic()))) is not None:
         if line.get("write") == id:
@@ -206,7 +208,7 @@ def timed(out, quiet=0.3):
 
 
 NONE = {"isPresent": False, "player": None, "track": None, "appId": None, "title": None, "artist": None, "state": None,
-        "canPlay": False, "canPause": False, "canGoNext": False, "canGoPrevious": False, "length": None, "position": None}
+        "canPlay": False, "canPause": False, "canGoNext": False, "canGoPrevious": False, "canSeek": False, "length": None, "position": None}
 
 try:
     # No bus: no service, and a write has nowhere to go.
@@ -258,7 +260,7 @@ try:
     alpha = Fake("alpha", status="Paused", title="Song", artist=["One", "Two"])
     v, _ = until_value(out, lambda v: v["isPresent"] and v["title"] == "Song")
     report(v == {"isPresent": True, "player": v and v["player"], "track": v and v["track"], "appId": "org.example.alpha", "title": "Song", "artist": "One, Two",
-                 "state": "paused", "canPlay": True, "canPause": True, "canGoNext": True, "canGoPrevious": True,
+                 "state": "paused", "canPlay": True, "canPause": True, "canGoNext": True, "canGoPrevious": True, "canSeek": False,
                  "length": None, "position": {"seconds": 0.0, "rate": 0.0}},
            "one-player", json.dumps(v))
     alpha_id = v and v["player"]
@@ -636,6 +638,79 @@ try:
     report(v and v["appId"] is None, "app-of-no-app-by-the-shipped-program", json.dumps(v))
     one.quit()
     shipped.stdin.close(); shipped.wait(2)
+    out.drain()
+
+    # A place in the track (T837): asked for with the song it was pressed on, and the position read
+    # back, from what the player says or, where it says nothing, by asking it.
+    seeker = Fake("seeker", status="Paused", title="Long", length=200_000_000)
+    seeker.tell({"status": "Playing"})
+    v, _ = until_value(out, lambda v: v["title"] == "Long" and v["position"] and v["state"] == "playing")
+    report(v and v["canSeek"] is True, "seek-can", json.dumps(v and v["canSeek"]))
+    at, song = (v["player"], v["track"]) if v else (0, 0)
+    near = lambda s: lambda v: v["position"] and s <= v["position"]["seconds"] < s + 1
+    a, _ = write(helper, out, 40, "seek", at, track=song, seconds=90.5)
+    v, _ = until_value(out, near(90.5))
+    calls = seeker.called()
+    report(a == {"source": SOURCE, "write": 40, "result": "done"} and v and calls == ["SetPosition 90500000"], "seek",
+           f"{json.dumps(a)}, {json.dumps(v and v['position'])}, {calls}")
+    seeker.tell({"saySeeks": False})
+    a, _ = write(helper, out, 41, "seek", at, track=song, seconds=20)
+    v, _ = until_value(out, near(20))
+    report(a and a["result"] == "done" and v is not None, "seek-that-the-player-does-not-say", json.dumps(v and v["position"]))
+    seeker.tell({"saySeeks": True, "status": "Paused"})
+    seeker.called(); out.drain()
+    a, _ = write(helper, out, 42, "seek", at, track=song, seconds=9999)
+    v, _ = until_value(out, near(200))
+    calls = seeker.called()
+    report(a and a["result"] == "done" and v and calls == ["SetPosition 200000000"], "seek-past-the-end-is-the-end", f"{json.dumps(v and v['position'])}, {calls}")
+    a, _ = write(helper, out, 43, "seek", at, track=song + 1, seconds=5)
+    b, _ = write(helper, out, 44, "seek", at + 100, track=song, seconds=5)
+    report([a and a["result"], b and b["result"]] == ["superseded"] * 2 and seeker.called() == [], "seek-on-another-song-or-player", json.dumps([a, b]))
+    results = [(write(helper, out, 45 + i, "seek", at, **more)[0] or {}).get("result") for i, more in enumerate(
+        [{"track": song}, {"seconds": 5}, {"track": song, "seconds": -1}, {"track": song, "seconds": "5"}])]
+    report(results == ["invalid"] * 4 and seeker.called() == [], "seek-that-is-none", json.dumps(results))
+    # Held while the player answers nothing: of the places asked for meanwhile, the last.
+    seeker.stop()
+    for id, seconds in ((50, 10), (51, 20), (52, 30)):
+        send(helper, {"write": SOURCE, "id": id, "value": {"action": "seek", "player": at, "track": song, "seconds": seconds}})
+        time.sleep(0.1)
+    seeker.go_on()
+    answers, end = {}, time.monotonic() + 6
+    while len(answers) < 3 and (line := out.json(max(0.0, end - time.monotonic()))) is not None:
+        if "write" in line:
+            answers[line["write"]] = line["result"]
+    calls = seeker.called(0.5)
+    report(answers == {50: "done", 51: "superseded", 52: "done"} and calls == ["SetPosition 10000000", "SetPosition 30000000"], "seek-the-last-of-those-waiting",
+           f"{answers}, the player called {calls}")
+    out.drain()
+    # The song goes on while a place waits: nothing moves in the next one.
+    seeker.stop()
+    send(helper, {"write": SOURCE, "id": 60, "value": {"action": "next", "player": at}})
+    time.sleep(0.1)
+    send(helper, {"write": SOURCE, "id": 61, "value": {"action": "seek", "player": at, "track": song, "seconds": 60}})
+    time.sleep(0.1)
+    seeker.go_on()
+    answers, end = {}, time.monotonic() + 6
+    while len(answers) < 2 and (line := out.json(max(0.0, end - time.monotonic()))) is not None:
+        if "write" in line:
+            answers[line["write"]] = line["result"]
+    v, _ = until_value(out, lambda v: v["title"] == "next 1" and v["position"], 2.0) if len(answers) == 2 else (None, None)
+    seconds = [value(line)["position"] for line in out.drain(0.5) if value(line)]
+    report(answers.get(60) == "done" and answers.get(61) in ("superseded", "done") and all(p is None or p["seconds"] < 5 for p in seconds),
+           "seek-of-a-song-that-has-gone", f"{answers}, then {json.dumps(seconds)}")
+    # What it cannot do is refused with no call, and a refusal and a silence are said.
+    seeker.tell({"title": "Again", "canSeek": False}); seeker.called()
+    v, _ = until_value(out, lambda v: v["title"] == "Again" and not v["canSeek"])
+    a, _ = write(helper, out, 70, "seek", at, track=v and v["track"], seconds=5)
+    report(v and a and a["result"] == "refused" and "cannot go to a place" in a.get("detail", "") and seeker.called() == [], "seek-it-cannot", json.dumps(a))
+    seeker.tell({"canSeek": True, "refuse": "Not here"}); out.drain(); seeker.called()
+    a, _ = write(helper, out, 71, "seek", at, track=v and v["track"], seconds=5)
+    report(a and a["result"] == "refused" and a.get("detail") == "Not here", "seek-refused", json.dumps(a))
+    seeker.tell({"refuse": None})
+    seeker.stop()
+    a, took = write(helper, out, 72, "seek", at, track=v and v["track"], seconds=5)
+    report(a and a["result"] == "unavailable" and took and took <= 3.0, "seek-not-answered", f"{json.dumps(a)} in {took} s")
+    seeker.quit()
     out.drain()
 
     # The input closed: the helper ends at once.

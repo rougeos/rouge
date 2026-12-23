@@ -29,6 +29,12 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. Go to a place in the song: a `seek` write on `player.current`** (T837). `canSeek` says where
+  it can be asked; `set({ action: "seek", player, track, seconds })` asks. It names the song, so a press
+  as the song changes moves nothing in the next one.
+  - Ask once, as the pointer lets go, and show the position read back.
+    [packages/system/README.md](../packages/system/README.md).
+
 - **Act. `player.current` gives the app behind the player, not the player's name** (T825, D408).
   `name` is gone: it was what the player says of itself, which any program can say. `appId` is new:
   the id of the app the player's process belongs to.

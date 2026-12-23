@@ -8,8 +8,8 @@
 //!   follow it;
 //! - a value: `isPresent` (false with no player), then the player's `player` (a small number the
 //!   helper counts, never a bus name), its `appId`, `title`, `artist` and `state`, and what it says
-//!   it can do (`canPlay`, `canPause`, `canGoNext`, `canGoPrevious`); the track's `length` in
-//!   seconds, and its `position`, `{seconds, rate}`: where the track is as the line is written,
+//!   it can do (`canPlay`, `canPause`, `canGoNext`, `canGoPrevious`, `canSeek`); the track's
+//!   `length` in seconds, and its `position`, `{seconds, rate}`: where the track is as the line is written,
 //!   and how fast it moves from there (0 when it does not), so that the app advances it itself.
 //!
 //! The app is the one behind the player, found from its process (kit_artwork::process), and null
@@ -36,7 +36,9 @@
 //!
 //! A write `{"action":"play"|"pause"|"next"|"previous","player":N}` goes to the player shown, and
 //! only if N is still its number: a write pressed on another player is answered superseded and
-//! touches nobody. Nothing is polled: the helper sleeps on its channel until the bus, the app or a
+//! touches nobody. `{"action":"seek","player":N,"track":M,"seconds":S}` goes to a place in its track,
+//! and only in the song M; the player is given its own id of the track with it, so that one that has
+//! just gone on to another passes it over. Nothing is polled: the helper sleeps on its channel until the bus, the app or a
 //! call's end says something, or until the next line may be written. Only while there is no bus, or
 //! none that answers, does it try again by the clock (bus.rs).
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
@@ -53,7 +55,7 @@ use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 use zbus::message::Type as MessageType;
-use zbus::zvariant::{OwnedValue, Value};
+use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 use zbus::{Connection, MatchRule, MessageStream};
 
 use crate::Outside;
@@ -74,6 +76,9 @@ const CALL_LIMIT: Duration = Duration::from_secs(2);
 const MAX_PLAYERS: usize = 32;
 /// The longest title or artist, in characters.
 const MAX_TEXT: usize = 256;
+/// The longest track's id kept, in bytes, and the one that means no track.
+const MAX_TRACK_ID: usize = 4096;
+const NO_TRACK: &str = "/org/mpris/MediaPlayer2/TrackList/NoTrack";
 /// The longest refusal passed on.
 const MAX_DETAIL: usize = 400;
 /// The least time between two lines to the app: ten a second at most, the last value winning.
@@ -234,6 +239,8 @@ pub async fn run(outside: Outside) {
         };
         // Whether this is the answer of the read for the artwork, and if so whether there is one.
         let mut was_read = None;
+        // The player whose position alone is to be read, if any.
+        let mut position_wanted = None;
         match event {
             Event::BusEnded => return,
             Event::Owner(name, old, new) => {
@@ -265,12 +272,7 @@ pub async fn run(outside: Outside) {
                             spawn_read(&conn, &tx, &outside, who);
                         }
                     } else if matches!(applied, Applied::Moved) {
-                        if reading_position.contains(&who) {
-                            stale_position.insert(who);
-                        } else if let Some(count) = model.position_count(&owner) {
-                            reading_position.insert(who.clone());
-                            spawn_read_position(&conn, &tx, who, count);
-                        }
+                        position_wanted = Some(who);
                     }
                 }
             }
@@ -313,7 +315,10 @@ pub async fn run(outside: Outside) {
                     }
                 }
             }
-            Event::Called(id, result) => writes.called(id, result),
+            // A player says where it is once it has gone there (`Seeked`). One that has not is asked.
+            Event::Called(id, result) => {
+                position_wanted = writes.called(id, result).filter(|(who, count)| model.is_kept(who) && model.position_count(&who.owner) == Some(*count)).map(|(who, _)| who);
+            }
             Event::Artwork(answer) => asker.ended(answer, Instant::now()),
             Event::Input(line) => match artwork::is_watched(&line) {
                 Some(is_watched) => {
@@ -322,6 +327,14 @@ pub async fn run(outside: Outside) {
                 }
                 None => writes.take(&line, &model),
             },
+        }
+        if let Some(who) = position_wanted {
+            if reading_position.contains(&who) {
+                stale_position.insert(who);
+            } else if let Some(count) = model.position_count(&who.owner) {
+                reading_position.insert(who.clone());
+                spawn_read_position(&conn, &tx, who, count);
+            }
         }
         match was_read {
             Some(true) => asker.was_read(Instant::now()),
@@ -619,6 +632,8 @@ enum Action {
     Pause,
     Next,
     Previous,
+    /// To a place, in microseconds, in the song of this number.
+    Seek { track: u64, us: i64 },
 }
 
 impl Action {
@@ -628,12 +643,32 @@ impl Action {
             Action::Pause => "Pause",
             Action::Next => "Next",
             Action::Previous => "Previous",
+            Action::Seek { .. } => "SetPosition",
         }
     }
 
     fn is_skip(self) -> bool {
         matches!(self, Action::Next | Action::Previous)
     }
+
+    /// Whether it goes, still waiting, when `later` is pressed: the last play or pause is the one
+    /// meant, and the last place. Skips count.
+    fn is_replaced_by(self, later: Action) -> bool {
+        use Action::{Pause, Play, Seek};
+        matches!((self, later), (Play | Pause, Play | Pause) | (Seek { .. }, Seek { .. }))
+    }
+
+    /// Whether it was pressed on this player, and for a place, on the song it is at.
+    fn is_for(self, player: u64, now: &Player) -> bool {
+        player == now.id && !matches!(self, Action::Seek { track, .. } if track != now.song)
+    }
+}
+
+/// The call under way, and for a place in a track, whose, with the count of its position's changes
+/// as the call was sent.
+struct Running {
+    id: u64,
+    seek: Option<(Who, u64)>,
 }
 
 /// The writes: one call at a time, the others waiting in order.
@@ -641,26 +676,26 @@ impl Action {
 struct Writes {
     /// The player shown when the waiting writes were pressed.
     shown: Option<u64>,
-    running: Option<u64>,
+    running: Option<Running>,
     waiting: VecDeque<(u64, Action, u64)>,
 }
 
 impl Writes {
-    /// A write from the app: checked, then waiting. A waiting play or pause is replaced by a later
-    /// play or pause; skips count, up to MAX_SKIPS waiting.
+    /// A write from the app: checked, then waiting. A waiting one is replaced by a later one of its
+    /// kind; skips count, up to MAX_SKIPS waiting.
     fn take(&mut self, line: &[u8], model: &Model) {
         let (id, action, player) = match parse_write(line) {
             Ok(w) => w,
             Err((id, result)) => return lines::send(&answer(id, result)),
         };
-        let Some(shown) = model.shown_id() else {
+        let Some((_, shown)) = model.shown() else {
             return lines::send(&answer(Some(id), json!({ "result": "unavailable" })));
         };
-        if player != shown {
+        if !action.is_for(player, shown) {
             return lines::send(&answer(Some(id), json!({ "result": "superseded" })));
         }
         if !action.is_skip() {
-            if let Some(i) = self.waiting.iter().position(|w| !w.1.is_skip()) {
+            if let Some(i) = self.waiting.iter().position(|w| w.1.is_replaced_by(action)) {
                 let (old, _, _) = self.waiting.remove(i).expect("a waiting write");
                 lines::send(&answer(Some(old), json!({ "result": "superseded" })));
             }
@@ -684,7 +719,7 @@ impl Writes {
     fn start_next(&mut self, conn: &Connection, tx: &UnboundedSender<Event>, model: &Model) {
         while self.running.is_none() {
             let Some((id, action, player)) = self.waiting.pop_front() else { return };
-            let Some((owner, p)) = model.shown().filter(|(_, p)| p.id == player) else {
+            let Some((owner, p)) = model.shown().filter(|(_, p)| action.is_for(player, p)) else {
                 lines::send(&answer(Some(id), json!({ "result": "superseded" })));
                 continue;
             };
@@ -693,17 +728,30 @@ impl Writes {
                 Action::Pause => (p.can[1], "pause"),
                 Action::Next => (p.can[2], "go to the next item"),
                 Action::Previous => (p.can[3], "go to the previous item"),
+                Action::Seek { .. } => (p.can_seek(), "go to a place in its track"),
             };
             if !can {
                 lines::send(&answer(Some(id), json!({ "result": "refused", "detail": format!("the player cannot {what} now") })));
                 continue;
             }
-            self.running = Some(id);
+            // Past the end the interface has a player do nothing: its end is the furthest place.
+            let place = match (action, &p.track_id) {
+                (Action::Seek { us, .. }, Some(track)) => Some((track.clone(), us.min(p.most()))),
+                _ => None,
+            };
+            let who = Who { owner: owner.to_string(), id: p.id };
+            self.running = Some(Running { id, seek: place.is_some().then(|| (who, p.position_count)) });
             let conn = conn.clone();
             let tx = tx.clone();
             let owner = owner.to_string();
             tokio::spawn(async move {
-                let call = conn.call_method(Some(owner.as_str()), PATH, Some(PLAYER_INTERFACE), action.method(), &());
+                let (to, interface) = (Some(owner.as_str()), Some(PLAYER_INTERFACE));
+                let call = async {
+                    match &place {
+                        Some((track, us)) => conn.call_method(to, PATH, interface, action.method(), &(track, us)).await,
+                        None => conn.call_method(to, PATH, interface, action.method(), &()).await,
+                    }
+                };
                 let result = match tokio::time::timeout(CALL_LIMIT, call).await {
                     Ok(Ok(_)) => json!({ "result": "done" }),
                     Ok(Err(zbus::Error::MethodError(name, words, _))) if !is_gone(name.as_str()) => {
@@ -725,11 +773,13 @@ impl Writes {
         }
     }
 
-    fn called(&mut self, id: u64, result: Json) {
-        if self.running == Some(id) {
-            self.running = None;
-            lines::send(&answer(Some(id), result));
-        }
+    /// A call ended: its answer to the app. For a place in a track that the player took, whose, with
+    /// the count of its position's changes as it was asked.
+    fn called(&mut self, id: u64, result: Json) -> Option<(Who, u64)> {
+        let running = self.running.take_if(|r| r.id == id)?;
+        let is_done = result["result"] == "done";
+        lines::send(&answer(Some(id), result));
+        running.seek.filter(|_| is_done)
     }
 }
 
@@ -764,7 +814,12 @@ fn parse_write(line: &[u8]) -> Result<(u64, Action, u64), (Option<u64>, Json)> {
         Some("pause") => Action::Pause,
         Some("next") => Action::Next,
         Some("previous") => Action::Previous,
-        _ => return Err(invalid("the action is play, pause, next or previous")),
+        Some("seek") => {
+            let track = o["value"]["track"].as_u64().ok_or_else(|| invalid("a place names the song it was pressed on"))?;
+            let seconds = o["value"]["seconds"].as_f64().filter(|s| *s >= 0.0).ok_or_else(|| invalid("a place is 0 seconds or more"))?;
+            Action::Seek { track, us: ((seconds * 1e6).round() as i64).min(MAX_SPAN_US) }
+        }
+        _ => return Err(invalid("the action is play, pause, next, previous or seek")),
     };
     let player = o["value"]["player"].as_u64().ok_or_else(|| invalid("a write names the player it was pressed on"))?;
     Ok((id, action, player))
@@ -809,14 +864,16 @@ struct Player {
     title: Option<String>,
     artist: Option<String>,
     status: Status,
-    /// Play, pause, next, previous.
-    can: [bool; 4],
+    /// Play, pause, next, previous, seek.
+    can: [bool; 5],
     /// When it was last seen to start playing (a count, larger is later).
     started: Option<u64>,
     /// The number the app is given for its song, and what the song is (kit_artwork::song), once it
     /// is read.
     song: u64,
     song_identity: Option<Digest>,
+    /// The player's own id of its track, which a call for a place in it gives back.
+    track_id: Option<OwnedObjectPath>,
     artwork: Option<Address>,
     /// What its last change said of them.
     said: Option<Said>,
@@ -1025,6 +1082,7 @@ impl Model {
                 if p.song_identity != Some(said.song) {
                     counts.song += 1;
                     (p.song, p.song_identity) = (counts.song, Some(said.song));
+                    p.track_id = metadata.get("mpris:trackid").and_then(track_id);
                 }
             }
             if !is_same || last.is_none_or(|last| last.artwork != said.artwork) {
@@ -1038,13 +1096,13 @@ impl Model {
             p.rate = values.get("Rate").map_or(1.0, believed_rate);
         }
         let can_control = values.get("CanControl").and_then(boolean);
-        for (i, key) in ["CanPlay", "CanPause", "CanGoNext", "CanGoPrevious"].iter().enumerate() {
+        for (i, key) in ["CanPlay", "CanPause", "CanGoNext", "CanGoPrevious", "CanSeek"].iter().enumerate() {
             if is_said(key) {
                 p.can[i] = values.get(*key).and_then(boolean) == Some(true);
             }
         }
         if can_control == Some(false) {
-            p.can = [false; 4];
+            p.can = [false; 5];
         }
 
         // A read whole says the position with the rest. A change never does (the interface does
@@ -1130,7 +1188,7 @@ impl Model {
         let value = match shown {
             None => json!({
                 "isPresent": false, "player": null, "track": null, "appId": null, "title": null, "artist": null, "state": null,
-                "canPlay": false, "canPause": false, "canGoNext": false, "canGoPrevious": false,
+                "canPlay": false, "canPause": false, "canGoNext": false, "canGoPrevious": false, "canSeek": false,
                 "length": null, "position": null,
             }),
             Some(p) => {
@@ -1152,7 +1210,7 @@ impl Model {
                         Status::Stopped => json!("stopped"),
                         Status::Unknown => Json::Null,
                     },
-                    "canPlay": p.can[0], "canPause": p.can[1], "canGoNext": p.can[2], "canGoPrevious": p.can[3],
+                    "canPlay": p.can[0], "canPause": p.can[1], "canGoNext": p.can[2], "canGoPrevious": p.can[3], "canSeek": p.can_seek(),
                     "length": p.length.map(seconds),
                     // Written with the line (Line::at), carried to that moment.
                     "position": null,
@@ -1167,6 +1225,11 @@ impl Player {
     /// How fast its position moves: its rate while it plays, else 0.
     fn moving_rate(&self) -> f64 {
         if self.status == Status::Playing { self.rate } else { 0.0 }
+    }
+
+    /// Whether it can be asked for a place: it says so, of a track with an id and an end.
+    fn can_seek(&self) -> bool {
+        self.can[4] && self.track_id.is_some() && self.length.is_some()
     }
 
     /// The furthest its position goes: the length, or a week with none.
@@ -1228,6 +1291,16 @@ fn string(v: &OwnedValue) -> Option<String> {
         Value::Str(s) => Some(s.as_str().to_string()),
         _ => None,
     }
+}
+
+/// A track's id, if it can be given back to its player: an object path, which some send as text.
+fn track_id(v: &OwnedValue) -> Option<OwnedObjectPath> {
+    let id = match &**v {
+        Value::ObjectPath(id) => id.as_str(),
+        Value::Str(id) => id.as_str(),
+        _ => return None,
+    };
+    Some(id).filter(|id| id.len() <= MAX_TRACK_ID && *id != NO_TRACK).and_then(|id| OwnedObjectPath::try_from(id).ok())
 }
 
 fn boolean(v: &OwnedValue) -> Option<bool> {
@@ -1338,7 +1411,7 @@ mod tests {
         assert_eq!(
             line(&m)["value"],
             json!({ "isPresent": true, "player": 1, "track": 1, "appId": "org.example.a", "title": "a song", "artist": "One, Two", "state": "paused",
-                    "canPlay": true, "canPause": true, "canGoNext": false, "canGoPrevious": true, "length": null, "position": null })
+                    "canPlay": true, "canPause": true, "canGoNext": false, "canGoPrevious": true, "canSeek": false, "length": null, "position": null })
         );
     }
 
@@ -1362,7 +1435,7 @@ mod tests {
         for field in ["title", "artist", "length", "position"] {
             assert_eq!(after[field], Json::Null, "{field}");
         }
-        for field in ["canPlay", "canPause", "canGoNext", "canGoPrevious"] {
+        for field in ["canPlay", "canPause", "canGoNext", "canGoPrevious", "canSeek"] {
             assert_eq!(after[field], json!(false), "{field}");
         }
         assert_ne!(after["track"], before["track"]);
@@ -1515,6 +1588,55 @@ mod tests {
         assert!(matches!(parse_write(br#"{"write":"player.current","id":3,"value":{"action":"next"}}"#), Err((Some(3), _))));
         assert!(matches!(parse_write(br#"{"write":"player.current","id":3,"value":{"action":"stop","player":1}}"#), Err((Some(3), _))));
         assert!(matches!(parse_write(b"nope"), Err((None, _))));
+        let seek = |rest: &str| parse_write(format!(r#"{{"write":"player.current","id":3,"value":{{"action":"seek","player":2{rest}}}}}"#).as_bytes());
+        assert_eq!(seek(r#","track":7,"seconds":90.5"#).unwrap(), (3, Action::Seek { track: 7, us: 90_500_000 }, 2));
+        assert_eq!(seek(r#","track":7,"seconds":1e300"#).unwrap().1, Action::Seek { track: 7, us: MAX_SPAN_US });
+        for bad in ["", r#","track":7"#, r#","seconds":1"#, r#","track":7,"seconds":-1"#, r#","track":7,"seconds":"1""#, r#","track":7,"seconds":null"#] {
+            assert!(matches!(seek(bad), Err((Some(3), _))), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_place_is_asked_for_in_a_track_with_an_id_and_an_end() {
+        let minute = || Some(Value::from(60_000_000i64));
+        let can = |props: &HashMap<String, OwnedValue>| {
+            let mut m = Model::default();
+            one(&mut m, props, Instant::now());
+            line(&m)["value"]["canSeek"] == json!(true)
+        };
+        let says = |mut props: HashMap<String, OwnedValue>, key: &str, v: bool| {
+            props.insert(key.to_string(), owned(Value::from(v)));
+            props
+        };
+        assert!(can(&says(track("Playing", "x", minute(), None, None), "CanSeek", true)));
+        assert!(!can(&track("Playing", "x", minute(), None, None)), "it does not say that it can");
+        assert!(!can(&says(track("Playing", "x", None, None, None), "CanSeek", true)), "a stream");
+        assert!(!can(&says(player("Playing", "x"), "CanSeek", true)), "no id and no end");
+        assert!(!can(&says(says(track("Playing", "x", minute(), None, None), "CanSeek", true), "CanControl", false)));
+    }
+
+    #[test]
+    fn a_track_id_that_can_be_given_back() {
+        let id = |v: Value<'static>| track_id(&owned(v)).map(|id| id.to_string());
+        let path = |p: &'static str| Value::from(zbus::zvariant::ObjectPath::try_from(p).unwrap());
+        assert_eq!(id(path("/a/1")).as_deref(), Some("/a/1"));
+        assert_eq!(id(Value::from("/a/1")).as_deref(), Some("/a/1"));
+        for no in [path(NO_TRACK), Value::from("app:track:1"), Value::from(""), Value::from(7u32), Value::from(format!("/{}", "a".repeat(MAX_TRACK_ID)))] {
+            assert_eq!(id(no.try_clone().unwrap()), None, "{no:?}");
+        }
+    }
+
+    #[test]
+    fn a_later_press_of_its_kind_takes_its_place() {
+        let (a, b) = (Action::Seek { track: 1, us: 1 }, Action::Seek { track: 1, us: 2 });
+        assert!(a.is_replaced_by(b) && Action::Play.is_replaced_by(Action::Pause));
+        assert!(!a.is_replaced_by(Action::Pause) && !Action::Play.is_replaced_by(b) && !Action::Next.is_replaced_by(Action::Next));
+        // Of a player, and a place of its song.
+        let mut m = Model::default();
+        add(&mut m, "a", "Playing", true);
+        let (_, p) = m.shown().unwrap();
+        assert!(Action::Next.is_for(p.id, p) && Action::Seek { track: p.song, us: 0 }.is_for(p.id, p));
+        assert!(!Action::Next.is_for(p.id + 1, p) && !Action::Seek { track: p.song + 1, us: 0 }.is_for(p.id, p));
     }
 
     #[test]

@@ -121,7 +121,7 @@ such a read leaves out is not there, a song included; what a change leaves out i
   player, never a bus name), `track` (a number it counts for each song: another when the title, the
   artist or the player's `mpris:trackid` changes, past what is shown of them too), `appId` (below),
   `title` and `artist` (`xesam:title`, and `xesam:artist` joined with ", "), `state`
-  (`playing`, `paused`, `stopped`), and `canPlay`, `canPause`, `canGoNext`, `canGoPrevious` (all
+  (`playing`, `paused`, `stopped`), and `canPlay`, `canPause`, `canGoNext`, `canGoPrevious`, `canSeek` (all
   false when its `CanControl` is); `length` and `position` (below).
 - **The app behind it** (`artwork/src/process.rs`, D408). `appId` is found from the process that holds
   the player's connection, by the descriptor the bus gives. It is an app's in two cases:
@@ -178,6 +178,18 @@ such a read leaves out is not there, a song included; what a change leaves out i
   at once in the helper's words, as the interface says such a call does nothing; an error of the
   player's is refused in its words; a player that has not answered in 2 seconds is `unavailable`
   ("the player did not answer in 2 s"), and the next write goes on.
+- **A place in the track.** `{"action":"seek","player":N,"track":M,"seconds":S}` is the interface's
+  `SetPosition`. `canSeek` is true where the player's `CanSeek` is and its track has a length and an
+  id (`mpris:trackid`) that can be given back.
+  - It is for the song `M` alone: any other shown by then is `superseded`, with no call. The player is
+    given its own id of the track, so one that has just gone on to another, unheard here, passes it
+    over, as the interface says.
+  - Past the end is the end: the interface has a player do nothing there.
+  - Of the places waiting, the last one goes.
+  - The position shown is read back: the player's `Seeked`, or its `Position` asked for once where it
+    says nothing. "Done" means that the player took the call, not that it moved.
+  - A player that leaves its track's id out of its changes, and only gives it when read, has no
+    `canSeek` after the first of them.
 - **The bus.** Where `DBUS_SESSION_BUS_ADDRESS` says; without it, zbus takes
   `$XDG_RUNTIME_DIR/bus`, else `/run/user/<uid>/bus`. No session bus, or one that takes the
   connection and never answers (3 seconds), is `noService`; one that lets nobody follow it is

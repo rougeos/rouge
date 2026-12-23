@@ -85,6 +85,7 @@ interface, MPRIS), which `useSystemWrite` also presses:
 | `title`, `artist` | the item playing; the artists joined with ", " |
 | `state` | `playing`, `paused`, `stopped` |
 | `canPlay`, `canPause`, `canGoNext`, `canGoPrevious` | what the player says it can do now |
+| `canSeek` | whether it can go to a place in its track; never in a stream |
 | `length` | the track's length in seconds; `undefined` for a stream, or where the player does not say |
 | `position` | `{ seconds, rate, at }`: where the track was at `at` (the app's `performance.now()`), moving at `rate` (0 when it does not); `undefined` where the player does not say or did not answer in 2 s |
 
@@ -230,6 +231,10 @@ write's, until the next:
 A write made while another of its kind is waiting replaces it: dragging a slider sends the last
 value, not every one, and a mute between two volume changes still happens.
 
+A place in the track is `set({ action: "seek", player, track, seconds })`, from the track's start; past
+its end is its end. It names the song it was pressed on, so that a press as the song changes moves
+nothing in the next one. Ask once, as the pointer lets go: the value read back is where the player is.
+
 A press on the player names the player it was made on, and is `superseded` if another is shown by
 then: a pause pressed as the shown player changes pauses nobody. A play replaces a waiting pause
 (or play); skips count, up to eight waiting. A press the player says it cannot do is refused at
@@ -246,6 +251,8 @@ export interface NowPlayingController {
   readonly onPlayPause: () => void;
   readonly onNext: () => void;
   readonly onPrevious: () => void;
+  /** To a place in the track, in seconds; nothing where `player.canSeek` is false. */
+  readonly onSeek: (seconds: number) => void;
 }
 
 export const useNowPlaying = controller(function useNowPlaying(): NowPlayingController {
@@ -262,6 +269,11 @@ export const useNowPlaying = controller(function useNowPlaying(): NowPlayingCont
     onPlayPause: () => press(p?.state === "playing" ? "pause" : "play"),
     onNext: () => press("next"),
     onPrevious: () => press("previous"),
+    onSeek: seconds => {
+      if (p?.player !== undefined && p.track !== undefined && p.canSeek) {
+        write.set({ action: "seek", player: p.player, track: p.track, seconds });
+      }
+    },
   };
 });
 ```
