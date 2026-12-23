@@ -2,7 +2,7 @@ import { Component, type ReactNode } from "react";
 import { identifyEntries } from "@rouge-kit/fs";
 import type { LiveDb } from "@rouge-kit/live-query";
 import { isWindowlessStart, log, onClosing, onLaunch, render, Window, type ClosingReason, type Launch } from "@rouge-kit/react";
-import { dialogRequest, type Dialog } from "./dialogRequest.ts";
+import { dialogRequest, type CheckChoice, type Dialog } from "./dialogRequest.ts";
 import { Files } from "./files.tsx";
 import { FolderCache } from "./folderCache.ts";
 import { FolderCacheContext } from "./useFolder.ts";
@@ -26,11 +26,12 @@ export async function startFiles(
 
   // Dialogs share the session's cache, never the browser's lifetime or queue.
   const dialogs = new Set<() => void>();
-  const requestDialog = (dialog: Dialog, caller: AbortSignal) => {
+  const requestDialog = (dialog: Dialog, caller: AbortSignal, check?: CheckChoice) => {
     if (finished) {
       throw new Error("Files session ended");
     }
-    const request = dialogRequest(cache, dialog, caller);
+    if (check && !identify) throw new Error("File identities unavailable");
+    const request = dialogRequest(cache, dialog, caller, undefined, check && identify ? { identify, check } : undefined);
     dialogs.add(request.dispose);
     void request.result.then(() => dialogs.delete(request.dispose));
     return request;
@@ -46,6 +47,8 @@ export async function startFiles(
       return;
     }
     finished = true;
+    // Stop admission before canceling visits or disposing dialogs can call back.
+    cache.transfers.end();
     cancel();
     stopLaunches();
     dispose();

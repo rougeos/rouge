@@ -56,12 +56,12 @@ test("views share one operation, and closing all of them leaves two workers runn
   const rejoin = queue.subscribe(() => { separate = row(a); });
   calls[0].progress(0, 400);
   calls[1].progress(0, 200);
-  advance(500);
+  advance(1_000);
   calls[0].progress(100, 400);
   calls[1].progress(25, 200);
   assert.deepEqual(summary.transfers[0], separate);
   assert.equal(separate.fraction, 0.25);
-  assert.equal(summary.bytesPerSecond, 250);
+  assert.equal(summary.bytesPerSecond, 125);
   rejoin();
   calls[0].progress(100, 500);
   assert.equal(summary.transfers[0].fraction, 0.2);
@@ -168,9 +168,9 @@ test("Keep Both takes a new turn with a fresh attempt, even when the proposed na
   assert.equal(next.signal.aborted, false);
   assert.equal(row(id).completedBytes, 0);
   assert.equal(row(id).bytesPerSecond, undefined);
-  advance(500);
+  advance(1_000);
   next.progress(50, 100);
-  assert.equal(queue.snapshot().bytesPerSecond, 100);
+  assert.equal(queue.snapshot().bytesPerSecond, 50);
   assert.equal(queue.snapshot().transfers.length, 3);
   await next.finish({ kind: "exists" });
   assert.equal(row(id).result.sizes, undefined);
@@ -587,4 +587,159 @@ test("a failed Quit leaves the empty queue available without repeating a committ
   const next = start("next");
   assert.equal(calls[1].request.id, next);
   await calls[1].finish(copied(1));
+});
+
+test("the first notification can request Quit and cancel one job from a complete selection", async () => {
+  const { queue, calls, work, quits, question } = withHost();
+  const selection = ["first", "second", "third", "last"].map(name => ({
+    request: { operation: "copy", source: "", destination: "To", name }, binding: binding(),
+  }));
+  const snapshots = [];
+  queue.subscribe(() => {
+    const shown = queue.snapshot().transfers;
+    snapshots.push(shown);
+    if (snapshots.length === 1) {
+      work.at(-1).onQuitRequest();
+      queue.answerQuit(question(), "finish");
+      queue.cancel(shown[2]);
+    }
+  });
+  const ids = queue.enqueueAll(selection);
+  assert.deepEqual(snapshots[0].map(job => job.id), ids);
+  assert.deepEqual(snapshots[0].map(job => job.isQueued), [false, false, true, true]);
+  assert.equal(snapshots.at(-1)[2].result.kind, "canceled");
+  assert.deepEqual(work.map(entry => entry.summary), ["Copying 4 items", "Copying 3 items"]);
+  assert.equal(question().phase, "finish");
+  assert.equal(queue.enqueueAll(selection), undefined);
+  assert.equal(calls.length, 2);
+  await calls[0].finish(copied(1));
+  assert.equal(calls[2].request.name, "last");
+  await calls[1].finish(copied(2));
+  await calls[2].finish(copied(3));
+  assert.equal(quits(), 1);
+  assert.ok(snapshots.every(snapshot => snapshot.length === 4));
+});
+
+test("queued and completed rows stay stable across progress while active rates follow each read", async () => {
+  const { queue, start, calls, advance, row } = controlled();
+  const first = start("first");
+  const second = start("second");
+  const third = start("third");
+  const fourth = start("fourth");
+  const waiting = row(third);
+  const later = row(fourth);
+  assert.equal(row(third), waiting);
+  assert.equal(Reflect.set(waiting, "isQueued", false), false);
+  await calls[0].finish(copied(10));
+  const completed = row(first);
+  assert.notEqual(row(third), waiting);
+  assert.equal(waiting.isQueued, true);
+  assert.equal(row(third).isQueued, false);
+  assert.equal(Reflect.set(completed.result, "kind", "failed"), false);
+  calls[1].progress(0, 200);
+  advance(1_000);
+  let measured;
+  let stalled;
+  const offFirst = queue.subscribe(() => {
+    measured = row(second);
+    advance(2_000);
+  });
+  const offSecond = queue.subscribe(() => { stalled = queue.snapshot(); });
+  calls[1].progress(120, 200);
+  offFirst();
+  offSecond();
+  assert.equal(measured.bytesPerSecond, 120);
+  assert.equal(stalled.bytesPerSecond, 0);
+  assert.equal(row(second).bytesPerSecond, 0);
+  assert.equal(measured.bytesPerSecond, 120);
+  assert.equal(row(first), completed);
+  assert.equal(row(fourth), later);
+  queue.cancel(later);
+  assert.equal(row(fourth).result.kind, "canceled");
+  assert.equal(later.isQueued, true);
+  assert.equal("binding" in completed, false);
+  await calls[1].finish(copied(200));
+  await calls[2].finish(copied(20));
+});
+
+test("a second reader sees nested conflict, cancel, Quit and dismissal actions immediately", async () => {
+  const { queue, start, calls, work, question, row } = withHost();
+  const a = start("a");
+  const b = start("b");
+  const c = start("c");
+  await calls[0].finish(copied(10));
+  const completed = row(a);
+  const running = row(c);
+  let conflict;
+  const seen = [];
+  let sameResult;
+  queue.subscribe(() => {
+    const item = row(b);
+    if (conflict || item.result?.kind !== "exists") return;
+    conflict = item;
+    sameResult = row(b).result;
+    queue.keepBoth(item, "other");
+    queue.cancel(item);
+    queue.cancel(running);
+    work.at(-1).onQuitRequest();
+    queue.dismiss(completed);
+  });
+  queue.subscribe(() => seen.push(queue.snapshot()));
+  const result = { kind: "exists", sizes: { incoming: 50, existing: 20 } };
+  await calls[1].finish(result);
+  assert.equal(conflict.result, sameResult);
+  result.sizes.incoming = 15;
+  assert.equal(Reflect.set(conflict.result.sizes, "incoming", 100), false);
+  assert.equal(conflict.result.sizes.incoming, 50);
+  assert.equal(conflict.attempt, 1);
+  assert.equal(calls.length, 4);
+  assert.equal(calls[3].signal.aborted, false);
+  assert.equal(running.isCanceling, false);
+  assert.equal(seen[0].transfers[0], completed);
+  assert.equal(seen[0].transfers[2].isCanceling, false);
+  assert.ok(seen[1].transfers[2].isCanceling);
+  assert.equal(seen[2].quit, question());
+  assert.equal(seen[2].transfers.length, 3);
+  assert.equal(seen.length, 5);
+  for (const snapshot of seen.slice(-2)) {
+    assert.deepEqual(snapshot.transfers.map(job => job.id), [b, c]);
+    assert.equal(snapshot.transfers[0].attempt, 2);
+    assert.equal(snapshot.transfers[1].isCanceling, true);
+    assert.equal(snapshot.quit.phase, "question");
+  }
+  queue.answerQuit(question(), "cancel");
+  await calls[2].finish({ kind: "canceled" });
+  await calls[3].finish(copied(50));
+});
+
+test("a tick between slow writes updates the combined rate without counting the other copy’s first poll", async () => {
+  const { queue, start, calls, advance } = controlled();
+  const mib = 1 << 20;
+  start("slow");
+  start("fast");
+  // Two T914 traces. Kit reports zero and the first nonzero count at the
+  // same poll. Only later bytes have a measured interval.
+  advance(100);
+  calls[0].progress(0, 24 * mib);
+  calls[1].progress(0, 48 * mib);
+  calls[1].progress(2 * mib, 48 * mib);
+  for (const [elapsed, job, count] of [
+    [300, 1, 8], [100, 0, 1], [200, 0, 2], [100, 1, 18], [100, 0, 3], [200, 0, 4],
+  ]) {
+    advance(elapsed);
+    calls[job].progress(count * mib, (job === 0 ? 24 : 48) * mib);
+  }
+  const first = queue.snapshot();
+  assert.equal(first.transfers[0].bytesPerSecond, 4 * mib);
+  assert.equal(first.transfers[1].bytesPerSecond, undefined);
+  assert.equal(first.bytesPerSecond, undefined);
+  advance(100);
+  calls[1].progress(24 * mib, 48 * mib);
+  const next = queue.snapshot();
+  assert.equal(next.transfers[0].bytesPerSecond, 4 * mib * 1_000 / 1_100);
+  assert.equal(next.transfers[1].bytesPerSecond, 20 * mib);
+  assert.equal(next.bytesPerSecond, next.transfers[0].bytesPerSecond + 20 * mib);
+  assert.equal(next.transfers[1].fraction, 0.5);
+  await calls[0].finish(copied(24 * mib));
+  await calls[1].finish(copied(48 * mib));
 });

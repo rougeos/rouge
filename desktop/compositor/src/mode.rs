@@ -263,7 +263,7 @@ pub fn report(w: &Window) -> serde_json::Value {
 }
 
 /// How many configures a toplevel has been sent and not acknowledged.
-fn outstanding(tl: &ToplevelSurface) -> usize {
+pub(crate) fn outstanding(tl: &ToplevelSurface) -> usize {
     with_states(tl.wl_surface(), |s| {
         s.data_map.get::<XdgToplevelSurfaceData>().map_or(0, |d| d.lock().map_or(0, |d| d.pending_configures().len()))
     })
@@ -557,6 +557,7 @@ impl Comp {
                 None => (false, false, None),
             },
         };
+        let nobody = self.client_grab.as_ref().is_some_and(|g| g.nobody);
         if client.is_none() || self.client_grab.as_ref().is_some_and(|g| Some(&g.client) == client) {
             self.client_grab = None;
         }
@@ -571,14 +572,13 @@ impl Comp {
             // The keyboard was on the popup (or on what is left of it): back
             // to its toplevel if that is a window on screen (keys still
             // reach the client, as designed), else on (T441).
+            // Or it is on the root, where the pointer grab's end puts it, and
+            // that is a bar, which never takes it (T879).
             if let Some(root) = root {
-                let on_popup = keyboard.current_focus().is_some_and(|f| f != root && (!f.is_alive() || f.client().map(|c| c.id()).as_ref() == client));
+                let bar = self.layer_of(&root).is_some() && !self.layer_takes_keyboard(&root);
+                let on_popup = keyboard.current_focus().is_some_and(|f| if f == root { bar } else { !f.is_alive() || f.client().map(|c| c.id()).as_ref() == client });
                 if on_popup {
-                    if root.is_alive() && self.window_of(&root).is_some() {
-                        keyboard.set_focus(self, Some(root), smithay::utils::SERIAL_COUNTER.next_serial());
-                    } else {
-                        self.keyboard_to_top();
-                    }
+                    self.keyboard_after_menu(Some(root), nobody);
                 }
             }
         }
@@ -847,7 +847,7 @@ impl Comp {
             with(w, |m| m.saved = None);
             return;
         };
-        let r = self.on_usable(Rectangle::new(loc, crate::shape::geometry(w).size), bar_of(w));
+        let r = self.on_usable(w, Rectangle::new(loc, crate::shape::geometry(w).size));
         with(w, |m| m.saved = Some(r));
     }
 
@@ -860,18 +860,20 @@ impl Comp {
         // as its home (T361): fitted to the area as it is now.
         let home = self.home_restore(w);
         let r = match (home, saved) {
-            (Some(r), _) => self.on_usable(r, bar_of(w)),
-            (None, Some(r)) => self.on_usable(r, bar_of(w)),
+            (Some(r), _) => self.on_usable(w, r),
+            (None, Some(r)) => self.on_usable(w, r),
             // It never was Normal on the output (it mapped maximized or
-            // fullscreen): two thirds of the usable area, centered.
+            // fullscreen): two thirds of the usable area, or its client's
+            // smallest size, centered.
             (None, None) => {
                 let u = self.usable_rect();
                 let (uw, uh) = (u.size.w as i64, u.size.h as i64);
-                let s = Size::from(((uw * 2 / 3).max(1) as i32, (uh * 2 / 3).max(1) as i32));
-                self.on_usable(Rectangle::new(
+                let min = Comp::smallest_of(w);
+                let s = Size::from(((uw * 2 / 3).max(min.w as i64).max(1) as i32, (uh * 2 / 3).max(min.h as i64).max(1) as i32));
+                self.on_usable(w, Rectangle::new(
                     (clamp_to(u.loc.x as i64 + (uw - s.w as i64) / 2, i32::MIN as i64, i32::MAX as i64), clamp_to(u.loc.y as i64 + (uh - s.h as i64) / 2, i32::MIN as i64, i32::MAX as i64)).into(),
                     s,
-                ), bar_of(w))
+                ))
             }
         };
         // The restore's configure is not sent yet: `mode_apply` notes it.
@@ -903,16 +905,19 @@ impl Comp {
         ))
     }
 
-    /// A content rectangle kept on the usable area with `bar` points above
-    /// it for a server frame's bar (Astra 16): its size at most the area's
-    /// less the bar (at least one point), its place such that it and its
-    /// bar are inside. An empty area gives its corner.
-    fn on_usable(&self, r: Rectangle<i32, Logical>, bar: i32) -> Rectangle<i32, Logical> {
+    /// A window's content rectangle kept on the usable area with a server
+    /// frame's bar above it (Astra 16): its size at most the area's less the
+    /// bar (at least one point), but no smaller than its client's smallest
+    /// (T956), its place such that it and its bar are inside, or at the
+    /// area's start on a side too long for it. An empty area gives its
+    /// corner.
+    fn on_usable(&self, window: &Window, r: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
         let u = self.usable_rect();
-        let bar = bar.clamp(0, (u.size.h - 1).max(0)) as i64;
+        let min = Comp::smallest_of(window);
+        let bar = bar_of(window).clamp(0, (u.size.h - 1).max(0)) as i64;
         let (ux, uy, uw, uh) = (u.loc.x as i64, u.loc.y as i64 + bar, u.size.w.max(1) as i64, (u.size.h as i64 - bar).max(1));
-        let w = clamp_to(r.size.w as i64, 1, uw);
-        let h = clamp_to(r.size.h as i64, 1, uh);
+        let w = clamp_to(r.size.w as i64, 1, uw.max(min.w as i64));
+        let h = clamp_to(r.size.h as i64, 1, uh.max(min.h as i64));
         let x = clamp_to(r.loc.x as i64, ux, ux + uw - w as i64);
         let y = clamp_to(r.loc.y as i64, uy, uy + uh - h as i64);
         Rectangle::new((x, y).into(), (w, h).into())

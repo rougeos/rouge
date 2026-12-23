@@ -20,11 +20,11 @@
 //! during it.
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 use kit_core::backend::CLOSING_BOUND;
-use kit_core::protocol::{ClosingReason, Event};
+use kit_core::protocol::{ClosingReason, Event, Hold};
 use rune::{CloseResponse, QuitCleanup, Tx};
 
 use crate::host::Host;
@@ -47,6 +47,8 @@ static PENDING: Mutex<Option<(QuitCleanup, Instant)>> = Mutex::new(None);
 static CLOSE_ASKED: AtomicBool = AtomicBool::new(false);
 /// A signal asked the app to end.
 static ENDED: AtomicBool = AtomicBool::new(false);
+/// The app's end was asked for (`Handle::quit`: a signal, or the app itself), before `closing`.
+static QUIT_ASKED: AtomicBool = AtomicBool::new(false);
 /// `closing` has begun ([`cleanup`]): the first signal from now on is the ending already under
 /// way, and one after it ends the process at once.
 static CLOSING: AtomicBool = AtomicBool::new(false);
@@ -59,15 +61,27 @@ pub(crate) static RUNS_WITHOUT_WINDOW: AtomicBool = AtomicBool::new(false);
 /// The app's window is open: from the start unless it starts without one, and for an app that
 /// runs without a window as it opens and closes it (launches.rs brings it forward then).
 pub(crate) static WINDOW_OPEN: AtomicBool = AtomicBool::new(false);
+/// The close of a kept app's window, held while the app answers it: its number, 0 for none.
+static HELD: AtomicU64 = AtomicU64::new(0);
+/// How long the app has to answer a held close. A window that would not go for longer reads as one
+/// that ignored the press; an answer is one commit, of some milliseconds.
+const HOLD_BOUND: Duration = Duration::from_millis(500);
 
-/// The renderer's hook for a close the person asked for. For an app that runs without a window,
-/// the window closes and the process goes on: the app is told (`windowclosed`), and no `closing`
-/// comes (docs/app-structure.md, "An app that runs without a window"); if its thread has ended, the
-/// process ends with the window ([`crate::busy::end_without_app`]). For any other: noted, and
-/// made a quit. Such an app has one window, so its close ends the process either way; as a quit
-/// the window is hidden for the wait rather than gone, and with it the way to run the app's
-/// JavaScript on the interface thread (node-host's here.rs posts each run of Node's loop through
-/// the window's state).
+/// The renderer's hook for a close the person asked for. A window that stays keeps it out
+/// ([`crate::window::refuses_close`]): nothing happens, and nothing is told, whichever way the
+/// close came and whatever the compositor drew.
+///
+/// For an app that runs without a window, the window closes and the process goes on: the app is
+/// told (`windowclosed`), and no `closing` comes (docs/app-structure.md, "An app that runs without
+/// a window"); if its thread has ended, the process ends with the window
+/// ([`crate::busy::window_gone`]). While it has work under way the close is held first
+/// ([`hold_close`]).
+///
+/// For any other: noted, and made a quit, or a question while it has work under way
+/// ([`crate::unfinished`]). Such an app has one window, so its close ends the process either way;
+/// as a quit the window is hidden for the wait rather than gone, and with it the way to run the
+/// app's JavaScript on the interface thread (node-host's here.rs posts each run of Node's loop
+/// through the window's state).
 ///
 /// When an app can have several windows, this must change: only the close of its last window
 /// becomes a quit (and notes the reason `closed`); the close of any other returns
@@ -75,19 +89,71 @@ pub(crate) static WINDOW_OPEN: AtomicBool = AtomicBool::new(false);
 /// the event is the process's, not a window's). Posting Node's runs through a window that is still
 /// open, not through the one closing, keeps the interface thread's handlers running meanwhile.
 pub(crate) fn close_requested(_: &mut Host, tx: &mut Tx) -> CloseResponse {
+    if crate::window::refuses_close() {
+        crate::trace_window("close-refused", "");
+        crate::busy::expect_answer();
+        return CloseResponse::Defer;
+    }
     if RUNS_WITHOUT_WINDOW.load(Ordering::Relaxed) {
-        WINDOW_OPEN.store(false, Ordering::Relaxed);
-        crate::trace_window("closed-by-person", &format!(r#""connected":{}"#, crate::connected()));
-        if crate::busy::gone() {
-            crate::busy::end_without_app();
+        if crate::unfinished::is_under_way() {
+            hold_close();
+            return CloseResponse::Defer;
         }
-        // Held until the app's thread connects, when it has not yet (launches.rs).
-        crate::launches::send_or_hold(Event::WindowClosed);
+        closed_by_person(None);
         return CloseResponse::Close;
+    }
+    if crate::unfinished::holds_quit() {
+        return CloseResponse::Defer;
     }
     CLOSE_ASKED.store(true, Ordering::Relaxed);
     tx.quit();
     CloseResponse::Defer
+}
+
+/// A kept app's window goes, closed by the person.
+fn closed_by_person(hold: Option<Hold>) {
+    WINDOW_OPEN.store(false, Ordering::Relaxed);
+    crate::trace_window("closed-by-person", &format!(r#""connected":{}"#, crate::connected()));
+    crate::busy::window_gone();
+    // Held until the app's thread connects, when it has not yet (launches.rs).
+    crate::launches::send_or_hold(Event::WindowClosed { hold });
+}
+
+/// The close of the window of a kept app with work under way: the app is told, and the window stays
+/// until it has answered (`Request::Window`). So an app that answers with another `<Window>`, the one
+/// that shows the work, has its content drawn in the window that is there, and something stays on
+/// screen the whole time. After HOLD_BOUND the window goes as it would have. Pressed again
+/// meanwhile, nothing more happens.
+fn hold_close() {
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    if HELD.load(Ordering::SeqCst) != 0 {
+        return;
+    }
+    let hold = LAST.fetch_add(1, Ordering::Relaxed) + 1;
+    HELD.store(hold, Ordering::SeqCst);
+    crate::trace_window("close-held", "");
+    let _ = std::thread::Builder::new().name("kit-held-close".into()).spawn(move || {
+        std::thread::sleep(HOLD_BOUND);
+        let Some(h) = crate::HANDLE.get() else { return };
+        let app = h.app.clone();
+        h.app.update_if(move |_, _| {
+            if HELD.compare_exchange(hold, 0, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+                closed_by_person(Some(Hold::Over));
+                app.close();
+            }
+            false
+        });
+    });
+    crate::emit(Event::WindowClosed { hold: Some(Hold::Asked) });
+}
+
+/// The app says whether its window is open: whether that answers a held close.
+pub(crate) fn answers_held_close(open: bool) -> bool {
+    let answers = HELD.swap(0, Ordering::SeqCst) != 0;
+    if answers {
+        crate::trace_window("close-answered", &format!(r#""open":{open}"#));
+    }
+    answers
 }
 
 /// How long after the app has unmounted its closed window's content the allocator is asked to give
@@ -116,6 +182,16 @@ pub(crate) fn tree_emptied() {
         unsafe { libc::malloc_trim(0) };
         *LAST_RELEASE_MS.lock().unwrap() = Some(t.elapsed().as_secs_f64() * 1000.0);
     });
+}
+
+/// The app's end is asked for: nothing takes it back.
+pub(crate) fn quit_asked() {
+    QUIT_ASKED.store(true, Ordering::SeqCst);
+}
+
+/// Whether the app is ending: its end was asked for, or `closing` has begun.
+pub(crate) fn ending() -> bool {
+    QUIT_ASKED.load(Ordering::SeqCst) || CLOSING.load(Ordering::SeqCst)
 }
 
 /// The renderer's quit-cleanup hook: the process is about to end.

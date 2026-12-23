@@ -11,9 +11,11 @@
 //   knows the interface calls the app on the session bus; one that does not runs its Exec. The
 //   kinds it opens (`kit.opens`, T558) are its `MimeType=`, which every standard caller reads
 //   before it asks an app to open a file, and its Exec ends with `--files %F`, the paths a
-//   launcher that runs it opens; an app that opens nothing has neither. The schemes of the links
-//   it takes (`kit.links`, T646) are in the same line, as `x-scheme-handler/SCHEME`; a link comes
-//   by the bus alone, so one that runs the Exec starts the app without it.
+//   launcher that runs it opens; an app that opens nothing has neither. An app that only shows files
+//   (`kit.opensReadOnly`, D239) says so in a line of ours, `X-Rouge-OpensReadOnly=true`. The schemes
+//   of the links it takes (`kit.links`, T646) are in the same line as its kinds, as
+//   `x-scheme-handler/SCHEME`; a link comes by the bus alone, so one that runs the Exec starts the
+//   app without it.
 // - dbus-1/services/<id>.service: the bus starts the app through the user manager
 //   (`SystemdService=`), never by itself (`Exec=/bin/false`).
 // - systemd/user/app-<id>.service: the unit, named as spec 32 names an app's unit (the id escaped
@@ -28,9 +30,9 @@
 //   restarted. No unit has a start limit (T693). A start that ends before it owns its name has the
 //   launches that wait for it answered by the unit's `ExecStopPost=` (T714). The unit is Type=dbus,
 //   BusName= the app's id: it follows the app's name (T579).
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { readDeclaration, unitName, unitNameProblem } from "./declaration.mjs";
+import { readDeclaration, refuseUnknownFields, unitName, unitNameProblem } from "./declaration.mjs";
 
 export { systemdEscape, unitName } from "./declaration.mjs";
 import { DEFAULT_LAUNCHER, pathProblem } from "./piece.mjs";
@@ -47,6 +49,12 @@ export function mimeTypes(decl) {
   const kinds = [...(decl.opens ?? []), ...(decl.links ?? []).map((scheme) => `x-scheme-handler/${scheme}`)];
   return kinds.length ? [`MimeType=${kinds.map((k) => oneLine("MimeType", k)).join(";")};`] : [];
 }
+
+/** The desktop entry's line of an app that only shows files (`kit.opensReadOnly`, D239), none for any
+ *  other. Who gives such an app a file reads it there, and gives it for reading alone. The base
+ *  system's check of the image's entries knows the key and refuses a misspelt one
+ *  (os/tools/desktop-entries-check, OWN_KEYS). */
+export const opensReadOnly = (decl) => (decl.opensReadOnly ? ["X-Rouge-OpensReadOnly=true"] : []);
 
 /**
  * The three files for the app whose declaration is `decl` (readDeclaration), as
@@ -79,6 +87,7 @@ export function serviceFiles(decl, { installed, bundle = "dist/app.mjs", launche
       // for a plain start), so that an open reaches the app as one: never a plain start.
       `Exec=${start}${decl.opens?.length ? " --files %F" : ""}`,
       ...mimeTypes(decl),
+      ...opensReadOnly(decl),
       "DBusActivatable=true",
       "",
     ].join("\n"),
@@ -132,10 +141,13 @@ export function serviceFiles(decl, { installed, bundle = "dist/app.mjs", launche
   };
 }
 
-/** `kit-react service-files`: the app in `dir`, its files written under `out`; their paths. */
+/** `kit-react service-files`: the app in `dir`, its files written under `out`; their paths. Refuses a
+ *  field that is none of the declaration's, as a package does, and then writes nothing. */
 export function writeServiceFiles(dir, out, opts) {
   if (!out) throw new Error("--out DIR is missing: the folder the three files are written under");
   const files = serviceFiles(readDeclaration(dir), opts);
+  const file = join(dir, "package.json");
+  refuseUnknownFields(file, JSON.parse(readFileSync(file, "utf8")).kit);
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(out, path)), { recursive: true });
     writeFileSync(join(out, path), text);

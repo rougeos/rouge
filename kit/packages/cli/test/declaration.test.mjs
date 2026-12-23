@@ -126,6 +126,17 @@ test("the place an app opens files and folders in is declared by a word, and che
   for (const place of PLACES) assert.match(rust, new RegExp(`^            "${place}" => Ok\\(Within\\(`, "m"), place);
 });
 
+test("an app says with true that it only shows files, with or without kinds it opens (D239, T920)", () => {
+  const viewer = { id: "com.rougeos.Preview", opens: ["image/png"] };
+  assert.equal(withApp({ ...viewer, opensReadOnly: true }, readDeclaration).opensReadOnly, true);
+  assert.equal(withApp({ id: "com.rougeos.Mail", opensReadOnly: true }, readDeclaration).opensReadOnly, true);
+  for (const editor of [viewer, { ...viewer, opensReadOnly: false }]) assert.ok(!("opensReadOnly" in withApp(editor, readDeclaration)));
+  for (const bad of ["true", "", 1, null, ["image/png"]]) {
+    assert.throws(() => withApp({ ...viewer, opensReadOnly: bad }, readDeclaration), /kit.opensReadOnly must be true or false/, JSON.stringify(bad));
+  }
+  assert.throws(() => withApp({ hasWindow: false, opensReadOnly: true }, readDeclaration), /kit.opensReadOnly is for an app with a window/);
+});
+
 test("only Settings declares the links to its pages, and no app another scheme (T646)", () => {
   const settings = { id: "com.rougeos.Settings", links: ["rouge-settings"] };
   assert.deepEqual(withApp(settings, readDeclaration).links, ["rouge-settings"]);

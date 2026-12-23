@@ -48,6 +48,10 @@
 //   docs/app-structure.md, "What an app opens"), by a word: "home", the person's Home. An open
 //   launch for a path outside it is refused before any of the app's code runs. Only beside
 //   `opens`. Default none: any place.
+// - `opensReadOnly`: true for an app that only shows the files a person gives it, from Files or in
+//   an Open dialog (D239, T920): its desktop entry says so (service-files.mjs, `opensReadOnly`),
+//   and an app in a sandbox then gets each file for reading alone. For the whole app, with or
+//   without `opens`. Only for an app with a window. Default false: reading and saving.
 // - `links`: the schemes of the links the app is opened with (T646,
 //   docs/app-structure.md, "Links"): `["rouge-settings"]`. Only a scheme of LINK_SCHEMES, by the app
 //   it belongs to: today Settings, for the links to its pages. An open with such a link reaches the
@@ -63,9 +67,9 @@ import { join, resolve } from "node:path";
 /** The namespace of our own apps' ids: the one place it is written. */
 export const APP_ID_NAMESPACE = "com.rougeos";
 
-/** Every field of the declaration. A package refuses any other (package.mjs): a new field is added
- *  here and in readDeclaration. */
-export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "minSize", "size", "titleBar", "runsWithoutWindow", "actions", "opens", "opensWithin", "links"];
+/** Every field of the declaration. A package and an app's files in the image refuse any other
+ *  (refuseUnknownFields): a new field is added here and in readDeclaration. */
+export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "minSize", "size", "titleBar", "runsWithoutWindow", "actions", "opens", "opensWithin", "links", "opensReadOnly"];
 
 /** The most kinds an app may declare in kit.opens: the native side's bound
  *  (crates/core/src/opens.rs, MAX_DECLARED), which refuses more and opens nothing. A test on each
@@ -214,6 +218,8 @@ export function readDeclaration(dir = process.cwd()) {
     if (!PLACES.includes(kit.opensWithin)) throw new Error(`${file}: kit.opensWithin must be ${PLACES.map((p) => JSON.stringify(p)).join(" or ")}, not ${JSON.stringify(kit.opensWithin)}`);
     if (!kit.opens?.length) throw new Error(`${file}: kit.opensWithin is for an app that opens files or folders (kit.opens names none)`);
   }
+  if (kit.opensReadOnly !== undefined && typeof kit.opensReadOnly !== "boolean") throw new Error(`${file}: kit.opensReadOnly must be true or false`);
+  if (kit.opensReadOnly === true && kit.hasWindow === false) throw new Error(`${file}: kit.opensReadOnly is for an app with a window (kit.hasWindow is false)`);
   if (kit.links !== undefined) {
     if (!Array.isArray(kit.links)) throw new Error(`${file}: kit.links must be a list of schemes ("rouge-settings")`);
     if (!kit.links.length) throw new Error(`${file}: kit.links names no scheme: leave it out`);
@@ -251,9 +257,18 @@ export function readDeclaration(dir = process.cwd()) {
     ...(kit.titleBar ? { titleBar: kit.titleBar } : {}),
     ...(kit.opens?.length ? { opens: [...kit.opens] } : {}),
     ...(kit.opensWithin ? { opensWithin: kit.opensWithin } : {}),
+    ...(kit.opensReadOnly ? { opensReadOnly: true } : {}),
     ...(kit.links ? { links: [...kit.links] } : {}),
     ...(kit.actions?.length ? { actions: kit.actions.map((a) => ({ name: a.name, ...(a.input ? { input: a.input } : {}) })) } : {}),
   };
+}
+
+/** Refuses a field of `kit`, the section of the package.json `file`, that is none of the declaration's:
+ *  a misspelt `opensReadOnly` would leave an app able to save, with nobody told (T920). */
+export function refuseUnknownFields(file, kit) {
+  for (const key of Object.keys(kit)) {
+    if (!DECLARED_FIELDS.includes(key)) throw new Error(`${file}: kit.${key} is not a field of the declaration (${DECLARED_FIELDS.join(", ")})`);
+  }
 }
 
 /**

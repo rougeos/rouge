@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:26Z
+updated: 2026-12-23T19:10Z
 ---
 
 ## Goal
@@ -243,3 +243,12 @@ Lean: 1
   - Hosted run 51362524548, with x86_64, and a job on the build machine replace the two sent a few minutes before.
 - 2026-12-23T15:26Z Head 0a65f4799 passed every arm64 part and macOS in hosted run 51362524548. Of this step's tests 26 passed and one was skipped (namespaces, which the hosted machine does not allow); the one that hung took 0.12 s.
   - Still open: x86_64 in the same run, and the build machine's job that runs the tests three times and takes each repair out again.
+- 2026-12-23T15:37Z T625, build machine at 0a65f4799 (arm64): the module built, the package's tests passed three times over (27, 1 skipped: no namespaces there), and all ten faults put back one by one made their own test fail, tonight's two among them (glibc's `signal` in the child; a manager that is gone for a moment). Hosted run 51362524548: arm64 and macOS green, unit-pictures read; x86_64 built and its six parts are going since 15:29Z. I read them when they end and tell you. The commit to land stays 0a65f4799.
+- 2026-12-23T15:49Z T625: x86_64 is read, and run 51362524548 at 0a65f4799 is green whole, both architectures and macOS. The package's tests on x86_64: 27, 26 passed, 0 failed, 1 skipped (namespaces, not allowed on that machine); the sixteen files took 0.17 s, and the test of a manager that is gone for a moment passed. No FAIL in any x86_64 part. The UNJUDGED lines there are not of this step: two in conformance on a slow runner (canvas.switch, scroll-bar.holds-after-glide), the rest are components' checks that need the compositor, which that part does not have.
+  - Please land the commit 0a65f4799, not the branch by name: I have now pushed T850 on top of it (e71c005ff), which brings T714's branch and main in.
+- 2026-12-23T17:29Z This task's own work landed on main (1ce391b4a). What is left waits for a word, and the work since then is on other tasks.
+  - T850 and T773: with the coordinator, for the joint tree, at 4347faa88.
+  - T646: with both outside readers, at 9b06f13fd.
+  - The dialogs: T935 has the design page and the service's half. The framework's half is this agent's to build, once the page is accepted.
+  - The portal's app chooser is not started: it waits for the coordinator's word.
+- 2026-12-23T19:10Z No work left here: the default apps are on main. The same agent is on T935 (dialogs for other apps), where the log goes on.

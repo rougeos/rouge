@@ -39,6 +39,8 @@
 //!   or judged, or is left unread when the connection closes (the bus then answers its caller
 //!   `NoReply`). Then the name is let go, and what the bus had already routed here is read for at most
 //!   DRAIN_WITHIN. Our launcher sends a launch answered `Ending` again, to the next process.
+//! - [`work_line`]: the one thing asked of the system bus, a line in the login service's list
+//!   (work_line.rs, T858).
 //!
 //! **What a launch is answered, when a start by the bus takes it before the app's code has loaded**
 //! (T714). One value says where that code stands ([`Code`]), under the gate's lock with the replies that
@@ -109,6 +111,9 @@ const HANDOVER_WITHIN: Duration = Duration::from_secs(1);
 /// How long a start through the unit waits for the app to own its name. The time a launch sent to the
 /// app waits for its answer is not counted.
 const UNIT_WITHIN: Duration = Duration::from_secs(10);
+/// The login service, and how long it may take to give a line ([`work_line`]).
+const LOGIN: &str = "org.freedesktop.login1";
+const WORK_LINE_WITHIN: Duration = Duration::from_secs(5);
 /// How long a launch that a start by the bus gave the app waits for its answer while the app's code
 /// loads (T714), counted from the first that waits. Past it the launch is answered as taken,
 /// which it was: an app that hangs as it loads is the desktop's to show, not the caller's to wait for.
@@ -1006,16 +1011,33 @@ fn claim_name(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens: Opens
     Claim::Refused(format!("{id} is ending and its name is still held after {} s: start it again", HANDOVER_WITHIN.as_secs()))
 }
 
-/// Whether this start is in a Flatpak's sandbox, from its own root, and then its listing for its
-/// copies (T661). A root that cannot be read is not a sandbox's: callers are then asked about as
-/// outside one, and refused where they cannot be read. A sandboxed start that cannot list itself
-/// says once why. It then runs if the app's name is free, and ends if it is held ([`forward`]).
-fn sandbox_of(conn: &Connection, id: &str) -> Sandbox {
+/// Whether this process is in a Flatpak's sandbox, from its own root. A root that cannot be read is
+/// not a sandbox's.
+pub(crate) fn is_sandboxed() -> bool {
     let root = copies::root();
-    let is_sandboxed = if root == Path::new("/") { our_root().is_some_and(|(_, has_info)| *has_info) } else { root.join(".flatpak-info").exists() };
-    if !is_sandboxed {
+    if root == Path::new("/") { our_root().is_some_and(|(_, has_info)| *has_info) } else { root.join(".flatpak-info").exists() }
+}
+
+/// A line in the login service's list, that a sign-out, a restart or a shutdown would cut `text`
+/// short: there until what is returned is closed. Or why there is none. No password is asked for: a
+/// caller the service would ask for one is refused.
+pub(crate) fn work_line(text: &str) -> Result<OwnedFd, String> {
+    let conn = Connection::system_timeout(SETUP_WITHIN).map_err(|e| launch::printable(&e.to_string()))?;
+    let who = crate::first_content::app_id().unwrap_or("an app");
+    let args = ("shutdown", who, launch::printable(text), "block-weak");
+    conn.call(Some(LOGIN), "/org/freedesktop/login1", Some("org.freedesktop.login1.Manager"), "Inhibit", &args, WORK_LINE_WITHIN)
+        .map_err(|e| launch::printable(&e.to_string()))
+}
+
+/// This start's listing for its copies, in a sandbox (T661). Where the root cannot be read, callers
+/// are asked about as outside one, and refused where they cannot be read. A sandboxed start that
+/// cannot list itself says once why. It then runs if the app's name is free, and ends if it is held
+/// ([`forward`]).
+fn sandbox_of(conn: &Connection, id: &str) -> Sandbox {
+    if !is_sandboxed() {
         return Sandbox::None;
     }
+    let root = copies::root();
     let began = Instant::now();
     let bus: Result<String, _> = conn.call(Some(BUS), BUS_PATH, Some(BUS), "GetId", &(), SETUP_WITHIN);
     let listed = bus

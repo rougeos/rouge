@@ -129,7 +129,6 @@ const Center = tiwi(Row)`
 const Shape = tiwi(Row)`
   items-start
   transition
-  spring-smooth
 `;
 
 const Corner = tiwi.view`
@@ -138,15 +137,14 @@ const Corner = tiwi.view`
 `;
 
 // The black under the notch: as wide as the notch and inside the bar while nothing shows, so it
-// is not seen; down, and as wide as what it holds, while it shows the title. Its size moves on a
-// spring with no bounce.
+// is not seen; down, and as wide as what it holds, while it shows the title. Its size moves in
+// 0.15 s with no bounce, as the owner has seen it; its place in the standard motion is T614's.
 const Pill = tiwi.view`
   overflow-hidden
   bg-black
   rounded-b-[16px]
   corner-continuous
   transition
-  spring-smooth
 `;
 
 const Content = tiwi(Row)`

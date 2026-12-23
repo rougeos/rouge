@@ -1,7 +1,10 @@
 // The session's files for an app (node/service-files.mjs): what kit-react service-files writes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { serviceFiles, systemdEscape, unitName } from "../node/service-files.mjs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { opensReadOnly, serviceFiles, systemdEscape, unitName, writeServiceFiles } from "../node/service-files.mjs";
 import { endedWell } from "../node/did-not-start.mjs";
 
 const keys = (text) => text.split("\n").filter((l) => l.includes("=") && !l.startsWith("#")).map((l) => l.slice(0, l.indexOf("=")));
@@ -98,6 +101,40 @@ test("the kinds the app opens are its desktop entry's MimeType, with %F in its E
   const none = serviceFiles({ id: "com.rougeos.Tasks", name: "Tasks" }, { installed: "/usr/lib/rouge/apps/tasks" });
   assert.doesNotMatch(none["applications/com.rougeos.Tasks.desktop"], /MimeType/);
   assert.match(none["applications/com.rougeos.Tasks.desktop"], /^Exec=\/usr\/bin\/kit-react start --app \/usr\/lib\/rouge\/apps\/tasks --bundle \/usr\/lib\/rouge\/apps\/tasks\/dist\/app\.mjs$/m);
+});
+
+test("an app that only shows files says so in its desktop entry, and changes nothing else (D239, T920)", () => {
+  const made = (extra) => serviceFiles({ id: "com.rougeos.Preview", name: "Preview", opens: ["image/png"], ...extra }, { installed: "/usr/lib/rouge/apps/preview" });
+  const [viewer, editor] = [made({ opensReadOnly: true }), made({})];
+  const entry = "applications/com.rougeos.Preview.desktop";
+  assert.match(viewer[entry], /^MimeType=image\/png;\nX-Rouge-OpensReadOnly=true$/m);
+  assert.doesNotMatch(editor[entry], /X-Rouge/);
+  assert.deepEqual({ ...viewer, [entry]: viewer[entry].replace("X-Rouge-OpensReadOnly=true\n", "") }, editor);
+});
+
+test("the line is the one the base system's check of the image's entries knows", () => {
+  const check = readFileSync(new URL("../../../../os/tools/desktop-entries-check", import.meta.url), "utf8");
+  const [key, value] = opensReadOnly({ opensReadOnly: true })[0].split("=");
+  assert.match(check, new RegExp(`^OWN_KEYS = \\{.*"${key}": \\([^)]*"${value}"`, "m"));
+});
+
+test("a field that is none of the declaration's is refused, as a package refuses it, and nothing is written (T920)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "kit-files-"));
+  const out = join(dir, "out");
+  const made = (extra) => {
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "preview", kit: { id: "com.rougeos.Preview", name: "Preview", opens: ["image/png"], ...extra } }));
+    return writeServiceFiles(dir, out, { installed: "/usr/lib/rouge/apps/preview" });
+  };
+  try {
+    for (const wrong of ["opensReadonly", "OpensReadOnly", "permissions"]) {
+      assert.throws(() => made({ [wrong]: true }), new RegExp(`package\\.json: kit\\.${wrong} is not a field of the declaration \\(id, name, .*opensReadOnly\\)$`));
+      assert.ok(!existsSync(out), wrong);
+    }
+    made({ opensReadOnly: true });
+    assert.match(readFileSync(join(out, "applications/com.rougeos.Preview.desktop"), "utf8"), /^X-Rouge-OpensReadOnly=true$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("the links an app takes are in its desktop entry's MimeType, and in its Exec there is no place for one (T646)", () => {

@@ -157,7 +157,9 @@ a shortening are read from it and sent as `placed`. Nothing else is needed from 
 - **Shadow.** The surface is larger than the menu by 24 pt a side (`shadow-menu` reaches about
   16 pt below), transparent, our shadow drawn in it. Its window geometry is the menu's rect, so
   placement ignores the margin (the renderer does both). macOS's own shadow is off, so both
-  systems look the same. A press in the margin counts as outside.
+  systems look the same. On Wayland the margin takes no input: the surface's input region is the
+  menu's rect. What lies under the margin hears the pointer, and a press there is one outside. The
+  margin took input until T879, and hid a menu bar's next title from the pointer.
 - **Corners.** The menu draws its own radius (12) in its transparent surface. Under the desktop's
   rounded screen corners a popup is cut like its window (the compositor's known limit).
 - **The material (D226).** In the window, a menu blurs what its window drew under it. In its own
@@ -168,7 +170,9 @@ a shortening are read from it and sent as `placed`. Nothing else is needed from 
   frame is already blurred. The compositor draws its one fixed material; the tint stays our
   pixels. Its `state(drawn)` event says whether blur is drawn; when it is 0, the menu draws the
   opaque form. The backend needs the popup's `wl_surface` for this (P4).
-- **Until T530 lands,** a menu in its own surface draws the opaque form. That is a visible change
+- **Until T530 lands,** a menu in its own surface draws the opaque form: any element with a blur
+  behind it, built for a popup, has its color made opaque over the content's, and no blur. Before,
+  about 5% of what lay under a menu showed through, sharp. That is a visible change
   from today's menus, which blur their window's content. An owner's call (section 14).
 - **macOS.** Blur behind a panel needs the system's own material view under our drawing, whose
   look is Apple's, not D226's numbers exactly. Until decided, the opaque form there too.
@@ -218,7 +222,7 @@ differs:
 
 - The parent is a layer surface (`zwlr_layer_surface_v1.get_popup`), and the bar's tree runs in
   the renderer's shell overlay (`shell.rs`), not a window. The popup host binds to a window only:
-  P5.
+  P5. Section 17 is the plan for it (T879).
 - The bar never has the keyboard. A menu opened from it by a press gets a grab (the client has
   the pointer); one opened by a key (a system shortcut) has no serial of its own and needs
   another route, later.
@@ -329,13 +333,12 @@ into the image's, whose element names its own features); the popup path runs onl
 `KIT_OVERLAY_SURFACES=1`. It becomes the default only once all of these hold (the coordinator,
 2026-12-22 and 2026-12-23):
 
-- **Screen readers (P2).** With the switch on, a popup menu's items are in no inspect or
-  accessibility tree, so a screen reader cannot read a menu. P2 brings them in, once, in window
-  points, before the switch can ever be the default.
+- **Screen readers (P2):** done on Linux (section 18), which is what the default there waits for. On
+  macOS a popup menu's items are in the inspect tree and are read by no screen reader yet.
 - **The material behind a popup (T530).** On our desktop, the compositor's blur behind a popup's
   region. On macOS the material stays opaque until the owner rules (section 14, item 5).
-- **The safe triangle across surfaces,** with a check that moves through it and one that leaves
-  it (`os.<path>.triangle`, `triangle-out`).
+- **The safe triangle across surfaces:** done, with a check that moves through it and one that
+  leaves it (`os.<path>.triangle`, `triangle-out`).
 - **The cost:** one frame at 60 Hz at most over the in-window menu, from the press to the first
   frame, on the laptop's GPU (measured at its trial). On the CPU painter it is about 8 ms, all
   after the view (the surface's creation, its configure and its first paint); the figures are in
@@ -344,3 +347,172 @@ into the image's, whose element names its own features); the popup path runs onl
   a menu reaches no window and the keyboard goes back to the menu's own (D63); the check's lines
   (`os.surface.focus-away-consumed`, `focus-away-second`, `reactivated`) pass, and no
   right-click needs a second press.
+
+## 17. A menu out of a shell surface (T879)
+
+The coordinator, 2026-12-23: everything of the bar stands on this (the system menu, the apps'
+menus, the Control Center, T868's sign), so it comes before screen readers (P2). A developer writes
+`Menu` in a `<ShellSurface>` as in a window.
+
+**Always in a surface of its own.** In a shell surface a menu has no other place: the bar's is 126
+points tall. So there the popup path is on whatever `KIT_OVERLAY_SURFACES` says. Accepted for the
+first version: a screen reader does not read such a menu yet, and its material is opaque until the
+compositor's blur covers popups (T530).
+
+**The compositor.** Its rules allow such a popup:
+
+- A popup's grab is accepted from a layer surface, for a press the client itself received (its last
+  16 inputs are remembered) while it has the pointer. The bar need not have the keyboard.
+- Such a popup is kept within the whole output, not the usable area.
+- No headless step opened a popup from a layer surface. `bar_menus` does: opened by a press, the
+  keyboard in the menu, then each way it can end, the keyboard back where it was.
+- What it had to learn: a bar never takes the keyboard, so when its menu ends the keyboard goes to
+  the active window, never to the menu's root, and to nobody when no window is active. A bar's press
+  still opens its next title's menu, though the keyboard went to the window between the two. A layer
+  surface that goes takes its open menu's grab with it.
+
+**The renderer (P5, `popup-of-layer`).** A layer surface and the popups share one connection, so a
+popup needs only another kind of parent. From its window a popup host takes four things, and an
+overlay on a layer surface has each:
+
+| | From a window | From a layer surface |
+| --- | --- | --- |
+| Parent object | its `xdg_surface`, given to `get_popup` | none given to `get_popup`; then the layer surface's own `get_popup`, before the first commit |
+| The press for the grab | the record of presses, by the window's surface | the same record, by the layer surface: it holds the presses of every surface of the app |
+| Geometry | the window's geometry | the surface's size, from 0, 0 |
+| Scale and wake | the window's handle | the overlay's handle |
+
+- `PopupHost::bind_overlay` beside `bind_window`; the rest of the host does not change.
+- The popups go before their parent, as the protocol asks: just before the renderer destroys a
+  layer surface, for whatever reason (hidden, closed, made again), it ends the popups that hang from
+  it, topmost first, and tells their host.
+
+**Our backend.** `popups.rs` binds to the window when it is made; for a shell app it binds once to the
+overlay the tree lives in, which finds its layer surface anew each time it is shown. `enabled()` is
+true for a shell app. The rest works on the tree and stays.
+
+**Along the bar with a menu open.** The pointer's moves over the bar still reach it, being the same
+app's surface, but only where no menu lies over it. A menu opens 2 points under its title and its
+surface reaches 24 further on each side, over the titles beside it, so that margin takes no input
+(section 8; the renderer's `popup-shadow-takes-no-input`).
+
+- The next menu opens after the first is destroyed, with the first press's serial.
+- A menu bar hears the pointer over its other titles through live areas laid over them, which it
+  puts inside the open menu's overlay (`menuBar.tsx`). In a popup they had no title to stand on, so a
+  popup path had no such moves, in a window either. They stay in the window now, above the layer that
+  catches a press outside the menu.
+- The keyboard goes to the window and back between two menus, in one turn of the compositor. The
+  window's look does not change.
+
+**Opened by a key** (not in the first version). The bar reads the system's keys from the
+compositor's feed, so it has no input of its own to show for a grab. The way: the compositor accepts
+a popup's grab without one from a piece whose file says `keys = system`, for a short time after a
+key it told that piece of, once for each key. The right stays in the piece's file, as the keys
+themselves do; no other app gains anything. It needs a word in the popup's request that says which
+key it answers, so it is designed with the shortcut that first needs it.
+
+**Checks,** each seen to fail without the change: the compositor's step above; and on our
+compositor, a test app with a bar: opens by a press, leaves the bar's surface, arrows and Enter,
+Escape, the keyboard back to the window that had it, a press on another window and on the desktop, a
+submenu, from one title to the next, and the bar hidden with its menu open.
+
+## 18. Screen readers (T535, P2): the design
+
+Accepted by the coordinator on 2026-12-23. Steps 1 and 2 are built and checked on Linux (hosted job
+gh-51408385395); of step 3, macOS, the two trials are done and nothing is built. What it says of the renderer was read in its code, at the version
+that holds `popup-of-layer`. macOS is the part known least.
+
+**What is missing.** A popup has a runtime of its own, and with it a tree of its nodes. Nothing hands
+that tree to the system: the popup host has no accessibility at all. Our own inspect tree asks the
+renderer for windows and shell surfaces, and knows no popups either.
+
+**Linux.** The renderer already serves a surface without a window: a layer surface has an
+accessibility adapter made without one, as every shell surface of ours does. A popup gets the same:
+
+- One adapter for each popup, kept beside its content and made with it. It goes with the popup, before
+  the popup's surface does.
+- It is served where the popup's frame is stepped, and once more when it asks for a wake. Its
+  deadline for a late update joins the popup host's own.
+- What a screen reader asks for (press this row, focus that one) runs on the popup's runtime with the
+  window's state lent to it (P1), so a row pressed that way does what a click does.
+- A popup that closes while a reader's press is on its way answers that it is gone. The press is not
+  run, on it or on anything else.
+- One gap is accepted (the coordinator, 2026-12-23). The bus answers a press when it arrives, not when
+  the app has run it. A press that arrives just before the popup closes may so be answered as done
+  and not be run. To close the gap, every answer would have to wait for the app.
+- It is told that it has the focus while the popup has the keyboard. Without that a reader hears no
+  move from row to row.
+- When no reader is there it costs a check a frame, as a window's does.
+
+**The highlighted row.** A menu's rows take no focus: the column that holds them has the keys. Until
+this work a menu told no reader which row was highlighted, in an ordinary window either. The column
+now names that row as its active one (`aria-activedescendant`), and the reader is told that it has the
+focus.
+
+**A submenu's highlighted row.** Its keys come through the first menu, whose list keeps the focus,
+however the submenu was opened. So while the keys act on the submenu, its row says itself that it has
+the reader's focus (`readerFocus`).
+
+- In a window that is all: one tree has one such element.
+- In a popup the submenu is a tree of its own on the bus, and its surface never has the keyboard. The
+  renderer tells the reader that the focus is in the popup with that row, not in the one whose surface
+  gets the keys (`popup-submenu-focus.patch`; both ways checked in hosted job gh-51413308570).
+
+**macOS.** The adapter there is made from a window of the windowing library, and a popup's panel is
+the renderer's own, with a view of its own. So the adapter needs a second way to be made, from a
+view. (The renderer's lowest layer makes it from a view already; only the layer above asks for a
+window.)
+
+Two things were tried on the macOS test VM (macOS 27.0.1, 2026-12-23), with a panel of the same
+settings as the renderer's and three rows that exist for accessibility only. What VoiceOver says was
+read from its caption:
+
+- **The panel is read, though it is never the key window.** Another process finds it among the app's
+  windows with the menu in it, and VoiceOver speaks as it opens.
+- **The focus inside it is announced only if the app itself answers with it.** VoiceOver asks the app
+  which element has the focus, and the app answers for its key window.
+
+| What the app does as the arrows move | What VoiceOver says |
+| --- | --- |
+| Tells that the focus moved to the row, as the adapter does now | "Trigger, button": the window's focus, never the row |
+| The same, and answers with the row when asked for the app's focus | "Alpha", "Bravo", "Charlie"; "Trigger, button" once closed |
+| Both, and tells that a menu opened and closed | "menu (3 items)", "Alpha", "Bravo", "Closing menu", "Trigger, button" |
+
+So the menu need not be announced from the window. Step 3 is the third row: the adapter made from the
+panel's view, the app's focus answered with the popup's while one is open, and the menu's two
+notifications. As the panel opens VoiceOver also says "system dialog", which is to be made quiet.
+
+How the renderer can do it, read in its code at ebdc7cf0 and not tried:
+
+- The popup's own view answers the four questions AppKit asks a view (whether it is an element, its
+  children, its focus, what is at a point), as a window's view does through a handler.
+- AppKit takes the app's focus from the key window's view, and that is the window's handler. While a
+  popup has the reader's focus, the window's handler answers with the popup's element. Nothing is to
+  be changed on the application itself.
+- Which popup has the reader's focus is the rule Linux has already.
+
+Not known from this: the same with the renderer's own panel and rows, and with a submenu.
+
+**The inspect tree.** Tests and tools read one tree a window. A popup's nodes go in it once, under the
+element they opened from, in the window's points: the popup's place against its root window, less the
+shadow margin. The renderer knows both. For a shell surface it is the same against the surface.
+
+**In order:**
+
+1. The renderer's patch for Linux, `popup-a11y`: the adapter, its focus and its wake.
+2. The inspect tree, with the acts (press, focus) on a popup's node.
+3. macOS, as the trials say.
+
+**Checks,** each to be seen to fail without the change:
+
+- A client of the accessibility bus finds the open menu, its items with their names and roles, and the
+  one that has the focus as the arrows move; it presses one, and the app hears it.
+- The menu is gone from the bus when it closes, and when its window or its bar goes with it open.
+- The same from a menu of the bar, whose surface never has the keyboard.
+- The inspect tree holds each item once, at the place where the pointer finds it.
+- A press sent to a menu that closes first is answered as gone, and the app hears nothing.
+- With no reader there, an open does no more work than before: trees built and updates sent are
+  counted, and both are none. Time on a shared runner says nothing here.
+
+**The switch.** It may become the default on Linux before macOS reads menus (the coordinator,
+2026-12-23). The blur and the laptop's frame time (above) still hold it.

@@ -13,7 +13,7 @@
 # (desktop/touchpad/: unit tests, clippy) and replays its synthetic trace into the headless
 # compositor (the check's step `touchpad_replay`, run by name), so the four parts keep their time.
 # It needs the compositor and the probe too, so it builds both; it saves nothing to the cache
-# either. A branch that changes only desktop/touchpad/ runs it alone.
+# either. A branch that changes only desktop/touchpad/ (but its glide/) runs it alone.
 #
 # A sixth, `portal` (T340), builds and checks the portal backend (desktop/portal/: unit tests,
 # clippy, and its check on a private bus with the distribution's own xdg-desktop-portal). It needs
@@ -28,7 +28,8 @@ on:
     paths:
       - desktop/compositor/**
       - '!desktop/compositor/**/*.md'
-      # The touchpad library and its tools (T478): the touchpad job only.
+      # The touchpad library and its tools (T478): the touchpad job only, but for its glide/,
+      # which is part of the compositor (T755).
       - desktop/touchpad/**
       - '!desktop/touchpad/**/*.md'
       # The portal backend (T340): the portal job only.
@@ -85,6 +86,7 @@ jobs:
         ours() { # on.push.paths above, in the same order: a later line wins over an earlier one
           case "$1" in
             desktop/compositor/*.md|desktop/touchpad/*.md|desktop/portal/*.md) return 1 ;;
+            desktop/touchpad/glide/*) return 0 ;; # the compositor is built with it (T755)
             desktop/touchpad/*) return 2 ;;
             desktop/portal/*) return 3 ;;
             desktop/compositor/*|desktop/cursor-theme/*|kit/design/cursors/ours/*|kit/packages/components/src/window-context.ts|kit/packages/components/src/scale.ts) return 0 ;;

@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T15:35Z
+updated: 2026-12-23T18:46Z
 ---
 
 ## Goal
@@ -70,3 +70,29 @@ Placed behind the session's bar, dock and Settings app.
   - The unit was tried with a real service manager: ended twelve times in a row, it came back each time.
   - The first hosted run (51363289789) had one red line, memory left after a flood: 37 MB against 30. Measured: it does not grow with the number of calls, it is freed memory the C library keeps. The bound is now less than one message, 64 MB.
   - The second run, 51370531109, is started.
+- 2026-12-23T15:49Z Hosted run 51370531109 on f377f97fb is green and read: 88 lines of the portal's check passed, 0 failed, 12 unit tests; the compositor's parts have 0 failed by count.
+  - The OS coordinator accepted f377f97fb and names it to the image's part (T341).
+  - Still to come: the breaks for the new tests (in the build machine's line), and a small commit with the unit's own check and corrected numbers, nothing of the program.
+- 2026-12-23T16:04Z 6c111e011 is in the coordinator's next landing tree: the program of f377f97fb, with the unit's own check and a corrected number.
+  - Two of the new breaks are seen by the unit tests: a state shown only after it is told.
+  - The other new breaks have not run yet. The build machine's container has no Python module for the bus, and my script called that a pass. It now says when the check did not run, and the job is in the line again.
+- 2026-12-23T16:21Z The head is 16286f782: only the checks, the README and a comment changed since f377f97fb.
+  - The joint run's red line was a race in the check: it asked in two steps whether the program had ended. Asked of 3,000 ending processes the old form broke 1,316 times, the new one never.
+  - Correction to the entry on memory after a flood: it was not the C library. The check read too early, while the kernel was still taking back the last message of 128 MB. It now waits (5 to 7 ms were needed), and the bound is 30 MB again instead of 64.
+  - First time on x86_64: builds, 12 unit tests and the check without the front end pass.
+- 2026-12-23T16:24Z For the file dialogs (the next step), from the image's side (T341): the bus may start this service before the session is up, and it then lives on with an environment that has no display.
+  - So a dialog's program is started as a unit of the person's service manager, which knows the session's display. It is never started from this service's own environment.
+- 2026-12-23T16:31Z For the later halves, the second finding from the image's side (T341): the portal's front end can be asked before the session is up.
+  - It then waited for the session's target and held every app for two minutes. The image takes that wait out; asked early, it answers in 130 ms and offers everything afterwards.
+  - So this service can be started early too. An interface that needs the session (a dialog, Inhibit) must bear being asked before there is one: answer or refuse within its own deadline, and look for the session at each request, not once at the start.
+- 2026-12-23T16:39Z The second round of deliberate breaks is read: 7 of 7 are seen (hosted trial gh-51382561586), and the program as it is passes beside them.
+  - Correction to the entry of about 16:05Z: it is one break seen by two unit tests (a state shown only after it is told), not two breaks.
+  - One break made a unit test hang where it should fail. Repaired in 7117d8b4f, three lines of test code, for the next landing; 16286f782 is what lands now.
+  - The unit's check passes: ended twelve times in a row, started again twelve times. An earlier run on the shared machine was red for a cause outside the program; the coordinators have it.
+  - The scratch in the Linux machine is removed. Nothing is open on the first step.
+- 2026-12-23T16:53Z The first step is on main (07545ae3e), with the later repair of the unit test that hung (7117d8b4f). The branch kit/t340-portal holds nothing more. The next steps (file chooser, Inhibit) start when they are given.
+- 2026-12-23T17:05Z The font's name was wrong, found on the image's side: apps were told Inter 9.75, and no font of ours has that family. The files call it Inter Variable, so an app that followed the portal got a fallback font.
+  - Repaired in 87d298f5c on kit/t340-portal, for the next landing: Inter Variable 9.75 for the interface and for documents. Fira Code was right.
+  - Held against our files with fontconfig: Inter finds none, Inter Variable both, Fira Code its own. Unit tests, clippy and the check without the front end pass (hosted trial gh-51388687699).
+  - From the same finding: on the image, in a real session, a sandboxed app read dark through the front end and this service.
+- 2026-12-23T18:46Z No step of its own at the moment: the work is on T935, the file dialogs' half of this service. The later interfaces wait for their order.

@@ -10,6 +10,8 @@ use crate::player::clean;
 pub const MAX_NAME: usize = 64;
 /// The longest id: a desktop file's id is a file's name.
 pub const MAX_ID: usize = 255;
+/// The longest icon, in bytes: a path's most.
+const MAX_ICON: usize = 4096;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
@@ -17,6 +19,10 @@ pub struct Entry {
     pub name: String,
     /// `StartupWMClass`: the id its windows have, where that is not the file's own.
     pub window_class: Option<String>,
+    /// `Icon` as it is written: a name in a theme, or a path (icons.rs).
+    pub icon: Option<String>,
+    /// `NoDisplay`: a list of apps to start leaves it out.
+    pub is_unlisted: bool,
 }
 
 /// What an entry says of its id.
@@ -85,6 +91,8 @@ pub fn parse(bytes: &[u8], languages: &Languages) -> Option<Said> {
     let mut is_app = false;
     let mut name: Option<(usize, String)> = None;
     let mut window_class = None;
+    let mut icon = None;
+    let mut is_unlisted = false;
     for line in bytes.split(|b| *b == b'\n') {
         let line = line.trim_ascii();
         if line.first() == Some(&b'[') {
@@ -102,7 +110,9 @@ pub fn parse(bytes: &[u8], languages: &Languages) -> Option<Said> {
         match key {
             b"Type" => is_app = value == b"Application",
             b"Hidden" if value == b"true" => return Some(Said::Removed),
+            b"NoDisplay" => is_unlisted = value == b"true",
             b"StartupWMClass" => window_class = text(value).filter(|class| is_id(class)),
+            b"Icon" => icon = text(value).filter(|icon| !icon.is_empty() && icon.len() <= MAX_ICON),
             _ => {
                 let Some(rank) = languages.rank(key).filter(|rank| name.as_ref().is_none_or(|(best, _)| rank <= best)) else { continue };
                 // A name that is empty, or not text, is none: a worse language's stands.
@@ -113,7 +123,7 @@ pub fn parse(bytes: &[u8], languages: &Languages) -> Option<Said> {
         }
     }
     let (_, name) = name.filter(|_| is_app)?;
-    Some(Said::App(Entry { name, window_class }))
+    Some(Said::App(Entry { name, window_class, icon, is_unlisted }))
 }
 
 /// A value of the type string, its escapes read.
@@ -157,7 +167,7 @@ mod tests {
     }
 
     const CALENDAR: &str = "# a comment\n\n[Desktop Entry]\nType=Application\nGenericName=Planner\nName=Calendar\nName[fr]=Agenda\n\
-        Name[fr_CA]=Agenda du Canada\nName[sr@latin]=Kalendar\nStartupWMClass=calendar-window\nNoDisplay=true\n\
+        Name[fr_CA]=Agenda du Canada\nName[sr@latin]=Kalendar\nIcon=org.example.Calendar\nIcon[fr]=no\nStartupWMClass=calendar-window\nNoDisplay=true\n\
         [Desktop Action new]\nName=New Event\nStartupWMClass=other\n";
 
     #[test]
@@ -169,7 +179,8 @@ mod tests {
         ] {
             assert_eq!(name(CALENDAR, locale).as_deref(), Some(want), "{locale}");
         }
-        assert_eq!(app(CALENDAR.as_bytes(), "").unwrap().window_class.as_deref(), Some("calendar-window"));
+        let calendar = app(CALENDAR.as_bytes(), "fr").unwrap();
+        assert_eq!((calendar.window_class.as_deref(), calendar.icon.as_deref()), (Some("calendar-window"), Some("org.example.Calendar")));
     }
 
     #[test]
@@ -284,7 +295,7 @@ mod tests {
             }
             lines.push("Name[fr]=Another");
             let text = lines.join("\n");
-            assert_eq!(app(text.as_bytes(), "fr"), Some(Entry { name: "Agenda".into(), window_class: Some("w".into()) }), "{text}");
+            assert_eq!(app(text.as_bytes(), "fr"), Some(Entry { name: "Agenda".into(), window_class: Some("w".into()), icon: None, is_unlisted: false }), "{text}");
         }
     }
 
