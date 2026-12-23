@@ -363,11 +363,23 @@ fn leak(s: String) -> &'static str {
     Box::leak(s.into_boxed_str())
 }
 
+/// A font file's bytes, read into the one allocation the renderer then keeps for as long as the app
+/// runs. A `Vec` would be copied into it, and macOS 27 goes on counting the freed copy as the app's
+/// (measured; macOS 15 does not, T653).
+fn font_bytes(path: &str) -> std::io::Result<std::sync::Arc<[u8]>> {
+    use std::io::Read;
+    let mut file = std::fs::File::open(path)?;
+    let size = usize::try_from(file.metadata()?.len()).map_err(std::io::Error::other)?;
+    let mut bytes: std::sync::Arc<[u8]> = std::iter::repeat_n(0, size).collect();
+    file.read_exact(std::sync::Arc::get_mut(&mut bytes).expect("no other holder yet"))?;
+    Ok(bytes)
+}
+
 /// Registers the font files of one role and returns the first family they declare.
 fn register_fonts(role: &str, files: &[String]) -> Option<String> {
     let mut first = None;
     for f in files {
-        match std::fs::read(f) {
+        match font_bytes(f) {
             Ok(bytes) => {
                 let families = rune::text::add_font(bytes);
                 if families.is_empty() {
