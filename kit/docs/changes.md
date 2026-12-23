@@ -115,6 +115,16 @@ Each entry says what changed, and one of:
     for the disk, which can be long on a slow stick: show it as a wait.
   - Given `item`, only that file is copied, not another that has come under its name.
   - A folder, extended attributes and sparse files are not covered yet.
+- **Note. Quick Look decodes nothing in the app** (T102). `<QuickLook>` reads the file through
+  `readPicture`, at the panel's size on the display it is on. The interface is the same.
+  - **It may now be shown on a person's own files.** The act "not on a person's own files yet", in the
+    entry of 2026-12-23 on the panel, is lifted.
+  - Where there is no picture helper there is no picture: on macOS, and in a Flatpak until a later
+    step, the panel says that there is no preview. A canvas entry gives its own pictures, as before.
+  - A file that changes while it is read is read once more; one that changes again shows "This file
+    can’t be read." until its item has another id. In a folder that tells of no changes, the panel
+    shows what it read until it is opened again.
+  - `QuickLookPicture` is `{ pixels, originalSize }` alone: a fake that gave `{ bytes }` gives pixels.
 
 - **`ToolbarTitle` leaves 2 pt more between the title and the subtitle** (T667). The subtitle's
   capitals now start 6 pt under the title's baseline, 4 before (owner, 2026-12-23: "Title: let's do
@@ -514,10 +524,8 @@ Each entry says what changed, and one of:
     of the file they stand for (`{ pixels, originalSize }`), and wraps the screen in `<Preview>` so
     that the panel lies over the screen and not over the canvas.
   - Its look is plain until its design round is done (T650). It draws pictures only, in a fixed
-    place and size, inside its window. The file is decoded in the app's own process for now.
-  - **Act: not on a person's own files yet.** A file that the person did not make is not to be
-    decoded in an app's process. Until the base system's confined decoder (T675) is behind it, use
-    the panel on samples and on pictures the app made itself.
+    place and size, inside its window. The entry "Quick Look decodes nothing in the app" says how it
+    reads a file now.
 
 - **New. Space reaches the window's commands from a focused table or list** (T102). Until now it
   was dropped: a command bound to Space did nothing while a list had the focus. While a name is
