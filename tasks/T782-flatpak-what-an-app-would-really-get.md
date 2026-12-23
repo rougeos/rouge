@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T12:38Z
+updated: 2026-12-23T12:51Z
 ---
 
 ## Goal
@@ -35,3 +35,4 @@ Wanted: one answer from the base for an app that is not installed, from the same
 - 2026-12-23T12:26Z The form is approved, all ten points, with one addition: the call's own comment says that the answer for an app with no grant is what it gets before the person has answered anything.
 - 2026-12-23T12:27Z The patch and its test (F13, a part of its own beside F9) are written, not yet compiled: the build waits for the Mac's shared build lock.
 - 2026-12-23T12:38Z Waited 11 minutes for the build lock; the container image now goes through the short lock, as the coordinator says. Compiling Flatpak stays on the long one.
+- 2026-12-23T12:51Z First compile: one name of mine was taken in Flatpak's own code. Renamed; compiling again on main's newer ceiling patch.

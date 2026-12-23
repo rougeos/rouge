@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T12:48Z
+updated: 2026-12-23T12:52Z
 ---
 
 ## Goal
@@ -165,3 +165,5 @@ The shape (T640's answer):
   - AVIF of 24 MP: 398 ms, against 254 ms with the earlier program where that one worked; accepted
   - The change is read and approved; the full run is next
 - 2026-12-23T12:48Z The bundle passed whole on the x86_64 test machine (24 processors): 75 of 75 checks, the framework's 15, and nothing left behind by 800 early-ended requests. The coordinator approved the change. The page now has these figures, the slower AVIF among them (254 ms before, 398 ms now; one shared heap is a likely cause, not tried). Next: merge main, check, push once.
+- 2026-12-23T12:52Z Pushed once: main merged in, 6df44d9f8. The full run, naming no job, is 51336701347. Before it: the program's own tests, the element list's check and the six quick Python tests pass on the merged source. The program is the one that ran on the test machine. Now I remove my leftovers.
+- 2026-12-23T12:52Z My leftovers are removed: the VM, the container, and the scratch of T640 and T675. Kept: the test machine's results and the two outside readings. The run 51336701347 is in progress; the coordinator reads it and merges.

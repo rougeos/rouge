@@ -5,7 +5,7 @@ status: in-progress
 owner: OS agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T12:46Z
+updated: 2026-12-23T13:01Z
 ---
 
 ## Goal
@@ -43,3 +43,6 @@ Then, each its own step: install, update and remove (B); the store as a sandboxe
   - A list of contents with a key in it is refused by app-publish: tried with real keys in the build machine, where main's tool uploads it.
 - 2026-12-23T12:46Z Two commits on the branch, not pushed: the caller check's second sign (45 unit tests pass on Linux) and app-publish's refusal of a key or another address in the list.
   - The interface file is written and accepted by systemd's reader. The image tests of both have not run yet.
+- 2026-12-23T13:01Z The service answers its four calls against a signed source made in the test; 14 of 18 unit tests passed on the second run, the four others are being fixed.
+  - Found: Flatpak's library cannot be stopped while a source is silent (it tries six times, a minute each). So each call is now answered in a process of its own, which can be ended on time.
+  - Written, not run yet: the units, the element and the image test (F12), and a long app id beside F11.

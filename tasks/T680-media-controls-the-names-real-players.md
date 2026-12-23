@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T12:13Z
+updated: 2026-12-23T12:51Z
 ---
 
 ## Goal
@@ -43,7 +43,7 @@ I recommend a): these players work at once, and showing the real app takes away 
 ## Done when
 
 - [x] The owner has ruled on which player names an app may use
-- [ ] The ruling is in the image's list and its decision record, with a test: a player is seen under its declared name, and an app cannot take a name it did not declare
+- [x] The ruling is in the image's list and its decision record, with a test: a player is seen under its declared name, and an app cannot take a name it did not declare
 - [ ] Firefox, Chromium and mpv are seen by the desktop on the lab PC, with their artwork
 
 ## Log
@@ -61,3 +61,5 @@ I recommend a): these players work at once, and showing the real app takes away 
   - The desktop's part: show the app from the process behind the name
 - 2026-12-23T11:29Z checked: The owner has ruled on which player names an app may use
 - 2026-12-23T12:13Z checked: The owner has ruled on which player names an app may use
+- 2026-12-23T12:51Z checked: The ruling is in the image's list and its decision record, with a test: a player is seen under its declared name, and an app cannot take a name it did not declare
+- 2026-12-23T12:51Z Coordinator: landed on main in 5f90945bc (D408). Left: Firefox, Chromium and mpv seen by the desktop on the lab PC with their artwork, once main's development image holds it
