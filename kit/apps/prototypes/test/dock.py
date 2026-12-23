@@ -147,6 +147,7 @@ def main():
         time.sleep(0.6)
         check("dock.zoom-ends-above", node(a, FILES).get("bounds")[2:] == [1440, 790], node(a, FILES).get("bounds"))
         shot(a, "09b-zoomed")
+        click(a, f"{FILES}-search") if f"{FILES}-search" in ids(a) else print("  no search", [i for i in ids(a) if i.startswith(FILES)][:12])
         a.action(f"{FILES}-zoom")
         time.sleep(0.6)
 
@@ -163,6 +164,15 @@ def main():
         on_the_way(a, lambda: a.action("dock-messages"), "way-from-icon")
         time.sleep(0.6)
         check("dock.press-brings-back", MESSAGES in ids(a) and is_front(a, MESSAGES), "front")
+
+        print("turned back halfway: it goes on from where it is, with no jump")
+        def there_and_back():
+            a.action(f"{MESSAGES}-minimize")
+            time.sleep(0.25)
+            a.action("dock-messages")
+        rows = recorded(a, there_and_back, [MESSAGES], settle=1.3)[MESSAGES]
+        steps = [abs(b[1][2] - c[1][2]) for b, c in zip(rows, rows[1:])]
+        check("dock.turned-back", is_front(a, MESSAGES) and rows[-1][1][2] == 760, {"widths": [r[1][2] for r in rows], "largest step": max(steps or [0])})
 
         print("hides: the dock goes under the edge")
         hides = next(i for i in ids(a) if i.startswith("dock-choose-presence") and i.endswith("hides"))

@@ -16,9 +16,10 @@ import type { DockWindow as WindowState } from "./useDockDesktop.ts";
 // Constants.
 //
 
-/** When a window on its way to the dock has arrived, and is no longer drawn: Move's way back, 0.3 s,
- *  and its last points. */
-const ARRIVED_MS = 450;
+/** When a window has arrived: Move, 0.4 s to the desktop and 0.3 s to the dock, and its last points.
+ *  In the dock it is then no longer drawn; on the desktop it has no motion any more, or it would
+ *  follow a drag, or a change of its size, late. */
+const ARRIVED_MS = 550;
 
 //
 // Props.
@@ -53,6 +54,7 @@ const Shown = tiwi.view`
 const Travel = tiwi.view`
   ${{
     way: {
+      none: "",
       dock: "motion-move-out",
       desktop: "motion-move",
     },
@@ -74,15 +76,21 @@ export const DockWindow: FC<DockWindowProps> = props => {
   const [x, y, w, h] = rect;
   const isAway = window.isMinimized;
   const testID = `desktop-${window.id}`;
-  const [hasArrived, setHasArrived] = useState(isAway);
+  // On its way from the render that sends it, so that the first frame of the move has its motion; a
+  // window turned back halfway goes on from where it is.
+  const [sentAway, setSentAway] = useState(isAway);
+  const [isMoving, setIsMoving] = useState(false);
+  if (sentAway !== isAway) {
+    setSentAway(isAway);
+    setIsMoving(true);
+  }
   useEffect(() => {
-    if (!isAway) {
-      setHasArrived(false);
+    if (!isMoving) {
       return;
     }
-    const timer = setTimeout(() => setHasArrived(true), ARRIVED_MS);
+    const timer = setTimeout(() => setIsMoving(false), ARRIVED_MS);
     return () => clearTimeout(timer);
-  }, [isAway]);
+  }, [isMoving, isAway]);
   const { title } = window;
   const scale = slot[2] / w;
 
@@ -95,10 +103,10 @@ export const DockWindow: FC<DockWindowProps> = props => {
   };
 
   return (
-    <Draggable testID={`${testID}-place`} place={[x, y]} handle={barRef} isDisabled={window.isZoomed || isAway} constraints={[within({ y: [0, undefined] })]} onDrag={drag}>
-      <Shown role="none" $arrived={isAway && hasArrived}>
+    <Draggable testID={`${testID}-place`} place={[x, y]} handle={barRef} isDisabled={isAway} constraints={[window.isZoomed ? within({ x: [0, 0], y: [0, 0] }) : within({ y: [0, undefined] })]} onDrag={drag}>
+      <Shown role="none" $arrived={isAway && !isMoving}>
         <Travel
-          $way={isAway ? "dock" : "desktop"}
+          $way={isMoving ? (isAway ? "dock" : "desktop") : "none"}
           aria-hidden={isAway}
           style={{ off: isAway ? [slot[0] - x, slot[1] + (slot[2] - h * scale) / 2 - y] : [0, 0], scale: isAway ? scale : 1, transformOrigin: "top left" }}
         >
