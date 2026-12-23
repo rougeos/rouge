@@ -20,10 +20,10 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 16e136c2615783ba491c5c37182b9e57d2a9e2c1
+  ref: 350a5d2469e70fcc27fbeaf0d6b9e42d7eb4fe3c
 - kind: cargo-vendor
   manifest: hardware/apple/biometrics/Cargo.toml
-  ref: 0000000000000000000000000000000000000000000000000000000000000000
+  ref: df071b88dab569c1884c6464ffd32fb4fc499d8cdd06a7468da3e0d43c6ab262
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-rust.bst
