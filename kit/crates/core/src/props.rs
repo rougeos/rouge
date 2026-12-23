@@ -179,59 +179,6 @@ pub struct Drag {
     pub spring: Option<[f32; 2]>,
 }
 
-/// The element follows a drag on the interface thread, in the frame of each pointer input, where
-/// the app will place it; the app is told as before (`track`) and still places it
-/// (docs/drags.md). Its place is the app's latest placement plus the part of the pointer's travel
-/// the app has not yet answered, mapped by `axes`, `within`, `step` or `stops`, and `grab`.
-#[derive(Deserialize, Clone, Debug, PartialEq, Default)]
-#[serde(default)]
-pub struct Follow {
-    /// The `id` (testID) of the element whose drag moves this one. Absent: this element, or any
-    /// element inside it that tracks the pointer (a window by its title bar).
-    pub handle: Option<String>,
-    /// The axes it moves along (`x` is the reading direction's).
-    pub axes: Axis,
-    /// Where it may be: inside its parent, or between limits of its place in its parent's points.
-    pub within: Option<Within>,
-    /// Points between the places it may stop at along its axes, from the lower limit (or 0).
-    pub step: Option<f32>,
-    /// The places it may stop at along its one axis, in its parent's points (a slider's ticks).
-    pub stops: Option<Vec<f32>>,
-    /// Where the pointer holds it.
-    pub grab: Grab,
-    /// Publish its drawn offset along its axis (x for both) as a shared value of this name, for
-    /// what must follow with it in the same frame (`bind`: a slider's fill).
-    pub value: Option<String>,
-}
-
-/// Where a followed element may be.
-#[derive(Deserialize, Clone, Debug, PartialEq)]
-#[serde(untagged)]
-pub enum Within {
-    /// `"parent"`: inside its parent's box.
-    Named(String),
-    /// Limits of its place (its start edge and top) in its parent's points, along each axis:
-    /// `[min, max]`, either end null for none. The x limits are from the parent's start edge.
-    Limits {
-        #[serde(default)]
-        x: Option<[Option<f32>; 2]>,
-        #[serde(default)]
-        y: Option<[Option<f32>; 2]>,
-    },
-}
-
-/// Where the pointer holds a followed element.
-#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
-#[serde(rename_all = "kebab-case")]
-pub enum Grab {
-    /// Where it was pressed: it moves by the pointer's travel (a window by its title bar).
-    #[default]
-    WherePressed,
-    /// By its centre: a press outside it brings its centre to the pointer at once; a press on it
-    /// holds it where it was taken (a slider's knob).
-    Center,
-}
-
 /// What an `icon` element draws: path data on a square grid of `v` units (SVG path syntax). The
 /// outline `o` is stroked with round caps and joins at the element's stroke width; the filled
 /// form `f`, when there is one, is filled (non-zero winding) and drawn instead when `filled`.
@@ -407,7 +354,11 @@ pub struct Props {
     pub scroll_value: Option<String>,
     pub bind: Option<Vec<Bind>>,
     pub drag: Option<Drag>,
-    pub follow: Option<Follow>,
+    /// The user drags this node: how it is held and where it may go ([`crate::drag`]).
+    pub draggable: Option<crate::drag::Draggable>,
+    /// A press on this node drags the `draggable` node of this id (itself, when it has no handle
+    /// of its own).
+    pub handle_of: Option<crate::NodeId>,
     /// A scroll area that scrolls horizontally; with `vertical` too, both ways.
     pub horizontal: bool,
     /// With `horizontal`, a scroll area that scrolls both ways (alone, vertical is the default).

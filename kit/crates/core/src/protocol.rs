@@ -501,6 +501,13 @@ pub enum Event {
     /// makes after handling one names it back ([`Batch::input`]), for the delay measure.
     #[serde(rename = "track")]
     Track { id: NodeId, phase: &'static str, x: f32, y: f32, w: f32, h: f32, dx: f32, dy: f32, canceled: bool, input: u64 },
+    /// The user drags a `draggable` node, by itself or by its handle ([`crate::drag`]): `phase` is
+    /// `down`, `move` or `up`; `placed` is the place its constraints gave, its start edge and top
+    /// in its parent, which the client usually takes; `room` how far it can go in its parent (the
+    /// parent's size less its own); on `up`, `canceled` says the gesture was taken away, and
+    /// `placed` is then the place at the press. `input` as [`Event::Track`]'s.
+    #[serde(rename = "drag")]
+    Drag { id: NodeId, phase: &'static str, placed: [f32; 2], room: [f32; 2], canceled: bool, input: u64 },
     /// The pointer moved over a node listening for [`listen::POINTER`], to `x`, `y` in window
     /// points (a menu following the pointer toward its open submenu).
     #[serde(rename = "pointer")]

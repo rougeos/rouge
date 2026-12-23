@@ -5,8 +5,8 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T10:53Z
-blocked: Local review passed. Waiting for the combined Kit run on both architectures. Keep this commit independent of the T732 panel change.
+updated: 2026-12-23T11:34Z
+blocked: Kit and Files are running together in 51318282845 on 7dd7e526d. The Files tree matches the reviewed branch. Awaiting the results for both Linux architectures and Kit T102 on main.
 parent: T729
 ---
 
@@ -43,3 +43,9 @@ Keep the current rendering and locale rules. Retain no snapshot after the cache 
 - 2026-12-23T10:53Z Independently checked the 128 Linux observations. Across 64 matched pairs, sorts fell from 96 to 32. Two dialogs on 12,000 entries took a median 48.29 ms before and 32.04 ms after on cold use. Warm reuse took 34.99 ms before and 1.47 ms after. The large listing retained about 0.55 MiB extra while cached.
   - The shared warm group included a 102 ms outlier. These are controller timings under load, before rendering.
 - 2026-12-23T10:53Z blocked: Local review passed. Waiting for the combined Kit run on both architectures. Keep this commit independent of the T732 panel change.
+- 2026-12-23T11:18Z blocked: Kit and Files are running together in 51318282845 on 7dd7e526d. The Files tree matches the reviewed branch. Awaiting the results for both Linux architectures and Kit T102 on main.
+- 2026-12-23T11:30Z An isolated integration of the Files views and thumbnails on macOS saw file instead of directory at folderRows.test.mjs line 71 once. The unchanged test passed alone, as did the entire unchanged rerun. Tracing stale versus evicted in a separate generated fixture, keeping the existing workflow and branch unchanged.
+- 2026-12-23T11:32Z Reproduced in a separate Mac trial on 24736d866 by delivering a harmless watch event just before the eviction loop. A new reader saw no snapshot while a current reader still saw the original. The existing loop stopped after zero new folders. With the replacement event still undelivered, the final check saw file and failed.
+  - Asking for the current reader’s snapshot in the guard and postcondition forced 16 intervening folders and actual eviction. The replacement then showed directory. A negative control that deliberately reused the first snapshot index still failed while the cache itself correctly reported directory. The final assertion is unchanged. No production edit.
+- 2026-12-23T11:34Z Signed e4e4e9a0d locally on kit/t730-eviction, parent 24736d866. Only folderRows.test.mjs changed. Three isolated checks passed on macOS. The unchanged replacement assertion still caught a deliberately reused index. No push or change to the active workflow.
+- 2026-12-23T11:34Z Reviewed the deterministic reproduction. A refresh can hide the Photos snapshot from a new reader with zero intervening folders. The corrected check requires actual eviction after 16 folders. Reusing an obsolete index on purpose still fails. The correction will be a separate test-only commit.
