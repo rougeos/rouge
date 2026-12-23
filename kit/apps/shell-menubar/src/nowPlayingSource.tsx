@@ -31,8 +31,10 @@ const Source = tiwi(Row)`
 const Fade = tiwi.scroll`
   shrink
   min-w-0
+  scroll-fade-[100%]
   scroll-fade-e-4
   scroll-fade-min-0
+  scroll-fade-reveal-e-[1px]
 `;
 
 const Name = tiwi.text`

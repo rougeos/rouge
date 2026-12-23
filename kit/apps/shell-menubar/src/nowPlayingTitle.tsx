@@ -58,12 +58,16 @@ const Lines = tiwi(Column)`
 `;
 
 // A text's place: as wide as the text up to its widest, the text's end fading out over 16 pt when
-// it does not fit.
+// it does not fit: the whole fade as soon as it is cut by a point (the fade's default grows over
+// the last 96 pt still hidden, so a title a few points too long read as cut, not faded), and 16 pt
+// however narrow the place (not the default 12% of it).
 const Fade = tiwi.scroll`
   shrink
   min-w-0
+  scroll-fade-[100%]
   scroll-fade-e-4
   scroll-fade-min-0
+  scroll-fade-reveal-e-[1px]
 `;
 
 const Title = tiwi.text`

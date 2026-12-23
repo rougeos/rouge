@@ -130,12 +130,16 @@ const Fill = tiwi.view`
 `;
 
 // The words' place: as wide as the words, up to the level's; longer words fade out over their
-// last 16 pt.
+// last 16 pt, the whole fade as soon as they are cut by a point (the fade's default grows over the
+// last 96 pt still hidden, which made words a few points too long read as cut), and 16 pt however
+// narrow the place (not its default 12% of the place).
 const Fade = tiwi.scroll`
   shrink
   min-w-0
+  scroll-fade-[100%]
   scroll-fade-e-4
   scroll-fade-min-0
+  scroll-fade-reveal-e-[1px]
 `;
 
 const Words = tiwi.text`
