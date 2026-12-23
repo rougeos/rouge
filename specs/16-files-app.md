@@ -28,7 +28,9 @@ Kit supplies the Quick Look caller interface (T102). Sandboxed apps use the [Fil
 
 T659 starts with attaching a picture. Check the dialog above the caller with Files running and after it has stopped. Try two callers, a closed caller and a preview that fails. Verify that cancelling leaves the selection private. With an app that starts without broad file access, confirm one picture and check that a sibling is still inaccessible.
 
-Measure time to the first usable listing, memory and cancellation while another window is busy. Check the response to a stalled Files process. If Files crashes with two dialogs open, both callers must receive cancellation and the next request must be able to start Files. Verify that Save only grants access to the chosen destination.
+Measure time to the first usable listing, memory and cancellation while another window is busy. Keep a responsive dialog open as long as the person needs. If the caller cancels before the dialog appears, suppress the window. Ignore a late confirmation for a request that has ended.
+
+If Files crashes with two dialogs open, both callers must receive an error and the next request must be able to start Files. Verify that Save only grants access to the chosen destination.
 
 ## Opening documents
 
@@ -118,7 +120,7 @@ Check two windows on the same folder, Back and Forward, revisiting from the side
 
 ## Open
 
-- **Dialog routing (T659, T664).** How does the portal request a window in Files, attach it to the caller and handle a stalled process? T340 and T341 cover the desktop portal service.
+- **Dialog routing (Q513, T692).** Should the desktop’s shared portal service (T340, T341) handle requests to Files and return an error if Files stops responding? Kit tried this with a real portal and simulated services. T659 and T664 cover the real dialogs and their parent windows. T625 asks whether Open gives an app permission to save changes to the chosen file.
 
 - **Thumbnail lifetime (T524, D507).** Should thumbnails survive sign-out and be included in history and backups (T682, Q511)? At 2×, 10,000 thumbnails in the proportions of the five sample images would take about 27 MiB of raw pixels. The proposed 32 MiB limit would also need to cover storage overhead. Quick Look reuse and the limit remain open.
 - **Folder views (T637, Q507).** [Compare the options](#folder-sort-options) for how long a local sort should last and what a person can explicitly save as a default.

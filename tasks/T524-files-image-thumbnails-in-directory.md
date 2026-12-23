@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T08:17Z
+updated: 2026-12-23T08:36Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t524-files-thumbnails: Image thumbnails
@@ -145,3 +145,6 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
   - For the T690 binding, close the file in finally and return the stale result without awaiting sameListing. The queue releases the slot while the existing refresh settles and retries only a still-visible request. Never force a new listing to retry.
 - 2026-12-23T08:17Z Reviewed local commit 4cc790eef and the six new cases. The queue retries a stale result once after a refresh when the exact row is still visible. It releases the decoder slot while waiting and yields to other listings. No retry on denied access.
   - The signal from the reader was simulated. Keep the current row lookup. Checking 24 late rows among 20,000 took a median 0.123 ms without disk access.
+- 2026-12-23T08:35Z Kit T690 now has a concrete file interface on 92e649429. Stage the shared reader with those types and the real thumbnail queue in isolation. Use generated inputs, keep the decoder simulated and leave the live design unchanged.
+  - Check cancellation and replacement as the folder listing changes. Quick Look should be able to use the same source without waiting for a thumbnail slot.
+- 2026-12-23T08:36Z Isolated checkout based on 4cc790eef. The candidate at 92e649429 names its five bigint fields FileFacts. It returns an OpenFile with fd and close. Wiring the typed operation by injection so the tests can use disposable regular files without Kit’s native module.

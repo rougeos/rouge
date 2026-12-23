@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:10Z
+updated: 2026-12-23T08:30Z
 ---
 
 ## Goal
@@ -34,3 +34,5 @@ A follow-up of its own: T660 is in a joint run and is not changed.
 - 2026-12-23T08:10Z The Files work (T658) has tried its binding against 269facd0c, by its agent's report: the types fit, no change asked for.
   - It drew three cases: a Projects entry, no line for it (no entry of its own), and one redirected to a folder inside Projects.
   - Still to run: the package's tests on Linux.
+- 2026-12-23T08:30Z T660 is on main; main is merged into kit/t660-projects, head 2b9837cd2. Against main it is this change alone, five files; the type check is clean.
+  - The package's files are the same as at 269facd0c, which the waiting job tests (second in the line at 08:31Z).

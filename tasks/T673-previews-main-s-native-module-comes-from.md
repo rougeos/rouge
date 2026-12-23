@@ -1,11 +1,11 @@
 ---
 id: T673
 title: Previews: main's native module comes from main's own run, not from a compile on the development Mac
-status: in-progress
+status: done
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:16Z
+updated: 2026-12-23T08:23Z
 ---
 
 ## Goal
@@ -18,7 +18,7 @@ A module is already shared between worktrees whose Rust is the same, but the fir
 
 ## Done when
 
-- [ ] It is known whether the hosted macOS job's module can be used on the development Mac as it is (features, SDK, signature), with what differs written down; A worktree whose Rust is main's gets its module without a compile on that Mac, checked by the same stamp of inputs as today; A branch with Rust of its own says how long its build will take, and what it waits for
+- [x] It is known whether the hosted macOS job's module can be used on the development Mac as it is (features, SDK, signature), with what differs written down; A worktree whose Rust is main's gets its module without a compile on that Mac, checked by the same stamp of inputs as today; A branch with Rust of its own says how long its build will take, and what it waits for
 
 ## Log
 
@@ -94,3 +94,19 @@ A module is already shared between worktrees whose Rust is the same, but the fir
   - Checked as a function with the Mac's own bash; no window was opened. Of today's worktrees the canvas is refused in none, the Tasks app in four with long names.
 - 2026-12-23T08:16Z A worktree that has not merged main prints a Python traceback (ValueError in addon-inputs) for each module with a new stamp, then goes on. It is harmless: that module counts as no match.
   - It cannot reuse those modules, though, so the more worktrees merge, the fewer an unmerged one finds. Merging main ends both.
+- 2026-12-23T08:23Z checked: It is known whether the hosted macOS job's module can be used on the development Mac as it is (features, SDK, signature), with what differs written down; A worktree whose Rust is main's gets its module without a compile on that Mac, checked by the same stamp of inputs as today; A branch with Rust of its own says how long its build will take, and what it waits for
+- 2026-12-23T08:23Z done
+
+## Result
+
+A worktree whose Rust is main's gets its native module from main's own workflow, with no compile on the development Mac.
+
+- From the command to the first picture: 7 s when the module is already on the Mac, about 7 s more when it has to be fetched. A compile takes many minutes.
+- 38 of 38 pictures are the same bytes as with a module compiled there.
+- A module is taken only from this repository's own workflow on main, for the same inputs, after its digest is checked.
+- A branch with Rust of its own still compiles once. It now says how long that will take and what it waits for.
+- One limit for a socket's path, 94 bytes, holds for the canvas, its previews and the Tasks app.
+
+Main's run 51281469243 passed on every job, the 59 checks of this work included.
+
+Not looked at yet: a preview window opened with such a module. The first agent to open one looks at it.

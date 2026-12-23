@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:19Z
+updated: 2026-12-23T08:31Z
 ---
 
 ## Goal
@@ -93,3 +93,9 @@ Also read that day: an installed Flatpak can make itself GIO's default for progr
 - 2026-12-23T08:19Z First outside reader of step 1: it declined the security part and gave one finding, that entries marked NoDisplay are offered in Open With.
   - By the Desktop Entry Specification that is right: the mark keeps an entry out of menus and is meant for entries that only open files. The note in the code says otherwise and will be corrected, with a test.
   - Nothing is changed until the second reader has answered.
+- 2026-12-23T08:31Z Both outside readers have read step 1's code. The coordinator judged the second one's 15 findings against the code.
+  - 13 are fixed in one round, each with a check that fails without it where one can be written.
+  - 2 are written down as known limits.
+  - The fixed parts go back to that reader before a landing.
+- 2026-12-23T08:31Z The second outside reader of step 1 has answered, the security part included: 15 findings. The coordinator read each against the code: 13 to fix in one round, two written as known limits.
+  - Fixing them now, each with a check that fails without it where one can be written.

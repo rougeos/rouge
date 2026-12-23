@@ -5,7 +5,7 @@ status: in-progress
 owner: t135-draggable
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T08:18Z
+updated: 2026-12-23T08:30Z
 parent: T115
 ---
 
@@ -372,3 +372,7 @@ Lean: 1
 - 2026-12-23T08:18Z Step 2's first compile and the second-press check on main's code are one job now, on the coordinator's word: at 5a989e90e. It took the place of 20261223-081041-6d78, stopped while it waited.
   - It builds step 2, runs kit-core's and the Node tests, the Materials desktop, the screen corners and the components' main and desktop parts; then goes back to 0722dc056 for the second-press check.
 - 2026-12-23T08:18Z Correction to the entry before: the joined job had not been started then. It is started now, as 20261223-081821-77e1.
+- 2026-12-23T08:29Z Step 1, the rules of a drag in the core, is on main at f7017465; its 20 tests passed on both architectures in run 51278129413.
+- 2026-12-23T08:30Z Step 1 is on main (f7017465), and main is merged into step 2's branch: kit/t135-draggable at 6b232d446. Conflicts only where both sides had added lines; main's step 1 was the same bytes as the branch's.
+  - On the merged branch the type check is clean and the 13 Node tests pass.
+  - The first compile and the second-press check (20261223-081821-77e1, on the commit before the merge) are third in the line.
