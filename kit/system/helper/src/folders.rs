@@ -11,7 +11,7 @@
 //! nearest parent. No watch sees everything (a folder above this one replaced, what a link leads
 //! to written again), so each is read again every five minutes whatever happened, all in the same
 //! moment; every minute where a watch could not be had.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::Read;
@@ -30,12 +30,13 @@ use rustix::io::Errno;
 use rustix::time::{ClockId, clock_gettime};
 
 use crate::entry::{self, Languages, Said, is_id};
+use crate::icons::{self, Icon, Sources, Theme};
 
 /// How much of a file is read. The entries with the most translations are under 100 KB.
 pub const MAX_FILE: usize = 256 * 1024;
 /// How many files and folders a folder gives, with those of the folders in it.
 const MAX_FILES: usize = 2000;
-/// How many names are looked at in a folder, whatever they are.
+/// How many names are looked at in a folder and in its icons', whatever they are.
 const MAX_LOOKED: usize = 20_000;
 /// How much is read of a folder's files in one pass.
 const MAX_FOLDER: usize = 16 * 1024 * 1024;
@@ -60,6 +61,8 @@ const AGAIN_WITH_NO_WATCH: u64 = 60;
 pub struct Found {
     /// By their ids, in the order of their names.
     pub entries: Vec<(String, Said)>,
+    /// The apps' icons, by the same ids. Not every app has one.
+    pub icons: HashMap<String, Icon>,
     /// A bound was met: there is more than this.
     pub is_cut: bool,
 }
@@ -103,6 +106,9 @@ impl Share {
 struct Held {
     /// None before it is read for the first time.
     found: Option<Arc<Found>>,
+    /// Its entries as read by the pass that goes on now, with the icons known so far; and from when
+    /// they are told without waiting for the rest of it.
+    names: Option<(Instant, Arc<Found>)>,
     /// When the pass that goes on now began.
     since: Option<Instant>,
     /// It took longer than ANSWERS_IN once.
@@ -115,8 +121,15 @@ struct State {
     is_new: bool,
 }
 
+/// A folder of entries, and where their icons are.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Place {
+    pub entries: PathBuf,
+    pub icons: Sources,
+}
+
 pub struct Folders {
-    paths: Vec<PathBuf>,
+    places: Vec<Place>,
     languages: Languages,
     start: Instant,
     /// AGAIN, or what the checks say.
@@ -126,9 +139,9 @@ pub struct Folders {
 }
 
 impl Folders {
-    pub fn new(paths: Vec<PathBuf>, languages: Languages, again: u64) -> Arc<Folders> {
-        let state = Mutex::new(State { held: paths.iter().map(|_| Held::default()).collect(), is_new: false });
-        Arc::new(Folders { paths, languages, start: Instant::now(), again, state, changed: Condvar::new() })
+    pub fn new(places: Vec<Place>, languages: Languages, again: u64) -> Arc<Folders> {
+        let state = Mutex::new(State { held: places.iter().map(|_| Held::default()).collect(), is_new: false });
+        Arc::new(Folders { places, languages, start: Instant::now(), again, state, changed: Condvar::new() })
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -148,9 +161,24 @@ impl Folders {
         self.changed.notify_one();
     }
 
+    /// The entries are read, and their icons are still to be found, which may be on a file system that
+    /// does not answer. A name waits for them only a moment, and most come within it.
+    fn has_names(&self, at: usize, read: &Found) {
+        let mut state = self.state();
+        let held = &mut state.held[at];
+        if held.found.as_ref().is_some_and(|found| found.entries == read.entries) {
+            return;
+        }
+        let icons = held.found.as_ref().map(|found| found.icons.clone()).unwrap_or_default();
+        held.names = Some((Instant::now() + GAP, Arc::new(Found { entries: read.entries.clone(), icons, is_cut: read.is_cut })));
+        drop(state);
+        self.changed.notify_one();
+    }
+
     fn ends(&self, at: usize, found: Found) {
         let mut state = self.state();
         state.held[at].since = None;
+        state.held[at].names = None;
         if state.held[at].found.as_deref() != Some(&found) {
             state.held[at].found = Some(Arc::new(found));
             state.is_new = true;
@@ -170,23 +198,30 @@ impl Folders {
     pub fn next(&self) -> (Vec<Option<Arc<Found>>>, Vec<&Path>) {
         let mut state = self.state();
         loop {
+            let now = Instant::now();
             let mut late = Vec::new();
-            let mut left: Option<Duration> = None;
-            for (held, path) in state.held.iter_mut().zip(&self.paths) {
+            let mut waits = Vec::new();
+            let mut is_named = false;
+            for (held, place) in state.held.iter_mut().zip(&self.places) {
+                if let Some((_, names)) = held.names.take_if(|(from, _)| *from <= now) {
+                    held.found = Some(names);
+                    is_named = true;
+                }
+                waits.extend(held.names.as_ref().map(|(from, _)| *from - now));
                 let Some(since) = held.since.filter(|_| !held.is_late) else { continue };
                 match ANSWERS_IN.checked_sub(since.elapsed()) {
-                    Some(l) => left = Some(left.map_or(l, |others| others.min(l))),
+                    Some(left) => waits.push(left),
                     None => {
                         held.is_late = true;
-                        late.push(path.as_path());
+                        late.push(place.entries.as_path());
                     }
                 }
             }
-            if state.is_new || !late.is_empty() {
+            if state.is_new || is_named || !late.is_empty() {
                 state.is_new = false;
                 return (state.held.iter().map(|h| h.found.clone()).collect(), late);
             }
-            state = match left {
+            state = match waits.into_iter().min() {
                 Some(left) => self.changed.wait_timeout(state, left).unwrap_or_else(PoisonError::into_inner).0,
                 None => self.changed.wait(state).unwrap_or_else(PoisonError::into_inner),
             };
@@ -195,11 +230,14 @@ impl Folders {
 
     /// A folder's thread.
     fn follow(&self, at: usize) -> ! {
-        let mut share = Share::of(self.paths.len() + 1);
+        let place = &self.places[at];
+        let mut share = Share::of(self.places.len() + 1);
         loop {
             self.begins(at);
             let mut pass = Pass::new(&self.languages);
-            pass.read(&self.paths[at], "", 0);
+            pass.read(&place.entries, "", 0);
+            self.has_names(at, &pass.found);
+            pass.find_icons(&place.icons);
             let Pass { watches, found, .. } = pass;
             self.ends(at, found);
             let due = self.due(if watches.is_short { AGAIN_WITH_NO_WATCH.min(self.again) } else { self.again });
@@ -229,6 +267,8 @@ struct Pass<'a> {
     languages: &'a Languages,
     watches: Watches,
     found: Found,
+    /// The ids that an entry of the folder has: of two with one id, the first is the app's, whole.
+    ids: HashSet<String>,
     files: usize,
     bytes: usize,
     looked: usize,
@@ -237,13 +277,13 @@ struct Pass<'a> {
 
 impl Pass<'_> {
     fn new(languages: &Languages) -> Pass<'_> {
-        Pass { languages, watches: Watches::new(), found: Found::default(), files: 0, bytes: 0, looked: 0, buffer: Vec::new() }
+        Pass { languages, watches: Watches::new(), found: Found::default(), ids: HashSet::new(), files: 0, bytes: 0, looked: 0, buffer: Vec::new() }
     }
 
     /// `prefix`: what an id begins with in a folder of a folder (`kde-` for `kde/x.desktop`).
     fn read(&mut self, folder: &Path, prefix: &str, depth: usize) {
         if depth == 0 {
-            self.watches.add(folder);
+            self.watches.add(folder, &Awaited::Entries);
         } else {
             self.watches.watch(folder, Awaited::Entries);
         }
@@ -280,10 +320,75 @@ impl Pass<'_> {
                 self.found.is_cut = true;
                 return;
             }
-            if let Some(said) = entry::parse(whole_lines(&self.buffer, most), self.languages) {
+            if let Some(said) = entry::parse(whole_lines(&self.buffer, most), self.languages)
+                && self.ids.insert(id.clone())
+            {
                 self.found.entries.push((id, said));
             }
         }
+    }
+
+    /// Finds the file of each app's icon. The themes are listed whole, once: asking for each app in
+    /// each size would be many more calls.
+    fn find_icons(&mut self, sources: &Sources) {
+        let mut wanted: Vec<(String, String)> = self.found.entries.iter()
+            .filter_map(|(id, said)| if let Said::App(entry) = said { Some((id.clone(), entry.icon.clone()?)) } else { None })
+            .collect();
+        if sources.are_by_id {
+            wanted.retain(|(id, icon)| icons::is_by_id(icon, id));
+        }
+        if sources.takes_a_path {
+            wanted.retain(|(id, icon)| {
+                let is_path = icon.starts_with('/');
+                if let Some(icon) = Some(icon).filter(|_| is_path).and_then(|path| icons::at(path)) {
+                    self.found.icons.insert(id.clone(), icon);
+                }
+                !is_path
+            });
+        }
+        for theme in &sources.themes {
+            if wanted.is_empty() {
+                return;
+            }
+            let theme = self.theme(theme);
+            wanted.retain(|(id, name)| match theme.find(name) {
+                Some(icon) => {
+                    self.found.icons.insert(id.clone(), icon);
+                    false
+                }
+                None => true,
+            });
+        }
+    }
+
+    /// What a theme has for apps: `<size>/apps/<name>.svg` or `.png`.
+    fn theme(&mut self, folder: &Path) -> Theme {
+        let mut theme = Theme::default();
+        self.watches.add(folder, &Awaited::Icons);
+        for (size, _) in self.icons_in(folder).names {
+            let Some(side) = size.to_str().and_then(icons::side) else { continue };
+            let size = folder.join(size);
+            self.watches.watch(&size, Awaited::Icons);
+            let apps = size.join("apps");
+            self.watches.watch(&apps, Awaited::Icons);
+            for (file, _) in self.icons_in(&apps).names {
+                if let Some(file) = file.to_str() {
+                    theme.put(side, &apps, file);
+                }
+            }
+        }
+        theme
+    }
+
+    /// The names of a folder of icons, no more than are left to be looked at.
+    fn icons_in(&mut self, folder: &Path) -> Listing {
+        let mut listing = names_in(folder);
+        let left = MAX_LOOKED - self.looked.min(MAX_LOOKED);
+        self.found.is_cut |= listing.is_cut || listing.names.len() > left;
+        self.watches.is_short |= listing.is_short;
+        listing.names.truncate(left);
+        self.looked += listing.names.len();
+        listing
     }
 }
 
@@ -349,10 +454,12 @@ fn whole_lines(bytes: &[u8], most: usize) -> &[u8] {
 }
 
 /// What is awaited in a watched folder.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 enum Awaited {
     /// Its entries, and the folders in it.
     Entries,
+    /// Its icons, and the folders in it.
+    Icons,
     /// A folder of this name, which is not there.
     Folder(OsString),
 }
@@ -371,11 +478,11 @@ impl Watches {
         Watches { is_short: inotify.is_none(), inotify, awaited: HashMap::new() }
     }
 
-    /// Watches a folder; one that is not there is awaited at its nearest parent.
-    fn add(&mut self, folder: &Path) {
+    /// Watches a folder for `what`; one that is not there is awaited at its nearest parent.
+    fn add(&mut self, folder: &Path, what: &Awaited) {
         // Again where it came while its parent was being watched.
         for _ in 0..8 {
-            if self.watch(folder, Awaited::Entries) {
+            if self.watch(folder, what.clone()) {
                 return;
             }
             let mut missing = folder;
@@ -431,6 +538,7 @@ impl Watches {
         let name = name.unwrap_or_default();
         self.awaited.get(&watch).into_iter().flatten().any(|a| match a {
             Awaited::Entries => what.contains(ReadFlags::ISDIR) || name.ends_with(b".desktop") || name == LIST_OF_KINDS,
+            Awaited::Icons => what.contains(ReadFlags::ISDIR) || name.ends_with(b".svg") || name.ends_with(b".png"),
             Awaited::Folder(folder) => OsStr::from_bytes(name) == folder,
         })
     }
@@ -480,7 +588,7 @@ mod tests {
     fn a_folder_nowhere_to_be_awaited_is_read_by_the_clock() {
         let is_short = |path: &str| {
             let mut watches = Watches::new();
-            watches.add(Path::new(path));
+            watches.add(Path::new(path), &Awaited::Entries);
             watches.is_short
         };
         assert!(!is_short("/none of this name/x/applications"), "awaited in /");

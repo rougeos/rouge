@@ -36,7 +36,7 @@ writeFileSync(planFile, JSON.stringify({
   demand: { lines: [first("demand"), value("demand", "value", { n: 8 }), { source: "demand.extra", state: "value", value: { n: 80 } }], then: "wait" },
   player: { lines: [first("player"), { source: "player.current", state: "value",
     value: { isPresent: true, player: 1, state: "playing", length: 200, position: { seconds: 30, rate: 1 } } }], then: "wait" },
-  apps: { lines: [first("apps"), { source: "apps.names", state: "value", value: { names: { "org.example.One": "One" } } }], then: "wait" },
+  apps: { lines: [first("apps"), { source: "apps.names", state: "value", value: { apps: [["org.example.One", "One", 1]], iconFolders: [] } }], then: "wait" },
 }));
 
 const { watch: watchSource, apps, current, write, player } = await import("../src/index.ts");
