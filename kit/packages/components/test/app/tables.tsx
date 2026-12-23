@@ -116,6 +116,14 @@ const RemountButton = tiwi.view`
   rounded-md
 `;
 
+// A switch the test presses through the inspect interface: it takes no room.
+const TestSwitch = tiwi.view`
+  absolute
+  left-0
+  top-0
+  size-0
+`;
+
 //
 // Component.
 //
@@ -141,6 +149,13 @@ const App: FC = () => {
   const [docSort, setDocSort] = useState<TableSort | null>({ column: "name", direction: "ascending" });
   const [widths, setWidths] = useState(WIDTHS);
   const [mount, setMount] = useState(0);
+  // With `slow-widths`, the app answers each change of a width 40 ms late, as a busy app would.
+  const [isSlow, setSlow] = useState(false);
+  const resize = (column: string, width: number) => {
+    const end = Date.now() + (isSlow ? 40 : 0);
+    while (Date.now() < end) { /* busy */ }
+    setWidths((w) => ({ ...w, [column]: width }));
+  };
   return (
     <Page>
       <Line>
@@ -164,7 +179,7 @@ const App: FC = () => {
       <Line>
         <WidePane>
           <Table key={mount} testID="r" label="Documents" rows={DOCS} rowKey={(d) => d.id} columns={docColumns(widths)} sort={docSort ?? undefined} onSort={setDocSort}
-            onColumnResize={(column, width) => setWidths((w) => ({ ...w, [column]: width }))} />
+            onColumnResize={resize} />
         </WidePane>
         <Side>
           <Out id="out-docsort" v={docSort ? `${docSort.column}:${docSort.direction}` : ""} />
@@ -172,6 +187,7 @@ const App: FC = () => {
           <RemountButton testID="remount" role="button" aria-label="Remount" onPress={() => setMount((m) => m + 1)}>
             <Readout>Remount</Readout>
           </RemountButton>
+          <TestSwitch testID="slow-widths" role="button" aria-label="Slow Widths" onPress={() => setSlow((v) => !v)} />
         </Side>
       </Line>
     </Page>

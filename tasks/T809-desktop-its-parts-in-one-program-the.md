@@ -1,0 +1,35 @@
+---
+id: T809
+title: Desktop: its parts in one program, the menu bar first
+status: in-progress
+owner: t430-menubar
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T12:41Z
+---
+
+## Goal
+
+The owner, 2026-12-23, on T323: "I would do one program for the desktop parts, and then have files be its own app (with file dialogs, copy dialogs, and quick look part of that process)" (D236).
+
+One program holds the desktop's parts: the menu bar first, then the overlays, the notifications, the dock and the launcher as each is built. Each part keeps its own folder and its own entries in the canvas; only the program that starts them is one.
+
+It is one unit of the session. If it crashes, the session starts it again and windows are untouched (D86).
+
+## Done when
+
+- [ ] The menu bar runs from the desktop's one program, with a place where the next part is added in one line
+- [ ] Killed while windows are open, it is back in under a second and the windows did not move; checked
+- [ ] The image starts that one unit; agreed with the base system's coordinator
+- [ ] The session's memory measured before and after on the test PC
+
+## Log
+
+- 2026-12-23T12:36Z started
+- 2026-12-23T12:36Z Read D236. Working on the design only: how a part is written and started, what an error in one part does, how the program comes back, and what the bar's checks become. The interface is to be agreed with the agent of T808.
+- 2026-12-23T12:41Z The design is written and pushed: kit/docs/proposals/desktop-program.md on kit/t809-desktop-program. Nothing is built or measured.
+  - It uses the first shape of T808 and the coordinator's rulings of today: an error stops at a part, a timer that throws is logged and the program goes on, a part that keeps failing is left out.
+  - Found on main while reading: when the bar's thread ends, its process stays alive with a dead bar, and the compositor restarts only a process that has ended.
+  - Asked of the coordinator: who writes the part's boundary, and whether the compositor's limit of three restarts a minute should stay for the one program.
+- 2026-12-23T12:41Z Agreed with the agent of T808: it gives the surfaces, known by their names; this task gives the part's boundary, the handler for timers and promises, and the process ending when its thread does. The page says so.
+  - Waiting for the coordinator's ruling before any code.

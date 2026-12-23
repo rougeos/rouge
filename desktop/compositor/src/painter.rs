@@ -996,11 +996,6 @@ impl GlobalDispatch2<RougePainterManagerV1, Comp> for PainterGlobal {
         let res = init.init(res, PainterData);
         state.painter_bind(client, res);
     }
-
-    /// The shell's processes only.
-    fn can_view(&self, client: &Client) -> bool {
-        crate::shell::is_shell(client)
-    }
 }
 
 impl Dispatch2<RougePainterManagerV1, Comp> for PainterData {
