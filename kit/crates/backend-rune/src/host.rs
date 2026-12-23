@@ -1,7 +1,7 @@
 //! The Rune app state: the core's tree plus what only Rune keeps (the text editors, the
 //! appearance and activation, the review overrides), and how a batch is applied to it.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
@@ -23,6 +23,10 @@ pub struct Host {
     /// editor when it is made, and again when the app replaces the text, until the input first
     /// takes the focus (view.rs).
     pub initial_selections: HashSet<NodeId>,
+    /// Each input's anchor, focus and edit count when its caret was last looked at (caret.rs).
+    pub(crate) carets: RefCell<HashMap<NodeId, (usize, usize, u64)>>,
+    /// Texts the app inserts at an input's caret and that are not in it yet (`insert_waiting`).
+    pub(crate) waiting_inserts: Vec<(NodeId, String)>,
     pub(crate) built: Cell<u64>,
     /// Test stand-in for the desktop's colour-scheme signal (request `appearance`).
     pub dark_override: Option<bool>,
@@ -43,6 +47,40 @@ pub struct Host {
 }
 
 impl Host {
+    /// Puts the texts the app inserts at their inputs' carets, in order: each as a paste, one undo
+    /// step over the selection, told to the app as typing is (its caret after it, when the view
+    /// has run: caret.rs). True when one was put.
+    ///
+    /// An input where an input method is composing keeps its text waiting: a paste would throw
+    /// away what the person is composing, and the input method would go on with its own copy.
+    /// Tried again once a frame has drawn the composition's end (`caret::drawn`).
+    pub(crate) fn insert_waiting(&mut self) -> bool {
+        let mut is_changed = false;
+        for (id, text) in std::mem::take(&mut self.waiting_inserts) {
+            // It may have become disabled or secure while the text waited.
+            if !self.tree.takes_insert(id) {
+                continue;
+            }
+            let is_one_line = self.tree.nodes.get(&id).is_some_and(|n| !n.props.multiline);
+            let Some(e) = self.editors.get_mut(&id) else { continue };
+            if e.is_composing() {
+                self.waiting_inserts.push((id, text));
+                continue;
+            }
+            if is_one_line {
+                e.paste(&text.split(['\r', '\n']).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" "));
+            } else {
+                e.paste(&text);
+            }
+            is_changed = true;
+            let v = e.text.clone();
+            if let Some(seq) = self.tree.input_edited(id, &v) {
+                emit(Event::Input { id, v, seq })
+            }
+        }
+        is_changed
+    }
+
     /// An input's initial selection set on its editor, while it is not spent (T639): the range
     /// the app gave, as a byte range of the text the editor holds now (kit_core's
     /// `InitialSelection::byte_range`: clamped, whole graphemes).
@@ -178,6 +216,15 @@ impl Host {
         false
     }
 
+    /// The key of what scrolls in a node: a multi-line input's text scrolls in the box it is drawn
+    /// in (multiline.rs).
+    fn scroller(&self, key: String, id: NodeId) -> String {
+        match self.tree.nodes.get(&id) {
+            Some(n) if n.kind == Kind::Input && n.props.multiline => crate::multiline::box_key(&key),
+            _ => key,
+        }
+    }
+
     /// The first element in a node that can take the focus, in the styles of the last view run.
     fn first_focusable(&self, id: NodeId) -> Option<NodeId> {
         let env = self.env.get();
@@ -202,9 +249,13 @@ impl Host {
                 tx.focus(key, ring)
             }
             Effect::Blur => tx.blur(),
+            Effect::InsertText(id, text) => {
+                self.waiting_inserts.push((id, text));
+                self.insert_waiting();
+            }
             // A scroll asked for by the app jumps, as it did before batches could be animated
             // (`tx.scroll_to` glides in an animated commit).
-            Effect::ScrollTo(key, x, y) => tx.scroll_to_with(key, x, y, Spring::NONE),
+            Effect::ScrollTo(key, id, x, y) => tx.scroll_to_with(self.scroller(key, id), x, y, Spring::NONE),
             // A list that follows its end and was there stays there, at once (no glide).
             Effect::Follow(key, id) => {
                 if shared().at_end.get(&id).copied().unwrap_or(true) {
@@ -219,8 +270,10 @@ impl Host {
                 // scrolls sideways only (an end past the content is held to it).
                 kit_core::props::ScrollPlace::Start if self.is_sideways(id) => tx.scroll_to_x(key, 0.0),
                 kit_core::props::ScrollPlace::End if self.is_sideways(id) => tx.scroll_to_x(key, f32::MAX),
-                kit_core::props::ScrollPlace::Start => tx.scroll_to_y(key, 0.0),
-                kit_core::props::ScrollPlace::End => tx.scroll_to_bottom_instant(key),
+                kit_core::props::ScrollPlace::Start => tx.scroll_to_y(self.scroller(key, id), 0.0),
+                kit_core::props::ScrollPlace::End => tx.scroll_to_bottom_instant(self.scroller(key, id)),
+                kit_core::props::ScrollPlace::Offset(x) if self.is_sideways(id) => tx.scroll_to_with(key, x, 0.0, Spring::NONE),
+                kit_core::props::ScrollPlace::Offset(y) => tx.scroll_to_with(self.scroller(key, id), 0.0, y, Spring::NONE),
                 kit_core::props::ScrollPlace::Row(k) => tx.scroll_center_unless_visible_in_instant(key, crate::template::row_key(id, &k)),
                 // The smallest move, at once (the renderer's reveal is not animated).
                 kit_core::props::ScrollPlace::Visible(k) => tx.scroll_into_view_in(key, crate::template::row_key(id, &k)),
@@ -254,6 +307,8 @@ impl Host {
             Effect::InputReplaced(id) => {
                 if let (Some(i), Some(e)) = (self.tree.inputs.get(&id), self.editors.get_mut(&id)) {
                     e.replace_text(&i.value);
+                    // The edit count is unchanged, and the caret may be at the same byte.
+                    self.carets.get_mut().remove(&id);
                 }
                 self.select_initially(id);
             }
@@ -265,6 +320,12 @@ impl Host {
             }
             Effect::InputRemoved(id) => {
                 self.initial_selections.remove(&id);
+                self.waiting_inserts.retain(|(i, _)| *i != id);
+                self.carets.get_mut().remove(&id);
+                let mut sh = shared();
+                sh.carets.remove(&id);
+                sh.caret_rects.remove(&id);
+                drop(sh);
                 if let Some(e) = self.editors.remove(&id) {
                     crate::autocorrect::set_correcting(e.model_id(), false);
                 }

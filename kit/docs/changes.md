@@ -57,6 +57,22 @@ Each entry says what changed, and one of:
     misspelt one would give an app more than it says. Every app on `main` passes.
   - The line only says it. Files and the Open dialog giving such an app its files for reading alone is
     T625's and T844's.
+- **New. Where a field's caret is in the window, and a text put at it** (T873).
+  - `native.caret(input)` also gives `rect`, the caret's line in the window's points: the place for
+    a panel that opens at the caret. It is the last frame's, so ask before you open, not from
+    `onSelectionChange`. It is `null` for a field in a popup drawn in a surface of its own.
+  - `native.insertText(input, text)` inserts at the caret, or over the selection, as a paste does.
+    The person can undo it in one step, and `onChangeText` tells of it. The field needs not have the
+    keyboard. While an input method composes in it, the text waits for the end. A secure field
+    ignores it, as it answers no `native.caret`.
+
+- **New. A field tells where its caret is, and a long text opens where it was left** (T791).
+  - `onSelectionChange` on an input gives `{ start, end }` as the caret moves, however it moves; equal
+    ends are a caret. `native.caret(input)` asks for the same. Neither answers for a secure field.
+  - What they give, `initialSelection` takes back.
+  - A multi-line input now has `onScroll`, `initialScroll` and `native.scrollTo`.
+  - `{ offset: 240 }` is a new place for `initialScroll` and `native.show`: so many points from the start.
+  - Keep them per document, with a React `key` per document, so that nothing late reaches another one.
 
 - **New. An element can appear from, and leave to, a size you choose** (T310; docs/protocol.md,
   "From and to a size").

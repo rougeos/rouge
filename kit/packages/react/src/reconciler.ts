@@ -6,7 +6,7 @@ import { createContext, createElement, type ReactNode, type RefObject } from "re
 // intl depends on nothing of ours (only on react): keep it so, or this import makes a cycle.
 import { currentLanguage, languageTag, onLanguageChange, t } from "@rouge-kit/intl";
 import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
-import type { Glyph, ScrollPlace } from "./elements.ts";
+import type { Glyph, ScrollPlace, TextCaret } from "./elements.ts";
 import { answerCutText, askCutText } from "./cutText.ts";
 import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, releaseLaunches, runLaunch, waitingShows, type Launch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
@@ -568,6 +568,7 @@ const EV: [string, number][] = [
   ["onHoverChange", 16], ["onHoverIn", 16], ["onHoverOut", 16], ["onScroll", 32], ["onDoublePress", 64], ["onZoom", 256],
   ["onKeyDown", 512], ["onDismiss", 1024], ["onContextMenu", 2048], ["onAdjust", 4096], ["onTrack", 8192], ["onPointerMove", 16384],
   ["onLoad", 32768], ["onLoadFailed", 65536], ["onFocusWithin", 131072],
+  ["onSelectionChange", 262144],
 ];
 
 /** `share`: send the style and an icon's glyph as shared ids (`tws`, `gls`, below); templates keep them inline. */
@@ -962,6 +963,7 @@ function handle(m: any, traced = false) {
       case "submit": p.onSubmit?.(m.v); p.onSubmitEditing?.({ nativeEvent: { text: m.v } }); break;
       case "focus": (m.on ? p.onFocus : p.onBlur)?.({ type: m.on ? "focus" : "blur", target: node }); break;
       case "focuswithin": p.onFocusWithin?.(m.on); break;
+      case "selection": p.onSelectionChange?.({ start: m.start, end: m.end }); break;
       case "hover": p.onHoverChange?.(m.on); (m.on ? p.onHoverIn : p.onHoverOut)?.(); break;
       case "size": sizeTold(node, { width: m.w, height: m.h }); break;
       case "scroll": p.onScroll?.({ x: m.x, y: m.y }); break;
@@ -1643,6 +1645,18 @@ export const native = {
   /** The text inside `n` that is drawn cut under the point `at` (window points), as the last
    *  frame shows it: the whole of it and its rectangle (cutText.ts). For a pointer at rest. */
   cutText: (n: HostNode, at: readonly [number, number]) => askCutText(n.id, at),
+  /** A text field's caret (`start` equal to `end`) or selection, as last drawn, in the offsets
+   *  `initialSelection` takes, and its place in the window. The place is the last frame's: asked
+   *  for in `onSelectionChange`, it is the one before the move. A field in a popup that is
+   *  drawn in a surface of its own has no place yet: its `rect` is `null`. The whole answer is
+   *  `null` for a secure field, and before the field is drawn. */
+  caret: (n: HostNode) => request<TextCaret | null>({ op: "caret", id: n.id }),
+  /** Inserts text at a field's caret, over its selection if it has one, with the keyboard or
+   *  without, and leaves the caret after it. The person can undo it in one step. `onChangeText` and
+   *  then `onSelectionChange` tell of it, as of typing. A one-line field takes a line break as a
+   *  space. While an input method composes in the field, the text waits and goes in after what is
+   *  composed. A disabled field and a secure one ignore it. */
+  insertText: (n: HostNode, text: string) => { ops.push(["it", n.id, text]); scheduleFlush(); },
   value: (name: string) => request<number | null>({ op: "value", name }),
   /** Sets a shared value, the source of `bind`s: what is bound to it follows in the frame that
    *  draws this update, with no element rendered again (a table's column widths, bound by its
@@ -1650,9 +1664,10 @@ export const native = {
   setValue: (name: string, value: number) => { ops.push(["sv", name, value]); scheduleFlush(); },
   focus: (n: HostNode) => { ops.push(["f", n.id]); scheduleFlush(); },
   scrollTo: (n: HostNode, x: number, y: number) => { ops.push(["s", n.id, x, y]); scheduleFlush(); },
-  /** Shows a place in a list or scroll area at once, in the frame that draws this update: its
-   *  start, its end, or a template list's row by key (centred unless already in view). Called
-   *  from a layout effect, it travels with the commit that changed the rows. */
+  /** Shows a place in a list, a scroll area or a multi-line input at once, in the frame that draws
+   *  this update: its start, its end, so many points from its start, or a template list's row by
+   *  key (centred unless already in view). Called from a layout effect, it travels with the commit
+   *  that changed the rows. */
   show: (n: HostNode, place: ScrollPlace) => { ops.push(["sh", n.id, place]); scheduleFlush(); },
   /** Brings an element into view by the smallest move, both ways: in the nearest area around it
    *  that scrolls up and down and the nearest that scrolls sideways. No move if it is already
