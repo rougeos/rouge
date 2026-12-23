@@ -225,9 +225,21 @@ An app that hangs hangs with all its windows, so the hold ends for all of them.
 
 ## 8. What changes for apps that exist
 
-GTK and Qt may begin to use both protocols as soon as they are offered (U). Their dialogs would then hold their windows
-through the compositor too. By the protocol an app must ignore input to the held window by itself **(R)**, so nothing
-should be lost by it. It is measured with the programs in `test/toolkits` before landing.
+Tried with the real programs (`test/toolkits/dialogs.py`; Fedora 44's packages, aarch64): each opens a modal dialog of
+its own window at a click, the browsers the file dialog of a page.
+
+| | What it uses | What the person sees |
+| --- | --- | --- |
+| GTK 4.22, Qt 6.11 | `xdg-dialog`; GTK also gives out its window's handle | the dialog holds its window; a click on the window leaves the dialog with the keyboard |
+| GTK 3.24, Firefox 162 | `set_parent` alone | as before: the dialog is above its window, and the app itself takes no click there |
+| Chromium 159 | the handle: its file dialog comes over a connection of its own | the dialog is now above its window and has the keyboard. It is not marked modal, so nothing is held |
+
+- After Escape each window has the keyboard, and opens its dialog again.
+- **In a sandbox**, with the importer missing, GTK 4, GTK 3, Qt and Firefox do the same as outside one.
+- **Chromium in a sandbox** without a file portal draws that dialog itself. It has no parent then, opens under the window
+  that has the keyboard and asks for attention. With the portal (T935) the dialog is that of Files, and this does not
+  arise.
+- Another program's modal dialog, put above the GTK 4 window by the handle GTK gave out, holds it the same.
 
 ## 9. The checks
 
@@ -251,7 +263,7 @@ with both painters, the rest once.
 10. **Hostile orders:** three dialogs of one another closed in every order; loops by handles, 40 deep, two chains joined;
     a dialog object used after its window; a parent set 2,000 times in a row.
 
-Then GTK, Qt, Firefox and Chromium, one hosted job, and both outside readers.
+Then the programs of section 8, one hosted run, and both outside readers.
 
 ### What it costs
 

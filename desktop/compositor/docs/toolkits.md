@@ -349,7 +349,8 @@ Each case prints one JSON line:
 - `follow`: the ratio and the best-fitting delay.
 
 `dialogs.py` beside it asks a third question of the same programs (T664): what their modal dialogs do
-once the compositor offers `xdg-foreign` and `xdg-dialog`, in a sandbox too. RESULT
+once the compositor offers `xdg-foreign` and `xdg-dialog`, in a sandbox too. How to run it is
+in its header, its results in [proposals/foreign-dialogs.md](proposals/foreign-dialogs.md), section 8.
 
 It is not in the desktop workflow: 456 MB and about two minutes on every run (the coordinator,
 2026-12-22). The workflow runs the `toolkits` and `glides` steps of the headless check, with stand-ins.
