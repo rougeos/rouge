@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T10:21Z
+updated: 2026-12-23T10:57Z
 blocked: Waiting for the shared reader T706 and the Kit T102 panel interface on one workflow. T711 continues with the selected item in an isolated checkout.
 parent: T650
 ---
@@ -37,3 +37,5 @@ Reuse the shared reader in T706. Keep the design in T650 and the panel in Kit T1
 - 2026-12-23T10:12Z blocked: Waiting for the shared reader T706 and the Kit T102 panel interface on one workflow. T711 continues with the selected item in an isolated checkout.
 - 2026-12-23T10:13Z Kit will include the Files selection code in T102’s workflow once T706 lands and the panel checks are ready. Keep the first T706 and T707 run independent.
 - 2026-12-23T10:21Z Checked the newer T102 revision c2c317997 against the panel Files used. Its Quick Look sample name changed, with no interface change. Notified Kit about an existing documentation conflict when combining that branch with main.
+- 2026-12-23T10:34Z Prepared local joint branch kit/t709-files-navigation at 485a8794c. Verified the Quick Look source and test match 5e880820e and all other Files paths match 1c6cc68d1. The branch merges cleanly with main and with 8b601d791. Keep it local until Kit requests the T102 check.
+- 2026-12-23T10:57Z Joint Files branch 2b8d7ef98 contains T709, T720, T730, T732 and T735. Checked the combined tree against both inputs. All 88 applicable arm64 Linux checks passed, with four native skips. On macOS, 79 passed and 13 were skipped. No push until T706 and T707 land.

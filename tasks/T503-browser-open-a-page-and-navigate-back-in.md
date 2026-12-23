@@ -5,7 +5,7 @@ status: queued
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T13:36Z
+updated: 2026-12-23T11:03Z
 parent: T118
 ---
 
@@ -17,3 +17,8 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 
 - [ ] Open a real page and navigate back. Record what works and what remains on each target.
 - [ ] Check the running app from a clean installation on main.
+
+## Log
+
+- 2026-12-23T11:03Z The owner in T607 on 2026-12-23, about installing a site as an app
+  - “Not for now. Might be part of the browser work at some point.”

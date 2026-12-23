@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T10:08Z
-blocked: Waiting for the shared workflow with Kit T690 to exercise the native file checks on arm64 and x86_64. T709 continues independently.
+updated: 2026-12-23T11:05Z
+blocked: I read the completed workflow 51305900998 at d5a177140. The Files logs show 71 passes and zero skips on each Linux architecture, including the native byte-name open and stale confirmation checks. All executed jobs passed. Waiting for Kit to land T690 first.
 parent: T659
 ---
 
@@ -40,3 +40,4 @@ Implement only the in-process behavior settled in D509. Leave the design in T659
   - Linux arm64 passed 55 checks. The three native rename cases need the shared workflow with T706 and Kit T690. The dialog returns a selection only. Reserving or writing the destination remains separate.
 - 2026-12-23T10:08Z Reviewed the combined test logs and confirmed that the accepted listing retains the new directory stamp. The stale Replace case passed with the reader changes in place. Sent 8e415b32e to Kit for the combined run with T690.
 - 2026-12-23T10:08Z blocked: Waiting for the shared workflow with Kit T690 to exercise the native file checks on arm64 and x86_64. T709 continues independently.
+- 2026-12-23T11:05Z blocked: I read the completed workflow 51305900998 at d5a177140. The Files logs show 71 passes and zero skips on each Linux architecture, including the native byte-name open and stale confirmation checks. All executed jobs passed. Waiting for Kit to land T690 first.
