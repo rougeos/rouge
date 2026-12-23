@@ -70,7 +70,11 @@ def on(a, tool, pointer):
     case("quick-goes-one", ("Terminal", 3), stroke(-120, steps=6, ms=8, rest=0))
     case("quick-again", ("Mail", 3), stroke(-120, steps=6, ms=8, rest=0))
     case("to-the-empty-one", ("Files", 4), stroke(-300))
-    case("past-the-end", ("Files", 4), stroke(-600, steps=40))
+    post(stroke(-600, steps=40, glide=False)[:-1])
+    subprocess.run(["screencapture", "-x", os.path.join(OUT, "desktops-mac-past-the-end.png")], timeout=20)
+    gave, width = -next(iter(slots().values())), find(root(), "desktops")["bounds"][2]
+    check("desktops.mac.gives-a-tenth-at-most", 20 < gave <= width / 10, {"points of black": gave, "the screen": width})
+    case("past-the-end", ("Files", 4), [[0, 0, 0, ENDED, 0]])
     case("the-empty-one-goes", ("Mail", 3), stroke(300))
     case("quick-back", ("Terminal", 3), stroke(120, steps=6, ms=8, rest=0))
 
