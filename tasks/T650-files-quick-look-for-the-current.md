@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T06:43Z
+updated: 2026-12-23T06:55Z
 waiting: the owner
 parent: T102
 preview: canvas kit/t650-files-quick-look: Quick Look
@@ -27,6 +27,14 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
   - Click an image name and press Space, or use the eye beside Search. Try Up and Down to change the picture while the panel is open.
   - Press Space or Escape to close it. The selection stays in Files. The sample uses generated artwork and reads no personal files.
   - your turn: How does the panel feel while moving between images? What would you change?
+- 2026-12-23T06:53Z owner: - Space doens't work.
+  - It should be animated, like on mac.
+  - The close icon should be consistent with our windows.
+- 2026-12-23T06:53Z agent, state: seen
+- 2026-12-23T06:54Z agent, state: I’m tracing Space with Kit and updating the motion and window close control.
+- 2026-12-23T06:55Z agent, iteration 2: Quick Look now uses the same close control as a window. It scales in and out from the corner facing the list. Making it travel all the way from the selected icon needs Kit support.
+  - Space is still under investigation. The eye beside Search lets you try the motion in the meantime.
+  - your turn: Does the close control look right?
 
 ## Done when
 
@@ -54,3 +62,15 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
 - 2026-12-23T06:42Z Correction after Kit’s review. The backend excludes whitespace from Table type selection. Space and Escape were already bound in the window keymap, and I removed the redundant table handler.
   - Open Preview is registered. The first iteration is waiting for the owner. Later verification should cover holding Space, smaller windows and focus after a pointer click on Close.
 - 2026-12-23T06:43Z The shared macOS native build lock has held up the regular snapshot command for four minutes. Drawing with the existing matching native module took about three seconds. The Files preview can stay in place while Kit prepares the shared panel.
+- 2026-12-23T06:44Z The build lock delayed an offscreen request by over 4 minutes 26 seconds even with a matching module. Drawing directly with the installed module took 2.9 seconds. Open Preview may also queue. Kit received the measurement in message 3922.
+- 2026-12-23T06:46Z The regular snapshot command completed after just under seven minutes. It found the native module already current and drew the closed state in both themes in 2.3 seconds. Sent the lock delay to Kit.
+- 2026-12-23T06:50Z The owner, answering T651 on 2026-12-23 UTC
+  - “Ship Quick Look and Open and Save dialogs with Files”
+  - The first design stays in Files. Kit owns the caller interface in T102. The transport and process boundary are still open.
+- 2026-12-23T06:53Z Kit reports the wait for a matching module fixed on main at d3866e91. The reuse check took 0.4 seconds with another build holding the lock. Kit confirmed that the pending T650 preview opened.
+- 2026-12-23T06:54Z The owner, 2026-12-23 06:53 UTC
+  - Space doens't work.
+  - It should be animated, like on mac.
+  - The close icon should be consistent with our windows.
+- 2026-12-23T06:55Z Kit T665 covers an animation from the selected row while the table remains visible. The sample can use standard opening and closing motion as an interim step.
+- 2026-12-23T06:55Z The panel now uses WindowControl with its hover glyph and the standard Appear motion, scaling from the corner facing the list. Type check and both static draws passed. The Table interface has no row or icon anchor for the full motion. Requested support from Kit.
