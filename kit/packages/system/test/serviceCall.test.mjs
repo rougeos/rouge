@@ -3,7 +3,10 @@
 // again after the end. Run with Node's type stripping.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { chmod, mkdtemp, rm } from "node:fs/promises";
+import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { callService, followService } from "../src/serviceCall.ts";
@@ -152,4 +155,47 @@ test("a socket that its mode closes", { skip: process.getuid() === 0 && "root op
   const it = await fake(t, (call) => call.answer({ n: 1 }));
   await chmod(join(it.folder, service.socket.perPerson), 0o000);
   assert.deepEqual(await callService(it.at(get), {}), { kind: "notSent", reason: "notAllowed" });
+});
+
+// It listens, then takes nobody from its queue until a byte comes on its input; then it
+// answers each call with how many it has read.
+const FULL = `
+  let n = 0;
+  const server = require("node:net").createServer((s) => s.on("error", () => {}).on("data", () => {
+    s.end(JSON.stringify({ parameters: { n: ++n } }) + "\\0");
+  }));
+  server.listen({ path: process.argv[1], backlog: 1 }, () => {
+    require("node:fs").writeSync(1, "listening\\n");
+    require("node:fs").readSync(0, Buffer.alloc(1));
+  });
+`;
+
+test("a full queue: tried again until there is room, and busy when there is none", { skip: process.platform !== "linux" && "only Linux says that a queue is full" }, async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), "full-"));
+  const path = join(folder, "s");
+  const child = spawn(process.execPath, ["-e", FULL, path], { stdio: ["pipe", "pipe", "inherit"] });
+  const waiting = [];
+  t.after(async () => {
+    for (const s of waiting) s.destroy();
+    child.kill();
+    await rm(folder, { recursive: true });
+  });
+  await once(child.stdout, "data");
+
+  /** One more in the queue, or the code it is refused with. */
+  const enter = () => new Promise((done) => {
+    const s = createConnection(path, () => { waiting.push(s); done("in"); });
+    s.on("error", (e) => done(e.code));
+  });
+  let last;
+  while ((last = await enter()) === "in") assert.ok(waiting.length < 100, "the queue fills");
+  assert.equal(last, "EAGAIN");
+
+  const full = { ...get, service: { ...service, socket: { path } } };
+  assert.deepEqual(await callService(full, {}), { kind: "notSent", reason: "busy" });
+
+  const call = callService(full, {});
+  assert.equal(await enter(), "EAGAIN", "still full after the call's first try");
+  child.stdin.write("1");
+  assert.deepEqual(await call, { kind: "done", value: 1 }, "it is read, and the call that was busy never went out");
 });
