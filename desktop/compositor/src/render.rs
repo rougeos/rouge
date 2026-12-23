@@ -1347,7 +1347,7 @@ where
                 out.extend(
                     render_elements_from_surface_tree(r, surface, loc, scale, 1.0, Kind::Cursor)
                         .into_iter()
-                        .map(|e| OutElems::Surface(AppSurface::from(e))),
+                        .map(OutElems::Surface),
                 );
             }
         }
@@ -1384,7 +1384,7 @@ where
     let layer = |r: &mut R, out: &mut Vec<OutElem<R>>, l: &LayerSurface| {
         if let Some(geo) = map.layer_geometry(l) {
             let loc = geo.loc.to_physical_precise_round(scale);
-            out.extend(l.render_elements::<WaylandSurfaceRenderElement<R>>(r, loc, Scale::from(scale), 1.0).into_iter().map(|e| OutElems::Surface(AppSurface::from(e))));
+            out.extend(l.render_elements::<AppSurface<R>>(r, loc, Scale::from(scale), 1.0).into_iter().map(OutElems::Surface));
             // A layer's material behind it (its popups' are not drawn yet).
             if s.material
                 && let Some(m) = crate::blur::MaterialElement::new(l.wl_surface(), crate::blur::parts_px(l.wl_surface(), loc, scale), None)

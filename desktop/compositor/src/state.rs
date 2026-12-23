@@ -2302,6 +2302,11 @@ impl XdgShellHandler for Comp {
     }
 
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
+        // Its client's factor at the scale drawn at now: the scale may have
+        // changed while it had no window (app_scale.rs).
+        if let Some(d) = surface.wl_surface().client().as_ref().and_then(|c| c.get_data::<ClientState>()) {
+            d.factor.refresh(self.draw_scale());
+        }
         // Bounds: what a window may fill (xdg_toplevel.configure_bounds), so
         // that a client choosing its own size stays on the output: the same
         // as at its first configure (`first_bounds`).

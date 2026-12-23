@@ -465,7 +465,7 @@ impl Comp {
     /// trial's factor for its client, if the start options name it. Told at
     /// once to the surfaces it has; sizes follow with its first configure.
     /// A client with a window configured already keeps what it has.
-    pub fn trial_app_scale(&mut self, tl: &ToplevelSurface) {
+    pub fn trial_app_scale(&self, tl: &ToplevelSurface) {
         if self.app_scales.is_empty() || tl.is_initial_configure_sent() {
             return;
         }
@@ -473,12 +473,12 @@ impl Comp {
             let d = s.data_map.get::<smithay::wayland::shell::xdg::XdgToplevelSurfaceData>()?;
             d.lock().ok()?.app_id.clone()
         });
-        let Some(&(_, factor)) = id.and_then(|id| self.app_scales.iter().find(|(a, _)| *a == id)) else { return };
+        let Some((app, factor)) = id.and_then(|id| self.app_scales.iter().find(|(a, _)| *a == id)) else { return };
         let Some(client) = tl.wl_surface().client() else { return };
         let Some(data) = client.get_data::<ClientState>().filter(|d| d.shell.is_none()) else { return };
-        data.factor.set(factor, self.draw_scale());
+        data.factor.set(*factor, self.draw_scale());
         self.tell_scale_one(tl.wl_surface());
-        tracing::info!("the client of {}: drawn at {} of its size (trial)", self.app_scales.iter().find(|(_, f)| *f == factor).map_or("?", |(a, _)| a), data.factor.now());
+        tracing::info!("{app}: drawn at {} of its size (trial)", data.factor.now());
     }
 
     /// Every client's factor at the scale drawn at now, before any surface
