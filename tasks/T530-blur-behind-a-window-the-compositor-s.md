@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T03:22Z
+updated: 2026-12-23T03:25Z
 ---
 
 ## Goal
@@ -328,3 +328,6 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - Three conflicts, each resolved keeping both sides: the check's list of steps (the compositor head's, a superset), the host's fields (translucent and main's window_focused), and kit/docs/changes.md (the material's entry and main's T570 entries).
   - The renderer pin is the same on main and on the app half (03710ffd), so host-opaque-region.patch stands as written.
   - Not built yet: a remote job needs it pushed, which waits for the coordinator's word.
+- 2026-12-23T03:25Z App half: the renderer pin moved to pin-2026-12-23a (b6b84cf9, the coordinator's commit of host-opaque-region on the fork; its diff from 03710ffd matches the proposed patch line for line).
+  - c02bc5d92 on kit/t530-material-app, on top of the merge 59798acae, pushed with [skip ci]. Cargo.toml and the lock name the new revision; the patch file leaves proposed/ with its row updated.
+  - Remote job 20261223-032526-a195 (release only, CARGO_INCREMENTAL=0, kit's target, outputs removed at the end): the compositor's materials step, the backend's unit cases and clippy, and the behaviour parts material, shape and windows against our compositor.
