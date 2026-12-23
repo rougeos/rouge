@@ -3456,7 +3456,7 @@ def t_play():
              "com.rougeos.Files is listed, its unit active and a new main process owning the name, the only one running "
              "Files. Recorded, not judged: that start's trace-launch lines from the unit's journal, waited for up to "
              "30 s, first-commit and first-frame with their ms from the launcher's start ('not seen' for a line that "
-             "did not come), and the same two of two starts more. Recorded: the unit's journal, the installed files, the data folder")
+             "did not come), and the same two of two starts more and of one with no graphics driver offered, with the unit's lines and times. Recorded: the unit's journal, the installed files, the data folder")
     checks8, ev8 = {}, []
     # G9, recorded from the same machine and session (task T571, D228,
     # kit/system.bst): the framework's helper for system values.
@@ -4857,16 +4857,29 @@ def t_play():
                 break
             time.sleep(2)
         # Two starts more, recorded alone: one figure of a VM says little.
-        more_c = []
-        for _ in range(2):
+        # And one with no graphics driver offered, so that the renderer draws
+        # the same window itself: what the first frame waits for is then the
+        # difference (T704). Each with its unit's lines and their times.
+        more_c, times_c = [], []
+        for env_c in ("", "", "VK_DRIVER_FILES=/dev/null WGPU_BACKEND=vulkan"):
             n_c = len(traced())
+            if env_c:
+                rcrun(f"{mgr} systemctl --user set-environment {env_c}", timeout=60)
+            _, since_c = v.run("date +%s.%N", timeout=60)
             rcrun(f"{mgr} systemctl --user stop {files_unit}; {mgr} busctl --user --timeout=30 call com.rougeos.Files "
                   f"/com/rougeos/Files org.freedesktop.Application Activate 'a{{sv}}' 0", timeout=120, lines=3)
             end = time.time() + 30
             while not any(t.get("what") == "first-frame" for t in traced()[n_c:]) and time.time() < end:
                 time.sleep(2)
-            more_c.append({w: next((t.get("ms") for t in traced()[n_c:] if t.get("what") == w), None)
-                           for w in ("first-commit", "first-frame")})
+            _, lines_c = v.run(f"journalctl -b _UID={uid} _SYSTEMD_USER_UNIT={files_unit} --since=@{since_c.strip()} "
+                               f"--no-pager -o short-unix | cut -c1-260 | tail -40", timeout=60)
+            on_c = re.findall(r"the window is drawn on: (\S+)", lines_c)
+            more_c.append({"driver": "none" if env_c else "as shipped", "on": on_c[-1] if on_c else "cpu, or not said",
+                           **{w: next((t.get("ms") for t in traced()[n_c:] if t.get("what") == w), None)
+                              for w in ("first-commit", "first-frame")}})
+            times_c.append(f"--- a start at {since_c.strip()} ({env_c or 'as shipped'})\n{lines_c}")
+            if env_c:
+                rcrun(f"{mgr} systemctl --user unset-environment {' '.join(x.split('=')[0] for x in env_c.split())}", timeout=60)
         rc_cu, _ = rcrun(f"{mgr} systemctl --user unset-environment KIT_TRACE_LAUNCH", timeout=60, lines=3)
 
         def trace_ms(what):
@@ -4875,7 +4888,8 @@ def t_play():
         ev8.append(f"--- a cold start (T633): KIT_TRACE_LAUNCH set (rc {rc_ce}), the unit stopped (rc {rc_cs}): {f_cs}"
                    f"\n--- Activate (rc {rc_ca})\n{o_ca}\n--- then: {f_ca}"
                    f"\n--- the cold start's launch trace (recorded, not judged): first-commit {trace_ms('first-commit')}, "
-                   f"first-frame {trace_ms('first-frame')}, from the launcher's start; two starts more {json.dumps(more_c)}"
+                   f"first-frame {trace_ms('first-frame')}, from the launcher's start; more starts {json.dumps(more_c)}"
+                   + "\n" + "\n".join(times_c) +
                    f"\n--- its trace-launch lines: {json.dumps(trace_c)}"
                    f"\n--- KIT_TRACE_LAUNCH unset (rc {rc_cu}); the cold start took {round(time.time() - t_cold)} s")
         rc, out = rcrun(f"rouge-session stop {u}", timeout=60)
