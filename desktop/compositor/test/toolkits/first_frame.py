@@ -20,6 +20,9 @@ Each start is one JSON line:
     flat_ms     how long the window was 98% one color from its first frame on (null:
                 it still is when settled), which is how long a compositor that
                 held back such a window would hold it, if the app went on drawing
+    others      the pixels of that frame not in its one color, 12 points of edge left out;
+    whole_ms    how long there were none (null: there still are none when settled)
+    made_ms     from the start or the ask to when the compositor first had the window, shown or not
     marks       an Electron app's own steps, in ms from the start or the ask
     blank       the body is 98% one color and not what the window settles to
 
@@ -46,13 +49,16 @@ TOP = 100
 FLAT = 0.98
 ALIKE = 0.02
 CHANGED = 0.003
+EDGE = 12
 X_DISPLAY = ":77"
 CHROMIUM_FLAGS = ["--no-sandbox", "--no-first-run", "--no-default-browser-check", "--disable-background-networking",
                   "--disable-component-update", "--password-store=basic", "--window-size=600,500"]
 CASES = ["gtk4", "gtk3", "qt-widgets", "qt-quick", "text-editor", "text-editor-empty", "featherpad",
          "firefox", "firefox-blank-window", "chromium", "chromium-app",
          "electron", "electron-ready", "electron-late", "electron-ready-late",
-         "electron-slow", "electron-ready-slow", "electron-sign-late", "x11-gtk3", "x11-electron", "x11-electron-ready"]
+         "electron-slow", "electron-ready-slow", "electron-sign", "electron-sign-late", "electron-sign-slow",
+         "electron-copied-late", "electron-frameless-ready-slow", "electron-frameless-sign-late",
+         "mpv", "mpv-black", "mpv-idle", "foot", "foot-empty", "x11-gtk3", "x11-electron", "x11-electron-ready"]
 
 PAGE = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>first-frame</title>
 <style>body{margin:0;font:16px sans-serif} i{display:block;height:20px;width:50%;background:#e69933} i:nth-child(2n){background:#3366b2}</style>
@@ -66,18 +72,19 @@ const drawn = new Promise(done => {
 });
 </script></body></html>"""
 
-# Shown at once; or hidden until ready-to-show, or until the page's own sign
-# (HIDDEN). A line on stdin opens another. Each step is told with its time.
+# Shown at once; or hidden (HIDDEN) until ready-to-show, until the page's own
+# sign, or until a copy of the drawn page was taken after that sign. A line on stdin opens another. Each step is told with its time.
 ELECTRON = """const { app, BrowserWindow } = require("electron");
 const mark = name => console.log("mark", name, Date.now());
 const open = () => {
   const hidden = process.env.HIDDEN;
-  const win = new BrowserWindow({ width: 600, height: 500, show: !hidden });
+  const win = new BrowserWindow({ width: 600, height: 500, show: !hidden, frame: !process.env.FRAMELESS });
   const show = () => { mark("show"); win.show(); };
   win.once("ready-to-show", () => { mark("ready-to-show"); if (hidden === "ready") show(); });
   win.webContents.once("did-finish-load", () => mark("did-finish-load"));
   win.loadURL(process.env.PAGE).then(() => win.webContents.executeJavaScript("drawn.then(() => 1)"))
-    .then(() => { mark("page-drawn"); if (hidden === "sign") show(); });
+    .then(() => { mark("page-drawn"); if (hidden === "copied") return win.webContents.capturePage(); if (hidden === "sign") show(); })
+    .then(copy => { if (copy) { mark("copied"); show(); } });
 };
 app.whenReady().then(open);
 process.stdin.on("data", open);
@@ -124,10 +131,10 @@ class Pixels:
             raise RuntimeError("a picture that could not be read")
         return w, h, out
 
-    def flat(self, pic, rect):
+    def flat(self, pic, rect, digits=4):
         color = ctypes.create_string_buffer(4)
         share = self.lib.flat(pic[2], pic[0], *rect, color)
-        return round(share, 4), "#" + color.raw[:3].hex()
+        return round(share, digits), "#" + color.raw[:3].hex()
 
     def differ(self, a, b, rect):
         return round(self.lib.differ(a[2], b[2], a[0], *rect), 4)
@@ -145,11 +152,15 @@ def corners(w, size):
 
 def watch(ctl, before, settle, longest):
     """Every frame drawn until `settle` seconds after a new window is there:
-    (frame's number, its ms, its picture, the new window or None)."""
+    (frame's number, its ms, its picture, the new window or None); and when the
+    compositor first had a new window at all, shown or not, in its ms."""
     seen, last, end = [], None, time.monotonic() + longest
-    found = False
+    found, made = False, None
     while time.monotonic() < end:
-        f = ctl.ask({"cmd": "frames"})["frames"]
+        a = ctl.ask({"cmd": "frames"})
+        f = a["frames"]
+        if made is None and any(w["id"] not in before for w in ctl.ask({"cmd": "windows"})["windows"]):
+            made = a["uptime_ms"]
         if f["drawn"] == last:
             time.sleep(0.001)
             continue
@@ -160,7 +171,7 @@ def watch(ctl, before, settle, longest):
         seen.append((last, at, png, new))
         if new and not found:
             found, end = True, time.monotonic() + settle
-    return seen
+    return seen, made
 
 
 def judge(px, seen, bare, asked_ms):
@@ -197,6 +208,15 @@ def judge(px, seen, bare, asked_ms):
     whole, color = px.flat(first, rect)
     body_flat, body_color = px.flat(first, body(rect))
     held = next((i for i, v in enumerate(flats) if v < FLAT), None)
+
+    def others(s):
+        """The pixels not in the window's one color, its edges (rounded by our frame) left out."""
+        x0, y0, x1, y1 = corners(s[3], size)
+        inner = x0 + EDGE, y0 + EDGE, x1 - EDGE, y1 - EDGE
+        return round((1 - px.flat(decoded(s[2]), inner, 7)[0]) * (inner[2] - inner[0]) * (inner[3] - inner[1]))
+
+    left = [others(s) for s in frames if s[3]]
+    whole_ends = next((i for i, v in enumerate(left) if v), None)
     ms = [s[1] for s in frames]
     return {
         "first_ms": round(ms[0] - asked_ms), "flat": whole, "color": color, "body_flat": body_flat, "body_color": body_color,
@@ -204,6 +224,7 @@ def judge(px, seen, bare, asked_ms):
         "off": offs[0], "content_ms": round(ms[there] - ms[0]) if there < len(ms) else None,
         "content_frames": frames[there][0] - frames[0][0] if there < len(ms) else None,
         "flat_ms": None if held is None else round(ms[held] - ms[0]),
+        "others": left[0], "whole_ms": None if whole_ends is None else round(ms[whole_ends] - ms[0]),
         "blank": body_flat >= FLAT and offs[0] > ALIKE,
         "missed": frames[0][0] - (seen[at - 1][0] if at else frames[0][0] - 1) - 1,
         "png": frames[0][2],
@@ -226,6 +247,13 @@ def command(name, args, root, work, profile):
     if name == "featherpad":
         argv = [os.path.join(root, "usr/bin/featherpad"), "--win", text]
         return argv, {}, argv
+    if name.startswith("mpv"):
+        video = {"mpv": "testsrc=size=640x360:rate=30", "mpv-black": "testsrc=size=640x360:rate=30,fade=in:0:30"}.get(name)
+        return [os.path.join(root, "usr/bin/mpv"), "--no-config", "--ao=null", "--vo=gpu,wlshm", "--force-window=immediate",
+                *([f"av://lavfi:{video}"] if video else ["--idle"])], {}, None
+    if name.startswith("foot"):
+        shell = ["cat"] if name.endswith("empty") else ["sh", "-c", "ls -l /usr; exec cat"]
+        return [os.path.join(root, "usr/bin/foot"), "--config=/dev/null", *shell], {"LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"}, None
     if name.startswith("firefox"):
         prefs = dict(toolkits.FIREFOX_PREFS, **({"browser.startup.blankWindow": True} if name != "firefox" else {}))
         with open(os.path.join(profile, "user.js"), "w") as f:
@@ -239,7 +267,9 @@ def command(name, args, root, work, profile):
         return argv, {}, argv
     platform = "x11" if name.startswith("x11") else "wayland"
     env = {"PAGE": args.slow_url if name.endswith("slow") else "file://" + (late if name.endswith("late") else page)}
-    for sign in ("ready", "sign"):
+    if "frameless" in name:
+        env["FRAMELESS"] = "1"
+    for sign in ("ready", "sign", "copied"):
         if f"-{sign}" in name:
             env["HIDDEN"] = sign
     if platform == "x11":
@@ -292,6 +322,8 @@ def main():
     comp, rt, ctl = toolkits.start_compositor(binary, work, 1)
     satellite, bad = None, 0
     try:
+        # The pointer out of the pictures' way.
+        ctl.ask({"cmd": "test_motion", "x": toolkits.SIZE[0] - 1, "y": toolkits.SIZE[1] - 1})
         base = toolkits.client_env(root, rt, [])
         base["PATH"] = os.path.join(root, "usr/bin") + ":" + base["PATH"]
         for run in range(args.repeat):
@@ -311,7 +343,7 @@ def main():
                 env = dict(base, HOME=profile, **extra)
                 log = open(os.path.join(work, f"{name}-{run}.log"), "w")
                 procs = []
-                for which in ("start", "second"):
+                for which in ("start",) if name.startswith(("mpv", "foot")) else ("start", "second"):
                     before, bare = set(windows(ctl)), toolkits.picture(ctl.path, (0, 0, *toolkits.SIZE))
                     asked, epoch, said = ctl.ask({"cmd": "frames"})["uptime_ms"], time.time() * 1000, os.path.getsize(log.name)
                     if which == "start" or again:
@@ -320,12 +352,13 @@ def main():
                     else:
                         procs[0].stdin.write(b"\n")
                         procs[0].stdin.flush()
-                    seen = watch(ctl, before, args.settle, 40)
+                    seen, made = watch(ctl, before, args.settle, 40)
                     r = judge(px, seen, bare, asked)
                     if not r:
                         bad += 1
                         r = {"error": "no window", "log": open(log.name, errors="replace").read()[-1200:]}
                     marks = [m.split() for m in open(log.name, errors="replace").read()[said:].splitlines() if m.startswith("mark ")]
+                    r["made_ms"] = made and round(made - asked)
                     if marks:
                         r["marks"] = {m[1]: round(int(m[2]) - epoch) for m in marks}
                     first = r.pop("png", None)
