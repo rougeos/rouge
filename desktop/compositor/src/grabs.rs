@@ -200,7 +200,7 @@ impl PointerGrab<Comp> for MoveGrab {
                     &data.align,
                     &mut self.align,
                     event.location,
-                    event.time,
+                    (event.time.micros() / 1000) as u32,
                     offset,
                     data.align_pass_key(),
                 );
@@ -361,7 +361,7 @@ impl PointerGrab<Comp> for ResizeGrab {
                 &data.align,
                 &mut self.align,
                 event.location,
-                event.time,
+                (event.time.micros() / 1000) as u32,
                 data.align_pass_key(),
             );
             // An edge left where the pointer puts it keeps its size as

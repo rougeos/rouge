@@ -448,6 +448,10 @@ pub fn aligned_edges(
 mod tests {
     use super::*;
 
+    fn out_rect() -> Rect {
+        r(0, 0, 1280, 800)
+    }
+
     fn r(x: i32, y: i32, w: i32, h: i32) -> Rect {
         Rect::new((x, y).into(), (w, h).into())
     }
@@ -456,10 +460,9 @@ mod tests {
         (x, y).into()
     }
 
-    const OUT: Rect = Rect { loc: Point::new(0, 0), size: smithay::utils::Size::new(1280, 800) };
 
     fn scene(others: &[Rect]) -> Scene {
-        Scene { others: others.iter().map(|r| (*r, true)).collect(), outputs: vec![(OUT, OUT)] }
+        Scene { others: others.iter().map(|r| (*r, true)).collect(), outputs: vec![(out_rect(), out_rect())] }
     }
 
     /// A drag of a 300x200 frame from (x0, y0), pressed 150 points in and 14
@@ -589,7 +592,7 @@ mod tests {
         let xs = d.run_x(&sc, 200, 1.0);
         assert_eq!(held_for(&xs, 400), 0, "{xs:?}");
         // A maximized window gives no line but covers.
-        let sc = Scene { others: vec![(b, true), (r(0, 0, 1280, 800), false)], outputs: vec![(OUT, OUT)] };
+        let sc = Scene { others: vec![(b, true), (r(0, 0, 1280, 800), false)], outputs: vec![(out_rect(), out_rect())] };
         let mut d = Drag::new(300, 150);
         let xs = d.run_x(&sc, 120, 1.0);
         assert_eq!(held_for(&xs, 400), 0, "{xs:?}");
@@ -605,7 +608,7 @@ mod tests {
         assert_eq!(*xs.last().unwrap(), 30 - 80 + 32);
         // The usable area's bottom (a strip of 40), moving down.
         let usable = r(0, 0, 1280, 760);
-        let sc = Scene { others: vec![], outputs: vec![(OUT, usable)] };
+        let sc = Scene { others: vec![], outputs: vec![(out_rect(), usable)] };
         let mut d = Drag::new(300, 520);
         let ys: Vec<i32> = (0..160).map(|_| d.step(&sc, 0.0, 1.0, 20).y).collect();
         assert_eq!(held_for(&ys, 560), 32, "{ys:?}");
@@ -616,13 +619,13 @@ mod tests {
     #[test]
     fn an_edge_between_two_outputs_is_not_a_line() {
         let right = r(1280, 0, 1280, 800);
-        let sc = Scene { others: vec![], outputs: vec![(OUT, OUT), (right, right)] };
+        let sc = Scene { others: vec![], outputs: vec![(out_rect(), out_rect()), (right, right)] };
         let mut d = Drag::new(940, 150);
         let xs = d.run_x(&sc, 80, 1.0);
         assert_eq!(held_for(&xs, 980), 0, "{xs:?}");
         // Where nothing joins (the second output lower down), it is.
         let lower = r(1280, 900, 1280, 800);
-        let sc = Scene { others: vec![], outputs: vec![(OUT, OUT), (lower, lower)] };
+        let sc = Scene { others: vec![], outputs: vec![(out_rect(), out_rect()), (lower, lower)] };
         let mut d = Drag::new(940, 150);
         let xs = d.run_x(&sc, 80, 1.0);
         assert_eq!(held_for(&xs, 980), 32, "{xs:?}");
