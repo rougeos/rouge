@@ -1,4 +1,4 @@
-// The menu bar on the canvas (T430): the bar's own components over fakes of its three controllers,
+// The menu bar on the canvas (T430): the bar's own components over fakes of its controllers,
 // on a screen of the laptop's size (1463 by 915 points: 2560 by 1600 pixels at 1.75). Under the
 // bar, the wallpaper in a rounded area on black, as the Desktop prototype's black bar has it
 // (T133): on the laptop that area's corners are the compositor's (T431) and the wallpaper the
@@ -20,6 +20,7 @@ import { BarCenter } from "./barCenter.tsx";
 import { BatteryStatus } from "./batteryStatus.tsx";
 import { BAR_SURFACE_HEIGHT, VOLUME_STEPS, type SystemChange } from "./overlay.ts";
 import { TopBar } from "./topBar.tsx";
+import { useAppName } from "./useAppName.ts";
 import { useBarCenter } from "./useBarCenter.ts";
 import { useBattery, type Battery } from "./useBattery.ts";
 import { useClock } from "./useClock.ts";
@@ -51,6 +52,8 @@ const SCREEN: [number, number] = [1463, 915];
 const NOW = Date.UTC(2026, 0, 15, 16, 40);
 
 const TASKS: FocusedApp = { appId: "com.rougeos.Tasks", title: "Tasks" };
+/** The one app installed here; any other id shows as itself. */
+const INSTALLED = new Map([[TASKS.appId, "Tasks"]]);
 
 // Each case's focused app and battery. Made up: no real window or machine.
 const CASES: Readonly<Record<Case, State>> = {
@@ -173,6 +176,7 @@ const CENTER_CHANGES: Readonly<Record<Exclude<Center, "rest">, SystemChange>> = 
  *  and the middle of the bar at rest or showing a change. */
 const fakesOf = (state: State, center: Center): readonly Fake[] => [
   fake(useFocusedApp, () => ({ app: state.app })),
+  fake(useAppName, (appId) => ({ name: appId && (INSTALLED.get(appId) ?? appId) })),
   fake(useClock, () => ({ now: NOW, offset: 0 })),
   fake(useBattery, () => ({ battery: state.battery })),
   fake(useBarCenter, () => (center === "rest" ? { change: undefined, isOverlayShown: false } : { change: CENTER_CHANGES[center], isOverlayShown: true })),

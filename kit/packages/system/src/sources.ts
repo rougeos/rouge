@@ -118,6 +118,26 @@ const output: WritableSource<SoundOutput, SoundOutputWrite> = {
 /** The sound family: the default output. */
 export const sound = { output } as const;
 
+/** The apps installed: ours by their declarations, every other by its desktop entry. */
+export interface InstalledApps {
+  /** Each app's name by its id, as a window gives it, in the session's language where the app has
+   *  one. At most 64 characters. A name is what an app says of itself, and a window's id is the
+   *  window's claim: to be shown, never trusted. */
+  readonly names: ReadonlyMap<string, string>;
+}
+
+function readInstalledApps(json: unknown): InstalledApps {
+  const names = typeof json === "object" && json !== null ? (json as Record<string, unknown>).names : undefined;
+  // A map and not an object: an id may be any word, `constructor` too.
+  const all = typeof names === "object" && names !== null ? Object.entries(names) : [];
+  return { names: new Map(all.filter((n): n is [string, string] => typeof n[1] === "string")) };
+}
+
+const names: HelperSource<InstalledApps> = { family: "apps", name: "apps.names", read: readInstalledApps };
+
+/** The apps family: the names of the apps installed. */
+export const apps = { names } as const;
+
 export type MediaPlayerState = "playing" | "paused" | "stopped";
 
 /** The media player shown: the last to start playing among those on the session bus. Its text is
