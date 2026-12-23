@@ -41,6 +41,8 @@ In T580 two messages arrived 15 seconds apart. The coordinator read both in hist
 
 The Apps backup also reads the coordinator’s mailbox history every five seconds. A listener can finish and restart between those checks. The backup sends the coordinator the new incoming IDs together, even when the listener is already back. It skips outgoing messages to other agents. During a continuing outage it repeats the alert after 15 seconds and again a minute later. New deliveries and task replies still wake the coordinator independently.
 
+For T118 the backup also checks `tools/task status --area apps --json` every two and a half minutes. If no implementation work has been active for five minutes, it wakes the coordinator once to pick up the next assignment. A blocked task, an owner review, a fully checked task or a coordinator’s planning task does not count as active implementation. The check rearms when work resumes. A failed status read tells us nothing about the queue.
+
 Test with an isolated board and separate listener state. Check that a reply starts a turn on an idle recipient, that the recipient reads the reply and records its action, and that a second reply also gets through. Include two replies close together and a reply while the primary listener is down. Never write simulated owner replies to the project board.
 
 ## Reusing the reference app

@@ -1,0 +1,36 @@
+---
+id: T719
+title: Player helper: a bus that never answers must not hold it
+status: queued
+owner: t194-overlays
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T10:37Z
+---
+
+## Goal
+
+The player helper waits for the session bus's greeting with no limit, and does not look at its input meanwhile. If a bus takes the connection and never answers, the helper writes nothing and stays running after its app has gone.
+
+Found while checking the artwork (T677), with a test bus that did just that. It is on main too.
+
+## Done when
+
+- [ ] With a bus that takes the connection and never answers, the source says within a few seconds that there is no service
+- [ ] The helper ends when its app goes, at any moment of its start
+- [ ] A player that says something during every read of it keeps no other player from showing
+  - the start ends after a bound, whatever is still being read
+  - a read made stale is repeated a few times, then spaced
+- [ ] A read is told by the player's number, not by its owner's name alone
+  - a player that goes and comes back on one connection is read afresh
+
+## Log
+
+- 2026-12-23T10:33Z Two more ways one player can hold the source, found by an outside reader of T677 on main's code; the same agent takes them here.
+  - A player that says something during every read keeps the source from ever starting, for all players.
+  - A player that goes and comes back on the same connection can be given the answer of a read begun before.
+- 2026-12-23T10:37Z Two items for 'Done when', as asked, from the outside reader's findings 2 and 4 on T677. The tool has no command that adds an item, so they are here for the coordinator to put in:
+  - A player that sends a change or a seek during every read of it does not keep the source from starting: the start ends after a bound, whatever is still being read. Today each such read is followed at once by another, with no bound, and no player is shown until it stops.
+  - A read made stale is repeated a few times, then spaced.
+  - A read is told by the player's number, not by its owner's name alone. Today a player that loses its last name and takes one again on the same connection, while it is being read, is given the answer begun before, and is not read afresh.
+  - T677 puts the reads under way in one small type with its own test (Reads, helper/src/player.rs), where the last two belong.

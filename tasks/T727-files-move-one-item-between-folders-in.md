@@ -1,0 +1,39 @@
+---
+id: T727
+title: Files — Move one item between folders in Home without overwriting
+status: in-progress
+owner: Files actions agent
+area: apps
+created: 2026-12-23
+updated: 2026-12-23T10:40Z
+blocked: Waiting for the T706/T707 landing and the T726 native host for actual move checks on both Linux architectures. Local controlled checks are complete at bd1be0440.
+parent: T726
+---
+
+## Goal
+
+Use Kit’s T726 operation for a single move between two open folders in Home. Start with generated data and the agreed interface while Kit prepares the implementation. This is a file operation only. Leave the interaction, Trash, cross-volume copies and access policy separate.
+
+A move should update both visible folders and invalidate cached subfolders. Preserve all entries on conflict. Never follow a folder link to reach a different destination.
+
+## Done when
+
+- [ ] Move a file and a folder with exact names between two generated directories. Show both listings update without a watcher event and any affected subfolders are rechecked.
+- [x] Check a missing destination, a competing name, a folder moved into itself and a refusal across volumes. Keep all existing data. No replacement or copy-and-delete fallback.
+- [ ] Check the actual Kit call with generated Linux fixtures and land on passing checks on both architectures. Do not wire it to real user actions.
+
+## Log
+
+- 2026-12-23T10:32Z started
+- 2026-12-23T10:33Z Starting from def540fd8 with the pending listing reader. Kit #4916 gives two entries with directory handles and exact names. Files will preserve the existing key at the destination, return MoveResult and invalidate both affected listings and subtrees on success. No destination preflight, copy or UI.
+- 2026-12-23T10:35Z The isolated Files tree typechecks with the actual staged Kit T726 declarations on dd484193a. The controlled call matches Entry and MoveResult in #4916. The Linux cache check was submitted under the shared lock at 10:34 UTC. It checks both parent handles, raw bytes and the unchanged source on refusals.
+- 2026-12-23T10:36Z Files typecheck and macOS checks passed against staged Kit T726. 60 ran and 17 Linux checks were skipped. Linux checks for a real move and a late conflict require a matching native module. Only the controlled operation is in the current local run.
+- 2026-12-23T10:37Z Signed bd1be0440 on kit/t727-files-move for review from def540fd8. Two files only. Merge-tree clean against T711. The 10:34:46 UTC Linux controlled run is still queued. Real Linux assertions cover exact byte and literal names, a nonempty directory, self-move and late conflict when Kit T726 is available.
+- 2026-12-23T10:37Z Read bd1be0440. The two open parent handles go to Kit with the same exact entry name. A successful move refreshes the source, destination and cached subfolders. Checked clean merges with 485a8794c and 8b601d791. Requested joint verification with Kit T726. Linux checks against the actual native module remain pending.
+- 2026-12-23T10:37Z The one controlled run has been queued for three minutes. No duplicate. Checking again by 10:45 UTC while preparing the paired T728 timing instrumentation.
+- 2026-12-23T10:38Z Kit accepted this change for T726’s hosted checks. After local Linux verification, update the work branch with main containing T706 and T707 and send Kit that revision. Do not start a separate workflow.
+- 2026-12-23T10:38Z The combined tree of bd1be0440 and Kit 8ec34cacb retains each side’s exact sources. Reviewed the published call and return types. Kit is compiling and testing T726 separately on arm64, x86_64 and macOS first. T727 joins the following joint workflow after those checks and the T706 and T707 landing.
+- 2026-12-23T10:40Z The locked arm64 Linux run started at 10:40:12 UTC after 326s and took 7.94s. All 28 applicable checks passed. Five native cases were skipped. The four controlled move cases confirmed byte identity, unchanged source on a competing name or otherVolume, refusal of missing, redirected and changed folders, intoItself handling and re-reading both sides including cached descendants. No replacement or copy fallback.
+  - The actual move and competing-item checks need the joint Kit host. The staged Kit sources exactly match the exported and native declarations at 8ec34cacb. The merge-tree of bd1be0440 with Kit is clean.
+- 2026-12-23T10:40Z checked: Check a missing destination, a competing name, a folder moved into itself and a refusal across volumes. Keep all existing data. No replacement or copy-and-delete fallback.
+- 2026-12-23T10:40Z blocked: Waiting for the T706/T707 landing and the T726 native host for actual move checks on both Linux architectures. Local controlled checks are complete at bd1be0440.
