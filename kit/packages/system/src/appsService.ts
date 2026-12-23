@@ -11,7 +11,8 @@
 // What an app may do here (`permissions` in Look, and Access) comes when the service gives it (T782).
 import type { ServiceAddress, ServiceMethod } from "./serviceCall.ts";
 
-/** A value, or why there is none. */
+/** A value, or why there is none. `not-known`: the service cannot tell, or gives a reason that this
+ *  file does not have yet. */
 export type Given<T, Reason extends string> =
   | { readonly kind: "value"; readonly value: T }
   | { readonly kind: "missing"; readonly reason: Reason | "not-known" };
@@ -32,7 +33,7 @@ export interface InstalledApp {
   readonly isInImage: boolean;
   readonly isRunning: boolean;
   /** Whether its source has a newer build, as of when the source was last asked. */
-  readonly hasUpdate: Given<boolean, "never-asked" | "not-offered" | "unknown-source">;
+  readonly hasUpdate: Given<boolean, "never-asked" | "not-offered" | "unknown-source" | "source-off">;
 }
 
 export interface AppCatalogue {
@@ -186,7 +187,7 @@ function readApp(item: unknown): InstalledApp {
     place,
     isInImage: truthOf(o.in_image),
     isRunning: truthOf(o.running),
-    hasUpdate: given(o, "update", truthOf, ["never-asked", "not-offered", "unknown-source"]),
+    hasUpdate: given(o, "update", truthOf, ["never-asked", "not-offered", "unknown-source", "source-off"]),
   };
 }
 
