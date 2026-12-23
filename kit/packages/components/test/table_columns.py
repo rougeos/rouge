@@ -210,7 +210,7 @@ def resize_late_app_checks(a):
     pointer("down")
     for i in range(1, 21):
         pointer("move", x + 3 * i, y)
-        time.sleep(1 / 60)
+        time.sleep(1 / 30)
     pointer("up")
     until = time.time() + 5
     while time.time() < until and widths()[1] != w0[1] + 60:
@@ -219,7 +219,11 @@ def resize_late_app_checks(a):
     time.sleep(0.2)
     drawn = [(f["at"], f["nodes"]["r-h-size"]["rect"][0], f["nodes"]["r-d0-size"]["rect"][0])
              for f in a.inspect.call("lists", record=False).get("drawn") or [] if "r-h-size" in f["nodes"] and "r-d0-size" in f["nodes"]]
-    moves = [m for m in a.inspect.call("drags").get("inputs", []) if m.get("phase") == "move"][-20:]
+    # Moves that reach the window in one frame are merged into the last of them, so the n-th move
+    # handled has gone at least n steps.
+    inputs = a.inspect.call("drags").get("inputs", [])
+    down = max((i for i, m in enumerate(inputs) if m.get("phase") == "down"), default=len(inputs))
+    moves = [m for m in inputs[down:] if m.get("phase") == "move"]
     handled = [(m["input"] + m["ui"], 3 * (k + 1)) for k, m in enumerate(moves)]
     behind = []
     for at, h, _ in drawn:
@@ -228,7 +232,7 @@ def resize_late_app_checks(a):
             behind.append([round(h - start, 1), due[-1]])
     back = [(p, q) for (_, p, _), (_, q, _) in zip(drawn, drawn[1:]) if q < p - 0.01]
     apart = [(h, r) for _, h, r in drawn if abs(h - r) >= 0.5]
-    check("table.resize.at-the-pointer-with-a-late-app", len(moves) == 20 and len(drawn) > 5 and not behind and not back and not apart
+    check("table.resize.at-the-pointer-with-a-late-app", 0 < len(moves) <= 20 and len(drawn) > 5 and not behind and not back and not apart
           and widths() == [w0[0], w0[1] + 60, w0[2]] and bounds(a, "r-h-size")[0] == start + 60,
           {"moves": len(moves), "frames": len(drawn), "behind": behind[:5], "back": back[:5], "apart": apart[:5], "widths": [w0, widths()]})
     x += 60
