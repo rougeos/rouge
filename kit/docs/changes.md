@@ -42,6 +42,13 @@ Each entry says what changed, and one of:
   - An app that worked around it, with a box for the shadow around the box that clips, can take that out.
   - Look at a box of yours that has both: its shadow is there now. Its content has the places it had.
   - Quick Look has the shadow it always asked for. To use it: build the native module again.
+- **New. `<Window title>` says what the window is called** (T820; [app-structure.md](app-structure.md),
+  "What the window is called"): a folder's name or a document's, where the desktop lists windows and to a
+  screen reader. Without it the window has the app's name, as before. `id` is there too, for an app of
+  several windows; one with a single window needs none.
+- **Act, if your `<Window>` is inside an element. A `<Window>` is at the top of the app's tree** (T820):
+  components and contexts may be around it, a `<Column>` or any other element may not. It is refused
+  there, with a line in the log. No app on `main` does it.
 - **New. Saving the app that a person chose for a kind: `saveDefaultApp(kind, appId)`** of `@rouge-kit/apps`
   (T625; [packages/apps/README.md](../packages/apps/README.md), "Saving the person's choice"). For Settings'
   Default Apps and "Always open with…".

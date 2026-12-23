@@ -55,7 +55,7 @@ use rune::popup::{
 use rune::{Cx, El, OverlayHandle, OverlayTarget, Tx, WindowHandle, el};
 
 use crate::emit;
-use crate::host::Slot;
+use crate::host::{OWN_WINDOW, Slot};
 use crate::view::Host;
 
 /// The transparent margin round a popup, in points, for the shadow it draws (`shadow-menu`
@@ -124,12 +124,10 @@ struct State {
     window_now: std::collections::HashSet<NodeId>,
 }
 
-/// What popups hang from: a shell surface, or the app's window.
-pub(crate) type Place = Option<Slot>;
-
 /// The popups of the window, or of one shell surface.
 struct Popups {
-    at: Place,
+    /// What they hang from.
+    at: Slot,
     state: RefCell<State>,
     /// The popup overlay each node is inside (its own node included). Kept across views: a
     /// subtree the view reuses (its memo) is not walked again, so only the nodes built are
@@ -157,15 +155,15 @@ struct Popups {
 }
 
 thread_local! {
-    static ALL: RefCell<HashMap<Place, Rc<Popups>>> = RefCell::new(HashMap::new());
+    static ALL: RefCell<HashMap<Slot, Rc<Popups>>> = RefCell::new(HashMap::new());
     /// Whose view is running, or ran last.
-    static BUILT_FOR: Cell<Place> = const { Cell::new(None) };
+    static BUILT_FOR: Cell<Slot> = const { Cell::new(OWN_WINDOW) };
     /// The overlays being built, outermost first, each with whether it goes to a popup.
     static BUILDING: RefCell<Vec<(NodeId, bool)>> = const { RefCell::new(Vec::new()) };
 }
 
 impl Popups {
-    fn new(at: Place) -> Rc<Popups> {
+    fn new(at: Slot) -> Rc<Popups> {
         Rc::new(Popups {
             at,
             state: RefCell::default(),
@@ -175,7 +173,7 @@ impl Popups {
             is_dirty: Cell::new(false),
             window: RefCell::new(None),
             // A shell surface has it only once it is told so (`parent_focus`): a bar never is.
-            is_focused: Cell::new(at.is_none()),
+            is_focused: Cell::new(at == OWN_WINDOW),
             focused_at: Cell::new(None),
             open: Cell::new(None),
         })
@@ -191,10 +189,10 @@ impl Popups {
 }
 
 /// The popups of `at`: with no host, so none, for a shell surface that is not there.
-fn of(at: Place) -> Rc<Popups> {
+fn of(at: Slot) -> Rc<Popups> {
     ALL.with(|all| match at {
-        None => all.borrow_mut().entry(None).or_insert_with(|| Popups::new(None)).clone(),
-        Some(_) => all.borrow().get(&at).cloned().unwrap_or_else(|| Popups::new(at)),
+        OWN_WINDOW => all.borrow_mut().entry(at).or_insert_with(|| Popups::new(at)).clone(),
+        _ => all.borrow().get(&at).cloned().unwrap_or_else(|| Popups::new(at)),
     })
 }
 
@@ -205,18 +203,13 @@ fn now() -> Rc<Popups> {
 
 /// The popups are polled with the state of the window or shell surface they hang from, as an update
 /// of it: a wake alone runs nothing until the window's next frame, and one that is hidden has none.
-fn poll_soon(at: Place) {
-    match at {
-        Some(slot) => {
-            if let Some(o) = crate::shell::of_slot(slot) {
-                o.update_if(poll)
-            }
+fn poll_soon(at: Slot) {
+    if at != OWN_WINDOW {
+        if let Some(o) = crate::shell::of_slot(at) {
+            o.update_if(poll)
         }
-        None => {
-            if let Some(h) = crate::HANDLE.get() {
-                h.app.update_if(poll)
-            }
-        }
+    } else if let Some(h) = crate::HANDLE.get() {
+        h.app.update_if(poll)
     }
 }
 
@@ -231,8 +224,8 @@ struct Frames {
 }
 
 /// Of the window, and of each shell surface.
-fn frames() -> std::sync::MutexGuard<'static, HashMap<Place, Frames>> {
-    static F: OnceLock<Mutex<HashMap<Place, Frames>>> = OnceLock::new();
+fn frames() -> std::sync::MutexGuard<'static, HashMap<Slot, Frames>> {
+    static F: OnceLock<Mutex<HashMap<Slot, Frames>>> = OnceLock::new();
     F.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -295,7 +288,7 @@ pub(crate) fn held() -> Vec<Held> {
 }
 
 fn held_by(popups: &Popups) -> Vec<Held> {
-    let surface = popups.at.and_then(crate::shell::name_of);
+    let surface = crate::shell::name_of(popups.at);
     let s = &mut *popups.state.borrow_mut();
     let Some(host) = s.host.as_mut() else { return Vec::new() };
     let mut held = Vec::new();
@@ -311,7 +304,7 @@ fn held_by(popups: &Popups) -> Vec<Held> {
 
 /// Presses the element keyed `key` in the topmost popup of `at` that holds it, or gives it the
 /// focus. Whether it took that; `None` when no popup holds it. On the thread that holds the tree.
-pub(crate) fn act(at: Place, key: &str, action: kit_core::inspect::Action) -> Option<bool> {
+pub(crate) fn act(at: Slot, key: &str, action: kit_core::inspect::Action) -> Option<bool> {
     let popups = of(at);
     let took = popups.state.borrow_mut().host.as_mut().and_then(|host| {
         host.live_ids().into_iter().rev().find_map(|popup| match action {
@@ -354,10 +347,10 @@ pub(crate) fn bind(window: &WindowHandle) {
     }
     let mut host = PopupHost::new();
     host.bind_window(window.clone());
-    host.set_waker(|| poll_soon(None));
-    host.set_accessibility_waker(|| poll_soon(None));
+    host.set_waker(|| poll_soon(OWN_WINDOW));
+    host.set_accessibility_waker(|| poll_soon(OWN_WINDOW));
     eprintln!("kit: overlays in surfaces of their own: on (native popups here: {})", host.is_native_supported());
-    let popups = of(None);
+    let popups = of(OWN_WINDOW);
     popups.state.borrow_mut().host = Some(host);
     *popups.window.borrow_mut() = Some(window.clone());
 }
@@ -367,11 +360,11 @@ pub(crate) fn bind(window: &WindowHandle) {
 pub(crate) fn bind_shell(slot: Slot, overlay: &OverlayHandle<Host>) {
     let mut host = PopupHost::new();
     host.bind_overlay(overlay);
-    host.set_waker(move || poll_soon(Some(slot)));
-    host.set_accessibility_waker(move || poll_soon(Some(slot)));
-    let popups = Popups::new(Some(slot));
+    host.set_waker(move || poll_soon(slot));
+    host.set_accessibility_waker(move || poll_soon(slot));
+    let popups = Popups::new(slot);
     popups.state.borrow_mut().host = Some(host);
-    ALL.with(|all| all.borrow_mut().insert(Some(slot), popups));
+    ALL.with(|all| all.borrow_mut().insert(slot, popups));
 }
 
 /// Whether `o` opens in a popup: an overlay placed against a node or a point (a context menu)
@@ -395,7 +388,7 @@ pub(crate) fn before_build(h: &Host) {
 fn still_wanted(h: &Host, id: NodeId) -> bool {
     h.tree().nodes.get(&id).and_then(|n| n.props.overlay.as_ref()).is_some_and(|o| {
         enabled() && (o.anchor.is_some() || o.at.is_some()) && !o.passive
-    }) && h.tree().root_of(id).is_some_and(|root| h.slot.is_none() || root == h.root)
+    }) && h.tree().root_of(id).is_some_and(|root| h.draws(root))
 }
 
 /// The overlay `id`, built as `content` (with its `modal` behavior), goes to a popup placed
@@ -514,7 +507,7 @@ pub(crate) fn frame_drawn(f: &rune::FrameEncoded) {
     }
     // Every frame the window drew: when, how long it took, and what for (the press to the
     // menu's first frame, split: T535).
-    let popups = of(None);
+    let popups = of(OWN_WINDOW);
     let since = popups.focused_at.get().map_or(-1.0, |t| t.elapsed().as_secs_f64() * 1e3);
     eprintln!(
         "kit: overlay-window-frame after-focus ms={since:.2} took={:.2} present={:.2} update={:.2} encode={:.2} path={:?} pacing={:?} input={:.2} wall={:.1}",
@@ -625,7 +618,7 @@ const FITTED_MAX: (f32, f32) = (2048.0, 2048.0);
 /// shadow needs) at the size it takes, held to `held` points high when the display server gave
 /// it less than that, with an overlay layer of its own for what the element puts in one. Its
 /// laid-out size is reported for the overlay `id` of `at` (`apply`).
-fn root(at: Place, id: NodeId, content: El, margin: f32, held: Option<f32>) -> El {
+fn root(at: Slot, id: NodeId, content: El, margin: f32, held: Option<f32>) -> El {
     let content = match held {
         Some(h) => content.max_h(h),
         None => content,
@@ -647,7 +640,7 @@ fn sync(popups: &Popups, s: &mut State, opening_only: bool) {
     let Some(host) = s.host.as_mut() else { return };
     // A new content is laid out in its popup at the window's next poll, and its size followed then.
     let mut woken = false;
-    let is_at_bottom = popups.at.is_some_and(crate::shell::is_at_bottom);
+    let is_at_bottom = crate::shell::is_at_bottom(popups.at);
     for (&id, w) in &s.wanted {
         let Some(anchor) = s.anchors.get(&id).copied() else {
             if let Some(t) = s.since.get(&id).filter(|_| tracing() && !s.shown.contains_key(&id)) {
@@ -743,8 +736,8 @@ fn in_place(w: &Wanted) -> El {
 /// open any more. The display server gives a press on them to them, as they are the same program's,
 /// and leaves the popup open: so each lays a catcher over itself meanwhile (`after_build`).
 fn tell_others(popups: &Popups, open: Option<NodeId>) {
-    if popups.open.replace(open) != open && let Some(slot) = popups.at {
-        crate::shell::redraw_others(slot);
+    if popups.open.replace(open) != open {
+        crate::shell::redraw_others(popups.at);
     }
 }
 
@@ -753,7 +746,7 @@ fn open_modal(s: &State) -> Option<NodeId> {
 }
 
 /// The modal overlay open in a popup of another shell surface than `at`.
-fn open_elsewhere(at: Place) -> Option<NodeId> {
+fn open_elsewhere(at: Slot) -> Option<NodeId> {
     ALL.with(|all| all.borrow().values().filter(|p| p.at != at).find_map(|p| p.open.get()))
 }
 
@@ -994,12 +987,12 @@ mod tests {
 /// window then takes the keyboard from this one, with no popup open. Checked by
 /// `os.surface.focus-away` and `os.surface.reactivated` (test/overlay_surfaces.py), and the
 /// keyboard taken from an open popup by `active.*.menu-taken` (test/active_look.py).
-pub(crate) fn has_popups(at: Place) -> bool {
+pub(crate) fn has_popups(at: Slot) -> bool {
     enabled() && of(at).state.try_borrow().is_ok_and(|s| s.host.as_ref().is_some_and(|h| h.has_live_popups()))
 }
 
 /// The window, or a shell surface, gained or lost the keyboard.
-pub(crate) fn parent_focus(at: Place, focused: bool) {
+pub(crate) fn parent_focus(at: Slot, focused: bool) {
     if tracing() {
         eprintln!("kit: overlay-window-focus focused={focused} wall={:.1}", crate::now_ms());
     }
@@ -1015,7 +1008,7 @@ pub(crate) fn parent_focus(at: Place, focused: bool) {
 
 /// The window closed: every popup goes with it.
 pub(crate) fn parent_closed() {
-    if let Some(host) = of(None).state.borrow_mut().host.as_mut() {
+    if let Some(host) = of(OWN_WINDOW).state.borrow_mut().host.as_mut() {
         host.handle_parent_closed()
     }
 }

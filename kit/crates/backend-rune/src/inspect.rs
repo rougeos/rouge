@@ -338,7 +338,7 @@ impl Inspector for RuneInspector {
         // In a popup: its own runtime, not the window's the renderer's `action` acts on.
         #[cfg(feature = "overlay-surfaces")]
         if crate::popups::enabled() {
-            let (key, at) = (id.to_string(), overlay.and_then(crate::shell::slot_of));
+            let (key, at) = (id.to_string(), overlay.and_then(crate::shell::slot_of).unwrap_or(crate::host::OWN_WINDOW));
             match on_tree(move |_| crate::popups::act(at, &key, action))? {
                 Some(true) => return Ok(()),
                 Some(false) => return Err(format!("{id:?}, in a popup, declined {action:?}")),
@@ -598,6 +598,11 @@ impl Inspector for RuneInspector {
             // The look the window was last drawn with: inactive (its `inactive:` styles), or not.
             if let Some(o) = r.as_object_mut() {
                 o.insert("inactive".into(), serde_json::json!(s.env.get().is_some_and(|e| e.inactive)));
+                // What the app calls it (null: nothing, and it has the app's name).
+                let tree = s.tree();
+                let name = tree.window_name(s.root);
+                o.insert("id".into(), serde_json::json!(name.and_then(|n| n.id.as_ref())));
+                o.insert("title".into(), serde_json::json!(name.and_then(|n| n.title.as_ref())));
             }
             let _ = tx_r.send(r);
             false

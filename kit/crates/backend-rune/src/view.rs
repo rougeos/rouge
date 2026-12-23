@@ -857,7 +857,7 @@ fn content(h: &Host, mut parent: El, env: Env) -> El {
 
 pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     // Before the time of the view is counted: the app may answer here (docs/threads.md).
-    crate::display_scale::seen(h.root, cx.env().scale);
+    crate::display_scale::seen(h, cx.env().scale);
     let t0 = Instant::now();
     h.built.set(0);
     let (width, height) = cx.window_size();
@@ -933,7 +933,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     s.last_view_us = us;
     s.last_built = h.built.get();
     drop(s);
-    crate::rows::note_view(h.root, us, h.built.get());
+    crate::rows::note_view(h.slot, us, h.built.get());
     root
 }
 

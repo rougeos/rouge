@@ -247,9 +247,9 @@ def title_bar_checks(folder):
     check("tasks.title-bar-request-changes-nothing-here", not moved and len(shown) > 50, {"moved": dict(list(moved.items())[:6]), "ids": len(shown)})
     # The session's compositor has no window shape protocol: not shaped either (T258); nor the
     # material's: nothing asked (T530). The person may close and minimize it (T858); the buttons are
-    # a Mac's.
+    # a Mac's. The app calls its one window nothing (T820).
     unchanged = {"frameless": False, "controls": [], "fullScreen": False, "shaped": False, "shape": None, "material": None,
-                 "closable": True, "minimizable": True, "buttons": None}
+                 "closable": True, "minimizable": True, "buttons": None, "id": None, "title": None}
     # What draws the window (`drawnOn`) is the drawn-on part's to judge, not the title bar's; the
     # look it was last drawn with (`inactive`, T535) is the focus checks'
     # (packages/components/test/overlay_surfaces.py).

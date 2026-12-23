@@ -97,9 +97,9 @@ use view::Host;
 static SINK: Mutex<Option<EventSink>> = Mutex::new(None);
 pub(crate) static HANDLE: OnceLock<Handle> = OnceLock::new();
 
-/// Where work for the drawing thread goes. In an app with a window its one state does it all. In an
-/// app of shell surfaces the app's own state draws nothing, and what is about an element on the
-/// screen is for the state of the surface that draws it (host.rs, shell.rs).
+/// Where work for the drawing thread goes. What is the program's is done in the app's own state, and
+/// what is about an element in the state that draws it: a shell surface's (shell.rs), or the app's own,
+/// which is its window's (host.rs).
 pub(crate) struct Handle {
     pub app: AppHandle<Host>,
 }
@@ -110,24 +110,21 @@ impl Handle {
     pub fn update_if(&self, f: impl FnOnce(&mut Host, &mut Tx) -> bool + Send + 'static) {
         self.app.update_if(move |h, tx| {
             let is_changed = f(h, tx);
-            if is_changed && shell::active() {
+            if is_changed {
                 shell::redraw();
-                return false;
             }
-            is_changed
+            // The app's own state draws nothing beside surfaces.
+            is_changed && !shell::active()
         });
     }
 
     /// What is an element's: `f` runs in the state that draws the one `find` gives, or in the app's
-    /// own when nothing draws it.
+    /// own when no surface does.
     pub fn update_where(
         &self,
         find: impl FnOnce(&kit_core::tree::Tree) -> Option<kit_core::NodeId> + Send + 'static,
         f: impl FnOnce(&mut Host, &mut Tx) -> bool + Send + 'static,
     ) {
-        if !shell::active() {
-            return self.app.update_if(f);
-        }
         self.app.update_if(move |h, tx| {
             let root = {
                 let tree = h.tree();
@@ -148,9 +145,7 @@ impl Handle {
     pub fn redraw_changed(&self, f: impl FnOnce(&Host) -> Vec<kit_core::NodeId> + Send + 'static) {
         self.app.update_if(move |h, _tx| {
             let changed = f(h);
-            if !shell::active() {
-                return !changed.is_empty();
-            }
+            let is_any = !changed.is_empty();
             let roots: std::collections::HashSet<_> = {
                 let tree = h.tree();
                 changed.into_iter().filter_map(|id| tree.root_of(id)).collect()
@@ -158,20 +153,17 @@ impl Handle {
             for o in roots.into_iter().filter_map(shell::drawing) {
                 o.update_if(|_, _| true);
             }
-            false
+            is_any && !shell::active()
         });
     }
 
     /// What each state has of its own: `f` runs in the window's, or in every surface's.
     pub fn update_each(&self, f: impl Fn(&mut Host, &mut Tx) -> bool + Clone + Send + 'static) {
-        if !shell::active() {
-            return self.app.update_if(f);
-        }
-        self.app.update_if(move |_h, _tx| {
+        self.app.update_if(move |h, tx| {
             for o in shell::all() {
                 o.update_if(f.clone());
             }
-            false
+            !shell::active() && f(h, tx)
         });
     }
 
@@ -414,6 +406,7 @@ fn run_loop(w: WindowSpec) {
     #[cfg(target_os = "linux")]
     rune::rune_a11y::linux::set_app_name(w.title.clone());
     let title: &'static str = Box::leak(w.title.clone().into_boxed_str());
+    window::app_is_called(title);
     let mut spec = AppSpec::<Host> { poll: Some(view::poll), on_key: Some(view::on_key), ..AppSpec::new(title, (w.width, w.height), Host::default, view::view) };
     // The smallest the window may be made: always kit's (min_size.rs), never the renderer's own
     // default.
@@ -780,7 +773,7 @@ impl Backend for RuneBackend {
                     if open {
                         // Its first content: what is applied already, else the next batch's.
                         launches::window_opened();
-                        let has_content = !host.tree().nodes.is_empty();
+                        let has_content = host.tree().has_content();
                         launches::first_content(tx, has_content);
                         launches::show(&app);
                         // Held until it has content: what was applied before, if anything.
