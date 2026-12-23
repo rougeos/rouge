@@ -311,7 +311,7 @@ test("a program opened by an app with a private /tmp is in none of that app's na
 test("a user manager that does not answer may have started the program: it is not started again", { skip }, async () => {
   const id = "org.example.Exec";
   entry(id, `Exec=${program("silent")} %f`);
-  const manager = await standIn("manager", at("silent.json"), "silent");
+  const manager = await standIn("manager", at("silent.json"), "silent", "silent");
   try {
     const stop = new AbortController();
     const asked = openFile(file("silent.kit"), { signal: stop.signal });
