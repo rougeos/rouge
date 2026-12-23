@@ -33,11 +33,11 @@ And the caret's place along the line (T821): its middle is the insertion point, 
 selection made from there begins, at the start, inside and at the end of a line; and the whole of its
 width is drawn, at both ends of a text longer than its field too.
 Linux, in the headless session (tests/lib/session.sh), at the session's scale; run it at scale 1
-and at scale 2, and between them (1.25, 1.5, 1.75), where a line's height is not a whole number of
-pixels (T909, `box_slack`).
+and at scale 2. Between them a line's height is not a whole number of pixels: `--between` holds the
+text areas' lines to where the renderer's rounding puts them (T909, `drawn_lines`).
   python3 caret_height.py
   python3 caret_height.py --between    # the text areas' lines at 1.25, 1.5 and 1.75, in a session of any scale"""
-import os, re, subprocess, sys, time, json, shutil
+import math, os, re, subprocess, sys, time, json, shutil
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -94,17 +94,35 @@ def whole(scale):
     return abs(scale - round(scale)) < 0.01
 
 
-def box_slack(scale):
-    """How far from its line box, in device pixels, a caret's end may be. At a whole scale the reading's
-    own error. Between two, the renderer rounds a line's height to whole pixels, and the lines under it
-    move with it: up to two (T909, read at 1.25, 1.5 and 1.75). What must hold there is that the caret
-    and the highlight are the same rows, and that no row between two lines is bare."""
-    return 0.3 if whole(scale) else 2.0
+# Inter's ascent and descent, in em (its hhea table: 1984 and 494 of 2048).
+ASCENT, DESCENT = 0.96875, 0.2412109375
+# The areas' text: its paragraphs, as (the lines it wraps onto, whether it is blank).
+PARAGRAPHS = [(2, False), (1, True), (1, False)]
 
 
-def width_off(pt, scale):
-    """The caret's drawn width less the token's, in points: the renderer draws it in whole pixels."""
-    return pt - max(1, int(C.tokens()["width"] * scale + 0.5)) / scale
+def drawn_lines(size, tall, bounds, scale):
+    """Where each line of an area's text is drawn, top and bottom in device pixels of its picture,
+    where a point is not a whole number of pixels (T909). The renderer rounds as it lays text out: the
+    font's ascent and descent, each line's top in its paragraph and each paragraph's top are whole
+    pixels; a line's box takes in its letters' where they reach past it; a blank line is as tall as
+    the line height, not rounded. The area starts on a whole pixel, its padding does not."""
+    half_up = lambda v: math.floor(v + 0.5)
+    line = SIZES[size]["line"]
+    height, pad = line * scale, (bounds[3] - tall * line) / 2
+    up, down = half_up(ASCENT * SIZES[size]["text"] * scale), half_up(DESCENT * SIZES[size]["text"] * scale)
+    over = up + math.floor((height - up - down) / 2)
+    y = bounds[1] * scale
+    start = half_up(y) - math.floor(y + 1e-3) + pad * scale
+    out, before = [], 0
+    for lines, blank in PARAGRAPHS:
+        at = start + half_up(before * height)
+        for i in range(lines):
+            top = half_up(i * height)
+            base = top + over
+            ends = (0, height) if blank else (min(top, base - up), max(half_up(base + height - over), base + down))
+            out.append([round(at + ends[0], 2), round(at + ends[1], 2)])
+        before += lines
+    return out
 
 
 def lum(p):
@@ -302,9 +320,9 @@ def multi_check(a, tag, scale, shots, fid="f-multi", cases=MULTI):
         lit = [yy for yy in range(len(rows)) if warm[yy] > level]
         # The highlighted rows between the expected top and bottom, and any row not highlighted.
         t, b = round(top[0]), round(bottom[1])
+        gaps = [yy for yy in range(t, b) if warm[yy] <= level]
         inside = [yy for yy in lit if t - 3 * scale <= yy < b + 3 * scale]
         got = [inside[0], inside[-1] + 1] if inside else None
-        gaps = [yy for yy in range(*(got if got and not whole(scale) else [t, b])) if warm[yy] <= level]
         # The highlighted runs across a row in the first line: two for a line of two boxes.
         h, w = len(rows), len(rows[0])
         edge = int(4 * scale)
@@ -317,9 +335,7 @@ def multi_check(a, tag, scale, shots, fid="f-multi", cases=MULTI):
         seen = {"rows": got, "caret top, bottom": [round(top[0], 2), round(bottom[1], 2)], "unpainted rows": gaps[:12],
                 "boxes on the first line": boxes, "scale": round(scale, 3)}
         out[name] = seen
-        # Between whole scales the highlight's edge is a whole row and the caret's may be half of one.
-        near = 0.25 * scale if whole(scale) else 0.6
-        ok = got is not None and not gaps and abs(got[0] - top[0]) <= near and abs(got[1] - bottom[1]) <= near
+        ok = got is not None and not gaps and abs(got[0] - top[0]) / scale <= 0.25 and abs(got[1] - bottom[1]) / scale <= 0.25
         # The mixed-direction case must hold two boxes on its first line, or it proves nothing.
         ok = ok and (name != "from-hebrew" or boxes >= 2)
         check(f"selection-lines.{fid}.{name}{tag}", ok, seen)
@@ -363,7 +379,7 @@ def place_check(a, fid, tag, scale, shots):
             check(f"caret-place.{fid}.{where}{tag}", False, {"caret": m, "selection": edges})
             continue
         off = m["caret x px"] - edges[side]
-        check(f"caret-place.{fid}.{where}{tag}", abs(off) <= 0.6 and abs(width_off(m["caret width"], scale)) <= 0.35,
+        check(f"caret-place.{fid}.{where}{tag}", abs(off) <= 0.6 and abs(m["caret width"] - C.tokens()["width"]) <= 0.35,
               {"caret's middle less the insertion point, pt": round(off / scale, 2), "width, pt": round(m["caret width"], 2), "scale": round(scale, 3)})
 
 
@@ -391,7 +407,7 @@ def lines_check(a, fid, size, tall, tag, scale, shots):
         carets.append(c)
     p = os.path.join(KIT, "tests", "results", "caret-height", f"{fid}.caret.png")
     _, h_px, _ = C.read_png(p)
-    boxes = line_boxes(size, tall, False, h_px, scale)
+    boxes = line_boxes(size, tall, False, h_px, scale) if whole(scale) else drawn_lines(size, tall, find(a.tree(), fid)["bounds"], scale)
     out = {"line": SIZES[size]["line"], "scale": round(scale, 3), "lines": []}
     ok = all(carets) and len(carets) >= 3
     for i, c in enumerate(carets):
@@ -400,7 +416,7 @@ def lines_check(a, fid, size, tall, tag, scale, shots):
         d = [round(c[0] - boxes[i][0], 2), round(c[1] - boxes[i][1], 2)]
         out["lines"].append({"caret px": c, "line box px": boxes[i], "caret less box px": d})
         # To the device pixel: the caret's ends are whole pixels; the reading is its centroid.
-        ok = ok and all(abs(v) <= box_slack(scale) for v in d)
+        ok = ok and all(abs(v) <= 0.3 for v in d)
     check(f"line-caret.{fid}{tag}", ok, out)
     # Everything selected: equal bands that touch.
     key("ctrl+a")
@@ -411,14 +427,10 @@ def lines_check(a, fid, size, tall, tag, scale, shots):
     _, _, rows = C.read_png(p)
     warm, level = warm_rows(rows, scale)
     n = len(carets)
-    t, b = round(boxes[0][0]), round(boxes[n - 1][1])
+    t, b = (math.floor(v + 0.5) for v in (boxes[0][0], boxes[n - 1][1]))
     lit = [yy for yy in range(len(rows)) if warm[yy] > level]
     inside = [yy for yy in lit if t - 3 * scale <= yy < b + 3 * scale]
     got = [inside[0], inside[-1] + 1] if inside else None
-    if not whole(scale) and got and all(carets):
-        # The lines' own rows, which the carets stand on (`box_slack`), and the highlight's with them.
-        same = abs(got[0] - carets[0][0]) <= 0.6 and abs(got[1] - carets[-1][1]) <= 0.6
-        t, b = got if same else (round(carets[0][0]), round(carets[-1][1]))
     gaps = [yy for yy in range(t, b) if warm[yy] <= level]
     # A row painted twice is warmer than the band's other rows (the highlight is translucent).
     band = sorted(warm[yy] for yy in range(t, b))
@@ -509,10 +521,10 @@ def main():
                 # in a line of the font's own height), not judged.
                 d = [round(m["caret px"][0] - box[0], 2), round(m["caret px"][1] - box[1], 2)]
                 m["caret less line box px"] = d
-                check(f"caret-height.{tag}", all(abs(v) <= box_slack(scale) for v in d), m)
+                check(f"caret-height.{tag}", all(abs(v) <= 0.3 for v in d), m)
                 # The caret's width is still the token's, and the selection is as tall as the caret.
                 width = C.tokens()["width"]
-                check(f"caret-width.{tag}", abs(width_off(m["caret width"], scale)) <= 0.35, {"drawn": m["caret width"], "token": width})
+                check(f"caret-width.{tag}", abs(m["caret width"] - width) <= 0.35, {"drawn": m["caret width"], "token": width})
                 m["selection"] = selection_check(a, fid, tag, m["baseline px"], m["caret px"], scale, shots)
             for fid in ("f-small", "f-regular", "f-large", "f-long", "f-area2"):
                 place_check(a, fid, ".dark" if dark else "", scale, shots)
