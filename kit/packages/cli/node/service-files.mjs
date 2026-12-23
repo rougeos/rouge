@@ -8,12 +8,18 @@
 // Writes three files under DIR, at the paths they have under /usr/share and /usr/lib:
 //
 // - applications/<id>.desktop: the app's desktop entry, `DBusActivatable=true`: a launcher that
-//   knows the interface calls the app on the session bus; one that does not runs its Exec.
+//   knows the interface calls the app on the session bus; one that does not runs its Exec. The
+//   kinds it opens (`kit.opens`, T558) are its `MimeType=`, which every standard caller reads
+//   before it asks an app to open a file, and its Exec ends with `--files %F`, the paths a
+//   launcher that runs it opens; an app that opens nothing has neither.
 // - dbus-1/services/<id>.service: the bus starts the app through the user manager
 //   (`SystemdService=`), never by itself (`Exec=/bin/false`).
 // - systemd/user/app-<id>.service: the unit, named as spec 32 names an app's unit (the id escaped
 //   as systemd escapes a unit name, no instance, never a launcher's name before the id), in
-//   app.slice. An app that runs without a window (`kit.runsWithoutWindow`) starts with none
+//   app.slice. It starts with `--from-bus` (T558): the call the bus holds, or the launch a start
+//   through the unit hands over, is the app's first launch, checked before any of the app's code
+//   runs; with none (the unit started by hand, at sign-in, after a crash) it goes on as a start
+//   with none. An app that runs without a window (`kit.runsWithoutWindow`) starts with none
 //   (`--windowless`) and the allocator's two pools (MALLOC_ARENA_MAX=2, which saves the
 //   launcher's new start), and is started again after a crash, three times a minute at most; an
 //   app without the field starts with its window and ends with it, and is not restarted. The unit
@@ -24,6 +30,11 @@ import { readDeclaration, unitName, unitNameProblem } from "./declaration.mjs";
 
 export { systemdEscape, unitName } from "./declaration.mjs";
 import { DEFAULT_LAUNCHER, pathProblem } from "./piece.mjs";
+
+/** A kept app's unit is started again after a crash, at most this many times in this many
+ *  seconds; launches that start it count too. */
+export const START_LIMIT_BURST = 3;
+export const START_LIMIT_INTERVAL_S = 60;
 
 /** A line of a desktop entry or a unit: no line break, which would start another key. */
 function oneLine(what, v) {
@@ -58,7 +69,10 @@ export function serviceFiles(decl, { installed, bundle = "dist/app.mjs", launche
       "[Desktop Entry]",
       "Type=Application",
       `Name=${name}`,
-      `Exec=${start}`,
+      // A launcher that does not call the bus runs this, with the paths it opens for %F (none
+      // for a plain start), so that an open reaches the app as one: never a plain start.
+      `Exec=${start}${decl.opens?.length ? " --files %F" : ""}`,
+      ...(decl.opens?.length ? [`MimeType=${decl.opens.map((k) => oneLine("kit.opens", k)).join(";")};`] : []),
       "DBusActivatable=true",
       "",
     ].join("\n"),
@@ -74,7 +88,13 @@ export function serviceFiles(decl, { installed, bundle = "dist/app.mjs", launche
       header,
       "[Unit]",
       `Description=${name}`,
-      ...(kept ? ["StartLimitBurst=3", "StartLimitIntervalSec=60"] : []),
+      // Refused calls cannot spend this: a start by the bus whose calls are all refused stays
+      // QUIET_FOR (60 s, crates/backend-rune/src/bus.rs) after the last, no less than this
+      // interval, so it outlives the interval it began in, and a valid call goes to it while it
+      // lives: a valid call's start after it finds no other start in its interval, whatever
+      // starts of its own the app had before. The other units keep systemd's default (5 in 10 s),
+      // whose interval it outlives too. A test reads both numbers.
+      ...(kept ? [`StartLimitBurst=${START_LIMIT_BURST}`, `StartLimitIntervalSec=${START_LIMIT_INTERVAL_S}`] : []),
       "",
       "[Service]",
       // Type=dbus with the app's name (T579): the unit follows the name. The app lets its name go
@@ -89,7 +109,7 @@ export function serviceFiles(decl, { installed, bundle = "dist/app.mjs", launche
       "Type=dbus",
       `BusName=${decl.id}`,
       "Slice=app.slice",
-      `ExecStart=${start}${kept ? " --windowless" : ""}`,
+      `ExecStart=${start}${kept ? " --windowless" : ""} --from-bus`,
       ...(kept ? ["Environment=MALLOC_ARENA_MAX=2", "Restart=on-failure", "RestartSec=1"] : []),
       "TimeoutStopSec=5",
       "",
