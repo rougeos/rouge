@@ -94,7 +94,7 @@ const Layer = tiwi.view`
 const Veil = tiwi.view`
   absolute
   inset-0
-  bg-fill-3
+  bg-fill-2
   opacity-0
   motion-follow
 
