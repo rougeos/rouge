@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T08:54Z
+updated: 2026-12-23T09:03Z
 ---
 
 ## Goal
@@ -163,3 +163,5 @@ To settle in the design before any code, and to bring back to the coordinator: w
   - Close protocol's root tests on the changed code: 7 of 7. Pushed, [accounts] run started
 - 2026-12-23T08:54Z The lab script has had a dry run against the real service, in private mounts of the build machine (--quick, 10 GiB, 2.6 minutes): it checks, measures, wipes its accounts and puts the service back, also after an error
   - Seen there: sign-out while a step runs waited 0.08 s, the cut 0.03 to 0.32 s; three copies of 6 GiB begun during a step complete; the closed folder went from 9.2 to 3.2 GiB for 0.4 GiB used; 1 commit of the partition in 30 passes with nothing to do
+- 2026-12-23T09:03Z Told to end (SIGTERM), the service now cancels a resize under way before it goes: 0.05 s during a step with the real service, 0.08 s during a shrink in a root test. Its btrfs programs no longer take the signal themselves, so without this the unit's stop would have waited for them
+  - The service killed outright (SIGKILL) during a step: the step ends by itself 0.9 s later, files whole, no kernel error. Committed, not pushed while the accounts run is going

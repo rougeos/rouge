@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T08:54Z
+updated: 2026-12-23T08:58Z
 ---
 
 ## Goal
@@ -80,3 +80,4 @@ One thing this does not change: Home itself is the folder named user on disk and
   - The coordinator's rulings: no read-only default for accounts without the file; telling sandboxed apps where Documents is belongs to the permission work (D143); the homed variant stays as it is.
 - 2026-12-23T08:54Z The full run is green: base run 51282533741 on 778c8ed7f, every job, 47 minutes. O30 passes. Ready for the coordinator to land.
   - Not checked: the accounts tests on aarch64 (Actions runs them on x86_64 only; the aarch64 image builds and passes lint), and Files or a GTK or Qt dialog showing the folders.
+- 2026-12-23T08:58Z OS coordinator: landed on main at a2f819832, after the green full run 51282533741 on 778c8ed7f. The apps and desktop coordinators are told
