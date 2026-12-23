@@ -23,8 +23,9 @@
 //! - An open whose paths are not judged within [`JUDGE_INLINE`] (a disk or a network folder slow
 //!   to answer) is not waited for on the serving thread: its reply is deferred (the bus library's
 //!   `CallContext::defer`, our patch), and a thread of its own sends it when the judging ends,
-//!   within JUDGE_WITHIN of its beginning (T584). One open is judged that way at a time: a second
-//!   that is slow too is answered `com.rougeos.Launch.Busy`, and our launcher sends it again.
+//!   within JUDGE_WITHIN of its beginning (T584). One open is judged that way at a time: while it
+//!   is, another open is answered `com.rougeos.Launch.Busy` before any of its paths is read, and
+//!   our launcher sends it again.
 //! - [`release`]: at the start of `closing` (and at the end of a start by the bus of an app that is
 //!   not kept, whose calls were all refused or that had none, [`first_call`]) the gate shuts
 //!   ([`shut`]): an open still being judged is answered `Ending` at once, and every call from then
@@ -884,8 +885,9 @@ impl Application {
     /// An open whose paths were not judged within JUDGE_INLINE: its reply deferred, and sent by a
     /// thread of its own when the judging ends ([`Deferred::answer`]). The platform data is read
     /// now, while the call's body is at hand, and a refusal of it held until the paths' verdict,
-    /// which comes first, as on the inline way. One open at a time: with one already pending, this
-    /// one is answered `Busy`, its judging let go.
+    /// which comes first, as on the inline way. One open at a time: the serving thread answers
+    /// `Busy` before it begins a judging while one is pending, and nothing else makes one pending,
+    /// so the check here is a guard.
     fn defer_open(&self, ctx: &CallContext<'_>, judging: Judging, args: &mut Decoder<'_>, outcome: Outcome, unique: &str, cgroup: String) -> Result<EncodedBody, MethodError> {
         let platform = match launch::check_platform_data(args.remaining()) {
             Err(why) => Err(Held::Refused(why)),
@@ -1085,8 +1087,15 @@ impl Interface for Application {
                 // Path by path, each its name and then what it is, read from the file system
                 // (`stat`) on a thread of the judge's, within JUDGE_WITHIN: a path on a mount that
                 // does not answer is refused at the bound (docs/proposals/opens.md). Waited for
-                // here JUDGE_INLINE at most; past it, the reply is deferred.
-                match self.judge.begin(Vec::<String>::decode(args)?).verdict_within(JUDGE_INLINE) {
+                // here JUDGE_INLINE at most; past it, the reply is deferred. While an open is
+                // judged that way, another is answered `Busy` before anything of it is read from
+                // the file system: no thread is begun for it, so a launcher that sends it again
+                // adds none (counted ones would fill the stuck cap with its own retries).
+                let uris = Vec::<String>::decode(args)?;
+                if self.shared.pending.lock().unwrap().is_some() {
+                    return Err(refuse(Refusal::Busy));
+                }
+                match self.judge.begin(uris).verdict_within(JUDGE_INLINE) {
                     Ok(verdict) => verdict.map_err(refuse)?,
                     Err(judging) => return self.defer_open(ctx, judging, args, outcome, unique, cgroup.clone()),
                 }

@@ -99,9 +99,9 @@ New names under `com.rougeos.Launch`, answered to the caller as the step 2 refus
 - `Stalled`: the open's paths were not judged within `JUDGE_WITHIN` (10 s), the message naming the
   path being read then; or earlier opens still wait on such paths (four of them), and this one was
   not begun.
-- `Busy` (T584): the open's paths were not judged within `JUDGE_INLINE` (20 ms) while another
-  open's are still being judged off the serving thread. Nothing of it was taken; our launcher sends
-  it again every 100 ms, within its 12 s.
+- `Busy` (T584): the open came while another open's paths are still being judged off the serving
+  thread. Nothing of it was read or taken; our launcher sends it again every 250 ms, within its
+  12 s.
 
 ## Where the check runs, and what has run before it
 
@@ -122,8 +122,11 @@ disk that is awake answers well inside it. Past it, the call's reply is deferred
 library's `CallContext::defer`, a patch of ours, `kit/patches/rune/dbus-deferred-reply.patch`)
 and a thread of its own answers it when the judging ends, the launch given under the gate as on
 the serving thread. Meanwhile the serving thread takes other calls. One open is judged that way at
-a time: a second one that is slow too is answered `Busy`, its judging let go and counted with the
-stuck reads below. At `closing`, the gate shuts and a pending open is answered `Ending` before
+a time: while it is, another open is answered `Busy` before any of its paths is read, so no thread
+is begun for it. A judging begun for each `Busy` and let go would be counted with the stuck reads
+below, and a launcher sending its open again would soon fill the cap with its own retries. The
+cost: while one open waits on a slow folder, another waits too, even one on a disk that answers,
+for up to 10 s. At `closing`, the gate shuts and a pending open is answered `Ending` before
 the name goes. A reply that the thread holding it drops unsent (a panic, an early return) is
 answered `org.freedesktop.DBus.Error.Failed` by the bus library, never left to the caller's
 timeout.
@@ -132,7 +135,7 @@ A `stat` on a dead mount cannot be stopped: its thread is left to it, and counte
 the app's one count of reads stuck in the kernel (`kit_core::stuck`, T584): the judging of opens
 and the looks under callers' roots together. At four still waiting, of either kind, an open is
 refused at once (`Stalled`, saying that earlier reads still wait). A judging let go before its
-verdict (a `Busy` open, or one pending at `closing`) is counted the same way until it ends. So
+verdict (one pending at `closing`) is counted the same way until it ends. So
 one deferred open and the four stuck reads are all that one client on a slow mount of its own can
 hold: the serving thread is held 20 ms an open at most, and a dead mount holds no thread of ours
 but the five reads' own (four stuck, one deferred), each 10 s for its verdict and then left to
@@ -283,10 +286,10 @@ about ten times the worst figure.
     takes a process of the person's spending its own resources, and gives it no more than ending
     the app would: a written limit.
   - The serving thread is held at most `JUDGE_INLINE`, 20 ms, by an open (T584, step 3); one open
-    at a time is judged off it, a second slow one answered `Busy`. What is checked
+    at a time is judged off it, another answered `Busy` meanwhile, nothing of it read. What is checked
     (`launches.serving.*`, the checks' hook `KIT_TEST_SLOW_STAT_MS`): an activate taken while a slow
     open is judged (`slow-open-activate`), a second slow open answered `Busy` at once
-    (`second-slow-open-busy`) and sent again by our launcher until it is taken
+    (`second-slow-open-busy`), and an open answered `Busy` sent again by our launcher until it is taken
     (`busy-sent-again`), a pending open answered `Ending` at `closing` (`deferred-at-closing`), and
     a reply dropped unsent answered `Failed` at once, by a panic and by an early return
     (`deferred-panic`, `deferred-early`, the hook `KIT_TEST_DEFERRED_ENDS`).

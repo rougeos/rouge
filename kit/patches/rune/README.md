@@ -1797,8 +1797,8 @@ This is the renderer's part of the running list of patches that their own projec
   `JUDGE_WITHIN` (10 s) when a path sits on a disk or a network folder that is slow to answer:
   meanwhile every other launch, and the name's release at `closing`, waited behind it. With the
   reply deferred, an open is judged inline for at most 20 ms and then off the thread. One
-  deferred open at a time; a second slow one is answered `com.rougeos.Launch.Busy`, which our
-  launcher sends again (`docs/proposals/opens.md`, "The bounds").
+  deferred open at a time; another open meanwhile is answered `com.rougeos.Launch.Busy`, which our
+  launcher sends again (`docs/proposals/opens.md`, "A running app").
 - **Used by**: `kit-backend-rune`'s `bus.rs`, `Application::call` for `Open`, and `release`,
   which answers a pending deferred open `Ending` before the name goes.
 - **Tests**: none in the renderer: its own suite is never compiled or run, so a case there

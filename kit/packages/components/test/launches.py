@@ -1834,6 +1834,9 @@ def deferred(work):
         t = time.monotonic()
         code, said = gdbus("Activate", "{}")
         activate_ms = round((time.monotonic() - t) * 1000)
+        # The launch is written by the app's thread just after the answer: waited for, at most a
+        # second, well before the open's path is read.
+        s.wait_launches(2, 1)
         activated = s.launches()[1:]
         open_code, open_said, open_ms = slow()
         s.wait_launches(3, 3)
@@ -1860,18 +1863,21 @@ def deferred(work):
               {"second": [code, said[-200:]], "busy_ms": busy_ms, "first": [first_code, first_said[-160:]], "launches": s.launches()[before:]})
 
         # The same through our launcher: a second start whose open is answered Busy sends it again
-        # until the first is done, and its own open is then taken.
+        # until the first is done, and its own open is then taken. A Busy answer begins no judging,
+        # so the retries add none: two are judged off the serving thread, the two opens'.
         pause()
         before = len(s.launches())
+        deferred_before = len(traced(s, "deferred"))
         first = gdbus_later("Open", uri("kit-slow-d"), "{}")
         time.sleep(0.2)
         code, said = s.again("--open", folders["kit-slow-e"], extra={"KIT_TRACE_LAUNCH": "1"})
         first_code, first_said, _ = first()
         s.wait_launches(before + 2, 3)
         again = [l for l in said.splitlines() if '"what":"again"' in l]
-        check("launches.serving.busy-sent-again", code == 0 and first_code == 0 and len(again) >= 1
+        judged_off = len(traced(s, "deferred")) - deferred_before
+        check("launches.serving.busy-sent-again", code == 0 and first_code == 0 and len(again) >= 1 and judged_off == 2
               and s.launches()[before:] == [{"kind": "open", "paths": [folders["kit-slow-d"]]}, {"kind": "open", "paths": [folders["kit-slow-e"]]}],
-              {"start": [code, said[-300:]], "sent_again": len(again), "first": [first_code, first_said[-160:]], "launches": s.launches()[before:]})
+              {"start": [code, said[-300:]], "sent_again": len(again), "judged_off_the_thread": judged_off, "first": [first_code, first_said[-160:]], "launches": s.launches()[before:]})
 
         # A slow open being judged when the app quits: answered Ending at once (our launcher sends
         # it again to the next process), and not taken.

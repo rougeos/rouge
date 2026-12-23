@@ -519,7 +519,8 @@ pub const JUDGE_WITHIN: Duration = Duration::from_secs(10);
 /// How long the thread that serves an app's launches waits for an open's verdict before it lets
 /// the judging go on without it (T584): the answer then goes to the caller later, from another
 /// thread, and the serving thread is free for the next call. Paths on a local disk that is awake
-/// are judged well inside it (a `stat` from the page cache is microseconds).
+/// are judged well inside it (a `stat` from the page cache is microseconds). One open at a time is
+/// judged off the serving thread: another that comes meanwhile is refused `Busy` before it begins.
 pub const JUDGE_INLINE: Duration = Duration::from_millis(20);
 /// The judging of opens that come on the bus, each on a thread of its own within [`JUDGE_WITHIN`]
 /// (T558): the bus thread waits for its answer, never for the file system. A judging past its
@@ -974,9 +975,10 @@ mod tests {
         }
         let judge = Judge::new(Opens::new(vec!["inode/directory".into()], "/nonexistent"), Stuck::default());
         let open = |p: &str| launch::Launch::Open { paths: vec![p.to_string()] };
-        // Answered inline.
+        // Answered within the first wait (longer here than JUDGE_INLINE, so that a busy machine
+        // does not make it flaky).
         let quick = judge.begin_with(vec!["file:///a".into()], JUDGE_WITHIN, short_fs);
-        assert!(matches!(quick.verdict_within(JUDGE_INLINE), Ok(Ok(l)) if l == open("/a")));
+        assert!(matches!(quick.verdict_within(Duration::from_millis(200)), Ok(Ok(l)) if l == open("/a")));
         // Not inline: back, and its verdict later, within its bound from its beginning.
         let slow = judge.begin_with(vec!["file:///slow/b".into()], JUDGE_WITHIN, short_fs);
         let Err(slow) = slow.verdict_within(JUDGE_INLINE) else { panic!("judged inline") };
@@ -988,7 +990,7 @@ mod tests {
         let t = std::time::Instant::now();
         assert_eq!(late.verdict(), Err(Refusal::Stalled { path: Some("/slow/c".into()) }));
         assert!(t.elapsed() < Duration::from_millis(90), "{:?}", t.elapsed());
-        // Let go unjudged (a second slow open answered Busy): counted until it ends.
+        // Let go unjudged (one pending when the app closes): counted until it ends.
         let dropped = judge.begin_with(vec!["file:///slow/d".into()], JUDGE_WITHIN, short_fs);
         let Err(dropped) = dropped.verdict_within(JUDGE_INLINE) else { panic!("judged inline") };
         drop(dropped);

@@ -97,11 +97,13 @@ const MAX_PRINTED: usize = 256;
 /// a start that sent it asks for the name again.
 pub const ENDING: &str = "com.rougeos.Launch.Ending";
 /// The error a running app answers an open with while another open's paths are still being judged
-/// off its serving thread (crate::opens::JUDGE_INLINE, T584): nothing of the call was taken, and a
-/// start that sent it sends it again, to the same app, every [`BUSY_AGAIN_EVERY`].
+/// off its serving thread (crate::opens::JUDGE_INLINE, T584): nothing of the call was read from the
+/// file system or taken, and a start that sent it sends it again, to the same app, every
+/// [`BUSY_AGAIN_EVERY`].
 pub const BUSY: &str = "com.rougeos.Launch.Busy";
-/// How often a start sends an open again that was answered [`BUSY`].
-pub const BUSY_AGAIN_EVERY: Duration = Duration::from_millis(100);
+/// How often a start sends an open again that was answered [`BUSY`]: 4 a second, well under the
+/// rate one caller is held to ([`MAX_PER_SECOND`]), so that the retries are never `TooFast`.
+pub const BUSY_AGAIN_EVERY: Duration = Duration::from_millis(250);
 
 /// A launch the app is told of, once accepted: the `launch` event (docs/protocol.md).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -162,9 +164,9 @@ pub enum Refusal {
     /// [`ROOT_READ_WITHIN`] (a root of its own on a file system that does not answer), or earlier
     /// reads still wait (crate::stuck::MAX_STUCK) and this one was not begun. Never remembered.
     CallerStalled,
-    /// An open whose paths were not judged within crate::opens::JUDGE_INLINE while another
-    /// open's are still being judged off the serving thread: one at a time is judged that way.
-    /// Its judging is let go (counted among the stuck until it ends), and nothing of it taken.
+    /// An open that came while another open's paths are still being judged off the serving thread
+    /// (crate::opens::JUDGE_INLINE): one at a time is judged that way. Nothing of it was read from
+    /// the file system, and nothing taken.
     Busy,
 }
 
@@ -1297,6 +1299,7 @@ mod tests {
         // Busy judging another open: sent again to the same app.
         assert_eq!(after_call(Some(BUSY)), AfterCall::Again);
         assert_eq!(Refusal::Busy.name(), BUSY);
+        assert!(BUSY_AGAIN_EVERY * MAX_PER_SECOND as u32 <= Duration::from_secs(3), "the retries stay well under the rate");
         // No answer: it may have been acted on.
         assert_eq!(after_call(None), AfterCall::Unknown);
         assert_eq!(after_call(Some("org.freedesktop.DBus.Error.NoReply")), AfterCall::Unknown);

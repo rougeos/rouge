@@ -32,8 +32,9 @@ Each entry says what changed, and one of:
 - **Note. An open on a slow disk no longer holds the app's other launches** (T584, step 3;
   [proposals/opens.md](proposals/opens.md), "A running app"). An open whose paths are not read
   within 20 ms is answered later, when they are (within 10 s as before), and the app takes other
-  launches meanwhile. One such open at a time: a second one, slow too, is answered
-  `com.rougeos.Launch.Busy`, and `kit-react start` sends it again every 100 ms, within its 12 s.
+  launches meanwhile. One such open at a time: another open that comes while it is read is
+  answered `com.rougeos.Launch.Busy`, and `kit-react start` sends it again every 250 ms, within its
+  12 s.
   - An app's `onLaunch` may now see an activate or an action before an open that came earlier and
     is still being read.
   - An open being read when the app closes is answered `com.rougeos.Launch.Ending`, so the
