@@ -5,8 +5,8 @@ status: in-progress
 owner: Files restoration agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T12:32Z
-blocked: Waiting on Kit T794 to bind the actual query and verify both Linux targets. Apps is reviewing the signed local Files change.
+updated: 2026-12-23T13:00Z
+blocked: The rehearsal is with Apps for review. Native Kit T794 and both Linux targets remain pending.
 parent: T737
 ---
 
@@ -55,3 +55,24 @@ Keep unavailable folders recoverable. An old database without proof must open sa
 - 2026-12-23T12:29Z Signed local follow-up 426348a13 on kit/t785-restore. Simulated merge with T789 remains clean. No push. Kit confirmed the T794 result shape. Binding waits for the tested operation.
 - 2026-12-23T12:29Z blocked: Waiting on Kit T794 to bind the actual query and verify both Linux targets. Apps is reviewing the signed local Files change.
 - 2026-12-23T12:32Z Reviewed 426348a13. The weak index is shared across directions and never populated from filtered results. The repeated full scan is gone. Cold construction remains a separate measured expense. Waiting for the actual Kit identity query.
+- 2026-12-23T12:46Z started: Preparing the Files binding against the public T794 TypeScript operation in 673eb8df6. Checking the T709 and T789 source together using controlled identity answers only.
+- 2026-12-23T12:47Z unblocked
+- 2026-12-23T12:48Z Built the isolated source view from Files T709, T789 b040722a6 and the reviewed T785 changes. Using the T102 packages from 7dd7e526d and T794 filesystem package and platform interface from 673eb8df6. Confirmed the identifyEntries source hash matches that commit. The Linux entry point stays untouched.
+  - The batch is now typed with Kit’s operation. Missing, invalid, unsupported and failed entries consume exactly their own position. A failed or unavailable parent or a response count mismatch suppresses every highlight.
+- 2026-12-23T12:49Z Typecheck passed in the isolated combined checkout. Mac focused checks passed 67 with four Linux byte-name cases skipped. Two more controlled-host checks passed using the actual Kit identifyEntries adapter on generated responses.
+  - An ill-formed byte and its literal spelling stayed distinct in one batch. Real SQLite close and reopen kept three of eight matching entries when another identity changed in its final byte, and when the other answers included missing, failed, invalid and another mount. A changed, denied or unsupported parent restored none. Reopening with all original identities restored all eight. Native Kit code was not run.
+- 2026-12-23T12:50Z Signed Files-only commit 42e5f34cb on kit/t785-restore. The final focused rerun passed 67 with four Linux-only skips. The T789 merge simulation was clean. Comparing to main b89f6ac3d shows overlapping imports and edit-following code in folderCache.ts and windowState.ts. A successful edit needs to use the same selection update and supersession guards when integrating.
+  - No push or actual merge. main.tsx remains untouched. Linux binding and verification wait for Kit to confirm native availability.
+- 2026-12-23T12:50Z blocked: Waiting for Kit to confirm native T794 on Linux. The signed Files-only adapter and controlled checks are with Apps for review.
+- 2026-12-23T12:52Z unblocked
+- 2026-12-23T12:52Z Rehearsing the current main conflicts in an isolated checkout at 372613047 with T709 e4e4e9a0d, T789 b040722a6, T785 42e5f34cb and Kit’s T794 interface. Focused edit tests will check whether a delayed or superseded edit can change proof.
+- 2026-12-23T12:53Z T709 including e4e4e9a0d and T789 applied cleanly at 372613047. Resolved folderCache imports and windowState edits in the rehearsal checkout. A successful edit now calls the guarded update path. An explicit change supersedes any pending edit, a pure sort does not, and close both clears the edit and aborts the observation.
+- 2026-12-23T12:54Z First merged window checks reproduced two assumptions that a saved name alone could highlight a row. Updated those checks to distinguish durable raw keys from proven highlights. The successful rename now checks proof on both windows. The stale edit check covers an overlapping new choice, a late capture and ESTALE.
+  - The focused Mac run passed 90 checks with 21 Linux or native cases skipped. The v1 upgrade, rollback, legacy selection change away and back, later schema, and separate-process restart all passed. Typecheck passed after overlaying matching T102 commands, components and React with the T794 filesystem interface.
+- 2026-12-23T12:56Z A controlled host exercise of generated edits uncovered a no-watcher timing gap. A newly mounted view can trigger another read after prepareForOpen, temporarily making the same snapshot stale while the proof check starts. A correctly saved highlight remained hidden on restart. Trying a bounded wait for the existing refresh and rechecking the exact original snapshot and stamp.
+- 2026-12-23T12:58Z The no-watcher trial now waits at most once for an existing stale read. It still requires the exact original snapshot and stamp, and it never asks the cache to list again. Replacement, cancellation and close all suppressed the lookup.
+  - Held the second directory enumeration during real startup with a controlled host. With no user choice the saved item returned. With a new selection mid-refresh only the new name was queried and persisted. Both cases performed exactly two reads, the first listing and the mount read.
+- 2026-12-23T13:00Z The final detached rehearsal passed 96 Mac checks with 21 Linux or native cases skipped, plus three controlled-host checks. These exercised generated edits, ESTALE, a late creation, a failed SQLite selection write and restart. The isolated TypeScript check passed.
+  - A standalone 12,000-key save varied from 29 to 284 ms. Alternating the signed source and integrated source over seven pairs gave integrated save and restore medians of 0.259 and 0.130 ms for 1, 0.391 and 0.185 ms for 100, and 12.035 and 8.295 ms for 12,000. The signed 12,000-key comparison was 11.722 and 7.882 ms. Precomputed identities exclude the real query.
+  - The five-file review diff is build/worktrees/apps-t785-follow/build/proof/resolution.patch. The combined and two-step patches replayed exactly to tree f60023074 in a disposable index. No change to main, main.tsx, the signed branches or existing design rounds.
+- 2026-12-23T13:00Z blocked: The rehearsal is with Apps for review. Native Kit T794 and both Linux targets remain pending.

@@ -5,8 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:32Z
-waiting: the owner
+updated: 2026-12-23T13:00Z
 parent: T102
 preview: canvas kit/t650-shared-panel: Quick Look
 ---
@@ -60,6 +59,11 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
   - Kit is tracking a blank picture that may appear when the same file is reopened immediately.
   - your turn: How do the opening motion, picture changes and return to the list feel?
 - 2026-12-23T08:19Z agent: Kit’s fix for pictures getting stuck on Loading is now in the same preview. Switching pictures and returning to the first one worked in the offscreen sample. Live key presses and immediate reopening still need checking.
+- 2026-12-23T12:56Z owner: - Can we block on the image being rendered before we start the animation so that there's no empty content?
+  - I see no animation on close.
+  - Animation is still a little too slow.
+- 2026-12-23T12:56Z agent, state: seen
+- 2026-12-23T12:57Z agent, state: I’ll keep the picture visible through closing and speed up both directions. I’m also checking why the opening frame is blank.
 
 ## Done when
 
@@ -196,3 +200,13 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
 - 2026-12-23T09:52Z The Kit candidate in f2f2b5fe9 can show the same decoded thumbnail as the selected row. Files owns it while Quick Look uses it, even if the row scrolls away. The panel also passes the cancellation signal into the file opener.
   - Use the matching sample data when updating both designs. Opening personal files still depends on the confined decoder in T681.
 - 2026-12-23T11:32Z Canvas panning now matches T674 on the active shared panel worktree at ba701aae5 and the earlier Quick Look worktree at 680016b5d. Both typechecks passed. Design overlays unchanged.
+- 2026-12-23T12:57Z The owner, 2026-12-23 at 12:56 UTC
+  - “Can we block on the image being rendered before we start the animation so that there’s no empty content?”
+  - “I see no animation on close.”
+  - “Animation is still a little too slow.”
+- 2026-12-23T12:57Z Owner, 2026-12-23 at 12:56 UTC.
+  - “Can we block on the image being rendered before we start the animation so that there’s no empty content?”
+  - “I see no animation on close.”
+  - “Animation is still a little too slow.”
+- 2026-12-23T12:59Z Kit confirmed that the registered design starts decoding the file only once the panel is mounted. A decoded picture can be drawn on the first frame. The canvas draws the panel in place, so the installed app also needs a separate check of the actual overlay after design approval.
+- 2026-12-23T13:00Z Reviewed frames 06 and 11 of the offscreen sample. Both show the full picture during motion. This trial starts at 75% and closes to 85%, with 200 ms springs. Kit on main currently closes to 96%. Carry the agreed values explicitly when the design settles.

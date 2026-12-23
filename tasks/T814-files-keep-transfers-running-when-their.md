@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer progress agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T12:44Z
+updated: 2026-12-23T12:52Z
 blocked: Controlled checks passed. Waiting for the Kit T800 operation to connect generated folders and verify both architectures.
 parent: T797
 ---
@@ -46,3 +46,4 @@ Exercise the queue behind a controlled producer until Kit T800 is available. Res
   - Only the nonvisual Files queue and controlled tests changed. No real file operations, deletion, persistence, quit policy, window work, installs, push or CI.
 - 2026-12-23T12:44Z blocked: Controlled checks passed. Waiting for the Kit T800 operation to connect generated folders and verify both architectures.
 - 2026-12-23T12:44Z Reviewed 8864b5b30, including listener isolation and cancellation after progress on the same attempt. Offered the nonvisual branch to Kit alongside T798 and T813. The real filesystem call remains with T800.
+- 2026-12-23T12:52Z Confirmed this change is in Kit workflow 51336207434 at 4e8b98695. Both Linux architectures requested. Check results by 13:19 UTC if still outstanding.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T12:40Z
+updated: 2026-12-23T12:52Z
 blocked: Reviewed edd4e9393. All nine generated cases passed on the Mac. The test script is present for the shared Linux checks. Sent the signed branch to Kit.
 parent: T802
 ---
@@ -37,3 +37,4 @@ Keep programs, shared runtimes, account data and cache savings distinct. A missi
   - npm test --workspace @rouge-apps/settings --if-present discovered and passed all nine on arm64 macOS in 302 ms. Node warned that the package has no explicit module type. Branch merges cleanly with current origin/main.
 - 2026-12-23T12:40Z blocked: Waiting for Apps review and the shared two-architecture Linux run. The existing T802/T498 integration package already includes this script. Use its version for the one package conflict.
 - 2026-12-23T12:40Z blocked: Reviewed edd4e9393. All nine generated cases passed on the Mac. The test script is present for the shared Linux checks. Sent the signed branch to Kit.
+- 2026-12-23T12:52Z Confirmed this change is in Kit workflow 51336207434 at 4e8b98695. Both Linux architectures requested. Check results by 13:19 UTC if still outstanding.

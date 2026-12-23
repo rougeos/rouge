@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T12:39Z
+updated: 2026-12-23T12:54Z
 blocked: Waiting for the coordinator’s joint Linux run and review of b040722a6. The local arm64 slot timed out before the raw byte exercise. No second run queued.
 parent: T775
 ---
@@ -40,3 +40,4 @@ Show no second copy of the listing. Keep an existing selection, search and histo
 - 2026-12-23T12:25Z checked: Exercise generated directories with a real cache, duplicate-looking names, search, back and forward and a changed or removed ancestor. Keep the active view independent of a slow sibling and discard stale callbacks.
 - 2026-12-23T12:28Z blocked: Waiting for the coordinator’s joint Linux run and review of b040722a6. The local arm64 slot timed out before the raw byte exercise. No second run queued.
 - 2026-12-23T12:39Z Verified ac1406b53 includes b040722a6 and 7fee972a2 in workflow 51332363008. Check the actual app cases on both architectures by 13:14 UTC.
+- 2026-12-23T12:54Z On arm64 in 51332363008 the Files suite passed 137 cases, including raw filenames beside literal escapes and stale columns after an ancestor changes. One configuration skip. The workflow starts the x86_64 build after arm64 tests.
