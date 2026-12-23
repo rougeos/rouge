@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:54Z
+updated: 2026-12-23T17:00Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -97,3 +97,5 @@ Lean: 1
   - It is back in 4da72233c, as it was when it passed. The other merges were looked through for the same and hold everything. The check runs again, and now fails if that case is not there.
 - 2026-12-23T16:54Z Tonight's batch on main (829a6291c) is merged into the compositor's half: kit/t769-popup-fade is at 75043154d.
   - Main now bounds the lists that all of an app's surfaces send together, so a leaving popup's picture is made under that bound too. That is new code, so its steps run again before it lands (gh-51387350143).
+- 2026-12-23T16:57Z The framework's half passes the popups' check whole again, 48 of 48 with the sandboxed app's case (gh-51386883033, 4da72233c). They are the same 48 as before the merge. Next for it: tonight's batch from main, once T760's run has ended, then one full run.
+- 2026-12-23T17:00Z The compositor's half passes its steps on tonight's main, on both painters (gh-51387350143, 75043154d). It is ready for the coordinator's next joint tree, whose run checks the rest.

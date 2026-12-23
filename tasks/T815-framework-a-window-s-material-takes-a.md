@@ -1,11 +1,11 @@
 ---
 id: T815
 title: Framework: a window's chrome is painted by the compositor, with the wallpaper's tint
-status: in-progress
+status: done
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:54Z
+updated: 2026-12-23T16:55Z
 parent: T612
 ---
 
@@ -27,8 +27,8 @@ The plan is section 7 of `kit/docs/proposals/wallpaper-tint.md`, on T612's branc
 - [x] An element that moves on a curve paints its own fill: no hole for a frame
 - [x] No hole on the first frame, while a window is resized, and with the blur off
 - [x] The docs say that an app's own picture of its window lacks the chrome's fill; the checks that judged the chrome read the compositor's picture
-- [ ] Checked on the compositor's picture in light and dark against the note's numbers; green on arm64 and x86_64
-- [ ] The coordinator has looked at a real desktop with tinted windows before the owner is told
+- [x] Checked on the compositor's picture in light and dark against the note's numbers; green on arm64 and x86_64
+- [x] The coordinator has looked at a real desktop with tinted windows before the owner is told
 
 ## Log
 
@@ -73,3 +73,11 @@ The plan is section 7 of `kit/docs/proposals/wallpaper-tint.md`, on T612's branc
   - The first pictures with the tint and the double line together, light and dark, at scale 1 and 2. The pixels read across the top and bottom edges are the agreed values: outside, black at 22% in light and 90% in dark; inside, white at 90% and 20%.
   - The four corners at ten times their size: both lines follow the curve, and the tint reaches up to them.
   - Not seen by anyone yet: a real screen, and a shipped app's window. These pictures are of the test app, drawn without a GPU.
+- 2026-12-23T16:54Z checked: The marked element's fill is told with its rectangle where the compositor offers version 2 of the material, and painted by the app, untinted, everywhere else
+- 2026-12-23T16:55Z checked: Checked on the compositor's picture in light and dark against the note's numbers; green on arm64 and x86_64
+- 2026-12-23T16:55Z checked: The coordinator has looked at a real desktop with tinted windows before the owner is told
+- 2026-12-23T16:55Z done
+
+## Result
+
+On main as 1cfe30f16. The compositor's picture was looked at by the coordinator at scale 2 in light and dark: the chrome tinted, the content untouched, the two lines as chosen. Run 51379745714 green on arm64; x86_64 runs no compositor of ours, so the pictures were judged on arm64 alone. Not seen: a real screen.

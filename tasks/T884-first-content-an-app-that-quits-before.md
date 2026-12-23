@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:53Z
+updated: 2026-12-23T17:02Z
 ---
 
 ## Goal
@@ -48,3 +48,4 @@ The owner's rule is that no window opens blank (D230); a window that flashes as 
 - 2026-12-23T16:09Z The coordinator's word: this goes into the next joint tree, with no full run of its own before that. Nothing is left to do here until that run is read.
 - 2026-12-23T16:53Z Tonight's batch of main is merged into the branch, 4f139867f, for the next joint tree. One conflict, in first_content.rs: main now shows a window at a size fitted to its content (T668), and the check for an app that is ending stays before it.
   - A hosted job builds that head and repeats the check three times (gh-51387235689).
+- 2026-12-23T17:02Z The merged head 4f139867f builds with tonight's renderer, and its check passes three times out of three, 40 of 40 each (gh-51387235689, arm64). It waits for the joint tree.

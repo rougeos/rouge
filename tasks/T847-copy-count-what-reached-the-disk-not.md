@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:53Z
+updated: 2026-12-23T17:11Z
 parent: T800
 ---
 
@@ -91,3 +91,6 @@ After T800 has landed.
 - 2026-12-23T16:32Z The kit coordinator's answer: this lands as it is; the smaller steps on a slow disk are a task of their own after it, started now.
 - 2026-12-23T16:53Z T800 and T834 are on main, 21589fd5a. main is merged in here, locally: only this task's five files differ from main, and copy.rs is byte for byte the one that was tested. changes.md has an entry of its own for the count.
   - It is pushed when hosted run 51378625743 has ended; its x86_64 parts began at 16:50Z. The kit coordinator takes it into the next joint tree.
+- 2026-12-23T17:11Z Ready to land: kit/t847-true-count at 4dca02af6, pushed; the head is sent to the kit coordinator for the next joint tree.
+  - Hosted run 51378625743 at f8d46e84e ended in success on arm64, macOS and x86_64: file checks 88 of 88 on btrfs and on ext4 on both, the package's 60 of 60.
+  - After that run came only main, merged in, and text in the README and changes.md. The copy's code and its checks are the tested ones.
