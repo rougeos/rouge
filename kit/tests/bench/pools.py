@@ -3,7 +3,7 @@
 frames (T522). Each app is started with and without the limit (MALLOC_ARENA_MAX), in turns, so that a
 slow machine is slow for both. Runs inside a headless session (tests/lib/session.sh).
 
-    python3 tests/bench/pools.py [--apps messages,tasks,files,pictures] [--arms none,2] [--rounds 6]
+    python3 tests/bench/pools.py [--apps messages,tasks,files,pictures] [--arms none,2,4,none-small,2-small] [--rounds 6]
                                  [--starts 10] [--painter cpu|shipped] [--out FILE]
 
 The apps, with their window open: Messages (the prototype, its long conversation), the Tasks app over
@@ -18,7 +18,8 @@ list with pictures decoded beside it. Told of each:
 
 `none` gives the variable a value the C library refuses, so that it uses its own limit, and Files does
 not start itself again with two pools as it otherwise does (packages/cli/node/launch.mjs, keptArenas).
-That it holds is seen from the count of pools. A bench, not a check: it fails only when it cannot measure.
+That it holds is seen from the count of pools. `-small` also has the C library ask for no huge pages:
+where it does ask, each pool that is touched at all holds a whole one, 2 MB (`huge`). A bench, not a check: it fails only when it cannot measure.
 """
 import argparse, json, os, random, re, shutil, statistics, subprocess, sys, tempfile, time
 
@@ -28,6 +29,14 @@ from kitapp import App, CLI, DEMO, NODE, RESULTS, RUN, Others, find  # noqa: E40
 KIT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 REPO = os.path.dirname(KIT)
 REFUSED = "0"  # the least it takes is 1
+SMALL_PAGES = {"GLIBC_TUNABLES": "glibc.malloc.hugetlb=0"}
+ARMS = {
+    "none": {"MALLOC_ARENA_MAX": REFUSED},
+    "2": {"MALLOC_ARENA_MAX": "2"},
+    "4": {"MALLOC_ARENA_MAX": "4"},
+    "none-small": {"MALLOC_ARENA_MAX": REFUSED, **SMALL_PAGES},
+    "2-small": {"MALLOC_ARENA_MAX": "2", **SMALL_PAGES},
+}
 POOL_BYTES = 64 << 20  # a pool's memory starts at a multiple of this
 APPS = {
     "messages": (f"{KIT}/apps/prototypes/messages", "main.tsx", "../app.css", "messages-thread"),
@@ -76,9 +85,9 @@ def prepare(names, work):
 
 
 def memory(pid):
-    """In kB: the process's private memory, the part in the pools of threads other than the first, and
-    how many mappings those have."""
-    private = pools = count = 0
+    """In kB: the process's private memory, the part in the pools of threads other than the first, how
+    many mappings those have, and what of the process is in huge pages."""
+    private = pools = count = huge = 0
     in_pool = False
     for line in open(f"/proc/{pid}/smaps"):
         m = re.match(r"([0-9a-f]+)-[0-9a-f]+ (\S+) \S+ \S+ (\d+)\s*(.*)", line)
@@ -89,12 +98,14 @@ def memory(pid):
             kb = int(line.split()[1])
             private += kb
             pools += kb if in_pool else 0
-    return {"private": private, "pools": pools, "count": count}
+        elif line.startswith("AnonHugePages:"):
+            huge += int(line.split()[1])
+    return {"private": private, "pools": pools, "count": count, "huge": huge}
 
 
 def start(name, arm, env, args):
     a = App(bundle=bundle_of(name), cwd=DEMO if name == "pictures" else APPS[name][0], size="1000x700", painter=args.painter,
-            env={**env[name], "MALLOC_ARENA_MAX": REFUSED if arm == "none" else arm})
+            env={**env[name], **ARMS[arm]})
     try:
         first = a.wait_first_frame()
     except BaseException:
@@ -168,7 +179,7 @@ def main():
     runs, starts = [], {(n, arm): [] for n in names for arm in arms}
     try:
         env = prepare(names, work)
-        in_turn = lambda i: arms if i % 2 == 0 else arms[::-1]
+        in_turn = lambda i: arms if i % 2 == 0 else arms[::-1]  # so that neither always goes first
         for i in range(args.rounds):
             for name in names:
                 for arm in in_turn(i):
@@ -188,9 +199,10 @@ def main():
     json.dump({"runs": runs, "starts": {f"{n} {arm}": v for (n, arm), v in starts.items()}}, open(args.out, "w"))
 
     mb = lambda rs, when, key: "{:.1f} ({:.1f} to {:.1f})".format(*[f([r[when][key] for r in rs]) / 1024 for f in (statistics.median, min, max)])
-    print(f"\n{os.uname().machine}, {os.cpu_count()} processors, painter {args.painter}, {args.rounds} rounds in turn\n")
-    print("| App | Pools | Private, open (MB) | Private, scrolled (MB) | In pools, open (MB) | Count | Start (ms) | Frame: median, p95, p99, longest (ms) | Work: the same | Over 25 ms |")
-    print("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+    thp = open("/sys/kernel/mm/transparent_hugepage/enabled").read().strip()
+    print(f"\n{os.uname().machine}, {os.cpu_count()} processors, huge pages {thp}, painter {args.painter}, {args.rounds} rounds in turn\n")
+    print("| App | Pools | Private, open (MB) | Private, scrolled (MB) | In pools, open (MB) | Count | Huge pages, open (MB) | Start (ms) | Frame: median, p95, p99, longest (ms) | Work: the same | Over 25 ms |")
+    print("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
     for name in names:
         for arm in arms:
             rs = [r for r in runs if (r["app"], r["arm"]) == (name, arm)]
@@ -198,7 +210,7 @@ def main():
             told = lambda xs: "{median}, {p95}, {p99}, {max}".format(**spread(xs))
             s = spread(starts[name, arm])
             print(f"| {name} | {arm} | {mb(rs, 'opened', 'private')} | {mb(rs, 'scrolled', 'private')} | {mb(rs, 'opened', 'pools')} | "
-                  f"{statistics.median([r['opened']['count'] for r in rs]):.0f} | {s['median']} (p95 {s['p95']}, {s['n']}) | {told(frames)} | {told(works)} | "
+                  f"{statistics.median([r['opened']['count'] for r in rs]):.0f} | {mb(rs, 'opened', 'huge')} | {s['median']} (p95 {s['p95']}, {s['n']}) | {told(frames)} | {told(works)} | "
                   f"{sum(x > 25 for x in frames)} of {len(frames)} |")
 
 
