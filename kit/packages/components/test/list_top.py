@@ -10,7 +10,8 @@ one that moved (the frame recorder) and at rest.
   was already in view.
 - `.fade`: 40 in a list that fades, the most its fade can be, for the same two moves.
 - `.inset`: 8, asked for, in the list that fades.
-- `.first`: the list's first row, whose place is the start: 12, under the padding.
+- `.first`: the list's first row: 0 in a list with no fade, the padding scrolled past as for any
+  other row; 12 in a list that fades, which cannot scroll back past its start.
 - `.last`: the last row, the list at its end: the row's foot on the list's.
 - `.no-such-row`: a key no item has moves nothing.
 - `.with-new-rows`: 60 rows added above in the same commit: no frame draws the new list elsewhere.
@@ -80,9 +81,6 @@ def run(a):
     cases.append((in_view[0] and was is not None and 0 < was < 300, in_view[1]))
     check("list-top.plain", all(ok for ok, _ in cases), [seen for _, seen in cases])
 
-    ok, seen = shown(a, "plain-first", "plain", "p-k0", PADDING)
-    check("list-top.first", ok, seen)
-
     frames, after = press(a, "plain-last")
     foot = after["p-k299"]["rect"] if "p-k299" in after else None
     area = after["plain"]["rect"]
@@ -97,6 +95,9 @@ def run(a):
     check("list-top.fade", all(ok for ok, _ in cases), [seen for _, seen in cases])
     ok, seen = shown(a, "faded-inset", "faded", "f-k50", INSET)
     check("list-top.inset", ok, seen)
+
+    cases = [shown(a, "plain-first", "plain", "p-k0", 0), shown(a, "faded-first", "faded", "f-k0", PADDING)]
+    check("list-top.first", all(ok for ok, _ in cases), [seen for _, seen in cases])
 
     # 60 rows above, in the commit that asks for the row.
     frames, after = press(a, "add")

@@ -39,6 +39,7 @@ const PLACES: Readonly<Record<string, { readonly list: "plain" | "faded"; readon
   "faded-far": { list: "faded", place: { top: "k120" } },
   "faded-back": { list: "faded", place: { top: "k30" } },
   "faded-inset": { list: "faded", place: { top: "k50", inset: 8 } },
+  "faded-first": { list: "faded", place: { top: "k0" } },
 };
 
 //
