@@ -5,31 +5,23 @@
 //! through the check's `test_radius`: the shape protocol is stage 4), or
 //! has a server frame (decorations.rs: our radius, the shadow around the
 //! bar and the content, the content's bottom corners cut here), and is not
-//! maximized or fullscreen. Without the painter's mask its corners are
-//! square; without its shadow (no painter yet, or a piece refused) it has
-//! a plain shadow made in code (T329: a window is never left without one).
+//! maximized or fullscreen. Without the painter's shadow (no painter yet,
+//! or a piece refused) it has a plain shadow made in code (T329: a window is
+//! never left without one).
 //!
 //! - **The shadow** is one picture from the painter, a nine-slice: its four
 //!   corners drawn as they are, its four edges stretched, its center never
 //!   drawn. The painter says how far it reaches outside the window (the
 //!   piece's `b`) and how large its corners are (`a`).
-//! - **The corners**, on OpenGL ES (T377): the window's surfaces (its
-//!   subsurfaces too, not its popups) are cut to its rounded rectangle as
-//!   they are drawn, in a shader (render.rs, `Rounded`): the design's
-//!   continuous corner at the radius in the output's pixels, anti-aliased,
-//!   whatever the buffer (shared memory, dmabuf, through a viewport) and
-//!   whatever the scale. Only the squares at the corners go through that
-//!   program, in the frame's own pass; the painter's mask is not asked.
-//! - **The corners**, on pixman (the mask path): pixman cannot clip a
-//!   surface by a picture (Smithay's pixman frame takes masks for opacity
-//!   only), so the window's body is drawn as three rectangles of its own
-//!   surfaces (the strip between the top corners, the full-width middle,
-//!   the strip between the bottom corners), and each corner from a small
-//!   copy of the client's pixels there, multiplied by the painter's corner
-//!   mask. The copies are remade when the window commits. A window whose
-//!   buffer is not shared memory shown whole (a dmabuf, which pixman is
-//!   never given on a screen; a viewport's crop or scale; a buffer
-//!   transform) keeps square corners, and the log says so once for it.
+//! - **The corners** (T377, T563): the window's surfaces (its subsurfaces
+//!   too, not its popups) are cut to its rounded rectangle as they are drawn
+//!   (render.rs, `Rounded`): the design's continuous corner at the radius in
+//!   the output's pixels, anti-aliased, whatever the buffer (shared memory,
+//!   dmabuf, through a viewport) and whatever the scale. Only the squares at
+//!   the corners are drawn that way. On OpenGL ES in a shader, in the frame's
+//!   own pass; on pixman, and on OpenGL ES if that shader does not compile,
+//!   through a small picture of each corner at the output's pixels,
+//!   multiplied by the same curve's coverage. The painter is not asked.
 //!
 //! Each window has its own copies of what it draws, so that no two
 //! elements of a frame share a buffer (the damage tracker follows
@@ -42,18 +34,16 @@ use smithay::{
         allocator::Fourcc,
         renderer::{
             element::memory::MemoryRenderBuffer,
-            utils::{CommitCounter, with_renderer_surface_state},
         },
     },
     desktop::Window,
     reexports::wayland_protocols::xdg::shell::server::xdg_toplevel,
     backend::renderer::element::solid::SolidColorBuffer,
-    utils::{Logical, Physical, Point, Rectangle, Transform},
-    wayland::shm::with_buffer_contents,
+    utils::{Logical, Physical, Point, Rectangle, Size, Transform},
 };
 
 use crate::{
-    painter::{Appearance, CORNER_MASK, Key, RADIUS_MAX, SHADOW, SPINNER, SPINNER_CELL_MAX, SPINNER_COLUMNS, SPINNER_PHASES},
+    painter::{Appearance, Key, RADIUS_MAX, SHADOW, SPINNER, SPINNER_CELL_MAX, SPINNER_COLUMNS, SPINNER_PHASES},
     state::{Comp, WinData},
 };
 
@@ -67,10 +57,25 @@ pub const SHADOW_REACH_MAX: u32 = 59;
 /// (points), and how dark it is at the window's edge, active and inactive.
 const MADE_SHADOW_REACH: u32 = 16;
 const MADE_SHADOW_ALPHA: (f32, f32) = (0.28, 0.14);
+/// The same under a dark window: as much darker as the design's shadow is.
+const MADE_SHADOW_ALPHA_DARK: (f32, f32) = (0.49, 0.29);
 /// The line just outside the window's edge, one point wide, that the shadow made in code has as
 /// the piece does (T622): red, green, blue and alpha. The design's `--window-outline`
 /// (kit/design/theme.css); `window-outline.test.mjs` in the kit keeps the two equal.
 const MADE_OUTLINE: [u8; 4] = [0, 0, 0, 56];
+/// The same around a dark window, active and inactive.
+const MADE_OUTLINE_DARK: [u8; 4] = [0, 0, 0, 230];
+const MADE_OUTLINE_DARK_INACTIVE: [u8; 4] = [0, 0, 0, 217];
+
+/// How dark the shadow made in code is at the window's edge, and its line.
+fn made_look(active: bool, dark: bool) -> (f32, [u8; 4]) {
+    match (dark, active) {
+        (false, true) => (MADE_SHADOW_ALPHA.0, MADE_OUTLINE),
+        (false, false) => (MADE_SHADOW_ALPHA.1, MADE_OUTLINE),
+        (true, true) => (MADE_SHADOW_ALPHA_DARK.0, MADE_OUTLINE_DARK),
+        (true, false) => (MADE_SHADOW_ALPHA_DARK.1, MADE_OUTLINE_DARK_INACTIVE),
+    }
+}
 
 /// How far the curve of a window's corner of radius `r` runs in from the
 /// window's sides, in points, with that of the line one point outside it:
@@ -148,9 +153,7 @@ pub fn place(render_loc: Point<i32, Physical>, anchor: Point<i32, Logical>, r: R
 pub struct Frame {
     /// Behind the window.
     pub shadow: Option<Shadow>,
-    /// Over the window's corners (the mask path).
-    pub corners: Vec<Slice>,
-    /// Its surfaces cut to its rounded rectangle in a shader (OpenGL ES).
+    /// Its surfaces cut to its rounded rectangle.
     pub round: Option<Round>,
     /// The dark layer of a stuck window, cut the same (with `round`):
     /// where, and its one black pixel.
@@ -158,9 +161,6 @@ pub struct Frame {
     /// A server frame's bar, its buttons and its title (decorations.rs),
     /// over the window.
     pub bar: Vec<Slice>,
-    /// The rectangles the window's own surfaces are cut to (logical,
-    /// absolute); empty: drawn whole.
-    pub body: Vec<Rectangle<i32, Logical>>,
     /// What the window's mode lets be seen of its surfaces (mode.rs;
     /// logical, absolute): a too-large buffer cropped.
     pub clip: Option<Rectangle<i32, Logical>>,
@@ -171,9 +171,9 @@ pub struct Frame {
     /// A fullscreen window's black backdrop (mode.rs), behind it.
     pub backdrop: Option<(Rectangle<i32, Logical>, SolidColorBuffer)>,
     /// A window whose app is not answering (D202; `stuck_prepare`): the
-    /// dark layer over its content, cut as its surfaces are, in front of
-    /// them and behind its corners (themselves darkened) and its bar.
-    pub dim: Vec<(Rectangle<i32, Logical>, SolidColorBuffer)>,
+    /// dark layer over its content, in front of its surfaces and behind its
+    /// bar (a window that is not rounded; else `dim_round`).
+    pub dim: Option<(Rectangle<i32, Logical>, SolidColorBuffer)>,
     /// Its spinner, in front of the dark layer.
     pub spinner: Option<Slice>,
     /// Its rounded outline, on either renderer (logical, absolute; the
@@ -193,13 +193,11 @@ impl Frame {
     /// Whether it draws anything (a window with none is drawn plainly).
     pub fn draws(&self) -> bool {
         self.shadow.is_some()
-            || !self.corners.is_empty()
             || self.round.is_some()
             || !self.bar.is_empty()
-            || !self.body.is_empty()
             || self.clip.is_some()
             || self.backdrop.is_some()
-            || !self.dim.is_empty()
+            || self.dim.is_some()
             || self.spinner.is_some()
     }
 }
@@ -225,17 +223,12 @@ pub struct Spin {
 /// made (false: the still ring is in it).
 type SpinCopy = (MemoryRenderBuffer, i32, Option<(Option<(u64, u32)>, bool)>);
 
-/// What a window's corner copies were made from (the mask path): the
-/// mask's key and number, the root's commit, whether stuck, the geometry.
-type CornersFrom = (Key, u64, CommitCounter, bool, Rectangle<i32, Logical>);
-
 /// A content smaller than this a side (points) gets no spinner (S7).
 pub const SPINNER_MIN: i32 = 16;
 
-/// A window cut to its rounded rectangle in a shader (render.rs,
-/// `RoundClip`): its geometry (logical, absolute), its radius in points,
-/// and whether only its bottom corners are round (a server frame's bar
-/// rounds its own top).
+/// A window cut to its rounded rectangle (render.rs, `RoundClip`): its
+/// geometry (logical, absolute), its radius in points, and whether only its
+/// bottom corners are round (a server frame's bar rounds its own top).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Round {
     pub rect: Rectangle<i32, Logical>,
@@ -253,8 +246,6 @@ pub struct Shape {
     pub radius: u32,
     pub shadow: Rectangle<i32, Logical>,
     pub bottom_only: bool,
-    /// Its app is not answering: the corners are darkened (D202).
-    pub dim: bool,
 }
 
 /// A window's own copies, kept between frames.
@@ -265,19 +256,14 @@ pub struct WinFrame {
     shadow: Vec<(MemoryRenderBuffer, i32, i32)>,
     shadow_a: i32,
     shadow_b: i32,
-    /// The shadow made in code the slices hold (its radius and reach in
-    /// pixels, and whether active), when there is no piece.
-    shadow_made: Option<(i32, i32, bool)>,
-    /// Which mask and which commit the corners were copied from.
-    /// (And whether they were darkened: its app not answering.)
-    /// (And the geometry they were cut at.)
-    corners_from: Option<CornersFrom>,
-    corners: Option<([MemoryRenderBuffer; 4], i32)>,
+    /// The shadow made in code the slices hold, when there is no piece: all
+    /// that its pixels come from (its radius in points, the scale's bits,
+    /// whether active, and whether dark).
+    shadow_made: Option<(u32, u64, bool, bool)>,
     /// A server frame's pieces.
     pub(crate) bar: crate::decorations::BarCopies,
-    /// The dark layer's buffers, one a rectangle, kept so that they keep
-    /// their ids (at most the body's three).
-    dim: Vec<SolidColorBuffer>,
+    /// The dark layer's buffer, kept so that it keeps its id.
+    dim: Option<SolidColorBuffer>,
     /// A rounded window's dark layer: one black pixel, stretched.
     dim_px: Option<MemoryRenderBuffer>,
     /// How it was cut in the last frame (its radius and corners), so that
@@ -292,14 +278,12 @@ pub struct WinFrame {
     /// The radius its corners were drawn with in the last frame (0:
     /// square), for the control socket's `radius_drawn`.
     pub drawn: u32,
-    /// Whether the log has said that its corners cannot be rounded.
-    told_square: bool,
 }
 
 impl WinFrame {
     /// Its app answers again: what it kept for the stuck look goes.
     pub fn stuck_ended(&mut self) {
-        self.dim = Vec::new();
+        self.dim = None;
         self.dim_px = None;
     }
 }
@@ -311,11 +295,16 @@ impl Comp {
         self.frame_draws.clear();
         let scale = self.draw_scale();
         let s120 = (scale * 120.0).round() as u32;
-        let windows: Vec<Window> = self.space.elements().cloned().collect();
-        let mut spinning = false;
+        // Front to back, and the pointer before them: past the number of
+        // pieces the painter is asked for (painter.rs, `WANTED_MAX`), those
+        // furthest behind go without (T867). What is drawn over what is not
+        // decided here (render.rs).
+        let windows: Vec<Window> = self.space.elements().rev().cloned().collect();
         // The spinner's phase for this frame: the clock's (the first with
         // reduced motion), the same for every window.
         self.spin.phase = if self.reduced_motion { 0 } else { ((self.start.elapsed().as_millis() % SPINNER_PERIOD_MS) * SPINNER_PHASES as u128 / SPINNER_PERIOD_MS) as u32 };
+        // The pointer's cursor: its piece, and a spinner cursor's cell.
+        let mut spinning = self.cursor_prepare(scale, s120);
         for w in &windows {
             let Some(data) = w.user_data().get::<RefCell<WinData>>() else { continue };
             let mut frame = Frame::default();
@@ -325,7 +314,7 @@ impl Comp {
             // the content's bottom corners (the bar rounds its own top).
             // Otherwise the radius the window declared, around its content.
             let shape = match self.frame_rect(w).filter(|_| !frame.bar.is_empty()) {
-                Some(f) => Some(Shape { radius: crate::decorations::FRAME_RADIUS, shadow: f, bottom_only: true, dim: stuck }),
+                Some(f) => Some(Shape { radius: crate::decorations::FRAME_RADIUS, shadow: f, bottom_only: true }),
                 // A shape object's radius (0: square, no shadow), else the
                 // check's test radius.
                 None => match self.shape_radius(w) {
@@ -333,14 +322,14 @@ impl Comp {
                     None => data.borrow().radius,
                 }
                 .and_then(|radius| {
-                    Some(Shape { radius, shadow: Rectangle::new(self.space.element_location(w)?, crate::shape::geometry(w).size), bottom_only: false, dim: stuck })
+                    Some(Shape { radius, shadow: Rectangle::new(self.space.element_location(w)?, crate::shape::geometry(w).size), bottom_only: false })
                 }),
             };
             data.borrow_mut().frame.drawn = 0;
             if let Some(shape) = shape {
-                self.shadow_and_corners(w, data, shape, scale, s120, &mut frame);
+                self.shadow_and_corners(w, data, shape, scale, &mut frame);
             }
-            // A change of how it is cut in a shader shows in no element's
+            // A change of how it is cut shows in no element's
             // own damage (the same surfaces, the same commits): its old and
             // new corners are damaged (render.rs, `Rounded`), the rectangle
             // kept relative to the window. A window that starts or stops
@@ -363,15 +352,13 @@ impl Comp {
             frame.offset = self.mode_offset(w);
             if stuck {
                 spinning |= self.stuck_prepare(w, data, scale, s120, &mut frame);
-            } else if !data.borrow().frame.dim.is_empty() || data.borrow().frame.dim_px.is_some() {
+            } else if data.borrow().frame.dim.is_some() || data.borrow().frame.dim_px.is_some() {
                 data.borrow_mut().frame.stuck_ended();
             }
             if frame.draws() {
                 self.frame_draws.insert(crate::state::win_id(w), frame);
             }
         }
-        // The pointer's cursor: its piece, and a spinner cursor's cell.
-        spinning |= self.cursor_prepare(scale, s120);
         // The spinner turns: the next frame is asked for, by a timer of
         // its own (asking from here would be undone by the frame being
         // drawn); never while nothing is spinning.
@@ -390,10 +377,9 @@ impl Comp {
     }
 
     /// A window whose app is not answering (D202; docs/window-frames.md):
-    /// the dark layer over its content, cut to the body as its surfaces
-    /// are (its corners are darkened copies), and the spinner centered on
-    /// it, clipped to it, none on a content under `SPINNER_MIN` a side
-    /// (S7). The spinner is the one shared cell (`Spin`, S4): the
+    /// the dark layer over its content, cut as its surfaces are, and the
+    /// spinner centered on it, clipped to it, none on a content under
+    /// `SPINNER_MIN` a side (S7). The spinner is the one shared cell (`Spin`, S4): the
     /// painter's sheet, the phase by the clock, copied at most once a
     /// frame whatever the number of windows; the still ring drawn in code
     /// when there is no sheet. Nothing here waits on the painter, and
@@ -407,34 +393,19 @@ impl Comp {
             None => Some(content),
         };
         let Some(content) = content.filter(|c| !c.is_empty()) else { return false };
-        // A window cut in a shader: its dark layer is one rectangle, cut the
-        // same (render.rs).
-        if frame.round.is_some() {
-            let mut wd = data.borrow_mut();
-            let wf = &mut wd.frame;
-            wf.dim = Vec::new();
-            let px = wf.dim_px.get_or_insert_with(|| MemoryRenderBuffer::from_slice(&[0, 0, 0, 255], Fourcc::Argb8888, (1, 1), 1, Transform::Normal, None));
-            frame.dim_round = Some((content, px.clone()));
-        }
-        let mut rects: Vec<Rectangle<i32, Logical>> = if frame.round.is_some() {
-            Vec::new()
-        } else if frame.body.is_empty() {
-            vec![content]
-        } else {
-            frame.body.clone()
-        };
-        if let Some(c) = frame.clip {
-            rects = rects.iter().filter_map(|r| r.intersection(c)).collect();
-        }
-        rects.retain(|r| !r.is_empty());
         {
             let mut wd = data.borrow_mut();
             let wf = &mut wd.frame;
-            let color = [0.0, 0.0, 0.0, STUCK_DIM];
-            wf.dim.resize_with(rects.len(), || SolidColorBuffer::new((0, 0), color));
-            for (r, b) in rects.iter().zip(wf.dim.iter_mut()) {
-                b.update(r.size, color);
-                frame.dim.push((*r, b.clone()));
+            if frame.round.is_some() {
+                // Rounded: its dark layer is cut the same (render.rs).
+                wf.dim = None;
+                let px = wf.dim_px.get_or_insert_with(|| MemoryRenderBuffer::from_slice(&[0, 0, 0, 255], Fourcc::Argb8888, (1, 1), 1, Transform::Normal, None));
+                frame.dim_round = Some((content, px.clone()));
+            } else {
+                let color = [0.0, 0.0, 0.0, STUCK_DIM];
+                let b = wf.dim.get_or_insert_with(|| SolidColorBuffer::new((0, 0), color));
+                b.update(content.size, color);
+                frame.dim = Some((content, b.clone()));
             }
         }
 
@@ -442,7 +413,7 @@ impl Comp {
         // On a rounded window it is drawn only whole: centered on a content
         // of at least its size, its disc is inside the rounded body; cut by
         // a smaller one, it would reach into the cut corners (F8).
-        let min = if frame.body.is_empty() && frame.round.is_none() { SPINNER_MIN } else { SPINNER_SIDE };
+        let min = if frame.round.is_none() { SPINNER_MIN } else { SPINNER_SIDE };
         if content.size.w < min || content.size.h < min {
             return false;
         }
@@ -503,8 +474,8 @@ impl Comp {
     }
 
     /// A rounded window's shadow and corners.
-    fn shadow_and_corners(&mut self, w: &Window, data: &RefCell<WinData>, shape: Shape, scale: f64, s120: u32, frame: &mut Frame) {
-        let Shape { radius, shadow: around, bottom_only, dim: stuck } = shape;
+    fn shadow_and_corners(&mut self, w: &Window, data: &RefCell<WinData>, shape: Shape, scale: f64, frame: &mut Frame) {
+        let Shape { radius, shadow: around, bottom_only } = shape;
         let Some(tl) = w.toplevel() else { return };
         let full = crate::mode::mode_of(w) != crate::mode::Mode::Normal;
         let active = tl.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Activated));
@@ -514,15 +485,20 @@ impl Comp {
         let Some(loc) = self.space.element_location(w) else { return };
         let geo = crate::shape::geometry(w);
         let g = Rectangle::new(loc, geo.size);
-        let r = radius.min(RADIUS_MAX).min(g.size.w.max(0) as u32 / 2).min(g.size.h.max(0) as u32 / 2);
+        // The largest radius up to the one asked that a rectangle can have.
+        let fit = |s: Size<i32, Logical>| radius.min(RADIUS_MAX).min(s.w.max(0) as u32 / 2).min(s.h.max(0) as u32 / 2);
+        let px = |v: u32| (v as f64 * scale).round() as u32;
+
+        // The shadow: state is the radius, doubled, plus one when inactive.
+        // The radius by what the shadow goes around: a content one point high
+        // under our bar has no corners to cut, and still a shadow. In the
+        // window's own appearance: dark's is stronger (T812).
+        let r = fit(around.size);
         if r == 0 {
             return;
         }
-        let px = |v: u32| (v as f64 * scale).round() as u32;
-        frame.outline = Some((g, r, bottom_only));
-
-        // The shadow: state is the radius, doubled, plus one when inactive.
-        let key = shadow_key(r, active, scale, Appearance::Light);
+        let appearance = crate::shape::appearance(w);
+        let key = shadow_key(r, active, scale, appearance);
         if let Some(key) = &key {
             self.painter.want(key);
         }
@@ -544,13 +520,13 @@ impl Comp {
                 }
                 // No piece (none yet, no painter, or refused): ours.
                 None => {
-                    let made = (px(r) as i32, px(MADE_SHADOW_REACH) as i32, active);
+                    let made = (r, scale.to_bits(), active, appearance == Appearance::Dark);
                     if wf.shadow_made != Some(made) {
-                        let (rp, b, _) = made;
+                        let b = px(MADE_SHADOW_REACH) as i32;
                         let a = px(MADE_SHADOW_REACH + corner_run(r)) as i32;
                         let n = 2 * a + 1;
-                        let alpha = if active { MADE_SHADOW_ALPHA.0 } else { MADE_SHADOW_ALPHA.1 };
-                        wf.shadow = nine_slices(&made_shadow(n, rp, b, alpha, scale as f32), n, a);
+                        let look = made_look(active, appearance == Appearance::Dark);
+                        wf.shadow = nine_slices(&made_shadow(n, px(r) as i32, b, look, scale as f32), n, a);
                         wf.shadow_a = a;
                         wf.shadow_b = b;
                         wf.shadow_made = Some(made);
@@ -561,73 +537,14 @@ impl Comp {
             frame.shadow = Some(Shadow { slices: wf.shadow.clone(), a: wf.shadow_a, b: wf.shadow_b, around });
         }
 
-        // The corners: in a shader (OpenGL ES), cut as the surfaces are
-        // drawn; nothing is copied and no mask is asked.
-        if self.shader_corners {
-            let mut wd = data.borrow_mut();
-            wd.frame.corners = None;
-            wd.frame.corners_from = None;
-            wd.frame.drawn = r;
-            frame.round = Some(Round { rect: g, radius: r, bottom_only, was: None });
+        let r = fit(g.size);
+        if r == 0 {
             return;
         }
-        // Else the mask path, for a buffer it can read.
-        let surface = tl.wl_surface().clone();
-        if let Some(why) = mask_refusal(&surface, geo, r as i32) {
-            let mut wd = data.borrow_mut();
-            wd.frame.corners = None;
-            wd.frame.corners_from = None;
-            if !wd.frame.told_square {
-                wd.frame.told_square = true;
-                tracing::info!("window {}: cannot round its corners on this renderer ({why}): they stay square", wd.id);
-            }
-            return;
-        }
-        let side = px(r);
-        if let Some(key) = Key::new(CORNER_MASK, r, side, side, s120, Appearance::Light, "") {
-            self.painter.want(&key);
-            let mask = self.painter.current(&key).and_then(|p| Some((p.px()?.to_vec(), p.number)));
-            let mut wd = data.borrow_mut();
-            let wf = &mut wd.frame;
-            let commit = with_renderer_surface_state(&surface, |s| s.current_commit()).unwrap_or_default();
-            match mask {
-                Some((mask, number)) => {
-                    let from = (key.clone(), number, commit, stuck, geo);
-                    if wf.corners_from.as_ref() != Some(&from) {
-                        wf.corners = corner_copies(&surface, geo.loc, geo.size, r as i32, &mask, side as i32, stuck);
-                        wf.corners_from = Some(from);
-                    }
-                    if let Some((bufs, n)) = &wf.corners {
-                        wf.drawn = r;
-                        let ri = r as i32;
-                        let (x0, y0, x1, y1) = (g.loc.x, g.loc.y, g.loc.x + g.size.w - ri, g.loc.y + g.size.h - ri);
-                        let src = Rectangle::from_size((*n as f64, *n as f64).into());
-                        let places = [(x0, y0), (x1, y0), (x0, y1), (x1, y1)];
-                        for (i, (b, (x, y))) in bufs.iter().zip(places).enumerate() {
-                            if !bottom_only || i >= 2 {
-                                frame.corners.push((b.clone(), src, Rectangle::new((x, y).into(), (ri, ri).into())));
-                            }
-                        }
-                        frame.body = if bottom_only {
-                            vec![
-                                Rectangle::new(g.loc, (g.size.w, g.size.h - ri).into()),
-                                Rectangle::new((g.loc.x + ri, g.loc.y + g.size.h - ri).into(), (g.size.w - 2 * ri, ri).into()),
-                            ]
-                        } else {
-                            vec![
-                            Rectangle::new((g.loc.x + ri, g.loc.y).into(), (g.size.w - 2 * ri, ri).into()),
-                            Rectangle::new((g.loc.x, g.loc.y + ri).into(), (g.size.w, g.size.h - 2 * ri).into()),
-                            Rectangle::new((g.loc.x + ri, g.loc.y + g.size.h - ri).into(), (g.size.w - 2 * ri, ri).into()),
-                            ]
-                        };
-                    }
-                }
-                None => {
-                    wf.corners_from = None;
-                    wf.corners = None;
-                }
-            }
-        }
+        frame.outline = Some((g, r, bottom_only));
+        // The corners are cut as the surfaces are drawn (render.rs).
+        data.borrow_mut().frame.drawn = r;
+        frame.round = Some(Round { rect: g, radius: r, bottom_only, was: None });
     }
 }
 
@@ -646,12 +563,12 @@ impl Comp {
 
 /// A plain shadow made in code (premultiplied), `n` pixels a side, around a
 /// window whose continuous corners have radius `r` and whose edges are `b` in
-/// from the picture's: darkest at the window's edge, `alpha`, and fading to nothing
-/// `b` pixels out, with [`MADE_OUTLINE`], `line` pixels wide, over it just
-/// outside the edge.
-fn made_shadow(n: i32, r: i32, b: i32, alpha: f32, line: f32) -> Vec<u8> {
+/// from the picture's: darkest at the window's edge and fading to nothing `b`
+/// pixels out, with a line `line` pixels wide over it just outside the edge.
+/// `look`: how dark it is at the edge, and the line's color ([`made_look`]).
+fn made_shadow(n: i32, r: i32, b: i32, look: (f32, [u8; 4]), line: f32) -> Vec<u8> {
     let mut px = vec![0u8; (n * n * 4) as usize];
-    let [red, green, blue, opacity] = MADE_OUTLINE;
+    let (alpha, [red, green, blue, opacity]) = look;
     // The window's rounded rectangle, centered: half its side.
     let half = f64::from(n) / 2.0;
     let side = half - f64::from(b);
@@ -762,166 +679,6 @@ impl Shadow {
     }
 }
 
-/// Why the mask path cannot round a surface's corners at its geometry
-/// `geo` (from the surface's origin) and radius `r`, if it cannot: its
-/// buffer is not shared memory in ARGB or XRGB (a dmabuf, another format),
-/// is transformed, is cropped or scaled by a viewport, has a buffer scale
-/// over 4, does not hold the geometry's corners (a small root with the
-/// content in subsurfaces), or a subsurface reaches a corner (the copies
-/// are of the root's pixels only). None too when it has no buffer yet
-/// (nothing is drawn).
-pub fn mask_refusal(
-    surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
-    geo: Rectangle<i32, Logical>,
-    r: i32,
-) -> Option<&'static str> {
-    use smithay::backend::renderer::{BufferType, buffer_type};
-    use smithay::reexports::wayland_server::protocol::wl_shm::Format;
-    let buffer = with_renderer_surface_state(surface, |s| {
-        let buffer = s.buffer()?;
-        if !matches!(buffer_type(buffer), Some(BufferType::Shm)) {
-            return Some(Err("its buffer is not shared memory"));
-        }
-        if s.buffer_transform() != Transform::Normal {
-            return Some(Err("its buffer is transformed"));
-        }
-        let (size, view) = (s.buffer_size()?, s.view()?);
-        if view.src != Rectangle::from_size(size.to_f64()) || view.dst != size {
-            return Some(Err("its buffer is cropped or scaled by a viewport"));
-        }
-        if !(1..=4).contains(&s.buffer_scale()) {
-            return Some(Err("its buffer scale is over 4"));
-        }
-        if geo.loc.x < 0 || geo.loc.y < 0 || geo.loc.x.saturating_add(geo.size.w) > size.w || geo.loc.y.saturating_add(geo.size.h) > size.h {
-            return Some(Err("its geometry reaches outside its buffer"));
-        }
-        Some(Ok((**buffer).clone()))
-    })
-    .flatten()?;
-    let buffer = match buffer {
-        Ok(b) => b,
-        Err(why) => return Some(why),
-    };
-    let format = smithay::wayland::shm::with_buffer_contents(&buffer, |_, _, d| d.format).ok();
-    if !matches!(format, Some(Format::Argb8888 | Format::Xrgb8888)) {
-        return Some("its buffer is neither ARGB nor XRGB");
-    }
-    // A subsurface (with its own) reaching one of the corners' squares.
-    let (x1, y1) = (geo.loc.x.saturating_add(geo.size.w).saturating_sub(r), geo.loc.y.saturating_add(geo.size.h).saturating_sub(r));
-    let squares = [(geo.loc.x, geo.loc.y), (x1, geo.loc.y), (geo.loc.x, y1), (x1, y1)].map(|(x, y)| Rectangle::<i32, Logical>::new((x, y).into(), (r, r).into()));
-    let reaches = smithay::wayland::compositor::get_children(surface).iter().any(|child| {
-        let at = smithay::wayland::compositor::with_states(child, |st| {
-            st.cached_state.get::<smithay::wayland::compositor::SubsurfaceCachedState>().current().location
-        });
-        let bbox = smithay::desktop::utils::bbox_from_surface_tree(child, at);
-        squares.iter().any(|s| s.overlaps(bbox))
-    });
-    reaches.then_some("a subsurface reaches one of its corners")
-}
-
-/// The client's pixels at the four corners of its geometry, multiplied by
-/// the mask (the top-left corner's, `ms` pixels a side, mirrored for the
-/// others), and darkened by `STUCK_DIM` when `dim` (as the dark layer over
-/// the rest of the window); with their side in the buffer's pixels. None when the buffer is
-/// not shared memory, is transformed or cropped by a viewport, or is too
-/// small.
-fn corner_copies(
-    surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
-    geo_loc: Point<i32, Logical>,
-    geo_size: smithay::utils::Size<i32, Logical>,
-    r: i32,
-    mask: &[u8],
-    ms: i32,
-    dim: bool,
-) -> Option<([MemoryRenderBuffer; 4], i32)> {
-    let (buffer, bs, view, size) = with_renderer_surface_state(surface, |s| {
-        let size = s.buffer_size()?;
-        if s.buffer_transform() != Transform::Normal {
-            return None;
-        }
-        Some((s.buffer()?.clone(), s.buffer_scale(), s.view()?, size))
-    })??;
-    // A viewport's crop or scale: not handled here.
-    if view.src != Rectangle::from_size(size.to_f64()) || view.dst != size {
-        return None;
-    }
-    if !(1..=4).contains(&bs) || ms <= 0 || mask.len() < (ms * ms * 4) as usize {
-        return None;
-    }
-    let n = r * bs;
-    let corners = [(false, false), (true, false), (false, true), (true, true)];
-    // The four corners' pixels, copied raw out of the client's memory
-    // (painter::pool_read); everything else is computed from these copies,
-    // after Smithay has said the pool was read whole. Their memory is made
-    // before: nothing is allocated while the pool is read.
-    let row = (n * 4) as usize;
-    let mut raw = vec![vec![0u8; row * n as usize]; 4];
-    let opaque = with_buffer_contents(&buffer, |ptr, len, d| {
-        let opaque = match d.format {
-            smithay::reexports::wayland_server::protocol::wl_shm::Format::Argb8888 => false,
-            smithay::reexports::wayland_server::protocol::wl_shm::Format::Xrgb8888 => true,
-            _ => return None,
-        };
-        let (w, h) = (d.width, d.height);
-        let (stride, offset) = (usize::try_from(d.stride).ok()?, usize::try_from(d.offset).ok()?);
-        // (Smithay checked the buffer against its pool when it was made;
-        // checked again, on what is mapped now.)
-        let end = stride.checked_mul(usize::try_from(h).ok()?).and_then(|v| v.checked_add(offset))?;
-        if stride < usize::try_from(w).ok()?.checked_mul(4)? || end > len {
-            return None;
-        }
-        let mut at = [(0usize, 0usize); 4];
-        for (k, (right, bottom)) in corners.into_iter().enumerate() {
-            let x0 = if right { (geo_loc.x + geo_size.w - r) * bs } else { geo_loc.x * bs };
-            let y0 = if bottom { (geo_loc.y + geo_size.h - r) * bs } else { geo_loc.y * bs };
-            if x0 < 0 || y0 < 0 || x0 + n > w || y0 + n > h {
-                return None;
-            }
-            at[k] = (x0 as usize, y0 as usize);
-        }
-        crate::painter::pool_read(&mut raw[..], |raw| {
-            for (dst, (x0, y0)) in raw.iter_mut().zip(&at) {
-                for y in 0..n as usize {
-                    let src = offset + (y0 + y) * stride + x0 * 4;
-                    // SAFETY: src + row <= offset + stride * h <= len
-                    // (checked above, x0 + n <= w, stride >= w * 4), and dst
-                    // holds n rows of `row` bytes.
-                    unsafe { std::ptr::copy_nonoverlapping(ptr.add(src), dst.as_mut_ptr().add(y * row), row) };
-                }
-            }
-        });
-        Some(opaque)
-    })
-    .ok()??;
-    let mut out = Vec::with_capacity(4);
-    for ((right, bottom), src) in corners.into_iter().zip(&raw) {
-        let mut px = vec![0u8; (n * n * 4) as usize];
-        for y in 0..n {
-            let my = if bottom { n - 1 - y } else { y } * ms / n;
-            for x in 0..n {
-                let mx = if right { n - 1 - x } else { x } * ms / n;
-                let m = mask[((my * ms + mx) * 4 + 3) as usize] as u32;
-                let o = ((y * n + x) * 4) as usize;
-                for c in 0..4 {
-                    let v = if opaque && c == 3 { 255 } else { src[o + c] as u32 };
-                    // Under the black layer at STUCK_DIM, as over the body
-                    // (premultiplied "over"): the colors at 65%, the
-                    // opacity at 65% plus the layer's 35% (Astra 8).
-                    let v = match (dim, c) {
-                        (false, _) => v,
-                        (true, 3) => (v * 65 + 255 * 35 + 50) / 100,
-                        (true, _) => v * 65 / 100,
-                    };
-                    px[o + c] = ((v * m + 127) / 255) as u8;
-                }
-            }
-        }
-        out.push(MemoryRenderBuffer::from_slice(&px, Fourcc::Argb8888, (n, n), 1, Transform::Normal, None));
-    }
-    let arr: [MemoryRenderBuffer; 4] = out.try_into().ok()?;
-    Some((arr, n))
-}
-
 /// Frames by window id, for the scene.
 pub type Draws = HashMap<u64, Frame>;
 
@@ -948,7 +705,7 @@ fn still_ring(dst: &mut [u8], n: i32) {
 
 #[cfg(test)]
 mod tests {
-    use super::{MADE_OUTLINE, SHADOW_REACH_MAX, Shadow, corner_run, made_shadow, nine_slices, place, shadow_key};
+    use super::{SHADOW_REACH_MAX, Shadow, corner_run, made_look, made_shadow, nine_slices, place, shadow_key};
     use crate::painter::{Appearance, RADIUS_MAX};
     use smithay::utils::Rectangle;
 
@@ -966,17 +723,18 @@ mod tests {
 
     /// The shadow made in code has the design's line just outside the
     /// window's edge, one point wide, over the shadow, and nothing of it
-    /// further out (T622).
+    /// further out (T622), in each appearance's strength (T812).
     #[test]
     fn made_shadow_has_the_outline() {
-        for line in [1, 2] {
-            let (r, b, alpha) = (18 * line, 16 * line, 0.28);
+        for (line, active, dark) in [(1, true, false), (2, true, false), (1, false, false), (1, true, true), (2, true, true), (2, false, true)] {
+            let (alpha, outline) = made_look(active, dark);
+            let (r, b) = (18 * line, 16 * line);
             let n = 2 * (b + corner_run(18) as i32 * line) + 1;
-            let px = made_shadow(n, r, b, alpha, line as f32);
+            let px = made_shadow(n, r, b, (alpha, outline), line as f32);
             // The opacity `out` pixels above the window's top edge, at its middle.
             let at = |out: i32| f32::from(px[(((b - 1 - out) * n + n / 2) * 4 + 3) as usize]) / 255.0;
             let shadow = |out: i32| alpha * (1.0 - (out as f32 + 0.5) / b as f32).powi(2);
-            let outline = f32::from(MADE_OUTLINE[3]) / 255.0;
+            let outline = f32::from(outline[3]) / 255.0;
             for out in 0..line {
                 let want = outline + shadow(out) * (1.0 - outline);
                 assert!((at(out) - want).abs() < 0.01, "{line} px: {out} out: {} for {want}", at(out));
@@ -998,7 +756,7 @@ mod tests {
                 let (rp, b) = (r as i32 * line, 16 * line);
                 let a = b + corner_run(r) as i32 * line;
                 let (n, large) = (2 * a + 1, 2 * a + 101);
-                let (px, of) = (made_shadow(n, rp, b, 0.28, line as f32), made_shadow(large, rp, b, 0.28, line as f32));
+                let (px, of) = (made_shadow(n, rp, b, made_look(true, false), line as f32), made_shadow(large, rp, b, made_look(true, false), line as f32));
                 let (row, row_of) = ((n * 4) as usize, (large * 4) as usize);
                 for y in 0..a as usize {
                     let w = (a * 4) as usize;

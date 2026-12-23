@@ -138,7 +138,7 @@ The kernels' options, each batch in one build, since a change of the kernel comp
 
 A photo saved as progressive takes 240 ms in Quick Look where a usual one takes 91 (T907): the passes that are not shown can be left out. Small, and it only makes a brick better, so it waits for a free hour.
 
-A stalled download no longer costs a run (T877, since 2026-12-23): on that day one stopped download cost a run on `main` its result after 100 minutes. It goes beside the bricks, because every landing waits on these downloads.
+A stalled download no longer costs a run: on `main` since 2026-12-23 (T877), after one stopped download had cost a run its result after 100 minutes. The test image now takes 21 seconds to fetch and not over two minutes. After it, by the same agent: the check that two builds are the same, which has not finished since 2026-12-19 (T264).
 
 Task Manager ships with the desktop, in the image (the owner, T787, 2026-12-23). It needs no service: it reads its own account's running apps from the kernel's groups. It goes in with the desktop's pin that first has the app (T853).
 
