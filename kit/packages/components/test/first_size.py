@@ -7,7 +7,10 @@ same, the document's size read 40 ms after the first render and the box there fr
 size the person left it, over its document's (`kept`, T565):
 
 - `first-size.first.*`: the first frame drawn holds the picture, not the loading state. FAIL where
-  the app is told its size only once the window is drawn.
+  the app is told its size only once the window is drawn, or where the window is shown before its
+  wait has ended. A window waits 150 ms for an app that is loading, and then shows its loading state,
+  as it should: a start in which the app was told its size in that time and was slower than that (a
+  busy machine) is not judged and is made again. UNJUDGED when it is so `STARTS` times (T1111).
 - `.told.*`: the app was told one size, its box's as shown: never the one the window had before it
   took its document's.
 - `.made.*`: one picture was made, at the display's scale: on our compositor, at 1.5 and 2, which
@@ -25,7 +28,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.append(os.path.join(KIT, "tests", "conformance"))
-from verdicts import check, failures  # noqa: E402
+from verdicts import check, failures, not_judged  # noqa: E402
 from kitapp import App, find  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "firstSize.mjs")
@@ -34,11 +37,14 @@ DOCUMENTS = {"fill": "", "document": "864x540", "big": "6000x4000", "late": "600
 KEPT = {"kept": "800x500"}
 KNOWN_MS = {"late": "40"}
 NEAR = 0.05
+STARTS = 3
+# The window's wait, 150 ms (first_content.rs), less the time between the two lines of the log.
+WAIT_MS = 145
 
 
-def lines(path):
+def lines(path, holding=""):
     try:
-        return [json.loads(l) for l in open(path, errors="replace").read().splitlines() if l.strip()]
+        return [json.loads(l) for l in open(path, errors="replace").read().splitlines() if l.strip() and holding in l]
     except (OSError, ValueError):  # not written yet, or half a line
         return []
 
@@ -53,14 +59,28 @@ def held(path):
     return out
 
 
+def was_due(frames, said, trace):
+    """Whether the loading state shown was due: the window waited its whole time, and the app was told
+    its size within it, or had its box there (its last render without a size) only late in it."""
+    at = {}
+    for line in trace:
+        at.setdefault(line["what"], line)
+    if frames[:1] != ["loading"] or not {"first-commit", "size-told", "release"} <= set(at):
+        return False
+    asked = [l["at"] for l in said if l["what"] == "render" and not l["size"]]
+    is_told_in_time = at["size-told"]["hold"] == "loading" or asked[-1] - asked[0] >= WAIT_MS / 2
+    return is_told_in_time and at["release"]["ms"] - at["first-commit"]["ms"] >= WAIT_MS
+
+
 def near(a, b):
     return bool(a) and bool(b) and all(abs(x - y) <= NEAR for x, y in zip(a, b))
 
 
-def run(work, case, painter, where, env, scale, windows=None):
-    """One start. `scale`: the display's, or None where it is not judged."""
+def run(work, case, painter, where, env, scale, windows=None, before=()):
+    """One start, and another where it cannot be judged (`before`: the times of those). `scale`: the
+    display's, or None where it is not judged."""
     name = f"{case}.{where}"
-    folder = os.path.join(work, name)
+    folder = os.path.join(work, f"{name}.{len(before)}")
     os.mkdir(folder)
     with open(os.path.join(folder, "package.json"), "w") as f:
         json.dump({"name": "first-size", "private": True, "kit": KIT_SECTION}, f)
@@ -80,8 +100,17 @@ def run(work, case, painter, where, env, scale, windows=None):
         box = node["bounds"][2:] if node else None
         told = [l["size"] for l in said if l["what"] == "render" and l["size"]]
         pictures = [l for l in said if l["what"] == "picture"]
-        trace = [l.strip()[-160:] for l in open(a.err_path, errors="replace") if '"trace-launch"' in l][-6:]
-        check(f"first-size.first.{name}", frames[:1] == ["picture"], {"frames": frames, "app": said, "trace": trace})
+        trace = [l for l in lines(a.err_path, '"trace-launch"') if l["what"] in ("first-commit", "size-told", "release", "first-frame")]
+        if was_due(frames, said, trace):
+            late = {l["what"]: l["ms"] for l in reversed(trace)}
+            late["from its first render to its picture"] = pictures[0]["at"] - said[0]["at"]
+            before = [*before, late]
+            if len(before) < STARTS:
+                a.stop()
+                return run(work, case, painter, where, env, scale, windows, before)
+            not_judged(f"first-size.first.{name}", f"in {STARTS} starts the app was told its size in time and was slower than the window waits", {"ms": before})
+        else:
+            check(f"first-size.first.{name}", frames[:1] == ["picture"], {"frames": frames, "app": said, "trace": trace, **({"not judged before": before} if before else {})})
         check(f"first-size.told.{name}", bool(told) and all(near(t, box) for t in told), {"told": told, "box": box})
         made = [[l["size"], l["scale"]] for l in pictures]
         if scale is None:

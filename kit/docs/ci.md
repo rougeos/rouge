@@ -742,7 +742,8 @@ anywhere but in the workflow.
 A fourth, `view-size` (T865; `packages/components/test/view_size.py`), is the Linux part's own script:
 the size a component reads of an element (`useViewSize`) as the window is resized and the element is
 moved, hidden and left alone. It goes through the inspect interface, so none of it is UNJUDGED.
-After it, `first-size` (T865; `packages/components/test/first_size.py`): a window that is loading until
+After it, `first-size` (T865; `packages/components/test/first_size.py`; UNJUDGED where the runner is too
+slow for the 150 ms such a window waits, in three starts, T1111): a window that is loading until
 a picture is made at the size of its box has that picture in its first drawn frame.
 
 A fifth, `os.mac.window-stays` (T858; `packages/components/test/window_controls_mac.py`), opens the
