@@ -658,6 +658,11 @@ A fifth, `os.mac.window-stays` (T858; `packages/components/test/window_controls_
 app of `packages/components/test/app/lifetime.tsx` with its window said to stay, reads which of the
 window's three buttons take a press, and presses close and minimize through the system. UNJUDGED
 where the session takes no posted input.
+Another, `os.mac.present` (T843; `packages/components/test/present_mac.py`), asks a window that
+stands still for one more frame (the inspect request `present`) again and again, with the painter
+the renderer chooses and with its software one, and holds a still window to drawing nothing. A
+request fails when no frame was drawn for it. The runner's display gives no frame a time on screen,
+so its answers say `discarded`, or `sent` after 3 s, and both count.
 
 What it does not: no other window, no test but the one below, no snapshot; the canvas's macOS
 scripts, the JavaScript workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when
