@@ -197,10 +197,16 @@ portal. `appsForFile` cannot: the portal does not list apps. That is open.
 - An app started by its `Exec` line goes on after the caller ends.
 - Hostile entries and lists, with app-names.md's cases and bounds (section 9).
 
-**Run on Linux** (the build machine, arm64, 2026-12-23): the reader's tests and the package's 12, with
-real programs and a real session bus, all pass. A program started for a file had its two outputs closed
-at first, because Node marks its own so; its first files would have received what it printed. A test
-holds that now.
+**Run on Linux** (T625's last head, 2026-12-23, arm64 and x86_64): the reader's tests and the package's 27, with
+real programs and a real session bus. All pass; on the hosted machines one is skipped, which needs a
+namespace. Ten repairs were each taken out again, and the test that holds it failed. No real user manager
+and no real Flatpak has been tried yet. Two faults that the tests found, each held by one now:
+
+- **What a program printed would have gone into its first files.** Node marks its own two outputs to be closed
+  when a program starts, so the program had none, and the first files it opened took their place.
+- **A program started while another one was being started could wait for ever.** The C library copies one of its
+  own locks as taken into the new process, when a second thread is starting a program at that moment. The
+  new process now asks the system directly for the steps that need that lock.
 
 **What reading costs**, all folders together, optimized build:
 
