@@ -24,7 +24,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use kit_core::NodeId;
-use kit_core::bindings::visible_rows;
+use kit_core::bindings::{visible_range, visible_rows};
 use kit_core::protocol::{Batch, Event, Kind, Op};
 use kit_core::style::{Env, Inherited};
 use rune::{El, Tx, el};
@@ -98,6 +98,33 @@ thread_local! {
     static NEXT_REQ: Cell<u64> = const { Cell::new(0) };
     /// Lists that stopped waiting (the watchdog fired) until the interface answers again.
     static BUSY: RefCell<HashMap<NodeId, u64>> = RefCell::new(HashMap::new());
+}
+
+/// Deleted lists take their scroll state with them (host.rs).
+pub(crate) fn forget_deleted(gone: &[NodeId]) {
+    LISTS.with(|l| {
+        let mut l = l.borrow_mut();
+        for id in gone {
+            l.remove(id);
+        }
+    });
+    BUSY.with(|b| {
+        let mut b = b.borrow_mut();
+        for id in gone {
+            b.remove(id);
+        }
+    });
+}
+
+/// The rows' tables, for the inspect interface's `memory` (T541).
+pub(crate) fn counts() -> serde_json::Value {
+    let late = LATE.with(|l| l.borrow().as_ref().map(|l| (l.host.tree.nodes.len(), l.rows.len())));
+    serde_json::json!({
+        "lists": LISTS.with(|l| l.borrow().len()),
+        "busy": BUSY.with(|b| b.borrow().len()),
+        "late_nodes": late.map(|l| l.0),
+        "late_rows": late.map(|l| l.1),
+    })
 }
 
 /// Applies the pending batches the late tree has not seen. `lists` tells which parents are
@@ -405,7 +432,21 @@ pub fn watch(h: &Host, seq: u64) {
 static PROBE: std::sync::LazyLock<Mutex<Probe>> = std::sync::LazyLock::new(Default::default);
 
 /// The core sent a `range` event.
-pub fn range_sent(list: NodeId, first: usize, last: usize) {
+/// A virtual list `list` of `count` rows was laid out at `offset` in a viewport of `viewport`
+/// (its scroll's hook, called at every layout): tells the app the rows it shows (`range`), only
+/// when they differ from what it last told it for this list, across builds of the element. Before
+/// T471 the last range sent was kept in the element, which is made anew at every build, so each
+/// run of the view (every commit, every key) sent the app the same range again.
+pub fn report_range(list: NodeId, offset: f32, viewport: f32, est: f32, count: usize) {
+    let range = visible_range(offset, viewport, est, count);
+    if crate::live::shared().ranges.insert(list, range) == Some(range) {
+        return;
+    }
+    range_sent(list, range.0, range.1);
+    emit(Event::Range { id: list, first: range.0, last: range.1 });
+}
+
+fn range_sent(list: NodeId, first: usize, last: usize) {
     let mut p = PROBE.lock().unwrap();
     if p.recording {
         p.ranges.push(json!({"list": list, "first": first, "last": last, "at": now_ms()}));

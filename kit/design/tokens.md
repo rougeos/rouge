@@ -23,9 +23,9 @@ Dark mode is not an inversion. Lines and text keep their opacity steps in white;
 | `surface-1` | `#ffffff` | `#121212` (Oklch 18% grey) | Main content; tooltips in light; dialogs in light; the drop target's veil (at 85%) |
 | `surface-2` | `#fafafa` | `#262626` | Text fields; dialogs and tooltips in dark |
 | `surface-3` | `#f5f5f5` | `#2b2b2b` | Wells cut into a surface (code blocks, inset cards) |
-| `chrome` | `#ececec` | `#262626` | The unified window's toolbar and sidebar, round its content card (surface-1); stands in for the translucent gray material the reference app has there |
-| `frosted-1` | white at 80% | `#121212` at 80% | Bars that content scrolls under (toolbars, tab bars, headers) |
-| `frosted-2` | white at 80% | `#262626` at 80% | Popups (menus, selects) |
+| `chrome` | `#e5e5e5` | `#181818` | The unified window's toolbar and sidebar, round its content card (window-content): the material made opaque over the content's colour in dark, a gray in light so that the white buttons on it stand out (T185), until the compositor can blur behind a window (T530; T061) |
+| `window-content` | `#ffffff` | `#040404` | A window's content card (`WindowContent`, unified layout) only; its 80% form is a bar over that content (Messages' header) |
+| `material` | white at 80% | `#1e1e1e` at 76% | The material, always with `backdrop-material` (below): menus and popups, the shell's menu bar and dock, panels and plates of the shell, bars and sidebars with something of their own behind them |
 
 ### Fills (translucent; interaction ladder)
 
@@ -36,6 +36,20 @@ Dark mode is not an inversion. Lines and text keep their opacity steps in white;
 | `fill-3` | black 10% | white 17% | Pressed; open trigger; selected item in a list |
 | `fill-4` | black 15% | white 22% | Pressed base button; switch track when off |
 | `fill-5` | black 22% | white 30% | Pressed switch track when off (ours) |
+
+### Controls on a window's material (T185)
+
+Buttons, icon buttons and joined buttons on the unified window's chrome (its bar and its sidebar,
+not its content card), and the segmented control there. Opaque in light, translucent in dark, as
+AppKit's control surface before macOS 26 (white in light, white at about 25% in dark; T185's
+canvas entry, "Buttons on a material", gives the sources). The owner's choice, 2026-12-22.
+
+| Token | Light | Dark | Role |
+| --- | --- | --- | --- |
+| `material-control` | `#ffffff` | white 25% | At rest; the joined buttons' shape; the dark segmented track |
+| `material-control-pressed` | `#e6e6e6` | white 35% | Pressed, open, a toggle on |
+| `material-control-on-pressed` | `#d9d9d9` | white 45% | A toggle on, pressed |
+| `material-segment` | `#ffffff` | white 20% | The selected segment |
 
 ### Lines
 
@@ -225,13 +239,14 @@ Exactly, as `corner-continuous` draws it: at a nominal radius r, each corner is 
 
 ## Shadows and elevation
 
-Every shadow token has a light value and a dark value (T142). The light values are Tailwind's defaults and our own, unchanged. Values are offset x, offset y, blur, spread and colour, in points.
+Every shadow token has a light value and a dark value (T142). The light values are Tailwind's defaults and our own, unchanged, but the window's two, which were sized against macOS's in T155. Values are offset x, offset y, blur, spread and colour, in points.
 
 | Level | Token | Light | Dark | Used by |
 | --- | --- | --- | --- | --- |
 | 0 | none | | | Everything in the content plane |
 | 1 | `shadow-2xs` | 0 1 black 5% | 0.5 outline black 60%, 0 1 black 25% | (none yet) |
 | 1 | `shadow-xs` | 0 1 2 black 5% | 0.5 outline black 60%, 0 1 2 black 30% | Tooltip; the segmented control's selected segment |
+| 1 | `shadow-material-control` | 0 0.5 1 black 25% | inset 0 0.5 white 15% (a top edge), 0 0.5 1 black 25%; no outline | Controls on a window's material (T185) |
 | 1 | `shadow-sm` | 0 1 3 black 10%, 0 1 2 −1 black 10% | 0.5 outline black 60%, 0 1 3 black 40% | Switch thumb; the slider's knob in dark |
 | 2 | `shadow-md` | 0 4 6 −1 black 10%, 0 2 4 −2 black 10% | 1 outline black 60%, 0 3 6 −1 black 40%, 0 1 3 −1 black 30% | (none yet) |
 | 2 | `shadow-menu` | 0 4 12 black 12%, 0 1 3 black 8% | 1 outline black 85%, 0 3 10 black 40%, 0 1 3 black 30% | Menus, selects' lists, popovers |
@@ -239,8 +254,8 @@ Every shadow token has a light value and a dark value (T142). The light values a
 | 2 | `shadow-xl` | 0 20 25 −5 black 10%, 0 8 10 −6 black 10% | 1 outline black 70%, 0 12 20 −4 black 50%, 0 4 8 −3 black 35% | (none yet) |
 | 3 | `shadow-floating` | inset 0.5 hairline black 20%, 0 24 72 black 28%, 0 8 24 black 16% | inset 0.5 hairline white 20%, 1 outline black 85%, 0 16 48 black 50%, 0 4 12 black 35% | Floating panels over content |
 | 4 | `shadow-dialog` | 0 24 80 black 32%, 0 8 24 black 18% | 1 outline black 90%, 0 16 56 black 55%, 0 4 14 black 40% | Dialogs |
-| 4 | `shadow-window` | as `shadow-dialog` | 1 outline black 90%, 0 18 41 black 73% | The active window (sized against macOS's, T155) |
-| 3 | `shadow-window-inactive` | as `shadow-lg` | 1 outline black 85%, 0 7 17 black 49% | An inactive window (sized against macOS's, T155) |
+| 4 | `shadow-window` | 0 18 41 black 42% | 1 outline black 90%, 0 18 41 black 73% | The active window (sized against macOS's, T155) |
+| 3 | `shadow-window-inactive` | 0 7 17 black 24% | 1 outline black 85%, 0 7 17 black 49% | An inactive window (sized against macOS's, T155) |
 
 An "outline" is a `0 0 0 N` layer: a ring N points wide just outside the surface's edge.
 
@@ -273,22 +288,22 @@ Our dark values follow that measurement:
 | `shadow-floating` | 6 → 13.4 | 24.1 → 54.8 | 7.9 → 16.6 |
 | `shadow-dialog` | 6 → 13.8 | 25.6 → 55 | 7.9 → 16.8 |
 
-In light, every token draws the same pixels as before on all three grounds. (The window's dark values were changed afterwards, in T155: see below.) The dark ground has only about 30 levels to give, so the outline separates there mostly through the light rim inside it.
+In light, every token draws the same pixels as before on all three grounds. (The window's values were changed afterwards, in T155, dark first and then light: see below.) The dark ground has only about 30 levels to give, so the outline separates there mostly through the light rim inside it.
 
-**The window's shadow against macOS's** (T155). The owner found the dark window shadows too small beside macOS's. Measured in the macOS test VM (macOS 27.0.1 at 1x): a titled AppKit window captured with its shadow, which a window capture keeps as alpha, selected (key) and with a second window taking the selection. Ours measured the same way, on the snapshot of the canvas entry "Window shadows: macOS's size, before and after" (each window alone on white), by `packages/components/test/shadows-window-macos.mjs`. Opacity of the shadow below the window's bottom edge, at 2, 4, 8, 16, 24, 32, 48 and 64 pt, and where it falls under 2%:
+**The window's shadow against macOS's** (T155). The owner found the dark window shadows too small beside macOS's; the light ones were then sized the same way, when the owner chose them (2026-12-22: "Keep dark, and take the proposed light too; We'll tweak further later."). Measured in the macOS test VM (macOS 27.0.1 at 1x): a titled AppKit window captured with its shadow, which a window capture keeps as alpha, selected (key) and with a second window taking the selection. Ours measured the same way, on the snapshot of the canvas entry "Window shadows: macOS's size, before and after" (each window alone on white), by `packages/components/test/shadows-window-macos.mjs`. Opacity of the shadow below the window's bottom edge, at 2, 4, 8, 16, 24, 32, 48 and 64 pt, and where it falls under 2%:
 
 | | macOS | ours before T155 | ours now |
 | --- | --- | --- | --- |
 | Dark, selected | .56 .54 .49 .39 .27 .18 .05 .01; 55 pt | .56 .49 .42 .35 .30 .25 .15 .08; 88 pt | .58 .56 .51 .40 .28 .18 .05 .01; 56 pt |
 | Dark, not selected | .34 .31 .22 .06 .01 0 0 0; 20 pt | .36 .29 .25 .17 .11 .05 .01 0; 41 pt | .36 .32 .23 .07 .01 0 0 0; 21 pt |
-| Light, selected | .32 .31 .28 .22 .16 .10 .03 .01; 52 pt | .33 .31 .28 .23 .17 .14 .09 .05; 83 pt | unchanged |
-| Light, not selected | .16 .15 .11 .03 .01 0 0 0; 17 pt | .10 .08 .05 .01 0 0 0 0; 13 pt | unchanged |
+| Light, selected | .32 .31 .28 .22 .16 .10 .03 .01; 52 pt | .33 .31 .28 .23 .17 .14 .09 .05; 83 pt | .33 .32 .29 .23 .16 .10 .03 0; 51 pt |
+| Light, not selected | .16 .15 .11 .03 .01 0 0 0; 17 pt | .10 .08 .05 .01 0 0 0 0; 13 pt | .18 .16 .11 .04 0 0 0 0; 18 pt |
 
-On macOS the sides carry about 60% of the bottom's opacity and the top about 20% (a downward offset), and the first pixel outside the edge is a rim: 95 to 98% in dark (86 to 90% for a window not selected), 20 to 42% in light. One blurred layer, no spread, fits each macOS profile within 0.002 (root mean square, every pixel to 100 pt): dark selected 0 18 41 at 73%, not selected 0 7 17 at 49%; light selected 0 18 41 at 42%, not selected 0 7 17 at 24%. So our dark window shadows are now the 1 pt outline (macOS's rim, which still earns its place: it is the edge on a dark ground) and that one layer. Our dark shadow before was not smaller than macOS's: it reached further (88 pt against 55) but was fainter near the window, and the window not selected had twice macOS's reach, so the step from the selected window to the others was weak. Now both are as large and as dark as macOS's, and the step is macOS's: 56 pt against 21.
+On macOS the sides carry about 60% of the bottom's opacity and the top about 20% (a downward offset), and the first pixel outside the edge is a rim: 95 to 98% in dark (86 to 90% for a window not selected), 20 to 42% in light. One blurred layer, no spread, fits each macOS profile within 0.002 (root mean square, every pixel to 100 pt): dark selected 0 18 41 at 73%, not selected 0 7 17 at 49%; light selected 0 18 41 at 42%, not selected 0 7 17 at 24%. So our dark window shadows are now the 1 pt outline (macOS's rim, which still earns its place: it is the edge on a dark ground) and that one layer, and our light ones that one layer alone (macOS's light rim, 20 to 42%, is not drawn: the window's own hairline is the edge on a light ground). Our dark shadow before was not smaller than macOS's: it reached further (88 pt against 55) but was fainter near the window, and the window not selected had twice macOS's reach, so the step from the selected window to the others was weak. Now both are as large and as dark as macOS's, and the step is macOS's: 56 pt against 21.
 
 What else macOS changes with the selection (measured, ours not changed): the window controls turn gray; the title's ink goes from about 158 to 93 (dark, on a 39 bar); the content a level darker (32 to 30); the light rim inside the edge from about 61 to 55 at the top and 54 to 48 at the bottom (dark); the outside rim from 98% to 90%.
 
-The light window shadow is as far from macOS's as the dark one was (it reaches 83 pt against 52, and the window not selected is fainter than macOS's), but it is not changed: the light values the same fit gives (0 18 41 at 42%, and 0 7 17 at 24%) are behind the entry's switch for the owner to decide.
+The light window shadow was as far from macOS's as the dark one had been: it reached 83 pt against 52, and the window not selected was fainter than macOS's. It is now the layer the same fit gives (0 18 41 at 42%, and 0 7 17 at 24%), within .02 of macOS's at every distance measured; so the selected window's shadow is smaller than before (51 pt against 83) and the other window's darker and a little larger (18 pt against 13). Since both appearances now use the same offsets and blurs, the largest reach of a window shadow is 59 points in both (it was 104 in light), and the compositor asks each window's shadow piece with room for 59 points (`SHADOW_REACH_MAX`, `desktop/compositor/src/frames.rs`).
 
 Its cost: none measured. Dragging a window of the Materials desktop (`tests/bench/window_drag.py`, pressed on the title bar's empty part), median per frame, before and after T155, interleaved runs:
 
@@ -302,6 +317,15 @@ Its cost: none measured. Dragging a window of the Materials desktop (`tests/benc
 
 On the GPU every frame of the drag came at 16.7 ms (60 a second) before and after; the VM reports no GPU time of its own and has no scale 2. At rest a window draws no frames.
 
+The light values (2026-12-22) cost less than light's before: one layer instead of two, reaching 59 points instead of 104. The same drag on the CPU painter (remote machine, the Materials app built with each theme in turn, interleaved, light, median encode per frame):
+
+| Painter | Case | before (ms) | after (ms) |
+| --- | --- | --- | --- |
+| CPU (remote machine), scale 1 | light, encode | 23.27, 23.46, 22.91 | 21.54, 21.78, 22.12 |
+| CPU, scale 2 | light, encode | 55.76, 56.12, 55.45 | 52.07, 53.59, 51.85 |
+
+(These are lower than the table above's, taken on 2026-12-18 with another build of the renderer and the app; only each row's before and after compare.) The GPU painter was not measured for the light change: it draws the same kind of shadow, one layer over a smaller area instead of two, so there is nothing for it to lose. The compositor's shadow piece is smaller too: 309 pixels a side at scale 2 and radius 18 instead of 489, 0.38 MB instead of 0.96.
+
 **Cost.** A shadow costs about the same in both appearances. The geometries are no larger in dark, and the other appearance's layers are not drawn. On the Materials desktop, dragging a window on the CPU painter, the median encode per frame was the same before and after, interleaved runs in dark (T142):
 
 | Scale | before (ms) | after (ms) |
@@ -311,12 +335,14 @@ On the GPU every frame of the drag came at 16.7 ms (60 a second) before and afte
 
 The build machine was loaded during these runs (load 3 to 7), so read each before/after pair together rather than the absolute numbers.
 
-Elevation is carried by three things together: the hairline, the shadow, and (for popups) the frosted material.
+Elevation is carried by three things together: the hairline, the shadow, and (for popups) the material.
 
 ## Blur and materials
 
-- **Popup material:** `frosted-2` (80% surface) over a backdrop blur. The reference uses a heavy custom blur (standard deviation 30 px, with the blurred backdrop's alpha boosted 1.8 times near the edges) because the web engine's own backdrop blur misbehaves over a translucent window; the intended look is a strong, smooth frost. Token `blur-popup` = 30 px.
-- **Bars:** `frosted-1` over content that scrolls beneath them.
+- **The material** (T061, the owner's choice on 2026-12-22, candidate G with its dark tone at `#1e1e1e`): `bg-material` (white at 80%, `#1e1e1e` at 76%) over `backdrop-material`, a 30 pt blur of what is behind with its saturation raised 2.4 times, so that a busy backdrop shows through as colour and not as gray. One token and one utility for every surface that uses it; the blur and the saturation are never set apart. It replaces `frosted-1` and `frosted-2` (and `blur-popup`).
+- **Bars over a window's content** (Messages' header): the content's own colour at 80%, `bg-window-content/80`, over a 12 px blur, so that at rest the bar is the content.
+- **What a material needs behind it:** the blur is of the window's own drawing. Menus, popups, a bar over scrolling content and the shell's menu bar and dock have something of their own behind them. A window's chrome does not: until the compositor can blur behind a window (T530), a real window's chrome is opaque (`chrome`), and only the canvas's desktop example, which draws its wallpaper itself, shows windows on the material.
+- **Cost:** on the CPU painter a window whose chrome is the material draws in about 20 to 24 ms a frame against 10 to 12 opaque (1200 by 760, scale 1, `tests/bench/window_drag.py --chrome`).
 - **Veils:** the drop target uses `surface-1` at 85% with a 12 px blur (`blur-md`).
 - **Window:** on macOS the whole window sits on the system's "under window" vibrancy, so the window background is transparent and the sidebar shows the desktop through it. Bars and popups are tuned to read over that.
 
@@ -333,6 +359,8 @@ Named rungs, never raw numbers; within a rung, tree order decides.
 All overlays render into one overlay root per window, above the app root, which passes pointer input through except where a popup is.
 
 ## Motion
+
+**The standard set** (D229, 2026-12-23): six purposes, each a spring with no bounce, as tokens `--motion-appear` 250 ms (`-out` 200), `--motion-move` 400 (`-out` 300), `--motion-resize` 300, `--motion-state` 200, `--motion-follow` 300, `--motion-dismiss` 400 (`-out` 250), and classes of the same names; what each is for and how to write it is in [docs/motion.md](../docs/motion.md). New motion takes the set. The table below is what the components use today; they move onto the set place by place, and the switch keeps its motion.
 
 The motion is quick and quiet: fades and a 2% scale for things that appear, colour cross-fades for state, springs only where something changes shape or position, and an overshoot only on the switch's thumb, played as the exact curve rather than as a spring.
 

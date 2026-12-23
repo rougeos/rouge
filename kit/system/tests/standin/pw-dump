@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""A stand-in for the sound server's monitor (`pw-dump --monitor --no-colors`), for sound.py only.
+
+It writes the recorded output (sound-recording.json, beside this file's folder): the segment
+`start`, then each segment named on its control pipe ($FAKE_SOUND/control), one name a line.
+`exit` ends it as the real monitor ends when the server goes (status 0). `garbage` writes an array
+with a malformed object, an oversized one and a good one. `flood` writes 400 clients of 100 KB
+each and 300 more output nodes (`flood-N`), as any local program could make a server hold;
+`default-flood` makes the default one of the last of those. `volume V` and `mute 0|1` (the menu
+bar's checks, and wpctl's with $FAKE_SOUND/follow) write the default output, node 29, as the
+recorded volume change does, with that volume (its channels the cube, as the server keeps them) or
+that mute, the other kept. With $FAKE_SOUND/no-server present it fails to connect as the real one
+does (status 255, nothing on its output)."""
+import copy
+import json, os, sys
+
+here = os.path.dirname(os.path.abspath(__file__))
+state = os.environ["FAKE_SOUND"]
+if sys.argv[1:] != ["--monitor", "--no-colors"]:
+    sys.exit(f"pw-dump stand-in: unexpected arguments {sys.argv[1:]}")
+with open(os.path.join(state, "starts"), "a") as f:
+    f.write("start\n")
+if os.path.exists(os.path.join(state, "no-server")):
+    sys.stderr.write("can't connect: Host is down\n")
+    sys.exit(255)
+segments = json.load(open(os.path.join(os.path.dirname(here), "sound-recording.json")))["segments"]
+out = sys.stdout
+
+
+def write(arrays):
+    for a in arrays:
+        out.write(json.dumps(a, indent=2) + "\n")
+    out.flush()
+
+
+write(segments["start"])
+# The default output's volume and mute, as `start` has them, for `volume V` and `mute 0|1`.
+volume, mute = 1.0, False
+
+
+def node(volume, mute):
+    """The recorded volume change, with this volume and mute."""
+    arrays = copy.deepcopy(segments["volume-0.4"])
+    for o in (o for a in arrays for o in a if o.get("id") == 29):
+        props = o["info"]["params"]["Props"][0]
+        props["channelVolumes"] = [round(volume ** 3, 6)] * len(props["channelVolumes"])
+        props["mute"] = mute
+    return arrays
+
+
+while True:
+    # A pipe: each writer's lines, then its end; it is opened again for the next writer.
+    with open(os.path.join(state, "control")) as control:
+        for line in control:
+            name = line.strip()
+            if name == "exit":
+                sys.exit(0)
+            if name == "garbage":
+                out.write('[\n  {"id": 900, "type": "PipeWire:Interface:Node", "info": {"props": ]},\n')
+                out.write('  {"id": 901, "s": "' + "x" * (2 << 20) + '"},\n')
+                out.write('  {"id": 902, "type": "PipeWire:Interface:Client", "info": {}}\n]\n')
+                out.flush()
+            elif name == "flood":
+                big = "x" * 100_000
+                out.write("[\n" + ",\n".join(json.dumps({"id": 1000 + i, "type": "PipeWire:Interface:Client", "info": {"props": {"pad": big}}})
+                                                for i in range(400)) + "\n]\n")
+                out.write("[\n" + ",\n".join(json.dumps({"id": 2000 + i, "type": "PipeWire:Interface:Node",
+                                                          "info": {"props": {"node.name": f"flood-{i}", "media.class": "Audio/Sink", "pad": "y" * 2000},
+                                                                   "params": {"Props": [{"channelVolumes": [1.0, 1.0], "mute": False}]}}})
+                                                for i in range(300)) + "\n]\n")
+                out.flush()
+            elif name == "default-flood":
+                write([[{"id": 38, "type": "PipeWire:Interface:Metadata", "props": {"metadata.name": "default"},
+                         "metadata": [{"subject": 0, "key": "default.audio.sink", "type": "Spa:String:JSON", "value": {"name": "flood-299"}}]}]])
+            elif name.startswith("volume "):
+                volume = float(name.split()[1])
+                write(node(volume, mute))
+            elif name.startswith("mute "):
+                mute = name.split()[1] == "1"
+                write(node(volume, mute))
+            elif name in segments:
+                write(segments[name])
+            with open(os.path.join(state, "done"), "a") as f:
+                f.write(name + "\n")

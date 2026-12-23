@@ -104,7 +104,7 @@ def main():
     failed_loudly("missing", ["start", "--bundle", missing], missing, window=False)
     app = os.path.join(WORK, "installed")
     os.makedirs(app)
-    write(os.path.join(app, "package.json"), '{"name": "installed", "kit": {"id": "io.rouge.StartFailures", "name": "Start failures"}}\n')
+    write(os.path.join(app, "package.json"), '{"name": "installed", "kit": {"id": "com.rougeos.StartFailures", "name": "Start failures"}}\n')
     failed_loudly("missing-installed", ["start", "--app", app], os.path.join(app, "dist", "app.mjs"), window=False)
 
     folder = os.path.join(WORK, "folder.mjs")

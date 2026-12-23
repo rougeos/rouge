@@ -14,7 +14,8 @@ machine area's key comes from it).
 
 Parts: O (the ordinary path), FP (Flatpak: F1 to F3 and F5 to F7, os/tests/flatpak-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV12, os/tests/service-guest.py), CT (containers: CT1 to CT9,
-os/tests/containers-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
+os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
+os/tests/audio-dsp-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
 P-power (P-power-1, -2, -3 in the full run: one job each), P-kill (P-kill-1
 and -2 in the full run, half the count each).
 B-restart is what B-homed was with homed: the account service restarted
@@ -1412,6 +1413,54 @@ def part_sv():
     b.poweroff()
 
 
+ADG = os.path.join(HERE, "audio-dsp-guest.py")
+AD_IDS = ["AD1", "AD2", "AD3"]
+AD_TITLES = {
+    "AD1": ("No-profile clean no-op and service hardening", "rouge-audio-dsp user/group 853 with no home, nologin shell, "
+            "no other group membership in /etc/group, and empty SupplementaryGroups in systemctl show; systemd hardening "
+            "properties set (including RestartSteps=5, RestartMaxDelayUSec=30s, StartLimitIntervalUSec=0, and prlimit64 "
+            "in SystemCallFilter); systemd-analyze security <= 1.0; exits 0 with no-profile log under "
+            "PrivateDevices=yes + DevicePolicy=closed; real unit exits 0 without restart or leftover processes"),
+    "AD2": ("Synthetic profile validation and fail-closed kernel_guard checks", "valid synthetic alsa_volume_lock "
+            "profile matches this VM with --check-profile and fails cleanly (exit 1, single clear error line) when run "
+            "against a missing ALSA card; kernel_guard.kind=none, invalid lease timing, positive safe_gain_db, unknown "
+            "JSON field, symlinked profile, missing max_gain_db, shallow safe_gain_db, and duplicate machine profiles "
+            "are all refused"),
+    "AD3": ("Installed footprint and clean state", "binary at /usr/libexec/rouge-audio-dsp/rouge-audio-dsp is 0755 root:root "
+            "(exact size recorded); no maker profiles exist under /usr/share/rouge-audio-dsp/ or "
+            "/usr/share/rouge/variants/*/audio-dsp/; temporary test directory removed"),
+}
+
+
+def part_ad():
+    """AD1 to AD3: generic VM verification of rouge-audio-dsp (T316, T324
+    stage C1a) on the TEST image. Single boot, no network."""
+    t0 = time.time()
+    b = Box("AD")
+    b.netdev = ",restrict=on"
+    try:
+        b.boot()
+        b.run("mkdir -p /run/ad && chmod 755 /run/ad", check=True)
+        b.push(ADG, "/run/ad/ad.py")
+        b.run("chmod 644 /run/ad/ad.py", check=True)
+        rc, out = b.run("python3 -I /run/ad/ad.py 2>/run/ad/ad.err", timeout=180)
+        if rc != 0:
+            raise RuntimeError(f"AD: the guest script ended with {rc}")
+        res, _ = sv_take(out, AD_IDS, "AD")
+        for tid, passed, evidence in res:
+            record(tid, *AD_TITLES[tid], passed, evidence)
+        b.crashscan("0")
+    except Exception:  # noqa: BLE001
+        err = ""
+        if b.v:
+            _, err = b.run("tail -c 3000 /run/ad/ad.err", timeout=60)
+        record("AD", "Speaker protection service (harness error)", "-", "error", traceback.format_exc() + "\n" + err)
+        b.poweroff()
+        return
+    record("AD-time", "Part AD's cost", "recorded", True, f"{time.time() - t0:.0f} s, one boot")
+    b.poweroff()
+
+
 # --- Containers (task T215) --------------------------------------------------------
 
 CG = os.path.join(HERE, "containers-guest.py")
@@ -1604,6 +1653,28 @@ def part_fp():
            f"directories only touched (an entry made and removed; recorded, not judged): "
            f"{r.get('leaks', {}).get('touched_dirs')}\n" + json.dumps(i, indent=1)[:5000]
            + "\nother user: " + json.dumps(o, indent=1)[:2000])
+
+    # F10: the kind of file the installed app declares is found for it
+    # (T564): Flatpak's trigger built the cache of the exported entries.
+    kd = r.get("kinds", {})
+    gio_rc, gio_out = (kd.get("gio") or [1, ""])[:2]
+    listed, inside_reg = [], False
+    for line in gio_out.splitlines():
+        if line.startswith("Registered applications:"):
+            inside_reg = True
+        elif inside_reg and line.startswith("\t"):
+            listed.append(line.strip())
+        else:
+            inside_reg = False
+    cache_ok = "application/x-rouge-test=org.rouge.Test.desktop;" in (kd.get("cache") or "").splitlines()
+    kinds_ok = gio_rc == 0 and "org.rouge.Test.desktop" in listed and cache_ok
+    record("F10", "After an app is installed for the user, the kind of file it declares is found for it",
+           "the app's exported desktop entry declares application/x-rouge-test; after the install, the user "
+           "installation's exports/share/applications holds a mimeinfo.cache (written by Flatpak's trigger with "
+           "the image's update-desktop-database) that names the entry for that kind, and gio mime for that kind, "
+           "run in the user's session, lists org.rouge.Test.desktop among the registered applications",
+           kinds_ok,
+           f"cache names it {cache_ok}; gio rc {gio_rc}, registered {listed}\n" + json.dumps(kd, indent=1)[:4000])
 
     # F3: run with the patch; remove.
     ru = r.get("run", {})
@@ -1925,7 +1996,7 @@ def kv_lines(text):
     return out
 
 
-PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "SV": part_sv, "CT": part_ct, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
+PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "SV": part_sv, "CT": part_ct, "AD": part_ad, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
          "B-frontend": lambda: part_b("frontend"), "CDE": part_cde, "F": part_f,
          "P-power": lambda: part_p("power", "P-power"), "P-kill": lambda: part_p("kill", "P-kill")}
 for _j in (1, 2, 3):
@@ -1971,8 +2042,8 @@ def main():
         try:
             PARTS[part]()
         except Exception:
-            record(f"S-{part}" if part not in ("O", "FP", "F4", "SV", "CT") else part, f"{part} (harness error)", "-", "error", traceback.format_exc())
-            stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in ("O", "FP", "F4", "SV", "CT") else None
+            record(f"S-{part}" if part not in ("O", "FP", "F4", "SV", "CT", "AD") else part, f"{part} (harness error)", "-", "error", traceback.format_exc())
+            stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in ("O", "FP", "F4", "SV", "CT", "AD") else None
         print(f"-- {part} took {time.time() - t0:.0f} s", flush=True)
         # Leftover machines of a part that failed half-way.
         subprocess.run(["pkill", "-f", f"{A.work}/"], check=False)

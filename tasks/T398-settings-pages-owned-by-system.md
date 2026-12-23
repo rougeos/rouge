@@ -1,11 +1,11 @@
 ---
 id: T398
 title: Settings pages owned by system components, accounts as the first example
-status: in-progress
+status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T13:21Z
+updated: 2026-12-22T13:32Z
 ---
 
 ## Goal
@@ -59,3 +59,11 @@ Lean: 1
 - 2026-12-22T03:49Z checked: Put a recommendation and the consequential open choices to the owner.
 - 2026-12-22T13:20Z answered: option 1 (Try native Kit rows with a separately updated test Flatpak); I wonder if we should invent a new protocol, or just use react with the same architecture as kit where it's a different thread anyway, here it would just be a different process. Let me know what the investigation finds.
 - 2026-12-22T13:21Z The owner selected a separately updated test Flatpak with native rows. Investigate reusing Kit’s React renderer and batching across processes before proposing any new protocol.
+- 2026-12-22T13:32Z The owner chose native rows for the trial. Spec 18 and the renderer comparison are on main in eff878b8. The separate prototype continues in T489.
+- 2026-12-22T13:32Z done
+
+## Result
+
+The owner chose native Kit rows from a separately delivered provider. Spec 18 describes the React option and the account service boundaries (eff878b8).
+
+The trial is T489. The wider scope of centralized preferences is still open.

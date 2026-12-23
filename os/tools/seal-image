@@ -19,6 +19,18 @@
 # STAMP      optional text written to /usr/lib/rouge/stamp before sealing, to
 #            make a second, different image from the same build (update test).
 #
+# SEAL_VERSION, in the environment: the version of the build (D194, task
+# T325: 1.<UTC date>.<N>, os/files/update/rouge_version.py), set as the
+# label org.opencontainers.image.version, which bootc shows for the image
+# that runs and the one staged. Without it the label stays as the build
+# wrote it (an unversioned "0.1"). Either way the sealed image also carries
+# org.rouge.composefs.digest, the digest signed into its UKI, so that the
+# updater can tell a later version with the same files (bootc refuses to
+# stage one) from a new one. Labels are set in the config only, after the
+# layers are written (os/tools/oci-labels): no file of the image, and so not
+# its composefs digest, depends on them, and the same version gives the same
+# config and manifest.
+#
 # This is the signing step of spec 21 section 6.4, run with TEST keys. With
 # our kernel (built unsigned, with an empty certificate slot), it also
 # writes the module certificate into the kernel, rebuilds the kernel's boot
@@ -45,6 +57,11 @@ trap cleanup EXIT
 # systemd-sbsign, and ukify through it, take the time from SOURCE_DATE_EPOCH,
 # set from the image's own os-release once the image is mounted.
 sde=""
+here="$(dirname "$(realpath "$0")")"
+version="${SEAL_VERSION:-}"
+if [ -n "${version}" ] && ! python3 -I "${here}/../files/update/rouge_version.py" check "${version}"; then
+  echo "seal-image: SEAL_VERSION is not a version: ${version}" >&2; exit 1
+fi
 tool() {  # run a command from the tools tree, with the root at /target
   podman run --rm --network none ${sde:+-e SOURCE_DATE_EPOCH="${sde}"} \
     -v "${root}:/target" -v "${keys}:/keys:ro" -v "${work}:/work" -v "${work}/tmp:/var/tmp" \
@@ -225,7 +242,6 @@ echo "uki_cmdline=${cmdline}"
 # The UKI's and the initramfs's size by part, and the guard of spec 24
 # section 12.12: every driver for a disk or its controller in the list, and
 # every module's dependencies, are in the initramfs, or nothing is sealed.
-here="$(dirname "$(realpath "$0")")"
 # The list: the architecture's, or a hardware variant's own when the image
 # is that variant's (os/docs/hardware-variant.md): its os-release names it
 # as VARIANT_ID=<name> or, for its TEST image, test-<name>.
@@ -262,6 +278,14 @@ podman image save -q --uncompressed --format oci-dir -o "${work}/in" "${src}"
 tool layerkeep reseal --layout /work/in --root /target --changes /work/changes \
   --out /work/sealed --clamp-mtime "${sde}"
 rm -rf "${work}/in"
+# 5c. The labels (task T325, see the header): the composefs digest signed
+#     into the UKI, and the version when the job gives one. Config and
+#     manifest only; step 6 checks the digest of the image as imported.
+labels=("org.rouge.composefs.digest=$(grep -o 'composefs.digest=v1-sha512-12:[0-9a-f]*' <<<"${cmdline}" | cut -d: -f2)")
+[ -z "${version}" ] || labels+=("org.opencontainers.image.version=${version}")
+python3 -I "${here}/oci-labels" "${work}/sealed" "${labels[@]}" > "${work}/out/labels.txt"
+echo "labels: ${labels[*]}"
+cat "${work}/out/labels.txt"
 podman unmount "${ctr}" >/dev/null
 podman rm -f "${ctr}" >/dev/null; ctr=""
 id=$(podman pull -q "oci:${work}/sealed")
@@ -306,5 +330,8 @@ if [ -n "${out}" ]; then
     echo "systemd_boot_signed_sha256=$(sha256sum < "${work}/systemd-boot.signed" | cut -c1-64)"
     echo "layers=${layers}"
   } > "${out}/seal-summary.txt"
+  # The image's version and the config and manifest written with the labels
+  # (the manifest before any push compresses its layers; the config stays).
+  { echo "version=${version:-none}"; cat "${work}/out/labels.txt"; } > "${out}/image.txt"
 fi
 echo "sealed ${src} -> ${dst} (kernel ${kver})"

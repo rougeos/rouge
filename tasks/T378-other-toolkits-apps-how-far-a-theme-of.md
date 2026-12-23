@@ -1,11 +1,11 @@
 ---
 id: T378
 title: Other toolkits' apps: how far a theme of ours can bring GTK and Qt toward our look
-status: in-progress
+status: done
 owner: toolkit look agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:18Z
+updated: 2026-12-22T14:58Z
 preview: page The pictures
 ---
 
@@ -64,7 +64,7 @@ Lean: 1
 - [x] A written study in desktop/docs/proposals/, every claim marked with its source, with the options and a recommendation
 - [x] Pictures of the same few real apps before and after, under our compositor, at scale 1 and 2, light and dark, from a build machine
 - [x] The questions that are the owner's, each with options
-- [ ] What the base system would have to ship or set, said to its coordinator
+- [x] What the base system would have to ship or set, said to its coordinator
 
 ## Log
 
@@ -96,3 +96,11 @@ Lean: 1
 - 2026-12-22T13:18Z checked: Pictures of the same few real apps before and after, under our compositor, at scale 1 and 2, light and dark, from a build machine
 - 2026-12-22T13:18Z checked: The questions that are the owner's, each with options
 - 2026-12-22T13:18Z Recorded as D223 on main, with the study's status line. The size study is T481 (the study's agent), the building is T482 (queued behind it). Item 4, what the base system would have to ship, is said to its coordinator now and becomes a task of area os with T482.
+- 2026-12-22T14:58Z checked: What the base system would have to ship or set, said to its coordinator
+- 2026-12-22T14:58Z done
+
+## Result
+
+The study is on main (desktop/docs/proposals/other-toolkits-look.md), with its pictures shown to the owner, and the owner's answer is recorded as D223: other toolkits' apps take our settings and colors.
+What the base system would have to ship was said to its coordinator on 2026-12-22; it becomes a task of area os when the building starts (T482).
+What follows is elsewhere: the size study (T481, landed, its question with the owner) and the building (T482, queued behind that answer).

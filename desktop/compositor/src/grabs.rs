@@ -131,6 +131,11 @@ impl PointerGrab<Comp> for MoveGrab {
                 return;
             }
             self.before_first = false;
+            // A press that became a move is no first press of a double
+            // press: a press on the bar soon after it is a first press
+            // again, not a zoom (T560: the zoom moved the window from under
+            // the next press, which then fell on the desktop).
+            data.bar_last = None;
             if self.take_out_first {
                 self.initial = data.mode_take_out(&self.window, self.start_data.location);
             }
@@ -166,6 +171,9 @@ impl PointerGrab<Comp> for MoveGrab {
             data.grab_window = None;
         }
         data.grab_cursor = None;
+        // A material frozen during the move is made again in the next frame
+        // (blur.rs).
+        data.schedule_redraw();
     }
 }
 

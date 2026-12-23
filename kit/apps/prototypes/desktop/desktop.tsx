@@ -11,8 +11,8 @@
 // focused app shows by state (the menu bar's app name, the taskbar's selected button, the
 // windows' active frames), with no motion.
 //
-// Values that are ours, to judge in the canvas: the menu bar 28 pt on the popup material
-// (frosted-2 over the popup blur) with a hairline under it; menu titles 24 pt tall, 8 pt sides,
+// Values that are ours, to judge in the canvas: the menu bar 28 pt on the material
+// (bg-material with backdrop-material, T061) with a hairline under it; menu titles 24 pt tall, 8 pt sides,
 // radius 6, the open one on fill-2; the dock's tiles 48 pt, radius 12, 6 pt apart in a 6 pt inset
 // on the same material, radius 18, 8 pt above the screen's edge, a 4 pt dot under a running app;
 // the taskbar 44 pt with a hairline over it, its buttons 32 pt, radius 8, the focused one on
@@ -121,6 +121,13 @@ export interface DesktopCropMotion {
   readonly zoomFrom: number;
   /** How long after the edge starts the content starts to appear, in milliseconds. */
   readonly revealDelay: number;
+  /** The edge's spring when closing; the edge's own when absent (T291: the standard motion's
+   *  Move is shorter on the way back). */
+  readonly edgeOut?: [number, number];
+  /** The content's spring as it is revealed, and as it is hidden; the edge's when absent (T291:
+   *  the standard motion's Appear). */
+  readonly reveal?: [number, number];
+  readonly revealOut?: [number, number];
 }
 
 /** With the black bar (T133): the desktop's rounded area cropped from its end to show a panel on
@@ -335,14 +342,14 @@ const TopBar = tiwi.view`
   ${{
     look: {
       plain: `
-        bg-frosted-2
-        backdrop-blur-popup
+        bg-material
+        backdrop-material
         border-b-hairline
         border-line-1
       `,
       strip: `
-        bg-frosted-2
-        backdrop-blur-popup
+        bg-material
+        backdrop-material
         border-hairline
         border-line-2
         corner-continuous
@@ -409,8 +416,8 @@ const DockBox = tiwi.view`
   p-1.5
   rounded-[18px]
   corner-continuous
-  bg-frosted-2
-  backdrop-blur-popup
+  bg-material
+  backdrop-material
   border-hairline
   border-line-1
 `;
@@ -462,8 +469,8 @@ const TaskBar = tiwi.view`
   h-11
   px-2
   gap-1
-  bg-frosted-2
-  backdrop-blur-popup
+  bg-material
+  backdrop-material
   border-t-hairline
   border-line-1
 `;
@@ -578,7 +585,7 @@ const CropColumn: FC<CropColumnProps> = props => {
     setIsRevealed(false);
     // A critically damped spring is within half a point of 400 from rest after 1.5 times its
     // duration.
-    const t = setTimeout(() => setIsShown(false), motion ? motion.edge[0] * 1500 : 0);
+    const t = setTimeout(() => setIsShown(false), motion ? (motion.edgeOut ?? motion.edge)[0] * 1500 : 0);
     return () => clearTimeout(t);
   }, [isOpen]);
   if (!isOpen && !(motion && isShown)) {
@@ -594,7 +601,7 @@ const CropColumn: FC<CropColumnProps> = props => {
     <CropPanel role="none" style={{ abs: [screenWidth - width, top], w: width, h: screenHeight - top }}>
       <CropReveal
         role="none"
-        spring={motion?.edge}
+        spring={motion && (isFull ? motion.reveal ?? motion.edge : motion.revealOut ?? motion.edge)}
         style={{ opacity: isFull ? 1 : 0.01, scale: isFull ? 1 : zoom, transformOrigin: "top" }}
         testID={`${testID}-reveal`}
       >
@@ -670,7 +677,7 @@ export const Desktop: FC<DesktopProps> = props => {
     ? { corners: [f!.area, c.edgeRadius, c.edgeRadius, f!.area], mr: c.isOpen ? c.width : 0 }
     : { radius: f?.area };
   const below = (node: ReactNode) => (isBlack ? (
-    <RoundedArea role="none" testID={`${testID}-area`} spring={c?.motion?.edge} style={areaStyle}>
+    <RoundedArea role="none" testID={`${testID}-area`} spring={c?.motion && (c.isOpen ? c.motion.edge : c.motion.edgeOut ?? c.motion.edge)} style={areaStyle}>
       {c ? <AreaContent role="none" style={{ w: c.screenWidth }}>{node}</AreaContent> : node}
       {c?.isOpen ? (
         <CropShield role="button" aria-label={strings.notifications.closeColumn} focusable={false} testID={`${testID}-shield`} onPress={c.onDesktopPress} />

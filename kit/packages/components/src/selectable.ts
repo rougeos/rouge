@@ -2,7 +2,7 @@
 // the keys, type-select, keeping the cursor's row in view, and the focus flag that picks the
 // selection's look. The rows are a template list's (the core builds them); this is the part
 // that runs on a press or a key, never per row while scrolling.
-import { native, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
+import { native, type HostNode, type KeyDownEvent, type ScrollPlace } from "@rouge-kit/react";
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { EMPTY, key, press, prune, typeSelect, type Mods, type Rows, type SelectionMode, type SelectionState } from "./selection.ts";
 
@@ -15,6 +15,10 @@ export interface SelectableOptions {
   /** A row's text for type-select. */
   text: (key: string) => string;
   rowHeight: number;
+  /** The rows' inset above the first and below the last (a content inset), in points: the
+   *  keyboard's move to the first or the last row shows the list's start or end, the inset with
+   *  it, and End scrolls past the last row by it. 0 by default. */
+  inset?: number;
   mode: SelectionMode;
   selected?: readonly string[];
   defaultSelected?: readonly string[];
@@ -28,19 +32,20 @@ export const SELECTABLE_KEYS = ["ArrowDown", "ArrowUp", "Home", "End", "PageUp",
  * Keeps a row in view after the keyboard moved to it, in the frame that draws the move: `keep(k)`
  * notes the row, and the layout effect of the commit that changes the selection asks the list to
  * show it (`show` with `visible`: the smallest move), so the selection's records and the scroll
- * travel in one batch. Never a frame with the selected row outside the list.
+ * travel in one batch. Never a frame with the selected row outside the list. `place` shows another
+ * place for it instead (the list's start for its first row, past a content inset).
  */
 export function useKeepInView(listRef: RefObject<HostNode | null>) {
-  const pending = useRef<string | null>(null);
+  const pending = useRef<ScrollPlace | null>(null);
   const [, bump] = useState(0);
   useLayoutEffect(() => {
-    const k = pending.current;
+    const p = pending.current;
     pending.current = null;
-    if (k != null && listRef.current) native.show(listRef.current, { visible: k });
+    if (p != null && listRef.current) native.show(listRef.current, p);
   });
-  return (k: string | null) => {
+  return (k: string | null, place?: ScrollPlace) => {
     if (k == null) return;
-    pending.current = k;
+    pending.current = place ?? { visible: k };
     // A commit even when the selection does not change (the row is already selected).
     bump((x) => x + 1);
   };
@@ -59,7 +64,10 @@ export function useSelectable(o: SelectableOptions) {
   const listRef = useRef<HostNode>(null);
   const bodyRef = useRef<HostNode>(null);
   const wrapRef = useRef<HostNode>(null);
-  const keep = useKeepInView(listRef);
+  const keepRow = useKeepInView(listRef);
+  // With an inset, the first and last rows are kept in view with it: the list's start or end.
+  const keep = (k: string | null) =>
+    keepRow(k, !o.inset ? undefined : k === o.order[0] ? "start" : k === o.order[o.order.length - 1] ? "end" : undefined);
 
   const commit = (next: SelectionState) => {
     setOwn(next);
@@ -78,7 +86,7 @@ export function useSelectable(o: SelectableOptions) {
   const scroll = async (to: "top" | "end" | "up" | "down") => {
     const v = await viewport();
     if (!v) return;
-    const max = Math.max(0, o.order.length * o.rowHeight - v.h);
+    const max = Math.max(0, o.order.length * o.rowHeight + 2 * (o.inset ?? 0) - v.h);
     const y = to === "top" ? 0 : to === "end" ? max : Math.min(max, Math.max(0, v.y + (to === "down" ? 1 : -1) * (v.h - o.rowHeight)));
     native.scrollTo(v.list, 0, y);
   };

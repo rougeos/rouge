@@ -144,9 +144,8 @@ enable systemd-storage-fs.socket
 enable systemd-imdsd.socket
 
 # --- Containers ---------------------------------------------------------------
-# Unsure: the root podman API on demand; depends on whether dev environments
-# use root podman.
-enable podman.socket
+# Root's podman API socket is NOT enabled: containers are per person only
+# (D400); each person's socket is in 10-rouge-user.preset.
 # Unsure: DHCP for containers on macvlan networks, on demand.
 enable netavark-dhcp-proxy.socket
 

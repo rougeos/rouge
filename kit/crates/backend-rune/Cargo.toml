@@ -28,6 +28,13 @@ rune-kit-core.workspace = true
 serde_json.workspace = true
 
 [features]
+# For the behaviour checks' build of the native module only (tests/ci/suite.sh): KIT_QUIET_FOR_MS
+# sets how long a start by the bus whose calls were refused stays (src/bus.rs, QUIET_FOR),
+# KIT_HOLD_BEFORE_RELEASE_MS holds an ending between its gate and its name's release,
+# KIT_TEST_PANIC_IN_CALL makes a call of the application interface panic, and kit-core's moves
+# the file-kind database. Never in the image's build, which a test reads
+# (packages/cli/test/test-hooks.test.mjs).
+test-hooks = ["kit-core/test-hooks"]
 default = ["hunspell"]
 # The renderer's spell checking on Linux (`spellbook`, MPL-2.0). On by default, and named by the
 # image's element too: the owner allowed it unchanged (D211).
@@ -35,6 +42,11 @@ hunspell = ["rune/hunspell"]
 # Per-frame timings by stage (wall and CPU), written as JSON lines to the file named by
 # RUNE_FRAME_LOG: for measurements only (tests/bench/switch.py).
 frame-profile = ["rune/frame-profile"]
+# Anchored overlays in a surface of their own (T535, docs/proposals/overlay-surfaces.md): the
+# spike, at run time behind KIT_OVERLAY_SURFACES=1. Builds only with the renderer's proposed patch
+# patches/rune/proposed/popup-parent-state.patch applied (patches/rune/README.md, "Building a
+# proposed patch").
+overlay-surfaces = []
 
 # The signals that end a session, caught once (src/closing.rs), and on Linux memfd for the
 # painter's buffers. In the lock already.
@@ -45,6 +57,9 @@ libc = "0.2"
 # from its XML (libc, above, gives memfd for the pieces' buffers). Both are in the lock already
 # (the renderer's windowing uses them).
 [target.'cfg(target_os = "linux")'.dependencies]
+# The app's name on the session bus and its launches (src/bus.rs; T486): the renderer's own
+# client, in the lock already.
+rune-dbus.workspace = true
 wayland-client = "0.31"
 wayland-scanner = "0.31"
 # The window's shape on our compositor (src/shape.rs): its protocol names xdg-shell's toplevel,

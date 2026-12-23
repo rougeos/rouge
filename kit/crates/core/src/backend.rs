@@ -34,13 +34,53 @@ pub struct WindowSpec {
     pub platform: PlatformBehavior,
     /// Whether the window keeps the platform's title bar or the app draws its own bar there.
     pub title_bar: TitleBar,
-    /// The app's id (reverse-DNS, `io.rouge.Tasks`): what the display server knows the app's windows by, and the first
+    /// The app's id (reverse-DNS, `com.rougeos.Tasks`): what the display server knows the app's windows by, and the first
     /// part of its shell surfaces' names. None: the platform's default.
     pub app_id: Option<String>,
     /// The app has no window: its tree's top-level `shell_surface` elements are surfaces attached
     /// to the display ([`crate::shell`]). Where none can be had, the process exits with
     /// [`crate::shell::UNAVAILABLE_EXIT`].
     pub shell: bool,
+    /// The app runs without a window (`kit.runsWithoutWindow` in its declaration;
+    /// docs/app-structure.md, "An app that runs without a window"): the person's close of its
+    /// window closes the window and leaves the process ([`crate::protocol::Event::WindowClosed`]),
+    /// and the app opens and closes its window itself ([`crate::protocol::Request::Window`]).
+    pub runs_without_window: bool,
+    /// With `runs_without_window`, the process starts with no window (`kit-react start
+    /// --windowless`): the app opens one when it wants it.
+    pub starts_windowless: bool,
+}
+
+/// What [`Backend::claim`] found.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Claim {
+    /// This process is the app's: it goes on to open its window.
+    First,
+    /// The app already runs, and has this start's launch: the start ends, successfully.
+    Forwarded,
+    /// The app's name is held by a process that was not handed the launch, or that did not take
+    /// it: the start ends with this line and a failing status.
+    Refused(String),
+    /// The same, for a start that is the app's own unit and finds its name held by a process
+    /// outside it (a development copy; T579, [`crate::launch::is_held_elsewhere`]): the start
+    /// ends with this line and status 0, so that the service manager does not start it again
+    /// until its start limit and lock the app out once that process has gone.
+    Yielded(String),
+    /// Started by the bus (`--from-bus`), its first call was refused, and answered: the start
+    /// ends, successfully, having shown nothing and run none of the app's code (T558).
+    Answered,
+}
+
+/// What a start brings to [`Backend::claim`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Start {
+    /// This start's own launch; none for a start with no window (`--windowless`).
+    Own(Option<crate::launch::Launch>),
+    /// Started by the session's bus for a call it holds (`--from-bus`, which the app's unit
+    /// passes; docs/proposals/opens.md, option C): that call is the start's launch. With no call
+    /// within the bound (a start by hand of the unit), `otherwise`: an activate for an app with a
+    /// window to open, none for one started with no window.
+    FromBus { otherwise: Option<crate::launch::Launch> },
 }
 
 /// The window's title bar (docs/protocol.md, "The window's title bar").
@@ -202,33 +242,6 @@ impl GlideLaunch {
     }
 }
 
-/// How much of the fingers' speed goes into the return when they lift past an end while still
-/// pulling (a flick at the top of a list): the default is a native list's, fitted on its returns
-/// under the owner's fingers (T331); the earlier value, which pushed the stretch about 9% deeper
-/// after such a flick, stays a switch away in the canvas (kit/docs/scrolling.md, "A lift past an
-/// end"). A process-wide setting.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum LiftReturn {
-    /// As a native list returns: 0.273 of the fingers' speed. The default.
-    #[default]
-    Native,
-    /// As before T331: 0.31, the carry of a glide that reaches an end.
-    Earlier,
-}
-
-impl LiftReturn {
-    pub fn name(self) -> &'static str {
-        match self {
-            LiftReturn::Native => "native",
-            LiftReturn::Earlier => "earlier",
-        }
-    }
-
-    pub fn parse(s: &str) -> Option<LiftReturn> {
-        [LiftReturn::Native, LiftReturn::Earlier].into_iter().find(|l| l.name() == s)
-    }
-}
-
 impl PlatformBehavior {
     /// From the environment: `KIT_PLATFORM_TEXT` and `KIT_PLATFORM_MENUS`, each `own` (the
     /// default) or `platform`, and `KIT_SCROLL_PHYSICS`, `mac-list` (the default) or `renderer`.
@@ -304,6 +317,14 @@ pub trait Backend: Sync {
     /// The app has finished what it does on [`crate::protocol::Event::Closing`]: the process may
     /// end now, before [`CLOSING_BOUND`].
     fn closing_done(&self) {}
+
+    /// Before any of the app's code runs (docs/app-structure.md, "Launches"): with `is_single`,
+    /// the app becomes its id's one process, or hands its own launch ([`Start`]) to the one that
+    /// is; as the first, that launch is the app's first launch event. Without a backend of its
+    /// own: the first, and no launch.
+    fn claim(&self, _id: Option<&str>, _start: Start, _is_single: bool) -> Claim {
+        Claim::First
+    }
 
     /// Renders a tree off screen, with no window (`crate::picture`, `docs/pictures.md`):
     /// `batch` holds the whole tree's operations, its top-level elements appended to the root.

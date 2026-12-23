@@ -1,0 +1,23 @@
+[package]
+name = "rouge-touchpad-record"
+description = "A development tool: a touchpad's raw contacts recorded as a trace (never in an image)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "rouge-touchpad-record"
+path = "src/main.rs"
+
+[dependencies]
+rouge-touchpad-trace.workspace = true
+libc.workspace = true
+
+# The stock input library, for `--lib`: the same crate and version the
+# compositor links (MIT). Linux only.
+[target.'cfg(target_os = "linux")'.dependencies]
+input = "0.10"

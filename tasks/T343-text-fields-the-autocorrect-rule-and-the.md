@@ -5,7 +5,9 @@ status: in-progress
 owner: spell-check agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T13:24Z
+updated: 2026-12-22T20:04Z
+blocked: Landed (21acae15). Waiting on the owner's variant choice in the thread; nothing to do until it comes.
+waiting: the owner
 preview: canvas kit/t343-autocorrect-rule: Text fields: autocorrect
 ---
 
@@ -56,6 +58,7 @@ Lean: 1
   - In this entry the English word list stands in for the dictionary, so it may correct a little more than our OS would.
   - Outside this entry nothing is corrected on a Mac. D216 gives macOS to Apple's own correction, and the renderer has none on the macOS desktop, so that side is not built.
   - your turn: which of the three is the default? And for macOS: Apple's correction built as its own task, or our rule there too?
+- 2026-12-22T20:04Z agent: From the coordinator: this round had dropped out of your inbox while still waiting on you. The question stands as written above: which of the three variants is the default (my recommendation: Common Slips Too), and for macOS, Apple's correction as its own task or our rule there too. Nothing else is needed; the rule itself is on main.
 
 ## Done when
 
@@ -219,3 +222,9 @@ Lean: 1
   - The landed tree is the run's tree plus what main gained meanwhile: the scroll curve's default (T404, four files of the compositor and its checks, green on main's own run) and documents. Main's run on the merge is the check of the two together.
   - The three renderer patches were already in main's pin; their files and notes are now beside the others.
   - The task stays open for one thing: which of the three variants is the default (As Measured today), the owner's to say in the thread.
+- 2026-12-22T15:03Z Main's run 51068646038 on the landing commit 21acae15 read by the coordinator: every job passed on arm64, x86_64 and macOS. On x86_64: 2,515 PASS lines over its six test jobs, no FAIL; the autocorrect part's 15 lines pass; 10 UNJUDGED, all the parts that need our compositor's binary, which x86_64 never gets (the documented gap, kit/docs/ci.md).
+- 2026-12-22T16:43Z Stages 2 and 3 are on main (21acae15), read on main's run. What stays open is the design round's question in the thread (which of the three variants is the default), waiting for the owner since iteration 1; no agent is at work on it.
+- 2026-12-22T16:43Z Landed on main as 21acae15 (the coordinator). The one thing still open is the owner's variant choice in the thread. I'm listening on it while I work on T480.
+- 2026-12-22T18:23Z Nothing is stuck here: the round waits for the owner's choice of the default variant, and its agent is meanwhile on a small job for the image's task (the resolver guard, T257).
+- 2026-12-22T18:24Z Still landed (21acae15). Waiting only on the owner's variant choice in the thread; meanwhile on T257's guard for the kit coordinator.
+- 2026-12-22T20:04Z blocked: Landed (21acae15). Waiting on the owner's variant choice in the thread; nothing to do until it comes.

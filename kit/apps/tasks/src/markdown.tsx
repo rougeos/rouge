@@ -1,13 +1,13 @@
-// A task's body drawn from its Markdown blocks (markdown.ts): headings, paragraphs, lists and
-// checklists (drawn, not clickable), code blocks and inline code in the monospace font, bold and
-// italic. A paragraph is one text that wraps; a paragraph that mixes styles holds its runs as
+// A task's body, or a coordinator's report, drawn from its Markdown blocks (markdown.ts):
+// headings, paragraphs, lists and checklists (drawn, not clickable), code blocks and inline code in
+// the monospace font, bold and italic, and in a report the ids of tasks as links that open them. A paragraph is one text that wraps; a paragraph that mixes styles holds its runs as
 // texts inside it (kit/docs/proposals/inline-text.md). It was a row of words, a text each, which
 // made a long log thousands of elements and every key typed in the window cost a frame (T293).
 import { tiwi } from "@rouge-kit/style";
 import { check } from "@rouge-kit/icons";
-import { Column, Icon, Row } from "@rouge-kit/components";
+import { Column, Icon, Link, Row } from "@rouge-kit/components";
 import { useMemo, type FC } from "react";
-import { parseMarkdown, withLogTimes, type Block, type Run } from "./markdown.ts";
+import { parseMarkdown, withLogTimes, withTaskLinks, type Block, type Run } from "./markdown.ts";
 import { t } from "@rouge-kit/intl";
 
 //
@@ -20,15 +20,25 @@ const LEVEL = ["one", "one", "two", "three", "three", "three", "three"] as const
 // Props.
 //
 
+/** Ids of tasks drawn as links that open the task. */
+export interface TaskLinks {
+  /** Whether the board has the task. */
+  readonly isKnown: (tid: string) => boolean;
+  readonly onOpen: (tid: string) => void;
+}
+
 interface InlineProps {
   readonly runs: readonly Run[];
   /** The text a paragraph in one style is drawn as. */
   readonly as?: typeof P;
+  readonly id?: string;
+  readonly onTask?: (tid: string) => void;
 }
 
 interface BlockViewProps {
   readonly b: Block;
   readonly id?: string;
+  readonly onTask?: (tid: string) => void;
 }
 
 interface MarkdownProps {
@@ -36,6 +46,8 @@ interface MarkdownProps {
   readonly testID?: string;
   /** Writes the time of each line of the Log section in place of its stamp. */
   readonly logTime?: (seconds: number) => string;
+  /** Draws each id of a task the board has as a link that opens it. */
+  readonly taskLinks?: TaskLinks;
 }
 
 //
@@ -177,26 +189,28 @@ const Paragraph = tiwi.view`
 //
 
 const Inline: FC<InlineProps> = props => {
-  const { runs, as: Text = P } = props;
-  const isPlain = runs.length <= 1 && !runs[0]?.bold && !runs[0]?.italic && !runs[0]?.code && !runs[0]?.muted;
+  const { runs, as: Text = P, id, onTask } = props;
+  const isPlain = runs.length <= 1 && !runs[0]?.bold && !runs[0]?.italic && !runs[0]?.code && !runs[0]?.muted && !runs[0]?.task;
   if (isPlain) return <Text>{runs[0]?.text ?? ""}</Text>;
   return (
     <Text>
-      {runs.map((r, i) => (
+      {runs.map((r, i) => (r.task && onTask ? (
+        <Link key={i} testID={id && `${id}-${r.task}`} onPress={() => onTask(r.task!)}>{r.text}</Link>
+      ) : (
         <RunText key={i} $bold={!!r.bold} $italic={!!r.italic} $code={!!r.code} $muted={!!r.muted}>{r.text}</RunText>
-      ))}
+      )))}
     </Text>
   );
 };
 
 
 const BlockView: FC<BlockViewProps> = props => {
-  const { b, id } = props;
+  const { b, id, onTask } = props;
   switch (b.kind) {
     case "heading":
       return <H testID={id} role="heading" $level={LEVEL[b.level]!}>{b.runs.map((r) => r.text).join("")}</H>;
     case "paragraph":
-      return <Paragraph role="none" testID={id}><Inline runs={b.runs} /></Paragraph>;
+      return <Paragraph role="none" testID={id}><Inline runs={b.runs} id={id} onTask={onTask} /></Paragraph>;
     case "item": {
       const item = b.runs.map((r) => r.text).join("");
       return (
@@ -204,7 +218,7 @@ const BlockView: FC<BlockViewProps> = props => {
           {b.checked == null ? <Marker>{b.marker}</Marker> : (
             <Box role="none" $on={b.checked ? "yes" : "no"}>{b.checked ? <Icon icon={check} size={10} stroke={3} /> : null}</Box>
           )}
-          <ItemBody role="none"><Inline runs={b.runs} /></ItemBody>
+          <ItemBody role="none"><Inline runs={b.runs} id={id} onTask={onTask} /></ItemBody>
         </Item>
       );
     }
@@ -216,13 +230,17 @@ const BlockView: FC<BlockViewProps> = props => {
 };
 
 
-/** `logTime`, when given, writes the time of each line of the Log section in place of its stamp. */
+/** `logTime`, when given, writes the time of each line of the Log section in place of its stamp;
+ *  `taskLinks`, each id of a task the board has as a link that opens it. */
 export const Markdown: FC<MarkdownProps> = props => {
-  const { source, testID, logTime } = props;
-  const blocks = useMemo(() => (logTime ? withLogTimes(parseMarkdown(source), logTime) : parseMarkdown(source)), [source, logTime]);
+  const { source, testID, logTime, taskLinks } = props;
+  const blocks = useMemo(() => {
+    const parsed = logTime ? withLogTimes(parseMarkdown(source), logTime) : parseMarkdown(source);
+    return taskLinks ? withTaskLinks(parsed, taskLinks.isKnown) : parsed;
+  }, [source, logTime, taskLinks?.isKnown]);
   return (
     <Blocks role="none" testID={testID}>
-      {blocks.map((b, i) => <BlockView key={i} b={b} id={testID && `${testID}-${i}`} />)}
+      {blocks.map((b, i) => <BlockView key={i} b={b} id={testID && `${testID}-${i}`} onTask={taskLinks?.onOpen} />)}
     </Blocks>
   );
 };

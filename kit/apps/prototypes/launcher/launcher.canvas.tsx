@@ -248,8 +248,8 @@ const BarStrip = tiwi.view`
   start-0
   end-0
   h-7
-  bg-frosted-2
-  backdrop-blur-popup
+  bg-material
+  backdrop-material
   border-b-hairline
   border-line-1
 `;
