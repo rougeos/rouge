@@ -19,6 +19,8 @@ export { RadioGroup, type RadioGroupProps, type RadioOption } from "./radioGroup
 export { SegmentedControl, type SegmentedControlProps, type SegmentOption } from "./segmentedControl.tsx";
 export { TextInput, type TextInputProps } from "./textInput.tsx";
 export { TextArea, type TextAreaProps } from "./textArea.tsx";
+export { DocumentTitle, type DocumentTitleProps } from "./documentTitle.tsx";
+export { DocumentText, type DocumentTextProps } from "./documentText.tsx";
 export { WindowFrame, type WindowFrameProps } from "./windowFrame.tsx";
 export { WindowControl, type WindowControlProps } from "./windowControl.tsx";
 export { WindowTitle, type WindowTitleProps } from "./windowTitle.tsx";
