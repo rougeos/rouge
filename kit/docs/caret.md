@@ -138,7 +138,7 @@ highlight (the line box: 16, 18 and 20 pt in the three fields) are the same in b
 
 Until T821 the renderer held the caret inside the text, so at the start of every line, and in an empty
 field, it stood 1 pt too far right, over the first letter or the placeholder's. Everywhere else it was centered
-already. The repair is a patch of the renderer (`patches/rune/proposed/caret-into-padding.patch`).
+already. The repair is a patch of the renderer (`patches/rune/caret-into-padding.patch`).
 
 Measured from pictures on Linux (`caret-place.*` in `test/caret_height.py`, 2026-12-23), five fields, light and dark
 the same: the caret's middle less the insertion point, in points. The insertion point is the edge of a selection
@@ -357,7 +357,7 @@ Ours differs above the first line: a press there goes to the nearest character o
 as before. Only the padding is there, a few points tall, so such a press is most often one meant
 for the first line. The second report asks browsers on macOS for just that.
 
-The renderer's change is `patches/rune/proposed/press-under-the-text.patch`, in the one function
+The renderer's change is `patches/rune/press-under-the-text.patch`, in the one function
 that every press, drag and drop into a field asks. It is for editable text. Text that is only
 selectable, and a field whose app gives the renderer its own line boxes, are as before. The check
 is `packages/components/test/text_foot.py`.
