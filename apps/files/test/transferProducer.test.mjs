@@ -384,7 +384,7 @@ test("a stale listing or a row outside the displayed snapshot never starts a job
   assert.deepEqual(calls, []);
 });
 
-for (const change of ["item", "source", "destination", "selection", "closed"]) {
+for (const change of ["item", "source", "destination", "selection", "closed", "quit state"]) {
   test("a change of " + change + " during identity capture starts no job", linux, async t => {
     const { home, from, to, calls, host } = await controlled(t);
     const cache = new FolderCache(home);
@@ -404,6 +404,7 @@ for (const change of ["item", "source", "destination", "selection", "closed"]) {
     await until(() => reads === 2);
     if (change === "selection") lifetime.abort();
     else if (change === "closed") cache.close();
+    else if (change === "quit state") cache.transfers.end();
     else if (change === "item") {
       await writeFile(join(home, "new"), "replacement");
       await rename(join(home, "new"), join(from, request.name));
@@ -413,7 +414,8 @@ for (const change of ["item", "source", "destination", "selection", "closed"]) {
       await mkdir(path);
     }
     gate.resolve();
-    assert.deepEqual(await pending, { kind: change === "selection" ? "canceled" : "staleListing" });
+    const isCanceled = change === "selection" || change === "quit state";
+    assert.deepEqual(await pending, { kind: isCanceled ? "canceled" : "staleListing" });
     assert.deepEqual(cache.transfers.snapshot().transfers, []);
     assert.deepEqual(calls, []);
   });
