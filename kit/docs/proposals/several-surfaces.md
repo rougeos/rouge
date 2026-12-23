@@ -6,8 +6,8 @@ notifications, the overlays, the launcher. Files wants several windows in one pr
 stand on the same ground, so the core and the protocol are designed once, here.
 
 **(R)** marks what was read in the code on 2026-12-23, **(M)** what was measured, **(P)** what is
-proposed. "Ruled" marks what the kit coordinator has ruled. What a part is, and what happens when one fails, is in
-[desktop-program.md](desktop-program.md) (T809).
+proposed. "Ruled" marks what the kit coordinator has ruled. What a part is, and what happens when
+one fails, is in [desktop-program.md](desktop-program.md) (T809).
 
 ## In short
 
@@ -16,6 +16,7 @@ proposed. "Ruled" marks what the kit coordinator has ruled. What a part is, and 
 - There is still one React tree and one tree in the core. It gets several **roots**: today a
   surface, later a window. Each root is drawn, focused and measured on its own.
 - A batch from the app is applied once. Only the roots it touches are drawn again.
+- Five parts in one program take 276 MB, against 826 MB as five programs (section 1).
 - Most of the backend already works with several roots, because it keeps its tables by node, and a
   node has one number in the whole program. About ten places keep one value for the program.
 - A window needs more than a surface does. Section 5 lists it, so that T820 adds and rewrites
@@ -23,8 +24,40 @@ proposed. "Ruled" marks what the kit coordinator has ruled. What a part is, and 
 
 ## 1. What it costs in memory
 
-Not known yet. A first run could not show that every surface was on the screen, so its figures are
-not given here. The second waits for the build machine.
+**One program with five surfaces takes 276 MB. Five programs with one each take 826 MB (M).** A
+further surface costs about 8 MB in the same program, and about 146 MB as a program of its own.
+
+Five surfaces in the shape of the desktop's own: a bar, a dock, a notification, a sound overlay and
+a launcher with a field and nine rows. MB, the median of three runs:
+
+| Surfaces | One program: shared out | its own | Programs of one surface each: shared out | their own |
+| --- | --- | --- | --- | --- |
+| 1 | 245 | 143 | 243 | 143 |
+| 2 | 246 | 144 | 384 | 275 |
+| 3 | 257 | 154 | 526 | 416 |
+| 5 | 276 | 170 | 826 | 692 |
+
+- "Shared out" is the proportional set size: a page that several programs use is divided among them.
+  "Its own" is what the program wrote itself (private dirty), which nothing else can share.
+- **Threads**: 27 for one program with one surface, 28 with five; 136 for five programs.
+- **The compositor** pays by the surface, not by the program: 7 MB more of shared memory for five
+  surfaces in one program, 6 MB in five.
+- **Taking four of the five away again** gives back little: 4 MB when they are hidden, 7 MB when they
+  are closed, of the 31 MB they had added. What keeps the rest is not known. The compositor's share
+  comes back whole both ways.
+
+How it was measured: the build machine (aarch64), 4 processors, sway at 1920 × 1080 and scale 1, the
+renderer drawing through software Vulkan, `main` at 512891b09 with a trial that opens an overlay for
+each surface. Each reading was taken only once a capture of the display showed every surface in its
+place and none of the others.
+
+What it does not say:
+
+- **The graphics card.** On a real one, the driver's memory and the card's are other numbers. That
+  measurement is the base system's coordinator's, on the test PC (step 5).
+- **Large surfaces.** These are small. A surface's buffers grow with its size and the display's scale.
+- **The final design.** In the trial each surface keeps a copy of the whole tree. Section 4 shares
+  it, so a further surface should cost no more than here.
 
 ## 2. What an app writes
 
@@ -116,8 +149,11 @@ What is kept by node (rectangles, offsets, pictures, lists, templates, drags) st
 **Busy** stays one for the program, since the thread is one. What a surface of the desktop draws
 while it is busy is to be proposed apart (agreed with T809).
 
-**A surface that is not shown** must cost next to nothing (T808's goal). Whether an unmounted one is
-hidden or closed follows from section 1.
+**A surface that is not shown** must cost next to nothing (T808's goal). (P) An unmounted one is
+hidden and kept under its name, as today. Closing it would give back 3 MB more for four of them (M),
+which alone is no reason to change what happens now. Step 2 measures how long each takes to be on
+the screen again; if a closed one is as quick, it is closed. Until then a name is not made up at run
+time, since each new one would leave a hidden surface behind.
 
 ## 5. What a window will need that a surface does not (T820)
 
@@ -158,7 +194,8 @@ An error in one part, and its return, are T809's checks.
 ## 7. The order (P)
 
 1. The tree shared, with one surface as today. Nothing to see; every check stays green.
-2. Several surfaces: `shell.rs` by name, the per-root places above, the events' `root`.
+2. Several surfaces: `shell.rs` by name, the per-root places above, the events' `root`. Measured here:
+   the memory again, and how fast a hidden and a closed surface come back.
 3. `useDisplayScale` (ruled: part of this task) and keys by root; `display` by name.
 4. The checks, `shell-surfaces.md`, `changes.md`.
 5. The memory on the test PC's graphics card, by the base system's coordinator.
