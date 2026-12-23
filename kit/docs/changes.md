@@ -43,6 +43,11 @@ Each entry says what changed, and one of:
     a text that fits.
   - A dialog's title stays a fixed phrase, cut at its end. The name goes in the description, which
     wraps, or in a text of your own with the class.
+- **Note. In dev mode, an error no longer leaves the window blank** (T823; [threads.md](threads.md),
+  "An error that nothing catches, in dev mode"). A controller (`useName.ts`) can gain or lose a hook
+  while the app runs: its component starts anew. An error of a render or an effect that no boundary
+  catches is shown in the window, and the app is drawn again at the next save. One in a timer or a
+  promise still ends the app's thread.
 
 - **New. An element can appear from, and leave to, a size you choose** (T310; docs/protocol.md,
   "From and to a size").
