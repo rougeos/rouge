@@ -10,6 +10,7 @@ import type { FC } from "react";
 import { THINGS, type Hue } from "./catalog.ts";
 import { STRUCTURES, type StructureId } from "./structures.ts";
 import { verdictOf } from "./test-list.ts";
+import { LAPTOP_BATTERY, useBatteryStatus } from "./useBatteryStatus.ts";
 import { COMPUTER, useSystem } from "./useSystem.ts";
 import { AreaTile } from "./areaTile.tsx";
 import { PaneLookContext } from "./paneLook.ts";
@@ -231,7 +232,8 @@ export const UpdatesBackup = screen("Updates & Backup", "updates", "The system's
 export const BatteryStorage = screen("Battery & Storage", "battery", "The battery: its level over the last 24 hours or 10 days (press an hour or a day), the screen-on time, what used it, its health where the battery reports it, a charge limit where the hardware supports it; then the power mode, sleep; the disk at a glance; starting over, apart at the end.");
 
 // The battery's room in every organization, and its states.
-const DESKTOP: readonly Fake[] = [fake(useSystem, () => ({ ...COMPUTER, battery: undefined }))];
+const NOTHING_RECORDED = fake(useSystem, () => ({ ...COMPUTER, batteryRecord: undefined, batteryLastFull: undefined, batteryWattHours: undefined }));
+const DESKTOP: readonly Fake[] = [fake(useBatteryStatus, () => ({ status: "noBattery" })), NOTHING_RECORDED];
 const W = 880;
 const H = 700;
 const TALL = 1320;
@@ -266,3 +268,62 @@ export const BatteryStates = entry("Settings: battery: an afternoon, ten days, a
     <Note $width="apart">{`On a computer with no battery, what is about the battery is not shown, the room is named for what is left (Power & Storage), and the power mode and sleep stay. ${FAKE}`}</Note>
   </Page>
 ), { group: GROUP, size: [1904, 2180], padding: 24, background: "sunken" });
+
+// What the computer cannot say (T498's battery controller, by its own states): one entry each,
+// over the same screen. The rule is one: a missing figure is a missing row, never a zero and
+// never an older value.
+const missing = (title: string, height: number, fakes: readonly Fake[], note: string) => entry(`Settings: ${title}`, () => (
+  <Page>
+    <Fakes fakes={fakes}><Settings structure="rooms" initialPlace={{ area: "battery" }} height={height} testID="settings-missing" /></Fakes>
+    <Note $width="window">{`${note} ${FAKE}`}</Note>
+  </Page>
+), { group: GROUP, size: [1028, height + 160], padding: 24, background: "sunken" });
+
+export const BatteryNone = missing("battery missing: no battery", 680, DESKTOP,
+  "A computer with no battery: nothing about the battery is there, not even an empty graph. The room is Power & Storage, with the power mode and sleep.");
+export const BatteryNoHistory = missing("battery missing: no history yet", 760, [NOTHING_RECORDED],
+  "The first day: the live level is shown, and one line in the graph's place says it fills as the computer is used. The list of what used the battery comes with the record, and the last full charge once there has been one.");
+export const BatteryNoHealth = missing("battery missing: no health figure", 1340, [fake(useBatteryStatus, () => ({ ...LAPTOP_BATTERY, health: undefined, chargeCycles: undefined }))],
+  "A battery that does not report its health: the rows are left out, not shown as unknown. The charge limit stays.");
+export const BatteryUnknown = missing("battery missing: not known yet", 680, [fake(useBatteryStatus, () => ({ status: "unknown" }))],
+  "No answer yet: said in words, with no older reading. The room keeps its name, since this does not mean there is no battery.");
+export const BatteryNoService = missing("battery missing: cannot be read", 680, [fake(useBatteryStatus, () => ({ status: "noService" }))],
+  "The power service does not answer: one line says so, and that it comes back by itself. What is only a preference (the power mode, the percentage in the menu bar) stays.");
+
+export const BatteryPartial = entry("Settings: battery missing: single readings", () => (
+  <Page>
+    <Apart>
+      <Labelled><Caption>Charging, no time to full; charge cycles, no capacity</Caption>
+        <Fakes fakes={[NOTHING_RECORDED, fake(useBatteryStatus, () => ({ ...LAPTOP_BATTERY, state: "charging", timeToEmpty: undefined, health: undefined }))]}>
+          <Settings structure="rooms" initialPlace={{ area: "battery" }} width={W} height={H} testID="settings-partial-charging" />
+        </Fakes>
+      </Labelled>
+      <Labelled><Caption>A battery that does not give its level</Caption>
+        <Fakes fakes={[NOTHING_RECORDED, fake(useBatteryStatus, () => ({ ...LAPTOP_BATTERY, level: undefined, timeToEmpty: undefined, chargeCycles: undefined }))]}>
+          <Settings structure="rooms" initialPlace={{ area: "battery" }} width={W} height={H} testID="settings-partial-level" />
+        </Fakes>
+      </Labelled>
+    </Apart>
+    <Note $width="apart">{`Each reading of a battery may be missing by itself: the others stand. ${FAKE}`}</Note>
+  </Page>
+), { group: GROUP, size: [1904, 860], padding: 24, background: "sunken" });
+
+const NOT_MEASURED: readonly Fake[] = [fake(useSystem, () => ({
+  ...COMPUTER,
+  disk: { ...COMPUTER.disk!, used: COMPUTER.disk!.used.map((u) => (u.tone === "history" ? { ...u, gigabytes: undefined } : u)) },
+}))];
+const NO_DISK: readonly Fake[] = [fake(useSystem, () => ({ ...COMPUTER, disk: undefined }))];
+
+export const StorageMissing = entry("Settings: storage missing: no figure", () => (
+  <Page>
+    <Apart>
+      <Labelled><Caption>File history has not been measured</Caption>
+        <Fakes fakes={NOT_MEASURED}><Settings structure="rooms" initialPlace={{ area: "battery", thing: "storage" }} width={W} height={480} testID="settings-storage-part" /></Fakes>
+      </Labelled>
+      <Labelled><Caption>The disk cannot be read</Caption>
+        <Fakes fakes={NO_DISK}><Settings structure="rooms" initialPlace={{ area: "battery", thing: "storage" }} width={W} height={480} testID="settings-storage-none" /></Fakes>
+      </Labelled>
+    </Apart>
+    <Note $width="apart">{`A part with no figure has no name in the key; what the parts do not account for is Everything Else, so the bar still adds up to what the disk says is used. With no answer from the disk, the bar's row is not there. ${FAKE}`}</Note>
+  </Page>
+), { group: GROUP, size: [1904, 640], padding: 24, background: "sunken" });

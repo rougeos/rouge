@@ -8,6 +8,8 @@ import { appWindow, camera, folderOpen, headphones, keyboard as keyboardIcon, la
 import { Button, Column, Dialog, SegmentedControl } from "@rouge-kit/components";
 import type { Hue, Setting } from "./catalog.ts";
 import type { SettingValue } from "./useSettingValues.ts";
+import { batteryLine } from "./shown.ts";
+import { useBatteryStatus } from "./useBatteryStatus.ts";
 import { useSystem } from "./useSystem.ts";
 import { accountsGlyph, backupGlyph, powerGlyph, updateGlyph } from "./glyphs.ts";
 import { AccentChooser } from "./accentChooser.tsx";
@@ -75,7 +77,9 @@ export const CustomSetting: FC<CustomSettingProps> = props => {
   const id = setting.id;
   const get = (key: string, fallback: SettingValue) => values.get(key) ?? fallback;
   const set = (key: string) => (v: SettingValue) => onChange(key, v);
-  const battery = system.battery;
+  const battery = useBatteryStatus();
+  const level = battery.status === "battery" ? battery.level : undefined;
+  const lastFull = battery.status === "battery" ? system.batteryLastFull : undefined;
   const range = get("battery.range", "day") === "days" ? "days" : "day";
   const selectedValue = Number(get("battery.selected", -1));
   const selected = selectedValue >= 0 ? selectedValue : undefined;
@@ -186,16 +190,18 @@ export const CustomSetting: FC<CustomSettingProps> = props => {
       {id === "agents.access" ? (
         <ItemRows testID={`${testID}-list`} items={strings.agentsReach.map(([what, how]) => ({ id: what!, title: what!, value: how!, goesIn: true }))} />
       ) : null}
-      {id === "battery.status" && battery ? (
-        <StatusPanel icon={powerGlyph} hue="green" headline={strings.batteryLeft(battery.level, battery.left)} detail={strings.lastFull(battery.lastFull)}
-          meter={battery.level / 100} action={undefined} testID={`${testID}-status`} />
+      {id === "battery.status" ? (
+        <StatusPanel icon={powerGlyph} hue="green" headline={batteryLine(battery)} meter={level != null ? level / 100 : undefined} action={undefined} testID={`${testID}-status`}
+          detail={battery.status === "noService" ? strings.batteryComesBack : lastFull != null ? strings.lastFull(lastFull) : undefined} />
       ) : null}
-      {id === "battery.history" && battery ? (
-        <BatteryHistory battery={battery} range={range} selected={selected} testID={`${testID}-history`} onChange={onChange} />
+      {id === "battery.history" ? (
+        <BatteryHistory record={system.batteryRecord} range={range} selected={selected} testID={`${testID}-history`} onChange={onChange} />
       ) : null}
-      {id === "battery.usage" && battery ? <BatteryUsage battery={battery} range={range} selected={selected} testID={`${testID}-usage`} /> : null}
-      {id === "battery.health" && battery?.health ? <BatteryHealth health={battery.health} testID={`${testID}-health`} /> : null}
-      {id === "storage.bar" ? <StorageBar total={system.disk.total} used={system.disk.used} testID={`${testID}-bar`} /> : null}
+      {id === "battery.usage" && system.batteryRecord ? <BatteryUsage record={system.batteryRecord} range={range} selected={selected} testID={`${testID}-usage`} /> : null}
+      {id === "battery.health" && battery.status === "battery" ? (
+        <BatteryHealth capacity={battery.health} cycles={battery.chargeCycles} wattHours={system.batteryWattHours} testID={`${testID}-health`} />
+      ) : null}
+      {id === "storage.bar" && system.disk ? <StorageBar total={system.disk.total} free={system.disk.free} used={system.disk.used} testID={`${testID}-bar`} /> : null}
       {id === "about.summary" ? (
         <PersonCard name={system.computer.name} initials={undefined} tile={{ icon: laptop, hue: "silver" }} action={undefined} testID={`${testID}-card`}
           lines={[system.computer.model, `${system.computer.chip}, ${system.computer.memory}`, `Version ${system.computer.version}`]} />

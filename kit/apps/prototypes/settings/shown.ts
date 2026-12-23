@@ -1,0 +1,60 @@
+// What is shown when the computer cannot say something. A reading that is missing takes its row
+// with it, and never becomes a zero or an older value; one that cannot be read just now is said
+// once, in the battery's status. Used by the pages and by search, so that a result never leads
+// to a row that is not there.
+import type { Setting, Thing } from "./catalog.ts";
+import type { BatteryStatusController } from "./useBatteryStatus.ts";
+import type { SystemController } from "./useSystem.ts";
+import { strings } from "./strings.ts";
+
+export const isShown = (setting: Setting, battery: BatteryStatusController, system: SystemController): boolean => {
+  if (battery.status === "noBattery" && setting.needsBattery) {
+    return false;
+  }
+  switch (setting.id) {
+    case "battery.history":
+    case "battery.limit":
+      return battery.status === "battery";
+    case "battery.usage":
+      return battery.status === "battery" && system.batteryRecord != null;
+    case "battery.health":
+      return battery.status === "battery" && (battery.health != null || battery.chargeCycles != null);
+    case "storage.bar":
+      return system.disk != null;
+    default:
+      return true;
+  }
+};
+
+/** The battery now, in words: only what is known of it. */
+export const batteryLine = (battery: BatteryStatusController): string => {
+  if (battery.status !== "battery") {
+    return battery.status === "noService" ? strings.batteryNoService : strings.batteryUnknown;
+  }
+  const { level, state, timeToEmpty, timeToFull } = battery;
+  if (level == null) {
+    return strings.batteryNoLevel;
+  }
+  const percent = Math.round(level);
+  switch (state) {
+    case "charging":
+      return timeToFull != null ? strings.batteryFullIn(percent, strings.about(timeToFull)) : strings.batteryCharging(percent);
+    case "full":
+      return strings.batteryFull(percent);
+    case "notCharging":
+      return strings.batteryHeld(percent);
+    default:
+      return timeToEmpty != null ? strings.batteryLeft(percent, strings.about(timeToEmpty)) : `${percent}%`;
+  }
+};
+
+/** What a row that leads to a thing says under its title: nothing where the reading is missing. */
+export const summaryOf = (thing: Thing, battery: BatteryStatusController, system: SystemController): string | undefined => {
+  if (thing.id === "battery") {
+    return battery.status === "battery" ? batteryLine(battery) : undefined;
+  }
+  if (thing.id === "storage") {
+    return system.disk != null ? strings.diskFreeShort(system.disk.free) : undefined;
+  }
+  return thing.summary;
+};

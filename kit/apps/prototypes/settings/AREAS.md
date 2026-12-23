@@ -78,6 +78,11 @@ The touchpad pipeline's draft list (T271, not yet seen by the owner), all applie
   - **Health**, where the hardware reports it: a plain condition first ("Normal", or "Service Recommended" below 80%), then the capacity now against when new, as a bar and in watt-hours, and the charge cycles.
   - **Limit charging to 80%**, where the hardware supports it (the standard interface's charge thresholds).
   - **On a desktop with no battery** (lean): the room is named "Power & Storage" and shows the power mode and sleep only; the battery's level, history, usage, health and limit are not there. The other way, an empty battery section saying there is none, adds a row that answers no question.
+  - **What the computer cannot say** (the desktop coordinator, 2026-12-23; drawn in the entries "Settings: battery missing: …"). A missing figure is a missing row, never a zero and never an older value, and search does not offer the row either.
+    - No battery: nothing about a battery on the page. Only this answer makes it the desktop's page.
+    - No history yet: the live level, and one line in the graph's place that says it fills as the computer is used.
+    - No health figure: its rows are left out. Capacity and charge cycles are each shown without the other.
+    - Not known yet, or the battery cannot be read just now: said in words, with no reading. The history, what used it, the health and the charge limit wait with it; the power mode, the percentage in the menu bar and sleep stay, since they are preferences.
   - The data each needs from the base system, for its coordinator (the level over time is queued there as its own task; this design assumes it exists):
     - Level, charging state, time to empty or full: the kernel's power-supply interface, as a battery service reports it today.
     - A history of level and charging kept at least 10 days, a sample every few minutes and at each change, across sleep and restarts, readable by the user. Sleep and wake times, to draw the gaps.
@@ -86,6 +91,7 @@ The touchpad pipeline's draft list (T271, not yet seen by the owner), all applie
     - Health: capacity now against design capacity, and the cycle count, from the same interface, where the hardware reports them. Nothing shown where it does not.
     - Charge limit: the start and end thresholds, where supported, set by the battery service on Settings' behalf.
 - **Storage**: the disk at a glance; erasing the computer; resetting your account. D25, spec 04 §10, D155, Q31.
+  - A part that has not been measured is left out of the key, and what the parts do not account for is "Everything Else", so the bar still adds up to what the disk says is used. When the disk cannot be read, the bar's row is not there.
 
 ### Accessibility
 

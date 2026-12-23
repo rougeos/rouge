@@ -1,10 +1,10 @@
 // The battery's health, where the battery reports it: a plain sentence first ("Normal", or
 // "Service Recommended"), then what it is made of: the charge it holds now against when it was
-// new, as a bar, and the charge cycles counted so far.
+// new, as a bar, and the charge cycles counted so far. A figure the battery does not give has no
+// row; with neither, the page leaves the whole part out (shown.ts).
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Column, Row } from "@rouge-kit/components";
-import type { Battery } from "./useSystem.ts";
 import { FormRow } from "./formRow.tsx";
 import { strings } from "./strings.ts";
 
@@ -13,7 +13,9 @@ import { strings } from "./strings.ts";
 //
 
 interface BatteryHealthProps {
-  readonly health: NonNullable<Battery["health"]>;
+  readonly capacity: number | undefined;
+  readonly cycles: number | undefined;
+  readonly wattHours: string | undefined;
   readonly testID: string;
 }
 
@@ -57,23 +59,29 @@ const Fill = tiwi.view`
 //
 
 export const BatteryHealth: FC<BatteryHealthProps> = props => {
-  const { health, testID } = props;
-  const isWorn = health.capacity < 80;
+  const { capacity, cycles, wattHours, testID } = props;
+  const isWorn = capacity != null && capacity < 80;
 
   return (
     <Layout role="group" aria-label={strings.batteryHealth} testID={testID}>
-      <FormRow label={strings.batteryCondition} description={isWorn ? strings.wornNote : strings.normalNote(health.capacity)} isFirst testID={`${testID}-condition`}>
-        <Value $warning={isWorn}>{health.condition}</Value>
-      </FormRow>
-      <FormRow label={strings.capacity} description={health.wattHours} testID={`${testID}-capacity`}>
-        <Meter role="none">
-          <Track role="none"><Fill role="none" style={{ w: `${health.capacity}%` }} /></Track>
-          <Value>{`${health.capacity}%`}</Value>
-        </Meter>
-      </FormRow>
-      <FormRow label={strings.cycles} description={undefined} testID={`${testID}-cycles`}>
-        <Value>{String(health.cycles)}</Value>
-      </FormRow>
+      {capacity != null ? (
+        <FormRow label={strings.batteryCondition} description={isWorn ? strings.wornNote : strings.normalNote(Math.round(capacity))} isFirst testID={`${testID}-condition`}>
+          <Value $warning={isWorn}>{isWorn ? strings.conditionWorn : strings.conditionNormal}</Value>
+        </FormRow>
+      ) : null}
+      {capacity != null ? (
+        <FormRow label={strings.capacity} description={wattHours} testID={`${testID}-capacity`}>
+          <Meter role="none">
+            <Track role="none"><Fill role="none" style={{ w: `${Math.min(100, capacity)}%` }} /></Track>
+            <Value>{`${Math.round(capacity)}%`}</Value>
+          </Meter>
+        </FormRow>
+      ) : null}
+      {cycles != null ? (
+        <FormRow label={strings.cycles} description={undefined} isFirst={capacity == null} testID={`${testID}-cycles`}>
+          <Value>{String(cycles)}</Value>
+        </FormRow>
+      ) : null}
     </Layout>
   );
 };

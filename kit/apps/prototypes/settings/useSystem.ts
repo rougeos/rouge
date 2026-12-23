@@ -66,7 +66,8 @@ export interface UpdateState {
 
 export interface DiskUse {
   readonly label: string;
-  readonly gigabytes: number;
+  /** Undefined while it has not been measured: its part is left out, never drawn as zero. */
+  readonly gigabytes: number | undefined;
   readonly tone: "apps" | "files" | "system" | "history";
 }
 
@@ -78,18 +79,13 @@ export interface BatteryShare {
   readonly isSystem?: boolean;
 }
 
-export interface Battery {
-  readonly level: number;
-  readonly left: string;
-  readonly isCharging: boolean;
-  readonly lastFull: string;
+/** What the computer has recorded of the battery over time (its state now: useBatteryStatus.ts). */
+export interface BatteryRecord {
   /** The last 24 hours, every half hour from 5 PM yesterday: the level, and whether it was charging. */
   readonly day: { readonly levels: readonly number[]; readonly charging: readonly boolean[]; readonly screenMinutes: readonly number[] };
   /** The last 10 days: the battery used each day (100 is one full charge) and the hours the screen was on. */
   readonly days: { readonly labels: readonly string[]; readonly used: readonly number[]; readonly screenHours: readonly number[] };
   readonly usage: { readonly day: readonly BatteryShare[]; readonly afternoon: readonly BatteryShare[]; readonly days: readonly BatteryShare[] };
-  /** Where the hardware reports it. */
-  readonly health: { readonly condition: string; readonly capacity: number; readonly wattHours: string; readonly cycles: number } | undefined;
 }
 
 export interface SystemController {
@@ -105,9 +101,13 @@ export interface SystemController {
   readonly apps: readonly InstalledApp[];
   readonly backup: BackupState;
   readonly update: UpdateState;
-  /** None on a computer without a battery (a desktop). */
-  readonly battery: Battery | undefined;
-  readonly disk: { readonly total: number; readonly used: readonly DiskUse[] };
+  /** None until something has been recorded. */
+  readonly batteryRecord: BatteryRecord | undefined;
+  /** When it was last full, and its capacity in watt-hours now and when new, where known. */
+  readonly batteryLastFull: string | undefined;
+  readonly batteryWattHours: string | undefined;
+  /** None when the disk cannot be read. `free` is the disk's own answer, never worked out from the parts. */
+  readonly disk: { readonly total: number; readonly free: number; readonly used: readonly DiskUse[] } | undefined;
   readonly displays: readonly { readonly name: string; readonly isMain: boolean }[];
 }
 
@@ -148,8 +148,9 @@ export const COMPUTER: SystemController = {
   ],
   backup: { state: "ok", last: "20 minutes ago", next: "in 40 minutes", destination: "Backup Drive", oldest: "March 3, 2026" },
   update: { state: "current", version: "1.4", checked: "today at 9:12 AM", previous: "1.3", previousDate: "December 2" },
-  battery: {
-    level: 46, left: "about 4 hours", isCharging: false, lastFull: "this morning at 8:30 AM",
+  batteryLastFull: "this morning at 8:30 AM",
+  batteryWattHours: "53.2 of 58.5 Wh",
+  batteryRecord: {
     day: {
       levels: [
         70, 68, 66, 64, 62, 60, 58, 57, 56, 55, 54, 53,
@@ -191,9 +192,8 @@ export const COMPUTER: SystemController = {
         { name: "The Screen and the System", percent: 29, detail: "The display, Wi-Fi, and what no app can be given", isSystem: true },
       ],
     },
-    health: { condition: "Normal", capacity: 91, wattHours: "53.2 of 58.5 Wh", cycles: 214 },
   },
-  disk: { total: 512, used: [
+  disk: { total: 512, free: 212, used: [
     { label: "Apps", gigabytes: 61, tone: "apps" },
     { label: "Your Files", gigabytes: 188, tone: "files" },
     { label: "System", gigabytes: 14, tone: "system" },

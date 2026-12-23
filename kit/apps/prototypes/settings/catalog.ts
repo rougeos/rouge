@@ -51,6 +51,8 @@ export interface Setting {
 export interface SettingGroup {
   readonly title?: string;
   readonly footnote?: string;
+  /** The setting the footnote is about, where it is about one: it goes when that one is not shown. */
+  readonly footnoteFor?: string;
   readonly items: readonly Setting[];
 }
 
@@ -60,7 +62,7 @@ export interface Thing {
   readonly icon: Icon;
   readonly hue: Hue;
   /** What a row that links to it says under its title. */
-  readonly summary: string;
+  readonly summary: string | undefined;
   /** How many of its groups a room shows before "All … Settings" (the most used first). */
   readonly essentials: number;
   readonly groups: readonly SettingGroup[];
@@ -427,7 +429,7 @@ export const THINGS: readonly Thing[] = [
       { title: "What Used the Battery", footnote: "Estimates, from the time each app used the processor and the screen. What cannot be given to one app is counted as the system's.", items: [
         { id: "battery.usage", title: "Battery Usage", control: custom, needsBattery: true, also: ["battery usage", "drain", "drained", "draining", "drains battery", "what uses battery", "this afternoon", "energy use", "power hungry"] },
       ] },
-      { title: "Health", footnote: "Shown where the battery reports it.", items: [
+      { title: "Health", footnote: "Shown where the battery reports it.", footnoteFor: "battery.health", items: [
         { id: "battery.health", title: "Battery Health", control: custom, needsBattery: true, also: ["battery health", "cycle count", "cycles", "worn out", "capacity", "maximum capacity", "condition", "replace battery", "service battery"] },
         { id: "battery.limit", title: "Limit Charging to 80%", description: "The battery lasts more years when it is not kept full. Where the hardware supports it.", control: off(), needsBattery: true, also: ["charge limit", "charging threshold", "optimized charging", "preserve battery", "80 percent"] },
       ] },

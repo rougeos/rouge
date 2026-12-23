@@ -22,6 +22,8 @@ import { searchSettings, searchThings } from "./search.ts";
 import { areasOf, contentsOf, STRUCTURES, type Area, type StructureId } from "./structures.ts";
 import { homeOf } from "./test-list.ts";
 import { useSettingValues, type SettingValue } from "./useSettingValues.ts";
+import { isShown, summaryOf } from "./shown.ts";
+import { useBatteryStatus } from "./useBatteryStatus.ts";
 import { useSystem } from "./useSystem.ts";
 import { AppPage } from "./appPage.tsx";
 import { AreaRow } from "./areaRow.tsx";
@@ -172,9 +174,11 @@ const KEYS = ["*", "Backspace", "Escape", "Enter"];
 export const Settings: FC<SettingsProps> = props => {
   const { structure: structureId, initialPlace, initialQuery = "", initialMark, initialValues, width = 980, height = 680, isAppWindow, testID = "settings" } = props;
   const structure = STRUCTURES[structureId];
-  // Without a battery (a desktop), the battery's room is named for what is left in it: power.
+  // Without a battery (a desktop), the battery's room is named for what is left in it: power. Only
+  // "no battery" does this: a battery that cannot be read just now keeps its room and its name.
   const system = useSystem();
-  const hasBattery = system.battery != null;
+  const battery = useBatteryStatus();
+  const hasBattery = battery.status !== "noBattery";
   const named = (a: Area): Area => hasBattery ? a : { ...a, title: a.title === "Battery" ? strings.noBattery : a.title.replace("Battery & Storage", strings.noBatteryRoom) };
   const contentsLine = (a: Area) => hasBattery ? contentsOf(a) : contentsOf(a).replace("Battery & Power", strings.noBattery);
   const areas = areasOf(structure).map(named);
@@ -186,8 +190,12 @@ export const Settings: FC<SettingsProps> = props => {
   const [mark, setMark] = useState<string | undefined>(initialMark);
   const keysRef = useRef<HostNode>(null);
 
-  const hits = useMemo(() => searchSettings(query), [query]);
-  const places = useMemo(() => searchThings(query), [query]);
+  const hits = useMemo(() => searchSettings(query).filter((h) => isShown(h.placed.setting, battery, system)), [query, battery, system]);
+  const places = useMemo(() => searchThings(query).map((t) => ({
+    ...t,
+    title: t.id === "battery" && !hasBattery ? strings.noBattery : t.title,
+    summary: summaryOf(t, battery, system),
+  })), [query, battery, system, hasBattery]);
   const isSearching = query.trim() !== "";
 
   // The keys go to the window's content from the start, so that typing needs no click first.

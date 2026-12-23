@@ -4,7 +4,9 @@
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Column, Row } from "@rouge-kit/components";
-import type { Setting, Thing } from "./catalog.ts";
+import type { Setting, SettingGroup, Thing } from "./catalog.ts";
+import { isShown } from "./shown.ts";
+import { useBatteryStatus } from "./useBatteryStatus.ts";
 import { useSystem } from "./useSystem.ts";
 import type { SettingValue } from "./useSettingValues.ts";
 import { FormGroup } from "./formGroup.tsx";
@@ -56,10 +58,12 @@ const HeadingText = tiwi.text`
 
 export const ThingSection: FC<ThingSectionProps> = props => {
   const { thing, isWhole, hasHeading, values, markedId, testID, onChange, onOpenThing, onOpenApp } = props;
-  // On a computer without a battery, what is about the battery is not shown, and a group left
-  // empty goes with it.
-  const hasBattery = useSystem().battery != null;
-  const shows = (s: Setting) => !s.isDeeper && (hasBattery || !s.needsBattery);
+  // What the computer has not, or cannot say, is not shown, and a group left empty goes with it.
+  const system = useSystem();
+  const battery = useBatteryStatus();
+  const hasBattery = battery.status !== "noBattery";
+  const shows = (s: Setting) => !s.isDeeper && isShown(s, battery, system);
+  const footnoteOf = (g: SettingGroup) => (g.footnoteFor == null || g.items.some((s) => s.id === g.footnoteFor && shows(s)) ? g.footnote : undefined);
   const groups = (isWhole ? thing.groups : thing.groups.slice(0, thing.essentials)).filter((g) => g.items.some(shows));
   const title = thing.id === "battery" && !hasBattery ? strings.noBattery : thing.title;
   const hasMore = !isWhole && thing.groups.length > thing.essentials;
@@ -72,7 +76,7 @@ export const ThingSection: FC<ThingSectionProps> = props => {
         </Heading>
       ) : null}
       {groups.map((group, g) => (
-        <FormGroup key={g} title={group.title} footnote={group.footnote} testID={`${testID}-g${g}`}>
+        <FormGroup key={g} title={group.title} footnote={footnoteOf(group)} testID={`${testID}-g${g}`}>
           {group.items.filter(shows).map((setting, i) => (
             <SettingRow
               key={setting.id}

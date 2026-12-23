@@ -88,7 +88,21 @@ export const strings = {
   agentsReach: [["Your Files", "Can Read and Change"], ["Apps' Data", "Cannot Reach"], ["Settings", "Cannot Reach"], ["Passwords and Keys", "Cannot Reach"]],
   // Battery and storage.
   batteryLeft: (pct: number, left: string) => `${pct}%, ${left} left`,
-  usedMost: "Used Most in the Last 24 Hours",
+  batteryFullIn: (pct: number, time: string) => `${pct}%, charging, full in ${time}`,
+  batteryCharging: (pct: number) => `${pct}%, charging`,
+  batteryFull: (pct: number) => `${pct}%, fully charged`,
+  batteryHeld: (pct: number) => `${pct}%, plugged in, not charging`,
+  batteryNoLevel: "The battery's level is not known",
+  batteryUnknown: "The battery's state is not known yet",
+  batteryNoService: "The battery cannot be read just now",
+  batteryComesBack: "It shows here again by itself.",
+  /** A time left, to the hour, or to five minutes under an hour. */
+  about: (seconds: number) => {
+    const minutes = Math.max(5, Math.round(seconds / 300) * 5);
+    const hours = Math.round(minutes / 60);
+    return minutes < 60 ? `about ${minutes} minutes` : `about ${hours} ${hours === 1 ? "hour" : "hours"}`;
+  },
+  historyEmpty: "Nothing is recorded yet. The graph fills as the computer is used.",
   lastFull: (when: string) => `Last charged to 100% ${when}.`,
   batteryOverTime: "The Battery Over Time",
   batteryLevel: "Battery Level",
@@ -113,6 +127,8 @@ export const strings = {
   onDay: (day: string) => (day === "Today" ? "Today" : `On ${day}`),
   batteryHealth: "Battery Health",
   batteryCondition: "Condition",
+  conditionNormal: "Normal",
+  conditionWorn: "Service Recommended",
   normalNote: (pct: number) => `It holds ${pct}% of the charge it held when new.`,
   wornNote: "It holds much less than when it was new. A service center can replace it.",
   capacity: "Capacity",
@@ -120,6 +136,8 @@ export const strings = {
   noBattery: "Power",
   noBatteryRoom: "Power & Storage",
   diskFree: (free: number, total: number) => `${free} GB free of ${total} GB`,
+  diskFreeShort: (free: number) => `${free} GB free`,
+  diskRest: "Everything Else",
   // About.
   aboutModel: "Model",
   aboutChip: "Processor",

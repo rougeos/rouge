@@ -143,7 +143,7 @@ export const SearchResults: FC<SearchResultsProps> = props => {
           <AreaTile icon={t.icon} hue={t.hue} size="medium" />
           <Texts role="none">
             <Title>{t.title}</Title>
-            <Where>{t.summary}</Where>
+            {t.summary != null ? <Where>{t.summary}</Where> : null}
           </Texts>
           <End role="none"><Icon icon={chevronRight} size={14} /></End>
         </Hit>
