@@ -69,6 +69,7 @@ T997 checks the existing previews and open work against Kit’s new style checks
    - T1004 filters the choices from one read by extension, local name or file type. Keep a missing saved app visible and keep the selected type when the list refreshes.
    - T1006 keeps an invited file type available even if it has no installed viewer and is absent from the list. Follow the current choice when the list changes. A late invitation must leave a newer selection alone.
    - T1009 rehearses a slow or unavailable list with Kit’s public readers. Keep the invitation through a retry. A failed read cannot tell us which apps are installed.
+   - T1012 connects the Settings controller to the two public Kit readers in T999. Share a pending list read and withhold old results until the current list is available.
    - T921 opens a selection of documents in one call to Kit T850. Keep the order and each file’s result. If a viewer takes only part of the selection, never resend a document automatically.
    - T1002 checks opening one row as the selection changes. Keep the invoked file until the controller can open that exact row once. Drop an unsubmitted request if the file, folder or selection changes. Once sent, follow T925. Kit T1001 covers the shared Table action during rename.
    - T925 keeps an explicit Open request alive while the viewer starts, even when the person browses elsewhere. Discard outdated chooser results and keep explicit cancellation available.
