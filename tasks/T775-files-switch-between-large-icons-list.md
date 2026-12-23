@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:57Z
+updated: 2026-12-23T12:07Z
 parent: T117
 ---
 
@@ -28,3 +28,14 @@ Use the same folder, selection and search across three views. Large icons follow
 - 2026-12-23T11:55Z started: Coordinating the switch and grid with the T776 columns sample in the same Files window. Start from the list and generated fixtures. T777 covers the reusable grid.
 - 2026-12-23T11:57Z started: Coordinating one Files sample with the T776 columns and the Kit T777 grid. Both views use the sorted and filtered rows, exact selection keys and existing history. No free placement.
 - 2026-12-23T11:57Z Agreed T776 FilesColumns props and shared sorter with the columns agent. Asked Kit for an accessible grid with row keys, visible rows, picture and icon, reveal, selection and double click. Using the current toolbar’s SegmentedControl and the existing Files list. Same 9e2d8aa29 Files and canvas base as T771.
+- 2026-12-23T12:01Z The toolbar now uses the same three icon choices as Kit’s Files prototype. The real list and generated thumbnails drew with the matching host. The shared sorter retains exact keys for long labels, raw FF and a literal escape under Projects/Atlas/Maps. Narrow search and two-scale fixtures are running.
+  - Kit supplied the T777 IconGrid type in #5427. The Files adapter is staged separately until the control arrives. The columns agent is preparing selected-picture details. The sample is not registered.
+- 2026-12-23T12:02Z The standard list, narrow filtered listing and nested names drew at both scales with the existing module. The first stage finished at 12:01:45 UTC. Mac checks paused under shared memory pressure. Waiting for the actual T777 control and updated columns before requesting the combined design drawings.
+- 2026-12-23T12:02Z Applied the T776 two-file patch. It gives a selected image a contained preview and shows the full name in the adjacent pane. Kit T779 tracks automatic focus on a neighboring list. The combined pass will also cover the columns at 2×.
+- 2026-12-23T12:03Z Shared Mac slot reopened at 12:02 UTC. Waited for each check separately. Updated columns and list typecheck passed, and three light and dark column scenes drew at both scales in the real shared window within seven seconds.
+  - A selected picture fits without cropping. The narrow nested selection wraps the long label in the adjacent pane. Kit’s grid adapter is staged against the proposed types. Native controls and the complete round are still pending.
+- 2026-12-23T12:06Z The combined Folder Views design now uses Kit’s draft IconGrid, the current Files list and the T776 columns, with the same generated selection, sort and navigation state.
+  - Focused Files types passed. Ten presets drew in light and dark at both scales in the shared Mac slot. The 96 pt grid fits three items across at 680 pt and five at 980 pt, with two lines for long names.
+  - The live switch and keyboard are unverified. Moving focus between columns with arrows awaits T779. The design is with Apps for review.
+- 2026-12-23T12:07Z Reviewed offscreen light and dark samples at 1× and 2×. The draft uses 96 pt icons. Narrow, ordinary and wide samples fit three, five and seven tiles across. The same picture is selected in Icons, List and Columns. The search example keeps two matches and the nested sample shows Home, Projects and Atlas together.
+  - The design keeps view switching separate from shared navigation, selection and search. Interactive keyboard and pointer behavior still need review. T779 covers focus across columns.

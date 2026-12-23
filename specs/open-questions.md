@@ -122,8 +122,6 @@ Numbers are given out in ranges, so that two coordinators never take the same on
 | Q507 | How long should a sort change stay in one window, and should there be an explicit way to remember it for a folder across windows? | owner | [Files comparison](16-files-app.md#folder-sort-options) (T637) | The owner leans toward one default with local changes and asked to compare the options. Window restoration under D501 remains separate. |
 | Q512 | At 100% in Preview, does an image pixel fill one screen pixel or one point? How should a second document and a PDF open? | owner | [Preview](17-first-party-apps.md) (T685, T668) | The owner wants the window to fit the image above its minimum size (T643). At 1× the two units coincide. |
 | Q513 | Should the desktop’s shared portal service handle Open and Save requests to Files so the caller gets an error if Files hangs? | owner | [Files dialogs](16-files-app.md#quick-look-and-native-file-dialogs) (T692, T340, T341) | Files draws the dialogs in its own process (D509). T625 covers access to a confirmed selection separately. |
-| Q515 | Should moving a file to Trash remove it from ordinary app access to Home? | owner | [Files](16-files-app.md#trash-and-restore-under-review) (T721, T723, OS T724) | The proposed first version covers Undo and Put Back within Home. Q179 covers which files an app may send to Trash. |
-| Q516 | Should a replacement at the same path inherit the selection when Files reopens? | owner | [Files](16-files-app.md#restoring-a-selection) (T737, T739) | Files currently matches names alone. Checking identity could clear the selection when an editor saves by replacing the original. |
 
 ## Resolved without a decision
 
@@ -436,3 +434,5 @@ Questions that were answered by a finding, not by a choice.
 | D513 | [Each app has data, cache and temporary folders](../decisions/D513-app-data-cache-and-temporary-folders.md). Files thumbnails survive sign-out. History and backups skip the cache and temporary folders. Refines D507 and resolves Q511 (T682). | 2026-12-23 | Owner |
 | D514 | [Files offers large icons, a list and columns](../decisions/D514-files-folder-views.md). Files arranges the icons automatically. Free placement is excluded (T775). | 2026-12-23 | Owner |
 | D515 | [Start App Store, Task Manager, Notes, Settings and Onboarding in parallel](../decisions/D515-first-apps-in-parallel.md). App installation and management take priority. Resolves Q514 (T118). | 2026-12-23 | Owner |
+| D516 | [Keep Trash private from sandboxed apps with general Home access](../decisions/D516-private-home-trash.md). Resolves Q515 (T723). | 2026-12-23 | Owner |
+| D517 | [Restore a highlight only for the same item at the same location](../decisions/D517-restoring-files-selection.md). Clear it when uncertain. Resolves Q516 (T739). | 2026-12-23 | Owner |

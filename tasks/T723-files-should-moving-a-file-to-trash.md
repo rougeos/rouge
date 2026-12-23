@@ -5,9 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:21Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T12:07Z
 parent: T721
 ---
 
@@ -30,6 +28,10 @@ You would still see the folder in Home as Trash, in keeping with D90. I propose 
 
 Lean: 1
 
+## Answer
+
+- 2026-12-23T12:00Z option 1: Keep Trash private from sandboxed apps with general Home access
+
 ## Done when
 
 - [ ] Record the owner’s expectation for access to discarded items and their original locations. Confirm the first scope for moving and restoring files.
@@ -44,3 +46,6 @@ Lean: 1
   - The folder must exist before sandboxed apps start. Unsandboxed programs can still see it. A document-only grant could not use the portal for this operation. The prototype also allowed writes to a temporary masked directory that would be lost. Sent the latter concern to OS for follow-up.
   - D90 requires the user to see every entry. A visible Trash row in Home would represent the actual folder. No permission or storage choice has been made.
 - 2026-12-23T11:21Z Kit flagged that GIO may choose a different Trash when an app gets its own data directory. Files has no GIO Trash call yet. Keep the Home-volume trial in T724 independent of the app’s private data folder. The owner’s choice remains open.
+- 2026-12-23T12:00Z answered: option 1 (Keep Trash private from sandboxed apps with general Home access)
+- 2026-12-23T12:07Z The owner, 2026-12-23 — “Keep Trash private from sandboxed apps with general Home access”.
+  - Sent the Home storage and sandbox work to OS in T783 and the reversible operation to Kit in T784. Q179 remains separate.
