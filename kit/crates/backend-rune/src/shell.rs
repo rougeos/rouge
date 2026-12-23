@@ -192,6 +192,15 @@ pub(crate) fn requested() -> Vec<OverlayHandle<Host>> {
     table().surfaces.iter().filter(|s| s.is_requested()).map(|s| s.handle.clone()).collect()
 }
 
+/// The surfaces other than `slot` run their views again.
+#[cfg(feature = "overlay-surfaces")]
+pub(crate) fn redraw_others(slot: Slot) {
+    let others: Vec<_> = table().surfaces.iter().filter(|s| s.slot != slot).map(|s| s.handle.clone()).collect();
+    for o in others {
+        o.update_if(|_, _| true);
+    }
+}
+
 /// Every surface is drawn again.
 pub(crate) fn redraw() {
     for o in all() {
@@ -383,9 +392,7 @@ fn spec(overlay: &'static str, slot: Slot, s: &ShellSurface) -> OverlaySpec<Host
         .on_availability(on_availability)
         .on_frame_encoded(|f: &rune::FrameEncoded| {
             crate::rows::frame_encoded(f);
-            if f.outcome() == rune::FrameOutcome::Drawn {
-                crate::present::frame_drawn(f.seq());
-            }
+            crate::present::frame_ended(f);
         })
         .on_frame_drawn(|rt: &rune::Runtime<Host>| {
             crate::caret::drawn(rt);
@@ -644,8 +651,10 @@ pub(crate) fn after_batch(program: &Rc<Program>, batch: Batch) {
         program.unshown.borrow_mut().extend(batch.presenting);
     }
     for effect in unanswered {
-        if let Effect::FocusFirst(_, ask) = effect {
-            emit(Event::FocusedFirst { ask, found: false });
+        match effect {
+            Effect::FocusFirst(_, ask) => emit(Event::FocusedFirst { ask, found: false }),
+            Effect::FocusPlace(_, ask) => emit(Event::FocusPlace { ask, rect: None, visible: None }),
+            _ => {}
         }
     }
 }
@@ -660,6 +669,9 @@ impl Table {
         let state = SendHost(Host::of_surface(program, slot, node));
         let first = asked.clone();
         let handle = crate::HANDLE.get().expect("running").app.overlay(move || (spec(overlay, slot, &first), state.take()));
+        // Its menus open out of it (popups.rs).
+        #[cfg(feature = "overlay-surfaces")]
+        crate::popups::bind_shell(slot, &handle);
         // The look the app asked for, which the others were given when it was.
         if let Some(dark) = program.dark_override.get() {
             handle.update_if(move |_h: &mut Host, tx: &mut Tx| {

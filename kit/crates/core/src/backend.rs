@@ -371,6 +371,13 @@ pub trait Backend: Sync {
         &crate::apps::Nowhere
     }
 
+    /// Asks for the token of the press that the app is answering, which lets another app's window come
+    /// forward with the keyboard (desktop/compositor/docs/activation.md). `answer` is called once, on
+    /// any thread, with none where there is no press or no such thing. On the JavaScript thread.
+    fn press_token(&self, answer: Box<dyn FnOnce(Option<String>) + Send>) {
+        answer(None);
+    }
+
     /// Before any of the app's code runs (docs/app-structure.md, "Launches"): with `is_single`,
     /// the app becomes its id's one process, or hands its own launch ([`Start`]) to the one that
     /// is; as the first, that launch is the app's first launch event. Without a backend of its

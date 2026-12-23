@@ -10,8 +10,8 @@
 //! tree of their own ([`Late`]), which is dropped once the real tree has caught up. The wait has
 //! a watchdog (`KIT_ROWS_WAIT_MS`, default 1000 ms): past it the list stops waiting and the
 //! window is drawn busy (busy.rs) until the interface answers again. With the app's JavaScript
-//! on this thread (the default) `rows` is answered inside the call that emits it, and there is
-//! nothing to wait for.
+//! on this thread (an option; a worker is the default, `docs/threads.md`) `rows` is answered inside
+//! the call that emits it, and there is nothing to wait for.
 //!
 //! **Probe.** For each list the drawing thread knows its offset and viewport (from the scroll
 //! callback, called in every frame that scrolls, before the frame draws) and which rows were last

@@ -34,8 +34,16 @@ pub fn is_row(id: NodeId) -> bool {
     id >= BASE
 }
 
-/// Template row node -> (list, record key, action): what a press on it reports.
-static ACTIONS: Mutex<Option<HashMap<NodeId, (NodeId, String, u32)>>> = Mutex::new(None);
+/// What a press on a template row's node reports: its list, its record's key, and the action
+/// numbers of a press and of a held press.
+struct Actions {
+    list: NodeId,
+    key: String,
+    press: Option<u32>,
+    long_press: Option<u32>,
+}
+
+static ACTIONS: Mutex<Option<HashMap<NodeId, Actions>>> = Mutex::new(None);
 
 #[derive(Default)]
 struct Scratch {
@@ -107,14 +115,19 @@ pub(crate) fn counts() -> serde_json::Value {
     })
 }
 
-/// A press the backend emits for a node of a template row becomes the row's event.
+/// A press or a held press the backend emits for a node of a template row becomes the row's event.
 pub fn translate(e: Event) -> Event {
-    match e {
-        Event::Press { id, mods } if id >= BASE => match ACTIONS.lock().unwrap().as_ref().and_then(|m| m.get(&id).cloned()) {
-            Some((list, key, action)) => Event::Row { id: list, key, action, mods },
-            None => Event::Press { id, mods },
-        },
-        e => e,
+    let (id, mods, is_long) = match e {
+        Event::Press { id, mods } if id >= BASE => (id, mods, false),
+        Event::LongPress { id, mods } if id >= BASE => (id, mods, true),
+        e => return e,
+    };
+    let actions = ACTIONS.lock().unwrap();
+    let found = actions.as_ref().and_then(|m| m.get(&id));
+    let action = found.and_then(|a| if is_long { a.long_press } else { a.press });
+    match (found, action) {
+        (Some(a), Some(action)) => Event::Row { id: a.list, key: a.key.clone(), action, mods },
+        _ => e,
     }
 }
 
@@ -233,8 +246,9 @@ fn instantiate(sc: &mut Scratch, data: &ListData, list: NodeId, key: &str, t: &T
         return None;
     };
     let id = *sc.ids.entry((key.to_string(), here)).or_insert_with(|| NEXT.fetch_add(1, Ordering::Relaxed));
-    if let Some(a) = t.on_press {
-        ACTIONS.lock().unwrap().get_or_insert_with(HashMap::new).insert(id, (list, key.to_string(), a));
+    if t.on_press.is_some() || t.on_long_press.is_some() {
+        let actions = Actions { list, key: key.to_string(), press: t.on_press, long_press: t.on_long_press };
+        ACTIONS.lock().unwrap().get_or_insert_with(HashMap::new).insert(id, actions);
     }
     let mut children = Vec::with_capacity(t.children.len());
     for c in &t.children {

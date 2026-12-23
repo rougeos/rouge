@@ -31,14 +31,38 @@ Each entry says what changed, and one of:
 
 - **New. One program can show several shell surfaces** (T808; [shell-surfaces.md](shell-surfaces.md),
   "Several surfaces"). For the desktop's own parts; an app with a window sees no difference.
-  - Mount as many `<ShellSurface>` as you want, each with its own name, level, size, pointer, keyboard
-    and `display`. One that changes draws nothing in the others.
+  - Mount as many `<ShellSurface>` as you want, each with its own name, level, size, pointer, keyboard,
+    menus and `display`. One that changes draws nothing in the others.
+  - Unmounting one closes it and gives its memory back. It used to be hidden and kept.
+  - `onClose` is now called when the surface's display goes away. It never was.
   - A new `name`, or a `keyboard` changed to or from `onPress`, now takes effect at once. It used to
     wait for the next start.
   - `display` takes a display's name. It used to give the main display whatever the name.
   - `useDisplayScale` gives the scale of the display the component's own surface is on.
   - A listener for keys (`addKeyListener`) hears those of every surface. Pass it
     `useContext(SurfaceContext)` to hear only those typed in the component's own.
+- **Note. A list or a table sends only the rows that show something else** (T926;
+  [lists.md](lists.md), "A template list: rows the core builds"). `List` and `Table` took an item for
+  changed when it was another object, so an app that maps its rows at each render sent the whole list
+  at every change: 3,000 records for one edit in a library of 3,000 notes. They now compare what each
+  row shows. Nothing to change; keeping unchanged items the same objects still saves some of the work.
+- **New. A picture's checked pixels, to show and to keep with one decoding: `readPixels` in
+  `@rouge-kit/pictures`** (T768; [packages/pictures/README.md](../packages/pictures/README.md)). For a
+  store of thumbnails. It takes `readPicture`'s request and gives its answers.
+  - Make the picture with `decodedImage(read.pixels)`, which copies them. After that the bytes are
+    yours alone, and their buffer can go to a worker.
+  - Look at the signal before storing. `noRoom` comes from `decodedImage`, as `tooLarge`.
+  - `readPicture` is unchanged: use it where the picture is only shown.
+- **New. A scroll view opens where the person left it, both ways** (T549). Keep what `onScroll` tells
+  and give it back: `<scroll onScroll={keep} initialScroll={place && { offset: place }}>`.
+  - It is there from the first frame, on a page that Back builds again and in a window that opens.
+  - `place` is `{ x, y }`, for an area that scrolls down, sideways or both. A number still goes along
+    the way the area scrolls. `native.show` takes both.
+  - It is read when the scroll view is built. Build it with its content: over a page still loading,
+    the place is past the end and is lost. Past the end of content that got shorter, it is the end.
+  - Save it when the scrolling rests or the page is left, not in every frame.
+  - A list goes back to a row and not to a number: `{ top: key, inset }`.
+
 - **New. A file's name that does not fit can be cut in its middle, so that its end stays**
   (T861; [packages/style/README.md](../packages/style/README.md), "Middle truncation"). "North coast
   survey 2026 rev 2.pdf" is drawn as "North coast surv…rev 2.pdf", not "North coast survey 20…".
@@ -83,15 +107,24 @@ Each entry says what changed, and one of:
   - A multi-line input now has `onScroll`, `initialScroll` and `native.scrollTo`.
   - `{ offset: 240 }` is a new place for `initialScroll` and `native.show`: so many points from the start.
   - Keep them per document, with a React `key` per document, so that nothing late reaches another one.
+- **Note. Tab enters a RadioGroup and a SegmentedControl at the chosen option** (T915), as our docs
+  said. It entered at the first one, chosen or not. Nothing to change in an app.
+  - Where none is chosen, or the chosen one is disabled, it enters at the first that is not.
+  - A dialog whose first control is such a group opens with the focus on the chosen option too, if
+    that option is in view.
+  - A check that counts its way with Tab and then an arrow key now starts from the chosen option.
+
+- **New. Where the focus is: `native.focusPlace(node)`** (T915; [protocol.md](protocol.md), `fp`). It
+  resolves to the place of what has the keyboard's focus inside the element, all of it and the part in
+  view, or to `undefined` when nothing in it has the focus.
+
 - **Note. A Dialog fits a low window** (T860; [design/components.md](../design/components.md), section 13).
   It keeps 16 points of the window above and below it. The title and the buttons always stay in view;
   the description and the children between them scroll when they do not fit.
   - Nothing to pass. Take out a height or a scroll area an app put around a dialog's content for this.
   - Tab and the arrow keys bring the control they reach into view.
   - A dialog opens at its first line, unless a field in it has `shouldAutoFocus`: that field is in view.
-    With a long description, its first control gets the focus from Tab, not at the opening.
-  - An app with a long text of its own among the children gives the focus itself, with
-    `shouldAutoFocus` on the control it wants: the dialog knows only of its description's length.
+    A control further down than what is in view gets the focus from Tab, not at the opening.
   - With the focus on a dialog's button, Up, Down, Page Up, Page Down, Home and End scroll the dialog.
     Space presses the button.
   - A dialog that fits is drawn as before.
@@ -133,6 +166,37 @@ Each entry says what changed, and one of:
   - The row stands clear of the list's `scroll-fade`. `{ top: key, inset: 8 }` puts its top 8 pt below
     the edge instead.
   - It is right for rows of several heights, so an app no longer works the offset out itself.
+- **A field that gets shorter keeps the line with its caret in view** (T900). When something takes
+  room from a text that is being written in (a warning under it, a smaller window), the text moves by
+  just what that line needs, with no key pressed. It holds for a one-line field in a form that
+  scrolls too. Someone who has scrolled away from the caret stays where they are. **Note.**
+
+- **New. Press and hold on any element, a part of a template list's row included** (T872;
+  [lists.md](lists.md), "Press and hold on a part of a row"). `onLongPress` beside `onPress` is called
+  once the pointer has been held still for half a second, and `onPress` is then not called.
+  - A key or assistive technology never calls it: give the same action a shortcut, a button or a
+    menu item too.
+  - The library's own controls do not have it.
+- **New. Starting an app by its id: `startApp(appId)`** of `@rouge-kit/apps` (T773;
+  [packages/apps/README.md](../packages/apps/README.md), "Starting an app"). For the desktop's parts and the
+  apps we ship.
+  - It answers `activated` when the app ran and was asked to come forward, `started` when it did not run. An
+    app that only its command line reaches is `started` every time, also when a copy runs.
+  - The ids are those of `apps.names` in `@rouge-kit/system`. There is no second list.
+  - Call it first thing in the press's handler: the app then comes in front with the keyboard. `openFile`
+    and `openFiles` do the same from now on, for a press in a piece of the shell.
+  - To use it: build the native module again.
+
+- **New. Several files in one call: `openFiles`, `openFilesWith`, `appsForFiles`** (T850;
+  [packages/apps/README.md](../packages/apps/README.md), "Several files").
+  - Files that go to the same app reach it in one launch, in their order. Each path has its own answer.
+    `appsForFiles` gives the apps that every file of a selection has, for the Open With menu.
+  - At most 256 files a call and 16 programs started by it; past either, `refused` with `tooMany`.
+  - An app's `onLaunch` can now be given up to 256 paths in one open, where 64 was the most.
+- **New. A menu opens out of a shell surface** (T879; [shell-surfaces.md](shell-surfaces.md), "Menus"). A
+  `Menu`, a `MenuBar` or a `ContextMenu` in a `<ShellSurface>` opens in a surface of its own, under a
+  bar of any height, and has the keyboard while it is open, though the bar never takes it. Nothing
+  is written differently from a window. A screen reader does not read such a menu yet.
 
 - **New. An element can appear from, and leave to, a size you choose** (T310; docs/protocol.md,
   "From and to a size").
@@ -303,6 +367,17 @@ Each entry says what changed, and one of:
     from `@rouge-kit/react`. An error in a part stops at it: the part is mounted again, its space
     kept, and the other parts go on.
   - In a program that uses `Part`, an error in a timer or a promise is logged and the program goes on.
+
+- **New. The icon of an installed app: `<AppIcon>`** (T869). `apps.names` also gives `icons`, each app's
+  icon file by the same ids, and `apps`, each app once with `isSystem` and `isUnlisted`
+  ([packages/system/README.md](../packages/system/README.md), "`apps.names`").
+  - `<AppIcon icon={installed.icons.get(id)} size={48} standIn={…} />` draws it. Its `standIn` is drawn
+    until the icon is decoded, and for an app with none.
+  - A table's rows take pictures: `useAppIcons(ids, installed.icons, 16).pictures.get(id)`, the same
+    object until that icon is drawn anew. Missing, the row shows your stand-in.
+  - A list of apps to start goes over `apps`, never over `names`, which has the ids of windows too.
+  - On a Mac and in a canvas entry nothing is decoded: `fake(useAppIcon, …)` puts a picture there.
+  - Our own apps have no icon in the image yet, so they show their stand-in.
 
 - **`ToolbarTitle` leaves 2 pt more between the title and the subtitle** (T667). The subtitle's
   capitals now start 6 pt under the title's baseline, 4 before (owner, 2026-12-23: "Title: let's do

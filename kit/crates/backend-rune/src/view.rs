@@ -87,6 +87,19 @@ fn follows_neighbours(n: &kit_core::tree::Node) -> bool {
     [&n.props.tw, &n.props.style].into_iter().flatten().any(|s| s.adjacent_press.is_some() || s.dark.as_ref().is_some_and(|d| d.adjacent_press.is_some()))
 }
 
+/// The key of the member of focus group `group` that is chosen: a selected node, or a checked
+/// radio (another checked node, such as a switch among a group's tiles, is on, not chosen).
+/// The members of a focus group inside it are that group's.
+fn chosen_member(tree: &kit_core::tree::Tree, group: NodeId) -> Option<String> {
+    tree.nodes.get(&group)?.children.iter().find_map(|id| {
+        let n = tree.nodes.get(id)?;
+        if n.props.selected || (n.props.role == Some(Role::Radio) && n.props.checked == Some(true)) {
+            return Some(n.key.clone());
+        }
+        if n.props.focus_group { None } else { chosen_member(tree, *id) }
+    })
+}
+
 /// `flow`: the curve this node's size and place follow when it has none of its own.
 pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Curve>) -> El {
     // Taken first, so a cached subtree cannot leave it set for the next element.
@@ -532,6 +545,12 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     if p.focus_group {
         e = e.focus_group();
+        // Where Tab enters. Not `focus_selected` on the chosen member: in a group whose choice
+        // follows the focus, the renderer moves the focus back to the member so marked, and an
+        // arrow key pressed before the app has answered the one before it would be lost (T915).
+        if let Some(key) = chosen_member(&h.tree(), id) {
+            e = e.focus_group_active(key)
+        }
         if p.focus_follows {
             e = e.focus_follows()
         } else {
@@ -582,6 +601,16 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if p.listens(listen::DOUBLE_PRESS) {
         e = e.on_double_press(move |_h: &mut Host, tx: &mut Tx| {
             emit(Event::DoublePress { id });
+            tx.live_only();
+        });
+    }
+    // A press held still for half a second, the renderer's own time, with at most 4 pt of movement
+    // from a mouse. The press ends there, so nothing else follows when it lifts, and a scroll under
+    // it ends both.
+    if p.listens(listen::LONG_PRESS) {
+        e = e.on_long_press(move |_h: &mut Host, _at, tx: &mut Tx| {
+            let m = tx.mods();
+            emit(Event::LongPress { id, mods: kit_core::protocol::PressMods { shift: m.shift, cmd: m.cmd, alt: m.alt, count: 1 } });
             tx.live_only();
         });
     }
@@ -815,7 +844,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     h.program.last_env.set(Some(env));
     crate::window::before_build(cx);
     #[cfg(feature = "overlay-surfaces")]
-    crate::popups::before_build();
+    crate::popups::before_build(h);
     // The window's background lands at once when the appearance changes (motion.rs).
     let mut root = if crate::shell::active() {
         // A shell surface: transparent, and as large as the surface's element on the axes the

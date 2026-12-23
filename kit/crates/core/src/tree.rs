@@ -70,6 +70,8 @@ pub enum Effect {
     /// Focus this node or the first thing in it that can take the focus, bring the node into
     /// view, and answer the ask with whether there was one ([`Tree::first_focusable`]).
     FocusFirst(NodeId, u64),
+    /// Answer the ask with the place of what has the focus inside this node.
+    FocusPlace(NodeId, u64),
     /// The records of a template list that follows its end changed: if it was at its end, the
     /// backend keeps it there in the frame that draws the change.
     Follow(String, NodeId),
@@ -451,6 +453,10 @@ impl Tree {
                 self.ask(id, Effect::FocusFirst(id, ask));
                 Ok(false)
             }
+            Op::FocusPlace { id, ask } => {
+                self.ask(id, Effect::FocusPlace(id, ask));
+                Ok(false)
+            }
             Op::SetValue { name, value } => {
                 self.effects.push((About::Program, Effect::Value(name, value)));
                 Ok(false)
@@ -513,7 +519,7 @@ impl Tree {
                         self.effects.push((about, effect));
                         continue;
                     }
-                    None if matches!(effect, Effect::FocusFirst(..)) => Place::Program,
+                    None if matches!(effect, Effect::FocusFirst(..) | Effect::FocusPlace(..)) => Place::Program,
                     None => continue,
                 },
             };
@@ -657,5 +663,14 @@ impl Tree {
     /// The node with this key, if any (keys are unique when the interface gives unique ids).
     pub fn find_key(&self, key: &str) -> Option<NodeId> {
         self.nodes.iter().find(|(_, n)| n.key == key).map(|(id, _)| *id)
+    }
+
+    /// Whether node `id` is `around` or inside it.
+    pub fn is_inside(&self, mut id: NodeId, around: NodeId) -> bool {
+        while id != around {
+            let Some(n) = self.nodes.get(&id) else { return false };
+            id = n.parent;
+        }
+        true
     }
 }

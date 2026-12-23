@@ -185,7 +185,7 @@ fn a_text_is_inserted_in_an_input_that_takes_typing() {
 
 #[test]
 fn a_list_is_built_at_its_place_and_shown_by_op() {
-    use kit_core::props::ScrollPlace;
+    use kit_core::props::{ScrollOffset, ScrollPlace};
     let mut t = Tree::default();
     // `scroll_start` is read at creation: the backend shows the place before the first frame.
     apply(&mut t, r#"[["c",1,"scroll",{"id":"thread","scroll_start":"end"}],["c",2,"scroll",{"scroll_start":{"row":"k7"}}],["c",3,"scroll",{}]]"#);
@@ -194,7 +194,10 @@ fn a_list_is_built_at_its_place_and_shown_by_op() {
     assert_eq!(t.take_effects(), vec![Effect::Show("thread".into(), 1, ScrollPlace::End), Effect::Show(k2, 2, ScrollPlace::Row("k7".into()))]);
     // A multi-line input opens where the person left it, so many points from its start.
     apply(&mut t, r#"[["c",4,"input",{"id":"body","multiline":true,"scroll_start":{"offset":240.5}}]]"#);
-    assert!(t.take_effects().contains(&Effect::Show("body".into(), 4, ScrollPlace::Offset(240.5))));
+    assert!(t.take_effects().contains(&Effect::Show("body".into(), 4, ScrollPlace::Offset(ScrollOffset::Along(240.5)))));
+    // An area that scrolls both ways takes back what its `scroll` event told.
+    apply(&mut t, r#"[["c",5,"scroll",{"id":"map","horizontal":true,"vertical":true,"scroll_start":{"offset":{"x":12,"y":240.5}}}]]"#);
+    assert_eq!(t.take_effects(), vec![Effect::Show("map".into(), 5, ScrollPlace::Offset(ScrollOffset::Both { x: 12.0, y: 240.5 }))]);
     // The `sh` op moves it later, in the batch that carries it; a missing node is ignored.
     apply(&mut t, r#"[["sh",1,"start"],["sh",9,"end"]]"#);
     assert_eq!(t.take_effects(), vec![Effect::Show("thread".into(), 1, ScrollPlace::Start)]);
@@ -211,6 +214,15 @@ fn a_node_is_brought_into_view_by_op() {
     // With the change that adds it: the op names a node of the same batch.
     apply(&mut t, r#"[["c",1,"scroll",{"horizontal":true}],["c",2,"view",{"id":"column"}],["a",1,2,0],["rv",2],["rv",9]]"#);
     assert_eq!(t.take_effects(), vec![Effect::Reveal("column".into())]);
+}
+
+#[test]
+fn the_focus_is_asked_for_inside_a_node() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"view",{}],["c",2,"view",{}],["c",3,"view",{}],["a",0,1,0],["a",1,2,0],["a",0,3,0],["fp",1,7],["fp",9,8]]"#);
+    // Answered whatever the node, also one that is gone.
+    assert_eq!(t.take_effects(), vec![Effect::FocusPlace(1, 7), Effect::FocusPlace(9, 8)]);
+    assert_eq!([t.is_inside(1, 1), t.is_inside(2, 1), t.is_inside(1, 2), t.is_inside(3, 1), t.is_inside(2, 9)], [true, true, false, false, false]);
 }
 
 #[test]
@@ -348,7 +360,7 @@ fn a_batch_says_which_roots_it_changed_and_where_its_effects_go() {
     assert_eq!(t.take_touched(), vec![3]);
     // What goes is told where it was, and made and gone in one batch is not told of but for what
     // is answered.
-    apply(&mut t, r#"[["d",0,1],["c",6,"input",{}],["d",0,6],["ff",6,9]]"#);
+    apply(&mut t, r#"[["d",0,1],["c",6,"input",{}],["d",0,6],["ff",6,9],["fp",6,10]]"#);
     assert_eq!(t.take_touched(), vec![1]);
     assert_eq!(
         t.take_effects_by_root(),
@@ -358,6 +370,7 @@ fn a_batch_says_which_roots_it_changed_and_where_its_effects_go() {
             (Place::Program, Effect::InputRemoved(6)),
             (Place::Program, Effect::Deleted(vec![6])),
             (Place::Program, Effect::FocusFirst(6, 9)),
+            (Place::Program, Effect::FocusPlace(6, 10)),
         ]
     );
     // At the top in no root: the first root's.

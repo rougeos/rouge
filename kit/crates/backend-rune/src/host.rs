@@ -12,6 +12,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Instant;
 
+use kit_core::props::ScrollOffset;
 use kit_core::protocol::{Batch, Event, Kind, Op};
 use kit_core::style::Env;
 use kit_core::{NodeId, ROOT};
@@ -288,6 +289,8 @@ impl Host {
         }
         self.carry_out(share.effects, tx);
         if let Some(o) = share.closes {
+            #[cfg(feature = "overlay-surfaces")]
+            crate::popups::surface_closing(self);
             o.close();
             return false;
         }
@@ -586,8 +589,11 @@ impl Host {
                 kit_core::props::ScrollPlace::End if self.is_sideways(id) => tx.scroll_to_x(key, f32::MAX),
                 kit_core::props::ScrollPlace::Start => tx.scroll_to_y(self.scroller(key, id), 0.0),
                 kit_core::props::ScrollPlace::End => tx.scroll_to_bottom_instant(self.scroller(key, id)),
-                kit_core::props::ScrollPlace::Offset(x) if self.is_sideways(id) => tx.scroll_to_with(key, x, 0.0, Spring::NONE),
-                kit_core::props::ScrollPlace::Offset(y) => tx.scroll_to_with(self.scroller(key, id), 0.0, y, Spring::NONE),
+                kit_core::props::ScrollPlace::Offset(ScrollOffset::Along(x)) if self.is_sideways(id) => tx.scroll_to_x(key, x),
+                kit_core::props::ScrollPlace::Offset(ScrollOffset::Along(y)) => tx.scroll_to_y(self.scroller(key, id), y),
+                // By the call that leaves out a way the area does not scroll: `scroll_to_x` and
+                // `scroll_to_y` move the nearest area around it that does.
+                kit_core::props::ScrollPlace::Offset(ScrollOffset::Both { x, y }) => tx.scroll_to_with(self.scroller(key, id), x, y, Spring::NONE),
                 kit_core::props::ScrollPlace::Row(k) => tx.scroll_center_unless_visible_in_instant(key, crate::template::row_key(id, &k)),
                 // The smallest move, at once (the renderer's reveal is not animated).
                 kit_core::props::ScrollPlace::Visible(k) => tx.scroll_into_view_in(key, crate::template::row_key(id, &k)),
@@ -612,6 +618,13 @@ impl Host {
                 }
                 emit(Event::FocusedFirst { ask, found });
             }
+            // The state it is asked of, when the node is gone, may draw nothing to read.
+            Effect::FocusPlace(id, ask) if !self.tree().nodes.contains_key(&id) => emit(Event::FocusPlace { ask, rect: None, visible: None }),
+            Effect::FocusPlace(id, ask) => tx.read_elements(move |h: &mut Host, elements, _tx| {
+                let is_inside = |key: &str| h.tree().find_key(key).is_some_and(|f| h.tree().is_inside(f, id));
+                let e = elements.iter().find(|e| e.focused && e.key.as_deref().is_some_and(is_inside));
+                emit(Event::FocusPlace { ask, rect: e.map(|e| e.rect), visible: e.map(|e| e.visible) });
+            }),
             Effect::InputCreated(id) => self.make_editor(id),
             Effect::InputReplaced(id) => {
                 if let (Some(i), Some(e)) = (self.program.tree().inputs.get(&id), self.editors.get_mut(&id)) {

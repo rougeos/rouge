@@ -80,8 +80,9 @@ render(
 - **Order.** Surfaces of one level are stacked in the order they were first shown, as the display
   server does it. An app that needs one above another gives it a higher level.
 - **`display`** takes a display's name. A name that is there is used. One that is not gives the main
-  display and one line. A surface whose display goes away is told `onClose`, as before. Built: one
-  that waits on the main display for the one it names goes to it when that one comes.
+  display and one line. A surface whose display goes away is told `onClose`. Built: that was in the
+  documents and never happened, as the renderer hides such a surface and says nothing; now it is
+  told, once. One that waits on the main display for the one it names goes to it when that one comes.
 - **What goes away:** the line that only the first surface is shown, and two limits of today: a new
   `name`, and a `keyboard` changed to or from `onPress`, take effect at the next start (R). Ruled:
   each replaces the surface right away. It is closed and made again in one commit, and its content
@@ -173,7 +174,9 @@ None of it is in T808. All of it hangs from the root, so T808 leaves the place f
 - **Activation**: which window has the keyboard, the menu bar's commands for that one (D220), and a
   launch that brings a certain one forward.
 - **Its material**: the parts, the size and the ground, one set for the program today (R).
-- **Its overlays**: menus in surfaces of their own hang from one window today (`popups.rs`, R).
+- **Its overlays**: menus in surfaces of their own hang from one window today (`popups.rs`, R). Built:
+  each shell surface has popups of its own, and a press on any surface of the program closes a menu
+  open out of another. The state is kept by surface, so a window needs only a name in it.
 - **Another way in the renderer**: `open_shared_window` gives a second window on the same state (R),
   where a surface is an overlay with its own. With the tree shared as above, both read one tree.
 
@@ -201,6 +204,19 @@ Under our compositor, in one process, each seen to fail on today's code first:
   one part makes another miss a frame; the bound is set from the first readings, in step 2, before
   any part moves in.
 
+Built, and what the first readings said (hosted runner, arm64, sway, the painter on the processor):
+
+- **What JavaScript and the view take of one part's update is small**: 1.0 ms at the most for the
+  launcher as it opens, 1.4 for a key in it, 6.1 for the lock screen. The check holds each under one
+  frame, 16 ms.
+- **The painting is not.** Without a graphics card, the launcher's first frame takes 641 ms to paint
+  and the lock screen's 153, and the bar waits as long: 655 and 162 ms between two of its frames,
+  where two programs give 18 and 25. So on a machine that paints with its processor the aim is not
+  met. With a graphics card it is to be read on the test PC, before a heavy part moves in (step 5).
+- **A surface that comes, goes or changes its size** makes sway ask every other one to draw again: one
+  frame each, with no view run and nothing changed in it. That is sway's: it sends each a new
+  configuration, though its size is the same.
+
 An error in one part, and its return, are T809's checks.
 
 ## 7. The order (P)
@@ -218,5 +234,7 @@ T820 starts after step 3.
 
 ## Open
 
-- **Not known until built:** whether waking a root through the renderer's queue costs a frame on a
-  busy display. Step 2 measures it.
+- **What the heavy parts do to the bar with a graphics card** (section 6), and the memory there: step 5.
+
+Answered: waking a root through the renderer's queue costs no frame. A batch reaches a surface 0.1 ms
+after it is sent, and is drawn 1.5 ms later with another surface in motion, 1.6 with none (M).

@@ -16,7 +16,7 @@ pub(crate) fn layer() -> El {
     el().key("kit-overlays").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).overlay_target(LAYER)
 }
 
-fn side(s: Side) -> rune::Side {
+pub(crate) fn side(s: Side) -> rune::Side {
     // Start and end are left and right while text runs left to right (D75; right to left is Q86).
     match s {
         Side::Top => rune::Side::Top,
@@ -26,7 +26,7 @@ fn side(s: Side) -> rune::Side {
     }
 }
 
-fn align(a: Align) -> rune::Align {
+pub(crate) fn align(a: Align) -> rune::Align {
     match a {
         Align::Start => rune::Align::Start,
         Align::Center => rune::Align::Center,

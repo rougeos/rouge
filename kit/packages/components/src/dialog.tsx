@@ -20,9 +20,9 @@
 // below its content, so that it cuts no focus ring and its bar runs from the first line to the last.
 //
 // It opens at its first line, unless a field in it asks for the focus: that one is in view. If the
-// description leaves no room for the first control, that control does not get the focus, since Space
-// would press what nobody sees. The scrolling part has it: Space and the paging keys scroll, and Tab
-// goes to the control and brings it into view.
+// control that would get the focus is further down (below a long text, or the chosen option of many),
+// it does not get it, since Space would press what nobody sees. The scrolling part has it: Space and
+// the paging keys scroll, and Tab goes to the control and brings it into view.
 //
 // The buttons are outside that part, so their row passes it Up and Down. The paging keys, Home and
 // End reach it by themselves: the renderer gives one that nothing took to the first area in the
@@ -45,8 +45,10 @@ const LINE_KEYS = ["ArrowUp", "ArrowDown"];
 // How far an arrow goes, as in an area that has the focus itself.
 const LINE = 40;
 
-// From the description's end to the end of a control right below it: the gap, and a large control.
-const FIRST_CONTROL = 12 + 28;
+// How much of a control in view is enough for it to have the focus: a large one's height, or all of
+// a smaller one, less what the display's pixels may round.
+const CONTROL = 28;
+const ROUNDING = 1;
 
 //
 // Props.
@@ -67,8 +69,6 @@ export interface DialogProps {
   readonly isDestructive?: boolean;
   readonly isWide?: boolean;
   readonly testID?: string;
-  /** With a long text of the app's own among them, give `shouldAutoFocus` to the control that is to
-   *  have the focus: the dialog leaves its first control only for a long `description`. */
   readonly children?: ReactNode;
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
@@ -193,15 +193,12 @@ export const Dialog: FC<DialogProps> = props => {
   const isPreview = useInPreview();
   const hasMiddle = !!description || !!children;
   const middle = useRef<HostNode>(null);
-  const text = useRef<HostNode>(null);
-  const isFocusInMiddle = useRef(false);
   const [isReading, setIsReading] = useState(false);
-  // Read from the first frame, once it is on screen: the places are known from then on.
+  // Asked of the first frame, once it is on screen: the places are known from then on.
   useLayoutEffect(() => {
-    void notifyOnNextCommit().then(() => {
-      const area = middle.current ? native.rect(middle.current) : null;
-      const read = text.current ? native.rect(text.current) : null;
-      if (isFocusInMiddle.current && area && read && read[1] + read[3] + FIRST_CONTROL > area[1] + area[3]) setIsReading(true);
+    void notifyOnNextCommit().then(async () => {
+      const focus = middle.current ? await native.focusPlace(middle.current) : undefined;
+      if (focus && focus.visible[3] < Math.min(focus.rect[3], CONTROL) - ROUNDING) setIsReading(true);
     });
   }, []);
   useLayoutEffect(() => {
@@ -218,18 +215,16 @@ export const Dialog: FC<DialogProps> = props => {
         <OnMaterial.Provider value={false}>
           <ControlSizeContext.Provider value={DIALOG_SIZE}>
             <Title>{title}</Title>
-            {/* onScroll, measure: without them native.scroll and native.rect have no answer for it. */}
+            {/* onScroll: without it native.scroll has no answer for it. */}
             {hasMiddle ? (
               <Middle
                 ref={middle}
                 $first={description ? "description" : "body"}
-                measure
                 focusable={isReading}
                 onScroll={() => {}}
-                onFocusWithin={isWithin => { isFocusInMiddle.current = isWithin; }}
                 testID={testID && `${testID}-middle`}
               >
-                {description ? <Description ref={text} measure>{description}</Description> : undefined}
+                {description ? <Description>{description}</Description> : undefined}
                 {children ? <Body>{children}</Body> : undefined}
               </Middle>
             ) : undefined}
