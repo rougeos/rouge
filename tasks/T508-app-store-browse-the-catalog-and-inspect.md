@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t508
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T13:01Z
+updated: 2026-12-23T14:34Z
 waiting: the owner
 parent: T118
 preview: canvas kit/t508-app: App catalog
@@ -20,6 +20,15 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-23T12:14Z agent, iteration 1: Search three entries generated from local project metadata. This preview is read-only, with no live catalog or installation.
   - Compare Sample’s permission requests with the system launch settings for Files. The OS will report actual access later.
   - your turn: Does this layout make each request clear, or what would you change?
+- 2026-12-23T14:14Z owner: This is WAY too simple. It's a store, there will be thousands of apps. Maybe if goal is to ship a v1 as soon as possible. But I think we can do better even for v1.
+- 2026-12-23T14:14Z agent, state: seen
+- 2026-12-23T14:14Z agent, state: I’ll redesign this around finding an app in a catalog of thousands. I’m working on discovery, category browsing, search results and a full app page, with permissions in context. I’ll use generated entries so you can try browsing and searching at that scale.
+- 2026-12-23T14:14Z owner: Also, even the most principles of design are not followed here. Please find skills if you need to, or get reviews from other agents, but this is not acceptable.
+- 2026-12-23T14:14Z agent, state: I’ll have a second agent review the actual screens before I post another iteration. We’ll check hierarchy, spacing, alignment and contrast, including how they hold up in a narrower window.
+- 2026-12-23T14:34Z agent, iteration 2: The Store now opens on Discover. Browse eight categories, themed collections or all 4,901 sample listings in alphabetical order.
+  - Try searching for audio, opening a result and going Back. Star Atlas shows the app page, screenshots, publisher, size and permission requests.
+  - Library and Updates show installed and staged versions. Install and Remove only change this sample. Some generated listings share artwork.
+  - A second reviewer checked the layout at both widths. Does this feel like a store you could browse, and where does it still fall short?
 
 ## Done when
 
@@ -103,3 +112,42 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-23T13:01Z All 34 adapted checks and TypeScript passed on Kit ec81df9d1. The test now uses the shared List, Look and Refresh readers. Empty optional text and entirely omitted values read as not-known.
   - The unchanged reader accepts a short commit identifier and treats explicit partial false as a full component. The fixture keeps Access and Look permission details pending T782.
   - The isolated patch passes whitespace and applicability checks against 056fbbf8c. Delivery remains pending T817. No preview changes or live calls.
+- 2026-12-23T13:26Z Comparing OS T807 64cab202c with public Kit T817 ec81df9d1 and the isolated shared reader trial using generated messages. No service, endpoint, preview or installed app changes.
+- 2026-12-23T13:28Z Replayed T807 serializer examples through both the public Kit client with an in-memory stand-in and the Store trial. List, Look and Refresh agree, including ten repeated progress messages followed by Offline or SourceDown and a closed partial stream. A disabled source suppresses refresh.
+  - Two gaps in the Store trial. An unlisted source remains refreshable after a complete List and fails UnknownSource. Switching from an active refresh to a second one that fails can leave the old inventory marked current despite unseen work. Reproductions are in build/t508-service-contract/replay.log. Testing the first correction in isolation.
+- 2026-12-23T13:29Z A complete source list now rules out a missing source in the isolated trial. The enabled source with update reason not-known still refreshed. The test first failed on the unchanged trial. With only this correction 40 cases passed, leaving the source-switch case failing separately. Access and Look permissions still wait for T782.
+- 2026-12-23T13:31Z The second isolated patch reuses Stop Watching when a replacement Refresh is accepted. An unlisted source leaves active requests alone. The earlier List cannot make inventory current, and a later successful List can. No duplicate refresh or automatic retry.
+  - Both regressions failed before their respective changes. The final TypeScript check and 42 generated checks passed, including six comparisons using the public Kit client with in-memory byte frames. Both numbered patches in build/t508-service-contract/ replayed exactly after shared-reader.patch on 056fbbf8c.
+  - No service or socket was opened. Live integration, T782 permissions and owner review remain separate. No change to the preview or signed branches.
+- 2026-12-23T13:32Z Preserving the reviewed trial in a separate local branch based on 056fbbf8c. Comparing each patch with the matching tested files and checking the minimum Kit source separately.
+- 2026-12-23T13:32Z Reviewed the isolated shared reader patches and 42 passing checks. A complete inventory rules out an unlisted source. Switching sources while a refresh may finish makes the old inventory stale until a fresh List succeeds. Asked for the verified trial as a local branch only. The preview is unchanged.
+- 2026-12-23T13:32Z The three staged patch steps match the original, first correction and final tested files byte for byte. The final test subtree is 6557ea51256e69d5a1a7efacd95c0421e4629ff1.
+  - The base lacks Kit T817. The system package at 79e720394, the first revision with the empty text fix, matches ec81df9d1 in full. Checking it as an external dependency in a disposable copy.
+- 2026-12-23T13:34Z Signed three local commits on kit/t508-shared-reader from 056fbbf8c. Shared reader a6842364b, missing source 40dac77e1 and refresh switch a19b96ef9. Verified all three SSH signatures and compared each test subtree with the corresponding reviewed files. The final worktree is clean. Only four files under apps/app-store/test changed.
+  - TypeScript and all 42 controlled checks passed with the external Kit system package at 79e720394. The preceding 59e034a0d failed the empty optional text test. Kit T817 is required separately. Evidence is in build/t508-service-contract/branch/. No push, workflow, service or preview change.
+- 2026-12-23T13:35Z T782 provided an example with access to rendering allowed while the request for all devices was refused. Look describes initial access before the person answers anything. Access describes the installed copy with current grants. Neither predicts future questions.
+  - T807 at 6c776743a still reports both fields unavailable. Asked Kit and OS for generated examples before connecting T817. Verified the local trial commit a19b96ef9 against its tested subtree. No live access claimed.
+- 2026-12-23T13:36Z OS confirmed that T782 follows T756. The first examples will cover all granted, partial and refused. Look and Access keep different names so the Store can distinguish initial access from grants already in effect. Until then both remain unavailable.
+- 2026-12-23T13:40Z Read the generated Flatpak examples on base/app-look at 1d424a93e. An empty refused answer is known and distinct from a missing answer. Denial of all requests still leaves a baseline grant in the TEST image.
+  - With partial access, rendering is allowed while all-device access is refused. The installed example changes after the grant. The typed T807 replies remain pending. Assigned an isolated comparison against the Store trial.
+- 2026-12-23T13:40Z Kit T817 confirmed a follow-up with the typed permission examples once T807 publishes the interface. The current empty or missing cases remain distinct.
+- 2026-12-23T13:43Z Comparing the three T782 fixture sets from 1d424a93e with the signed nonvisual Store trial. The generated observations remain separate from the future service contract.
+- 2026-12-23T13:44Z Four isolated checks passed against the original T782 files and the Store trial a19b96ef9. A completed Look still exposes sizes when the T807 example says permission information is not available yet. Kit currently omits that field and has no Access call.
+  - A known empty refusal is different from missing information. In the partial case, rendering access coexists with a refusal of all devices. The later installed grant removes that refusal without changing the earlier observation.
+  - The TEST baseline remains even when every request is refused, including a separate session bus policy. Keep requests, effective access and refusals distinct. These examples do not predict future prompts or the production baseline. No parser, service schema or preview change.
+- 2026-12-23T14:10Z The owner’s T516 answer is recorded in D410. Put Install only on the app’s page. The service checks the signed Store before installation. The first launch still asks about permissions.
+  - Store removal keeps data. Settings owns the switch for automatic updates, on by default. A staged update takes effect at the next start. Other sources and downloaded packages are deferred.
+- 2026-12-23T14:14Z Owner, 2026-12-23, on the first design
+  - “This is WAY too simple. It's a store, there will be thousands of apps. Maybe if goal is to ship a v1 as soon as possible. But I think we can do better even for v1.”
+  - Make a full browsing and discovery experience part of the first design. T851 supplies the action on the app page.
+- 2026-12-23T14:14Z Owner, 2026-12-23, on the design quality
+  - “Also, even the most principles of design are not followed here. Please find skills if you need to, or get reviews from other agents, but this is not acceptable.”
+  - The next iteration will get a second visual review at real window sizes.
+- 2026-12-23T14:15Z Starting a new discovery layout for a catalog with thousands of apps. Preserving the first draft separately, with no service or installation changes.
+- 2026-12-23T14:22Z First light and dark Discover drafts ready in scratch at 1024 × 724 and 640 × 360. Featured art, category navigation, app icons and illustrated collections use local vectors. Sent both sizes for critique before moving the preview.
+- 2026-12-23T14:28Z Reviewed ten revised drawings including 640 × 360. Discovery now shows labeled collections and an identifiable featured app. The search for audio returns 612 examples but repeats the same purpose and publisher pattern down the page. Vary them and give the empty and waiting states a purpose.
+- 2026-12-23T14:31Z The scratch catalog now has 4,901 listings and preserves the three local examples. Search by app, publisher, category or purpose. Compact Browse and All Apps lead to alternatives without a search term.
+  - In one offscreen draw, the audio query scrolled to Orchid Radio, opened its full permission details and returned to the same rows and query. The local fixture supplied the scroll and called the in-app selection and back handlers. No keyboard or live service check.
+- 2026-12-23T14:34Z Signed locally on kit/t508-app at 9f16f65c1. The original snapshot is preserved at 27119db70. The focused App catalog entry and preview loader are unchanged in name and location.
+  - The registered Store typechecked and drew 14 entries in both themes, including 640 × 360. All Apps sorts by display name. The 4,901-entry trial uses generated names, repeating illustrations by category and three original local examples. No service, keyboard verification, workflow or push.
+- 2026-12-23T14:34Z Iteration 2 is registered on the original App catalog entry, signed locally at 9f16f65c1. I checked the registered large and compact renders and the final search with 613 matches. The earlier trial had 612 before the examples changed. Generated products now omit unrelated descriptions.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:34Z
+updated: 2026-12-23T14:13Z
 blocked: step 2 (names read from installed apps' own files) starts after T677's artwork has landed: the same agent does both
 ---
 
@@ -68,3 +68,22 @@ Two steps:
   - The helper has a new family, apps; the package a new source, apps.names; the bar's table is gone.
   - The bar shows what an app declares: the Messages prototype will read Messages (prototype) there, where the table said Messages.
   - Its checks wait for the build machine: one job of mine at a time, and T793's has been in the line since 12:22Z (place 5 of 9).
+- 2026-12-23T13:47Z Step 2 passed on the build machine (aarch64), first compile: 57 unit tests, apps.py twice with every check passed, 41 package tests, the bar's checks (names-installed-apps among them), licenses.
+  - Measured: 500 entries named 4 to 7 ms after the start; a new one 110 ms after it is installed; hostile files 2 ms and 0.6 MB; no wakeup at rest. The numbers are in the note's section 10 and in kit/system/README.md (5fcc43ca).
+  - Left: both outside readers, main merged in (two small conflicts: changes.md and the package's index), a hosted run.
+- 2026-12-23T14:01Z Both outside readings of 5fcc43ca are in: no panic, no unbounded memory, no way to change an id of the image. Faults to repair:
+  - one folder that never answers stops all names;
+  - events that are no news spin outside the time budget;
+  - the 16 MB a folder is not kept for a file with no newline;
+  - some changes are missed for good;
+  - a Hidden entry does not hide the same id further on;
+  - four of the checks pass with their fault put in.
+  - Repairing them now, on the same branch.
+- 2026-12-23T14:13Z The repairs are written and pushed; a hosted run (arm64) is their first compile.
+  - one thread a folder, the image's names told before any other folder is touched, a stuck folder keeps its last names and is said once after 5 s;
+  - a tenth of a core for all the threads together, everything they do counted;
+  - 16 MB a folder whatever comes of what was read;
+  - every folder read again each five minutes, each minute where a watch or a reading failed;
+  - Hidden removes the id from later folders, and a shadowed entry's window class goes;
+  - the four checks repaired. A small tool now sees every call the helper makes about a file, so a check can leave one unanswered (a hung file system) and can say what was opened.
+  - Next: that run, then each fault put in on the build machine to see its check fail, and the numbers measured again.

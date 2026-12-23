@@ -7,7 +7,9 @@
 // (readHelper). Each later line is {"source":…,"state":"unknown"|"noService"|"value","value":…}. When
 // the helper ends, every value of its family is unknown again, and it is started again after a
 // pause (1 s, doubling to 30 s; back to 1 s once a helper has run a minute), while something
-// still watches it. Ending it is closing its input: it ends by itself.
+// still watches it. Ending it is closing its input: it ends by itself, a moment later, and a new
+// watch may have started another by then. The one told to end is no longer its family's: nothing
+// it still says is heard, its end included.
 //
 // A source read in the app's own process (OwnSource) is a family with no helper: it is observed
 // from the first watch to the last, and its value is unknown until it is read.
@@ -205,33 +207,39 @@ function start(family: Family): void {
   const { spawn } = process.getBuiltinModule("node:child_process");
   const startedAt = performance.now();
   const child = spawn(path, [family.name], { stdio: ["pipe", "pipe", "inherit"] });
-  let isOver = false;
+  /** Whether this helper is still its family's: it was not told to end, and has not ended. */
+  const isOurs = () => family.helper === helper;
   child.stdin.on("error", () => {});
   child.stdout.setEncoding("utf8");
   child.stdout.on("data", readHelper(family.name, {
     onAccept: () => {},
     onRefuse: (first) => {
+      if (!isOurs()) return;
       log(`${family.name}: the helper at ${path} speaks ${first}, not protocol ${PROTOCOL}; its values stay unknown`);
       family.isRefused = true;
       child.stdin.end();
     },
-    onLine: (line) => onLine(family, line),
+    onLine: (line) => {
+      if (isOurs()) onLine(family, line);
+    },
   }));
   const over = (why: string) => {
-    if (isOver) return;
-    isOver = true;
-    if (family.helper === helper) family.helper = undefined;
+    if (!isOurs()) return;
+    family.helper = undefined;
     answerAll(family, UNAVAILABLE);
     setAll(family, UNKNOWN);
+    if (!family.isRefused) {
+      family.pauseMs = performance.now() - startedAt > STEADY_MS ? FIRST_PAUSE_MS : family.pauseMs;
+      log(`${family.name}: the helper ${why}; started again in ${family.pauseMs / 1000} s`);
+      family.restart = setTimeout(() => start(family), family.pauseMs);
+      family.pauseMs = Math.min(LAST_PAUSE_MS, family.pauseMs * 2);
+    }
+    // Told last: a watcher that leaves as it hears this, and comes back, finds the restart to
+    // clear and starts the one helper itself.
     notifyAll(family);
-    if (family.watchers.size === 0 || family.isRefused) return;
-    family.pauseMs = performance.now() - startedAt > STEADY_MS ? FIRST_PAUSE_MS : family.pauseMs;
-    log(`${family.name}: the helper ${why}; started again in ${family.pauseMs / 1000} s`);
-    family.restart = setTimeout(() => start(family), family.pauseMs);
-    family.pauseMs = Math.min(LAST_PAUSE_MS, family.pauseMs * 2);
   };
   child.on("error", (e: NodeJS.ErrnoException) => {
-    if (e.code === "ENOENT" || e.code === "EACCES") family.isRefused = true;
+    if (isOurs() && (e.code === "ENOENT" || e.code === "EACCES")) family.isRefused = true;
     over(`could not start (${e.message})`);
   });
   child.on("exit", (code, signal) => over(signal ? `ended by ${signal}` : `ended with ${code}`));
@@ -271,7 +279,7 @@ export function watch<T>(source: Source<T>, onChange: () => void): () => void {
   watching.add(onChange);
   if (f.helper === undefined && f.restart === undefined && !f.isRefused) {
     if ("observe" in source) {
-      f.helper = { end: source.observe((value) => set(f, source.name, { kind: "value", value })), send: () => {} };
+      f.helper = { end: source.observe((value) => set(f, source.name, { kind: "value", value }), () => set(f, source.name, NO_SERVICE)), send: () => {} };
     } else {
       start(f);
     }

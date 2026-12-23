@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:42Z
+updated: 2026-12-23T13:51Z
 parent: T506
 ---
 
@@ -17,8 +17,8 @@ Check cpu.stat usage_usec over elapsed time and memory.stat anon, kernel and shm
 
 ## Done when
 
-- [ ] Show a two-unit app, one remaining unit, exit and restart with the same ID. Avoid process command lines and other sessions.
-- [ ] Report limits and cost to Apps. Expose no actions or additional permissions. Leave packaging to the owner’s choice.
+- [x] Show a two-unit app, one remaining unit, exit and restart with the same ID. Avoid process command lines and other sessions.
+- [x] Report limits and cost to Apps. Expose no actions or additional permissions. Leave packaging to the owner’s choice.
 
 ## Log
 
@@ -39,3 +39,14 @@ Check cpu.stat usage_usec over elapsed time and memory.stat anon, kernel and shm
   - Checked over real units on Linux: the processor time agrees with the service manager's own count, and a file kept open stops answering when its unit ends (that was an assumption until now).
   - A finding: the kernel says 0 bytes for a small app that has just started. The source gives that as not known.
   - Left: the longest hold of the app's own thread over 40 units, waiting for the shared machine.
+- 2026-12-23T13:32Z Pushed on its branch for the coordinator to read, at b34b4f855, with main merged in.
+  - The reading is in a thread of its own: now and then the kernel takes up to 14 ms over one unit, and the app should not wait for that.
+  - Ten tests, ten times in a row on Linux, over real units too. Each of twelve rules broken on purpose fails a test.
+  - Limits and cost are with the apps side.
+  - Not run yet: on the image, on x86_64, in an app with a window.
+- 2026-12-23T13:33Z checked: Show a two-unit app, one remaining unit, exit and restart with the same ID. Avoid process command lines and other sessions.
+- 2026-12-23T13:33Z checked: Report limits and cost to Apps. Expose no actions or additional permissions. Leave packaging to the owner’s choice.
+- 2026-12-23T13:44Z The coordinator accepted the thread's start. The head for the joint run is 68490efe6.
+  - Repairing an older unsteady test of the helper showed a fault of the package, on main today: a value read again just after its last reader went could start two helpers, and one ran on until the app ended. Fixed, with a test that fails without the fix.
+- 2026-12-23T13:51Z The new head for the next joint run is 63fdda171, with T793 merged in.
+  - T793 had already repaired the same fault of the helper, more fully: its form is kept and this branch's own is out.

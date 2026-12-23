@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:13Z
+updated: 2026-12-23T13:43Z
 parent: T634
 preview: canvas kit/t754-edit-name: Table: a name edited in its row
 ---
@@ -81,3 +81,10 @@ Please coordinate the smallest usable Kit interface with the Files design agent.
 - 2026-12-23T13:13Z The coordinator read the owner's "That works" as the yes to the name field (2026-12-23). Main merged with T763 and T102: head 615758eb8, pushed, for the coordinator's hosted run on both architectures.
   - New check in table_edit.py, not run yet: rows named by their names and sorted by them, as files are. After a name that moves the row, the row is selected in its new place, and the first Down or Up goes to its neighbor there. The neighbors are neither the first nor the last row, where the old list went.
   - On the merged tree, in plain Node on the Mac: the components' tests 99 of 99, twice; the types of the framework are clean.
+- 2026-12-23T13:35Z Hosted run 51341101496 at 615758eb8: macOS, the build and conformance pass; unit-pictures failed on the field's ring in dark, called uneven.
+  - The ring is right, 2 pixels on each side in one color. The check took the picture's background as what is behind it, and the field stands on a selected row, whose grey was then counted as ring.
+  - The check now measures over the row's fill. On the run's own 104 entries only the field's lines change, and all pass; a ring made uneven on purpose is refused. Not pushed until the last two behavior parts have ended.
+- 2026-12-23T13:43Z Hosted run 51341101496 at 615758eb8 is read whole. On arm64 the five behavior parts, conformance and the compositor pass, and so does the macOS job; x86_64 did not run.
+  - The four checks of the arrows after a rename that moves the row pass.
+  - The one failure was the picture check of the field's focus ring in dark, three lines. The ring is right; the check measured it against the wrong background.
+  - Pushed the check's repair: kit/t754-edit-name at 1868ecb85. On the run's own pictures all its lines pass, and a ring made uneven on purpose is still refused. It merges cleanly with main of now.

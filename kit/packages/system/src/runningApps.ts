@@ -1,0 +1,194 @@
+// The apps running in the person's session, with the processor time and the memory each uses (T788):
+// read from the control groups the service manager keeps for them in app.slice, one folder a unit.
+// A unit's name says whose it is; a program outside a sandbox can take any name (D183), so this is
+// for showing, and decides nothing.
+//
+// All of it is in a thread of its own (readApps). Reading a unit is 0.03 ms of the kernel's work, but
+// now and then 1 ms and up to 14 (measured, 40 units): the app's own thread would answer nothing
+// meanwhile. What comes here is the finished value.
+import type { MessagePort } from "node:worker_threads";
+
+/** An app that runs, by its id: all its units together. */
+export interface RunningApp {
+  /** The name of its desktop entry's file, without ".desktop". */
+  readonly id: string;
+  /** Processor time used since the last reading, 1 being one core kept busy: several cores give more.
+   *  Undefined where it is not known, as at an app's first reading: never 0 for that. */
+  readonly cpu: number | undefined;
+  /** Bytes held, without the files the system keeps in memory and can drop. Undefined where it is
+   *  not known. */
+  readonly memory: number | undefined;
+}
+
+const PAUSE_MS = 1000;
+
+/** The person's own app.slice. */
+function ownSlice(): string {
+  const uid = process.getuid?.();
+  return `/sys/fs/cgroup/user.slice/user-${uid}.slice/user@${uid}.service/app.slice`;
+}
+
+/** Calls `onValue` with the apps that run, by id, now and about once a second; `onNoService` where
+ *  the session's units cannot be read (a sandbox, a Mac). Until the returned function is called. */
+export function observeRunningApps(
+  onValue: (value: readonly RunningApp[]) => void, onNoService: () => void, slice = ownSlice(), pauseMs = PAUSE_MS,
+): () => void {
+  const { Worker } = process.getBuiltinModule("node:worker_threads");
+  let isOver = false;
+  // Started from the function's text: an app is bundled in one file, with none beside it to name.
+  // With none of this process's options, which may load a development server's code.
+  const worker = new Worker(`(${readApps})(require("node:worker_threads").parentPort, ${JSON.stringify(slice)}, ${pauseMs})`, { eval: true, execArgv: [] });
+  worker.unref();
+  worker.on("message", (value: readonly RunningApp[] | undefined) => {
+    if (isOver) return;
+    if (value === undefined) onNoService();
+    else onValue(value);
+  });
+  worker.on("error", (e: Error) => {
+    process.stderr.write(`kit-system: the running apps are read no more: ${e.message}\n`);
+    if (!isOver) onNoService();
+  });
+  return () => {
+    isOver = true;
+    // Its files are closed with it.
+    void worker.terminate();
+  };
+}
+
+/** The thread: reads now and `pauseMs` after each reading, and posts the apps when they are not what
+ *  it posted last; undefined where `slice` cannot be read. It runs from its own text, so it names
+ *  nothing of this file.
+ *
+ *  Each unit's two files are kept open between readings: opening them each time costs four times as
+ *  much. A unit's end takes its files with it: one kept open then fails to read, even where a new
+ *  unit has its name. So a file that has to be opened again is another life of the unit, and what
+ *  the last one counted is no baseline for it. */
+function readApps(port: MessagePort, slice: string, pauseMs: number): void {
+  interface Unit {
+    cpuFile: number | undefined;
+    memoryFile: number | undefined;
+    /** Its processor time, in microseconds, and when that was read. */
+    usage: number | undefined;
+    at: number;
+  }
+  const { isUtf8 } = process.getBuiltinModule("node:buffer");
+  const { closeSync, existsSync, openSync, readdirSync, readSync } = process.getBuiltinModule("node:fs");
+  // More than the kernel writes in either file: about 2 KB.
+  const buffer = Buffer.alloc(16 * 1024);
+  const known = new Map<string, Unit>();
+  let last: string | undefined;
+
+  /** The app a unit belongs to, or undefined for a unit that is no app's. The forms are spec 32's:
+   *  `app-ID.service`, `app-ID@RANDOM.service`, `app-ID-NUMBER.scope`, and Flatpak's
+   *  `app-flatpak-ID-NUMBER.scope`. */
+  const appOf = (unit: string) => {
+    const match = /^app-([^-@]+)(?:@.+)?\.service$/.exec(unit) ?? /^app-(?:flatpak-)?([^-@]+)-\d+\.scope$/.exec(unit);
+    if (match === null) return undefined;
+    // As systemd escapes a name: `\x2d` is a byte. An id has no `/`, which would be written `-`.
+    const bytes = Buffer.from(match[1]!.replace(/\\x([0-9a-f]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))), "latin1");
+    return isUtf8(bytes) && !bytes.includes("\\") ? bytes.toString() : undefined;
+  };
+
+  /** Both, or not known: a sum without one of them would understate the app. */
+  const sum = (a: number | undefined, b: number | undefined) => (a === undefined || b === undefined ? undefined : a + b);
+
+  const usageOf = (text: string) => {
+    const match = /^usage_usec (\d+)$/m.exec(text);
+    return match === null ? undefined : Number(match[1]);
+  };
+
+  const memoryOf = (text: string) => {
+    let total = 0;
+    for (const field of [/^anon (\d+)$/m, /^kernel (\d+)$/m, /^shmem (\d+)$/m]) {
+      const match = field.exec(text);
+      if (match === null) return undefined;
+      total += Number(match[1]);
+    }
+    // A program that runs holds something. The kernel gathers these counts now and then, and a small
+    // unit that has just started reads 0 until it has.
+    return total > 0 ? total : undefined;
+  };
+
+  /** `figure` of the file at `path`, through `file` where it still answers, else opened anew. */
+  const readFigure = (path: string, file: number | undefined, figure: (text: string) => number | undefined) => {
+    const read = (from: number) => figure(buffer.toString("latin1", 0, readSync(from, buffer, 0, buffer.length, 0)));
+    if (file !== undefined) {
+      try {
+        const value = read(file);
+        if (value !== undefined) return { file, value, isNew: false };
+      } catch {
+        // Its unit has ended.
+      }
+      closeSync(file);
+    }
+    let opened: number | undefined;
+    try {
+      opened = openSync(path, "r");
+      return { file: opened, value: read(opened), isNew: true };
+    } catch {
+      if (opened !== undefined) closeSync(opened);
+      return { file: undefined, value: undefined, isNew: true };
+    }
+  };
+
+  const forget = (unit: string) => {
+    const { cpuFile, memoryFile } = known.get(unit)!;
+    known.delete(unit);
+    for (const file of [cpuFile, memoryFile]) {
+      if (file !== undefined) closeSync(file);
+    }
+  };
+
+  /** A unit's use, or undefined for one that has ended. */
+  const readUnit = (unit: string): Omit<RunningApp, "id"> | undefined => {
+    const folder = `${slice}/${unit}`;
+    const before = known.get(unit);
+    const at = performance.now();
+    const usage = readFigure(`${folder}/cpu.stat`, before?.cpuFile, usageOf);
+    const memory = readFigure(`${folder}/memory.stat`, before?.memoryFile, memoryOf);
+    known.set(unit, { cpuFile: usage.file, memoryFile: memory.file, usage: usage.value, at });
+    if ((usage.value === undefined || memory.value === undefined) && !existsSync(folder)) {
+      forget(unit);
+      return undefined;
+    }
+    let cpu: number | undefined;
+    if (!usage.isNew && usage.value !== undefined && before?.usage !== undefined && usage.value >= before.usage && at > before.at) {
+      // Microseconds of processor time over milliseconds.
+      cpu = (usage.value - before.usage) / ((at - before.at) * 1000);
+    }
+    return { cpu, memory: memory.value };
+  };
+
+  /** The apps by id, or undefined where there is nothing to read. */
+  const readAll = (): readonly RunningApp[] | undefined => {
+    let units: Map<string, string>;
+    try {
+      units = new Map(readdirSync(slice).flatMap((unit) => {
+        const id = appOf(unit);
+        return id === undefined ? [] : [[unit, id] as const];
+      }));
+    } catch {
+      return undefined;
+    }
+    for (const unit of [...known.keys()]) {
+      if (!units.has(unit)) forget(unit);
+    }
+    const apps = new Map<string, RunningApp>();
+    for (const [unit, id] of units) {
+      const use = readUnit(unit);
+      if (use === undefined) continue;
+      const others = apps.get(id);
+      apps.set(id, others === undefined ? { id, ...use } : { id, cpu: sum(others.cpu, use.cpu), memory: sum(others.memory, use.memory) });
+    }
+    return [...apps.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
+  };
+
+  const read = () => {
+    const value = readAll();
+    const now = JSON.stringify(value) ?? "none";
+    if (now !== last) port.postMessage(value);
+    last = now;
+    setTimeout(read, pauseMs);
+  };
+  read();
+}
