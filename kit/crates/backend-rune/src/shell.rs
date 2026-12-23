@@ -372,8 +372,7 @@ pub(crate) fn after_batch(host: &mut Host) {
             let taken = SendHost(host.hand_over(node));
             let first = surface.clone();
             let handle = crate::HANDLE.get().expect("running").app.overlay(move || {
-                let SendHost(host) = taken;
-                (spec(&first), host)
+                (spec(&first), taken.take())
             });
             let phase = show(&handle);
             if surface.keyboard == Keyboard::WhileShown {
@@ -583,6 +582,14 @@ pub(crate) fn inspect_tree(
 struct SendHost(Host);
 // SAFETY: see above: the value is created and taken on the drawing thread only.
 unsafe impl Send for SendHost {}
+
+impl SendHost {
+    /// The state itself. A call, so that a closure takes the whole of this with it: naming the
+    /// field there would take the field alone, which may not cross.
+    fn take(self) -> Host {
+        self.0
+    }
+}
 
 #[cfg(test)]
 mod tests {
