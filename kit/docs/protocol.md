@@ -336,6 +336,11 @@ is: the frame's chrome is `bg-chrome translucent:bg-material`.
   the compositor's own; nothing of what is behind comes back to the app.
   - The rectangles go with the frame that draws the elements there, from the window's first. An
     element that moves on a curve is the exception: it is told as drawn, one frame late.
+  - A known limit, left as it is (T815): while such an element moves beside an opaque one, a line one
+    pixel wide at its edge can let up to a third of what is behind the window through. Between two
+    pixels both edges are smoothed, and the two together do not cover the whole pixel. At rest, on
+    whole pixels, there is none. A window's whole frame has nothing beside it, so `WindowFrame` never
+    shows it.
   - The background the backend paints behind every window's content is painted beside the marked
     elements only while the window is translucent: under them it would hide the blur.
   - **The compositor paints the marked elements' background** (T815; version 2 of its protocol):
