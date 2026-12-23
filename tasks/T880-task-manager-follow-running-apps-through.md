@@ -5,8 +5,8 @@ status: in-progress
 owner: t880-running-apps
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:25Z
-blocked: Waiting for both Linux jobs with ab77d2e62. The installed account and desktop check remains in T853.
+updated: 2026-12-23T15:34Z
+blocked: Kit shared run 51369992705 at 5dfa68d00 started at 15:32 UTC. Check the app results for both Linux architectures by 16:39 UTC.
 parent: T506
 ---
 
@@ -35,3 +35,9 @@ Reuse the T506 trial. Keep generated data with the sample. Use no process contro
   - The shared Linux checks on both architectures are still pending. In the image, T853 must compare readings for an installed app and a desktop app with their session counters, check exit and account isolation. Wire the shared name source into the optional input once available.
 - 2026-12-23T15:25Z Reviewed the generated session replay and signed ab77d2e62. The app stays visible by desktop ID if its label is late or missing. Changing the label keeps the current readings intact. Published the branch for Kit’s next shared check.
 - 2026-12-23T15:25Z blocked: Waiting for both Linux jobs with ab77d2e62. The installed account and desktop check remains in T853.
+- 2026-12-23T15:30Z Kit confirmed ab77d2e62 for the next shared run after the renderer update. It merges with both Store lock entries from T885.
+- 2026-12-23T15:31Z Checking the T613 names map separately under build without modifying the queued branch. Both names and running use the same internal family, which currently has only one helper slot. Checking that both sources start, in either order, with generated events only.
+- 2026-12-23T15:33Z The original T613 and T817 exports collide at InstalledApps, and there are two declarations of apps. In the first combined version, only the first of names and running starts.
+  - With the T613 correction 37e230a27 and T817 47802e2d8 in scratch, both orders now deliver both values with one start and stop per source. Strict types passed. Helper launch and running observations were replaced with generated events.
+- 2026-12-23T15:34Z Reproduced a conflict between the running app reader and the app names helper. The second source never started. On Kit’s correction 37e230a27 with 47802e2d8, both orders give both values with one start and one stop per source. The controller on the shared run still gets optional labels separately.
+- 2026-12-23T15:34Z blocked: Kit shared run 51369992705 at 5dfa68d00 started at 15:32 UTC. Check the app results for both Linux architectures by 16:39 UTC.

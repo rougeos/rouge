@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:25Z
-blocked: The Files cases passed both targets in 51351437019. The separate Kit T625 test failed on x86_64. Its replacement 51362524548 at 0a65f4799 is running. Await Kit landing and check by 16:08 UTC.
+updated: 2026-12-23T15:34Z
+blocked: Kit shared run 51369992705 at 5dfa68d00 started at 15:32 UTC. Check the app results for both Linux architectures by 16:39 UTC.
 parent: T644
 ---
 
@@ -84,3 +84,4 @@ Work on opening once and listing compatible apps only. Changing a default, chang
 - 2026-12-23T14:57Z Read kit/packages/apps/test/openFile.test.mjs at 7660310d6. In x86_64 job 158672834379 the 300 ms cancellation during an absent user manager returned noAnswer, failing line 361. Reported to Kit and T625 separately from the suspected arm64 stall on 85f827ec8. Neither revision is cleared.
 - 2026-12-23T15:09Z blocked: The Files cases passed both targets in 51351437019. The separate Kit T625 test failed on x86_64. Its replacement 51362524548 at 0a65f4799 is running. Await Kit landing and check by 16:08 UTC.
 - 2026-12-23T15:25Z Read the successful arm64 unit log on 0a65f4799 in run 51362524548, including the previously failing user manager case. Its Files suite has 137 passes and one skip on the baseline. The x86_64 build started at 15:23 UTC.
+- 2026-12-23T15:34Z blocked: Kit shared run 51369992705 at 5dfa68d00 started at 15:32 UTC. Check the app results for both Linux architectures by 16:39 UTC.
