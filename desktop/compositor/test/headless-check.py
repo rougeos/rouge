@@ -10769,9 +10769,9 @@ STEP_SECONDS = {
     # readings' checks (6.5 s of it fixed waits); not yet measured on a runner.
     "system_keys": (15, 15),
     "focus_after_menu": (8, 8),
-    # T583: 8.8 s pixman, 8.9 s gles on the remote build machine; not yet
-    # measured on a runner.
-    "popup_keyboard": (11, 11),
+    # T583: 17.7 s pixman, 17.8 s gles on the remote build machine, the
+    # same at 2 and at 4 CPUs; not yet measured on a runner.
+    "popup_keyboard": (19, 19),
     # T448: measured on run 51007547152 (16.5 s pixman, 16.7 s gles).
     "corner_grips": (17, 17),
     # T448, second round: 47.9 s pixman, 48.6 s gles on run 51032730457; the
