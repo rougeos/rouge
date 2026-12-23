@@ -126,6 +126,8 @@ async function readItem(item: QuickLookItem, signal: AbortSignal, decode: (file:
   try {
     signal.throwIfAborted();
     let before = await statOf(file);
+    // Not a reading for a showing that has ended meanwhile.
+    signal.throwIfAborted();
     if (!before.isFile()) {
       return failed("unreadable");
     }

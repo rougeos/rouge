@@ -10,7 +10,7 @@ cat <<T
    python3 $here/table.py $here/presses$photos
 
 2. As root, within a minute of READY:
-   python3 $here/keys.py $# > $here/presses
+   python3 -I $here/keys.py $# > $here/presses
 
 Before another run: rm $here/presses
 T

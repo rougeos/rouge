@@ -246,21 +246,54 @@ test("rule 2: a late picture never reopens a dismissed panel, by Escape or by it
   }
 });
 
-test("a file that opens, or is being read, once nothing shows it is closed", async () => {
+test("a file that opens once nothing shows it is closed without being read", async () => {
   const f = files();
-  // Reads until its signal fires, as a large picture's helper does.
-  const p = shown(f.item("a"), ({ signal }) => new Promise((done) => signal.addEventListener("abort", () => done({ kind: "canceled" }))));
-  p.show(f.item("b"));
-  // Being read when the panel goes: the reading ends with the showing.
-  await f.asked[1].opens("B", { isLong: true });
-  assert.equal(f.held, 1);
+  const p = shown(f.item("a"));
   p.show(undefined);
-  for (let i = 0; f.held && i < 200; i++) await new Promise((done) => setTimeout(done, 5));
-  assert.equal(f.held, 0);
   let isRead = false;
   await f.asked[0].opens("A", { onUse: () => { isRead = true; } });
   assert.equal(f.held, 0);
-  assert.equal(isRead, false, "closed without being read");
+  assert.equal(isRead, false);
+  p.unmount();
+});
+
+/** An item whose file opens at once, outside any `act`, so that a panel removed meanwhile goes at
+ *  once too. `onUse(n)` is told each time the descriptor is asked for, from 1; `isClosed` resolves
+ *  once the file is closed. */
+function plain(id, onUse = () => {}) {
+  const path = join(dir, `plain-${id}`);
+  writeFileSync(path, id);
+  let closed;
+  const isClosed = new Promise((done) => { closed = done; });
+  const open = async () => {
+    const fd = openSync(path, "r");
+    let uses = 0;
+    return { get fd() { onUse(++uses); return fd; }, close: async () => { closeSync(fd); closed(); } };
+  };
+  return { item: { id, name: `${id}.png`, kind: "image/png", thumbnail: THUMBNAIL, open }, isClosed };
+}
+
+test("the panel goes between the file's opening and its reading: no reading is asked for, and the file is closed", async () => {
+  // Its first use is the look at the file's facts, before any reading.
+  const f = plain("between", (n) => { if (n === 1) p.show(undefined); });
+  let asked = 0;
+  const p = shown(f.item, async () => { asked++; return { kind: "canceled" }; });
+  await f.isClosed;
+  assert.equal(asked, 0);
+  p.unmount();
+});
+
+test("the panel goes while its file is read: the reading ends, and the file is closed", async () => {
+  const f = plain("during");
+  let hadEnded;
+  // Reads until its signal fires, as a large picture's helper does.
+  const p = shown(f.item, ({ signal }) => new Promise((done) => {
+    hadEnded = signal.aborted;
+    signal.addEventListener("abort", () => done({ kind: "canceled" }));
+    p.show(undefined);
+  }));
+  await f.isClosed;
+  assert.equal(hadEnded, false);
   p.unmount();
 });
 
@@ -494,18 +527,22 @@ test("twenty quick changes: never two helpers that both go on, and the last item
   });
   const p = shown(item(0), read);
   const wait = (ms) => act(async () => { await new Promise((done) => setTimeout(done, ms)); });
+  const started = () => readFileSync(note, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line).pid);
   for (let i = 1; i < 20; i++) {
-    await wait(i % 3 ? 5 : 80);
+    const before = started().length;
+    await wait(5);
+    // Every third is left until a helper runs, however long this machine takes to start one.
+    for (let n = 0; i % 3 === 0 && n < 2000 && started().length === before; n++) await wait(10);
     p.show(item(i));
   }
-  for (let i = 0; i < 400 && !p.has("picture"); i++) await wait(10);
+  for (let i = 0; i < 2000 && !p.has("picture"); i++) await wait(10);
   assert.match(p.text("size"), /119 × 40/);
   assert.equal(p.name(), "19.png");
   assert.equal(most, 1);
   assert.ok(requests.slice(0, -1).every(({ signal }) => signal.aborted));
   for (let i = 0; i < 400 && closed < opened; i++) await wait(10);
   assert.equal(closed, opened, "no file left open");
-  const pids = readFileSync(note, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line).pid);
+  const pids = started();
   assert.ok(pids.length > 1, "some had started before they were ended");
   const isRunning = (pid) => { try { return process.kill(pid, 0); } catch { return false; } };
   assert.deepEqual(pids.filter(isRunning), [], "none left");
