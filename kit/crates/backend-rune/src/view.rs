@@ -395,7 +395,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         }
         drop(sh);
         if p.drag.is_none()
-            && p.follow.is_none()
+            && p.draggable.is_none()
             && let Some(l) = off
         {
             e = e.live_offset(l.smooth(spring(theme::BIND_SMOOTHING)))
@@ -427,16 +427,16 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             tx.live_only();
         });
     }
-    // An element that follows a drag is drawn at its offset from the interface thread
-    // (follow.rs); it, its parent and the elements that track the pointer publish their drawn
-    // rectangles, read at a press.
-    if let Some(f) = &p.follow
-        && p.drag.is_none()
+    // An element that the user drags is drawn at its offset from the interface thread
+    // (draggable.rs); it, its parent and its handle publish their drawn rectangles, read at a
+    // press.
+    if p.draggable.is_some()
+        && let Some(offset) = crate::draggable::built(id, n.parent)
     {
-        e = crate::follow::element(e, id, &n.key, f, n.parent);
+        e = e.live_offset(&offset);
     }
-    let parent_of_follower = n.children.iter().any(|c| h.tree.nodes.get(c).is_some_and(|c| c.props.follow.is_some()));
-    if p.listens(listen::MEASURE) || p.measure || p.follow.is_some() || parent_of_follower || p.listens(listen::TRACK) {
+    let is_parent_of_dragged = n.children.iter().any(|c| h.tree.nodes.get(c).is_some_and(|c| c.props.draggable.is_some()));
+    if p.listens(listen::MEASURE) || p.measure || p.draggable.is_some() || is_parent_of_dragged || p.handle_of.is_some() {
         let live = shared().rects.entry(id).or_insert_with(|| Live::new([0.0; 4])).clone();
         e = e.drawn_rect_into(&live);
     }
@@ -598,8 +598,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             tx.live_only();
         });
     }
-    let follower = if p.listens(listen::TRACK) { crate::follow::ancestor(&h.tree, id) } else { None };
-    e = crate::range::range_control(e, id, p, follower);
+    e = crate::range::range_control(e, id, p);
     e = crate::pointer::pointer_moves(e, id, p);
     // `group-active:`: this element's fill and border while a group around it is pressed
     // (group_press.rs).

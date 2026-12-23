@@ -13,7 +13,6 @@ pub mod backend;
 pub mod bindings;
 pub mod describe;
 pub mod drag;
-pub mod follow;
 pub mod image;
 pub mod inspect;
 pub mod launch;

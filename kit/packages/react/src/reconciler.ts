@@ -206,6 +206,7 @@ function scheduleFlush() {
 }
 
 function flush(force = false) {
+  syncHandles();
   if (commandsSource) {
     const text = JSON.stringify(commandsSource());
     commandsSource = undefined;
@@ -551,7 +552,9 @@ export function toWire(type: string, p: Props, share = false): Props {
     if (p.stroke != null) w.stroke = p.stroke;
     if (p.filled) w.filled = true;
   }
-  for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "follow", "measure", "source", "scene", "params", "shape", "shell", "cursor"]) if (p[k] != null) w[k] = p[k];
+  for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "measure", "source", "scene", "params", "shape", "shell", "cursor"]) if (p[k] != null) w[k] = p[k];
+  // Its handle is another element's prop (`handle_of`), sent by `syncHandles`.
+  if (p.draggable) w.draggable = { grab: p.draggable.grab, constraints: p.draggable.constraints, drives: p.draggable.drives };
   if (p.image) w.image = wireImage(p.image);
   if (type === "tlist") {
     if (p.template) w.template = p.template;
@@ -680,7 +683,7 @@ export function addKeyListener(fn: (e: KeyPress) => void): () => void {
 // Events where only the latest value counts, merged while the app is behind (T119; docs/
 // protocol.md, "Merged events"): a drag's moves (`track` with phase `move`; the press, the
 // release and a cancel are never merged), the pointer over a node (`pointer`) and a scroll
-// position (`scroll`), each per node. One that arrives is held until the event loop's next turn
+// position (`scroll`), each per node; a dragged element's moves (`drag`) as `track`'s. One that arrives is held until the event loop's next turn
 // (`setImmediate`): the events the host queued meanwhile arrive in the same turn, so a later one
 // of the same kind and node replaces it in its place, and the handler sees the latest only. Any
 // other event that reaches a handler delivers what is held first, so the order between a merged stream and everything
@@ -691,7 +694,7 @@ const held = new Map<string, any>();
 let heldTurn = false;
 
 function mergeKey(m: any): string | null {
-  if (m.t === "track") return m.phase === "move" ? `track:${m.id}` : null;
+  if (m.t === "track" || m.t === "drag") return m.phase === "move" ? `${m.t}:${m.id}` : null;
   if (m.t === "pointer" || m.t === "scroll") return `${m.t}:${m.id}`;
   return null;
 }
@@ -707,7 +710,7 @@ function dispatch(json: string) {
   const m = JSON.parse(json);
   // When a drag's input reached this thread, for the drags' delay (docs/protocol.md, "Drag
   // delay").
-  if (m.t === "track") m.received = clock();
+  if (m.t === "track" || m.t === "drag") m.received = clock();
   const k = mergeKey(m);
   if (k) {
     if (tracing) log(JSON.stringify({ event: "trace-in", t: m.t, id: m.id, at: wall() }));
@@ -725,6 +728,16 @@ function dispatch(json: string) {
   // and an error concern no handler.
   if (m.t !== "ping" && m.t !== "presented" && m.t !== "error") deliverHeld();
   handle(m, true);
+}
+
+/** The app's handler for a numbered pointer input has run: the batch its commit goes out in, in
+ *  this turn, names the input. A handler that changed nothing commits nothing: a batch of no ops
+ *  then says the app has handled the input and placed nothing new, so what is dragged is drawn
+ *  from the app's placement as it stands (docs/drags.md). */
+function answerInput(m: any) {
+  if (m.input === undefined) return;
+  const a = (answeredInput = { n: m.input, received: m.received ?? clock(), handled: clock() });
+  (globalThis.setImmediate ?? ((f: () => void) => setTimeout(f, 0)))(() => { if (answeredInput === a) flush(); });
 }
 
 function handle(m: any, traced = false) {
@@ -832,14 +845,11 @@ function handle(m: any, traced = false) {
       case "pointer": p.onPointerMove?.({ x: m.x, y: m.y }); break;
       case "track":
         p.onTrack?.({ phase: m.phase, x: m.x, y: m.y, w: m.w, h: m.h, dx: m.dx ?? 0, dy: m.dy ?? 0, canceled: !!m.canceled });
-        if (m.input !== undefined) {
-          // Named by the batch this handler's commit goes out in, in this turn. A handler that
-          // changed nothing commits nothing: a batch of no ops then says the app has handled the
-          // input and placed nothing new, so what follows the drag on the interface thread is
-          // drawn from the app's placement as it stands (docs/drags.md).
-          const a = (answeredInput = { n: m.input, received: m.received ?? clock(), handled: clock() });
-          (globalThis.setImmediate ?? ((f: () => void) => setTimeout(f, 0)))(() => { if (answeredInput === a) flush(); });
-        }
+        answerInput(m);
+        break;
+      case "drag":
+        p.onDrag?.({ phase: m.phase, placed: m.placed, room: m.room, isCanceled: !!m.canceled });
+        answerInput(m);
         break;
       case "row": p.onRowAction?.(m.key, m.action, { shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1 }); break;
       case "range":
@@ -917,6 +927,7 @@ function create(type: string, props: Props): HostNode {
   const node = new HostNode(thread.nextId++, type, props);
   nodes.set(node.id, node);
   stats.nodes = nodes.size;
+  if (props.draggable) handles.set(node, undefined);
   node.wire = toWire(type, props, true);
   ops.push(["c", node.id, kind, node.wire]);
   if (type === "input") {
@@ -938,6 +949,37 @@ function syncRecords(node: HostNode, prev: readonly unknown[], next: readonly un
   while (b < n - a && prev[prev.length - 1 - b] === next[next.length - 1 - b]) b++;
   if (a === prev.length && a === next.length) return;
   ops.push(["rd", node.id, a, prev.length - a - b, next.slice(a, next.length - b)]);
+}
+
+// ------------------------------------------------------------------ what drags an element
+// A `draggable` element names its handle by ref, and a ref is filled only once React has committed:
+// so the handle's prop (`handle_of`, the element it drags) is sent from here, by the batch of the
+// commit that filled the ref.
+
+/** Each `draggable` element, with the handle the host was told. */
+const handles = new Map<HostNode, HostNode | undefined>();
+
+/** Whether the host has the node still: React forgets a removed subtree's nodes after the commit
+ *  that removed it, all but the subtree's root, which goes at once. */
+function isMounted(n: HostNode) {
+  for (let a: HostNode | null = n; a; a = a.parent) if (!nodes.has(a.id)) return false;
+  return true;
+}
+
+function syncHandles() {
+  const added: [handle: HostNode, dragged: HostNode][] = [];
+  for (const [node, told] of handles) {
+    const spec = isMounted(node) ? node.props.draggable : undefined;
+    const handle: HostNode | undefined = spec && (spec.handle ? spec.handle.current ?? undefined : node);
+    if (handle !== told) {
+      if (told && isMounted(told)) ops.push(["u", told.id, { handle_of: null }]);
+      if (handle) added.push([handle, node]);
+    }
+    if (spec) handles.set(node, handle);
+    else handles.delete(node);
+  }
+  // After every handle let go of, so that two elements can exchange theirs.
+  for (const [handle, dragged] of added) ops.push(["u", handle.id, { handle_of: dragged.id }]);
 }
 
 /** The host nodes that events can reach, by id; `stats.nodes` is their count (T541). */
@@ -999,12 +1041,14 @@ const hostConfig: any = {
   preparePortalMount: () => {},
   clearContainer: () => {},
   appendChild(parent: HostNode, child: Instance) {
+    if (child instanceof HostNode) child.parent = parent;
     ops.push(["a", parent.id, child.id, 0]);
   },
   appendChildToContainer(_c: unknown, child: Instance) {
     ops.push(["a", 0, child.id, 0]);
   },
   insertBefore(parent: HostNode, child: Instance, before: Instance) {
+    if (child instanceof HostNode) child.parent = parent;
     ops.push(["a", parent.id, child.id, before.id]);
   },
   insertInContainerBefore(_c: unknown, child: Instance, before: Instance) {
@@ -1040,6 +1084,7 @@ const hostConfig: any = {
     const prevItems = node.props.items;
     const prevImage = node.props.image;
     node.props = next;
+    if (next.draggable && !handles.has(node)) handles.set(node, undefined);
     if (patch) ops.push(["u", node.id, patch]);
     if (type === "tlist") syncRecords(node, prevItems ?? [], next.items ?? []);
     if (type === "input") syncInput(node, next.value);
@@ -1187,6 +1232,7 @@ export function batchOf(element: ReactNode, options: { readonly isRead?: boolean
     throw new Error("a picture's tree cannot be rendered while React is rendering or committing (in a render or an effect): ask after it");
   }
   const kept = ops;
+  const keptHandles = [...handles];
   ops = [];
   isSharing = !options.isRead;
   try {
@@ -1203,6 +1249,9 @@ export function batchOf(element: ReactNode, options: { readonly isRead?: boolean
     return batch;
   } finally {
     ops = kept;
+    // Nothing is dragged in a picture.
+    handles.clear();
+    for (const [node, handle] of keptHandles) handles.set(node, handle);
     isSharing = true;
   }
 }

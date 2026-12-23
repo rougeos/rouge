@@ -69,8 +69,8 @@ struct Move {
     shown_by: Option<u64>,
     /// The presentation time is the display's own.
     display_time: bool,
-    /// The first frame drawn after the interface thread moved what follows this input
-    /// (`follow`), without the app.
+    /// The first frame drawn after the interface thread moved the element this input drags
+    /// (draggable.rs), without the app.
     followed: Option<f64>,
     /// The start of the frame whose update handled this input, if one did.
     frame: Option<f64>,
@@ -114,7 +114,7 @@ struct Ring {
     /// Inputs answered by a commit that the interface thread has applied, waiting for the next
     /// drawn frame: (input, when applied).
     waiting_frame: Vec<u64>,
-    /// Inputs whose followers the interface thread moved, waiting for the next drawn frame.
+    /// Inputs whose dragged element the interface thread moved, waiting for the next drawn frame.
     waiting_follow: Vec<u64>,
     held: bool,
     /// The frames drawn while a gesture is held (and the frame after it ends).
@@ -178,7 +178,7 @@ pub(crate) fn applied(n: u64) {
     }
 }
 
-/// The interface thread moved the elements that follow input `n` (follow.rs).
+/// The interface thread moved the element that input `n` drags (draggable.rs).
 pub(crate) fn followed(n: u64) {
     RING.lock().unwrap().waiting_follow.push(n);
 }

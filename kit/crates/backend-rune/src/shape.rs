@@ -142,11 +142,11 @@ pub(crate) fn element(e: El, h: &Host, n: &Node, id: NodeId) -> El {
 }
 
 /// Whether a press on the node is its own: it listens for one (a press, a double press, a
-/// track, an adjustment, typing), is a field, follows a drag, or takes the focus.
+/// track, an adjustment, typing), is a field, is dragged or drags another, or takes the focus.
 fn takes_presses(n: &Node) -> bool {
     let p = &n.props;
     let bits = listen::PRESS | listen::DOUBLE_PRESS | listen::TRACK | listen::ADJUST | listen::INPUT | listen::SUBMIT;
-    p.ev & bits != 0 || n.kind == Kind::Input || p.drag.is_some() || p.follow.is_some() || p.focusable == Some(true)
+    p.ev & bits != 0 || n.kind == Kind::Input || p.drag.is_some() || p.handle_of.is_some() || p.focusable == Some(true)
 }
 
 /// Whether a node is inside a `moves_window` node.

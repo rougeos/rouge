@@ -434,7 +434,7 @@ impl Inspector for RuneInspector {
                 let is = |e: &&Value, k: &str| e.get(k).and_then(Value::as_str) == Some(id.as_str());
                 els.iter().find(|e| is(e, "testId")).or_else(|| els.iter().find(|e| is(e, "key"))).map(|e| {
                     let mut d = drawn_of(e);
-                    d.following = crate::follow::following(id);
+                    d.dragging = crate::draggable::dragging(id);
                     d
                 })
             })
@@ -606,7 +606,7 @@ fn drawn_of(e: &Value) -> Drawn {
         // Rune lists a target only while the drawn rectangle differs from it.
         moving: flag("moving") || rect("target").is_some(),
         exiting: flag("exiting"),
-        following: None,
+        dragging: None,
     }
 }
 

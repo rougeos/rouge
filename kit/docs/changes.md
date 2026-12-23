@@ -29,6 +29,25 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. `Draggable`, the element that anything the user drags starts from** (T135, D233;
+  [drags.md](drags.md)). It is at the pointer in the frame of each input, however busy the app is.
+  - `const Knob = tiwi(Draggable)`, then `place`, `handle` (a ref to what is pressed; default: the
+    element itself), `grab`, `constraints` and `onDrag={(e) => setPlace(e.placed)}`.
+  - The constraints come from `@rouge-kit/react`: `axis`, `step`, `stops`, `within`, in order, the last
+    one winning. The place they give is the one the app is told, so it keeps no limits of its own.
+  - Use it in place of `onTrack` for an element that moves. `onTrack` stays, for a press that moves
+    nothing.
+
+- **Act. The `follow` prop is gone**, with the slider's `shouldFollowPointer` (T135). Use
+  `Draggable`. No app on `main` used either.
+
+- **Act. `WindowChromeContext`'s `onBarTrack` is now `barRef`** (T135): a ref the window frame fills
+  with its title bar, to give a `Draggable` as its `handle`. Only a desktop that draws its windows
+  itself used it.
+
+- **Note. The slider's knob and fill stay at the pointer while the app is busy** (T135). Nothing to
+  change; its value, its keys and its look at rest are as they were.
+
 - **Note. `enter-scale` and `exit-scale` are the standard's 4% now** (T291; [motion.md](motion.md)):
   they start from 96% of the element's size and end there, where they drew 90%. No control uses
   them. The point they turn about is `transformOrigin` in the element's `style`, the center unless

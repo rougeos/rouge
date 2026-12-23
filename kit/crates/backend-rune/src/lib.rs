@@ -19,7 +19,7 @@ mod bus;
 mod busy;
 mod closing;
 mod drags;
-mod follow;
+mod draggable;
 mod group_focus;
 mod group_press;
 mod host;
@@ -530,8 +530,8 @@ impl Backend for RuneBackend {
             rows::watch(host, seq);
             if let Some(n) = input {
                 drags::applied(n);
-                // What follows a drag is drawn from the app's new placement on, in this frame.
-                follow::answered(n);
+                // What is dragged is drawn from the app's new placement on, in this frame.
+                draggable::answered(n);
             }
             // The app answered: a busy window is drawn as usual again.
             changed | busy::answered()

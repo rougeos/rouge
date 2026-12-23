@@ -6,6 +6,7 @@ export { Text } from "./text.tsx";
 export { Link } from "./link.tsx";
 export { Icon, IconContext, type IconProps, type IconMetrics } from "./icon.tsx";
 export { Pressable, type PressableProps } from "./pressable.tsx";
+export { Draggable, type DraggableProps } from "./draggable.tsx";
 export { usePressable, PressableContext, type PressableControlProps, type PressableInput, type PressableInjection, type PressableHost } from "./usePressable.ts";
 export { Button, type ButtonProps, type ButtonVariant } from "./button.tsx";
 export { IconButton, type IconButtonProps, type IconButtonVariant } from "./iconButton.tsx";
