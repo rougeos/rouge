@@ -154,6 +154,7 @@ fn encodes_events_as_the_interface_reads_them() {
     assert_eq!(v(Event::Press { id: 4, mods: twice }), json!({"t": "press", "id": 4, "count": 2}));
     assert_eq!(v(Event::Row { id: 2, key: "k".into(), action: 0, mods: twice }), json!({"t": "row", "id": 2, "key": "k", "action": 0, "count": 2}));
     assert_eq!(v(Event::DoublePress { id: 4 }), json!({"t": "dpress", "id": 4}));
+    assert_eq!(v(Event::LongPress { id: 4, mods }), json!({"t": "longpress", "id": 4, "shift": true, "cmd": true}));
     assert_eq!(v(Event::Input { id: 2, v: "ab".into(), seq: 7 }), json!({"t": "input", "id": 2, "v": "ab", "seq": 7}));
     assert_eq!(v(Event::Submit { id: 2, v: "ab".into(), seq: 7 }), json!({"t": "submit", "id": 2, "v": "ab", "seq": 7}));
     assert_eq!(v(Event::Focus { id: 2, on: true }), json!({"t": "focus", "id": 2, "on": true}));

@@ -36,6 +36,13 @@ Each entry says what changed, and one of:
     the edge instead.
   - It is right for rows of several heights, so an app no longer works the offset out itself.
 
+- **New. Press and hold on any element, a part of a template list's row included** (T872;
+  [lists.md](lists.md), "Press and hold on a part of a row"). `onLongPress` beside `onPress` is called
+  once the pointer has been held still for half a second, and `onPress` is then not called.
+  - A key or assistive technology never calls it: give the same action a shortcut, a button or a
+    menu item too.
+  - The library's own controls do not have it.
+
 - **Note. A curve or a duration of its own in an app fails the checks** (T291; [motion.md](motion.md)).
   No app has one today. Name a purpose instead: `motion-resize` for a change of size, `motion-state`
   for a color, `enter-scale exit-scale` for something that appears and leaves.

@@ -83,6 +83,13 @@ if (process.argv.includes("--write")) {
     for (const k of Object.keys(ROWS)) assert.deepEqual(got[k], want[k], k);
   });
 
+  test("a part has a press and a held press, each with its own number", () => {
+    const c = capture((r) => h("view", { onPress: () => "row" }, h("view", { testID: `cell-${r.id}`, onPress: () => "press", onLongPress: () => "held" })), toWire);
+    assert.deepEqual([c.root.on, c.root.children[0].on], [{ press: 0 }, { press: 1, longPress: 2 }]);
+    assert.deepEqual(c.handlers.map((f) => f()), ["row", "press", "held"]);
+    assert.throws(() => capture(() => h("view", { onHoverIn: () => {} }), toWire), /only onPress and onLongPress/);
+  });
+
   test("a part under a variant is made once, not once per value", () => {
     // Before T075 the walk made every part again for every value of every variant above it:
     // the cursor, under the band's 2 values and the line's 10, was made 20 times.

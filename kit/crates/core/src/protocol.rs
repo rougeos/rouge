@@ -223,6 +223,8 @@ pub mod listen {
     pub const LOAD_FAILED: u32 = 65536;
     /// The focus entering or leaving the node's subtree ([`super::Event::FocusWithin`]).
     pub const FOCUS_WITHIN: u32 = 131072;
+    /// A press of the pointer held still on the node ([`super::Event::LongPress`]).
+    pub const LONG_PRESS: u32 = 262144;
 }
 
 fn id_at(a: &[Value], i: usize) -> Result<NodeId, String> {
@@ -417,6 +419,15 @@ pub enum Event {
     },
     #[serde(rename = "dpress")]
     DoublePress { id: NodeId },
+    /// The pointer held still on the node for half a second, sent while it is still down. The
+    /// press ends with it: no `press` follows when it lifts. Never from a key or assistive
+    /// technology ([`listen::LONG_PRESS`]).
+    #[serde(rename = "longpress")]
+    LongPress {
+        id: NodeId,
+        #[serde(flatten)]
+        mods: PressMods,
+    },
     /// The user edited a text input. `seq` counts the user's edits of this field.
     #[serde(rename = "input")]
     Input { id: NodeId, v: String, seq: u64 },

@@ -224,6 +224,7 @@ fn input_made(e: &kit_core::protocol::Event) -> bool {
     match e {
         Event::Press { .. }
         | Event::DoublePress { .. }
+        | Event::LongPress { .. }
         | Event::Context { .. }
         | Event::Row { .. }
         | Event::Key { .. }

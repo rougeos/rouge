@@ -562,6 +562,16 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             tx.live_only();
         });
     }
+    // A press held still for half a second, the renderer's own time, with at most 4 pt of movement
+    // from a mouse. The press ends there, so nothing else follows when it lifts, and a scroll under
+    // it ends both.
+    if p.listens(listen::LONG_PRESS) {
+        e = e.on_long_press(move |_h: &mut Host, _at, tx: &mut Tx| {
+            let m = tx.mods();
+            emit(Event::LongPress { id, mods: kit_core::protocol::PressMods { shift: m.shift, cmd: m.cmd, alt: m.alt, count: 1 } });
+            tx.live_only();
+        });
+    }
     // A field that corrects starts autocorrect's loads at its first focus (autocorrect.rs).
     let is_correcting = n.kind == Kind::Input && p.effective_spelling() == kit_core::props::Spelling::Correct;
     let listens_focus = p.listens(listen::FOCUS);
