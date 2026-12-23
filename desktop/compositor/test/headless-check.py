@@ -1150,11 +1150,11 @@ class Sandbox:
 # is added, or that goes to someone else, changes here as well.
 EVERYONE = {
     "wl_compositor", "wl_subcompositor", "wl_shm", "wl_seat", "xdg_wm_base", "rouge_material_manager_v1",
-    "wl_data_device_manager", "zwp_primary_selection_device_manager_v1", "zwp_pointer_gestures_v1", "wp_presentation",
+    "xdg_activation_v1", "wl_data_device_manager", "zwp_primary_selection_device_manager_v1", "zwp_pointer_gestures_v1", "wp_presentation",
     "wl_output", "zxdg_output_manager_v1", "wp_fractional_scale_manager_v1", "wp_viewporter", "wp_cursor_shape_manager_v1",
     "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1"}
 NOT_APPS = {"wp_security_context_manager_v1"}
-SHELLS = {"zwlr_layer_shell_v1", "rouge_painter_manager_v1"}
+SHELLS = {"zwlr_layer_shell_v1", "rouge_painter_manager_v1", "ext_idle_notifier_v1", "zwp_idle_inhibit_manager_v1"}
 
 
 def sandboxed(renderer, target, work):
@@ -1226,6 +1226,16 @@ def sandboxed(renderer, target, work):
             w.bind(g, numbers[g])
             ok = w.sync()
             check(ok == (g == "wl_shm"), f"{renderer}: an app that binds {g} by its number is {'let' if ok else 'refused'}: {w.error} (T609)")
+
+        # The shell's, whose numbers neither of them is told: how long a
+        # person has been away is told to no program but the shell's (T764).
+        for who, p in (("a program of the person's", path), ("an app", first.path)):
+            let = []
+            for g in sorted(SHELLS):
+                w = wire(p)
+                w.bind(g, int(sh(f"number {g}")))
+                let += [g] if w.sync() else []
+            check(not let, f"{renderer}: {who} that binds one of the shell's {len(SHELLS)} globals by its number is refused: let to {let} (T609, T764)")
 
         # The sandbox closes its end: nobody new, and who is there stays.
         # Whatever it gave to know that by, and waiting for it costs nothing.
@@ -1495,6 +1505,186 @@ class ShellProbe:
 
     def close(self):
         self.s.close()
+
+
+def nobody_there(renderer, target, work):
+    """T764: a piece of the shell is told when nobody has used the machine
+    for the time it asks for, and at the first input again (idle.rs); what
+    keeps the screen on holds that back while it is seen, and no longer. (Who
+    may ask at all is in `sandboxed`. The devices are the check's stand-ins:
+    which of a real one's events count is `of_the_person`, udev.rs.)"""
+    rt = os.path.join(work, renderer + "-nobody-there")
+    os.mkdir(rt, 0o700)
+    sock = os.path.join(rt, "probe.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    piece = f"{os.path.join(target, 'examples', 'probe-client')} --connect {sock}"
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-nobody-there", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                 ("--shell", piece, "--shell", piece))
+    sh, film, person = None, None, None
+
+    def told(name):
+        """What the notice was told: [("idled", ms since it was asked for), ...]."""
+        t = sh(f"idle-told {name}").split()
+        return [] if t == ["-"] else list(zip(t[::2], map(int, t[1::2])))
+
+    def words(name):
+        return [w for w, _ in told(name)]
+
+    def idle(*names):
+        return all(words(n)[-1:] == ["idled"] for n in names)
+
+    def awake():
+        return ask(ctl, {"cmd": "test_idle"})["awake"]
+
+    def move(x):
+        return ask(ctl, {"cmd": "test_motion", "x": x, "y": 300})
+
+    try:
+        sh, film = ShellProbe(listener), ShellProbe(listener)
+
+        # Its time from when it asked, not from the last input or the start.
+        time.sleep(0.5)
+        sh("idle-ask screen 400")
+        sh("idle-ask light 400 input")
+        wait_for(lambda: idle("screen", "light"), 5)
+        r = told("screen") + told("light")
+        check([w for w, _ in r] == ["idled"] * 2 and all(t >= 400 for _, t in r),
+              f"{renderer}: asked for 400 ms with nobody there: each told once, not before: {r} (T764)")
+
+        # Each kind of input is the person; then its time again.
+        want = ["idled"]
+        for what, reqs in (("the pointer moved", [{"cmd": "test_motion", "x": 300, "y": 300}]),
+                           ("a key", [{"cmd": "test_key", "code": 30}]),
+                           ("a click", [{"cmd": "test_click", "x": 300, "y": 300}]),
+                           ("a scroll", [{"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120}]),
+                           ("fingers laid on the touchpad", [{"cmd": "test_hold", "phase": "begin", "fingers": 2}, {"cmd": "test_hold", "phase": "end"}])):
+            t0 = time.monotonic()
+            ok = all(ask(ctl, q)["ok"] for q in reqs)
+            wait_for(lambda: idle("screen", "light") and len(told("light")) > len(want), 5)
+            t = time.monotonic() - t0
+            want += ["resumed", "idled"]
+            check(ok and words("screen") == want == words("light") and t >= 0.4,
+                  f"{renderer}: {what}: told that someone is back, and that nobody is {t * 1000:.0f} ms after, each once (T764)")
+
+        # What is no input: a window that opens under the pointer, the
+        # keyboard given to one, the pointer's window moved from under it.
+        person = Probe(target, cenv)
+        person("toplevel 300 200 3355aa")
+        w = wait_for(lambda: next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]), None), 5)
+        ask(ctl, {"cmd": "test_focus", "id": w["id"]})
+        person("frame 1000")
+        person.close()
+        person = None
+        time.sleep(0.2)
+        check(words("screen") == want and words("light") == want, f"{renderer}: a window that opens, takes the keyboard and goes is no input (T764)")
+        sh("idle-drop screen")
+        sh("idle-drop light")
+
+        # The timer: while someone types it never wakes, and nobody is told;
+        # once told, never.
+        sh("idle-ask light 1000 input")
+        sh("idle-ask screen 600000")
+        r0, t0, gap, last = ask(ctl, {"cmd": "test_idle"}), time.monotonic(), 0, time.monotonic()
+        while time.monotonic() - t0 < 3:
+            ask(ctl, {"cmd": "test_key", "code": 30})
+            now = time.monotonic()
+            gap, last = max(gap, now - last), now
+            time.sleep(0.05)
+        r1, took = ask(ctl, {"cmd": "test_idle"}), time.monotonic() - t0
+        if gap >= 0.9:
+            print(f"    NOTE {renderer}: the check itself paused {gap:.2f} s between two keys: the wake-ups while typing are not judged")
+        else:
+            check(r1["wakes"] == r0["wakes"] and told("light") == [] and r1["asked"] == 2,
+                  f"{renderer}: a key every 50 ms for {took:.1f} s with 1 s asked for: {r1['wakes'] - r0['wakes']} wake-ups, nobody told {told('light')} (T764)")
+        wait_for(lambda: idle("light"), 5)
+        sh("idle-drop screen")
+        r0 = ask(ctl, {"cmd": "test_idle"})["wakes"]
+        time.sleep(1.5)
+        r1 = ask(ctl, {"cmd": "test_idle"})["wakes"]
+        check(idle("light") and r0 == r1, f"{renderer}: once told, no wake-up: {r1 - r0} in 1.5 s (T764)")
+        sh("idle-drop light")
+
+        # The loop held up past the time while a key waits: the devices are
+        # read before the timers, so the time runs from that key. (Told first,
+        # it would be from about 900 ms on, not 1300.)
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as keys, socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as stall:
+            for s in (keys, stall):
+                s.settimeout(5)
+                s.connect(ctl)
+                s.sendall(b'{"cmd":"frames"}\n')
+                s.makefile().readline()
+            sh("idle-ask light 400 input")
+            stall.sendall(b'{"cmd":"test_stall","ms":900}\n')
+            time.sleep(0.2)
+            keys.sendall(b'{"cmd":"test_key","code":30}\n')
+            keys.makefile().readline()
+        wait_for(lambda: idle("light"), 5)
+        r = told("light")
+        check(len(r) == 1 and r[0][1] >= 1300, f"{renderer}: a key that waits while the loop is held past the time is read first: {r} (T764)")
+        sh("idle-drop light")
+
+        # No time at all: told at once, and once after each input.
+        sh("idle-ask now 0")
+        wait_for(lambda: idle("now"), 5)
+        move(305)
+        wait_for(lambda: len(told("now")) >= 3, 5)
+        r0 = ask(ctl, {"cmd": "test_idle"})["wakes"]
+        time.sleep(0.3)
+        r1 = ask(ctl, {"cmd": "test_idle"})["wakes"]
+        check(words("now") == ["idled", "resumed", "idled"] and r0 == r1, f"{renderer}: asked for 0 ms: told at once, once after an input, and no loop ({r1 - r0} wake-ups): {told('now')} (T764)")
+        sh("idle-drop now")
+
+        # Kept awake by a window that is seen. It is not the person: who is
+        # told that nobody is there stays told when it starts.
+        sh("idle-ask screen 400")
+        sh("idle-ask light 400 input")
+        wait_for(lambda: idle("screen", "light"), 5)
+        film("toplevel 200 150 aa5533")
+        film("keep-awake on")
+        on = bool(wait_for(awake, 5))
+        time.sleep(0.2)
+        check(on and words("screen") == words("light") == ["idled"], f"{renderer}: a film that starts with nobody there tells nobody that someone is back: {words('screen')} (T764)")
+
+        def drop():
+            film("exit 0 gone")
+        ends = (("is covered", lambda: sh(f"layer cover overlay {SIZE[0]} {SIZE[1]} 202020 anchor=tblr"), lambda: sh("layer-destroy cover")),
+                ("is hidden", lambda: film("unmap"), lambda: film("remap")),
+                ("asks no longer", lambda: film("keep-awake off"), lambda: (film("keep-awake on"), film("keep-awake on"))),
+                ("ends", drop, None))
+        for what, end, again in ends:
+            move(310)
+            back = words("screen")[-1], words("light")[-1]
+            wait_for(lambda: idle("light"), 5)
+            time.sleep(0.5)
+            held = words("screen")[-1]
+            t0 = time.monotonic()
+            end()
+            wait_for(lambda: idle("screen"), 5)
+            t = time.monotonic() - t0
+            check(back == ("resumed", "resumed") and held == "resumed" and idle("screen", "light") and t >= 0.4 and not awake(),
+                  f"{renderer}: a film keeps the screen on ({held}) and not what asks for input alone; once it {what} the screen's time runs, {t * 1000:.0f} ms (T764)")
+            if again:
+                again()
+                check(bool(wait_for(awake, 5)) and idle("screen"), f"{renderer}: a film seen again keeps the screen on from the next time (T764)")
+
+        # Never shown, it keeps nothing awake.
+        film.close()
+        film = ShellProbe(listener, 20)
+        film("toplevel 200 150 aa5533 nobuffer")
+        film("keep-awake on")
+        move(320)
+        wait_for(lambda: idle("screen", "light"), 5)
+        check(idle("screen", "light") and not awake(), f"{renderer}: a surface that was never shown keeps nothing awake (T764)")
+    finally:
+        for p in (sh, film):
+            if p:
+                p.close()
+        if person:
+            person.close()
+        listener.close()
+        stop(comp, log)
 
 
 def layer_first(renderer, target, work):
@@ -11197,6 +11387,411 @@ def desktop_press(renderer, target, work):
         stop(comp, log)
 
 
+def activation(renderer, target, work):
+    """T511: activation tokens (xdg-activation-v1; docs/activation.md). A
+    token stands for the person's last press, and is good while that press is
+    still the last one, once, for a while (3 s here). Used on an app's open
+    window it brings it forward with the keyboard; any other token moves
+    nothing and marks the window as asking for attention.
+
+    A (behind), D and B (in front, with the keyboard) are apps; the strip is a
+    piece of the shell along the top that never takes the keyboard."""
+    rt = os.path.join(work, renderer + "-activation")
+    os.mkdir(rt, 0o700)
+    folder = os.path.join(rt, "shell.d")
+    os.mkdir(folder)
+    sock = os.path.join(rt, "strip.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    with open(os.path.join(folder, "strip.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {sock}\norder = 10\n")
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-activation",
+                                 {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PRESS_MS": "3000",
+                                  "ROUGE_COMPOSITOR_TEST_PING_MS": "400", "ROUGE_COMPOSITOR_LOG": "trace"},
+                                 ("--shell-folders", folder))
+    probes, given = [], []
+    SHIFT, CTRL, LOGO, KEY_A = 42, 29, 125, 30
+
+    def stack():
+        """The mapped windows, bottom to top."""
+        return [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]]
+
+    def byid(i):
+        return next((w for w in stack() if w["id"] == i), {})
+
+    def marked(i):
+        """Whether the window has the mark, shown or not."""
+        return next(w["attention"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == i)
+
+    def state():
+        """(the focused windows, the order, bottom to top)"""
+        s = stack()
+        return [w["id"] for w in s if w["focused"]], [w["id"] for w in s]
+
+    def key(code, state=None):
+        ask(ctl, dict({"cmd": "test_key", "code": code}, **({"state": state} if state else {})))
+
+    def click(at):
+        ask(ctl, {"cmd": "test_click", "x": at[0], "y": at[1]})
+
+    def button(at, what):
+        ask(ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": what})
+
+    def token(p, which="last"):
+        p("pointer")  # what was sent to it is read first
+        t = p(f"token {which}").split()[-1]
+        given.append(t)
+        return t
+
+    def opened(size="300 200", flags="", rgb="3355aa"):
+        p = Probe(target, cenv)
+        probes.append(p)
+        before = {w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"]}
+        p(f"toplevel {size} {rgb} {flags}".strip())
+        return p, next(w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in before)
+
+    try:
+        try:
+            strip = ShellProbe(listener)
+        except OSError as e:
+            check(False, f"{renderer}: the strip started and connected: {e!r} (T511)")
+            return
+        strip("layer strip top 0 28 222222 anchor=tlr exclusive=28 keyboard=none")
+        (a, ia), (d, id_), (b, ib) = opened(), opened(rgb="55aa33"), opened(rgb="aa5533")
+        on_strip = (SIZE[0] // 2, 10)
+        # The cascade goes down and right: A's top left and B's bottom right
+        # are their own in any order; the screen's bottom left is bare.
+        wa, wb = byid(ia), byid(ib)
+        on_a = (wa["x"] + 8, wa["y"] + 8)
+        on_b = (wb["x"] + wb["width"] - 8, wb["y"] + wb["height"] - 8)
+        desk = (10, SIZE[1] - 10)
+        covers = lambda at: {w["id"] for w in stack() if w["x"] <= at[0] < w["x"] + w["width"] and w["y"] <= at[1] < w["y"] + w["height"]}
+        check(covers(on_a) == {ia} and covers(on_b) == {ib} and not covers(desk) and a("has xdg_activation_v1") == "yes",
+              f"{renderer}: three windows, a point of the first's and the last's own, a bare one, the protocol offered to an app (set-up) (T511)")
+
+        def reset():
+            """D, A, B from the back; B has the keyboard; no mark on A."""
+            click(on_a)
+            click(on_b)
+            if state() != ([ib], [id_, ia, ib]) or byid(ia)["attention"]:
+                check(False, f"{renderer}: the windows are back in their order: {state()} (set-up) (T511)")
+
+        def strip_token(which="last"):
+            click(on_strip)
+            return token(strip, which)
+
+        def works(what, t, p=a, i=ia):
+            p(f"activate {t}")
+            ok = wait_for(lambda: state()[0] == [i], 2)
+            s = state()
+            check(ok and s[1][-1] == i and not byid(i)["attention"], f"{renderer}: a good token, {what}: the window comes forward with the keyboard: {s} (T511)")
+
+        def refused(what, t, p=a, i=ia, mark=True):
+            before = state()
+            p(f"activate {t}")
+            time.sleep(0.1)
+            after, m = state(), byid(i)["attention"]
+            check(before == after and i not in before[0] and m == mark,
+                  f"{renderer}: a token that opens nothing, {what}: the keyboard and the order stay ({before}, then {after}), {'marked' if mark else 'not marked'} ({m}) (T511)")
+
+        # Tokens that work.
+        reset()
+        n = [int(x("keys").split()[1]) for x in (a, b)]
+        works("from a press on the strip", strip_token())
+        key(KEY_A)
+        m = [int(x("keys").split()[1]) for x in (a, b)]
+        check(m == [n[0] + 1, n[1]], f"{renderer}: the next key reaches the window brought forward, and only it: {n}, then {m} (T511)")
+        reset()
+        works("named by the press's release", strip_token("release"))
+        reset()
+        key(KEY_A)
+        works("from a key", token(b))
+        reset()
+        key(KEY_A, "press")
+        t = token(b)
+        key(KEY_A, "press")  # held already: no client is sent it
+        works("from a key pressed again while it is held", t)
+        key(KEY_A, "release")
+        reset()
+        click(on_b)
+        n = b("serial release").split()[-1]
+        for _ in range(12):
+            key(SHIFT)
+        works("named by the release, twelve modifiers later", token(b, n))
+        reset()
+        t = strip_token()
+        key(SHIFT)
+        ask(ctl, {"cmd": "test_motion", "x": on_b[0], "y": on_b[1]})
+        ask(ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15.0, "v120_y": 120.0})
+        works("after a modifier alone, a movement and a scroll", t)
+
+        # A window not yet shown.
+        reset()
+        t = strip_token()
+        c = Probe(target, cenv)
+        probes.append(c)
+        c("toplevel 100 80 888888 nobuffer")
+        c(f"activate {t}")
+        c("buffer 100 80")
+        s = state()
+        ic, alone = s[1][-1], len(s[1]) == 4
+        check(s[0] == [s[1][-1]] and s[0][0] not in (ia, ib, id_), f"{renderer}: a good token for a window not yet shown: it opens in front with the keyboard: {s} (T511)")
+        c.close()
+        probes.remove(c)
+        wait_for(lambda: len(stack()) == 3, 3)
+
+        # Shown while a menu has the input, it does not take the keyboard as
+        # a new window does: the token gives it, when the menu ends.
+        reset()
+        click(on_b)
+        t = token(b)
+        b("popup 60 40 22aa22 grab last")
+        c = Probe(target, cenv)
+        probes.append(c)
+        c("toplevel 100 80 888888 nobuffer")
+        c(f"activate {t}")
+        c("buffer 100 80")
+        time.sleep(0.1)
+        during = state()
+        b("popup-destroy")
+        ok = wait_for(lambda: state()[0] == [during[1][-1]], 2)
+        check(len(during[1]) == 4 and during[1][-1] not in during[0] and ok,
+              f"{renderer}: a good token for a window shown while a menu is open: without the keyboard ({during}), then with it: {state()} (T511)")
+
+        # A good token is for the window it named, not for the next one on
+        # the same surface.
+        click(on_b)
+        t = token(b)
+        b("popup 60 40 22aa22 grab last")
+        c(f"activate {t}")
+        c("retoplevel")
+        time.sleep(0.1)
+        b("popup-destroy")
+        time.sleep(0.1)
+        s = state()
+        check(len(s[1]) == 4 and s[0] == [ib], f"{renderer}: a window that goes while its token waits: the next one on its surface does not get the keyboard for it: {s} (T511)")
+        c.close()
+        probes.remove(c)
+        wait_for(lambda: len(stack()) == 3, 3)
+
+        # While a menu has the input: when it ends.
+        reset()
+        click(on_b)
+        t = token(b)
+        r = b("popup 60 40 22aa22 grab last")
+        a(f"activate {t}")
+        time.sleep(0.1)
+        during = state()[1]
+        b("popup-destroy")
+        ok = wait_for(lambda: state() == ([ia], [id_, ib, ia]), 2)
+        check(r == "ok done 0" and during == [id_, ia, ib] and ok, f"{renderer}: a good token used while a menu is open: nothing moves ({during}) until it ends, then {state()} (T511)")
+
+        # While a layer surface holds the keyboard (a launcher).
+        reset()
+        strip("layer launcher overlay 200 60 444444 keyboard=exclusive")
+        key(KEY_A)
+        t = token(strip)
+        a(f"activate {t}")
+        time.sleep(0.1)
+        during = state()
+        strip("layer-destroy launcher")
+        ok = wait_for(lambda: state() == ([ia], [id_, ib, ia]), 2)
+        check(during == ([], [id_, ib, ia]) and ok, f"{renderer}: a good token used while the launcher holds the keyboard: raised ({during}), and the keyboard once the launcher is gone: {state()} (T511)")
+
+        # From a press on a window behind, still held: the window pressed
+        # comes forward at the release, the one it asked for over it.
+        reset()
+        button(on_a, "press")
+        t = token(a)
+        d(f"activate {t}")
+        time.sleep(0.1)
+        during = state()
+        button(on_a, "release")
+        ok = wait_for(lambda: state() == ([id_], [ib, ia, id_]), 2)
+        check(during == ([ib], [id_, ia, ib]) and ok, f"{renderer}: a good token from a press on a window behind: nothing while the button is held ({during}), then the asked one over the pressed one: {state()} (T511)")
+
+        # A held button counts also when nothing grabs the pointer any more:
+        # the launcher ends the menu under it.
+        reset()
+        button(on_b, "press")
+        r = b("popup 60 40 22aa22 grab last")
+        strip("layer launcher overlay 200 60 444444 keyboard=exclusive")
+        grabs = ask(ctl, {"cmd": "info"})["grabs"]
+        key(KEY_A)
+        a(f"activate {token(strip)}")
+        time.sleep(0.1)
+        during = state()[1]
+        button(on_b, "release")
+        ok = wait_for(lambda: state()[1] == [id_, ib, ia], 2)
+        strip("layer-destroy launcher")
+        check(r == "ok done 0" and not any(grabs.values()) and during == [id_, ia, ib] and ok,
+              f"{renderer}: a good token while a button is held and no menu is left ({r}, grabs {grabs}): nothing moves ({during}), then {state()[1]} (T511)")
+
+        # The one who asked may be gone when a good one is used.
+        reset()
+        e, _ = opened("100 80", rgb="999999")
+        key(KEY_A)
+        t = token(e)
+        e.close()
+        probes.remove(e)
+        wait_for(lambda: len(stack()) == 3, 3)
+        works("whose maker is gone", t)
+
+        # Tokens that must be refused.
+        reset()
+        click(on_strip)
+        none = token(strip, "none")
+        refused("asked with no serial", none)
+        reset()
+        click(on_strip)
+        refused("asked with a made-up serial", token(strip, "4000000000"))
+        reset()
+        key(KEY_A)
+        refused("asked with another client's serial", token(strip, b("serial").split()[-1]))
+        reset()
+        refused("asked with the serial of a pointer enter", token(b, "enter"))
+        reset()
+        key(CTRL, "press")
+        key(LOGO, "press")
+        click(desk)
+        key(LOGO, "release")
+        key(CTRL, "release")
+        refused("asked with a release after the way out", token(b, "release"))
+        reset()
+        t, u = strip_token(), token(strip)
+        works("the first of two from one press", t)
+        refused("the same one again", t, b, ib)
+        click(on_b)
+        reset()
+        t, u = strip_token(), token(strip)
+        works("the first of two from one press, again", t)
+        refused("the second of the same press", u, b, ib)
+        reset()
+        t = strip_token()
+        key(KEY_A)
+        refused("after a key in another window", t)
+        reset()
+        key(KEY_A)
+        t = token(b)
+        key(KEY_A)
+        refused("after another key in the window that asked", t)
+        reset()
+        t = strip_token()
+        click(on_b)
+        refused("after a press on another window", t)
+        reset()
+        t = strip_token()
+        click(desk)
+        refused("after a press on the desktop", t)
+        f, if_ = opened("200 100", "server", "777777")
+        reset_f = byid(if_)["frame"]
+        t = strip_token()
+        click((reset_f["x"] + reset_f["width"] // 2, reset_f["y"] + 10))
+        refused("after a press on a window's frame", t)
+        f.close()
+        probes.remove(f)
+        wait_for(lambda: len(stack()) == 3, 3)
+        reset()
+        t = strip_token()
+        time.sleep(3.2)
+        refused("3.2 s after the press, where a press counts for 3", t)
+        reset()
+        refused("a text the compositor never gave", "x" * 32, mark=False)
+        good = strip_token()
+        check(all(re.fullmatch("[A-Za-z0-9]{32}", x) for x in (good, none)) and good != none,
+              f"{renderer}: a good token and one that opens nothing have the same form (T511)")
+
+        # The mark ends with the keyboard, and with the window's picture.
+        reset()
+        refused("to see the mark end", token(strip, "none"))
+        click(on_a)
+        check(byid(ia)["focused"] and not byid(ia)["attention"], f"{renderer}: a window that gets the keyboard loses the mark (T511)")
+        reset()
+        refused("to see the mark end again", token(strip, "none"))
+        a("unmap")
+        gone = marked(ia)
+        a("remap")
+        check(not gone and not marked(ia), f"{renderer}: a window no longer shown has no mark, nor when it is shown again (T511)")
+
+        # Limits: 16 a client; another's good token stays.
+        click(on_b)
+        n0 = ask(ctl, {"cmd": "test_tokens"})["tokens"]
+        t, other = strip_token(), token(strip, "none")
+        first, last = d("tokens 1000").split()[1:]
+        given.extend((first, last))
+        n1 = ask(ctl, {"cmd": "test_tokens"})["tokens"]
+        works("with 1,000 asked by another client since", t)
+        click(on_b)
+        refused("the first of those 1,000, forgotten", first, d, id_, mark=False)
+        refused("the last of them", last, d, id_)
+        refused("another client's, from before them", other)
+        check(n1 <= n0 + 17, f"{renderer}: 1,000 tokens of one client: {n0} remembered before, {n1} after (T511)")
+        reset()
+        t = strip_token()
+        for _ in range(17):
+            none = token(strip, "none")
+        works("with 17 that open nothing asked by its own maker since", t)
+
+        # An app in a sandbox asks as any other, and is one maker with all
+        # its sandboxes (T609's key).
+        boxes = [Sandbox(rt, n, os.path.join(rt, "wayland-activation"), engine="org.example.Sandbox", app="org.example.App", instance=n)
+                 for n in ("one", "two")]
+        apps = [Probe(target, dict(cenv, WAYLAND_DISPLAY=x.path)) for x in boxes]
+        probes.extend(apps)
+        n0 = ask(ctl, {"cmd": "test_tokens"})["tokens"]
+        firsts, lasts = zip(*(p("tokens 16").split()[1:] for p in apps))
+        given.extend(firsts + lasts)
+        n1 = ask(ctl, {"cmd": "test_tokens"})["tokens"]
+        reset()
+        refused("of an app that asked for sixteen more in another sandbox", lasts[0], mark=False)
+        refused("the last of those", lasts[1])
+        check(all(x.taken for x in boxes) and n1 <= n0 + 16, f"{renderer}: two sandboxes of one app, 16 tokens each: {n0} remembered before, {n1} after (T511)")
+        apps[0]("toplevel 120 80 999999")
+        key(KEY_A)
+        works("from a key in an app in a sandbox", token(apps[0]))
+        for x in apps + boxes:
+            x.close()
+        for p in apps:
+            probes.remove(p)
+        wait_for(lambda: len(stack()) == 3, 3)
+
+        # A client that goes takes its own that open nothing with it.
+        e = Probe(target, cenv)
+        probes.append(e)
+        first, last = e("tokens 100").split()[1:]
+        given.extend((first, last))
+        n0 = ask(ctl, {"cmd": "test_tokens"})["tokens"]
+        e.close()
+        probes.remove(e)
+        reset()
+        refused("whose maker is gone", last, mark=False)
+        token(strip, "none")
+        n1 = ask(ctl, {"cmd": "test_tokens"})["tokens"]
+        check(n1 <= n0 - 15, f"{renderer}: the tokens of a client that is gone: {n0} remembered before, {n1} after (T511)")
+
+        # A client that does not answer.
+        e, ie = opened("120 80", "", "999999")
+        e("nopong on")
+        key(KEY_A)
+        wait_for(lambda: not byid(ie)["answering"], 3)
+        t = token(e)
+        check(not byid(ie)["answering"], f"{renderer}: a client that does not answer (set-up) (T511)")
+        refused("asked by a client that does not answer", t)
+    finally:
+        for p in probes:
+            p.close()
+        listener.close()
+        stop(comp, log)
+    with open(os.path.join(rt, "wayland-activation.log")) as f:
+        text = f.read()
+    check(alone and text.count(f"window {ic}: comes forward") == 0 and "comes forward, asked for by" in text,
+          f"{renderer}: a window shown with the keyboard has used its token: it does not come forward a second time (T511)")
+    check("a token for the person's press" in text and len(given) > 20 and not [t for t in given if t in text],
+          f"{renderer}: the log at its most detailed ({len(text)} characters) says when a token is given, and holds none of the {len(given)} given (T511)")
+
+
 def focus_feed(renderer, target, work):
     """T431: the focused window, for the shell's pieces that ask for it only
     (feed.rs). A piece whose file says `feed = yes` gets an inherited
@@ -12848,8 +13443,13 @@ STEP_SECONDS = {
     "connections": (7, 7),
     "buffers_held": (8, 8),
     "sandboxed": (3, 3),
+    # T764: 15.8 s with each renderer on the remote build machine (7 s of it
+    # fixed waits), 16.0 s at 2 CPUs; not yet measured on a runner.
+    "nobody_there": (17, 17),
     # T560: 2.1 s pixman, 2.1 s gles on run 51150798927.
     "desktop_press": (3, 3),
+    # T511: 15.1 s pixman, 15.2 s gles on an arm64 build machine (one wait of 3.2 s in it).
+    "activation": (15, 15),
     # T555: 14.6 s pixman, 14.7 s gles on the remote build machine with the
     # readings' checks (6.5 s of it fixed waits); not yet measured on a runner.
     "system_keys": (15, 15),
@@ -12959,7 +13559,7 @@ def main():
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, unreadable, connections, buffers_held, sandboxed]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, unreadable, connections, buffers_held, sandboxed, nobody_there]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.only:

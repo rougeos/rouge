@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:49Z
+updated: 2026-12-23T13:21Z
 ---
 
 ## Goal
@@ -86,3 +86,8 @@ A way that works, tried there: when the app's unit fails, a small helper takes t
   - Not so in systemd 261's source: a restart that cannot begin its program keeps the older times. The unit leaves 'failed' again at each restart, and the program's times are forgotten at each start.
   - Next: the check of this head, then the prompt for the second look.
 - 2026-12-23T12:49Z The coordinator started a hosted run with x86_64 on the head a554fa714: run 51336130156. The build machine's job for the same head is fifth in line; it is the one that takes the fixes out one by one.
+- 2026-12-23T13:21Z The head a554fa714 passed on the build machine: the cli's 55 tests, kit-core's 36 of launches, the parts launches and lifetime (240 passed, 0 failed, 4 the container cannot judge), and the parts loading and not_started ten times more (170 passed, 0 failed).
+  - Three of the new rules taken out one at a time: each time exactly its own check fails.
+  - The hosted run 51336130156 is green on arm64 and macOS; x86_64 is building.
+  - Not shown: anything against the real user manager. The start by hand with no window, and the image's script, have no check here.
+  - The prompt for the second look is with the coordinator, for one reader.

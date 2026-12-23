@@ -5,7 +5,7 @@ status: in-progress
 owner: t135-draggable
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:44Z
+updated: 2026-12-23T13:00Z
 parent: T508
 ---
 
@@ -84,3 +84,15 @@ The current service contract allows 4096 UTF-8 request bytes before a zero termi
   - On the Mac: the types check, and 17 tests of the calls and the readers pass.
   - A further test holds the readers to the service's interface file (fields, fixed words, errors, parameters). It passes on the OS coordinator's copy, and each of 8 changes I made to that copy failed it. It is skipped until the file is in the repository with the service (T807).
   - Blocked: the trial of Node's connect against a full queue, and the tests on Linux. The build machine has 14 GB free and starts no job under 15. The code tries a full queue again for up to a second, which is not proved until then.
+- 2026-12-23T12:54Z The service's file gained a reason for an update not known, source-off, after I had copied it (found by Apps, #5921). The test against the interface file fails on it as it should; with the word added, at 7fee066e6, all 18 tests pass on the Mac with the file as it is now.
+- 2026-12-23T12:58Z T817, on #5960: the reader against the contract, case by case. Fixed at 59e034a0d.
+  - A value and its missing reason together: breaks it (exactly one). Refused now.
+  - A size or a time that is no whole number, below 0 or past what JavaScript holds exactly: breaks it (int). Refused now.
+  - percent 101 or 1.5: breaks it (whole, 0 to 100). Refused now.
+  - Neither the value nor its reason: breaks it too, but stays readable, as not-known. A Store newer than the system's service will meet just that for a field the service never heard of, and one such field must not cost the person the whole list.
+  - changed on a waiting step: passed over, as any field that has no meaning there. It cannot reach the app: only a done step has hasChanged.
+  - Refused means the result `unknown`, `unreadable`.
+  - To keep the two readers the same, there should be one: I suggest that the Store drops its own and reads through appsService. If T508 finds a case that the shared reader gets wrong, send it to me and it goes into the package's tests.
+- 2026-12-23T13:00Z An empty text from the apps service now reads as none (`not-known`), as the types promise; found by T508's generated cases.
+  - The head is `ec81df9d1`, with `main` merged in. On the Mac: types clean, 19 tests of the calls and readers pass, one of them against the service's current interface file.
+  - Remote job `20261223-130017-6e4e` is in line on that head: the full-queue trial, and the package's tests on Linux. It replaces two queued jobs on older heads, stopped before they started. The landing waits for it.

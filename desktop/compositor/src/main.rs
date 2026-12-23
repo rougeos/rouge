@@ -2,6 +2,7 @@
 //! windows of our apps, run as the session's compositor unit
 //! (`rouge-compositor.service`, spec 34 section 3). See README.md.
 
+mod activation;
 mod backend;
 mod clients;
 mod control;
@@ -14,6 +15,7 @@ mod frames;
 mod globals;
 mod grips;
 mod grips_show;
+mod idle;
 mod mode;
 mod grabs;
 mod painter;
@@ -391,6 +393,10 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_REPEAT_LIMIT_MS").ok().and_then(|v| v.parse().ok()) {
             state.repeat_limit = std::time::Duration::from_millis(ms);
         }
+        // How long a press counts for an activation token (activation.rs, PRESS_LIFE), shorter for the check.
+        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_PRESS_MS").ok().and_then(|v| v.parse().ok()) {
+            state.activation.life = std::time::Duration::from_millis(ms);
+        }
     }
     let center = state.output_rect().size.to_f64().downscale(2.0).to_point();
     let pointer = state.seat.get_pointer().unwrap();
@@ -428,6 +434,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     } else {
         event_loop
             .run(None, &mut state, |state| {
+                state.activation_follow();
                 state.pointer_follow();
                 let _ = state.dh.flush_clients();
             })

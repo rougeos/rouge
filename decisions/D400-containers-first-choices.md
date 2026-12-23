@@ -6,7 +6,7 @@ date: 2026-12-22
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D409]
 refines: []
 specs:
   - specs/37-containers.md
@@ -77,8 +77,8 @@ The reasons are the coordinator's, given with each lean; the owner took the lean
 
 ## Open
 
-- **How a sandboxed app uses containers** (the owner's question: "could we allow flatpak apps to run their own podman containers (with similar sandbox at least) and manage only their own containers?"). Question Q181, with a trial on the board.
-- **Terminal scoped to an environment, or a terminal aware of environments**, and what an "environment" is as a thing a person sees (Q150, Q181).
+- **How a sandboxed app uses containers** (the owner's question: "could we allow flatpak apps to run their own podman containers (with similar sandbox at least) and manage only their own containers?"). Answered since by [D409](D409-apps-and-dev-environments.md).
+- **Terminal scoped to an environment, or a terminal aware of environments**, and what an "environment" is as a thing a person sees (Q150).
 
 ## Detail
 

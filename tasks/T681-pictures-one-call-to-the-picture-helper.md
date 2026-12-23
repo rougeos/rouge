@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:49Z
+updated: 2026-12-23T13:12Z
 ---
 
 ## Goal
@@ -138,3 +138,5 @@ Asked by the apps side on 2026-12-23, after both sides read the helper's propose
   - A miss of one frame on the heavy photo is accepted, if the thumbnail stands until the picture is there and the change is not seen as a jump.
   - Decoding the next row ahead stays out.
   - For the panel's step: figures from the key press to the picture on screen, for the heavy photo and an ordinary one; and a check that thumbnail and picture fill the same box, with no empty frame between.
+- 2026-12-23T13:12Z Step 1, the call itself, is on main as a2f6ffe69, the same as the branch.
+  - Left: the panel and the apps on it, the figures from the key press to the screen, and the call from inside a Flatpak.

@@ -1,6 +1,7 @@
 import { Component, type ReactNode } from "react";
 import type { LiveDb } from "@rouge-kit/live-query";
 import { isWindowlessStart, log, onClosing, onLaunch, render, Window, type ClosingReason, type Launch } from "@rouge-kit/react";
+import { dialogRequest, type Dialog } from "./dialogRequest.ts";
 import { Files } from "./files.tsx";
 import { FolderCache } from "./folderCache.ts";
 import { FolderCacheContext } from "./useFolder.ts";
@@ -18,6 +19,19 @@ export async function startFiles(home: string, db: LiveDb, key?: string) {
   let stopLaunches = () => {};
   let finished = false;
   const requests: Launch[] = [];
+
+  // Dialogs share the session's cache, never the browser's lifetime or queue.
+  const dialogs = new Set<() => void>();
+  const requestDialog = (dialog: Dialog, caller: AbortSignal) => {
+    if (finished) {
+      throw new Error("Files session ended");
+    }
+    const request = dialogRequest(cache, dialog, caller);
+    dialogs.add(request.dispose);
+    void request.result.then(() => dialogs.delete(request.dispose));
+    return request;
+  };
+
   const cancel = () => {
     requests.length = 0;
     pending?.pin.abort();
@@ -31,6 +45,14 @@ export async function startFiles(home: string, db: LiveDb, key?: string) {
     cancel();
     stopLaunches();
     dispose();
+    for (const end of dialogs) {
+      try {
+        end();
+      } catch {
+        log("[Files] A dialog listener failed during shutdown");
+      }
+    }
+    dialogs.clear();
     cache.close();
     try {
       active?.finish(reason);
@@ -219,7 +241,7 @@ export async function startFiles(home: string, db: LiveDb, key?: string) {
     if (windowless && !finished) {
       await cache.preload("");
     }
-    return { cache, open };
+    return { cache, open, requestDialog };
   } catch (error) {
     finish("ended");
     throw error;

@@ -113,3 +113,24 @@ fn an_icon_gets_the_glyph_its_id_names() {
     let e = decode_batch(&json!({"ops": [["c", 3, "icon", {"gls": 9}]]}).to_string()).unwrap_err();
     assert!(e.contains("glyph 9 is not defined"), "{e}");
 }
+
+#[test]
+fn a_glyph_without_an_outline_is_drawn_filled_by_itself() {
+    let mut t = Tree::default();
+    let mut styles = StyleTable::default();
+    apply(&mut t, &mut styles, json!([
+        ["gl", 1, {"v": 24, "o": "M3 7h18", "f": "M3 7h18v12H3z"}],
+        ["gl", 2, {"v": 24, "o": "", "f": "M3 7h18v12H3z", "faint": "M3 2h18v3H3z"}],
+        ["gl", 3, {"v": 24, "o": "M3 7h18"}],
+        ["c", 1, "icon", {"gls": 1}], ["a", 0, 1, 0],
+        ["c", 2, "icon", {"gls": 2}], ["a", 0, 2, 1],
+        ["c", 3, "icon", {"gls": 3}], ["a", 0, 3, 2],
+    ]));
+    let glyph = |id: u32| t.nodes[&id].props.glyph.clone().unwrap();
+    // With both forms, the element's `filled` chooses; with one, it is that one either way.
+    assert_eq!([false, true].map(|asked| glyph(1).is_drawn_filled(asked)), [false, true]);
+    assert_eq!([false, true].map(|asked| glyph(2).is_drawn_filled(asked)), [true, true]);
+    assert_eq!([false, true].map(|asked| glyph(3).is_drawn_filled(asked)), [false, false]);
+    assert_eq!(glyph(1).faint, None);
+    assert_eq!(glyph(2).faint.as_deref(), Some("M3 2h18v3H3z"));
+}

@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:56Z
+updated: 2026-12-23T13:08Z
 ---
 
 ## Goal
@@ -37,3 +37,6 @@ A hook, useDisplayScale, gives the scale of the window a component is in and cha
   - Two lines failed. One was the check's own mistake: its last step set nothing.
   - The other is real and not of this change: a shell surface that comes up at 1.5 is drawn at 2 until its display gives the fraction, so the component reads 2 first. The hook's comment and the check say so.
   - A second run, with both corrected, is in the line.
+- 2026-12-23T13:08Z Main and the closed-window fix are merged in: `kit/t762-display-scale` at 3e69bd997. Only docs conflicted.
+  - Not compiled since the merges, and the corrected check has not run: the build machine takes no new run, its disk is short (12 GB free, 15 needed).
+  - A hosted run is asked of the coordinator instead.

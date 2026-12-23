@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:49Z
+updated: 2026-12-23T13:28Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -180,3 +180,21 @@ Lean: 1
   - The script now deletes it. The job in the queue was sent before that and will leave one more: told to the coordinator.
 - 2026-12-23T12:47Z Correction to the entry before: slot 1 held such a module from 10:05Z as well, until the next build there, and again from 11:39Z.
 - 2026-12-23T12:49Z The coordinator started a kit run with x86_64 on 9562e83b6: run 51336124569. It is the first compile of this head; I read it myself. The job on the build machine stays for what only it shows: each fix taken out, and whether a real user manager and namespaces work there.
+- 2026-12-23T13:11Z 9562e83b6 compiles on arm64 and macOS. Two checks were red, both faults of the checks or of a name; d643384a7 fixes them, not run yet.
+  - The test of a manager that does not answer waited for a file left by the test before it.
+  - The result "cancelled" is now "canceled": names a developer writes are in American spelling. The spelling check now reads this package, and each type to its end.
+  - Fixes taken out one at a time: 15 of 16 caught; the last one has its assertion now.
+  - Not proven yet: that a started app is in none of the caller's namespaces. The test is skipped on the build machine and on the hosted runner, which let no process make one, and neither has a real user manager. It has to be read on the image.
+  - Waiting: a new run on d643384a7 (the coordinator's), and room on the build machine, which has 14 GB free and needs 15.
+- 2026-12-23T13:14Z d643384a7: the coordinator started the kit run (both architectures and macOS) and the outside reader. My short job on the build machine is 20261223-131203-8e56.
+  - Asked the OS coordinator for the reading of the namespaces on the image, with a script that needs none of our code. Nothing else waits for it.
+- 2026-12-23T13:15Z OS coordinator: the namespace check ran on the lab PC with main's image: a program started through the person's service manager is in none of the caller's namespaces, does not see its /tmp, has its variable unset and its own TMPDIR, and leaves nothing behind. Files itself is read once T625 is in an image.
+- 2026-12-23T13:15Z Read on the image by the OS coordinator (x86_64, main's image of 2026-12-23, in a person's session), with the script that asks the manager for exactly what our code asks:
+  - The caller had PrivateTmp=yes and a mount and a user namespace of its own. The started program had the ordinary service's two, not the caller's.
+  - It did not see the caller's /tmp and did not have the caller's variable. Its TMPDIR was the image's folder for that unit, its group app.slice/app-ns.check@1.service, and nothing was left behind.
+  - It stands for one start of a shell. Files itself, with our code, is read once this is in an image.
+- 2026-12-23T13:24Z The outside reader answered on d643384a7: 13 findings, and it confirms the way of starting against systemd's source. The coordinator ruled on each; there is no third reading, the coordinator reads the repairs.
+  - To fix: what counts as not started, a path that is another file for the started app, a manager absent for a moment, waits without an end, names that are not text on every path, kinds resolved each by itself, a missing program of an entry that takes no file, --files=%F.
+  - Small: Restart=no is sent, a failure report survives an interrupted send. In words only: what giving a request up promises.
+  - Then main is taken in, and one hosted run with Files' f3e504532.
+- 2026-12-23T13:28Z The outside reader's second look is in, 13 findings; the rulings are with the agent. The main one: a canceled start is not proof that the program never ran, so it is told as no answer.
