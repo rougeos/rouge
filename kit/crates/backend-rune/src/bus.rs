@@ -13,9 +13,10 @@
 //!   the launcher exits. A process that cannot serve (no second connection for reading callers,
 //!   a bus that gives no process descriptors, no thread) owns no name, and says so.
 //! - Each call, before any of the app's code sees it: a caller refused before is refused again
-//!   from memory; otherwise its credentials are asked on the second connection
-//!   (`GetConnectionCredentials`), its process is read through the process descriptor given
-//!   there (`ProcessFD`), never through a bare process number, and the rules are applied: the
+//!   from memory, and one allowed before is allowed again (T584); otherwise its credentials are
+//!   asked on the second connection (`GetConnectionCredentials`), its process is read through
+//!   the process descriptor given there (`ProcessFD`), never through a bare process number, its
+//!   root looked under only when it is not ours, within a bound, and the rules are applied: the
 //!   caller's, the rate, the body's size, then the arguments, the platform data last. A refusal
 //!   is answered as an error named by the refusal. An accepted call becomes a launch event
 //!   ([`crate::launches::deliver`]).
@@ -36,12 +37,13 @@ use std::ffi::CString;
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use kit_core::backend::Claim;
-use kit_core::launch::{self, Action, AfterCall, Caller, Launch, OwnerRefusal, Param, Questions, Rate, Read, Refusal, Route, Said, Verdicts};
+use kit_core::launch::{self, Action, AfterCall, Caller, Known, Launch, OwnerRefusal, Param, Questions, Rate, Read, Refusal, Route, Said, Verdicts};
 use kit_core::opens::{Judge, Opens};
+use kit_core::stuck::Stuck;
 use rune_dbus::{CallContext, Connection, DbusDecode, Decoder, EncodedBody, Interface, MethodError, ObjectPath, PollSource, Value, VarDict, Wakeup, fdo, poll_until};
 
 /// How long connecting and asking for the name may take before the app starts without them.
@@ -68,9 +70,8 @@ const RELEASE_WITHIN: Duration = Duration::from_millis(50);
 /// 50 through the 20 ms polling a unit's start goes through. About ten times the worst of them: a
 /// start by hand waits this long before it acts as one, with no window yet to look at. Once a
 /// call has come, no timer decides: only that call's outcome. The bounds inside it: the bus's
-/// credentials, CREDENTIALS_WITHIN; the judging of an open, JUDGE_WITHIN; but the read of whether
-/// the caller is sandboxed (`has_flatpak_info`, a look under its own root) has none today, so a
-/// caller whose root does not answer holds the call, and with it this wait.
+/// credentials, CREDENTIALS_WITHIN; the look under a caller's own root when it is not ours,
+/// ROOT_READ_WITHIN (kit_core::launch); the judging of an open, JUDGE_WITHIN.
 const FIRST_CALL_WITHIN: Duration = Duration::from_millis(250);
 /// How long a start by the bus whose calls were all refused stays, serving its name with none of
 /// the app's code run, after the last of them: a call taken meanwhile is its first launch; with
@@ -312,7 +313,10 @@ pub(crate) fn claim(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens:
     // Served before the name is asked for, so that a call that comes with the name finds it (the
     // bus may hand it over while the name is being asked for). Until the name is owned, only a
     // call sent to the name is taken: one sent to this start's unique name gets `Ending`.
-    conn.serve_at(&path, Application::new(id, Arc::clone(&shared), actions, Judge::new(opens), credentials));
+    // One count of reads stuck in the kernel for the app, its judging of opens and its reads of
+    // callers' roots together (kit_core::stuck).
+    let stuck = Stuck::default();
+    conn.serve_at(&path, Application::new(id, Arc::clone(&shared), actions, Judge::new(opens, stuck.clone()), stuck, credentials));
 
     let deadline = Instant::now() + HANDOVER_WITHIN;
     let mut is_last = false;
@@ -568,7 +572,7 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&s
         Err(e) if e.error_name() == Some(NAME_HAS_NO_OWNER) => return Forward::OwnerGone,
         Err(e) => return Forward::Done(Claim::Refused(format!("the session bus did not say which process holds {id} ({}): nothing was sent", launch::printable(&e.to_string())))),
     };
-    let read = caller_of(conn, &owner, own_uid());
+    let read = caller_of(conn, &owner, own_uid(), &Stuck::default());
     if read == Read::Gone {
         return Forward::OwnerGone;
     }
@@ -699,6 +703,9 @@ struct Application {
     /// What the app declares it opens: an open of anything else is refused here (T558), judged
     /// within its bound.
     judge: Judge,
+    /// The app's reads stuck in the kernel, the judge's included: a caller's root is read within
+    /// a bound and counted here past it.
+    stuck: Stuck,
     uid: u32,
     /// A connection of its own for credentials questions, asked while a call is handled; made
     /// again, at most once a second, when it fails.
@@ -713,12 +720,13 @@ struct Application {
 struct NotTaken(Refusal, String);
 
 impl Application {
-    fn new(id: &str, shared: Arc<Shared>, actions: Vec<Action>, judge: Judge, credentials: Connection) -> Self {
+    fn new(id: &str, shared: Arc<Shared>, actions: Vec<Action>, judge: Judge, stuck: Stuck, credentials: Connection) -> Self {
         Self {
             id: id.to_string(),
             shared,
             actions,
             judge,
+            stuck,
             uid: own_uid(),
             credentials: Mutex::new((Some(credentials), Instant::now())),
             rate: Mutex::new(Rate::default()),
@@ -739,31 +747,40 @@ impl Application {
             *held = (Connection::session_timeout(CREDENTIALS_WITHIN).ok(), Instant::now());
         }
         let Some(conn) = held.0.as_ref() else { return Read::Transport };
-        let read = caller_of(conn, unique, self.uid);
+        let read = caller_of(conn, unique, self.uid, &self.stuck);
         if read == Read::Transport {
             *held = (None, Instant::now());
         }
         read
     }
 
-    /// The caller checked by the rules, refused callers remembered; its control group, for the
-    /// rate.
+    /// The caller checked by the rules, from what is known of its unique name when it is known
+    /// (kit_core::launch::Verdicts: allowed or refused before, or refused less than a second ago
+    /// without being read), else read; its control group, for the rate.
     fn caller(&self, unique: &str) -> Result<String, NotTaken> {
-        if let Some(why) = self.verdicts.lock().unwrap().refused(unique) {
-            return Err(NotTaken(why, String::new()));
-        }
-        // Every caller that is not remembered costs a question: all of them together, at most
-        // MAX_QUESTIONS_PER_SECOND a second.
-        self.questions.lock().unwrap().allow(Instant::now()).map_err(|why| NotTaken(why, String::new()))?;
-        let read = self.read(unique);
-        let cgroup = read.caller().map(|c| c.cgroup.clone()).unwrap_or_default();
-        if let Err(why) = launch::check_caller(read.caller(), self.uid) {
-            if launch::is_remembered(&read) {
-                self.verdicts.lock().unwrap().remember(unique, why.clone());
+        let now = Instant::now();
+        let known = self.verdicts.lock().unwrap().known(unique, now);
+        let cgroup = match known {
+            Known::Allowed(cgroup) => cgroup,
+            Known::Refused(why) => return Err(NotTaken(why, String::new())),
+            Known::Ask => {
+                // A caller that is not known costs a question: all of them together, at most
+                // MAX_QUESTIONS_PER_SECOND a second, and each unique name at most one a second.
+                self.questions.lock().unwrap().allow(now).map_err(|why| NotTaken(why, String::new()))?;
+                let read = self.read(unique);
+                if std::env::var_os("KIT_TRACE_LAUNCH").is_some() {
+                    eprintln!(r#"{{"event":"trace-launch","what":"question","unique":"{}","read":"{}"}}"#, launch::printable(unique), read.kind());
+                }
+                let verdict = launch::check_read(&read, self.uid);
+                self.verdicts.lock().unwrap().note(unique, &read, &verdict, now);
+                let cgroup = read.caller().map(|c| c.cgroup.clone()).unwrap_or_default();
+                if let Err(why) = verdict {
+                    return Err(NotTaken(why, cgroup));
+                }
+                cgroup
             }
-            return Err(NotTaken(why, cgroup));
-        }
-        self.rate.lock().unwrap().allow(&cgroup, Instant::now()).map_err(|why| NotTaken(why, cgroup.clone()))?;
+        };
+        self.rate.lock().unwrap().allow(&cgroup, now).map_err(|why| NotTaken(why, cgroup.clone()))?;
         Ok(cgroup)
     }
 
@@ -898,14 +915,20 @@ fn token(platform_data: &VarDict) -> Option<String> {
 
 /// The process behind a unique name, read through the process descriptor the bus gives
 /// (`ProcessFD`): its user, its control group, and whether its root holds `/.flatpak-info`.
-fn caller_of(conn: &Connection, unique: &str, own_uid: u32) -> Read {
-    match read_caller(conn, unique, own_uid) {
+/// `stuck`: the count a look under a root that does not answer is left to.
+fn caller_of(conn: &Connection, unique: &str, own_uid: u32, stuck: &Stuck) -> Read {
+    match read_caller(conn, unique, own_uid, stuck) {
         Ok(c) => Read::Known(c),
         Err(r) => r,
     }
 }
 
-fn read_caller(conn: &Connection, unique: &str, own_uid: u32) -> Result<Caller, Read> {
+/// The process is held by the descriptor the bus gave for the whole read: everything of it is read
+/// by its number under `/proc`, and the descriptor is asked last whether that process is still
+/// unreaped. A number is given to another process only once its process is reaped, so a read that
+/// passes that last check was of the caller's own process, whatever it read; one that fails it is
+/// `Unreadable`. The window this leaves is none.
+fn read_caller(conn: &Connection, unique: &str, own_uid: u32, stuck: &Stuck) -> Result<Caller, Read> {
     let creds: VarDict = match conn.call(Some(BUS), BUS_PATH, Some(BUS), "GetConnectionCredentials", &(unique,), CREDENTIALS_WITHIN) {
         Ok(c) => c,
         Err(e) if e.error_name() == Some(NAME_HAS_NO_OWNER) => return Err(Read::Gone),
@@ -923,13 +946,83 @@ fn read_caller(conn: &Connection, unique: &str, own_uid: u32) -> Result<Caller, 
     }
     let cgroup = std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok().and_then(|t| launch::cgroup_of(&t)).ok_or(Read::Unreadable)?;
     // A group that says it is a sandbox's is enough: the root is not read.
-    let has_flatpak_info = if launch::is_sandboxed(&cgroup) { false } else { has_flatpak_info(pid)? };
-    // The descriptor still names that process: it was not reaped (and its number given to
-    // another) while it was read.
+    let has_flatpak_info = if launch::is_sandboxed(&cgroup) { false } else { flatpak_info_of(pid, stuck)? };
     if pid_of(pidfd) != Some(pid) {
         return Err(Read::Unreadable);
     }
     Ok(Caller { uid, cgroup, has_flatpak_info })
+}
+
+/// Whether a process's root holds `/.flatpak-info` (T584). A process in our own mount namespace
+/// whose root is `/` sees our root: the answer is ours, read once, and nothing of its file system
+/// is touched (two links under `/proc`, which the kernel answers from what it holds). Any other
+/// is looked under on a thread of its own within ROOT_READ_WITHIN (kit_core::stuck): its root may
+/// be a file system of its own that never answers. A process whose links under `/proc` cannot be
+/// read (one of the person's that made itself not dumpable, a program with file capabilities) is
+/// `Unreadable`, refused as before.
+fn flatpak_info_of(pid: i32, stuck: &Stuck) -> Result<bool, Read> {
+    let ns = std::fs::read_link(format!("/proc/{pid}/ns/mnt")).map_err(|_| Read::Unreadable)?;
+    let root = std::fs::read_link(format!("/proc/{pid}/root")).map_err(|_| Read::Unreadable)?;
+    let trace = |how: &str| {
+        if std::env::var_os("KIT_TRACE_LAUNCH").is_some() {
+            eprintln!(r#"{{"event":"trace-launch","what":"root","pid":{pid},"how":"{how}"}}"#);
+        }
+    };
+    if let Some((our_ns, ours)) = our_root() {
+        if launch::is_our_root(&ns, &root, Some(our_ns)) && !is_made_foreign(pid) {
+            trace("ours");
+            return Ok(*ours);
+        }
+    }
+    let slow = slow_root();
+    let answer = stuck.run("kit-caller-root", launch::ROOT_READ_WITHIN, move || {
+        if !slow.is_zero() {
+            std::thread::sleep(slow);
+        }
+        has_flatpak_info(pid)
+    });
+    trace(match answer {
+        Ok(_) => "looked",
+        Err(kit_core::stuck::Late::Past) => "past",
+        Err(kit_core::stuck::Late::Full) => "full",
+    });
+    answer.unwrap_or(Err(Read::Stalled))
+}
+
+/// Our own mount namespace, and whether our root holds `/.flatpak-info`, read once. None when
+/// either could not be read: every caller's root is then looked under.
+fn our_root() -> Option<&'static (std::path::PathBuf, bool)> {
+    static OURS: OnceLock<Option<(std::path::PathBuf, bool)>> = OnceLock::new();
+    OURS.get_or_init(|| {
+        let ns = std::fs::read_link("/proc/self/ns/mnt").ok()?;
+        // SAFETY: getpid has no preconditions and cannot fail.
+        let ours = has_flatpak_info(unsafe { libc::getpid() }).ok()?;
+        Some((ns, ours))
+    })
+    .as_ref()
+}
+
+/// In the behaviour checks' build only: with KIT_TEST_FOREIGN_COMM, a caller whose process name
+/// (`/proc/PID/comm`) is that is looked under as if its root were not ours, so that the look's
+/// bound and the count of stuck reads are checked on a machine that lets no process make a root of
+/// its own (no chroot, no user namespace). Whether a root is ours is kit_core's unit case.
+fn is_made_foreign(pid: i32) -> bool {
+    #[cfg(feature = "test-hooks")]
+    if let Some(name) = std::env::var_os("KIT_TEST_FOREIGN_COMM") {
+        return std::fs::read_to_string(format!("/proc/{pid}/comm")).is_ok_and(|c| std::ffi::OsStr::new(c.trim_end()) == name);
+    }
+    let _ = pid;
+    false
+}
+
+/// In the behaviour checks' build only: with KIT_TEST_SLOW_ROOT_MS, the look under a caller's root
+/// that is not ours waits this long first, as a root that does not answer would hold it.
+fn slow_root() -> Duration {
+    #[cfg(feature = "test-hooks")]
+    if let Some(ms) = std::env::var("KIT_TEST_SLOW_ROOT_MS").ok().and_then(|v| v.parse::<u64>().ok()) {
+        return Duration::from_millis(ms);
+    }
+    Duration::ZERO
 }
 
 /// Whether a process's root holds `/.flatpak-info`. The root is opened first, as a directory, and

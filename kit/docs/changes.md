@@ -63,8 +63,8 @@ Each entry says what changed, and one of:
 - **Act. An app that opens files or folders declares what it opens** (`kit.opens`, T558;
   [app-structure.md](app-structure.md), "Launches"). An open launch of a kind the app does not
   declare is refused before any of its code runs, by the bus and by `kit-react start --open`; an
-  app without `kit.opens` is given no `open` at all. Files will declare `["inode/directory"]` when its
-  handler lands (T557); until then it declares nothing. Also:
+  app without `kit.opens` is given no `open` at all. Files declares `["inode/directory"]`, with its
+  handler (T557). Also:
   - its desktop entry's Exec ends with `--files %F` (new: `kit-react start --files PATH...`, every
     argument after it a path, none included), and its unit starts with `--from-bus`: an app the
     bus starts for a refused call shows nothing and runs none of its code, stays 60 s for a call it

@@ -35,11 +35,11 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, mpsc};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use crate::launch::{self, Refusal};
+use crate::stuck::{Late, Stuck};
 
 /// A folder's kind.
 pub const FOLDER: &str = "inode/directory";
@@ -516,31 +516,22 @@ impl Opens {
 /// well under the bus's default call timeout (25 s), so that the caller always gets the app's
 /// answer and not the bus's.
 pub const JUDGE_WITHIN: Duration = Duration::from_secs(10);
-/// How many judgings past their bound may still be waiting in the kernel (a `stat` on a dead
-/// mount cannot be stopped: its thread is left to it, and counted). At this many, an open is
-/// refused at once (`Stalled`, no path). So a dead mount holds the app's bus thread JUDGE_WITHIN
-/// a call for the first MAX_STUCK opens, 40 s in all, and then not at all while they stay stuck;
-/// each that comes back frees one more wait of JUDGE_WITHIN.
-pub const MAX_STUCK: usize = 4;
-
 /// The judging of opens that come on the bus, each on a thread of its own within [`JUDGE_WITHIN`]
-/// (T558): the bus thread waits for its answer, never for the file system.
+/// (T558): the bus thread waits for its answer, never for the file system. A judging past its
+/// bound is counted with the app's other stuck reads (crate::stuck, one count for the judging
+/// and for the reads of callers, T584): at [`MAX_STUCK`] of them, an open is refused at once
+/// (`Stalled`, no path), not begun. So a dead mount holds the app's bus thread JUDGE_WITHIN a call
+/// for the first MAX_STUCK opens, 40 s in all, and then not at all while they stay stuck; each that
+/// comes back frees one more wait.
 pub struct Judge {
     opens: Arc<Opens>,
-    stuck: Arc<AtomicUsize>,
-}
-
-/// Where one judging is, between its thread and the caller that waits for it.
-enum Judging {
-    Running,
-    Done,
-    /// Its caller stopped waiting: it is counted among the stuck until it ends.
-    Left,
+    stuck: Stuck,
 }
 
 impl Judge {
-    pub fn new(opens: Opens) -> Judge {
-        Judge { opens: Arc::new(opens), stuck: Arc::new(AtomicUsize::new(0)) }
+    /// `stuck`: the app's count of stuck reads, shared with the reads of its callers.
+    pub fn new(opens: Opens, stuck: Stuck) -> Judge {
+        Judge { opens: Arc::new(opens), stuck }
     }
 
     /// [`Opens::check_uris`] within [`JUDGE_WITHIN`].
@@ -550,38 +541,13 @@ impl Judge {
 
     /// The same with the bound `within` and what a path is read by `kind_of` (the tests' slow file system).
     fn check_uris_with(&self, uris: Vec<String>, within: Duration, kind_of: fn(&str) -> std::io::Result<PathKind>) -> Result<launch::Launch, Refusal> {
-        if self.stuck.load(Ordering::Acquire) >= MAX_STUCK {
-            return Err(Refusal::Stalled { path: None });
-        }
-        let (opens, stuck) = (Arc::clone(&self.opens), Arc::clone(&self.stuck));
-        let state = Arc::new(Mutex::new(Judging::Running));
+        let opens = Arc::clone(&self.opens);
         let at: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
-        let (tx, rx) = mpsc::channel();
-        let (its_state, its_at) = (Arc::clone(&state), Arc::clone(&at));
-        let spawned = std::thread::Builder::new().name("kit-judge".into()).spawn(move || {
-            let verdict = opens.check_uris_with(&uris, kind_of, |p| *its_at.lock().unwrap() = Some(p.to_string()));
-            let _ = tx.send(verdict);
-            let mut state = its_state.lock().unwrap();
-            if matches!(*state, Judging::Left) {
-                stuck.fetch_sub(1, Ordering::AcqRel);
-            }
-            *state = Judging::Done;
-        });
-        if spawned.is_err() {
-            return Err(Refusal::Stalled { path: None });
-        }
-        match rx.recv_timeout(within) {
+        let its_at = Arc::clone(&at);
+        match self.stuck.run("kit-judge", within, move || opens.check_uris_with(&uris, kind_of, |p| *its_at.lock().unwrap() = Some(p.to_string()))) {
             Ok(verdict) => verdict,
-            Err(_) => {
-                let mut state = state.lock().unwrap();
-                // It may have ended between the wait and the lock: then its verdict is sent.
-                if matches!(*state, Judging::Done) {
-                    return rx.try_recv().unwrap_or(Err(Refusal::Stalled { path: None }));
-                }
-                *state = Judging::Left;
-                self.stuck.fetch_add(1, Ordering::AcqRel);
-                Err(Refusal::Stalled { path: at.lock().unwrap().clone() })
-            }
+            Err(Late::Full) => Err(Refusal::Stalled { path: None }),
+            Err(Late::Past) => Err(Refusal::Stalled { path: at.lock().unwrap().clone() }),
         }
     }
 }
@@ -589,6 +555,7 @@ impl Judge {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::stuck::MAX_STUCK;
     use std::io::{Error, ErrorKind};
 
     const GLOBS: &str = "# This file was automatically generated\n\
@@ -882,7 +849,7 @@ mod tests {
 
     #[test]
     fn an_open_is_judged_within_its_bound_and_a_dead_path_refused_at_it() {
-        let judge = Judge::new(Opens::new(vec!["inode/directory".into()], "/nonexistent"));
+        let judge = Judge::new(Opens::new(vec!["inode/directory".into()], "/nonexistent"), Stuck::default());
         let uris = |u: &[&str]| u.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         let within = JUDGE_WITHIN;
         // Answered at 3 s: delivered.
@@ -916,16 +883,34 @@ mod tests {
             }
             Ok(PathKind::Folder)
         }
-        let judge = Judge::new(Opens::new(vec!["inode/directory".into()], "/nonexistent"));
+        let judge = Judge::new(Opens::new(vec!["inode/directory".into()], "/nonexistent"), Stuck::default());
         let within = Duration::from_millis(100);
         for _ in 0..MAX_STUCK {
             assert!(matches!(judge.check_uris_with(vec!["file:///late/x".into()], within, back_fs), Err(Refusal::Stalled { path: Some(_) })));
         }
         assert_eq!(judge.check_uris_with(vec!["file:///a".into()], within, back_fs), Err(Refusal::Stalled { path: None }));
-        assert_eq!(judge.stuck.load(Ordering::Acquire), MAX_STUCK);
+        assert_eq!(judge.stuck.count(), MAX_STUCK);
         std::thread::sleep(Duration::from_millis(2500));
-        assert_eq!(judge.stuck.load(Ordering::Acquire), 0);
+        assert_eq!(judge.stuck.count(), 0);
         assert_eq!(judge.check_uris_with(vec!["file:///a".into()], within, back_fs), Ok(launch::Launch::Open { paths: vec!["/a".into()] }));
+    }
+
+    #[test]
+    fn reads_of_callers_stuck_count_against_the_judging_too() {
+        // One count for the app (T584): reads of callers' roots stuck past their bound leave no
+        // room for an open's judging, which is refused at once with the cause named.
+        let stuck = Stuck::default();
+        let judge = Judge::new(Opens::new(vec!["inode/directory".into()], "/nonexistent"), stuck.clone());
+        for _ in 0..MAX_STUCK {
+            assert!(stuck.run("t", Duration::from_millis(20), || std::thread::sleep(Duration::from_millis(1500))).is_err());
+        }
+        let t = std::time::Instant::now();
+        let refused = judge.check_uris_with(vec!["file:///a".into()], Duration::from_secs(1), fs);
+        assert_eq!(refused, Err(Refusal::Stalled { path: None }));
+        assert!(t.elapsed() < Duration::from_millis(50));
+        assert!(refused.unwrap_err().message().contains("do not answer"));
+        std::thread::sleep(Duration::from_millis(1800));
+        assert!(judge.check_uris_with(vec!["file:///d/".into()], Duration::from_secs(1), fs).is_ok());
     }
 
     #[test]
