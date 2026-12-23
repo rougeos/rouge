@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:57Z
+updated: 2026-12-23T21:59Z
 blocked: Waiting for Kit combined verification on both Linux targets and landing.
 parent: T659
 ---
@@ -37,3 +37,4 @@ Accept Open for one or several files, filters and a single Save. Leave folder ac
 - 2026-12-23T21:56Z Signed locally as 46a4d29979d8ebde7886c2ff8e7d527011ba96b0 on 64db3c63f. Verified the SSH signature, approved three-file patch 5e090e4ca28b and clean worktree. No push.
 - 2026-12-23T21:56Z blocked: Waiting for Kit combined verification on both Linux targets and landing.
 - 2026-12-23T21:57Z Apps replayed all 89 focused tests on Linux arm64 with no skips and verified the signed patch. The server remains unregistered pending a working dialog.
+- 2026-12-23T21:59Z Kit included the controller at c250b877a. Compared the full Files tree at d8026bdf7 with a fresh merge of the two reviewed revisions. They match. No changes to registration, windows or portal routing.

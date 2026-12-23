@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:57Z
+updated: 2026-12-23T21:59Z
 blocked: Waiting for joint Kit verification on both Linux targets. T659 still covers the real chooser, focused default actions and owner review.
 parent: T659
 ---
@@ -117,3 +117,4 @@ Files currently knows that a row is a link. The row alone does not say what it p
   - All four source hashes match the tested copy. The committed diff matches the reviewed patch byte for byte with SHA-256 d9b13a77c92f0baa40b46e0a505158a5683a51330abcf86cdb1d295d8b8c1745.
 - 2026-12-23T21:56Z blocked: Waiting for joint Kit verification on both Linux targets. T659 still covers the real chooser, focused default actions and owner review.
 - 2026-12-23T21:57Z Apps verified the signed patch against the earlier controller, the Kit resolver type and both sets of navigation tests. T1072 covers the separate default action and Save draft issue. The link checks used controlled replies.
+- 2026-12-23T21:59Z Kit included the controller at d8026bdf7. Verified the full six-file combination with T1069. Scope confirmed for the internal controller only. Keep this task open through the real chooser review.

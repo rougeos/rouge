@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:56Z
+updated: 2026-12-23T22:01Z
 blocked: Waiting for feedback on the Attach and Save design. The real granting path depends on the portal.
 waiting: the owner
 parent: T651
@@ -174,3 +174,5 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-23T21:49Z Asked OS in T1071 to verify an editor using its own dialog. The T935 hosted trial stopped the apps forcibly. Check normal exit and relaunch independently on the image, with separate names and contents for each editor.
 - 2026-12-23T21:56Z The combined chooser trial exposed a wrong destination in Save. Confirming an ordinary folder could submit the draft in its parent. Navigating in the same callback as selection could instead do nothing.
   - The controller must wait for the exact selection and check it again before entering the folder. Editing the name must leave navigation mode.
+- 2026-12-23T22:01Z T1073 confirmed that registration and the subscription for dialog windows belong inside startFiles before the first render. With a delayed Home read, that function could return after the session had already closed.
+  - Keep dialogs mounted when the browser alone closes. On process shutdown unregister first, then close outstanding dialogs and release held choices. The registration trial used a controlled host. T1075 checks how to distinguish full Save destinations.

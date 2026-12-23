@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:56Z
+updated: 2026-12-23T22:00Z
 parent: T659
 ---
 
@@ -24,3 +24,7 @@ Route folder activation and confirmation through the committed selection. Keep e
 ## Log
 
 - 2026-12-23T21:56Z started: Replaying ordinary folder activation and Save name handling with the signed T943 controller and T1069 adapter. Keeping the presentation and desktop route unchanged.
+- 2026-12-23T21:57Z Replayed the signed T943 and T1069 sources together under Linux arm64 with generated files. The ordinary-folder default submitted the Save draft to its current folder. A link stayed selected after a name-only update.
+  - Kit T947 and T1001 call selection before row activation in one turn. Return belongs to the default action. Both paths need the same guard on the committed selection.
+- 2026-12-23T22:00Z Added five focused checks on folder entry, the name field, mixed and superseded selections, delayed visits, cancellation and Replace. All five failed on the previous controller and pass on the change. Files types, structure and 150 focused arm64 tests passed.
+  - The controller defers folder navigation only. A presenter must check the original gesture time in the live dialog before dispatching an activation or confirmation. A later selection commit cannot authorize Save.

@@ -5,7 +5,7 @@ status: queued
 owner: OS coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T21:56Z
+updated: 2026-12-23T21:59Z
 parent: T277
 ---
 
@@ -24,3 +24,7 @@ Check on the image with the actual permission rules. Files cannot catch a Save t
 
 - 2026-12-23T21:56Z Kit pointed to the hosted scripts at 74f97dfc1 on kit/t935-flatpak-trial, under kit/tests/trial-t935. Use trial.sh and drive.py as references only. The branch is not for landing.
   - The scripts used sway and stock Flatpak, forced every stop and reused one filename. For the image, check normal exit first, with distinct names and contents per editor. Confirm after relaunch.
+- 2026-12-23T21:58Z Delivery check at 21:58 UTC found the OS board listener had exited at 17:34 UTC. The OS mailbox had 55 pending messages, including the T1071 handoff. Asked Kit and the Store service agent about coverage.
+  - The hosted result is a warning. Normal exit and the installed image remain unverified.
+- 2026-12-23T21:59Z At 21:59 UTC the T807 agent confirmed both OS listeners were down and relayed the T1071 request directly to the OS session through its own reporting channel. No acknowledgment from the coordinator yet.
+- 2026-12-23T21:59Z Kit also reached the OS session directly. Asked the hosted trial team to check normal exit and relaunch independently under T935. The result on the installed image still belongs here.
