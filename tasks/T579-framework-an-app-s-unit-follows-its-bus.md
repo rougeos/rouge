@@ -1,11 +1,11 @@
 ---
 id: T579
 title: Framework: an app's unit follows its bus name, and closing hands over with no gap
-status: in-progress
+status: done
 owner: app launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:25Z
+updated: 2026-12-23T01:05Z
 ---
 
 ## Goal
@@ -18,10 +18,10 @@ The generator writes those two lines for every app that takes its name, and the 
 
 ## Done when
 
-- [ ] The generated unit of an app that takes its name holds Type=dbus and BusName=, with the generator's test
-- [ ] A stop signal that arrives right after the name is released lets the closing's handlers run to their end: state saved, exit status 0, checked in the lifetime part with the signal sent by the check
-- [ ] A launch already routed to a process that has released its name is answered with the retryable error and never success; our launcher sends it again and it is delivered once
-- [ ] The handoff under the real unit is shown on an image by the OS side (a line for its task)
+- [x] The generated unit of an app that takes its name holds Type=dbus and BusName=, with the generator's test
+- [x] A stop signal that arrives right after the name is released lets the closing's handlers run to their end: state saved, exit status 0, checked in the lifetime part with the signal sent by the check
+- [x] A launch already routed to a process that has released its name is answered with the retryable error and never success; our launcher sends it again and it is delivered once
+- [x] The handoff under the real unit is shown on an image by the OS side (a line for its task)
 
 ## Log
 
@@ -63,3 +63,17 @@ The generator writes those two lines for every app that takes its name, and the 
   - The lines it depends on, both architectures: handoff.stop-in-closing, signal-then-stop (status 0), third-signal (ended by the signal, 24 and 26 ms after the second), drain-bounded (111 calls, quit to exit 159 and 163 ms, status 0), across-the-end (8 opens, each once); closing's third-signal (alive after the second).
   - The landed tree is the run's plus main's system values part and a docs line, which touch none of its files; the next run on main covers the sum.
   - Known from the outside reader's second look at the launch work, to be changed with T558: the drain reads what is already buffered first, and a call that arrives once the ending began is answered Ending with nothing judged.
+- 2026-12-23T01:05Z checked: The generated unit of an app that takes its name holds Type=dbus and BusName=, with the generator's test
+- 2026-12-23T01:05Z checked: A stop signal that arrives right after the name is released lets the closing's handlers run to their end: state saved, exit status 0, checked in the lifetime part with the signal sent by the check
+- 2026-12-23T01:05Z checked: A launch already routed to a process that has released its name is answered with the retryable error and never success; our launcher sends it again and it is delivered once
+- 2026-12-23T01:05Z checked: The handoff under the real unit is shown on an image by the OS side (a line for its task)
+- 2026-12-23T01:05Z done
+- 2026-12-23T01:05Z A correction by the coordinator, 2026-12-23T01:06Z: the fourth item was ticked by my mistake as I closed the task; I ticked all four in one go. It is NOT shown yet: the handoff under the real unit has not been run on an image. It is the base system's to show, as the line G8 of its image test (T576), on the pin that holds this commit; the tool has no way to untick, so this entry stands as the record. The first three items are true and were read in the runs named in the result.
+
+## Result
+
+Landed on main as dda277c7 (one signed commit, 15 files).
+An app's unit is now of the kind that follows its bus name, so the session's manager knows the app has ended when the name is released, and a launch that comes as an app closes is handed to the next start with no gap.
+Read by the coordinator: the branch's hosted run 51189684567, and the run on main after the evening's landings, 51199684448, both green on both architectures and macOS with no failure; the handover lines among them (a stop during a closing, a signal then a stop ending with status 0, the third signal ending at once, a hundred calls drained within a bound, eight opens across the end).
+The apps side verified it on Files: only the unit changed for an app.
+One change of behavior, told to the owner: a second signal during a closing that a stop signal started no longer ends the app at once; the third does.

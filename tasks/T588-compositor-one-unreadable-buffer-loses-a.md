@@ -6,6 +6,7 @@ owner: blur agent
 area: kit
 created: 2026-12-23
 updated: 2026-12-23T00:50Z
+blocked: Parked: the T530 cut goes first (coordinator).
 ---
 
 ## Goal
@@ -41,3 +42,7 @@ Not measured yet: a client that reconnects and repeats it, which would lose a fr
   - The cure aa126a77f is pushed; job 20261223-003401-58b4 runs the check, clippy and the whole headless check on it.
 - 2026-12-23T00:34Z checked: The probe as a check that fails on main: the frame in which a client's buffer cannot be read is still drawn for everyone else, on both painters
 - 2026-12-23T00:50Z The coordinator, 2026-12-23: parked, by the coordinator's order, behind the blur's cut (T530), which is the owner's first priority and shares the one agent and the one job slot. The agent's first cure did not work: in a hundred rounds on the CPU painter every round still lost its frame, because the client's surfaces still read as alive in the turn its frame fails, so nothing was left out of the redraw. The check that fails is on the branch.
+- 2026-12-23T00:50Z Parked by the coordinator; the branch is pushed as it stands (aa126a77f, the check fails on pixman, the cure does not work yet).
+  - Job 20261223-003401-58b4: on pixman 100 of 100 frames still lost; the redraw path never ran, because the ended client's surfaces still read as alive when the frame fails.
+  - Next, when it comes back: not looking for the dead client at all, but drawing the frame again once in the same turn without the element whose draw failed, as the coordinator suggests.
+- 2026-12-23T00:50Z blocked: Parked: the T530 cut goes first (coordinator).

@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T00:46Z
+updated: 2026-12-23T00:50Z
 ---
 
 ## Goal
@@ -281,3 +281,4 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - Rectangle work on client or element geometry goes through 64-bit helpers in one place; a material's own parts are cut to the output grown by an output where they enter.
   - Frozen kept: decided per frame from the grab flag and the picture's own record.
   - schedule.rs is 400 lines with its tests (was 1700).
+- 2026-12-23T00:50Z The cut pushed (f9126cde4) and its job started: 20261223-005045-e0a1 (build, unit cases, the materials step, clippy, the whole check on both painters). T588's job was stopped, parked by the coordinator.

@@ -53,9 +53,14 @@ The desktop entry, user unit and manual start all read those defaults.
 - Kit owns `com.rougeos.Files` on the session bus for this process. The app
   needs no extra base service, network connection or privileged helper.
   Activating an open window leaves its selection intact. Activation
-  without a window opens Home. Files declares no supported MIME types or
-  actions. Until Kit refuses unsupported Open requests, Files treats them
-  as activation and logs only the path count. It ignores the supplied paths.
+  without a window opens Home.
+- Files declares `inode/directory`. For example, ask it to show a folder
+  with `/usr/bin/kit-react start --app /usr/lib/rouge/apps/files --open "$HOME/user/Work"`.
+  It opens one readable folder in Home, reusing the window if visible.
+  A request for the current folder preserves the selection. Files ignores
+  multiple paths, links, paths containing `..` and folders outside Home.
+  Kit can raise the window before Files declines a request. Kit refuses
+  regular files before delivery.
 - Closing the window retires only its key. The process keeps the watched
   listing cache alive. Session end preserves any open window’s state.
 
@@ -71,5 +76,6 @@ node ../../kit/packages/cli/node/cli.mjs service-files --installed /usr/lib/roug
 Install `applications/com.rougeos.Files.desktop` and
 `dbus-1/services/com.rougeos.Files.service` under `/usr/share`, and
 `systemd/user/app-com.rougeos.Files.service` under `/usr/lib`. The
-user unit starts Files in `app.slice` with `--windowless`. Include the
+desktop entry passes paths with `--files %F`. The user unit starts Files
+in `app.slice` with `--windowless --from-bus`. Include the
 ID in the system app list. Install the generated files unchanged.

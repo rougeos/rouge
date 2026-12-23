@@ -1,4 +1,4 @@
-import { useMemo, useState, type FC } from "react";
+import { useLayoutEffect, useMemo, useState, type FC } from "react";
 import { CommandScope, CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import { Column, Row, Sidebar, WindowContent, WindowFrame, type SidebarSection, type TableSort } from "@rouge-kit/components";
 import { download, fileText, house, monitor } from "@rouge-kit/icons";
@@ -40,6 +40,7 @@ const FAVORITE_NAMES = Array.from(FAVORITES.keys());
 export interface FilesProps {
   readonly isAppWindow?: boolean;
   readonly testID: string;
+  readonly onVisit?: (go: (path: string) => void) => void;
 }
 
 //
@@ -64,7 +65,7 @@ const SidePane = tiwi(Column)`
 //
 
 export const Files: FC<FilesProps> = props => {
-  const { isAppWindow, testID } = props;
+  const { isAppWindow, testID, onVisit } = props;
   const registry = useCommandRegistry(FILES_KEYMAP);
   const { state, update } = useWindowState();
   const { path, selected, direction } = state;
@@ -112,6 +113,7 @@ export const Files: FC<FilesProps> = props => {
       setForward([]);
     }
   };
+  useLayoutEffect(() => onVisit?.(go), [onVisit]);
   const step = (by: -1 | 1) => {
     const target = (by === -1 ? back : forward).at(-1);
     if (target) {

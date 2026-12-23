@@ -5,7 +5,7 @@ status: in-progress
 owner: resize corners agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T00:38Z
+updated: 2026-12-23T00:59Z
 ---
 
 ## Goal
@@ -69,3 +69,6 @@ The framework's side keeps a window's active look while its own popup holds the 
   - No outside reading: nothing new that a client can ask.
 - 2026-12-23T00:38Z Merged origin/main (T578 included) as bcc39686. Added the third row of docs/upstream.md, Smithay's focus_changed not called when the focus is unset (35a26c21).
   - Remote job 20261223-003825-01fd on the merged head: build, unit tests, clippy, and the steps around popups, grabs, focus and keys.
+- 2026-12-23T00:59Z On the merged head 35a26c21 (main with T578): the steps popup_grabs, popup_keyboard, focus_after_menu, desktop_press, first_click, stuck, holds, scale_review, system_keys, focus_feed and modes give 582 PASS, 0 FAIL, 0 tracebacks, unit tests 109/109, clippy clean (job 20261223-003825-01fd).
+  - The coordinator added the rule for a press outside a menu (D63: consumed, no client gets it, the keyboard stays on the menu's window), and the menus agent's case: no focus at the first click on the menu's window after such a dismissal.
+  - Case 5 now covers both, on another app's window and on nothing (7d764e4e). Job 20261223-005509-3a4d runs it on main's state.rs and on the branch. It is queued.

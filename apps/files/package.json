@@ -10,6 +10,7 @@
     "name": "Files",
     "hasWindow": true,
     "runsWithoutWindow": true,
+    "opens": ["inode/directory"],
     "size": [
       980,
       600
