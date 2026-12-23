@@ -2,10 +2,11 @@
 //! arguments (docs/proposals/open-file.md, "How an app is started"). Linux.
 //!
 //! The program is started as nobody's part: not this process's child for longer than its start,
-//! in a session of its own, with none of this process's open files, signal handlers or ignored
-//! signals. It is held before it runs, and let go only once the caller's `adopt` has put it where
-//! it belongs (a scope of its own, crate::bus): an app started from Files would otherwise sit in
-//! Files' unit, and end when Files does. Whatever it starts, it starts from there.
+//! in a session of its own, with none of this process's open files but its two outputs, and none
+//! of its signal handlers or ignored signals. It is held before it runs, and let go only once the
+//! caller's `adopt` has put it where it belongs (a scope of its own, crate::bus): an app started
+//! from Files would otherwise sit in Files' unit, and end when Files does. Whatever it starts, it
+//! starts from there.
 //!
 //! Its arguments are bytes, passed as they are: a file's name need not be text.
 
@@ -141,10 +142,18 @@ unsafe fn child(path: *const c_char, args: *const *const c_char, env: *const *co
         libc::sigemptyset(&mut none);
         libc::sigprocmask(libc::SIG_SETMASK, &none, ptr::null_mut());
 
-        let nothing = libc::open(c"/dev/null".as_ptr(), libc::O_RDONLY);
+        let nothing = libc::open(c"/dev/null".as_ptr(), libc::O_RDWR);
         if nothing < 0 || libc::dup2(nothing, 0) < 0 || libc::chdir(dir) < 0 {
             say(link, FAILED, *libc::__errno_location());
             libc::_exit(1);
+        }
+        // What it prints goes where ours does (the journal, or a terminal). Node marks both as
+        // closed when a program begins: the first files the program opens would then take their
+        // numbers, and what it prints would be written into them.
+        for output in 1..=2 {
+            if libc::fcntl(output, libc::F_SETFD, 0) < 0 {
+                libc::dup2(nothing, output);
+            }
         }
         // Every descriptor but the three standard ones and this link, which closes as the program
         // begins. Closed now and not then: held here, a connection of ours would stay open, and a

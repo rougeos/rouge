@@ -139,12 +139,12 @@ parent takes no clicks and no keys, and a press on it brings the dialog forward.
 typing there. Otherwise it opens above its parent without the keyboard, and the person goes on typing. So
 a slow start does not interrupt typing, and takes nothing from a draft opened later.
 
-The compositor needs to know nothing of the request, which carries no activation token (read). **What
-counts as typing is open**, to be settled with the activation tokens (T511):
-- the kit coordinator's start: a key pressed in the parent in the last half second;
-- that would also catch the person who opens the dialog by the keyboard, since Ctrl+O, or Return on
-  Attach, is itself a key pressed just before. So, proposed: **two plain keys in the last second**, not
-  counting modifiers, and counting again from zero after a shortcut. The numbers are to be tuned.
+**Typing is two or more plain keys in the parent within the last second.** A modifier does not count, and
+a shortcut sets the count to zero. So a dialog opened by Ctrl+O, or by Return on Attach, takes the
+keyboard although a key was pressed just before. The compositor keeps the count and the time, never which
+keys. Both numbers are to be tuned (agreed with the kit coordinator; written with T511's rules).
+
+It needs to know nothing of the request, which carries no activation token (read).
 
 **When Files does not answer,** two cases:
 - **Its drawing thread hangs.** The compositor pings an app when the person acts on its window, and marks

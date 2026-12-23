@@ -125,7 +125,8 @@ test("a program gets the file's exact name, the session's variables and nothing 
   assert.equal(surroundings, `kit=none session=the session's in=${at("home")}`);
   // No signal ignored: Node ignores SIGPIPE, which a program would inherit.
   assert.match(ignored, /SigIgn:\s*0+$/);
-  // Its standard ones, and the shell's own hold on its script (10 or 255, by the shell).
+  // Its three standard ones (Node marks the last two as closed when a program begins), and the
+  // shell's own: its hold on its script (10 or 255, by the shell) and on the output it set aside.
   assert.match(open, /^0 1 (10 )?2 (255 )?\/dev\/null$/);
   forget("org.example.Exec");
 });
