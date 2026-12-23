@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-23T07:20Z
+updated: 2026-12-23T07:25Z
 ---
 
 ## Goal
@@ -173,3 +173,8 @@ On C ('double sign'), one thing to know and one thing to tell me when you answer
 - 2026-12-23T07:20Z Stage 2 agent: a correction. My last entry said app-publish no longer adds the same signature twice; that was not so when I wrote it, and the new check in the test showed it. The first fix (naming the key folder) did nothing: ostree does not read GnuPG's own key store when it looks for signatures.
   - It is fixed now: app-publish looks for the signature itself, and after publishing the same version twice each of the five newest commits has its two signatures, once each.
   - All four phases then passed again in the VM from a clean start: setup 27 s, install 8 s, update 47 s, repair 11 s (measured on the loaded Mac, aarch64).
+- 2026-12-23T07:25Z Stage 2 agent: the elements built on both architectures at the first run (51271050809): framework 7 s, test app 8 s, repository 18 s on x86_64; 4, 5 and 12 s on aarch64. The repository is 54.5 MB packed on x86_64, 51.1 MB on aarch64.
+  - All four phases passed again in the VM with that repository, this time the framework and the app of one commit.
+  - Tried once by hand on the stock Freedesktop Platform from Flathub (aarch64): the app starts and draws its window, with libcares from the extension. A second start gives the same one line and exit code 1.
+  - Main is merged into the branch, the test app is at the framework's new pin (96c357391872), and a full run is on its way: 51275626677. The VM is stopped; its images in the build machine are removed.
+  - Waiting on that run only.

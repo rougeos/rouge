@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T07:19Z
+updated: 2026-12-23T07:21Z
 ---
 
 ## Goal
@@ -18,10 +18,10 @@ With it: image test G8 prints those two lines for Files' cold start, and the lin
 
 ## Done when
 
-- [ ] The seven desktop elements are pinned to 96c35739 and build on both architectures
+- [x] The seven desktop elements are pinned to 96c35739 and build on both architectures
 - [ ] G1 to G10 pass on the pin, and G8 prints first-commit and first-frame for Files' cold start; the lines are sent to the desktop coordinator
-- [ ] The desktop entries check's self-test runs in the lint job and passes
-- [ ] Landed on main on a full run read by the coordinator; the apps and desktop coordinators told
+- [x] The desktop entries check's self-test runs in the lint job and passes
+- [x] Landed on main on a full run read by the coordinator; the apps and desktop coordinators told
 - [ ] Files' cold first frame read on the lab PC from the published image, sent to the desktop coordinator
 
 ## Log
@@ -45,3 +45,7 @@ With it: image test G8 prints those two lines for Files' cold start, and the lin
   - The seven elements built on both architectures at 96c35739, their three Cargo sources vendored again to the refs. The desktop entries check's self-test passed in the x86_64 lint job.
   - A last commit, [skip ci], corrects one comment in integrity.py and the docs; the test's code is the same as the run's.
   - Ready for the coordinator's review. Not done here: the reading on the lab PC, and telling the other coordinators.
+- 2026-12-23T07:21Z Coordinator: landed on main as d2087c0bd on run 51263598847, read job by job. Left: Files' cold first frame on the lab PC once main has published
+- 2026-12-23T07:21Z checked: The seven desktop elements are pinned to 96c35739 and build on both architectures
+- 2026-12-23T07:21Z checked: The desktop entries check's self-test runs in the lint job and passes
+- 2026-12-23T07:21Z checked: Landed on main on a full run read by the coordinator; the apps and desktop coordinators told

@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T07:18Z
+updated: 2026-12-23T07:22Z
 ---
 
 ## Goal
@@ -42,3 +42,5 @@ Phase 2 (taking inspiration from speakerguardd): add support in rouge-audio-dsp 
 - 2026-12-23T07:18Z OS coordinator: the design of the service that carries and limits the sound is read; its shape is approved, and the limiter can be written as a library with tests, without a device
   - Seven points to settle before the part that touches a device: heat kept across restarts, repeated bursts, the amplifier controls a user can still change, what plays in a stall, the loopback in our kernel, a source for every number, fault proofs before louder steps
   - No sound on a real speaker before both outside readings and the owner's yes to that test
+- 2026-12-23T07:22Z OS coordinator: the second version of the design is read and approved: every number has a source, the first stage has no headroom above 3 dB below the driver's own safe level, and each grant starts as if the speaker were hot
+  - Next: the limiter as a library with its tests, then the service. Before a real speaker: both outside readings, then the owner's yes
