@@ -1,11 +1,11 @@
 ---
 id: T988
 title: Files — Measure Quick Look decoding while thumbnails are busy
-status: in-progress
+status: done
 owner: t988-files-pictures
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:25Z
+updated: 2026-12-23T19:27Z
 parent: T650
 ---
 
@@ -44,3 +44,10 @@ Use generated pictures. Compare a quiet queue with a browser and dialogs loading
 - 2026-12-23T19:24Z checked: Count actual overlapping reads and releases. Record the machine and method, compare to T906 and T681 and send any measured bottleneck to its owner. Leave UI choices and disk caching separate.
 - 2026-12-23T19:25Z Independently recalculated the final sample using the run with all 512 saved identities. Six of 64 progressive reads went over 100 ms even with an idle queue. Sent the corrected numbers to OS and Kit for T907, T681 and T102.
   - The thumbnail queue admitted all 64 busy first reads while both background slots were occupied. Keep the drawing measurement in T908 separate.
+- 2026-12-23T19:27Z done
+
+## Result
+
+Published the timings in d4b69b9f6. All busy first reads started alongside two thumbnails. A progressive photo could take more than 100 ms before drawing even with the queue idle.
+
+Kit and OS have the measurements. T650 keeps the actual design, drawing and installed checks.

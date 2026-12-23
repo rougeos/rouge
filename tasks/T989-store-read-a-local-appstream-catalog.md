@@ -1,11 +1,11 @@
 ---
 id: T989
 title: Store — Read a local AppStream catalog without blocking browsing
-status: in-progress
+status: done
 owner: Store catalog agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:26Z
+updated: 2026-12-23T19:27Z
 parent: T508
 ---
 
@@ -40,3 +40,10 @@ T807 supplies the folder. The signed Store still needs its read-only grant from 
 - 2026-12-23T19:26Z Reviewed the isolated reader, worker and timing method. The trial waits for the complete output and ignores an obsolete answer. Its timeout applies to a timing wrapper, so it does not prove the reader exits with the app.
   - Sent Kit T992 to Kit and OS for the packaging and lifetime questions. T993 checks cancellation separately. Keep the reader out of the shipping app for now.
 - 2026-12-23T19:26Z checked: Review the smallest production path with Apps and route any framework or delivery requirement. No new runtime dependency or persistent index in the trial.
+- 2026-12-23T19:27Z done
+
+## Result
+
+Recorded the bounded reader trial in d4b69b9f6. The two local catalogs returned their first 24 matches in a median 210 and 197 ms on the same Mac.
+
+Kit T992 covers packaging and T993 checks stopping obsolete work. The signed Store still needs T516 and an installed test.

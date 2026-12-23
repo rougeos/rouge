@@ -23,3 +23,4 @@ Keep this independent of the reader packaging, disk index and external artwork c
 ## Log
 
 - 2026-12-23T19:27Z started
+- 2026-12-23T19:27Z Verified the T989 matcher and Kit source reader are byte-identical to 756657790. Found the existing Node executable directly and the prebuilt reader. Testing direct child ownership, slots held through close, and matching on the receiver with the original source object rather than a cloned source.
