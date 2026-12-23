@@ -50,8 +50,10 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
         app = app.on_frame_presented(scroll_record::presented).on_visibility(scroll_record::visibility);
     }
     // Frames recorded for checks (rows.rs, `KIT_WATCH_DRAWN`) and for scrolling; the window's
-    // shape and its material told to our compositor after each frame (shape.rs, material.rs).
-    if scroll_record::enabled() || crate::rows::watches_drawn() || crate::shape::active() {
+    // shape and its material told to our compositor after each frame (shape.rs, material.rs). A
+    // window in the compositor's own frame may have something to tell later (shape.rs, `SAID_OFF`):
+    // on Linux, every window then, at the cost of a call that returns at once.
+    if cfg!(target_os = "linux") || scroll_record::enabled() || crate::rows::watches_drawn() {
         app = app.on_frame_drawn(|rt: &rune::Runtime<crate::view::Host>| {
             scroll_record::frame(rt);
             crate::rows::frame_drawn(rt);
