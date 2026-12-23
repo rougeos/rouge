@@ -242,7 +242,7 @@ throws. An op that names an unknown node is skipped when the batch is applied, t
 still apply, and an `error` event says which. A value that cannot be read, in
 the props, in a style or in a row's template, costs only itself: the node keeps the others, and the
 native side names it once for each kind of node
-(`kit: view: the prop tw.items cannot be read and is left out: …`). A part of a row whose `shown`
+(`kit: view: the prop tw.curve cannot be read and is left out: …`). A part of a row whose `shown`
 cannot be read is not shown.
 
 ## Props

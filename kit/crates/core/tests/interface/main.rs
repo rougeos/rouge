@@ -329,7 +329,7 @@ fn every_part_of_a_template_has_its_example() {
     let text = json!(templates).to_string();
     let formats = decode.lines().filter(|l| l.contains("=> Format::")).flat_map(source::literals);
     wrong.extend(formats.filter(|f| !text.contains(&format!("\"{f}\""))).map(|f| format!("a template: the code knows the format `{f}`, and no example has it")));
-    let node = source::block(TEMPLATE, "impl TNode {\n    pub fn decode");
+    let node = source::block(TEMPLATE, "    pub fn read(v: &Value, unread");
     knows("a template's node", source::named_by(&node, &["b(\"", "action(\"", "w.on.get(\""]), &all, &mut wrong);
     knows("a template's node", source::declared(&source::block(TEMPLATE, "struct Wire {")), &all, &mut wrong);
     knows("a template's styles", source::declared(&source::block(TEMPLATE, "struct WireCase {")), &all, &mut wrong);

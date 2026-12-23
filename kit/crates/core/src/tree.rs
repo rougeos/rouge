@@ -131,12 +131,19 @@ impl Tree {
     /// The props of an element of `kind`. What cannot be read is taken out of `raw`, so that the
     /// element's next patch finds it readable.
     fn decode(&mut self, kind: Kind, raw: &mut Map<String, Value>) -> Props {
-        let props = Props::decode(raw).unwrap_or_else(|_| {
-            let (props, unread) = without_unread(raw);
-            self.name_unread(kind, unread);
-            props
-        });
+        let props = match Props::decode(raw) {
+            Ok(props) => props,
+            Err(_) => self.decode_the_rest(kind, raw),
+        };
         self.window_relative |= props.uses_window();
+        props
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn decode_the_rest(&mut self, kind: Kind, raw: &mut Map<String, Value>) -> Props {
+        let (props, unread) = without_unread(raw);
+        self.name_unread(kind, unread);
         props
     }
 

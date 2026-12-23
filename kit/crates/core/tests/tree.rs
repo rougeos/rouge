@@ -78,14 +78,14 @@ fn a_prop_that_cannot_be_read_costs_only_itself() {
     // A wrong type; in the style, a word of a later framework, and under it a value that lacks what it
     // needs.
     let some = json!({"id": "a", "label": "Save", "role": "button", "disabled": "yes",
-        "tw": {"w": 40, "items": "last", "hover": {"opacity": 0.5, "presence": {}}}});
+        "tw": {"w": 40, "curve": "square", "hover": {"opacity": 0.5, "presence": {}}}});
     t.apply(Op::Create { id: 1, kind: Kind::View, props: props(some.clone()) }).unwrap();
     let p = &t.nodes[&1].props;
     assert_eq!((p.id.as_deref(), p.label.as_deref(), p.disabled), (Some("a"), Some("Save"), false));
     assert!(p.role.is_some());
     let kept = kit_core::props::Props::decode(&props(json!({"tw": {"w": 40, "hover": {"opacity": 0.5}}}))).unwrap();
     assert_eq!(format!("{:?}", p.tw), format!("{:?}", kept.tw));
-    assert_eq!(named(&mut t, "view"), ["disabled", "tw.hover.presence", "tw.items"]);
+    assert_eq!(named(&mut t, "view"), ["disabled", "tw.curve", "tw.hover.presence"]);
     // Named once for each kind, whatever is created or patched after.
     t.apply(Op::Create { id: 2, kind: Kind::View, props: props(some.clone()) }).unwrap();
     t.apply(Op::Patch { id: 1, changes: props(json!({"label": "Open", "disabled": 3})) }).unwrap();
@@ -101,9 +101,9 @@ fn a_prop_that_cannot_be_read_costs_only_itself() {
 #[test]
 fn an_unreadable_value_in_a_template_costs_only_itself() {
     let mut t = Tree::default();
-    let template = json!({"kind": "view", "props": {"role": "option", "tw": {"h": 24, "items": "last"}},
+    let template = json!({"kind": "view", "props": {"role": "option", "tw": {"h": 24, "curve": "square"}},
         "bind": {"label": {"f": "name"}},
-        "styles": [{"by": {"f": "on"}, "cases": {"true": {"opacity": 0.5, "items": "last"}}}, {"by": {"shout": 1}, "cases": {}}],
+        "styles": [{"by": {"f": "on"}, "cases": {"true": {"opacity": 0.5, "curve": "square"}}}, {"by": {"shout": 1}, "cases": {}}],
         "children": [
             {"kind": "text", "bind": {"text": {"f": "name"}, "label": {"shout": {"f": "name"}}}},
             {"kind": "text", "props": {"text": "new"}, "bind": {"shown": {"shout": {"f": "name"}}}}]});
@@ -116,7 +116,7 @@ fn an_unreadable_value_in_a_template_costs_only_itself() {
     assert_eq!(format!("{:?}", p.tw), format!("{:?}", kept.tw));
     assert_eq!(row.children[0].props_for(&rec, 0.0).unwrap().text.as_deref(), Some("Bread"));
     assert!(row.children[1].props_for(&rec, 0.0).is_none(), "shown in no row, where it cannot be told which");
-    let at = ["text.bind.label", "text.bind.shown", "view.styles.by", "view.styles.items", "view.tw.items"];
+    let at = ["text.bind.label", "text.bind.shown", "view.styles.by", "view.styles.curve", "view.tw.curve"];
     assert_eq!(named(&mut t, "tlist"), at.map(|a| format!("template.{a}")));
 }
 
