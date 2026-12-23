@@ -355,18 +355,23 @@ pub(crate) fn note_in_window(id: NodeId) {
 }
 
 /// A frame was drawn in the window (lib.rs's frame hook).
-pub(crate) fn frame_drawn() {
+pub(crate) fn frame_drawn(f: &rune::FrameEncoded) {
     if !tracing() {
         return;
     }
-    if let Some(t) = FOCUSED_AT.get() {
-        let ms = t.elapsed().as_secs_f64() * 1e3;
-        if ms < 100.0 {
-            eprintln!("kit: overlay-window-frame after-focus ms={ms:.2} wall={:.1}", crate::now_ms());
-        } else {
-            FOCUSED_AT.set(None);
-        }
-    }
+    // Every frame the window drew: when, how long it took, and what for (the press to the
+    // menu's first frame, split: T535).
+    let since = FOCUSED_AT.get().map_or(-1.0, |t| t.elapsed().as_secs_f64() * 1e3);
+    eprintln!(
+        "kit: overlay-window-frame after-focus ms={since:.2} took={:.2} update={:.2} encode={:.2} path={:?} pacing={:?} input={:.2} wall={:.1}",
+        f.started().map_or(-1.0, |s| f.at().saturating_duration_since(s).as_secs_f64() * 1e3),
+        f.update_ms().unwrap_or(-1.0),
+        f.encode_ms().unwrap_or(-1.0),
+        f.exec_path(),
+        f.pacing_code(),
+        f.input_to_frame().map_or(-1.0, |d| d.as_secs_f64() * 1e3),
+        crate::now_ms()
+    );
     ST.with(|s| {
         let s = &mut *s.borrow_mut();
         for (id, t) in s.in_window.drain(..) {
@@ -686,8 +691,6 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
                     if reason != PopupDismissReason::Programmatic {
                         emit(Event::Dismiss { id: node });
                         changed = true;
-                    }
-                    if reason == PopupDismissReason::CompositorDone {
                         broke = true;
                     }
                 }
@@ -727,10 +730,10 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
         h.window_inactive = true;
         changed = true;
     }
-    // The display server ended a popup's grab (a press outside it) while the popup held the
-    // keyboard: the press was on this window, which takes the keyboard back at once, or on
-    // another, which leaves this one without it and with no focus event to say so (it was
-    // already told focused=false, for its popup). Looked at again shortly after.
+    // A popup closed by something other than us (a press outside it, its grab ended) while
+    // the popup held the keyboard: the press was on this window, which takes the keyboard back
+    // at once, or on another, which leaves this one without it and with no focus event to say
+    // so (it was already told focused=false, for its popup). Looked at again shortly after.
     if broke && !WINDOW_FOCUSED.get() {
         look_again();
     }
@@ -739,11 +742,11 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
     changed
 }
 
-/// How long after a popup's grab ended the window is looked at again: past the focus event
+/// How long after a popup closed by something other than us the window is looked at again: past the focus event
 /// that a press on the window itself brings with it.
 const LOOK_AGAIN_MS: u64 = 120;
 
-/// `poll`'s look at the window after a popup's grab ended: neither the window nor a popup of
+/// `poll`'s look at the window after a popup closed by something other than us: neither the window nor a popup of
 /// ours holds the keyboard, so another window took it. The window is left (what a press
 /// outside closes, closed: T560) and drawn inactive.
 fn look_again() {

@@ -341,7 +341,7 @@ fn run_loop(w: WindowSpec) {
         if f.outcome() == rune::FrameOutcome::Drawn {
             present::frame_drawn(f.seq());
             #[cfg(feature = "overlay-surfaces")]
-            popups::frame_drawn();
+            popups::frame_drawn(f);
         }
     });
     // Overlays in a surface of their own (popups.rs): their host hangs from the window, made on

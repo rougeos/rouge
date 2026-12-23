@@ -549,12 +549,22 @@ def run(work, surfaces, offsets):
                 if ow["x"] <= mine[0] <= ow["x"] + ow["width"] and ow["y"] <= mine[1] <= ow["y"] + ow["height"]:
                     print(f"UNJUDGED os.{path}.reactivated: the other window lies over {mine} ({ow})", flush=True)
                 else:
+                    active = lambda: a.inspect.call("window").get("inactive") is False
                     click(ctl, *mine)
-                    now = wait_for(lambda: a.inspect.call("window").get("inactive") is False, 3)
+                    now = wait_for(active, 3)
+                    again = False
+                    if not now and bool(was):
+                        # Made again, and said: the display server gave the window no keyboard for
+                        # the first press after a popup's grab ended on another app's (T583).
+                        again = True
+                        print(f"KNOWN os.{path}.reactivated: the first press on the window after another app's "
+                              f"took the keyboard from its menu gave it no focus, and was made again (T583)", flush=True)
+                        click(ctl, *mine)
+                        now = wait_for(active, 3)
                     settle(a)
                     check(f"os.{path}.reactivated", bool(was) and bool(now),
-                          {"inactive before": bool(was), "active after": bool(now), "at": mine, "other": ow,
-                           "log": [l[4:90] for l in lines(a, "kit: overlay-window")[-5:]]})
+                          {"inactive before": bool(was), "active after": bool(now), "again": again, "at": mine,
+                           "log": [l[4:90] for l in lines(a, "kit: overlay-window")[-6:]]})
         finally:
             other.stop()
         ask(ctl, {"cmd": "test_focus", "id": w["id"]})
