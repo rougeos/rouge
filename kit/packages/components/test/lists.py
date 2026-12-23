@@ -35,7 +35,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import App, centre, pointer  # noqa: E402
 # The row added and then removed (`remove-new`) is the case a growth stack used to hold open.
-from behaviour import check, failures  # noqa: E402
+from checks import check, failures  # noqa: E402
 
 N = 40
 # Each kind: its viewport's test id, whether its order has the group headers as rows (the plain
