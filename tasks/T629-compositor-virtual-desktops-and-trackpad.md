@@ -5,7 +5,9 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:05Z
+updated: 2026-12-23T22:17Z
+waiting: the owner
+preview: canvas kit/t629-desktops: Several desktops: to try; Several desktops: held between two
 ---
 
 ## Goal
@@ -20,6 +22,17 @@ What it means for the compositor, as the coordinator reads it:
 What exists to build on: the touchpad is read by our own library (D222), whose sixth stage is gestures; today it reaches scrolling, tapping and the glide. The motion standard (D229) gives the springs a gesture would end on.
 
 What is the owner's to say when it starts: how the desktops are laid out and shown (a row as on macOS, something else), which gestures do what, and what the menu bar and the launcher show of them. Behavior follows the classic macOS guidelines where they speak (D63).
+
+## Thread
+
+- 2026-12-23T22:17Z agent, iteration 1: Several desktops in a row, and the swipe from one to the next, in two looks behind the switch at the top.
+  - Swipe sideways with two fingers over the screen: where you lift decides. Two fingers stand in for three here, as the canvas gets no three-finger swipe.
+  - The arrow keys and the dots in the bar go to a desktop as well. The sliders under the screen set the gap and the distance. The second entry shows both looks held between two desktops.
+  - Only a script has made these strokes so far: yours are the first real fingers. The first swipe after opening may catch once.
+  - your turn: Does the wallpaper move with its desktop (A) or stand still (B)? (my pick: A)
+  - How wide is the gap between two desktops? (my pick: 24 points, as it opens)
+  - Small dots in the bar for the desktops? (my pick: yes, only when there is more than one)
+  - How far do the fingers go for one desktop? (my pick: 400 points, as it opens)
 
 ## Done when
 
@@ -93,3 +106,17 @@ What is the owner's to say when it starts: how the desktops are laid out and sho
   - In both runs the frame before it was slow to paint (24 and 31 ms), and then the window system gave nothing to draw into for a while. So it looks like something made on first use. That is not proven.
   - Not known: a real Mac's figures, and whether the single missed refreshes are the prototype's or the virtual machine's.
   - The trial's own column 'longest hole' also counts the time the fingers rest before the lift, so it is not to be read alone. The figures above count only what was waiting to be drawn.
+- 2026-12-23T22:11Z The third macOS trial is read and the pictures are looked at: both looks are drawn right. The prototype goes to the owner with the questions on its look only.
+- 2026-12-23T22:12Z The coordinator allowed posting the prototype, on the condition that its branch opens with main's native module. It does not, so nothing is posted yet.
+  - The prototype itself is TypeScript only. It stands on the swipe event of the back and forward prototype (T973), which is Rust, about 180 lines, and not on main.
+  - Put alone on a branch from main it would have the keys and the dots, but no swipe. Main's scroll areas tell where they are, not when the fingers lift.
+  - The Rust is the same as in T973's branch, and no module with it is built yet. The first of the two previews to be opened compiles it, and the other then takes that module.
+  - The preview's own estimate for that build is now 11 to 12 minutes, the waiting for other builds included. T973's log says three and a half.
+  - Which way to go is asked of the coordinator.
+- 2026-12-23T22:14Z The coordinator chose a fourth way: the one native build that both prototypes' previews need is made now, while the owner's machine is idle, so that nobody waits for it later. It is running.
+  - The iteration is posted after that, once both previews are shown to find the module without a build.
+- 2026-12-23T22:17Z preview: canvas kit/t629-desktops: Several desktops: to try; Several desktops: held between two
+- 2026-12-23T22:17Z The first iteration is posted with the four questions on the look: the wallpaper, the gap, the dots and the distance. The next step is the owner's.
+  - The native build is made: 162 seconds, on this branch at 5686aa0cd. This preview and T973's both find that module, and each gives its own estimate as 5 seconds. Neither was opened to see it.
+  - The thread says that two fingers stand in for three here, and that the first swipe after opening may catch once.
+  - No real fingers have tried it yet. The five questions of the design stay held.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter, after T808
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:04Z
+updated: 2026-12-23T22:31Z
 ---
 
 ## Goal
@@ -77,3 +77,9 @@ It shares its ground with T808 (several desktop surfaces from one program): seve
   - Before against after, medians of 14 starts, an app with a window: first frame 129.6 to 128.5 ms on arm64 and 102.2 to 101.7 on x86_64; memory 200.0 to 199.9 MB and 174.1 to 173.9.
   - Not judged yet: the checks that need our compositor (16 on arm64), which the joint tree's full run holds. No graphics card was in it.
   - The merge with today's joint tree is 314d84f08 on kit/t820-several; its Rust is not compiled yet.
+- 2026-12-23T22:11Z Step 1 accepted: 786 checks pass on arm64 and 568 on x86_64, and the first frame and the memory are as before. It lands alone after the fifth tree, once a full run on the merged head is read.
+- 2026-12-23T22:13Z Step 1 accepted by its figures. Merged the joint tree kit/joint-e2 (d04917fda) into kit/t820-ground, no conflict: 08470b275, pushed.
+  - A hosted arm64 job (gh-51450565186) compiles that head and runs the core's and the backend's tests; once it is green I start the one full run (ci all).
+  - Step 2a goes on meanwhile: the table of windows and what draws a root are written, not compiled yet.
+- 2026-12-23T22:20Z Step 1, 08470b275: compiles, the core's 369 and the backend's 47 tests pass, the interface list is unchanged (gh-51450565186, arm64, 316 s). The full run of that head is started, x86_64 and macOS included.
+- 2026-12-23T22:31Z Step 1's full run (08470b275, arm64, macOS, then x86_64) is going, read when it ends. Step 2a: the backend's state is now per window throughout (first content, sizes, shape, material, controls, popups, frames), each further window has a state of its own, and requests, events and the inspect interface name their window. First compile started (f0ad37ae6). Next: the interface side (<Window> any number of times).

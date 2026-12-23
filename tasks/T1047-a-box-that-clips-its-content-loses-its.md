@@ -5,7 +5,7 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T21:49Z
+updated: 2026-12-23T22:36Z
 ---
 
 ## Goal
@@ -24,9 +24,9 @@ Nobody works on it yet.
 
 ## Done when
 
-- [ ] A box with `overflow-hidden` and a shadow class draws the shadow outside itself, and still clips its content to its round corners; checked by a picture, light and dark
+- [x] A box with `overflow-hidden` and a shadow class draws the shadow outside itself, and still clips its content to its round corners; checked by a picture, light and dark
 - [ ] The surfaces that gain a shadow are listed with before and after pictures, and put to the owner before it lands: Quick Look first, then the launcher and emoji picker prototypes
-- [ ] What it costs a frame is measured, or shown to be nothing
+- [x] What it costs a frame is measured, or shown to be nothing
 
 ## Log
 
@@ -45,3 +45,22 @@ Nobody works on it yet.
   - It now grows from the whole of the box's inside, or from its content where the box has no size of its own. The check's entry has that arrangement now, and one squeezed by its parent.
   - Outside those two, nothing but a shadow came back: the emoji picker and the quick launcher prototypes. The tasks and shipped apps' pictures are the same, all of them.
   - A second run is going, with Quick Look's behaviour and the frame cost: gh-51446149730.
+- 2026-12-23T22:22Z Repaired and checked on kit/t1047-clipped-shadow, 0e4e44332. Nothing lands before the changed looks are decided.
+  - The check: 70 of 70 with the repair, 20 fails without it (every shadow, light and dark), at scales 1 and 2 (gh-51451064356).
+  - Every picture before and after (gh-51446149730): the only change is a shadow outside the box, in four places. Quick Look ships; the combined launcher, the quick launcher and the emoji picker are prototypes. The tasks app's 42 pictures and the shipped apps' 2 are the same.
+  - Quick Look's behaviour part: 34 of 34.
+  - Existing picture checks (window corner, toolbar size, shadows): all pass.
+  - What a frame costs, 12 boxes scrolling, painted by the processor:
+  - One box that we draw as two, against the same two boxes written by hand: 259 and 257 ms at scale 1, 440 and 431 ms at scale 2. That is within the noise of this measurement.
+  - What does cost is the shadow, now that it is drawn: 172 to 259 ms at scale 1, 272 to 440 ms at scale 2, for a page of nothing but such boxes.
+  - Not measured on a graphics card, and not on macOS.
+- 2026-12-23T22:22Z checked: A box with `overflow-hidden` and a shadow class draws the shadow outside itself, and still clips its content to its round corners; checked by a picture, light and dark
+- 2026-12-23T22:22Z checked: What it costs a frame is measured, or shown to be nothing
+- 2026-12-23T22:30Z The kit coordinator accepted this as the plain repair of a fault: the style of those four places asks for the shadow and our painting lost it. So it needs no round and no question of its own, and it goes in the sixth tree, whose full run is its run.
+  - Merged with that tree's base: 1f4107a7f. Types pass, and the plain tests of the components (159), react (152) and style (39).
+  - The merged tree has no further box that clips and casts a shadow.
+  - The owner is told in T650's thread, as a note, that Quick Look gets its shadow back and that the preview does not show it yet.
+  - The note for app authors says that a box of their own made only to hold a shadow can go.
+  - Core's tests and the check on the merged build are running: gh-51453684281.
+- 2026-12-23T22:36Z The merged head 1f4107a7f is checked (gh-51453684281, arm64 Linux): 581 tests of the core and backend crates pass, and the clipped boxes' check passes 70 of 70 at scales 1 and 2. Quick Look's picture has its shadow.
+  - Ready for the sixth tree. Left for that tree's full run: x86_64, macOS and everything else.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:48Z
+updated: 2026-12-23T22:28Z
 parent: T943
 ---
 
@@ -69,3 +69,4 @@ Agree with Apps which layer can resolve a small set of displayed links asynchron
   - Not checked: a network share, an automatic mount that is not mounted yet, and a folder that is hidden under a later mount.
 - 2026-12-23T20:48Z checked: Agree on the smallest interface and its owner with Apps. Cover visible links first, cancellation on leaving, unavailable or changed results, and checking the actual destination again when entering.
 - 2026-12-23T20:48Z checked: Record the supported scope and evidence for T943 and T935. Keep the first folder listing independent of link resolution. A link itself must never become the answer to a file request.
+- 2026-12-23T22:28Z My part is done and in the joint tree (408b0e57a). Nothing is being worked on here: it waits for that tree to land on main, and the coordinator then marks it done.

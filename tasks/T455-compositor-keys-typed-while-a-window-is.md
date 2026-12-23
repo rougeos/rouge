@@ -5,7 +5,7 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T21:47Z
+updated: 2026-12-23T22:21Z
 blocked: the launcher (T143): it is built with it and not before
 ---
 
@@ -65,3 +65,8 @@ Design first. It touches who gets keystrokes, so it is read by both outside read
   - Now waiting: for the two readings, and for the fifth tree's first full run, whose lines on the launcher I read.
 - 2026-12-23T21:47Z Read by both outside readers, repairs under way.
   - One head comes with all of them, and T1059 with it: after a press on the desktop, closing the launcher gives the keyboard to nobody.
+- 2026-12-23T22:21Z The repairs after both readings are one head: a43618153 on kit/t455-hold.
+  - Who had the keyboard is one record now, noted once as the app is started. The rules that follow from it are at the head of src/opening.rs and on the page (docs/proposals/type-ahead.md, "The rules, as built").
+  - T1059 is in it: after a press on the desktop, the launcher and a prompt give the keyboard to nobody.
+  - Checked so far, both renderers: opening, opening_edges (new, 12 s), launcher, launcher_edges, activation and the steps of menus and popups. Each rule taken away makes its own check fail.
+  - Every step on both renderers runs now.

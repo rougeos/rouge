@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T21:06Z
+updated: 2026-12-23T22:42Z
 ---
 
 ## Goal
@@ -18,7 +18,7 @@ It waits on a measurement, the coordinator's condition: conformance timings and 
 
 ## Done when
 
-- [ ] Conformance timings and canvas switching measured before and after at 2 and 4 CPUs, with the figures in the log
+- [x] Conformance timings and canvas switching measured before and after at 2 and 4 CPUs, with the figures in the log
 - [ ] If no slower beyond noise: landed, with the memory at a map's doubling measured before and after
 - [ ] If slower: the figures and the decision not to, in the log
 
@@ -85,3 +85,11 @@ It waits on a measurement, the coordinator's condition: conformance timings and 
   - dbfe57e69 adds only two pages and one test comment to that, and no job ran on it.
   - It merges cleanly with the joint tree at 2307dd7cf. Read, not compiled: the Rust that tree adds has no place that needs a node out of its box.
   - The list figure at 4 processors stands in kit/docs/lists.md as not decided. The full run is the joint tree's.
+- 2026-12-23T22:10Z The fifth tree's full run (51443097444, at 0658efee2) read for this work's lines: arm64 and macOS green, 0 FAIL in every job.
+  - The core's 355 tests pass. The parts lists, main, held-drag, caret, live-query, range, input-at-once, scroll-place and lifetime all ran, each judged and passed.
+  - The four UNJUDGED lines on arm64 are start cases of T808's kind, where the runner allows no such root or user namespace; none is this work's.
+  - x86_64 is still running.
+- 2026-12-23T22:42Z The x86_64 half of the fifth tree's run (51443097444) read too: every job green, 0 FAIL, and the parts of this work passed as on arm64.
+  - Not judged there: lifetime.ours, since that half has no compositor of ours; it passed on arm64.
+  - A correction to the last entry: the four start cases not judged on arm64 are of the part launches, and have nothing to do with T808.
+- 2026-12-23T22:42Z checked: Conformance timings and canvas switching measured before and after at 2 and 4 CPUs, with the figures in the log

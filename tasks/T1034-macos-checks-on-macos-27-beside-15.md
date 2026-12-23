@@ -5,7 +5,7 @@ status: in-progress
 owner: ci-hosted-jobs
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T21:49Z
+updated: 2026-12-23T22:21Z
 ---
 
 ## Goal
@@ -49,3 +49,4 @@ After that, the script of T653 (a font's memory) can become a check there.
   - The run itself is red by two lines of Linux on arm64, where this change alters nothing: launches.copies stood still for 137 s after the-rate-of-all until its timeout, and player.a-song-does-not-wait-for-its-app. Both told to the kit coordinator.
   - Waits for the OS coordinator's reading of kit.yml, and for kit/joint-e0 on main: T991's new check is then shared with this job too.
 - 2026-12-23T21:49Z checked: Its log says which system it ran on, and a red line of it is seen in what `ci status` prints
+- 2026-12-23T22:21Z One reading for the OS coordinator, with T1080: kit.yml of kit/t1080-font-memory, 4c739d58a. Both land together after the fifth tree. The request is one message now, #7483 and #7921 with it.

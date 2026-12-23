@@ -5,7 +5,7 @@ status: in-progress
 owner: t310-lock
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T20:37Z
+updated: 2026-12-23T22:17Z
 ---
 
 ## Goal
@@ -43,3 +43,5 @@ With PartOf= and the unit's start limit (3 starts in 60 s), a compositor that di
   - The unit as written: all five lines pass. Four kills in 4.8 s, the app stopped within 0.06 s and back 1.2 s after each; a launch then shows its window in 0.15 s; it ends with the session.
   - Without the two new lines, and with the old start limit: the lines that must fail do, the weak one ("stops with the session") now among them.
   - For the image's own test the compositor's start limit has to be thought of: the script's compositor has none, the image's has 3 starts in 60 s.
+- 2026-12-23T22:17Z Nothing left to build on kit's side: the work is in the fifth tree and closes with its landing. The unit's part in the image is T1032.
+- 2026-12-23T22:17Z Finished on my side: the change is in the fifth tree, and the check (kit/tests/ci/t574/check.py) and its three points are with the coordinator for the OS task. It waits for the tree to land.

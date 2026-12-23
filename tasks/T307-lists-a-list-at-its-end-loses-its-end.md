@@ -5,7 +5,7 @@ status: in-progress
 owner: t674-canvas-zoom
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T21:28Z
+updated: 2026-12-23T22:42Z
 ---
 
 ## Goal
@@ -50,3 +50,5 @@ A list that is at its end stays at its end through any change of its size, in on
   - That job is marked failed only because it asked for a part 'tasks' that the suite does not have.
   - Not run: x86_64, macOS, the Tasks app's own tests. The check lands with the pin that has the patch; it fails on today's.
 - 2026-12-23T21:28Z checked: A check that resizes both ways in one step, seen failing first
+- 2026-12-23T22:16Z Judged in the fifth tree's run 51443097444: every line of the part list-ends passes (26 s).
+- 2026-12-23T22:42Z The fifth tree's run (51443097444 on 0658efee2, with the renderer's new pin): list-ends passes 40 of 40 on arm64 and on x86_64. It is a Linux check, so macOS does not judge it.

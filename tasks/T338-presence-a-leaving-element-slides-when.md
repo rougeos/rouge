@@ -5,7 +5,7 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T21:17Z
+updated: 2026-12-23T22:25Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t338-compare: Desktop: the old title as the track changes (compare)
@@ -83,3 +83,6 @@ Lean: 1
 - 2026-12-23T21:17Z The full run of the repair (51433462587, head 46b143c1f, on the fifth joint tree): macOS compiles and passes, and every arm64 job passes but the pictures one. leaving-place is 10 of 10 in the suite, in 12 s.
   - The pictures job failed on one thing of mine: the line I had put in the now playing entry for the preview pushed its desktop below the stage, six lines for that one entry. The comparison has an entry of its own now, so the line is gone (824601369).
   - x86_64 did not run, as it waits for arm64. A new run with x86_64 is started.
+- 2026-12-23T22:25Z The repair is green on both architectures: run 51440140755, head 824601369, every arm64 and x86_64 job. macOS ran in it too and is green. leaving-place is 10 of 10 on each.
+  - The lock screen without its fixed width: 30 off-screen pictures of its 15 entries, the same byte for byte as with it, on today's renderer. So nothing changes at rest; the fade is what the renderer's patch holds.
+  - It is ready but for two things: the owner's answer on the old title, and the pin that has the patch.

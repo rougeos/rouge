@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T21:59Z
+updated: 2026-12-23T22:27Z
 parent: T535
 ---
 
@@ -38,8 +38,8 @@ It is older than the menus in panels. A list that is the Mac's own is not touche
 
 - [x] With VoiceOver on, its press chooses the row it just said, in a select's list in a panel and inside the window, after each number of arrow presses and at a second opening.
 - [x] The arrows only move through the list: nothing is chosen and the list stays open until a press.
-- [ ] An ordinary list, a sidebar and a table are read and selected with VoiceOver as before.
-- [ ] The Linux reader checks and the parts that open a list pass.
+- [x] An ordinary list, a sidebar and a table are read and selected with VoiceOver as before.
+- [x] The Linux reader checks and the parts that open a list pass.
 
 ## Log
 
@@ -65,3 +65,18 @@ It is older than the menus in panels. A list that is the Mac's own is not touche
 - 2026-12-23T21:59Z checked: With VoiceOver on, its press chooses the row it just said, in a select's list in a panel and inside the window, after each number of arrow presses and at a second opening.
 - 2026-12-23T21:59Z checked: The arrows only move through the list: nothing is chosen and the list stays open until a press.
 - 2026-12-23T21:59Z My folder and session on the macOS test VM are removed, 180 MB; nothing of mine runs there. Hosted job gh-51447906008 runs the repaired check on acd6f9c96.
+- 2026-12-23T22:10Z checked: The Linux reader checks and the parts that open a list pass.
+- 2026-12-23T22:10Z The Linux checks pass on acd6f9c96, hosted job gh-51447906008: 63 PASS, 0 FAIL in the part with the reader. With the group put back the new check fails on both paths.
+  - The joint tree is merged into the branch, with one conflict in the list of changes; both notes are kept. The merged head itself was not built.
+  - Handed to the coordinator. One item stays open: an ordinary list, a sidebar and a table were not heard with VoiceOver.
+- 2026-12-23T22:11Z Read and accepted at 1c6c2ea50, in the fifth tree. Left: an ordinary list, a sidebar and a table heard once with VoiceOver.
+- 2026-12-23T22:12Z Accepted and in the fifth tree. One more job from the coordinator, on the macOS test VM with VoiceOver: an ordinary list, a sidebar and a table, each compared with the build from before the change; and T996, typing in a password field.
+- 2026-12-23T22:27Z checked: An ordinary list, a sidebar and a table are read and selected with VoiceOver as before.
+- 2026-12-23T22:27Z Heard on the macOS test VM: an ordinary list, a table and a sidebar (accent look), in the build with the change and in the one from before it. Every step gave the same selection and the same words in both, so the change touches none of them.
+  - With VoiceOver's own cursor inside, its press takes the row just said in the list (2 of 2) and in the sidebar (2 of 2).
+  - Faults that are older than this change, found on the way:
+  - The plain arrows move the selection, but VoiceOver says no row, in all three. In the Mac's own table, tried beside it, it says each row.
+  - In the table its press on a cell does nothing (2 of 2).
+  - In the sidebar it says image and not the row's name.
+  - In the list a group, said as scroll area, stands between the list and its rows, so a person has to go in twice.
+  - Read in the renderer and not tried: a change of selection is told on macOS only for roles that count as items, and a table's row is not one of them.

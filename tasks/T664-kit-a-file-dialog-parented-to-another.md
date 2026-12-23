@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur (the compositor's half); the wide content by a kit agent later
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T21:58Z
+updated: 2026-12-23T22:21Z
 parent: T659
 ---
 
@@ -64,3 +64,6 @@ Please advise how Kit can present wide content attached to the requesting window
 - 2026-12-23T21:31Z The repairs of both outside readings are written, with their checks; the repaired code compiles, clippy is clean and 291 unit tests pass on a hosted runner. The new checks have not run yet: the build machine is short of disk (14 GB free, a run needs 15). The pages meanwhile.
 - 2026-12-23T21:55Z The repaired head is pushed (1140d3324, with kit/joint-e0 and the launcher's key merged in): clippy clean, 297 unit tests, 494 checks of eight steps pass on the build machine. The whole desktop run is started; the causes put in one by one run beside it.
 - 2026-12-23T21:58Z Read whole by the coordinator at 1140d3324 and accepted. It goes into the fifth tree when its desktop run is green and its causes were each seen to fail.
+- 2026-12-23T22:11Z In the fifth tree (kit/joint-e2, d04917fda). Its own desktop run 51447216250 is green: 4,633 checks pass. Two more cases for the checks are being added before the landing.
+- 2026-12-23T22:20Z The desktop run on 1140d3324 (51447216250) is green: 4,633 checks, none failed or unjudged, 297 unit tests. All 88 causes put in one at a time are seen. A small commit on top (f8f754db5) has two more cases, a comment and the figures with 1,000 windows; the step dialogs passes on it with both painters. The landing is the coordinator's.
+- 2026-12-23T22:21Z The coordinator has read and accepted f8f754db5. A limit on the dialogs over one window is left open for now, on the page's section 10 (3bce10832, the page only). Nothing more to do here until the tree's desktop run has ended.

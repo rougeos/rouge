@@ -1,0 +1,35 @@
+---
+id: T1086
+title: Memory: an app at rest gives its empty JavaScript memory back
+status: in-progress
+owner: t451-window-align
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T22:37Z
+---
+
+## Goal
+
+An app of ours that has nothing to do holds much more JavaScript memory than its objects need. The Tasks app holds 55 MB for objects that take 18, since the engine gives memory back only at a collection, and an app at rest never asks for one (T421).
+
+One collection once the app has been at rest for a while gives most of it back: Tasks from 108 to 66 MB, Files from 45 to 41.
+
+It costs the app's JavaScript one stop of 9 to 19 ms, 54 at worst, while drawing goes on. The first change of screen afterwards takes about 2 ms longer.
+
+## Done when
+
+- [ ] An app with its window open and nothing to do gets one collection, and no second one until it has worked again
+- [ ] How long the rest is comes from a trial: the figures for two or three lengths are on the page, with what the next change of screen costs
+- [ ] It never runs while the person types, scrolls or drags, nor while something moves in the window, and a check holds that
+- [ ] The memory of Tasks, Files and the desktop's program before and after, on both architectures
+
+## Log
+
+- 2026-12-23T22:35Z started
+- 2026-12-23T22:35Z Started, on kit/t1086-rest, from the joint tree (f7c7c3a09) with the memory page and its bench merged in.
+  - The coordinator's points are the ground: what counts as rest, never while a key, a scroll or a drag may come next, one place in the code for this and for a kept app without a window (T541), lengths of 15, 30 and 60 s tried.
+  - First question to settle: whether the bar's clock keeps the desktop's program from ever resting.
+- 2026-12-23T22:37Z The desktop's program can rest: its bar wakes once a minute, for the clock and the battery together. With 15 or 30 s of rest it rests between two ticks, with 60 s never.
+  - So that it does not collect after every tick, a second condition: from the second collection on, the memory must have grown by some 4 MB since the last one.
+  - How rest is told: no event and no commit for the whole length, no unfinished work, next to no processor time on the app's thread; and from the backend, no key, press or scroll and nothing moving, a blinking caret left out.
+  - Told to the coordinator, with the one new request this needs between the app's JavaScript and the backend.

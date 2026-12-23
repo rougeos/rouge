@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:03Z
+updated: 2026-12-23T22:29Z
 ---
 
 ## Goal
@@ -288,3 +288,14 @@ Lean: 1
   - Lean: the list with icons over the radio buttons, and one new question for the owner: may a file be opened once in an app that does not say it opens the kind.
   - Not tried: any press or key, since only pictures were made.
   - If the list is chosen, the library needs three things first: a list with app icons and headings, a list that takes the height left in a dialog, and a dialog with one button.
+- 2026-12-23T22:12Z The coordinators' points are in (kit/t625-chooser-preview, 113948fd6): the chooser alone on main, so a preview needs no build. A file is "sent to" an app, which may still decline it; after a save that failed, Settings shows the default; the two designs compared are named without a preference; the list gives way in a low window, so "Always" stays in view.
+  - Being tried now with a real pointer and keyboard in a hosted job, at the usual size and at 680 by 360: presses, arrows, typing a name, a double press, Return, Escape, and "Always" on an app under Other Apps.
+- 2026-12-23T22:22Z The chooser's design round is ready for its preview: branch kit/t625-chooser-preview, head c41184fb4 (from main, the prototype alone).
+  - Hosted run gh-51451603249, green: 8 of 8 entries drawn in light and dark, the 19 structure and style checks, and 45 checks with a real pointer and keyboard.
+  - Tried at the usual size and at 680 by 360: a press, Up, Down and typing a name choose; a double press and Return open; Escape cancels; "Always" goes off with another app and cannot be set under Other Apps.
+  - The trial found one fault, repaired: a press on the row already chosen took "Always" away, because a template row keeps the handler of the first render.
+  - A double press on another row opens once, whatever was ticked before.
+  - Next: apps-coordinator sets the preview and posts on T644's thread, where the owner's answer is read.
+- 2026-12-23T22:23Z The chooser is before the owner: iteration 4 in T644's thread, posted by apps-coordinator (kit/t625-chooser-preview, c41184fb4, eight entries). That thread is the one place for the answer; it is not approved yet.
+  - The branch and its worktree stay as they are for the round. No code for the chooser, or for opening in an app that does not say it opens the type, before the owner's answer.
+- 2026-12-23T22:29Z kit/docs/lists.md now says that a template row's handlers keep the first render's values, the fault the chooser's trial found: ac116aa38 on kit/t625-lists-doc, from kit/joint-e3, sent to the coordinator.

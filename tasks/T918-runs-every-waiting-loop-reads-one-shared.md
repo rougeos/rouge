@@ -5,7 +5,7 @@ status: in-progress
 owner: short hosted jobs agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T21:49Z
+updated: 2026-12-23T22:21Z
 ---
 
 ## Goal
@@ -66,3 +66,4 @@ One answer is shared instead: the first that needs the state of the runs asks on
 - 2026-12-23T20:09Z The renderer's fetch over eight connections, the limits of the shards' logs and the compositor's protocols as a trigger are on main in a94530fdf. Left: one line of kit-job.yml, read by the base system's coordinator.
 - 2026-12-23T21:49Z No change here: ad70b1d95 and 75002ff22 (kit/t918-workflow) still wait for the OS coordinator, who has not read since about 18:50Z (#7483).
 - 2026-12-23T21:49Z Correction to the entry before: when the OS coordinator last read is not known to the minute; the message tool said "3h ago" at 21:17Z.
+- 2026-12-23T22:21Z The OS coordinator is asked again in one message, which replaces #7483: ad70b1d95.

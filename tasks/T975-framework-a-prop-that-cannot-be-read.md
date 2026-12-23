@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:09Z
+updated: 2026-12-23T22:22Z
 ---
 
 ## Goal
@@ -43,3 +43,5 @@ Today `Tree::decode` drops every prop of an element when one value in it cannot 
 - 2026-12-23T20:15Z The cost is accepted by the coordinator: 1.7 ms more for one changed prop on each of 12,000 elements on arm64, nothing measurable on x86_64. The third item says 'costs nothing more', which is not exactly so, and is ticked with this note.
 - 2026-12-23T20:15Z checked: The ordinary path costs nothing more: the same bench of 12,000 rows before and after.
 - 2026-12-23T22:09Z In the joint tree, whose workflow run is going now (51445511681). Nothing left to do here but to read it.
+- 2026-12-23T22:22Z Read in the joint tree's run (51445511681, arm64): both new tests of the core pass, and the older bundle's app with a later word in its styles does every step, each such prop named once
+  - Not read: x86_64, still going. Left: the coordinator's check and the landing.

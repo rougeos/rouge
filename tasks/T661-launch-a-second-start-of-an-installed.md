@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T21:51Z
+updated: 2026-12-23T22:22Z
 blocked: the next desktop pin in the image: then the second start is tried on the test PC
 ---
 
@@ -150,3 +150,6 @@ It blocks the first real installed app (T245, T656). A program of the image with
 - 2026-12-23T21:51Z A second fault in the same check, not the torn line: launches.py was stopped by its 240 s limit on arm64 (run 51440004766, behaviour-2), 137 s after launches.copies.the-rate-of-all.
   - The step it was in stops the open app and runs a second start. Every wait there has an end by reading, so the cause is not known.
   - gh-51446585235 repeats that step on arm64 and records the processes if it hangs.
+- 2026-12-23T22:22Z The step that was silent for 137 s does not hang by itself: 111 rounds on arm64 (gh-51446585235), each second start ended after 12 s as it should.
+  - The cause is still not known. The check now says, 15 s before its limit, where each of its threads is and what every process waits for (c72725f38, the check only).
+  - Two arm64 jobs run the whole part again and again, about 25 to 30 rounds together: gh-51452232200 and gh-51452250395.

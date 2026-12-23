@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:06Z
+updated: 2026-12-23T22:43Z
 ---
 
 ## Goal
@@ -56,3 +56,12 @@ The search is `surface_under` and what it calls in `src/decorations.rs`, and the
   - First run of the check: the quick lookup was right at each point. Four of its acts had not happened (two resizes, fullscreen and back), and the step said so; they are corrected.
   - Under way on hosted runners: the check with 13 deliberate faults (gh-51449264902); the figures of T664's head and of each change, both painters (gh-51449223762); 21 other steps with the kept places compared with the list at every pass (gh-51449278134).
   - Then the one full desktop run.
+- 2026-12-23T22:22Z Both changes are built, on T664's head; the figures again (hosted, arm64, both painters)
+  - One lookup over the desktop, today and now: 14 and 5 µs with 10 other windows, 145 and 49 with 100, 4,300 and 480 with 1,000.
+  - A frame with 1,000 windows: 14.5 ms today, 7.2 now.
+  - With 1,000 dialogs a motion, as the check counts it: 28 ms today, 2.3 now; all of them gone: 1,580 ms today, 290 now.
+  - 21 other steps of the check pass with an assertion that every kept place equals the list's (runs 51449808664 and 51449818457).
+  - The new step found no difference; three of its own presses landed on another window and are corrected (4b79b30c2). Its deliberate faults run now.
+- 2026-12-23T22:43Z The check pointer_lookup is clean, and eleven of twelve faults put in on purpose are caught (runs 51452251043 and 51454901465)
+  - Not caught: a place left on a window whose client is gone. The library has dropped that window by then, so the step cannot ask for it; that it is cleared is read in the code only.
+  - The page has the new figures. The full desktop run on the final head is started.

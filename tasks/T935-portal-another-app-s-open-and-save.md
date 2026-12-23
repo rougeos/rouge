@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:05Z
+updated: 2026-12-23T22:21Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -175,3 +175,17 @@ Lean: 1
   - One break was not seen at first, by a mistake in my check: a request beside it read an entry too. Repaired in 8a24c513c, the check alone.
   - The rest in the hosted run: 40 unit tests, clippy, 88 and 204 checks; disks is the one step that could not run there.
   - Not reproduced by itself: the step gives, 240 times with the wait and 240 times without it, eight at a time on four processors, failed in neither (gh-51447670014). So the cause of the red line is by reading, by elimination and by holding the reading back, not by catching it again.
+- 2026-12-23T22:14Z gedit after a clean exit and after a forced stop (asked by the apps coordinator): the first run, gh-51449369666, says nothing about it.
+  - The Save dialog never closed: the typed name arrived, the Return key did nothing. So no file was saved.
+  - My control file was found in one of six cases: gedit runs in several sandboxes, and the search went into the first one only.
+  - Both are repaired in the trial, and it runs again.
+- 2026-12-23T22:21Z gedit's own Save dialog, a clean exit, a forced stop and a new start (asked by the apps coordinator; hosted run gh-51450850037, arm64): the file is lost either way.
+  - gedit 51.1, stock Flatpak 1.18.6, front end 1.22.1, no access to the home folder. A new file name and new bytes each time; three clean exits and three forced stops, one of each without the file dialogs named and two of each with them.
+  - While it is open: the title shows the file's name, and the exact bytes are in the sandbox's home. Nothing is in the person's home folder.
+  - Clean exit, by its own close button: it ended by itself with code 0, with no question and no warning.
+  - After a clean exit and after a forced stop (flatpak kill, code 137): the bytes are nowhere in the home folder, the app's own folder in it included. In a new start of the app they are not there either.
+  - gedit made no FileChooser request in any of the six. Only the name is left, in its list of recent files; its Open dialog shows an empty list all the same.
+  - Controls: a file written into the app's own folder was found after each end, so the search works. A few lines of GTK 3 in the same sandbox that ask the portal were heard asking, and with the dialogs served their file is in Documents.
+  - So Files cannot help gedit: the Save never reaches it.
+  - Not covered: our image (T1071), its patched Flatpak and ceiling, x86_64, a logout or shutdown with the app open, and other ways to quit it.
+  - The page says it too: a5aba1086 on kit/t935-entry, Markdown only.

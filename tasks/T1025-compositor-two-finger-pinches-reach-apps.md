@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T21:05Z
+updated: 2026-12-23T22:16Z
 ---
 
 ## Goal
@@ -40,3 +40,4 @@ Pinches with three fingers or more stay the desktop's (T629).
 - 2026-12-23T20:59Z checked: Our framework's own zoom event works with it on Linux, checked by a headless step on both renderers
 - 2026-12-23T20:59Z checked: A pinch that begins over one window stays with it, and ends when that window goes
 - 2026-12-23T21:05Z Read whole by the coordinator and merged into the fifth tree (kit/joint-e0 at 2307dd7cf).
+- 2026-12-23T22:16Z Judged in the fifth tree's run 51443097444: every line of the part pinch passes on both painters (8 s). Real fingers are still to be tried on the laptop.

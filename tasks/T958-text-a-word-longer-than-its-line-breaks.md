@@ -5,7 +5,7 @@ status: in-progress
 owner: t251-fonts
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T21:33Z
+updated: 2026-12-23T22:42Z
 ---
 
 ## Goal
@@ -58,3 +58,6 @@ The first step is a page on what exists, with no code: which dictionaries there 
 - 2026-12-23T21:19Z The coordinator read the patch whole and took it: it is in the joint tree kit/joint-e0 at 18a04cf11, with the renderer's next pin 923ba6f9.
   - When the full run of that tree is named, I read this task's lines in it: soft-hyphens, and description, assistive and lock-screen.
 - 2026-12-23T21:33Z The joint tree's full run with this change is going (51443097444 on kit/joint-e1, 0658efee2: arm64, x86_64 and macOS). When it ends I read soft-hyphens, description, assistive and lock-screen in it; until about 22:35Z, then one question to the coordinator.
+- 2026-12-23T22:42Z Read in the joint tree's full run (51443097444 on 0658efee2, green on arm64, x86_64 and macOS), on both architectures: soft-hyphens 20 of 20, assistive 5 of 5, description 7 of 7, and every line of lock-screen. None failed and none was left unjudged.
+  - macOS: the job passes, but it has no check of hyphens, so the hyphen was not looked at there.
+  - Nothing is open in the first step. Patterns wait for a second language.

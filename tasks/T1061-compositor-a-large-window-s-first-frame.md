@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:08Z
+updated: 2026-12-23T22:28Z
 ---
 
 ## Goal
@@ -45,3 +45,14 @@ If it is a wait, every app's window comes that much later than it has to.
   - These totals are counted from the steps, not yet read in a compositor that has the change.
   - The picture is the same to the byte in all 52 blurs on each.
   - Written in the compositor on kit/t1061-blur-rows. A test holds it to the pixel by pixel picture. Its first run is next.
+- 2026-12-23T22:20Z The blur by rows works, on both architectures (gh-51449627554 arm64, gh-51449638140 x86_64, at 20472d6c5; before and after by turns, 8 starts of each):
+  - One blur of Tasks' window: 26.2 to 6.6 ms on arm64, 37.3 to 8.6 on x86_64. Files: 20.1 to 5.2, and 24.8 to 7.4.
+  - The window's first pass, Tasks: 31.4 to 11.8 ms, and 42.4 to 13.7. Files: 24.6 to 9.7, and 29.4 to 12.1.
+  - At scale 2 a blur of Tasks' window is 101.6 to 23.8 ms, and 146.1 to 50.5: still more than a frame.
+  - The compositor's 279 unit tests pass, and its steps materials, fills and popup_exit with both renderers.
+  - The lint refused three lines. Repaired in the head now pushed, whose own job runs on arm64.
+- 2026-12-23T22:28Z The blur by rows is ready for the sixth joint tree: e58dac38b of kit/t1061-blur-rows. The coordinator has read it at 4be5cb9f1.
+  - gh-51451918753 passed on 4be5cb9f1 (arm64): 279 unit tests, the lint, and the steps materials, fills and popup_exit with both renderers. The new test was seen to fail with each of two faults put in.
+  - The head adds two notes to that, on the page and in the README; no job ran on it.
+  - The other headless steps have not run with it: the joint tree's desktop run judges them.
+  - Scale 2 stays as it is, the coordinator's word: no machine we ship to has it without a graphics card.
