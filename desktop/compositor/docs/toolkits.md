@@ -179,3 +179,6 @@ It is not in the desktop workflow: 456 MB and about two minutes on every run, fo
 built on yet (the coordinator, 2026-12-22). It is run by hand, on the remote build machine
 (`kit/tests/tools/remote`). Run it at a release of one of these toolkits, and with any change to
 how the compositor scrolls other toolkits' windows (the touchpad work's stage 3 and later).
+
+`activation.py` beside it asks another question of the same programs (T511): what each does with the
+activation token it is started with. How to run it is in its header, its results in `activation.md`.
