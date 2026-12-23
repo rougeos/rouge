@@ -195,8 +195,9 @@ zoomed window is zoomed there, and one in full screen stays so. A move, a resize
 on that screen ends. If it was the main one, the bar and the dock move too.
 
 **It comes back.** Each window that was on it returns to its place and size, unless the person has
-moved, resized or closed it meanwhile. This is today's "home" of a window (`scale.rs`), with the
-screen added to it. It lasts as long as the session. Across a restart is T122's and D501's.
+moved, resized or closed it meanwhile. This is today's "home" of a window (`scale.rs`), with its
+desktop added to it (section 9), and its place counted from the screen's own corner, not in the
+plane: the screen may come back elsewhere. It lasts as long as the session. Across a restart is T122's and D501's.
 
 **Which screen is it?** The maker, model and serial number from the monitor's own data (its EDID).
 Two that say the same, or one that says nothing, are told apart by their connector. That data comes
@@ -210,7 +211,7 @@ them to the next screen that comes.
 and the monitor becomes the main one. Whether the machine then stays awake is question 3.
 
 The owner's D172 asks for the principles of window placement to be agreed before they are built. So
-the return in this section waits for question 2 (section 10). The first half does not: without it a
+the return in this section waits for question 2 (section 11). The first half does not: without it a
 window would be lost.
 
 ## 7. The lock screen on all of them
@@ -240,7 +241,30 @@ The compositor has no session lock yet (R). These are the rules for the task tha
 - **Our own apps** need nothing new: `useDisplayScale` follows the scale. The shell needs a list of
   screens and a surface on a named one, which `shell.rs` refuses today (R). That is step 6.
 
-## 9. The steps
+## 9. Room for several desktops
+
+Several desktops on a screen are T629's, and nothing of them is built or seen here: each screen has
+exactly one. These are kept so that T629 has nothing to undo (from its own reading of our source,
+2026-12-23):
+
+- **A window is on a desktop, and a desktop is on a screen.** From step 2, a window keeps the number
+  of its desktop, never used twice, and not a screen. One function answers which screen that is.
+- **A desktop outlives its screen.** When a screen goes, its desktop stays, with no screen. The return
+  of section 6 is then one rule: a window goes back to its desktop.
+- **Two questions with two names, from step 1:** every window there is, and the windows in sight on a
+  screen. Drawing, the pointer and the keyboard ask the second; a change of scale, the room and
+  finding a window by its number ask the first. Today both give the same answer. T629 counts 41
+  functions that ask one or the other.
+- **A screen's own things are drawn apart from its windows,** from step 1: the wallpaper, the bar, the
+  dock and the corners on one side, the windows on the other.
+- **When a window closes,** the keyboard goes to the next one on the same screen, if there is one
+  (step 2).
+
+Left to T629, because nothing here would use them: an offset for a desktop that slides, the edge at
+which a sliding window is cut, an order of windows kept for each desktop, and one function for the
+place of a window that is out of sight.
+
+## 10. The steps
 
 Each lands alone. Steps 1 to 3 give a person nothing to choose.
 
@@ -250,7 +274,7 @@ Each lands alone. Steps 1 to 3 give a person nothing to choose.
 | 2 | Two or more headless screens that come and go, by a test command: sections 3, 5 and the first half of 6. | A window that animates on the first screen misses no refresh while others come, go and draw slowly. The pointer crosses. No window is lost in a random run of events. |
 | 3 | The real ones: the kernel's notices, the thread that lights a screen, monitors' names. | First, how long the call waits with a real monitor, and the library's last call made not to wait. A call made to hang: the first screen goes on, the new one is given up. Then the kernel's virtual card, whose screens can be plugged and unplugged by a file (D, [6]) and which a hosted runner has (M). Then the test machine. |
 | 4 | Windows over two scales: section 4. | Pictures of both screens at 1 and 2, and at 1.25 and 2. The count of scales told during a slow drag. A screenshot's size. |
-| 5 | The return, the lid. After the answers of section 10. | Goes and comes back twice, on another connector, with windows moved meanwhile. |
+| 5 | The return, the lid. After the answers of section 11. | Goes and comes back twice, on another connector, with windows moved meanwhile. |
 | 6 | The person's part: arrangement and main screen in Settings, a scale kept for each monitor, the bar on every screen. | With the Settings and shell tasks. |
 
 The lock on all screens lands with the lock itself. Step 1 leaves the place for it: a screen's scene
@@ -264,7 +288,7 @@ then nothing of it is written.
 dummy plug. The kernel can also be told that a connector is in use, which may be enough to measure
 the wait of section 5 on HDMI (E).
 
-## 10. Questions for the owner
+## 11. Questions for the owner
 
 **All three are held** (the coordinator, 2026-12-23). Questions 1 and 2 are asked when step 2 works and
 there is something to see. Question 3 is about sleep, which is the base system's: its coordinator is
@@ -272,6 +296,9 @@ asked first. None of them blocks steps 1 to 4.
 
 1. **Is the menu bar on every screen, or only on the main one?** My pick: on every screen, in step 6.
    On macOS it is, unless changed (K). Until then only on the main one. The dock stays on one screen.
+   It is asked together with T629's first question, whether each screen has desktops of its own. On
+   macOS one setting decides both, by T629's reading: for the dock Apple's guide says so ([1]), for
+   the bar people who use it do.
 2. **When a monitor is unplugged, its windows move to the screen that is left. When it is back, do
    they return by themselves?** My pick: yes, each to its old place, but not one that you have moved
    meanwhile. This is a first principle of D172.
