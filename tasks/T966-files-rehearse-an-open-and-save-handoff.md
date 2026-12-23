@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:30Z
+updated: 2026-12-23T18:32Z
 parent: T659
 ---
 
@@ -25,3 +25,5 @@ Exercise the change from a list of active IDs to the per-window waiting flag in 
 
 - 2026-12-23T18:30Z started
 - 2026-12-23T18:30Z Using Files 765bb517a and Kit 83b310928 in a disposable tree. Checking where the actual TypeScript request ends and the native stand-in must begin. No bus, GUI or grants.
+- 2026-12-23T18:32Z The typed bridge builds against Kit 83b310928 and Files 765bb517a. Testing the exact four advertised modes in T935. The Rust fit step can reduce a several-folder request to one folder if only singular support is advertised. Both folder modes stay off.
+  - Using the real windowless startFiles and generated SQLite store, in-memory native callbacks and simulated per-window presentation. No transport or host loaded.
