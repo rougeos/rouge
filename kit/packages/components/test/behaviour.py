@@ -682,7 +682,7 @@ def toolbar_checks(a):
 
 
 def joined_checks(a):
-    """Joined buttons (src/Button.tsx, JoinedButtons; T126): one shape, a separator between
+    """Joined buttons (src/button.tsx, JoinedButtons; T126): one shape, a separator between
     members only, each member its own button and Tab stop, its press filling its own part only,
     the first and last clipped to the shape's corners."""
     states = lambda id: node(a, id).get("states") or []
@@ -753,7 +753,7 @@ def joined_checks(a):
 
 
 def joined_separator_checks(a):
-    """T157 (src/Button.tsx, JoinedButtons): a separator is not drawn beside a member that is
+    """T157 (src/button.tsx, JoinedButtons): a separator is not drawn beside a member that is
     pressed (pointer or Space held) or on (a toggle on, a popup open), so a middle member loses
     both and an end member its one; where two members that are on meet, the column takes their
     fill; hidden by ink, so no member or separator moves. Counted on the window's own pixels, in
@@ -909,7 +909,7 @@ def in_view(a, list_id, row_id):
 
 
 def table_checks(a):
-    """The table and the list (src/Table.tsx, src/List.tsx, src/selection.ts): AppKit's selection
+    """The table and the list (src/table.tsx, src/list.tsx, src/selection.ts): AppKit's selection
     rules with real pointer and keyboard input, sorting, keeping the cursor in view, accessibility."""
     states = lambda id: node(a, id).get("states") or []
     t, h, r0 = node(a, "t"), node(a, "t-h-name"), node(a, "t-r0")

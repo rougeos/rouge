@@ -4,8 +4,8 @@
 // package.json's `kit` section, `hasWindow: false`) and where the app is installed. The
 // compositor knows nothing of package.json: it reads this file only.
 //
-//   kit-react shell-piece --name background --installed /usr/lib/rouge/apps/background
-//                         [--bundle dist/app.mjs] [--launcher /usr/bin/kit-react] [--order 10]
+//   kit-react shell-piece --name shell --installed /usr/lib/rouge/apps/shell
+//                         [--bundle dist/app.mjs] [--launcher /usr/bin/kit-react] [--order 20]
 //                         [--reserves] [--out FILE]
 //
 // --reserves: the app's shell surface keeps space from windows (ShellSurface's isSpaceReserved),
