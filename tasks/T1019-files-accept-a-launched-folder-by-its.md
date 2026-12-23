@@ -5,7 +5,7 @@ status: in-progress
 owner: Files launches agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:22Z
+updated: 2026-12-23T20:49Z
 blocked: Waiting for Kit T663 integration and joint verification on both Linux targets.
 parent: T118
 ---
@@ -37,3 +37,5 @@ A path names the actual folder. Keep its display label separate. A real replacem
   - Waiting for Kit T663 to join native delivery and check the combined tree on both Linux targets.
 - 2026-12-23T20:20Z blocked: Waiting for Kit T663 integration and joint verification on both Linux targets.
 - 2026-12-23T20:22Z Kit confirmed that c8942f55f will go in with T663. This change depends on that branch for actual desktop delivery.
+- 2026-12-23T20:49Z Checked kit/t663-names at 93401dd0a. The exact four-file patch from c8942f55f is in 136d0040a. The one-line change in startFiles accepts text or Buffer. The merged launch tests keep both the byte-name restore and T1015 resize cases.
+  - Sent the review to Kit. The joint checks and landing remain open.

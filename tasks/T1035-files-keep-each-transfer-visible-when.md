@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:47Z
+updated: 2026-12-23T20:50Z
 parent: T856
 ---
 
@@ -25,3 +25,9 @@ Use the process queue, measured rates and shared Keep Both proposals with contro
 - 2026-12-23T20:47Z The proposed T820 changes at 6de9f4597 cover a last browser closing with siblings. During work any close would wait up to 500 ms for the app. A new window replaces the closing one at first presentation or the timeout.
   - Each event belongs to a distinct mounted window. A queued folder request can answer with the target ID or refuse. The additions are with Kit for approval. Treat them as a proposal.
 - 2026-12-23T20:47Z started: Checking the shared transfer queue against controlled events for two browsers and a chooser. The extra T820 rules are still proposed.
+- 2026-12-23T20:48Z Kit clarified that the proposed launch handler can return the ID of an already open window. The window would come forward immediately even if nothing changed. A later transfer redraw must never decide which browser gains focus. Shared the clarification with the session trial.
+- 2026-12-23T20:48Z The Files queue, shared readings and proposal in ed937edfb match 1879c6ef7. The startup code has one active browser and renders null on dismissal.
+  - Comparing the unmodified session with a controlled set of windows around the same startup, saved browser keys, queue and chooser.
+- 2026-12-23T20:50Z With an uncanceled request held at the identity read, closing the last browser retired its row before the queue had any jobs. Releasing the read started one copy with the chooser still active.
+  - The current session stayed blank with no queue reader or work announcement. A persistent test reader presented the dedicated group on admission, then removed it on completion.
+  - The caller, producer and window events are controlled. Keep a queue subscription after dismissal even when nothing is pending yet.
