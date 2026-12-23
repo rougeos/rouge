@@ -1,0 +1,277 @@
+// `readPicture` against a program of the test's own in the helper's place (standIn.mjs), started as
+// the helper is: what it is asked, what is believed of its answer, and how it is ended. The native
+// module is a stand-in too, which counts the pictures held. What the real helper does with real
+// files is checked where it is, on the base's image.
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { build } from "esbuild";
+import fs, { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { open } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const pkg = fileURLToPath(new URL("..", import.meta.url));
+mkdirSync(join(pkg, "node_modules"), { recursive: true });
+const dir = mkdtempSync(join(pkg, "node_modules", ".test-"));
+after(() => rmSync(dir, { recursive: true, force: true }));
+await build({
+  stdin: { contents: `export * from "./src/index.ts"; export { readWith } from "./src/helper.ts";`, resolveDir: pkg, loader: "ts" },
+  outfile: join(dir, "pictures.mjs"),
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
+  logLevel: "error",
+});
+
+const held = { count: 0, isFull: false };
+globalThis.__kitHost = {
+  putPixels(width, height, rgba) {
+    if (held.isFull) return "tooLarge";
+    if (width * height * 4 !== rgba.length) return "corrupt";
+    held.count++;
+    let id = held.count;
+    held.last = rgba;
+    return { get id() { return id; }, release() { if (id) held.count--; id = 0; } };
+  },
+};
+const { PICTURE_FORMATS, readPicture, readWith } = await import(pathToFileURL(join(dir, "pictures.mjs")).href);
+
+const STAND_IN = join(pkg, "test", "standIn.mjs");
+const NAME = "a-private-name";
+let written = 0;
+
+/** A file that tells the stand-in what to do; `runs` is what it noted of each start. */
+async function script(t, ...steps) {
+  const [path, note] = [join(dir, `${NAME}-${++written}`), join(dir, `note-${written}`)];
+  writeFileSync(note, "");
+  writeFileSync(path, JSON.stringify({ note, steps }));
+  const file = await open(path, "r");
+  t.after(() => file.close());
+  return { file, runs: () => readFileSync(note, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) };
+}
+
+const FACTS = { protocol: 1, kind: "jpeg", original: { width: 60, height: 40, unit: "pixels" }, pages: 1, page: 1, width: 6, height: 4, color: "srgb" };
+const line = (more = {}) => ["line", { ...FACTS, ...more }];
+const PIXELS = ["bytes", 6 * 4 * 4, 7];
+
+const ask = (file, more = {}) => ({
+  file, size: { width: 6, height: 5 }, fit: "contain", formats: ["jpeg", "pdf"], isBackground: false, signal: new AbortController().signal, ...more,
+});
+
+/** What is written on standard error while `run` lasts. */
+async function logged(t, run) {
+  const lines = [];
+  const real = fs.writeSync;
+  const mock = t.mock.method(fs, "writeSync", (fd, text, ...rest) => (fd === 2 ? lines.push(text) : real(fd, text, ...rest)));
+  syncBuiltinESMExports();
+  try {
+    return { result: await run(), said: lines.join("") };
+  } finally {
+    mock.mock.restore();
+    syncBuiltinESMExports();
+  }
+}
+
+const isRunning = (pid) => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+
+async function until(isTrue) {
+  for (let i = 0; i < 400; i++) {
+    if (isTrue()) return;
+    await sleep(10);
+  }
+  assert.fail("waited 4 s for nothing");
+}
+
+test("a picture: its pixels, its format, the file's own size and its pages; the file stays open", async (t) => {
+  const { file } = await script(t, line({ kind: "pdf", original: { width: 595.3, height: 841.9, unit: "points" }, pages: 12, page: 3 }), PIXELS);
+  const { image, ...facts } = await readWith(STAND_IN, ask(file, { page: 3 }));
+  assert.deepEqual(facts, { kind: "picture", format: "pdf", original: { width: 595.3, height: 841.9, unit: "points" }, pages: 12, page: 3 });
+  assert.deepEqual([image.width, image.height], [6, 4]);
+  assert.ok(held.last.length === 96 && held.last.every((byte) => byte === 7));
+  assert.ok((await file.stat()).isFile(), "still open");
+  image.release();
+  assert.equal(held.count, 0);
+});
+
+test("a picture that comes in many pieces, and its line in two", async (t) => {
+  const text = `${JSON.stringify({ ...FACTS, width: 1000, height: 700 })}\n`;
+  const { file } = await script(t, ["text", text.slice(0, 20)], ["wait", 30], ["text", text.slice(20)], ["bytes", 1_000_000, 1], ["wait", 30], ["bytes", 1_800_000, 2]);
+  const result = await readWith(STAND_IN, ask(file, { size: { width: 1000, height: 1000 } }));
+  assert.equal(result.kind, "picture");
+  assert.deepEqual([held.last[0], held.last[999_999], held.last[1_000_000], held.last.at(-1)], [1, 1, 2, 2]);
+  result.image.release();
+});
+
+test("what the helper is asked: whole pixels, the page, always the formats, the priority of a thumbnail", async (t) => {
+  const { file, runs } = await script(t, ["line", { protocol: 1, error: "unsupported" }], ["exit", 1]);
+  await readWith(STAND_IN, ask(file, { size: { width: 100 * 1.1, height: 32.5 } }));
+  await readWith(STAND_IN, ask(file, { fit: "cover", size: { width: 0.2, height: 64 }, isBackground: true, formats: ["png"], page: 2 }));
+  await readWith(STAND_IN, ask(file, { size: { width: 20000, height: 10 }, formats: PICTURE_FORMATS }));
+  assert.deepEqual(runs().map((run) => run.args.join(" ")), [
+    "--fit 110x33 --page 1 --kinds jpeg,pdf",
+    "--fill 1x64 --page 2 --kinds png --background",
+    "--fit 8192x10 --page 1 --kinds jpeg,png,webp,avif,gif,jxl,tiff,bmp,svg,pdf",
+  ]);
+});
+
+test("each word of the helper's; what says nothing of the file is failed", async (t) => {
+  const words = {
+    unsupported: "unsupported", damaged: "damaged", locked: "locked", tooLarge: "tooLarge", outOfTime: "outOfTime",
+    failed: "failed", cannotConfine: "failed", badRequest: "failed", somethingNew: "failed",
+  };
+  const said = await logged(t, async () => {
+    for (const [word, kind] of Object.entries(words)) {
+      const { file } = await script(t, ["line", { protocol: 1, error: word, detail: "x" }], ["exit", 1]);
+      assert.deepEqual(await readWith(STAND_IN, ask(file)), { kind }, word);
+    }
+    const { file } = await script(t, ["line", { protocol: 1, error: "noSuchPage", pages: 12 }], ["exit", 1]);
+    assert.deepEqual(await readWith(STAND_IN, ask(file, { page: 40 })), { kind: "noSuchPage", pages: 12 });
+  });
+  assert.match(said.said, /cannotConfine/);
+  assert.ok(!said.said.includes(NAME), "the file is not named");
+  assert.equal(said.said.trim().split("\n").length, 4, "only what failed is logged");
+});
+
+// What is sent, and a part of the reason that is logged for refusing it.
+const BROKEN = {
+  "no answer": ["ended with no answer", []],
+  "no JSON": ["no JSON", [["text", "hello\n"], ["bytes", 96]]],
+  "JSON that is no object": ["protocol 1", [["text", "null\n"]]],
+  "a line with no end": ["too long", [["bytes", 5000, 65]]],
+  "a line too long": ["too long", [line({ more: "x".repeat(1100) }), PIXELS]],
+  "another protocol": ["protocol 1", [line({ protocol: 2 }), PIXELS]],
+  "a format not asked for": ["format", [line({ kind: "png" }), PIXELS]],
+  "larger than asked": ["its size", [line({ width: 7 }), ["bytes", 112]]],
+  "a size of zero": ["its size", [line({ width: 0 })]],
+  "a size that is no whole number": ["its size", [line({ width: 1.5 }), ["bytes", 24]]],
+  "a size that is text": ["its size", [line({ width: "6" }), PIXELS]],
+  "other colors": ["sRGB", [line({ color: "p3" }), PIXELS]],
+  "another page": ["its page", [line({ page: 2, pages: 2 }), PIXELS]],
+  "no size of the file's own": ["own size", [line({ original: undefined }), PIXELS]],
+  "a byte too few": ["before its last pixel", [line(), ["bytes", 95]]],
+  "a byte too many": ["more than it said", [line(), ["bytes", 97]]],
+  "output that never ends": ["more than it said", [line(), ["endless"]]],
+  "good pixels and a status of 1": ["with status 1", [line(), PIXELS, ["exit", 1]]],
+  "an error with something after it": ["more than it said", [["line", { protocol: 1, error: "damaged" }], ["bytes", 1]]],
+  "a page count that is none": ["how many pages", [["line", { protocol: 1, error: "noSuchPage", pages: -1 }], ["exit", 1]]],
+};
+for (const [what, [why, steps]] of Object.entries(BROKEN)) {
+  test(`not believed: ${what}`, async (t) => {
+    const { file, runs } = await script(t, ...steps);
+    const { result, said } = await logged(t, () => readWith(STAND_IN, ask(file)));
+    assert.deepEqual(result, { kind: "failed" });
+    assert.match(said, /^\[pictures\] no picture from the picture helper: .+\n$/);
+    assert.ok(said.includes(why), said);
+    assert.ok(!said.includes(NAME));
+    assert.equal(held.count, 0, "no picture is left held");
+    assert.ok(!isRunning(runs()[0].pid), "and nothing runs");
+  });
+}
+
+test("cover: the size exactly", async (t) => {
+  const { file } = await script(t, line(), PIXELS);
+  const { result } = await logged(t, () => readWith(STAND_IN, ask(file, { fit: "cover" })));
+  assert.deepEqual(result, { kind: "failed" }, "6 by 4 is not 6 by 5");
+  const made = await readWith(STAND_IN, ask(file, { fit: "cover", size: { width: 6, height: 4 } }));
+  assert.equal(made.kind, "picture");
+  made.image.release();
+});
+
+test("an app that holds too many pictures is told so, and not that the file is at fault", async (t) => {
+  const { file } = await script(t, line(), PIXELS);
+  held.isFull = true;
+  t.after(() => { held.isFull = false; });
+  assert.deepEqual(await readWith(STAND_IN, ask(file)), { kind: "noRoom" });
+});
+
+test("canceled before the start: nothing is started", async (t) => {
+  const { file, runs } = await script(t, line(), PIXELS);
+  assert.deepEqual(await readWith(STAND_IN, ask(file, { signal: AbortSignal.abort() })), { kind: "canceled" });
+  assert.equal(runs().length, 0);
+});
+
+for (const [when, steps] of Object.entries({
+  "before its line": [["wait", 60_000]],
+  "in its line": [["text", '{"protocol":1,'], ["wait", 60_000]],
+  "in its pixels": [line(), ["bytes", 50], ["wait", 60_000]],
+  "after its pixels, before its end": [line(), PIXELS, ["wait", 60_000]],
+})) {
+  test(`canceled ${when}: answered once the helper has gone`, async (t) => {
+    const { file, runs } = await script(t, ...steps);
+    const showing = new AbortController();
+    const answer = readWith(STAND_IN, ask(file, { signal: showing.signal }));
+    await until(() => runs().length === 1);
+    await sleep(50);
+    assert.ok(isRunning(runs()[0].pid));
+    showing.abort();
+    assert.deepEqual(await answer, { kind: "canceled" });
+    assert.ok(!isRunning(runs()[0].pid));
+    assert.equal(held.count, 0);
+  });
+}
+
+test("twenty quick changes: each is ended by the next, and the last is shown", async (t) => {
+  const slow = await script(t, ["wait", 60_000]);
+  const last = await script(t, line(), PIXELS);
+  let showing = new AbortController();
+  const answers = [];
+  for (let i = 0; i < 20; i++) {
+    answers.push(readWith(STAND_IN, ask(slow.file, { signal: showing.signal })));
+    await sleep(5);
+    showing.abort();
+    showing = new AbortController();
+  }
+  const shown = await readWith(STAND_IN, ask(last.file, { signal: showing.signal }));
+  assert.equal(shown.kind, "picture");
+  assert.ok((await Promise.all(answers)).every((answer) => answer.kind === "canceled"));
+  assert.ok(slow.runs().every(({ pid }) => !isRunning(pid)));
+  shown.image.release();
+  assert.equal(held.count, 0);
+});
+
+test("one open file: twice in turn, twice at once, and after it was read to its end", async (t) => {
+  const { file, runs } = await script(t, line(), PIXELS);
+  const kinds = [(await readWith(STAND_IN, ask(file))).kind, (await readWith(STAND_IN, ask(file))).kind];
+  kinds.push(...(await Promise.all([readWith(STAND_IN, ask(file)), readWith(STAND_IN, ask(file))])).map(({ kind }) => kind));
+  await file.readFile();
+  kinds.push((await readWith(STAND_IN, ask(file))).kind);
+  assert.deepEqual(kinds, Array(5).fill("picture"));
+  assert.equal(runs().length, 5);
+  held.count = 0;
+});
+
+test("no helper on the system: failed, and the log says why", async (t) => {
+  const { file } = await script(t);
+  const { result, said } = await logged(t, () => readWith(join(dir, "missing"), ask(file)));
+  assert.deepEqual(result, { kind: "failed" });
+  assert.match(said, /could not be started \(ENOENT\)/);
+});
+
+test("where there is no decoder: unsupported", async (t) => {
+  const { file } = await script(t);
+  assert.deepEqual(await readWith(undefined, ask(file)), { kind: "unsupported" });
+  if (process.platform !== "linux") assert.deepEqual(await readPicture(ask(file)), { kind: "unsupported" });
+});
+
+test("a caller's mistake rejects, and starts nothing", async (t) => {
+  const { file, runs } = await script(t, line(), PIXELS);
+  const wrong = {
+    "a page of 0": { page: 0 }, "a page of 1.5": { page: 1.5 }, "no format": { formats: [] },
+    "a side of 0": { size: { width: 0, height: 5 } }, "a side that is no number": { size: { width: NaN, height: 5 } },
+    "a cover too large": { fit: "cover", size: { width: 8193, height: 1 } }, "a cover over 128 MiB": { fit: "cover", size: { width: 8000, height: 8000 } },
+    "a closed file": { file: { fd: -1, close: async () => {} } },
+  };
+  for (const [what, more] of Object.entries(wrong)) {
+    await assert.rejects(readWith(STAND_IN, ask(file, more)), /^(TypeError|RangeError): readPicture: /, what);
+  }
+  assert.equal(runs().length, 0);
+});
