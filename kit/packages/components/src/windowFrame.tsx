@@ -304,7 +304,7 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
       {/* The unified layout's bar and sidebar are on the window's material (material-context.ts);
           its content card is not (windowContent.tsx). */}
       <OnMaterial.Provider value={layout === "unified"}>
-        <Bar $title={!toolbar} $pad={toolbar ? "yes" : `no-${at}`} $layout={layout} $nudge={!toolbar && layout === "divided"} style={barStyle} onTrack={chrome.onBarTrack} movesWindow={isAppWindow}>
+        <Bar $title={!toolbar} $pad={toolbar ? "yes" : `no-${at}`} $layout={layout} $nudge={!toolbar && layout === "divided"} ref={chrome.barRef} style={barStyle} movesWindow={isAppWindow}>
           {/* The controls' corner is physical, a design choice (D62), not a reading direction:
               when right to left is mapped (Q86), this row must keep them where `controls` says. */}
           {at === "start" ? lights : undefined}
