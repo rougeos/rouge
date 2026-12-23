@@ -32,7 +32,11 @@ const Glyph = tiwi.text`
   ${{
     drawing: {
       system: ``,
-      trial: `font-mono`,
+      trial: `
+        font-mono
+        ps-[2px]
+        text-[23.5px]
+      `,
     },
   }}
 `;

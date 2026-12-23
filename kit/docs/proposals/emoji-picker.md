@@ -21,7 +21,7 @@ draws text, and the font draws the emoji.
   of whatever text field has the keyboard. It is not a control inside each app.
 - **How it opens.** Control-Command-Space (on our keyboards Ctrl+Super+Space), as on the Mac,
   and an Edit menu item, Emoji & Symbols. The compositor owns the key.
-- **What it looks like.** A panel of 337 by 437 points under the caret's line: search at the
+- **What it looks like.** A panel of 337 by 429 points under the caret's line: search at the
   top, a grid of 8 emoji a row, the selected emoji's name at the foot, the categories at the
   very bottom.
 - **Search.** The search field has the keyboard as soon as the panel opens. Each keystroke
@@ -157,18 +157,17 @@ The prototype shows each choice. Its entries' titles are in section 7.
 
 ### 2.1 Layout and size
 
-- **A panel of 337 by 437 points**, with rounded corners and the menu's shadow, in the menu's
+- **A panel of 337 by 429 points**, with rounded corners and the menu's shadow, in the menu's
   material. It is a transient panel, like a menu, not a window: it has no title bar.
 - **From the top:** the search field; the grid; a foot line with the selected emoji, its name
   and a default-tone button; the category bar.
 - **The grid: 8 emoji a row in 40-point cells**, the emoji drawn at 28 points. Settled by the
   owner, 2026-12-23, from a comparison of 8, 9 and 10: "Density: 8 a row, 40 pt."
-- **One size of box.** The owner, 2026-12-23: "There's a scale of controls problem. At least the
-  emojis and their boxes and the categories should be the same size I think." So every box of the
-  panel is a cell of the grid, 40 points with 28-point content, under the grid's columns: the
-  emoji, the category buttons, the selected emoji at the foot, the default-tone button and the
-  six tones.
-  - The category buttons are the picker's own: the library's largest icon button is 28 points.
+- **One size of box for the emoji.** The owner, 2026-12-23: "There's a scale of controls problem. At
+  least the emojis and their boxes and the categories should be the same size I think." So every
+  emoji of the panel is in a cell of the grid, 40 points with 28-point content, under the grid's
+  columns: the grid's, the selected emoji at the foot, the default-tone button and the six tones.
+  - The category buttons were tried at that size too, and went back (section 2.3).
 - **The search field is a little smaller**, 32 points high, and its sides are those of the grid's
   outer cells. The owner, the same day: "The input can remain a little smaller, but I'd like to
   try with its sides aligned with the selected emoji bounding boxes."
@@ -224,12 +223,11 @@ The owner's standing wish, elsewhere: "great, fast search".
 - **Nine categories plus Frequently Used:** Smileys and Feelings; People and Gestures; Animals
   and Nature; Food and Drink; Activities; Travel and Places; Objects; Symbols; Flags. The names
   are ours; the grouping will follow the chosen data set.
-- **A bar of eight buttons**, as many as the grid has columns, each a cell of the grid with a
-  28-point icon, their names as labels. At 40 points, ten do not fit the grid's width, so two
-  buttons stand for two categories that follow each other: Smileys and People, Symbols and Flags.
-  The grid keeps its nine titles.
-  - The other ways to fit ten would be smaller boxes than the emoji's, or a wider panel of 10
-    columns.
+- **A bar of ten icon buttons**, one per category, with their names as labels: icons of 16 points in
+  28-point buttons, the first and the last centered under the grid's outer columns.
+  - The first version had 12 in 20: "Category icons are too small." The third had the emoji's
+    40-point boxes, and eight buttons, since ten did not fit. The owner, 2026-12-23: "Ok I was
+    wrong about the category sizes. Revert to a smaller size."
 - **Pressing one** clears the search and scrolls the grid so that its header is at the top, just
   under the fade. The button marked is the selected emoji's category. Following the category in
   view as the grid scrolls is not in the prototype: the list does not yet report its scroll
@@ -333,8 +331,8 @@ The focus goes back to the field when the panel closes, whichever way it closed.
   grid cell named after its emoji ("Thumbs up"), and the selected one is marked selected.
 - **The selection** moves as the arrows move it, and a screen reader follows it while the search
   field keeps the keyboard.
-- **Each category button** is named after its category, or its two, and marked pressed when the
-  selected emoji is in it.
+- **Each category button** is named after its category and marked checked when the selected
+  emoji is in it.
 - **The tones row** is a radio group named "Tone", each choice named after its tone ("Medium",
   "Dark").
 - **Contrast.** No colour carries meaning alone: the selected cell is a filled square behind the
@@ -423,6 +421,16 @@ smallest example; each becomes a task of area `kit` when the design is right.
   candidate for the system's emoji font (T131). The emoji font is one for the whole process, so
   the candidate comes in the code font's role, from a file outside the repository's tracked files
   that the preview's script reads on this branch only. That hook does not land.
+  - **Noto's artwork is larger than the Mac's, in any text.** At one text size a standard face is
+    31 points wide where the Mac's is 25.75 (measured at 28 points), and it stands about a point
+    left of its middle. It is the font's own: each emoji is 1.245 times as wide as the text's size,
+    against 1 for the Mac's.
+  - The owner, 2026-12-23: "Let's have the standard faces be the same size as Apple's emojis as
+    reference." The entry sets Noto at 84% of the size (23.5 points for 28), and moves it by a point;
+    the faces are then 26 points wide in both. Hearts and signs come out slightly smaller than the
+    Mac's.
+  - For the system, the same 84% belongs in the font or in the renderer, not in each app. That is
+    T131's.
 - **With real glyphs.** `KIT_EMOJI_GLYPHS=font` draws the real emoji in a picture of one's own,
   kept under the gitignored build folder.
 

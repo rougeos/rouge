@@ -77,7 +77,7 @@ interface EmojiPickerProps {
 // Its width: the grid's eight cells, 8 points either side, and its hairline border.
 const Surface = tiwi(Column)`
   w-[337px]
-  h-[437px]
+  h-[429px]
   rounded-xl
   corner-continuous
   bg-surface-1
@@ -273,7 +273,7 @@ export const EmojiPicker: FC<EmojiPickerProps> = props => {
   const bar = (
     <EmojiCategoryBar
       label={t`Categories`}
-      hasRecent={frequent.length > 0}
+      sections={frequent.length > 0 ? ["recent", ...CATEGORIES] : CATEGORIES}
       current={current?.section}
       place={categoryPlace}
       testID={`${testID}-categories`}

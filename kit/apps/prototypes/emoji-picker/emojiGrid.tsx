@@ -105,7 +105,10 @@ const Cell = tiwi(Row)`
 `;
 
 // An emoji takes its text's opacity, 90% in the text colors: a solid color draws it whole. The
-// font tried is given in the code font's role (emojiPicker.canvas.tsx).
+// font tried is given in the code font's role (emojiPicker.canvas.tsx). It draws a standard face
+// 31 points wide where the Mac's font draws 25.75, and about a point to the left: it is set
+// smaller and moved so that the faces match (the owner, 2026-12-23: "Let's have the standard
+// faces be the same size as Apple's emojis as reference.").
 const Glyph = tiwi.text`
   text-center
   text-[28px]
@@ -115,7 +118,11 @@ const Glyph = tiwi.text`
   ${{
     drawing: {
       system: ``,
-      trial: `font-mono`,
+      trial: `
+        font-mono
+        ps-[2px]
+        text-[23.5px]
+      `,
     },
   }}
 `;
