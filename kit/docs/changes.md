@@ -227,11 +227,6 @@ Each entry says what changed, and one of:
   them too, and stayed empty from the next time it had to decode: a thumbnail shown right after
   another panel with the same one, or a row's after the panel closed and the row changed size.
 
-- **Note. The arrows start from the row the app selected** (T102). In a list or a table with
-  `selected`, Up and Down went to the last and the first row until a row had been pressed, and went
-  on from the row pressed last when the app had moved the selection since (a "next" button, Quick
-  Look's own). They now go on from the app's row, and so does a Shift extension.
-
 - **Note. A key event says whether the key is repeating** (T102). `repeat` is on the window's keys
   and on `onKeyDown`, and a stroke's `doesRepeat: false` now counts.
   - No shortcut changes: a held key or chord acts at each repetition, as before (`Mod+Z` goes on
