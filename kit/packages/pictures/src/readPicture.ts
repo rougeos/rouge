@@ -65,15 +65,15 @@ export async function readPicture(request: PictureRequest): Promise<PictureResul
 
 /** Reads with the helper at `path`; with none, there is no decoder on this system. The path is a
  *  parameter for the tests alone, which put a program of theirs there: nothing outside this package
- *  chooses which program decodes. */
-export async function readWith(path: string | undefined, request: PictureRequest): Promise<PictureResult> {
+ *  chooses which program decodes. So is `givenUpMs`, after which a helper that hangs is given up. */
+export async function readWith(path: string | undefined, request: PictureRequest, givenUpMs?: number): Promise<PictureResult> {
   const { signal } = request;
   if (path === undefined) {
     // A mistake in the request is told on every system.
     askedOf(request);
     return { kind: signal.aborted ? "canceled" : "unsupported" };
   }
-  const result = await readPixels(path, request, sayWhy);
+  const result = await readPixels(path, request, sayWhy, givenUpMs);
   if (result.kind !== "pixels") {
     return result;
   }

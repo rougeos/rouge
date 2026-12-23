@@ -48,7 +48,7 @@ It is called from a controller, so that a canvas entry and a test put pictures o
 | `tooLarge` | Over a limit on the file, its size or memory | Too large to preview |
 | `outOfTime` | Over the helper's time limit | As `failed` |
 | `noRoom` | **Not the file's fault:** the app holds 256 MiB of decoded pictures | Nothing: release some and ask again |
-| `failed` | Nothing sure is known: no sandbox could be made, or the answer did not check out | This file can't be shown |
+| `failed` | Nothing sure is known: no sandbox could be made, the answer did not check out, or the helper had not ended after 15 s | This file can't be shown |
 | `canceled` | `signal` fired | Nothing |
 
 It rejects only for a mistake in the caller's code, such as a page of 0 or a closed file. The reason
