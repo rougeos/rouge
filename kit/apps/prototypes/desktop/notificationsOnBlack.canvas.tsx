@@ -10,8 +10,8 @@ import { useEffect, useRef, useState, type FC, type ReactNode, type RefObject } 
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { native, type HostNode } from "@rouge-kit/react";
-import { Button, Column, Row, SegmentedControl, Slider } from "@rouge-kit/components";
-import { CROP_MOTION, Desktop, type DesktopCropMotion } from "./desktop.tsx";
+import { Button, Column, Row, SegmentedControl } from "@rouge-kit/components";
+import { Desktop } from "./desktop.tsx";
 import { NotificationBanner } from "./notificationBanner.tsx";
 import type { LevelBarLook } from "./levelBar.tsx";
 import type { NotificationCardControls, NotificationCardFade } from "./notificationCard.tsx";
@@ -28,7 +28,7 @@ import { FIXTURE as MESSAGES } from "../messages/fixture.ts";
 // Types.
 //
 
-type Motion = "none" | "slide" | "standard";
+type Motion = "none" | "standard";
 type Edge = "same" | "larger" | "square";
 type BannerPlace = "area" | "bay";
 
@@ -63,17 +63,8 @@ const EDGES: { value: Edge; label: string }[] = [
 
 const MOTIONS: { value: Motion; label: string }[] = [
   { value: "none", label: "None" },
-  { value: "slide", label: "Slide and reveal (proposed)" },
-  { value: "standard", label: "The standard motion" },
+  { value: "standard", label: "The standard motion (chosen)" },
 ];
-
-/** The column on the standard motion (D229, T291's kit/docs/motion.md, not on main yet): the edge
- *  on Move (0.4 s in, 0.3 s back), the content's zoom and fade on Appear (0.25 s in, 0.2 s out),
- *  no bounce; the zoom's start and the fade's delay are the sliders'. The same values as T291's
- *  own knob on this entry, so that both show one standard; when it lands, its classes replace
- *  these numbers. */
-const STANDARD = { edge: [0.4, 0], edgeOut: [0.3, 0], reveal: [0.25, 0], revealOut: [0.2, 0] } satisfies Partial<DesktopCropMotion>;
-
 
 const QUICK: { value: QuickControlsLayout; label: string }[] = [
   { value: "pairs", label: "A. Wide tiles (proposed)" },
@@ -131,9 +122,8 @@ const NOTES = [
   "The column (the owner, 2026-12-21, round three): the bar's own black in both appearances, always in the dark treatment; the sections straight on it with no box (the Control Center, the Notifications heading), each notice in a box of its own (\"The notifications themselves should have their background and box around\"). Each notice with its app's tile, laid out exactly as a banner, 360 pt wide, only the material differing (\"The goal is that the notification layout is 100% the same in notification center and when showed standalone. Which is why we won't allow resizing this panel.\"): so the column is fixed at 392 pt, 16 pt each side. A notice not yet seen has an accent dot before its time. The whole column is one scroll, its height, the controls with the notices, its ends fading and bouncing even when everything fits (\"The scroll area is going to be the full height of the black side panel\").",
   "Controls under the pointer (the owner: \"The controls on hover shouldn't change the layout. Let's have them be on the right, and have them fade the last line of text to their left.\", then \"the overlay buttons alignments/margins are bad\"): a notice's close control and its actions show only while the pointer is over it or the keyboard is in it, and nothing moves. Then (2026-12-22): \"The button placement doesn't work. Maybe fade two lines like macOS does?\", and (2026-12-23): \"Buttons on hover should be placed relative to the notifications border. Right now they float randomly.\" So they sit in the box's corners, 10 pt from its border on both sides whatever the text: the close control in the top end corner, where the time and the unread dot give way to it whole; the actions in the bottom end corner, over the text's last lines, which fade out under the system's edge fade (24 pt) to their left. Buttons, never a menu: one press does the action. Up to three; at this width three short labels fit, and past that they cover more of the lines.",
   "The notice's text (2026-12-22: \"The various texts need more space in between them. Is it just one font size?\"): three steps, proposed: the app's name and the time 11 pt over 14 (the name medium), 4 pt, the title 13 pt semibold, 2 pt, the body 13 pt, lines of 17; 12 pt between the app's tile and the text. The Notification Settings button is a regular button (\"The notification settings button should be a regular size button.\").",
-  "The standard motion (D229, T291), to compare (the owner, 2026-12-23: \"let's also try our standard springs that were shipped (or are in the process of shipping) in addition to the current animation.\"): the Motion switch's third choice puts the edge on Move, 0.4 s in and 0.3 s back, and the content's zoom and blur fade on Appear, 0.25 s in and 0.2 s out (the fade leaves on 0.25 s: an element has one spring for its entrance and exit), no bounce; the zoom and the delay as the sliders say, the duration slider being the proposed slide's only. The proposed slide stays the default.",
   "Groups (the owner, 2026-12-23: \"I don't understand the categories headers for notifications. One says \"Notifications\", the other \"messages\"?\"): the column has one heading, Notifications, with Clear All. An app's notices have no header of their own, since each one names its app: a group shows its newest notice, 6 pt from the others in it against 12 pt between groups, and under it a button, \"2 more from Messages\", that shows the rest (Show Less folds them again). Clearing a group is clearing its notices one by one, or Clear All.",
-  "The motion (proposed values; the curve is provisional until the system's standard curves, T291). The owner: \"The animation is good, and the blur fade works. We can even try 0.25s IMO.\" The edge moves on a critically damped spring of 0.25 s, easing into rest with no visible stop. The column's content zooms from 96% on the same spring and comes in with the system's blur fade of 0.25 s, 40 ms behind the edge (the owner, 2026-12-23: \"Let's move the delay to 40ms.\"); closing, it blurs out while the edge returns. The sliders set the edge's duration, the zoom's start and the fade's delay; None makes everything land at once.",
+  "The motion is the system's standard (D229), chosen by the owner over this column's earlier 0.25 s spring (2026-12-23: \"Yes, let's use the standard motion.\"): the edge on Move, 0.4 s in and 0.3 s back; the content on Appear, 0.25 s in and 0.2 s out, growing from 96% with a blur fade (the fade leaves on 0.25 s: an element has one spring for its entrance and exit). No bounce: both ease into rest with no visible stop. The content is set to start 40 ms behind the edge (\"Let's move the delay to 40ms.\"); it starts later than that here, about 97 ms when measured, until the framework can hold an entrance back by itself. None makes everything land at once.",
   "Still the owner's: controls or notifications first, the cropped edge's corners, the dock (stays and is clipped, or centers in what remains), banners inside the area at its top end (proposed, the decided place) or in a black bay from the bar, and the screen's corners.",
   "The Control Center (T203; T193's option 2, layout A chosen there): tiles that toggle in one press, after Android's quick settings. A tile's chevron, and the round button beside the volume, open the setting's menu under it, the same menu as its item in the bar (the owner: \"For the Wifi/Bluetooth/etc menus, we'll just use the same dropdowns/popovers that we'll use for the status icons. This way we don't introduce different UI.\"). One way in (\"Let's have a combined center + clock button\"): the clock is that button, and the column takes the focus at its top, the first tile; with notifications first, on the notifications. The brightness and volume bars are the system overlay turned over (\"The inverted overlays work.\"); the Sliders switch keeps the filled bar for comparison. The tiles alone and their menus: \"Desktop: Control Center (compare)\" and the two entries after it.",
 ];
@@ -151,7 +141,7 @@ interface SceneProps {
   /** Files alone (a narrow screen, where Messages would reach past the screen's edge). */
   readonly isFilesAlone: boolean;
   readonly edge: Edge;
-  readonly motion: DesktopCropMotion | undefined;
+  readonly isAnimated: boolean;
   readonly isDockRecentered: boolean;
   readonly isControlsFirst: boolean;
   readonly bannerPlace: BannerPlace;
@@ -246,17 +236,6 @@ const Feedback = tiwi.text`
   text-secondary
 `;
 
-const SliderBox = tiwi.view`
-  w-[140px]
-`;
-
-const Value = tiwi.text`
-  w-14
-  text-xs
-  text-secondary
-  tabular-nums
-`;
-
 const ScreenBox = tiwi.view`
   relative
   overflow-hidden
@@ -305,7 +284,7 @@ const Caption = tiwi.text`
 /** The screen: the desktop cropped (or not) with the column on its black, and the banners. */
 const Scene: FC<SceneProps> = props => {
   const {
-    screenW, screenH, hasCorners, width, isOpen, isFilesAlone, edge, motion, isDockRecentered, isControlsFirst, bannerPlace, noticeLook, controls, fade, hasClockIcon, quickLayout, sliderLook, banners,
+    screenW, screenH, hasCorners, width, isOpen, isFilesAlone, edge, isAnimated, isDockRecentered, isControlsFirst, bannerPlace, noticeLook, controls, fade, hasClockIcon, quickLayout, sliderLook, banners,
     notices, openSources, isDoNotDisturb, clockRef, panelRef, tilesRef, testID,
     onToggle, onClose, onReveal, onOpenNotice, onClear, onClearGroup, onClearAll, onToggleGroup, onDoNotDisturb, onAction,
   } = props;
@@ -352,7 +331,7 @@ const Scene: FC<SceneProps> = props => {
           screenWidth: screenW,
           screenHeight: screenH,
           edgeRadius,
-          motion,
+          isAnimated,
           isDockRecentered,
           panel,
           onReveal,
@@ -377,12 +356,9 @@ const Scene: FC<SceneProps> = props => {
 
 const Compare: FC = () => {
   const [isOpen, setIsOpen] = useState(true);
-  const [motion, setMotion] = useState<Motion>("slide");
+  const [motion, setMotion] = useState<Motion>("standard");
   const [fade, setFade] = useState<NotificationCardFade>("edge");
   const [clockLook, setClockLook] = useState("time");
-  const [duration, setDuration] = useState(CROP_MOTION.edge[0]);
-  const [zoomFrom, setZoomFrom] = useState(CROP_MOTION.zoomFrom);
-  const [revealDelay, setRevealDelay] = useState(CROP_MOTION.revealDelay);
   const [edge, setEdge] = useState<Edge>("same");
   const [order, setOrder] = useState("controls");
   const [quickLayout, setQuickLayout] = useState<QuickControlsLayout>("pairs");
@@ -457,23 +433,6 @@ const Compare: FC = () => {
           <SegmentedControl label="Cropped edge's corners" options={EDGES} value={edge} size="small" testID="nb-edge" onChange={setEdge} />
         </Control>
         <Control>
-          <ControlLabel>Duration</ControlLabel>
-          <SliderBox role="none">
-            <Slider label="Duration" value={duration} min={0.2} max={1} step={0.05} size="small" testID="nb-duration" onChange={setDuration} />
-          </SliderBox>
-          <Value>{`${duration.toFixed(2)} s`}</Value>
-          <ControlLabel>Zoom from</ControlLabel>
-          <SliderBox role="none">
-            <Slider label="Zoom from" value={zoomFrom} min={0.9} max={1} step={0.01} size="small" testID="nb-zoom" onChange={setZoomFrom} />
-          </SliderBox>
-          <Value>{`${Math.round(zoomFrom * 100)}%`}</Value>
-          <ControlLabel>Delay</ControlLabel>
-          <SliderBox role="none">
-            <Slider label="Fade delay" value={revealDelay} min={0} max={200} step={10} size="small" testID="nb-delay" onChange={setRevealDelay} />
-          </SliderBox>
-          <Value>{`${revealDelay} ms`}</Value>
-        </Control>
-        <Control>
           <ControlLabel>Controls</ControlLabel>
           <SegmentedControl label="Control Center layout" options={QUICK} value={quickLayout} size="small" testID="nb-quick" onChange={setQuickLayout} />
           <ControlLabel>Sliders</ControlLabel>
@@ -507,7 +466,7 @@ const Compare: FC = () => {
           isOpen={isOpen}
           isFilesAlone={false}
           edge={edge}
-          motion={motion === "slide" ? { edge: [duration, CROP_MOTION.edge[1]], zoomFrom, revealDelay } : motion === "standard" ? { ...STANDARD, zoomFrom, revealDelay } : undefined}
+          isAnimated={motion === "standard"}
           isDockRecentered={dock === "centers"}
           isControlsFirst={order === "controls"}
           bannerPlace={bannerPlace}
@@ -577,7 +536,7 @@ const Case: FC<CaseProps> = props => {
         isOpen={isOpen}
         isFilesAlone={screenW < 1440}
         edge="same"
-        motion={undefined}
+        isAnimated={false}
         isDockRecentered={false}
         isControlsFirst={isControlsFirst}
         bannerPlace={bannerPlace}
