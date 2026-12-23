@@ -25,7 +25,7 @@ Quick Look comes first. Try it with the three sample pictures in T650. T634 show
 - In T634, Return on an unchanged name finishes editing. I checked the selection in six focused offscreen views. In `Book list.txt`, typing would replace `Book list`. The Files actions agent has queued the Linux rename checks (T635) and started the Open With controller (T644).
 - The Preview agent showed five generated thumbnails and a fallback icon in the list (T524, T642). The sidebar sample follows a redirected Downloads folder (T658). Kit is checking how to read those paths from an account (T660).
 - The Files actions agent showed Quick Look in the browser (T650) and in a dialog to attach a picture to a sample Mail draft (T659). Save asks before replacing a name. These designs use sample files. Kit will try two callers and a stalled browser with the portal (T625).
-- Preview now shows separate explanations for a damaged image and a locked PDF in the Switch documents sample (T643). OS is designing a shared decoder for Quick Look, thumbnails and Preview (T675). In the x86_64 trial a 24-megapixel JPEG reduced to 975 × 650 took 92 ms with sandbox startup. A progressive JPEG took 232 ms and AVIF took 261 ms. The goal is 100 ms to a visible picture. Drawing and the call from Files still need measuring.
+- Preview now shows separate explanations for a damaged image and a locked PDF in the Switch documents sample (T643). OS is designing a shared decoder for Quick Look, thumbnails and Preview (T675). The latest x86_64 trial took 84 ms from a running Node program to the last byte for a 24-megapixel JPEG at 975 × 650. A progressive JPEG took 226 ms. The 100 ms goal runs from the key press to the first visible picture, still unmeasured.
 
 ## Decided
 
@@ -41,6 +41,7 @@ Quick Look comes first. Try it with the three sample pictures in T650. T634 show
 - Start with Quick Look in T650. T659 shows Open and Save. T634 covers folder actions, T658 the sidebar and T524 thumbnail size and edges. T643 compares Preview windows and toolbar spacing.
 - T637 compares [four ways to remember a sort](../../specs/16-files-app.md#folder-sort-options) after the owner suggested keeping changes local and making a default explicit.
 - T682 asks whether to keep thumbnails after sign-out. The current backup design includes the Files app folder. A small copy of a picture could survive its removal from the cache.
+- T685 asks what 100% means on a high-density display, whether to open the next document in a new window and how to size a PDF.
 
 ## Problems and bottlenecks
 

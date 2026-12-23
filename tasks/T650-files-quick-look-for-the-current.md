@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T07:51Z
+updated: 2026-12-23T07:57Z
 waiting: the owner
 parent: T102
 preview: canvas kit/t650-files-quick-look: Quick Look
@@ -138,3 +138,8 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
   - No matching Mac module was available among 38 cached candidates. This is a source check only. Fit, focus, pointer routing, motion and live picture changes await the matching module. The registered preview remains unchanged.
 - 2026-12-23T07:51Z Reviewed the proposed shared component and the Files call site. The header is 44 pt, with 325 pt available for the picture in a full panel. The temporary actions are hidden in this design only.
   - Requested one matching offscreen build after the cache check. T673 targets main. A hosted T102 run is waiting on the blank thumbnail. Check the window at two sizes and successive pictures without changing the existing previews.
+- 2026-12-23T07:52Z At 07:52 UTC, requested a single shared Mac module for 534e88374 through build-mac under nice with reuse enabled. All 38 stamps differed. T677, with different inputs, was ahead on the shared lock.
+  - Will check the matching stamp and send it to Kit before drawing this isolated sample. The existing preview stays available.
+- 2026-12-23T07:55Z The shared Mac lock cleared after about 2 minutes 37 seconds. The package install finished at 07:54:52 UTC and the module began compiling around 07:55 UTC. Offscreen fixtures are prepared at standard and small sizes, plus a waiting picture and successive selections.
+- 2026-12-23T07:57Z The newer T675 x86_64 measurement includes the call from a running Node program through the last pixel byte. A reduced JPEG took 84 ms, or 96 ms at the larger size. The progressive JPEG took 226 ms. Four thumbnails did not delay that first case on the lab machine.
+  - The 100 ms goal still needs measurement from key press to the first visible picture. Thumbnails will use the background flag.

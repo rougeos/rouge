@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T07:46Z
+updated: 2026-12-23T07:57Z
 parent: T572
 ---
 
@@ -38,3 +38,11 @@ Keep the current selection and folder on cancellation, failure or a missing app.
   - Preparing a controller on generated inputs. The selection stays with Files while a request is pending, cancelled or declined.
 - 2026-12-23T07:46Z Staged the controller against T625 at 42b49418a with the candidate packages isolated under build. Files typecheck passed. The hook accepts only file entries and hands Kit the selected key and every parent as exact bytes.
   - Os-level choices are simulated in the upcoming checks. No app has been launched, no preferences changed, and there is no visual registration.
+- 2026-12-23T07:52Z Five focused nonvisual checks and the Files typecheck passed against T625’s candidate. They exercise byte names and lookalike text, explicit replacement after a saved handler disappears, one-time launch selection, same-turn duplicate requests, cancellation, an uncertain delivery, stale results and distinct refusal reasons.
+  - The controller cannot write preferences. The tests supply declared apps and responses, so actual preferences and delivery on the installed system remain unchecked.
+- 2026-12-23T07:53Z Reviewed the controller and five generated cases. Stage the one-time Open With interaction and a separate explicit change of default. Include the missing saved app case. Keep both actions simulated until Kit supplies the chooser and writer.
+- 2026-12-23T07:56Z Staged the isolated design with JPEG samples. Open With offers the declared apps and marks the current default. Remembering an app requires a separate choice. A missing saved app leads to an explicit selection, even with a single remaining app.
+  - The controller is still on generated responses. The sample retains its default only while the example is open. No matching module at c08219bbb, so the offscreen copy uses 1d35177c5, where the Files sources and dialog controls match.
+- 2026-12-23T07:56Z Files typecheck passed. Drew the starting selection, the one-time choice, the explicit change of default and the missing saved app in both appearances using the existing matching module. In the last example, Open Once stays disabled until the remaining app is chosen.
+  - The coordinator has the drawings for review. No preview was registered and no native build was added.
+- 2026-12-23T07:57Z Reviewed the initial toolbar, ordinary chooser, explicit change of default and missing saved app. Open Once is distinct from Set Default and Open. Even with only one replacement left, the user must pick it before opening. Cleared the two generated design entries for review.
