@@ -136,10 +136,10 @@ const Held: FC<HeldProps> = props => {
   );
 };
 
-export const BackSwipe = entry("Back by a swipe: to try", () => <Try />, { group: GROUP, size: [860, 800], keywords: ["swipe", "gesture", "touchpad"] });
+export const BackSwipe = entry("Back by a swipe: to try", () => <Try />, { group: GROUP, size: [808, 800], padding: 24, keywords: ["swipe", "gesture", "touchpad"] });
 
 export const BackSwipeHeld = entry("Back by a swipe: the looks, held", () => (
   <Layout>
     {LOOKS.map(l => <Held key={l.value} look={l.value} label={l.label} />)}
   </Layout>
-), { group: GROUP, size: [1130, 1130], keywords: ["swipe", "gesture", "touchpad"] });
+), { group: GROUP, size: [1114, 1160], padding: 24, keywords: ["swipe", "gesture", "touchpad"] });

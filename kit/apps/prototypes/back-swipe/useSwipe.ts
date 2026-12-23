@@ -52,7 +52,7 @@ const TAKEN_BACK = 20;
 /** How much farther sideways than up or down the whole stroke must have gone. */
 const SIDEWAYS = 2;
 
-const NONE: Swipe = { way: -1, travel: 0, isArmed: false };
+const NONE = { way: -1 as SwipeWay, travel: 0 };
 
 //
 // Hook.
@@ -60,14 +60,17 @@ const NONE: Swipe = { way: -1, travel: 0, isArmed: false };
 
 /** Follows the strokes of an element's `onSwipe`, and calls `onGo` for one that counts. */
 export function useSwipe(values: SwipeValues, onGo: (way: SwipeWay) => void): SwipeController {
-  const [swipe, setSwipe] = useState(NONE);
+  const [moved, setMoved] = useState(NONE);
+  const [isArmed, setIsArmed] = useState(false);
   const [result, setResult] = useState<SwipeResult>();
-  // The stroke under way: its way once it has moved, and whether it has passed the line.
-  const stroke = useRef<{ way?: SwipeWay; isFar: boolean } | undefined>(undefined);
+  // The stroke under way: its way once it has moved, whether it has passed the line, and
+  // whether lifting would count.
+  const stroke = useRef<{ way?: SwipeWay; isFar: boolean; isArmed: boolean } | undefined>(undefined);
 
   const drop = () => {
     stroke.current = undefined;
-    setSwipe(s => ({ ...s, travel: 0, isArmed: false }));
+    setMoved(m => ({ ...m, travel: 0 }));
+    setIsArmed(false);
   };
 
   useEffect(() => addKeyListener(k => {
@@ -78,7 +81,7 @@ export function useSwipe(values: SwipeValues, onGo: (way: SwipeWay) => void): Sw
 
   const onSwipe = (e: SwipeEvent) => {
     if (e.phase === "begin") {
-      stroke.current = { isFar: false };
+      stroke.current = { isFar: false, isArmed: false };
       return;
     }
     const s = stroke.current;
@@ -92,7 +95,12 @@ export function useSwipe(values: SwipeValues, onGo: (way: SwipeWay) => void): Sw
     const isSideways = Math.abs(e.x) >= SIDEWAYS * Math.abs(e.y);
     s.isFar = travel >= values.distance - (s.isFar ? TAKEN_BACK : 0);
     if (e.phase === "move") {
-      instantly(() => setSwipe({ way, travel, isArmed: s.isFar && isSideways }));
+      instantly(() => setMoved({ way, travel }));
+      if (s.isArmed !== (s.isFar && isSideways)) {
+        s.isArmed = !s.isArmed;
+        // On its own, after the move: the move is drawn at once, and this with its motion.
+        setTimeout(() => setIsArmed(stroke.current?.isArmed ?? false));
+      }
       return;
     }
     drop();
@@ -107,5 +115,5 @@ export function useSwipe(values: SwipeValues, onGo: (way: SwipeWay) => void): Sw
     }
   };
 
-  return { swipe, result, onSwipe };
+  return { swipe: { ...moved, isArmed }, result, onSwipe };
 }

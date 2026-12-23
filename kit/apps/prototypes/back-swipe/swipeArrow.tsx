@@ -51,10 +51,9 @@ const Side = tiwi.view`
   }}
 `;
 
+// What moves. The disc is over the content and not on the material, so it has an opaque base: the
+// color of a button on the material lets what is under it through in dark.
 const Shape = tiwi.view`
-  flex
-  items-center
-  justify-center
   h-10
   motion-follow
 
@@ -63,8 +62,27 @@ const Shape = tiwi.view`
       disc: `
         w-10
         rounded-full
-        bg-material-control
+        bg-surface-3
         shadow-menu
+      `,
+      bare: "",
+    },
+  }}
+`;
+
+const Face = tiwi.view`
+  flex
+  items-center
+  justify-center
+  w-full
+  h-full
+  rounded-full
+  motion-follow
+
+  ${{
+    kind: {
+      disc: `
+        bg-material-control
         text-primary
       `,
       bare: "text-tertiary",
@@ -95,8 +113,10 @@ export const SwipeArrow: FC<SwipeArrowProps> = props => {
 
   return (
     <Side role="none" $way={way < 0 ? "back" : "forward"}>
-      <Shape role="none" $kind={kind} $armed={isArmed ? kind : undefined} style={style} testID={`swipe-arrow-${way < 0 ? "back" : "forward"}`}>
-        <Icon icon={way < 0 ? chevronLeft : chevronRight} size={kind === "disc" ? 20 : 22} />
+      <Shape role="none" $kind={kind} style={style}>
+        <Face role="none" $kind={kind} $armed={isArmed ? kind : undefined}>
+          <Icon icon={way < 0 ? chevronLeft : chevronRight} size={kind === "disc" ? 20 : 22} />
+        </Face>
       </Shape>
     </Side>
   );

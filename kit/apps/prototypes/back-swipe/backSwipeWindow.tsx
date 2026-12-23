@@ -1,7 +1,8 @@
 // A window that goes back and forward by a sideways swipe, in the three looks of the design
 // (docs/proposals/back-swipe.md, "What it looks like"; T973):
 // - `arrow` (A): an arrow comes in at the edge, the page stays still and changes at the lift;
-// - `follow` (B): the page follows the fingers, the page before it underneath;
+// - `follow` (B): the page follows the fingers, the page before it underneath; the bright one of the
+//   two is the one that lifting would show;
 // - `give` (C): the page moves a little, the arrow in the gap.
 import { useEffect, useState, type FC } from "react";
 import { instantly } from "@rouge-kit/react";
@@ -81,19 +82,25 @@ const Layer = tiwi.view`
       follow: `
         motion-move
         shadow-menu
+        ring-[0.5px]
+        ring-line-1
       `,
       give: "motion-follow",
     },
   }}
 `;
 
-// Look B: the page underneath is a little darker until it is in its place.
+// Look B: over the page that lifting would not show.
 const Veil = tiwi.view`
   absolute
   inset-0
-  bg-black
+  bg-fill-3
   opacity-0
-  motion-move
+  motion-follow
+
+  ${{
+    shown: "opacity-100",
+  }}
 `;
 
 //
@@ -146,6 +153,7 @@ export const BackSwipeWindow: FC<BackSwipeWindowProps> = props => {
 
   // Look B: the place in the history the pages are drawn at, between two while the fingers move.
   const drawnAt = at + swipe.way * Math.min(1, swipe.travel / inner);
+  const landsOn = swipe.isArmed ? at + swipe.way : at;
   const isShown = (i: number) => i === at || (look === "follow" && (i === left || (swipe.travel > 0 && i === at + swipe.way)));
   const offsetOf = (i: number) => {
     if (look === "follow") {
@@ -185,7 +193,7 @@ export const BackSwipeWindow: FC<BackSwipeWindowProps> = props => {
           {stack.map((place, i) => (isShown(i) ? (
             <Layer key={`${i}-${place}`} role="none" $look={look} style={{ off: [offsetOf(i), 0] }}>
               <SwipePage place={PLACES[place]!} testID={`${testID}-page-${i}`} onOpen={open} />
-              {look === "follow" ? <Veil role="none" style={{ opacity: Math.min(1, Math.max(0, drawnAt - i)) * 0.12 }} /> : undefined}
+              {look === "follow" ? <Veil role="none" $shown={i !== landsOn} /> : undefined}
             </Layer>
           ) : undefined))}
           {look === "arrow" ? [-1 as const, 1 as const].map(way => (
