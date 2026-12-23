@@ -29,6 +29,14 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. An entrance can start a set time after its element appears: `enter-delay-40`** (T744;
+  [motion.md](motion.md), "Writing it"). In milliseconds, beside the motion and the effect:
+  `motion-appear enter-scale enter-delay-40`. For content that follows something else that moves.
+  - The renderer keeps the time, so it is not late when the app is busy. Use it where you mount
+    something from a timer so that it comes in a little later.
+  - The element takes its place at once, is not seen while it waits, and can take the focus.
+  - An exit has no delay, and `delay-*` is still an error.
+
 - **Note. An app may be quit and opened again as often as a person likes** (T693;
   [proposals/app-lifetime.md](proposals/app-lifetime.md), section 4). An installed app's unit had a
   limit on its starts: three a minute with `kit.runsWithoutWindow`, five in 10 s for the others. The

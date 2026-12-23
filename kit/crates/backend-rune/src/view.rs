@@ -685,6 +685,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             crate::scroll_bar::attach_xy(e, dark, &st)
         } else {
             crate::scroll_bar::attach(e, dark, n.kind == Kind::Scroll && p.horizontal, &st)
+        };
+        // The wrapper takes the element's entrance from it, but not how long that waits.
+        if plan.enter_delay > 0.0 {
+            e = e.enter_delay(plan.enter_delay)
         }
     }
     if let Some((outer, _)) = boxed {
