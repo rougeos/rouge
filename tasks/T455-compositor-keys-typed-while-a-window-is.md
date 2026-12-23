@@ -5,7 +5,7 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T22:21Z
+updated: 2026-12-23T22:50Z
 blocked: the launcher (T143): it is built with it and not before
 ---
 
@@ -70,3 +70,8 @@ Design first. It touches who gets keystrokes, so it is read by both outside read
   - T1059 is in it: after a press on the desktop, the launcher and a prompt give the keyboard to nobody.
   - Checked so far, both renderers: opening, opening_edges (new, 12 s), launcher, launcher_edges, activation and the steps of menus and popups. Each rule taken away makes its own check fail.
   - Every step on both renderers runs now.
+- 2026-12-23T22:47Z The coordinator read a43618153 whole: no fault to report in it. What is left is where it meets the dialogs' rules (T664), which are on main now. That merge is under way, by hand, with checks of its own. The full run on a43618153 goes on meanwhile.
+- 2026-12-23T22:50Z The hold of the keyboard and the dialogs' rules (T664) are merged by hand, not pushed yet. Their steps run on a hosted runner.
+  - A modal dialog that opens over the window behind while an app opens does not take the keyboard. It has it in that window's place once it is given back.
+  - Giving the keyboard back ends no press, so an app slower than the 5 s still comes forward.
+  - Before the push it takes in T664's repair of where a press ends.

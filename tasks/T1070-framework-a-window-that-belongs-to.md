@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:44Z
+updated: 2026-12-23T22:54Z
 ---
 
 ## Goal
@@ -46,3 +46,7 @@ A store app cannot open or save any file until these dialogs are there (tried on
   - Read from the compositor's source, not proven yet: it takes two plain keys within a second for typing, Escape among them and in whichever window, so a dialog asked for at once after two Escapes opens without the keyboard. The check now waits that second and tells who has the keyboard; the next job runs it without the wait too.
   - Escape has a check of its own in the part quick-look: the panel, then Cancel; a menu and a dialog over the panel before it. A panel dismissed twice before it is drawn again now says so once, with a plain test seen to fail without it.
   - The branch is merged with kit/t820-ground locally, one conflict in the patches' README. It is pushed when the job with the breaks (gh-51454462703) is read.
+- 2026-12-23T22:54Z The six breaks in the renderer's half are seen to fail (job gh-51454462703, at 5ce9291b5), each at the checks meant for it:
+  - the parent not given; given 200 ms after the first frame; no letting go after 3 s; no hold again after it; the portal's question not counted; nothing said in the log.
+  - The branch is pushed on the moved base, kit/t1070-window-parent b3f70d339. Job gh-51457878021 runs the whole part there, its neighbors (quick-look, dialogs, dialog-height, focus-dismiss) and the breaks in what an app writes.
+  - The port onto T820's second step (0d459b601) is written and not compiled: each window its own parent, and a launch that takes no dialog for the app's window. It has the check for two dialogs beside an ordinary window of the same app. It runs when that step's own checks are green.

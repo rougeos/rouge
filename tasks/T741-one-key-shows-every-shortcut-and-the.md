@@ -1,11 +1,11 @@
 ---
 id: T741
 title: One key shows every shortcut, and the quick launcher finds an app's menu items
-status: queued
-owner: kit coordinator
+status: in-progress
+owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:01Z
+updated: 2026-12-23T22:54Z
 ---
 
 ## Goal
@@ -24,3 +24,12 @@ What to settle in the design: how an app hands its commands to the desktop (ours
 - [ ] The interface between an app and the desktop is written: what an app says of its commands, when, and what the desktop may ask it to do
 - [ ] A design round in the canvas for the list of shortcuts, and one for menu items in the quick launcher, each judged by the owner
 - [ ] Built for our own apps, checked by behavior, and the owner has said whether menu items stay in the quick launcher
+
+## Log
+
+- 2026-12-23T22:47Z assigned: t194-overlays
+- 2026-12-23T22:48Z started
+- 2026-12-23T22:54Z The page is written: kit/docs/proposals/app-commands-on-the-desktop.md, on kit/t741-shortcuts-page. No code and no picture.
+  - At the key, the compositor asks the window that has the keyboard, once, over that app's own connection. The app answers with one list, and the launcher names a row of it to run.
+  - Found on the way: none of our apps declares a menu (Files has five commands), so the trial in the launcher needs menus in Files first. Copy and Paste picked from outside do not reach a text field yet. The core keeps one list of commands a program, not one a window.
+  - Three questions are the owner's, each with a pick. The first touches D151.

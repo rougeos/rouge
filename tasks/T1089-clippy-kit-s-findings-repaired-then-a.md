@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:43Z
+updated: 2026-12-23T22:52Z
 parent: T1022
 ---
 
@@ -26,3 +26,7 @@ The coordinator, 2026-12-23: "Only what clippy says, no other tidying. A line wh
 ## Log
 
 - 2026-12-23T22:43Z Branch kit/t1089-clippy from kit/joint-e3 f7c7c3a09. A fresh count of that tree runs on a hosted runner: gh-51455974438.
+- 2026-12-23T22:52Z A fresh count on kit/joint-e3: 48 lines to repair (3 of them the errors in tests), and 63 never-used functions that exist only in kit-node-host's test build (gh-51455974438, 370 s).
+  - 42 of the 48 are repaired in b1b998c51, and the 63 with one line of its Cargo.toml: it holds no test, so no test build is made.
+  - Six lines wait for T820, which changes them too: material.rs 55 to 58 (a doc list), shape.rs 79 (a type) and 350 (a nested if). The rest merges without a conflict with today's heads of T820, T1070 and T1086.
+  - Clippy again and the core's tests: gh-51457636816.

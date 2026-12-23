@@ -1,11 +1,11 @@
 ---
 id: T1068
 title: Framework — a surface of the desktop can have the material, first the launcher
-status: queued
+status: in-progress
 owner: t310-lock
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:44Z
+updated: 2026-12-23T22:49Z
 ---
 
 ## Goal
@@ -27,3 +27,9 @@ The blur's own cost is part of it: the launcher must stay on the screen one refr
 ## Log
 
 - 2026-12-23T22:44Z assigned: t310-lock
+- 2026-12-23T22:46Z started
+- 2026-12-23T22:49Z Read first. The compositor and its protocol already take the material of a shell surface, so no new request is needed.
+  - What is missing: the framework keeps the material's state for one window only, and the renderer gives no call for a shell surface's own Wayland surface.
+  - A second thing in the renderer: it paints a shadow under a see-through box too, which would darken the launcher's plate.
+  - The plan and both small renderer patches are told to the coordinator; the agents of the launcher and of the blur know what changes in their files.
+- 2026-12-23T22:49Z Correction: one renderer patch, not two. The renderer leaves a box with a see-through fill clear of its own shadow, and has a switch for a box with no fill (shadow_outside), already in the pin.

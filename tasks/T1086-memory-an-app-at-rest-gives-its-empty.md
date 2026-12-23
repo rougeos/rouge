@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:37Z
+updated: 2026-12-23T22:46Z
 ---
 
 ## Goal
@@ -33,3 +33,7 @@ It costs the app's JavaScript one stop of 9 to 19 ms, 54 at worst, while drawing
   - So that it does not collect after every tick, a second condition: from the second collection on, the memory must have grown by some 4 MB since the last one.
   - How rest is told: no event and no commit for the whole length, no unfinished work, next to no processor time on the app's thread; and from the backend, no key, press or scroll and nothing moving, a blinking caret left out.
   - Told to the coordinator, with the one new request this needs between the app's JavaScript and the backend.
+- 2026-12-23T22:46Z First version on kit/t1086-rest (d06fdc357), pushed without a workflow run.
+  - The rule: packages/react/src/release.ts, one place for a kept app's last close and for the rest; the request rest and its answer (protocol.rs, backend-rune's rest.rs, docs/protocol.md), which says only how long ago, never what was pressed.
+  - Its unit test (packages/react/test/rest.test.mjs, 9 cases) passes on the Mac; with each part of the rule taken away in turn (nine faults) it fails each time. The types pass.
+  - Not run yet: the check in a real window (test/rest.py: typing, moving, scrolling, dragging, a turning ring, a number drawn again and again, a thread that computes) and the bench for the length (tests/bench/rest.py). Both are in the first hosted job, with the core's list.
