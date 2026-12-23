@@ -5,7 +5,7 @@ status: in-progress
 owner: window snapping agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T06:17Z
+updated: 2026-12-23T06:37Z
 ---
 
 ## Goal
@@ -141,3 +141,7 @@ Lean: 1
   - window_align passed 2 rounds pinned at 2 CPUs and 2 at 4 CPUs, 25 to 26 s.
   - Told the coordinator the branch is ready for the hosted desktop run.
 - 2026-12-23T06:17Z checked: A proposal the owner has answered: which edges align (other windows, the usable area, the screen), how much travel is held, what speed or key lets a window pass freely, whether resizing does it too.
+- 2026-12-23T06:37Z Hosted desktop run 51265318314 on 6e0539570: green, read by the coordinator; window_align took 22.3 s.
+  - origin/main merged into the branch (bf8fe8528), no conflict; the joint state.rs and the check's step list read by eye.
+  - The step's measured time is in the check's table (d6d2871d4, the head).
+  - The joint tree has not been run yet; the coordinator starts the desktop run on it.

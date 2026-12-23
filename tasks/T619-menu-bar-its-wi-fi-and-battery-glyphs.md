@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T05:11Z
+updated: 2026-12-23T06:37Z
 ---
 
 ## Goal
@@ -22,3 +22,4 @@ Also: the bar's clock is plain text. Once the notification column opens from it 
 ## Log
 
 - 2026-12-23T05:11Z Also found in the notifications round: the prototypes' black bar clears the screen's corner by moving its first and last items to 17.9 pt from the edge, where the real bar uses a fixed 16 pt. Left as it is in the entries the owner is judging; settled here when the prototypes and the bar share their pieces.
+- 2026-12-23T06:37Z T554 is joined into this task. It adds the sound glyph with its levels and muted, and the states Settings, the control center and the lock screen need.

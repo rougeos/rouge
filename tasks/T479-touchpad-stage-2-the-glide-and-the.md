@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T06:01Z
+updated: 2026-12-23T06:37Z
 ---
 
 ## Goal
@@ -95,3 +95,10 @@ Lean: 1
 - 2026-12-23T06:01Z Second round started for the owner's two questions of 2026-12-23. Main is merged into kit/t479-toolkits (56994060, [skip ci]).
   - The check gains GTK 3, holds and time-stamped events at a catch, other sources, and a look at the scroll bar and the edge effect.
   - One batched remote job is queued (20261223-060131-6a6f).
+- 2026-12-23T06:37Z First job of the second round read (20261223-060131-6a6f). The owner's second idea works with one event added.
+  - A stop at once, then 'two fingers rest on the pad': no glide of its own in GTK 4 (4 of 4), Firefox (4 of 4) and Chromium (8 of 8). GTK 3 still glides (2 of 2). Qt never does.
+  - A stop at once alone, or after zero movements sent at once: GTK 4, GTK 3, Firefox and Chromium all glide.
+  - Another source than the finger's cures Chromium only, and makes Firefox scroll by animated lines, 11.4 points a point.
+  - A stop stamped 300 ms ahead cures GTK 4, GTK 3 and Firefox, not Chromium.
+  - Firefox's policies file does not take the multiplier. GTK has no setting for it.
+  - A second job repeats the winning variant (a quick tap, the fingers moving on, 8 tries) and tries the remaining settings, Electron included (20261223-063732-5aca, queued).
