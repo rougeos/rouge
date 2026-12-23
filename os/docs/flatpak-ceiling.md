@@ -121,6 +121,17 @@ How each is applied:
   folder is written as a literal `~/` path. `xdg-config`, `xdg-data` and
   `xdg-cache` are allowed but follow the environment
   (`XDG_CONFIG_HOME`, ...) of whoever runs `flatpak`.
+- `filesystem`, never given: `xdg-run/app` and every folder under it. Each
+  app has a folder there that only its own copies share, and a copy knows
+  another by it (T661), so no app gets another's. A line that names one is
+  refused in a ceiling and in a grant file ("leads to the folders other
+  apps keep under xdg-run/app"), and so are the paths that lead there:
+  `xdg-run` alone, `/run`, `/run/user` and `/var/run` with all below them.
+  `OPEN-ANY` does not give them either. A single folder or socket of
+  `xdg-run` (`xdg-run/pipewire-0`) and a service's folder
+  (`/run/<folder>`) can be listed as before. `host` and `host-root` still
+  hold everything, under `/run/host/root`: a grant with one of them gives
+  that app the whole machine's files, and these folders with them.
 - `device`: an app that asks for `all` is given `dri` instead when the
   ceiling has `dri` and not `all` (D190: "all devices" becomes the
   graphics card). An explicit no to `dri` (`--nodevice=dri`, the
@@ -277,6 +288,8 @@ And, inside Flatpak, what it leaves as Flatpak has it:
   the ceiling and the app's grants, not to how it was first started);
 - grants are per app for the whole machine until the per-person design
   exists;
+- whether a start gets a scope is not the ceiling's: a patch of its own
+  refuses a start that got none ([service.md](service.md), T686);
 - starts that do not go through `flatpak run` and
   `flatpak_context_load_for_deploy` (`flatpak build`, for one) get no
   ceiling, and so no portal rules on their bus;
