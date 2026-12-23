@@ -64,7 +64,7 @@ Written in OKLCH (lightness L from 0 to 1, chroma C, hue H in degrees), because 
 
 ## Precision: what the first four keep
 
-The owner judged the twelve icons drawn after the first four "too childish and not precise enough" (2026-12-22). They were drawn in the same material, on the same tiles, with the same depth; what differed is the drawing. These rules are what Files, Settings, Browser and Mail keep and the twelve broke, found by rendering all sixteen side by side at 256, 64, 32 and 16 and measuring each symbol. A new icon is checked against each of them before it is shown.
+The owner judged the twelve icons drawn after the first four "too childish and not precise enough" (2026-12-22). They were drawn in the same material, on the same tiles, with the same depth; what differed is the drawing. Rules 1 to 8 are what Files, Settings, Browser and Mail keep and the twelve broke, found by rendering all sixteen side by side at 256, 64, 32 and 16 and measuring each symbol. A new icon is checked against each of them before it is shown.
 
 1. **One object, one outline.** Each of the four is one real object whose outline alone names it: a folder, a gear, an envelope, a globe.
    Loose pieces read as clip art: two bubbles (Messages), a big and a small star (Agents), a chevron beside a bar (Terminal), four separate signs (Calculator), rows of boxes and bars (Tasks).
@@ -75,13 +75,19 @@ The owner judged the twelve icons drawn after the first four "too childish and n
 4. **One weight.** Bars are about 48 to 64 units wide (the globe's ring and meridians are 46 to 49), cuts 44 to 56.
    Terminal's strokes were 72 units with round ends, a third heavier than the globe's, across a chevron 452 tall that with its bar spanned the whole keyline: white on its dark tile, it read as "too big".
 5. **Big corners outside, tight corners inside, geometric curves.** An outline's corners are about a tenth of the body (56 on the envelope's 600); the inner corners of cuts are 6 to 12 (the globe's slots have 6). Curves are circles, arcs and ellipses; straight edges are straight.
-   Puffy shapes read as toys: fully rounded ends on strokes, the music note's heads larger than a real note's on heavy stems, the star's concave sides, bubbles drawn as blobs.
+   Puffy shapes read as toys: the music note's heads larger than a real note's on heavy stems, the star's concave sides, bubbles drawn as blobs.
+   One exception, the owner's: a stroke drawn as a stroke (the terminal's prompt) keeps round ends and a rounded point ("I prefered the rounded shapes of current", 2026-12-23), at the weight of rule 4.
 6. **Seen from the front, at a real object's proportions.** The four are drawn flat, with only the fixed 28-unit side for depth, at their object's own proportions (an envelope's 10 to 7).
    Perspective (the cube seen from a corner), a tilted part (the clapperboard's open arm) and cartoon proportions break the set's single point of view.
 7. **A current, literal object.** A folder, a gear, an envelope and a globe are what people already use for these things.
    A clapperboard is a film-set prop that few people handle, a cube does not say "store", and a sparkle is the generic decoration of anything automatic; none of them names its app.
 8. **At most three levels of detail.** The folder has a back and a front; the envelope a body and a flap; the gear its teeth and its hole; the globe its ring, meridians and parallels.
    The first calendar had two rings, a header and nine dots in two colors: at 32 it was noise.
+
+9. **No two translucent layers combine.** Every translucent layer (an opacity, a translucent gradient, a blur) is one effect drawn once: the cast shadow of the whole symbol is one element, the shade and the highlight of a surface are one element each, and nothing translucent is drawn twice over the same pixels.
+   Round 4 broke it without meaning to: its highlight was drawn as "the whole tile minus the symbol" by winding, so wherever two shapes of one symbol overlapped (a note's stems on its heads, a key's shaft on its ring, a screen's stand) the overlap filled white. The owner saw it as shapes that "overlap and combine in a way that looks glitchy".
+   Built this way instead: a highlight is the shape itself, white, under a luminance mask that removes the shape moved 4 units down, so overlaps inside one shape change nothing; a hole is one closed outline, and two holes never overlap; a symbol's pieces overlap only inside one path under the nonzero rule. Where two colors must meet, the second is an opaque color computed from the blend, not a second translucent layer.
+   The check is a script over the SVG masters (`audit.py`, kept with the untracked masters until a set is accepted): it renders each translucent layer's visible effect (the pixels that change when that layer is taken out), and reports two layers of one role whose effects meet, and any path whose subpaths cross when it is filled evenodd or drawn as an inverse. The sixteen masters of round 3, the first four among them, had none; thirteen of round 4's candidates had one each, all of them that highlight.
 
 To check a new icon: render it at 64, 32 and 16 between Files and Mail, on light and dark. If it is the one that catches the eye, by weight, by size or by color inside the white, it breaks one of these.
 
@@ -121,3 +127,4 @@ By an outside drawing agent from self-contained briefs (this style, the tile's c
 - **2026-12-18, round 2 of (c):** four greys for Settings (the mid grey chosen), five colors for the browser shown as rows of the four together (sky chosen, with Files one step deeper toward indigo so that the two blues stay apart), three folders (the soft silhouette after the interface's folder glyph chosen), and this palette.
 - **2026-12-20:** the twelve other apps of the first set drawn in the style, in two rounds (the second redrew the to-do and package symbols, which collided with the browser and the folder at 16, the clapperboard's bar and the calendar's grid), and judged together at 64, 32 and 16 and in a dock. The palette stays proposed; Terminal's dark tile, Calculator's amber beside Notes' yellow, and the four blue-green hues are shown with alternatives.
 - **2026-12-22:** the owner kept the first four and found the twelve "too childish and not precise enough", with a remark on each; Tasks and Calculator left the set for now ("we don't need them for now"). The rules under "Precision" were written from that comparison, and the ten others redrawn against them, two or three candidates each, in a fourth review round.
+- **2026-12-23:** the owner's answer to round 4 asked for a review of every icon for overlaps; rule 9 was written from it, with its check, and the faulty highlight was rebuilt with a mask. Terminal keeps rounded strokes, by the owner's choice (rule 5).
