@@ -1,7 +1,8 @@
 # Now playing: the picture of what is playing
 
 Status: a design for T677. Two outside readers have read its first form, and this one holds what the
-framework's coordinator took from them on 2026-12-23. Nothing is built.
+framework's coordinator took from them on 2026-12-23. The first step is built
+([The order of building](#the-order-of-building)); the second is not.
 
 **To check** marks what comes from public documentation or from memory and has not been tried on
 our image.
@@ -278,6 +279,14 @@ picture, or no more than is said:
 The local server is reached in tests by replacing the address rule in a test build, never by a
 setting the shipped program reads.
 
+The first step's are in `kit/system/tests/artwork.py`, over a stand-in decoder and control groups
+written by hand. They do not show:
+
+- a real sandboxed player's scope, facts and folders, the base's own decoder with its limits, or
+  the unit's: these are for the image, the thousand connections among them;
+- a file on another mount, or one that grows or is cut short while it is read: by reading only;
+- the address changed for a whole minute (14 seconds of it are run).
+
 ## The order of building
 
 1. `data:`, and `file:` from a sandboxed app's own folders: what the players read so far need.
@@ -317,4 +326,6 @@ usual ones have after the permission ceiling.
 - No player read so far gives a web address; one that is known to needs an account, and was not
   tried. The first version follows no redirect unless that one needs it; if so, each is a new
   request held to every rule here, the lookup's included.
-- Not covered: a picture handed over through the document portal.
+- Not covered: a picture handed over through the document portal; a file named by a player of the
+  image's own, which runs as `app-<id>.service` and not in a sandbox. Such a player sends its
+  picture inside the message, or its folder (`$XDG_RUNTIME_DIR/app-tmp/<unit>`) is added here.
