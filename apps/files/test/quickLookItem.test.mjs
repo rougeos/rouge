@@ -7,7 +7,7 @@ import { after, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
-import { createElement as h, startTransition, StrictMode, Suspense, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { createElement as h, startTransition, StrictMode, Suspense, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { act, create } from "react-test-renderer";
 import { dialogRequest } from "../src/dialogRequest.ts";
 import { FolderCache } from "../src/folderCache.ts";
@@ -33,13 +33,14 @@ await build({
   platform: "node",
   format: "esm",
   bundle: true,
-  external: ["react", "react/*", "bun:*"],
+  external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
 });
 const { LiveDb, FolderCacheContext, useFolder, useQuickLookItem } = await import(pathToFileURL(bundle).href);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const signal = new AbortController().signal;
 const jpeg = "image/jpeg";
+const size = { width: 32, height: 32 };
 
 async function until(ready) {
   for (let i = 0; i < 250; i++) {
@@ -49,7 +50,7 @@ async function until(ready) {
   assert.fail("Selection did not settle");
 }
 
-test("Open can leave during a read while Save and the browser follow their own rows", async t => {
+async function session(t) {
   const home = await mkdtemp(join(dir, "home-"));
   const name = "First.jpg";
   const other = "Second.jpg";
@@ -62,36 +63,57 @@ test("Open can leave during a read while Save and the browser follow their own r
     return { close() {}, on() {} };
   });
   syncBuiltinESMExports();
-  const cache = new FolderCache(home);
+  const handles = [];
+  const cache = new FolderCache(home, undefined, async (parent, key) => {
+    assert.ok(key === name || key === other);
+    const file = await open(join(home, key), "r");
+    const held = { get fd() { return file.fd; }, close: t.mock.fn(() => file.close()) };
+    handles.push(held);
+    return { kind: "opened", file: held, facts: await file.stat({ bigint: true }) };
+  });
   const db = await LiveDb.open(":memory:");
   const browser = new FilesWindows(db).open();
   const caller = new AbortController();
   const attach = dialogRequest(cache, { kind: "open" }, caller.signal);
   const save = dialogRequest(cache, { kind: "save", name: "Draft" }, signal);
-  const thumbnails = { picture: () => undefined };
-  const files = [];
+  function close() {
+    attach.cancel();
+    save.cancel();
+    browser.finish("closed");
+    db.raw.close();
+    cache.close();
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+    for (const file of handles) {
+      assert.equal(file.fd, -1);
+      assert.equal(file.close.mock.callCount(), 1);
+    }
+  }
+  return { cache, browser, attach, save, caller, home, name, other, close, event: (...args) => event(...args) };
+}
+
+test("Open can leave during a read while Save and the browser follow their own rows", async t => {
+  const { cache, browser, attach, save, caller, home, name, other, event, close } = await session(t);
   const started = Promise.withResolvers();
   const release = Promise.withResolvers();
   // Hold the first generated handle after the reader has handed it off.
-  const reader = {
-    async openForQuickLook(path, entry, active) {
-      assert.equal(path, "");
-      const file = await open(join(home, entry.name), "r");
-      const close = t.mock.fn(() => file.close());
-      files.push({ file, close });
-      if (files.length === 1) {
-        started.resolve(active);
-        await release.promise;
-      }
-      return { fd: file.fd, close };
-    },
-  };
+  const acquire = cache.openForQuickLook.bind(cache);
+  let first;
+  t.mock.method(cache, "openForQuickLook", async (path, entry, active) => {
+    const file = await acquire(path, entry, active);
+    if (!first) {
+      first = file;
+      started.resolve(active);
+      await release.promise;
+    }
+    return file;
+  });
   const views = new Map();
   function Selection({ store, snapshot }) {
     const state = useSyncExternalStore(store.subscribe, store.get);
     const listing = snapshot ?? state?.snapshot;
     const { byName } = folderRows(listing, "ascending", "");
-    const { item } = useQuickLookItem(reader, thumbnails, state, byName, jpeg, true);
+    const { item } = useQuickLookItem(cache, { size, snapshot: listing }, state, byName, jpeg, true);
     useLayoutEffect(() => { views.set(store, item); });
     return null;
   }
@@ -106,17 +128,7 @@ test("Open can leave during a read while Save and the browser follow their own r
   t.after(async () => {
     release.resolve();
     await act(() => tree?.unmount());
-    attach.cancel();
-    save.cancel();
-    browser.finish("closed");
-    db.raw.close();
-    cache.close();
-    t.mock.restoreAll();
-    syncBuiltinESMExports();
-    for (const { file, close } of files) {
-      assert.equal(file.fd, -1);
-      assert.equal(close.mock.callCount(), 1);
-    }
+    close();
   });
   await until(() => attach.get()?.snapshot && save.get()?.snapshot);
   await act(() => {
@@ -136,7 +148,7 @@ test("Open can leave during a read while Save and the browser follow their own r
   assert.equal(views.get(attach), undefined);
   release.resolve();
   await assert.rejects(pending, { name: "AbortError" });
-  assert.equal(files[0].file.fd, -1);
+  assert.equal(first.fd, -1);
   assert.equal(views.get(browser), initial);
   assert.equal(views.get(save), draft);
 
@@ -168,6 +180,188 @@ test("Open can leave during a read while Save and the browser follow their own r
   await assert.rejects(draft.open(signal), { name: "AbortError" });
 });
 
+test("a browser and two requests share two background slots without reopening Quick Look", async t => {
+  const { cache, browser, attach, save, caller, home, name, other, event, close } = await session(t);
+  const views = new Map();
+  const reads = [];
+  const opened = [];
+  const pending = store => reads.find(call => call.store === store);
+  const readFor = store => request => {
+    const work = Promise.withResolvers();
+    reads.push({ ...request, store, resolve: work.resolve });
+    return work.promise;
+  };
+  const readers = new Map([browser, attach, save].map(store => [store, readFor(store)]));
+  function View({ store, snapshot }) {
+    const state = useSyncExternalStore(store.subscribe, store.get);
+    const listing = snapshot ?? state?.snapshot;
+    const { byName } = folderRows(listing, "ascending", "");
+    const [showing, show] = useState(false);
+    const pictures = useQuickLookItem(cache, { size, snapshot: listing, read: readers.get(store) },
+      state, byName, jpeg, showing);
+    useLayoutEffect(() => {
+      views.set(store, { ...pictures, show, row: key => pictures.picture(byName.get(key)) });
+    });
+    // The panel takes one handle per showing and owns it after handoff.
+    useEffect(() => {
+      if (pictures.item) opened.push(pictures.item.open(signal));
+    }, [pictures.item?.id]);
+    return null;
+  }
+  function Browser() {
+    return h(View, { store: browser, snapshot: useFolder("").snapshot });
+  }
+  let tree;
+  await act(() => {
+    tree = create(h(StrictMode, null, h(FolderCacheContext.Provider, { value: cache },
+      h(Browser), h(View, { store: attach }), h(View, { store: save }))));
+  });
+  t.after(async () => {
+    await act(() => tree.unmount());
+    for (const call of reads) call.resolve({ kind: "canceled" });
+    for (const result of opened) {
+      const file = await result;
+      if (file.fd >= 0) await file.close();
+    }
+    close();
+  });
+  await until(() => attach.get()?.snapshot && save.get()?.snapshot);
+  const table = () => views.get(browser);
+  await act(() => {
+    browser.update({ selected: [name] });
+    save.update(save.get(), { name: "Keep.txt", selected: [other] });
+    table().onRowsInView([name]);
+    views.get(attach).onRowsInView([name]);
+  });
+  await until(() => reads.length === 2);
+  await act(() => {
+    views.get(save).onRowsInView([other]);
+    table().show(true);
+    caller.abort();
+  });
+  const first = table().item;
+  const foreground = await opened[0];
+  assert.equal(reads.length, 2);
+  assert.equal(pending(attach).signal.aborted, true);
+  assert.equal(pending(browser).signal.aborted, false);
+  const late = { release: t.mock.fn() };
+  pending(attach).resolve({ kind: "picture", image: late });
+  await until(() => pending(save));
+  assert.equal(late.release.mock.callCount(), 1);
+  assert.equal(pending(attach).file.fd, -1);
+  assert.ok(reads.every(call => call.isBackground));
+  pending(save).resolve({ kind: "noRoom" });
+  const image = { release: t.mock.fn() };
+  pending(browser).resolve({ kind: "picture", image });
+  await until(() => table().item?.thumbnail === image && pending(save).file.fd === -1);
+  assert.equal(table().row(name), image);
+  assert.equal(views.get(save).row(other), undefined);
+  assert.equal(table().item.id, first.id);
+  await act(() => {
+    table().onRowsInView([]);
+    views.get(save).onRowsInView([other]);
+  });
+  assert.equal(table().row(name), undefined);
+  assert.equal(table().item.thumbnail, image);
+  assert.equal(image.release.mock.callCount(), 0);
+  assert.equal(reads.length, 3);
+  assert.equal(opened.length, 1);
+  await foreground.close();
+
+  await act(() => table().onRowsInView([name]));
+  await until(() => reads.length === 4);
+  await act(async () => {
+    await writeFile(join(home, "incoming"), "replacement");
+    await rename(join(home, "incoming"), join(home, name));
+    event("rename", name);
+    await cache.preload("");
+  });
+  await until(() => reads.length === 5 && opened.length === 2);
+  assert.equal(reads[3].signal.aborted, true);
+  assert.notEqual(table().item.id, first.id);
+  assert.equal(table().item.thumbnail, undefined);
+  await assert.rejects(first.open(signal), { name: "AbortError" });
+  const stale = { release: t.mock.fn() };
+  reads[3].resolve({ kind: "picture", image: stale });
+  await until(() => stale.release.mock.callCount() === 1);
+  const next = await opened[1];
+  await act(() => table().show(false));
+  assert.equal(table().item, undefined);
+  assert.equal(reads[4].signal.aborted, false);
+  // Scrolling and completion can happen before another React commit.
+  const abandoned = { release: t.mock.fn() };
+  await act(() => {
+    table().onRowsInView([]);
+    assert.equal(reads[4].signal.aborted, true);
+    reads[4].resolve({ kind: "picture", image: abandoned });
+  });
+  await until(() => abandoned.release.mock.callCount() === 1);
+  assert.equal(table().row(name), undefined);
+  await act(() => table().onRowsInView([name]));
+  await until(() => reads.length === 6);
+  const replacement = { release: t.mock.fn() };
+  reads[5].resolve({ kind: "picture", image: replacement });
+  await until(() => table().row(name) === replacement);
+  assert.equal(table().item, undefined);
+  assert.equal(opened.length, 2);
+  assert.equal(save.get().name, "Keep.txt");
+  assert.equal(next.close.mock.callCount(), 0);
+  await next.close();
+});
+
+for (const nextSize of [size, { width: 48, height: 32 }, { width: 32, height: 48 }]) {
+  const anotherDialog = nextSize === size;
+  const change = anotherDialog ? "a new dialog" : `a resize to ${nextSize.width} × ${nextSize.height}`;
+  test(`a mounted view drops its old row picture on ${change}`, async t => {
+    const entry = { name: "Image.jpg", kind: "file" };
+    const snapshot = { entries: [entry] };
+    const byName = new Map([[entry.name, entry]]);
+    const cache = { readThumbnail: async (path, row, active, read) => read({}) };
+    const calls = [];
+    const image = { release: t.mock.fn() };
+    const read = async request => {
+      calls.push(request.size);
+      return calls.length === 1 ? { kind: "picture", image } : { kind: "noRoom" };
+    };
+    let tree, current;
+    function Table({ picture, onRowsInView, report }) {
+      const row = picture(entry);
+      useLayoutEffect(() => {
+        current = { row, onRowsInView };
+      }, [row, onRowsInView]);
+      useLayoutEffect(() => {
+        if (report) onRowsInView([entry.name]);
+      }, [report, onRowsInView]);
+      return null;
+    }
+    function View({ state, report, size }) {
+      const table = useQuickLookItem(cache, { snapshot, size, read }, state, byName, jpeg, false);
+      return state && h(Table, { ...table, report });
+    }
+    const state = { path: "", selected: [] };
+    await act(() => { tree = create(h(View, { state, size, report: true })); });
+    t.after(() => act(() => tree.unmount()));
+    await until(() => current.row === image);
+    assert.equal(calls.length, 1);
+
+    if (anotherDialog) {
+      const previous = current.onRowsInView;
+      await act(() => tree.update(h(View, { size })));
+      await act(() => tree.update(h(View, { state: { ...state }, size })));
+      assert.equal(calls.length, 1);
+      await act(() => previous([entry.name]));
+      assert.equal(calls.length, 1);
+      await act(() => current.onRowsInView([entry.name]));
+    } else {
+      await act(() => tree.update(h(View, { state, size: nextSize })));
+    }
+    await until(() => calls.length === 2);
+    assert.deepEqual(calls, [size, nextSize]);
+    assert.equal(current.row, undefined);
+    assert.equal(image.release.mock.callCount(), 0);
+  });
+}
+
 test("only a commit can retire a showing, including with equal labels in Strict Mode", async () => {
   const bytes = { name: "\0ff2e6a7067", label: "\\xFF.jpg", kind: "file" };
   const literal = { name: bytes.label, kind: "file" };
@@ -175,15 +369,16 @@ test("only a commit can retire a showing, including with equal labels in Strict 
   const listing = { entries: [bytes, literal, folder] };
   const never = new Promise(() => {});
   const lookups = [];
-  let thumbnail;
-  const thumbnails = { picture: (path, entry) => {
-    lookups.push(entry);
-    return entry === bytes ? thumbnail : undefined;
-  } };
+  const thumbnail = {};
+  const thumbnails = { size, snapshot: listing, read: async () => ({ kind: "picture", image: thumbnail }) };
   const started = Promise.withResolvers();
   const gate = Promise.withResolvers();
   let opens = 0, closes = 0;
   const reader = {
+    async readThumbnail(path, entry, signal, read) {
+      lookups.push(entry);
+      return read({});
+    },
     async openForQuickLook(path, entry, active) {
       opens++;
       assert.equal(entry, bytes);
@@ -192,14 +387,14 @@ test("only a commit can retire a showing, including with equal labels in Strict 
       return { fd: 1, close: async () => { closes++; } };
     },
   };
-  let tree, set, item;
+  let tree, set, item, showRows;
   let attempts = 0, speculative;
   function View() {
     const [choice, update] = useState({});
     const { path = "", selected = [bytes.name], search = "", isShowing = true } = choice;
     const { byName } = folderRows(listing, "ascending", search);
     const next = useQuickLookItem(reader, thumbnails, { path, selected }, byName, jpeg, isShowing);
-    useLayoutEffect(() => { set = update; item = next.item; });
+    useLayoutEffect(() => { set = update; item = next.item; showRows = next.onRowsInView; });
     if (choice.isSuspended) {
       attempts++;
       speculative = next.item;
@@ -211,15 +406,14 @@ test("only a commit can retire a showing, including with equal labels in Strict 
   const initial = item;
   const pending = initial.open(signal);
   const active = await started.promise;
-  thumbnail = {};
-  await act(() => set({ selected: [bytes.name] }));
+  await act(() => showRows([bytes.name]));
+  await until(() => item?.thumbnail);
   assert.equal(item.id, initial.id);
   assert.equal(item.thumbnail, thumbnail);
   assert.equal(active.aborted, false);
   assert.equal(opens, 1);
   const withThumbnail = item;
-  thumbnail = undefined;
-  await act(() => set({ selected: [bytes.name] }));
+  await act(() => showRows([]));
   assert.equal(item, withThumbnail);
   const before = lookups.length;
   await act(() => startTransition(() => set({ selected: [literal.name], isSuspended: true })));
@@ -267,7 +461,6 @@ test("the shell stays mounted through a step and a same-name refresh", async () 
       return { fd: 1, close: async () => {} };
     },
   };
-  const thumbnails = { picture: () => undefined };
   function Shell({ item }) {
     useLayoutEffect(() => {
       mounts++;
@@ -278,7 +471,8 @@ test("the shell stays mounted through a step and a same-name refresh", async () 
   }
   function View({ entry }) {
     const state = { path: "", selected: [entry.name] };
-    const { item } = useQuickLookItem(reader, thumbnails, state, new Map([[entry.name, entry]]), jpeg, true);
+    const snapshot = { entries: [entry] };
+    const { item } = useQuickLookItem(reader, { size, snapshot }, state, new Map([[entry.name, entry]]), jpeg, true);
     return item && h(Shell, { item });
   }
   let tree;
