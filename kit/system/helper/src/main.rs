@@ -8,11 +8,13 @@
 //!
 //! Nothing here polls: between changes every thread sleeps in a read.
 mod artwork;
+mod bus;
 mod dump;
 mod input;
 mod lines;
 mod player;
 mod power;
+mod reads;
 mod sound;
 
 use std::process::ExitCode;
