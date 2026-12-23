@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T06:05Z
+updated: 2026-12-23T06:12Z
 ---
 
 ## Goal
@@ -86,3 +86,8 @@ To settle in the design before any code, and to bring back to the coordinator: w
 - 2026-12-23T06:03Z X2: the cut at 100 GiB and on a sparse 1 TB folder (5 rounds each): never refused; resize 0.021 to 0.026 s, folder commit 0.000 s, punch 0.004 to 0.059 s, partition commit 0.006 to 0.127 s; 0.2 MiB written in the folder, 0.4 MiB on the partition; layout read 0.002 to 0.055 s. With the 17 cuts at 10 GiB: 27 of 27 accepted.
   - The lab script (X1 at 100 GiB, X2, X6) was tried on the build machine for X2 and leaves nothing behind. Now updating the design.
 - 2026-12-23T06:05Z Design updated with the results (build/t617/design.md, section 0 first): recommend shape (ii) alone, the cut at the last device extent's end with no margin as change 1's whole target, the full shrink and its ladder dropped; C1 to the owner only if X1 at 100 GiB on the lab PC shows the full shrink giving back several GiB. Lab script ready (build/t617/lab.sh). Waiting for X7's last runs.
+- 2026-12-23T06:12Z X7 done (build machine, 7 sets of 3 runs):
+  - With nothing writing, the pass's two commits cost nothing: 0 commits in 2 minutes with or without them.
+  - With light writes, settled: today's pass adds about 1.5 to 3 commits a minute (2.7 vs 0.7 and 1.3; 4.0 vs 1.3 and 1.3); without its commits it is at btrfs's own rate.
+  - First rounds after the set-up are dominated by other commits (15 to 50 a minute either way): to be measured again on the lab PC with a real session.
+  - All scratch images removed on the build machine; no t617 loop device, mapping or mount left. Measured disk use of the scratch: 21 GiB at one sample with both X1 runs; bounded by the partitions in use at once (at most about 28 GiB, estimate). Nothing installed.

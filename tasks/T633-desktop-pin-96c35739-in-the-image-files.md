@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T06:08Z
+updated: 2026-12-23T06:11Z
 ---
 
 ## Goal
@@ -27,3 +27,8 @@ With it: image test G8 prints those two lines for Files' cold start, and the lin
 ## Log
 
 - 2026-12-23T06:08Z started
+- 2026-12-23T06:11Z The seven elements moved to 96c35739 (eight lines, as c80e0723f). What the range changes for the elements:
+  - No change to kit/Cargo.lock or desktop/compositor/Cargo.lock; kit/system/Cargo.lock gains only the path package kit-system-fake-player (not built by kit/system.bst, which builds -p kit-system).
+  - kit/system vendored here with cargo vendor --locked at both pins, digest computed with the plugin's own tree_digest: 5f501f5b at both, 81 crates, the element's ref unchanged. kit/system/README.md still lists 58 built crates.
+  - The menu bar now declares @rouge-kit/system, one of kit's own packages, which node-modules.mjs links from the tree: no outside npm package.
+  - backend-rune's new overlay-surfaces feature is not enabled by the image's build (--no-default-features --features hunspell), so it is not compiled into the image's module.
