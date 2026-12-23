@@ -42,6 +42,11 @@ Each entry says what changed, and one of:
   - A check that waits for an app's window now waits for its first content too.
   - The renderer's pin moves to the commit that holds a window's first frame
     (kit/patches/rune/README.md).
+- **New. The person's Projects folder: `projects` in `folders.standard`** (T689, D407), beside
+  `documents` and `downloads` and under the same rules: a directory that is there now, strictly
+  inside Home, links followed, never guessed by its name.
+  - It is `undefined` for an account whose settings have no line for it (`XDG_PROJECTS_DIR`), as
+    those written before the line existed: the app decides what to do then.
 
 - **New. The person's Documents and Downloads: `folders.standard` in `@rouge-kit/system`** (T660,
   D407). Read with `useSystemValue(folders.standard)` in a controller of the app's: each folder's
