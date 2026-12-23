@@ -899,17 +899,6 @@ fn main() {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("released {}", cx.state.released)
             }
-            ["pool-cut"] => {
-                // The last buffer's pool file cut to nothing after the buffer was attached and
-                // read: the compositor's next read of it faults. Not committed.
-                match LAST_POOL.lock().unwrap().take() {
-                    Some(f) => {
-                        f.set_len(0).expect("cut");
-                        "ok".into()
-                    }
-                    None => "no buffer".into(),
-                }
-            }
             ["cursor-hide"] => {
                 if let Some(p) = &cx.state.pointer {
                     p.set_cursor(cx.state.enter_serial, None, 0, 0);
@@ -1102,7 +1091,7 @@ fn main() {
             }
             ["pool-cut"] => {
                 // The last buffer's pool file cut to nothing after the buffer was attached and
-                // read (T530): the compositor's next read of it faults. Not committed.
+                // read (T530, T588): the compositor's next read of it faults. Not committed.
                 let file = LAST_POOL.lock().unwrap().take();
                 match file {
                     Some(f) => {
