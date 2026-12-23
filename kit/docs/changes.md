@@ -97,6 +97,24 @@ Each entry says what changed, and one of:
     sideways only; before, it did nothing there.
   - `native.focus(node)` still scrolls nothing: use `focusFirst` for what may be out of sight. Tab and
     the arrow keys bring what they reach into view by themselves.
+- **New. A move can be told which item is meant: `{ item }` of `moveWithoutReplacing`** (T834;
+  [packages/fs/README.md](../packages/fs/README.md)). Optional; without it nothing changes.
+  - `item` is the identity `identifyEntries` gave. If another item has taken the name since, the
+    answer is `otherItem` and nothing is moved: tell the person, and do not try again without `item`.
+  - An app that names every answer in a `switch` has one more to name.
+  - A Rust app gives `kit_core::fs::move_without_replacing` the item, or `None`, after the name.
+  - The native module must be built again: an older one refuses the call.
+
+- **New. A copy with a count and a cancel, never replacing anything: `copyWithoutReplacing` in
+  `@rouge-kit/fs`** (T800; [packages/fs/README.md](../packages/fs/README.md)). For one regular file,
+  between two folders the app has open.
+  - Nothing has the name until the copy is whole and on the disk. A cancel or a refusal leaves
+    nothing.
+  - `isShared` says that the volume made the copy at once, without writing: show no speed then.
+  - The count is of what was written, not of what is on the disk. The phase `finalizing` is the wait
+    for the disk, which can be long on a slow stick: show it as a wait.
+  - Given `item`, only that file is copied, not another that has come under its name.
+  - A folder, extended attributes and sparse files are not covered yet.
 
 - **`ToolbarTitle` leaves 2 pt more between the title and the subtitle** (T667). The subtitle's
   capitals now start 6 pt under the title's baseline, 4 before (owner, 2026-12-23: "Title: let's do
