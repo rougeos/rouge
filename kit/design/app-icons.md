@@ -1,6 +1,6 @@
 # App icons
 
-Status: **the style is chosen; the palette beyond the first four apps is proposed** (task T224; 2026-12-18 to 2026-12-20). The owner asked for "a set of high quality SVG icons for the core apps", "a more rich style than the minimalist icons", with "different color" per app "to make it easier to tell apart". Three directions were drawn; the owner chose the bold symbol with depth ("so far Option C is by far the best"), then, after a second round on its colors and its folder, the four icons recommended here ("Recommended set is a good start. Let's move on to the other apps.", 2026-12-20). These are the apps' own icons (the dock, the app grid, the launcher, the window switcher), not the line glyphs of the icon set (D68).
+Status: **the style is chosen; the set of fourteen in [app-icons/](app-icons/) waits for the owner's word** (task T224; since 2026-12-18). Nothing uses those files until then. The owner asked for "a set of high quality SVG icons for the core apps", "a more rich style than the minimalist icons", with "different color" per app "to make it easier to tell apart". Three directions were drawn; the owner chose the bold symbol with depth ("so far Option C is by far the best"), then, after a second round on its colors and its folder, the four icons recommended here ("Recommended set is a good start. Let's move on to the other apps.", 2026-12-20). These are the apps' own icons (the dock, the app grid, the launcher, the window switcher), not the line glyphs of the icon set (D68).
 
 This document is the style, written so that anyone can draw the next icon in it. Every icon is our own drawing: no other system's or product's icon is copied, traced or closely imitated, none carries a trademark or a logo, and none holds text.
 
@@ -30,29 +30,43 @@ Written in OKLCH (lightness L from 0 to 1, chroma C, hue H in degrees), because 
 - **Chroma:** 0.19 at the bottom, or less where the hue cannot reach it (cyans, sea greens); 0.85 of that at the top. A neutral tile stays at or under 0.015.
 - **Hue:** for a cool hue the top turns 6 degrees back and the bottom 4 forward. For a warm hue (H under 110) the top turns toward yellow by up to 22 degrees, never past H 92, because a warm hue that is only lightened goes pale and pink. No tile turns more than 26 degrees in all. (The first browser tile turned 32 degrees, from mint to cyan, and read as "a weird color".)
 - **Neutral tiles:** Settings is a mid silver (bottom at L 0.68), not a dark grey; the first Settings tile ended at 0.47, the darkest and dullest of the set, and the owner found it "too dark".
-- **White tiles:** not every app needs a strong color ("I don't think every app should have a strong accent color in icon", the owner, 2026-12-23). Photos and Music stand on white: the fill goes from white to about L 0.925, neutral, and the object on it carries the color.
+- **White tiles:** not every app needs a strong color ("I don't think every app should have a strong accent color in icon", the owner, 2026-12-23). Calendar, Photos, Notes and Music stand on white ("White tiles: Calendar, Photos, Notes, Music. Not cosmos.", the same day): the fill goes from white to about L 0.925, neutral, and the object on it carries the color.
   A white tile keeps its edge on a light desktop by its own shadow (black at 24%) and a line of black at 7%, 3 units wide, inside its outline; the rim of light is left out, since it does nothing on white. The symbol's shadow is a neutral grey.
+- **The Browser's tile** is a night sky, the one tile that is a scene and not a hue: from a dusk blue to a deep indigo (bottom at L 0.30), behind a globe that goes from day to night.
 - **The accent:** no tile takes the interface's accent. A tile is a fixed color and must not change when the user picks another accent.
 - **Telling apps apart:** neighboring hues on the wheel are about 25 degrees apart; two apps whose hues are close must have symbols that differ at 16 px.
 
-| App | Hue | H | Bottom L | Top | Middle | Bottom | |
-|---|---|---|---|---|---|---|---|
-| Calendar | red | 25 | 0.58 | `#F88344` | `#EE6142` | `#D33A3C` | proposed |
-| Mail | orange | 48 | 0.68 | `#FEB75E` | `#FE953C` | `#EF6C05` | chosen |
-| Calculator | amber | 75 | 0.74 | `#FFD754` | `#FDB900` | `#E39A01` | proposed |
-| Notes | yellow | 95 | 0.80 | `#FCDD62` | `#EBC72C` | `#DFBB02` | proposed |
-| Agents | lime | 125 | 0.70 | `#CFE963` | `#ADD334` | `#7AB307` | proposed |
-| Messages | green | 150 | 0.64 | `#81E281` | `#4BCC67` | `#07A75D` | proposed |
-| Passwords | sea green | 172 | 0.62 | `#6CD9AF` | `#31C29A` | `#0C9C83` | proposed |
-| Tasks | cyan | 205 | 0.64 | `#60DDE2` | `#1EC4D0` | `#029EB0` | proposed |
-| Browser | sky | 232 | 0.65 | `#7BD9FE` | `#29C1F9` | `#0A9AD7` | chosen |
-| Files | blue | 262 | 0.50 | `#509CFE` | `#357EF3` | `#2D54D3` | chosen |
-| Software | indigo | 282 | 0.50 | `#828FFE` | `#7171EC` | `#6047C8` | proposed |
-| Videos | violet | 305 | 0.54 | `#B68EFE` | `#A66EE8` | `#8F45C0` | proposed |
-| Music | magenta | 332 | 0.56 | `#E187E4` | `#D066CA` | `#B43B9E` | proposed |
-| Photos | pink | 355 | 0.60 | `#FF92C9` | `#F36AAC` | `#D3407E` | proposed |
-| Settings | silver | 255 | 0.68 | `#CED5DC` | `#B5BBC3` | `#9399A1` | chosen |
-| Terminal | graphite | 260 | 0.30 | `#5C6168` | `#464B52` | `#2A2E36` | proposed |
+The tiles of the set, as drawn:
+
+| App | Tile | Top | Middle | Bottom | The owner's word |
+|---|---|---|---|---|---|
+| Files | blue | `#529CFC` | `#377EF3` | `#2D54D3` | tile chosen; the symbol moved up since, in round 7's question |
+| Settings | silver | `#CCD2D8` | `#B3B9C1` | `#9399A1` | chosen |
+| Mail | orange | `#FFB54F` | `#F87F21` | `#EE6A1A` | chosen |
+| Browser | night sky | `#3860AC` | `#2C4195` | `#231E6C` | round 6: "Day and night" |
+| Calendar | white | `#FFFFFF` | `#F4F7FB` | `#E3E6EC` | round 6: "Recommended (medium)" |
+| Notes | white | the same | | | round 6: "Firm" |
+| Music | white | the same | | | round 6: "Red" |
+| Photos | white | the same | | | open: the sky, in round 7's question |
+| Messages | green | `#81E281` | `#4BCC67` | `#07A75D` | round 6: "Centered" |
+| Videos | violet | `#B68EFE` | `#A66EE8` | `#8F45C0` | round 6: "Stack of clips" |
+| Store | indigo | `#828FFE` | `#7171EC` | `#6047C8` | round 6: "Flat" |
+| Passwords | sea green | `#6CD9AF` | `#31C29A` | `#0C9C83` | in round 7's question |
+| Terminal | graphite | `#5C6168` | `#464B52` | `#2A2E36` | in round 7's question |
+| Agents | near black | `#3A3D44` | `#2B2E34` | `#181A21` | in round 7's question |
+
+Hues worked out by the rule and free for the next apps:
+
+| Hue | H | Bottom L | Top | Middle | Bottom |
+|---|---|---|---|---|---|
+| red | 25 | 0.58 | `#F88344` | `#EE6142` | `#D33A3C` |
+| amber | 75 | 0.74 | `#FFD754` | `#FDB900` | `#E39A01` |
+| yellow | 95 | 0.80 | `#FCDD62` | `#EBC72C` | `#DFBB02` |
+| lime | 125 | 0.70 | `#CFE963` | `#ADD334` | `#7AB307` |
+| cyan | 205 | 0.64 | `#60DDE2` | `#1EC4D0` | `#029EB0` |
+| sky | 232 | 0.65 | `#7BD9FE` | `#29C1F9` | `#0A9AD7` |
+| magenta | 332 | 0.56 | `#E187E4` | `#D066CA` | `#B43B9E` |
+| pink | 355 | 0.60 | `#FF92C9` | `#F36AAC` | `#D3407E` |
 
 ## The symbol
 
@@ -90,12 +104,12 @@ The owner judged the twelve icons drawn after the first four "too childish and n
 9. **No two translucent layers combine.** Every translucent layer (an opacity, a translucent gradient, a blur) is one effect drawn once: the cast shadow of the whole symbol is one element, the shade and the highlight of a surface are one element each, and nothing translucent is drawn twice over the same pixels.
    Round 4 broke it without meaning to: its highlight was drawn as "the whole tile minus the symbol" by winding, so wherever two shapes of one symbol overlapped (a note's stems on its heads, a key's shaft on its ring, a screen's stand) the overlap filled white. The owner saw it as shapes that "overlap and combine in a way that looks glitchy".
    Built this way instead: a highlight is the shape itself, white, under a luminance mask that removes the shape moved 4 units down, so overlaps inside one shape change nothing; a hole is one closed outline, and two holes never overlap; a symbol's pieces overlap only inside one path under the nonzero rule. Where two colors must meet, the second is an opaque color computed from the blend, not a second translucent layer.
-   The check is a script over the SVG masters (`audit.py`, kept with the untracked masters until a set is accepted): it renders each translucent layer's visible effect (the pixels that change when that layer is taken out), and reports two layers of one role whose effects meet, and any path whose subpaths cross when it is filled evenodd or drawn as an inverse. The sixteen masters of round 3, the first four among them, had none; thirteen of round 4's candidates had one each, all of them that highlight.
+   The check is [app-icons/check.py](app-icons/check.py): it renders each translucent layer's visible effect (the pixels that change when that layer is taken out), and reports two layers of one role whose effects meet. The sixteen masters of round 3, the first four among them, had none; thirteen of round 4's candidates had one each, all of them that highlight.
 
 10. **Centered by measure.** An icon is not called centered until it has been measured on its drawn silhouette (the face and its side), from the tile's center: the middle of its bounding box, and the center of its mass with holes counted as filled.
     A symbol heavier on one side (a key, a note, a robot's antenna) cannot have both at zero. It is placed so that the point halfway between the two is within 12 units of the center, and its box within 20, on both axes.
     A hole in a face (a play triangle) has its centroid on the face's center; it is not moved for the wall that shows inside it.
-    The check is a script over the masters (`center.py`, kept with them). It was written after round 5, where a leftover number put the message bubble 22 units to the right and the owner saw it before anyone had measured it; it also found the first four's folder 14 units low.
+    The check is the same script. It was written after round 5, where a leftover number put the message bubble 22 units to the right and the owner saw it before anyone had measured it; it also found the first four's folder 14 units low.
 11. **Icons that hold the same kind of thing are drawn as a pair.** Calendar and Notes are both a page with a bar on top and details on it. Their bar and details share one tint of the tile's hue, at the same contrast against the paper, raised by the same amount ("We need this and calendar to be somewhat aligned in terms of style", the owner, 2026-12-23).
     The contrast is read from the drawn pixels at 64 and 32, straight down through the details, the same way for both, and only inside the details: a sample that runs past the end of a short line into bare paper reads too low (round 5 reported 3.0 for lines that were at 6.6).
 12. **Looked up before it is recommended.** Before an icon is recommended, its shape is looked up against public marks: those of the same kind of app first, then developer tools and well-known brands. The review names the nearest one found and what differs, and says which marks could not be seen.
@@ -114,15 +128,24 @@ The icons are drawn once, at 1024, and shown at 256, 128, 64 and 56 (the dock), 
 - **No separate small drawings for now.** If an icon fails at 16 or 32, the first fix is to its master; a hand-tuned small master (`name.16.svg`) is the last resort, not a habit.
 - Every icon is judged with its neighbors, at 64, 32 and 16, on light and dark grounds and in a dock: the family either holds there or it does not.
 
-## What our renderer can draw
+## The files
 
-- **Today:** the renderer (our fork of Rune, built with its default features) rasterizes color SVG with resvg 0.50, both as images and as color icons (gradients, clips, masks, opacity, filters). The framework does not expose it yet: its `icon` element takes one path and tints it with one color (`crates/backend-rune/src/icons.rs`), and there is no image or vector element in the protocol (`crates/core/src/protocol.rs`). So an app icon cannot be drawn by an app today.
-- **Until it can:** the icons ship as SVG masters, and the build rasterizes them with resvg at the version the renderer uses (0.50), so a picture made at build time and one the renderer draws later are the same.
-- **What is missing**, for the framework's coordinator: an element that draws a color SVG (or a picture) at a size, and the rule that its source is a file shipped with the app.
+- **One SVG an app**, [app-icons/](app-icons/)`<app id>.svg`, 1024 square: the file an app names as its `icon` in its `package.json`. The packager puts it in the app's package as the scalable icon, and no other size is kept in the repository.
+- **The ids** follow D227. `com.rougeos.Files` exists. The other thirteen (Settings, Browser, Mail, Calendar, Messages, Photos, Notes, Music, Videos, Passwords, Store, Terminal, Agents) are the names these files propose; each app's own `package.json` settles its id, and the file is renamed with it.
+- **The check:** `RESVG=<resvg 0.50> python3 app-icons/check.py` judges what a program can: the allowed features, the four sizes at scales 1 and 2, rule 9 and rule 10. It is run on a new or changed icon before anyone looks at it, and it does not replace looking.
+
+## What our renderer draws
+
+- The framework's `Image` element draws an app icon from its file, at the size it is shown ([../docs/images.md](../docs/images.md)). Behind it the renderer reads SVG with a reader of its own since its foundations were rewritten; it was resvg 0.50 when the style was first written.
+- Measured on 2026-12-23: the fourteen files drawn by `Image`, off screen on macOS, at 16, 32, 64 and 128 at scales 1 and 2, on light and dark. All fourteen draw, with every shape, mask and highlight where resvg 0.50 puts it.
+  The mean difference of a pixel from resvg is 0.6 to 1.0 steps of 255 at 128 px and up, and 1.6 to 2.9 at 64 px and below, where up to 2.9% of an icon's pixels differ by more than 24 steps.
+- **Small shadows are harder in our renderer.** Its blur is three passes of a box whose width is the deviation times 1.88, rounded, so a deviation under 0.8 pixels blurs nothing. No shadow of an icon is blurred at 32 px and below, and at 64 px only the symbol's cast shadow is, a little.
+  It shows as a thin darker line under a symbol at 32 (Mail, Videos, Photos). The cure is in the renderer (a true Gaussian for small deviations, as resvg does), not in the icons.
+- Not measured: the same on Linux, and the icons in the dock and the launcher themselves.
 
 ## Allowed SVG features
 
-Measured on 2026-12-18: eleven test drawings, each exercising one feature, drawn at 256 px by resvg 0.50 and by headless Chromium agree within 0.3 to 0.6% RMS (a difference of antialiasing, not of drawing).
+Measured on 2026-12-18, with the renderer of that day: eleven test drawings, each exercising one feature, drawn at 256 px by resvg 0.50 and by headless Chromium agree within 0.3 to 0.6% RMS (a difference of antialiasing, not of drawing).
 
 - **Elements:** `svg`, `defs`, `g`, `path`, `rect`, `circle`, `ellipse`, `linearGradient`, `radialGradient` (with a focal point and a transform), `stop`, `clipPath`, `mask` (luminance, plain shapes), `filter`.
 - **Filter primitives:** `feGaussianBlur`, `feOffset`, `feFlood`, `feComposite`, `feMerge`, for shadows and frost only. Every filter has `filterUnits="userSpaceOnUse"` and an explicit region that contains the whole result. At most four an icon.
@@ -142,3 +165,5 @@ By an outside drawing agent from self-contained briefs (this style, the tile's c
 - **2026-12-23:** the owner's answer to round 4 asked for a review of every icon for overlaps; rule 9 was written from it, with its check, and the faulty highlight was rebuilt with a mask. Terminal keeps rounded strokes, by the owner's choice (rule 5).
 - **2026-12-23, round 5 answered:** Photos (a white tile, a solid sun), Music (a red note on white, for now), Passwords (the key), Terminal (rounded, "good for now") and Agents (a robot's head with one visor slot, "for now") were kept; Messages was found off center. Rules 10 and 11, the white tiles and the exception to rule 2 were written from that answer. Round 6 redraws Calendar and Notes as a pair, Messages, Videos, the Store's asterisk and the Browser, and suggests which others could be white.
 - **2026-12-23, round 6 reviewed before it was shown:** the browser's recommended symbol was found to be close to another product's logo and was redrawn, with ringed planets left out for the same reason. Rule 12 was written from it.
+- **2026-12-23, round 6 answered:** the owner chose Calendar's medium grey, the firm Notes, the centered Messages, the red Music, the stack of clips for Videos, the flat asterisk for the Store, the globe from day to night for the Browser, and which four tiles are white. Of Photos: "we need a bit more contrast between background and sky. Maybe blue sky? Or we need a stronger shadow. Let's see options."
+- **2026-12-23, round 7 asked:** four treatments of Photos (a blue sky recommended), and whether the whole set goes in. The fourteen files were prepared under the app ids while that waits.
