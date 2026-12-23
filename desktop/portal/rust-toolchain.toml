@@ -1,0 +1,5 @@
+# The same toolchain as kit/rust-toolchain.toml, so that one toolchain builds the whole desktop.
+# clippy: the desktop workflow runs it with warnings as errors.
+[toolchain]
+channel = "1.99.1"
+components = ["clippy"]

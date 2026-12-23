@@ -529,8 +529,8 @@ shares no build with the renderer.
   copies each at once into a store keyed by the painter's *set* (its name for its look), and
   switches to a new set all at once, when every piece in use has come. Until a piece comes, and
   whenever a painter fails or goes, the compositor draws its own fallback, made in code (a plain
-  light bar, a gray disc for a button, no title, a plain shadow, square corners), and a painter that goes leaves
-  its set on screen.
+  light bar with square top corners, a gray disc for a button, no title, a plain shadow), and a
+  painter that goes leaves its set on screen.
 - **Shadows and rounded corners** (task T120, stage 2 (ii); `src/frames.rs`), from the painter's
   pieces, for a window that has declared a corner radius (for now only through the check's
   `test_radius`: the shape protocol is stage 4) and is not maximized or fullscreen. The shadow is
@@ -542,14 +542,21 @@ shares no build with the renderer.
   protocol's 512 pixels a side (every radius the protocol takes, 32 points, at scale 2). Without a shadow piece (none
   yet, no painter, one refused, or a radius and scale over the bound), a plain shadow made in code,
   16 points deep, with the design's line one point wide just outside the edge (T622), which is in
-  the piece too: a window is never left without one. The corners (T377) depend on the renderer:
-  - On OpenGL ES, the window's surfaces (its subsurfaces too) are cut to its rounded rectangle as
-    they are drawn, in a shader (`src/render.rs`, `Rounded`): the design's continuous corner
-    (a superellipse spanning 1.25 times the radius, as `corner-continuous` draws it), at the
-    radius times the scale in device pixels, anti-aliased, whatever the buffer (shared memory
-    in ARGB or XRGB, dmabuf, through a viewport) and whatever the scale. Only the squares at the
-    corners go through that program, in the frame's own pass; nothing is copied, and the
-    painter's mask is not asked.
+  the piece too: a window is never left without one. The picture's corners are drawn pixel for pixel
+  at any scale, and its edges, stretched along the window, are read inside their ends, so that they
+  meet with no step (T622, T795). The corners (T377, T563) are the same on
+  both renderers:
+  - The window's surfaces (its subsurfaces too) are cut to its rounded rectangle as they are
+    drawn (`src/render.rs`, `Rounded`): the design's continuous corner (a superellipse spanning
+    1.25 times the radius, as `corner-continuous` draws it), at the radius times the scale in the
+    output's own pixels, anti-aliased, whatever the buffer (shared memory, dmabuf, through a
+    viewport) and whatever the scale. Only the squares at the corners are drawn that way, and the
+    painter is not asked.
+    - On OpenGL ES a shader cuts them, in the frame's own pass; nothing is copied.
+    - On pixman, which cannot clip by a shape, what is redrawn in a corner is first drawn into a
+      small picture at the output's pixels, multiplied by the same curve's coverage, and put in
+      place. The picture is no larger than what is redrawn there, and it is not kept. OpenGL ES
+      does the same if its shader does not compile.
     - In a corner, only the surface that is seen is cut: a surface is not drawn where one of the
       same window in front of it is opaque. Two translucent surfaces over each other in a corner
       are each cut, so their edge there is a little darker than one surface's would be. What is
@@ -566,14 +573,6 @@ shares no build with the renderer.
       external texture (a dmabuf that only the GPU's external sampler reads) takes the same
       program's external variant in Smithay, which the headless check cannot reach: only a real
       GPU can show it.
-  - On pixman (the mask path), the window's surfaces are drawn cut to three rectangles, and
-    each corner from a copy of the client's pixels there multiplied by the painter's corner
-    mask, remade when the window commits or its geometry changes (pixman cannot clip by a
-    picture). A window keeps square corners, and the log says so once for it ("cannot round its
-    corners"), when its buffer is not shared memory in ARGB or XRGB, is transformed, cropped or
-    scaled by a viewport, or does not hold its geometry's corners, or when a subsurface reaches
-    one of its corners (the copies are of the root's pixels only). Without the mask, square
-    corners.
   - The control socket's `windows` answer gives, for a window with a shape object,
     `radius_drawn`: the radius its corners were drawn with in the last frame, 0 where they were
     square.
@@ -620,8 +619,10 @@ shares no build with the renderer.
   in `src/shape.rs`). Offered to every client, it describes only the client's own window: its
   corner radius (0 to 32 points; the compositor cuts the corners and gives it the painter's
   shadow), its drag region (a press there is the compositor's move, a double press zooms; the
-  client sees no press), and the place of the compositor's own close, minimize and zoom buttons,
-  drawn above the content and hit before it. All three apply at the toplevel's commit, relative to
+  client sees no press), the place of the compositor's own close, minimize and zoom buttons,
+  drawn above the content and hit before it, and whether it is drawn light or dark (version 2,
+  T812): the painter is asked for the window's shadow, line, buttons and bar in that appearance,
+  and what is made in code in their place follows it. All apply at the toplevel's commit, relative to
   the window geometry's origin, and are taken against the geometry as it is when used (the drag
   region intersected with it, the controls' block, 54 by 14 points, clamped inside it, and none
   for a window smaller than the block). Coordinates beyond ±65536 are brought into that range where
@@ -629,9 +630,11 @@ shares no build with the renderer.
   alone, with no other held and no grab in progress, and a popup above it wins. The radius drawn
   is bounded by half the window's smaller side; an explicit 0 is square. A shaped window also gets
   the resize band around its outline, at its own radius (below, "Where a window resizes").
-  Maximized: no radius or shadow, the buttons and the drag region still work; fullscreen: none of them. A window with a server frame ignores its shape. The
+  Maximized: no radius or shadow, the buttons and the drag region still work; fullscreen: none of them. A window with a server frame ignores its shape,
+  but for the appearance, which its bar and shadow follow. The
   shape is the toplevel's: it is cleared with it. The bounds (a radius above 32, a region of more
-  than 64 rectangles, a second shape object, a request after the toplevel is gone) are protocol
+  than 64 rectangles, an appearance that is neither, a second shape object, a request after the
+  toplevel is gone) are protocol
   errors, logged in one line.
 - **The material: a blur behind a surface** (task T530, D226's look; `rouge_material_v1` in
   [protocols/rouge-material-v1.xml](protocols/rouge-material-v1.xml), the requests in
@@ -1211,6 +1214,16 @@ What a client can and cannot do today:
   tokens are kept for a process, whatever its connections, or for an app in a sandbox with all its
   processes, and 1,024 in all, a minute at most;
   one that was made for no press goes with its client. No line of the log holds a token.
+- A surface's parents are walked by the compositor, at most 32 of them (`new_subsurface`, state.rs;
+  `surface_parents`).
+- A popup's parents are walked by the compositor, at most 32 of them, and none may repeat
+  (`popup_refused`, state.rs; `popup_parents`).
+  processes, and never more than 1,024 in all (a good one then takes the place of one that opens
+  nothing), a minute at most; one that was made for no press goes with its client. No line of the
+  log holds a token.
+  - A program that the app with the last press started after that press asks as that app would: a
+    command typed in a terminal (`src/launched.rs`; "Started by another app" in the same note). Who
+    started whom is read from `/proc` by a thread of its own, once, when the program connects.
 - A popup's grab (the keyboard and pointer for a menu) needs recent input: the serial of a key or
   button event that this client was sent, among the last 16 and since the keyboard last came to
   it (a client's serials are forgotten when the keyboard focus moves to another client), and the
@@ -1264,9 +1277,12 @@ What a client can and cannot do today:
   nothing, and a frame with nothing to draw is paced at the output's rate. What is not bounded:
   the number of objects a client creates (surfaces, subsurfaces, buffers, popups) and the memory
   they hold; per-client quotas are a later stage. A window's subsurfaces cost linear work a frame
-  (T377: 6,000 opaque ones stacked over a rounded corner draw in about the time of the same in the
-  middle of the window). Each commit walks the windows' list and the popups' list,
-  so a client with thousands of windows makes every commit slower (not measured).
+  (T377, T563: 6,000 opaque ones stacked over a rounded corner draw within twice the time of the
+  same in the middle of the window; one wholly behind an opaque one of its window is left out of
+  the scene). Each commit walks the windows' list and the popups' list, so a client with
+  thousands of windows makes every commit slower (not measured).
+  - The lists a surface sends are bounded, and the lists an app's surfaces send are bounded
+    together (`src/damage.rs`).
 - No panic a client can cause is known: arithmetic on client numbers saturates. The check runs
   the `checked` build, with overflow checks on, so that an overflow we missed fails the check;
   the product binary is the release build, where such an overflow wraps, so a client that caused
@@ -1285,15 +1301,21 @@ What a client can and cannot do today:
   pool was made smaller; a bad set name (1 to 64 letters, digits, `.`, `_`, `-`); more than 4
   hellos in 10 s; a second bind. Sizes are checked before a byte is read; the copy goes into
   memory allocated before the pool is touched, by raw copies, and the buffer is released at once.
-  The painter has at most 32 questions open, closed after 5 s by one timer. The store holds at
+  The painter has at most 32 questions open, closed after 5 s by one timer; at most 16 of them are
+  titles, so that an app that changes its title without end leaves the rest to everyone else, and
+  the piece that has waited longest is asked first. A question counts until it is answered or its
+  time is over, also when nobody wants the piece any more: the painter still paints it. The store holds at
   most 104 MiB (its worst case: two sets of 48 pieces of 1 MiB and a spinner's sheet each; a
   desktop uses a few MiB), pieces
-  not shown dropped first; a coming set it cannot hold is abandoned. Strings from the painter are
+  not shown dropped first; a piece it cannot hold is refused, as one the painter fails or is late
+  with: its fallback is drawn, the set comes in without it, and the same painter is not asked for
+  it again (T867). Strings from the painter are
   logged escaped, then cut to 256 bytes; a title is at most 512 bytes and only ever drawn as text.
 - Reading a client's shared memory. Our code reads a client's pool in two places, both through
-  Smithay's `with_buffer_contents`: the painter's pieces (`painter.rs`, `copy`) and the corners of
-  a window drawn by its client (`frames.rs`, `corner_copies`). A pool the client makes smaller
-  under us raises SIGBUS; Smithay's handler maps zeroes over it and marks the thread-local
+  Smithay's `with_buffer_contents`: the painter's pieces (`painter.rs`, `copy`) and the pointer's
+  pictures it may recognize (`recognize.rs`, `read`). A window's corners are cut from what the
+  renderer itself draws, on both renderers (T563), not from the client's memory. A pool the
+  client makes smaller under us raises SIGBUS; Smithay's handler maps zeroes over it and marks the thread-local
   `SIGBUS_GUARD`, which `Pool::with_data` (src/wayland/shm/pool.rs at our pin, 82b88fd40dfe) reads
   after our closure returns, and then reports the pool as bad (and posts `wl_shm.invalid_fd` to
   the client). The guard is a plain cell, and the compiler knows nothing of the handler: it may
@@ -1335,13 +1357,15 @@ What a client can and cannot do today:
     worth of pixels (`PICTURES_OUTPUTS`, each charged at least 16 KiB). From the first that does
     not fit on, every one is drawn without: no picture, no frame asked. A material not on the
     output, or wholly covered by one opaque rectangle of one element in front, takes no part and
-    no room, and is not counted as drawn without for a cap.
-  - At most 128 materials are looked at a frame for admission (`LOOKED_MAX`, which bounds the
-    cover test): every look counts, also of a material off the output or wholly covered. So 128
-    such materials ahead in the order leave every later one without its blur, with both caps
-    empty. The focused window's client can do that to every other window; a client in front, to
-    the windows behind it. Preparing admission (the parts cut where they enter, the places, the
-    sort) is linear in the materials in the scene, like drawing them.
+    no room, and is not counted as drawn without for a cap. One so covered still takes part when
+    a material between the two that is seen reads it for its own blur (blur.rs, `wanted`).
+  - At most 128 materials are looked at a frame for admission (`LOOKED_MAX`): every look counts,
+    also of a material off the output or wholly covered. The cover test looks at the first 128
+    front to back; one past them counts as not covered. So 128 such materials ahead in the order
+    leave every later one without its blur, with both caps empty. The focused window's client can
+    do that to every other window; a client in front, to the windows behind it. Preparing
+    admission (the parts cut where they enter, the places, the sort) is linear in the materials in
+    the scene, like drawing them.
   - Who goes without when the caps are full: everything after the first that does not fit, in
     that order, a smaller one included (none jumps ahead of another frame by frame): the windows
     furthest back. An app that puts 32 material surfaces, or two outputs' worth of them, in front
@@ -1704,8 +1728,13 @@ error with its code, one log line a time, and the painter is started again; a po
 under its piece, 96 times by 24 painters, is a protocol error each time and the compositor's
 memory does not grow; before any piece the fallback is drawn; a new painter replaces the old one,
 whose late answers are ignored, and its set comes all at once (pictures every 100 ms show no mix);
-a `failed`, a question left unanswered (its late answer dropped without an error), and a hello of
-the set shown each give up a coming set and keep the one shown; a painter that destroys its link
+a set of which every piece is refused, and one whose painter then names the set shown, leave the
+one shown; one refused picture, one late picture and one the store has no room for (T867, over a
+set shown and as the first set) each leave the set to come in whole but for that one, and a piece
+shown afterwards is painted; a late picture is used when it comes, a refused one is asked for once,
+also when it leaves the screen and comes back; with 120 titles asked and none answered a button is
+painted at once; with 42 titled windows (55 pieces, over the 48 asked for) the front window and the
+pointer are painted (`painter_front`); a painter that destroys its link
 and binds again, and a replaced painter that binds again, are each `already_bound` (the new
 painter's set comes in untouched); with 40 pieces shown and the first 32 answers failed, the last
 8 are asked and placed on a still screen; a second answer to a question is dropped, and a piece
@@ -1739,6 +1768,16 @@ When a frame time is judged (T586; `judge_frames`, the same for every scene that
 - **On a hosted runner** (run 51314101186), the scene that waits most, six windows with one fullscreen
   on OpenGL ES, is judged and passes: p95 3.09 ms, the main thread waiting 11% of the time (about
   29 ms) while other programs ran 0 ms of 260.
+
+Then the corners against the curve itself (T377, T563, `corners_any`), on both renderers at 1, 1.25,
+1.5, 1.75 and 2: every pixel of a corner's square is the window's color times the design's curve at
+the output's own pixels, over what is behind, within 4 of 255. For a window shown through a viewport
+(as our own apps' are), the same half off the output, one with a plain buffer, one that is all
+material, an opaque one with its corner over that material, and one shown while the scale goes from
+2 to 1.5. On OpenGL ES again without its rounding program (`ROUGE_COMPOSITOR_TEST_NO_ROUND_PROGRAM`).
+Seen to fail before T563: on pixman every window through a viewport was square, and a plain one was
+soft at the fractional scales. `corners_review` has the subsurfaces, the window that stopped
+answering, the changes of geometry, their damage, and a window with no painter, on both.
 
 Then server frames (task T120, stage 3), by picture and by `windows`, with the test painter's
 styled pieces (each kind and state its own color, `--styled`): a probe that asks server side gets
@@ -1774,7 +1813,7 @@ Then the material (task T530, `materials`), on three compositors (scale 1, 2 and
 background of one colour, so that each picture is known in advance: light, dark and off, each the
 client's tint over the colour with its saturation raised, or not, within 4. The set is pending
 until a commit. A rectangle's own corners are cut; the window's corner band shows no blur past the
-tint (recorded, not judged, on pixman at any scale but 1, T563). A popup's material, and six
+tint. A popup's material, and six
 protocol errors (not whole rectangles, 17 of them, a radius of 33 and of -1, a second object, a
 request after the surface is gone). One window whose blur fails every frame turns the blur off
 after three failing frames, the clients told; a blur tried again that fails, and then,

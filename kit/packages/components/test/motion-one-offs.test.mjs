@@ -42,7 +42,8 @@ const KEPT = {
   // the roll (test/animated_number.py, exit-visible).
   "kit/packages/components/src/animatedNumber.tsx": ["spring-settle", "spring-settle"],
   // The fade's time, a prop of the control, settled with its queue in T342; its box is on Resize.
-  "kit/packages/components/src/crossFade.tsx": ["duration-200", "duration-250", "duration-300", "ease-out"],
+  // 600 ms is for a whole screen's background, as the lock screen's was settled in T310.
+  "kit/packages/components/src/crossFade.tsx": ["duration-200", "duration-250", "duration-300", "duration-600", "ease-out"],
 
   // The bar's overlay, on the now-playing motion (T344). The owner, 2026-12-21: "0.3s is the right
   // duration, with bounce 0.15 and 50% overlap".
@@ -74,8 +75,13 @@ const KEPT = {
   "kit/apps/prototypes/desktop/desktop.tsx": ["spring={…}", "spring={…}"],
   // The liquid pill of T226, set aside for the now-playing motion (T344) and kept as a prototype.
   "kit/apps/prototypes/desktop/liquidOverlay.tsx": ["duration-100", "ease-out", "transition"],
-  // The lock screen's leaving at sign-in, as long as its page's knob says (T232).
-  "kit/apps/prototypes/lock-screen/lockScreen.tsx": ["spring={…}"],
+  // The lock screen's leaving at sign-in and its coming back at a lock, as long as its page's knob
+  // says (T232, T310): one spring, given to the screen, its clock and its interface, which move as
+  // one. It plays only where no curve is chosen; the curves the owner settled are the entry's.
+  "kit/apps/prototypes/lock-screen/lockScreen.tsx": ["spring={…}", "spring={…}", "spring={…}"],
+  // "Signed in" under the field comes and goes with the person above it, whose CrossFade takes 300 ms;
+  // the owner judged the two together (T310).
+  "kit/apps/prototypes/lock-screen/secretField.tsx": ["duration-300", "ease-out"],
   // The window animations, a page of kinds and curves to choose from (T146, T183).
   "kit/apps/prototypes/windows/motion.ts": ["bounce: 0", "bounce: 0.1", "bounce: 0.15", "bounce: 0.3"],
 };

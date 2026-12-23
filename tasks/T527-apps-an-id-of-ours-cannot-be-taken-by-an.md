@@ -5,7 +5,7 @@ status: in-progress
 owner: our-apps agent
 area: os
 created: 2026-12-22
-updated: 2026-12-23T14:44Z
+updated: 2026-12-23T16:35Z
 ---
 
 ## Goal
@@ -34,3 +34,21 @@ To design and build, with the delivery work (T245, T515) because 'our source' mu
 - 2026-12-23T03:43Z Coordinator: the desktop's task T609 (the compositor telling a sandboxed client apart, and which protocols each kind is offered) needs this task's start-time rule: once no app from another source can start under a reserved id, the id the sandbox hands the compositor can be trusted, and the compositor needs no second mark. The half that needs no signed source (an app under a reserved id that is not from the image's read-only installation is refused at start) can be built before the delivery work, and is moved up to go with T609 when its design is read
 - 2026-12-23T14:44Z assigned: our-apps agent
 - 2026-12-23T14:44Z started: designed together with T515, one page for both
+- 2026-12-23T15:16Z The first half is designed, on one page with T515. No code yet.
+  - The list of our namespaces is a file in the image. Our Flatpak reads it at every start, and at every install.
+  - An app under one of our ids starts only from the image's installation, with its platform and extensions from there too.
+  - It needs no signed source and not the image's installation either, so it can be built first, after T782. The desktop's T609 waits for it.
+  - A developer's packaged build of one of our apps will need an id outside our namespace: a task for Kit, once the page is accepted.
+- 2026-12-23T15:17Z The design is accepted by the coordinator. Building the first half on base/reserved-ids: a Flatpak patch of its own (0007), its lint and its tests.
+- 2026-12-23T15:17Z OS coordinator: the first half is in work on base/reserved-ids. The list of our ids is a file in the image; a wrong copy under one of them does not start, and the next sign-in removes it. Both outside readings before it lands.
+- 2026-12-23T15:43Z Patch 0007 (ids kept for the image's own apps) is written; it is being compiled for the first time.
+  - Test F14 is written: installs, starts by command, library and portal, a stand-in for the image's installation, lists that cannot be read.
+  - The delivery tests (DL) put a list of their own over the image's.
+  - The pages for services, apps and the ceiling are written.
+  - Next: the Flatpak suite in a VM on the Mac with the patched build.
+- 2026-12-23T16:31Z The whole Flatpak part passes in a VM on the Mac, with the patched build put over the image's own: 14 results, none failed.
+  - F14 is new: a wrong copy under one of our ids starts by no way (command, library, portal, with a grant), and none is installed or updated. A stand-in for the image's installation starts, with its own platform and extensions only.
+  - With a list that cannot be read, the image's app starts and no other.
+  - Committed on base/reserved-ids, not pushed. The delivery tests (DL) are running with the new build now.
+- 2026-12-23T16:35Z The delivery run waited 6 minutes for a slot that my own finished run still held.
+  - os/tools/mac-vm lets go of a slot by removing a file on the Mac, and the Linux machine went on seeing that file. Removed from inside the machine, the slot was free at once. My scripts now do both; the tool itself should too.

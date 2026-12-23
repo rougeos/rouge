@@ -9,7 +9,8 @@
 //!
 //! --styled: each kind and state its own color (a bar's `--color` when
 //! active, a0a8b0 inactive; a button cc8800, 664400 pressed, 999999
-//! inactive; a title 222222, 555555 inactive), for the frames' checks.
+//! inactive; a title 222222, 555555 inactive), for the frames' checks. Asked
+//! in dark, each with its red and blue exchanged, and a shadow 000080.
 //! --line: a bar's last rows are a 1 pt line, 00ff40: the nearest whole
 //! number of device pixels at the scale asked, at least one (D205), so a
 //! check can count them.
@@ -40,8 +41,10 @@
 //! Modes: `normal`; `silent` (answers nothing); `fail` (answers `failed`);
 //! `back` (names its set, then within 300 ms the set `--back`, then answers
 //! the first set's questions); `fail-first` (its first `--count` answers
-//! are `failed`); `twice` (answers each question twice); `rebind` (binds
-//! the global again `--rebind` ms after its hello); and, each a protocol
+//! are `failed`); `late` (its first question is answered `--first-delay` ms
+//! after it came, those after it at once); `no-titles` (answers no title);
+//! `twice` (answers each question twice); `rebind` (binds the global again
+//! `--rebind` ms after its hello); and, each a protocol
 //! error: `bind-twice`, `destroy-rebind`, `wrong-size`, `over-bound`,
 //! `unasked`, `low-serial` (a piece for serial 1 right after its hello),
 //! `bad-numbers`, `bad-name`, `hello-flood`, `truncate` (its pool's file
@@ -55,6 +58,7 @@ use std::{
 
 use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle, delegate_noop,
+    backend::WaylandError,
     globals::{GlobalListContents, registry_queue_init},
     protocol::{wl_buffer::WlBuffer, wl_registry::WlRegistry, wl_shm::{self, WlShm}, wl_shm_pool::WlShmPool},
 };
@@ -80,6 +84,7 @@ const SHADOW: u32 = mgr::Kind::Shadow as u32;
 const CORNER_MASK: u32 = mgr::Kind::CornerMask as u32;
 const SPINNER: u32 = mgr::Kind::Spinner as u32;
 const CURSOR: u32 = mgr::Kind::Cursor as u32;
+const TITLE: u32 = mgr::Kind::Title as u32;
 
 struct Paint {
     serial: u32,
@@ -89,6 +94,7 @@ struct Paint {
     width: i32,
     height: i32,
     text: String,
+    dark: bool,
 }
 
 #[derive(Default)]
@@ -102,12 +108,13 @@ impl Dispatch<WlRegistry, GlobalListContents> for State {
 
 impl Dispatch<RougePainterManagerV1, ()> for State {
     fn event(st: &mut Self, _: &RougePainterManagerV1, ev: mgr::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        let mgr::Event::Paint { serial, kind, state, scale, width, height, text, .. } = ev;
+        let mgr::Event::Paint { serial, kind, state, scale, width, height, text, appearance, .. } = ev;
         let kind = match kind {
             wayland_client::WEnum::Value(k) => k as u32,
             wayland_client::WEnum::Unknown(k) => k,
         };
-        st.asked.push(Paint { serial, scale, kind, state, width: width as i32, height: height as i32, text });
+        let dark = appearance == wayland_client::WEnum::Value(mgr::Appearance::Dark);
+        st.asked.push(Paint { serial, scale, kind, state, width: width as i32, height: height as i32, text, dark });
     }
 }
 
@@ -218,7 +225,6 @@ fn cursor_color(name: &str) -> [u8; 3] {
 
 fn styled_color(kind: u32, state: u32, bar: [u8; 3]) -> [u8; 3] {
     const BUTTON: u32 = mgr::Kind::Button as u32;
-    const TITLE: u32 = mgr::Kind::Title as u32;
     match (kind, state) {
         (BUTTON, s) => match s % 4 {
             2 => [0x66, 0x44, 0x00],
@@ -232,11 +238,38 @@ fn styled_color(kind: u32, state: u32, bar: [u8; 3]) -> [u8; 3] {
     }
 }
 
+fn disconnected(e: impl std::fmt::Display) -> ! {
+    eprintln!("test-painter: disconnected: {e}");
+    let code = std::env::args().skip_while(|a| a != "--exit-on-error").nth(1).and_then(|v| v.parse().ok()).unwrap_or(1);
+    std::process::exit(code);
+}
+
 fn dispatch(queue: &mut EventQueue<State>, st: &mut State) {
     if let Err(e) = queue.blocking_dispatch(st) {
-        eprintln!("test-painter: disconnected: {e}");
-        let code = std::env::args().skip_while(|a| a != "--exit-on-error").nth(1).and_then(|v| v.parse().ok()).unwrap_or(1);
-        std::process::exit(code);
+        disconnected(e);
+    }
+}
+
+/// As `dispatch`, but it returns at `until` if nothing comes.
+fn dispatch_until(queue: &mut EventQueue<State>, st: &mut State, until: Instant) {
+    // None: events were read already, and are dispatched without waiting.
+    let Some(guard) = queue.prepare_read() else { return dispatch(queue, st) };
+    let left = until.saturating_duration_since(Instant::now()).as_millis() as i32 + 1;
+    let mut fd = libc::pollfd { fd: guard.connection_fd().as_raw_fd(), events: libc::POLLIN, revents: 0 };
+    // SAFETY: one pollfd, for the socket that `guard` borrows.
+    if unsafe { libc::poll(&mut fd, 1, left) } <= 0 {
+        return;
+    }
+    match guard.read() {
+        Ok(_) => {}
+        // Nothing for us in what came: the library keeps a buffer's deletion
+        // notice to itself and says this (its own blocking read passes over
+        // it too).
+        Err(WaylandError::Io(e)) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+        Err(e) => disconnected(e),
+    }
+    if let Err(e) = queue.dispatch_pending(st) {
+        disconnected(e);
     }
 }
 
@@ -300,19 +333,32 @@ fn main() {
         painter.hello(opt("--back").expect("--back NAME"));
         conn.flush().ok();
     }
+    // `late`: the first question, and when it is answered.
+    let mut late: Option<(Instant, Paint)> = None;
+    let mut holds_first = mode == "late";
     loop {
         if st.asked.is_empty() {
-            dispatch(&mut queue, &mut st);
+            match &late {
+                Some((due, _)) => dispatch_until(&mut queue, &mut st, *due),
+                None => dispatch(&mut queue, &mut st),
+            }
         }
-        let asked = std::mem::take(&mut st.asked);
+        let mut asked = std::mem::take(&mut st.asked);
+        if let Some((_, p)) = late.take_if(|(due, _)| Instant::now() >= *due) {
+            asked.push(p);
+        }
         for p in asked {
-            if mode == "silent" {
+            if mode == "silent" || (mode == "no-titles" && p.kind == TITLE) {
+                continue;
+            }
+            if std::mem::take(&mut holds_first) {
+                late = Some((Instant::now() + first_delay, p));
                 continue;
             }
             if !slow.is_zero() {
                 std::thread::sleep(slow);
             }
-            if answered == 0 {
+            if answered == 0 && mode != "late" {
                 std::thread::sleep(first_delay);
                 // What came in meanwhile is answered in the same pass.
                 while queue.dispatch_pending(&mut st).unwrap_or(0) > 0 {}
@@ -354,16 +400,18 @@ fn main() {
                     let (off, blur, alpha) = if inactive { (7.0, 17.0, 0.24) } else { (18.0, 41.0, 0.42) };
                     let a = design_shadow(w, b, radius as f64, f(off), f(blur) / 2.0, alpha);
                     let (buf, file) = buffer(&shm, &qh, w.max(1), h.max(1), |x, y| [0, 0, 0, a[(y * w + x) as usize]]);
-                    (buf, file, b + radius, b)
+                    // One pixel is stretched along the window, as the shell's painter has it.
+                    (buf, file, (w - 1) / 2, b)
                 }
                 SHADOW => {
                     let inactive = p.state & 1 == 1;
                     let e = px(if inactive { 12 } else { shadow_reach });
                     let radius = px(p.state >> 1);
                     let c = if inactive { 0x60 } else { 0 };
+                    let blue = if styled && p.dark { 0x80 } else { c };
                     let n = w;
                     let (buf, file) = buffer(&shm, &qh, w.max(1), h.max(1), |x, y| {
-                        if x < e || y < e || x >= n - e || y >= n - e { [c, c, c, 255] } else { [0, 0, 0, 0] }
+                        if x < e || y < e || x >= n - e || y >= n - e { [blue, c, c, 255] } else { [0, 0, 0, 0] }
                     });
                     (buf, file, e + radius, e)
                 }
@@ -417,6 +465,7 @@ fn main() {
                 }
                 _ => {
                     let [cr, cg, cb] = if styled { styled_color(p.kind, p.state, [r, g, b]) } else { [r, g, b] };
+                    let (cr, cb) = if styled && p.dark { (cb, cr) } else { (cr, cb) };
                     let is_bar = p.kind <= mgr::Kind::BarEnd as u32;
                     let thick = ((p.scale as f64 / 120.0).round() as i32).max(1);
                     let (buf, file) = buffer(&shm, &qh, w.max(1), h.max(1), |_, y| {
