@@ -166,19 +166,20 @@ export const Forms = entry("Open With: a list or radio buttons (compare)", () =>
 ), { group: GROUP, size: [936, 636], padding: 24, background: "sunken" });
 
 export const Situations = entry("Open With: when it comes up", () => (
-  <Page>
-    <Cases>
-      <ChooserCase caption="No app is set: nothing is chosen, and Open waits." asked={NO_DEFAULT} testID="no-default" />
-      <ChooserCase caption="From Open With > Other: the default is marked, and chosen at first." asked={OTHER} testID="other" />
-      <ChooserCase caption="The default app is not installed any more." asked={DEFAULT_GONE} testID="gone" />
-    </Cases>
-    <Cases>
-      <ChooserCase caption="Only one app says it opens the file. It can be made the person’s choice." asked={ONLY_ONE} isInitiallyAlways testID="only" />
-      <ChooserCase caption="The person’s choices cannot be read: every app opens once." asked={UNREADABLE} initialChoice="preview" testID="unreadable" />
-      <ChooserCase caption="To be decided: an app that does not say it opens the file. Once only, so Always is not offered." asked={NO_DEFAULT} initialChoice="browser" testID="another" />
-    </Cases>
-  </Page>
-), { group: GROUP, size: [1392, 1240], padding: 24, background: "sunken" });
+  <Cases>
+    <ChooserCase caption="No app is set: nothing is chosen, and Open waits." asked={NO_DEFAULT} testID="no-default" />
+    <ChooserCase caption="From Open With > Other: the default is marked, and chosen at first." asked={OTHER} testID="other" />
+    <ChooserCase caption="The default app is not installed any more." asked={DEFAULT_GONE} testID="gone" />
+  </Cases>
+), { group: GROUP, size: [1392, 636], padding: 24, background: "sunken" });
+
+export const Saving = entry("Open With: what Always can save", () => (
+  <Cases>
+    <ChooserCase caption="Only one app says it opens the file. It can be made the person’s choice." asked={ONLY_ONE} isInitiallyAlways testID="only" />
+    <ChooserCase caption="The person’s choices cannot be read: every app opens once." asked={UNREADABLE} initialChoice="preview" testID="unreadable" />
+    <ChooserCase caption="To be decided: an app that does not say it opens the file. Once only, so Always is not offered." asked={NO_DEFAULT} initialChoice="browser" testID="another" />
+  </Cases>
+), { group: GROUP, size: [1392, 636], padding: 24, background: "sunken" });
 
 export const Sizes = entry("Open With: long names, many apps, a low window", () => (
   <Page>
