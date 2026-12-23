@@ -416,7 +416,8 @@ process, told two ways, either enough:
   itself unreadable (not dumpable), and is then refused the same way.
 - **an app with a private `/tmp`** (`PrivateTmp=yes`, T657) is in a user namespace that maps its user
   alone, and the kernel lets it read no other process's root. It knows that of itself, from its own
-  `/proc/self/uid_map`, read once. There a caller is refused when it is Flatpak's bus proxy by its
+  `/proc/self/uid_map`, read once (never when `/.flatpak-info` is under its own root: a sandbox has
+  the same map). There a caller is refused when it is Flatpak's bus proxy by its
   name (`/proc/<pid>/comm`), and its root is not looked under (T661).
   A program that made itself unreadable is taken there, as one of
   the person's.

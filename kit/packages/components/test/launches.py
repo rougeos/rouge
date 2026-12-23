@@ -1819,7 +1819,7 @@ def private_tmp(work):
     in such a namespace, where this machine makes one; the second is told so by the checks' hook."""
     under = ("unshare", "--user", "--map-current-user")
     makes = subprocess.run([*under, "true"], capture_output=True, text=True)
-    for label, how, extra in (("real", under, {}), ("hooked", (), {"KIT_TEST_OWN_USERNS": "1"})):
+    for label, how, extra in (("real", under, {}), ("hooked", (), {"KIT_TEST_OWN_USERNS": f"{os.getuid()} {os.getuid()} 1"})):
         name = f"launches.private-tmp.{label}"
         if how and makes.returncode != 0:
             not_judged(name, "this machine lets no process make a user namespace (the hooked one covers the rule, the image's test the rest)",

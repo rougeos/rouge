@@ -1549,18 +1549,19 @@ fn trace_root(pid: i32, how: &str) {
     }
 }
 
-/// Whether this process is in a user namespace of its own (kit_core::launch), read once. One that
-/// cannot be read is not: callers' roots are looked under, and refused where that is refused. In
-/// the behaviour checks' build also with KIT_TEST_OWN_USERNS, for machines that let no process
-/// make one.
+/// Whether this process is in a user namespace of its own and in no Flatpak's sandbox
+/// (kit_core::launch), read once. When its map or its own root cannot be read it is not: callers'
+/// roots are looked under, and refused where that is refused. In the behaviour checks' build
+/// KIT_TEST_OWN_USERNS is the map read, for machines that let no process make one.
 fn is_in_own_user_namespace() -> bool {
     static IS: OnceLock<bool> = OnceLock::new();
     *IS.get_or_init(|| {
+        let is_in_flatpak = our_root().is_none_or(|(_, has_info)| *has_info);
         #[cfg(feature = "test-hooks")]
-        if std::env::var_os("KIT_TEST_OWN_USERNS").is_some() {
-            return true;
+        if let Ok(map) = std::env::var("KIT_TEST_OWN_USERNS") {
+            return launch::is_in_own_user_namespace(&map, own_uid(), is_in_flatpak);
         }
-        std::fs::read_to_string("/proc/self/uid_map").is_ok_and(|map| launch::is_in_own_user_namespace(&map, own_uid()))
+        std::fs::read_to_string("/proc/self/uid_map").is_ok_and(|map| launch::is_in_own_user_namespace(&map, own_uid(), is_in_flatpak))
     })
 }
 

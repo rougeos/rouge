@@ -36,7 +36,7 @@ serde_json.workspace = true
 # KIT_TEST_FOREIGN_COMM make a caller's root slow to read, KIT_TEST_TAKEN_AFTER holds a call
 # between its launch given and its outcome noted, KIT_TEST_SERVING_ENDS ends the serving thread as
 # it begins, KIT_TEST_LATE_CALL lets a call in once a start's quiet time has run out,
-# KIT_TEST_OWN_USERNS has the app take itself to be in a user namespace of its own; a reply sent
+# KIT_TEST_OWN_USERNS is the user map the app reads as its own; a reply sent
 # or dropped under a lock of ours is written to the log; and kit-core's. Never in the image's
 # build, which a test reads (packages/cli/test/test-hooks.test.mjs).
 test-hooks = ["kit-core/test-hooks"]

@@ -339,11 +339,15 @@ pub fn is_our_root(ns: &std::path::Path, root: &std::path::Path, ours: Option<&s
 /// is, so a caller's is not looked under ([`is_bus_proxy`] is asked instead). About this process
 /// and read once, never concluded from a look that was refused: a caller whose root cannot be
 /// read is refused everywhere else. Any other map (the system's own, a container's) is not it.
-pub fn is_in_own_user_namespace(uid_map: &str, own_uid: u32) -> bool {
+///
+/// `is_in_flatpak`: our own root holds `/.flatpak-info`, or could not be read. Then never: a
+/// Flatpak's sandbox has the same map, and a `/proc` of its own in which a caller's number would
+/// name another process, or none.
+pub fn is_in_own_user_namespace(uid_map: &str, own_uid: u32, is_in_flatpak: bool) -> bool {
     let own = own_uid.to_string();
     let mut lines = uid_map.lines();
     let is_alone = lines.next().is_some_and(|l| l.split_whitespace().eq([own.as_str(), own.as_str(), "1"]));
-    is_alone && lines.next().is_none()
+    !is_in_flatpak && is_alone && lines.next().is_none()
 }
 
 /// Whether a process is the proxy through which Flatpak lets a sandboxed app on the bus, from its
@@ -1288,10 +1292,12 @@ mod tests {
     #[test]
     fn a_user_namespace_of_our_own_maps_our_user_alone() {
         // As systemd makes it for a person's program with a private /tmp.
-        assert!(is_in_own_user_namespace("       501        501          1\n", 501));
+        assert!(is_in_own_user_namespace("       501        501          1\n", 501, false));
+        // The same map in a Flatpak's sandbox, or where our own root could not be read.
+        assert!(!is_in_own_user_namespace("       501        501          1\n", 501, true));
         // The system's own, another user's, root's in a container, a range, two lines, nothing.
         for other in ["         0          0 4294967295\n", "1000 1000 1\n", "0 501 1\n", "501 501 2\n", "501 501 1\n502 502 1\n", "0 0 1\n501 501 1\n", "501 501\n", ""] {
-            assert!(!is_in_own_user_namespace(other, 501), "{other:?}");
+            assert!(!is_in_own_user_namespace(other, 501, false), "{other:?}");
         }
     }
 
