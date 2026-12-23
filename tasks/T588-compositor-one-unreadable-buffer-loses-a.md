@@ -5,7 +5,7 @@ status: in-progress
 owner: blur agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T00:34Z
+updated: 2026-12-23T00:50Z
 ---
 
 ## Goal
@@ -40,3 +40,4 @@ Not measured yet: a client that reconnects and repeats it, which would lose a fr
   - OpenGL ES: 100 rounds, frames not drawn 0, the clients live on; PASS.
   - The cure aa126a77f is pushed; job 20261223-003401-58b4 runs the check, clippy and the whole headless check on it.
 - 2026-12-23T00:34Z checked: The probe as a check that fails on main: the frame in which a client's buffer cannot be read is still drawn for everyone else, on both painters
+- 2026-12-23T00:50Z The coordinator, 2026-12-23: parked, by the coordinator's order, behind the blur's cut (T530), which is the owner's first priority and shares the one agent and the one job slot. The agent's first cure did not work: in a hundred rounds on the CPU painter every round still lost its frame, because the client's surfaces still read as alive in the turn its frame fails, so nothing was left out of the redraw. The check that fails is on the branch.
