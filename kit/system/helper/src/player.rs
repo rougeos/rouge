@@ -911,13 +911,15 @@ impl Model {
     }
 
     /// What a player's own interface says, all of it (`read_at`: when it was answered) or the part
-    /// that changed (at `now`). True when its position is to be read: a new track, or a change of
-    /// its state or rate.
+    /// that changed (at `now`). What is left out of all of it is not there; what is left out of a
+    /// change is as it was. True when its position is to be read: a new track, or a change of its
+    /// state or rate.
     fn set_player(p: &mut Player, values: &HashMap<String, OwnedValue>, counts: &mut Counts, may_start: bool, read_at: Option<Instant>, now: Instant) -> bool {
         let (status_before, rate_before) = (p.status, p.moving_rate());
         let track_before = (p.track.clone(), p.title.clone(), p.length);
-        if let Some(v) = values.get("PlaybackStatus") {
-            let status = match string(v).as_deref() {
+        let is_said = |key: &str| read_at.is_some() || values.contains_key(key);
+        if is_said("PlaybackStatus") {
+            let status = match values.get("PlaybackStatus").and_then(string).as_deref() {
                 Some("Playing") => Status::Playing,
                 Some("Paused") => Status::Paused,
                 Some("Stopped") => Status::Stopped,
@@ -929,17 +931,17 @@ impl Model {
             }
             p.status = status;
         }
-        if let Some(v) = values.get("Metadata") {
-            let metadata = dict(v);
-            p.title = metadata.as_ref().and_then(|m| text(m, "xesam:title", MAX_TEXT));
-            p.artist = metadata.as_ref().and_then(|m| m.get("xesam:artist")).and_then(|a| {
+        if is_said("Metadata") {
+            let metadata = values.get("Metadata").and_then(dict).unwrap_or_default();
+            p.title = text(&metadata, "xesam:title", MAX_TEXT);
+            p.artist = metadata.get("xesam:artist").and_then(|a| {
                 let names: Vec<String> = match strings(a) {
                     Some(list) => list.iter().filter_map(|s| clean(s, MAX_TEXT)).collect(),
                     None => string(a).and_then(|s| clean(&s, MAX_TEXT)).into_iter().collect(),
                 };
                 clean(&names.join(", "), MAX_TEXT)
             });
-            p.track = metadata.as_ref().and_then(|m| m.get("mpris:trackid")).and_then(|v| match &**v {
+            p.track = metadata.get("mpris:trackid").and_then(|v| match &**v {
                 Value::ObjectPath(o) => Some(o.as_str().chars().take(MAX_TEXT).collect()),
                 Value::Str(s) => Some(s.as_str().chars().take(MAX_TEXT).collect()),
                 _ => None,
@@ -949,19 +951,19 @@ impl Model {
                 counts.song += 1;
                 (p.song, p.song_identity) = (counts.song, identity);
             }
-            p.artwork = metadata.as_ref().and_then(|m| m.get("mpris:artUrl")).and_then(|v| match &**v {
+            p.artwork = metadata.get("mpris:artUrl").and_then(|v| match &**v {
                 Value::Str(s) => Address::of(s.as_str(), &counts.hasher),
                 _ => None,
             });
-            p.length = metadata.as_ref().and_then(|m| m.get("mpris:length")).and_then(|v| number(v)).and_then(believed_length);
+            p.length = metadata.get("mpris:length").and_then(number).and_then(believed_length);
         }
-        if let Some(v) = values.get("Rate") {
-            p.rate = believed_rate(v);
+        if is_said("Rate") {
+            p.rate = values.get("Rate").map_or(1.0, believed_rate);
         }
         let can_control = values.get("CanControl").and_then(boolean);
         for (i, key) in ["CanPlay", "CanPause", "CanGoNext", "CanGoPrevious"].iter().enumerate() {
-            if let Some(v) = values.get(*key) {
-                p.can[i] = boolean(v) == Some(true);
+            if is_said(key) {
+                p.can[i] = values.get(*key).and_then(boolean) == Some(true);
             }
         }
         if can_control == Some(false) {
@@ -1254,6 +1256,39 @@ mod tests {
             json!({ "isPresent": true, "player": 1, "track": 1, "name": "a", "title": "a song", "artist": "One, Two", "state": "paused",
                     "canPlay": true, "canPause": true, "canGoNext": false, "canGoPrevious": true, "length": null, "position": null })
         );
+    }
+
+    #[test]
+    fn what_a_read_whole_leaves_out_is_not_there() {
+        let t0 = Instant::now();
+        let mut m = Model::default();
+        let mut whole = track("Playing", "x", Some(Value::from(200_000_000i64)), Some(Value::from(5_000_000i64)), Some(Value::from(2.0f64)));
+        let mut metadata = dict(&whole["Metadata"]).unwrap();
+        metadata.insert("mpris:artUrl".to_string(), owned(Value::from("data:,a")));
+        whole.insert("Metadata".to_string(), owned(Value::from(metadata)));
+        one(&mut m, &whole, t0);
+        let before = line(&m)["value"].clone();
+        assert_eq!((before["title"].clone(), before["canPlay"].clone(), m.song().is_some_and(|(_, a)| a.is_some())), (json!("x"), json!(true), true));
+        // A change that leaves them out leaves them as they were.
+        m.apply(":1.a", PLAYER_INTERFACE, &status("Paused"), t0);
+        assert_eq!((line(&m)["value"]["title"].clone(), m.song().is_some_and(|(_, a)| a.is_some())), (json!("x"), true));
+        // All of it, with the state alone: no song, and not the last one's anything.
+        m.read(":1.a", &root("a"), &status("Playing"), true, t0);
+        let after = line(&m)["value"].clone();
+        for field in ["title", "artist", "length", "position"] {
+            assert_eq!(after[field], Json::Null, "{field}");
+        }
+        for field in ["canPlay", "canPause", "canGoNext", "canGoPrevious"] {
+            assert_eq!(after[field], json!(false), "{field}");
+        }
+        assert_ne!(after["track"], before["track"]);
+        assert!(m.song().is_some_and(|(_, a)| a.is_none()));
+        // Its rate too: 1, not the last one said.
+        m.read(":1.a", &root("a"), &HashMap::from([("PlaybackStatus".to_string(), owned(Value::from("Playing".to_string()))), ("Position".to_string(), owned(Value::from(0i64)))]), true, t0);
+        assert_eq!(m.line(t0).unwrap().at(t0)["value"]["position"], json!({ "seconds": 0.0, "rate": 1.0 }));
+        // And its state.
+        m.read(":1.a", &root("a"), &HashMap::new(), true, t0);
+        assert_eq!(line(&m)["value"]["state"], Json::Null);
     }
 
     #[test]

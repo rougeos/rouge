@@ -103,7 +103,8 @@ on the session bus by the media player interface (MPRIS, names under `org.mpris.
 The helper subscribes to three things the bus filters for it, the namespace's names changing owner,
 the players' `PropertiesChanged` and their `Seeked`, so that the bus's other traffic never wakes it; it lists the
 players once at the start and reads each whole (`GetAll` of the root and the player interfaces), in
-a task of its own bounded at 2 seconds, so that a player that never answers holds up nobody.
+a task of its own bounded at 2 seconds, so that a player that never answers holds up nobody. What
+such a read leaves out is not there, a song included; what a change leaves out is as it was.
 
 - **Which player.** The last to start playing; when it goes, the one that started before it. With
   none seen to start since the helper started, the first playing one, then the first paused one,
