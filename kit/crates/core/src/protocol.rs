@@ -108,6 +108,9 @@ pub enum Op {
     /// Show a place in a list or scroll area (its start, its end, a template list's row), at
     /// once, in the frame that draws this batch.
     Show { id: NodeId, place: crate::props::ScrollPlace },
+    /// Insert text at a text input's caret, over its selection if it has one, as a paste does: one
+    /// undo step, and an [`Event::Input`] to the interface.
+    InsertText { id: NodeId, text: String },
     /// Bring a node into view by the smallest move, in the nearest scroll areas around it (one
     /// up and down, one sideways), at once, in the frame that draws this batch.
     Reveal { id: NodeId },
@@ -223,6 +226,8 @@ pub mod listen {
     pub const LOAD_FAILED: u32 = 65536;
     /// The focus entering or leaving the node's subtree ([`super::Event::FocusWithin`]).
     pub const FOCUS_WITHIN: u32 = 131072;
+    /// The caret or the selection of a text input ([`super::Event::Selection`]).
+    pub const SELECTION: u32 = 262144;
 }
 
 fn id_at(a: &[Value], i: usize) -> Result<NodeId, String> {
@@ -310,6 +315,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
                 id: id_at(a, 1)?,
                 place: serde_json::from_value(a.get(2).cloned().unwrap_or(Value::Null)).map_err(|e| format!("show: {e}"))?,
             },
+            "it" => Op::InsertText { id: id_at(a, 1)?, text: a.get(2).and_then(Value::as_str).ok_or("it: no text")?.to_string() },
             "rv" => Op::Reveal { id: id_at(a, 1)? },
             "ff" => Op::FocusFirst { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "rd" => {
@@ -349,6 +355,7 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::Blur => json!(["b"]),
             Op::ScrollTo { id, x, y } => json!(["s", id, x, y]),
             Op::Show { id, place } => json!(["sh", id, place]),
+            Op::InsertText { id, text } => json!(["it", id, text]),
             Op::Reveal { id } => json!(["rv", id]),
             Op::FocusFirst { id, ask } => json!(["ff", id, ask]),
             Op::Records { id, start, delete, records, .. } => json!(["rd", id, start, delete, records]),
@@ -430,6 +437,12 @@ pub enum Event {
     /// it is in the window) ([`listen::FOCUS_WITHIN`]).
     #[serde(rename = "focuswithin")]
     FocusWithin { id: NodeId, on: bool },
+    /// The caret of a text input moved, or its selection changed, however it did: typing, a key, a
+    /// press, undo, a text the interface gave ([`listen::SELECTION`]). In UTF-16 code units of its
+    /// text, the ends in order; equal for a caret. At most one a frame, and none for a secure
+    /// input.
+    #[serde(rename = "selection")]
+    Selection { id: NodeId, start: usize, end: usize },
     #[serde(rename = "hover")]
     Hover { id: NodeId, on: bool },
     #[serde(rename = "scroll")]
@@ -609,6 +622,10 @@ pub enum Request {
     Rect { id: NodeId },
     /// A scroll area's offset `[x, y]`, or null.
     Scroll { id: NodeId },
+    /// A text input's selection as last drawn, `{"start", "end"}` as [`Event::Selection`] gives it,
+    /// and `"rect"`, where its caret's line is in the window; null for a secure input, one not
+    /// drawn yet, and any other node.
+    Caret { id: NodeId },
     /// A named shared value (a scroll offset or a drag), or null.
     Value { name: String },
     /// Test only: stands in for the desktop's colour-scheme signal. `None` follows the system.
@@ -655,6 +672,7 @@ impl Request {
             "stats" => Request::Stats,
             "rect" => Request::Rect { id },
             "scroll" => Request::Scroll { id },
+            "caret" => Request::Caret { id },
             "value" => Request::Value { name: v.get("name").and_then(Value::as_str).unwrap_or("").to_string() },
             "appearance" => Request::Appearance { dark: v.get("dark").and_then(Value::as_bool) },
             "language" => Request::Language {

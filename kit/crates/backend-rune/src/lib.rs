@@ -29,6 +29,7 @@ mod draggable;
 mod first_content;
 mod group_focus;
 mod group_press;
+mod caret;
 mod host;
 mod icons;
 mod image;
@@ -633,6 +634,10 @@ impl Backend for RuneBackend {
                 json!(r)
             }
             Request::Scroll { id } => json!(live::shared().scrolls.get(&id)),
+            Request::Caret { id } => {
+                let sh = live::shared();
+                json!(sh.carets.get(&id).map(|&(start, end)| json!({"start": start, "end": end, "rect": sh.caret_rects.get(&id)})))
+            }
             Request::Value { name } => json!(live::shared().values.get(&name)),
             Request::Language { tag, words } => {
                 // Process-wide: every text system drops what it shaped in the old language

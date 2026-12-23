@@ -10,6 +10,7 @@ at rest: a press that changes nothing owes no frame.
 - `scroll-into-view.added`: a column added by the update that asks for it is wholly in view in the
   first frame that draws it, and in every one after.
 - `.end`, `.start`: the strip's last and first column at its edge, from the first frame that moves.
+- `.offset`: the strip so many points from its start, sideways as its ends are.
 - `.smallest-move`: a column cut off at the right ends at the right edge, one cut off at the left
   starts at the left edge, and one in full view moves nothing.
 - `.both-axes`: a cell of a strip far down an area that scrolls up and down is wholly in view of
@@ -127,6 +128,11 @@ def run(a):
     moved = [f for f in frames if not near(left(f, "pane-6")[1])]
     check("scroll-into-view.start", was_at_end and bool(moved) and all(near(left(f, "pane-0")[0]) for f in moved),
           {"frames": len(frames), "was_at_end": was_at_end, "first_column": [left(f, "pane-0") for f in frames[-3:]]})
+
+    frames, after = press(a, "offset")
+    moved = [f for f in frames if not near(left(f, "pane-0")[0])]
+    check("scroll-into-view.offset", bool(moved) and all(near(left(f, "pane-0")[0], -225) for f in moved) and near(left(after, "pane-0")[0], -225),
+          {"frames": len(frames), "first_column": left(after, "pane-0")})
 
     # From the start: 0 and 1 in full view, 2 cut off at the right (300 to 450 of 400).
     press(a, "start")
