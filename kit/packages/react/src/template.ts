@@ -144,7 +144,7 @@ export function withRecord<R>(rec: Record<string, unknown>, fn: () => R): R {
 // ------------------------------------------------------------------ walking the row
 
 export interface TNodeWire {
-  kind: "view" | "text" | "icon";
+  kind: "view" | "text" | "icon" | "image";
   props: Record<string, unknown>;
   bind?: Record<string, Expr>;
   styles?: { by: Expr; cases: Record<string, unknown> }[];
@@ -281,7 +281,7 @@ class Walker {
   }
 
   host(type: string, props: any): TNodeWire {
-    if (type !== "view" && type !== "text" && type !== "icon") throw new TemplateError(`<${type}> cannot be part of a template row (views, texts and icons only)`);
+    if (type !== "view" && type !== "text" && type !== "icon" && type !== "image") throw new TemplateError(`<${type}> cannot be part of a template row (views, texts, icons and images only)`);
     const bind: Record<string, Expr> = {};
     const plain: Record<string, any> = {};
     let press: number | undefined;
@@ -295,6 +295,14 @@ class Walker {
           continue;
         }
         throw new TemplateError(`<${type}> ${k}: only onPress is supported in a template row so far`);
+      }
+      if (type === "image" && k === "image") {
+        // A file or bytes would be decoded after the row is drawn; a row is whole in its first frame.
+        const pixels = metaOf((v as any)?.source?.pixels);
+        if (!pixels) throw new TemplateError("an <image> in a template row draws decoded pixels that a field names (source: { pixels: r.picture })");
+        bind.pixels = pixels.expr;
+        plain[k] = { ...(v as object), source: { pixels: 0 } };
+        continue;
       }
       const m = metaOf(v);
       if (m) {

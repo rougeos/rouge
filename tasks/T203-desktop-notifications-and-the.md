@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T06:35Z
+updated: 2026-12-23T11:37Z
 waiting: the owner
 preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a menu open (compare)
 ---
@@ -120,6 +120,20 @@ Lean: 1
   - Standard motion, closing: the edge is 98% back at about 350 ms. The content is gone by about 300 ms.
   - Both motions end softly. The edge's last steps are under a tenth of a point, with no visible stop.
   - The fade's first frame came about 97 ms after the edge's first frame, not the 40 ms set. Starting the fade costs a frame or two on top of the delay here; on a real screen it may be shorter.
+- 2026-12-23T11:00Z owner: Yes, let's use the standard motion.
+- 2026-12-23T11:00Z agent, state: seen
+- 2026-12-23T11:00Z agent, state: working on it: the standard motion as the column's own, on the latest main
+- 2026-12-23T11:05Z agent, iteration 7: Seventh iteration, in the same two entries, on today's main.
+  - The column now moves on the standard motion, the one you chose. The earlier animation and its sliders are gone; the Motion switch keeps only None, to compare.
+  - One known fault is left in it: the content is set to start 40 ms behind the edge, as you asked, but starts later, about 97 ms when measured. The framework is getting a proper delay for this (T744), and the column takes it when it is ready.
+  - Nothing else changed in the bar or the column.
+  - If the design is right, what the entry opens with becomes the design: the time alone in the bar, the controls first as wide tiles, the inverted sliders, the text fading under a notice's buttons, the cropped edge's corners like the others, the dock staying in place, and banners at the top right of the desktop.
+  - Your turn: is the design right as it opens, the bar included? If not, which of these should change?
+- 2026-12-23T11:22Z agent: You wrote in T291 that you believe the delay, and maybe other values, to be lower. Here is where they stand.
+  - The delay: you asked for 40 ms. It is set to 40 but shows as about 100 on screen. The fix is being built (T744) and brings it down to what you asked for.
+  - The movement: 0.4 s to open and 0.3 s to close. The content fades in over 0.25 s. These are the standard motion's own values, and nothing lower was agreed here.
+  - I recommend keeping them, and judging the delay again once the fix is in.
+  - Your turn: keep these values, or should the column also move faster than the standard? This comes on top of the question above, whether the design is right as it opens.
 
 ## Done when
 
@@ -348,3 +362,32 @@ Lean: 1
   - Until then it is a known fault of the preview: the fade starts about 97 ms after the edge, against the 40 ms asked.
   - The framework task takes two points from here: the zoom as part of the entrance, and press to the edge's first frame measured before and after.
   - Waiting on the owner's answer to iteration 6.
+- 2026-12-23T06:43Z From T291's round (06:43Z), on enter-scale, for the zoom as part of the column's entrance:
+  - enter-scale and exit-scale now start from and end at 96%, the value chosen here, at bb4fbdfe on kit/t291-enter-scale; not on main yet.
+  - A correction to this log's 06:3xZ entry, which said enter-scale starts from 85%: that is what the code asked for, but it drew 90%, since the renderer holds a transition's scale at 0.9 or more (measured by T291's round).
+  - The scale turns about the element's transformOrigin, so the column can keep growing from its top.
+  - This round takes it from main once it has landed, with a native build, not from that branch. Still waiting on the owner's answer to iteration 6.
+- 2026-12-23T11:00Z The owner, 2026-12-23, 11:00Z, on iteration 6's question of which motion:
+  - "Yes, let's use the standard motion."
+  - Next: the standard becomes the column's motion, on the latest main, with its classes in place of the numbers where they can serve. The bar was not answered; it is asked again with the next iteration.
+- 2026-12-23T11:05Z Round 3, iteration 7 (066a4742, pushed with [skip ci]; the merge of main is 42f09164):
+  - The column on the standard motion by its classes: motion-move and motion-move-out on the edge, motion-appear and motion-appear-out on the zoom, motion-appear on the blur fade. CROP_MOTION, its numbers, the earlier spring and the three sliders are removed.
+  - The framework's resolver gives those class lists 0.4, 0.3, 0.25, 0.2 and 0.25 s with no bounce and no issue: the values the owner tried in iteration 6.
+  - The native module is the one main's workflow made: no compile on the Mac, 15 s for the 10 entries, 0 failed.
+  - Against iteration 6's pictures, in the three compared, only the Files window's sidebar differs (4 pt higher, a change of the library's on main); the bar and the column are the same.
+  - The 40 ms stay on a timer until T744 is on main.
+  - Waiting on the remote machine for the motion's measurement (run 20261223-110344-879a, sixth in the queue at 11:05Z); not waited for.
+  - For the checks, once the design is right: behaviour.py reads CROP_MOTION from desktop.tsx, which is gone, so the edge's duration must come from the standard's tokens; the column's width there is 360, now 392; and docs/motion.md's table still lists the column at 0.45 s.
+- 2026-12-23T11:18Z The column on the standard motion by its classes, measured (remote run 20261223-110344-879a at 066a4742, two openings and two closings, software rendering). The same motion as iteration 6's standard choice, within about 15 ms:
+  - Edge, 98% of its way: 418 and 429 ms opening, 358 and 364 ms closing (iteration 6: 419 to 423, 348 to 351).
+  - Zoom: 304 and 306 ms opening, 268 and 271 ms closing. Fade: 250 and 259 ms opening, 298 and 303 ms closing.
+  - The edge's last steps are 0.016 to 0.031 pt: no visible stop.
+  - The "before" for T744: the fade's first frame 91 and 115 ms after the edge's, against 40 asked; from the press to the edge's first moved frame, 104 and 111 ms opening, 133 and 135 ms closing (the test's own click included).
+- 2026-12-23T11:22Z The owner spoke of the column in T291's thread, 2026-12-23, 11:20Z: "1. Notification column: the agent working on it already picked the standard spring. Coordinate with it. I believe the delay and maybe other values to be lower."
+  - Settled with the owner in this thread so far: the delay at 40 ms (04:47Z, it was 60) and the standard motion (11:00Z). No other value was settled lower.
+  - The delay is still drawn at 91 to 115 ms, not 40, until T744 lands.
+  - No value is changed on this remark: it can mean "lower than T291's list" or "lower than now", so the owner is asked in this thread.
+- 2026-12-23T11:37Z T744, the delay of an entrance, is pushed as kit/t744-entrance-delay (02a02aa6d); its run is under way and it is not on main yet.
+  - For the column: enter-delay-40 beside the content's motion and enter classes, and the timer goes.
+  - Its author measured the fade 39 to 40 ms after the edge with the app's thread busy for 120 ms, against 114 to 115 ms by a timer. To be measured again on the column itself.
+  - The branch waits for it on main; nothing changed here.

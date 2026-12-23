@@ -21,6 +21,7 @@
 // relative import or a workspace package), which is parsed for its definitions. The files read
 // are returned as `deps`, so the plugins rebuild an extending module when its base changes.
 import { createHash } from "node:crypto";
+import { relative } from "node:path";
 import { NESTED } from "./resolve.mjs";
 import { TIWI_MODULE, walk, tokens, tiwiTags, styledTag, baseClassesOf } from "./tiwi-syntax.mjs";
 import { createModuleIndex } from "./tiwi-modules.mjs";
@@ -79,7 +80,9 @@ const CACHES = new WeakMap(); // resolver -> (class list -> result)
 export function styledPass({ code, id, program, s, resolver, opts = {}, diagnostics, index = defaultIndex }) {
   const tags = tiwiTags(program);
   if (!tags.size) return { count: 0, deps: [] };
-  const hash = createHash("sha1").update(id).digest("hex").slice(0, 6);
+  // The name ends up in the bundle. `opts.root` makes it follow from where the module is under
+  // that folder, not from where the sources are on this machine.
+  const hash = createHash("sha1").update(opts.root ? relative(opts.root, id) : id).digest("hex").slice(0, 6);
   const table = {};
   let n = 0;
   const deps = new Set();

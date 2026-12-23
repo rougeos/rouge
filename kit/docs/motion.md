@@ -50,7 +50,7 @@ know that reduced motion is on (design/motion.md, section 4).
 const Popover = tiwi.view`
   motion-appear
   enter-scale
-  exit-fade
+  exit-scale
 `;
 
 const Panel = tiwi.view`
@@ -66,7 +66,7 @@ const Card = tiwi.view`
 
 ```rust
 tiwi! {
-    Popover = view "motion-appear enter-scale exit-fade"
+    Popover = view "motion-appear enter-scale exit-scale"
     Panel = view "absolute end-0 motion-move"
     Card = view "motion-resize"
 }
@@ -75,6 +75,37 @@ tiwi! {
 The class sets the element's spring for the changes of an animated batch. A change that takes the
 thing away while it stays mounted (a panel slid shut by an offset) uses the `-out` class for that
 change.
+
+`enter-scale` fades in from 96% of the element's size, and `exit-scale` fades out back to it:
+Appear's 4%. The scale turns about the element's center. For something that comes from its trigger,
+give the point in `style`: `transformOrigin: "top left"` for a popover under its trigger's left
+edge. The entrance and the exit both follow it (measured 2026-12-23). There is no class for it:
+`origin-*` is an error.
+
+`enter-delay-40` starts the entrance 40 milliseconds after the element mounts (T744). It is for
+what follows something else that moves, as a panel's content follows its edge:
+
+```tsx
+const PanelContent = tiwi.view`
+  motion-appear
+  enter-scale
+  enter-delay-40
+`;
+```
+
+- The number is in milliseconds, as in `duration-*`; `enter-delay-[40ms]` is the same.
+- The element takes its place in the layout at once and can take the focus. It is not seen until
+  its time comes; then it plays the whole entrance.
+- The renderer keeps the time, so an app that is busy just then does not make it late. Do not use
+  a timer for this: it adds the app's own work and a frame to the wait.
+- Without an `enter-*` class it does nothing. An exit has no delay, and neither has any other
+  change: `delay-*` is an error.
+- With reduced motion the wait stays, and the entrance is the short fade.
+- Removed while it waits, the element goes without having been seen. Where an entrance does not
+  play (a window's first frame, a change made without motion) there is no wait either.
+- Brought back while it leaves, the element turns around from where it is drawn, with no jump.
+- In a check, wait the delay out before `idle`: `idle` answers while an element waits, as nothing
+  is drawn anew until its time comes.
 
 ## What the framework cannot do yet
 
@@ -86,7 +117,9 @@ These limit how fully a purpose can be written today; none changes the values.
   element (`crates/core/src/motion.rs`, `plan`).
 - **A gesture's speed** cannot be handed to a spring from app code; the `drag` prop's release keeps
   it inside the renderer.
-- **No delay or stagger** (`delay-*` is an error).
+- **No delay but an entrance's** (`enter-delay-*`, above): not on an exit, nor on a change of
+  something that stays (`delay-*` is an error). A list whose rows enter one after another gives
+  each row its own `enter-delay-*`; there is no class that counts them.
 - **Known fault (T614): `transition` beside a spring class wins over it**, in both resolvers and
   whatever the order: `transition motion-move` moves on `transition`'s own 0.15 s, not on Move
   (found 2026-12-23; the same for `transition spring-smooth`, which the notch's title pill writes).
@@ -103,6 +136,9 @@ These limit how fully a purpose can be written today; none changes the values.
   values are unchanged.
 - `apps/canvas/test/motion-set.test.mjs`: the canvas's set A is the tokens, and the standard never
   passes its target.
+- `tests/conformance/run.py --only enter-delay`: an entrance's delay, read from every frame drawn.
+  It starts within one frame of the time asked while the app is busy, and the same content put
+  there by a timer does not.
 - The canvas, Foundations / Motion: "Motion: the standard set (compare)" plays each purpose on a
   real motion beside the other sets and the references; "Motion: the curves, plotted (compare)"
   draws them.

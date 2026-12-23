@@ -26,6 +26,10 @@ static PENDING: Mutex<Vec<Event>> = Mutex::new(Vec::new());
 /// The latest launch's activation token, for the next window shown.
 static TOKEN: Mutex<Option<String>> = Mutex::new(None);
 
+/// Whether the app's first content was seen, for what waits until its frame is on screen.
+#[cfg(target_os = "linux")]
+static CONTENT_SEEN: AtomicBool = AtomicBool::new(false);
+
 /// Whether the window open now has had its first content traced (`first_content`).
 static CONTENT_TRACED: AtomicBool = AtomicBool::new(false);
 
@@ -35,19 +39,36 @@ static CONTENT_TRACED: AtomicBool = AtomicBool::new(false);
 /// `first-frame`, the frame that put that content on screen. A cold start's figure for the
 /// image's test to read on real graphics (T590). Nothing at all when the variable is unset.
 pub(crate) fn first_content(tx: &mut rune::Tx, has_content: bool) {
-    static ON: OnceLock<Option<f64>> = OnceLock::new();
-    let Some(launched) = *ON.get_or_init(|| {
-        std::env::var_os("KIT_TRACE_LAUNCH")
-            .map(|_| std::env::var("KIT_LAUNCHED_AT").ok().and_then(|v| v.parse().ok()).unwrap_or_else(crate::now_ms))
-    }) else {
+    // In a sandbox, the files of copies that did not end well are removed after the first frame.
+    #[cfg(target_os = "linux")]
+    if has_content && crate::closing::WINDOW_OPEN.load(Ordering::Relaxed) && kit_core::copies::waits_for_a_frame() && !CONTENT_SEEN.swap(true, Ordering::Relaxed) {
+        tx.after_presented(|_h: &mut crate::view::Host, _o, _tx: &mut rune::Tx| crate::bus::first_frame());
+    }
+    if launched_at().is_none() {
         return;
-    };
+    }
     if !has_content || !crate::closing::WINDOW_OPEN.load(Ordering::Relaxed) || CONTENT_TRACED.swap(true, Ordering::Relaxed) {
         return;
     }
-    let line = move |what: &str| eprintln!(r#"{{"event":"trace-launch","what":"{what}","ms":{:.1}}}"#, crate::now_ms() - launched);
-    line("first-commit");
-    tx.after_presented(move |_h: &mut crate::view::Host, _o, _tx: &mut rune::Tx| line("first-frame"));
+    trace_first("first-commit");
+    tx.after_presented(move |_h: &mut crate::view::Host, _o, _tx: &mut rune::Tx| trace_first("first-frame"));
+}
+
+/// With KIT_TRACE_LAUNCH, when the launcher started the process (KIT_LAUNCHED_AT, else now).
+fn launched_at() -> Option<f64> {
+    static ON: OnceLock<Option<f64>> = OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var_os("KIT_TRACE_LAUNCH")
+            .map(|_| std::env::var("KIT_LAUNCHED_AT").ok().and_then(|v| v.parse().ok()).unwrap_or_else(crate::now_ms))
+    })
+}
+
+/// One of a window's first-content lines (`first-commit`, `release`, `first-frame`), with `ms`
+/// from the launcher's start and the window's hold (first_content.rs): nothing when unset.
+pub(crate) fn trace_first(what: &str) {
+    if let Some(launched) = launched_at() {
+        eprintln!(r#"{{"event":"trace-launch","what":"{what}","ms":{:.1},"hold":"{}"}}"#, crate::now_ms() - launched, crate::first_content::hold());
+    }
 }
 
 /// The window was opened (an app that runs without one): its first content is traced again.

@@ -41,10 +41,10 @@ a Unix socket at that path (docs/backend.md).
 ```
 
 `seq` numbers commits. `input` (optional, `{"n", "received", "handled", "committing", "sent"}`,
-wall-clock milliseconds from the native module's `now()`) names the latest `track` input the app
+wall-clock milliseconds from the native module's `now()`) names the latest `track` or `drag` input the app
 handled since its last batch: when it reached the app's thread, when its handler returned, when
 React started to commit (0 if it did not), and when this batch was sent ("Drag delay"). A batch may name an input and carry no ops: the app handled it and placed nothing new,
-which is what an element that follows the drag waits for ([drags.md](drags.md)). `notify: true` asks for a `presented` event once the frame containing
+which is what a dragged element waits for ([drags.md](drags.md)). `notify: true` asks for a `presented` event once the frame containing
 this batch is on screen. `animate: true` lets the batch's changes move as each element's motion
 asks (below, "Motion"); without it (the default) the batch lands at once. The ops of a batch
 apply in order, all before the same frame.
@@ -112,6 +112,9 @@ decided per batch. The rule is in `crates/core/src/motion.rs` (`plan`), with uni
   ends. Both run on the element's motion curve if it has one, otherwise on the design's dialog
   curves: 150 ms ease-out in, 120 ms ease-in out (`theme::ENTER_CURVE`, `theme::EXIT_CURVE`). An
   element without an `enter` appears whole, one without an `exit` is gone at once.
+  `enter_delay` (`enter-delay-40`; seconds on the wire) holds the entrance that long after the
+  element is added, on the backend's clock: it is laid out at once and not drawn while it waits.
+  Without an `enter` it means nothing, and under reduced motion it stays.
 - **Rolls, and how removed children leave.** `roll-up` and `roll-down` (`enter-roll-up`,
   `exit-roll-up`, `enter-roll-down`, `exit-roll-down`) are a counter's roll: the element comes in
   from one side by its own height and leaves through the other by its own height, a line apart,
@@ -232,6 +235,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `autofocus` | An element that takes the keyboard focus as it appears: an input, or a focusable element such as a list (T094). It is the first such element that a batch creates, and only when nothing in the window has the focus and the batch moves none. It never takes it this way inside an `ignores_autofocus` node. On an input in a modal, it is the control the modal focuses as it opens. |
 | `ignores_autofocus` | An element inside this node, at any depth, that has `autofocus` does not take the focus as it appears; this is for a preview, such as the canvas's stage. Nothing else changes: a press, Tab, a focus the app asks for, and a modal's own focus as it opens work as everywhere. |
 | `spelling` | What an input does with misspelled words, with the platform's spell checker: `check` marks them; `correct` also corrects a typing slip when the correction is near certain (D216), and until that rule exists marks exactly as `check` does; absent (or `off`) does nothing. Never anything in a `secure` input, whatever it is given (its text is not handed to a checker). |
+| `initial_selection` | A part of an input's text that it selects before it first takes the focus: `[start, end]`, in UTF-16 code units of its text (T639). The core puts the ends in order, clamps them to the text and widens them to whole graphemes; equal ends are a caret. It is spent at that first focus, however it comes: a focus by code, by Tab or by `autofocus` shows it, a click places its own caret. Until then it is set again when the app gives the input another `value`; afterwards nothing sets it, and a later patch of it does nothing. |
 | `return_submits` | A multi-line input where Return submits and Shift+Return or Option+Return starts a new line (a compose field); without it Return starts a line and Command+Return submits. |
 | `spring` | `[duration, bounce]`: in an animated batch, move this node's layout and paint changes on this spring ("Motion"). |
 | `layout` | In an animated batch, move this node's position and size on the default layout spring when they change. |
@@ -251,10 +255,11 @@ Props are defined by what they mean, not by any renderer's types.
 | `cursor` | The pointer's shape over the node (or a descendant that names none) and through a press held on it, by CSS's name (`col-resize`); an unknown name is the arrow. Absent: what the role gives. The platform draws it (on macOS, its own cursors). |
 | `source` | A `surface`'s source: the name its producer presents frames under. |
 | `scroll_value`, `drag`, `bind` | Bindings evaluated on the drawing thread each frame, below. |
-| `follow` | The node follows a drag on the interface thread, where the app will place it: `{"handle", "axes", "within", "step", "stops", "grab", "value"}` ([drags.md](drags.md)). |
+| `draggable` | The user drags the node: the interface thread draws it where its constraints put it, in the frame of each input, and the app places it there. `{"grab"?, "constraints"?, "drives"?}` ([drags.md](drags.md)). `grab` is `where-pressed` (the default) or `center`. `constraints` is an ordered list of `{"kind": "axis", "axis"}`, `{"kind": "step", "size", "from"?}`, `{"kind": "stops", "places", "distance"?, "measure"?}` and `{"kind": "within", "area", "padding"?}`; a size or a place is a number of points or a share of the node's room, `"25%"`. `drives` is `{"name", "at"}`. |
+| `handle_of` | A primary press on this node drags the `draggable` node of this id, which may be itself. One node a handle. |
 | `glyph`, `stroke`, `filled` | An `icon`'s drawing: `glyph` is `{"v": grid, "o": outline, "f": filled twin}` in SVG path syntax on a square grid (`v` defaults to 24); the outline is stroked `stroke` grid units wide (default 2) with round caps and joins; `filled` draws `f` instead, filled with non-zero winding. The icon's box is its style's width (or the text size); its colour is the inherited text colour. It is rasterised at device pixels from a pixel-snapped origin. |
 | `shell` | A `shell_surface`'s place on the display: `{"name", "level", "edge"?, "align"?, "offset"?, "reserves"?, "keyboard"?, "pointer"?, "display"?}`. `name` is unique in the app; `level` is `background`, `belowWindows`, `aboveWindows` or `aboveAll`; `edge` is `top`, `bottom`, `left` or `right` (none: it fills the display); `align` along the edge is `stretch` (the default), `start`, `center` or `end`; `offset` is points from the edge; `reserves` keeps windows out of its size across its edge plus `offset`, as laid out; `keyboard` is `never` (the default), `onPress` or `whileShown`; `pointer` is `all` (the default) or `none` (presses go through it); `display` names a display (none: the main one). A `shell_surface` without it is a warning and is not shown; one inserted under another node is refused (`kit_core::shell`). |
-| `image` | An `image` element's picture: `{"source": {"path": P} or {"bytes": N}, "fit"?, "align"?}`. `fit` is `contain` (the default), `cover`, `fill` or `none`; `align` is `center` (the default), `top`, `bottom`, `left`, `right`, `topLeft`, `topRight`, `bottomLeft` or `bottomRight`. Bytes are handed over beside the batches by the native module's `putBytes(N, data)` and released by `dropBytes(N)`. Events: `load` (`width`, `height`: the picture's own size), when `ev` has 32768, and `loadfailed` (`kind`: `notFound`, `unreadable`, `unsupported`, `corrupt` or `tooLarge`; `detail`: text for a log), when `ev` has 65536. An `image` without the prop, without a size of its own in its style, or with an empty label is a warning (`kit_core::image`). |
+| `image` | An `image` element's picture: `{"source": {"path": P}, {"bytes": N} or {"pixels": N}, "fit"?, "align"?}`. `fit` is `contain` (the default), `cover`, `fill` or `none`; `align` is `center` (the default), `top`, `bottom`, `left`, `right`, `topLeft`, `topRight`, `bottomLeft` or `bottomRight`. Bytes are handed over beside the batches by the native module's `putBytes(N, data)` and released by `dropBytes(N)`. Decoded pixels are handed over by `putPixels(width, height, rgba)`, which checks and copies them once and answers an object that holds them, whose `id` is N, or the kind they are refused for (`corrupt`, `tooLarge`); they live while that object, a batch on its way, an element or a record holds them (`docs/images.md`, "Decoded pixels"). Events: `load` (`width`, `height`: the picture's own size), when `ev` has 32768, and `loadfailed` (`kind`: `notFound`, `unreadable`, `unsupported`, `corrupt` or `tooLarge`; `detail`: text for a log), when `ev` has 65536. An `image` without the prop, without a size of its own in its style, or with an empty label is a warning (`kit_core::image`). |
 | `moves_window` | In a window opened without its title bar: pressing and dragging the node moves the window, as a title bar does; the controls and fields inside it keep their presses, and a double press does what the platform does on a title bar (on macOS, what System Settings says: zoom, minimize or nothing). Elsewhere it does nothing ("The window's title bar", below). |
 | `window_controls` | `{"start", "center"}`: in a window opened without its title bar, the window's own controls go here, the first one's start edge at `start` and their vertical center at `center`, in window points from the window's top and start edge. The backend makes the node as wide as the controls, and takes it out of the layout when the window has none over its content ("The window's title bar", below). |
 | `window_radius` | In a window opened without its title bar: the window's corners are this round, in points, where the platform rounds and shades the window for the app (on Linux, our compositor). Elsewhere it does nothing ("The window's title bar", below). |
@@ -314,15 +319,21 @@ off. So a style paints the opaque form by default and the translucent tint only 
 is: the frame's chrome is `bg-chrome translucent:bg-material`.
 
 - **Linux, on our compositor** (a window opened for its shape, above, whose compositor also
-  offers `desktop/compositor/protocols/rouge-material-v1.xml`): after each frame the backend
-  tells the compositor the marked elements' rectangles as drawn (at most 16, whole points), and
-  reads its answer, whether it draws the blur (it does not when the desktop turned it off). The blur's size and strength are the compositor's
-  own; nothing of what is behind comes back to the app.
+  offers `desktop/compositor/protocols/rouge-material-v1.xml`): the backend tells the compositor
+  the marked elements' rectangles (at most 16, whole points), and reads its answer, whether it
+  draws the blur (it does not when the desktop turned it off). The blur's size and strength are
+  the compositor's own; nothing of what is behind comes back to the app.
+  - The rectangles go with the frame that draws the elements there, from the window's first. An
+    element that moves on a curve is the exception: it is told as drawn, one frame late.
+  - The background the backend paints behind every window's content is painted beside the marked
+    elements only while the window is translucent: under them it would hide the blur.
 - **Elsewhere, for now:** nothing is asked, and `translucent:` never applies.
 
 The Rust interface (designed, specs/13-app-framework.md, section 5) takes the same names: the
 window spec's `title_bar` and the element builders `.moves_window()` and
-`.window_controls(start, center)`; likewise `.ignores_autofocus()` for a node's `ignores_autofocus`.
+`.window_controls(start, center)`; likewise `.ignores_autofocus()` for a node's `ignores_autofocus`, and
+`.initial_selection(start..end)` for an input's `initial_selection`, whose range is in bytes there:
+the unit in which a Rust `str` is indexed and `str::rfind` answers.
 
 ### Style objects
 
@@ -368,7 +379,7 @@ software painter (Linux without a GPU, and so the workflow's pictures and checks
 - `bind: [{"p": "opacity"|"scale"|"rotate"|"blur"|"x"|"y"|"w"|"h", "src": "feed", "i": [a, b], "o": [c, d], "extend": false}]`
   maps a value through a linear interpolation onto a property, every frame. `rotate` is in
   degrees; `x`, `y` and `blur` in points. `w` and `h` are the node's width and height in
-  points, laid out again in the frame and not smoothed (a slider's fill beside its followed
+  points, laid out again in the frame and not smoothed (a slider's fill beside its dragged
   knob, [drags.md](drags.md)). Without `extend` the output is clamped to `o`. A binding made
   after its value was set starts at that value: the node is drawn there from its first frame,
   not at its place and moved on the next change.
@@ -404,7 +415,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `focuswithin` | `id`, `on`: the focus entered the node or a descendant (true), or left the subtree (false): it moved elsewhere in the window, or the focused descendant was removed; a move between two descendants sends nothing, nor does the window losing the keyboard (the focus stays where it is in the window, as for `focus`). With the focuswithin bit only; the node does not become focusable |
 | `scroll` | `id`, `x`, `y` (with the scroll bit only) |
 | `keydown` | `id`, `key`, `shift`, `cmd`, `alt`, `ctrl`: a key named in the node's `keys` |
-| `range` | `id`, `first`, `last` (exclusive): the rows a `vlist` shows; the client renders children with `index` props for them. Sent when they change, never again for the same rows; `first <= last <= count`, at the end the last rows a viewport holds, and empty only for an empty list (T471) |
+| `range` | `id`, `first`, `last` (exclusive): the rows a `vlist` or a `tlist` shows; for a `vlist` the client renders children with `index` props for them, for a `tlist` it is for the app alone (a table's `onRowsInView`). Worked out from the rows' estimate, without a padding above the rows. Sent when they change, never again for the same rows; `first <= last <= count`, at the end the last rows a viewport holds, and empty only for an empty list (T471) |
 | `rows` | `id`, `first`, `last` (exclusive), `req`: a frame is waiting for these rows of a `vlist`; the client renders them ahead of other work and marks the batch that brings them `answers: req` ([lists.md](lists.md)) |
 | `row` | `id`, `key`, `action`, and `shift`, `cmd`, `alt`, `count` as for `press`: the handler numbered `action` in a `tlist`'s template fired for the record `key` |
 | `key` | `key`, `shift`, `cmd`, `alt`, `ctrl`: a key no focused element used (a window-level shortcut); `key` is the character typed (lower case with a command modifier held) or a named key, as for `keydown` |
@@ -416,6 +427,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `adjust` | `id` and one of `step` (a number of steps: the arrow keys 1, the Page keys 10, up toward the end of the reading direction; assistive technology's increment and decrement 1), `limit` (`min` or `max`: Home and End) or `value` (set by assistive technology). The node is focusable and a slider unless it has another role; the client moves, snaps and clamps its value. With the adjust bit only |
 | `pointer` | `id`, `x`, `y` (window points): the pointer moved over the node; with the pointer bit only |
 | `track` | `id`, `phase` (`down`, `move`, `up`), `x`, `y` (the node's own points from its start edge, left or right by the reading direction, and its top), `w`, `h` (its size), `dx`, `dy` (the pointer's travel since the press in window points, toward the end edge for `dx`, whatever the node does meanwhile: a node that moves under its own drag places itself at its place at the press plus the travel), `canceled` (on `up`: the gesture was taken away, put back what it moved), `input` (the window's number for this pointer input, named back by the batch the app makes after handling it: "Drag delay"): a primary press on the node followed until release; with the track bit only |
+| `drag` | `id` (the `draggable` node, not its handle), `phase` (`down`, `move`, `up`), `placed` (`[x, y]`, the place its constraints gave, from its parent's start edge and top; when canceled, its place at the press), `room` (`[x, y]`, its parent's size less its own), `canceled`, `input` (as `track`'s). Sent for every input that drags a `draggable` node. A handle that listens for `track` too gets that event after, with the same `input` |
 | `presented` | `seq`, `ms` (wall clock, milliseconds since the epoch) |
 | `error` | `message` |
 | `ping` | `seq`: answer with `pong(seq)` on reaching it. Worker model only, and only while events wait for the app (docs/threads.md, "Busy state") |
@@ -427,7 +439,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 ### Merged events
 
 While the app is behind, the React client merges the events where only the latest value counts
-before its handlers see them (T119): a drag's moves (`track` with phase `move`), `pointer` and
+before its handlers see them (T119): a drag's moves (`track` and `drag` with phase `move`), `pointer` and
 `scroll`, each per node. An event of these is held until the JavaScript event loop's next turn;
 one of the same kind and node that arrives meanwhile replaces it, in its place. Any other event
 for a handler delivers what is held first (a `ping` is answered at once: what is held is
@@ -465,7 +477,7 @@ The host does not merge: a client in another language receives every event.
 
 ### Drag delay
 
-Every window records, always, how long each pointer input of a drag (a `track` gesture) takes to
+Every window records, always, how long each pointer input of a drag (a `track` or `drag` gesture) takes to
 reach the screen, so that the delay can be read from a running app after someone has dragged
 in it, with no tool attached and nothing to switch on (T135). It is read with the `drags`
 request, the inspect request of the same name, or `kit-canvas drags` on the canvas.
@@ -485,7 +497,7 @@ order:
 | `presented` | The display time that frame was aimed at, where the display paces the window (macOS: `displayTime`); else its encoding. | The renderer's, mapped onto the wall clock |
 
 An input the app merged away ("Merged events") or answered without a commit of its own is shown
-by the next one it answered (`shownBy`). An input that moved an element that follows the drag
+by the next one it answered (`shownBy`). An input that moved a `draggable` element
 ([drags.md](drags.md)) also has `followed`: the first frame drawn after the interface thread
 placed it (in `stages`, `input-followed`).
 

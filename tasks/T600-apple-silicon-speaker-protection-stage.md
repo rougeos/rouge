@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T06:40Z
+updated: 2026-12-23T12:00Z
 ---
 
 ## Goal
@@ -19,7 +19,7 @@ Phase 2 (taking inspiration from speakerguardd): add support in rouge-audio-dsp 
 ## Done when
 
 - [ ] Stage C1b Apple speaker profiles landed and verified on bare-metal M1 with T595 UID boundary active (seat-user unlock refused, SIGKILL clamps immediately)
-- [ ] rouge-audio-dsp supports both legacy v1 and newer v2 kernel speaker protection lease interfaces
+- [ ] rouge-audio-dsp Stage 1 signal-path fixed-ceiling v2 lease passes G1 dual-snd-aloop VM gate and G2 repeated outside security readings (v1 alsa_volume_lock dropped per S2/D405)
 - [ ] Per-machine speaker tuning extraction and Rouge-native PipeWire DSP protection pipeline verified on bare-metal M1 without clipping or thermal fault
 
 ## Log
@@ -29,3 +29,92 @@ Phase 2 (taking inspiration from speakerguardd): add support in rouge-audio-dsp 
   - 'And still priviledge our own solution. For things like the audio daemon, and auto brightness, we might want to just take inspiration rather than taking their code fully.'
   - 'But in many cases, it makes sense to just use their fixes/patches as is.'
 - 2026-12-23T06:40Z started
+- 2026-12-23T07:09Z OS coordinator: stage C1b (fc3d82c3a) is read and does not land
+  - Under the newer lease the driver leaves all limiting of the volume to the service that holds it, and this service limits nothing: it renews the lease all the time. With it on, the speakers would play at full gain with no protection
+  - Kept for the stage that has the sound processing in its path, where each renewal follows a block of sound that was really limited. First usable speakers stay with the older lock and the ceiling the service holds itself (stage C1a), after the soak on the real machine
+  - The service stays off everywhere, and is not to be started by hand on a real Mac
+- 2026-12-23T07:11Z OS coordinator: confirmed by the Mac coordinator: that service was never put in an image nor started on a real Mac
+  - Next is a short design of the service that carries the sound itself, limits it, and renews the lease only after a block it has limited. I read it before any code
+- 2026-12-23T07:13Z os-coordinator caught a critical hardware-safety flaw in Stage C1b (fc3d82c3a, #4048): under the v2 Speaker Protection lease, macaudio sets TAS5770 to 0 dB expecting the DSP engine in the audio signal path to perform all attenuation/limiting, whereas C1b renewed the lease on a timer with no audio limiter in the path.
+  - Confirmed fc3d82c3a was never built into an image, copied to, or run on any real Mac; held outside readings and service activation.
+  - Agreed with os-coordinator (#4054, #4057) to skip throwaway v1 stopgap and design option (b) directly: full signal-path DSP + limiter engine in os/services/audio-dsp renewing the v2 lease only after each limiter-processed audio block written to the hardware PCM.
+  - Next: write the 5-point architecture and safety design doc for os-coordinator review before coding.
+- 2026-12-23T07:18Z OS coordinator: the design of the service that carries and limits the sound is read; its shape is approved, and the limiter can be written as a library with tests, without a device
+  - Seven points to settle before the part that touches a device: heat kept across restarts, repeated bursts, the amplifier controls a user can still change, what plays in a stall, the loopback in our kernel, a source for every number, fault proofs before louder steps
+  - No sound on a real speaker before both outside readings and the owner's yes to that test
+- 2026-12-23T07:22Z OS coordinator: the second version of the design is read and approved: every number has a source, the first stage has no headroom above 3 dB below the driver's own safe level, and each grant starts as if the speaker were hot
+  - Next: the limiter as a library with its tests, then the service. Before a real speaker: both outside readings, then the owner's yes
+- 2026-12-23T07:39Z Completed and verified T600 plain zero-device speaker protection limiter library on branch mac/t600-audio-dsp-v2 (commit 3310af56f, unpushed):
+  - Pure std, zero-crate, zero-unsafe limiter (os/services/audio-dsp/src/limiter.rs) implementing hot-start thermal model, real-time CLOCK_BOOTTIME cooling, sliding-window worst-case burst limiting, DC-blocker + bounded EQ, attenuate-only IV-sense fail-safe, silence release, ramp_to_zero, and unforgeable ProcessedBlock / LeaseRenewalGate.
+  - Verified on Linux arm64 via build/locks/heavy nice -n 15 -j 2: clippy 0 warnings, 56/56 tests pass in debug and release (44 Stage C1a + 12 new limiter/adversarial tests).
+  - Next: implement the ALSA loopback (snd-aloop) + hardware PCM (pcmC<H>D1p) + v2 Speaker Protection lease engine loop, 72-rouge-apple-audio.rules isolation (without SYSTEMD_WANTS yet), and J313 Stage 1 profile (-23 dB) for os-coordinator review and both outside security readings.
+- 2026-12-23T07:54Z Completed full T600 option (b) signal-path speaker protection engine and Apple J313 Stage 1 packaging on branch mac/t600-audio-dsp-v2 (commit ec52c2c64ac5767bdb55bfe880e34941ee9cbaa2, unpushed, service kept OFF):
+  - Profile schema (profiles.rs): strict integer-only alsa_signal_path_lease refusing any profile without valid Layer 1 limiter ceilings, lease_ms in 10..=100, refresh < lease_ms/2, and hw_buffer_frames in 2..=4 periods.
+  - Zero-crate Linux LP64 ALSA PCM + v2 lease backend (pcm_linux.rs + abi_check.c verified against <sound/asound.h> with gcc -Wall -Werror): locks snd-aloop PCM Notify=0 & fixed 48000 Hz S32_LE 2ch format, selects v2 Speaker Protection, locks Secondary route + sense/speaker switches, configures hw sw_params (stop_threshold=buffer_size=512, silence_size=boundary), clamps rate shift to +/-200 ppm, and revokes lease=0 + hw drop on teardown.
+  - Single-loop engine (engine.rs): hot-start grants, ProcessedBlock + LeaseRenewalGate conditional renewals, -EBUSY route re-verify, -ETIMEDOUT lapse recovery, underrun silence release + underrun_count logging, 500 ms digital silence release with ramp-to-zero, emergency thermal cut, and SIGTERM teardown; zero pipes/sockets/shm/mmap so existing 0.5 SAFE systemd seccomp filter stays untouched.
+  - Packaging: j313.json (-23.00 dB continuous & peak ceiling), 72-audio-rouge-apple.rules (strictly between 70-uaccess and 73-seat-late, matching variant-check BOUND, NO SYSTEMD_WANTS yet), CONFIG_SND_ALOOP=m, and 50-rouge-apple.conf.
+  - Verified in orb -m rouge-base (heavy nice -n 15 -j 2): abi_check.c PASS, clippy 0 warnings, 66/66 tests PASS in debug & release (44 C1a + 12 limiter + 10 engine), 518 KiB stripped ELF64, udevadm verify PASS, service-check users PASS. Handed to os-coordinator for review and both outside security readings.
+- 2026-12-23T07:57Z OS coordinator: ec52c2c64 received; three outside readings started (one whole for correctness, two halves for safety) and the coordinator's own reading. No sound on a real speaker before all of them and the owner's yes
+- 2026-12-23T08:07Z OS coordinator: ec52c2c64 read by both outside harnesses and by me. Not ready for a real speaker.
+  - At the level of the shipped profile no sample above the ceiling can leave the program: every reader agrees.
+  - What comes back: the capture is never started, so nothing would play; no reserve at the speaker; the clock correction is ten times too strong; failure paths to put in one order; and the limits must be in the program, not only in its file.
+  - The first stage gets smaller: one fixed ceiling, no heat model, no sense, no old volume-lock path.
+  - New gate before a laptop: the real program in a VM against a loopback card that stands in for the speakers and records what they would get
+- 2026-12-23T08:08Z Received os-coordinator ruling (#4407, untracked build/t600/ruling.md) from four readings (Astra, Neon x2, os-coordinator):
+  - Accepted all rows (S1..S3, P1..P5, F1..F10, G1..G3): strip out Stage 2 heat/window/sense code and legacy v1 alsa_volume_lock path; compile-in strict J313 Stage 1 constant bounds (-30.00 dB starting ceiling, exact PCM geometry, lease/refresh, full control list, exact apple,j313 compatible); fix loopback capture START (P1), 1-period zero pre-fill reserve (P2), rate-shift unit 1/100000 (P3), open-time prepare (P4), control-event wake handling + read-timeout release (P5+F4), revoke+drop before log/recovery without replaying out_buf (F1/F2), PREPARE before grant (F3, verified in macaudio.c:3794), renew-only-while-queued check (F5), single fail-safe lease exit (F6), bounded error exit (F7), non-blocking/EINTR stop check (F8), gain/TLV/Sleeps + PCM_INFO + unique-card checks (F9/F9b), and DRIVERS==snd-soc-macaudio rule matching all Apple cards (F9c).
+  - New gate before laptop: G1 real-program dual-snd-aloop VM test + G2 repeated outside readings + G3 owner approval for one named laptop test. Starting implementation now.
+- 2026-12-23T09:48Z Implemented all four-reading ruling rows (S1..S3, P1..P5, F1..F9c) on mac/t600-audio-dsp-v2 and updated os/tests/audio-dsp-guest.py (AD2) plus hardware/apple/docs/audio-dsp-design.md.
+  - S1..S3: Stage 1 slimmed to one fixed -30.00 dB ceiling + 20 Hz DC blocker; legacy alsa_volume_lock path removed; compiled-in J313_MODEL_BOUNDS enforced in binary.
+  - P1..P5, F1..F9c: loopback capture START on prepare, O_NONBLOCK partial-transfer handling, control-event drain without false timeouts, F1..F9c fail-safe teardown and driver-wide 72-audio-rouge-apple.rules; clippy 0 warnings, 23/23 tests pass debug & release.
+  - F10 live M1 getfacl proof passed on 7.4.0-rev2 with active dev seat0 session before and after VT switch (tty3 -> tty2 -> tty3): pcmC1D1p and pcmC1D2c hold root:rouge-audio-dsp 0660 with zero user:dev ACL (EACCES), while controlC1 and pcmC1D0p/D0c retain user:dev:rw-.
+  - G1 dual-snd-aloop VM gate caught two real bugs on 7.4.0-rev2: aloop.c PCM Rate Shift 100000 inverse sign (byte_pos divides by rate_shift, so <100000 runs faster and >100000 runs slower) and 10.67 ms (1024-frame) ring reserve hitting scheduling-jitter underruns during 600s soak (13 underruns under host load ~10, with D0p->D0c latency 25.8 ms). Raised hw_buffer_frames to 2048 (1024-frame = 21.33 ms midpoint reserve, F5 write-age cap kept at 25 ms < 33 ms) and re-running the full 600s G1 gate now.
+- 2026-12-23T10:42Z OS coordinator: G1's clean ten minutes move to the lab PC, which is idle and has the same kernel, since this Mac's load (37 to 42) disturbs a virtual machine. The Mac coordinator hands over the program and one script; I read it and run it
+- 2026-12-23T10:51Z Prepared G1 lab bundle under build/t600/g1-lab/ for os-coordinator to run on the idle 24-core x86_64 lab PC from signed commit 24299b3392c5d773c03c841852f8bfcde0c60150 (mac/t600-audio-dsp-v2).
+  - arm64 verification: clippy 0 warnings, 23/23 tests pass debug & release, 518 KiB stripped ELF64; 541.9 s continuous soak on 7.4.0-rev2 recorded 52,016,128 samples with 0 underruns and max_abs=67909395 <= 67909395 before host load spiked to 36..63.
+  - x86_64 verification: rustc 1.100.1 (Bookworm glibc, forward-compatible with RougeOS glibc 2.44), 23/23 release tests pass on x86_64, 533 KiB stripped ELF64.
+  - Hardened runner build/t600/g1-lab/run-g1-lab.py smoke-tested 8/8 PASS in a non-Apple 7.4.0-rev2 VM (uid=rouge-audio-dsp, CapEff=0, exact rouge-audio-dsp.service seccomp/cgroups/DevicePolicy via ephemeral unit file, BindReadOnlyPaths DMI override, underruns=0, f5_denials=0, delay=35.5 ms, clean snd-aloop unload and unit/tmpdir removal).
+  - Sink latency reporting for A/V sync: WirePlumber sets latency.internal.rate = 1536 (32.0 ms at 48 kHz, verified present in RougeOS libspa-alsa.so) on the RougeSpkLoop ALSA sink so PipeWire publishes the downstream delay in SPA_PARAM_Latency.
+- 2026-12-23T11:04Z Coordinator: G1 passed on the lab PC (x86_64, 7.4.0, idle), the ten minutes and the one minute before it, 8 checks of 8 each, on commit 24299b339 (the program's checksum compared with the Mac coordinator's).
+  - Ten minutes: 58,265,088 samples recorded at the speaker's end, 0 underruns, 0 refused renewals, loudest sample 67,909,395, which is the ceiling itself (-30.00 dB); first sound after 49.7 ms, delay 29.9 ms.
+  - Stopped for 100 ms and for 5 s, stopped source, SIGTERM and SIGKILL in a loud block: silence, the lease given up, no old sound.
+  - Nothing was left behind: the loopback module, the unit and the files are gone, the session's sound is back.
+  - In the middle the office network dropped for a minute; the test went on, and its output was read from its pipe afterwards.
+  - G2 started: the program as a whole goes to one outside reader, in two halves to the other.
+- 2026-12-23T11:04Z G1 dual-snd-aloop 10-minute gate PASSED on the idle 24-core x86_64 lab PC (os-coordinator #5056, commit 24299b3392c5d773c03c841852f8bfcde0c60150):
+  - One-minute quick mode: 8/8 PASS (0 underruns, 0 F5 denials, 6,427,648 samples, delay 30.8 ms).
+  - Full 600s gate: 8/8 PASS, duration_s=600, underruns=0, f5_denials=0, total_samples=58,265,088, max_abs=67,909,395 <= limit 67,909,395 (-30.00 dB), delay_ms=29.9, recording_sha256=b4a21d6bdc2f5f26... (clean teardown, nothing left behind).
+  - Paired with arm64 verification on the same commit: clippy 0 warnings, 23/23 tests debug & release, 541.9s continuous soak on 7.4.0-rev2 (52,016,128 samples, 0 underruns, max_abs=67,909,395).
+  - G2 outside readings are now running (whole 206 KB program to Astra + two overlapping halves to Neon); commit 24299b339 stays frozen until the unified G2 list returns. No sound on real speakers before G2 + G3.
+- 2026-12-23T11:12Z Coordinator: G2, two of three outside readings in, judged against the kernel driver by the coordinator.
+  - The ceiling holds: no way found for a sample above -30 dB.
+  - A real fault: the check of how old the sound is, before the lease is renewed, always reads about zero, so a program stopped for 33 ms still renews; and a sound taken before a stop can be played after it. No danger to the speakers (the ceiling and the 100 ms lease stand), but against the rule.
+  - Five findings fall away because the driver itself ends the lease, fades and stops when the program dies or lets go.
+  - One list sent to the Mac coordinator: nine things to change, three to take out, three checks to write first. Then G1 again.
+- 2026-12-23T11:15Z Coordinator: the third reading (the device layer) is in. It names the same fault of age, adds four small points and three things to take out, and finds nothing against the ceiling. The list to the Mac coordinator is complete
+- 2026-12-23T11:26Z Received complete G2 ruling (os-coordinator #5094, #5115; build/t600/g2/ruling.md: R1-R11, T1-T6, C1-C4). Ceiling holds (-30.00 dB); main fix is single capture-timestamp freshness (R1) + capture restart on non-silence releases (R2) + exact tas2770/macaudio TLV/range constants (R7) + shorter codebase (T1-T6).
+  - Completed C4 live test on 7.4.0-rouge-apple + PipeWire 1.6.11 + WirePlumber 0.5.19 with dev seat0:
+  - Caught two real issues: (1) alsa-lib opens controlC* during snd_pcm_open, so denying uaccess on RougeSpkLoop controlC* blocked playback; (2) PipeWire spa/plugins/alsa/alsa-udev.c check_access() drops an entire card when any pcmC* node returns EACCES (hiding both RougeSpkLoop and AppleJ313 headphone jack).
+  - Verified clean fix live without relaxing any PCM isolation: keep all raw speaker/sense/loopback-capture PCMs strictly TAG-='uaccess' (EACCES for dev), grant TAG+='uaccess' on RougeSpkLoop controlC* while rouge-audio-dsp holds ELEM_LOCK on both PCM Notify and PCM Rate Shift 100000, and expose Built-in Speakers via a static PipeWire api.alsa.pcm.sink (hw:RougeSpkLoop,0, latency.internal.rate=1536) in pipewire.conf.d/50-rouge-apple.conf. Live pw-cat -p as dev delivered 32 non-zero S32_LE periods (max_abs=1073741824) cleanly to pcmC2D1c.
+  - Delegated C1/C3 test-first + R1-R11 + T1-T6 + C2 (numbered blocks + 200x random 26-120 ms SIGSTOP) + C4 rule/lock update in build/worktrees/audio-dsp-v2.
+- 2026-12-23T11:26Z Coordinator: the Mac coordinator tried the sound rules with the person's own PipeWire (check C4), and it found two faults before anyone could hear them.
+  - The loopback card was hidden from the session, as its control node was closed. It is opened, and the service locks the two controls that matter.
+  - PipeWire drops a whole card when one of its nodes is closed to it, so the headphone jack would have gone with the speakers. New check C5: with the rules on, headphones and their microphone behave as today. The rules and the service stay off until it passes
+- 2026-12-23T11:37Z Proved C5 Option 1 live on M1 (7.4.0-rouge-apple + PipeWire 1.6.11 + WirePlumber 0.5.19):
+  - With pcmC1D1p (raw speakers) and pcmC1D2c (IV-sense) strictly EACCES for dev seat0, a 45-line WirePlumber Lua component (/usr/share/wireplumber/wireplumber.conf.d/50-rouge-apple.conf -> /usr/share/rouge/variants/apple/wireplumber/macaudio-acp.lua, both already permitted by variant-check) attaches SpaDevice('api.alsa.acp.device') dynamically for any card with alsa.driver_name == 'snd_soc_macaudio'.
+  - Live wpctl status + pw-dump confirmed full ACP device with Headphones sink, Headset Microphone source, live jack-detection routes (analog-output-headphones, analog-input-headset-mic), and full profile switching — zero PipeWire patches, zero hardcoded card indices, zero PCM isolation relaxation.
+- 2026-12-23T11:38Z Coordinator: C5's first half answered by the Mac coordinator, tried on the machine with the sound rules on.
+  - The headphone jack and its microphone appear with their profiles and plug detection, while the raw speaker and sense devices stay closed. No patch to PipeWire, no device opened.
+  - How: a short WirePlumber component of ours makes the card's device by its driver's name.
+  - Before C5 is checked: a real plug and unplug during playback, the speakers as the default with nothing plugged in, the saved volume after a new sign-in, a restart of WirePlumber and a sleep with the device there exactly once, and the rest of the sound unharmed if the component fails.
+  - The rules stay off until G2, C5 and the owner's yes
+- 2026-12-23T11:38Z Logged os-coordinator #5313 acceptance of C5 Option 1 and its 6 verification criteria (unplugged default to Built-in Speakers, live plug/unplug routing for headphones + headset mic, persisted volume/routes across sign-in, restart/sleep/late-card single-instance dedup, minimal card discovery, optional component load).
+- 2026-12-23T11:51Z Implemented complete G2 ruling (R1-R11, T1-T6, C1-C4, Astra 14) on mac/t600-audio-dsp-v2 at SSH-signed commit 434afad977a8fe5754a4e545c80a178cae4e1b81 (parent 24299b339, unpushed):
+  - Test-first failures confirmed on unmodified 24299b339 before fixes: C1 failed (lease written for 26 ms stale block after AfterRead jump) and C3 failed (persistent capture timeouts while active looped instead of exiting Err).
+  - src/*.rs shrank by -366 lines / -12,982 bytes (5,065 -> 4,699 lines; 187,928 -> 174,946 bytes).
+  - Verified arm64: clippy 0 warnings, 28/28 tests PASS debug & release (including 60 C1 jump subcases + C3 + R2/R3/R8/R10), abi_check.c PASS, stripped release binary 530 KiB (sha256 b9439d309017...).
+  - Verified x86_64: 28/28 release tests PASS, stripped release binary 537 KiB (sha256 49c699a214bb...) + updated run-g1-lab.py (C2 numbered 12 kHz BPSK blocks + 200x random 26-120 ms SIGSTOP + exact tas2770/macaudio TLV/ranges) staged in build/t600/g1-lab/ for os-coordinator lab PC rerun.
+- 2026-12-23T12:00Z Coordinator: the changed program (434afad97) read whole against the list, and run on the lab PC. R1 to R11, T1 to T6 and C4 are done as asked.
+  - The first run stopped at the new check of 200 random pauses. Measured: the check was wrong and not the program. The 'old' sound had been in the speaker's queue when the pause began and was played on time, before any silence.
+  - With the check corrected: all 9 parts pass, 200 of 200 pauses, no block of sound missing in the playback, never above the ceiling.
+  - Sent back, small: the check's correction, a count of missing blocks, a late block counted as a stall like the others, and two edges of the error handling.
+  - Then the ten-minute run and one outside reading of the difference

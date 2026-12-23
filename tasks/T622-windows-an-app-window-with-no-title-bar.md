@@ -5,7 +5,7 @@ status: in-progress
 owner: window edge agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T06:30Z
+updated: 2026-12-23T11:31Z
 waiting: the owner
 preview: canvas kit/t622-window-edge: Window edge: an app window over another (compare)
 ---
@@ -35,6 +35,27 @@ A visual change: designed with the owner first.
   - They reach every window whose shadow our compositor draws: those with our title bar, whoever makes the app, and our own apps without one (the Tasks app). A window from another maker that draws its own frame and shadow gets neither A nor C, and B does not reach it either.
   - So for the windows you saw blend, A, B and C all work. The difference left is the look, and that A and C also touch windows that already have our title bar.
   - Your turn, the same question: B, the border you remember, or A or C?
+- 2026-12-23T06:55Z agent: A, B and C are withdrawn: you wrote in the wallpaper tint round (T612), "I like the style of windows here, with the border", and that the options here "were really bad". Next: the edge you like there, with the light double border once you have settled it in that round, goes onto the real windows, and this entry will show it on two overlapping windows with no title bar. Nothing for you to do here until then.
+- 2026-12-23T06:55Z agent, state: my turn: taking the border from the wallpaper tint round to the real windows; I'll post an iteration when it is on screen
+- 2026-12-23T11:17Z owner: Yes, let's double in both light and dark. Also, another agent has been working on window tint and might have touched the borders too. Make sure to coordinate so that you don't overwrite each other's changes.
+  - Also, in light mode, the outer border has transparnecy. But not in dark mode. Is it like this on macOS? Explain the choice. Maybe give me options.
+- 2026-12-23T11:17Z agent, state: seen
+- 2026-12-23T11:17Z agent, state: On it: I answer the transparency question with options for dark's outer line on screen, and settle with the window tint agent who changes what.
+- 2026-12-23T11:18Z agent: Yes, macOS does the same. We measured it earlier on macOS 27 in our test machine, just below a window's bottom edge:
+  - In light its outer line is faint and see-through: the shadow is 42% dark on the first pixel and 31% on the next, so the line itself adds about 16%. Ours is 22%.
+  - In dark it is nearly solid black: 98% on the window in front, 90% on the others. Ours is 90% and 85%.
+  - Why they differ: on a dark desktop a see-through black line barely changes what is under it, so it has to be nearly solid to show. In light a solid black line would look drawn on, and a see-through one is enough because the window is so much lighter.
+  - That is why I kept them different. I am putting options for dark's outer line in the entry now, with a slider for each appearance, and post them here when they are on screen.
+  - On the window tint: I have written to that agent. So far their branch only has prototype files, nothing in the real window. My proposal is that I change the edge and they change the fill.
+- 2026-12-23T11:20Z agent, iteration 2: The double line in light and dark, with three strengths of dark's outer line
+  - Open the preview, set the canvas to dark, and use the switch at the top. Light is the same in all three.
+  - Solid in Dark (90%): what the windows you liked have, and close to macOS. The line reads black over everything.
+  - Softer in Dark (60%): over the wallpaper it takes some of the color behind it. Over another dark window it is still clearly a dark line.
+  - Same in Both (22%, light's value): over another dark window the outer line almost disappears, and only the light inner line separates the two.
+  - The two sliders set the outer line in light and in dark freely.
+  - Today shows the real app windows as they are now. A correction: I told you dark already had its line. The windows our library draws do, but real app windows with no title bar have none, in light or in dark. This work gives it to both.
+  - My pick: Solid in Dark. It holds over any background, and it is the look you pointed to.
+  - Your turn: which one for dark? And is 22% right for light?
 
 ## Done when
 
@@ -73,3 +94,50 @@ A visual change: designed with the owner first.
   - this needs settling before the third "Done when" item is built
 - 2026-12-23T06:30Z The coordinator, on the agent's reading of the compositor: "every window" in the third Done-when item means every window our compositor draws a shadow for, that is our server frame and our own apps without a title bar. Another maker's window that draws its own frame keeps its own edge.
   - Two faults found on the way are fixed with whichever option is chosen: the compositor always asks for the light shadow, also for a dark window, and its fallback shadow has no outline.
+- 2026-12-23T06:55Z A, B and C are withdrawn; the round is the agent's turn
+  - the owner, in T612's thread, 2026-12-23T06:43Z, on the windows of the wallpaper tint entry: "I like the style of windows here, with the border. Make sure to let the other agent who's working on window visibility know, their options were really bad."
+  - and: "Also: in dark mode there's what looks like a double border, light and dark. I like that effect. Can we try having the same effect in light mode?"
+  - T612 tries the light double border in its own iteration 2; this task draws no candidates of its own and takes the settled edge to the real windows
+  - next, behind the entry's switch: the frame, the compositor's window shadow in light and dark (dark windows asking for the dark shadow, the fallback shadow's outline), at scale 1, 1.5 and 2
+- 2026-12-23T06:59Z The entry is reworked (not committed yet): two overlapping app windows with no title bar on the window material, and a switch between today and the border
+  - the border, agreed with the T612 agent: a drawn frame's edge as the library has it; inside, 0.5 pt of line-2 (black 20% in light, white 20% in dark); outside, 1 pt of the shadow token, black 90% in dark (85% without focus), transparent in light
+  - so dark already has the double border; light has the inside line only, until T612 settles the light one
+  - type check and the structure, style and spelling checks pass
+  - the pictures at scale 1, 1.5 and 2 wait for the shared build lock on this machine: another branch's module is building
+- 2026-12-23T07:03Z The kit coordinator, on building the compositor part: once the look is settled it may use the remote build machine (one job), then a workflow run that the coordinator starts
+  - the task stays in the owner's inbox until then, on purpose
+- 2026-12-23T07:07Z The entry is pushed at 7033044e5 on kit/t622-window-edge, with main merged in ([skip ci], signed)
+  - the switch has three positions: Today, Border, Double in Light; three hidden stills in Lab/Fixtures serve the pictures
+  - Double in Light is what T612 tries, not yet judged by the owner: outside 1 pt of black at 22%, inside 0.5 pt of white at 90% in the place of the black hairline; dark unchanged
+  - type check and the structure, style and spelling checks pass; the pictures at scale 1, 1.5 and 2 wait for the shared build
+- 2026-12-23T07:08Z The entry's Today was wrong in dark; corrected at 12e09914f
+  - found by the kit coordinator: it drew dark's shadow token, with its black line outside, but the compositor asks for the light shadow always, so a dark app window has no line at its edge today
+  - so the first iteration's dark pictures, and "as dark mode already has" in the thread, hold for the token and the canvas, not for the real windows; to be said to the owner with the next iteration
+  - the pictures had not been taken yet
+- 2026-12-23T07:25Z Pictures of the entry at scale 1, 1.5 and 2 looked at; one fault of mine found in dark, fixed, being redrawn.
+  - Light, today: the back window meets the front one with nothing between (184 then 241 over the sidebar), at every scale.
+  - Light, border: one dark hairline, one device pixel at every scale (146).
+  - Light, double: a dark line outside (143) and a white one inside (248), which reads as a crisp edge with a faint light rim. Outside it is 1 pixel at scale 1, 1 and a half (one full, one at half strength) at 1.5, and 2 at scale 2. The inside line is 1 pixel at all three.
+  - The inside line is faint in light because the front window is nearly white already (248 against 241).
+  - Dark, today: no line, as on real windows.
+  - The fault: 'double in light' drew its inside line almost white in dark (236 against 102), where dark must not change. The class for dark's color was dropped because its width was not repeated beside it.
+- 2026-12-23T07:28Z The entry's inside line was drawn wrong; fixed at 17b215952, and the pictures redone. This replaces the inside line's numbers in the entry before.
+  - The fault: the line's color was mixed with what is behind the window. The library's frame mixes it with the window's own body. Found by drawing the library's own frames at the same places and comparing pixels.
+  - Border was therefore too strong in light (146 over the sidebar, where the library gives 193), and in dark too bright over the wallpaper (229, where the library gives 108).
+  - Now the entry is within one level of the library's frame over the content and the wallpaper, at scale 1 and 2, light and dark. Option B of the withdrawn iteration 1 had the same fault, so it was shown darker than it would have been.
+  - Light, border: a faint gray hairline, one pixel at every scale. Over the sidebar it is close to the tone behind it (193 beside 184).
+  - Light, double: a dark line outside (143 over the sidebar, 184 over the content) and a white one inside (254). The dark line is 1 pixel at scale 1, one and a half at 1.5, 2 at scale 2; the white one is 1 pixel at all three. Of the three it is the one that separates the windows most at the top edge.
+  - Dark: border and double are the same, a black line outside and a gray one inside. Today has none.
+  - Checks: types clean; the structure, style and spelling tests pass (13). Not checked: the switch used live, clicks in the app under the line, Linux, scale 1.75.
+- 2026-12-23T11:17Z The owner settled the edge in the thread, 2026-12-23T11:17Z, in their words:
+  - "Yes, let's double in both light and dark."
+  - "Also, another agent has been working on window tint and might have touched the borders too. Make sure to coordinate so that you don't overwrite each other's changes."
+  - Still open, asked in the same message: "Also, in light mode, the outer border has transparnecy. But not in dark mode. Is it like this on macOS? Explain the choice. Maybe give me options."
+  - Next: an answer and options for dark's outer line in the entry, then the real windows once that is chosen.
+- 2026-12-23T11:20Z Iteration 2 posted: the double line, with dark's outer line at 90%, 60% or 22%, and a slider for each appearance.
+  - Dark, front window's top edge over the sidebar behind it (65): the line is 6 at 90%, 26 at 60%, 50 at 22%. Over the wallpaper (226): 22, 90 and 175.
+  - Pictures looked at in dark and light at scale 1 and 2; pixels read in dark at 1, 1.5 and 2.
+  - The macOS answer given in the thread is from the measurements in kit/design/tokens.md (T142): below a window's bottom edge only; the top edge was not measured.
+  - Agreed with the window tint agent (T612): this task changes the real edge (shadow tokens, the frame's ring, the bar and shadow pieces, the compositor's shadow), theirs the fill and tint. This one lands first; they then remove their prototype's own edge.
+  - Checks: types clean, the structure, style and spelling tests pass (13).
+- 2026-12-23T11:31Z The canvas fix for panning when zoomed (T674) is on this branch, at fe0325b75, for the owner's reviews. The preview was closed, so it shows at the next Open Preview.

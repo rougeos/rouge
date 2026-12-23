@@ -29,6 +29,11 @@ use crate::now_ms;
 const BASE: NodeId = 0xC000_0000;
 static NEXT: AtomicU32 = AtomicU32::new(BASE);
 
+/// Whether `id` is a template row's node.
+pub fn is_row(id: NodeId) -> bool {
+    id >= BASE
+}
+
 /// Template row node -> (list, record key, action): what a press on it reports.
 static ACTIONS: Mutex<Option<HashMap<NodeId, (NodeId, String, u32)>>> = Mutex::new(None);
 

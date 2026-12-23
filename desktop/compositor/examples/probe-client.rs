@@ -72,6 +72,11 @@
 //!   popup-told                                   "fractional F": the fractional scale (120ths) last
 //!                                                told to the popup (0: none, or no such object)
 //!   popup-destroy                                destroy it
+//!   popup-hide                                   hide it as Chromium and GTK 4 do: the xdg_popup and its
+//!                                                xdg_surface destroyed, then no buffer attached to the bare
+//!                                                surface and a commit; the surface is kept (T683)
+//!   popup-over W H RRGGBB [grab SERIAL]          `popup` on the kept surface; with a popup still open, that
+//!                                                one hidden and the new one asked for in one batch
 //!   submenu-destroy                              destroy only its submenu (Escape in a submenu)
 //!   submenu W H RRGGBB grab SERIAL               a popup of the popup, with a grab: "ok done D"
 //!   popup-done                                   "done D configures C": popup_done and the popup's
@@ -531,6 +536,17 @@ struct Popup {
     fractional: Option<WpFractionalScaleV1>,
 }
 
+impl Popup {
+    /// Its role destroyed, then its bare surface committed with no buffer.
+    fn hide(self) -> WlSurface {
+        self.popup.destroy();
+        self.xdg.destroy();
+        self.surface.attach(None, 0, 0);
+        self.surface.commit();
+        self.surface
+    }
+}
+
 struct Ctx {
     conn: Connection,
     queue: EventQueue<State>,
@@ -559,6 +575,8 @@ fn main() {
     let mut popup: Option<Popup> = None;
     // A popup of `popup` (`submenu`).
     let mut submenu: Option<Popup> = None;
+    // `popup-hide`: the hidden popup's surface, for `popup-over`.
+    let mut kept: Option<WlSurface> = None;
     // Drags started (`drag`): their sources and devices, kept alive.
     let mut drags = Vec::new();
     let mut layers: std::collections::HashMap<String, (WlSurface, ZwlrLayerSurfaceV1)> = Default::default();
@@ -1258,7 +1276,7 @@ fn main() {
                 cx.roundtrip();
                 format!("configures {} modes {}", cx.state.configures - before, cx.state.kde_modes - mbefore)
             }
-            ["popup" | "popup-at" | "popup-up", ..] => {
+            ["popup" | "popup-at" | "popup-up" | "popup-over", ..] => {
                 // `popup-at X Y W H RGB`: moved by (X, Y) from where `popup` puts it.
                 let (offset, rest) = if a[0] == "popup-at" {
                     ((a[1].parse::<i32>().unwrap(), a[2].parse::<i32>().unwrap()), &a[3..])
@@ -1290,7 +1308,15 @@ fn main() {
                     pos.set_anchor_rect(10, 10, 1, 1);
                 }
                 pos.set_offset(offset.0, offset.1);
-                let surface = cx.compositor.create_surface(&cx.qh, ());
+                let surface = if a[0] == "popup-over" {
+                    let surface = popup.take().map(Popup::hide).or_else(|| kept.take()).expect("a popup or a hidden one");
+                    // As Chromium does before the role is made again.
+                    surface.attach(None, 0, 0);
+                    surface.commit();
+                    surface
+                } else {
+                    cx.compositor.create_surface(&cx.qh, ())
+                };
                 let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
                 let p = xdg.get_popup(Some(parent), &pos, &cx.qh, ());
                 let fs = fractional.then(|| {
@@ -1406,6 +1432,13 @@ fn main() {
                 }
                 cx.roundtrip();
                 "ok".into()
+            }
+            ["popup-hide"] => {
+                kept = popup.take().map(Popup::hide);
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead ({e})"),
+                }
             }
             ["popup-destroy"] => {
                 // Its material object outlives it, inert (material.rs); a new
@@ -1701,6 +1734,12 @@ fn main() {
                 }
                 cx.roundtrip();
                 "ok".into()
+            }
+            // Every global it is offered, sorted.
+            ["globals"] => {
+                let mut names = cx.globals.contents().with_list(|l| l.iter().map(|g| g.interface.clone()).collect::<Vec<_>>());
+                names.sort();
+                names.join(" ")
             }
             ["has", name] => {
                 let found = cx.globals.contents().with_list(|l| l.iter().any(|g| g.interface == *name));

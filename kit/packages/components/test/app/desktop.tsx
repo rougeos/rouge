@@ -176,7 +176,7 @@ const App: FC = () => {
     </Panes>
     {/* A row of its own, below everything else, so that it moves nothing above it. */}
     <LastRow>
-      <SliderBox><Slider testID="fs" label="Follows" shouldFollowPointer min={0} max={100} value={fs}
+      <SliderBox><Slider testID="fs" label="Follows" min={0} max={100} value={fs}
         onChange={(v) => { const end = Date.now() + 40; while (Date.now() < end) { /* busy */ } setFs(v); }} onChangeEnd={() => setFsEnd((n) => n + 1)} /></SliderBox>
       <Out id="out-fs" v={fs} />
       <Out id="out-fs-end" v={fsEnd} />

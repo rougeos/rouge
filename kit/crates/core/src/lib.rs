@@ -11,8 +11,12 @@
 
 pub mod backend;
 pub mod bindings;
+#[cfg(target_os = "linux")]
+pub mod copies;
 pub mod describe;
-pub mod follow;
+pub mod drag;
+#[cfg(unix)]
+pub mod fs;
 pub mod image;
 pub mod inspect;
 pub mod launch;

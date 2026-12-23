@@ -5,8 +5,9 @@ status: in-progress
 owner: header navigation agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T06:38Z
-preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: a long title, scrolled (compare)
+updated: 2026-12-23T11:31Z
+waiting: the owner
+preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: the looks, scrolled (compare); Header navigation: under the header (compare)
 ---
 
 ## Goal
@@ -35,6 +36,28 @@ For the developer: the fewest pieces to write (a header and a controller hook fo
 - 2026-12-23T06:37Z owner: Ok, first of all, I don't think that header font/size/position works. Let's start with that. Make sure to have controls in the toolbar to the left of the content so that we can evaluate options, and to have scrolling content inside the panel so that we can see how it looks with blur options.
 - 2026-12-23T06:37Z agent, state: seen
 - 2026-12-23T06:37Z agent, state: working on it: the header's font, size and position first, with controls beside the content to try them, and a page long enough to scroll under the header
+- 2026-12-23T06:42Z agent, state: the panel of controls is written; main changed Rust, so this branch's native module is rebuilding once before I can look at it
+- 2026-12-23T07:19Z agent, iteration 3: The header's title, size and position are yours to set: a panel of controls at the left of the window, and a page long enough to scroll under the header
+  - It opens on what I propose, Toolbar: the title at 16 pt instead of 13, in a 52 pt header instead of 28, so Back has the same 12 pt above, below and beside it. Before, Back was 2 pt from the card's top. The cost: the header is no longer on the line of the window's lights.
+  - Start From has four looks: as it was (13 pt), Toolbar (16), Heading (20, on the panels' edge) and In the Page (26, large at the top of the page, then small in the header once you scroll). Every value under it can be changed: size, weight, height, edge, Back's size.
+  - Under the Header is what scrolls beneath: Blur (to a hard edge), Soft (a blur that weakens to nothing, my pick), Fade (no bar, the page runs out) or Solid, with sliders for the blur and the color over it. The other two entries show the four looks, and these four, side by side and scrolled.
+  - Close the preview and open it again. It may sit waiting for a while: other builds on this Mac are in line before it, though this branch needs none.
+  - your turn: which title (size, and in the header or in the page), and which of the four under the header? The panel shows the numbers if you set your own. Which pattern, A to D, can wait.
+- 2026-12-23T07:21Z agent: Open Preview no longer waits behind other builds for this branch: that is fixed, so it should open in a few seconds. Iteration 3 is unchanged.
+- 2026-12-23T11:22Z owner: This is good. Thank you for all the controls. But before I can make decisions, I asked you to add a button in the toolbar, above the sidebar, so that I can see how this now header component aligns with toolbars. Also add an example of the Messages app since it will be using the same header.
+- 2026-12-23T11:22Z agent, state: seen
+- 2026-12-23T11:22Z agent, state: working on it: a button in the window's toolbar above the sidebar, and Messages with the same header
+- 2026-12-23T11:23Z owner: Also: make sure to use our standard springs that the other agent has been working on for animations.
+- 2026-12-23T11:23Z agent, state: seen
+- 2026-12-23T11:27Z agent, iteration 4: The window now has a button in its toolbar above the sidebar, and the same header is in Messages
+  - You had asked for the button before and I misread it as the settings panel. Sorry for the extra round.
+  - It opens on a new look, On the Toolbar's Line: the 16 pt title and Back are centered exactly on the line of the window's lights and the button. Back has no fill there, because a filled one would sit 2 pt from the card's top.
+  - Iteration 3's look is still there as Below It: with the button beside it, its title sits 12 pt under the toolbar's line. That is why I no longer propose it.
+  - App, at the top of the panel, switches between Settings and Messages and keeps your values. Messages has no Back, so those controls change nothing there. "The looks, scrolled" shows the five looks in both apps.
+  - Two new controls under Header: Toolbar's Line or Its Own Middle, and Back Filled or Back Plain.
+  - Springs: with the title in the page, the small title now comes and goes in the header on the standard Appear spring. A change of title uses our cross-fade, already a 0.25 s spring with no bounce here; it leaves in 0.25 s where the standard says 0.2 s. That belongs to the shared component, so I am passing it to the coordinator.
+  - Close the preview and open it again.
+  - your turn: should the title sit on the toolbar's line, or below it with more room? Then its size, and what is under the header.
 
 ## Done when
 
@@ -76,3 +99,28 @@ For the developer: the fewest pieces to write (a header and a controller hook fo
   - "Ok, first of all, I don't think that header font/size/position works. Let's start with that."
   - "Make sure to have controls in the toolbar to the left of the content so that we can evaluate options, and to have scrolling content inside the panel so that we can see how it looks with blur options."
   - Next: merge main, then one entry with a panel of controls beside the window (title size, weight, position, header height, blur) over a page long enough to scroll. Which pattern (A to D) waits until the header itself is right.
+- 2026-12-23T07:19Z preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: the looks, scrolled (compare); Header navigation: under the header (compare)
+- 2026-12-23T07:19Z Iteration 3 posted (73841f9a, main merged in 63f5f765): a panel of controls beside the window, four looks to start from, four ways to treat what scrolls under the header, and long pages with colored icons to judge the blur.
+  - Proposed: 16 pt semibold, a 52 pt header, Back at 28 pt, Soft (16 pt blur under 70% of the card's color).
+  - Looked at off-screen at scale 2: the panel's entry in light (an earlier build of it) and dark, the looks in light and dark, the materials in light and dark, and patterns B, C and D and the title in the page at rest in light. Type check clean. Not tried: the controls, scrolling and the title's change to small in a live window.
+  - Fixed from the pictures: a hard line at the soft blur's lower edge; the window's gray smudging into the header at the card's edges (a backdrop blur takes in what is outside its own box); the large title blurred at rest.
+  - Waited: 28 minutes for one native build (21 of them compiling, since the renderer's pin moved), and then renders that needed no build queued behind other agents' builds, because build-mac takes the shared lock before it looks whether a module can be reused. Open Preview goes the same way.
+- 2026-12-23T07:21Z Took the coordinator's fix of the build lock from main (d3866e918, here 5d403151): a picture through snapshot-mac took 2.4 s with eight jobs on the lock. The preview goes through the same check; it was not opened here.
+- 2026-12-23T11:22Z The owner on iteration 3 (2026-12-23), in their words:
+  - "This is good. Thank you for all the controls. But before I can make decisions, I asked you to add a button in the toolbar, above the sidebar, so that I can see how this now header component aligns with toolbars."
+  - "Also add an example of the Messages app since it will be using the same header."
+  - I had read "controls in the toolbar to the left of the content" as the panel of settings; it meant a control in the window's own toolbar. Settled: the header is one component that Messages uses too.
+- 2026-12-23T11:24Z The owner, 2026-12-23 11:23Z, in their words: "Also: make sure to use our standard springs that the other agent has been working on for animations."
+  - That is the motion standard, T291 and D229 (kit/docs/motion.md).
+- 2026-12-23T11:27Z Iteration 4 posted (commit d97b1081e): a toolbar button above the sidebar, the same header in Messages, the header's motion on the standard springs.
+  - New proposed look: 16 pt title on the toolbar's line in a 40 pt header, Back with no fill. In the rendered tree the toolbar's button, Back and the title all center on y = 26.
+  - Messages prototype: one optional prop, headerLook. Without it, its four canvas entries render byte for byte as before, light and dark.
+  - Checked: tsc clean; the three entries rendered light and dark with no failure, and the pictures looked at, but for "under the header" in dark and the first two looks in dark.
+  - Not checked: anything in a live window (scrolling, the springs in motion, clicks, keys). No test suite was run.
+  - CrossFade is not on the motion standard yet: it leaves in 0.25 s, not 0.2 s, and its animated box has a bounce of 0.15 (the header does not use that box). Passed to the coordinator.
+- 2026-12-23T11:27Z The dark pictures the last entry left out ("under the header", and the first two looks) are now looked at too: nothing to fix.
+- 2026-12-23T11:28Z Correction: the off-screen picture of "the looks, scrolled" is cut at about 1,100 pt, so Heading and In the Page had not been looked at in light when iteration 4 was posted.
+  - Rendered on their own and looked at since: nothing to fix. From its code, the preview scrolls a tall entry, so all five looks can be reached there.
+- 2026-12-23T11:31Z The canvas fix for panning a zoomed page (T674) taken from main, commit 57ffd9f81, on the coordinator's word: four files of kit/apps/canvas/src, now the same as main's. Type check clean.
+  - No preview window was open to take it by hot reload; the next Open Preview starts with it.
+  - Before each iteration from now on: check whether main has a newer kit/apps/canvas/src, and take it the same way.

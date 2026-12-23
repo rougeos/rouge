@@ -5,10 +5,10 @@ status: in-progress
 owner: t131-emoji
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T06:37Z
+updated: 2026-12-23T11:47Z
 blocked: waiting for the owner's answer
 waiting: the owner
-preview: canvas kit/t131-emoji-render: Emoji: Noto 3D and Noto Color, drawn by us; Emoji: drawn by us, at 20 and 28 pt; Emoji: drawn by us, at 64 pt; Emoji: drawn by us, sequences; Emoji: drawn by us, flags, keycaps and Emoji 18.0; Emoji: drawn by us, in text, fields and a conversation
+preview: canvas kit/t131-emoji-render: Emoji: 48, 64 or exact-size images, at 13, 14 and 16 pt; Emoji: Noto 3D and Noto Color, drawn by us; Emoji: drawn by us, at 20 and 28 pt; Emoji: drawn by us, at 64 pt; Emoji: drawn by us, sequences; Emoji: drawn by us, flags, keycaps and Emoji 18.0; Emoji: drawn by us, in text, fields and a conversation
 ---
 
 ## Goal
@@ -25,30 +25,41 @@ Then the owner chooses: use one, or draw our own.
 
 ## Choice
 
-Noto's emoji are now drawn by our own renderer, in running text, in fields and in a conversation. Open Preview shows five builds behind a switch: Noto 3D at three levels of sharpness, and the flat Noto Color as pictures and as vectors. Which one do we ship?
+Noto 3D: which picture sizes do we put in the font?
 
-What each costs in the image (the dev image's pull / the product archive):
-(1) Noto 3D, a build of ours with the 48 and 96 px pictures: 58 MB (+2.9% / +4.4%). Sharp at every text size, slightly soft at 64 pt on a 2x screen.
-(2) Noto 3D with the 64 and 128 px pictures: about 89 MB (+4.4% / +6.8%). Sharp at 64 pt too.
-(3) Noto 3D with the 64 px pictures only: about 24 MB (+1.2% / +1.8%). Sharp in text, blurry at 64 pt.
-(4) Noto Color as vectors: about 3 MB. Crisp at every size, the flat look.
+You asked how to decide between 48/96 and 64/128, and which gives the best 1:1 result on a 2x screen. The three choices are now side by side: Open Preview, first entry, at 100%.
 
-Memory is the cost no picture shows. Measured the worst way (each app reads the font whole), an app that has drawn emoji holds about 100 to 135 MB more with a 3D build than with the vector font. Installed as a system font the file is shared between apps; that figure is not measured yet, and it is measured before anything lands.
+Why there are two numbers: the font holds each emoji as a picture, in a small size for text and a large one for big emoji. The renderer takes the smallest picture that is big enough and scales it down. The pairs are the sizes Google publishes, not sizes chosen for our text.
 
-Speed: a thousand different emoji drawn for the first time take about 0.5 s with 3D against 0.3 s with vectors; a conversation's first frame is the same within 5 ms.
+So neither is 1:1 at our usual sizes. On a 2x screen (100% is 1:1, more is stretched):
 
-Two faults that every choice has, fixed apart from it: the emoji added in Emoji 18.0 draw as a NO GLYPH box unless a variation mark follows (our renderer's Unicode data is one version behind), and the family emoji are grey silhouettes in both Noto sets (the fonts' own art).
+- 13 pt, most of the interface: 48/96 is scaled to 63%, 64/128 to 47%
+- 16 pt: 78% against 58%
+- 40 pt, an emoji alone in a message: 98% against 73%
+- 64 pt: 156% against 117%, so both are soft there, 48/96 more
 
-A build of ours from the published pictures is a modified font under the OFL 1.1; choosing 1, 2 or 3 is also your yes to carrying that font in the image.
+What the comparison shows: in text, 48 and 64 look alike. The exact-size line has slightly darker eyes and mouths, clear when enlarged, small at actual size.
 
-Not checked by me: selecting across emoji in a field, and the switch pressed in a live window (only you open the preview).
+One thing to know before choosing the exact sizes for that: by our calculation, most of that sharpness comes from the way the picture was shrunk, not from its size. We could shrink the 48 px pictures the same way in our renderer. Not tried yet.
 
-1. Noto 3D, 48 and 96 px pictures (58 MB)
-2. Noto 3D, 64 and 128 px pictures (about 89 MB)
-3. Noto 3D, 64 px only (about 24 MB)
-4. Noto Color as vectors (flat, about 3 MB)
+- 48/96: the smallest file, 58 MB. Softer above about 41 pt.
+- 64/128: better for emoji larger than 41 pt, the same in text. About 89 MB.
+- Our own sizes: 1:1 at 2x for 13, 14 and 16 pt only. About 70 MB, an estimate.
+
+I recommend 48/96, and that we try the sharper shrinking after it. Going to other sizes later changes only the font file, nothing in the apps.
+
+Any of these is also your yes to a modified font under its own license (OFL 1.1) in the image.
+
+1. 48 and 96 px pictures (58 MB), and try the sharper shrinking
+2. 64 and 128 px pictures (about 89 MB)
+3. Our own sizes, 1:1 at 2x for our text (about 70 MB, some more work)
 
 Lean: 1
+
+## Thread
+
+- 2026-12-23T11:46Z agent: The three are side by side in the preview's first entry: 13, 14 and 16 pt text on a 2x screen, from the 48 px, the 64 px and an exact-size image, at actual size and four times larger (view it at 100%).
+  - What I see: 48 and 64 look alike; the exact-size line has slightly darker eyes and mouths, plain when enlarged and small at actual size.
 
 ## Done when
 
@@ -170,3 +181,32 @@ Lean: 1
   - the container's sudo: it ignores the job user's rule because that file is world-writable, and then asks for a password
   - stopped there as told; waiting for the coordinator's word on a run in a Linux machine on the Mac, where the namespace is allowed (tried without the renderer)
 - 2026-12-23T06:37Z Mapped measurement started in the framework's Linux machine, on the coordinator's word: the same script, through the shared lock at low priority, from a clone of its own that is removed at the end
+- 2026-12-23T07:17Z Mapped measurement done in the framework's Linux machine (aarch64): a 3D build mapped as a system font costs a process about what Noto Color's vector font does
+  - all 108 processes finished: three rounds, both painters, one process and two at once; the unprivileged namespace was allowed there
+  - Pss in MB, software painter, one process, before any emoji / after the 130 / after the 1,000: 58 MB split mapped 180/215/253; full 128 mapped 180/216/252; Noto Color vector mapped 180/215/246; split on the heap 180/264/297; full 128 on the heap 180/350/383
+  - private dirty memory after the 1,000: 142 mapped for either 3D build, 143 for the vector font, 198 and 283 on the heap
+  - of the full 128 build's 141 MB, 5 MB were read in for the 130 and 11 MB for the 1,000, all clean pages
+  - two processes, both Pss added, after the 1,000: split mapped 428, full mapped 428, vector 422, split on the heap 527, full on the heap 699; the font's pages are counted once between them
+  - limits: one text size only (20 pt at scale 2, so the 48 px images); times from this run are not usable, the machine was busy
+  - the native build took 1511 s there; the fonts, the clone, the build and the renderer checkout it fetched are removed
+- 2026-12-23T07:17Z reworded: Noto's emoji are now drawn by our own renderer, in running text, in fields and in a conversation. Open Preview shows five builds behind a switch: Noto 3D at three levels of sharpness, and the flat Noto Color as pictures and as vectors. Which one do we ship? What each costs in the image (the dev image's pull / the product archive): (1) Noto 3D, a build of ours with the 48 and 96 px pictures: 58 MB (+2.9% / +4.4%). Sharp at every text size, slightly soft at 64 pt on a 2x screen. (2) Noto 3D with the 64 and 128 px pictures: about 89 MB (+4.4% / +6.8%). Sharp at 64 pt too. (3) Noto 3D with the 64 px pictures only: about 24 MB (+1.2% / +1.8%). Sharp in text, blurry at 64 pt. (4) Noto Color as vectors: about 3 MB. Crisp at every size, the flat look. Memory, now measured with the font installed as a system font, which is how we would ship it: 3D and vectors cost the same. An app that has drawn 130 different emoji holds about 35 MB more with any of them; after a thousand it is 66 MB with vectors and 73 MB with 3D. The size of the file does not matter for this: the 58 MB font and one of 141 MB came out alike. Measured at one text size on a Linux machine with an ARM processor, not on the laptop. Speed: a thousand different emoji drawn for the first time take about 0.5 s with 3D against 0.3 s with vectors; a conversation's first frame is the same within 5 ms. Two faults that every choice has, fixed apart from it: the emoji added in Emoji 18.0 draw as a NO GLYPH box unless a variation mark follows (our renderer's Unicode data is one version behind), and the family emoji are grey silhouettes in both Noto sets (the fonts' own art). A build of ours from the published pictures is a modified font under the OFL 1.1; choosing 1, 2 or 3 is also your yes to carrying that font in the image. Not checked by me: selecting across emoji in a field, and the switch pressed in a live window (only you open the preview). (1: Noto 3D, 48 and 96 px pictures (58 MB); 2: Noto 3D, 64 and 128 px pictures (about 89 MB); 3: Noto 3D, 64 px only (about 24 MB); 4: Noto Color as vectors (flat, about 3 MB))
+- 2026-12-23T07:17Z The coordinator settled the memory question on these figures: the font ships as a mapped system font, never as bytes
+  - limits of the mapped figures: aarch64 only, 4 KiB memory pages (not a machine with 16 KiB pages), one text size (20 pt at scale 2)
+  - the measuring script stays on the work branch (kit/t131-emoji-render at ae15db5f7)
+  - nothing more is done here until the owner chooses
+- 2026-12-23T11:25Z answered: How am I supposed to decide between 48 / 96 and 64 / 128. Please explain the pros and cons. At the standard sizes of text we have, what provides the best 1:1 results at x2 scaling without us having to always scale down? Or is there a different reason for these choices?
+- 2026-12-23T11:26Z Facts for the owner's question (48 and 96 against 64 and 128), sent to the coordinator; from the renderer's source and arithmetic, nothing was run
+  - neither pair is 1:1 at our text sizes; they are sizes Google publishes, not derived from our type scale
+  - at x2, 13 / 14 / 16 pt need 31 / 33 / 38 px: the 48 px image is scaled to 63 / 68 / 78%, the 64 px one to 47 / 51 / 58%
+  - 48 and 96 px are within 2% of 1:1 at 20 and 40 pt; at 64 pt the 96 px image is stretched by 56% and the 128 px one by 17%
+  - a build of ours could carry images made for our sizes from the 512 px originals (about 70 MB with 31, 33, 38 and 96 px, an estimate); a picture comparing them waits for the coordinator's word
+- 2026-12-23T11:31Z The canvas's zoomed scrolling fix (T674) is on the work branch at e740908e8, type check clean; the preview was closed at the time, so the next Open Preview has it
+- 2026-12-23T11:32Z asked: Noto 3D: which picture sizes do we put in the font? You asked how to decide between 48/96 and 64/128, and which gives the best 1:1 result on a 2x screen. Why there are two numbers: the font holds each emoji as a picture, in a small size for text and a large one for big emoji. The renderer takes the smallest picture that is big enough and scales it down; if none is big enough it stretches the largest, which looks soft. The pairs are simply the sizes Google publishes. They were not chosen for our text sizes. So neither is 1:1 at our usual sizes. On a 2x screen (100% is 1:1, more is stretched): - 13 pt, most of the interface: 48/96 is scaled to 63%, 64/128 to 47% - 16 pt: 78% against 58% - 20 pt: 98% against 73% - 40 pt, an emoji alone in a message: 98% against 73% - 64 pt: 156% against 117%, so both are soft there, 48/96 more 48/96, for: closer to 1:1 in all our text, and the smaller file (58 MB). Against: softer above about 41 pt. 64/128, for: better for emoji drawn larger than 41 pt. Against: scaled down more in all our text, and 89 MB. There is a third way that is truly 1:1 on a 2x screen: a font of our own with pictures made for our sizes (13, 14 and 16 pt, and one large). It would be about 70 MB, an estimate. Other screen scales would still scale down. I recommend 48/96 for now. It is the closest of the published ones, and going to our own sizes later changes only the font file, nothing in the apps. How visible the difference is in text has not been measured. Any Noto 3D choice is also your yes to a modified font under its own license (OFL 1.1) in the image. (1: 48 and 96 px pictures (58 MB); 2: 64 and 128 px pictures (about 89 MB); 3: Our own sizes, 1:1 at 2x for our text (about 70 MB, some more work); 4: Show me the three side by side at 13, 14 and 16 pt first)
+- 2026-12-23T11:46Z preview: canvas kit/t131-emoji-render: Emoji: 48, 64 or exact-size images, at 13, 14 and 16 pt; Emoji: Noto 3D and Noto Color, drawn by us; Emoji: drawn by us, at 20 and 28 pt; Emoji: drawn by us, at 64 pt; Emoji: drawn by us, sequences; Emoji: drawn by us, flags, keycaps and Emoji 18.0; Emoji: drawn by us, in text, fields and a conversation
+- 2026-12-23T11:46Z The three image sizes are side by side in the preview's first entry (commit feffc04ca, dev-only, no workflow run).
+  - Lines of 13, 14 and 16 pt text drawn off-screen by our renderer for a 2x screen, from the 48 px, the 64 px and exact-size images, kept as pictures so that zooming the canvas does not draw them again from another image. The pictures and trial fonts stay out of the repository.
+  - Checked: the exact-size line is the font's own image pixel for pixel (within 1 level of 255), and the entry shows all 27 pictures unchanged in light and dark. Type check and component structure test pass. The preview window itself was not opened.
+  - The real sizes are 30, 32 and 37 px (the renderer drops the fraction): 63, 67 and 77% of the 48 px image, 47, 50 and 58% of the 64 px one.
+  - Finding: the sharper look comes from the filter, not from the exact size. The exact-size images were made with a sharper filter (Lanczos) than the renderer's area averaging. In a side calculation at 30 px, outside the renderer, area averaging gives 93 to 94% of the exact line's edge strength from 48, 64, 96 or 128 px alike; Lanczos gives 105 to 108%, and from the 48 px image too.
+  - Finding: emoji are drawn at the text color's opacity, 90% in primary text, so they are slightly faded in every entry. Whether that is wanted is a separate question.
+- 2026-12-23T11:47Z reworded: Noto 3D: which picture sizes do we put in the font? You asked how to decide between 48/96 and 64/128, and which gives the best 1:1 result on a 2x screen. The three choices are now side by side: Open Preview, first entry, at 100%. Why there are two numbers: the font holds each emoji as a picture, in a small size for text and a large one for big emoji. The renderer takes the smallest picture that is big enough and scales it down. The pairs are the sizes Google publishes, not sizes chosen for our text. So neither is 1:1 at our usual sizes. On a 2x screen (100% is 1:1, more is stretched): - 13 pt, most of the interface: 48/96 is scaled to 63%, 64/128 to 47% - 16 pt: 78% against 58% - 40 pt, an emoji alone in a message: 98% against 73% - 64 pt: 156% against 117%, so both are soft there, 48/96 more What the comparison shows: in text, 48 and 64 look alike. The exact-size line has slightly darker eyes and mouths, clear when enlarged, small at actual size. One thing to know before choosing the exact sizes for that: by our calculation, most of that sharpness comes from the way the picture was shrunk, not from its size. We could shrink the 48 px pictures the same way in our renderer. Not tried yet. - 48/96: the smallest file, 58 MB. Softer above about 41 pt. - 64/128: better for emoji larger than 41 pt, the same in text. About 89 MB. - Our own sizes: 1:1 at 2x for 13, 14 and 16 pt only. About 70 MB, an estimate. I recommend 48/96, and that we try the sharper shrinking after it. Going to other sizes later changes only the font file, nothing in the apps. Any of these is also your yes to a modified font under its own license (OFL 1.1) in the image. (1: 48 and 96 px pictures (58 MB), and try the sharper shrinking; 2: 64 and 128 px pictures (about 89 MB); 3: Our own sizes, 1:1 at 2x for our text (about 70 MB, some more work))

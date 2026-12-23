@@ -138,6 +138,12 @@ pub struct Batch {
     /// the delay from that input to the frame that shows it (the `drags` request). Not part of
     /// what is drawn; a backend may record it or ignore it.
     pub input: Option<InputAnswer>,
+    /// Whether the app's open window shows its loading state (`<Window isLoading>`), sent when it
+    /// changes: the window's first present waits a little more for its content while it does
+    /// (docs/proposals/first-content.md).
+    pub loading: Option<bool>,
+    /// The decoded pixels its ops name, held until they are applied ([`crate::image::named_in`]).
+    pub pixels: Vec<std::sync::Arc<crate::image::Pixels>>,
 }
 
 /// The app's side of one pointer input's trip (a `track` event's `input` number), in wall-clock
@@ -227,6 +233,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
     let notify = v.get("notify").and_then(Value::as_bool).unwrap_or(false);
     let animate = v.get("animate").and_then(Value::as_bool).unwrap_or(false);
     let answers = v.get("answers").and_then(Value::as_u64);
+    let loading = v.get("loading").and_then(Value::as_bool);
     let trace = v.get("trace").filter(|t| !t.is_null()).cloned();
     let input = v.get("input").and_then(|i| {
         let f = |k: &str| i.get(k).and_then(Value::as_f64).unwrap_or(0.0);
@@ -284,7 +291,8 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
             t => return Err(format!("unknown op {t}")),
         });
     }
-    Ok(Batch { seq, notify, animate, ops, answers, trace, input })
+    let pixels = crate::image::named_in(&ops);
+    Ok(Batch { seq, notify, animate, ops, answers, trace, input, loading, pixels })
 }
 
 /// Encodes a batch in the wire format. The React renderer builds this JSON itself; the Rust
@@ -316,6 +324,9 @@ pub fn encode_batch(b: &Batch) -> String {
     }
     if let Some(t) = &b.trace {
         v["trace"] = t.clone();
+    }
+    if let Some(l) = b.loading {
+        v["loading"] = json!(l);
     }
     if let Some(i) = &b.input {
         v["input"] = json!({"n": i.n, "received": i.received, "handled": i.handled, "committing": i.committing, "sent": i.sent});
@@ -486,6 +497,13 @@ pub enum Event {
     /// makes after handling one names it back ([`Batch::input`]), for the delay measure.
     #[serde(rename = "track")]
     Track { id: NodeId, phase: &'static str, x: f32, y: f32, w: f32, h: f32, dx: f32, dy: f32, canceled: bool, input: u64 },
+    /// The user drags a `draggable` node, by itself or by its handle ([`crate::drag`]): `phase` is
+    /// `down`, `move` or `up`; `placed` is the place its constraints gave, its start edge and top
+    /// in its parent, which the client usually takes; `room` how far it can go in its parent (the
+    /// parent's size less its own); on `up`, `canceled` says the gesture was taken away, and
+    /// `placed` is then the place at the press. `input` as [`Event::Track`]'s.
+    #[serde(rename = "drag")]
+    Drag { id: NodeId, phase: &'static str, placed: [f32; 2], room: [f32; 2], canceled: bool, input: u64 },
     /// The pointer moved over a node listening for [`listen::POINTER`], to `x`, `y` in window
     /// points (a menu following the pointer toward its open submenu).
     #[serde(rename = "pointer")]
