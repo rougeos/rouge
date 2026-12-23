@@ -8,6 +8,7 @@ minimum of 500 by 400. Sizes are the window's own, in points.
 - `.asked`: a size asked under it is given the minimum.
 - `.grows`: 700 by 500 given to the open window: it grows to it, with nothing else asked.
 - `.held`: and a drag leaves it there.
+- `.rests`: a change of the minimum alone, which draws nothing new, leaves the window at rest.
 - `.declared`: none given any more: the window keeps its size, and a drag stops at the declared one.
 - `.opens`: a window whose minimum is larger than the first size opens at the minimum.
 - `.next` (Linux): the window closed and opened again with none given opens at the first size, not
@@ -28,7 +29,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.append(os.path.join(KIT, "tests", "conformance"))
 from verdicts import check, failures, not_judged, unjudged  # noqa: E402
-from kitapp import App  # noqa: E402
+from kitapp import App, InspectError  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "minSize.mjs")
 POINTER_SRC = os.path.join(KIT, "apps", "tasks", "test", "macpointer.swift")
@@ -99,7 +100,11 @@ def run(folder, pointer):
         w.dragged("held", LARGER)
 
         w.a.action("ms-none")
-        w.a.inspect.idle(5)
+        try:
+            w.a.inspect.idle(5)
+            check("window.min-prop.rests", True, {})
+        except InspectError as e:
+            check("window.min-prop.rests", False, {"error": str(e)})
         kept = w.reaches(LARGER, 1)
         if kept != LARGER:
             check("window.min-prop.declared", False, {"kept": kept, "wanted": LARGER})

@@ -46,12 +46,15 @@ pub(crate) fn at_least(size: (f32, f32)) -> (f32, f32) {
 /// The open `<Window>` gives this minimum, or none any more; its content is drawn at `drawn` now.
 /// Before `first_content::applied` for the same batch: a window not shown yet takes its first size
 /// there, and is not asked for one here.
-pub(crate) fn give(size: Option<(f32, f32)>, drawn: Option<(f32, f32)>, tx: &mut Tx) {
+///
+/// True when the platform was told of another minimum: a frame is then to be drawn. On Wayland the
+/// renderer takes the last one to be out of date, and the window would not come to rest without it.
+pub(crate) fn give(size: Option<(f32, f32)>, drawn: Option<(f32, f32)>, tx: &mut Tx) -> bool {
     let before = current();
     state().given = size;
     let min = current();
     if min == before {
-        return;
+        return false;
     }
     tx.set_window_size_limits(Some(min), None);
     if let Some(drawn) = drawn.filter(|_| crate::first_content::is_shown()) {
@@ -61,6 +64,7 @@ pub(crate) fn give(size: Option<(f32, f32)>, drawn: Option<(f32, f32)>, tx: &mut
             tx.resize_window_instant(grown);
         }
     }
+    true
 }
 
 /// A new JavaScript thread has given none yet.
@@ -69,9 +73,6 @@ pub(crate) fn connected() {
         return;
     }
     if let Some(h) = crate::HANDLE.get() {
-        h.update_if(|_, tx| {
-            give(None, None, tx);
-            false
-        });
+        h.update_if(|_, tx| give(None, None, tx));
     }
 }
