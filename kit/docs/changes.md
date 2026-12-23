@@ -38,6 +38,11 @@ Each entry says what changed, and one of:
     in Home". It names no path. `kit-react start --open` prints the same and ends with 1.
   - A path in Home that is not there is still `com.rougeos.Launch.Unreadable`.
   - Keep the app's own checks: a link can change after this one.
+- **Note. Starting an installed app again reaches the one that is open** (T661;
+  [proposals/second-start.md](proposals/second-start.md)). A click on its icon arrives as an activate, a
+  file opened with it as an open, as for an app of the image. Before, the second start found the name
+  taken and ended. A launch from another app's sandbox is still refused.
+  - Nothing to change in an app. Still to be tried on the image.
 
 - **Note. An app with a private `/tmp` takes launches** (T661, T657). A program of the image whose unit
   says `PrivateTmp=yes` refused every launch, because it could not read who called. It now tells a
