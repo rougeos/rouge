@@ -80,3 +80,6 @@ Not measured yet: a client that reconnects and repeats it, which would lose a fr
   - Main had changed nothing under the compositor since the branch's base, so the landed tree is the run's.
   - Still to do: the step's hosted time in the check's table and the README's line that the real-screen paths are compiled but drawn by no check (the agent, a docs change); the real-screen paths at the laptop trial.
 - 2026-12-23T04:16Z checked: The probe as a check that fails on main: the frame in which a client's buffer cannot be read is still drawn for everyone else, on both painters
+- 2026-12-23T04:16Z Landed on main as 96722a46 by the coordinator (desktop run 51243681119 green; 0 frames lost in 100 rounds on the CPU painter).
+  - Docs follow-up on kit/t588-docs, cef32605f, [skip ci]: the step's hosted time read from that run (pixman 38.6 s in part 2, OpenGL ES 21.3 s in part 1), now (39, 21) in the check's table.
+  - The README now gives the hosted runner's cost figures too (0.225 against 0.226 ms on the CPU painter, 1.880 against 1.891 ms on OpenGL ES), and says the screen's draw paths are compiled but drawn by no check until a real screen runs them.
