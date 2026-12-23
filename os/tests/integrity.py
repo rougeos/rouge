@@ -903,6 +903,109 @@ def t_esp_check():
            f"[the check's output]\n{fsck}\n{logs}")
 
 
+# --- Bluetooth: paired devices belong to the computer (task T896) ---------------
+
+BT_KEPT = "/var/lib/rouge/area/shared/bluetooth"
+# Three virtual controllers of BlueZ's own (test/btvirt.bst), which see each
+# other: the first is the computer's, the second a device to pair with, the
+# third a stranger's device that is only near. One BlueZ drives all three.
+BT_START = (
+    "modprobe hci_vhci; systemctl reset-failed rouge-test-btvirt.service 2>/dev/null; "
+    "systemd-run --quiet --collect --unit=rouge-test-btvirt /usr/libexec/rouge-test/btvirt -l3 && "
+    "end=$((SECONDS+45)); while [ $SECONDS -lt $end ]; do n=$(for h in 0 1 2; do busctl --timeout=3 get-property org.bluez /org/bluez/hci$h "
+    "org.bluez.Adapter1 Powered 2>/dev/null; done | grep -c 'b true'); [ \"$n\" = 3 ] && break; sleep 0.5; done; echo \"controllers $n\"")
+# The computer looks for devices while the two others can be found, then pairs
+# with the second. bluetoothctl says yes for both sides (its answer for tests).
+BT_PAIR = (
+    "a() { busctl --timeout=3 get-property org.bluez /org/bluez/hci$1 org.bluez.Adapter1 Address | cut -d'\"' -f2; }; "
+    "[ -n \"$(a 0)\" ] || { echo 'pair rc=no-bluetooth'; false; } && { "
+    "d=dev_$(a 1 | tr : _); c=dev_$(a 2 | tr : _); "
+    "for h in 1 2; do busctl set-property org.bluez /org/bluez/hci$h org.bluez.Adapter1 Alias s device-$h; "
+    "busctl set-property org.bluez /org/bluez/hci$h org.bluez.Adapter1 Discoverable b true; done; "
+    "systemd-run --quiet --collect --unit=rouge-test-btagent sh -c "
+    "\"(sleep 1; echo default-agent; echo select $(a 0); sleep 1; echo scan on; sleep 90) | bluetoothctl --agent auto:NoInputNoOutput\"; "
+    "end=$((SECONDS+30)); while [ $SECONDS -lt $end ]; do "
+    "busctl --timeout=3 get-property org.bluez /org/bluez/hci0/$d org.bluez.Device1 Address >/dev/null 2>&1 "
+    "&& busctl --timeout=3 get-property org.bluez /org/bluez/hci0/$c org.bluez.Device1 Address >/dev/null 2>&1 && break; sleep 0.5; done; "
+    "sleep 2; busctl --timeout=40 call org.bluez /org/bluez/hci0/$d org.bluez.Device1 Pair 2>&1; echo \"pair rc=$?\"; "
+    "systemctl stop rouge-test-btagent.service; sleep 1; }")
+BT_STATE = "; ".join([
+    "a() { busctl --timeout=3 get-property org.bluez /org/bluez/hci$1 org.bluez.Adapter1 Address 2>/dev/null | cut -d'\"' -f2; }; A=$(a 0); B=$(a 1); C=$(a 2)",
+    'echo "area $(mountpoint -q /var/lib/rouge/area && echo open || echo closed)"',
+    'echo "service $(systemctl show -P ActiveState bluetooth.service) $(systemctl show -P Result bluetooth.service)"',
+    'echo "addresses $A $B $C"',
+    'echo "paired $(busctl --timeout=3 get-property org.bluez /org/bluez/hci0/dev_$(echo $B | tr : _) org.bluez.Device1 Paired 2>&1)"',
+    'echo "folder $(tr "\\0" "\\n" < /proc/$(systemctl show -P MainPID bluetooth.service)/environ | sed -n s/^STATE_DIRECTORY=//p)"',
+    'F=$(tr "\\0" "\\n" < /proc/$(systemctl show -P MainPID bluetooth.service)/environ | sed -n s/^STATE_DIRECTORY=//p)',
+    'echo "folder-mode $(stat -c %a:%U $F 2>&1)"',
+    'echo "folder-on $(findmnt -nro FSTYPE -T $F 2>&1)"',
+    'echo "key $(grep -cE "^\\[(LinkKey|LongTermKey|PeripheralLongTermKey|SlaveLongTermKey)\\]" $F/$A/$B/info 2>/dev/null)"',
+    'echo "info $(sha256sum $F/$A/$B/info 2>/dev/null | cut -c1-16)"',
+    'echo "stranger-known $(test -d $F/$A/$C && echo yes || echo no)"',
+    'echo "stranger-written-down $(test -e $F/$A/cache/$C && echo yes || echo no)"',
+    'echo "people $(loginctl list-users --no-legend | awk "{print \\$2}" | tr "\\n" " ")"',
+    'echo "log $(journalctl -b -o cat --no-pager -u bluetooth.service | tail -4 | tr "\\n" "|")"'])
+
+
+def t_bluetooth():
+    """BT1, BT2, BT3: a device paired once stays paired over a restart with
+    nobody signed in, a device that was only near is not remembered, and
+    Bluetooth works with a machine area that does not open (task T896)."""
+    title = "A Bluetooth device stays paired over a restart, with nobody signed in"
+    crit = ("Three virtual controllers of BlueZ's own (btvirt) see each other; the first pairs with the second. BlueZ "
+            f"keeps its folder in the machine area ({BT_KEPT}, root's alone), with the pairing's key. After a restart, "
+            "with no account signed in but the console's root, the same device is paired, by the same record")
+    title2 = "A Bluetooth device that was only near is not remembered after a restart"
+    crit2 = ("The third controller was seen by the first one's search and never paired: BlueZ writes it down (cache/), and "
+             "after a restart nothing of it is left in the machine area, while the paired device is")
+    title3 = "Bluetooth works with a machine area that does not open"
+    crit3 = ("The same disk started with another TPM: the area is closed, bluetooth.service is active, the device paired "
+             "before is not known, BlueZ's folder has the same path, root's alone and in memory, and pairing works")
+    d = overlay("BT1")
+    with vm(d, "BT1") as v:
+        v.login(300)
+        rc, tool = v.run("ls -l /usr/libexec/rouge-test/btvirt 2>&1")
+        if rc != 0:
+            for tid, t, c in (("BT1", title, crit), ("BT2", title2, crit2), ("BT3", title3, crit3)):
+                record(tid, t, c, False, f"the TEST image has no virtual controllers: {tool}")
+            v.poweroff()
+            return
+        _, up1 = v.run(BT_START, timeout=120)
+        _, pair = v.run(BT_PAIR, timeout=180)
+        _, one = v.run(BT_STATE)
+        mark = v.mark()
+        v.send("\nsystemctl reboot\n")
+        again = relogin(v, mark)
+        up2, two = "", ""
+        if again:
+            _, up2 = v.run(BT_START, timeout=120)
+            _, two = v.run(BT_STATE)
+            v.poweroff()
+    f, g = esp_fields(one), esp_fields(two)
+    paired = (f.get("paired") == "b true" and f.get("key", "0") != "0" and "pair rc=0" in pair)
+    ok = (paired and again and f.get("folder") == BT_KEPT and f.get("folder-mode") == "700:root" and f.get("folder-on") == "btrfs"
+          and g.get("paired") == "b true" and g.get("folder") == BT_KEPT and g.get("key") == f.get("key")
+          and g.get("info") == f.get("info") and g.get("people", "").split() == ["root"] and g.get("service") == "active success")
+    ev = f"{up1}\n{pair}\n[paired]\n{one}\n[after the restart{'' if again else ': NO LOGIN'}]\n{up2}\n{two or tail(v)}"
+    record("BT1", title, crit, ok, ev)
+    record("BT2", title2, crit2,
+           again and f.get("stranger-written-down") == "yes" and f.get("stranger-known") == "no" and g.get("paired") == "b true"
+           and g.get("stranger-written-down") == "no" and g.get("stranger-known") == "no", "as BT1's evidence")
+
+    with vm(d, "BT3") as v:
+        v.login(300)
+        _, up3 = v.run(BT_START, timeout=120)
+        _, before = v.run(BT_STATE)
+        _, pair3 = v.run(BT_PAIR, timeout=180)
+        _, after = v.run(BT_STATE)
+        v.poweroff()
+    b, a = esp_fields(before), esp_fields(after)
+    record("BT3", title3, crit3,
+           b.get("area") == "closed" and b.get("service") == "active success" and b.get("paired") != "b true"
+           and b.get("folder") == BT_KEPT and b.get("folder-on") == "tmpfs" and b.get("folder-mode") == "700:root" and a.get("paired") == "b true" and "pair rc=0" in pair3,
+           f"{up3}\n[at the start]\n{before}\n{pair3}\n[paired]\n{after}")
+
+
 # What a refused start prints on the serial console, after which no login
 # can come (task T320: a tamper test waited its whole limit, 2 or 4 minutes,
 # for a login that must not come, where a normal start logs in in 17 s; 24 of
@@ -3477,6 +3580,14 @@ def t_play():
               "of its reader closing the output while it decodes or after ten bytes of a 16 MB answer, and of its caller being killed (each with a pipe and with a "
               "pair of sockets), no process of the request is left; a file the caller had open is closed in the helper. The programs are root's, mode 0755, and the helper links glibc and libgcc_s only")
     checks11, ev11 = {}, []
+    # G12, recorded from the same machine and session (task T896).
+    title12 = "The keyboard's light has one writer: UPower's own setter is refused, and the login service's works"
+    crit12 = ("Each call is made on the system bus. UPower's SetBrightness (org.freedesktop.UPower.KbdBacklight) is refused by "
+              "the bus ('Access denied') for the signed-in person at the screen, by its name and by its connection's own "
+              "number, and for another account; reading the highest level still answers. The login service's SetBrightness "
+              "on the person's session, called by them, turns a light of the seat on (the VM's keyboard has no light of its "
+              "own to set, so it is the caps lock's), and is refused to another account")
+    checks12, ev12 = {}, []
     files_unit = "app-com.rougeos.Files.service"
     # Every process running Files, the start a launcher makes included
     # (rouge-dev-app's ends with the folder): pgrep's extended pattern.
@@ -3595,6 +3706,7 @@ def t_play():
             record("G9", title9, crit9, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G10", title10, crit10, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G11", title11, crit11, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            record("G12", title12, crit12, False, f"the TEST image lacks the play set or the painter:\n{out}")
             return
         v.run("mkdir -p /run/g7 && chmod 755 /run/g7", check=True)
 
@@ -3764,6 +3876,34 @@ def t_play():
                      f"echo pipewire=$({mgr} systemctl --user is-active pipewire.service pipewire.socket wireplumber.service "
                      f"| tr '\\n' ' ')", timeout=60)
         ev9.append(f"--- the services it reads (recorded)\n{o}")
+
+        # G12: who may set the keyboard's light.
+        kbd = "/org/freedesktop/UPower/KbdBacklight org.freedesktop.UPower.KbdBacklight"
+        other = "setpriv --reuid=65534 --regid=65534 --clear-groups --"
+        _, o = v.run(
+            f"s=$(loginctl list-sessions --no-legend | awk '$3==\"{u}\" && $4==\"seat0\" {{print $1}}' | head -1); "
+            "p=$(busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager GetSession s \"$s\" | cut -d'\"' -f2); "
+            "l=$(ls /sys/class/leds | grep capslock | head -1); b=/sys/class/leds/$l/brightness; "
+            "n=$(busctl call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetNameOwner s org.freedesktop.UPower | cut -d'\"' -f2); "
+            "echo \"session $s $(loginctl show-session $s -P Active)\"; echo \"light $l $(cat $b)\"; "
+            f"echo \"read $({mgr} busctl call org.freedesktop.UPower {kbd} GetMaxBrightness 2>&1)\"; "
+            f"echo \"upower $({mgr} busctl call org.freedesktop.UPower {kbd} SetBrightness i 0 2>&1)\"; "
+            f"echo \"upower-by-number $({mgr} busctl call $n {kbd} SetBrightness i 0 2>&1)\"; "
+            f"echo \"upower-other $({other} busctl call org.freedesktop.UPower {kbd} SetBrightness i 0 2>&1)\"; "
+            "echo 0 > $b; "
+            f"echo \"login-other $({other} busctl call org.freedesktop.login1 $p org.freedesktop.login1.Session SetBrightness ssu leds $l 1 2>&1)\"; "
+            "echo \"after-other $(cat $b)\"; "
+            f"echo \"login $({mgr} busctl call org.freedesktop.login1 $p org.freedesktop.login1.Session SetBrightness ssu leds $l 1 2>&1)\"; "
+            "echo \"after $(cat $b)\"; echo 0 > $b", timeout=90)
+        f12 = esp_fields(o)
+        checks12["UPower refuses the person at the screen, by name and by number"] = (
+            "Access denied" in f12.get("upower", "") and "Access denied" in f12.get("upower-by-number", ""))
+        checks12["UPower refuses another account"] = "Access denied" in f12.get("upower-other", "")
+        checks12["reading through UPower still answers"] = re.fullmatch(r"i \d+", f12.get("read", "")) is not None
+        checks12["the login service sets a light for the person in front"] = (
+            f12.get("session", "").endswith(" yes") and f12.get("login", "x") == "" and f12.get("after") == "1")
+        checks12["the login service refuses another account"] = bool(f12.get("login-other")) and f12.get("after-other") == "0"
+        ev12.append(o)
 
         # G11: the picture helper, in this user's session.
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "picture-guest.py"), "/run/g7/picture-guest.py")
@@ -4876,6 +5016,7 @@ def t_play():
     record("G9", title9, crit9, all(checks9.values()) and bool(checks9), f"checks: {checks9}\n" + "\n".join(ev9))
     record("G10", title10, crit10, all(checks10.values()) and bool(checks10), f"checks: {checks10}\n" + "\n".join(ev10))
     record("G11", title11, crit11, all(checks11.values()) and bool(checks11), f"checks: {checks11}\n" + "\n".join(ev11))
+    record("G12", title12, crit12, all(checks12.values()) and bool(checks12), f"checks: {checks12}\n" + "\n".join(ev12))
 
 
 # --- the development door (task T216, os/docs/dev-image.md) --------------------
@@ -6284,6 +6425,7 @@ TESTS["PD"] = t_product_dev_door  # the product refuses it
 TESTS["N1"] = t_node  # Node from source in the TEST image (task T231)
 TESTS["F1"] = t_fonts  # the image's font preferences and font caches (task T373)
 TESTS["DL1"] = t_delivery  # an app of ours on the shared framework, from a signed repository (task T245); records DL1, DL2 and DL3
+TESTS["BT1"] = t_bluetooth  # paired Bluetooth devices are kept (task T896); records BT1, BT2 and BT3
 TESTS["S2"] = t_esp_check  # a check of the ESP that hangs, fails or finds it dirty (task T308); records S2, S3 and S4
 
 

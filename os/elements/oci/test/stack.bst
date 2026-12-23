@@ -14,6 +14,8 @@ depends:
 - test/install.bst
 - test/sleep-evidence.bst
 - test/memory-tests.bst
+# Virtual Bluetooth controllers, to pair with (task T896).
+- test/btvirt.bst
 # Graphics test tools: anvil, the test clients, kmscube (task T069).
 - test/graphics.bst
 # Node, built from source, with the native module and script of its test

@@ -71,10 +71,13 @@ cache_elements() {
   printf '%s\n' rouge/bootc.bst rouge/bootc-config.bst
   if [ "${accounts}" = homed ]; then echo rouge/accounts-homed.bst
   else printf '%s\n' rouge/accounts.bst test/accounts-test-hook.bst test/session.bst; fi
-  printf '%s\n' rouge/machine-area.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst rouge/update.bst \
+  printf '%s\n' rouge/machine-area.bst rouge/bluetooth.bst rouge/upower-config.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst rouge/update.bst \
     rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst rouge/layerkeep.bst rouge/crash-logs.bst rouge/game-controllers.bst rouge/firmware.bst rouge/memory.bst rouge/fonts.bst rouge/not-opened.bst \
     rouge/flatpak.bst rouge/flatpak-config.bst rouge/xdg-desktop-portal.bst \
-    test/autologin.bst test/dev.bst test/install.bst test/sleep-evidence.bst test/memory-tests.bst test/node-addon.bst
+    test/autologin.bst test/dev.bst test/install.bst test/sleep-evidence.bst test/memory-tests.bst test/node-addon.bst test/btvirt.bst
+  # test/btvirt.bst, the last of these, is in the TEST image only and never in
+  # the product (T896): os/files/product-absent names it, and the build fails
+  # if a product image holds it. It is listed here to be kept in the cache.
   # The service skeleton with its tests, and two test elements of the TEST
   # image's stack: missing from this list until the review of 2026-12-21
   # (T411), so built again in every run (`check` below now says so).
