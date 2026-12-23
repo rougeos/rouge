@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:38Z
+updated: 2026-12-23T16:55Z
 ---
 
 ## Goal
@@ -74,3 +74,8 @@ Everything of the bar needs it: the system menu, the apps' menus, the Control Ce
   - The other fault (alive) was the check's: a line an app prints before render() is lost, because its console is joined to standard error only then. The check now counts the starts the compositor logs.
 - 2026-12-23T16:38Z The compositor's half on the merge with main (72db13bf6): hosted job gh-51382625333, bar_menus and the seven steps nearest to it, popup_parents among them, both renderers, 0 failed.
   - The variants of the catcher run on a hosted runner, with the coordinator's word (gh-51383226004); the build machine had no room.
+- 2026-12-23T16:55Z The slide's cause is found, and it is not where the last entry put it: a menu's surface is 24 points larger on each side for its shadow and takes the pointer there too, so the first menu's margin covers the bar's next title.
+  - How it showed: a menu opened from the second title leaves most of the first one free, and sliding back works.
+  - A second small patch for the renderer is proposed: kit/patches/rune/proposed/popup-shadow-takes-no-input.patch. Not compiled yet; hosted job gh-51387719530 builds it on the fork's work branch and runs the checks.
+  - The check alive passes: the bar's process was started once through all of it (gh-51383226004, four runs).
+  - The head is e3bab3b71, merged with tonight's batch on main.

@@ -5,7 +5,7 @@ status: queued
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:42Z
+updated: 2026-12-23T17:14Z
 parent: T625
 ---
 
@@ -69,3 +69,11 @@ Known before the design:
   - Core tests: 253 of 253. Package tests: 41 passed, 0 failed, 1 skipped (the machine lets no process make a namespace).
   - Going now at 338c60bec: the full run 51384468087 with x86_64 and macOS, 31 faults put back one by one, and the figures for 256 files.
   - Not checked: the format of the Rust. cargo fmt is not in the image the jobs run in.
+- 2026-12-23T16:54Z All 31 faults put back one by one are caught (21 in the core, 10 in the native module), on hosted arm64 runners at 338c60bec.
+  - 256 files: about 0.15 s for one call that opens them, on four processors and on two. The bound stays. The figures are in kit/docs/proposals/open-file.md.
+  - main (829a6291c) is merged, locally: pushed once the full run 51384468087 has ended.
+  - Found by the apps side: five tests of Files that stand in for the native module still speak its one-file form, and fail with this change. Files' own code needs none. The tests change in the same landing.
+- 2026-12-23T17:14Z The head for tree B is 4347faa88 (T850, T773, T921 and T925, merged with main 829a6291c), sent to the coordinator.
+  - On arm64 at 0a504093e: kit-core 275 of 275, the native module builds, package tests 41 pass, 0 fail, 1 skipped (gh-51389972728).
+  - 4347faa88 adds only Files' TypeScript: its openItem tests pass, 31 of 31.
+  - Not run: x86_64, and a full run of the merged head. Both come with the joint tree's run.

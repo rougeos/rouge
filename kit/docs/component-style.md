@@ -189,6 +189,31 @@ New text is written localized (D95, D217; how, in
   give it its own word. Another maker's app decides for itself; nothing translates a name its
   app wrote as plain text.
 
+## Names and descriptions
+
+What a screen reader says of an element is its name (`aria-label`; a control's `label`), then its
+role and state, then its description (`aria-description`). T544.
+
+- **The name is short, and says what the element is.** It is what the reader hears each time it
+  comes by, and what a person says to press it by voice.
+- **An element that holds a title and more is named by the title alone,** and described by the rest:
+  an empty state, a notice, a card. Its texts stay texts inside it, to be read one by one.
+
+  ```tsx
+  <Empty role="status" aria-label={t`No Tasks`} aria-description={t`Task files in this folder show here as they are written.`}>
+  ```
+
+- **Describe only what helps after the name:** what an empty place is for, what a setting does, why
+  a button cannot be pressed. Never the name again, nor the role or the state, which are said
+  already.
+- **An element given no name takes one from its texts** if it is of a kind that has one (a button, an
+  option, a status). That is right for a button with one word in it.
+  - The name of a status, an alert, a heading, a tab, an option, a switch, an item, a row or a cell
+    then stops at 400 bytes, at the end of a character, with nothing to say that it was cut.
+  - The name of a button, a link, a check box, a radio button or a plain menu item is all of its
+    texts, however long.
+  - So an element that may hold more than a few words is given a name.
+
 ## Files and parts
 
 - **One component a file; the file is named after it,** in lower camel case: `switch.tsx`

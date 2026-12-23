@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:58Z
+updated: 2026-12-23T17:20Z
 blocked: Waiting for feedback on the Attach and Save design. The real granting path depends on the portal.
 waiting: the owner
 parent: T651
@@ -152,3 +152,4 @@ A person should be able to attach a picture in another app, try several pictures
   - The staged picture example showed 01 Dawn.svg in Quick Look while Save As retained Cover.svg. The real dialogs and Kit overlays are unchanged. No portal, live input, push or workflow.
 - 2026-12-23T14:58Z Posted iteration 3 with ordinary Downloads in Attach and Save. The earlier example opened Documents with a custom sidebar shortcut. This is a sample correction. The portal and file selection behavior remain separate.
 - 2026-12-23T14:58Z blocked: Waiting for feedback on the Attach and Save design. The real granting path depends on the portal.
+- 2026-12-23T17:20Z Kit T935 is preparing the portal design. Apps will review the handoff and owns the chooser. T845 already covers early cancellation and two independent callers. T936 will check multiple documents and folder choices without changing this preview.

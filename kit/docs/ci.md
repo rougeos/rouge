@@ -525,6 +525,8 @@ takes 2 s on the remote machine (20261223-120712-8acf), beside its app's bundle,
 `list-top` (T874: a list shown with one row first in view), `long-press` (T872: a press held still,
 by a real pointer) and `scroll-place` (T549: scroll views that open where they were left; 3 s on a
 hosted runner) are in shard 1.
+`description` (T544: an element's name and description, read from outside the app) takes 1 s on a hosted
+runner (arm64, gh-51395234365), beside its app's bundle, and is in shard 4.
 
 `launch-token` (T511: a press in a bar brings an open app's window forward, and the same start without
 the press's token does not; T773: so does a start by the app's id, `startApp`, running or not) took 7 s on the remote machine (20261223-085312-84dc), its own build of
@@ -693,6 +695,11 @@ it runs, so they are not checked; x86_64 Macs are not built for. A patched rende
 `scroll-into-view` (T779) runs there too, the same script and app as the Linux part of that name: it
 drives the app through the inspect interface and posts no input, so it is never UNJUDGED. Its one check
 that needs real keys, the focus ring's, is Linux's only.
+
+`description` (T544) runs there too, the same script and app as the Linux part of that name: an element's
+name and description read from outside the app, there through the system's accessibility interface
+(`macax.swift`, compiled by the check). It posts no input. UNJUDGED where the system does not let the
+check read other apps.
 
 Its last check, `macos.fs` (T641, T690, T726), runs the tests of `@rouge-kit/fs` with the module just
 built: the rename and the move that never replace another item and the open that takes only a regular

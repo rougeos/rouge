@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:34Z
+updated: 2026-12-23T17:17Z
 parent: T497
 ---
 
@@ -15,7 +15,7 @@ In the 760 × 560 Onboarding recovery example, a large Checkbox in a 412-point c
 
 ## Done when
 
-- [ ] Offer a shared way to keep the complete confirmation visible at this width with a large type size. Keep the check mark aligned and the full label accessible and clickable.
+- [x] Offer a shared way to keep the complete confirmation visible at this width with a large type size. Keep the check mark aligned and the full label accessible and clickable.
 - [ ] Check both themes, keyboard focus and short labels. Tell Apps which behavior to use in T497.
 
 ## Log
@@ -36,3 +36,8 @@ In the 760 × 560 Onboarding recovery example, a large Checkbox in a 412-point c
   - One-line labels: the row's height and the mark's place are the same on both, at the three sizes.
 - 2026-12-23T16:08Z Pictures, hosted job gh-51373990802: a one-line label is drawn as before in every picture of the canvas, but for one pixel at its end in "Control sizes" (1 to 13 steps of 255), probably ink that the old clipping cut. Waits for T860's job, then the one hosted run for both.
 - 2026-12-23T16:34Z In the hosted job gh-51380003157 the label's check passes three times over again. The one hosted run for this and T860 is started on 8113aa737, with main merged in.
+- 2026-12-23T17:03Z The run 51383190700 (8113aa737) has ended, and everything about the labels passes in it. Its one fault is a page of T860's, repaired in 6e345e82e.
+- 2026-12-23T17:17Z In the coordinator's tree A, with T860 (6e345e82e). For Apps, T497: once it is on main there is nothing to pass and nothing to work around.
+  - A Checkbox's label that is too long for its row wraps by itself, at every size. The box stays on the first line, and every line can be pressed.
+  - Give the row `min-h-*` and not a fixed height, so that it can grow.
+- 2026-12-23T17:17Z checked: Offer a shared way to keep the complete confirmation visible at this width with a large type size. Keep the check mark aligned and the full label accessible and clickable.

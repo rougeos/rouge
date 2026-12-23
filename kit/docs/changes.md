@@ -192,6 +192,13 @@ Each entry says what changed, and one of:
   `Menu`, a `MenuBar` or a `ContextMenu` in a `<ShellSurface>` opens in a surface of its own, under a
   bar of any height, and has the keyboard while it is open, though the bar never takes it. Nothing
   is written differently from a window. A screen reader does not read such a menu yet.
+- **New. An accessible description: `aria-description`** (T544; [component-style.md](component-style.md),
+  "Names and descriptions"). A longer text that a screen reader offers after the name, on any element.
+  - An empty state, a notice or a card is named by its title (`aria-label`) and described by its
+    sentence. Before, it was named by all of its texts, or the sentence was left out.
+  - The name that a status, an option, a row or a cell takes from its own texts stops at 400 bytes; a
+    button's is all of its texts. Give a name to what may hold more than a few words.
+  - The inspect interface's tree has it as `description`.
 
 - **New. An element can appear from, and leave to, a size you choose** (T310; docs/protocol.md,
   "From and to a size").

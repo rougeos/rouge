@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:53Z
+updated: 2026-12-23T17:06Z
 waiting: the owner
 preview: canvas kit/t868-sign: Screen kept on: what to choose; Screen kept on: to try
 ---
@@ -120,3 +120,6 @@ A closed lid, or choosing Sleep, always wins.
   - A line back that is not one of the two agreed, or over 512 bytes, ends what the bar can say until it starts again.
 - 2026-12-23T16:53Z Head 3465ebef1 for the joint tree of tonight's batch: main merged at 829a6291c, both sides of three conflicts kept.
   - A short hosted job checks this head, and 24 faults run on the head before it. The coordinator starts the full run on the joint tree.
+- 2026-12-23T17:06Z Head 3465ebef1 is ready for the joint tree. Hosted job gh-51387230085 on it passes: build, lint, 257 unit tests, and the steps kept_awake, sandboxed, connections, activation, pieces and focus_feed on both renderers.
+  - 24 faults put in on purpose on the head before the merge (a92c9601d) are each found (hosted jobs gh-51386520852, gh-51386531552, gh-51386549384).
+  - Not done: a full desktop run of the new rule. The coordinator starts it on the joint tree.
