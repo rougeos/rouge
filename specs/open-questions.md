@@ -121,7 +121,6 @@ Numbers are given out in ranges, so that two coordinators never take the same on
 | Q507 | How long should a sort change stay in one window, and should there be an explicit way to remember it for a folder across windows? | owner | [Files comparison](16-files-app.md#folder-sort-options) (T637) | The owner leans toward one default with local changes and asked to compare the options. Window restoration under D501 remains separate. |
 | Q512 | How should Preview open a second document and size a new PDF window? | owner | [Preview](17-first-party-apps.md) (T685, T668) | D522 covers image scale. The two remaining choices concern new windows. Keep restored windows separate (D501). |
 | Q517 | How broadly should Files remember a choice of Large Icons, List or Columns? | owner | [Folder views](16-files-app.md#folder-views) (T786) | D501 covers restoring a working window. T637 covers sort order separately. |
-| Q518 | Should Task Manager ship with the desktop or receive read-only usage data in a Flatpak? | owner | [First-party apps](17-first-party-apps.md) (T787) | T788 covers CPU and memory for this account’s running apps. Q503 covers visibility and actions. |
 | Q519 | Should transfers continue when Files quits? | owner | [Files](16-files-app.md#copy-and-move-progress) (T799) | D225 covers closing the last window. T797 compares ways to show ongoing work. |
 | Q520 | Who may see individual storage totals for other accounts? | owner | [Settings](17-first-party-apps.md#storage-in-settings) (T805) | T803 covers accounting. No access to another person’s files is proposed. |
 
@@ -451,3 +450,4 @@ Questions that were answered by a finding, not by a choice.
 | D520 | [Ask whether to keep data when moving an app to Trash](../decisions/D520-files-app-removal.md) (T771). | 2026-12-23 | Owner |
 | D521 | [Route Open and Save requests through the shared desktop portal service](../decisions/D521-file-dialog-portal.md). Resolves Q513 (T692) and refines D509. | 2026-12-23 | Owner |
 | D522 | [Preview uses one screen point per image pixel at 100%](../decisions/D522-preview-image-scale.md). Settles the image scale in Q512 (T643, T685). | 2026-12-23 | Apps coordinator following the owner’s preference |
+| D523 | [Ship Task Manager with the desktop and read this account’s app usage directly](../decisions/D523-task-manager-delivery.md). Resolves Q518 (T787). | 2026-12-23 | Owner |

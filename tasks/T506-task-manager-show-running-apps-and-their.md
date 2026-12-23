@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-t506
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T13:36Z
-waiting: the owner
+updated: 2026-12-23T14:13Z
 parent: T118
 preview: canvas kit/t506-app: Running apps
 ---
@@ -20,6 +19,9 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-23T12:11Z agent, iteration 1: Running apps shows 12 fictional apps with generated readings. No live processes are read or controlled.
   - Try searching for Splice Room and sorting by CPU or Memory. In this sample, 100% CPU means one full core.
   - your turn: Does this layout work for comparing apps, or what would you change?
+- 2026-12-23T14:13Z owner: Position of the texts at the bottom are weird.
+- 2026-12-23T14:13Z agent, state: seen
+- 2026-12-23T14:13Z agent, state: I’m checking the two labels at the bottom together and at narrower widths. I’ll keep the table and search unchanged.
 
 ## Done when
 
@@ -78,3 +80,4 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-23T13:36Z Verified the published Kit source files against b34b4f855. The unchanged controller passed the isolated TypeScript check and 33 checkpoints over generated unit files. A second unit added its memory immediately while CPU waited for a baseline. A reset suppressed only CPU, and an all-zero unit suppressed only memory. Idle CPU stayed at zero.
   - The real Kit worker read only the generated folder. Two units totaled 1,000 MB excluding file cache, then one totaled 640 MB. A missing desktop entry hid the unmatched row in the trial. An empty registry, unknown registry and noService stayed distinct. Closing the last watch cleared the published state and remount started without a baseline.
   - A separate controlled source confirmed the controller preserves explicit numeric zeros and undefined fields independently. The worker itself converts a zero memory sum to unknown. T773 names and icons remain fixtures. T787, Q503 and actions remain open. No live samples, preview changes or app launch.
+- 2026-12-23T14:12Z T787 settles delivery. Ship with the desktop and read this account’s running app usage directly through Kit T788. No new service or action permissions. Keep broader visibility and controls in Q503.
