@@ -5,7 +5,8 @@ status: in-progress
 owner: t1002-files-invoke
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:54Z
+updated: 2026-12-23T19:58Z
+blocked: The design handoff is reviewed. Waiting for Kit T1001 and the T644 design review before connecting the row action. Installed and accessibility checks remain open.
 parent: T644
 ---
 
@@ -37,3 +38,12 @@ Use existing Files controllers in an isolated nonvisual trial. Do not open actua
 - 2026-12-23T19:53Z Sent the isolated patch to Apps for review. Integration needs the T644 sample to implement the current window getter and keep listing identity across selection renders. Keep the actual Table and installed accessibility checks for the approved design. The registered T644 preview is untouched.
 - 2026-12-23T19:53Z blocked: Awaiting Apps review of the isolated controller patch and integration with T644. Installed and accessibility checks follow design approval.
 - 2026-12-23T19:54Z unblocked: Reviewed the three-file trial. Preserve it on an isolated work branch and check how the existing design can provide a stable listing and a current selection. No change to the owner’s preview.
+- 2026-12-23T19:54Z Preparing a signed local copy with only the three reviewed files. The staged diff using the same seven-character object ids matches the reviewed patch byte for byte. The T644 design integration stays in separate scratch.
+- 2026-12-23T19:55Z Signed local 90c955b30 on kit/t1002-files-invoke from b7b300fd6. Its three-file diff matches the reviewed patch. No push.
+  - For the isolated T644 integration, keep current navigation and the six sample chooser cases. Kit’s TargetApp describes the offered apps. The draft isOpenable control remains on T1001.
+- 2026-12-23T19:56Z The separate seven-file T644 design patch passed the Files typecheck on 90c955b30. The fake window now publishes its exact selection synchronously and keeps folder snapshots stable. Table forwards the invoked keys directly. The keyboard command still reads the rendered selection.
+  - T860 is present in the shared Dialog. T1001 still supplies row eligibility and the edit guard separately. No design rendering, behavior checks, actual handoff or owner preview change. The signed branch is clean.
+- 2026-12-23T19:56Z blocked: Awaiting coordinator review of the T644 design patch and Kit T1001 for Table eligibility. Installed and accessibility checks follow the approved design.
+- 2026-12-23T19:57Z Reviewed the handoff from the T644 sample. Keep the sample listing stable and read the current selection for the invoked keys. Preserve the existing navigation commands in T967 and the multi-document operation in T921.
+  - The signed change 90c955b30 remains separate from the registered preview. Kit T1001 will supply the row eligibility and edit checks.
+- 2026-12-23T19:58Z blocked: The design handoff is reviewed. Waiting for Kit T1001 and the T644 design review before connecting the row action. Installed and accessibility checks remain open.
