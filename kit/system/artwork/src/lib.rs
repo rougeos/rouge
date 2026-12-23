@@ -31,6 +31,7 @@ use std::time::{Duration, Instant};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
 use address::Address;
+pub use player::MAX_BODY;
 use song::Wanted;
 
 /// The whole of a run, the decoder's time in it. The unit ends what is left a second later.

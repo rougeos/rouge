@@ -13,8 +13,8 @@ refused in the player's words, one the player cannot do, in order behind a slow 
 does not answer (a write and a read, each bounded, from its first or later), one that speaks while
 it is read, text of any length and with control characters, a flood of changes held to ten lines a
 second, the cap (a player's place taken when it goes), one player's change among 31 that speak
-without end, a start among three at full speed, and the helper at rest: no line and no wakeup of any of its threads in 10 seconds, a
-player playing.
+without end, a start among three at full speed, one that says 20 MB, and the helper at rest: no line
+and no wakeup of any of its threads in 10 seconds, a player playing.
 The track's length and position: read with the track, moving while it plays (and nothing said
 while it does), still when paused, a seek, a storm of seeks held to ten lines a second, a new
 track never with the last one's position, a stream with no length, lengths, positions and rates
@@ -729,6 +729,25 @@ try:
     report(was and v and v["player"] != was["player"] and v["appId"] == "org.example.back", "one-that-comes-back-is-another", f"{was and was['player']}, then {json.dumps(v)}")
     back.quit()
     close(other)
+
+    # One that says more than any player does (20 MB of title): it is not opened, nobody sees it, and it
+    # is not asked again. Another is followed beside it, and the helper keeps nothing of it.
+    big = Fake("big", sayReads=True)
+    big.called(0.5); out.drain(); big.reads = 0
+    was = anonymous(helper.pid)
+    big.tell({"title": "x" * 20_000_000, "status": "Playing"})
+    beta.tell({"title": "beside it", "status": "Playing"})
+    v, seen = until_value(out, lambda v: v["title"] == "beside it", 3.0)
+    big.called(1.0); asked = big.reads
+    big.tell({"title": "small", "status": "Paused"}); big.tell({"status": "Playing"})
+    big.called(1.0)
+    seen += out.drain()
+    is_seen = any(value(line) and value(line)["appId"] == "org.example.big" for line in seen)
+    report(v is not None and not is_seen and asked >= 1 and big.reads == asked, "one-that-says-too-much-is-left-out",
+           f"{'another shown' if v else 'nobody shown'} beside it, {'seen' if is_seen else 'not seen'}, asked {asked} times and then {big.reads - asked}")
+    grown = anonymous(helper.pid) - was
+    report(grown <= 3072, "and-nothing-of-it-is-kept", f"{grown} kB more than the {was} before")
+    big.quit()
     beta.tell({"status": "Paused"})
     out.drain(0.8)
 

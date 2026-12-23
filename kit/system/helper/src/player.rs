@@ -47,6 +47,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use futures_lite::{StreamExt, future, stream};
+use kit_artwork::MAX_BODY;
 use kit_artwork::process::Process;
 use kit_artwork::song::{Digest, song};
 use serde_json::{Value as Json, json};
@@ -110,8 +111,8 @@ enum Event {
     Signal(Message),
     /// The bus's list of players was read.
     Listed(Result<Listed, Failure>),
-    /// A player was read, or did not answer.
-    Read(Who, Option<Answer>),
+    /// A player was read; or not, and what is known of it then.
+    Read(Who, Result<Answer, Known>),
     /// A write's call ended.
     Called(u64, Json),
     /// The run for a picture ended.
@@ -317,10 +318,15 @@ async fn follow(
                     }
                     // The last one asked for: it began after all that the player has said.
                     let is_last = !reads.is_wanted(&who.owner);
-                    was_read = (is_last && asker.is_reading(&who.owner)).then_some(answer.is_some());
+                    was_read = (is_last && asker.is_reading(&who.owner)).then_some(answer.is_ok());
                     match answer {
-                        Some(answer) => model.read(&who.owner, answer, is_last),
-                        None => model.not_read(&who.owner),
+                        Ok(answer) => model.read(&who.owner, answer, is_last),
+                        Err(known) => {
+                            if known == Known::TooLarge {
+                                reads.forget(&who.owner);
+                            }
+                            model.not_read(&who.owner, known);
+                        }
                     }
                 }
             }
@@ -498,21 +504,29 @@ fn spawn_read(conn: &Connection, tx: &Sender<Event>, outside: &Arc<Outside>, who
             let reply = conn.call_method(Some(who.owner.as_str()), PATH, Some(PROPERTIES), "GetAll", &(PLAYER_INTERFACE,)).await?;
             // The position in it is as of its answer.
             let at = Instant::now();
-            let says = reply.body().deserialize()?;
+            let body = reply.body();
+            if body.len() > MAX_BODY {
+                return Ok(None);
+            }
+            let says = body.deserialize()?;
             // Asked of the bus, not of the player. One whose app is not known is still a player.
             let app = Process::behind(&conn, &who.owner).await.ok().and_then(|p| p.app(outside.group_of, &outside.units));
-            zbus::Result::Ok(Answer { app, says, at })
+            zbus::Result::Ok(Some(Answer { app, says, at }))
         })
         .await;
         let answer = match read {
-            Ok(Ok(answer)) => Some(answer),
+            Ok(Ok(Some(answer))) => Ok(answer),
+            Ok(Ok(None)) => {
+                eprintln!("kit-system: player: a player answered with more than {MAX_BODY} bytes; left out until it goes");
+                Err(Known::TooLarge)
+            }
             Ok(Err(e)) => {
                 eprintln!("kit-system: player: cannot read a player: {}", words_of(&e));
-                None
+                Err(Known::No)
             }
             Err(_) => {
                 eprintln!("kit-system: player: a player did not answer in {} s; left out until it changes", CALL_LIMIT.as_secs());
-                None
+                Err(Known::No)
             }
         };
         let _ = tx.send(Event::Read(who, answer)).await;
@@ -807,6 +821,9 @@ enum Known {
     Yes,
     /// Its last read had no answer: what it said before may be true no more.
     No,
+    /// It answered with more than any player says, which was not opened. It is as if it were not
+    /// there, and is not read again, until it goes.
+    TooLarge,
 }
 
 /// What the source reads of a player, and nothing else: its last answer.
@@ -918,16 +935,18 @@ impl Model {
                 _ => Heard::Nothing,
             };
         }
-        let Some(p) = self.players.get_mut(sender.as_str()) else { return Heard::Nothing };
-        if member.as_str() == "PropertiesChanged" {
-            let body = signal.body();
+        let Some(p) = self.players.get_mut(sender.as_str()).filter(|p| p.known != Known::TooLarge) else { return Heard::Nothing };
+        let body = signal.body();
+        // A larger one is not opened: what the player answers to its read counts.
+        if member.as_str() == "PropertiesChanged" && body.len() <= MAX_BODY {
             let Ok((interface, values, without)) = body.deserialize::<(&str, HashMap<&str, Value<'_>>, Vec<&str>)>() else { return Heard::Nothing };
-            // One that did not answer may again, now that it speaks.
-            if p.known != Known::No && (interface != PLAYER_INTERFACE || !values.keys().chain(&without).any(|name| TAKEN.contains(name))) {
+            if interface == PLAYER_INTERFACE && values.keys().chain(&without).any(|name| TAKEN.contains(name)) {
+                if let Some(Value::Str(status)) = values.get("PlaybackStatus") {
+                    p.says(Status::of(status.as_str()), &mut self.counts);
+                }
+            } else if p.known != Known::No {
+                // One that did not answer may again, now that it speaks, whatever it says.
                 return Heard::Nothing;
-            }
-            if let Some(Value::Str(status)) = values.get("PlaybackStatus") {
-                p.says(Status::of(status.as_str()), &mut self.counts);
             }
         }
         Heard::Change(sender.to_string())
@@ -977,10 +996,10 @@ impl Model {
         p.can = ["CanPlay", "CanPause", "CanGoNext", "CanGoPrevious"].map(|key| is_controlled && can(key));
     }
 
-    /// A player did not answer.
-    fn not_read(&mut self, owner: &str) {
+    /// A player was not read: `known` is what is known of it now.
+    fn not_read(&mut self, owner: &str, known: Known) {
         if let Some(p) = self.players.get_mut(owner) {
-            p.known = Known::No;
+            p.known = known;
         }
     }
 
@@ -1354,8 +1373,30 @@ mod tests {
             assert_eq!(m.heard(&nothing), Heard::Nothing, "{nothing:?}");
         }
         // One that did not answer is asked again, whatever it says.
-        m.not_read(":1.a");
+        m.not_read(":1.a", Known::No);
         assert_eq!(m.heard(&change("a", PLAYER_INTERFACE, &[("Volume", Value::from(0.5f64))], &[])), again);
+        // But its state is its own interface's to say.
+        assert_eq!(m.heard(&change("a", PREFIX, &[("PlaybackStatus", Value::from("Playing"))], &[])), again);
+        assert_eq!(m.heard(&change("a", PLAYER_INTERFACE, &[paused()], &[])), again);
+        assert_eq!(m.heard(&change("a", PREFIX, &[("PlaybackStatus", Value::from("Playing"))], &[])), again);
+        assert_eq!((m.players[":1.a"].said, m.players[":1.a"].heard), (Status::Paused, None));
+    }
+
+    #[test]
+    fn more_than_any_player_says_is_not_opened() {
+        let mut m = Model::default();
+        add(&mut m, "a", "Paused", false);
+        let playing = |size: usize| change("a", PLAYER_INTERFACE, &[("PlaybackStatus", Value::from("Playing")), ("Metadata", Value::from("x".repeat(size)))], &[]);
+        assert_eq!(m.heard(&playing(MAX_BODY)), Heard::Change(":1.a".to_string()), "it is read, and its answer counts");
+        assert_eq!(m.players[":1.a"].said, Status::Paused);
+        m.heard(&playing(MAX_BODY - 4096));
+        assert_eq!(m.players[":1.a"].said, Status::Playing);
+        // Its answer was too large: it is as if it were not there, and is asked no more.
+        m.not_read(":1.a", Known::TooLarge);
+        assert_eq!(m.heard(&playing(1)), Heard::Nothing);
+        assert_eq!(line(&m)["value"]["isPresent"], json!(false));
+        assert!(m.name_lost(&format!("{PREFIX}.a"), ":1.a"));
+        assert!(m.name_owned(&format!("{PREFIX}.a"), ":1.a", false), "once it has gone it may come again");
     }
 
     #[test]
@@ -1468,7 +1509,7 @@ mod tests {
         // One that has come and not answered yet hides nothing.
         come(&mut m, "slow", false);
         assert_eq!(shown(&m), "a");
-        m.not_read(":1.slow");
+        m.not_read(":1.slow", Known::No);
         assert_eq!((line(&m), m.song().is_none()), (json!({ "source": SOURCE, "state": "unknown" }), true));
         // One plays: the last to start is shown, be it another.
         add(&mut m, "b", "Playing", false);
@@ -1476,9 +1517,9 @@ mod tests {
         read(&mut m, "a", "Paused", true);
         assert_eq!((shown(&m), m.song().is_some()), ("a".to_string(), true));
         // What one that answered before said is not known any more.
-        m.not_read(":1.b");
+        m.not_read(":1.b", Known::No);
         assert_eq!(line(&m)["state"], "unknown");
-        m.not_read(":1.a");
+        m.not_read(":1.a", Known::No);
         read(&mut m, "b", "Playing", true);
         read(&mut m, "slow", "Paused", true);
         assert_eq!(shown(&m), "b");
