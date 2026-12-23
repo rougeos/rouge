@@ -36,9 +36,11 @@ So a crash of Files is covered whoever answers the portal, and a hang is not.
 | A fault in it takes along | nothing more than Files | the dialogs | every portal of the desktop, until it is started again |
 | What must be reviewed | Files, a whole app, reached by every sandbox | a small program | a small program, reviewed once for all portals |
 
-**Decided by the kit coordinator on 2026-12-23: the desktop's portal service,** as agreed on 2026-12-21
-(T340), one service of the desktop for every portal. The apps coordinator has asked the owner about the
-side of Files in it (T692); Files is not tied to it before that answer.
+**Decided by the owner on 2026-12-23: the desktop's portal service** (T692, D521: "Use the shared desktop
+portal service"), one service of the desktop for every portal (T340). Files draws each dialog, and the
+service ends a request that Files no longer answers, without ending Files or a copy it is making. A person
+who is still choosing has no time limit. Which access an app gets to an opened file is a separate question
+(T625).
 
 The service draws nothing and reads no file of the person's. The dialogs become two of its interfaces, so
 this adds no process of its own, as the apps coordinator prefers. It does change the order: the service
@@ -257,18 +259,17 @@ Once the compositor has its part (T664):
 
 Both outside readers read this design and the code before anything merges.
 
-## 10. For the owner
+## 10. Decided by the owner
 
-**What an Open gives a sandboxed app:** reading and writing (the kit coordinator's pick, and ours), or
-reading only.
+**What an Open gives a sandboxed app** (D239, 2026-12-23): reading and saving. An app that says it only shows
+files gets reading only. The service reads that word from the installed app's entry, by the id the portal
+names, and answers `writable` in every case ([open-file.md](open-file.md), "An app that only shows files").
 
-- **With reading only, the editors people have cannot save.** The portal refuses to open the file for
-  writing, and no app gets more access without another dialog. GNOME's text editor then says "Failed to
-  save document", and the person has to find Save As (read).
-- **The usual dialog gives both.** GTK's gives writing unless its box "Open files read-only" is ticked
-  (read).
-- What it costs: a person who picks a file for a look has let that app change it.
+- **Why not reading only for all:** the editors people have could not save. The portal refuses to open the
+  file for writing, and GNOME's text editor then says "Failed to save document" (read).
+- **What it costs:** a person who picks a file for a look has let that app change it, unless the app has the
+  word.
 
-Whatever the answer, a dialog of a hung Files stays on the screen until Files goes on or is quit, since
-Files draws it (D509). An app that is not ours can also leave its dialog open, if it closes the window
-that asked and does not give up the request.
+**What stays:** a dialog of a hung Files is on the screen until Files goes on or is quit, since Files draws
+it (D509). An app that is not ours can also leave its dialog open, if it closes the window that asked and
+does not give up the request.

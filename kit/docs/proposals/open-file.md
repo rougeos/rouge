@@ -255,11 +255,9 @@ namespaces is skipped. Nor a real Flatpak, nor Files as the caller: both are rea
 
 ## Known limits
 
-- **A sandboxed app can change the file it is opened with.** Flatpak's file forwarding always asks for
-  reading and writing, and nothing in the app or its entry changes that (tried on the image by the OS
-  coordinator, T701). Reading alone is possible: this code would give the document itself, with that right
-  only, and start the app with the path it got. Which apps get which right is the owner's question on T625,
-  the same as for an Open dialog. Until it is answered, no app may say that it cannot change the file.
+- **A sandboxed app can change the file it is opened with,** as the owner has decided (D239). For an app that
+  only shows files, the next section says how it gets reading alone. Until that is built, no app may say
+  that it cannot change the file.
 - **A name that is not text goes to no app where there is a user manager:** the bus carries only text. The
   answer is `nameNotCarried`, and nothing starts. An app that takes an address (`%u`) could be given one,
   since an address is always plain letters; it is held to the same rule, so that the answer for a file does
@@ -274,6 +272,62 @@ namespaces is skipped. Nor a real Flatpak, nor Files as the caller: both are rea
   opening (T690) replaces this.
 - **Only shells are known by name.** An entry that gives the file's name to another program as its code
   (`python -c %f`) is taken: its own author asked for that, and could as well run anything else.
+
+## An app that only shows files (D239; the form is proposed, not built)
+
+The owner's ruling of 2026-12-23: a file that a person gives to an app, from Files or in an Open dialog, is the
+app's to read and to save. "An app that says it only shows files gets reading only."
+
+**How it says so:** one word beside the kinds it opens.
+
+```json
+"kit": { "id": "com.rougeos.Preview", "opens": ["image/png", "application/pdf"], "opensReadOnly": true }
+```
+
+- It is for the whole app and every file it opens. Left out: reading and saving. An app that later learns to
+  save takes the word out.
+- It does not need `opens`: Mail only reads what a person attaches, whatever kinds it opens itself.
+- It says nothing about a Save dialog. The file a person names there is the app's to write.
+- **Where it is read:** `kit-react package` and `service-files` write it into the desktop entry as
+  `X-Rouge-OpensReadOnly=true`. Flatpak keeps the line when it installs the app (read in its source, 1.18.6).
+  Both ways read the installed entry named after the app's id. Nobody asks the running app.
+
+**What each way does with it:**
+
+| | An app in a sandbox that has the word | Any other app in a sandbox |
+| --- | --- | --- |
+| From Files, and any `openFile` | Our code gives the document to the app itself, with the right to read alone (`AddFull` of the document portal), and starts the entry with the path it got, without Flatpak's forwarding marks | the entry as it is: Flatpak gives both |
+| An Open dialog | the backend answers `writable: false` | it answers `writable: true` |
+
+- **If the document cannot be given with reading alone, nothing starts** (`startFailed`). It never falls back to
+  both rights.
+- Tried on the image by the OS coordinator (T701, T576): the app reads the file, and cannot write, remove
+  or change it. No patch of Flatpak is needed, and no new dependency: our bus client can pass an open file.
+
+**What the word does not do:**
+
+- **An app outside a sandbox is not held to it.** It runs as the person, who can write the file.
+- **An app that may see the file's folder anyway** can write there by the file's own path.
+- **It takes nothing back.** A file given with saving before the app had the word can stay so.
+- **A third way in is the portal's own.** When a sandboxed app asks the portal to open a file in another app,
+  the *asking* app says whether it may be written, and by default it may not (read in the portal's source,
+  1.22.1). So an attachment opened from a sandboxed Mail in an editor cannot be saved over, and Mail could
+  give a viewer the right to write. Neither is what D239 says of the other two ways. It matters once
+  `OpenURI` is served.
+- **Files dropped or pasted into an app,** and a folder picked in a dialog, are not in the ruling.
+
+**To settle:**
+
+1. The spelling, `opensReadOnly`. It stands with `opens` and `opensWithin`, and is right for Mail too, which
+   `onlyShowsFiles` is not.
+2. An app that is not ours and has the line in its entry. Lean: held to it like ours. It only gives a right
+   up, and telling the two apart would be more code. Whether we tell other authors about it is D239's open
+   point.
+
+**Checks when it is built:** the declaration's (not a boolean, an app with no window); the word in the
+package's entry and in the service files' one; a stand-in for the document portal that sees `read` alone for
+an app with the word, no call for one without, and no start when it refuses. On the image, by the OS
+coordinator: a viewer cannot save, an editor can, and neither sees the file beside it.
 
 ## The chooser, and Files drawing it (step 2, not built)
 
