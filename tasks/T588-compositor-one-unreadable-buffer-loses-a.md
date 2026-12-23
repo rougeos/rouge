@@ -5,7 +5,7 @@ status: in-progress
 owner: blur agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T03:52Z
+updated: 2026-12-23T04:01Z
 ---
 
 ## Goal
@@ -21,7 +21,7 @@ Not measured yet: a client that reconnects and repeats it, which would lose a fr
 ## Done when
 
 - [x] The probe as a check that fails on main: the frame in which a client's buffer cannot be read is still drawn for everyone else, on both painters
-- [ ] What that client's surface shows in that frame, and that the client is ended as today, written in the README; no frame lost when it reconnects and repeats, measured over a hundred rounds
+- [x] What that client's surface shows in that frame, and that the client is ended as today, written in the README; no frame lost when it reconnects and repeats, measured over a hundred rounds
 - [ ] The cost of the cure on a frame with nothing wrong: none measurable, with the figures
 
 ## Log
@@ -56,3 +56,10 @@ Not measured yet: a client that reconnects and repeats it, which would lose a fr
   - Both headless painters and both screen paths. The frame log counts these frames (spared); the log line is limited to the first three and each power of two.
   - The first cure (drop the ended client's surfaces) is taken back.
   - Job 20261223-035222-8a28: build, unit cases, clippy, and the unreadable, faults, painter, materials and cursor_pictures steps on both painters.
+- 2026-12-23T04:01Z The cure works. Job 20261223-035222-8a28 at 51ed2756d:
+  - pixman: 100 rounds, frames not drawn 0, drawn again at once 100, clients ended 100, a frame drawn after each cut 100 of 100. On main's code the same check lost 100 of 100.
+  - OpenGL ES: 100 rounds, nothing lost, nothing drawn again, the clients live on (the buffer was uploaded at commit).
+  - faults, painter, materials and cursor_pictures on both painters: 350 passed, 0 failed, 0 panics. Unit cases 133 of 133.
+  - clippy failed on one thing: the merge brought the probe's pool-cut command from both sides; the duplicate is gone in 1ed5133e5.
+  - Job 20261223-040124-779b at 1ed5133e5: clippy, and the unreadable step with the cost of the wrapper on whole frames of eight windows.
+- 2026-12-23T04:01Z checked: What that client's surface shows in that frame, and that the client is ended as today, written in the README; no frame lost when it reconnects and repeats, measured over a hundred rounds

@@ -5,7 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-23T03:56Z
+updated: 2026-12-23T04:00Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T034
@@ -98,3 +98,7 @@ Lean: 1
   - Confirmed in the fitting's rule (icon-fit.ts): a 1 px line is put with its center on a half pixel, and an icon's center line is on a whole pixel at 16, 14 and 12 px alike, so the fitted plus sits half a pixel to the right and down. The note never looked at centering: a miss of the comparison.
   - It is a matter of parity, not of the rule's detail: a 1 px line cannot be centered in a box of an even number of pixels.
   - Next: candidates for the lines on an icon's center, shown on the same page (left centered and soft as today; or two pixels wide and centered), before the owner chooses.
+- 2026-12-23T04:00Z Started the centered-lines candidates on branch kit/t041-center (worktree, from origin/main).
+  - Plan: two variants of mixed in icon-fit.ts (center stem kept soft; kept at 2 px), with symmetric rounding of ties so mirror symmetry holds; a measurement of symmetry and center shift over the whole set; two rows and a boxed strip in the canvas entries; pictures at scale 1.
+- 2026-12-23T04:00Z The owner, 2026-12-22, to the coordinator, on centered lines: "What do other systems do?"
+  - The coordinator answers from what it knows and has it verified from the makers' public guidelines by a research agent, whose findings go into the note beside the candidates.
