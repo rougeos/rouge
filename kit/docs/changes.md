@@ -29,6 +29,21 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. A rename that never replaces another item: `@rouge-kit/fs`** (T641, D505;
+  [packages/fs/README.md](../packages/fs/README.md)).
+  `renameWithoutReplacing(directory, from, to)` renames an entry of an open directory only if the
+  new name is free, in one call of the system's, so a file another program creates meanwhile is
+  kept.
+  - `directory` is a `FileHandle` or a descriptor; each name is a string, or a `Uint8Array` for a
+    name that is not text.
+  - It gives a `kind`: `renamed`, `exists`, `missing`, `unsupported`, `invalidName` (with `name`,
+    `from` or `to`) or `failed` (with the system's `code`).
+  - An SMB share always answers `unsupported`, and so does NFS: neither can promise it.
+  - On `unsupported`, tell the person: never fall back to a check and `node:fs`'s `rename`.
+  - To use it: add `"@rouge-kit/fs": "*"` to the app's dependencies, run `npm install` at the root,
+    and build the native module again (an older one makes the call reject, and says so).
+  - A Rust app has the same operation as `kit_core::fs::rename_without_replacing`.
+
 - **Note. Autocorrect also corrects the common slips: "teh" becomes "the"** (T343; the owner's
   choice; `crates/autocorrect/README.md`). On Linux, in a field that corrects (a `TextArea` as it
   is, or `spelling="correct"`).

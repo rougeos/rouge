@@ -17,7 +17,8 @@ kit-autocorrect.workspace = true
 kit-backend-rune.workspace = true
 napi = { version = "=3.17.0", default-features = false, features = ["napi8"] }
 napi-derive = "=3.8.0"
-# The interface-thread model (src/here.rs): a pipe and poll for the thread that watches Node's loop.
+# The interface-thread model (src/here.rs): a pipe and poll for the thread that watches Node's loop;
+# the directory's descriptor duplicated for a rename (src/fs.rs).
 libc = "0.2"
 # Web views (prototype, docs/web-view.md): the `web` feature, because the engine's binaries must
 # be fetched to build it (crates/web-cef/fetch.sh).
