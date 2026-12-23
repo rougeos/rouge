@@ -154,13 +154,15 @@ helper yet (T1017); until it does, the answer is `unsupported`.**
 - **Canceled:** the call closes its end of the helper's output, and the helper ends itself. `canceled` is
   answered once it has gone, which is seen by the pipe of its errors, that it holds to its end.
   - It takes about as long as the start of the sandbox: at most 57 ms on one hosted x86_64 runner and 118
-    on a slower one, 79 on arm64, in 180 cancels each time.
+    on a slower one, 86 on arm64, in 180 cancels each time.
   - Where an arrow key is held, a new read waits while two canceled ones are still leaving, and one that
     is canceled as it waits is never started. Without that they piled up: ten at once on the slower runner.
   - **No signal is sent, and `--watch-bus` is left out.** A helper that decodes goes on to its end after
     one, up to 300 ms. And one that came while the sandbox was being made left it behind for good: one of 60
     with SIGTERM through `flatpak-spawn`, one of 800 with `--watch-bus`, whose signal the portal sends.
-  - An app that dies closes the output too, so its helper ends the same way.
+  - An app that dies closes the output too, so its helper ends the same way. Nothing was left behind after
+    400 readers killed as they read, nor after 41 whole apps (each architecture; runs 51434846204 and
+    51434856309).
 - **The size first** (`onFacts`) takes two sandboxes. One that sent the size and then the picture would
   save the picture 2 to 6 ms, and the size would come no sooner: nearly all of its time is the start.
 
