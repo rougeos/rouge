@@ -16,6 +16,17 @@ fn the_wire_carries_utf16_offsets() {
     assert_eq!(p.initial_selection, None);
 }
 
+// What an app computes can be out of the text: `lastIndexOf(".")` is -1 for a name with no dot, and
+// `Infinity`, a natural "to the end", is `null` in JSON. Neither may refuse the element's props,
+// which would lose the whole batch.
+#[test]
+fn an_end_outside_the_text_is_read_and_clamped() {
+    let wire = |s: &str| serde_json::from_str::<Props>(s).unwrap().initial_selection.unwrap();
+    assert_eq!(bytes(wire(r#"{"initial_selection":[0,-1]}"#), "Makefile"), (0, 0));
+    assert_eq!(bytes(wire(r#"{"initial_selection":[-3,4]}"#), "Makefile"), (0, 4));
+    assert_eq!(bytes(wire(r#"{"initial_selection":[0,null]}"#), "Makefile"), (0, 8));
+}
+
 #[test]
 fn a_name_before_its_extension() {
     let text = "Book list.txt";

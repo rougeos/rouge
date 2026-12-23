@@ -43,8 +43,11 @@ pub enum TextUnit {
 
 impl<'de> Deserialize<'de> for InitialSelection {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let [start, end] = <[usize; 2]>::deserialize(d)?;
-        Ok(Self { start, end, unit: TextUnit::Utf16 })
+        // As JavaScript's numbers: a negative end (`lastIndexOf` finding nothing) is 0, by the
+        // cast, and `Infinity`, which JSON writes as `null`, is the text's end.
+        let [start, end] = <[Option<f64>; 2]>::deserialize(d)?;
+        let offset = |n: Option<f64>| n.map_or(usize::MAX, |n| n as usize);
+        Ok(Self { start: offset(start), end: offset(end), unit: TextUnit::Utf16 })
     }
 }
 

@@ -232,6 +232,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `autofocus` | An element that takes the keyboard focus as it appears: an input, or a focusable element such as a list (T094). It is the first such element that a batch creates, and only when nothing in the window has the focus and the batch moves none. It never takes it this way inside an `ignores_autofocus` node. On an input in a modal, it is the control the modal focuses as it opens. |
 | `ignores_autofocus` | An element inside this node, at any depth, that has `autofocus` does not take the focus as it appears; this is for a preview, such as the canvas's stage. Nothing else changes: a press, Tab, a focus the app asks for, and a modal's own focus as it opens work as everywhere. |
 | `spelling` | What an input does with misspelled words, with the platform's spell checker: `check` marks them; `correct` also corrects a typing slip when the correction is near certain (D216), and until that rule exists marks exactly as `check` does; absent (or `off`) does nothing. Never anything in a `secure` input, whatever it is given (its text is not handed to a checker). |
+| `initial_selection` | A part of an input's text that it selects before it first takes the focus: `[start, end]`, in UTF-16 code units of its text (T639). The core puts the ends in order, clamps them to the text and widens them to whole graphemes; equal ends are a caret. It is spent at that first focus, however it comes: a focus by code, by Tab or by `autofocus` shows it, a click places its own caret. Until then it is set again when the app gives the input another `value`; afterwards nothing sets it, and a later patch of it does nothing. |
 | `return_submits` | A multi-line input where Return submits and Shift+Return or Option+Return starts a new line (a compose field); without it Return starts a line and Command+Return submits. |
 | `spring` | `[duration, bounce]`: in an animated batch, move this node's layout and paint changes on this spring ("Motion"). |
 | `layout` | In an animated batch, move this node's position and size on the default layout spring when they change. |
@@ -305,7 +306,9 @@ window's own controls go (`window_controls`), and says how round the window's co
 
 The Rust interface (designed, specs/13-app-framework.md, section 5) takes the same names: the
 window spec's `title_bar` and the element builders `.moves_window()` and
-`.window_controls(start, center)`; likewise `.ignores_autofocus()` for a node's `ignores_autofocus`.
+`.window_controls(start, center)`; likewise `.ignores_autofocus()` for a node's `ignores_autofocus`, and
+`.initial_selection(start..end)` for an input's `initial_selection`, whose range is in bytes there:
+the unit in which a Rust `str` is indexed and `str::rfind` answers.
 
 ### Style objects
 

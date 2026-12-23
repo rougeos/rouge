@@ -7,10 +7,12 @@ in the accessibility tree.
     replaces the name and keeps ".txt";
   - reached with Tab, a range that ends inside an emoji sequence takes the whole sequence, one
     that ends before a combining mark takes the mark, an empty range is a caret there, and a
-    range past the end runs to the end;
+    range past the end runs to the end, and an end of -1 (`lastIndexOf` finding no dot) is the
+    text's start;
   - a field rendered again every 100 ms with a new range object keeps the selection the person
     made (End, then typing appends);
   - a field whose text the app gives after it is made selects in that text;
+  - a field whose text the app changes after its first focus is not selected again;
   - a field focused by a click takes the click's caret, not the range.
 
 Linux, in the headless session (tests/lib/session.sh). Not run on macOS (no session there for
@@ -72,12 +74,14 @@ def main():
             ("accent", "Tea", "Tea.txt"),
             ("empty", "X", "BookX list.txt"),
             ("past", "X", "Book X"),
+            ("nodot", "X", "XMakefile"),
         ]
         names = {
             "family": "an-emoji-sequence-whole",
             "accent": "a-combining-mark-whole",
             "empty": "an-empty-range-is-a-caret",
             "past": "a-range-past-the-end-is-clamped",
+            "nodot": "an-end-of-minus-one-is-the-start",
         }
         for id, text, want in cases:
             key("Tab")
@@ -101,6 +105,15 @@ def main():
         typed("Notes")
         v = settled(lambda: value(a, "later"), "Notes.txt")
         check("initial-selection.later.selects-in-the-apps-text", v == "Notes.txt", v)
+
+        # Its text changed by the app (at Return) after its first focus: the range is spent, and
+        # the caret is where any new text leaves it, at the end.
+        key("Tab")
+        key("Return")
+        other = settled(lambda: value(a, "replaced"), "Other list.txt")
+        typed("X")
+        v = settled(lambda: value(a, "replaced"), "Other list.txtX")
+        check("initial-selection.replaced.is-not-selected-again", other == "Other list.txt" and v == "Other list.txtX", [other, v])
 
         # Focused by a click: the click's caret, not the range.
         click(a, "clicked")
