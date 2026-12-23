@@ -943,6 +943,30 @@ test("restart checks the exact parent and each opaque identity independently, in
   }
 });
 
+test("changing the sort before and after confirmation keeps only the matching items selected", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const windows = new FilesWindows(db);
+  const ids = { parent: token(1), items: [token(2), token(3)] };
+  const first = windows.open(undefined, async () => ids);
+  first.update(left);
+  await settled();
+  first.finish("quit");
+  const encoded = proof(db, first.key);
+
+  const delayed = Promise.withResolvers();
+  const view = windows.open(first.key, () => delayed.promise);
+  view.update({ direction: "ascending" });
+  assert.deepEqual(view.get(), { ...left, selected: [], direction: "ascending" });
+  delayed.resolve({ ...ids, items: [token(2), token(4)] });
+  await view.restored;
+  assert.deepEqual(view.get(), { ...left, selected: [".draft"], direction: "ascending" });
+  view.update({ direction: "descending" });
+  assert.deepEqual(view.get(), { ...left, selected: [".draft"] });
+  assert.equal(proof(db, first.key), encoded);
+  view.finish("quit");
+});
+
 test("late selection observations cannot survive A to B to A, a new choice, or a close", async t => {
   const db = await LiveDb.open(":memory:");
   t.after(() => db.raw.close());

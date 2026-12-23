@@ -107,6 +107,10 @@ export class FilesWindows {
     // Keep the original names on disk if the folder is offline. They
     // must never reach the view until each item has been confirmed.
     const initial = saved();
+    // Sorting changes the snapshot, but not which names the proof covers.
+    const sameSelection = (state: WindowState) => state.path === initial.path
+      && state.selected.length === initial.selected.length
+      && state.selected.every((name, index) => initial.selected[index] === name);
     let visible: readonly string[] | undefined = initial.selected.length ? [] : undefined;
     let shown: WindowState | undefined;
     let last: WindowState | undefined;
@@ -115,9 +119,7 @@ export class FilesWindows {
       if (!visible) return current;
       if (!shown || last !== current) {
         last = current;
-        const same = current.path === initial.path && current.selected.length === initial.selected.length
-          && current.selected.every((name, index) => initial.selected[index] === name);
-        shown = Object.freeze({ ...current, selected: Object.freeze(same ? visible : []) });
+        shown = Object.freeze({ ...current, selected: Object.freeze(sameSelection(current) ? visible : []) });
       }
       return shown;
     };
@@ -145,7 +147,7 @@ export class FilesWindows {
       const proof = row?.selection_proof;
       if (!proof) return;
       const confirmed = await confirmedSelection(initial, proof, observe, signal);
-      if (signal.aborted || !confirmed.length || saved() !== initial || !this.db.get(
+      if (signal.aborted || !confirmed.length || !sameSelection(saved()) || !this.db.get(
         "SELECT 1 FROM open_windows WHERE window_key = ? AND selection_proof = ?", [key, proof],
       )) return;
       visible = confirmed;
