@@ -1,7 +1,7 @@
 # After a restart, the apps and their windows come back (T426, T423)
 
-**Status: a design, 2026-12-23, for the kit coordinator to read. Nothing of it is built,** and the owner
-sees it before anything is. The owner, 2026-12-21: "The compositor should also be able to restore apps and
+**Status: a design, accepted by the kit coordinator on 2026-12-23. Nothing of it is built,** and the owner
+answers the questions at the end before anything is. The owner, 2026-12-21: "The compositor should also be able to restore apps and
 their windows on restart, like macOS does."
 
 How claims are marked: **(R)** read in our code or our documents; **(S)** read in a public specification;
@@ -64,6 +64,19 @@ How claims are marked: **(R)** read in our code or our documents; **(S)** read i
 - **When memory is short,** the next app is not started. The rest are offered as below. The sign for it is
   the memory guard's to give, which is not built (D173, D197).
 
+### Shift at sign-in
+
+Held, it leaves the apps closed this once.
+
+- **It is read one time: as the desktop shows its first picture,** before the first app is started. It has to
+  be down then. Down as Return is pressed is not enough, since a password can end in a capital.
+- Shift pressed after that moment does nothing here, and Caps Lock is not Shift.
+- **Only a sign-in reads it.** The lock screen and an unlock do not: they start no app. Nor does a compositor
+  that comes back after its own end.
+- The keyboard is asked which keys are down at that moment, because a key that went down before the
+  compositor opened the keyboard is told to nobody **(A)**.
+- A mistake costs nothing: the menu bar offers "Open the apps you had", as after a restore that went wrong.
+
 ### What an app of ours writes
 
 Nothing new for its windows: it renders those in its database, each with its `id`, as
@@ -82,7 +95,11 @@ type Launch =
   database. It has nothing to write.
 - [app-lifetime.md](app-lifetime.md) reserved this launch with one window's key. One launch for all the
   windows is better: the app knows them, and draws them in one commit.
-- An app that shows no window for it ends quietly, or stays with none.
+- **An app that shows no window for it gains nothing by it.** It ends, unless it may stay without a window
+  as any app may: it shows a status icon (D173), or it declares that it runs without one, under the same
+  rule and named in the same place as every app that does (D225; spec 32, section 3.1). Coming back is no
+  way to run unseen from sign-in.
+- Such an app also leaves the list. The next sign-in does not start it.
 - **The size:** where the compositor has a place for the window, its size wins. Else the app's
   `initialSize` (T565), as today.
 
@@ -105,6 +122,12 @@ The public protocol `xdg-session-management` is made for this **(S)**:
 - **Trust:** a session belongs to the app that made it. Another app that shows its id gets a new one. As
   everywhere, a program outside a sandbox can pose as any app (D183): it could then learn where a window
   was, and nothing else.
+- **Its version:** 1, for all three of its interfaces, and it is in its testing stage (staging) **(S)**. In
+  that stage it can gain things under a higher version. A change that breaks it has to come under a new
+  name, so what we speak stays as it is.
+- **If that happens:** our copy of its description is pinned, as every input is. The compositor then offers
+  both names for as long as an app asks for the first, and the framework moves to the new one. The file of
+  places is ours and no part of the protocol, so no place is lost.
 - Smithay does not have the protocol **(R**, spec 02**)**. It is ours to write, as the others were.
 - The renderer makes its first commit as it makes the window **(R)**. So the name has to go in before it:
   one hook, on our fork.
@@ -133,6 +156,11 @@ The public protocol `xdg-session-management` is made for this **(S)**:
 
 For the last but one: a mark is written to the file before the first app is started, and taken out 60 s
 later. If it is there when the file is read, the last restore did not go well.
+
+**An end on purpose takes the mark out too.** That is one the desktop announced (a sign-out, a restart, an
+update, switching off), and any other in which the compositor is asked to stop rather than dying. So a
+person who restarts half a minute after signing in finds the apps back. The mark stays only when nothing
+could take it out: the compositor crashed or was ended for not answering, or the power went.
 
 ## Other makers' apps
 
@@ -182,7 +210,7 @@ It stands on several windows in one app (T820) and, for steps 3 and 4, on T662's
    sign-out, a crash and a power cut. The other: not after a sign-out, which then means "I am done".
 2. **How does the person choose?** Recommended: a setting that is on, a box "Open these apps again" wherever
    the desktop asks before a restart or a sign-out, which remembers the last choice, and Shift held at
-   sign-in to come back to an empty desktop once.
+   sign-in to come back to an empty desktop once ("Shift at sign-in", above).
 3. **Do apps of other makers start again as well,** though most cannot show what they had open?
    Recommended: yes. An app that is missing is worse than one that opens afresh.
 4. **What is seen while an app comes back?** Recommended at first: nothing in its place until its window is
