@@ -5,8 +5,9 @@ framework's core. It is stage 3 of [the localization plan](../../docs/proposals/
 (D95, D217), and the twin of [`packages/intl`](../../packages/intl/README.md): the same message
 gives the same id and the same text from both. It needs nothing of the renderer or the core.
 
-What is here is the first of three steps: messages, plurals, numbers and catalogs. Dates, lists,
-relative times, durations, percents, currencies and sizes of files come with the second.
+It has messages, plurals, numbers and catalogs, and dates, times, relative times, lists,
+durations, percents, currencies and sizes of files. The TypeScript package has the first half; it
+gets the second from this crate, through the core (stage 5 of the plan).
 
 ## A program that says something
 
@@ -32,7 +33,8 @@ eprintln!("{}", msg.in_english());    // to the journal
   Msg::english("updates", READY).with("count", 3)
   ```
 
-- A value is a text or a number.
+- A value is a text, a number, a list of texts (`vec!["Ada", "Grace"]`), a time (`SystemTime`) or a
+  duration (`Duration`, which is a number of seconds).
 - **The English never leaves the program.** Only this does:
 
   ```json
@@ -81,6 +83,48 @@ its id as MF2:
 - The English of a domain (`en.json`) is needed only where another program shows its messages.
 - The tool that makes the catalogs is stage 4 of the plan.
 
+## Dates, lists and the rest
+
+A message says how a value is written with a function, on the value or in its `.input`:
+
+```text
+Updated {$when :kit:relative} by {$editors :kit:list}
+```
+
+| Function | Its options, the default first | In English |
+| --- | --- | --- |
+| `:date` | `fields=` `year-month-day`, `year-month-day-weekday`, `month-day`, `month-day-weekday`, `year-month`, `weekday`; `length=` `medium`, `long`, `short` | Dec 18, 2026 |
+| `:time` | `precision=` `minute`, `second` | 3:05 PM |
+| `:datetime` | `dateFields=`, `dateLength=`, `timePrecision=`, as the two above | Dec 18, 2026, 3:05 PM |
+| `:kit:relative` | `style=` `long`, `short` | 2 minutes ago |
+| `:kit:list` | `type=` `and`, `or` | Ada, Grace, and Linus |
+| `:kit:duration` | `style=` `short`, `long`, `clock` | 1 hr, 5 min; 1:05:00 |
+| `:percent` | none; 0.42 is 42% | 42% |
+| `:currency` | `currency=EUR`, always given | €1,234.50 |
+| `:kit:bytes` | none | 1.2 MB |
+
+- The names and options without `kit:` are MF2's own. Any other option is an error.
+- A value alone, with no words around it: `texts.value("updates", time, ":date length=long")`. It is
+  in the language that the domain's messages are in.
+- The words are in the language of the text. The region of `with_formats` gives the order, the
+  calendar and the clock; a person's own setting is part of its tag (`de-CH-u-hc-h12`).
+- "Yesterday" is a day of the calendar, from 24 hours on. Before that a time is so many hours ago.
+- Times are shown in the machine's zone. `with_clock` fixes the moment and the zone, for pictures
+  and tests.
+
+**The data is one file.** The image's programs map it, so that they share its memory; a sandboxed
+app carries the same file with `include_bytes!`:
+
+```rust
+let data = FormatData::open("/usr/share/kit/formats")?;   // once, for the life of the program
+let texts = Texts::new(languages, "/usr/share/kit/messages").with_data(data);
+```
+
+- `cargo run -p kit-intl-data -- FILE [LANGUAGE ...]` makes it, for the languages named or for all.
+- A file made for another release of ICU4X is refused when it is opened.
+- With no file, and in `in_english()`, each has a plain form: `2026-12-18 14:05`, `1 h 5 min`,
+  `EUR 12.5`.
+
 ## Values are inert
 
 A value may be a name that another program or a person chose, and the text may be a system dialog.
@@ -90,27 +134,36 @@ A value may be a name that another program or a person chose, and the text may b
 - Where right-to-left text is involved, in the value or in the message's language, each line of the
   value stands in an isolate (U+2068, U+2069), so that it cannot reorder the text around it.
   Elsewhere nothing is added.
+- Each text of a list is a value of its own: isolated by itself, so that it cannot reorder the others.
 - Line breaks and the length are the value's own: a dialog that wants one short line asks for it.
 - A domain from another program names a folder of the catalogs, and nothing outside it.
 
 ## What comes from ICU4X
 
-Everything particular to a language comes from ICU4X, and only `src/language.rs` names it.
+Everything particular to a language comes from ICU4X, and only `src/language.rs` and
+`src/formats.rs` name it.
 
 | What | From |
 | --- | --- |
 | Which plural a number takes, cardinal and ordinal | `icu_plurals` |
 | A number's digits, separators and grouping | `icu_decimal` |
 | A language's parents (`es-MX`, `es-419`, `es`) | `icu_locale_fallback` |
+| Dates, times, their calendars | `icu_datetime`, `icu_calendar` |
+| Lists | `icu_list` |
+| **Relative times, the units of a duration, percents, currencies** | **`icu_experimental`** |
 
-- Its data comes with its crates and is compiled in: 17 KB of plural rules and number symbols, for
-  every language. Nothing of Unicode's is in this repository.
+- The data of the first three comes with their crates and is compiled in: 17 KB of plural rules and
+  number symbols, for every language. That of the rest is only in the file, which leaves those out.
+  Nothing of Unicode's is in this repository.
 - A program that says something is 197 KB larger with this crate, one that shows it 262 KB; the
   JSON reader is 66 KB of either (arm64, size-optimized, stripped).
 - Ours: MF2, ids, the catalogs, the order of languages, the rounding (half away from zero, to three
-  digits after the point, as `Intl` does it), and which languages are written right to left.
-- No function rests on `icu_experimental` yet. The second step's relative times, units, percents
-  and currencies will, and its interface may change at each release: they are listed here then.
+  digits after the point, as `Intl` does it), and which languages are written right to left. Also
+  which units a duration and a relative time are told in, and the sizes of files, which are messages
+  of the domain `kit-intl` because ICU4X has no such units.
+- `icu_experimental`'s interface may change at each release, so a move of its version is work on
+  `:kit:relative`, `:kit:duration`, `:percent` and `:currency` (`src/formats.rs`), and on the list of
+  what the file holds (`data/src/lib.rs`).
 
 Licences: ICU4X's crates and their data are under Unicode-3.0, which asks for its notice in the
 product. `sha2`, for the ids, and what it needs are under MIT or Apache-2.0.

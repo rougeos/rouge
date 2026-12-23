@@ -26,11 +26,8 @@ use icu_decimal::DecimalFormatter;
 use icu_experimental::dimension::currency::formatter::CurrencyFormatter;
 use icu_experimental::dimension::currency::CurrencyType;
 use icu_experimental::dimension::percent::formatter::PercentFormatter;
-use icu_experimental::dimension::units::categorized_formatter::CategorizedFormatter;
-use icu_experimental::dimension::units::options::{UnitsFormatterOptions, Width};
+use icu_experimental::dimension::provider::units::categorized_display_names::UnitsNamesDurationCoreV1;
 use icu_experimental::duration::provider::UnitsDurationDigitalV1;
-use icu_experimental::measure::category::Duration;
-use icu_experimental::measure::measureunit::CategorizedMeasureUnit;
 use icu_experimental::relativetime::options::Numeric;
 use icu_experimental::relativetime::{RelativeTimeFormatter, RelativeTimeFormatterOptions};
 use icu_list::options::{ListFormatterOptions, ListLength};
@@ -38,6 +35,7 @@ use icu_list::ListFormatter;
 use icu_locale_core::{DataLocale, Locale};
 use icu_locale_fallback::LocaleFallbacker;
 use icu_plurals::provider::PluralsCardinalV1;
+use icu_plurals::PluralRules;
 use icu_provider::prelude::*;
 use icu_provider_adapters::fallback::LocaleFallbackProvider;
 use icu_provider_blob::BlobDataProvider;
@@ -146,12 +144,15 @@ pub(crate) fn millis(time: SystemTime) -> i64 {
 
 /// How far east of UTC the machine's zone is at a moment, in milliseconds.
 fn machine_s_zone(ms: i64) -> i64 {
+    unsafe extern "C" {
+        fn tzset();
+    }
     let seconds = ms.div_euclid(1000) as libc::time_t;
     // SAFETY: both pointers are to values of this function; `tm` is plain data.
     unsafe {
         let mut wall: libc::tm = std::mem::zeroed();
         // Sees a zone that was changed since the program started.
-        libc::tzset();
+        tzset();
         if libc::localtime_r(&seconds, &mut wall).is_null() {
             return 0;
         }
@@ -183,7 +184,7 @@ impl Wall {
     }
 
     fn plain_date(&self) -> String {
-        format!("{:04}-{:02}-{:02}", self.date.extended_year(), self.date.month().ordinal, self.date.day_of_month().0)
+        format!("{:04}-{:02}-{:02}", self.date.year().extended_year(), self.date.month().ordinal, self.date.day_of_month().0)
     }
 
     fn plain_time(&self, has_seconds: bool) -> String {
@@ -350,32 +351,36 @@ impl Formats {
         if style == "clock" {
             return self.clock_duration(seconds);
         }
-        type Named = (u64, fn() -> CategorizedMeasureUnit<Duration>, &'static str);
-        const UNITS: [Named; 4] = [(86_400, Duration::day, "d"), (3600, Duration::hour, "h"), (60, Duration::minute, "min"), (1, Duration::second, "s")];
+        const UNITS: [(u64, &str, &str); 4] = [(86_400, "day", "d"), (3600, "hour", "h"), (60, "minute", "min"), (1, "second", "s")];
         let largest = UNITS.iter().position(|(length, ..)| seconds >= *length).unwrap_or(UNITS.len() - 1);
         let mut rest = seconds;
         let mut parts = Vec::new();
-        for (length, unit, plain) in UNITS.iter().skip(largest).take(2) {
+        for (length, name, plain) in UNITS.iter().skip(largest).take(2) {
             let n = rest / length;
             rest %= length;
             if n > 0 || parts.is_empty() {
-                parts.push((n, unit(), *plain));
+                parts.push((n, *name, *plain));
             }
         }
         let written = || {
             let data = self.data.as_ref()?;
-            let (width, length) = if style == "long" { (Width::Long, ListLength::Wide) } else { (Width::Short, ListLength::Short) };
-            let mut options = UnitsFormatterOptions::default();
-            options.width = width;
-            let units = parts.iter().map(|(n, unit, _)| {
-                let formatter = CategorizedFormatter::<Duration>::try_new_core_unstable(data, (&self.locale).into(), *unit, options).ok()?;
-                Some(formatter.format_fixed_decimal(&Decimal::from(*n)).to_string())
-            });
-            let units: Vec<String> = units.collect::<Option<_>>()?;
+            let (width, length) = if style == "long" { ("long", ListLength::Wide) } else { ("short", ListLength::Short) };
+            let units: Vec<String> = parts.iter().map(|(n, name, _)| self.unit(data, *n, name, width)).collect::<Option<_>>()?;
             let list = ListFormatter::try_new_unit_unstable(data, (&self.locale).into(), ListFormatterOptions::default().with_length(length)).ok()?;
             Some(list.format(units.iter()).to_string())
         };
         written().unwrap_or_else(|| parts.iter().map(|(n, _, plain)| format!("{n} {plain}")).collect::<Vec<_>>().join(" "))
+    }
+
+    /// "5 min" or "5 minutes". ICU4X's own formatter of units takes a unit only from data that is
+    /// compiled in, so its names are read here.
+    fn unit(&self, data: &FormatData, n: u64, name: &str, width: &str) -> Option<String> {
+        let (locale, attributes) = (DataLocale::from(&self.locale.id), format!("{width}-{name}"));
+        let id = DataIdentifierBorrowed::for_marker_attributes_and_locale(DataMarkerAttributes::try_from_str(&attributes).ok()?, &locale);
+        let names: DataResponse<UnitsNamesDurationCoreV1> = data.load(DataRequest { id, ..Default::default() }).ok()?;
+        let plural = PluralRules::try_new_cardinal((&self.locale).into()).ok()?;
+        let n = Decimal::from(n);
+        Some(names.payload.get().get((&n).into(), &plural).interpolate((self.decimal.format(&n),)).to_string())
     }
 
     fn clock_duration(&self, seconds: u64) -> String {
@@ -384,9 +389,14 @@ impl Formats {
         let digital: Option<DataResponse<UnitsDurationDigitalV1>> = self.data.as_ref().and_then(|data| data.load(request).ok());
         let separator = digital.as_ref().map_or(":", |d| &d.payload.get().separator);
         let (h, m, s) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
+        let padded = |n: u64, width: i16| {
+            let mut n = Decimal::from(n);
+            n.absolute.pad_start(width);
+            n
+        };
         // The separator is the language's. What comes first is written with no zero before it.
         let parts = if h > 0 { vec![(h, 1), (m, 2), (s, 2)] } else { vec![(m, 1), (s, 2)] };
-        let parts = parts.into_iter().map(|(n, width)| self.decimal.format(&Decimal::from(n).padded_start(width)).to_string());
+        let parts = parts.into_iter().map(|(n, width)| self.decimal.format(&padded(n, width)).to_string());
         parts.collect::<Vec<_>>().join(separator)
     }
 
