@@ -1353,6 +1353,13 @@ What a client can and cannot do today:
   outside the menus' app while a menu is open reaches no client (the grab gives the pointer's
   focus to no surface outside its client) and leaves the menu open; that is kept as it is. Touch
   has no path in the compositor yet, so none of this applies to it (T583; `popup_keyboard`).
+- **A bar's menu** (T879; `bar_menus`): a popup out of a layer surface that never takes the keyboard.
+  While it is open the active window stays active, and the shell's feed says nothing new. However
+  the menu ends (its app closes it, a press outside, a change of scale, the surface or its process
+  gone), the keyboard goes back in that turn to the window on top, never to the bar
+  (`keyboard_after_menu`). If no window was active as it opened, none becomes so. The press that
+  opened one title's menu opens the next title's too, though the keyboard was the window's between
+  the two: a bar's presses are kept over that, which only the shell's clients can use.
 - The keyboard goes to the focused window only, and the pointer to the surface under it. A click
   focuses the window the hit surface belongs to. A client sees another's windows only through
   what the data device carries (the clipboard and drag and drop, which any client can read once

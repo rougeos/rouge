@@ -376,6 +376,9 @@ pub(crate) fn after_batch(host: &mut Host) {
                 let SendHost(host) = taken;
                 (spec(&first), host)
             });
+            // Its menus open out of it (popups.rs).
+            #[cfg(feature = "overlay-surfaces")]
+            crate::popups::bind_shell(&handle);
             let phase = show(&handle);
             if surface.keyboard == Keyboard::WhileShown {
                 handle.request_keys();
@@ -387,6 +390,8 @@ pub(crate) fn after_batch(host: &mut Host) {
     };
     match (first, applied.as_mut()) {
         (None, Some(a)) if a.requested() => {
+            #[cfg(feature = "overlay-surfaces")]
+            crate::popups::shell_hiding();
             o.hide();
             a.phase = step(a.phase, PhaseEvent::Hidden);
         }
