@@ -108,6 +108,9 @@ The program is never ended then either.
 - **After a sign-in** the first painting takes its time. The bar was on the screen and the panel ready at
   the same look, 2.6 and 3.0 s after the compositor's start, without a graphics card (M, two starts, looked
   at every 5 ms). The key is remembered until then.
+- **The bar comes first.** One thread draws both, and with nothing kept by the graphics driver, as for a new
+  account, a first picture can take most of a second (T1046). So the panel is made only once the bar's first
+  frame is on the screen. If the key is pressed before that, it is made at once.
 
 ## The surface
 
@@ -175,9 +178,9 @@ The program is never ended then either.
    of the feed in a small package of its own, `kit/apps/shell-feed`, since two parts now use it.
 3. **The part,** `kit/apps/shell-launcher`: the prototype's field, grid and results, its logic in controller
    hooks, with canvas entries over fakes. The program then has two surfaces, so it stands on T808's step 2.
-   With this step alone, an app that could not start is said at the next opening only.
 4. **T455's first landing,** and with it the panel that comes back for such an app, which needs its hold.
-   The shell asks with `{"launcher":"open"}` on the feed, the one thing it can say there. The panel comes
+   The shell asks with `{"launcher":"open","opening":3}` on the feed, the one thing it can say there: for an
+   app that was started at that opening, and once it has read that the panel is closed. The panel comes
    with its next picture, so that the line is in it.
 
 ## The checks
