@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T03:58Z
+updated: 2026-12-23T04:05Z
 ---
 
 ## Goal
@@ -63,3 +63,13 @@ A player with no length (a stream) or that does not answer for its position give
 - 2026-12-23T03:58Z checked: The helper gives length and position so; the stand-in player can seek, stream and lie; checks for each, 0 wakeups at rest kept
 - 2026-12-23T03:58Z checked: The package's source and README have the fields, with an example that advances the position in the app
 - 2026-12-23T03:58Z checked: A short design read by the coordinator before it is built: the fields and their states, what is read and when (a track change, a state change, a seek), and the bounds
+- 2026-12-23T04:04Z Three more rounds on c0f3b6e0 pass: player.py 39 PASS each. The storm is now 1000 seeks in 1.0 s, giving 11 lines (at most 13), the last 1.999 s. Head c0f3b6e0 is pushed with [skip ci], ready for the coordinator's reading and run. The changes.md entry is in; telling the apps' coordinator is left for the landing.
+- 2026-12-23T04:05Z The coordinator read the build and accepted the choices beyond the design:
+  - the 100 ms wait for a new track's position, not renewed;
+  - a Position in PropertiesChanged passed over;
+  - a length sent as a double taken;
+  - the second argument of Source.read.
+  - The coordinator started the hosted run on c0f3b6e0 and will land it. Nothing for me to do until then.
+- 2026-12-23T04:05Z The coordinator, 2026-12-23: the agent's head c0f3b6e0 read (the helper, the package, the stand-in player, the checks, both READMEs, changes.md). Its remote jobs passed: the whole system check, the player's 39 cases in each of 8 rounds, the package's 19 tests.
+  - Choices beyond the design accepted: a new track's line waits at most 100 ms for its position; a signalled Position is passed over; a length sent as a double is taken.
+  - Hosted run started on both architectures. An earlier docs branch of the player (T587) conflicts with main in the CI notes; its two changes are folded into this branch as Markdown only.

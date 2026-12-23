@@ -5,7 +5,7 @@ status: in-progress
 owner: blur agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T04:01Z
+updated: 2026-12-23T04:05Z
 ---
 
 ## Goal
@@ -22,7 +22,7 @@ Not measured yet: a client that reconnects and repeats it, which would lose a fr
 
 - [x] The probe as a check that fails on main: the frame in which a client's buffer cannot be read is still drawn for everyone else, on both painters
 - [x] What that client's surface shows in that frame, and that the client is ended as today, written in the README; no frame lost when it reconnects and repeats, measured over a hundred rounds
-- [ ] The cost of the cure on a frame with nothing wrong: none measurable, with the figures
+- [x] The cost of the cure on a frame with nothing wrong: none measurable, with the figures
 
 ## Log
 
@@ -63,3 +63,8 @@ Not measured yet: a client that reconnects and repeats it, which would lose a fr
   - clippy failed on one thing: the merge brought the probe's pool-cut command from both sides; the duplicate is gone in 1ed5133e5.
   - Job 20261223-040124-779b at 1ed5133e5: clippy, and the unreadable step with the cost of the wrapper on whole frames of eight windows.
 - 2026-12-23T04:01Z checked: What that client's surface shows in that frame, and that the client is ended as today, written in the README; no frame lost when it reconnects and repeats, measured over a hundred rounds
+- 2026-12-23T04:05Z The cure's cost on a frame with nothing wrong, job 20261223-040124-779b at 1ed5133e5: none measurable.
+  - Whole frames of eight windows, medians of 200 each way, taken in turns: as they are 0.094 ms, watched 0.093 ms on the CPU painter; 1.208 and 1.206 ms on OpenGL ES.
+  - In the same job: the unreadable step passed again on both painters (pixman 100 of 100 rounds drawn again, none lost); clippy clean; unit cases 133 of 133.
+  - fbb973622: the figures in the README, and the step's time (43, 24 s, from the remote machine; the hosted run refreshes it).
+- 2026-12-23T04:05Z checked: The cost of the cure on a frame with nothing wrong: none measurable, with the figures

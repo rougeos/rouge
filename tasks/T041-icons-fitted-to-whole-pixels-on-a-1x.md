@@ -5,7 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-23T04:00Z
+updated: 2026-12-23T04:04Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T034
@@ -102,3 +102,6 @@ Lean: 1
   - Plan: two variants of mixed in icon-fit.ts (center stem kept soft; kept at 2 px), with symmetric rounding of ties so mirror symmetry holds; a measurement of symmetry and center shift over the whole set; two rows and a boxed strip in the canvas entries; pictures at scale 1.
 - 2026-12-23T04:00Z The owner, 2026-12-22, to the coordinator, on centered lines: "What do other systems do?"
   - The coordinator answers from what it knows and has it verified from the makers' public guidelines by a research agent, whose findings go into the note beside the candidates.
+- 2026-12-23T04:04Z The owner, 2026-12-22, to the coordinator: "Could we try an option where we fit the icons but add a 2px stroke? Also, what does Apple do for Apple Symbols? What are their stroke sizes? Are they fitted to Retina pixels?"
+  - A third new candidate goes to the agent: every stroke two pixels wide at scale 1 and fitted. A line of an even width sits on whole pixels, so a line on the icon's center stays centered and sharp, and the whole icon has one weight.
+  - Apple's symbols, from this repository's own measurement (kit/docs/icons-at-1x.md): regular weight about 1.1 pt at 14 pt and 1.2 pt at 16 pt, against ours at 1.02 and 1.17; and no fitting at scale 2 either (the plus at 16 pt has none of its straight edges on a device pixel at 2x).

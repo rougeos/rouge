@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T03:52Z
+updated: 2026-12-23T04:05Z
 ---
 
 ## Goal
@@ -417,3 +417,10 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - packages/cli 41 of 41.
   - Reported the head to the coordinator, who starts the kit and desktop workflows on it.
 - 2026-12-23T03:52Z The coordinator started both workflows on c4c1ec81f: kit (both architectures and macOS) and desktop. I wait for its word and push nothing meanwhile.
+- 2026-12-23T04:04Z Kit run 51241241935, macOS job: the new guard confirmed the cause with numbers and stopped before pressing.
+  - 'behind' spans x 12 to 70.6, and the window's buttons span x 16 to 70 and y 15 to 31; behind's center (41.3, 24) is on the minimize button.
+  - Opens 20 of 20, escape, inside, keys, hover and press pass.
+  - Proposed to the coordinator: move Behind after Longer and Wider in the test app's top row. One line; its own task or after the landing, as ruled.
+- 2026-12-23T04:05Z The coordinator, 2026-12-23: compositor run 51241245785 on the merged head c4c1ec81 read: parts 1 to 4 with 642, 538, 766 and 735 passes, the touchpad 30, no failure, no panic, no failed stage; the new line (a window's popup that would reach over the bar slides below it) passes on both painters.
+  - The kit run's macOS job, as the agent read it: the menu's own lines pass; os.mac.window is not judged, the guard having refused a press that would land on the window's buttons. That is the line said not to hold the landing; its fix (the pressed control moved clear of the buttons) opens the next step's branch.
+  - The kit run's Linux jobs are still going; the landing waits for them.
