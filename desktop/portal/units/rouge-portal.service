@@ -41,7 +41,7 @@ SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources
 SystemCallErrorNumber=EPERM
 LimitCORE=0
-# Measured: 7 MB and 2 threads at rest, up to 199 MB under a flood of the largest messages a bus
+# Measured: 7 MB and 2 threads at rest, up to 259 MB under a flood of the largest messages a bus
 # carries (128 MB each, received whole before they can be refused).
 MemoryMax=384M
 # Without this line the limit ends nothing: what is over it goes to swap (seen).

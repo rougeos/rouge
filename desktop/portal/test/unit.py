@@ -32,6 +32,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--program", required=True, type=Path)
     program = parser.parse_args().program.resolve()
+    # Ended from outside, it still takes its unit away.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
     if show("LoadState") != "not-found":
         sys.exit(f"{UNIT} is installed here already")
     units, services = RUNTIME / "systemd/user", RUNTIME / "dbus-1/services"
@@ -49,6 +51,7 @@ def main():
         call("org.freedesktop.DBus", "org.freedesktop.DBus", "ReloadConfig", path="/org/freedesktop/DBus")
 
     read_all = lambda: call(portal.NAME, portal.SETTINGS, "ReadAll", GLib.Variant("(as)", ([],)))[0]
+    has_owner = lambda: call("org.freedesktop.DBus", "org.freedesktop.DBus", "NameHasOwner", GLib.Variant("(s)", (portal.NAME,)), "/org/freedesktop/DBus")[0]
     pid = lambda: int(show("MainPID"))
     try:
         for file in installed:
@@ -64,11 +67,17 @@ def main():
         portal.check("no swap, and the memory's limit", (show("MemorySwapMax"), show("MemoryMax")) == ("0", str(384 << 20)))
         # Ended as the kernel ends it at its limit, again as soon as it is back. No call helps it.
         ends, back = 12, []
-        for _ in range(ends):
-            os.kill(old := pid(), signal.SIGKILL)
-            back.append(portal.timed(lambda: portal.until(lambda: show("ActiveState") == "active" and pid() not in (0, old), 20)))
-        portal.check(f"ended {ends} times in a row: started again each time, by itself", show("ActiveState") == "active", f"after {', '.join(f'{seconds:.1f}' for seconds in back)} s")
-        os.kill(pid(), signal.SIGKILL)
+        while len(back) < ends and (old := pid()):
+            os.kill(old, signal.SIGKILL)
+            seconds = portal.timed(lambda: portal.until(lambda: show("ActiveState") == "active" and pid() not in (0, old), 10))
+            if pid() in (0, old):
+                break
+            back.append(seconds)
+        portal.check(f"ended {ends} times in a row: started again each time, by itself", len(back) == ends, f"{len(back)} times, after {', '.join(f'{seconds:.1f}' for seconds in back)} s")
+        if left := pid():
+            os.kill(left, signal.SIGKILL)
+        # Once the bus has seen it go: a call before that is lost with the program.
+        portal.until(lambda: not has_owner())
         seconds = portal.timed(read_all)
         portal.check("a call in the longest delay does not wait for it", seconds < 1, f"{seconds:.1f} s")
     finally:
