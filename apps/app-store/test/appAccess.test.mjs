@@ -522,8 +522,9 @@ test("a saved refresh action cannot start work after unmount", async t => {
   assert.equal(s.calls.length, 1);
 });
 
+const icon = (name, size = 64) => ({ type: "cached", name, width: size, height: size });
 const entry = (branch, description, app = id, arch = "x86_64") => ({
-  bundle: `app/${app}/${arch}/${branch}`, description, artwork: `${description}.png`,
+  bundle: `app/${app}/${arch}/${branch}`, description, artwork: [icon(`${description}.png`)],
 });
 
 test("search chooses one bundle per source and ID by default, stable, then UTF-8 byte order", async t => {
@@ -566,7 +567,7 @@ test("only the selected source's exact offered branch supplies text and art, ind
   await s.calls[1].answer(listing);
   assert.equal(a.rowsFor(s.current)[0].branch, "stable");
   assert.equal(a.offeredFor(s.current).description, "trial");
-  assert.equal(a.offeredFor(s.current).artwork, "trial.png");
+  assert.deepEqual(a.offeredFor(s.current).artwork, [{ size: 64, name: "trial.png" }]);
   assert.equal(b.offeredFor(s.current), undefined);
   const access = s.current.page.access;
   await s.select({ id, offer: { source: "second" } });
@@ -586,7 +587,7 @@ test("conflicting copies withhold only their own branch even after an identical 
   const s = await session(t, useStoreInventory);
   await s.calls[0].answer(inventory);
   const stable = entry("stable", "release");
-  const entries = [stable, { ...stable, artwork: "conflict.png" }, stable, entry("beta", "trial")];
+  const entries = [stable, { ...stable, artwork: [icon("conflict.png")] }, stable, entry("beta", "trial")];
   const catalog = prepareListings(s.current.inventory.sources[0], "x86_64", entries);
   assert.deepEqual(catalog.rowsFor(s.current), []);
   await s.select(page);
@@ -605,11 +606,14 @@ test("replacement retires a delayed read even at the same path, second and offer
   const choice = { id, offer: { source: "store" } };
   await s.select(choice);
   await s.calls[1].answer(listing);
+  const search = prepareSearch(s.current, [original]);
   assert.equal(original.offeredFor(s.current).description, "original");
+  assert.deepEqual(original.offeredFor(s.current).artwork, [{ size: 64, name: "original.png" }]);
   await s.select({ id, offer: { source: "store", commit: listing.commit } });
   const lateLook = s.calls[3];
   await act(() => s.current.refresh("store"));
   assert.deepEqual(original.rowsFor(s.current), []);
+  assert.deepEqual(search.allFor(s.current), []);
   assert.ok(lateLook.signal.aborted);
   await lateLook.answer(listing);
   assert.equal(original.offeredFor(s.current), undefined);
@@ -630,6 +634,8 @@ test("replacement retires a delayed read even at the same path, second and offer
   assert.deepEqual(late.rowsFor(s.current), []);
   assert.equal(late.offeredFor(s.current), undefined);
   assert.equal(fresh.offeredFor(s.current).description, "fresh");
+  assert.deepEqual(search.allFor(s.current), []);
+  assert.deepEqual(fresh.offeredFor(s.current).artwork, [{ size: 64, name: "fresh.png" }]);
   await act(() => s.current.reload());
   await s.calls[10].answer({ ...inventory, sources: [{ ...source, state: "off" }] });
   const disabled = prepareListings(s.current.inventory.sources[0], "x86_64", [entry("beta", "off")]);
@@ -747,4 +753,77 @@ test("equivalent spellings of É match within text and lead by name without chan
   assert.equal(two.name, "E\u0301diteur");
   assert.equal(two.id, "org.example.Two");
   assert.equal(paint.description, "Un e\u0301diteur");
+});
+
+test("icon claims are per source and size, including branches hidden by search", async t => {
+  const s = await session(t, useStoreInventory);
+  await s.calls[0].answer({ ...inventory, sources: [source, { ...source, name: "other" }] });
+  const [first, second] = s.current.inventory.sources;
+  const shared = icon("org.example.Studio.desktop.png");
+  const stable = { ...entry("stable", "Studio"), artwork: [shared, icon("release.png", 128)] };
+  const beta = { ...entry("beta", "Studio"), artwork: [icon(shared.name, 128), shared] };
+  const duplicate = { ...beta, artwork: [{ ...shared, scale: 1 }, ...beta.artwork.toReversed()] };
+  const elsewhere = prepareListings(second, "x86_64", [stable]);
+  await s.select(page);
+  await s.calls[1].answer(listing);
+  for (const records of [[stable, beta, duplicate], [duplicate, beta, stable]]) {
+    const catalog = prepareListings(first, "x86_64", records);
+    const search = prepareSearch(s.current, [catalog, elsewhere]);
+    const [local, other] = search.matchesFor(s.current, "Studio");
+    assert.deepEqual(local.artwork, [{ size: 128, name: "release.png" }]);
+    assert.deepEqual(other.artwork, [{ size: 64, name: shared.name }, { size: 128, name: "release.png" }]);
+    assert.deepEqual(catalog.offeredFor(s.current).artwork, [{ size: 128, name: shared.name }]);
+    assert.equal(elsewhere.offeredFor(s.current), undefined);
+  }
+  assert.deepEqual(s.calls.map(call => call.method), ["List", "Look", "Access"]);
+});
+
+test("an ambiguous size, remote art and unsafe local names leave the other size usable", async t => {
+  const s = await session(t, useStoreInventory);
+  await s.calls[0].answer(inventory);
+  const source = s.current.inventory.sources[0];
+  const record = entry("stable", "Studio");
+  const cached = icon("listed.desktop.png", 128);
+  const invalid = [
+    { ...icon("remote.png"), type: "remote" }, { ...icon("stock.png"), type: "stock" },
+    icon(["array.png"]), icon("small.png", 48), { ...icon("double.png"), scale: 2 }, { ...icon("zero.png"), scale: 0 },
+    { ...icon("rectangle.png"), height: 128 },
+    ...["", ".", "..", "/app.png", "a/b.png", "a\\b.png", "../app.png", "a\0.png", "a\n.png", "a.svg",
+      "https://example.invalid/p.png", "%2e%2e.png", "a".repeat(252) + ".png"].map(name => icon(name)),
+  ];
+  for (const artwork of [[], undefined, invalid]) {
+    const catalog = prepareListings(source, "x86_64", [{ ...record, artwork }]);
+    assert.deepEqual(catalog.rowsFor(s.current)[0].artwork, []);
+  }
+  const variants = [icon("one.png"), icon("two.png"), cached, ...invalid];
+  for (const artwork of [variants, variants.toReversed()]) {
+    const catalog = prepareListings(source, "x86_64", [{ ...record, artwork }]);
+    assert.deepEqual(catalog.rowsFor(s.current)[0].artwork, [{ size: 128, name: cached.name }]);
+  }
+});
+
+test("a conflicting duplicate still claims its shared file, unlike another architecture", async t => {
+  const s = await session(t, useStoreInventory);
+  await s.calls[0].answer(inventory);
+  await s.select(page);
+  await s.calls[1].answer(listing);
+  const common = icon("shared.png");
+  const stable = { ...entry("stable", "Studio"), artwork: [common] };
+  const beta = { ...entry("beta", "Trial"), artwork: [common, icon("large.png", 128)] };
+  const arm = { ...entry("beta", "Arm", id, "aarch64"), artwork: [icon("large.png", 128)] };
+  const records = [stable, { ...stable, artwork: [] }, beta, arm];
+  for (const entries of [records, records.toReversed()]) {
+    const catalog = prepareListings(s.current.inventory.sources[0], "x86_64", entries);
+    assert.deepEqual(catalog.rowsFor(s.current), []);
+    assert.deepEqual(catalog.offeredFor(s.current).artwork, [{ size: 128, name: "large.png" }]);
+  }
+});
+
+test("two app IDs in one catalog cannot both claim the same file", async t => {
+  const s = await session(t, useStoreInventory);
+  await s.calls[0].answer(inventory);
+  const catalog = prepareListings(s.current.inventory.sources[0], "x86_64", [
+    entry("stable", "shared"), entry("stable", "shared", "org.example.Other"),
+  ]);
+  assert.deepEqual(catalog.rowsFor(s.current).map(row => row.artwork), [[], []]);
 });
