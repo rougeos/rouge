@@ -593,26 +593,33 @@ fn made_shadow(n: i32, r: i32, b: i32, look: (f32, [u8; 4]), line: f32) -> Vec<u
 /// The eight outer slices of a nine-slice picture of `n` pixels a side
 /// with corners of `a`, each its own buffer: the corners (top-left,
 /// top-right, bottom-left, bottom-right), then the edges (top, bottom,
-/// left, right). Each with its width and height.
+/// left, right). Each with its width and height. An edge is three pixels
+/// along the window at least, its middle one again where the picture has
+/// fewer: it is read a pixel inside its ends (`Shadow::place`).
 fn nine_slices(px: &[u8], n: i32, a: i32) -> Vec<(MemoryRenderBuffer, i32, i32)> {
     let m = n - 2 * a;
-    let cut = |x: i32, y: i32, w: i32, h: i32| {
-        let mut out = Vec::with_capacity((w * h * 4) as usize);
-        for row in y..y + h {
-            let i = ((row * n + x) * 4) as usize;
-            out.extend_from_slice(&px[i..i + (w * 4) as usize]);
+    // The picture's columns, and its rows, that each part is made of.
+    let near: Vec<i32> = (0..a).collect();
+    let far: Vec<i32> = (n - a..n).collect();
+    let middle: Vec<i32> = if m >= 3 { (a..n - a).collect() } else { vec![a + m / 2; 3] };
+    let cut = |xs: &[i32], ys: &[i32]| {
+        let mut out = Vec::with_capacity(xs.len() * ys.len() * 4);
+        for (y, x) in ys.iter().flat_map(|y| xs.iter().map(move |x| (y, x))) {
+            let i = ((y * n + x) * 4) as usize;
+            out.extend_from_slice(&px[i..i + 4]);
         }
+        let (w, h) = (xs.len() as i32, ys.len() as i32);
         (MemoryRenderBuffer::from_slice(&out, Fourcc::Argb8888, (w, h), 1, Transform::Normal, None), w, h)
     };
     vec![
-        cut(0, 0, a, a),
-        cut(n - a, 0, a, a),
-        cut(0, n - a, a, a),
-        cut(n - a, n - a, a, a),
-        cut(a, 0, m, a),
-        cut(a, n - a, m, a),
-        cut(0, a, a, m),
-        cut(n - a, a, a, m),
+        cut(&near, &near),
+        cut(&far, &near),
+        cut(&near, &far),
+        cut(&far, &far),
+        cut(&middle, &near),
+        cut(&middle, &far),
+        cut(&near, &middle),
+        cut(&far, &middle),
     ]
 }
 
@@ -660,10 +667,10 @@ impl Shadow {
         // In `nine_slices`' order: which part it is along each side.
         const PARTS: [(usize, usize); 8] = [(0, 0), (2, 0), (0, 2), (2, 2), (1, 0), (1, 2), (0, 1), (2, 1)];
         // A stretched edge is read a pixel inside its ends along the
-        // stretch, so that filtering does not blend in the clear outside.
+        // stretch, so that filtering does not blend in the clear outside
+        // (pixman): the edge then meets the corners with no step (T795).
         let read = |part: usize, from: i32, shown: i32, n: i32| match part {
-            1 if n > 2 => (1, n - 2),
-            1 => (0, n),
+            1 => (1, n - 2),
             _ => (from, shown),
         };
         self.slices
@@ -794,6 +801,23 @@ mod tests {
             // All of it but the middle, which is the window's.
             let middle = |len: i32| i64::from((len + 2 * b - 2 * a).max(0));
             assert_eq!(covered, i64::from(outer.size.w) * i64::from(outer.size.h) - middle(w) * middle(h), "{w}x{h}");
+        }
+    }
+
+    /// An edge is never read at its ends, where filtering blends in what is
+    /// outside the picture, however few pixels the picture has there (T795).
+    #[test]
+    fn an_edge_is_read_inside_its_ends() {
+        for (n, a, long) in [(289, 144, 3), (290, 144, 3), (289, 143, 3), (289, 140, 9)] {
+            let shadow = Shadow { slices: nine_slices(&vec![0; (n * n * 4) as usize], n, a), a, b: 104, around: Rectangle::default() };
+            assert!(shadow.slices[..4].iter().all(|(_, w, h)| (*w, *h) == (a, a)));
+            assert!(shadow.slices[4..6].iter().all(|(_, w, h)| (*w, *h) == (long, a)));
+            assert!(shadow.slices[6..].iter().all(|(_, w, h)| (*w, *h) == (a, long)));
+            let placed = shadow.place(Rectangle::from_size((840, 455).into()));
+            assert_eq!(placed.len(), 8);
+            let inside = f64::from(long) - 2.0;
+            assert!(placed[4..6].iter().all(|(_, src, _)| (src.loc.x, src.size.w) == (1.0, inside)));
+            assert!(placed[6..].iter().all(|(_, src, _)| (src.loc.y, src.size.h) == (1.0, inside)));
         }
     }
 }
