@@ -314,8 +314,8 @@ pub fn painter_answer(serial: u32, batch: Option<String>, a: f64, b: f64, reason
 /// running app has the launch: exit 0), "yielded" (the app's own unit found its name held by
 /// another process, said in one line: exit 0, T579), or throws with the reason (exit non-zero,
 /// nothing sent).
-/// An open is checked against what the app declares it opens (`KIT_OPENS`, kit_core::opens)
-/// first, by the rules an open on the bus is checked by: one refused starts nothing and sends
+/// An open is checked against what the app declares it opens (`KIT_OPENS`, and where,
+/// `KIT_OPENS_WITHIN`; kit_core::opens) first, by the rules an open on the bus is checked by: one refused starts nothing and sends
 /// nothing (T558). `from_bus`: started by the session's bus for a call it holds (`--from-bus`):
 /// the call is the launch, and "answered" (exit 0, nothing shown) when it was refused.
 #[napi]
