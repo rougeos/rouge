@@ -157,7 +157,9 @@ a shortening are read from it and sent as `placed`. Nothing else is needed from 
 - **Shadow.** The surface is larger than the menu by 24 pt a side (`shadow-menu` reaches about
   16 pt below), transparent, our shadow drawn in it. Its window geometry is the menu's rect, so
   placement ignores the margin (the renderer does both). macOS's own shadow is off, so both
-  systems look the same. A press in the margin counts as outside.
+  systems look the same. On Wayland the margin takes no input: the surface's input region is the
+  menu's rect. What lies under the margin hears the pointer, and a press there is one outside. The
+  margin took input until T879, and hid a menu bar's next title from the pointer.
 - **Corners.** The menu draws its own radius (12) in its transparent surface. Under the desktop's
   rounded screen corners a popup is cut like its window (the compositor's known limit).
 - **The material (D226).** In the window, a menu blurs what its window drew under it. In its own
@@ -389,7 +391,9 @@ overlay the tree lives in, which finds its layer surface anew each time it is sh
 true for a shell app. The rest works on the tree and stays.
 
 **Along the bar with a menu open.** The pointer's moves over the bar still reach it, being the same
-app's surface.
+app's surface, but only where no menu lies over it. A menu opens 2 points under its title and its
+surface reaches 24 further on each side, over the titles beside it, so that margin takes no input
+(section 8; the renderer's `popup-shadow-takes-no-input`).
 
 - The next menu opens after the first is destroyed, with the first press's serial.
 - A menu bar hears the pointer over its other titles through live areas laid over them, which it

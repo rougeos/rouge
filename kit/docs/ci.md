@@ -545,6 +545,10 @@ compositor and is in shard 2. The backend's `overlay-surfaces` feature is built 
 its switch off but for this part's popup path; a module built without it makes both paths
 UNJUDGED.
 
+`shell-menus` (T879: menus out of a bar of the shell that never takes the keyboard, each way one can
+end, from title to title, and the bar taken away and at another scale with one open) took 24 and
+26 s on a hosted arm64 runner (gh-51389254699); it needs the compositor and is in shard 2.
+
 `active-look` (T593: a window opened in front and behind, and its menu's keyboard taken by another
 app's window, on sway and under our compositor) took 3 s in the workflow (run 51314909495); it needs
 the compositor and is in shard 2.
