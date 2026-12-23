@@ -2039,6 +2039,30 @@ size.
   which windows open on the painter.
 - **In the pin** since 2026-12-23: `432b3e09` (tag `pin-2026-12-23d`), on `0e794089`.
 
+### Input: a due input timer draws its frame in a window at rest (T872)
+
+- **What**: `proposed/input-timers-at-rest.patch`, written on `432b3e09`; not on the fork yet. When a
+  timer comes due in a window at rest, the renderer polls the app and draws a frame only if that
+  changed something (`resting_wake`, `app_wake`). Both now also ask for the frame when an input
+  timer that only a frame fires is due: `input_timer_due`, one function over six deadlines.
+- **Why**: a press held still (`El::on_long_press`) was never called while nothing else on screen
+  moved. Its deadline woke the loop, the poll changed nothing, and no frame came to fire it.
+- **Used by**: `onLongPress`, on Linux and macOS.
+- **Tried**: the mouse's held press, on Linux, with a real pointer. The other five deadlines are read
+  from the source and not tried: a finger's hold, a finger's delayed pressed look, a gesture arena's
+  deadline, a key sequence's timeout and a paste's timeout. They are fired by the same function of the
+  frame, but the checks have no touch input, and the framework uses no key sequence of the renderer's.
+- **Measured** on hosted runners (jobs 51379264985 and 51381219470, 2026-12-23): as pinned, no call in
+  2 s; with the patch, a call every time, 0.507 to 0.517 s after the press as the check reads it. A
+  held press costs the same either way: at most 0.01 s of processor time in 2 s.
+- **Tests**: none in the renderer (its suite is never compiled); its own tests of the held press step
+  the frames themselves, so they pass without the patch. In the framework, behaviour `long-press.held`,
+  `.held-only` and `.panel`, which fail without it.
+- **To drop it**: those three fail, and `onLongPress` is called only when something else draws.
+- **Upstream**: general; worth offering.
+- **Rebase**: `resting_wake` in `rune-runtime`'s `runtime/motion/timer_wake.rs` and `app_wake` in
+  `runtime/frame/hidden.rs`. An input timer added to `fire_frame_input_timers_cold` joins the list.
+
 ## Open
 
 - A window on the CPU painter whose frame first needs the GPU (an effect slot, a shader) paints that frame once on the CPU without it, then moves to the GPU (seen in T226 on a software adapter). Our scenes avoid it by staying plain without a real GPU (docs/scenes.md, "Without a GPU"); a later use on a machine that has a GPU but opens a window on the CPU painter may meet it: the fix would keep the previous picture until the GPU draws.

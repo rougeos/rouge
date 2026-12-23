@@ -145,11 +145,11 @@ def run(a):
     check("long-press.held-only", ok and down == [] and up == [], {**seen, "short": [down, up]})
 
     ok, seen = held(a, "box", "held box")
-    x, y = seen["at"]
+    # Where the pointer is from the middle of the panel's button, both on the display.
     body = find(a.tree(), "panel-body")
-    left, up, w, h = body["bounds"] if body else (0, 0, 0, 0)
-    is_under = left < x < left + w and up < y < up + h
-    check("long-press.panel", ok and is_under, {**seen, "is_open": body is not None, "under_the_pointer": is_under})
+    off = [round(p - q, 1) for p, q in zip(seen["at"], centre(a, "panel-body"))] if body else None
+    is_under = body is not None and all(abs(d) < size / 2 for d, size in zip(off, body["bounds"][2:]))
+    check("long-press.panel", ok and is_under, {**seen, "is_open": body is not None, "from_its_middle": off})
 
 
 if __name__ == "__main__":
