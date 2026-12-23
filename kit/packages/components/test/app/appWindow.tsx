@@ -94,6 +94,17 @@ const ColorsEnd = tiwi.view`
   bg-[#2040c0]
 `;
 
+// A window that marks a panel (JumpPanel) and paints nothing else (APP_WINDOW_LAYOUT=bare): the
+// framework's own background is beside it.
+const BareRoot = tiwi(Column)`
+  pl-[40px]
+  pt-[195px]
+`;
+
+const BarePanel = tiwi(JumpPanel)`
+  h-[120px]
+`;
+
 const Readout = tiwi.text`
   text-xs
   text-secondary
@@ -105,7 +116,7 @@ const Readout = tiwi.text`
 
 // A check's choice (material.py): the divided layout, whose frame is not the window's material;
 // `jump`, the window with a panel of material that jumps (JumpRoot); `colors`, the window behind
-// (ColorsRoot).
+// (ColorsRoot); `bare`, a panel of material and nothing else painted (BareRoot).
 const MODE = process.env.APP_WINDOW_LAYOUT ?? "unified";
 const LAYOUT = MODE === "divided" ? "divided" : "unified";
 
@@ -120,6 +131,14 @@ const AppWindow: FC = () => {
         <ColorsStart />
         <ColorsEnd />
       </ColorsRoot>
+    );
+  }
+
+  if (MODE === "bare") {
+    return (
+      <BareRoot>
+        <BarePanel isWindowMaterial />
+      </BareRoot>
     );
   }
 

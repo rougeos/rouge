@@ -317,9 +317,9 @@ is: the frame's chrome is `bg-chrome translucent:bg-material`.
   offers `desktop/compositor/protocols/rouge-material-v1.xml`): after each frame the backend
   tells the compositor the marked elements' rectangles as drawn (at most 16, whole points), and
   reads its answer, whether it draws the blur (it does not when the desktop turned it off). The blur's size and strength are the compositor's
-  own; nothing of what is behind comes back to the app. While the window is translucent, the
-  backend leaves out the background it paints behind every window's content, which would hide the
-  blur. So an app that marks only a part of its window paints the rest of it itself.
+  own; nothing of what is behind comes back to the app. The
+  background the backend paints behind every window's content is painted beside the marked
+  elements only while the window is translucent: under them it would hide the blur.
 - **Elsewhere, for now:** nothing is asked, and `translucent:` never applies.
 
 The Rust interface (designed, specs/13-app-framework.md, section 5) takes the same names: the

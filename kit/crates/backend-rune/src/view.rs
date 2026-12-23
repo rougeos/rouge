@@ -13,6 +13,7 @@ use rune::{Cx, El, Live, Phase, ScrollSpec, Spring, TextEdit, Tx, col, el, row, 
 
 use crate::icons;
 use crate::live::{Slot, scalar, shared};
+use crate::material::Ground;
 use crate::motion;
 use crate::overlay;
 use kit_core::motion::Curve;
@@ -706,7 +707,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     let t0 = Instant::now();
     h.built.set(0);
     let (width, height) = cx.window_size();
-    let env = Env { dark: h.dark_override.unwrap_or_else(|| cx.system_dark()), inactive: h.window_inactive, translucent: h.translucent, width, height };
+    let env = Env { dark: h.dark_override.unwrap_or_else(|| cx.system_dark()), inactive: h.window_inactive, translucent: crate::material::is_translucent(h), width, height };
     // A test's stand-in for the system's reduced-motion setting (inspect `reduced_motion`): the
     // renderer then drops travel and keeps a short fade, as it does for the real setting.
     if let Some(on) = h.reduced_motion_override {
@@ -726,8 +727,15 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
         crate::shell::root(h)
     } else {
         let root = col().key("kit-root").w_full().h_full().min_h(0.0);
-        // Not under a translucent material: it would hide the compositor's blur (material.rs).
-        if crate::material::is_ground_left_out(env.translucent) { root } else { root.fill(color(theme::window_background(env.dark))) }
+        let background = color(theme::window_background(env.dark));
+        match crate::material::ground(h, cx, &env) {
+            Ground::Whole => root.fill(background),
+            // Beside the window's material, which lies over the compositor's blur (material.rs).
+            Ground::Beside(rects) => rects.into_iter().enumerate().fold(root, |root, (i, [x, y, w, h])| {
+                let part = el().key(format!("kit-ground-{i}")).pin(Some(x as f32), Some(y as f32), None, None);
+                root.child(part.w(w as f32).h(h as f32).fill(background))
+            }),
+        }
     }
     .motion(Spring::NONE)
         // The window's activation: `inactive:` styles follow it, with no JavaScript render; and

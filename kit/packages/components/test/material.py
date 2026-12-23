@@ -19,7 +19,9 @@ What the chrome shows (over a window of two flat colors, red at the start and bl
 light and in dark): the color behind each of its ends, which nothing of ours may lie over (the
 backend's own background under the frame hid the blur from every app until this was judged: the
 tint was over that background, not over the blur, and every other check here passed); the same
-after small repaints on it (a button of the bar pressed and let go); and so for a panel of material.
+after small repaints on it (a button of the bar pressed and let go); from the first frame that has
+the window's content, never the opaque form first; and so for a panel of material, beside which the
+framework's own background is where the app paints nothing.
 
 What is opaque (the window opens with alpha on our compositor, and says what is opaque itself):
 - translucent, the whole window the material: the compositor holds no opaque region for it;
@@ -48,7 +50,7 @@ after an app's report waits for them in the compositor's frames (`frames`, then 
 frames at most, and never for a fixed pause: on-again-shown and the jump case's rest do.
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import os, shutil, sys, tempfile, time
+import os, shutil, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -59,6 +61,10 @@ from kitapp import App  # noqa: E402
 from painter import COMPOSITOR, ask, png_rows, wait_for  # noqa: E402
 from shape import BUNDLE, APP_SIZE, OUTPUT, open_app, start, stop  # noqa: E402
 from kitapp import find  # noqa: E402
+
+
+# The window's own background in light (kit_core::theme::window_background).
+BACKGROUND = (0xF4, 0xF5, 0xF8)
 
 
 def alpha(fill):
@@ -393,24 +399,65 @@ def run_behind(scale, work):
         back_to = wait_for(lambda: worst() <= 4, 3, 0.05) is not None
         check(f"{tag}.repainted", pressed == 4 and back_to, {"pressed": pressed, "worst": worst()})
 
-        # A panel of material in a window that is opaque beside it (JumpPanel, 200 by 120 at
-        # (40, 195)): the panel shows the red behind it, the parts beside it do not.
+        # The window opened again, where it was: each frame the compositor draws, by its number,
+        # and the chrome's two ends in it, until they hold still. From the first frame with the
+        # window's content (one before it may be empty, our background alone: T590) they are what
+        # they are at rest: never the opaque form, never the tint over a backdrop not blurred yet.
+        a.inspect.call("appearance", dark=False)
+        a.inspect.idle(3)
+        rest = wait_for(lambda: (lambda e: e if shows(e) and min(e[0]) > 128 else None)(ends()), 5, 0.05) or ends()
         a.stop()
         apps.remove(a)
-        p = open_app(110 + scale, rt, name, {"APP_WINDOW_LAYOUT": "jump"})
-        apps.append(p)
-        ws = window(ctl)
-        x0, y0 = ws[-1]["x"], ws[-1]["y"]
+        red, blue = (0xC0, 0x20, 0x40), (0x20, 0x40, 0xC0)
+        wait_for(lambda: all(close(c, r) for c, r in zip(ends(), (red, blue))), 5, 0.05)
+        seen, stopped = [], threading.Event()
 
-        def panel():
-            return pixels([(x0 + 100, y0 + 255), (x0 + 20, y0 + 255), (x0 + 340, y0 + 255)])
+        def watch():
+            while not stopped.is_set():
+                f = ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
+                e = ends()
+                if (not seen or seen[-1][1] != e) and ask(ctl, {"cmd": "frames"})["frames"]["drawn"] == f:
+                    seen.append((f, e))
+        watcher = threading.Thread(target=watch)
+        watcher.start()
+        try:
+            a = open_app(120 + scale, rt, name)
+            apps.append(a)
+            settled = wait_for(lambda: all(close(c, r) for c, r in zip(ends(), rest)), 5, 0.02)
+            time.sleep(0.3)  # what may still change after it is in place
+        finally:
+            stopped.set()
+            watcher.join()
+        there = [(f, e) for f, e in seen if not all(close(c, r) for c, r in zip(e, (red, blue)))]
+        while there and all(close(c, BACKGROUND) for c in there[0][1]):
+            there.pop(0)
+        wrong = [(f, e) for f, e in there if not all(close(c, r) for c, r in zip(e, rest))]
+        check(f"{tag}.first-frame", settled is not None and bool(there) and not wrong,
+              {"at_rest": rest, "wrong": wrong[:6], "frames": seen[:12]})
 
-        def panel_shown():
-            c = panel()
-            return c if c[0][0] - c[0][2] >= 20 and close(c[1], c[2]) and abs(c[1][0] - c[1][2]) <= 4 else None
-        got = wait_for(panel_shown, 5, 0.05)
-        c = got or panel()
-        check(f"{tag}.panel", len(ws) == 2 and got is not None, {"panel": c[0], "beside": c[1:]})
+        # A panel of material (200 by 120 at (40, 195)): it shows the red behind it, and the
+        # parts beside it do not, painted by the app (`jump`) or by nobody (`bare`: the window's
+        # ordinary background, which is also where the window is declared opaque).
+        for mode in ("jump", "bare"):
+            a.stop()
+            apps.remove(a)
+            a = open_app((110 if mode == "jump" else 130) + scale, rt, name, {"APP_WINDOW_LAYOUT": mode})
+            apps.append(a)
+            ws = window(ctl)
+            x0, y0 = ws[-1]["x"], ws[-1]["y"]
+
+            def panel():
+                return pixels([(x0 + 100, y0 + 255), (x0 + 20, y0 + 255), (x0 + 340, y0 + 255), (x0 + 320, y0 + 380)])
+
+            def panel_shown():
+                c = panel()
+                beside = all(close(p, BACKGROUND) for p in c[1:]) if mode == "bare" else close(c[1], c[2]) and abs(c[1][0] - c[1][2]) <= 4
+                return c if c[0][0] - c[0][2] >= 20 and beside else None
+            got = wait_for(panel_shown, 5, 0.05)
+            c = got or panel()
+            told = wait_for(lambda: (a.inspect.call("window").get("material") or {}).get("opaque"), 5, 0.05)
+            check(f"{tag}.panel-{mode}", len(ws) == 2 and got is not None and bool(told),
+                  {"panel": c[0], "beside": c[1:], "opaque": told})
     except Exception as e:  # noqa: BLE001
         check(f"{tag}.ran", False, repr(e))
     finally:
