@@ -132,7 +132,7 @@ export function useSelectable(o: SelectableOptions) {
     const now = Date.now();
     const before = now - typed.current.at < TYPEAHEAD_MS ? typed.current.text : "";
     if (e.key === " " && !before) {
-      passKey({ key: e.key, shift: e.shift, cmd: e.cmd, alt: e.alt, ctrl: e.ctrl, repeat: e.repeat });
+      passKey({ key: e.key, shift: e.shift, cmd: e.cmd, alt: e.alt, ctrl: e.ctrl, repeat: e.repeat }, listRef.current);
       return;
     }
     const text = before + e.key.toLowerCase();

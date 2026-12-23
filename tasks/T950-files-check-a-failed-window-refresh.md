@@ -1,12 +1,11 @@
 ---
 id: T950
 title: Files — Check a failed window refresh while a rename finishes
-status: in-progress
+status: done
 owner: Files window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:02Z
-blocked: Waiting for the results of Kit run 51407557066 and the landing. Check by 19:31 UTC.
+updated: 2026-12-23T19:35Z
 parent: T903
 ---
 
@@ -19,7 +18,7 @@ Kit T514 isolates a reader error from a saved write. Verify Files’ own subscri
 ## Done when
 
 - [x] Simulate an external update during a pending edit, an error while reading the new row and a subsequent recovery. Check both selection and notification. Report whether a stale update is possible.
-- [ ] Keep a saved change separate from a failed observation. Check ordinary navigation, sort-only changes, cancellation and a second reader. If a change is needed, review the regression test and run both Linux targets.
+- [x] Keep a saved change separate from a failed observation. Check ordinary navigation, sort-only changes, cancellation and a second reader. If a change is needed, review the regression test and run both Linux targets.
 
 ## Log
 
@@ -54,3 +53,15 @@ Kit T514 isolates a reader error from a saved write. Verify Files’ own subscri
 - 2026-12-23T18:40Z Confirmed the reviewed change in Kit run 51407557066 on kit/joint-c2 at 3703f545c. The run began at 18:31 UTC. Check both Linux targets before closing.
 - 2026-12-23T18:40Z blocked: Waiting for the results of Kit run 51407557066 and the landing. Check by 19:31 UTC.
 - 2026-12-23T19:02Z Read the arm64 unit log of 51407557066 on 3703f545c. Files passed 368 checks. The missing-helper case skipped because the helper was available. The x86_64 build has started.
+- 2026-12-23T19:33Z unblocked
+- 2026-12-23T19:33Z Read both unit logs from 51407557066 at 3703f545c. On each Linux target Files passed 368 checks and skipped the one for a missing picture helper. All five app suites passed 427 checks per target. Sent Kit the approval to land. Compare the Files tree on main before closing.
+- 2026-12-23T19:33Z checked: Keep a saved change separate from a failed observation. Check ordinary navigation, sort-only changes, cancellation and a second reader. If a change is needed, review the regression test and run both Linux targets.
+- 2026-12-23T19:33Z blocked: Waiting for Kit to land the approved joint tree on main.
+- 2026-12-23T19:35Z unblocked
+- 2026-12-23T19:35Z done
+
+## Result
+
+A failed read after saving window state no longer overwrites a later selection. Recovery keeps the last confirmed change.
+
+Landed in 9535bd17f. The Files tree at 4412a5210 matches run 51407557066 on both Linux targets.

@@ -5,7 +5,7 @@ status: in-progress
 owner: emoji picker agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:30Z
+updated: 2026-12-23T20:10Z
 preview: canvas kit/t616-emoji-picker: Emoji picker: at the caret in a message field; Emoji picker; Emoji picker: skin tones; Emoji picker: where the categories sit (compare); Emoji picker: every emoji, made-up names
 ---
 
@@ -207,3 +207,4 @@ Design first, with the owner, in the canvas (design rounds): research, a written
 - 2026-12-23T18:20Z The approved design is on main (15a8e855a, 85b26fc0d). Study and proposal, prototype and design round, and the owner's questions are done, and checked above.
   - The last item, building the real one, is T876, which waits for the owner's answers there and on T332. Nothing is left to do here: for the coordinator to close, or to keep open until T876 lands.
 - 2026-12-23T18:30Z Stays open until T876 lands (the coordinator, #7702). Nothing to do here until the owner has answered T876 and T332.
+- 2026-12-23T20:10Z Nothing to do here for now: the design is landed, and the picker itself waits for the owner's answers on T876 and T332. Its agent works on T972 meanwhile.

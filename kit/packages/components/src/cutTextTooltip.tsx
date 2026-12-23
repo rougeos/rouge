@@ -26,6 +26,8 @@ const RECHECK_MS = 200;
 export interface CutTextTooltipProps {
   /** False leaves the content as it is, with no element around it. */
   readonly isEnabled: boolean;
+  /** One adjustment from the caller: `grow min-h-0` around content that fills its room and scrolls. */
+  readonly className?: string;
   readonly testID: string;
   readonly children: ReactNode;
 }
@@ -34,11 +36,11 @@ export interface CutTextTooltipProps {
 // Style.
 //
 
-// It takes the room of the column it stands in, as the content alone would.
+// Its content's size and no more, and it gives way as a cut text does: a text around which it goes
+// stays where it was. Not `grow`, whose own size counts as none: a popover sized by its content
+// would leave the names no height, and a row no width.
 const Layout = tiwi(Column)`
-  grow
-  min-h-0
-  w-full
+  shrink
 `;
 
 //
@@ -46,7 +48,7 @@ const Layout = tiwi(Column)`
 //
 
 export const CutTextTooltip: FC<CutTextTooltipProps> = props => {
-  const { isEnabled, testID, children } = props;
+  const { isEnabled, className, testID, children } = props;
   const [cut, setCut] = useState<CutText | undefined>(undefined);
   const layout = useRef<HostNode>(null);
   const pointer = useRef<readonly [number, number]>([0, 0]);
@@ -95,6 +97,7 @@ export const CutTextTooltip: FC<CutTextTooltipProps> = props => {
     <Layout
       ref={layout}
       role="none"
+      className={className}
       onPointerMove={move}
       onHoverChange={isOver => {
         if (!isOver) {

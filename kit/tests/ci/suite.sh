@@ -56,7 +56,7 @@ unit)
   if [ -f "$here/../../target/cargo-offline.tar.zst" ]; then
     stage cargo-sources "bash tests/ci/cargo-offline.sh unpack target/cargo-offline.tar.zst" && offline="CARGO_NET_OFFLINE=true "
   fi
-  stage cargo-test "${offline}cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect" || failed=1
+  stage cargo-test "${offline}cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl" || failed=1
   # The autocorrect lists are the files their generator wrote (crates/autocorrect/README.md).
   stage autocorrect-data "cd crates/autocorrect/data && sha256sum -c SHA256SUMS" || failed=1
   stage npm-test "npm test" || failed=1

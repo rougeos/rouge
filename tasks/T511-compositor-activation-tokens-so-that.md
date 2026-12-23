@@ -1,11 +1,11 @@
 ---
 id: T511
 title: Compositor: activation tokens, so that focus goes only where the person asked
-status: in-progress
+status: done
 owner: t448-resize-corners
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T19:33Z
+updated: 2026-12-23T19:34Z
 ---
 
 ## Goal
@@ -40,9 +40,9 @@ Lean: 1
 
 ## Done when
 
-- [ ] The compositor implements the activation protocol with the token rules (issued for a recent key or button press of the client that has the keyboard, single use, short life, void on later input elsewhere); the launcher's and the dock's launches carry a token
-- [ ] A window that opens without a valid token: the owner's rule, behind a switch until answered; popups and dialogs of the focused client unchanged
-- [ ] Checks in the compositor's parts for each token rule and for a token that must be refused; read by both outside readers; on main
+- [x] The compositor implements the activation protocol with the token rules (issued for a recent key or button press of the client that has the keyboard, single use, short life, void on later input elsewhere); the launcher's and the dock's launches carry a token
+- [x] A window that opens without a valid token: the owner's rule, behind a switch until answered; popups and dialogs of the focused client unchanged
+- [x] Checks in the compositor's parts for each token rule and for a token that must be refused; read by both outside readers; on main
 
 ## Log
 
@@ -213,3 +213,11 @@ Lean: 1
 - 2026-12-23T19:33Z The coordinator's joint tree (3703f545c), kit run 51407557066: green on arm64, x86_64 and macOS.
   - Read there on arm64: session-start with the unasked window and the strip's mark on both renderers, shape, active-look, material, focus-dismiss, launch-token and desktop-program, 0 FAIL. The four UNJUDGED are the known ones of launches, where the runner refuses namespaces.
   - Both full runs of the tree are green now; it is not on main yet.
+- 2026-12-23T19:34Z checked: The compositor implements the activation protocol with the token rules (issued for a recent key or button press of the client that has the keyboard, single use, short life, void on later input elsewhere); the launcher's and the dock's launches carry a token
+- 2026-12-23T19:34Z checked: A window that opens without a valid token: the owner's rule, behind a switch until answered; popups and dialogs of the focused client unchanged
+- 2026-12-23T19:34Z checked: Checks in the compositor's parts for each token rule and for a token that must be refused; read by both outside readers; on main
+- 2026-12-23T19:34Z done
+
+## Result
+
+On main in 2e601de39 (the rule for a window nobody asked for), after the tokens themselves earlier on 2026-12-23. The desktop's own strip and the image's opener hand a token on; the dock (T780) and the launcher (T972) do it as they are built. Read from outside; kit run 51407557066 and desktop run 51407565533, read job by job (Linux arm64 and macOS).

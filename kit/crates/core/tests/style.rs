@@ -285,6 +285,30 @@ fn component_states_merge_in_order_and_disabled_last() {
     assert_eq!(p.states(), States { open: true, checked: true, invalid: true, ..Default::default() });
 }
 
+/// A state's part inside another's applies when the element is in both, over either alone and
+/// under the states above them, in dark and past a breakpoint too (T971).
+#[test]
+fn two_component_states_together() {
+    let s = style(json!({"fill":"#000000","open":{"fill":"#111111"},
+        "selected":{"fill":"#222222","open":{"fill":"#333333","checked":{"fill":"#444444"}}},"highlighted":{"fill":"#555555"},
+        "dark":{"selected":{"open":{"opacity":0.5}}},"lg":{"disabled":{"invalid":{"pt":3}}}}));
+    let env = Env { dark: false, inactive: false, translucent: false, material_filled: false, width: 800.0, height: 600.0 };
+    let none = States::default();
+    let both = States { open: true, selected: true, ..none };
+    let fill = |st: States| s.resolve(&env, st).fill.unwrap().resolve(false);
+    assert_eq!(fill(States { open: true, ..none }), Color::rgb(0x111111));
+    assert_eq!(fill(States { selected: true, ..none }), Color::rgb(0x222222));
+    assert_eq!(fill(both), Color::rgb(0x333333));
+    assert_eq!(fill(States { checked: true, ..both }), Color::rgb(0x444444), "three together");
+    assert_eq!(fill(States { highlighted: true, ..both }), Color::rgb(0x555555), "a later state is over both");
+    let dark = Env { dark: true, ..env };
+    assert_eq!(s.resolve(&dark, both).opacity, Some(0.5));
+    assert_eq!(s.resolve(&dark, States { selected: true, ..none }).opacity, None);
+    let wide = Env { width: 1100.0, ..env };
+    assert_eq!(s.resolve(&wide, States { disabled: true, invalid: true, ..none }).pt, Some(3.0));
+    assert_eq!(s.resolve(&wide, States { disabled: true, ..none }).pt, None);
+}
+
 #[test]
 fn an_element_may_name_its_appearance() {
     use kit_core::props::{Appearance, Props};

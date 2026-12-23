@@ -205,6 +205,22 @@ caret drawn from the line box); at scale 2 the caret is 10.75 to 44.75 px.
 
 Selectable text that is not a field (`select-text`) always highlighted its line box: unchanged.
 
+### Text that is not a field (T187)
+
+A text with `select-text` is selected as a field's text is: a drag from letter to letter, a double
+click for the word, over wrapped lines and across the runs in a sentence. Its highlight is a field's,
+the line box tall in `--color-selection`; `selection:bg-*` on the text gives it a color of its own.
+
+Until 2026-12-23 that color was the renderer's own, white at 20%: gray on a dark surface, and not to be
+seen on a light one, though the text was selected and copied. So T181 took it that a label does not
+select. The core now gives the design's (`theme::selection`), which `backend-rune` sets on every
+selectable text.
+
+The inspect interface's `snapshot` draws a field's highlight and not a label's. The check reads the
+compositor's picture instead: `label-selection.*` (`packages/components/test/label_selection.py`),
+light and dark, with the same word selected in a field beside it: one width, one height (16 pt at 13 pt
+text).
+
 ### Square corners (T207, 2026-12-22)
 
 The owner, on the selection over several lines drawn as one shape with rounded outer ends (below):

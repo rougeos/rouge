@@ -1,11 +1,11 @@
 ---
 id: T937
 title: The apps installed: a change is told 5 seconds late, once, on x86_64
-status: in-progress
+status: done
 owner: t251-fonts
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T19:33Z
+updated: 2026-12-23T19:34Z
 ---
 
 ## Goal
@@ -76,3 +76,8 @@ Either a change is lost when it comes at a certain moment, which a person would 
   - All 56 lines of the installed apps' check pass on arm64 and on x86_64, none failed or unjudged. The check held the folder it meant to on both.
   - One more app among 500 was told after 471 ms on arm64 (1397 allowed) and 836 ms on x86_64 (1751 allowed).
   - The check in that tree also holds the icons of T869, joined with this repair.
+- 2026-12-23T19:34Z done
+
+## Result
+
+On main in 42a16d84f. The check now judges the helper on x86_64 too: all 56 lines pass there and on arm64 (kit run 51407557066).

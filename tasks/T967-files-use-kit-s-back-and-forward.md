@@ -5,8 +5,8 @@ status: in-progress
 owner: Files commands agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:05Z
-blocked: Waiting for the joint workflow with the shared shortcuts. Test the physical mouse separately with the installed app.
+updated: 2026-12-23T20:09Z
+blocked: Waiting for the joint Kit checks and landing. Verify both Linux unit logs before closing.
 parent: T117
 ---
 
@@ -42,3 +42,10 @@ Adopt the shared commands from T548 in the existing Files browser. Keep the same
 - 2026-12-23T18:45Z blocked: Waiting for the joint workflow with the shared shortcuts. Test the physical mouse separately with the installed app.
 - 2026-12-23T18:59Z Verified that cb51f8ab5 in Kit's 3818613bc includes 1703eb1df with the same patch. The main shortcuts and their Linux alternatives are now together for the next run.
 - 2026-12-23T19:05Z Kit confirmed the fourth run can include both history changes. It may land after arm64 and macOS pass. Check both Linux results before closing.
+- 2026-12-23T19:37Z Verified the Files and Store sources in Kit 87ea5bb0b. The Files tree matches 3818613bc and the Store matches 756657790. Kit run 51420238207 is in progress. Check arm64 by 20:12 UTC and both targets by 20:44 UTC.
+- 2026-12-23T19:37Z blocked: Waiting for the joint Kit checks and landing. Verify both Linux unit logs before closing.
+- 2026-12-23T19:53Z Kit run 51420238207 failed the macOS window size check. Importing PIL in the test failed before any window measurement. Sent the job log to Kit. Linux checks and integration remain open.
+- 2026-12-23T20:00Z Kit isolated the macOS failure to an import in the test. Reviewed the correction in 6bb7cd744. Kit is running that check separately while the Linux jobs continue.
+- 2026-12-23T20:07Z Read arm64 job 158892355876 at 87ea5bb0b. All 435 executed Apps tests passed. One missing-helper case each in Files and Preview was skipped because the helper was present. Files passed 373 including navigation. This job does not verify a physical mouse.
+- 2026-12-23T20:07Z Correction to my total above. Including the Task Manager check, 436 Apps tests passed of 438 listed. The breakdown is Store 22, Files 373, Preview 26, Settings 14 and Task Manager 1. The two skips are unchanged.
+- 2026-12-23T20:09Z Verified that the Files and Store sources on main at 8297f3d5e match 87ea5bb0b in run 51420238207. The arm64 unit log is checked. Waiting for the x86_64 log before closing.

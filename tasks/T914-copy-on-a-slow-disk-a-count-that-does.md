@@ -1,11 +1,11 @@
 ---
 id: T914
 title: Copy: on a slow disk, a count that does not stand still
-status: in-progress
+status: done
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:54Z
+updated: 2026-12-23T20:09Z
 parent: T847
 ---
 
@@ -80,3 +80,8 @@ It comes on top of T847, which lands as it is (kit coordinator, 2026-12-23).
 - 2026-12-23T18:54Z Ready for tree D: kit/d-slow-steps at c966b2deb, sent to the kit coordinator. Its hosted job gh-51410596549 on x86_64 passed: types, the first compile on that base, file checks 89 of 89, the package's 60 of 60.
   - Not verified: the copy itself on a slow disk (the figures come from a script with the same rule), and a real stick.
   - exFAT and FAT were mounted for these checks on arm64 only; on x86_64 the joint tree's run does it.
+- 2026-12-23T20:09Z done
+
+## Result
+
+On main in 4bead6ac7: on a disk that writes 5 MB/s the count stands still for 0.41 s at the longest, where it was 5.1; kit run 51420238207 and desktop run 51420244117, read job by job (Linux arm64 and macOS).

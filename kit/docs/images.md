@@ -204,6 +204,12 @@ export const usePagePicture = controller(function usePagePicture(box: RefObject<
 `width` is `undefined` in the first render, before there is a layout, so nothing is asked for at a
 size that is then replaced. An `Image` given a file or bytes does all of this by itself.
 
+For a window that opens on such a picture, give `<Window isLoading={!picture}>`. The window then waits
+for it, 150 ms at most, and the size and the scale are known meanwhile: a picture made in that time is
+in the first frame. With `initialContentSize` the size is the one the window opens at. When that is read
+from the file, mount the box in the render that gives it: one there before is told its size in the
+window as it was, and a picture is asked for that nobody sees.
+
 ## Formats
 
 PNG (and APNG's first frame), JPEG, WebP and SVG, and also GIF, BMP and ICO: all decoded by what

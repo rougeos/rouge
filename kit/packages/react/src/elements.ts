@@ -93,6 +93,13 @@ export interface BaseProps {
   reveal?: "hover" | "rest";
   /** The kind of popup this element opens. */
   "aria-haspopup"?: boolean | "menu" | "listbox" | "dialog" | "tree" | "grid";
+  /** The `testID` of the element inside that is the active one while this one has the focus: the
+   *  highlighted row of a menu whose rows take no focus. A screen reader follows it. */
+  "aria-activedescendant"?: string;
+  /** A screen reader is told that this element has the focus, wherever the keyboard's is: the
+   *  highlighted row of a submenu, whose keys come through the menu it opened from. One element of a
+   *  window at a time. */
+  readerFocus?: boolean;
   /** The item pointer or keyboard tracking is on, in a menu or list (selects `highlighted:` styles). */
   highlighted?: boolean;
   /** Arrow keys move focus among the focusable elements inside; Tab enters at the selected one. */
@@ -297,6 +304,8 @@ export interface ZoomEvent {
 export interface AccessibleAction {
   /** What it does, as it is read out: "Open". */
   readonly name: HostText;
+  /** It is not to be had now, and is not offered. In a list's row this may depend on a field. */
+  readonly isDisabled?: boolean;
   readonly onInvoke: () => void;
 }
 

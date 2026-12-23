@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T19:25Z
+updated: 2026-12-23T19:56Z
 ---
 
 ## Goal
@@ -23,8 +23,8 @@ So until this is done, every framework release is its own branch and every app i
 
 ## Done when
 
-- [ ] The interface between a bundle and the shared part is written down as one list (the protocol's operations and events, the native functions, the launcher's arguments and environment, the fonts' names), with what counts as a compatible change.
-- [ ] Both sides carry the interface's number; a bundle started against a shared part that cannot serve it ends with one line saying which is too old, never a blank window or a crash later.
+- [x] The interface between a bundle and the shared part is written down as one list (the protocol's operations and events, the native functions, the launcher's arguments and environment, the fonts' names), with what counts as a compatible change.
+- [x] Both sides carry the interface's number; a bundle started against a shared part that cannot serve it ends with one line saying which is too old, never a blank window or a crash later.
 - [ ] A check in the workflow starts a bundle built at an earlier tagged commit against today's module and runs a small behaviour suite; it fails when a change breaks the older bundle without raising the number.
 - [ ] Checked by the coordinator and on main.
 
@@ -59,3 +59,14 @@ So until this is done, every framework release is its own branch and every app i
   - Asked: keep the minified file, the one a person would have installed.
 - 2026-12-23T19:25Z Part (b) written: the small app, its run on today's module and launcher, four copies spoiled on purpose, and the check that a kept bundle is only ever added.
   - Its Node tests pass here (9 of 9). Next: the run in a real session, on a hosted runner.
+- 2026-12-23T19:42Z The older bundle's run passes in a real session, arm64, three times in a row (gh-51419972221): 15 of 15 each time, 28 s.
+  - All eleven steps work on the app as today's code builds it, and each of the four spoiled copies fails at its own step.
+  - Added since: a bundle of an earlier number must be refused, and the licenses kept come from the packager's own reading. That head runs now on x86_64.
+- 2026-12-23T19:51Z checked: The interface between a bundle and the shared part is written down as one list (the protocol's operations and events, the native functions, the launcher's arguments and environment, the fonts' names), with what counts as a compatible change.
+- 2026-12-23T19:51Z checked: Both sides carry the interface's number; a bundle started against a shared part that cannot serve it ends with one line saying which is too old, never a blank window or a crash later.
+- 2026-12-23T19:51Z Part (b) is ready to land: kit/t427-interface at a982b2d9c.
+  - On x86_64 at that head (gh-51421815273): the older bundle 16 of 16, the start failures 15 of 15, the command's own tests 80 of 80. On arm64 the older bundle passed three times in a row, one commit earlier.
+  - The third item stays open until the workflow itself has run the part. No bundle is kept yet: the first one is written by the first publication.
+- 2026-12-23T19:53Z A fault of mine, found by the check itself: the core's list as committed in 6b08bd8e0 lacked the push transition. It came from a run with a fault put in on purpose, and I had not run the test again on what I committed.
+  - Fixed on kit/t427-interface; the core's tests run on that head now. The coordinator is told, as both joint trees may hold the wrong file.
+- 2026-12-23T19:56Z The corrected head, 26c4dbef4: all the core's tests pass on it as committed (gh-51424135911), the list's 8 of 8.
