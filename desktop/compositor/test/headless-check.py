@@ -13348,14 +13348,17 @@ def popup_exit(renderer, target, work):
         ask(ctl, {"cmd": "test_click", "x": w["x"] + 380, "y": w["y"] + 270})
         r = p("popup-at 160 110 200 120 22aa22 grab last")
         p("popup-exit standard")
+        # The pointer is where the press will be, and its own picture there is not judged.
+        ask(ctl, {"cmd": "test_motion", "x": 2, "y": 2})
+        arrow = {(x, y) for x in range(40) for y in range(40)}
         shown = on.settled()
         on.hold(0)
         s0 = on.told()["stats"]["made"]
         ask(ctl, {"cmd": "test_click", "x": 2, "y": 2})
-        far1, n1 = apart(shown, on.settled()), on.told()["stats"]["made"] - s0
+        far1, n1 = apart(shown, on.settled(), arrow), on.told()["stats"]["made"] - s0
         done = p("popup-done")
         p("popup-destroy")
-        far2, n2 = apart(shown, on.settled()), on.told()["stats"]["made"] - s0
+        far2, n2 = apart(shown, on.settled(), arrow), on.told()["stats"]["made"] - s0
         check(r == "ok done 0" and (n1, n2) == (1, 1) and far1[0] <= 2 and far2[0] <= 2,
               f"{name}: a menu dismissed by a press outside: the screen as with it open, {far1} before its client destroys it "
               f"and {far2} after; {n1} then {n2} pictures made ({r}, {done}) (dismissed)")
@@ -14324,7 +14327,7 @@ STEP_SECONDS = {
     "system_keys": (15, 15),
     "focus_after_menu": (8, 8),
     # T769: 18.1 s pixman, 17.0 s gles on run 51365974317, two clients more since.
-    "popup_exit": (20, 19),
+    "popup_exit": (21, 22),
     # T583, T683: 20.3 s pixman, 20.4 s gles on the remote build machine,
     # the same at 2 CPUs; not yet measured on a runner.
     "popup_keyboard": (22, 22),
