@@ -15994,6 +15994,191 @@ def dialogs_cost(renderer, target, work):
             stop(comp, log)
 
 
+def pointer_lookup(renderer, target, work):
+    """T1039: what is under the pointer, found as a motion finds it (the
+    windows that are not near are passed over), is what asking every window in
+    full finds, at each point of a grid over the output, after each thing that
+    changes where a window is or what it has (docs/proposals/pointer-lookup.md);
+    and each window's kept place is the one a search of the library's list
+    gives (placed.rs).
+    Nothing of it depends on the renderer."""
+    if renderer != "pixman":
+        return
+    rt = os.path.join(work, renderer + "-pointer-lookup")
+    os.mkdir(rt, 0o700)
+    CTRL, LOGO = 29, 125
+    passed = [0]
+
+    class Desk:
+        """A compositor, and what is done on it."""
+
+        def __init__(self, name, size=SIZE):
+            self.size, self.name = size, name
+            self.comp, self.ctl, self.cenv, self.log = start(
+                renderer, target, rt, "wayland-" + name, {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "500"},
+                ("--no-shell-folders", "--size", f"{size[0]}x{size[1]}"))
+            self.probes = []
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            for p in self.probes:
+                p.close()
+            stop(self.comp, self.log)
+
+        def do(self, cmd, **req):
+            return ask(self.ctl, dict(req, cmd=cmd))
+
+        def all(self):
+            return self.do("windows")["windows"]
+
+        def app(self, size, flags="", at=None):
+            """A client with a window put at a place, and the window's id."""
+            p = Probe(target, self.cenv)
+            self.probes.append(p)
+            before = {w["id"] for w in self.all()}
+            p(f"toplevel {size} 3355aa {flags}".strip())
+            i = next(w["id"] for w in self.all() if w["id"] not in before)
+            if at:
+                w = self.win(i)
+                self.drag(i, at[0] - w["x"], at[1] - w["y"])
+            return p, i
+
+        def win(self, which):
+            return next(w for w in self.all() if which in (w["id"], w["title"]))
+
+        def at(self, which):
+            w = self.win(which)
+            return (w["x"], w["y"], w["width"], w["height"])
+
+        def keys(self, state):
+            for k in (CTRL, LOGO):
+                self.do("test_key", code=k, state=state)
+
+        def drag(self, which, dx, dy, then=lambda: None, corner=False):
+            """A window moved with the modifiers, from its middle, or from near its bottom left, where
+            another one over its middle leaves it free; `then` with the button still down."""
+            x, y, w, h = self.at(which)
+            x, y = (x + 14, y + h - 14) if corner else (x + w // 2, y + h // 2)
+            self.keys("press")
+            self.do("test_button", x=x, y=y, state="press")
+            self.do("test_motion", x=x + dx // 2, y=y + dy // 2)
+            self.do("test_motion", x=x + dx, y=y + dy)
+            then()
+            self.do("test_button", x=x + dx, y=y + dy, state="release")
+            self.keys("release")
+
+        def same(self, what, step=6, ok=True):
+            r = self.do("test_lookup", step=step)
+            passed[0] += r["passed"]
+            check(ok and r["ok"] and r["hits"] > 0 and r["differ"] == 0 and r["misplaced"] == [],
+                  f"{renderer}: {what}: the same found at {r['points']} points, {r['hits']} of them with a window: {r['differ']} differ {r['wrong']}, every window where the list has it {r['misplaced']}{'' if ok else ' (it did not happen)'} (T1039)")
+
+        def moved(self, which, act, what):
+            """An act that changes a window's place or size, and the lookup after."""
+            a = self.at(which)
+            act()
+            b = self.at(which)
+            self.same(f"{what} ({a} to {b})", ok=a != b)
+
+    with Desk("lookup") as k:
+        # A frame of ours, a declared shape with its controls, a subsurface
+        # outside the window's geometry, and small ones far from them all.
+        a, ia = k.app("260 160", "server", (60, 60))
+        b, ib = k.app("220 160", at=(420, 60))
+        for line in ("shape radius 18", "shape controls 10 20", "shape drag 0 0 220 40", "shape commit"):
+            b(line)
+        c, ic = k.app("200 140", at=(120, 330))
+        c("geometry 30 20 150 100")
+        c("subsurface -50 70 70 60")
+        d, far = k.app("160 100", at=(540, 420))
+        d("d many 8 alone")
+        k.same("windows of each kind, apart")
+        k.do("test_click", x=k.at(ia)[0] + 80, y=k.at(ia)[1] + 80)
+        k.same("one brought forward", ok=[w["id"] for w in k.all() if w["mapped"]][-1] == ia)
+        # Its place: moved, and carried partly off the output.
+        k.moved(ia, lambda: k.drag(ia, 170, 90, lambda: k.same("as it is dragged")), "a window moved")
+        k.moved(ic, lambda: k.drag(ic, -190, 0), "one carried partly off the output")
+        k.moved(ic, lambda: k.drag(ic, 260, -120), "and back over the others")
+
+        def pull(p, x, y, dx, dy):
+            k.do("test_drag", x=x, y=y, to_x=x + dx, to_y=y + dy)
+            p("frame 500")
+        x, y, w, h = k.at(ia)
+        k.moved(ia, lambda: pull(a, x - 2, y + 30, -40, 0), "resized from its left")  # above the one over its lower part
+        x, y, w, h = k.at(ia)
+        k.moved(ia, lambda: pull(a, x + w // 2, y - 30, 0, -20), "resized from its top")
+        x, y, w, h = k.at(ib)
+        k.moved(ib, lambda: pull(b, x + w - 4, y + h - 4, 30, 40), "resized from its bottom right")
+        # Its popups, outside it, and none again.
+        b("popup-at -90 180 80 120 22aa22")
+        k.same("a popup outside its window")
+        k.moved(ib, lambda: k.drag(ib, -60, 30), "the window moved with its popup")
+        b("popup-destroy")
+        k.same("the popup gone")
+        # Its mode. (A press first: a window that the person took out of
+        # fullscreen lately may not cover the screen by itself.)
+        k.do("test_quiet_over")
+        k.do("test_click", x=k.at(ib)[0] + 100, y=k.at(ib)[1] + 90)
+        for p, i, on, off, what in ((a, ia, "maximize", "unmaximize", "maximized"), (b, ib, "fullscreen on", "fullscreen off", "fullscreen"),
+                                    (b, ib, "maximize", "unmaximize", "with a shape, maximized")):
+            def turn(line):
+                p(line)
+                p("frame 500")
+            k.moved(i, lambda: turn(on), what)
+            k.moved(i, lambda: turn(off), f"{what}, and back")
+        # A smaller buffer than its mode asks, and one on its way back; the
+        # frame that covers it put aside first.
+        x, y, _, _ = k.at(ia)
+        k.moved(ia, lambda: k.drag(ia, 40 - x, 60 - y, corner=True), "the first one put aside")
+        k.do("test_click", x=k.at(ic)[0] + 60, y=k.at(ic)[1] + 80)
+        c("fullscreen on")
+        k.same("fullscreen with its old small buffer", ok=k.win(ic)["mode"]["mode"] == "fullscreen")
+        c("fullscreen off")
+        k.same("back from it")
+        # The output's scale.
+        for scale in (1.5, 1):
+            before = [k.at(i) for i in (ia, ib, ic, far)]
+            k.do("set_scale", scale=scale)
+            time.sleep(0.3)
+            for p in (a, b, c, d):
+                p("frame 500")
+            k.same(f"at a scale of {scale}", ok=before != [k.at(i) for i in (ia, ib, ic, far)])
+        # A dialog, its window moved with it, and the hold.
+        a("d open ask 140 90 aa5533 modal over=main")
+        k.same("a window held by its dialog", ok=k.win(ia)["dialog"]["held_by"] is not None)
+        was = k.at("ask")
+        k.moved(ia, lambda: k.drag(ia, 70, 60, lambda: k.same("as it is dragged with its dialog"), corner=True), "a held window moved")
+        k.same("its dialog carried along", ok=k.at("ask") != was)
+        k.moved("ask", lambda: k.drag("ask", 90, 40), "the dialog moved")
+        a("d close ask")
+        k.same("the dialog closed")
+        # The widest grips.
+        k.do("set_grips", out=16, inside=12, corner_inside=24, corner_reach=64, corner_min=64)
+        k.same("the widest grips", 3)
+        k.do("set_grips", default=True)
+        # Not shown, and shown again; not answering; gone.
+        n = sum(w["mapped"] for w in k.all())
+        c("unmap")
+        k.same("one no longer shown", ok=sum(w["mapped"] for w in k.all()) == n - 1)
+        c("remap")
+        k.same("shown again", ok=sum(w["mapped"] for w in k.all()) == n)
+        b("freeze")
+        k.do("test_click", x=k.at(ib)[0] + 100, y=k.at(ib)[1] + 90)
+        k.same("one that does not answer", ok=wait_for(lambda: not k.win(ib)["answering"], 5))
+        d.p.kill()
+        k.same("a client killed, with nine windows", ok=wait_for(lambda: len(k.all()) == 3, 5))
+    # Each point, on a small output: every edge of a frame and its grips.
+    with Desk("lookup-each", (300, 220)) as k:
+        k.app("120 70", "server", (40, 60))
+        b, _ = k.app("90 80", at=(190, 90))
+        b("shape radius 18")
+        b("shape commit")
+        k.same("every point of a small output", 1)
+    check(passed[0] > 0, f"{renderer}: windows that are not near were passed over: {passed[0]} times (T1039)")
+
+
 def focus_feed(renderer, target, work):
     """T431: the focused window, for the shell's pieces that ask for it only
     (feed.rs). A piece whose file says `feed = yes` gets an inherited
@@ -19150,6 +19335,8 @@ STEP_SECONDS = {
     "desktop_press": (3, 3),
     # T511: 15.1 s pixman, 15.2 s gles on an arm64 build machine (one wait of 3.2 s in it).
     "activation": (33, 32), "dialogs": (25, 3),
+    # T1039: not yet measured; it draws nothing of its own, so with gles it returns at once.
+    "pointer_lookup": (11, 0),
     # T555: 14.6 s pixman, 14.7 s gles on the remote build machine with the
     # readings' checks (6.5 s of it fixed waits); not yet measured on a runner.
     "system_keys": (15, 15),
@@ -19266,7 +19453,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, system_keys, launcher, launcher_edges, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, copied_types, nobody_there, kept_awake]
+    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, copied_types, nobody_there, kept_awake]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:
