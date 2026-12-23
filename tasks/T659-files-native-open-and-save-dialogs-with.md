@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T07:23Z
+updated: 2026-12-23T07:32Z
 waiting: the owner
 parent: T651
 preview: canvas kit/t659-files-dialogs: Attach a Picture; Save a Picture
@@ -74,3 +74,6 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-23T07:23Z Registered Attach a Picture and Save a Picture on kit/t659-files-dialogs for the first design round. Focused Files typecheck passed. Both entries, the draft return and the replacement prompt drew in light and dark.
   - In one offscreen chooser, four timed selection changes showed noon, dusk, dawn and noon with matching images, headers and footers. This exercised selection changes without input. Real keyboard, pointer and portal checks remain open.
 - 2026-12-23T07:23Z Reviewed Attach with the evening image, Save As and the replacement alert from the matching worktree. The panel and the footer show the same file. Cancel is the default for replacement. Both entries are available in Open Preview with sample files only.
+- 2026-12-23T07:32Z Reviewed Kit’s draft for routing the dialogs. The existing plan for one desktop portal service would keep drawing and selection in Files. A responsive chooser could stay open as long as needed.
+  - Asked Kit to test a cold start, cancellation during confirmation and two open dialogs. Portal routing and access on Open are still owner choices after the trial.
+- 2026-12-23T07:32Z Kit confirmed the three cases for the portal trial and will include window parenting in its design (T664). After the trial Kit will ask the owner in Tasks which program answers the portal and whether Open grants reading only or also writing. No timeout on a person using a responsive dialog.
