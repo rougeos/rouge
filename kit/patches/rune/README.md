@@ -2041,8 +2041,8 @@ size.
 
 ### Input: a due input timer draws its frame in a window at rest (T872)
 
-- **What**: `proposed/input-timers-at-rest.patch`, written on `432b3e09`; not on the fork yet. When a
-  timer comes due in a window at rest, the renderer polls the app and draws a frame only if that
+- **What**: `proposed/input-timers-at-rest.patch`, written on `432b3e09`; the fork's commit
+  `978875d4`, on its work branch `in-pin-e` and not in the pin yet. When a timer comes due in a window at rest, the renderer polls the app and draws a frame only if that
   changed something (`resting_wake`, `app_wake`). Both now also ask for the frame when an input
   timer that only a frame fires is due: `input_timer_due`, one function over six deadlines.
 - **Why**: a press held still (`El::on_long_press`) was never called while nothing else on screen
@@ -2053,10 +2053,10 @@ size.
   deadline, a key sequence's timeout and a paste's timeout. They are fired by the same function of the
   frame, but the checks have no touch input, and the framework uses no key sequence of the renderer's.
 - **Measured** on hosted runners (jobs 51379264985 and 51381219470, 2026-12-23): as pinned, no call in
-  2 s; with the patch, a call every time, 0.507 to 0.517 s after the press as the check reads it. A
+  2 s; with the patch, a call every time, 0.506 to 0.517 s after the press as the check reads it. A
   held press costs the same either way: at most 0.01 s of processor time in 2 s.
-- **Tests**: none in the renderer (its suite is never compiled); its own tests of the held press step
-  the frames themselves, so they pass without the patch. In the framework, behaviour `long-press.held`,
+- **Tests**: none in the renderer (its suite is never compiled); its own test of the held press steps
+  the frames itself, so it cannot see this fault. In the framework, behaviour `long-press.held`,
   `.held-only` and `.panel`, which fail without it.
 - **To drop it**: those three fail, and `onLongPress` is called only when something else draws.
 - **Upstream**: general; worth offering.
