@@ -1,12 +1,11 @@
 ---
 id: T831
 title: Settings — Distinguish incomplete storage readings and account overrides
-status: in-progress
+status: done
 owner: Settings storage agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T13:36Z
-blocked: Comparison complete for the agreed T803 rules. Waiting for Apps review before adapting the live calculation. No live readings.
+updated: 2026-12-23T13:37Z
 parent: T802
 ---
 
@@ -44,3 +43,10 @@ Prepare generated examples using the T813 accounting and T817 List reader. Keep 
 - 2026-12-23T13:35Z checked: Compare the examples with the T803 proposal. Agree on which copy starts and how account and image usage stay separate. Pass any missing cases back to OS before connecting live readings.
 - 2026-12-23T13:35Z blocked: Comparison complete for the agreed T803 rules. Waiting for Apps review before adapting the live calculation. No live readings.
 - 2026-12-23T13:36Z Reviewed the 16-case comparison. Sent the need for the starting full reference and location to OS. T813 now owns the correction to the app calculation and T802 has the matching design update.
+- 2026-12-23T13:37Z done
+
+## Result
+
+Recorded the T803 proposal in 662e097b8. All 16 generated cases passed, including unequal coverage, two program locations and unmatched data. The trial exposed an incorrect combined figure in the older Settings calculation.
+
+T813 covers the corrected calculation. T803 still owns the live measurements and service interface.
