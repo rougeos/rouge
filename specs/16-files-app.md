@@ -48,6 +48,12 @@ If Files crashes with two dialogs open, both callers must receive an error and t
 
 **Decided in [D239](../decisions/D239-a-file-given-to-an-app.md) (T625).** Opening a file through Files or an Open dialog gives the receiving app permission to read and save that file. An app that declares it only displays files gets read access alone. Preview is such a viewer. Check both routes with the same document.
 
+**Desktop trial (T935, T948).** The first version accepts filters, opens one or more files from a single folder and saves one file. Folder access is still open. When another app suggests a Save location, show the full destination before confirmation.
+
+The desktop can ask which dialogs are waiting for a person. Count each from its own first frame, pause that status during confirmation and restore it if the person can choose again. Allow as long as the person needs. If Files quits with a dialog open, the caller gets a failure.
+
+Ignore confirmation for the first 500 ms after the dialog appears or regains keyboard focus without a press on it. Ignore a key held across that boundary. Cancellation stays available throughout. Kit T949 tracks the signals this needs.
+
 **Selection cost (T941).** In a generated folder of 10,000 files, identifying one item took 0.37 ms and identifying 1,000 took 1.18 ms. In a separate comparison, identifying every item before sorting increased the time to prepare the rows from 6.05 to 16.29 ms. These are medians over 21 runs on Linux arm64 with files in memory, excluding painting.
 
 The chooser trial (T946) asks for the selected items together and closes the folder while the person decides. Keep the difference between an item that disappeared, a failed lookup and a disk that cannot provide a stable identity. The trial grants no access.
