@@ -416,11 +416,21 @@ process, told two ways, either enough:
   itself unreadable (not dumpable), and is then refused the same way.
 - **an app with a private `/tmp`** (`PrivateTmp=yes`, T657) is in a user namespace that maps its user
   alone, and the kernel lets it read no other process's root. It knows that of itself, from its own
-  `/proc/self/uid_map`, read once (never when `/.flatpak-info` is under its own root: a sandbox has
-  the same map). There a caller is refused when it is Flatpak's bus proxy by its
-  name (`/proc/<pid>/comm`), and its root is not looked under (T661).
-  A program that made itself unreadable is taken there, as one of
-  the person's.
+  `/proc/self/uid_map`, read once as it starts (never when `/.flatpak-info` is under its own root: a
+  sandbox has the same map). There a caller is refused when it is Flatpak's bus proxy by its
+  name (`/proc/<pid>/comm`), and its root is not looked under (T661). So these callers, refused by
+  every other app, are taken there, each a process of the person's:
+  - one that made itself unreadable (not dumpable);
+  - one with file capabilities, or with a group other than the person's own;
+  - one that ended after its call and is not reaped yet;
+  - one in a root or a mount namespace of its own that does not answer in time, or cannot be read;
+  - one in a container that is not Flatpak's and has a `/.flatpak-info` of its own;
+  - a Flatpak app that has no scope and was given the whole session bus: it has no proxy, and can
+    start any program outside its sandbox anyway.
+
+  The name holds only as long as Flatpak's proxy is called that. Were it renamed, a sandboxed app
+  with no scope of its own would be taken. The image's test, with a real sandbox that has no scope,
+  is what holds it.
 
 A sandboxed caller's connection is its bus proxy's, a process of Flatpak's that runs inside the
 app's own sandbox (T512; `os/docs/service.md`): so the refusal reads the caller's group and root,

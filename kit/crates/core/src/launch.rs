@@ -355,7 +355,9 @@ pub fn is_in_own_user_namespace(uid_map: &str, own_uid: u32, is_in_flatpak: bool
 /// process of its sandbox's. Asked where a caller's root may not be looked under. It tells a sandboxed
 /// app that has no scope of its own; one with a scope is told by its group. Not told there: such
 /// an app that was given the whole session bus and so has no proxy (it can start any program
-/// outside its sandbox: spec 03, section 5).
+/// outside its sandbox: spec 03, section 5). Were the proxy's program ever renamed, any
+/// sandboxed app with no scope of its own would be taken: the image's test, with a real sandbox that
+/// has none, is what holds the name.
 pub fn is_bus_proxy(comm: &str) -> bool {
     comm.trim_end_matches('\n') == "xdg-dbus-proxy"
 }

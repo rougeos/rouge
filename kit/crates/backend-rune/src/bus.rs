@@ -494,6 +494,9 @@ pub(crate) fn claim(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens:
     let unit = launch::unit_name(id);
     let shipped = (unit.len() <= launch::MAX_UNIT_NAME_BYTES && Path::new(IMAGE_UNITS).join(&unit).exists()).then_some(unit.as_str());
     let own_cgroup = std::fs::read_to_string("/proc/self/cgroup").ok().and_then(|t| launch::cgroup_of(&t));
+    // Read here, once, and kept: read at the first call, a moment with no free descriptor would
+    // have every launch refused until the app ends.
+    is_in_own_user_namespace();
     match launch::route(own_cgroup.as_deref(), own_uid(), shipped) {
         Route::ThroughUnit => return through_unit(&conn, id, &unit, own),
         Route::Unknown => {
@@ -1494,8 +1497,9 @@ fn read_caller(conn: &Connection, unique: &str, own_uid: u32, stuck: &Stuck, wit
     let has_flatpak_info = if launch::is_sandboxed(&cgroup) {
         false
     } else if is_in_own_user_namespace() {
+        let comm = std::fs::read_to_string(format!("/proc/{pid}/comm")).map_err(|_| Read::Unreadable)?;
         trace_root(pid, "name");
-        launch::is_bus_proxy(&std::fs::read_to_string(format!("/proc/{pid}/comm")).map_err(|_| Read::Unreadable)?)
+        launch::is_bus_proxy(&comm)
     } else {
         flatpak_info_of(pid, stuck)?
     };
@@ -1550,9 +1554,10 @@ fn trace_root(pid: i32, how: &str) {
 }
 
 /// Whether this process is in a user namespace of its own and in no Flatpak's sandbox
-/// (kit_core::launch), read once. When its map or its own root cannot be read it is not: callers'
-/// roots are looked under, and refused where that is refused. In the behaviour checks' build
-/// KIT_TEST_OWN_USERNS is the map read, for machines that let no process make one.
+/// (kit_core::launch), read once, as the start claims its name. When its map or its own root
+/// cannot be read it is not: callers' roots are looked under, and refused where that is refused.
+/// In the behaviour checks' build KIT_TEST_OWN_USERNS is the map read, for machines that let no
+/// process make one.
 fn is_in_own_user_namespace() -> bool {
     static IS: OnceLock<bool> = OnceLock::new();
     *IS.get_or_init(|| {
