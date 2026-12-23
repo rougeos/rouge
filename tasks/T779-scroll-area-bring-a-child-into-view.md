@@ -5,7 +5,7 @@ status: in-progress
 owner: t674-canvas-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:26Z
+updated: 2026-12-23T13:53Z
 ---
 
 ## Goal
@@ -46,3 +46,7 @@ Today a scroll area can be shown at its start or its end only from top to bottom
   - arm64: the code built, then GitHub's runner gave up after 120 s on hashFiles in the step 'Hand cargo's sources to the unit job'. No arm64 or x86_64 test ran.
   - macOS: this task's new step. The app started on the software painter and reported no first frame in 20 s. It was the only macOS check that forces that painter; it now leaves the choice to the renderer, as the check before it does, which drew. Likely the cause, not proven until a macOS run.
   - main is merged in again (5d1174bb8). It needs a new run.
+- 2026-12-23T13:53Z Workflow run 51343786880: two failures, both in this task's own files.
+  - macOS: the window draws now, and the first two results pass. Then the check stopped, waiting for a frame after a press that changes nothing. It now reads the places at rest, and asks a frame only of a press that must draw one.
+  - unit-pictures (arm64): the check's app had two classes in one className, which the structure test refuses. Fixed; that test was missing from the remote jobs.
+  - main merged in (dbeec5a31). A remote job runs the rewritten check before and after, with the packages' unit tests.

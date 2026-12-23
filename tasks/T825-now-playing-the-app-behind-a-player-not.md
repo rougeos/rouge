@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays, after T719
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:48Z
+updated: 2026-12-23T13:52Z
 ---
 
 ## Goal
@@ -24,3 +24,8 @@ The base's rule (D408): whoever shows a player shows the app behind it, found fr
 ## Log
 
 - 2026-12-23T13:48Z started
+- 2026-12-23T13:52Z Written, not compiled yet: kit/t825-player-app at d9657396f, on top of T719.
+  - The value has appId, the id of the app the player's process belongs to: a sandboxed app by its running instance's scope and facts, an app of the image by its own unit. Every other is null.
+  - The player's own name is neither read nor passed on. The coordinator settled it: the id only, and the bar takes the words from apps.names (T613).
+  - Checks written: both kinds of app, a program that takes another app's name, a unit that is not the image's, a sandbox whose facts name another app.
+  - Next: its job on the build machine, after T719's.

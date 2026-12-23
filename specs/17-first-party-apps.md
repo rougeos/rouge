@@ -36,6 +36,20 @@ Across the apps:
 - **Other platforms.** "Some of these we'll release for other platforms too. Including the browser and Mail/Calendar clients."
 - **The list adds to what was said before** (owner: "in addition to others I've mentioned before, like the backup service integrated in settings"): Quick Look and Preview (D168), dictation (D146), the emoji picker (D147), screenshots and screen capture (D161), the agent manager, and the Tasks app that exists today.
 
+## Image size in Preview
+
+At Actual Size (100%), [one image pixel occupies one screen point](../decisions/D522-preview-image-scale.md). On a 2× display, an 864 × 540 image therefore occupies 864 × 540 points. The display scale affects the pixels needed to draw the image. It does not halve the layout.
+
+Size a new image window around the picture where it fits. Center a small picture without stretching it at the window minimum. Fit an oversized picture in proportion within the available space. Keep the zoom command available independently of the initial fit.
+
+The second document and initial PDF window remain open in Q512. A restored window uses its saved placement under D501.
+
+## Installing and updating apps
+
+[The Store’s Install button starts installation](../decisions/D410-the-store-installs-without-a-system-question.md). Put it on the app’s page. Selecting a search result opens that page. The service checks the signed Store. First-launch permission questions still apply. Store removal keeps saved data. Files and Settings can [ask whether to remove it](../decisions/D520-files-app-removal.md).
+
+Settings shows the service’s automatic app updates switch. Updates are on by default and include the Store itself. If a new version has been staged while the app is running, show that it will be used the next time the app starts. The later [seamless restart](../decisions/D170-seamless-app-updates.md) is separate.
+
 ## Storage in Settings
 
 **Decided in [D519](../decisions/D519-settings-storage.md) (T802).** Show where space goes by app, file and user.

@@ -2059,6 +2059,7 @@ def t_memory():
         _, f = v.run("/usr/libexec/rouge/test-memory forkbomb", timeout=180)
         fk = kv(f)
         f_ok = (fk.get("bomb_tasks_max") not in (None, "infinity")
+                and fk.get("service_tasks_max") == fk.get("bomb_tasks_max")
                 and 0 < int(fk.get("bomb_tasks_peak", 0)) <= int(fk.get("bomb_tasks_max", 0))
                 and fk.get("session_can_start") == "yes"
                 and fk.get("bomb_left") == "0"

@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T13:56Z
+updated: 2026-12-23T14:07Z
 blocked: Reviewed af74f7e0f and the failing then passing delayed selection check. The nine Files checks and two Kit examples pass locally. Waiting for the next shared check on both Linux targets. The current platform list cannot enable removal.
 parent: T771
 ---
@@ -35,3 +35,4 @@ Work with the T817 inventory information and the evidence agreed with OS in T770
   - T807 and Kit still need to expose a stable installation identifier or explicit unrecorded status, compare at removal and report a replacement or refusal. Two unrecorded installs with the same source between readings are indistinguishable and never allow data deletion. The real selection still needs system, installed and saved-data facts from the shared inventory.
 - 2026-12-23T13:52Z blocked: Ready for Apps review and the two Linux checks. Generated Mac checks cover the independent logic only. Real removal remains unavailable until the platform supplies the evidence and operation.
 - 2026-12-23T13:56Z blocked: Reviewed af74f7e0f and the failing then passing delayed selection check. The nine Files checks and two Kit examples pass locally. Waiting for the next shared check on both Linux targets. The current platform list cannot enable removal.
+- 2026-12-23T14:07Z Verified inclusion in Kit run 51351437019 at 7660310d6. Check both Linux results by 15:16 UTC. This replaces the earlier deadline for this work.
