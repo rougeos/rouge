@@ -1,6 +1,6 @@
 # Open and Save for another app: what passes between this service and Files
 
-The design page of T935. An app asks to open or save a file, this service takes the request, Files shows the dialog, and the answer goes back. **Nothing of it is built.** Apps, the kit coordinator and T625's agent have read it, and both outside readers. Their findings are worked in; both outside readers read the code too, when there is some.
+The design page of T935. An app asks to open or save a file, this service takes the request, Files shows the dialog, and the answer goes back. **Nothing of it is built.** Apps, the kit coordinator and T625's agent have read it, and both outside readers. Their findings are worked in, and Apps has accepted it for the service's half with a stand-in for Files; both outside readers read the code too, when there is some.
 
 It builds on [kit/docs/proposals/file-dialogs.md](../../../kit/docs/proposals/file-dialogs.md) (T625), and does not repeat it: why this service stands in between (its sections 1 and 2; the owner's choice, D521), how a hung Files is told from a slow person (4), and how the dialog is tied to the asking window (7). Here: the messages, their limits, who may send them, how a file is handed over, and what the app learns.
 
@@ -96,7 +96,7 @@ Alive  () -> (a(sb) requests)
 - **Texts are cleaned** before they are sent: no line breaks, no control characters, nothing that turns the direction of writing around. They are shown as the app's words.
 - **What is only a hint is left out** when it is wrong. What the request cannot do without (`filters`, `names`) ends the request when it is past its limit.
 - **What Files cannot show is refused, never made simpler.** Files says once, as it registers, what it serves: open files, open folders, save, save several, and filters as a word of their own. The framework's half answers `NotSupported` to anything else, a kind or a key it does not know included, before Files' code sees the request. A request for a folder, or to save several names, must not come back as one plain file (found by Apps, T936). `several` is no such case: it allows more than one item, and an answer with one is right. So where Files cannot show several, of files or of folders, it gets the request without that word. Files and the service can also be of different versions.
-- **Filters have to be in the first version.** Most apps send them, so until Files can show them, most requests are refused. An empty list is no filter. They help the person to choose and forbid nothing: by the interface's own text, a file that fits no filter may still be picked. Matching a pattern takes at most its length times the name's (Files does it so; T940): no pattern can hold Files up.
+- **Filters have to be in the first version.** Most apps send them, so until Files can show them, most requests are refused. An empty list is no filter. They help the person to choose and forbid nothing: by the interface's own text, a file that fits no filter may still be picked. Matching a pattern takes at most its length times the name's (T940, T942): no pattern can hold Files up.
 - **Which filter comes first:** the one in `filter`. Left out: the first of the list. An app may name one filter and send an empty list, to apply that one always: it then goes to Files as a list of one, with `filter` 0. One that is not in the app's own list is left out (the front end refuses such an app already; read).
 - **A name that is not text** can come in `file` and in `names`, which are bytes. In a Save dialog whose field holds text only, such a file leaves the field empty, in the right folder: the person types a name, and nothing is saved under a changed name unseen. `saveSeveral` has to carry the bytes.
 - **The app's extra menus** (`choices`) are not sent. The service answers each with the value the app wants to begin with; if it names none, with the first of its list; for a check mark, which has no list, with `false`.
@@ -240,7 +240,7 @@ The service keeps one record for each request, in one place, changed by one task
 **And in every state:**
 
 - **The bus calls `Choose` and `Alive` carry no time limit,** and that is said in the code: bus libraries commonly end a call after 25 seconds by themselves. What ends a request is this table alone.
-- **`Alive` is asked every 5 seconds,** one question at a time, and only while a request waits.
+- **`Alive` is asked every 5 seconds,** one question at a time, and only while a request waits. Before the 30 or the 10 seconds of the table end a request, it is asked once more and has 2 seconds to answer: a dialog shown in the last moment counts (found by Apps).
 - **`Close` can come right behind its request,** on another interface and another path. So both go through one place, in the order they arrive, and no object is made for a request. A request's path is free for the next one as soon as `Close` is answered.
 - **The front end's call is always answered,** also after `Close`, so that nothing waits there.
 - **At most** 8 requests for one app and 16 in all. All apps with no id share one app's part. One more ends at once.
@@ -308,6 +308,7 @@ The service keeps one record for each request, in one place, changed by one task
 - The front end ends, and another takes its name, in each column of section 6.
 - Two requests that look the same, at the same time, with different choices: each app gets its own.
 - The extra menus: a first value that is not the first of its list, and a check mark with no list. A filter with a name too long for the screen, and one filter with an empty list: both come back as they were sent.
+- A dialog shown just before the 30 seconds end: it stays.
 - A Files that hangs, crashes, never starts, never shows the dialog, never ends handing over, loses one request of two, or never settles after a `Close`. One that hangs just before a `Close`: the asking window is free again. The next request works, also after a hang that ended while no request waited.
 - Below the bus library: a Files that answers twice, late, or to another call.
 - An answer that does not fit: too many items, a link to a file, a link put in the place of a chosen file, a pipe, a folder for a file, an item replaced since, a file the person cannot read, a deleted folder, a path in place of a name, an empty name where a file was asked for, a link that leads nowhere at the name of a save, a new name that is there by now.
