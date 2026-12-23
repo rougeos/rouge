@@ -1,6 +1,6 @@
 # Open and Save for another app: what passes between this service and Files
 
-The design page of T935. An app asks to open or save a file, this service takes the request, Files shows the dialog, and the answer goes back. **Nothing of it is built.** Apps, the kit coordinator and T625's agent have read it, and both outside readers. Their findings are worked in, and Apps has accepted it for the service's half with a stand-in for Files; both outside readers read the code too, when there is some.
+The design page of T935. An app asks to open or save a file, this service takes the request, Files shows the dialog, and the answer goes back. **This service's half is built** (`src/bus.rs`, `src/dialogs.rs` and `src/dialogs/`) and checked with a stand-in for Files (section 10). Files' half is not, and the image does not offer the dialogs yet. Apps, the kit coordinator, T625's agent and both outside readers have read this page; their findings are worked in.
 
 It builds on [kit/docs/proposals/file-dialogs.md](../../../kit/docs/proposals/file-dialogs.md) (T625), and does not repeat it: why this service stands in between (its sections 1 and 2; the owner's choice, D521), how a hung Files is told from a slow person (4), and how the dialog is tied to the asking window (7). Here: the messages, their limits, who may send them, how a file is handed over, and what the app learns.
 
@@ -81,7 +81,7 @@ Alive  () -> (a(sb) requests)
 | `app` | `s` | all | the asking app's id | 255 bytes |
 | `parent` | `s` | all | the asking window's handle, `wayland:...`, as it came | 256 bytes; any other form is left out |
 | `modal` | `b` | all | whether the dialog holds the asking window; yes when left out | |
-| `title`, `accept` | `s` | all | the app's own words | cleaned, and cut at 256 bytes |
+| `title`, `accept` | `s` | all | the app's own words; in `accept` without the mark (`_`) before a key's letter | cleaned, and cut at 256 bytes |
 | `folder` | `ay` | open, save | where to begin. A hint: it may be missing | 4,095 bytes, or left out |
 | `picks` | `s` | open | `files` or `folders` | |
 | `several` | `b` | open | whether more than one may be chosen; no when left out | |
@@ -232,7 +232,9 @@ The service keeps one record for each request, in one place, changed by one task
 
 **After `Ending`,** the service notes which connection said it and waits until that one has lost the name. Only then does it have the bus start Files: earlier, the bus would find the old one still there and start nothing. The answer and the loss of the name can come in either order.
 
-**A Files that hangs** is known as such from the 15 seconds until it answers any `Alive`, or until another Files has the name.
+**It is not waited for without end.** One that still has its name after 5 seconds is asked again: a person can take back that they quit it.
+
+**A Files that hangs** is known as such from the 15 seconds until it answers any `Alive`, or until another Files has the name. For one that has never answered, still starting, it is 30 seconds.
 
 - The last question stays open, also when no request waits. Its answer clears the mark.
 - A new request meanwhile sends nothing but that question, if none is open, and ends after 2 seconds without an answer. So nothing piles up in Files.
@@ -254,7 +256,7 @@ The service keeps one record for each request, in one place, changed by one task
 | | The app is told | The person sees |
 | --- | --- | --- |
 | The person cancels or closes the dialog | 1 | the dialog closes |
-| Files hangs | 2, after 15 s at most | the dialog stays until Files goes on or is quit |
+| Files hangs | 2, after 20 s at most: 15 s from the next question | the dialog stays until Files goes on or is quit |
 | Files crashes | 2, at once | the dialog disappears |
 | Files does not start, or shows no dialog | 2, after 30 s at most | nothing ever appears |
 | The chosen file cannot be handed over | 2 | the dialog has closed already |
@@ -298,9 +300,14 @@ The service keeps one record for each request, in one place, changed by one task
 - **Another program in the chosen folder** can replace the item before the look. Where the numbers show it, the request ends with an error. Where a file system gives none that last, or has given a number again, it is not seen.
 - **When it cannot tell** (the look fails, the caller's connection cannot be matched): no.
 
+**Who can hold up whom:**
+
+- **All of it is read from one connection.** A flood of any kind slows down every caller, and stops none (measured, section 10).
+- **At most 32 messages** wait for the dialogs' task, and past them nothing more is read from the bus until it has caught up. It waits for nothing itself but the bus.
+
 ## 10. Checks
 
-**The service's half, with a stand-in for Files and the real front end:**
+**The service's half, with a stand-in for Files and the real front end** (`test/dialogs.py`, and the unit tests beside the code). What is not covered yet is said behind the list.
 
 - Open one file and several; save a new name and over a file. Later a folder, the shown folder itself, and several names. The app gets exactly these, in order.
 - Names of files and of folders that are not text, with spaces, `%`, `#` and `?`, and of 255 bytes. A folder's path of 4,095 bytes. Each with a zero byte at its end, without it, and with one in the middle.
@@ -323,6 +330,8 @@ The service keeps one record for each request, in one place, changed by one task
 - A request that stays open past 25 seconds, and past two minutes.
 - The settings portal answers as fast as before during all of it. No descriptor, no open call and no thread is left at the end, but for a look at a disk that is still dead.
 - Each check is seen to fail with its cause put in.
+
+**Not covered yet:** folders and several names, which are not served; a second choice in one dialog and a changed item, which are `pinChoice`'s; a file the person may use only through a group; FAT itself (the stand-in's disk has no lasting numbers either); the flood in the real unit. The last three belong on the image.
 
 **With the real Files, on the image:** a GTK app, a Qt app, Firefox and a sandboxed app each open and save a file; the sandboxed one cannot reach the file next to it. The cases of the older page's section 9 for the asking window come with T664.
 

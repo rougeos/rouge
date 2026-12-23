@@ -121,8 +121,10 @@ class Files:
         self.call("ReleaseName", GLib.Variant("(s)", (FILES,)))
 
     def end(self):
-        """As a crash ends it, for the bus."""
-        self.connection.close_sync(None)
+        """As a crash ends it, for the bus. What it has said before still arrives."""
+        if not self.connection.is_closed():
+            self.connection.flush_sync(None)
+            self.connection.close_sync(None)
 
 
 class Asked:
