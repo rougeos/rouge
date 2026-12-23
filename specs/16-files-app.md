@@ -14,7 +14,9 @@ Decided elsewhere and binding here: the file manager shows a user's `user` folde
 
 ## Standard folders
 
-[D407](../decisions/D407-the-standard-folders-of-a-person.md) specifies Documents, Downloads and Projects for new accounts. Display translated labels and keep the exact on-disk names for navigation and file operations. Read the configured Documents and Downloads locations from the account’s user directories. Ignore locations outside Home, avoid duplicate Home shortcuts and recognize Projects in Home as an ordinary folder. Files never creates these on behalf of an existing account. T658 covers the sidebar design and translation. A person’s own Desktop folder remains visible in the list like any other folder.
+[D407](../decisions/D407-the-standard-folders-of-a-person.md) specifies Documents, Downloads and Projects for new accounts. Files and the Open and Save dialogs read all three locations from the account’s `user-dirs.dirs` through Kit (T660 and T689). Display translated labels and keep the exact on-disk names for navigation and file operations.
+
+Show a shortcut only for a configured folder that exists inside Home. Skip Home itself and show each destination once. For example, if `XDG_PROJECTS_DIR` points to a folder called Code, the Projects shortcut opens Code. If the entry is absent, a folder named Projects remains an ordinary folder in the listing. Files leaves existing accounts intact, including any Desktop folder. T658 covers the sidebar design and translation.
 
 ## Quick Look and native file dialogs
 

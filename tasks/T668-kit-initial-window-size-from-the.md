@@ -1,11 +1,11 @@
 ---
 id: T668
 title: Kit — Initial window size from the document being opened
-status: queued
-owner: unassigned
+status: in-progress
+owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:02Z
+updated: 2026-12-23T08:04Z
 parent: T643
 ---
 
@@ -23,3 +23,25 @@ Please advise on requesting a size for a newly opened document and keeping the w
 
 - [ ] Agree with Apps how to request the initial content size before the first presentation. Explain display scale, the work area, window chrome and when a restored size wins.
 - [ ] Demonstrate normal, very small and oversized pictures, a second document, and a restored window. Check the desktop launcher and an already running app.
+
+## Log
+
+- 2026-12-23T07:52Z assigned: t258-painter
+- 2026-12-23T07:52Z Assigned. The way in: a window holds its first picture until there is content (T590), so a size the app gives with that first content can apply before anything is shown.
+  - A design note first, agreed with Apps; code once T590 is on main.
+- 2026-12-23T07:52Z started
+- 2026-12-23T08:00Z Design note written and pushed: kit/docs/proposals/window-content-size.md, commit a5468364 on kit/t668-content-size. Read in the code, nothing run.
+  - Proposes the prop initialContentSize on Window, in points of content; the last value before the window is first shown counts.
+  - Found: an app cannot read the display's scale today; an app has one window, so a window for each document waits for step 5 of app-lifetime.md; a picture too big for the screen needs a small patch to our fork of the renderer.
+  - Differs from the brief on one point: an oversized picture keeps its shape (isProportional), or camera photos open with bands at their sides.
+  - Waiting on the kit coordinator's rulings, the apps side's agreement, T685 and T590.
+- 2026-12-23T08:01Z The apps side agreed to the interface (its answer of 2026-12-23); recorded in the note, commit 72e733d26.
+  - Added at its request: a measurement of how often a document's size comes after the 150 ms.
+  - Still open: the kit coordinator's rulings, T685 (the owner), T590 on main.
+- 2026-12-23T08:01Z Corrected in the note, commit c990cfa65: fitting alone would enlarge a small picture and remove the space around it, so its box is held to the picture's own size. Found by the agent on Preview's window (T643).
+- 2026-12-23T08:04Z The coordinator read the design note (kit/docs/proposals/window-content-size.md) and accepted it.
+  - initialContentSize, with isProportional for pictures; 8 points left at each end of the screen's room, as the compositor's own fit does.
+  - useDisplayScale is built only if the owner's answer on T685 is screen pixels. Code starts once T590 is on main.
+- 2026-12-23T08:04Z The kit coordinator ruled on the design: accepted, with isProportional; recorded in the note, commit 067a65e59.
+  - useDisplayScale is built only if the owner's answer on T685 is screen pixels.
+  - First thing to try in code: a layout during T590's hold. No code until T590 is on main; its full run is going.

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T07:28Z
+updated: 2026-12-23T07:45Z
 ---
 
 ## Goal
@@ -108,3 +108,22 @@ To settle in the design before any code, and to bring back to the coordinator: w
   - The build starts when the owner's Mac is free; what it costs on a real disk is measured then
 - 2026-12-23T07:28Z started
 - 2026-12-23T07:28Z Build started (delegated agent): worktree build/worktrees/t617, branch base/signout-cut from origin/main. Reading the code and the experiments' data before writing.
+- 2026-12-23T07:37Z The margin, from the 54 recorded tries and the trial's 10 steps (read, nothing run):
+  - btrfs refused every size up to 1.62 times what the folder used, but for 4 tries of 41 with one block above; in the emptied folders every step at 1.93 times or more was accepted
+  - so a step is started only when its new end is at least 1.75 times what the folder uses (and leaves the update's headroom free); a refused step is not tried again until the folder uses an eighth less
+  - found in the trial's script: it rounded a step's end down to a MiB, which cut into the block below, so each of its steps moved two blocks, the refused one too. Rounded up, a step moves one
+- 2026-12-23T07:37Z Plan of the code, all in space.rs but for one line in own.rs:
+  - a step runs inside the space manager's pass, under the space lock and the folder's lock (tried); anyone who waits for the space lock (a sign-in, an update's room request, a creation) stops it, and a sign-out stops it by the leaving mark, as for any step
+  - no punch in a step: the image keeps its space, so growing back is one resize; a cut between the two leaves a smaller file system in a larger image, which the next sign-in and the start-up now grow back over
+- 2026-12-23T07:37Z Correction of the count above: of the 54 tries, 32 had one block above the new end; btrfs refused 28 of them. The highest size refused was 1.62 times what was used; the 4 accepted were at 1.39, 1.61, 1.65 and 1.71. All 22 with more blocks above were refused, at 1.33 or less.
+- 2026-12-23T07:39Z Four tests written first and seen to fail on the code as it is (build machine, kernel 7.2):
+  - a sign-out of an emptied folder tried 6 sizes, wrote 1,745 MiB in 3.6 s and gave nothing back
+  - a room request during a sign-out was told NoRoom (the race of point 5 is real), and the room was there 0.03 s later
+  - 10 passes with nothing to do made 10 commits of the partition
+  - a file system left small by a cut stayed at 1,024 of 3,038 MiB after the next sign-in
+- 2026-12-23T07:45Z Code written in space.rs and own.rs, and the first tests pass on the build machine:
+  - the same emptied folder: one resize, 272 KiB written, 0.05 s (was 6 sizes, 1,745 MiB, 3.6 s)
+  - a room request during a sign-out is told Busy, and gets its room when asked again
+  - 10 passes with nothing to do: 0 commits (was 10)
+  - a file system left small by a cut is grown back at the next sign-in, and when the service starts again
+  - next: the tests of the background step (a sign-out, a sign-in and a request during it; one account)

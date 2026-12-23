@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:01Z
+updated: 2026-12-23T07:37Z
 ---
 
 ## Goal
@@ -41,3 +41,4 @@ It matters if it is ours: a person's quick second click somewhere else must neve
   - This is with the logs on, which slow the app. The long run must show the same for the plain arm before the side is named.
   - Seen beside it: about 60 ms pass between the first click's handler and the second's, in good bursts too. One block with the hold trace is added to see where they go.
 - 2026-12-23T07:01Z Waiting: seven jobs are queued on the build machine; the long run starts when the queue is empty. Reading the hold's source and the check's wait meanwhile.
+- 2026-12-23T07:37Z Paused behind T511 by the coordinator's order; the long run still starts by itself when the build machine's queue is empty.
