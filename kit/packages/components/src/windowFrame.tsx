@@ -115,6 +115,9 @@ export interface WindowFrameProps {
 //
 
 // The shadow is on an outer box: the frame clips its content, and a clipped box clips its shadow.
+// A window's material (WindowChromeContext) is on that box too, not on the frame: a shadow is kept
+// out from under the box that casts it only by that box's own fill, and seen through the frame's
+// it darkened the material (T490).
 // The window's edge is two lines (T622): a dark one just outside, in the shadow tokens, and a
 // light one just inside, the frame's. An app's own window has the inside one from the framework
 // where our compositor frames it (crates/backend-rune/src/shape.rs), and none where the platform
@@ -308,7 +311,7 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
       isWindowMaterial={isAppWindow && layout === "unified" && !material && !chromePreview}
       $edge={!isAppWindow}
       $layout={material ? "unified-material" : layout === "unified" && chromePreview === "surface-3" ? "unified-surface-3" : layout}
-      style={material}
+      style={isAppWindow ? material : undefined}
     >
       {/* The unified layout's bar and sidebar are on the window's material (material-context.ts);
           its content card is not (windowContent.tsx). */}
@@ -345,6 +348,6 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
     </Frame>
   );
   return isAppWindow ? frame : (
-    <Shadow $focus={isActive ? "active" : "inactive"} style={{ w: width, h: height }}>{frame}</Shadow>
+    <Shadow $focus={isActive ? "active" : "inactive"} style={{ ...material, w: width, h: height }}>{frame}</Shadow>
   );
 };
