@@ -398,6 +398,7 @@ seconds either way; x86_64 gives the same order):
 | `menu-ring` (no focus ring around a menu or a web view's surface after a key press, by pictures; T697, added after the measure) | about 25, by its waits | 3 |
 | `live-query` (one click drawn whole in the next frame by every live query that reads it, T396, added after the measure) | 14 on the remote machine, the suite's builds of the test apps included | 3 |
 | `truncate-middle` (a name cut in its middle against every cut that could have been made, and the tooltip that shows it whole; T861, added after the measure) | 13 (run 51375305570) | 3 |
+| `cut-text-layout` (the control that shows a cut name whole changes nothing in the layout around it, in boxes and in popovers; T957, added after the measure) | 8 (job gh-51408042647) | 4 |
 | `new-emoji` (the characters new in Emoji 18.0 drawn from an emoji font the check makes; T652, added after the measure) | under 1 (job gh-51395286688) | 4 |
 | `emoji-layers` (an emoji of colored layers keeps its colors at soft edges, on white and on black; T945, added after the measure) | 1 (job gh-51398234970) | 4 |
 

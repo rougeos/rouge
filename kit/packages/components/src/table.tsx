@@ -554,6 +554,13 @@ const Empty = tiwi.text`
   text-tertiary
 `;
 
+// Around the rows, whose scroll view fills the room.
+const CutNames = tiwi(CutTextTooltip)`
+  grow
+  min-h-0
+  w-full
+`;
+
 // The rows' inset (ROW_INSET), a content inset: the rows scroll through it, under the header. The
 // scroll bar's ends are written, so the inset does not move them: from the header's line, and to
 // the list's bottom, or clear of the rounded corners there in a window's card or framed
@@ -1221,7 +1228,7 @@ export function Table<T>(props: TableProps<T>) {
         ) : rows.length === 0 ? (
           <EmptyLayout role="none"><Empty testID={`${testID}-empty`}>{emptyText}</Empty></EmptyLayout>
         ) : (
-          <CutTextTooltip isEnabled={cols.some(c => c.cut === "middle")} testID={testID}>
+          <CutNames isEnabled={cols.some(c => c.cut === "middle")} testID={testID}>
             <Scroller
               items={records}
               keyField="key"
@@ -1237,7 +1244,7 @@ export function Table<T>(props: TableProps<T>) {
                 record: r as unknown as Rec, sel: r.sel.is(...SELS), band: r.band.is("even", "odd"), gi: r.gi.is(...GLYPH_INKS), hasNoPicture: r.p0.not(), isDisabled: r.sel.eq("off"),
               })}
             />
-          </CutTextTooltip>
+          </CutNames>
         )}
       </Body>
     </Rows>
