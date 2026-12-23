@@ -133,6 +133,37 @@ Each entry says what changed, and one of:
   - The row stands clear of the list's `scroll-fade`. `{ top: key, inset: 8 }` puts its top 8 pt below
     the edge instead.
   - It is right for rows of several heights, so an app no longer works the offset out itself.
+- **A field that gets shorter keeps the line with its caret in view** (T900). When something takes
+  room from a text that is being written in (a warning under it, a smaller window), the text moves by
+  just what that line needs, with no key pressed. It holds for a one-line field in a form that
+  scrolls too. Someone who has scrolled away from the caret stays where they are. **Note.**
+
+- **New. Press and hold on any element, a part of a template list's row included** (T872;
+  [lists.md](lists.md), "Press and hold on a part of a row"). `onLongPress` beside `onPress` is called
+  once the pointer has been held still for half a second, and `onPress` is then not called.
+  - A key or assistive technology never calls it: give the same action a shortcut, a button or a
+    menu item too.
+  - The library's own controls do not have it.
+- **New. Starting an app by its id: `startApp(appId)`** of `@rouge-kit/apps` (T773;
+  [packages/apps/README.md](../packages/apps/README.md), "Starting an app"). For the desktop's parts and the
+  apps we ship.
+  - It answers `activated` when the app ran and was asked to come forward, `started` when it did not run. An
+    app that only its command line reaches is `started` every time, also when a copy runs.
+  - The ids are those of `apps.names` in `@rouge-kit/system`. There is no second list.
+  - Call it first thing in the press's handler: the app then comes in front with the keyboard. `openFile`
+    and `openFiles` do the same from now on, for a press in a piece of the shell.
+  - To use it: build the native module again.
+
+- **New. Several files in one call: `openFiles`, `openFilesWith`, `appsForFiles`** (T850;
+  [packages/apps/README.md](../packages/apps/README.md), "Several files").
+  - Files that go to the same app reach it in one launch, in their order. Each path has its own answer.
+    `appsForFiles` gives the apps that every file of a selection has, for the Open With menu.
+  - At most 256 files a call and 16 programs started by it; past either, `refused` with `tooMany`.
+  - An app's `onLaunch` can now be given up to 256 paths in one open, where 64 was the most.
+- **New. A menu opens out of a shell surface** (T879; [shell-surfaces.md](shell-surfaces.md), "Menus"). A
+  `Menu`, a `MenuBar` or a `ContextMenu` in a `<ShellSurface>` opens in a surface of its own, under a
+  bar of any height, and has the keyboard while it is open, though the bar never takes it. Nothing
+  is written differently from a window. A screen reader does not read such a menu yet.
 
 - **New. An element can appear from, and leave to, a size you choose** (T310; docs/protocol.md,
   "From and to a size").
@@ -303,6 +334,17 @@ Each entry says what changed, and one of:
     from `@rouge-kit/react`. An error in a part stops at it: the part is mounted again, its space
     kept, and the other parts go on.
   - In a program that uses `Part`, an error in a timer or a promise is logged and the program goes on.
+
+- **New. The icon of an installed app: `<AppIcon>`** (T869). `apps.names` also gives `icons`, each app's
+  icon file by the same ids, and `apps`, each app once with `isSystem` and `isUnlisted`
+  ([packages/system/README.md](../packages/system/README.md), "`apps.names`").
+  - `<AppIcon icon={installed.icons.get(id)} size={48} standIn={…} />` draws it. Its `standIn` is drawn
+    until the icon is decoded, and for an app with none.
+  - A table's rows take pictures: `useAppIcons(ids, installed.icons, 16).pictures.get(id)`, the same
+    object until that icon is drawn anew. Missing, the row shows your stand-in.
+  - A list of apps to start goes over `apps`, never over `names`, which has the ids of windows too.
+  - On a Mac and in a canvas entry nothing is decoded: `fake(useAppIcon, …)` puts a picture there.
+  - Our own apps have no icon in the image yet, so they show their stand-in.
 
 - **`ToolbarTitle` leaves 2 pt more between the title and the subtitle** (T667). The subtitle's
   capitals now start 6 pt under the title's baseline, 4 before (owner, 2026-12-23: "Title: let's do

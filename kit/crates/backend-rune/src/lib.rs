@@ -394,8 +394,8 @@ fn run_loop(w: WindowSpec) {
         rows::frame_encoded(f);
         scroll_record::encoded(f);
         drags::frame_encoded(f);
+        present::frame_ended(f);
         if f.outcome() == rune::FrameOutcome::Drawn {
-            present::frame_drawn(f.seq());
             #[cfg(feature = "overlay-surfaces")]
             popups::frame_drawn(f);
         }
@@ -566,6 +566,10 @@ impl Backend for RuneBackend {
     fn apps(&self) -> &(dyn kit_core::apps::Deliver + Sync) {
         bus::is_traced();
         &bus::Apps
+    }
+
+    fn press_token(&self, answer: Box<dyn FnOnce(Option<String>) + Send>) {
+        launches::ask_token(answer);
     }
 
     fn app_gone(&self, why: &str) {

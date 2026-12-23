@@ -391,6 +391,8 @@ seconds either way; x86_64 gives the same order):
 | `initial-selection` (a text field that opens with part of its text selected, typed into; T639, added after the measure) | 9 on the remote machine | 3 |
 | `given-selection` (the arrows in a list whose selection its app gives; T763, added after the measure) | 9 on the remote machine | 3 |
 | `field-caret` (where a field's caret is, told and asked, and a long text opened where it was; T791, added after the measure) | 10 | 3 |
+| `shorter-field` (a field that gets shorter keeps its caret's line in view, on both painters; T900, added after the measure) | 22 on a hosted runner | 3 |
+| `text-foot` (a press and a drag in the empty foot of a text area; T901, added after the measure) | 17 on a hosted runner | 3 |
 | `menu-ring` (no focus ring around a menu or a web view's surface after a key press, by pictures; T697, added after the measure) | about 25, by its waits | 3 |
 | `live-query` (one click drawn whole in the next frame by every live query that reads it, T396, added after the measure) | 14 on the remote machine, the suite's builds of the test apps included | 3 |
 | `truncate-middle` (a name cut in its middle against every cut that could have been made, and the tooltip that shows it whole; T861, added after the measure) | 13 (run 51375305570) | 3 |
@@ -515,11 +517,12 @@ every other check's starts of one app are processes of their own; `launches` uns
 `scroll-into-view` (T779: an element brought into view, and the focus given to the first thing in one)
 takes 2 s on the remote machine (20261223-120712-8acf), beside its app's bundle, and is in shard 1.
 
-`list-top` (T874: a list shown with one row first in view) is in shard 1.
-`scroll-place` (T549: scroll views that open where they were left) is in shard 1 too.
+`list-top` (T874: a list shown with one row first in view), `long-press` (T872: a press held still,
+by a real pointer) and `scroll-place` (T549: scroll views that open where they were left; 3 s on a
+hosted runner) are in shard 1.
 
 `launch-token` (T511: a press in a bar brings an open app's window forward, and the same start without
-the press's token does not) took 7 s on the remote machine (20261223-085312-84dc), its own build of
+the press's token does not; T773: so does a start by the app's id, `startApp`, running or not) took 7 s on the remote machine (20261223-085312-84dc), its own build of
 the app included. It needs our compositor and is in shard 2; without the binary it is UNJUDGED.
 
 `menubar` (T430: the menu bar as it ships, under sway, read from the display's pixels) took 14 s
@@ -658,6 +661,11 @@ A fifth, `os.mac.window-stays` (T858; `packages/components/test/window_controls_
 app of `packages/components/test/app/lifetime.tsx` with its window said to stay, reads which of the
 window's three buttons take a press, and presses close and minimize through the system. UNJUDGED
 where the session takes no posted input.
+Another, `os.mac.present` (T843; `packages/components/test/present_mac.py`), asks a window that
+stands still for one more frame (the inspect request `present`) again and again, with the painter
+the renderer chooses and with its software one, and holds a still window to drawing nothing. A
+request fails when no frame was drawn for it. The runner's display gives no frame a time on screen,
+so its answers say `discarded`, or `sent` after 3 s, and both count.
 
 What it does not: no other window, no test but the one below, no snapshot; the canvas's macOS
 scripts, the JavaScript workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when

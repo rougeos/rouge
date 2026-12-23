@@ -14,6 +14,7 @@ mod bus;
 mod dump;
 mod entry;
 mod folders;
+mod icons;
 mod input;
 mod lines;
 mod player;

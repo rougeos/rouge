@@ -65,7 +65,7 @@ fn check(what: &str, bytes: &[u8]) {
     // A file's name reaches the program whole, in one argument, as one of its two forms, alone or as
     // the end of an option, or the command line is refused.
     let path = b"/tmp/$(x) \"'`;\\ %f\n\xff";
-    let (command, took, _) = measured(|| e.command(path));
+    let (command, took, _) = measured(|| e.command(&[path]));
     assert!(took < ONE_FILE, "{what}: {took:?} for its command line");
     if let Ok(args) = command {
         assert!(args.len() <= MAX_ARGS && args.iter().all(|a| a.len() <= MAX_ARG_BYTES), "{what}");

@@ -205,15 +205,21 @@ pub(crate) fn show(app: &rune::AppHandle<Host>) {
     }
 }
 
-/// Asks the compositor for a token for a program the app starts now, and answers with one
-/// `activationtoken` (kit-core's protocol.rs). From the shell surface the person pressed, whose
-/// last press or key the renderer names; none anywhere else for now: the renderer has no such
-/// call for an ordinary window.
+/// Answers with one `activationtoken` (kit-core's protocol.rs), by [`ask_token`].
 pub(crate) fn give_token(req: u64) {
-    let answer = move |token: Option<String>| {
-        let token = token.as_deref().and_then(kit_core::launch::token).map(str::to_string);
-        crate::emit(Event::ActivationToken { req, token });
-    };
+    ask_token(move |token| crate::emit(Event::ActivationToken { req, token }));
+}
+
+/// Asks the compositor for a token for a program the app starts now. From the shell surface the
+/// person pressed, whose last press or key the renderer names; none anywhere else for now: the
+/// renderer has no such call for an ordinary window. The behaviour checks' build has it from
+/// `KIT_TEST_PRESS_TOKEN`, where there is no compositor. On the JavaScript thread.
+pub(crate) fn ask_token(answer: impl FnOnce(Option<String>) + Send + 'static) {
+    let answer = move |token: Option<String>| answer(token.as_deref().and_then(kit_core::launch::token).map(str::to_string));
+    #[cfg(feature = "test-hooks")]
+    if let Ok(token) = std::env::var("KIT_TEST_PRESS_TOKEN") {
+        return answer(Some(token));
+    }
     match crate::shell::overlay() {
         Some(o) => o.activation_token(answer),
         None => answer(None),

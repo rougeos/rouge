@@ -138,6 +138,12 @@ export interface BaseProps {
    *  second press of a double press by the pointer, 1 otherwise. */
   onPress?: (e: PressEvent) => void;
   onDoublePress?: (e: unknown) => void;
+  /** Never called by a key or assistive technology: give the same action a shortcut, a button or a
+   *  menu item too. The pointer was held still on the element for half a second and is still
+   *  down; the press ends there, so `onPress` is not called when it lifts. A scroll or a move off
+   *  the element calls neither, and a move of more than 4 pt inside it leaves an ordinary press.
+   *  Of nested elements that listen, the innermost is called. */
+  onLongPress?: (e: PressEvent) => void;
   onFocus?: (e: unknown) => void;
   onBlur?: (e: unknown) => void;
   /** The focus entered this element or a descendant (true), or left them all (false): moved
@@ -276,7 +282,8 @@ export interface ZoomEvent {
   wheel: boolean;
 }
 
-/** A press: by the pointer, a key (Space, Return) or assistive technology. */
+/** A press: by the pointer, a key (Space, Return) or assistive technology; or a press the pointer
+ *  holds (`onLongPress`). */
 export interface PressEvent {
   type: "press";
   target: HostNode;
