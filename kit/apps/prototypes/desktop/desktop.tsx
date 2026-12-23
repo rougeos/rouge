@@ -29,6 +29,7 @@ import { Messages } from "../messages/messages.tsx";
 import { MENUS, type AppId, type AppMenu } from "./menus.ts";
 import { strings } from "./strings.ts";
 import type { BarFrame } from "./screen-corners.ts";
+import { Frost } from "../frost.ts";
 
 //
 // Types.
@@ -430,9 +431,12 @@ const DockBox = tiwi.view`
   rounded-[18px]
   corner-continuous
   bg-frosted-2
-  backdrop-blur-popup
   border-hairline
   border-line-1
+
+  ${{
+    frosted: "backdrop-blur-popup",
+  }}
 `;
 
 const DockItem = tiwi.view`
@@ -645,6 +649,7 @@ const AppButton: FC<AppButtonProps> = props => {
 
 export const Desktop: FC<DesktopProps> = props => {
   const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, hasDock = true, hasWindows = true, statusEnd, clock, controlCenter, crop, wallpaper, isBarHidden, barMotion, windowsScale = 1, testID = "desktop" } = props;
+  const isFrosted = useContext(Frost);
   const [focused, setFocused] = useState<AppId | null>(initialFocus);
   // Back to front.
   const [order, setOrder] = useState<AppId[]>(initialFocus === "files" ? ["messages", "files"] : ["files", "messages"]);
@@ -727,7 +732,7 @@ export const Desktop: FC<DesktopProps> = props => {
       </Area>
       {hasBar && hasDock ? (
         <DockRow role="none" style={c?.isDockRecentered ? { pr: c.isOpen ? c.width : 0 } : undefined}>
-          <DockBox role="toolbar" aria-label={strings.dock} testID={`${testID}-dock`}>
+          <DockBox $frosted={isFrosted} role="toolbar" aria-label={strings.dock} testID={`${testID}-dock`}>
             {dockStart}
             {APPS.map((a) => <AppButton key={a} app={a} kind="dock" isFocused={focused === a} onPress={() => focus(a)} />)}
           </DockBox>

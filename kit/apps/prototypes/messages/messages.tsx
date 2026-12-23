@@ -18,11 +18,12 @@ import { fakeRequest, useFakeDb, useNow } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { arrowUp, squarePen } from "@rouge-kit/icons";
 import { barMetrics, IconButton, List, SearchField, TextArea, Toolbar, ToolbarSpace, ToolbarTitle, TOOLBAR_INSET, useMetrics, WindowContent, WindowFrame, type ListItem, type WindowLayout } from "@rouge-kit/components";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FC, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type FC, type ReactNode } from "react";
 import { containsPattern } from "../files/format.ts";
 import { LONG, REPLIES } from "./fixture.ts";
 import { listTime, threadRecords, type ThreadMessage, type ThreadRecord } from "./format.ts";
 import { strings } from "./strings.ts";
+import { Frost } from "../frost.ts";
 
 //
 // Types.
@@ -302,7 +303,10 @@ const Header = tiwi.view`
   justify-start
   px-4
   bg-frosted-1
-  backdrop-blur-[12px]
+
+  ${{
+    frosted: "backdrop-blur-[12px]",
+  }}
 `;
 
 const HeaderTitle = tiwi.text`
@@ -323,6 +327,7 @@ export const Messages: FC<MessagesProps> = props => {
     start = LONG, width = 980, height = 640, isActive = true, isAppWindow, initialSearch = "", initialDraft = "", replyAfterMs = 1500, layout = "unified",
     controls, menuBar, testID = "messages",
   } = props;
+  const isFrosted = useContext(Frost);
   const db = useFakeDb();
   const now = useNow();
   const [open, setOpen] = useState<number | null>(start);
@@ -475,7 +480,7 @@ export const Messages: FC<MessagesProps> = props => {
             />
           )}
           {isUnified ? (
-            <Header role="none" testID={`${testID}-header`} style={{ h: 2 * (bar.lightCentre - TOOLBAR_INSET) }}>
+            <Header $frosted={isFrosted} role="none" testID={`${testID}-header`} style={{ h: 2 * (bar.lightCentre - TOOLBAR_INSET) }}>
               {person ? <HeaderTitle role="heading" testID={`${testID}-header-title`}>{person}</HeaderTitle> : null}
             </Header>
           ) : null}

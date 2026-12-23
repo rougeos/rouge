@@ -235,8 +235,9 @@ ancestor apply as to any element.
   from the first pass's start (`crates/backend-rune/src/scene/times.rs`). The GPU runs passes side
   by side, so one pass's length is not its cost: compare the ends. The last, `ui`, ends when the
   interface and the scenes' composes are drawn. The GPU also slows its clock when it has time to
-  spare, so two small numbers compare less well than two large ones. Without the variable nothing is
-  recorded.
+  spare, so two small numbers compare less well than two large ones. `KIT_SCENE_TIMES=each` prints
+  every frame instead, for a move whose frames differ from each other. Without the variable nothing
+  is recorded.
 - **Stopping.** A scene that is not drawn costs nothing: an element removed, a window hidden or
   asleep. Reduced motion and running on battery are the app's to apply (the `time` number gives the
   still); the lock screen's rules are in `design/lock-screen.md`.

@@ -5,6 +5,12 @@ import { evalLinear, evalNum, parseColor, round3, splitSpace, splitTop, substitu
 
 const r = (o) => ({ ok: o });
 const no = (why) => ({ no: why });
+/** An appearance or an exit by name; with a number (enter-scale-94), a size in percent. */
+const presence = (key, v) => {
+  const [name, size] = splitSpace(v);
+  if (size === undefined) return r({ [key]: name });
+  return size >= 50 && size <= 110 ? r({ [key]: `${name}-${size}` }) : no(`a size of ${size} percent (50 to 110)`);
+};
 const IGNORE = { ok: {} };
 
 /**
@@ -378,8 +384,8 @@ export const PROPS = {
   fill: () => no("SVG fill"), stroke: () => no("SVG stroke"), "stroke-width": () => no("SVG stroke"),
   // Our own utilities (utilities.css): what Tailwind lacks.
   "--ui-spring": (v) => { const [d, b] = splitSpace(v).map(parseFloat); return r({ motion: { d, b } }); },
-  "--ui-enter": (v) => r({ enter: v.trim() }),
-  "--ui-exit": (v) => r({ exit: v.trim() }),
+  "--ui-enter": (v) => presence("enter", v),
+  "--ui-exit": (v) => presence("exit", v),
   "--ui-child-exit": (v) => r({ child_exit: v.trim() }),
   "--ui-blur-fade": (v) => { const a = v.trim(); return r({ blur_fade: a === "auto" || a === "none" || a === "text" ? a : parseFloat(a) }); },
   "--ui-blur-trail": (v) => r({ blur_trail: parseFloat(v) }),

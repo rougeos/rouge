@@ -340,6 +340,13 @@ impl Resolver {
                 return Ok(keys.iter().map(|k| Set(k, n(px))).collect());
             }
         }
+        // From or to a size in percent (utilities.css): enter-scale-94, in the renderer's range.
+        for (p, key, kind) in [("enter-scale-", "enter", "scale"), ("exit-scale-", "exit", "scale"), ("enter-zoom-", "enter", "zoom")] {
+            if let Some(v) = after(p) {
+                let size = v.parse::<u16>().ok().filter(|s| (50..=110).contains(s)).ok_or_else(bad)?;
+                return Ok(vec![Set(key, json!(format!("{kind}-{size}")))]);
+            }
+        }
         // A pill's longer, smoother end (utilities.css): a theme value only (corner-smoothing-bar-pill).
         if let Some(v) = after("corner-smoothing-") {
             let s = self.theme.var(&format!("--corner-smoothing-{v}")).and_then(|x| x.trim().parse::<f64>().ok()).filter(|s| s.is_finite() && *s >= 0.0);

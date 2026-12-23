@@ -6,13 +6,20 @@
 //! length is not its cost alone: read the whole. `ui` ends when the interface's pass, with the
 //! scenes' composes in it, is done: it is a pass of one pixel, drawing nothing, over the same
 //! target, so it waits for it.
+//!
+//! `KIT_SCENE_TIMES=each` prints every frame instead, for a move whose frames differ: when it was
+//! drawn, how long after the one before (a long gap is a late frame, whatever made it late), and
+//! where the scenes and the interface end on the GPU.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
+use std::time::Instant;
 
 use rune::wgpu;
 
 const PASSES: u32 = 40;
+/// Frames whose times are on their way back from the GPU at once.
+const RING: usize = 8;
 const NOTHING: &str = "
 @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
     var p = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
@@ -23,23 +30,50 @@ const NOTHING: &str = "
 /// Frames in one line of medians.
 const FRAMES: usize = 60;
 
-/// Whether the scenes are measured, read once.
-pub fn is_on() -> bool {
-    static ON: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var_os("KIT_SCENE_TIMES").is_some());
-    *ON
+/// How the scenes are measured, read once: not at all, medians, or every frame.
+#[derive(Clone, Copy, PartialEq)]
+enum How {
+    Off,
+    Medians,
+    Each,
 }
 
-pub struct Times {
+fn how() -> How {
+    static HOW: std::sync::LazyLock<How> = std::sync::LazyLock::new(|| match std::env::var("KIT_SCENE_TIMES").as_deref() {
+        Ok("each") => How::Each,
+        Ok(_) => How::Medians,
+        Err(_) => How::Off,
+    });
+    *HOW
+}
+
+pub fn is_on() -> bool {
+    how() != How::Off
+}
+
+/// One frame's times, on their way back.
+struct Slot {
     set: wgpu::QuerySet,
-    /// Draws nothing: a pass without a draw has no end on some GPUs.
-    nothing: wgpu::RenderPipeline,
     resolved: wgpu::Buffer,
     read: wgpu::Buffer,
     /// 0 free, 1 a frame's passes written, 2 copied out in the frame after (a pass's end is not
     /// there to be copied in its own), 3 being mapped, 4 mapped, 5 the map failed.
     state: Arc<AtomicU8>,
     labels: Vec<String>,
+    /// When the frame was drawn, and the time since the one before, in milliseconds.
+    at: f64,
+    gap: f64,
+}
+
+pub struct Times {
+    slots: Vec<Slot>,
+    /// The slot this frame writes, when one is free.
+    now: Option<usize>,
+    /// Draws nothing: a pass without a draw has no end on some GPUs.
+    nothing: wgpu::RenderPipeline,
     period: f64,
+    since: Instant,
+    last: f64,
     /// By the pass's place in the frame: its label, its starts and its ends.
     all: Vec<(String, Vec<f64>, Vec<f64>)>,
     frames: usize,
@@ -76,57 +110,81 @@ impl Times {
                 multiview_mask: None,
                 cache: None,
             }),
-            set: device.create_query_set(&wgpu::QuerySetDescriptor { label: Some("kit scene times"), ty: wgpu::QueryType::Timestamp, count: PASSES * 2 }),
-            resolved: buffer(wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC),
-            read: buffer(wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ),
-            state: Arc::new(AtomicU8::new(0)),
-            labels: Vec::new(),
+            slots: (0..RING)
+                .map(|_| Slot {
+                    set: device.create_query_set(&wgpu::QuerySetDescriptor { label: Some("kit scene times"), ty: wgpu::QueryType::Timestamp, count: PASSES * 2 }),
+                    resolved: buffer(wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC),
+                    read: buffer(wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ),
+                    state: Arc::new(AtomicU8::new(0)),
+                    labels: Vec::new(),
+                    at: 0.0,
+                    gap: 0.0,
+                })
+                .collect(),
+            now: None,
+            since: Instant::now(),
+            last: 0.0,
             period: queue.get_timestamp_period() as f64,
             all: Vec::new(),
             frames: 0,
         })
     }
 
-    /// Before a frame's passes: takes the last measured frame a step nearer to being read.
+    /// Before a frame's passes: takes each measured frame a step nearer to being read, and a free
+    /// place for this one.
     pub fn begin(&mut self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder) {
-        match self.state.load(Ordering::Acquire) {
-            1 => {
-                encoder.resolve_query_set(&self.set, 0..self.labels.len() as u32 * 2, &self.resolved, 0);
-                encoder.copy_buffer_to_buffer(&self.resolved, 0, &self.read, 0, self.labels.len() as u64 * 16);
-                self.state.store(2, Ordering::Release);
+        let mut done: Vec<(Vec<String>, Vec<u64>, f64, f64)> = Vec::new();
+        for s in &mut self.slots {
+            match s.state.load(Ordering::Acquire) {
+                1 => {
+                    encoder.resolve_query_set(&s.set, 0..s.labels.len() as u32 * 2, &s.resolved, 0);
+                    encoder.copy_buffer_to_buffer(&s.resolved, 0, &s.read, 0, s.labels.len() as u64 * 16);
+                    s.state.store(2, Ordering::Release);
+                }
+                2 => {
+                    s.state.store(3, Ordering::Release);
+                    let state = s.state.clone();
+                    s.read.slice(..).map_async(wgpu::MapMode::Read, move |r| state.store(if r.is_ok() { 4 } else { 5 }, Ordering::Release));
+                }
+                4 => {
+                    let ticks: Vec<u64> = match s.read.slice(..).get_mapped_range() {
+                        Ok(d) => d.chunks_exact(8).map(|b| u64::from_ne_bytes(b.try_into().unwrap())).collect(),
+                        Err(_) => Vec::new(),
+                    };
+                    s.read.unmap();
+                    done.push((std::mem::take(&mut s.labels), ticks, s.at, s.gap));
+                    s.state.store(0, Ordering::Release);
+                }
+                5 => {
+                    s.labels.clear();
+                    s.state.store(0, Ordering::Release);
+                }
+                _ => {}
             }
-            2 => {
-                self.state.store(3, Ordering::Release);
-                let state = self.state.clone();
-                self.read.slice(..).map_async(wgpu::MapMode::Read, move |r| state.store(if r.is_ok() { 4 } else { 5 }, Ordering::Release));
-            }
-            4 => {
-                let ticks: Vec<u64> = match self.read.slice(..).get_mapped_range() {
-                    Ok(d) => d.chunks_exact(8).map(|b| u64::from_ne_bytes(b.try_into().unwrap())).collect(),
-                    Err(_) => Vec::new(),
-                };
-                self.read.unmap();
-                self.add(&ticks);
-                self.labels.clear();
-                self.state.store(0, Ordering::Release);
-            }
-            5 => {
-                self.labels.clear();
-                self.state.store(0, Ordering::Release);
-            }
-            _ => {}
         }
+        done.sort_by(|a, b| a.2.total_cmp(&b.2));
+        for (labels, ticks, at, gap) in done {
+            self.add(&labels, &ticks, at, gap);
+        }
+        let at = self.since.elapsed().as_secs_f64() * 1.0e3;
+        self.now = self.slots.iter().position(|s| s.state.load(Ordering::Acquire) == 0);
+        if let Some(i) = self.now {
+            self.slots[i].at = at;
+            self.slots[i].gap = at - self.last;
+        }
+        self.last = at;
         let _ = device.poll(wgpu::PollType::Poll);
     }
 
     /// The writes of a pass, when this frame is measured.
     pub fn writes(&mut self, label: &str) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
-        if self.state.load(Ordering::Acquire) != 0 || self.labels.len() as u32 >= PASSES {
+        let s = &mut self.slots[self.now?];
+        if s.labels.len() as u32 >= PASSES {
             return None;
         }
-        let i = self.labels.len() as u32 * 2;
-        self.labels.push(label.to_string());
-        Some(wgpu::RenderPassTimestampWrites { query_set: &self.set, beginning_of_pass_write_index: Some(i), end_of_pass_write_index: Some(i + 1) })
+        let i = s.labels.len() as u32 * 2;
+        s.labels.push(label.to_string());
+        Some(wgpu::RenderPassTimestampWrites { query_set: &s.set, beginning_of_pass_write_index: Some(i), end_of_pass_write_index: Some(i + 1) })
     }
 
     /// A pass over the frame's own target, which ends when the interface's pass is done.
@@ -154,15 +212,23 @@ impl Times {
 
     /// After a frame's passes.
     pub fn end(&mut self) {
-        if self.state.load(Ordering::Acquire) == 0 && !self.labels.is_empty() {
-            self.state.store(1, Ordering::Release);
+        if let Some(i) = self.now.take()
+            && !self.slots[i].labels.is_empty()
+        {
+            self.slots[i].state.store(1, Ordering::Release);
         }
     }
 
-    fn add(&mut self, ticks: &[u64]) {
-        let labels = &self.labels;
+    fn add(&mut self, labels: &[String], ticks: &[u64], at: f64, gap: f64) {
         let Some(first) = ticks.iter().take(labels.len() * 2).step_by(2).copied().min() else { return };
         let ms = |t: u64| t.saturating_sub(first) as f64 * self.period / 1.0e6;
+        if how() == How::Each {
+            let ends = ticks.chunks_exact(2).take(labels.len()).map(|t| ms(t[1]));
+            let scenes = ends.clone().take(labels.len().saturating_sub(1)).fold(0.0, f64::max);
+            let ui = ticks.chunks_exact(2).nth(labels.len().saturating_sub(1)).map_or((0.0, 0.0), |t| (ms(t[0]), ms(t[1])));
+            eprintln!("kit: scene frame at {at:.1} gap {gap:.1} scenes {scenes:.2} ui {:.2}-{:.2}", ui.0, ui.1);
+            return;
+        }
         if self.all.iter().map(|(l, ..)| l).ne(labels) {
             self.all = labels.iter().map(|l| (l.clone(), Vec::new(), Vec::new())).collect();
             self.frames = 0;

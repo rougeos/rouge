@@ -21,11 +21,13 @@ import { SecretField, type SecretCheck } from "./secretField.tsx";
 import { UserTile } from "./userTile.tsx";
 import { LockControls, type LockMachine } from "./lockControls.tsx";
 import { LOCK_MINUTES, LockClock } from "./lockClock.tsx";
+import { LockDay } from "./lockDay.tsx";
 import { BarPeople } from "./barPeople.tsx";
 import { ScreenMask } from "../desktop/screenMask.tsx";
 import { Desktop } from "../desktop/desktop.tsx";
 import { DESKTOP_BAR } from "../desktop/desktop.canvas.tsx";
 import { barFrame } from "../desktop/screen-corners.ts";
+import { Frost, isZoomable, percent } from "../frost.ts";
 import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
 import { FIXTURE as MESSAGES } from "../messages/fixture.ts";
 
@@ -328,6 +330,7 @@ const Inner = tiwi.view`
 const ClockLine = tiwi(Column)`
   absolute
   items-center
+  gap-1
 `;
 
 const FieldBox = tiwi(Column)`
@@ -498,6 +501,15 @@ const Live: FC = () => {
   const windowsScale = zoomed;
   const leaveBlur = k.reduceMotion ? 0 : LEAVE_BLUR[k.blur] ?? 0;
   const desktopBlur = background === "own" ? 0 : background === "ownBlurred" ? 40 : leaveBlur;
+  // Over the gold the desktop appears and leaves as one drawing, on the renderer's own zoom, when
+  // that can play the move (T310: "There are still slowdowns during signin/signout"). Locking, it
+  // leaves once its frost is off and the lock screen's field is there: the keyboard focus it had
+  // goes to that field, and would go elsewhere if it left first.
+  const isDesktopDrawnOnce = !isOwn && !!curve && holdAt === undefined && from !== 1 && isZoomable(from, desktopBlur);
+  const [isDesktopLeft, setIsDesktopLeft] = useState(false);
+  useEffect(() => { if (phase !== "locking") setIsDesktopLeft(false); }, [phase]);
+  const desktopPlace = { abs: [0, 0] as [number, number], w: W, h: H };
+  const desktopMotion = curve ? { motion: { d: length, e: [...curve] } } : {};
   const screen = (
     <LockScreen
       key={`${design}-${people}`}
@@ -525,6 +537,7 @@ const Live: FC = () => {
       initialChosen={chosen}
       isInitiallyAtRest={design === "b"}
       onUnlock={() => setPhase("leaving")}
+      onArrive={() => setIsDesktopLeft(true)}
       onChoose={u => setPersonID(u.id)}
       sessionPlace={sessionPlace}
       minutes={minutes}
@@ -535,10 +548,17 @@ const Live: FC = () => {
   const corner = k.corners === 16 ? "r16" : k.corners === 22 ? "r22" : "square";
   const stage = (
     <Stage style={{ w: W, h: H }}>
-      {phase === "locked" || isLockScreenIn ? null : (
-        <Behind role="none" spring={curve ? undefined : [length, 0]} style={{ abs: [0, 0], w: W, h: H, scale: desktopScale, ...(curve ? { motion: { d: length, e: [...curve] } } : {}) }} bind={desktopBlur > 0 ? [{ p: "blur", src: "lock-leave", i: [0, 1], o: [desktopBlur, 0] }] : undefined}>
-          <Desktop layout="bar-and-dock" barFrame={barFrame(corner, "black", DESKTOP_BAR)} wallpaper={isOwn ? <PersonWallpaper user={person} w={W} h={H} /> : undefined} isBarHidden={isOwn && holdAt === undefined && !hasArrived && !k.reduceMotion} windowsScale={isOwn ? windowsScale : 1} barMotion={curve ? { d: length, e: curve } : undefined} testID="lock-desktop" />
-        </Behind>
+      {phase === "locked" || isLockScreenIn || (isDesktopDrawnOnce && isDesktopLeft) ? null : (
+        <Frost.Provider value={!isDesktopDrawnOnce || phase === "in"}>
+          <Behind
+            role="none"
+            spring={curve ? undefined : [length, 0]}
+            style={isDesktopDrawnOnce ? { ...desktopPlace, enter: `zoom-${percent(from)}`, exit: `scale-${percent(from)}`, blur_fade: desktopBlur, ...desktopMotion } : { ...desktopPlace, scale: desktopScale, ...desktopMotion }}
+            bind={desktopBlur > 0 && !isDesktopDrawnOnce ? [{ p: "blur", src: "lock-leave", i: [0, 1], o: [desktopBlur, 0] }] : undefined}
+          >
+            <Desktop layout="bar-and-dock" barFrame={barFrame(corner, "black", DESKTOP_BAR)} wallpaper={isOwn ? <PersonWallpaper user={person} w={W} h={H} /> : undefined} isBarHidden={isOwn && holdAt === undefined && !hasArrived && !k.reduceMotion} windowsScale={isOwn ? windowsScale : 1} barMotion={curve ? { d: length, e: curve } : undefined} testID="lock-desktop" />
+          </Behind>
+        </Frost.Provider>
       )}
       {phase === "in" ? null : screen}
     </Stage>
@@ -763,6 +783,7 @@ export const LockScreenGoldClock = entry("Lock screen: the clock in the light, a
               </Inner>
               <ClockLine role="none" style={{ abs: [-CLOCK_CROP.x, Math.round(H * 0.3) - CLOCK_CROP.y], w: W }}>
                 <LockClock timeID={`lock-clock-${m.t}-time`} minutes={LOCK_MINUTES} isLarge />
+                <LockDay isLarge />
               </ClockLine>
               <Inner role="none" style={{ abs: [-CLOCK_CROP.x, -CLOCK_CROP.y], w: W, h: H }}>
                 <GoldBackground w={W} h={H} color={USERS[0]!.color} speed={1} density="medium" isFrozen time={m.t} light="shafts" shapeOf={`lock-clock-${m.t}-time`} layer="front" />

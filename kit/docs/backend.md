@@ -257,6 +257,10 @@ On every element it builds, the backend still sets (`src/motion.rs`, from
   `transition_motion(enter curve or INSTANT, exit curve or INSTANT)`. The default enter and
   exit curves are the design's dialog curves, as tweens; a `presence` style (ease-in, linear)
   is played as the exact tween (`rune::Curve::tween` with `Easing::cubic`).
+- `scale-N` is `Transition::scale(N / 100)`, and `zoom-N` the same with the insertion's opacity at
+  1. With a blur both take the renderer's composited path (`gpu_presence_scale`): the subtree is
+  drawn once and that drawing is scaled and blurred. A backdrop blur, a shader or a surface inside
+  turns that path off. A removal cannot stay whole and blur: its blur follows its opacity's window.
 - `roll-up` and `roll-down` are `Transition::roll(Edge::Bottom)` and `roll(Edge::Top)` with our
   own fade windows (`paint.rs`: the removal's `opacity_window` (0.0, 0.7), the insertion's
   (0.3, 1.0), in place of the renderer's (0.30, 1.0) and (0.45, 1.0), which had the leaving digit

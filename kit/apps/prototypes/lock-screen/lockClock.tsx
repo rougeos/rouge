@@ -1,6 +1,6 @@
-// The lock screen's clock (T205): the time in large white figures of equal width over the date. Two
-// sizes: 96 pt over 20 pt (with the users on the same screen) and 128 pt over 24 pt (the clock
-// alone, before a key). Semibold: at these sizes a lighter weight thins out over a busy background.
+// The lock screen's clock (T205): the time in large white figures of equal width, over the date
+// (lockDay.tsx). Two sizes: 96 pt (with the users on the same screen) and 128 pt (the clock alone,
+// before a key). Semibold: at these sizes a lighter weight thins out over a busy background.
 // Read as one text, "10:24, Tuesday, March 3". The time is an animated number (T310): when the
 // minute changes, the digits that change roll up with a blur fade. When what draws it changes (the
 // gold's light, or the interface over a wallpaper), it crosses with a blur fade, the date staying.
@@ -71,24 +71,6 @@ const Time = tiwi(Row)`
   }}
 `;
 
-const Day = tiwi.text`
-  text-white/90
-  font-medium
-
-  ${{
-    size: {
-      large: `
-        text-[24px]
-        leading-[29px]
-      `,
-      medium: `
-        text-[20px]
-        leading-[24px]
-      `,
-    },
-  }}
-`;
-
 //
 // Component.
 //
@@ -105,7 +87,6 @@ export const LockClock: FC<LockClockProps> = props => {
           <AnimatedNumber value={minutes % (24 * 60)} format={HOURS_MINUTES} direction="up" hasSteadyWidth testID={`${timeID}-number`} />
         </Time>
       </CrossFade>
-      <Day role="none" $size={size}>{strings.date}</Day>
     </Layout>
   );
 };

@@ -10,11 +10,12 @@
 // layout and power; nothing at the bottom. On a desktop (T310) there is no battery, and a wired
 // network is a plain icon that opens nothing. What it is given (the other people's pictures) stands to its left, outside it, as tall as
 // the bar, whose controls are as far from its top and bottom as from its ends (T310).
-import { useState, type FC, type ReactNode } from "react";
+import { useContext, useState, type FC, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { batteryMedium, moon, network as networkIcon, personArmsSpread, power, rotateCw, wifi } from "@rouge-kit/icons";
 import { Button, Icon, IconButton, Menu, Row, Text, Tooltip } from "@rouge-kit/components";
 import { strings } from "./strings.ts";
+import { Frost } from "../frost.ts";
 
 //
 // Types.
@@ -48,9 +49,12 @@ const Pill = tiwi(Row)`
   rounded-full
   corner-continuous
   bg-frosted-2
-  backdrop-blur-popup
   border-hairline
   border-line-1
+
+  ${{
+    frosted: "backdrop-blur-popup",
+  }}
 `;
 
 // Layout D: the other people, then the bar, at the top right.
@@ -69,9 +73,12 @@ const OneBar = tiwi(Row)`
   rounded-full
   corner-continuous
   bg-frosted-2
-  backdrop-blur-popup
   border-hairline
   border-line-1
+
+  ${{
+    frosted: "backdrop-blur-popup",
+  }}
 `;
 
 const Status = tiwi(Row)`
@@ -98,6 +105,7 @@ const BarStatus = tiwi(Row)`
 
 export const LockControls: FC<LockControlsProps> = props => {
   const { inset, isOneBar, machine = "laptop", children } = props;
+  const isFrosted = useContext(Frost);
   const [layout, setLayout] = useState<string>(strings.layouts[0]);
   const [network, setNetwork] = useState<string>(strings.networks[0]);
   const [aids, setAids] = useState<readonly string[]>([]);
@@ -148,7 +156,7 @@ export const LockControls: FC<LockControlsProps> = props => {
     return (
       <Corner role="none" style={{ abs: [null, inset, inset, null] }}>
         {children}
-        <OneBar role="toolbar" aria-label={strings.controls} testID="lock-controls">
+        <OneBar $frosted={isFrosted} role="toolbar" aria-label={strings.controls} testID="lock-controls">
           {machine === "laptop" ? <BarStatus role="image" aria-label={strings.battery}>{battery}</BarStatus> : <Tooltip label={strings.wired} side="bottom" testID="lock-wired-tip"><BarStatus role="image" aria-label={strings.wired}><Icon icon={networkIcon} size={16} stroke={1.75} /></BarStatus></Tooltip>}
           {machine === "desktop" ? null : <Menu
             label={strings.wifi}
@@ -165,10 +173,10 @@ export const LockControls: FC<LockControlsProps> = props => {
   }
   return (
     <>
-      <Pill role="group" aria-label={strings.status} testID="lock-status" style={{ abs: [null, inset, inset, null] }}>
+      <Pill $frosted={isFrosted} role="group" aria-label={strings.status} testID="lock-status" style={{ abs: [null, inset, inset, null] }}>
         {status}
       </Pill>
-      <Pill role="toolbar" aria-label={strings.controls} testID="lock-controls" style={{ abs: [null, null, inset, inset] }}>
+      <Pill $frosted={isFrosted} role="toolbar" aria-label={strings.controls} testID="lock-controls" style={{ abs: [null, null, inset, inset] }}>
         {controls}
       </Pill>
     </>

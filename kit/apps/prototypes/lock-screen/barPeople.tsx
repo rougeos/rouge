@@ -8,12 +8,13 @@
 // the middle; like the row's tiles they take no keyboard focus (Left and Right in the field choose,
 // through everyone in order), while the "+n" menu is a control of the bar and does. Nothing
 // changes on hover; a press is not animated.
-import type { FC } from "react";
+import { useContext, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Menu, Pressable, Row } from "@rouge-kit/components";
 import { Avatar } from "./avatar.tsx";
 import type { LockUser } from "./users.ts";
 import { strings } from "./strings.ts";
+import { Frost } from "../frost.ts";
 
 //
 // Constants.
@@ -77,7 +78,10 @@ const More = tiwi(Pressable)`
   border-2
   border-white/35
   bg-frosted-2
-  backdrop-blur-popup
+
+  ${{
+    frosted: "backdrop-blur-popup",
+  }}
 `;
 
 const MoreText = tiwi.text`
@@ -103,6 +107,7 @@ const BarPerson: FC<BarPersonProps> = props => {
 
 export const BarPeople: FC<BarPeopleProps> = props => {
   const { users, chosen, onChoose } = props;
+  const isFrosted = useContext(Frost);
   const all = users.map((u, i) => ({ u, i }));
   // Beyond five: the first four, or the first three and the chosen person when they are further.
   const shown = all.length <= SHOWN ? all : chosen < SHOWN - 1 ? all.slice(0, SHOWN - 1) : [...all.slice(0, SHOWN - 2), all[chosen]!];
@@ -120,7 +125,7 @@ export const BarPeople: FC<BarPeopleProps> = props => {
           align="end"
           entries={rest.map(o => ({ value: String(o.i), label: strings.userLabel(o.u.name, o.u.isSignedIn) }))}
           testID="lock-others-more"
-          trigger={<More label={strings.morePeople(rest.length)}><MoreText role="none">{`+${rest.length}`}</MoreText></More>}
+          trigger={<More $frosted={isFrosted} label={strings.morePeople(rest.length)}><MoreText role="none">{`+${rest.length}`}</MoreText></More>}
           onAction={v => onChoose(Number(v))}
         />
       ) : null}

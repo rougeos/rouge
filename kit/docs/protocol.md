@@ -81,6 +81,14 @@ decided per batch. The rule is in `crates/core/src/motion.rs` (`plan`), with uni
   ends. Both run on the element's motion curve if it has one, otherwise on the design's dialog
   curves: 150 ms ease-out in, 120 ms ease-in out (`theme::ENTER_CURVE`, `theme::EXIT_CURVE`). An
   element without an `enter` appears whole, one without an `exit` is gone at once.
+- **From and to a size.** `scale-N`, N any whole number from 50 to 110 (`enter-scale-95`,
+  `exit-scale-104`; `style={{ exit: "scale-104" }}`): the element comes from, or leaves to, N percent of
+  its size about its center, and fades. `zoom-N` (`enter-zoom-95`) comes in the same way but whole,
+  with no fade, for a screen that something over it uncovers; leaving, it fades, as every element
+  that leaves does. With a `blur_fade` the element blurs on the same curve, and the renderer draws
+  it once and moves that drawing. A frosted panel anywhere inside (`backdrop-blur-*`) turns that
+  off: the element is then drawn again at every size, which on a whole screen costs several times
+  as much (T310), so nothing in it should be frosted while it moves.
 - **Rolls, and how removed children leave.** `roll-up` and `roll-down` (`enter-roll-up`,
   `exit-roll-up`, `enter-roll-down`, `exit-roll-down`) are a counter's roll: the element comes in
   from one side by its own height and leaves through the other by its own height, a line apart,

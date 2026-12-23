@@ -27,6 +27,21 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-23
+
+- **New. An element can appear from, and leave to, a size you choose** (T310; docs/protocol.md,
+  "From and to a size").
+  - `enter-scale-94` and `exit-scale-106`: any whole number from 50 to 110, in percent, with the
+    fade of `enter-scale` and `exit-scale`.
+  - `enter-zoom-94`: the same way in, whole, with no fade. It is for a screen that something over
+    it uncovers. There is no `exit-zoom`: what leaves fades.
+  - For a large part of a window or a whole screen, add a blur (`blur-fade-8`) and take every
+    frosted panel in it out for the length of the move (no `backdrop-blur-*` while it moves). The
+    renderer then draws it once and moves that drawing. With one frosted panel in it, or no blur,
+    it is drawn again at every size.
+  - What it costs: the drawing's memory while it moves, about 20 MB for a whole screen of 1440 by
+    900 at scale 2. For a small thing (a menu, a popover) `enter-scale` is enough.
+
 ## 2026-12-22
 
 - **Note. Fix: a live query first read inside a transaction that fails no longer shows the undone

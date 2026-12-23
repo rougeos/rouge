@@ -23,12 +23,13 @@
 // The check is made up: PASSWORD (users.ts) is accepted after 0.7 s, anything else refused and the
 // field emptied; after ATTEMPTS refusals the field closes for 60 s, counted down.
 import { useEffect, useLayoutEffect, useRef, useState, type FC } from "react";
-import { native } from "@rouge-kit/react";
+import { native, notifyOnNextCommit } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Button, Column, CrossFade, Text } from "@rouge-kit/components";
 import { LockBackground, type LockBackgroundKind } from "./lockBackground.tsx";
 import type { BackgroundDensity } from "./bandsBackground.tsx";
 import { LOCK_MINUTES, LockClock } from "./lockClock.tsx";
+import { dayTop, LockDay } from "./lockDay.tsx";
 import { GoldBackground, type GoldLight, type TimeLook } from "./goldBackground.tsx";
 import { UserRow } from "./userRow.tsx";
 import { ChosenUser } from "./chosenUser.tsx";
@@ -38,6 +39,7 @@ import { BarPeople } from "./barPeople.tsx";
 import { AVATAR, TILE_GAP, TILE_W, rowSize, rowWindow, slotX, type AvatarSize } from "./metrics.ts";
 import { ATTEMPTS, PASSWORD, type LockUser } from "./users.ts";
 import { strings } from "./strings.ts";
+import { Frost, isZoomable, percent } from "../frost.ts";
 
 //
 // Types.
@@ -163,6 +165,9 @@ interface LockScreenProps {
   readonly initialCheck?: SecretCheck;
   /** Called when the password is accepted; without it, the screen shows that it is unlocked. */
   readonly onUnlock?: () => void;
+  /** Locking, the interface has been drawn and begins to come: what the screen covers may leave.
+   *  Not before: the keyboard focus it holds goes to the password field only if that is there. */
+  readonly onArrive?: () => void;
   /** Another person chosen (T310: the canvas shows their wallpaper on the desktop behind). */
   readonly onChoose?: (user: LockUser) => void;
   /** Layout D's bar: a laptop's (battery, Wi-Fi) or a desktop's (wired network). */
@@ -183,12 +188,19 @@ interface LockScreenProps {
 const Layout = tiwi.view`
   relative
   overflow-hidden
+`;
+
+// The background, the time and what is drawn over it: the part that fades as the screen leaves.
+const Scene = tiwi.view`
+  absolute
   bg-black
 `;
 
 // The interface over the scene, grown and blurred as a whole when the screen leaves or arrives
 // (T310). The scene is outside it: it makes its own move, and a scene whose size changes every
-// frame starts again every frame.
+// frame starts again every frame. The time has one of its own, scaled in place: the scene draws it
+// where its text is. All the rest, the date with it, leaves and comes as one drawing (`scale-N`
+// and a blur), which costs a fraction of drawing it again at every size.
 const Zoom = tiwi.view`
   absolute
 `;
@@ -229,10 +241,13 @@ const Done = tiwi(Column)`
   rounded-3xl
   corner-continuous
   bg-frosted-2
-  backdrop-blur-popup
   border-hairline
   border-line-1
   shadow-floating
+
+  ${{
+    frosted: "backdrop-blur-popup",
+  }}
 `;
 
 //
@@ -240,7 +255,7 @@ const Done = tiwi(Column)`
 //
 
 export const LockScreen: FC<LockScreenProps> = props => {
-  const { design, users, w, h, background, color, speed, density, isFrozen, frozenAt, hasGlows, focus, brightness, rays, light, shine, colorLength, fadeLength = 600, timeLook, isTimeLit = true, cornerRadius, isCapsLockOn, initialChosen, isInitiallyAtRest, initialText, initialCheck, onUnlock, onChoose, sessionPlace = "name", minutes = LOCK_MINUTES, machine, leaving, testID = "lock" } = props;
+  const { design, users, w, h, background, color, speed, density, isFrozen, frozenAt, hasGlows, focus, brightness, rays, light, shine, colorLength, fadeLength = 600, timeLook, isTimeLit = true, cornerRadius, isCapsLockOn, initialChosen, isInitiallyAtRest, initialText, initialCheck, onUnlock, onArrive, onChoose, sessionPlace = "name", minutes = LOCK_MINUTES, machine, leaving, testID = "lock" } = props;
   const [chosen, setChosen] = useState(Math.min(initialChosen, users.length - 1));
   const [isAtRest, setIsAtRest] = useState(!!isInitiallyAtRest);
   const [text, setText] = useState(initialText ?? "");
@@ -379,16 +394,43 @@ export const LockScreen: FC<LockScreenProps> = props => {
   const [hasArrivalStarted, setHasArrivalStarted] = useState(false);
   useEffect(() => {
     if (!isArriving) { setHasArrivalStarted(false); return; }
-    const t = setTimeout(() => setHasArrivalStarted(true), 30);
+    const t = setTimeout(() => {
+      void notifyOnNextCommit().then(() => onArrive?.());
+      setHasArrivalStarted(true);
+    }, 30);
     return () => clearTimeout(t);
   }, [isArriving]);
   const gone = !leaving ? 0 : leaving.at !== undefined ? leaving.at : isArriving ? (hasArrivalStarted ? 0 : 1) : 1;
   const isMoving = !!leaving && leaving.at === undefined && (!isArriving || hasArrivalStarted);
   // On the move's curve, played exactly, or else a spring of its length.
   const curve = leaving?.curve;
+  const moveLength = leaving?.length ?? 0.7;
   const motion = isMoving && curve ? { motion: { d: leaving!.length, e: [...curve] } } : {};
   const leaveStyle = leaving ? { opacity: 1 - gone, ...motion } : {};
   const zoomStyle = { left: 0, top: 0, w, h, ...(leaving ? { scale: 1 + (zoom - 1) * gone, ...motion } : {}) };
+  // Everything but the time leaves and comes with the renderer's own zoom, when the move is one
+  // it can play (a curve, a scale and a blur within its limits). Nothing in it is frosted
+  // meanwhile, from a frame before it leaves until it has come: a frosted panel would have the
+  // whole drawn again at every size. That frame is waited for, not timed: what leaves is drawn as
+  // it was last drawn, and the desktop's first frame, at the same moment, is a long one.
+  const isDrawnOnce = !!curve && leaving?.at === undefined && zoom !== 1 && isZoomable(zoom, blur);
+  const [isInterfaceGone, setIsInterfaceGone] = useState(false);
+  const [isSettled, setIsSettled] = useState(true);
+  useEffect(() => {
+    if (!isDrawnOnce) { setIsSettled(true); setIsInterfaceGone(false); return; }
+    let isCurrent = true;
+    if (!isArriving) void notifyOnNextCommit().then(() => { if (isCurrent) setIsInterfaceGone(true); });
+    setIsSettled(false);
+    const t = isArriving ? setTimeout(() => setIsSettled(true), moveLength * 1000 + 100) : undefined;
+    return () => { isCurrent = false; clearTimeout(t); };
+  }, [isDrawnOnce, isArriving, moveLength]);
+  const hasInterface = !isDrawnOnce || (isArriving ? hasArrivalStarted : !isInterfaceGone);
+  const interfaceStyle = isDrawnOnce ? { left: 0, top: 0, w, h, enter: `scale-${percent(zoom)}`, exit: `scale-${percent(zoom)}`, blur_fade: blur, motion: { d: moveLength, e: [...curve] } } : zoomStyle;
+  // In place, or on a move that is not that one: frosted, and the date under the scene's near grains.
+  const isAtHome = !isDrawnOnce || isSettled;
+  const isLarge = design === "b";
+  const clockTop = Math.round(h * (isLarge ? 0.3 : CLOCK_TOP));
+  const day = showsClock ? <Across role="none" style={{ abs: [0, clockTop + dayTop(isLarge), 0, null] }}><LockDay isLarge={isLarge} /></Across> : null;
   const spring: [number, number] | undefined = isMoving && !curve ? [leaving!.length, 0] : undefined;
   // The blur follows the same value, published for the desktop behind to blur in step. It is set
   // once a change, and the renderer eases a bound value on its own (about a third of a second),
@@ -398,7 +440,6 @@ export const LockScreen: FC<LockScreenProps> = props => {
   // On a curve, the blur follows it, a value a frame from here to there; else one change, eased
   // by the renderer on its own.
   const lastGone = useRef(gone);
-  const moveLength = leaving?.length ?? 0.7;
   const curveKey = curve?.join(",");
   useLayoutEffect(() => {
     const from = lastGone.current;
@@ -420,75 +461,83 @@ export const LockScreen: FC<LockScreenProps> = props => {
       aria-label={strings.lockScreen}
       testID={testID}
       spring={spring}
-      style={{ w, h, ...leaveStyle }}
+      style={{ w, h, ...(isDrawnOnce ? {} : leaveStyle) }}
     >
-      <LockBackground kind={background} person={user} w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} isLean={!hasGlows} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={isTimeInScene ? timeID : undefined} isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.sceneLength ?? leaving?.length} travel={leaving?.travel} isReversed={isReversed} curve={leaving?.curve} streak={leaving?.streak} lensFade={leaving?.lensFade} cornerRadius={cornerRadius} colorLength={colorLength} fadeLength={fadeLength} />
-      {showsClock ? (
-        <Zoom role="none" spring={spring} style={zoomStyle} bind={leaveBind}>
-          <Across role="none" style={{ abs: [0, Math.round(h * (design === "b" ? 0.3 : CLOCK_TOP)), 0, null] }}>
-            <LockClock timeID={timeID} fadeLength={fadeLength} minutes={minutes} isLarge={design === "b"} />
-          </Across>
-        </Zoom>
-      ) : null}
-      {/* The gold's part over the time, and the time itself, cross with the background (T310). */}
-      <Front role="none" style={{ left: 0, top: 0, w, h }}>
-        <CrossFade contentKey={isTimeInScene && showsClock ? "gold" : "none"} duration={fadeLength} blurFade={12} resize="instant">
-          <Whole role="none" style={{ w, h }}>
-            {isTimeInScene && showsClock ? <GoldBackground w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} colorLength={colorLength} timeLook={timeLook} shapeOf={timeID} layer="front" isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.sceneLength ?? leaving?.length} travel={leaving?.travel} isReversed={isReversed} curve={leaving?.curve} streak={leaving?.streak} lensFade={leaving?.lensFade} cornerRadius={cornerRadius} timeBlur={blur * TIME_BLUR} /> : null}
-          </Whole>
-        </CrossFade>
-      </Front>
-      <Zoom role="none" spring={spring} style={zoomStyle} bind={leaveBind}>
-        {design === "b" && isAtRest ? (
-          <>
-            <Curtain role="button" aria-label={strings.pressAnyKey} focusable={false} testID="lock-curtain" style={{ abs: [0, 0], w, h }} onPress={() => setIsAtRest(false)} />
-            <Across role="none" style={{ abs: [0, Math.round(h * 0.86), 0, null] }}>
-              <Hint role="none">{strings.pressAnyKey}</Hint>
+      <Scene role="none" style={{ left: 0, top: 0, w, h, ...(isDrawnOnce ? leaveStyle : {}) }}>
+        <LockBackground kind={background} person={user} w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} isLean={!hasGlows} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={isTimeInScene ? timeID : undefined} isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.sceneLength ?? leaving?.length} travel={leaving?.travel} isReversed={isReversed} curve={leaving?.curve} streak={leaving?.streak} lensFade={leaving?.lensFade} cornerRadius={cornerRadius} colorLength={colorLength} fadeLength={fadeLength} />
+        {showsClock ? (
+          <Zoom role="none" spring={spring} style={zoomStyle} bind={isDrawnOnce && isTimeInScene ? undefined : leaveBind}>
+            <Across role="none" style={{ abs: [0, clockTop, 0, null] }}>
+              <LockClock timeID={timeID} fadeLength={fadeLength} minutes={minutes} isLarge={isLarge} />
             </Across>
-          </>
+            {isAtHome ? day : null}
+          </Zoom>
         ) : null}
-        {showsPerson && !isUnlocked ? (
-          <Across role="none" style={{ abs: [0, bigTop, 0, null] }}>
-            {/* When another person is chosen, the picture and the name cross with a blur fade (T310). */}
-            <CrossFade contentKey={user.id} duration={300} testID="lock-person">
-              <ChosenUser user={user} size={bigAvatar} isSessionShown={isSessionUnderName} />
-            </CrossFade>
-          </Across>
+        {/* The gold's part over the time, and the time itself, cross with the background (T310). */}
+        <Front role="none" style={{ left: 0, top: 0, w, h }}>
+          <CrossFade contentKey={isTimeInScene && showsClock ? "gold" : "none"} duration={fadeLength} blurFade={12} resize="instant">
+            <Whole role="none" style={{ w, h }}>
+              {isTimeInScene && showsClock ? <GoldBackground w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} colorLength={colorLength} timeLook={timeLook} shapeOf={timeID} layer="front" isEntering={isEntering} enterAt={enterAt} enterLength={leaving?.sceneLength ?? leaving?.length} travel={leaving?.travel} isReversed={isReversed} curve={leaving?.curve} streak={leaving?.streak} lensFade={leaving?.lensFade} cornerRadius={cornerRadius} timeBlur={blur * TIME_BLUR} /> : null}
+            </Whole>
+          </CrossFade>
+        </Front>
+      </Scene>
+      <Frost.Provider value={isAtHome}>
+        {hasInterface ? (
+          <Zoom role="none" spring={isDrawnOnce ? undefined : spring} style={interfaceStyle} bind={isDrawnOnce ? undefined : leaveBind}>
+          {isAtHome ? null : day}
+            {design === "b" && isAtRest ? (
+              <>
+                <Curtain role="button" aria-label={strings.pressAnyKey} focusable={false} testID="lock-curtain" style={{ abs: [0, 0], w, h }} onPress={() => setIsAtRest(false)} />
+                <Across role="none" style={{ abs: [0, Math.round(h * 0.86), 0, null] }}>
+                  <Hint role="none">{strings.pressAnyKey}</Hint>
+                </Across>
+              </>
+            ) : null}
+            {showsPerson && !isUnlocked ? (
+              <Across role="none" style={{ abs: [0, bigTop, 0, null] }}>
+                {/* When another person is chosen, the picture and the name cross with a blur fade (T310). */}
+                <CrossFade contentKey={user.id} duration={300} testID="lock-person">
+                  <ChosenUser user={user} size={bigAvatar} isSessionShown={isSessionUnderName} />
+                </CrossFade>
+              </Across>
+            ) : null}
+            {showsRow && !isUnlocked ? (
+              <Place role="none" style={{ abs: [slotX(0, win.slots, rowAvatar, w), rowTop] }}>
+                <UserRow users={users} chosen={isRow && isAtRest ? undefined : chosen} size={rowAvatar} window={win} onChoose={choose} />
+              </Place>
+            ) : null}
+            {isUnlocked ? (
+              <Across role="none" style={{ abs: [0, Math.round(h * 0.4), 0, null] }}>
+                <Done $frosted={isAtHome} role="status" aria-label={strings.unlocked(user.name)} testID="lock-unlocked">
+                  <Text role="none" $size="lg" $weight="semibold">{strings.unlocked(user.name)}</Text>
+                  <Button testID="lock-again" onPress={lockAgain}>{strings.lockAgain}</Button>
+                </Done>
+              </Across>
+            ) : (
+              <Place key={check === "locked" ? "closed" : "open"} role="none" style={{ abs: [fieldLeft, fieldTop] }}>
+                <SecretField
+                  name={user.name}
+                  value={text}
+                  check={check}
+                  wait={wait}
+                  isCapsLockOn={isCapsLockOn}
+                  note={!isSessionUnderName && user.isSignedIn ? strings.signedIn : undefined}
+                  isNoteFading={hasChosen}
+                  isHidden={isFieldHidden}
+                  onChange={change}
+                  onSubmit={submit}
+                  onCancel={cancel}
+                  onArrow={k => (isAtRest && design === "b" ? setIsAtRest(false) : choose(chosen + (k === "ArrowLeft" ? -1 : 1)))}
+                />
+              </Place>
+            )}
+            <LockControls inset={inset} isOneBar={isOneBar} machine={machine}>
+              {isOneBar && !isUnlocked ? <BarPeople users={users} chosen={chosen} onChoose={choose} /> : null}
+            </LockControls>
+          </Zoom>
         ) : null}
-        {showsRow && !isUnlocked ? (
-          <Place role="none" style={{ abs: [slotX(0, win.slots, rowAvatar, w), rowTop] }}>
-            <UserRow users={users} chosen={isRow && isAtRest ? undefined : chosen} size={rowAvatar} window={win} onChoose={choose} />
-          </Place>
-        ) : null}
-        {isUnlocked ? (
-          <Across role="none" style={{ abs: [0, Math.round(h * 0.4), 0, null] }}>
-            <Done role="status" aria-label={strings.unlocked(user.name)} testID="lock-unlocked">
-              <Text role="none" $size="lg" $weight="semibold">{strings.unlocked(user.name)}</Text>
-              <Button testID="lock-again" onPress={lockAgain}>{strings.lockAgain}</Button>
-            </Done>
-          </Across>
-        ) : (
-          <Place key={check === "locked" ? "closed" : "open"} role="none" style={{ abs: [fieldLeft, fieldTop] }}>
-            <SecretField
-              name={user.name}
-              value={text}
-              check={check}
-              wait={wait}
-              isCapsLockOn={isCapsLockOn}
-              note={!isSessionUnderName && user.isSignedIn ? strings.signedIn : undefined}
-              isNoteFading={hasChosen}
-              isHidden={isFieldHidden}
-              onChange={change}
-              onSubmit={submit}
-              onCancel={cancel}
-              onArrow={k => (isAtRest && design === "b" ? setIsAtRest(false) : choose(chosen + (k === "ArrowLeft" ? -1 : 1)))}
-            />
-          </Place>
-        )}
-        <LockControls inset={inset} isOneBar={isOneBar} machine={machine}>
-          {isOneBar && !isUnlocked ? <BarPeople users={users} chosen={chosen} onChoose={choose} /> : null}
-        </LockControls>
-      </Zoom>
+      </Frost.Provider>
     </Layout>
   );
 };
