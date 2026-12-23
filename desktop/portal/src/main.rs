@@ -6,6 +6,8 @@
 #![cfg_attr(test, allow(clippy::arithmetic_side_effects, clippy::expect_used, clippy::indexing_slicing))]
 
 mod appearance;
+mod bus;
+mod dialogs;
 mod settings;
 mod store;
 
@@ -18,17 +20,20 @@ use std::process::ExitCode;
 use std::task::Poll;
 use std::time::Duration;
 
-use tokio::sync::watch;
-use zbus::connection::Builder;
+use tokio::sync::{mpsc, watch};
+use zbus::fdo::RequestNameFlags;
 use zbus::object_server::SignalEmitter;
 
 use crate::appearance::Appearance;
+use crate::dialogs::Dialogs;
 
 const NAME: &str = "org.freedesktop.impl.portal.desktop.rouge";
 const PATH: &str = "/org/freedesktop/portal/desktop";
 /// How long the first read of the file may hold up the start. The front end waits for this program
 /// as it starts itself, and apps wait for the front end.
 const FIRST_READ: Duration = Duration::from_millis(500);
+/// How much may wait for the file dialogs' task. Past it, nothing more is read from the bus.
+const EVENTS: usize = 32;
 
 fn main() -> ExitCode {
     let Some(folder) = folder() else {
@@ -77,15 +82,19 @@ async fn serve(mut file: watch::Receiver<Option<Appearance>>) -> Result<(), Box<
         return Err(settings::UNREAD.into());
     }
     let (show, shown) = watch::channel(file.borrow().unwrap_or_default());
-    let builder = Builder::session()?.serve_at(PATH, settings::Settings { shown })?.name(NAME)?;
-    let connection = builder.replace_existing_names(false).allow_name_replacements(false).build().await?;
+    let (tell, events) = mpsc::channel(EVENTS);
+    let connection = bus::connect(tell.clone()).await?.serve_at(PATH, settings::Settings { shown })?.build().await?;
+    // A task of its own, and at work before the name is asked for: what the bus answers goes past it.
+    let mut dialogs = tokio::spawn(Dialogs::new(connection.clone(), events, tell).await?.run());
+    connection.request_name_with_flags(NAME, RequestNameFlags::DoNotQueue.into()).await?;
     let emitter = SignalEmitter::new(&connection, PATH)?;
 
     let mut closed = pin!(connection.closed());
     let mut announcer = pin!(settings::announce(&emitter, file, show));
-    let why = poll_fn(|context| match closed.as_mut().poll(context) {
-        Poll::Ready(()) => Poll::Ready("the session bus went away".into()),
-        Poll::Pending => announcer.as_mut().poll(context),
+    let why = poll_fn(|context| match (closed.as_mut().poll(context), pin!(&mut dialogs).poll(context)) {
+        (Poll::Ready(()), _) => Poll::Ready("the session bus went away".into()),
+        (_, Poll::Ready(ended)) => Poll::Ready(ended.unwrap_or_else(|error| format!("the file dialogs ended: {error}"))),
+        _ => announcer.as_mut().poll(context),
     });
     Err(why.await.into())
 }
