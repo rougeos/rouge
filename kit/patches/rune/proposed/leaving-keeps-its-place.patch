@@ -1,3 +1,16 @@
+diff --git a/crates/rune-motion/src/scene/control.rs b/crates/rune-motion/src/scene/control.rs
+index 091767743..df2d4888f 100644
+--- a/crates/rune-motion/src/scene/control.rs
++++ b/crates/rune-motion/src/scene/control.rs
+@@ -12,7 +12,7 @@ impl Scene {
+     }
+ 
+     /// `prop` is moving and its target is `value`, so a landing under `keep_flights` leaves it.
+-    pub(super) fn in_flight_to<T: Animatable>(&self, id: NodeId, prop: Prop<T>, value: T) -> bool {
++    pub fn in_flight_to<T: Animatable>(&self, id: NodeId, prop: Prop<T>, value: T) -> bool {
+         if !self.keep || !self.store.is_animating(id, prop) {
+             return false;
+         }
 diff --git a/crates/rune-motion/src/scene/trailing.rs b/crates/rune-motion/src/scene/trailing.rs
 index eba7920cd..2dcf3ad1b 100644
 --- a/crates/rune-motion/src/scene/trailing.rs
@@ -33,29 +46,35 @@ index eba7920cd..2dcf3ad1b 100644
      /// would move them; their local y (target, value and anything scheduled) moves by
 diff --git a/crates/rune-runtime/src/runtime/commit/apply/exits/hold.rs b/crates/rune-runtime/src/runtime/commit/apply/exits/hold.rs
 new file mode 100644
-index 000000000..2ac507d9b
+index 000000000..96e797c4c
 --- /dev/null
 +++ b/crates/rune-runtime/src/runtime/commit/apply/exits/hold.rs
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,53 @@
 +//! What leaves stays where it was drawn when the elements it is in are laid out somewhere else: a
-+//! row as wide as its content and centred shrinks as it loses a child, and starts further along.
++//! row as wide as its content and centered shrinks as it loses a child, and starts further along.
 +
 +use super::*;
 +use rune_motion::Vec2;
 +
-+/// Notes how far node `i` starts from where it was drawn, on each axis it takes a new size on at
-+/// once. One that only moves (a card under a line that grew) carries what leaves it, and so does
-+/// one that moves on a curve of its own. In a growing or virtual row (`row_like`) the row's stack
-+/// owns the vertical places.
++/// Notes how far node `i` starts from where it was drawn on each axis it takes a new size on at
++/// once, up to the size it lost: what being centered or at the end again accounts for. The rest is a
++/// push from the elements around it, which carries what leaves it (a card under a line that grew),
++/// as does a curve of its own. In a growing or virtual row (`row_like`) the row's stack owns the
++/// vertical places.
 +#[doc(hidden)] pub fn note_jump(
 +    scene: &Scene, jumped: &mut Vec<(usize, Vec2)>, (i, id): (usize, NodeId), to: MRect, anim: &LayoutAnim, reduced_motion: bool,
 +    row_like: bool,
 +) {
 +    let Some(drawn) = scene.get(id, prop::FRAME) else { return };
++    // Already on its way there: a commit with nothing new for it leaves its curve alone.
++    if scene.in_flight_to(id, prop::FRAME, to) {
++        return;
++    }
 +    let at_once = |a: Anim| reduced_motion || (anim.lead.is_none() && a.is_instant());
++    let own = |moved: f32, lost: f32| moved.max(lost.min(0.0)).min(lost.max(0.0));
 +    let by = Vec2::new(
-+        if drawn.w != to.w && at_once(anim.x) { to.x - drawn.x } else { 0.0 },
-+        if drawn.h != to.h && !row_like && at_once(anim.y) { to.y - drawn.y } else { 0.0 },
++        if at_once(anim.x) { own(to.x - drawn.x, drawn.w - to.w) } else { 0.0 },
++        if at_once(anim.y) && !row_like { own(to.y - drawn.y, drawn.h - to.h) } else { 0.0 },
 +    );
 +    if by.x != 0.0 || by.y != 0.0 {
 +        jumped.push((i, by));

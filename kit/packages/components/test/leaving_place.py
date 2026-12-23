@@ -18,6 +18,11 @@ the page:
 - `leaving-place.card`: a card of a fixed size is moved whole by a line above it that gets taller,
   as its badge leaves: the badge goes with its card (within a quarter of a point of its place in it,
   in every frame), rather than stay behind on what is there now.
+- `leaving-place.pushed`: the same for a box that takes a new size too, and is only pushed: a line
+  above it gets taller, it is not centered again.
+- `leaving-place.ride`: the same for a row in a place that is on a spring, when something else on
+  the page changes while the row is on its way: that change moves neither. The check asks that the
+  row was seen on its way after the change.
 
 Printed and not judged: `.spring`, a box that is on a spring of its own carries what leaves it with
 it, as it moves (as the text of a CrossFade in a row that follows it, T532).
@@ -71,9 +76,21 @@ def leave(a, name, gone, box):
     return before, frames, way, moved
 
 
+def carried(a, name, axis):
+    """One case where what leaves goes with its box: judged on its place in the box."""
+    gone, box = f"lp-{name}-gone", f"lp-{name}"
+    before, frames, way, moved = leave(a, name, gone, box)
+    place = lambda f: [f[gone]["rect"][k] - f[box]["rect"][k] for k in (0, 1)]
+    stood = place(before)
+    off = [[round(p - s, 2) for p, s in zip(place(f), stood)] for f in frames if gone in f
+           and max(abs(p - s) for p, s in zip(place(f), stood)) > NEAR_PT]
+    return frames, {w[2] for w in way}, abs(moved[axis]) >= MOVED_PT and not off, {
+        "frames": len(way), "box moved": moved, "off its place in it": off[:8]}
+
+
 def main():
     bundle = os.path.join(HERE, "app", "dist", "leavingPlace.mjs")
-    a = App(bundle=bundle, size="720x860", env={"KIT_WATCH_DRAWN": "lp-*"})
+    a = App(bundle=bundle, size="900x860", env={"KIT_WATCH_DRAWN": "lp-*"})
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -90,13 +107,16 @@ def main():
             check(f"leaving-place.{name}", fades and max(map(abs, moved)) >= MOVED_PT and not off,
                   {"frames": len(way), "box moved": moved, "off its place": len(off), "[across, down, opacity]": off[:8]})
         leave(a, "spring", "lp-spring-gone", "lp-spring-stays")
-        before, frames, way, moved = leave(a, "card", "lp-card-gone", "lp-card")
-        place = lambda f: [f["lp-card-gone"]["rect"][k] - f["lp-card"]["rect"][k] for k in (0, 1)]
-        stood = place(before)
-        off = [[round(p - s, 2) for p, s in zip(place(f), stood)] for f in frames if "lp-card-gone" in f
-               and max(abs(p - s) for p, s in zip(place(f), stood)) > NEAR_PT]
-        check("leaving-place.card", len({w[2] for w in way}) >= 3 and moved[1] >= MOVED_PT and not off,
-              {"frames": len(way), "card moved": moved, "off its place in it": off[:8]})
+        for name in ("card", "pushed"):
+            _, fades, ok, seen = carried(a, name, 1)
+            check(f"leaving-place.{name}", len(fades) >= 3 and ok, seen)
+        # The change comes 100 ms into the row's spring: its place in the frame of the change and
+        # its place at rest tell whether it was still on its way.
+        frames, fades, ok, seen = carried(a, "ride", 0)
+        words = [(f["lp-ridden"]["rect"][2], f["lp-ride"]["rect"][0]) for f in frames if "lp-ridden" in f and "lp-ride" in f]
+        after = [x for w, x in words if w != words[0][0]]
+        seen["left to go at the change"] = left = round(abs(after[-1] - after[0]), 2) if after else None
+        check("leaving-place.ride", len(fades) >= 3 and ok and left is not None and left >= 1, seen)
     finally:
         a.stop()
     return len(failures)

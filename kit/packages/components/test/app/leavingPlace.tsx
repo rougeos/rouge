@@ -8,7 +8,11 @@
 //   again   the row, its other child getting longer 100 ms into the fade: it moves a second time
 //   card    a card of a fixed size with a badge that leaves as a line above the card gets taller:
 //           the card moves whole, and the badge is part of it
+//   pushed  a column that loses its second line and gets a taller one, as a line above it gets
+//           taller too: it takes a new size and moves, and is only pushed
 //   spring  the row on a spring of its own (`motion-resize`)
+//   ride    the row in a place that is on a spring, and a change of something else 100 ms into the
+//           fade, while the row is on its way
 //   box     a CrossFade that takes its new size at once, centered; its layers are lp-box-<n>
 //   line    the same between two words, in a centered row
 import { useState, type FC } from "react";
@@ -20,7 +24,7 @@ import { Button, Column, CrossFade, Row } from "../../src/index.ts";
 // Constants.
 //
 
-const CASES = ["row", "only", "nested", "tall", "again", "card", "spring", "box", "line"] as const;
+const CASES = ["row", "only", "nested", "tall", "again", "card", "pushed", "spring", "ride", "box", "line"] as const;
 
 type Case = (typeof CASES)[number];
 
@@ -56,6 +60,20 @@ const Middle = tiwi(Column)`
   h-16
 `;
 
+const Pair = tiwi(Row)`
+  gap-3
+`;
+
+const Top = tiwi(Column)`
+  items-start
+  w-[400px]
+  h-16
+`;
+
+const SpringMiddle = tiwi(Middle)`
+  motion-resize
+`;
+
 const Line = tiwi(Row)`
   items-center
   gap-2
@@ -89,6 +107,7 @@ const Spacer = tiwi.view`
 
   ${{
     tall: `h-6`,
+    taller: `h-12`,
   }}
 `;
 
@@ -116,12 +135,16 @@ const Note: FC<NoteProps> = props => {
 const App: FC = () => {
   const [gone, setGone] = useState<ReadonlySet<Case>>(new Set());
   const [isLonger, setIsLonger] = useState(false);
+  const [isRidden, setIsRidden] = useState(false);
   const isGone = (name: Case) => gone.has(name);
 
   const go = (name: Case) => {
     setGone((g) => new Set(g).add(name));
     if (name === "again") {
       setTimeout(() => setIsLonger(true), 100);
+    }
+    if (name === "ride") {
+      setTimeout(() => setIsRidden(true), 100);
     }
   };
 
@@ -159,19 +182,37 @@ const App: FC = () => {
           <Note isGone={isGone("again")} testID="lp-again-gone" />
         </Line>
       </Middle>
-      <Middle>
-        <Spacer $tall={isGone("card")} />
-        <Card testID="lp-card">
-          <Words testID="lp-card-stays">Stays</Words>
-          <Note isGone={isGone("card")} testID="lp-card-gone" />
-        </Card>
-      </Middle>
-      <Middle>
-        <SpringLine testID="lp-spring">
-          <Words testID="lp-spring-stays">Stays</Words>
-          <Note isGone={isGone("spring")} testID="lp-spring-gone" />
-        </SpringLine>
-      </Middle>
+      <Pair>
+        <Middle>
+          <Spacer $tall={isGone("card")} />
+          <Card testID="lp-card">
+            <Words testID="lp-card-stays">Stays</Words>
+            <Note isGone={isGone("card")} testID="lp-card-gone" />
+          </Card>
+        </Middle>
+        <Top>
+          <Spacer $tall={isGone("pushed")} />
+          <Lines testID="lp-pushed">
+            <Words testID="lp-pushed-stays">Stays</Words>
+            <Note isGone={isGone("pushed")} testID="lp-pushed-gone" />
+            {isGone("pushed") ? <Spacer $taller /> : undefined}
+          </Lines>
+        </Top>
+      </Pair>
+      <Pair>
+        <Middle>
+          <SpringLine testID="lp-spring">
+            <Words testID="lp-spring-stays">Stays</Words>
+            <Note isGone={isGone("spring")} testID="lp-spring-gone" />
+          </SpringLine>
+        </Middle>
+        <SpringMiddle>
+          <Line testID="lp-ride">
+            <Words testID="lp-ride-stays">Stays</Words>
+            <Note isGone={isGone("ride")} testID="lp-ride-gone" />
+          </Line>
+        </SpringMiddle>
+      </Pair>
       <Middle>
         <CrossFade resize="instant" testID="lp-box">{isGone("box") ? LONG : SHORT}</CrossFade>
       </Middle>
@@ -186,6 +227,7 @@ const App: FC = () => {
         {CASES.map((name) => (
           <Button key={name} testID={`lp-${name}-go`} onPress={() => go(name)}>{name}</Button>
         ))}
+        <Words testID="lp-ridden">{isRidden ? "Changed" : "As it was"}</Words>
       </Buttons>
     </Page>
   );

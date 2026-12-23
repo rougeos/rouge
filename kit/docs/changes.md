@@ -29,6 +29,11 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. What leaves with a fade stays where it was on the screen** (T338;
+  [protocol.md](protocol.md), "Entering and leaving"). It used to jump sideways as its fade began
+  when the row it was in was as wide as its content and centered: the row got narrower without it
+  and started further along.
+  - A box given a fixed width only to keep a leaving text in its place no longer needs it.
 - **New. Alt+Left and Alt+Right run Back and Forward outside macOS** (T548;
   [commands.md](commands.md), "The mouse's back and forward buttons"). They are in
   `STANDARD_ALTERNATES`. A field that has the focus keeps them, to move by a word. The key shown in

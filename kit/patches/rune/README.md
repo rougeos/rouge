@@ -373,7 +373,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A view reads whether the person is resizing its window (`window-being-resized.patch`, `d5a9ccbb`, in the pin from `ebdc7cf0`): `Cx::is_being_resized` | behaviour `kept-size` | T565 |
 | Tab types a tab in a field that asks (`tab-types-in-a-text.patch`, `10292ab3`, in the pin from `ebdc7cf0`): `El::tab_inserts`, with Ctrl+Tab as the way out | none on `main` yet: behaviour `document-tab` lands with the document text | T791 |
 | Assistive clients read native popups on Linux (`popup-accessibility.patch`, `ebdc7cf0`, tag `pin-2026-12-23f`): an adapter for each popup, and `PopupHost::accessibility_json`, `press_element` and `focus_element` for tools | behaviour `shell-menus` and `assistive` | T535 |
-| What leaves stays where it was drawn when what is around it is centered again (`leaving-keeps-its-place.patch`, proposed, against `ebdc7cf0`) | behaviour `leaving-place`: `.row`, `.only`, `.nested`, `.tall`, `.again`, `.box` and `.line` fail without it | T338 |
+| What leaves stays where it was drawn when what is around it is centered again (`leaving-keeps-its-place.patch`, proposed, against `ebdc7cf0`) | behaviour `leaving-place`: `.row`, `.only`, `.nested`, `.tall`, `.again`, `.box` and `.line` fail without it; `.card`, `.pushed` and `.ride` hold what it must not move | T338 |
 
 ## Worth offering upstream
 
@@ -2278,14 +2278,18 @@ size.
 ### Motion: what leaves stays where it was drawn (T338)
 
 - **What**: `leaving-keeps-its-place.patch`, proposed, against `ebdc7cf0`. A commit notes each element
-  that takes a new size at once, and how far its start is from where it was drawn. What leaves from
-  inside it, in that commit or while it fades in a later one, is moved back by as much
-  (`Scene::shift_frame`: the frame, an animation of it and a screen path together).
+  that takes a new size at once, and how far its start is from where it was drawn, up to the size it
+  lost: what being centered again, or at the end again, accounts for. What leaves from inside it, in
+  that commit or while it fades in a later one, is moved back by as much (`Scene::shift_frame`: the
+  frame, an animation of it and a screen path together).
 - **Why**: a leaving element is drawn at its parent's start plus its own last place in it. A row as
   wide as its content, centered, shrinks as it loses a child and starts further along, and the child
   jumped sideways with it as its fade began.
-- **What still carries what leaves it**: an element that moves without changing size on that axis (a
-  card pushed down by a line above it), and one that moves on a curve of its own.
+- **What still carries what leaves it**: an element that is pushed by the ones around it (a card
+  under a line that got taller, also when it gets taller itself), and one that moves on a curve of
+  its own, also in a commit that changes nothing for it on the way.
+- **What it cannot tell**: an element that gets smaller and is pushed the same way in the same commit.
+  What leaves it then stays where it was on the screen, up to the size lost.
 - **Not covered**: the height of what is inside a row of a virtual or growing list, where the list
   owns the vertical places; and an overlay that is centered again on its anchor.
 - **Cost**: nothing in a commit where nothing leaves. In one where something does, one read and two
