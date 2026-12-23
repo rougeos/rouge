@@ -1,6 +1,6 @@
 # The desktop's one program (T809)
 
-A design, nothing built. The owner decided on 2026-12-23 that the desktop's parts run as one
+A design; what is built is named under "The order". The owner decided on 2026-12-23 that the desktop's parts run as one
 program ([D236](../../../decisions/D236-the-desktops-parts-are-one-program.md)): the menu bar, the
 dock, the notifications, the overlays and the launcher. This page says how a part is written and
 started, what an error in one part does, how the program comes back when it dies, what must not run
@@ -20,14 +20,15 @@ coordinator has ruled. Nothing here was measured for this page.
 - An error while a part draws stops at that part: it is mounted again, and left out after a few
   failures in a row. The others do not notice.
 - An error in a timer or a promise is written to the log, and everything goes on.
-- When the program dies, the compositor starts it again, within the limit it has today.
+- When the program dies, the compositor starts it again, and never gives it up.
 - The windows do not move while a part or the program comes back: the space of the bar stays kept.
 - No part does slow work on the thread they share. The list of what could be slow is below.
 
 ## What is wrong today
 
 Two faults, read in the code. With one part a process they cost one part; with one program they
-would cost all of them, so step 1 fixes both.
+would cost all of them. The first is fixed ahead of the program, on a branch of its own
+(`kit/t809-exit`); step 1 fixes the second.
 
 - **A thread that ends leaves a dead bar on the screen.** An error in a timer, a promise or a
   socket's callback ends the app's thread, but not the process (`busy.rs`, `app_gone`: "the window
@@ -66,8 +67,8 @@ render(
   boundary.
 - **One JavaScript thread**, the worker, as for every app. The drawing thread stays free when a
   part is slow, but the other parts' own logic waits.
-- **`Part` is the framework's** (written by this task): one around each part, and the place where an error stops.
-  Not around each surface: a part may have several, and logic above them.
+- **`Part` is the framework's** (written by this task): one around each part, and the place where
+  an error stops. Not around each surface: a part may have several, and logic above them.
 
 ### What a part is
 
@@ -115,10 +116,13 @@ ours never runs in this program, and neither does a web page.
 | It fails a fifth time within 60 s | that part is left out, and its space given back | one line in the log; back when the program starts again |
 | The app's thread ends all the same (its memory runs out) | every part goes for under a second | the program ends with status 1, and the compositor starts it again |
 | The renderer or the driver crashes | the same | the same |
-| The program dies a fourth time within 60 s | no part is left, the space is given back | not before the next sign-in (the compositor's limit today) |
+| The program keeps dying | every part goes, its space kept, for longer each time | started again after 100 ms, then twice as long each time, 30 s at most; never given up |
 
-Ruled: a part that keeps failing stays down, with one line, and the others go on; the compositor's
-limit stays for the whole program. The numbers for a part are proposed here.
+Ruled: a part that keeps failing stays down, with one line, and the others go on. The numbers for a
+part are proposed here. Ruled too: the compositor waits longer each time and never stops, as an
+app's unit does since T693. Its limit of three restarts in a minute was set for one part among
+several; for this program a fourth death would have meant no bar, no dock and no launcher until
+the person signed out. A run of a minute starts the wait over. The rule holds for every piece.
 
 **A timer or a promise that throws.** The program goes on, as a web page does. Ending it would be
 the cautious way, since what the callback left half done is not known. But a timer that throws each
@@ -185,17 +189,21 @@ window.
 session start at the first such surface. With a bar and a dock in one process the dock's space
 could come after the first windows, and move them.
 
-Nothing else: its restart after 100 ms, its limit and the space it holds meanwhile stay as they are.
+Its limit of three restarts in a minute goes (above; on `kit/t809-exit`). Its first restart after
+100 ms and the space it holds meanwhile stay as they are.
 
 ## Asked of the base system
 
 - **One piece file**, `shell.shell`, and one app folder replace the menu bar's two, in the change
   that lands the program. The image starts nothing else for the parts.
-- **It stays a piece the compositor starts, not a systemd unit.** The compositor hands it the
-  connection that gives it the desktop's rights, holds its space and restarts it in 100 ms. The name
-  `rouge-shell.service` stays reserved and unused. T809's text says "one unit": to be agreed.
-- **To check:** the pieces live in the compositor's unit. If the kernel kills this program for lack
-  of memory, does systemd stop the whole unit, and so the session? The unit sets no `OOMPolicy`.
+- **It stays a piece the compositor starts, not a systemd unit** (agreed with the base system's
+  coordinator, 2026-12-23). The compositor hands it the connection that gives it the desktop's
+  rights, holds its space and restarts it in 100 ms. The name `rouge-shell.service` stays reserved
+  and unused.
+- **Killed for lack of memory**, the program would take the session with it today: the pieces live
+  in the compositor's unit, which systemd then stops whole (tried by the base system's coordinator
+  with a small unit on the test PC). `OOMPolicy=continue` goes into that unit with the next desktop
+  pin (T704).
 
 ## The checks
 
@@ -214,9 +222,11 @@ Nothing else: its restart after 100 ms, its limit and the space it holds meanwhi
 
 ## The order
 
+0. **The thread's end ends the process, and the compositor's limit goes.** A fault on `main` today,
+   so it lands by itself (`kit/t809-exit`: written, its checks running).
 1. **The program, with the menu bar as its only part.** `Part`, the handler for timers and promises,
-   the thread's end ending the process, the battery's reads, the bar's checks moved, the new ones.
-   It has one surface, so it needs nothing of T808. The image changes its one file.
+   the battery's reads, the bar's checks moved, the new ones. It has one surface, so it needs
+   nothing of T808. The image changes its one file.
 2. **A second part**, once T808 lands: the first that is ready among the notifications (T203) and
    the overlays. It shows whether adding a part is one line.
 3. **The memory** before and after on the test PC, by the base system's coordinator. With only the
@@ -226,11 +236,6 @@ Nothing else: its restart after 100 ms, its limit and the space it holds meanwhi
 
 ## To be ruled on
 
-- **The compositor's limit, once more.** It was set for one part among several. For this program the
-  fourth death in a minute means no bar, no dock and no launcher until the person signs out.
-  The other way is the one apps have since T693: after the third, wait longer each time, 30 s at
-  most, and never stop. This page follows the ruling until it is changed.
-- `Part` written by this task now, as its agent and T808's agree.
 - The names: `kit/apps/shell`, `com.rougeos.Shell`, the piece `shell`.
 - Whether the thread that does not answer (step 4) belongs in this task.
 - The notifications' service: T203's to design. This page only says why it should be one.
