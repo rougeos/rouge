@@ -465,7 +465,9 @@ cut; three pauses of 1.1 s remain, past the rate a caller is held to), and 13 s 
 memory release at rest (20261222-222241-e04c, 31 checks), and 45 s with T558's 78
 (20261222-233849-d2c8, its held ending's 1.5 s included; 52 s with 67 before the checks' hook shortened the quiet times of the
 starts by the bus that refused, from 30 s to 2 s and 300 ms: KIT_QUIET_FOR_MS, the `test-hooks`
-feature of the checks' build of the native module). It is in shard 2 beside `lifetime`, and needs no compositor: the bus is
+feature of the checks' build of the native module), and 71 s with T584's 94
+(20261223-024038-fbce: its `serving` checks, 3 s of a root's look held by a hook, and the five
+starts with no launch that wait their quiet time of 2 s). It is in shard 2 beside `lifetime`, and needs no compositor: the bus is
 the same under ours. The session sets `KIT_NEW_INSTANCE=test` (tests/lib/session.sh), so that
 every other check's starts of one app are processes of their own; `launches` unsets it.
 
