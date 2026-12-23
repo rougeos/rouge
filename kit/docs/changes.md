@@ -29,6 +29,34 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. A launch whose caller cannot be read in time is refused `com.rougeos.Launch.Stalled`**
+  (T584, step 1; [proposals/opens.md](proposals/opens.md), the limits). An app's launches are
+  bounded against one local client:
+  - A caller whose own root is not the app's (a chroot, a mount namespace of its own) has its root
+    looked under for a sandbox's mark. A look that does not answer within 200 ms is refused, and
+    so is any such caller while four looks are stuck. An open while they are stuck is refused too,
+    with the same error, saying that earlier reads still wait.
+  - A caller that gets `Stalled` asks again later: nothing reached the app. Our launcher says so
+    and ends, status 1. The launcher, a terminal and the shell share the app's root and are never
+    looked under.
+  - A caller is remembered by its name on the bus, allowed or refused. One that could not be read
+    is refused again for a second without a question.
+  - Nothing in an app changes.
+
+- **Note. A start of an app's unit with no launch opens nothing now** (T584;
+  [proposals/opens.md](proposals/opens.md), "An app the bus starts"). For an app without
+  `kit.runsWithoutWindow`, its unit started by hand (`systemctl --user start app-<id>.service`),
+  or by the bus for a message that is no launch (a ping, an introspection), shows no window and
+  runs none of the app's code. It serves its name for 60 s, so a launch that comes meanwhile is
+  still its first, and then ends.
+  - To open an app from a terminal, run its launcher, as its desktop entry does (`kit-react start`
+    in the app's folder, or the entry's `Exec`). It starts the unit and hands it an `activate`.
+  - A kept app (`kit.runsWithoutWindow`) whose start was made for a refused call no longer ends
+    after its 60 s. It goes on windowless, as at sign-in, so a start of it with no window that met
+    that start in the meantime holds.
+  - The 60 s are counted from the first refused call; later refused calls no longer move the end.
+  - Nothing in an app changes.
+
 - **New. System values: the media player shown, and pressing it** (T587, D228).
   `useSystemValue(player.current)` gives the player the bar shows, among those on the session bus
   (MPRIS): `player` (a number), `name`, `title`, `artist`, `state` (`playing`, `paused`,

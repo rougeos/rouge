@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T02:44Z
+updated: 2026-12-23T03:30Z
 ---
 
 ## Goal
@@ -205,3 +205,13 @@ What is not known yet and comes first, as a short written design: where each val
   - the build job builds the helper (stage system-helper) and puts it beside the native module, kit/target/addon/kit-system; the hand-over step carries it, and the shards set its execute bit with vinput's;
   - the part takes the helper from there or a checkout's build, builds it only where cargo is, and otherwise menubar.py says so in one FAIL line.
   - Remote run 20261223-024103-06a2, cargo off the PATH: with the helper beside the addon every line passed; with neither, only FAIL menubar.system-helper, the other lines passing. The helper's stage took 11 s there.
+- 2026-12-23T03:28Z Docs follow-up pushed: kit/t555-docs at f2b28538, Markdown only.
+  - kit/docs/ci.md: the system-helper stage in the build job's row, 32 s arm64 and 29 s x86_64 (hosted run 51231011661), and the menubar part's helper in the shards' notes.
+  - The bar's README: where the checks' helper comes from; reduced motion has no source in the system's values or the framework yet.
+  - Scratch removed in my worktree and on remote slot 2.
+- 2026-12-23T03:29Z The coordinator, 2026-12-23: step 2, the volume, landed on main as c42f49d1 (one signed commit, 14 files), on hosted run 51231011661 read by the coordinator: both architectures green, 0 FAIL, no failed stage, the 12 volume lines passing on each.
+  - The keys: one sixteenth from the nearest step, never past full; mute keeps the level; up or down while muted unmutes; a change made elsewhere shows the same pill; no sound service, nothing shown.
+  - The first hosted run had failed: the bar's checks built the helper in a test box with no Rust. The build job now builds it (32 s arm64, 29 s x86_64) and hands it over; the OS coordinator was told the figures before the workflow change landed and saw no reason to hold it.
+  - Docs follow-up landed as f5e8a415.
+  - Left of this task: the brightness (waits for the base's value), now playing from the player value (on main since 61507078), and the held key at the real tool's write speed, for the laptop's trial. The coordinator's own look at the pill is in progress.
+- 2026-12-23T03:30Z Step 3 started (now playing in the running bar, from player.current): branch kit/t555-now-playing from main at a8d638da. A design note goes to the coordinator before any build.

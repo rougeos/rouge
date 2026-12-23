@@ -1155,8 +1155,10 @@ def from_bus(work):
     call the bus holds is the app's first launch, and the start waits for it before any of the
     app's code runs. Once a call has come only its outcome decides. A refused one answers the
     error, shows nothing and evaluates no bundle, and the start stays QUIET_FOR (QUIET_MS here), serving its name:
-    a call taken meanwhile is its first launch, and with none it ends, status 0. An accepted one
-    opens; a start with no call (one of its unit by hand) acts as `activate` after the wait.
+    a call taken meanwhile is its first launch, and with none it ends, status 0 (a kept app goes on
+    windowless instead, T584). The quiet time is counted from the first refused call. An accepted
+    one opens; a start with no call (one of its unit by hand, or by the bus for a message that is no
+    launch) opens nothing and waits the same way.
 
     The quiet end is read last, with a quiet time of QUIET_MS; then bursts of valid calls are sent
     across the end of starts whose quiet time is EDGE_QUIET_MS (T579's ending: no call is taken
@@ -1173,12 +1175,12 @@ def from_bus(work):
     class App:
         """An app the bus starts: its folder, its start script (each start counted, each status
         written), its service file."""
-        def __init__(self, app_id, name, quiet_ms=None, hold_ms=None, extra=None):
+        def __init__(self, app_id, name, quiet_ms=None, hold_ms=None, extra=None, is_kept=False):
             self.id, self.path = app_id, "/" + app_id.replace(".", "/")
             self.dir = os.path.join(work, name)
             os.makedirs(self.dir, exist_ok=True)
             with open(os.path.join(self.dir, "package.json"), "w") as f:
-                json.dump({"name": "launches-" + name, "private": True, "kit": {**PLAIN, "id": app_id}}, f)
+                json.dump({"name": "launches-" + name, "private": True, "kit": {**(KEPT if is_kept else PLAIN), "id": app_id}}, f)
             self.out, self.err = os.path.join(self.dir, "launches.jsonl"), os.path.join(self.dir, "app.err")
             self.starts, self.status = os.path.join(self.dir, "starts"), os.path.join(self.dir, "status")
             self.script = os.path.join(self.dir, "start.sh")
@@ -1194,7 +1196,8 @@ def from_bus(work):
                 for k, v in (extra or {}).items():
                     f.write(f"export {k}='{v}'\n")
                 f.write(f"echo start >> '{self.starts}'\n")
-                f.write(f"'{NODE}' '{CLI}' start --bundle '{BUNDLE}' --size 400x300 --from-bus 2>>'{self.err}'\n")
+                windowless = " --windowless" if is_kept else ""
+                f.write(f"'{NODE}' '{CLI}' start --bundle '{BUNDLE}' --size 400x300{windowless} --from-bus 2>>'{self.err}'\n")
                 f.write(f"echo $? >> '{self.status}'\n")
             os.chmod(self.script, 0o755)
             self.service = os.path.join(services, app_id + ".service")
@@ -1247,6 +1250,9 @@ def from_bus(work):
     edge = App(ID + "Edge", "from-bus-edge", EDGE_QUIET_MS)
     held = App(ID + "Held", "from-bus-held", EDGE_QUIET_MS, HOLD_MS, {"KIT_TRACE_WINDOW": "1"})
     panics = App(ID + "Panics", "from-bus-panics", extra={"KIT_TEST_PANIC_IN_CALL": "1"})
+    kept = App(ID + "Kept", "from-bus-kept", QUIET_MS, is_kept=True)
+    # Its own, so that the checks of `quiet` below read only their own starts and statuses.
+    unseen = App(ID + "Unseen", "from-bus-unseen", QUIET_MS)
     app = App(ID, "from-bus")
     subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus",
                     "--method", "org.freedesktop.DBus.ReloadConfig"], capture_output=True, timeout=10)
@@ -1305,25 +1311,102 @@ def from_bus(work):
               {"call": [code, said[-200:]], "window": window, "launches": got, "first_call": app.first_calls()[-1:]})
         app.stop()
 
-        # No call: the unit started by hand. The start acts as `activate` once the bound is past,
-        # having waited the whole bound (FIRST_CALL_WITHIN, 250 ms).
-        known = len(app.launches())
-        t = time.monotonic()
+        # No call: the unit started by hand, or by the bus for a message that is no launch. An app
+        # that is not kept opens nothing (T584): no window and no launch past the first wait
+        # (FIRST_CALL_WITHIN, 250 ms), none of the app's code run; a launch that comes late, within
+        # the quiet time, is still its first.
+        known, evaluated = len(app.launches()), len([e for e in app.events() if e.get("event") == "evaluated"])
         p = subprocess.Popen([app.script], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         pid = wait_for(app.owner, 10, 0.02)
+        time.sleep(1.0)
+        before_call = {"window": bool(pid and window_rect(pid)), "launches": app.launches()[known:],
+                       "app": [e for e in app.events() if e.get("event") == "evaluated"][evaluated:]}
+        code, said = app.call("Open", f"['file://{base}/folder']", "{}")
         window = wait_for(lambda: pid and window_rect(pid), 10, 0.02)
-        ms = round((time.monotonic() - t) * 1000)
         wait_for(lambda: len(app.launches()) > known, 5, 0.02)
+        time.sleep(0.3)
         got = app.launches()[known:]
         fc = app.first_calls()[-1:]
-        check("launches.from-bus.no-call", bool(window) and got == [{"kind": "activate"}] and bool(fc) and fc[0].get("came_ms") is None
-              and fc[0].get("decided_ms", 0) >= 245 and fc[0].get("outcome") == "Over",
-              {"window": window, "launches": got, "start_to_window_ms": ms, "first_call": fc})
+        check("launches.from-bus.no-call-opens-nothing", bool(pid) and before_call == {"window": False, "launches": [], "app": []},
+              {"owner": pid, "before_the_call": before_call})
+        check("launches.from-bus.no-call-then-taken", code == 0 and bool(window) and got == [{"kind": "open", "paths": [f"{base}/folder"]}]
+              and app.owner() == pid and bool(fc) and fc[0].get("outcome") == "Taken",
+              {"call": [code, said[-200:]], "window": window, "launches": got, "first_call": fc})
         app.stop()
         try:
             p.wait(5)
         except subprocess.TimeoutExpired:
             p.kill()
+
+        # The same start with no call, waited out (QUIET_MS here), whatever started it: by hand,
+        # and by the bus for each of the three messages that are no launch, which the bus library
+        # answers without our handler. Each serves its name, runs none of the app's code, shows
+        # nothing, and ends, status 0.
+        no_launch = {
+            "by-hand": lambda: subprocess.Popen([unseen.script], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL),
+            "ping": lambda: subprocess.run(["gdbus", "call", "--session", "--dest", unseen.id, "--object-path", "/", "--method",
+                                            "org.freedesktop.DBus.Peer.Ping"], capture_output=True, text=True, timeout=40),
+            "introspect": lambda: subprocess.run(["gdbus", "introspect", "--session", "--dest", unseen.id, "--object-path", unseen.path],
+                                                 capture_output=True, text=True, timeout=40),
+            "properties": lambda: subprocess.run(["gdbus", "call", "--session", "--dest", unseen.id, "--object-path", unseen.path, "--method",
+                                                  "org.freedesktop.DBus.Properties.GetAll", "org.freedesktop.Application"], capture_output=True, text=True, timeout=40),
+        }
+        for label, send in no_launch.items():
+            starts, statuses, events = len(unseen.lines(unseen.starts)), len(unseen.lines(unseen.status)), len(unseen.events())
+            t = time.monotonic()
+            sent = send()
+            pid = wait_for(unseen.owner, 10, 0.02)
+            time.sleep(0.6)
+            window = bool(pid and window_rect(pid))
+            ended = wait_for(lambda: len(unseen.lines(unseen.status)) > statuses, QUIET_MS / 1000 + 10, 0.02)
+            ms = round((time.monotonic() - t) * 1000)
+            fc = unseen.first_calls()[-1:]
+            check(f"launches.from-bus.no-launch.{label}", bool(pid) and not window and bool(ended) and unseen.lines(unseen.status)[statuses:] == ["0"]
+                  and len(unseen.lines(unseen.starts)) == starts + 1 and unseen.events()[events:] == [] and QUIET_MS <= ms <= QUIET_MS + 2500
+                  and bool(fc) and fc[0].get("outcome") == "NoCall" and fc[0].get("refused") == 0,
+                  {"owner": pid, "window": window, "start_to_end_ms": ms, "status": unseen.lines(unseen.status)[statuses:], "app": unseen.events()[events:],
+                   "first_call": fc, "sent": getattr(sent, "returncode", "by hand")})
+            if label == "by-hand":
+                try:
+                    sent.wait(5)
+                except subprocess.TimeoutExpired:
+                    sent.kill()
+            unseen.stop()
+
+        # The quiet time is counted from the first refused call: a second, 1.2 s on, does not move
+        # the end (T584: else one client could keep a start from ever ending).
+        statuses = len(unseen.lines(unseen.status))
+        code1, said1 = unseen.call("Open", f"['file://{note}']", "{}")
+        t = time.monotonic()
+        time.sleep(1.2)
+        code2, said2 = unseen.call("Open", f"['file://{note}']", "{}")
+        ended = wait_for(lambda: len(unseen.lines(unseen.status)) > statuses, QUIET_MS / 1000 + 10, 0.01)
+        ms = round((time.monotonic() - t) * 1000)
+        fc = unseen.first_calls()[-1:]
+        check("launches.from-bus.quiet-from-first", code1 != 0 and code2 != 0 and "KindNotOpened" in said2 and bool(ended)
+              and QUIET_MS - 200 <= ms <= QUIET_MS + 1000 and bool(fc) and fc[0].get("refused") == 2 and fc[0].get("outcome") == "Refused",
+              {"calls": [[code1, said1[-120:]], [code2, said2[-120:]]], "first_to_end_ms": ms, "first_call": fc})
+        unseen.stop()
+
+        # A kept app's start whose call was refused: at the end of its quiet time it goes on as a
+        # start with none, windowless, its code run (T584). A start of it with no window from a
+        # terminal, which meets that start during its quiet time and is told all is well, is then
+        # true.
+        code, said = kept.call("Open", f"['file://{note}']", "{}")
+        stub = kept.owner()
+        time.sleep(0.5)
+        second = subprocess.run([NODE, CLI, "start", "--bundle", BUNDLE, "--windowless"], cwd=kept.dir, env=env(LAUNCHES_OUT=kept.out),
+                                capture_output=True, text=True, timeout=30)
+        during = [e for e in kept.events() if e.get("event") == "evaluated"]
+        went_on = wait_for(lambda: [e for e in kept.events() if e.get("event") == "evaluated"], QUIET_MS / 1000 + 10, 0.02)
+        time.sleep(0.5)
+        fc = kept.first_calls()[-1:]
+        check("launches.from-bus.kept-stub-goes-on", code != 0 and "KindNotOpened" in said and second.returncode == 0 and during == [] and bool(went_on)
+              and kept.owner() == stub and kept.lines(kept.status) == [] and not window_rect(stub) and kept.launches() == []
+              and bool(fc) and fc[0].get("outcome") == "Kept",
+              {"refused": [code, said[-120:]], "windowless_start": [second.returncode, second.stderr[-200:]], "evaluated_during_quiet": during,
+               "went_on": bool(went_on), "owner": [stub, kept.owner()], "status": kept.lines(kept.status), "launches": kept.launches(), "first_call": fc})
+        kept.stop()
 
         # A refused open, the app not running. The bus starts it for the call, which is answered;
         # the start stays, with none of the app's code run, QUIET_MS after the call, not less, and
@@ -1444,7 +1527,7 @@ def from_bus(work):
               {"call": [code, said[-160:]], "status": panics.lines(panics.status), "call_to_end_ms": ms, "app": panics.events(),
                "first_call": fc[-1:], "stderr": None if fc else panics.lines(panics.err)[-5:]})
     finally:
-        for x in (app, quiet, edge, held, panics):
+        for x in (app, quiet, edge, held, panics, kept, unseen):
             os.remove(x.service)
             x.stop()
 
