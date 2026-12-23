@@ -5,7 +5,7 @@ status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-18
-updated: 2026-12-23T11:34Z
+updated: 2026-12-23T11:46Z
 ---
 
 ## Goal
@@ -116,6 +116,7 @@ When the app is built: a design for each (Q205, Q206), with the OS coordinator w
 - 2026-12-22T19:07Z done
 - 2026-12-23T11:34Z Kit T674 landed earlier on main but the design rounds ran older canvas code. I checked all eight registered Apps preview branches and both superseded branches. The complete canvas source now matches f22512843 on ten signed commits, with the existing samples preserved.
   - All typechecks passed using the design dependencies, including the proposed apps package for T644. The only existing remote, kit/files-window, is updated at 47ddf11b9. Four saved open statuses pointed to exited processes. No live gestures or owner window input.
+- 2026-12-23T11:46Z Files declares its Home scope on main at f7d33e58d, following Kit 91c3f27d8. Requests outside Home return an error before opening a window. Both Linux runs passed. OS has the revision for the next desktop pin and the image test in T631.
 
 ## Result
 

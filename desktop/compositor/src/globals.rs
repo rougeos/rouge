@@ -29,11 +29,15 @@ const TABLE: &[(&str, Rule)] = &[
     ("wl_seat", All),
     ("xdg_wm_base", All),
     ("zwp_linux_dmabuf_v1", All),
-    // The owner, T609.
-    ("rouge_material_manager_v1", All),
-    // Not ruled on for apps yet: as they were before there was a table.
+    // The owner, T511: every app may ask to come forward, and only the
+    // person's last press lets it (activation.rs).
+    ("xdg_activation_v1", All),
+    // Asked back by the owner (T609): what is copied is to be given at a
+    // paste only, a task of its own.
     ("wl_data_device_manager", All),
-    ("zwp_primary_selection_device_manager_v1", All),
+    // The owner, T609. (What is only selected is given to nobody: there is
+    // no primary selection here.)
+    ("rouge_material_manager_v1", All),
     ("zwp_pointer_gestures_v1", All),
     ("wp_presentation", All),
     ("wl_output", All),
@@ -49,6 +53,12 @@ const TABLE: &[(&str, Rule)] = &[
     // A surface above or below every window, and what the shell draws.
     ("zwlr_layer_shell_v1", Shell),
     ("rouge_painter_manager_v1", Shell),
+    // How long a person has been away is private (D184), and keeping the
+    // screen on is the owner's to give to an app (T764; idle.rs). Neither has
+    // a cap on what one client asks for, because only our own pieces can:
+    // whoever opens one to apps adds the cap first.
+    ("ext_idle_notifier_v1", Shell),
+    ("zwp_idle_inhibit_manager_v1", Shell),
 ];
 
 fn rule(interface: &str) -> Rule {

@@ -284,7 +284,7 @@ the compositor's glide. Each window reports its own scroll position, as before.
 
 | GTK 4 | GTK 3 | Qt Widgets | Qt Quick | Firefox | Chromium | Electron |
 | --- | --- | --- | --- | --- | --- | --- |
-| 100 (96 in 2 tries) | 100, at window heights of 200, 350, 500 and 700 points | 100 | 88: it drops the first three frames | 100 | 100 | 100 |
+| 100 | 100, at window heights of 200, 350, 500 and 700 points | 100 | 88: it drops the first three frames | 100 | 100 | 100 |
 
 In the sandbox the distances are the same.
 
@@ -349,3 +349,6 @@ It is not in the desktop workflow: 456 MB and about two minutes on every run (th
 2026-12-22). The workflow runs the `toolkits` and `glides` steps of the headless check, with stand-ins.
 This one is run by hand, on a build machine. Run it at a release of one of these toolkits, and with any
 change to `src/toolkit.rs`, `src/glide.rs` or how the compositor scrolls other toolkits' windows.
+
+`activation.py` beside it asks another question of the same programs (T511): what each does with the
+activation token it is started with. How to run it is in its header, its results in `activation.md`.

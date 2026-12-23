@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T11:24Z
+updated: 2026-12-23T13:50Z
 ---
 
 ## Goal
@@ -44,3 +44,14 @@ Drives keyboard backlight and optional display auto-brightness from the ambient 
   - Runs inside the existing session helper kit-system (no new daemon), using our state-machine crate.
   - Relocate the hardware-agnostic state machine crate out of hardware/apple/ (to os/services/ or kit/system, aligned with os-coordinator), keeping only Apple hardware curves under hardware/apple/.
   - Compositor idle notifications (ext-idle-notify-v1, session-only) are tracked in T764 (after T609).
+- 2026-12-23T11:38Z Answered T764 compositor idle requirements for t451-window-align and kit-coordinator (#5314): user-configurable keyboard backlight idle timeout (default 30 s, range 5..3600 s, 0=disabled), immediate resume on input activity, boolean idle-inhibit only (no program identity needed); dimming consumer runs in a compositor-started shell piece.
+- 2026-12-23T11:39Z t451-window-align (#5322) confirmed T764 ext-idle-notify-v1 fits T601 with zero protocol additions:
+  - get_input_idle_notification tracks input alone (dims keyboard backlight even during video playback); get_idle_notification respects wake-inhibitors (keeps display bright during video).
+  - Changing timeout destroys/recreates the request; setting 0 (off) makes no request.
+- 2026-12-23T11:45Z kit-coordinator (#5350) accepted T764 design and clarified T601 host placement:
+  - The dimming consumer runs as a compositor-started shell.d piece speaking Wayland (NOT inside kit-system, since apps can start kit-system and must not learn idle state).
+  - Protocol includes v2 get_input_idle_notification (input alone, ignoring wake inhibitors) for keyboard backlight dimming.
+- 2026-12-23T12:12Z Measured live bare-metal M1 (7.4.0-rouge-apple rev2) AOP ambient light sensor:
+  - /sys/bus/iio/devices/iio:device0 (aop-sensors-als) probes cleanly, but returns ENODATA on all channels until apple/aop-als-cal.bin is present.
+  - Next: plan install-time calibration capture alongside T474, and proceed with the hardware-agnostic dimming/backlight shell piece once T764 (ext-idle-notify-v1) lands.
+- 2026-12-23T13:50Z kit-coordinator (#6227) confirmed T764 landed on main (b5d602660aa8): ext_idle_notifier_v1 v2 is now in the compositor for session programs (any timeout, immediate input resume, boolean wake-inhibit). Next laptop trial with the updated desktop image will verify power-button wake and confirm lid/ALS events do not falsely reset user idle.

@@ -286,9 +286,12 @@ shares no build with the renderer.
   committed before the first frame, which is drawn in full: today, the background color. The
   pixel-identical first frame and the fade are a later stage.
 - **Protocols**: compositor, subcompositor, shm, xdg-shell (toplevels, and popups with grabs),
-  seat (keyboard, pointer), data device and primary selection, viewporter, fractional scale,
+  seat (keyboard, pointer), data device, viewporter, fractional scale,
   presentation time, cursor-shape and xdg-decoration, plus xdg-output; layer-shell for the
   shell's processes only (below, and "Security notes").
+  - There is no primary selection (the owner, T609): text that is only selected is given to no
+    app, so a middle click does not paste it. Nor is there a data-control protocol, which would
+    give a client what is copied without its window having the keyboard.
   - xdg-decoration answers client-side unless a client asks for server side: then it gets our
     frame (below, "Server frames"). A client that asks client side, or never binds it, draws its
     own. Smithay at our pin sends the decoration's configure only
@@ -809,8 +812,8 @@ shares no build with the renderer.
   comes with the shortcuts.
 - **Frames always come back.** A failed render, a failed page flip, or a flip whose completion
   never comes (watched for a second) do not leave the output waiting: the frame is dropped,
-  clients get their frame callbacks, and the next frame is tried again later, after a pause that
-  doubles with each failure up to a second. One case is not dropped (T588): when the frame's draw
+  clients have had their frame callbacks at its start, and the next frame is tried again later,
+  after a pause that doubles with each failure up to a second. One case is not dropped (T588): when the frame's draw
   fails on one element, the frame is drawn again at once, once, whole, without that element. On
   the CPU painter a client's shm buffer is read at each draw, not copied at commit, and a read
   that faults (its pool's file cut under it) fails that draw and ends the client, as the library
@@ -828,6 +831,30 @@ shares no build with the renderer.
   presentation feedback is `presented` in the frame that first shows its commit, `discarded` when a
   later commit replaces it first or a flip is lost; a commit without damage, or one under other
   windows, draws nothing, so its feedback waits for the next frame drawn or the next commit.
+- **When a client may draw again** (T609). Frame callbacks go out when a frame's pass begins, before
+  anything of it is composed, so a client draws its next frame while the compositor draws this one,
+  and its callback does not tell how long that takes (a blur behind another's window). A surface that
+  a frame uncovers gets its callback one refresh after that frame's pass began. The presentation time
+  is the hardware's; where there is none (a virtual screen, the headless one) it is when the pass
+  began. What it gives, on the headless screen, with a client that draws at each callback (5 s a row,
+  60 Hz, two runs each on an arm64 build machine, a test's added time to each frame,
+  `ROUGE_COMPOSITOR_TEST_DRAW_MS`):
+
+  | The compositor draws for | The client draws for | Refreshes missed of 300, after the draw / before it | Press to screen, mean ms, after / before |
+  | --- | --- | --- | --- |
+  | nothing | 4 ms | 0, 0 / 0, 0 | 46, 44 / 44, 43 |
+  | 3 ms | 4 ms | 0, 0 / 2, 0 | 39, 39 / 46, 44 |
+  | 3 ms | 10 ms | 33, 24 / 2, 0 | 46, 45 / 45, 44 |
+  | 3 ms | 14 ms | 90, 87 / 2, 6 | 62, 60 / 45, 46 |
+  | 8 ms | 4 ms | 8, 6 / 0, 0 | 37, 35 / 44, 44 |
+  | 8 ms | 10 ms | 133, 136 / 0, 0 | 66, 67 / 45, 44 |
+  | 14 ms | 4 ms | 129, 133 / 3, 15 | 61, 66 / 44, 48 |
+  | 14 ms | 14 ms | 183, 189 / 54, 61 | 73, 75 / 51, 56 |
+
+  A client that draws fast loses what the compositor's drawing takes, because it looks at its input
+  that much earlier; one that needs more than what is left of the refresh misses far fewer. Only a
+  window that is drawing all the time waits for callbacks: one at rest draws at once on a press,
+  before and after alike.
 - **The pointer.** Our vector set when there is a painter (above, and
   [docs/cursors.md](docs/cursors.md)); without one, a plain built-in arrow (`src/cursor.rs`) for
   every shape a client names. A client's own cursor surface is drawn instead when it sets one, if
@@ -897,6 +924,36 @@ shares no build with the renderer.
   - When it cannot take the seat at start (no logind session, or libseat refused), it exits with
     status 69 (`EX_UNAVAILABLE`, shown by systemd as `UNAVAILABLE`) and says why. Any other failure
     exits 1, a bad command line 2.
+- **When nobody is using the machine** (T764, `src/idle.rs`):
+  - A piece of the shell can ask to be told once nobody has used the machine for a time it names, and
+    again at the first input (`ext_idle_notify_v1`, version 2). Dimming, locking and sleeping are for
+    the pieces that ask: the compositor only tells.
+  - There are two kinds of request. The ordinary one is held back while something keeps the screen on,
+    as a film does. The other counts input alone (`get_input_idle_notification`), for what should
+    happen during a film too, such as the keyboard's light going out.
+  - The time counts from the last input, or from the request when that is later. A piece that wants
+    another time destroys its request and makes a new one.
+  - What counts as input is every event of every device: keys (those the compositor keeps included),
+    buttons, motion, scrolling, a touchpad's gestures and resting fingers, touch, a tablet. So do a
+    lid that opens and a laptop folded back from a tablet.
+  - What does not: a key that is held and repeats, a device plugged in or out, a lid that closes, a
+    laptop folded into a tablet, and a window that moves or opens under a still pointer. A game controller is not known to the
+    compositor: a game has to keep the screen on.
+  - The session's return from another console is no input either, since a service can bring it back
+    with nobody there. While another console is shown, this session has no input and its pieces are
+    told so after their time.
+  - Keeping the screen on is asked for a surface (`zwp_idle_inhibit_manager_v1`), and holds only while
+    the last frame showed that surface and the session has the screen. Hidden, covered whole, or gone,
+    it holds nothing. The whole time then starts again, so that a film that ends does not darken the
+    screen at once on whoever watched it.
+  - It never wakes: a film that starts with nobody there tells nobody that someone is back.
+  - It is a request about the screen only. What a closed lid or the person's own Sleep does is not
+    asked of it.
+  - Asleep, the clock stands still, and waking tells nobody anything: the first input does. A piece
+    that wants to know that nobody came makes a new request at the wake.
+  - One timer serves all requests. It wakes the machine only to tell a piece that nobody is there:
+    never while someone types, and never once everyone has been told.
+  - Both are offered to the shell's pieces only (below, "Security notes").
 - **The control socket** is a development and test tool, off unless `--control` is given. It is
   `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.control`, made with mode 0600 (a `--control-path` outside
   `XDG_RUNTIME_DIR` is refused), and its start is logged as a warning:
@@ -912,13 +969,14 @@ shares no build with the renderer.
   is the same user, the socket is mode 0600, and the product session never passes `--control`
   (the test image's session does). The check's `test_click`, `test_key`, `test_motion`,
   `test_scroll`, `test_axis` (one axis frame sent as given, past the feel: the toolkit check's,
-  `test/toolkits/`, docs/toolkits.md), `test_hold` and `test_focus` (the keyboard on a window by its id, mapped or not) answer only on
+  `test/toolkits/`, docs/toolkits.md), `test_hold`, `test_focus` (the keyboard on a window by its id, mapped or not) and
+  `test_idle` (how often the timer for an unused machine woke, how many requests there are) answer only on
   the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`.
 
   | Request | Answer |
   | --- | --- |
   | `{"cmd":"info"}` | pid, Wayland socket, backend and renderer, output (name, size, refresh, scale), whether dmabuf is offered, `grabs` (whether the pointer and the keyboard are grabbed) |
-  | `{"cmd":"windows"}` | each window: id, title, app id, mapped, x, y, width, height, focused, `untouched` (nobody has moved or resized it since it was placed: a change of scale places it again), `toolkit` (which one its client uses, or `unknown`) |
+  | `{"cmd":"windows"}` | each window: id, title, app id, mapped, x, y, width, height, focused, `untouched` (nobody has moved or resized it since it was placed: a change of scale places it again), `attention` (it asked to come forward with a token that opens nothing), `toolkit` (which one its client uses, or `unknown`) |
   | `{"cmd":"picture"}` | a header line `{"ok":true,"width":W,"height":H,"bytes":N}`, then the output as a PNG of N bytes; the client writes it where it wants |
   | `{"cmd":"display_properties"}` | Read only (T537; `src/display_props.rs`): `connectors`, each with its `name` (as `Interface-N`), `id`, `state`, `size_mm`, `properties` (each `name`, `kind`: boolean, range, signed range, enum, bitmask, blob or an object's kind; its `value`; the `range` of a range, the `choices` of an enum; a blob by its `size` only; `mutable` and `atomic`), `edid` (decoded below; null without one) and `crtc` (the CRTC driving it, null when none: `id`, `ours` when the compositor drives it, its `properties`, and its `primary_plane` with `id`, `ours` and `properties`); and `active` (whether the session holds the screen now). No probe is forced and nothing is set. `edid`: `size`, `version`, `checksum_ok`, `input` (`digital`; from EDID 1.4 `bits_per_color` and `interface`), `srgb_default`, `chromaticity` (`red`, `green`, `blue`, `white` as CIE 1931 x and y, to 1/1024), and `extensions`: a CTA-861 one with its `blocks` (`colorimetry`: the wide colour spaces it takes, among BT2020RGB, BT2020YCC, DCI-P3, opRGB and the YCC ones; `hdr static metadata`: its `eotf` list, SDR, PQ or HLG, and `max_luminance_cd_m2`, `max_frame_average_cd_m2`, `min_luminance_cd_m2` when stated; `hdmi vendor`: `deep_color_bits_per_pixel`), any other by its `tag` only (DisplayID is not decoded); `error` for what a short or broken blob does not hold. Headless: `connectors` empty and `why` |
   | `{"cmd":"scale"}` | `outputs`: for each output its name, `scale`, `scale_120`, `way` (`exact` or `shrink`), `drawn_at` (the scale composed at and told to clients), `whole` (what whole-number clients are told), `way_note` (why the way in force is not the one asked, when it is not), `size` in pixels, `logical` size in points, `usable` (the area windows are placed in, the reserving pieces left out: x, y, width, height in points), `pointer` (where it is, in points), `steps` (each 25% step from 1 to 3 and the scale offered for it on this screen), the `default` and `why`, `physical_mm` and `internal` |
@@ -985,6 +1043,13 @@ What a client can and cannot do today:
   surface shows them. No number of them is refused in ordinary use; when only
   the 256 are left, the process or the app whose buffers hold the most is disconnected and told
   why, if they hold 1,024 or more (or a sixteenth of the limit). The log names it.
+- **How long a person has been away** (T764, `src/idle.rs`) is private (D184). `ext_idle_notifier_v1`
+  tells it, so it is offered on the shell's connections only: no app has it, in a sandbox or not,
+  installed or in development, nor does a program that apps start. No line of the log and no request
+  of the control socket says it.
+- **Keeping the screen on** (`zwp_idle_inhibit_manager_v1`) is on the same rule. Whether an app that is
+  not ours may do it is the owner's to rule, with how the person sees which app does and stops it.
+  Until then a browser's or a player's film does not keep the screen on.
 - **A touchpad's hold** (T449, pointer-gestures, offered to every client): a client that asks for
   a hold object learns, while the pointer's focus is one of its surfaces, that fingers rest on the
   touchpad without moving, whether one or two, and when they lift or start to move (the event
@@ -1128,10 +1193,19 @@ What a client can and cannot do today:
   - A piece hands the feed's descriptor to nothing it starts: kit's launcher closes it before the
     piece's code runs. A piece not built on the toolkit must do the same.
 - Any client can take the keyboard, and with it the clipboard, by opening a window: a new window
-  is focused when it maps, so that a window the user just opened comes to the front. Asking with
-  xdg-activation tokens instead is a later stage. A window is not focused when it maps while a
-  menu or a move holds the input, and a maximize does not raise or activate a window in the
-  background.
+  is focused when it maps, so that a window the user just opened comes to the front. The rule for
+  a window nobody asked for is the second part of `docs/activation.md`, not built yet. A window is
+  not focused when it maps while a menu or a move holds the input, and a maximize does not raise
+  or activate a window in the background.
+- An open window comes forward by itself only with an activation token (xdg-activation,
+  `src/activation.rs`; the rule and its reasons are in `docs/activation.md`). A token stands for
+  the person's last press, a click or a key: it is good once, for at most 10 s, and only while
+  that press is still the last one. A request that names no such press gets a token that looks the
+  same and opens nothing; a window that uses one keeps its place and is marked as asking for
+  attention (`attention` in the control socket's `windows`) until it has the keyboard. At most 16
+  tokens are kept for a process, whatever its connections, or for an app in a sandbox with all its
+  processes, and 1,024 in all, a minute at most;
+  one that was made for no press goes with its client. No line of the log holds a token.
 - A popup's grab (the keyboard and pointer for a menu) needs recent input: the serial of a key or
   button event that this client was sent, among the last 16 and since the keyboard last came to
   it (a client's serials are forgotten when the keyboard focus moves to another client), and the
@@ -1362,8 +1436,8 @@ it (`mod_drag`), and docs/window-frames.md describes it as interim.
 A background scene; panels; animations; the shape protocol (a window's own radius); several outputs; hot-plug;
 Xwayland; the session lock; screen capture protocols; input injection; the pointer path of T106;
 the reserved action of T107; minimize; a server frame's hover look; the start-up picture as the first
-frame; a configuration file for the shell's processes; xdg-activation; per-client quotas; a
-BuildStream element.
+frame; a configuration file for the shell's processes; the rule for a new window without an
+activation token (designed in `docs/activation.md`, T511); per-client quotas; a BuildStream element.
 
 Known and accepted: after an app that was not answering answers again, a spinner timer already
 armed asks for one more frame, drawn with nothing changed.
@@ -1551,7 +1625,24 @@ sandbox's socket that is made to block again, and one that is shut down; an id t
 ways; two instances of an app, each known as itself; 512 connections and 256 sandboxes for one app,
 while another app and one with no id open their windows; 256 together for those with no id; the ends
 that are refused, each with its line in the log; and the protocol's errors. `zwp_linux_dmabuf_v1` is not
-offered headless and not compared.
+offered headless and not compared. A program of the person's and an app that bind one of the shell's
+globals by its number are refused.
+
+Then an unused machine (task T764, step `nobody_there`), with two pieces of the shell, one that asks
+and one that shows a film:
+
+- each kind of request is told once after its time, not before, and at the first input again: the
+  pointer, a key, a click, a scroll, fingers on the touchpad (the check's stand-ins for devices);
+- a window that opens, takes the keyboard and goes is no input;
+- the timer's wake-ups are counted while keys come every 50 ms, and after everyone was told;
+- a key that waits while the loop is held past the time asked for: the person who is back is not told
+  gone;
+- the film holds back the ordinary request and not the one for input alone; covered, hidden, asking
+  no longer or ended with its program, it holds nothing; one that starts with nobody there tells
+  nobody that someone is back; one that was never shown holds nothing.
+
+The rule itself, on a clock moved by hand, is in the unit tests. Not checked: a real device's events
+(`of_the_person`, src/udev.rs, lists them), a real lid, and a real sleep.
 
 Then the session's `READY=1` (task T351, step `session_ready`), with `NOTIFY_SOCKET` a socket of
 the check's and `systemctl` a stand-in on `PATH` that writes down what it is asked: a shell process
@@ -1617,6 +1708,9 @@ When a frame time is judged (T586; `judge_frames`, the same for every scene that
   not known.
 - **What it can get wrong:** a machine more than five times slower than usual, for a reason that is
   not processor time, is a FAIL.
+- **On a hosted runner** (run 51314101186), the scene that waits most, six windows with one fullscreen
+  on OpenGL ES, is judged and passes: p95 3.09 ms, the main thread waiting 11% of the time (about
+  29 ms) while other programs ran 0 ms of 260.
 
 Then server frames (task T120, stage 3), by picture and by `windows`, with the test painter's
 styled pieces (each kind and state its own color, `--styled`): a probe that asks server side gets
@@ -1695,6 +1789,9 @@ Then a layer surface's first frame (`layer_first`): a background's first buffer 
 callback and `presented` within three frames; a commit without damage still gets its frame
 callback; a background under a fullscreen window gets its frame callback within a second, the
 screen idle, at its own deadline (a second after its last), not a fresh second later.
+Then what a frame's times tell (task T609, `callback_times`), with every frame made to take 40 ms:
+a new surface's callback comes before the frame's end, a window's within 15 ms of its commit with a
+presentation time of the pass's start, and a covered window's soon after it is uncovered.
 Then the window's mode (task T263, `modes`), each check naming its row of the design's table: every
 request in every mode, with what is sent; the zoom button; every order of maximize and fullscreen
 and back to the saved place; two requests before one commit; the person's drag out of maximized and
@@ -1923,6 +2020,15 @@ app before the window's keyboard enter and activation, and nothing is raised whi
 the release the window is raised and activated; a press on the active window brings nothing else;
 a popup grab and a move with the first press's serial raise and activate at once; a drag with it
 leaves the window behind and inactive through the drop.
+
+Then activation tokens (task T511, `activation`), with a token's life cut to 3 s
+(`ROUGE_COMPOSITOR_TEST_PRESS_MS`, test input only): a good one from a press, its release, a key
+and the launcher's press brings an open window forward, waits for a menu's end, for the launcher
+to give the keyboard back and for a held button; each that must open nothing (no serial, a made-up
+one, another client's, an enter's, a second use, a later press or key anywhere, too old, from a
+client that is not answering) leaves the keyboard and the order as they were and marks the window;
+a token whose window goes, or is shown, before it is used; the mark's end; the limits, and what a
+client that goes leaves behind; and a log at its most detailed that holds none of the tokens given.
 
 Then the shell's pieces from folders (task T253), in two folders of the check's own
 (`--shell-folders`): the pieces start in their order; the later folder's file replaces the

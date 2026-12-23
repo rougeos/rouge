@@ -68,10 +68,10 @@ pub struct Drawn {
     pub moving: bool,
     /// It has been removed and is playing its exit.
     pub exiting: bool,
-    /// An element that follows a drag (`follow`, docs/drags.md): the offset drawn now from its
-    /// layout, the latest input of the gesture and the input the app last answered.
+    /// A draggable element (docs/drags.md): `offset`, how far from the app's placement it is drawn
+    /// now, and `held`, whether a press holds it.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub following: Option<Value>,
+    pub dragging: Option<Value>,
 }
 
 /// What can be done to a node by id.

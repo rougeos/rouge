@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:32Z
+updated: 2026-12-23T11:56Z
 waiting: the owner
 parent: T493
 preview: canvas kit/t658-files-folders: Browse Home; Redirected Downloads
@@ -25,6 +25,11 @@ Start with the path and display model. Keep the active Quick Look and Files acti
   - In Redirected Downloads, try Downloads (Incoming) in Favorites, then open Downloads in Home. The first goes to Work/Incoming and the second opens the existing folder.
   - Both accounts use sample data. Existing folders, including Desktop, are left intact.
   - Your turn: do these favorites work for you, and is the destination clear when Downloads points elsewhere?
+- 2026-12-23T11:55Z owner: What's redirected downloads? What does any of this means?
+- 2026-12-23T11:55Z agent, state: seen
+- 2026-12-23T11:56Z agent: I gave the second example a confusing name. Imagine you normally save downloads in Downloads. Later you choose Work/Incoming for new downloads. Your old Downloads folder still contains your earlier files.
+  - In that example, clicking “Downloads (Incoming)” in the sidebar takes you to the new files. Opening “Downloads” in Home takes you to the old ones. Both are made up for the preview. Nothing has moved on your machine.
+  - The question is whether the sidebar should say “Downloads (Incoming)” or just “Incoming” when you change where downloads go. In the ordinary case, it just says “Downloads”.
 
 ## Done when
 
@@ -85,3 +90,6 @@ Start with the path and display model. Keep the active Quick Look and Files acti
 - 2026-12-23T09:51Z The next OS image pin is 4b175fa05 (T704). It contains the Kit reader. Its Files sidebar still looks for Desktop, Documents and Downloads by name. Projects appears as an ordinary folder under Home when it exists. Told OS and Kit what to expect.
 - 2026-12-23T10:16Z OS reports that the installed image at c972fac7a supplied Documents, Downloads and Projects for a fresh account on the lab machine. The Files sidebar in that image still uses the older folder names. Its replacement remains in design review.
 - 2026-12-23T11:32Z Updated only canvas panning for T674 on the registered worktree. Typecheck passed at local 3de49db01. Both folder samples are unchanged.
+- 2026-12-23T11:56Z The owner asked on 2026-12-23, “What\x27s redirected downloads? What does any of this means?”
+  - Explained the two sample folders using old and new downloads. The remaining question is the sidebar label for a custom location.
+- 2026-12-23T11:56Z Correction to the apostrophe in my previous log entry. The owner’s question was “What's redirected downloads? What does any of this means?”

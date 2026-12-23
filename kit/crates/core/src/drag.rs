@@ -1,7 +1,7 @@
 //! Where an element that the user drags may go, and where it is drawn while the app is still
-//! answering (`Draggable`, D233; docs/proposals/drag-constraints.md).
+//! answering ([`Draggable`], D233; docs/drags.md).
 //!
-//! Two parts, both pure, the same for every backend:
+//! [`Draggable`] is what the app declares. The rest is pure, the same for every backend:
 //!
 //! - [`place`]: an ordered list of declared constraints turns the pointer's travel into a place.
 //!   Each constraint is given the place the one before it gave, so where two disagree the last
@@ -18,7 +18,44 @@ use std::collections::VecDeque;
 
 use serde::Deserialize;
 
-use crate::props::Grab;
+/// What the client declares on an element that the user drags (the `draggable` prop).
+#[derive(Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct Draggable {
+    pub grab: Grab,
+    pub constraints: Vec<Constraint>,
+    pub drives: Option<Drives>,
+}
+
+/// A shared value that moves with the element, for what must be drawn with it in the same frame
+/// (`bind`: a slider's fill, a column's cells). The app gives its value at rest, `at`; the
+/// interface thread adds the distance the element is drawn ahead of the app, along the axis it
+/// moves on (x, when it moves on both).
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+pub struct Drives {
+    pub name: String,
+    pub at: f32,
+}
+
+impl Draggable {
+    /// The driven value while the element is drawn `offset` from the app's placement.
+    pub fn driven(&self, offset: [f32; 2]) -> Option<(&str, f32)> {
+        let a = moving_axes(&self.constraints).iter().position(|m| *m).unwrap_or(0);
+        self.drives.as_ref().map(|d| (d.name.as_str(), d.at + offset[a]))
+    }
+}
+
+/// Where the pointer holds the element.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum Grab {
+    /// Where it was pressed: it moves by the pointer's travel (a window by its title bar).
+    #[default]
+    WherePressed,
+    /// By its center: a press beside it, along the axes it moves on, brings its center to the
+    /// pointer at once; a press on it holds it where it was taken (a slider's knob).
+    Center,
+}
 
 /// A distance along an axis: points, or a share of the room the element has in its parent (the
 /// parent's size less its own). `100%` is the place where the element touches the end edge, so a
@@ -237,10 +274,10 @@ impl Press {
     }
 
     /// The place the pointer asks for, before any constraint.
-    fn asked(&self, grab: Grab, travel: [f32; 2]) -> [f32; 2] {
-        let is_on_element = (0..2).all(|a| self.pointer[a] >= self.place[a] && self.pointer[a] <= self.place[a] + self.size[a]);
-        // A press outside an element held by its center brings the center to the pointer; a press
-        // on it holds it where it was taken.
+    fn asked(&self, grab: Grab, moves: [bool; 2], travel: [f32; 2]) -> [f32; 2] {
+        // Only the axes it moves on count: a press above a slider's knob is a press on it.
+        let is_on_element =
+            (0..2).filter(|a| moves[*a]).all(|a| self.pointer[a] >= self.place[a] && self.pointer[a] <= self.place[a] + self.size[a]);
         let from = if grab == Grab::Center && !is_on_element {
             [self.pointer[0] - self.size[0] / 2.0, self.pointer[1] - self.size[1] / 2.0]
         } else {
@@ -256,9 +293,15 @@ pub fn toward_end(travel: [f32; 2], is_rtl: bool) -> [f32; 2] {
     [if is_rtl { -travel[0] } else { travel[0] }, travel[1]]
 }
 
+/// The axes that no `axis` constraint of the list holds.
+fn moving_axes(constraints: &[Constraint]) -> [bool; 2] {
+    let is_held = |other: Axis| constraints.iter().any(|c| *c == Constraint::Axis { axis: other });
+    [!is_held(Axis::Y), !is_held(Axis::X)]
+}
+
 /// The place the constraints give for the pointer's travel since the press.
 pub fn place(constraints: &[Constraint], grab: Grab, press: &Press, travel: [f32; 2]) -> [f32; 2] {
-    let asked = press.asked(grab, travel);
+    let asked = press.asked(grab, moving_axes(constraints), travel);
     let room = [press.parent[0] - press.size[0], press.parent[1] - press.size[1]];
     let mut placed = asked;
     let mut is_held = [false; 2];
@@ -383,6 +426,11 @@ impl Dragging {
 
     pub fn is_held(&self) -> bool {
         self.held.is_some()
+    }
+
+    /// Some input waits for the app's answer.
+    pub fn is_waiting(&self) -> bool {
+        !self.waiting.is_empty()
     }
 
     fn give(&mut self, n: u64, placed: [f32; 2]) -> [f32; 2] {

@@ -8,18 +8,13 @@
 // drawn until the compositor blurs behind windows (T530). A palette at the top end switches how selected rows are
 // drawn in the windows' lists, tables and sidebars (look-choices.ts; Today by default).
 //
-// A drag places the window at its place at the press plus the pointer's travel since the press
-// (`TrackEvent.dx`, `dy`, window points), never from where the window was last drawn, so a frame
-// that is late to show the last move does not throw the next one off.
-//
-// The windows also declare that they follow the drag of their title bars (`follow`, the
-// default; docs/drags.md): the interface thread draws each one where this code will put it, in
-// the frame of each move, and this code still places it. The "Dragging" switch (cornersDesktop.tsx)
-// turns that off, and the windows move only when this code's commit comes back, a trip later.
-import { useRef, useState, type FC, type ReactNode } from "react";
-import type { TrackEvent } from "@rouge-kit/react";
+// Each window is a `Draggable` whose handle is its title bar (docs/drags.md): the interface thread
+// draws it at the pointer, below the menu bar, in the frame of each move, and this code places it
+// there a trip later.
+import { useRef, useState, type FC, type ReactNode, type RefObject } from "react";
+import { within, type DragEvent, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { SegmentedControl, WindowChromeContext } from "@rouge-kit/components";
+import { Draggable, SegmentedControl, WindowChromeContext } from "@rouge-kit/components";
 import { Files } from "../files/files.tsx";
 import { Messages } from "../messages/messages.tsx";
 import type { BarFrame } from "../desktop/screen-corners.ts";
@@ -47,11 +42,10 @@ const START: Record<WindowId, Place> = { files: [60, 70], messages: [440, 250] }
  *  for the behaviour test only: each move of a drag holds the app's thread that long before it
  *  answers, as a busy app would, so the test sees the window still land where the pointer is.
  *  `hasPlainChrome`, for the drag bench only: the windows' opaque chrome tone, as a baseline.
- *  `switches`: the material's, the selection's and the dragging's state, held by the caller, so
+ *  `switches`: the material's and the selection's state, held by the caller, so
  *  that a desktop drawn again from scratch (a new case of the screen corners, cornersDesktop.tsx) keeps
- *  them. `shouldFollow`, without `switches`: the windows follow the pointer (docs/drags.md);
- *  `hasFollowLimits` false, for the behaviour test only, leaves out the declared limit below the
- *  menu bar, which this code still keeps, so the test sees the app's placement win. */
+ *  them. `hasDragLimits` false, for the behaviour test only, leaves out the declared limit below
+ *  the menu bar, which this code then keeps itself, so the test sees the app's placement win. */
 interface MaterialsDesktopProps {
   readonly bar?: Record<string, unknown>;
   readonly initialChrome?: ChromeChoice;
@@ -63,8 +57,7 @@ interface MaterialsDesktopProps {
   readonly barFrame?: BarFrame;
   readonly windows?: WindowPlaces;
   readonly switches?: DesktopSwitches;
-  readonly shouldFollow?: boolean;
-  readonly hasFollowLimits?: boolean;
+  readonly hasDragLimits?: boolean;
 }
 
 //
@@ -201,12 +194,10 @@ const Dock = tiwi.view`
 export const MaterialsDesktop: FC<MaterialsDesktopProps> = props => {
   const {
     bar = MATERIAL, initialChrome = "material", answerMs = 0, hasPlainChrome = false, barFrame, windows, switches,
-    shouldFollow = true, hasFollowLimits = true,
+    hasDragLimits = true,
   } = props;
   const start: Record<WindowId, Place> = { files: windows?.files?.at ?? START.files, messages: windows?.messages?.at ?? START.messages };
   const [places, setPlaces] = useState(start);
-  // The places as last set, which a press reads before any render shows them.
-  const latest = useRef(start);
   const barBottom = barFrame ? barFrame.y + barFrame.h : MENU_H;
   const isBlack = barFrame?.look === "black";
   // The black bar's area: what is under the bar, clipped to the area's rounded corners, in the
@@ -218,41 +209,32 @@ export const MaterialsDesktop: FC<MaterialsDesktopProps> = props => {
   );
   // Back to front: the last is in front, and has the focus.
   const [order, setOrder] = useState<WindowId[]>(["files", "messages"]);
-  // The press being followed: read by the next event at once, before any render.
-  const grab = useRef<{ id: WindowId; from: Place } | null>(null);
+  const bars: Record<WindowId, RefObject<HostNode | null>> = { files: useRef(null), messages: useRef(null) };
   const own = useDesktopSwitches(initialChrome);
   const { chrome, setChrome, looks } = switches ?? own;
-  // Whether the windows follow the pointer: the switches' when the caller holds them, else `shouldFollow`.
-  const isFollowing = switches ? switches.follow : shouldFollow;
   // `hasPlainChrome`, for the drag bench only: the frames' own opaque chrome, no material.
   const paint = hasPlainChrome ? undefined : chromeMaterial(chrome);
 
-  const track = (id: WindowId) => (e: TrackEvent) => {
+  const drag = (id: WindowId) => (e: DragEvent) => {
     if (e.phase === "down") {
-      grab.current = { id, from: latest.current[id] };
       setOrder((o) => [...o.filter((w) => w !== id), id]);
       return;
     }
-    const g = grab.current;
-    if (!g || g.id !== id) return;
     if (answerMs > 0) { const end = Date.now() + answerMs; while (Date.now() < end) { /* busy */ } }
-    // The title bar stays below the menu bar, as a window manager keeps it.
-    const to: Place = e.canceled ? g.from : [g.from[0] + e.dx, Math.max(barBottom, g.from[1] + e.dy)];
-    latest.current = { ...latest.current, [id]: to };
-    setPlaces(latest.current);
-    if (e.phase === "up") grab.current = null;
+    const [x, y] = e.placed;
+    setPlaces((all) => ({ ...all, [id]: [x, hasDragLimits ? y : Math.max(barBottom, y)] }));
   };
 
   const front = order[order.length - 1];
   const win = (id: WindowId) => (
-    <view key={id} testID={`mat-desk-${id}-place`} style={{ abs: places[id] }}
-      follow={isFollowing ? { axes: "both", within: hasFollowLimits ? { y: [barBottom, null] } : undefined } : undefined}>
-      <WindowChromeContext.Provider value={{ material: paint, onBarTrack: track(id) }}>
+    <Draggable key={id} testID={`mat-desk-${id}-place`} place={places[id]} handle={bars[id]}
+      constraints={hasDragLimits ? [within({ y: [barBottom, undefined] })] : []} onDrag={drag(id)}>
+      <WindowChromeContext.Provider value={{ material: paint, barRef: bars[id] }}>
         {id === "files"
           ? <Files width={windows?.files?.w ?? 760} height={windows?.files?.h ?? 460} isActive={front === "files"} testID="mat-desk-files" />
           : <Messages start={4} width={windows?.messages?.w ?? 700} height={windows?.messages?.h ?? 480} isActive={front === "messages"} testID="mat-desk-messages" />}
       </WindowChromeContext.Provider>
-    </view>
+    </Draggable>
   );
 
   return (

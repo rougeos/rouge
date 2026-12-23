@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T11:28Z
+updated: 2026-12-23T13:36Z
 ---
 
 ## Goal
@@ -60,3 +60,45 @@ What it brings: no window is shown before its first content (T590), the blur beh
   - B: the sample's icon passes the export, in the build.
   - C: DL1 to DL4 fail by a fault of my test: the ordinary app it makes had no export folder, so the setup stopped before anything was published. Fixed. The image does carry the TEST app's own override.
   - D: left out, reverted; the reason is in T657.
+- 2026-12-23T11:30Z Files' late first frame: where the time goes, from the recorded evidence and the sources at the pin. The full run's three starts will say how much, without the private /tmp.
+  - What changed: on main an app's window is drawn by the CPU painter in the VM (Messages' drawnOn says cpu). At this pin it is drawn by software Vulkan (Messages' drawnOn and Files' journal say gpu-software).
+  - Why: since T530 (e2b84dd2b) an app's window on our compositor is opened transparent, so that the blur can show through. The renderer lets only an opaque window start on the CPU painter; a transparent one goes to the GPU whenever there is one, a software one included (its opens_on_cpu, at the pinned commit).
+  - So the first frame now waits for the GPU's device and its programs, where it was painted by the CPU at once. The first commit comes earlier and is not the matter.
+  - With a real graphics card, by the same rule, the CPU no longer paints the first frame either: it waits for the driver there too. How long is not known; the lab PC can say.
+  - For Kit: a transparent window that starts on the CPU painter. The renderer has one already, used only when no GPU can be had.
+- 2026-12-23T11:30Z Coordinator: the late first frame is Kit's T766 (a see-through window does not start on the CPU painter). The pin waits for the three readings of the full run and for Kit's word on a quick fix
+- 2026-12-23T11:31Z Coordinator: on the lab PC's RTX 5080 a window that does not start on the CPU painter shows its first frame at 161 ms instead of 82 (middle of five, Messages on main's image). Details in T766
+- 2026-12-23T11:32Z Coordinator: the landing waits for Kit's next pin of the renderer, expected today: it lets a see-through window start on the CPU painter (T766), and brings T668, T593 and T684 with it. Nothing urgent waits for this pin, and a real card showed 161 ms against 82, over the 10 % allowed.
+  - The full run goes on: it settles B and C and everything else of the pin, so that only the renderer's part is looked at again
+- 2026-12-23T11:45Z Coordinator: since the pin moves once more anyway (T766), that move takes main as it is then, and the tests change with it:
+  - G8: Files refuses a path outside Home with com.rougeos.Launch.NotInHome (T631; T630 at 91c3f27d, T632 to land).
+  - The registry test's kept list: wp_security_context_manager_v1 (T609 at a793d4b40), and the idle notice if it has landed (T764), offered to the shell's own pieces only.
+  - T643's and T759's work on Files needs nothing in the image
+- 2026-12-23T12:00Z Coordinator: the desktop coordinator's list of what the next pin holds besides the renderer's part:
+  - T661 (2310ebc4): a second start hands over only to a copy of the same app that lists itself. Checks 11 to 19 of kit/docs/proposals/second-start.md are the image's to run; 17, 18 and 19 need a real sandbox.
+  - T630 (91c3f27d) with T632, T688, T697, T135; and xdg_activation_v1 (T511) if it lands today: the owner answered that every app may ask for a window to come forward, under the rule of the person's last press (as relayed).
+- 2026-12-23T12:13Z Full run 51320947539 on 56f3fe0b4: every job passes but one, integrity memory, where DL4 alone fails.
+  - C: the image carries the TEST app's own override; the TEST app does not see ~/user and keeps its own data; an ordinary app still reads and writes ~/user. DL1 to DL3 pass.
+  - What fails is the file opened through the entry: the app did not start. A fault of my stand-in platform, by the framework's own rule: a file's kind is read from /usr/share/mime, the stand-in had none, and a file of no known kind is refused. The stock platform has that database. Fixed.
+  - B: delivery/repo.bst was built in this run with its new check, so nothing it hands on holds a bwrap.
+  - D: G11 passes for apps as they are.
+  - A: Files' first frame at 684, 651 and 663 ms in three cold starts without the private /tmp (first commit 109, 117 and 124). Main: 283 (first commit 244). So it is the pin.
+  - Pushed: the fix, and in G8 one start of Files more with no graphics driver offered, each start's lines with their times. Both are tests only; the run names the two groups they are in (memory, graphics).
+- 2026-12-23T12:13Z Coordinator: the full run 51320947539 at 56f3fe0b4 is green but for one check of DL4 (a file opened through the app's entry); its cause was the test's own stand-in platform, and the two test groups run again (51329220570). The landing stays held for the desktop's next renderer pin (T766): Files' first frame is at about 660 ms with this pin against 283 ms on main
+- 2026-12-23T12:36Z Coordinator: for the next pin, from Kit: the song's picture (T677) adds a program, kit-artwork, that the image must hold; appFolders() (T757) is in it, which T756's second part needs; asking for a window to come forward (T511) lands soon.
+  - Later, and nothing to change before Kit sends a commit: the desktop's parts become one program and the background's program goes away (D236), so one shell unit in the image instead of several
+- 2026-12-23T12:47Z Coordinator: OOMPolicy=continue for the compositor's unit goes with the next pin: tried on the lab PC, with systemd's default a memory kill of one part ends the whole unit, and so the session (asked from T809)
+- 2026-12-23T12:48Z OOMPolicy=continue for the session's compositor unit, with a check in G3 that the running unit reads it, as the OS coordinator asked. Written and committed aside (local branch desktop-pin4-next), not pushed and not tested yet: it goes in with the commit that takes Kit's next pin (T766).
+- 2026-12-23T13:00Z Run 51329220570 read (memory and graphics groups): graphics passes whole; DL1 to DL4 fail, by the test's own disk space.
+  - The account made for the test had 1 GB, Flatpak keeps 500 MB of it free, and my addition to the stand-in platform (the whole MIME database) was too much: the TEST app's install was refused. The account has 2 GB now, and the platform takes only the three files the framework reads.
+  - A: where Files' first frame waits, timed now, in a start as shipped (592 ms, two others 590 and 628; first commit 100 to 105):
+  - about 250 ms from the first commit to the end of the graphics drivers' search for a card;
+  - about 170 ms more until the window is drawn by the software one;
+  - about 65 ms more until the frame is on screen.
+  - So all of it is the driver, as read. Kit's fix (T766) lets the CPU painter draw the first frame.
+  - The start with no driver offered never ran: Files' unit allows three starts a minute and this was the fourth. Taken out, since Kit has measured the same with its patch (125 ms before, 68 after, on its build machine).
+- 2026-12-23T13:36Z Run 51338353759 read (3f09b26fb, memory and graphics groups).
+  - C: DL1 to DL4 pass, each check. The TEST app does not see the person's folder and keeps its own data; an ordinary app beside it reads and writes the folder; a file opened through the entry reaches the TEST app as a document, and its neighbour does not. 24 kills of the sign-in script: 12 absent, 12 checked, 0 unchecked.
+  - G3 failed, by the test's own reading. The shell's prompt came late on the serial console and stood in front of the next answer, so the test read a key named '$ sid' and found no session. The recorded evidence shows the session right (c3, seat0, tty8, active).
+  - Fixed in the shared helper (os/tools/vmtest.py), with tests of the rule; every VM test reads through it. Pushed with the graphics group named.
+  - Files' first frame in that run, on a slower machine: 678, 726 and 782 ms.
