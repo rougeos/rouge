@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-22T12:38Z
+updated: 2026-12-23T16:04Z
 ---
 
 ## Goal
@@ -18,3 +18,10 @@ Design and build a Rouge-only Apple Silicon install and firmware update flow (al
 
 - [ ] Design Rouge-only Apple Silicon partition layout (minimal required Apple boot/Recovery containers + Rouge) and standalone on-device firmware update flow integrated with Q300/Q114
 - [ ] Verify a Rouge-only install boots cleanly with Wi-Fi, Bluetooth, and Touch ID without a full macOS partition and can refresh radio firmware on-device
+
+## Log
+
+- 2026-12-23T16:04Z Drafted the Rouge-only Apple Silicon install and standalone firmware update plan:
+  - The machine keeps what it needs to go back to macOS without a second computer (about 8 GiB instead of 40 to 60 GiB for a full dual-boot install), giving the rest of the disk to Rouge.
+  - Per-machine radio, camera tuning, and install-time light-sensor calibration data live in the machine's encrypted area with versioned rollback, aligning with Q300 and Q114.
+  - Routine radio and camera tuning refreshes run through a separate on-device updater, keeping boot-time extraction offline.
