@@ -2,6 +2,7 @@
 // the helper's family that serves it and turns the helper's JSON into its type, or, where the
 // value is in files alone, reads it in the app's own process; the list grows by need, and is never
 // a general binding to the bus.
+import { observeRunningApps, type RunningApp } from "./runningApps.ts";
 import { observeStandardFolders, type StandardFolders } from "./standardFolders.ts";
 
 /** What a source holds: not known yet (or the helper is away), no service to ask, or a value. */
@@ -18,8 +19,9 @@ export interface OwnSource<T> {
   readonly family: string;
   readonly name: string;
   /** Calls `onValue` with the value once it is read, never at once, and with each new one, until
-   *  the returned function is called. */
-  readonly observe: (onValue: (value: T) => void) => () => void;
+   *  the returned function is called; `onNoService` where what it reads is not there, until a next
+   *  `onValue`. */
+  readonly observe: (onValue: (value: T) => void, onNoService: () => void) => () => void;
 }
 
 export interface HelperSource<T> {
@@ -120,7 +122,7 @@ export const sound = { output } as const;
 
 /** The file of an app's icon, an SVG or a PNG by its name. It comes from an app, so it is opened with
  *  `openRegularFile` and decoded with `readPicture`, never otherwise. */
-export interface InstalledAppIcon {
+export interface AppIconFile {
   /** The folder's absolute path. */
   readonly folder: string;
   readonly file: string;
@@ -129,7 +131,7 @@ export interface InstalledAppIcon {
 }
 
 /** What is known of an app installed, beside its name and its icon. */
-export interface InstalledApp {
+export interface NamedApp {
   /** Part of the system, whatever the person has installed under the same id. */
   readonly isOfTheSystem: boolean;
   /** Shown in a list of apps to start. One that is not still has windows to name. */
@@ -137,25 +139,25 @@ export interface InstalledApp {
 }
 
 /** The apps installed: ours by their declarations, every other by its desktop entry. */
-export interface InstalledApps {
+export interface AppNames {
   /** Each app once, by its own id. The two maps below have the other ids of its windows too. */
-  readonly apps: ReadonlyMap<string, InstalledApp>;
+  readonly apps: ReadonlyMap<string, NamedApp>;
   /** Each app's name by its id, as a window gives it, in the session's language where the app has
    *  one. At most 64 characters. A name is what an app says of itself, and a window's id is the
    *  window's claim: to be shown, never trusted. */
   readonly names: ReadonlyMap<string, string>;
   /** Each app's icon by the same ids, of the apps that have one. */
-  readonly icons: ReadonlyMap<string, InstalledAppIcon>;
+  readonly icons: ReadonlyMap<string, AppIconFile>;
 }
 
-function readInstalledApps(json: unknown): InstalledApps {
+function readAppNames(json: unknown): AppNames {
   const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
   const rows: readonly unknown[] = Array.isArray(o.apps) ? o.apps : [];
   const folders: readonly unknown[] = Array.isArray(o.iconFolders) ? o.iconFolders : [];
   // Maps and not objects: an id may be any word, `constructor` too.
-  const installed = new Map<string, InstalledApp>();
+  const installed = new Map<string, NamedApp>();
   const names = new Map<string, string>();
-  const icons = new Map<string, InstalledAppIcon>();
+  const icons = new Map<string, AppIconFile>();
   for (const row of rows) {
     const [id, name, kind, at, file, stamp]: readonly unknown[] = Array.isArray(row) ? row : [];
     if (typeof id !== "string" || typeof name !== "string") continue;
@@ -172,10 +174,7 @@ function readInstalledApps(json: unknown): InstalledApps {
   return { apps: installed, names, icons };
 }
 
-const names: HelperSource<InstalledApps> = { family: "apps", name: "apps.names", read: readInstalledApps };
-
-/** The apps family: the names of the apps installed, and their icons. */
-export const apps = { names } as const;
+const names: HelperSource<AppNames> = { family: "apps", name: "apps.names", read: readAppNames };
 
 export type MediaPlayerState = "playing" | "paused" | "stopped";
 
@@ -316,3 +315,9 @@ const standard: OwnSource<StandardFolders> = { family: "folders", name: "folders
 
 /** The folders family: the person's Documents, Downloads and Projects. */
 export const folders = { standard } as const;
+
+const running: OwnSource<readonly RunningApp[]> = { family: "running", name: "apps.running", observe: observeRunningApps };
+
+/** The names and the icons of the apps installed, by a helper; and the apps that run in the person's session, with
+ *  what each uses, read in the app's own process. */
+export const apps = { names, running } as const;
