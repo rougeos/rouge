@@ -5908,7 +5908,9 @@ def t_delivery():
                 "address, and no key file in the account, and Flathub as before; `flatpak install --user` of the TEST app "
                 "takes the app, the framework's extension and a stand-in platform from it, at the published commit; the "
                 "exported desktop entry's command, run as a service of the user's manager, opens one window of the app on "
-                "the compositor. Recorded: a second start while the first runs"),
+                "the compositor. From inside the app, the framework's picture helper is at the path the framework starts it "
+                "from, and started as it does (flatpak-spawn, a sandbox for the one file, no network) gives the pixels of a "
+                "JPEG and a PNG; started without that sandbox it refuses (T1017). Recorded: a second start while the first runs"),
         "DL2": ("Updates follow the image's keys: a new key is taken, a withdrawn one refused, an older build can be published again",
                 "An update signed with key B alone is taken while A and B are trusted; with A withdrawn, one signed with A "
                 "alone is refused, also under a list of contents signed with B; the same version signed with both is taken; "

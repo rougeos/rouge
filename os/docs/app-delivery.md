@@ -15,11 +15,13 @@ Three elements in `os/elements/delivery/`. No image depends on them, and `os/fil
 
 | Element | What it holds |
 | --- | --- |
-| `framework.bst` | the extension `com.rougeos.Platform.Kit`: Node, libcares, the native module, its fonts and word lists, the framework's launcher, their licences, and a small start script |
+| `framework.bst` | the extension `com.rougeos.Platform.Kit`: Node, libcares, the native module, its fonts and word lists, the framework's launcher, the picture helper with its decoders, their licences, and a small start script |
 | `test-app.bst` | a TEST app, `com.rougeos.TestSample`: what the framework's `create` command makes from its template |
 | `repo.bst` | both in one repository. **Not signed**: signing is never part of a build |
 
-The framework's files are the image's own, copied from the same artifacts and compared after the copy. libcares is there because Node links it and the stock Platform does not have it. Every other library Node and the module link must be in the list `os/files/delivery/platform-libraries`: a new one stops the build, since an app would not start.
+The framework's files are the image's own, copied from the same artifacts and compared after the copy. libcares is there because Node links it and the stock Platform does not have it. Every other library Node, the module and the picture helper link must be in the list `os/files/delivery/platform-libraries`, or be linked by one that is: a new one stops the build, since an app would not start.
+
+**Pictures** (T1017). The helper is at `/app/lib/kit/libexec/rouge/picture-helper` as an app sees it, with `picture-decoders/` beside it. The framework's one call for pictures starts it there, in a sandbox that Flatpak's portal makes for the one file ([picture-helper.md](picture-helper.md)). The decoder of PDF pages is left out: it starts two programs of Poppler's, which the stock Platform does not have.
 
 `framework.json`, beside the extension, holds the names an app's packaging needs: `extension`, `branch`, `platform`, `directory`, `libraries`, `start`, `app_branch`. They are written there once.
 
@@ -107,12 +109,12 @@ DL1 to DL4, in the integrity group `memory` (`os/tests/integrity.py`, `os/tests/
 
 | Test | What it shows |
 | --- | --- |
-| DL1 | sign-in adds the source, checked and with no key; the TEST app, the framework and the platform install from it; the app's window opens in the session |
+| DL1 | sign-in adds the source, checked and with no key; the TEST app, the framework and the platform install from it; the app's window opens in the session; from inside it, the framework's picture helper is found, reads a JPEG and a PNG, and refuses when it is started without a sandbox of its own |
 | DL2 | an update signed with a new key is taken while both are trusted; one signed with a withdrawn key is refused; a rollback is taken; `app-publish` refuses a second publication at the same time, a single signature, and a list with a key or another address in it |
 | DL3 | seven ways the source can be wrong are each put right; the script killed at 24 moments, spread over its own measured run, never leaves it unchecked; the account holds no key but Flathub's |
 | DL4 | the TEST app does not see `~/user` and keeps its own six folders; an ordinary app has the same six and still reads and writes `~/user`; a file opened through the TEST app's entry is readable, its neighbour is not there |
 
-The platform in these tests is a **stand-in** made from the machine's own libraries, under the stock platform's name. It proves the delivery, not that the stock platform has everything an app needs.
+The platform in these tests is a **stand-in** made from the machine's own libraries, under the stock platform's name. It proves the delivery, not that the stock platform has everything an app needs. The program that asks the portal for the picture helper, `flatpak-spawn`, is the stock platform's own, as the image does not have it.
 
 Tried once by hand on the stock Platform 26.08 from Flathub (aarch64, 2026-12-23, in a VM): the TEST app starts and draws its window, Node and the module load from the extension, and libcares from its `lib` folder.
 

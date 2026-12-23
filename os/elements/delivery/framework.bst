@@ -21,6 +21,11 @@
 #   /files/kit/                        kit/node-host.bst's module, fonts and source-commit,
 #                                      kit/launcher.bst's kit-react.mjs
 #   /files/share/autocorrect/          kit/node-host.bst's word lists
+#   /files/libexec/rouge/picture-helper    rouge/picture-helper.bst's program and the
+#   /files/libexec/rouge/picture-decoders/ decoders it starts: how an app gets the pixels
+#                                      of a picture (T1017, os/docs/picture-helper.md).
+#                                      The framework starts it at this path, below where
+#                                      the app mounts the extension
 #   /files/share/licenses/             the licences of all of it (Node's file holds c-ares's too)
 #   /metadata, /branch, /ref           the extension's metadata, its branch, its full name
 #   /framework.json                    what an app's packaging needs to name it: extension,
@@ -29,7 +34,9 @@
 #
 # Left out: kit-system (kit/system.bst), the helper for system values. It
 # reads the system bus and runs two of the image's own programs, and a
-# sandboxed app has neither.
+# sandboxed app has neither. And the picture helper's `page`, which reads a
+# PDF: it starts two programs of Poppler's, which the stock Platform does not
+# have, and the helper refuses a PDF in a Flatpak before it would start it.
 kind: manual
 
 sources:
@@ -42,6 +49,7 @@ build-depends:
 - rouge/nodejs.bst
 - kit/node-host.bst
 - kit/launcher.bst
+- rouge/picture-helper.bst
 
 (@):
 - include/delivery.yml
@@ -50,26 +58,33 @@ variables:
   # The files stay the image's own.
   strip-binaries: ''
   kitdir: '%{prefix}/lib/rouge/kit'
+  helperdir: '%{libexecdir}/rouge'
   out: '%{install-root}/files'
 
 config:
   build-commands:
-  # Every library Node and the module link is in the stock Platform
-  # (platform-libraries, by name) or carried here. A new one stops the build:
-  # an app would not start.
+  # Every library Node, the module and the picture helper's programs link is
+  # in the stock Platform (platform-libraries, by name), brought by one that
+  # is, or carried here. A new one stops the build: an app would not start.
   - |
     set -eu
     for ld in /lib64/ld-linux-x86-64.so.2 /lib/ld-linux-aarch64.so.1; do [ -e "$ld" ] && break; done
     known=" libcares.so.2 "
     while read -r n _; do case "$n" in ''|'#'*) ;; *) known="$known$n " ;; esac; done < platform-libraries
     bad=0
-    for b in %{bindir}/node %{kitdir}/kit_node_host.node; do
+    for b in %{bindir}/node %{kitdir}/kit_node_host.node %{helperdir}/picture-helper %{helperdir}/picture-decoders/*; do
+      [ "${b##*/}" != page ] || continue
       "$ld" --list "$b" > linked
+      # What the Platform's own libraries link is in the Platform with them.
+      brought=" "
+      while read -r n _ at _; do
+        case "$known" in *" $n "*) brought="$brought$("$ld" --list "$at" | while read -r m _; do printf '%s ' "${m##*/}"; done)" ;; esac
+      done < linked
       while read -r n _; do
         n=${n##*/}
         # The file itself, the kernel's page and the loader.
         case "$n" in '('*|linux-vdso.so.*|ld-linux*) continue ;; esac
-        case "$known" in *" $n "*) ;; *) echo "$b links $n, which is not in platform-libraries"; bad=1 ;; esac
+        case "$known$brought" in *" $n "*) ;; *) echo "$b links $n, which is not in platform-libraries"; bad=1 ;; esac
       done < linked
     done
     exit $bad
@@ -89,8 +104,14 @@ config:
     [ "$n" -eq 3 ] || { echo "$n fonts, 3 expected (kit-run names them)"; exit 1; }
     for f in %{datadir}/rouge-kit/autocorrect/*; do copy 644 "$f" "share/autocorrect/${f##*/}"; done
     copy 755 kit-run bin/kit-run
+    copy 755 %{helperdir}/picture-helper libexec/rouge/picture-helper
+    for f in jpeg library loader processors.so; do copy 755 "%{helperdir}/picture-decoders/$f" "libexec/rouge/picture-decoders/$f"; done
+    # A decoder that is new there is taken or left out by name, never missed.
+    [ "$(ls %{helperdir}/picture-decoders | tr '\n' ' ')" = "jpeg library loader page processors.so " ] || { ls %{helperdir}/picture-decoders; exit 1; }
+    echo "the picture helper and its decoders: $(du -sb "%{out}/libexec/rouge" | cut -f1) bytes"
     install -d "%{out}/share/licenses"
     cp -R %{datadir}/licenses/rouge-kit "%{out}/share/licenses/rouge-kit"
+    cp -R %{datadir}/licenses/rouge-picture-helper "%{out}/share/licenses/rouge-picture-helper"
     copy 644 %{datadir}/licenses/rouge/nodejs/LICENSE share/licenses/nodejs/LICENSE
   - |
     set -eu

@@ -6,6 +6,10 @@
 #
 #   /repo        the repository (ostree, archive mode)
 #   /refs.txt    each ref and its commit
+#   /platform/usr/bin/flatpak-spawn    the stock Platform's own program with
+#                which an app has Flatpak's portal start another; the image
+#                does not have it, and the tests' stand-in for the Platform
+#                needs it (T1017)
 #
 # Written by the image's own Flatpak. The commits' time is fixed, so that the
 # same files give the same commits; publishing commits them again with the
@@ -18,6 +22,7 @@ build-depends:
 # The loaders with which gdk-pixbuf reads an SVG: Flatpak's export checks each
 # app's icon (kit-react package writes one, an SVG). The image has them too.
 - freedesktop-sdk.bst:components/glycin.bst
+- freedesktop-sdk.bst:components/flatpak-xdg-utils.bst
 - filename: delivery/framework.bst
   config:
     location: /delivery/framework
@@ -63,8 +68,9 @@ config:
     rm -rf "%{install-root}/repo/tmp" "%{install-root}/repo/.lock"
     install -d "%{install-root}/repo/tmp"
     install -Dm644 refs.txt "%{install-root}/refs.txt"
-    # Only the repository and its list, and no bwrap in any of its commits.
-    test "$(ls -A "%{install-root}" | sort | tr '\n' ' ')" = "refs.txt repo "
+    install -Dm755 %{bindir}/flatpak-spawn "%{install-root}/platform/usr/bin/flatpak-spawn"
+    # Only these three, and no bwrap in any of its commits.
+    test "$(ls -A "%{install-root}" | sort | tr '\n' ' ')" = "platform refs.txt repo "
     while read -r ref commit; do
       ostree --repo=repo ls -R "$commit" > listing
       test -s listing

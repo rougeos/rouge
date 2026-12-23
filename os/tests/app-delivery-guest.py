@@ -21,9 +21,11 @@ import os
 import pwd
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import time
+import zlib
 
 WORK = "/run/apprepo/work"  # the disk's own room: /var is in memory, and small
 NAME = "rougetest"
@@ -36,6 +38,7 @@ KEYS = "/usr/share/ostree/trusted.gpg.d"
 SOURCES = "/usr/share/rouge/flatpak/sources"
 UNIT = "rouge-flatpak-remotes.service"
 SCRIPT = "/usr/libexec/rouge/flatpak-remotes"
+SPAWN = "/run/apprepo/platform/usr/bin/flatpak-spawn"  # the stock Platform's (repo.bst)
 STATE, SERVED = f"{WORK}/state", f"{WORK}/served"
 checks, evidence = {}, []
 
@@ -169,7 +172,7 @@ def platform():
     branch = json.load(open(f"{WORK}/framework.json"))["platform"]
     arch = sh("flatpak --default-arch", check=True)[1]
     rt = f"{WORK}/platform"
-    sh(PLATFORM.replace("@RT@", rt).replace("@KIT@", f"{WORK}/framework/files"), check=True)
+    sh(PLATFORM.replace("@RT@", rt).replace("@KIT@", f"{WORK}/framework/files").replace("@SPAWN@", SPAWN), check=True)
     with open(f"{rt}/metadata", "w") as f:
         f.write(f"[Runtime]\nname=org.freedesktop.Platform\nruntime=org.freedesktop.Platform/{arch}/{branch}\n"
                 f"sdk=org.freedesktop.Sdk/{arch}/{branch}\n")
@@ -203,10 +206,15 @@ for b in bash sh env cat dirname readlink ldconfig; do with "/usr/bin/$b"; done
 for l in wayland-client wayland-cursor wayland-egl xkbcommon fontconfig vulkan EGL GLESv2 gio-2.0; do
   for f in $libdir/lib$l.so.*; do [ ! -e "$f" ] || with "$f"; done
 done
-for f in @KIT@/bin/node @KIT@/kit/kit_node_host.node; do
+for f in @KIT@/bin/node @KIT@/kit/kit_node_host.node @KIT@/libexec/rouge/picture-helper @KIT@/libexec/rouge/picture-decoders/*; do
   "$ld" --list "$f" | grep -o '/usr[^ ]*' | grep -v libcares | while read -r l; do with "$l"; done
 done
 for d in /usr/share/X11/xkb /usr/share/fontconfig; do [ ! -e $d ] || take $d; done
+# For a picture: the program that asks Flatpak's portal for the helper, which
+# the image does not have, and the picture library's loader for a PNG.
+mkdir -p $rt/bin && cp @SPAWN@ $rt/bin/flatpak-spawn
+"$ld" --list @SPAWN@ | grep -o '/usr[^ ]*' | while read -r l; do with "$l"; done
+with /usr/libexec/glycin-loaders/2+/glycin-image-rs
 # The MIME database's three files by which the framework tells a file's kind.
 for f in globs2 subclasses aliases; do take /usr/share/mime/$f; done
 cp -aL /etc/fonts $rt/etc/fonts
@@ -252,6 +260,70 @@ def setup(repo, tool):
     checks["the repository is served"] = code == 0
 
 
+# 60 by 40, quarters of these colors.
+QUARTERS = [(200, 60, 40), (40, 160, 60), (40, 60, 200), (128, 128, 128)]
+HELPER = "/app/lib/kit/libexec/rouge/picture-helper"  # where the framework looks (kit/packages/pictures)
+
+# Run in the app's sandbox. The start is the framework's own, word for word:
+# flatpak-spawn has the portal make a sandbox for this one file.
+PICTURES = f"""
+[ ! -x {HELPER} ] || echo found
+cd "$XDG_DATA_HOME"
+for k in jpeg png; do
+  {{ /usr/bin/flatpak-spawn --sandbox --no-network --directory=/ {HELPER} --in-flatpak --fit 30x30 < dl1.$k; echo "$k=$?" >&2; }} | cat > dl1.$k.answer
+done
+{{ {HELPER} --in-flatpak --fit 30x30 < dl1.jpeg; echo "unconfined=$?" >&2; }} | cat > dl1.unconfined.answer
+"""
+
+
+def pictures(u):
+    """The picture helper the framework's extension carries (T1017), found and
+    started from inside the app: a JPEG, which its own decoder reads, and a
+    PNG, which the picture library's loader does. Started without the sandbox
+    it asks for, it refuses."""
+    rgb = b"".join(bytes(QUARTERS[y // 20 * 2 + x // 30]) for y in range(40) for x in range(60))
+    chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+    files = {
+        "jpeg": subprocess.run(["cjpeg", "-quality", "95", "-sample", "1x1"], input=b"P6 60 40 255\n" + rgb, capture_output=True, check=True).stdout,
+        "png": (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 60, 40, 8, 2, 0, 0, 0))
+                + chunk(b"IDAT", zlib.compress(b"".join(b"\0" + rgb[y * 180:][:180] for y in range(40)))) + chunk(b"IEND", b""))}
+    for k, data in files.items():
+        with open(f"{WORK}/dl1.{k}", "wb") as f:
+            f.write(data)
+        os.chmod(f"{WORK}/dl1.{k}", 0o644)
+    with open(f"{WORK}/pictures.sh", "w") as f:
+        f.write(PICTURES)
+    os.chmod(f"{WORK}/pictures.sh", 0o644)
+    own = f"{u.home}/apps/{APP}/data"
+    t = time.time()
+    _, out = u(f"cp {WORK}/dl1.jpeg {WORK}/dl1.png {own}/ && flatpak run --user --command=sh {APP} -c \"$(cat {WORK}/pictures.sh)\" 2>&1")
+    note(f"pictures, from inside the app ({time.time() - t:.1f} s)", out)
+    said = {}
+    for k in (*files, "unconfined"):
+        try:
+            line, _, pixels = open(f"{own}/dl1.{k}.answer", "rb").read().partition(b"\n")
+            said[k] = (json.loads(line), pixels)
+        except (OSError, ValueError) as e:
+            said[k] = ({"no answer": str(e)}, b"")
+        note(f"the answer for {k}", f"{said[k][0]}, then {len(said[k][1])} bytes")
+    lines = out.splitlines()
+    checks["the app finds the framework's picture helper"] = "found" in lines
+    for k in files:
+        answer, pixels = said[k]
+        want = {"protocol": 1, "kind": k, "pages": 1, "page": 1, "width": 30, "height": 20, "color": "srgb",
+                "original": {"width": 60, "height": 40, "unit": "pixels"}}
+        # The middle of each quarter.
+        got = [pixels[((5 + i // 2 * 10) * 30 + 7 + i % 2 * 15) * 4:][:4] for i in range(4)]
+        checks[f"and reads a {k.upper()} with it"] = (
+            f"{k}=0" in lines and answer == want and len(pixels) == 30 * 20 * 4
+            and all(abs(a - b) <= 6 for g, c in zip(got, QUARTERS) for a, b in zip(g, (*c, 255))))
+    checks["started without a sandbox of its own, the helper refuses"] = (
+        "unconfined=1" in lines and said["unconfined"][0].get("error") == "cannotConfine" and not said["unconfined"][1])
+    if not all(f"{k}=0" in lines for k in files):
+        note("the portal's journal", u.direct("journalctl", "--user", "-u", "flatpak-portal", "-o", "cat", "--no-pager", "-n", "30")[1])
+    u(f"rm -f {own}/dl1.*")
+
+
 def install(user):
     u = User(user)
     note("the unit's result at sign-in", u.settle())
@@ -287,6 +359,7 @@ def install(user):
     note("its journal", u.direct("journalctl", "--user", "-u", "app-delivery-app", "-o", "cat", "--no-pager", "-n", "30")[1])
     _, ps = u("flatpak ps --columns=application,runtime,runtime-branch")
     note("flatpak ps", ps)
+    pictures(u)
     # Recorded, not judged: what a second start does while the first runs.
     rc, out = u(f"timeout 30 {entry}")
     time.sleep(2)
