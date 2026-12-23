@@ -5,7 +5,7 @@ status: in-progress
 owner: t251-fonts
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:07Z
+updated: 2026-12-23T20:29Z
 ---
 
 ## Goal
@@ -45,3 +45,7 @@ The first step is a page on what exists, with no code: which dictionaries there 
   - With no room for the hyphen the word is cut without one. Copied text keeps its marks, the accessible name has none, and no font file is opened (84 before).
   - Two of the 13 checks failed on lines I had written down wrong, not on the renderer: corrected.
   - Added: a change of width, and a text cut at its third line. The caret's checks and x86_64 have not run yet; they are in the next job.
+- 2026-12-23T20:29Z x86_64 (gh-51426872348): the new check passes with the change but for one case, and the caret, truncation, inline text, field, word break, emoji and fallback font parts pass whole.
+  - The one case, a text cut at its third line, is drawn right; the line I compared it with wrapped. Corrected.
+  - Selectable text that is not a field shows no highlight in the headless session, with and without the change (known, T181), so the selection over a hyphen is now compared in a text area.
+  - The corrected check runs next on arm64.

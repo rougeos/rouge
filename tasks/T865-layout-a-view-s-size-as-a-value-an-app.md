@@ -1,11 +1,11 @@
 ---
 id: T865
 title: Layout: a view's size as a value an app can follow
-status: in-progress
+status: done
 owner: t674-canvas-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:09Z
+updated: 2026-12-23T20:41Z
 ---
 
 ## Goal
@@ -21,7 +21,7 @@ A hook that gives the size in points and changes when the layout does, at most o
 - [x] The hook gives the right size on the first frame, after a resize, after a change of the display's scale and in a second view beside the first
 - [x] An app that does not use it pays nothing; one that does draws no extra frame while its size stands still
 - [x] An example in the docs: a picture asked for again only when the drag of the window's edge has ended
-- [ ] Green on arm64, x86_64 and macOS; Preview's author told
+- [x] Green on arm64, x86_64 and macOS; Preview's author told
 
 ## Log
 
@@ -90,3 +90,11 @@ A hook that gives the size in points and changes when the layout does, at most o
   - Linux arm64: first-size and view-size, a change of the display's scale among them;
   - macOS: both, each of the five windows with its picture in its first frame.
   - x86_64 still to read.
+- 2026-12-23T20:40Z The x86_64 half of tree D's run (51420238207): first-size and view-size have no failure (view-size 14 of 14 and first-size 4 of 4 of the lines read).
+- 2026-12-23T20:40Z checked: Green on arm64, x86_64 and macOS; Preview's author told
+- 2026-12-23T20:40Z Item 4: green on arm64 and macOS (read earlier) and on x86_64 (51420238207). On x86_64 first-size.ours is UNJUDGED, for want of our compositor on that runner; arm64 judges it. Preview's side was told through the apps coordinator (#7784).
+- 2026-12-23T20:41Z done
+
+## Result
+
+A view's size is a value an app can follow, and a window that makes a picture at its shown size has it in its first frame. On main (8297f3d5e), read on arm64, x86_64 and macOS.

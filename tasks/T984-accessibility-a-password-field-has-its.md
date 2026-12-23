@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:10Z
+updated: 2026-12-23T20:30Z
 ---
 
 ## Goal
@@ -37,3 +37,5 @@ A blind person who signs in has to hear what the field is for. Seen on 2026-12-1
   - Ready for a joint tree: the own diff is 3e81a710e..584a46856, two commits. It stands on T376's commit, whose check it extends.
 - 2026-12-23T19:41Z checked: A password field has its name without a group around it, with a check that fails before; the lock screen's group goes if it is not needed
 - 2026-12-23T20:10Z On the main of tree D (8297f3d5e) with the two tasks beside it, as `kit/t996-on-d` at dcd3b4fa9: T984's commit met two changes there, and is settled by hand (an act on a popup now names its surface, T808; and the list of changes). T981's and T996's own changes are the same. A hosted job runs all three (gh-51427374754).
+- 2026-12-23T20:30Z On the new main with all three together (kit/t996-on-d, dcd3b4fa9, both renderer patches; hosted run gh-51427374754, arm64): description twice, assistive twice (stored trees 114 and 312 match), lock-screen (39 and the 2 about the dots), prototypes (288), shell, shell-inspect and several-surfaces pass; no FAIL.
+  - Not judged there for want of our compositor: overlay-surfaces and several-surfaces' half in ours. The joint tree's run judges them.
