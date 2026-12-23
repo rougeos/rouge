@@ -129,11 +129,15 @@ def not_ours(a, x, y):
     """Why the window at x, y is not ours, from what the system says at once: the pid there, the
     app's process and its window's frame, the frontmost app, and every window on screen (front to
     back) with ours that are off it. The time is to read against the app's trace."""
-    seen = {"at": [round(x), round(y)], "pid there": a.top(x, y) or "none", "ours": a.p.pid,
+    top = a.run("top", x, y)
+    seen = {"at": [round(x), round(y)], "pid there": top.stdout.strip() or "none",
+            "top's exit": top.returncode, "top's error": top.stderr.strip()[-300:], "ours": a.p.pid,
             "alive": a.p.poll() is None, "our frame": a.frame(), "front": a.run("front").stdout.strip(),
             "wall": round(time.time() * 1000, 1)}
     r = a.run("windows", a.p.pid)
     seen["windows"] = r.stdout.strip().splitlines()[:16] + [l for l in r.stdout.splitlines()[16:] if l.startswith("off ")]
+    if r.returncode != 0:
+        seen["windows' exit"] = [r.returncode, r.stderr.strip()[-300:]]
     seen["trace"] = [l[4:120] for l in lines(a, "kit: overlay-window-focus")[-3:]]
     return f"the window at {x:.0f},{y:.0f} is not ours {json.dumps(seen, default=str)}"
 
