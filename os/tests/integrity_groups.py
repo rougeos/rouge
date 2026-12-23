@@ -37,7 +37,7 @@ import sys
 GROUPS = {
     # Seconds of tests and whole job in base run 50204125586 (task T084),
     # before SL1 and SL2 moved from tamper-2 to boot to even the jobs out.
-    "boot": ["B0", "S1", "E1", "T10", "U1", "SL1", "SL2", "S2", "CA1"],  # plus the image B disk; 342 s + 274 s; S2 (S3, S4): three starts and a reset, 114 s in run 50810699013 (T308); CA1 (CA2, CA3): five starts, not measured yet (T863)
+    "boot": ["B0", "S1", "E1", "T10", "U1", "SL1", "SL2", "S2", "CA1"],  # plus the image B disk; 342 s + 274 s; S2 (S3, S4): three starts and a reset, 114 s in run 50810699013 (T308); CA1 (CA2, CA3): six starts, 130 s in run 51371718409 (T863)
     # An update from main's image, and the machine area's migration (T260):
     # its own job, as it seals and installs main's image too.
     "machine": ["U3", "MS1", "MS2", "MS3"],  # MS3: one boot, a crash with and without machine-secret (T362)

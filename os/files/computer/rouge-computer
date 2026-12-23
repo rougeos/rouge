@@ -156,17 +156,23 @@ def check_zone(target):
 class Folder:
     def __init__(self, path):
         parent = os.open(os.path.dirname(path), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
-        name = os.path.basename(path)
         try:
-            try:
-                os.mkdir(name, 0o700, dir_fd=parent)
-                os.fsync(parent)
-            except FileExistsError:
-                pass
-            self.fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=parent)
+            self.fd = self.open(os.path.basename(path), parent)
         finally:
             os.close(parent)
-        os.fchmod(self.fd, 0o700)
+        # A folder of its own: the path unit does not see what changes in it.
+        self.kept_fd = self.open("kept", self.fd)
+
+    @staticmethod
+    def open(name, parent):
+        try:
+            os.mkdir(name, 0o700, dir_fd=parent)
+            os.fsync(parent)
+        except FileExistsError:
+            pass
+        fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=parent)
+        os.fchmod(fd, 0o700)
+        return fd
 
     def stat(self, name):
         try:
@@ -179,7 +185,7 @@ class Folder:
         out = []
         for name in sorted(os.listdir(self.fd)):
             s = self.stat(name)
-            if s is not None:
+            if s is not None and name != "kept":
                 out.append((name, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns))
         return out
 
@@ -220,6 +226,60 @@ class Folder:
         elif old is not None:
             os.unlink(aside, dir_fd=self.fd)
         os.rename(name, aside, src_dir_fd=self.fd, dst_dir_fd=self.fd)
+
+    # The last good copy of each answer, in the folder `kept`. hostnamed
+    # renames a new file over the old one without writing it through, so a
+    # power cut can leave the name with no bytes in it and the old one gone.
+
+    def kept(self, name):
+        """The copy as it is, or None: a file's text, a link's target."""
+        try:
+            if name == "localtime":
+                return os.readlink(name, dir_fd=self.kept_fd)
+            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=self.kept_fd)
+        except OSError:
+            return None
+        try:
+            return os.read(fd, MAX_BYTES).decode("utf-8", "replace")
+        finally:
+            os.close(fd)
+
+    def put(self, fd, name, value, replace):
+        """`value` as `name` in the folder `fd`, whole or not at all."""
+        tmp = ".new-" + name
+        try:
+            os.unlink(tmp, dir_fd=fd)
+        except FileNotFoundError:
+            pass
+        if name == "localtime":
+            os.symlink(value, tmp, dir_fd=fd)
+        else:
+            f = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644, dir_fd=fd)
+            try:
+                os.write(f, value.encode())
+                os.fsync(f)
+            finally:
+                os.close(f)
+        if replace:
+            os.rename(tmp, name, src_dir_fd=fd, dst_dir_fd=fd)
+        else:
+            # Never over an answer that came meanwhile.
+            try:
+                os.link(tmp, name, src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
+            finally:
+                os.unlink(tmp, dir_fd=fd)
+        os.fsync(fd)
+
+    def keep(self, name, value):
+        if self.kept(name) != value:
+            self.put(self.kept_fd, name, value, replace=True)
+
+    def forget(self, name):
+        try:
+            os.unlink(name, dir_fd=self.kept_fd)
+        except FileNotFoundError:
+            return
+        os.fsync(self.kept_fd)
 
 
 def write_whole(path, data):
@@ -274,18 +334,33 @@ def once(folder):
     for word, name, check, apply in FILES:
         s = folder.stat(name)
         if s is None:
+            folder.forget(name)
             continue
         try:
             if name == "localtime":
                 if not stat.S_ISLNK(s.st_mode):
                     raise Refused("it is not a link to a time zone")
-                got = check(os.readlink(name, dir_fd=folder.fd))
+                value = os.readlink(name, dir_fd=folder.fd)
             else:
-                got = check(folder.text(name, s))
+                value = folder.text(name, s)
+            got = check(value)
+            folder.keep(name, value)
         except Refused as e:
-            log(f"{name} is not used and is moved aside as {name}.refused: {e}", 4)
             folder.set_aside(name, s)
-            continue
+            value, back = folder.kept(name), False
+            try:
+                if value is not None:
+                    got = check(value)
+                    folder.put(folder.fd, name, value, replace=False)
+                    back = True
+            except (Refused, FileExistsError):
+                # This image cannot use it, or a new answer came meanwhile:
+                # the next look has that one.
+                pass
+            log(f"{name} is not used and is moved aside as {name}.refused: {e}"
+                + ("; the last good one is used again" if back else ""), 4)
+            if not back:
+                continue
         except FileNotFoundError:
             # Replaced or removed while it was read: the next look has it.
             continue
@@ -304,7 +379,7 @@ def run(changed):
             # Left by a write that a power cut stopped. Only at a start, when
             # none of the services has begun: later it could be a write under way.
             for name in os.listdir(folder.fd):
-                if name.startswith(".#"):
+                if name.startswith((".#", ".new-")):
                     os.unlink(name, dir_fd=folder.fd)
         for _ in range(MAX_LOOKS):
             if changed:

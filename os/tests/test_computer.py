@@ -6,8 +6,7 @@ temporary folder.
     python3 -I os/tests/test_computer.py
 """
 import contextlib
-import importlib.machinery
-import importlib.util
+import types
 import io
 import json
 import os
@@ -20,9 +19,10 @@ SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "files",
 
 
 def load():
-    loader = importlib.machinery.SourceFileLoader("rouge_computer", SCRIPT)
-    m = importlib.util.module_from_spec(importlib.util.spec_from_loader("rouge_computer", loader))
-    loader.exec_module(m)
+    # From its source, never from a compiled copy: one was out of date once.
+    m = types.ModuleType("rouge_computer")
+    with open(SCRIPT, encoding="utf-8") as f:
+        exec(compile(f.read(), SCRIPT, "exec"), m.__dict__)
     return m
 
 
@@ -107,7 +107,7 @@ class Computer(unittest.TestCase):
         self.assertEqual(answered, ["language", "keyboard", "timeZone", "name"])
         self.assertEqual(self.name(), "marie-laptop")
         self.assertEqual(self.zone(), f"{self.root}/zoneinfo/Europe/Paris")
-        self.assertEqual(sorted(os.listdir(self.folder)), ["hostname", "locale.conf", "localtime", "vconsole.conf"])
+        self.assertEqual(sorted(os.listdir(self.folder)), ["hostname", "kept", "locale.conf", "localtime", "vconsole.conf"])
 
     def test_the_list_is_for_anyone_to_read_and_holds_no_value(self):
         self.put_all()
@@ -239,6 +239,63 @@ class Computer(unittest.TestCase):
         with open(f"{self.folder}/hostname.refused") as f:
             self.assertEqual(f.read(), "-worse\n")
 
+    # --- the last good copy ---
+
+    def read(self, name):
+        with open(f"{self.folder}/{name}") as f:
+            return f.read()
+
+    def test_a_name_emptied_by_a_power_cut_comes_back(self):
+        self.put("hostname", "marie-laptop\n")
+        self.assertEqual(self.run_it()[0], ["name"])
+        self.put("hostname", b"")
+        got, out = self.run_it()
+        self.assertEqual(got, ["name"])
+        self.assertEqual(self.read("hostname"), "marie-laptop\n")
+        self.assertIn("the last good one is used again", out)
+
+    def test_every_answer_comes_back(self):
+        for name, content in GOOD.items():
+            self.put(name, content)
+        self.link("localtime", "/usr/share/zoneinfo/Europe/Paris")
+        self.run_it()
+        for name in GOOD:
+            self.put(name, b"\0\0")
+        os.unlink(f"{self.folder}/localtime")
+        self.link("localtime", "/etc/passwd")
+        self.assertEqual(self.run_it()[0], ["language", "keyboard", "timeZone", "name"])
+        for name, content in GOOD.items():
+            self.assertEqual(self.read(name), content)
+        self.assertEqual(os.readlink(f"{self.folder}/localtime"), "/usr/share/zoneinfo/Europe/Paris")
+
+    def test_an_answer_taken_back_does_not_return(self):
+        self.put("hostname", "marie-laptop\n")
+        self.run_it()
+        os.unlink(f"{self.folder}/hostname")
+        self.assertEqual(self.run_it()[0], [])
+        self.put("hostname", b"")
+        self.assertEqual(self.run_it()[0], [])
+
+    def test_a_kept_copy_this_image_cannot_use_is_not_used(self):
+        self.put("locale.conf", GOOD["locale.conf"])
+        self.run_it()
+        self.m.charset = lambda name: None
+        self.assertEqual(self.run_it()[0], [])
+
+    def test_the_last_good_one_never_goes_over_a_new_answer(self):
+        self.put("hostname", "marie-laptop\n")
+        self.run_it()
+        self.put("hostname", b"")
+        aside = self.m.Folder.set_aside
+
+        def then_a_new_one(folder, name, s):
+            aside(folder, name, s)
+            self.m.Folder.set_aside = aside
+            self.put("hostname", "study\n")
+        self.m.Folder.set_aside = then_a_new_one
+        self.assertEqual(self.run_it()[0], ["name"])
+        self.assertEqual(self.read("hostname"), "study\n")
+
     def test_the_c_library_is_asked(self):
         m = load()
         self.assertEqual(m.charset("C.UTF-8"), "UTF-8")
@@ -291,7 +348,7 @@ class Computer(unittest.TestCase):
         self.put("hostname.tmp", "good\n")
         os.rename(f"{self.folder}/hostname.tmp", f"{self.folder}/hostname")
         folder.set_aside("hostname", s)
-        self.assertEqual(os.listdir(self.folder), ["hostname"])
+        self.assertEqual(sorted(os.listdir(self.folder)), ["hostname", "kept"])
 
 
 if __name__ == "__main__":

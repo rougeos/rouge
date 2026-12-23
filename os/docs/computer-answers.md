@@ -21,7 +21,8 @@ In the machine area, in `/var/lib/rouge/area/shared/computer/`, which is root's 
 
 `rouge-computer.service` runs `/usr/libexec/rouge/computer` once the area is open, and again when the folder changes (`rouge-computer.path`). It:
 
-- moves a bad file aside as `NAME.refused` and names it in the journal: one that is empty, over 4 KiB, a link or a folder where a file is meant, or that names a language, layout or zone this image does not have. The other answers hold. The question then counts as not answered;
+- moves a bad file aside as `NAME.refused` and names it in the journal: one that is empty, over 4 KiB, a link or a folder where a file is meant, or that names a language, layout or zone this image does not have. The other answers hold;
+- keeps a copy of each good answer in `kept/`, and puts it back when the file itself turns out bad. hostnamed does not write a new name through to the disk, so a power cut can leave the file empty with the old name gone. A question counts as not answered only when there is no good copy either;
 - writes the good files through to the disk;
 - points `/etc/localtime` at the zone, and gives the running system the name;
 - writes the list of answered questions.
