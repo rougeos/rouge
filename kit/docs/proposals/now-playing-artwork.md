@@ -84,18 +84,21 @@ used on the unit:
 **The web client** gets from the parent the address, the numeric addresses its name has, and the
 open memory file: no other descriptor, not the bus and not the socket. Then it closes itself in:
 
-- **Landlock**, for files: it may read the certificates and its libraries, and write nothing.
-- **A system-call filter**, for what Landlock leaves open: no socket but an internet one, no new
-  program, no change of a file's mode, owner or times. Landlock refuses a connection to a socket
-  by its path only from its ninth version, and the session's bus is such a socket: through it a
-  hijacked client could have the service manager start any program, outside every limit here. The
-  filter is the child's own, set after the parent has started it, so the decoder never inherits it.
-- With either missing, it ends and there is no picture.
+- **Landlock**: it may read the certificates and its libraries, and write nothing; connect by TCP to
+  port 443 and nowhere else, with no UDP; and reach no socket of the account, by its path or
+  abstract, nor signal a process outside. The session's bus is a socket by its path: through it a
+  hijacked client could have the service manager start any program, outside every limit here.
+  Landlock refuses such a connection from its ninth version and rules UDP from its tenth; the
+  image's kernel has the twelfth. With a version below the tenth at run time there is no picture,
+  not a weaker client.
+- **A system-call filter**, for what Landlock leaves open: no new program, no change of a file's
+  mode, owner or times; and no socket but an internet one, a second time. The filter is the child's
+  own, set after the parent has started it, so the decoder never inherits it.
 
 This is why the parent looks the name up: the system's resolver is reached through such a socket.
 
-What a hijacked client could still do is make connections to the network, the home's included,
-for 5 seconds. Neither tool can refuse one by its address.
+What a hijacked client could still do is make TCP connections to port 443 of any machine, the
+home's included, for 5 seconds. Neither tool can refuse one by its address.
 
 ### Who may ask, and for what
 
@@ -212,8 +215,8 @@ A stand-in player and a local server, on both architectures:
   the unit's limits leave running, which must be nothing;
 - the decoder's sandbox refused, or Landlock absent: no picture, and never a decode or a fetch;
 - a probe in the web client's place: it can read no file of the account, write none, start no
-  program, and reach neither bus nor any other socket of the account, on a kernel whose Landlock is
-  older than its ninth version too;
+  program, and reach neither bus, nor any other socket of the account, nor a port but 443; and with
+  Landlock said to be older than its tenth version, no picture;
 - a new track in the middle of a fetch; an address that changes every 100 ms for a minute, its
   starts counted;
 - no process of it at rest.
@@ -224,8 +227,6 @@ reads.
 
 ## Open
 
-- The version of Landlock in the image's kernel. From the ninth, two things refuse the bus and not
-  one; the filter is kept in any case, for new programs and for what a file's mode and times are.
 - What real players name, sandboxed and not: the OS coordinator reads it on the test machine with
   two or three real players, before the folders above are settled. Not covered here: a picture
   handed over through the document portal.
