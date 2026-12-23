@@ -29,6 +29,14 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. A curve or a duration of its own in an app fails the checks** (T291; [motion.md](motion.md)).
+  No app has one today. Name a purpose instead: `motion-resize` for a change of size, `motion-state`
+  for a color, `enter-scale exit-scale` for something that appears and leaves.
+  - Found: `transition`, `duration-*`, `ease-*`, `spring-*`, `delay-*` and `enter-delay-*` in a style,
+    a `spring` given as a prop, and curves in an app's own style sheet.
+  - One that the owner has settled is listed with its reason in
+    `packages/components/test/motion-one-offs.test.mjs`.
+
 - **Note. A window's edge is a dark line outside and a light one inside, in light as in dark**
   (T622; [design/tokens.md](../design/tokens.md), "A window's edge is two lines").
   - Nothing to write. An app's own window on our desktop has both lines, over whatever the app
@@ -36,6 +44,59 @@ Each entry says what changed, and one of:
   - `WindowFrame`, drawn in a page, has a white line inside in light where it had a black one. A
     picture of a drawn window changes along its edge.
   - An app that draws a line of its own along its window's edge takes it out.
+
+- **Note. On a Mac, an app's menus are the Mac's own** (T624;
+  [proposals/system-menus.md](proposals/system-menus.md)). Menu, ContextMenu and Select open as the
+  system's menus, with their icons, checks, shortcuts, submenus and red for a destructive item.
+  - No prop changes, and Linux draws our menus as before. So does the canvas on a Mac.
+  - A menu shows its entries as they were when it opened, and the app cannot close it. `align`
+    has no effect on it: it opens at its button's start.
+  - The inspect interface does not see such a menu. A check that opens one on a Mac starts the app
+    with `KIT_SYSTEM_MENUS=0`.
+  - A right-click in a text field opens the system's menu there too, with the app's own words.
+
+- **Note. On Linux a window's `inactive:` look follows the desktop's word, not the keyboard**
+  (T593; [backend.md](backend.md), "The active look"). Nothing to change in an app.
+  - A window that opens behind another is drawn inactive once it is shown. Before, it was drawn
+    active until the person had used it and left it.
+  - A window whose open menu loses the keyboard to another app's window is drawn inactive. Before,
+    it could stay active.
+  - A window keeps its active look while a shell piece, such as the launcher, has the keyboard, as
+    on macOS with Spotlight (D63). Before, it was drawn inactive. Its open menus still close.
+
+- **New. A window that opens at its document's size: `<Window initialContentSize>`** (T668;
+  [app-structure.md](app-structure.md#a-window-that-opens-at-its-documents-size)).
+  - `initialContentSize={{ width, height, isProportional }}` is the size of the content alone, in
+    points. The framework adds the title bar, the insets and a sidebar, keeps the window within the
+    screen and over `kit.minSize`, and shows no resize.
+  - The last size given before the window is first shown counts. Give it before the picture itself
+    where it can be read first: past 150 ms of `isLoading` the window opens at `kit.size`.
+  - An app that adds the height of our title bar to its `kit.size` by hand can stop doing it.
+  - Our compositor now tells every window a room 8 points smaller at each end of the screen, less
+    the bar and the dock: a window that keeps within it no longer touches them.
+
+- **New. Calls to the system's own services: `callService` and `followService` in `@rouge-kit/system`**
+  (T817, D237; [packages/system/README.md](../packages/system/README.md#calling-a-service-of-the-systems)).
+  One answer, or progress and then an end. No app writes socket code.
+  - A result says first whether the service may have acted: `done`, `failed` (its own error), `notSent`,
+    or `unknown`. An empty list is only ever a `done`. Nothing is sent again by itself.
+  - `appsService` is the apps service (T807): `list`, `look` and `refresh`, typed, for the App Store,
+    Settings and Files. No image has the service yet: the answer there is `notSent`, `noService`.
+  - `startFakeService` in `@rouge-kit/system/testing` stands in for a service in an app's tests.
+
+- **New. Bring an element into view, and focus the first thing in one** (T779; [protocol.md](protocol.md),
+  `rv` and `ff`). For a strip of columns, a side panel, anything that is not a list's row.
+  - `native.reveal(node)`: the smallest move that shows all of it, up and down and sideways; none if it
+    is in full view. From a layout effect, it is in view in the first frame that draws it.
+  - `native.focusFirst(node)`: the keyboard's focus to the element or the first thing inside it that can
+    take it, and the element you name into view. One call for "Right goes to the next column". It
+    resolves to `true`, or to `false` when nothing inside can take the focus, and then nothing moves.
+  - For an element that the same handler adds, give `focusFirst` its ref object:
+    `setOpen(true); native.focusFirst(ref)`. After an `await` or in a timer, call it from a layout effect.
+  - `native.show(area, "start" | "end")` now goes to the left and right ends of an area that scrolls
+    sideways only; before, it did nothing there.
+  - `native.focus(node)` still scrolls nothing: use `focusFirst` for what may be out of sight. Tab and
+    the arrow keys bring what they reach into view by themselves.
 
 - **`ToolbarTitle` leaves 2 pt more between the title and the subtitle** (T667). The subtitle's
   capitals now start 6 pt under the title's baseline, 4 before (owner, 2026-12-23: "Title: let's do
@@ -102,6 +163,7 @@ Each entry says what changed, and one of:
   compositor** (T668, T766). An app that runs without a window could end as its window closed, or
   as it opened the next one, with the line "the toplevel is gone" or with none. It was a fault of
   the framework. Nothing to change in an app.
+
 
 - **New. A piece of the shell that starts a program lets it come forward: `launchEnvironment()`**
   (T511; [app-structure.md](app-structure.md), "Launches"). Ask first thing in the press's handler

@@ -45,7 +45,7 @@ use smithay::{
             protocol::{wl_buffer::WlBuffer, wl_output::WlOutput, wl_seat::WlSeat, wl_surface::WlSurface},
         },
     },
-    utils::{Clock, Logical, Monotonic, Point, Rectangle, Serial, Size},
+    utils::{Clock, Logical, Monotonic, Point, Rectangle, Serial, Size, Time},
     wayland::{
         Dispatch2, GlobalDispatch2,
         buffer::BufferHandler,
@@ -60,7 +60,6 @@ use smithay::{
         selection::{
             SelectionHandler,
             data_device::{DataDeviceHandler, DataDeviceState, WaylandDndGrabHandler, set_data_device_focus},
-            primary_selection::{PrimarySelectionHandler, PrimarySelectionState, set_primary_focus},
         },
         shell::{
             wlr_layer::{
@@ -200,7 +199,6 @@ pub struct Comp {
     pub output_manager_state: OutputManagerState,
     pub seat_state: SeatState<Comp>,
     pub data_device_state: DataDeviceState,
-    pub primary_selection_state: PrimarySelectionState,
     pub fractional_scale_state: FractionalScaleManagerState,
     pub viewporter_state: ViewporterState,
     pub presentation_state: PresentationState,
@@ -227,10 +225,6 @@ pub struct Comp {
     /// The renderer's largest texture side (the shrink way's bound; set
     /// from the backend at the start, lowered by `test_max_texture`).
     pub max_texture: i32,
-    /// Windows' corners are cut in a shader (OpenGL ES, its program
-    /// compiled; frames.rs), else by the mask path (pixman). Set from the
-    /// backend at the start.
-    pub shader_corners: bool,
     pub backend: Backend,
     pub frames: FrameLog,
     pub control_path: Option<PathBuf>,
@@ -245,10 +239,9 @@ pub struct Comp {
     /// When the last pass that drew nothing ran (a flood of commits
     /// without damage gets one pass a refresh interval).
     pub last_empty_pass: Option<Instant>,
-    /// When the frame callbacks owed after a frame that drew nothing are
-    /// sent: one frame later, so a client that commits without damage cannot
-    /// spin us.
-    pub callbacks_due: Option<Instant>,
+    /// When the last pass began: what clients are told of a frame's time
+    /// where the hardware does not say.
+    pub pass_began: Time<Monotonic>,
     /// Frame callbacks of surfaces shown nowhere (covered), sent when
     /// overdue even if nothing is drawn meanwhile (render.rs).
     pub overdue_timer: Option<(RegistrationToken, std::time::Duration)>,
@@ -395,6 +388,7 @@ impl Comp {
         start: Instant,
     ) -> Result<Self, String> {
         let clock = Clock::<Monotonic>::new();
+        let pass_began = clock.now();
         let compositor_state = CompositorState::new_v6::<Self>(&dh);
         let xdg_shell_state = XdgShellState::new::<Self>(&dh);
         // Who is offered each global is in one list (globals.rs), asked in
@@ -408,7 +402,6 @@ impl Comp {
         let shm_state = ShmState::new::<Self>(&dh, vec![]);
         let output_manager_state = OutputManagerState::new_with_xdg_output::<Self>(&dh);
         let data_device_state = DataDeviceState::new::<Self>(&dh);
-        let primary_selection_state = PrimarySelectionState::new::<Self>(&dh);
         let fractional_scale_state = FractionalScaleManagerState::new::<Self>(&dh);
         let viewporter_state = ViewporterState::new::<Self>(&dh);
         // No `wp_single_pixel_buffer`: Smithay draws its buffers as solid
@@ -473,7 +466,6 @@ impl Comp {
             output_manager_state,
             seat_state,
             data_device_state,
-            primary_selection_state,
             fractional_scale_state,
             viewporter_state,
             presentation_state,
@@ -488,7 +480,6 @@ impl Comp {
             cursor_arrow: crate::cursor::arrow(scale),
             drag_icon: None,
             max_texture: crate::scale::SHRINK_MAX_SIDE as i32,
-            shader_corners: false,
             backend,
             frames: FrameLog::default(),
             control_path,
@@ -497,7 +488,7 @@ impl Comp {
             render_queued: false,
             render_failures: 0,
             last_empty_pass: None,
-            callbacks_due: None,
+            pass_began,
             overdue_timer: None,
             last_take_out: None,
             pointer_recheck: false,
@@ -923,13 +914,17 @@ impl Comp {
         (x, y).into()
     }
 
-    /// The room a new window is told it has (xdg_toplevel.configure_bounds,
-    /// sent with its first configure): the place area, less the bar when
-    /// it asked for a server frame.
-    fn first_bounds(&self, tl: &ToplevelSurface) -> Size<i32, Logical> {
+    /// The room a window is told it has (xdg_toplevel.configure_bounds,
+    /// sent with its first configure and at a change of scale): the place
+    /// area less `FIT_MARGIN` at each end, and less the bar when it asked
+    /// for a server frame. It is the size a window too big for the area is
+    /// fitted to (`fit_size`), so that one that keeps within its bounds
+    /// clears the bar and the dock too (T668).
+    pub(crate) fn room_told(&self, tl: &ToplevelSurface) -> Size<i32, Logical> {
         let out = self.place_area().size;
         let bar = if crate::decorations::frame_asked(tl) { crate::decorations::BAR } else { 0 };
-        (out.w, out.h.saturating_sub(bar).max(1)).into()
+        let within = |side: i32| side.saturating_sub(2 * FIT_MARGIN);
+        (within(out.w).max(1), within(out.h).saturating_sub(bar).max(1)).into()
     }
 
     /// Where a popup is kept, in its parent's coordinates: a window's within
@@ -1882,6 +1877,7 @@ impl CompositorHandler for Comp {
     }
 
     fn commit(&mut self, surface: &WlSurface) {
+        crate::damage::bound(surface);
         smithay::backend::renderer::utils::on_commit_buffer_handler::<Self>(surface);
         self.cursor_commit(surface);
         // (Sent only if it changed since the surface was last told.)
@@ -2240,7 +2236,7 @@ fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
             states.data_map.get::<XdgToplevelSurfaceData>().unwrap().lock().unwrap().initial_configure_sent
         });
         if !sent {
-            let bounds = state.first_bounds(toplevel);
+            let bounds = state.room_told(toplevel);
             toplevel.with_pending_state(|s| s.bounds = Some(bounds));
             toplevel.send_configure();
         }
@@ -2348,8 +2344,8 @@ impl XdgShellHandler for Comp {
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
         // Bounds: what a window may fill (xdg_toplevel.configure_bounds), so
         // that a client choosing its own size stays on the output: the same
-        // as at its first configure (`first_bounds`).
-        let bounds = self.first_bounds(&surface);
+        // as at its first configure (`room_told`).
+        let bounds = self.room_told(&surface);
         surface.with_pending_state(|s| {
             s.bounds = Some(bounds);
             s.decoration_mode = Some(DecorationMode::ClientSide);
@@ -2688,8 +2684,7 @@ impl SeatHandler for Comp {
         // give a popup grab.
         let id = client.as_ref().map(|c| c.id());
         self.recent_input.retain(|(_, c)| Some(c) == id.as_ref());
-        set_data_device_focus(&self.dh, seat, client.clone());
-        set_primary_focus(&self.dh, seat, client);
+        set_data_device_focus(&self.dh, seat, client);
         // A window with the keyboard has the attention it asked for.
         if let Some(w) = focused.and_then(|f| self.window_of(f))
             && let Some(d) = w.user_data().get::<RefCell<WinData>>()
@@ -2711,12 +2706,6 @@ impl SelectionHandler for Comp {
 impl DataDeviceHandler for Comp {
     fn data_device_state(&mut self) -> &mut DataDeviceState {
         &mut self.data_device_state
-    }
-}
-
-impl PrimarySelectionHandler for Comp {
-    fn primary_selection_state(&mut self) -> &mut PrimarySelectionState {
-        &mut self.primary_selection_state
     }
 }
 

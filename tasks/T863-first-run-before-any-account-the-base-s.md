@@ -5,7 +5,9 @@ status: in-progress
 owner: first-run agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T14:47Z
+updated: 2026-12-23T15:06Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -20,6 +22,30 @@ What is missing, read on our image on 2026-12-23:
 - Nothing on the image does any of this. Accounts are made by a command, as root.
 - A language, keyboard or time zone that is set today is forgotten at the next start, because that part of the system is made again each time.
 - No program without rights may create the first account.
+
+## Choice
+
+May the computer itself remember its language, keyboard and time zone?
+
+Today only the computer's name, its Wi-Fi networks and its Bluetooth devices belong to the computer. Everything else belongs to a person.
+
+The first setup asks for a language, a keyboard and a time zone before anybody has an account, so they need a place.
+
+If the computer remembers them:
+- the sign-in screen speaks the right language and takes the right keys, before anyone is chosen;
+- a second account starts from them;
+- each person can still have their own language and keyboard, and theirs wins once they are chosen on the sign-in screen;
+- there is one time zone for the computer, as on a Mac: it says where the computer is.
+
+If it only holds them until the first account takes them:
+- the list of what the computer remembers stays as short as today;
+- with several accounts, the sign-in screen is in English until someone is chosen;
+- each person has a time zone of their own, and programs that run for nobody use UTC.
+
+The building starts the same way for both answers.
+
+1. The computer remembers all three; a person's own language and keyboard win (Recommended)
+2. Only until the first account takes them
 
 ## Done when
 
@@ -36,3 +62,20 @@ What is missing, read on our image on 2026-12-23:
 - 2026-12-23T14:44Z Coordinator: the design is started without waiting for T864: the page has to hold for both answers and say what differs.
 - 2026-12-23T14:45Z started
 - 2026-12-23T14:47Z Read: the state model, the account service and its code, the session and boot specs, the decisions on what the computer may keep.
+- 2026-12-23T14:58Z Found, for the page: systemd's own language, keyboard, time-zone and name services can keep their files in a folder we name, so no service of ours is needed to store them.
+  - Two traps: the language service answers en_US when nothing was chosen, and the time service answers UTC, so "missing" is told by the file and not by asking them.
+  - The record's provisional mark is not the one for an unread recovery key: it means a folder taken back in, and the next sign-in clears it.
+  - The image has no NetworkManager yet (T197), so today nothing on it can join a Wi-Fi network.
+- 2026-12-23T15:01Z Tried on the image's own files, in a container: the computer's language, keyboard, time zone and name are kept by systemd's services in a folder of the machine area and are back after a new start.
+  - Only the setup user could write them; another account was refused, and so was the setup user for anything else.
+  - A person's own language, time zone and layout reach their session and their service manager from their account record, with no code beyond the record.
+  - Not tried: a real start with the sealed image, and networks.
+- 2026-12-23T15:02Z The design page is written and ready for the coordinator to read: each answer's place, resuming, the first account, the recovery key, the session, and seven stages.
+  - One new question for the owner: may the computer itself remember language, keyboard and time zone, which the decided list of shared settings leaves out.
+- 2026-12-23T15:03Z asked: May the computer itself remember its language, keyboard and time zone? Today only the computer's name, its Wi-Fi networks and its Bluetooth devices belong to the computer. Everything else belongs to a person. The first setup asks for a language, a keyboard and a time zone before anybody has an account, so they need a place. If the computer remembers them: - the sign-in screen speaks the right language and takes the right keys, before anyone is chosen; - a second account starts from them; - each person can still have their own language and keyboard, and theirs wins once they are chosen on the sign-in screen; - there is one time zone for the computer, as on a Mac: it says where the computer is. If it only holds them until the first account takes them: - the list of what the computer remembers stays as short as today; - with several accounts, the sign-in screen is in English until someone is chosen; - each person has a time zone of their own, and programs that run for nobody use UTC. The building starts the same way for both answers. (1: The computer remembers all three; a person's own language and keyboard win (Recommended); 2: Only until the first account takes them)
+- 2026-12-23T15:03Z OS coordinator: the design page is read and accepted.
+  - systemd's own services keep the computer's answers. We write no store of our own.
+  - The setup screen runs as a user of its own, only on a computer that never had an account.
+  - The first account exists only once the recovery key is confirmed. A power cut before that leaves nothing behind.
+  - One question goes to the owner. The first stages are the same for both answers and start now.
+- 2026-12-23T15:06Z The page is accepted. Begun: stage 1 (the folder, the drop-ins, the small step), on base/computer-answers.

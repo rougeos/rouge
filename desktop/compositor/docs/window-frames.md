@@ -311,14 +311,19 @@ the slices it draws, so that no two elements of a frame share a buffer.
 
 Since T377 (2026-12-21), on GLES the corners are cut in a shader instead (`src/render.rs`,
 `Rounded`; README, "Shadows and rounded corners"): every window's surfaces, whatever the buffer,
-at the design's continuous corner. The mask path above is pixman's alone; there a buffer it cannot
-read keeps square corners, and the log says so once for the window.
+at the design's continuous corner.
+
+Since T563 (2026-12-23) pixman does the same, and the mask path above is gone. That path read the
+client's buffer itself, so it refused one shown through a viewport, which is how our own apps send
+theirs at every scale but 1: their windows were square there. At a fractional scale it resampled
+its corner pieces. Now what is redrawn in a corner is drawn into a small picture at the output's
+pixels, by pixman itself, multiplied by the curve's coverage and put in place (`draw_corners`). It
+is also what OpenGL ES does if its shader does not compile.
 
 After the two outside readings of T377:
 - In a corner only the surface that is seen is cut (a surface is not drawn there under an opaque
   one of the same window), and the dark layer is applied in the program there.
 - A change of the cut damages the old and new corner squares, not the output.
-- Pixman refuses a corner that a subsurface reaches.
 - `radius_drawn` is what the last frame drew.
 
 The check's timing, six framed windows at 800x600 drawn in full, 100 frames, on the 10-core build
