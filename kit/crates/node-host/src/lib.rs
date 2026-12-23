@@ -29,6 +29,11 @@ use napi::bindgen_prelude::*;
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
 
+/// A line goes to the log in one write (kit_core::lines).
+macro_rules! eprintln {
+    ($($part:tt)*) => { ::kit_core::lines::say(::std::format_args!($($part)*)) };
+}
+
 #[cfg(feature = "web")]
 mod web;
 mod apps;

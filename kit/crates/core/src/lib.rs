@@ -9,6 +9,11 @@
 //! The wire format of the protocol is documented in `docs/protocol.md`; what a backend must
 //! provide is in `docs/backend.md`.
 
+/// A line goes to the log in one write (lines.rs).
+macro_rules! eprintln {
+    ($($part:tt)*) => { crate::lines::say(::std::format_args!($($part)*)) };
+}
+
 pub mod apps;
 pub mod backend;
 pub mod bindings;
@@ -24,6 +29,7 @@ pub mod globs;
 pub mod image;
 pub mod inspect;
 pub mod launch;
+pub mod lines;
 pub mod liquid;
 pub mod motion;
 pub mod opens;
