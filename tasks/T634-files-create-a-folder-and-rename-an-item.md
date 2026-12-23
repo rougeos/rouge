@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:26Z
+updated: 2026-12-23T15:28Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t634-files-cell: New folder and rename
@@ -118,3 +118,6 @@ The design preview must work with sample items only. The actual operations are a
 - 2026-12-23T14:27Z T854 confirmed the warning for Projects appears twelve rows below the editor. Keep the accepted inline edit and sorted selection behavior. Try the warning at the field without shifting the rows.
 - 2026-12-23T15:25Z Reviewing the duplicate-name warning in an isolated copy of iteration 6. Keeping the full name, the field and the Table selection logic intact. The registered design stays on the owner’s turn.
 - 2026-12-23T15:26Z Filed Kit T887 for feedback next to the field. The table owns the editor and scrolling. Files cannot attach the explanation using the current public interface. The registered sample remains unchanged.
+- 2026-12-23T15:28Z The iteration 6 table exposes an invalid border but no validation text. An isolated Kit design put “Name already in use.” beside Projects at 680 × 360 and 980 × 600 in light and dark. The editor remained focused and invalid, with the same row positions.
+  - The long-name example obscured Kind. With the longer message it also ran off the edge. The old footer appeared as a polite status in the accessibility tree, while the passive warning was absent. Kit T887 needs a fallback and accessible feedback.
+  - The registered preview, owner turn and arrow handling are unchanged. No keyboard input or real rename was tried.
