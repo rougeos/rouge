@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:14Z
+updated: 2026-12-23T19:15Z
 parent: T659
 ---
 
@@ -80,3 +80,9 @@ Files currently knows that a row is a link. The row alone does not say what it p
 - 2026-12-23T19:12Z unblocked
 - 2026-12-23T19:12Z Checking the signed controller against the public Kit T976 branch using a scratch overlay and generated data.
 - 2026-12-23T19:14Z The public linkedFolders function at a2b197505 assigns directly to the signed Files dependency under strict TypeScript. Kit confirms there is no retained module of this revision. Preparing an isolated hosted replay for review without starting it.
+- 2026-12-23T19:14Z Prepared a hosted replay on a joint Files and Kit tree. The strict type check passed and two isolated Linux arm64 dry runs passed 61 cases using real Kit TypeScript with a separate simulated native module.
+  - The hosted script requires the native module. It covers ordered answers, loops, missing entries, byte keys, cancellation, an unchanged refresh before and after a lookup, and a retarget before activation. Sent its digest to Apps for review. No hosted run started.
+- 2026-12-23T19:14Z blocked: Awaiting Apps review and a joint native run with T976. T659 design and both Linux targets remain open.
+- 2026-12-23T19:15Z unblocked
+- 2026-12-23T19:15Z Reviewed the exact joint trial. Started gh-51416364979 on arm64 with the signed Files change d385e1178 applied to Kit a2b197505 for the run only. The native module is built from that revision.
+  - Check by 19:31 UTC. The design and a real grant stay in T659.
