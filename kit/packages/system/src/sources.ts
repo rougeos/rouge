@@ -2,6 +2,7 @@
 // the helper's family that serves it and turns the helper's JSON into its type, or, where the
 // value is in files alone, reads it in the app's own process; the list grows by need, and is never
 // a general binding to the bus.
+import { observeRunningApps, type RunningApp } from "./runningApps.ts";
 import { observeStandardFolders, type StandardFolders } from "./standardFolders.ts";
 
 /** What a source holds: not known yet (or the helper is away), no service to ask, or a value. */
@@ -18,8 +19,9 @@ export interface OwnSource<T> {
   readonly family: string;
   readonly name: string;
   /** Calls `onValue` with the value once it is read, never at once, and with each new one, until
-   *  the returned function is called. */
-  readonly observe: (onValue: (value: T) => void) => () => void;
+   *  the returned function is called; `onNoService` where what it reads is not there, until a next
+   *  `onValue`. */
+  readonly observe: (onValue: (value: T) => void, onNoService: () => void) => () => void;
 }
 
 export interface HelperSource<T> {
@@ -118,25 +120,22 @@ const output: WritableSource<SoundOutput, SoundOutputWrite> = {
 /** The sound family: the default output. */
 export const sound = { output } as const;
 
-/** The apps installed: ours by their declarations, every other by its desktop entry. */
-export interface InstalledApps {
+/** What to show an installed app by: ours by their declarations, every other by its desktop entry. */
+export interface AppLabels {
   /** Each app's name by its id, as a window gives it, in the session's language where the app has
    *  one. At most 64 characters. A name is what an app says of itself, and a window's id is the
    *  window's claim: to be shown, never trusted. */
   readonly names: ReadonlyMap<string, string>;
 }
 
-function readInstalledApps(json: unknown): InstalledApps {
+function readAppLabels(json: unknown): AppLabels {
   const names = typeof json === "object" && json !== null ? (json as Record<string, unknown>).names : undefined;
   // A map and not an object: an id may be any word, `constructor` too.
   const all = typeof names === "object" && names !== null ? Object.entries(names) : [];
   return { names: new Map(all.filter((n): n is [string, string] => typeof n[1] === "string")) };
 }
 
-const names: HelperSource<InstalledApps> = { family: "apps", name: "apps.names", read: readInstalledApps };
-
-/** The apps family: the names of the apps installed. */
-export const apps = { names } as const;
+const names: HelperSource<AppLabels> = { family: "apps", name: "apps.names", read: readAppLabels };
 
 export type MediaPlayerState = "playing" | "paused" | "stopped";
 
@@ -277,3 +276,9 @@ const standard: OwnSource<StandardFolders> = { family: "folders", name: "folders
 
 /** The folders family: the person's Documents, Downloads and Projects. */
 export const folders = { standard } as const;
+
+const running: OwnSource<readonly RunningApp[]> = { family: "running", name: "apps.running", observe: observeRunningApps };
+
+/** The names of the apps installed, by a helper; and the apps that run in the person's session, with
+ *  what each uses, read in the app's own process. */
+export const apps = { names, running } as const;

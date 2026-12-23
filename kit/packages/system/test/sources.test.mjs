@@ -2,7 +2,7 @@
 // never 0, and no battery is a value of its own. Run with Node's type stripping.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { apps, mediaPositionAt, player, power } from "../src/index.ts";
+import { apps, folders, mediaPositionAt, player, power, sound } from "../src/index.ts";
 
 test("a battery, read as the helper writes it", () => {
   assert.deepEqual(
@@ -69,4 +69,14 @@ test("the names of the apps installed, by their ids, whatever the id", () => {
   assert.deepEqual([...names], [["org.example.Notes", "Notes"], ["__proto__", "Odd"]]);
   for (const id of ["constructor", "toString", "bad", ""]) assert.equal(names.get(id), undefined, id);
   for (const json of [null, undefined, 7, {}, { names: null }, { names: "x" }]) assert.equal(read(json).size, 0);
+});
+
+test("a source read in the app's own process shares its family with no other", () => {
+  // One family is one helper, or one such source: the second to be watched would never start.
+  const all = [apps, folders, player, power, sound].flatMap((group) => Object.values(group));
+  const own = all.filter((source) => "observe" in source);
+  assert.ok(own.length > 0);
+  for (const source of own) {
+    assert.deepEqual(all.filter((other) => other.family === source.family), [source], source.name);
+  }
 });

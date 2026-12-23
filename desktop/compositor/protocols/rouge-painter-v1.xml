@@ -17,8 +17,8 @@
 
     Anything a painter sends that it was not asked for, or that is not what it was asked, is a
     protocol error (the codes below): the compositor logs one line and the painter is
-    disconnected. The shell's rule for starting a process again (a few times a minute, then
-    left stopped) is what bounds a painter that keeps doing it. Two things are not errors: a
+    disconnected. The shell's rule for starting a process again (after a longer wait each
+    time, up to 30 s) is what bounds a painter that keeps doing it. Two things are not errors: a
     failed request, and an answer to a question this painter was asked that is already closed
     (it timed out, a hello closed it, or it was answered already), which is dropped: a painter
     cannot tell a timeout from its own slowness. Serials belong to a painter: one asked of an

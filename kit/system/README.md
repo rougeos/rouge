@@ -23,8 +23,8 @@ Lines of JSON on its standard output, one a message.
   standard error.
 - Then a line for a source each time what it holds changes:
   `{"source":"power.battery","state":"value","value":{…}}`, or `"state":"noService"` (no service
-  to ask: none running, or no system bus at all, as in a sandbox), or `"state":"unknown"` (it
-  could not read it for another reason, said on its standard error).
+  to ask: none running, or no system bus at all, as in a sandbox, or one that does not answer), or
+  `"state":"unknown"` (it could not read it for another reason, said on its standard error).
 - Its standard input is how it is ended: closed, the helper ends. A write comes as a line there,
   `{"write":"sound.output","id":7,"value":{"volume":0.4}}`, and its answer as a line out:
   `{"source":"sound.output","write":7,"result":"done"}`. The result is `done`, `refused` (with
@@ -40,12 +40,12 @@ Lines of JSON on its standard output, one a message.
   unknown in the app, and the package starts it again after a pause: 1 second, doubled at each
   end to 30, and 1 again once one has run a minute.
 
-Nothing in the helper polls. Between two changes its threads sleep in a read: for power the
-runtime's on the bus and the input's; for sound the monitor's reader, the input's and the main
-loop's on its channel; for the player the runtime's (which holds its loop) and the input's; for the
-apps one a folder on its watches, the one that writes their names, and the input's. The checks below
-count their wakeups. One thing is done by the clock: the apps' folders are read again every five
-minutes.
+Nothing in the helper polls, but for the tries at a bus or a server that is not there, a minute
+apart at most, and the apps' folders, read again every five minutes. Between two changes its threads
+sleep in a read: for power the runtime's on the bus and the input's; for sound the monitor's reader,
+the input's and the main loop's on its channel; for the player the runtime's (which holds its loop)
+and the input's; for the apps one a folder on its watches, the one that writes their names, and the
+input's. The checks below count their wakeups.
 
 ## The families
 
@@ -57,11 +57,16 @@ battery says. The helper subscribes to every signal under the service's objects 
 changes of owner, and reads the whole state again after each one; so the service going is a
 `noService` line, and its coming back (a restart, a reconnect) is read again.
 
+A connection or a subscription that fails, or has no answer in 3 seconds, is tried again by the
+helper itself, after 1 second and then twice as long each time, to 60. Meanwhile the source is
+`noService` (no bus, or a silent one) or `unknown` (the bus refused the subscription), said once.
+In a sandbox with no system bus that is a try a minute in the end; once subscribed no clock runs.
+
 The value: `isPresent` (false on a machine with no battery: the service runs, and says so, which
-is not the same as no service), `percentage` (0 to 100), `state` (`charging`, `discharging`,
-`empty`, `full`, `notCharging`), `timeToEmpty` and `timeToFull` (seconds), `health` (the
-battery's capacity now against its design, 0 to 100) and `chargeCycles`. Each is `null` where
-the service does not know it: the service says "not known" with 0 for a time, with -1 (and on
+is not the same as no service; where the service does not say, the source is `unknown`, never "no
+battery"), `percentage` (0 to 100), `state` (`charging`, `discharging`, `empty`, `full`,
+`notCharging`), `timeToEmpty` and `timeToFull` (seconds), `health` (the battery's capacity now
+against its design, 0 to 100) and `chargeCycles`. Each is `null` where the service does not know it: the service says "not known" with 0 for a time, with -1 (and on
 some machines 0) for the cycles, and with 0 for the health. A null is never sent as 0.
 
 ### `sound`
@@ -362,9 +367,10 @@ python3 tests/licences.py --metadata        # the crates against the list below
 
 - `fake-power/` is a stand-in for the power service, for the checks only; it is never shipped.
   `tests/power.py` starts a private bus, the stand-in and the helper, and checks each case: no
-  service, a value, a change, what is not known as null, the battery device gone, no battery, the
-  service going and coming back, the bus going, no bus at all, the input closed; and at rest no
-  line and not one wakeup of any of the helper's threads in 10 seconds. Then an app's side
+  service, a value, a change, what is not known as null, the battery device gone, no battery, a
+  battery the service does not speak of, the service going and coming back, the bus going, no bus
+  at all, a bus that comes, answers or takes the subscription only later, the input closed; and at
+  rest no line and not one wakeup of any of the helper's threads in 10 seconds. Then an app's side
   (`tests/app.mjs`: Node with the package, after `npm ci` at the repository's root): the app
   starts its helper, sees a change, and neither wakes in 10 seconds at rest; the app's end ends
   its helper; and an app that imports the package and watches nothing starts no process and does
