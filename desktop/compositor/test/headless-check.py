@@ -12351,7 +12351,7 @@ def fills(renderer, target, work):
                     tint(color)
                     ok, got = becomes(cx, cy, over(tone, alpha, sat))
                     check(ok, f"{name}: {look}, tint {color}: {got}, want {over(tone, alpha, sat)}, #{tone} at {alpha} over the blur (tone)")
-                check(told()["fills"] == 1 and told()["tint"] == TINTS[-1], f"{name}: the control socket tells one fill and the tint: {told()['fills']}, {told()['tint']} (told)")
+                check(told()["fill"]["fills"] == 1 and told()["tint"] == TINTS[-1], f"{name}: the control socket tells one fill and the tint: {told()['fill']}, {told()['tint']} (told)")
                 # Outside the window's curve, the fill is cut away.
                 got = px(w["x"], w["y"])
                 check(not close(got, over(tones[-1], alpha, sat), 24), f"{name}: {look}: the window's corner is cut: {got} (corner)")
@@ -12412,6 +12412,40 @@ def fills(renderer, target, work):
             off = [e for e in edge if not close(e, want)]
             check(len(edge) > 400 and not off, f"{name}: the fill's {len(edge)} outermost pixels are the whole color {want}: {off[:3]} (same)")
 
+            # The corners in steps (nothing can cut them smooth: no program, no picture, or past
+            # the bounds): the whole color wherever it was whole, and nothing where there was
+            # nothing, outside the window's curve.
+            p, wid = new(f"toplevel 240 160 {CLEAR}", *shaped, "material win rects 0 0 240 160 0", "material win fill ffffffcc", "material win commit")
+            becomes(w["x"] + 120, w["y"] + 80, want)
+            time.sleep(0.2)
+            pics = []
+            for steps in (False, True):
+                ask(ctl, {"cmd": "set_material", "on": True, "steps": steps})
+                wait_for(lambda: told()["fill"]["smooth"] == (0 if steps else 1), 3)
+                time.sleep(0.2)
+                r = rows()
+                pics.append([[pixel(r, x, y) for x in range(x0 + left, x0 + right)] for y in range(y0 + top, y0 + bottom)])
+            ask(ctl, {"cmd": "set_material", "on": True, "steps": False})
+            n = {"whole": 0, "outside": 0}
+            bad = []
+            out = round(3 * scale)
+            for y in range(bottom - top):
+                for x in range(right - left):
+                    a, b = pics[0][y][x], pics[1][y][x]
+                    if close(a, want):
+                        n["whole"] += 1
+                        ok = close(b, want)
+                    elif min(x, right - left - 1 - x) < out and min(y, bottom - top - 1 - y) < out:
+                        n["outside"] += 1
+                        ok = close(b, a)
+                    else:
+                        continue
+                    if not ok:
+                        bad.append(((x, y), a, b))
+            check(not bad and n["outside"] == 4 * out * out and n["whole"] > (right - left) * (bottom - top) * 0.97,
+                  f"{name}: corners in steps: {n} pixels as they are smooth, but {len(bad)}: {bad[:3]} (steps)")
+            gone(p)
+
             # No client is asked for anything: a stopped one's window takes the new tint.
             p, wid = new(f"toplevel 240 160 {CLEAR}", *shaped, "material win rects 0 0 240 160 0", "material win fill ffffffcc", "material win commit")
             w = byid(wid)
@@ -12442,6 +12476,25 @@ def fills(renderer, target, work):
                 s = byid(wid)
                 ok, got = becomes(s["x"] + w1 / 2, s["y"] + h1 / 2, want)
                 check(ok and w1 > 240, f"{name}: {cmd}: the fill over the whole window ({w1}x{h1}): {got}, want {want} (modes)")
+                # A buffer larger than what the mode shows, its material one round part: cut
+                # straight at the screen's edges, round only at the part's own corner. The same
+                # for the blur alone (nothing asks for a fill: version 1's picture).
+                p(f"buffer {w1 + 120} {h1 + 90}")
+                p(f"material win rects 0 0 {w1 + 120} {h1 + 90} 32")
+                p("material win commit")
+                s = byid(wid)
+                far = (s["x"] + w1 - 1 / scale, s["y"] + h1 - 1 / scale)
+                ok, got = becomes(*far, want)
+                near = px(s["x"], s["y"])
+                check(ok and not close(near, want, 24), f"{name}: {cmd}, a buffer past the screen: the fill to the screen's corner, {got}, want {want}, and cut at its own, {near} (clip)")
+                if cmd == "maximize":
+                    p("material win fill ffffff00")
+                    p("material win commit")
+                    ok, got = becomes(*far, tuple(round(v) for v in sat), tol=4)
+                    near = px(s["x"], s["y"])
+                    check(ok and not close(near, sat, 24), f"{name}: {cmd}, the same with the blur alone: {got}, want {sat}, and {near} (clip)")
+                    p("material win fill ffffffcc")
+                    p("material win commit")
             gone(p)
             # A layer surface's fill, and a popup's.
             bg("material version 2")
@@ -12461,8 +12514,57 @@ def fills(renderer, target, work):
             ok, got = becomes(w["x"] + 180, w["y"] + 130, want)
             check(ok, f"{name}: a popup's fill: {got}, want {want} (popup)")
             gone(p)
+            if scale == 2:
+                # Eight windows of the largest corners, all with a new tint at once, the blur off:
+                # on pixman more than one frame's work. The frames owed are asked for, and all the
+                # corners are smooth in the end, with nothing else drawing.
+                ask(ctl, {"cmd": "set_material", "on": False})
+                for _ in range(8):
+                    new(f"toplevel 160 120 {CLEAR}", "shape radius 32", "shape commit", "material win rects 0 0 160 120 32", "material win fill ffffffcc", "material win commit")
+                wait_for(lambda: told()["fill"]["smooth"] == 8, 5)
+                r0 = told()["fill"]["renewed"]
+                tint(TINTS[1])
+                ok = wait_for(lambda: told()["fill"]["renewed"] >= r0 + 8 and told()["fill"]["smooth"] == 8, 5)
+                st = told()["fill"]
+                time.sleep(0.5)
+                f0 = frames(ctl)
+                time.sleep(0.7)
+                check(ok and frames(ctl) == f0 and (st["bytes"] > 0) == (renderer == "pixman"),
+                      f"{name}: eight windows' corners after a new tint, the blur off: {st}; then {frames(ctl) - f0} frames (owed)")
+                tint(None)
+                # An opaque window over all of them: none keeps pictures (pixman), and they come back.
+                big, wid = new("toplevel 780 560 405060")
+                b, under = byid(wid), [w for w in windows() if w["id"] != wid]
+                hidden = all(b["x"] <= w["x"] and b["y"] <= w["y"] and w["x"] + 160 <= b["x"] + 780 and w["y"] + 120 <= b["y"] + 560 for w in under)
+                left_ = 0 if renderer == "pixman" else 8
+                ok = wait_for(lambda: told()["fill"]["smooth"] == left_, 3)
+                st = told()["fill"]
+                gone(big)
+                back = wait_for(lambda: told()["fill"]["smooth"] == 8, 5)
+                check(hidden and ok and back, f"{name}: under an opaque window (over all of them: {hidden}): {st}; and once it is gone: {told()['fill']} (covered)")
+                for q in list(probes):
+                    gone(q)
+                ask(ctl, {"cmd": "set_material", "on": True})
             if scale != 1:
                 return
+            # A new color of the client's is one new look, whatever a tint makes of it: two that
+            # come to the same bytes, with a tint and without.
+            p, wid = new(f"toplevel 80 40 {CLEAR}", "material win rects 0 0 80 40 0", "material win fill 0a0a0a01", "material win commit")
+            looks = []
+            for color in (None, TINTS[1]):
+                tint(color)
+                p("material win fill 0a0a0a01")
+                p("material win commit")
+                time.sleep(0.2)
+                r0 = told()["fill"]["renewed"]
+                p("material win fill 0b0b0b01")
+                p("material win commit")
+                wait_for(lambda: told()["fill"]["renewed"] != r0, 2)
+                time.sleep(0.2)
+                looks.append(told()["fill"]["renewed"] - r0)
+            check(looks == [1, 1], f"{name}: a new color is one new look, with no tint and with one: {looks} (look)")
+            tint(None)
+            gone(p)
             # Every blur failing: the fill is drawn in each of those frames and after them.
             p, wid = new(f"toplevel 240 160 {CLEAR}", *shaped, "material win rects 0 0 240 160 0", "material win fill ffffffcc", "material win commit")
             w = byid(wid)
@@ -12485,7 +12587,7 @@ def fills(renderer, target, work):
                 bw, bh = {0: (720, 500), 1: (520, 360)}.get(k, (80, 40))
                 p, wid = new(f"toplevel {bw} {bh} {CLEAR}", f"material win rects 0 0 {bw} {bh} 0", f"material win fill {rgb}fe", "material win commit")
                 made.append((wid, rgb, bw, bh))
-            wait_for(lambda: told()["fills"] == 34, 5)
+            wait_for(lambda: told()["fill"]["fills"] == 34, 5)
             time.sleep(0.3)
             r, ws, holes, looked = rows(), {w["id"]: w for w in windows()}, [], []
             for k, (wid, rgb, bw, bh) in enumerate(made):
@@ -12527,6 +12629,13 @@ def fills(renderer, target, work):
                         wrong.append(((x, y), got))
             check(judged["in"] > 30000 and judged["out"] > 50 and not wrong,
                   f"{name}: eleven round parts one over the other, each pixel filled once and none beside them: {judged} judged, {len(wrong)} wrong, {wrong[:3]}, want {want} (once)")
+            gone(p)
+            # The same in a window with a curve: nothing outside it, however its parts are drawn.
+            p, wid = new(f"toplevel 200 200 {CLEAR}", *shaped, "material win rects " + " ".join(str(v) for m in many for v in m), "material win fill ffffff80", "material win commit")
+            w = byid(wid)
+            ok, got = becomes(w["x"] + 9, w["y"] + 9, want)
+            outside = [px(w["x"] + d, w["y"] + e) for d, e in ((0, 0), (1, 1), (3, 0), (0, 3), (2, 2))]
+            check(ok and all(close(c, BG, 24) for c in outside), f"{name}: the same in a window with round corners: {got} within its curve, want {want}, and outside it {outside} (curve)")
             ask(ctl, {"cmd": "set_material", "on": True})
             gone(p)
             # What a client can cost: sixteen round parts of its whole window, a new color at each
@@ -12549,8 +12658,8 @@ def fills(renderer, target, work):
                   f"median {sorted(t)[len(t) // 2]:.1f} ms, most {max(t):.1f} ms (recorded, not judged)", flush=True)
             # A client killed: its fill goes with its window.
             p.p.kill()
-            left = wait_for(lambda: told()["fills"] == 0, 5)
-            check(left and close(px(size0[0] / 2, size0[1] / 2), BG, 3), f"{name}: the client killed, no fill is left: {told()['fills']} (gone)")
+            left = wait_for(lambda: told()["fill"]["fills"] == 0, 5)
+            check(left and close(px(size0[0] / 2, size0[1] / 2), BG, 3), f"{name}: the client killed, no fill is left: {told()['fill']['fills']} (gone)")
             # A fill asked of a surface that is gone: the protocol's error, as for a rectangle.
             pe, _ = new("toplevel 100 80 777777", "material win fill ffffffcc", "material win commit")
             answer = pe("material win gone")

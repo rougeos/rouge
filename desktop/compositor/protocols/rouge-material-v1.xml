@@ -100,9 +100,9 @@
         default: the client paints its own. Every value is a color.
 
         The compositor may tint it, by the wallpaper's color for one, keeping
-        its lightness and its opacity. The client is not told whether it did,
-        nor by what: a picture the client makes of its own surface does not
-        have the fill in it.
+        its opacity, and its lightness as near as a screen's colors allow. The
+        client is not told whether it did, nor by what: a picture the client
+        makes of its own surface does not have the fill in it.
 
         The fill is drawn wherever this version draws the material (a
         toplevel's own surface, a popup and a layer surface), and in every
@@ -111,6 +111,10 @@
         the material's translucent form to its opaque one. Elsewhere (a
         subsurface, a layer surface's popup) it is kept but not drawn: a client
         paints its own there.
+
+        Where the compositor cannot cut a corner smooth, or past its bounds, it
+        draws the window's corners in whole pixels and the material's own
+        square. It never leaves the fill out.
       </description>
       <arg name="rgba" type="uint"/>
     </request>

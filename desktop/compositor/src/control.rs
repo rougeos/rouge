@@ -142,7 +142,7 @@ enum Request {
     /// again (schedule.rs, `Health`; 10 s otherwise). Both only with test input on (a headless
     /// compositor started for the check); like every request here, on the control socket
     /// (mode 0600, off unless asked), never on the Wayland socket: no client reaches them.
-    SetMaterial { on: bool, freeze: Option<String>, fail: Option<bool>, retry_ms: Option<u64> },
+    SetMaterial { on: bool, freeze: Option<String>, fail: Option<bool>, retry_ms: Option<u64>, steps: Option<bool> },
     /// The wallpaper's color, which the materials' fills are tinted by (fill.rs): "#rrggbb", or
     /// null for none. Until the wallpaper is a picture the compositor draws (T810), only this
     /// gives one.
@@ -849,12 +849,12 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::Feed => json!({"ok": true, "feed": state.feed_report()}),
         Request::Material => json!({
             "ok": true, "drawn": state.material_global.drawn, "stats": state.backend.material_stats(),
-            "fills": state.backend.material_fills(), "tint": state.tint.map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")),
+            "fill": state.backend.material_fills(), "tint": state.tint.by.map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")),
         }),
         Request::SetTint { color } => {
             let tint = match color.as_deref() {
                 None => Ok(None),
-                Some(c) => match c.strip_prefix('#').filter(|h| h.len() == 6).and_then(|h| u32::from_str_radix(h, 16).ok()) {
+                Some(c) => match c.strip_prefix('#').filter(|h| h.len() == 6 && h.bytes().all(|b| b.is_ascii_hexdigit())).and_then(|h| u32::from_str_radix(h, 16).ok()) {
                     Some(v) => Ok(Some([(v >> 16) as u8, (v >> 8) as u8, v as u8])),
                     None => Err("color: #rrggbb, or null"),
                 },
@@ -867,7 +867,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 }
             }
         }
-        Request::SetMaterial { on, freeze, fail, retry_ms } => {
+        Request::SetMaterial { on, freeze, fail, retry_ms, steps } => {
             let freeze = match freeze.as_deref() {
                 None => Ok(None),
                 Some("auto") => Ok(Some(None)),
@@ -875,8 +875,9 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 Some("off") => Ok(Some(Some(false))),
                 Some(_) => Err("freeze: auto, on or off"),
             };
-            // Failing every blur is the check's alone.
-            let freeze = if (fail.is_some() || retry_ms.is_some()) && !state.test_input { Err("fail, retry_ms: test input is off") } else { freeze };
+            // Failing every blur, and every fill in steps, are the check's alone.
+            let checks = fail.is_some() || retry_ms.is_some() || steps.is_some();
+            let freeze = if checks && !state.test_input { Err("fail, retry_ms, steps: test input is off") } else { freeze };
             match freeze {
                 Err(e) => json!({"ok": false, "error": e}),
                 Ok(f) => {
@@ -892,6 +893,9 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                     }
                     if let Some(fail) = fail {
                         state.backend.set_material_fail(fail);
+                    }
+                    if let Some(steps) = steps {
+                        state.backend.set_fills_in_steps(steps);
                     }
                     if let Some(ms) = retry_ms {
                         state.backend.set_material_retry(std::time::Duration::from_millis(ms.clamp(1, 600_000)));

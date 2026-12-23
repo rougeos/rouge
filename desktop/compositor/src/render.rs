@@ -124,7 +124,7 @@ pub struct SceneInput<'a> {
     /// Whether surfaces' materials are blurred (material.rs, blur.rs).
     pub material: bool,
     /// The wallpaper's color, for the materials' fills (fill.rs).
-    pub tint: Option<[u8; 3]>,
+    pub tint: crate::fill::Tint,
     /// The window the compositor's own grab moves or resizes (blur.rs, the
     /// move rule).
     pub grabbed: Option<&'a Window>,
@@ -1504,7 +1504,7 @@ fn window_framed<R>(
     origin: Point<i32, Logical>,
     scale: f64,
     material: bool,
-    tint: Option<[u8; 3]>,
+    tint: crate::fill::Tint,
     grabbed: bool,
     focused: bool,
 ) where
@@ -1549,11 +1549,12 @@ fn window_framed<R>(
         let r = (radius as f64 * scale) as f32;
         crate::blur::PxPart::new(placed(rect), if bottom_only { [0.0, 0.0, r, r] } else { [r; 4] })
     });
-    // Its parts, cut to what the mode lets be seen, as its surfaces are.
+    // Its parts, cut straight to what the mode lets be seen, as its surfaces are; the outline
+    // stays whole, as theirs does.
     let parts = || -> Vec<crate::blur::PxPart> {
         let parts = crate::blur::parts_px(surface, render_loc, scale);
         match f.clip.map(placed) {
-            Some(c) => parts.into_iter().filter_map(|p| crate::blur::clip(p.rect, c).map(|r| crate::blur::PxPart::new(r, p.radii))).collect(),
+            Some(c) => parts.iter().filter_map(|p| p.cut(c)).collect(),
             None => parts,
         }
     };
