@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T12:21Z
+updated: 2026-12-23T14:04Z
 ---
 
 ## Goal
@@ -133,3 +133,24 @@ Lean: 1
   - On the merged tree, 191 unit tests pass, and the four steps the two tasks share pass on both renderers.
   - The whole headless check and the framework's launch parts are running.
   - Step 2 is saved as a local commit and stands aside until step 1 has landed.
+- 2026-12-23T13:13Z Step 1: my own checks on the merged head, 5c45b4de0. From this side it can land.
+  - Compositor: 191 unit tests pass. The steps `activation`, `sandboxed`, `connections` and `buffers_held` have 0 failed on both renderers.
+  - Whole headless check on a loaded machine: pixman 1,509 pass and 6 fail, gles 1,472 pass and 2 fail. Seven of the eight are frame times or animation rates; the five pixman ones pass when their steps run alone, the two gles ones are being run again.
+  - The eighth, `scale_ways` ("switched to the shrink way at run time"), is not from this change. The client is told its new scale after the first shrunk picture is drawn, and the check waits 50 ms for it.
+  - Measured on both builds in turn: told in time in 25 of 120 switches on `main`, 18 of 90 on the merge. The coordinator has the proposed fix of the check.
+  - Framework: types clean, client 55 of 55, `launch-token` 7 of 7. `launches` failed two lines once under load, then passed whole twice.
+- 2026-12-23T13:28Z Step 1 is on main (4632e580): the standard activation protocol for every app, and a program started by the person's press comes forward.
+  - Tested in the joint run 51331478591 (19 of 19 jobs, 0 FAIL on both architectures and macOS) and the desktop run 51331484594 (2,973 PASS, 0 FAIL).
+  - Step 2 follows on top of main: a program started by another app, from a terminal above all.
+- 2026-12-23T13:30Z Step 1 is on `main` (4632e580). Step 2 goes on top of it now: a program that another app started after the person's press asks as that app.
+  - The rule is written, and the note's section on it ("Started by another app").
+  - Its build has been waiting for a free build slot on the Mac's Linux machines since 13:17Z; all three are taken by other jobs.
+  - Next: every way a terminal starts a program, tried in a real terminal; then the framework's side.
+- 2026-12-23T14:04Z Step 2: a command typed in a terminal brings an open app forward, on the framework's Linux machine. Not pushed yet.
+  - Compositor: 204 unit tests pass, and the `activation` step passes on both renderers with the new cases.
+  - Framework: the new check `launch-token.command` passes. A start with no token of its own asks for one, and the open app comes in front with the keyboard.
+  - `launch-token.command-late` (the person clicks elsewhere while the command is on its way) failed at first. The fault was in the check: it clicked before the command had started, or within the same 10 ms.
+  - Shown over 44 rounds: the app came forward in all 7 where the start and the click fell in one 10 ms step of the kernel's clock, and in none of the others.
+  - Tried in a real terminal: what is typed counts, with `&`, from a script, with `gio open`, `gtk-launch`, and in a sandbox.
+  - What does not count: tmux, containers, `systemd-run --user`, `setsid -f`, and `cmd & exit`. The note says why, and what would help.
+  - `scale_ways` now reads the told scale until it is the one expected. It passes on both renderers on the busy machine.

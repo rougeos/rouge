@@ -134,10 +134,10 @@
       "task": null
     },
     "flatpak-gpu": {
-      "state": "untested",
-      "pin": null,
-      "evidence": "Pending manual Flatpak hardware GPU acceleration check.",
-      "task": "T599"
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "Flatpak sandbox (devices=dri;, /.flatpak-info=True, Mesa 26.2.8): Honeykrisp Vulkan 1.4.354 (Apple M1 G13G B1, type=1, vendor=0x10005) + EGL 1.5 / OpenGL ES 3.2 (Apple M1 G13G B1) on /dev/dri/renderD128",
+      "task": null
     },
     "gpu": {
       "state": "pass",

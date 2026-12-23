@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T12:52Z
-blocked: Reviewed edd4e9393. All nine generated cases passed on the Mac. The test script is present for the shared Linux checks. Sent the signed branch to Kit.
+updated: 2026-12-23T14:07Z
+blocked: Verified the corrected calculation from bf60189f5 in 51347768497 on 496e61942. Both Linux architectures requested. Check by 14:48 UTC.
 parent: T802
 ---
 
@@ -38,3 +38,28 @@ Keep programs, shared runtimes, account data and cache savings distinct. A missi
 - 2026-12-23T12:40Z blocked: Waiting for Apps review and the shared two-architecture Linux run. The existing T802/T498 integration package already includes this script. Use its version for the one package conflict.
 - 2026-12-23T12:40Z blocked: Reviewed edd4e9393. All nine generated cases passed on the Mac. The test script is present for the shared Linux checks. Sent the signed branch to Kit.
 - 2026-12-23T12:52Z Confirmed this change is in Kit workflow 51336207434 at 4e8b98695. Both Linux architectures requested. Check results by 13:19 UTC if still outstanding.
+- 2026-12-23T13:17Z The ARM64 job in 51336207434 found and passed all nine Settings checks, including sparse files, missing measurements, an already allocated disk and keeping shared runtimes separate. Waiting for x86_64.
+- 2026-12-23T13:19Z blocked: Arm64 passed. At the 13:19 UTC deadline the x86_64 build in 51336207434 was running after the ARM jobs. Asked Kit once for all three tasks. The real copy operation is separate in T800.
+- 2026-12-23T13:19Z blocked: The storage calculation passed all nine cases on arm64. Waiting for the x86_64 jobs in 51336207434. Live measurements remain separate in OS T803.
+- 2026-12-23T13:23Z unblocked: Checking a separate generated handoff from OS T807 to the Kit List reader to the reviewed Settings calculation. No live service access. Hosted x86_64 remains separate.
+- 2026-12-23T13:23Z T807 List returns one active Flatpak per ID, preferring the account copy over the image. Program disk is required. shared_disk covers account runtimes and extensions only. Neither field identifies retained data, a reinstall, all installed branches or desktop apps. Comparing generated cases against T817 and T813 in an isolated fixture.
+- 2026-12-23T13:24Z Nine generated handoff checks passed in build/t813-boundary on the local arm64 Mac. Used the T807 List example at 64cab202c, T817 appsService.list.read at ec81df9d1 and T813 storageReport at edd4e9393. The generated measurements concern only the current account. No service connection, live usage or policy decision.
+  - Program disk of 12,582,912 bytes plus 10 private and 15 retained gave 12,582,937. The separate 2,469,606,195 shared bytes did not affect this total or the account bar. Both measured zeros survived. Missing disk rejects List. Missing shared_disk stays unknown. Missing private or retained sizes withhold totals and cache savings.
+  - The caller must establish inventory completeness before passing rows. List lacks desktop programs, retained data and inactive versions. With the example program and appData of zero, passing an empty array falsely reports no program bytes while omitting apps withholds the total.
+  - T817 preserves place, source and image presence. T813 cannot recover them once omitted. A direct ID pairing gave the same 12,582,922 bytes for an image copy, an account copy over it and a replacement source with 10 private bytes. Keeping both duplicate rows suppresses totals. List offers no installation marker to distinguish a same-build reinstall.
+  - The ownership and scope of program readings still need T803. Hosted checks of T813 arithmetic do not exercise this handoff.
+- 2026-12-23T13:25Z blocked: Generated List and Settings boundary review is complete. Waiting for coordinated x86_64 results, with live account measurements separate in T803.
+- 2026-12-23T13:26Z OS confirmed T803 will report complete, partial or unmeasured coverage with reasons for programs, app data, caches, retained data and shared runtimes. Settings can total each complete part. It must keep unmatched bytes separate.
+  - An account program and its image copy can coexist. Show their locations and which copy starts. The T813 calculation accepts reconciled input. The service fields and live conversion will follow the T803 proposal.
+- 2026-12-23T13:36Z blocked: Held edd4e9393 after the OS clarification. It adds installed estimates to allocated data. The example 10 GB plus 64 GB cannot be presented as a single amount of disk usage. Commissioned the T831 correction and new tests. The current shared run covers only the earlier calculation.
+- 2026-12-23T13:37Z unblocked: Correcting the independent calculation with the T803 clarification and T831 generated cases on a new, isolated branch. The earlier hosted results cover only the old arithmetic.
+- 2026-12-23T13:38Z Reproduced the old mixed result at edd4e9393. A generated estimate of 40 and allocated app data of 55 produced 95 in the summary. The app holding 30 appeared as 70. Both assertions failed before the correction in build/worktrees/apps-t813-coverage/build/mixed-before.log.
+- 2026-12-23T13:41Z The corrected generated 40 and 55 case now keeps them separate, with 30 allocated to the active app. All 13 focused checks passed in the first local run. The T802 example reports 64 GB of app data, 10 GB of estimated account programs and 12 GB of shared runtimes separately.
+  - With 30 active, 25 retained and 15 unmatched, the account bar uses 70. With a partial program list still identifying the active copy, retained is unknown and 40 is unmatched. A separately supplied whole total survives invalid detail.
+- 2026-12-23T13:43Z Signed local bf60189f5 on kit/t813-storage-coverage from edd4e9393. Two additional failures caught and corrected during review. Duplicate starting references cannot make a conflicting image start look unique. An extra row total cannot supply a missing cache reading.
+  - Strict TypeScript, whitespace and all 14 scoped generated checks passed on arm64 macOS. Node warned about the existing package module type. No UI, service, access policy or package change. No push. Only the earlier calculation has hosted evidence. T802 may rank allocated rows separately from installation estimates.
+- 2026-12-23T13:43Z blocked: Awaiting Apps review and verification of the corrected calculation on both Linux targets. The T803 service boundary remains separate.
+- 2026-12-23T13:44Z blocked: Reviewed bf60189f5 and requested both Linux targets in the next shared check. The 14 generated cases passed locally. Account usage now excludes installation estimates and counts private data once. The older hosted results cannot qualify this revision.
+- 2026-12-23T13:51Z blocked: Verified the corrected calculation from bf60189f5 in 51347768497 on 496e61942. Both Linux architectures requested. Check by 14:48 UTC.
+- 2026-12-23T13:56Z Kit combined the matching revisions in run 51348775704 at 5f027db1a. Verified the commits in that run. Check the two Linux results by 15:03 UTC. This replaces the separate deadlines.
+- 2026-12-23T14:07Z Verified inclusion in Kit run 51351437019 at 7660310d6. Check both Linux results by 15:16 UTC. This replaces the earlier deadline for this work.

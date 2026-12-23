@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T12:46Z
+updated: 2026-12-23T14:26Z
 ---
 
 ## Goal
@@ -147,3 +147,4 @@ Lean: 1
 - 2026-12-23T11:02Z answered: option 1 (Yes, build both); I still don't understand the "wait 300ms before stop". What does this mean? Why do we need that?
 - 2026-12-23T11:06Z checked: A recommendation to the owner for the glide (does the lean hold, toolkit by toolkit) and for the distance (which solution), as a question in their inbox, before stage 3 starts.
 - 2026-12-23T12:46Z What is left is the owner's 'build both', done as T755: the distance for each toolkit works in its check, and its cost for our own first window is being measured. This task closes when T755's agent says that nothing of the study is still to be tried.
+- 2026-12-23T14:26Z The work goes on under T755 (one scroll and one glide in every app): the code is read by the coordinator, desktop run 51354134611 and kit run 51354142111 are going on 21f318ecb. This task closes when T755 lands.

@@ -246,6 +246,10 @@ enum Request {
     /// `time_us` as for `test_scroll`; `device`: which of the check's
     /// touchpads it comes from (default 0).
     TestHold { phase: String, fingers: Option<u32>, cancelled: Option<bool>, time_us: Option<u64>, device: Option<u32> },
+    /// What keeps count of an unused machine (idle.rs): `wakes`, how often
+    /// its timer woke us; `asked`, the requests there are; `awake`, whether
+    /// something keeps the screen on.
+    TestIdle,
     Close { id: u64 },
     /// `frames` frames of the whole scene drawn in full, each waited for:
     /// their times (headless only); `reblur`: every material blurred again
@@ -260,6 +264,8 @@ enum Request {
     /// The keyboard put on a window's surface, mapped or not (the feed's
     /// check, T431): what no request of a client can do.
     TestFocus { id: u64 },
+    /// How many activation tokens are remembered (activation.rs); never what they are.
+    TestTokens,
     /// A painter's piece shown at a place (logical points), for the check.
     TestPiece { kind: u32, state: u32, width: u32, height: u32, text: Option<String>, x: i32, y: i32, dark: Option<bool> },
     /// The check's pieces taken off the screen.
@@ -663,6 +669,22 @@ fn close(conn: &Shared, state: &mut Comp) {
 }
 
 fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
+    // The requests that stand in for a device are the person's input, as
+    // that device's events are (udev.rs, `of_the_person`).
+    if state.test_input
+        && matches!(
+            req,
+            Request::TestClick { .. }
+                | Request::TestButton { .. }
+                | Request::TestDrag { .. }
+                | Request::TestMotion { .. }
+                | Request::TestKey { .. }
+                | Request::TestScroll { .. }
+                | Request::TestHold { .. }
+        )
+    {
+        state.person_input();
+    }
     let answer = match req {
         Request::Info => {
             let mode = state.output.current_mode();
@@ -919,6 +941,8 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestStall { .. }
             | Request::TestRadius { .. }
             | Request::TestFocus { .. }
+            | Request::TestIdle
+            | Request::TestTokens
             | Request::Bench { .. }
             if !state.test_input => {
             json!({"ok": false, "error": "test input is off"})
@@ -959,6 +983,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 state.button_input(button.unwrap_or(BTN_LEFT), *st, time);
             }
             json!({"ok": true})
+        }
+        Request::TestIdle => {
+            let (wakes, asked, awake) = state.idle.report();
+            json!({"ok": true, "wakes": wakes, "asked": asked, "awake": awake})
         }
         Request::TestQuietOver => {
             state.mode_quiet_over();
@@ -1133,6 +1161,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             Ok(ms) => json!({"ok": true, "ms": ms}),
             Err(e) => json!({"ok": false, "error": e}),
         },
+        Request::TestTokens => json!({"ok": true, "tokens": state.activation.tokens()}),
         Request::TestFocus { id } => {
             let w = state.space.elements().chain(state.unmapped.iter()).find(|w| crate::state::win_id(w) == id).cloned();
             match w.as_ref().and_then(|w| w.toplevel()).map(|t| t.wl_surface().clone()) {
@@ -1308,6 +1337,7 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "x": loc.map(|l| l.x), "y": loc.map(|l| l.y),
                 "width": size.w, "height": size.h,
                 "focused": focus.as_ref() == Some(tl.wl_surface()),
+                "attention": w.user_data().get::<RefCell<WinData>>().is_some_and(|d| d.borrow().attention),
                 "answering": state.answering(w),
                 "framed": state.frame_draws.contains_key(&win_id(w)),
                 "decorated": crate::decorations::decorated(tl),

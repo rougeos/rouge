@@ -369,7 +369,8 @@ def t_enter_delay():
     - `enter-delay.removed-unseen`: removed while it waits, it goes without being drawn;
     - `enter-delay.keeps-focus`: given the focus while it waits, it has it then and at the end;
     - `enter-delay.scroll-area`: a scroll area waits too, though what enters is the wrapper that
-      holds its scroll bar;
+      holds its scroll bar; `.scroll-area-curve`: and it fades on its own motion class (0.4 s),
+      not on the renderer's spring of 0.3 s, as it did until T291;
     - `enter-delay.reduced`: with reduced motion the wait stays and the entrance is a fade alone.
 
     The start is worked out from each frame's opacity, on the spring it fades on (the standard's
@@ -418,6 +419,15 @@ def t_enter_delay():
         at = sorted(t - since_start(p) for t, p in opacity(frames) if p is not None and 0.05 < p < 0.95)
         return round(at[len(at) // 2], 1) if at else None
 
+    def duration(op):
+        """The duration (s) of the spring with no bounce that the fade is on: the slope of the
+        time each frame was drawn over the time a spring of 0.25 s takes to get as far."""
+        at = [(since_start(p), t) for t, p in op if p is not None and 0.05 < p < 0.95]
+        if len(at) < 4:
+            return None
+        mx, mt = sum(x for x, _ in at) / len(at), sum(t for _, t in at) / len(at)
+        return round(0.25 * sum((x - mx) * (t - mt) for x, t in at) / sum((x - mx) ** 2 for x, _ in at), 3)
+
     def seen(frames):
         return {"started_ms": started(frames), "asked_ms": ASKED, "opacity": opacity(frames)[:14]}
 
@@ -459,6 +469,8 @@ def t_enter_delay():
         op = opacity(shown("scroll"))
         first = next((t for t, p in op if p), None)
         check("enter-delay.scroll-area", first is not None and first >= 200 - FRAME and op[-1][1] == 1, {"first_seen_ms": first, "asked_ms": 200, "opacity": op[:20]})
+        d = duration(op)
+        check("enter-delay.scroll-area-curve", d is not None and 0.35 <= d <= 0.45, {"spring_s": d, "asked_s": 0.4, "the_renderers_own_s": 0.3})
 
         ins.call("reduced_motion", on=True)
         frames = shown("delay")
