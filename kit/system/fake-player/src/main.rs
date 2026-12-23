@@ -191,6 +191,12 @@ impl Player {
             return Err(error(words.clone()));
         }
         change(&mut s);
+        Ok(())
+    }
+
+    /// A call that changes its state, which it says on the bus.
+    fn call_and_say(&self, method: &str, change: impl FnOnce(&mut State)) -> zbus::fdo::Result<()> {
+        self.call(method, change)?;
         let _ = self.1.send(None);
         Ok(())
     }
@@ -199,26 +205,26 @@ impl Player {
 #[interface(name = "org.mpris.MediaPlayer2.Player")]
 impl Player {
     fn play(&self) -> zbus::fdo::Result<()> {
-        self.call("Play", |s| {
+        self.call_and_say("Play", |s| {
             s.settle();
             s.status = "Playing".into();
         })
     }
     fn pause(&self) -> zbus::fdo::Result<()> {
-        self.call("Pause", |s| {
+        self.call_and_say("Pause", |s| {
             s.settle();
             s.status = "Paused".into();
         })
     }
     fn next(&self) -> zbus::fdo::Result<()> {
-        self.call("Next", |s| {
+        self.call_and_say("Next", |s| {
             s.skips += 1;
             s.title = Some(format!("next {}", s.skips));
             s.new_track();
         })
     }
     fn previous(&self) -> zbus::fdo::Result<()> {
-        self.call("Previous", |s| {
+        self.call_and_say("Previous", |s| {
             s.skips += 1;
             s.title = Some(format!("previous {}", s.skips));
             s.new_track();
