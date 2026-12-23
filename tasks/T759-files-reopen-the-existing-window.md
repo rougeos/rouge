@@ -1,7 +1,7 @@
 ---
 id: T759
 title: Files — Reopen the existing window database with per-app directories
-status: in-progress
+status: done
 owner: Preview window agent
 area: apps
 created: 2026-12-23
@@ -40,3 +40,8 @@ First try existing and fresh accounts under generated homes. Use an isolated cop
 - 2026-12-23T11:26Z checked: Report the minimum Kit interface and any gap in OS provisioning. Separate evidence from generated inputs from checks that require the image. Coordinate any production changes with T756 and T757.
 - 2026-12-23T11:26Z Coordinator checked the Files modules against 356f695dd and the Kit directory reader and exports against 407e7c024. All five matched. All 19 process records show two windows and the same database within each generated home.
   - The fixture compared both exact selections, sorted locations, database identity and integrity. In both placeholder cases SQLite refused the cache and the fixture used a memory map. This confirms the fallback approach in the trial only. No production directory switch was made.
+- 2026-12-23T11:26Z done
+
+## Result
+
+Verified in 19 isolated macOS processes over two generated homes. Files reused its existing window database through the launch environment changes, preserving both saved windows. The read-only cache test fell back to memory. Proof on main in 083d53720. OS T756 and Kit T757 still own platform provisioning and image checks.
