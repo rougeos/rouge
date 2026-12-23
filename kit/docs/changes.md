@@ -189,6 +189,25 @@ Each entry says what changed, and one of:
   - A key or assistive technology never calls it: give the same action a shortcut, a button or a
     menu item too.
   - The library's own controls do not have it.
+- **New. Which files a dialog's filters let through: `matchFilters(names, filters, { signal })`** of
+  `@rouge-kit/apps` (T942; [packages/apps/README.md](../packages/apps/README.md), "Filters of a file dialog").
+  - For the app that shows Open and Save dialogs. It goes by the names alone and reads no file.
+  - One call for all the filters. The answer has `fits(name, filter)` and `isUnknown(name)`, by index.
+  - To use it: build the native module again.
+
+- **Note. An app that declares `application/*` in `kit.opens` is no longer given every file** (T942;
+  [docs/proposals/opens.md](proposals/opens.md)). It gets the kinds that are applications, and files of no known
+  kind. To open any file, declare `application/octet-stream`. No app in this repository declares either.
+
+- **New. An app can open Settings at a page: `openSettings({ page: "apps.defaults", kind: "application/pdf" })`**
+  of `@rouge-kit/apps` (T646, D234; [packages/apps/README.md](../packages/apps/README.md), "A page of Settings").
+  - Only for a press by the person. It changes nothing, and answers only `delivered` or `unconfirmed`.
+  - Until there is a Settings app in the image that declares the link, the answer is always `unconfirmed`.
+  - For Settings: declare `"links": ["rouge-settings"]`, take the launch `{ kind: "link", uri }` in
+    `onLaunch`, and read it with `readSettingsLink(uri)`. No other app may declare links.
+  - A `switch` over a launch's `kind` with no default has one more case, which only Settings is ever given.
+  - To use it: build the native module again.
+
 - **New. Starting an app by its id: `startApp(appId)`** of `@rouge-kit/apps` (T773;
   [packages/apps/README.md](../packages/apps/README.md), "Starting an app"). For the desktop's parts and the
   apps we ship.
