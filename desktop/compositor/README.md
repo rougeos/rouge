@@ -1214,8 +1214,16 @@ What a client can and cannot do today:
   tokens are kept for a process, whatever its connections, or for an app in a sandbox with all its
   processes, and 1,024 in all, a minute at most;
   one that was made for no press goes with its client. No line of the log holds a token.
+- A surface's parents are walked by the compositor, at most 32 of them (`new_subsurface`, state.rs;
+  `surface_parents`).
 - A popup's parents are walked by the compositor, at most 32 of them, and none may repeat
   (`popup_refused`, state.rs; `popup_parents`).
+  processes, and never more than 1,024 in all (a good one then takes the place of one that opens
+  nothing), a minute at most; one that was made for no press goes with its client. No line of the
+  log holds a token.
+  - A program that the app with the last press started after that press asks as that app would: a
+    command typed in a terminal (`src/launched.rs`; "Started by another app" in the same note). Who
+    started whom is read from `/proc` by a thread of its own, once, when the program connects.
 - A popup's grab (the keyboard and pointer for a menu) needs recent input: the serial of a key or
   button event that this client was sent, among the last 16 and since the keyboard last came to
   it (a client's serials are forgotten when the keyboard focus moves to another client), and the

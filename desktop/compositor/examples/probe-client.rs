@@ -81,6 +81,11 @@
 //!                                                xdg_surface given a popup from P2; again: the same from the
 //!                                                window; twice: two popups of one xdg_surface; no-role: an
 //!                                                xdg_surface with none; a number: as many, each from the last
+//!   surface-parents HOW N                        N subsurfaces, each the last one's child, the first the
+//!                                                window's; "ok" or "dead ..."; every one destroyed after. down:
+//!                                                given their parents from the window down; up: from the last up,
+//!                                                the window's last; joined: half of them down, the rest up, and
+//!                                                then those put below the first half
 //!   popup-hide                                   hide it as Chromium and GTK 4 do: the xdg_popup and its
 //!                                                xdg_surface destroyed, then no buffer attached to the bare
 //!                                                surface and a commit; the surface is kept (T683)
@@ -190,6 +195,8 @@
 //!                                                same pattern, at 1).
 //!   scale-told                                   "buffer B fractional F": the last preferred buffer scale
 //!                                                and fractional scale (in 120ths) told, 0 when none came
+//!   scale-heard                                  the same without asking the compositor anything: what has come by
+//!                                                itself, also while the compositor's loop is held (T830)
 //!   redraw                                       draw the window again at its size and the scale told now
 //!   layer-size                                   "size W H": the last layer surface configure's size
 //!   buffer-scale N                               set_buffer_scale(N) and commit (no new buffer): "ok" or "dead ..."
@@ -246,6 +253,8 @@
 //!                                                press, the last release or the last pointer enter, with none,
 //!                                                or with N, and the window's surface if there is one:
 //!                                                "token TEXT"
+//!   start PATH [left|apart]                      another of these, driven through the socket at PATH, as a
+//!                                                terminal starts a program: "started PID"
 //!   tokens N                                     N tokens asked with no serial: "tokens FIRST LAST"
 //!   activate TEXT                                xdg_activation_v1.activate on the window's surface: "ok"
 //!   still N                                      N commits with nothing new (no buffer, no damage): "ok"
@@ -1632,6 +1641,28 @@ fn main() {
                 cx.dispatch_for(Duration::from_millis(300));
                 format!("ok done {}", cx.state.popup_done - done_before)
             }
+            ["surface-parents", how, n] => {
+                let n: usize = n.parse().unwrap();
+                let sc: wayland_client::protocol::wl_subcompositor::WlSubcompositor = cx.globals.bind(&cx.qh, 1..=1, ()).expect("subcompositor");
+                let all: Vec<WlSurface> = (0..n).map(|_| cx.compositor.create_surface(&cx.qh, ())).collect();
+                let main = &win.as_ref().unwrap().surface;
+                let down = match *how {
+                    "down" => n,
+                    "joined" => n / 2,
+                    _ => 0,
+                };
+                let order = (0..down).chain((down..n).rev());
+                let subs: Vec<_> = order.map(|i| sc.get_subsurface(&all[i], if i == 0 { main } else { &all[i - 1] }, &cx.qh, ())).collect();
+                main.commit();
+                let answer = match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead {e}"),
+                };
+                subs.iter().for_each(|s| s.destroy());
+                all.iter().for_each(|s| s.destroy());
+                let _ = cx.queue.roundtrip(&mut cx.state);
+                answer
+            }
             ["popup-parents", how] => {
                 let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
                 pos.set_size(20, 20);
@@ -1849,6 +1880,10 @@ fn main() {
                 cx.state.axis_discrete = [0; 2];
                 cx.state.axis_sources.clear();
                 "ok".into()
+            }
+            ["scale-heard"] => {
+                cx.dispatch_for(Duration::from_millis(50));
+                format!("buffer {} fractional {}", cx.state.told_buffer, cx.state.told_fractional)
             }
             ["scale-told"] => {
                 cx.told();
@@ -2180,6 +2215,21 @@ fn main() {
                 t.destroy();
                 act.destroy();
                 format!("token {}", cx.state.tokens.pop().unwrap_or_else(|| "(none)".into()))
+            }
+            // Another of these, driven through the socket at `path`, as a
+            // terminal starts a program: this process's child, or left behind
+            // by a shell that is the leader of its session (`left`), or in a
+            // session of its own (`apart`).
+            ["start", path, how @ ..] => {
+                let me = std::env::current_exe().unwrap();
+                let script = match how {
+                    ["left"] => "(\"$0\" --connect \"$1\" &); sleep 3",
+                    ["apart"] => "setsid -f \"$0\" --connect \"$1\"",
+                    _ => "exec \"$0\" --connect \"$1\"",
+                };
+                let mut c = std::process::Command::new("setsid");
+                c.args(["sh", "-c", script]).arg(me).arg(path).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null());
+                format!("started {}", c.spawn().unwrap().id())
             }
             ["tokens", n] => {
                 let act: XdgActivationV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("xdg_activation_v1");
