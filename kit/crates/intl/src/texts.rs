@@ -17,9 +17,11 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::Deserialize;
 
-use crate::format::Part;
+use crate::format::{format, Part};
+use crate::formats::{Clock, FormatData};
 use crate::language::{with_parents, Rules};
-use crate::msg::{text_of, Msg};
+use crate::message::Message;
+use crate::msg::{text_of, Msg, Value};
 
 /// The most lines said on the error output of messages that cannot be shown.
 const MOST_TOLD: usize = 100;
@@ -29,6 +31,8 @@ const MOST_TOLD: usize = 100;
 pub struct Texts {
     languages: Vec<String>,
     formats: Option<String>,
+    data: Option<FormatData>,
+    clock: Clock,
     folder: PathBuf,
     domains: Mutex<HashMap<String, Arc<Domain>>>,
     /// The lines that were said on the error output.
@@ -53,10 +57,25 @@ impl Texts {
     /// catalogs. A tag that is not a language's is passed over; with none left, all is in English.
     pub fn new<L: Into<String>>(languages: impl IntoIterator<Item = L>, folder: impl Into<PathBuf>) -> Texts {
         let languages = languages.into_iter().map(Into::into).collect();
-        Texts { languages, formats: None, folder: folder.into(), domains: Mutex::default(), told: Mutex::default() }
+        Texts { languages, formats: None, data: None, clock: Clock::Machine, folder: folder.into(), domains: Mutex::default(), told: Mutex::default() }
     }
 
-    /// Writes numbers as another language's region does (`de-CH`), whatever language the text is in.
+    /// With how dates, lists and the rest are written. Without it they have a plain form that is
+    /// the same in every language.
+    pub fn with_data(mut self, data: FormatData) -> Texts {
+        self.data = Some(data);
+        self
+    }
+
+    /// With another clock than the machine's.
+    pub fn with_clock(mut self, clock: Clock) -> Texts {
+        self.clock = clock;
+        self
+    }
+
+    /// Writes numbers as another language's region does (`de-CH`), whatever language the text is
+    /// in. Dates and the rest follow that region too, in the words of the text's language. A
+    /// setting of the person's is part of the tag: `de-CH-u-hc-h12` has clocks of twelve hours.
     pub fn with_formats(mut self, formats: &str) -> Texts {
         self.formats = Some(formats.to_owned());
         self
@@ -83,6 +102,18 @@ impl Texts {
             self.tell(format!("no text for the message {} of {}", shown(msg.id()), shown(msg.domain())));
             self.parts(&Msg::english("kit-intl", "This message cannot be shown."))
         })
+    }
+
+    /// A value alone, written as the messages of `domain` write it: `texts.value("updates",
+    /// time, ":date length=long")`. The function and its options are those of a message.
+    pub fn value(&self, domain: &str, value: impl Into<Value>, function: &str) -> String {
+        let value = value.into();
+        let message = Message::parse(&format!("{{$value {function}}}"));
+        debug_assert!(message.is_ok(), "{function:?}: {}", message.unwrap_err());
+        let Ok(message) = message else { return value.as_text().into_owned() };
+        let domain = self.domain(domain);
+        let rules = domain.catalogs.first().map_or(&domain.english, |catalog| &catalog.rules);
+        text_of(&format(&message, &[("value".to_owned(), value)].into(), rules))
     }
 
     /// Says a line on the error output, once. Another process may send any number of messages that
@@ -113,7 +144,14 @@ impl Texts {
     }
 
     fn read_domain(&self, name: &str) -> Domain {
-        let rules = |language: &str, formats: &str| Rules::new(language, self.formats.as_deref().unwrap_or(formats));
+        let rules = |language: &str, formats: &str| {
+            let mut rules = Rules::new(language, self.formats.as_deref().unwrap_or(formats));
+            (rules.formats.data, rules.formats.clock) = (self.data.clone(), self.clock);
+            // A message that a language's catalog lacks is its parent's.
+            let own = with_parents(language).into_iter().rev().filter_map(|tag| self.read_catalog("kit-intl", &tag));
+            rules.own = own.flatten().collect();
+            rules
+        };
         let read = |language: &str, formats: &str| Some(Catalog { messages: self.read_catalog(name, language)?, rules: rules(language, formats) });
         for wanted in &self.languages {
             let tags = with_parents(wanted);
