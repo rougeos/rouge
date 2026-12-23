@@ -10,7 +10,8 @@ compositor's picture of the screen and from what the program told it (the inspec
 - `shadow-beside`: a shadow is seen round the plate, and changes nothing inside it;
 - `opaque`: the compositor's blur off, the plate is the opaque form's very color; on, as before;
 - `dark`: its background follows the look;
-- `on-a-curve`: pushed aside on a curve, it is told where it comes to rest;
+- `on-a-curve`: pushed aside on a curve, it is told where it comes to rest, the blur is there and no
+  longer where the plate was, and back at its place all is as before;
 - `again`: closed and shown again six times, each time another surface, it is as the first time, and
   nothing is told for one that is gone;
 - `corners-not-drawn`: corners that the compositor does not draw: the opaque form, and one line says so.
@@ -151,12 +152,12 @@ def run(scale, work):
 
         say(hasShadow=True, isAside=True)
         t = comes([ASIDE], TINT)
-        moved = rests()
+        moved = rests(points=[(LEFT + 20, 110), (LEFT + 70, 110), (LEFT + WIDE + 20, 110)])
         say(hasShadow=True)
         home = comes([PLACE], TINT)
         rested = rests(plain)
-        check(f"{tag}.on-a-curve", t.get("rects") == [ASIDE] and t.get("fill") == TINT and near(moved[0], plain[0], 40) and home.get("rects") == [PLACE]
-              and all(apart(a, b) <= 1 for a, b in zip(rested, plain)), {"aside": t, "home": home, "seen": rested, "was": plain})
+        check(f"{tag}.on-a-curve", t.get("rects") == [ASIDE] and t.get("fill") == TINT and moved[0][1] < 20 and min(moved[1][1], moved[2][1]) > 190 and home.get("rects") == [PLACE]
+              and all(apart(a, b) <= 1 for a, b in zip(rested, plain)), {"aside": t, "home": home, "left_middle_and_past_the_old_end": moved, "seen": rested, "was": plain})
 
         pid = lambda: text().count("started (pid ")
         starts, same = pid(), []
