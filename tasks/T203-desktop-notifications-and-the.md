@@ -144,6 +144,7 @@ Lean: 1
   - 2. The enter exit animations in the black panel are not the standard animations.
   - 3. The notifcation entrance on desktop is not the standard entrance/exit animation.
 - 2026-12-23T14:27Z agent, state: seen
+- 2026-12-23T14:27Z agent, state: working on it: the softer fade under a notice's buttons, and the standard motion inside the panel and on the banners
 
 ## Done when
 
