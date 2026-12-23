@@ -313,7 +313,7 @@ const AnimatedNumbersPage: FC = () => {
       <Notes>
         <Note>What to look at: a digit that changes rolls out and its replacement rolls in, upward when the value grows and downward when it shrinks (the countdown always rolls down); digits that do not change stay still; a change in the count of digits (9 to 10, 1,000 to 999) slides the rest without a jump. Steady width off: the text's width follows each digit's own width, and the words after it slide. Steady width on (tabular figures): only a change in the count of digits moves anything. Nothing rolls when the number first appears. With reduced motion, nothing travels or blurs and the digits keep a short fade.</Note>
         <Note>Proposals to judge, one a line:</Note>
-        <Note>1. The spring: the standard's Resize, 0.3 s, no bounce (motion-resize; it was 0.35 s with an overshoot under 1%).</Note>
+        <Note>1. The spring: the design's spring-settle, 0.35 s, overshoot under 1%.</Note>
         <Note>2. The roll's fade points: the leaving digit fades from the start of its way and is gone at 75% of it (before this round: whole until 30% of its way, gone at the end); the entering one shows from 30% of its way in.</Note>
         <Note>3. Steady width off by default.</Note>
         <Note>4. Each digit rolls on its own: changes to different digits run together, whatever the others are doing. A digit that changes again while it is still rolling waits until the digit rolling in has been seen, 120 ms into its roll, then rolls on to the latest digit, the one rolling in leaving from where it is: every change shown rolls, never more than 120 ms behind (Queue, which you chose). Retarget, on the switch, puts the new digit on the digit rolling in without a roll.</Note>

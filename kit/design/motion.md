@@ -122,7 +122,7 @@ Durations, with Carbon's own uses: fast-01 70 ms (button, toggle), fast-02 110 m
 
 Every curve, spring and duration in the tokens, the core's defaults, the components and the prototypes, read on `main` at bd752914 and on the branches named.
 
-This is the reading of that day. Since then the core's defaults, CrossFade's box, the animated number and the bar item's title have moved onto the standard set (T291, D229); what is on it is kept in [docs/motion.md](../docs/motion.md), "Appendix: where motion is today".
+This is the reading of that day. Since then the core's defaults, CrossFade's box and the bar item's title have moved onto the standard set (T291, D229); what is on it is kept in [docs/motion.md](../docs/motion.md), "Appendix: where motion is today".
 
 | Where | What moves | Duration | Curve | Token or one-off | Judged by the owner |
 | --- | --- | --- | --- | --- | --- |

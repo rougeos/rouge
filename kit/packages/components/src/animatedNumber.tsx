@@ -27,7 +27,11 @@
 // place's next roll counted in the app's time replaced a digit that had hardly been drawn, the
 // place reading nearly empty for a few frames (T349).
 //
-// The spring is the standard's Resize (`motion-resize`: 0.3 s, no bounce; D229, kit/docs/motion.md).
+// The spring is the number's own, `spring-settle` (0.35 s, overshoot under 1%), not one of the
+// standard set (kit/docs/motion.md): the roll was settled on it with the owner (T283). On the set's
+// Resize, which has no bounce and so a longer tail, the leaving digit is gone before it has been
+// seen for 40% of the roll (test/animated_number.py, `exit-visible`; T291). The row's width is on
+// it too: the leaving digits play the row's spring, and an element has one.
 import { useEffect, useLayoutEffect, useReducer, useRef, type FC } from "react";
 import { notifyOnNextCommit } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -63,7 +67,7 @@ interface Drawn {
 //
 
 // How long a place's roll lasts, for what comes while it rolls: the spring's response.
-const ROLL_MS = 300;
+const ROLL_MS = 350;
 
 // How long a queued digit waits for the roll before it (queue): long enough for that roll's digit
 // to be seen, which then leaves from where it is (a proposal, T283).
@@ -119,7 +123,7 @@ export interface AnimatedNumberProps {
 
 const Layout = tiwi(Row)`
   shrink-0
-  motion-resize
+  spring-settle
   blur-trail-3
 
   ${{
@@ -164,7 +168,7 @@ const Layout = tiwi(Row)`
 
 const Digit = tiwi.text`
   shrink-0
-  motion-resize
+  spring-settle
   blur-trail-3
 
   ${{

@@ -44,11 +44,11 @@ Each entry says what changed, and one of:
   - A dragged element whose `drag` names no spring returns in 0.3 s with no bounce. It was 0.5 s,
     passing its rest by about 7%.
   - The `layout` prop moves in 0.3 s with no bounce. It was 0.45 s, bounce 0.2.
-  - A CrossFade's box and an AnimatedNumber's digits and places move on `motion-resize`, 0.3 s
-    with no bounce. It was `spring-settle`.
-  - **To do:** a box you gave `spring-settle` so that it follows a CrossFade or an AnimatedNumber
-    takes `motion-resize` instead, or it drifts from what it follows. No app in this repository
-    does.
+  - A CrossFade's box moves on `motion-resize`, 0.3 s with no bounce. It was `spring-settle`.
+  - An AnimatedNumber is unchanged: it stays on its own `spring-settle`.
+  - **To do:** a box you gave `spring-settle` so that it follows a CrossFade takes `motion-resize`
+    instead, or it drifts from what it follows. No app in this repository does. A box that follows
+    an AnimatedNumber keeps `spring-settle`.
   - An element that only appears and leaves needs no `motion-*` class.
 
 - **Note. A scroll area appears and leaves on its own motion** (T291). An `enter-*` or `exit-*` on
@@ -586,11 +586,11 @@ Each entry says what changed, and one of:
     10 points above the window's bottom. A Sidebar without `scrollFade` is unchanged.
 
 - **Note. What surrounds an animated size follows only when given the same spring** (T532;
-  docs/protocol.md, "Motion"). A `CrossFade` (with `resize` animated) or an `AnimatedNumber` moves
-  its own size on `motion-resize` (`spring-settle` until 2026-12-23), and what is beside it in the
-  same row follows. A box around it (a row centered in a wider box, a wrapper between it and its
-  row) takes its new size and place at once unless the box is given `motion-resize` too: give it
-  that spring where it should follow.
+  docs/protocol.md, "Motion"). A `CrossFade` (with `resize` animated) moves its own size on
+  `motion-resize` (`spring-settle` until 2026-12-23), an `AnimatedNumber` on `spring-settle`, and
+  what is beside it in the same row follows. A box around it (a row centered in a wider box, a
+  wrapper between it and its row) takes its new size and place at once unless the box is given the
+  same spring too: give it that spring where it should follow.
 
 - **New. A table's icon column can draw its icons filled** (T521; `table.tsx`, `TableColumn`).
   - Set `isIconFilled: true` on the column that has `icon` (the first): its icons are drawn as

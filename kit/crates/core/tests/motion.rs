@@ -53,7 +53,8 @@ fn an_ease_in_curve_times_the_entrance_and_exit_alone() {
     let s = style(json!({"exit": "fade", "presence": {"d": 0.12, "e": [0.4, 0, 1, 1]}}));
     let p = plan(&Props::default(), &s, None);
     assert_eq!(p.change, None);
-    assert_eq!(p.exit, Some(Presence { effect: Transition::Fade, curve: theme::EXIT_CURVE, blur: None, blur_trail: 1.0 }));
+    let ease_in = Curve::Ease { duration: 0.12, bezier: [0.4, 0.0, 1.0, 1.0] };
+    assert_eq!(p.exit, Some(Presence { effect: Transition::Fade, curve: ease_in, blur: None, blur_trail: 1.0 }));
     // It wins over the element's own spring for the entrance and exit.
     let s = style(json!({"enter": "scale", "motion": {"d": 0.3, "b": 0}, "presence": {"d": 0.2, "e": [0, 0, 1, 1]}}));
     let p = plan(&Props::default(), &s, None);

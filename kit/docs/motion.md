@@ -158,14 +158,15 @@ Resize: yes."), marked "on the set" in the tables, with what they were:
 
 - an entrance or an exit with no spring of its own: Appear;
 - a drag's return when it names none, and the `layout` prop's default: Follow and Resize;
-- CrossFade's box, the animated number's roll and places, the bar item's title width: Resize.
+- CrossFade's box and the bar item's title width: Resize.
 
 Menus, dropdowns and popovers are T760.
 
 **Settled, left as they are** (not reopened): the switch (T147; D229, the owner: "Don't update the
 current switch animation"); the now-playing panel and the shell bar's overlay pill, on their
 "Current" motion (T313, T344, the owner: "0.3s is the right duration, with bounce 0.15 and 50%
-overlap"); the animated number's queue and blur trail, and CrossFade's queue (T283, T342). The
+overlap"); the animated number, its spring, queue and blur trail (T283: on Resize its leaving digit
+is gone before it is seen to roll, measured in T291); CrossFade's queue (T342). The
 lock screen's timings and the window animation are listed by the coordinator as settled; not
 changed here. What the code shows for those two: the lock screen's leaving is a spring of 0.7 s,
 the default of a knob of three (0.5, 0.7, 1 s); the window page's values are its own defaults.
@@ -179,7 +180,7 @@ the default of a knob of three (0.5, 0.7, 1 s); the window page's values are its
 | A drag's return when it names none | `theme.rs` (`DRAG_RETURN_SPRING`) | 0.3 s, no bounce (was 0.5 s, bounce 0.35, about 7% past) | on the set: Follow |
 | A bound value's smoothing; a shared-element morph | `theme.rs` (`BIND_SMOOTHING`, `MATCHED_SPRING`) | 0.35 s; 0.4 s; no bounce | Follow; Move |
 | A bare `transition` | both resolvers | a spring of 0.15 s, no bounce | State |
-| The named springs | `theme.css`, `utilities.css` | `spring-expand` 0.35 s / 0.25; `spring-settle` 0.35 s / 0.15 (neither used by the library now) | Resize |
+| The named springs | `theme.css`, `utilities.css` | `spring-expand` 0.35 s / 0.25; `spring-settle` 0.35 s / 0.15 (the animated number alone uses it now) | Resize |
 | The spring classes | `utilities.css` | `spring` 0.5 / 0.25, `-smooth` 0.5 / 0, `-snappy` 0.3 / 0.1, `-bouncy` 0.55 / 0.45, `-slow` 0.9 / 0.2 | Resize or Move |
 | The toggle and morph tokens | `theme.css` | 250 ms; 300 ms ease-morph | State; Resize |
 | The scroll bar: fade out, widen, a page's glide | `theme.css`, the backend's `scroll_bar.rs` | 240 ms ease-in-out; 85 ms; 0.24 s spring (fitted to AppKit) | left: fitted to the platform |
@@ -190,7 +191,7 @@ the default of a knob of three (0.5, 0.7, 1 s); the window page's values are its
 | Place | Where | Today | Would take |
 | --- | --- | --- | --- |
 | The switch's thumb and track | `switch.tsx` | 250 ms overshoot, played exactly; track 250 ms | settled: left |
-| The animated number's roll and places | `animatedNumber.tsx` | 0.3 s, no bounce (was `spring-settle`); the queue 120 ms into a roll | on the set: Resize (the queue is settled) |
+| The animated number's roll and places | `animatedNumber.tsx` | `spring-settle`; the queue 120 ms into a roll | settled: left |
 | CrossFade's fade and box | `crossFade.tsx` | 250 ms ease-out, run as a 0.25 s spring; the box 0.3 s, no bounce (was `spring-settle`) | the fade: Appear; the box, on the set: Resize |
 | Dialog, popover, tooltip, menu, select, the launcher's panel | `dialog.tsx`, `popover.tsx`, `tooltip.tsx`, `menuList.tsx` | no motion (D70) | Appear, if ever given one |
 | Sidebar disclosure, segmented control, checkbox, radio, slider, buttons | the components | no motion (D62) | State or Resize, if ever |
