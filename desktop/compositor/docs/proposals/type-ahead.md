@@ -247,7 +247,7 @@ a piece of the shell and two clients, each seen to fail first:
 
 ## 11. To be decided
 
-The kit coordinator's first word on each (2026-12-23), before a full reading of this page:
+The kit coordinator's first word on each (2026-12-23):
 
 1. **Whether to build it, and for the launcher and the dock only.** Yes, with the launcher (T143) and not before.
 2. **The time.** 5 s from the press. To be put to the owner.
