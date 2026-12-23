@@ -38,8 +38,6 @@ Each entry says what changed, and one of:
     boundary's content down, so a window in one closes, and opens again when the data comes.
   - `<ViewTransition>` draws its children and animates nothing: motion is the elements' classes.
   - A ref on a `<Fragment>` stays `null`, and the app's log says so once. Put it on an element.
-  - Known fault: when a boundary waits the first time it is shown, the elements of React's first try
-    are never given back. Avoid it in an app that stays running, until T736 lands.
 
 - **New. `Draggable`, the element that anything the user drags starts from** (T135, D233;
   [drags.md](drags.md)). It is at the pointer in the frame of each input, however busy the app is.

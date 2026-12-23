@@ -24,9 +24,13 @@ export class HostNode {
   seq = 0;
   /** React has said that it is gone (`detachDeletedInstance`). */
   isGone = false;
+  /** The children it was made with, until it is sent (`send`). */
+  firstChildren: Instance[] = [];
+  isSent = false;
   constructor(public id: number, public type: string, public props: Props) {}
 }
 class HostText {
+  isSent = false;
   constructor(public id: number, public text: string) {}
 }
 type Instance = HostNode | HostText;
@@ -944,22 +948,42 @@ function wireImage(image: Props): Props {
   return { ...image, source: { bytes: bytesHeld.get(b)?.id ?? 0 } };
 }
 
+/** An element of a render that React may still give up: a boundary that waits, a transition that a
+ *  press interrupts, an error that is caught. React never says so (T736), so until the commit
+ *  (`send`) nothing but React holds it: not `nodes`, not the host, not a picture's bytes. */
 function create(type: string, props: Props): HostNode {
-  const kind = KINDS[type];
-  if (type === "image") holdBytes(bytesOf(props));
-  if (!kind) throw new Error(`<${type}> is not an element of ours (use view, text, input, scroll, vlist, tlist or icon)`);
+  if (!KINDS[type]) throw new Error(`<${type}> is not an element of ours (use view, text, input, scroll, vlist, tlist or icon)`);
   const node = new HostNode(thread.nextId++, type, props);
-  nodes.set(node.id, node);
-  stats.nodes = nodes.size;
-  if (props.draggable) handles.set(node, undefined);
   node.wire = toWire(type, props, true);
-  ops.push(["c", node.id, kind, node.wire]);
-  if (type === "input") {
-    node.nativeValue = props.value ?? props.defaultValue ?? "";
-    if (node.nativeValue) ops.push(["v", node.id, node.nativeValue, 0]);
-  }
-  if (type === "tlist") syncRecords(node, [], props.items ?? []);
   return node;
+}
+
+/** Makes an element and what is in it known, here and to the host, the first time a commit names
+ *  it: where it is placed, or hidden (React hides before it places what is around). */
+function send(n: Instance) {
+  if (n.isSent) return;
+  n.isSent = true;
+  if (n instanceof HostText) {
+    ops.push(["c", n.id, "raw", { text: n.text }]);
+    return;
+  }
+  const { id, type, props, wire, firstChildren } = n;
+  for (const child of firstChildren) send(child);
+  nodes.set(id, n);
+  stats.nodes = nodes.size;
+  if (props.draggable) handles.set(n, undefined);
+  if (props.image) {
+    holdBytes(bytesOf(props));
+    wire.image = wireImage(props.image); // its bytes have their number only now
+  }
+  ops.push(["c", id, KINDS[type], wire]);
+  if (type === "input") {
+    n.nativeValue = props.value ?? props.defaultValue ?? "";
+    if (n.nativeValue) ops.push(["v", id, n.nativeValue, 0]);
+  }
+  if (type === "tlist") syncRecords(n, [], props.items ?? []);
+  for (const child of firstChildren) ops.push(["a", id, child.id, 0]);
+  n.firstChildren = [];
 }
 
 /** A template list's records go as a splice of what changed, compared by identity (rows of a
@@ -1032,14 +1056,10 @@ export const hostConfig: any = {
   warnsIfNotActing: false,
 
   createInstance: (type: string, props: Props) => create(type, props),
-  createTextInstance(text: string) {
-    const n = new HostText(thread.nextId++, text);
-    ops.push(["c", n.id, "raw", { text }]);
-    return n;
-  },
+  createTextInstance: (text: string) => new HostText(thread.nextId++, text),
   appendInitialChild(parent: HostNode, child: Instance) {
     if (child instanceof HostNode) child.parent = parent;
-    ops.push(["a", parent.id, child.id, 0]);
+    parent.firstChildren.push(child);
   },
   finalizeInitialChildren: () => false,
   commitMount: () => {},
@@ -1070,16 +1090,20 @@ export const hostConfig: any = {
   clearContainer: () => {},
   appendChild(parent: HostNode, child: Instance) {
     if (child instanceof HostNode) child.parent = parent;
+    send(child);
     ops.push(["a", parent.id, child.id, 0]);
   },
   appendChildToContainer(_c: unknown, child: Instance) {
+    send(child);
     ops.push(["a", 0, child.id, 0]);
   },
   insertBefore(parent: HostNode, child: Instance, before: Instance) {
     if (child instanceof HostNode) child.parent = parent;
+    send(child);
     ops.push(["a", parent.id, child.id, before.id]);
   },
   insertInContainerBefore(_c: unknown, child: Instance, before: Instance) {
+    send(child);
     ops.push(["a", 0, child.id, before.id]);
   },
   removeChild(parent: HostNode, child: Instance) {
@@ -1122,12 +1146,14 @@ export const hostConfig: any = {
     if (type === "image") releaseBytes(bytesOf({ image: prevImage }));
   },
   hideInstance(node: HostNode) {
+    send(node);
     ops.push(["u", node.id, { style: { ...(node.wire.style ?? {}), hidden: true } }]);
   },
   unhideInstance(node: HostNode) {
     ops.push(["u", node.id, { style: node.wire.style ?? null }]);
   },
   hideTextInstance(node: HostText) {
+    send(node);
     ops.push(["t", node.id, ""]);
   },
   unhideTextInstance(node: HostText, text: string) {
