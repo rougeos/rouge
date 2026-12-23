@@ -1,11 +1,11 @@
 ---
 id: T938
 title: Files — Keep useful list thumbnails after browsing large icons
-status: in-progress
+status: done
 owner: Files thumbnail agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:29Z
+updated: 2026-12-23T17:31Z
 parent: T524
 ---
 
@@ -42,3 +42,9 @@ Reuse the T934 image helper and Kit T768 where feasible. Use scratch storage and
 - 2026-12-23T17:28Z checked: Recommend a starting limit and how the two views should share it. Return the evidence for the owner decision. Leave real persistence disabled.
 - 2026-12-23T17:29Z Reviewed the three repeated trials with 12 rows at a time. Under a 2 MiB compressed image limit the flexible split retained all 60 list thumbnails and 39 grid entries. The fixed split kept 30 grid entries. With only recent use, 41 grid entries remained and every list thumbnail was lost.
   - The first 12 list entries took 25 ms with protection and 57 ms without. Reading all 60 took 46 and 233 ms respectively. The proposed limit and removal policy are with the owner in T939.
+- 2026-12-23T17:31Z done
+
+## Result
+
+Results on main in bf7e28ccf. With a 2 MiB test limit a flexible allowance kept all 60 list entries at the cost of two grid hits. The full list took 46 ms on return, against 233 ms with only recent use.
+Tests used generated JPEGs, temporary storage and simulated display bindings. Retention remains with the owner in T939.
