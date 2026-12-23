@@ -21,7 +21,7 @@ sys.path.insert(0, HERE)
 from kitapp import App, centre, pointer, send_input, window_rect  # noqa: E402
 from checks import check, failures  # noqa: E402
 from driving import click, key  # noqa: E402
-from behaviour import bounds, focused, node, out, text_in  # noqa: E402
+from reading import bounds, focused, node, out, text_in  # noqa: E402
 
 
 def header_press_checks(a):

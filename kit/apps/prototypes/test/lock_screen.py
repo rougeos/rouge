@@ -28,7 +28,7 @@ sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App  # noqa: E402
 from checks import check, failures  # noqa: E402
 from driving import key, typed, click, wait_for  # noqa: E402
-from behaviour import node, walk, focused, bounds  # noqa: E402
+from reading import node, walk, focused, bounds  # noqa: E402
 
 # How long the flakes glide after locking, in seconds (the entry's settled value): the field has
 # the keyboard well before that.

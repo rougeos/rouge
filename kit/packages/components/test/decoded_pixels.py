@@ -27,7 +27,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from driving import wait_for  # noqa: E402
-from behaviour import node, out  # noqa: E402
+from reading import node, out  # noqa: E402
 from images import near, read_ppm, screenshot_ppm  # noqa: E402
 from kitapp import App, RUN  # noqa: E402
 

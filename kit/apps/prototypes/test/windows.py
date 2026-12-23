@@ -26,7 +26,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App, find, window_rect  # noqa: E402
 from checks import check, failures  # noqa: E402
-from behaviour import walk  # noqa: E402
+from reading import walk  # noqa: E402
 
 # A middle size, between the minimum and the session's display (1920x1080 at scale 1).
 MIDDLE = (1280, 800)

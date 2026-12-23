@@ -19,7 +19,7 @@ sys.path.insert(0, HERE)
 from kitapp import App, find, pointer, window_rect  # noqa: E402
 from checks import check, failures  # noqa: E402
 from driving import key, wait_for  # noqa: E402
-from behaviour import out, walk  # noqa: E402
+from reading import out, walk  # noqa: E402
 import caret as C  # noqa: E402
 
 

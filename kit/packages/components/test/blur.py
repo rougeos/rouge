@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import App, blurred, centre, pointer  # noqa: E402
 from checks import check, failures  # noqa: E402
-from behaviour import out  # noqa: E402
+from reading import out  # noqa: E402
 
 ROW = re.compile(r"^plain-[in]\d+$")
 

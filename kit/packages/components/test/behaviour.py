@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from kitapp import App, find, centre, pointer, window_rect, send_input  # noqa: E402
 from checks import failures, check, not_judged  # noqa: E402,F401
 from driving import key, typed, click, wait_for, modclick, chord  # noqa: E402,F401
+from reading import out, node, walk, focused, bounds, in_view, MENU_ROW, item_rows, text_in  # noqa: E402,F401
 import interrupted  # noqa: E402
 import rings  # noqa: E402
 import focusring  # noqa: E402
@@ -22,37 +23,10 @@ import chevron  # noqa: E402
 import spacepress  # noqa: E402
 import toolbar_title  # noqa: E402
 
-def out(a, name):
-    # The output's name is "out-<name>=<value>" (never empty, so it does not fall back to its text).
-    n = find(a.tree(), f"out-{name}")
-    label = n and n.get("label")
-    return label[len(f"out-{name}="):] if label and label.startswith(f"out-{name}=") else label
-
-
-def node(a, id):
-    return find(a.tree(), id) or {}
-
-
-def walk(n, acc=None):
-    acc = [] if acc is None else acc
-    acc.append(n)
-    for c in n.get("children", []):
-        walk(c, acc)
-    return acc
-
-
-def focused(a):
-    return [n.get("id") for n in walk(a.tree()) if "focused" in (n.get("states") or [])]
-
-
 def inside(a, root, ids):
     r = find(a.tree(), root)
     sub = {n.get("id") for n in walk(r)} if r else set()
     return bool(ids) and all(i in sub for i in ids)
-
-
-def bounds(a, id):
-    return (find(a.tree(), id) or {}).get("bounds")
 
 
 def overlays(a):
@@ -839,15 +813,6 @@ def joined_separator_checks(a):
     print(f"  (joined separator pictures: {d})")
 
 
-def in_view(a, list_id, row_id):
-    for _ in range(10):
-        if bounds(a, row_id):
-            break
-        time.sleep(0.15)
-    lb, rb = bounds(a, list_id), bounds(a, row_id)
-    return bool(lb and rb and rb[1] >= lb[1] - 0.5 and rb[1] + rb[3] <= lb[1] + lb[3] + 0.5), [lb, rb]
-
-
 def table_checks(a):
     """The table and the list (src/table.tsx, src/list.tsx, src/selection.ts): AppKit's selection
     rules with real pointer and keyboard input, sorting, keeping the cursor in view, accessibility."""
@@ -1062,7 +1027,6 @@ def press_shows_inside(a):
         time.sleep(0.4)
 
 
-MENU_ROW = 24  # a menu row: the regular control's height (scale.ts; menu-entry.ts MENU_SIZE)
 SUBMENU_GAP = -4  # a submenu's edge from its menu's (menu-entry.ts): 4 pt over it (the owner, T337)
 ROW_END_PAD = 10  # a menu row's end padding (menuList.tsx, Row)
 
@@ -1088,25 +1052,6 @@ def row_end(a, id):
     b = n.get("bounds")
     ends = [c["bounds"][0] + c["bounds"][2] for c in walk(n) if c is not n and c.get("role") == "text" and c.get("bounds")]
     return (max(ends) if ends else None), (b[0] + b[2] - ROW_END_PAD if b else None)
-
-
-def item_rows(a):
-    """Every open menu-like surface in the window (a menu, context menu, submenu, menu bar menu,
-    or a select's list) and the height of each of its rows."""
-    out = {}
-    for n in walk(a.tree()):
-        role, id = n.get("role"), str(n.get("id", ""))
-        if role == "menu" or (role == "listbox" and id.endswith("-list")):
-            out[id] = [(c.get("id"), (c.get("bounds") or [0, 0, 0, None])[3]) for c in walk(n) if c.get("role") in ("menuitem", "option")]
-    return out
-
-
-def text_in(n, text):
-    """The bounds of the text `text` drawn inside `n` (its own text node), or None."""
-    for c in walk(n or {}):
-        if c is not n and c.get("label") == text and c.get("bounds") and c.get("role") not in ("option", "menuitem", "button", "listbox", "menu"):
-            return c["bounds"]
-    return None
 
 
 def menus():

@@ -51,7 +51,7 @@ def flow(win, name, act, moving=(), scrolling=False, least=0.0, known=None, thro
 
 def first_folder(a):
     """The id of the first row of the Files table that is a folder."""
-    from behaviour import node, walk
+    from reading import node, walk
     lst = node(a, "files-table-list")
     rows = [n for n in walk(lst) if n.get("role") == "row"] if lst else []
     return next((r["id"] for r in rows if "Folder" in (r.get("label") or "")), None)
