@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T17:53Z
+updated: 2026-12-23T11:08Z
 ---
 
 ## Goal
@@ -31,3 +31,6 @@ Read on the lab PC's image the same day: UPower is in the image and its service 
   - It also offers GetHistory and GetStatistics, and charge thresholds (ChargeThresholdSupported, EnableChargeThreshold, under its polkit action).
   - The finding: its history folder, /var/lib/upower, is on the image's temporary /var (spec 04: only named state persists). So on our image today the history is lost at every restart. Ten days of history needs either that folder kept on the machine's area, or a recorder of ours.
   - Not read: how long UPower keeps history and at what interval (its source), any of it on a machine with a battery, app energy by cgroup
+- 2026-12-23T11:08Z Coordinator: the owner, 2026-12-23, on the review of Omarchy (T607, point 4): 'Yes, let's have a comprehensive battery/power panel in settings.'
+  - So two things join this task: what the last sleep used, and a charge limit.
+  - The charge limit has a source already where the hardware offers it (UPower's thresholds, seen in the image). What a sleep used needs the level read before and after each sleep: no record of it exists yet.

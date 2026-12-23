@@ -5,7 +5,8 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T08:04Z
+updated: 2026-12-23T09:49Z
+blocked: the laptop trial: the owner looks at a real window whose chrome shows the wallpaper through
 ---
 
 ## Goal
@@ -421,3 +422,35 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - The new cases pass at both scales (light and dark over two known colors, repainted, the first frame, a panel that jumps, a panel alone).
   - The control, main's backend under the new check: 35 pass, 10 fail, as wanted.
   - The fault: on a resize the new strip shows the tint over a backdrop that is not blurred, for one frame. Likely cause, not yet confirmed: the new rectangle is told one commit after the resized frame; our opaque background hid that before.
+- 2026-12-23T08:09Z The resize's flash: cause confirmed in the code, fixed in a90f02d5a on kit/t530-chrome-ground (signed, [skip ci]), not yet run.
+  - Cause: the resized content and the new rectangle were not in the same commit. The rectangle was told after the frame was drawn, so it went with the next one.
+  - Fix: the rectangle is told before the frame is painted, from its layout, on every frame. An element that moves on a curve is still told one frame late.
+  - The same commit matches our shape and material objects to a window by address and by the surface being alive, for an app whose window is closed and opened again.
+  - Job 20261223-080934-74d5 runs the check three times, then twice with the backend as it was before, and measures what the extra layout read costs a resize.
+- 2026-12-23T08:28Z Job 20261223-080934-74d5 (a90f02d5a), exit 1: the resize's flash is gone; two faults left, both in the test code.
+  - With the fix, three runs: 49 pass, 1 fail each. resized-no-stale passes at both scales, and no rectangle is told late through an opening, a resize and a jump.
+  - The control, the backend before, twice: 43 pass, 7 fail, resized-no-stale among them at both scales.
+  - The one failure with the fix is the new case of a window opened again: it stopped on a folder that already existed, so it has judged nothing.
+  - The resize's cost was not measured (an inspect request that does not exist), and that stopped the two scenes of Files at scale 1 before their pictures.
+- 2026-12-23T08:28Z Both test faults fixed in 3030d1f2c (signed, [skip ci]); job 20261223-082814-af97 runs the same list again.
+- 2026-12-23T08:46Z Job 20261223-082814-af97 (3030d1f2c), exit 0: 5 unit cases of 5, the material check 50 of 50 in three runs, 12 pictures of Files.
+  - The control, the backend before, twice: 44 pass, 6 fail, the resize's flash among them at both scales.
+  - A window opened again: passes with the fix, and with the control too (12 closes), so the fault feared there was not seen. The liveness test stays as a precaution, and the check's text says so.
+  - A resize's cost, Files, one measurement each: 60 views for 20 resizes against 40. Median 0.07 ms of view and 0.75 ms of update a frame, against 0.06 and 0.69.
+  - Seen in the pictures: on the software painter at scale 2 the app's window has square corners. The set taken before this fix has them too. Every other picture is round.
+  - Likely T377's known limit (a buffer shown through a viewport); the next job prints the compositor's own reason.
+  - Merged with main in 206a4655e (T623 changed the same file); job 20261223-084603-2161 checks the merged tree with the material, shape, lifetime and compositor-gone parts.
+- 2026-12-23T08:46Z The coordinator looked at the new pictures of the real Files window, 2026-12-23: light and dark at scale 2 on the GPU painter, beside the same from before the fix.
+  - The chrome now shows the wall and the window behind it, blurred, and the content card stays solid. Before the fix the chrome was plain white.
+  - Without a GPU, at scale 2, the window's corners are square. That is older than this change and goes to T563.
+  - Next: the merged tree's checks, then the joint hosted run.
+- 2026-12-23T08:46Z Coordinator's ruling on the pictures (agentcom #4588): the chrome is the blurred material on both painters, the content card solid, the corners round on the GPU painter.
+  - The square corners on the software painter at scale 2 go to T563, not held here.
+  - The head goes into the next joint tree once job 20261223-084603-2161 is green.
+- 2026-12-23T08:55Z Head 206a4655e is in the joint tree kit/joint-train-1223b (49e70324d); the coordinator reads its full run. Nothing is pushed to this branch until then.
+  - Job 20261223-084603-2161 stopped while queued, at the coordinator's word: the joint run covers the same merge. So the merged tree was not checked on its own.
+  - The square corners are written into T563.
+- 2026-12-23T09:48Z On main as bea912c79: a real app window's chrome shows the blur of what is behind it, on our compositor. Run 51291503298: the 50 material checks pass at both scales on arm64 (x86_64 has no compositor in that part).
+  - Left: the owner looks at a real window, at the laptop trial.
+- 2026-12-23T09:48Z blocked: the laptop trial: the owner looks at a real window whose chrome shows the wallpaper through
+- 2026-12-23T09:49Z Landed on main as bea912c79 (the coordinator read run 51291503298: 50 material checks pass at both scales). The agent's scratch folder build/t530 and the worktree in it are removed. What is left is the trial on the laptop, which is the coordinator's.

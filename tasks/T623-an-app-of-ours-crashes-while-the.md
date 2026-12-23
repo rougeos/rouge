@@ -1,11 +1,11 @@
 ---
 id: T623
 title: An app of ours crashes while the compositor goes away under it
-status: in-progress
+status: done
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:26Z
+updated: 2026-12-23T08:30Z
 ---
 
 ## Goal
@@ -57,3 +57,12 @@ The owner's rule (D86): a single app should never be able to crash the desktop; 
 - 2026-12-23T07:26Z With both places changed (9735ba1e), on the merged head: the shaped window ends with status 1 and the renderer's line in 80 of 80 rounds, and in 400 of 400 in a longer count. The plain one: 80 of 80. The shape and material parts pass.
   - Left open: a narrow race between the material's reading thread and the renderer closing its display, read in the code and not seen in any round. An open popup in a surface of its own (off by default) was not tried.
   - Reported to the coordinator, who starts the hosted run.
+- 2026-12-23T08:30Z done
+
+## Result
+
+When the compositor ends under a running app, the app now ends with a clean status and no crash report.
+
+The fault was ours: two objects were destroyed on a connection that was already gone. They are now forgotten instead.
+
+160 of 160 on arm64, on both painters (run 51276014227); the x86_64 runner does not judge it. On main at 790fc3d2; the apps and the Mac side are told.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T08:08Z
+updated: 2026-12-23T09:52Z
 waiting: the owner
 parent: T102
 preview: canvas kit/t650-shared-panel: Quick Look
@@ -59,6 +59,7 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
   - Try Space on a picture, move with Up and Down, then press Escape. Try the eye button too. I checked the picture changes offscreen with sample data. I haven’t tested live keys or clicks in this Files preview.
   - Kit is tracking a blank picture that may appear when the same file is reopened immediately.
   - your turn: How do the opening motion, picture changes and return to the list feel?
+- 2026-12-23T08:19Z agent: Kit’s fix for pictures getting stuck on Loading is now in the same preview. Switching pictures and returning to the first one worked in the offscreen sample. Live key presses and immediate reopening still need checking.
 
 ## Done when
 
@@ -165,3 +166,32 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
   - The local file trial is solely for evidence. Keep it on disposable fixtures while Kit prepares the shared operation.
 - 2026-12-23T08:08Z Agreed on a small shared open-file type with Kit. T681 borrows it until completion, including cancellation. Quick Look closes the file it receives. The thumbnail caller checks whether the item is current and closes its own file.
   - T690 still needs implementation and the Linux checks. The proposed macOS implementation has a weaker check for device replacement, so keep its fixtures disposable.
+- 2026-12-23T08:09Z The isolated Linux arm64 trial passed eight generated cases. A link, directory and FIFO substituted just before pinning caused no read-open. Another regular file and a replaced parent were refused. Cancellation during the read-open closed the parent, pin and file.
+  - Linux headers and the target definitions for both architectures agree on O_PATH as 1 << 21. Node 24 on arm64 lacks the named flag but accepted the numeric value. The shared host mount rewrote non-text names in the first trial. A private Linux tmpfs under build preserved them. The exact byte key and its text lookalike stayed distinct there.
+  - Sent the evidence to Kit T690. No x86 runtime or live device was exercised. Keep the trial out of the app while Kit supplies the operation.
+- 2026-12-23T08:10Z Kit T690 will supply the regular-file operation and initial file metadata. Keep this trial separate. When integrating, retain ownership of the child until all temporary handles have closed. Otherwise a failed parent close could interrupt handoff and leak the child.
+  - The isolated source passed the Files typecheck and whitespace check. Runtime coverage so far is Linux arm64 only.
+- 2026-12-23T08:18Z Confirmed Kit T672 on main at 44b75403. It covers changing a picture in the same box and replacing an image that has the same test identifier. The repeated-picture fix in 85c87962c is separate and has passed the grouped offscreen reproductions in T659. Kit will verify and land it separately.
+- 2026-12-23T08:19Z Applied only Kit’s 85c87962c reconciler to the inactive design checkout. The existing Quick Look entry and all Files and component changes stayed in place.
+  - Files typechecking and offscreen draws passed. All eight frames of the selection and loading sequences match the earlier reviewed draws byte for byte. High noon returned unchanged after Last light and Dawn.
+- 2026-12-23T08:41Z The shared file reader trial passed 46 checks, including opening a foreground picture while the thumbnail slot was busy. The real Kit open operation and decoder were represented by stand-ins.
+  - Asked Kit how Quick Look should discard a picture if an in-place edit reaches disk before the watcher reports it. The caller can check the source after a borrowed decode. The panel currently owns closing the file.
+- 2026-12-23T08:42Z Recommended that Kit check the open file before and after decoding, retry once if it changed and end the wait without displaying a result known to be unstable. The Kit coordinator is reviewing this.
+  - Files needs to refresh the panel when the selected entry changes under the same name. A held file alone cannot identify a replacement. Keep checks of the current listing for stored thumbnails. Avoid reading metadata for every entry.
+- 2026-12-23T08:42Z Kit confirmed the revised rule. If the file changes during the first read, keep its thumbnail and retry from the beginning of the same open file. A second change ends the wait with the ordinary icon and unavailable message. A new item id can try again.
+  - Kit T681 will check that decoding twice from the same open file works. Files must give the panel a new id for a known change to the selected source. Without a watch event, reopening can be necessary.
+- 2026-12-23T08:44Z The isolated cache trial detected a JPEG replaced under the same name without reading every file’s metadata. A PDF replaced under the same name kept its old row even after the event. Staging a focused refresh fix under T524. This does not choose which formats ship in Quick Look.
+- 2026-12-23T09:09Z Kit landed the repeated-picture fix on main in 78c7ccb51. The design checkout already carries that change alongside the pending panel and keyboard work.
+  - Checking the handoff from Files to the panel on generated files. The panel asks to open an item only once per identifier. A folder refresh after an unrelated rename must not strand that request.
+- 2026-12-23T09:12Z Reproduced a false unreadable result in three cases. An unrelated rename could reach disk before the folder event, a refresh could finish during opening, or it could keep the existing snapshot.
+  - The trial used the real T102 picture hook with simulated React and generated files. Trying one retry in Files if the exact row survives the refresh. T102 currently tries images only.
+- 2026-12-23T09:13Z Kit agreed to pass the cancellation signal to the opener. The panel closes any file that still arrives late.
+  - The false unreadable result comes from the directory check in the staged Files reader. A refresh can discard the request before the file is opened. Compare the selected file alone where possible, preserving the directory and exact row checks.
+- 2026-12-23T09:16Z The revised reader passed all three cases. A change in the folder now prompts one comparison of the selected file, with no scan or wait for a notification. An ordinary open still reads the file once.
+  - Reviewed the 18 generated Quick Look cases. On arm64 Linux, 74 checks passed and three native rename checks were skipped. Median open to handoff was 0.073 ms normally and 0.391 ms after a rename with no event. These timings exclude decoding and drawing.
+  - The first fixture used a stand-in opener that looked up the generated path directly. Requested one more check opening relative to the supplied parent while the folder itself is replaced.
+- 2026-12-23T09:21Z Reviewed the new Linux arm64 fixture and its ten passing cases. It used the supplied directory handle and exact filename bytes. Replacing the parent stopped the second open. Replacing the file between opens discarded the result. Each file closed once.
+  - A replacement before the first open is the first version Files can identify in the absence of a watch event. The current source is read. A later event gives the row a fresh identifier.
+  - The staged caller typechecks with Kit 880076193. Native opening, decoding and input in the installed app remain open.
+- 2026-12-23T09:52Z The Kit candidate in f2f2b5fe9 can show the same decoded thumbnail as the selected row. Files owns it while Quick Look uses it, even if the row scrolls away. The panel also passes the cancellation signal into the file opener.
+  - Use the matching sample data when updating both designs. Opening personal files still depends on the confined decoder in T681.

@@ -32,6 +32,8 @@ use napi_derive::napi;
 #[cfg(feature = "web")]
 mod web;
 mod here;
+#[cfg(unix)]
+mod fs;
 
 /// The backend this module is built with: the one place that chooses it.
 fn backend() -> &'static impl Backend {
@@ -55,6 +57,8 @@ fn window(title: String, width: f64, height: f64, args: Vec<String>) -> WindowSp
         shell: std::env::var("KIT_SHELL").is_ok_and(|v| v == "1"),
         runs_without_window: std::env::var("KIT_RUNS_WITHOUT_WINDOW").is_ok_and(|v| v == "1"),
         starts_windowless: std::env::var("KIT_WINDOWLESS").is_ok_and(|v| v == "1"),
+        // Our checks' only (docs/environment.md); the launcher keeps it from the app's code.
+        test_shows_before_content: std::env::var("KIT_TEST_SHOW_BEFORE_CONTENT").is_ok_and(|v| v == "1"),
     }
 }
 
@@ -157,6 +161,49 @@ pub fn put_bytes(id: f64, data: napi::bindgen_prelude::Uint8Array) {
 #[napi]
 pub fn drop_bytes(id: f64) {
     kit_core::image::drop_bytes(id as u64);
+}
+
+/// JavaScript's hold on pixels decoded elsewhere (`kit_core::image::put_pixels`, docs/images.md),
+/// until it lets go of them or is collected; what draws them has its own.
+#[napi(custom_finalize)]
+pub struct HeldPixels(Option<std::sync::Arc<kit_core::image::Pixels>>);
+
+#[napi]
+impl HeldPixels {
+    /// Their number in an `image` prop or a record; 0 once released.
+    #[napi(getter)]
+    pub fn id(&self) -> f64 {
+        self.0.as_ref().map_or(0.0, |p| p.id as f64)
+    }
+
+    #[napi]
+    pub fn release(&mut self, env: &Env) -> Result<()> {
+        if let Some(p) = self.0.take() {
+            env.adjust_external_memory(-(p.rgba.len() as i64))?;
+        }
+        Ok(())
+    }
+}
+
+impl ObjectFinalize for HeldPixels {
+    fn finalize(mut self, env: Env) -> Result<()> {
+        self.release(&env)
+    }
+}
+
+/// JavaScript thread: a picture's pixels, checked and copied here once, so the interface may let its
+/// array go; or the kind of failure they are refused for. The engine is told of their size: it sees
+/// only a small object, and would collect a hundred large pictures no sooner than a hundred small
+/// ones.
+#[napi]
+pub fn put_pixels(env: &Env, width: f64, height: f64, rgba: napi::bindgen_prelude::Uint8Array) -> Result<Either<HeldPixels, String>> {
+    match kit_core::image::put_pixels(width, height, &rgba[..]) {
+        Ok(p) => {
+            env.adjust_external_memory(p.rgba.len() as i64)?;
+            Ok(Either::A(HeldPixels(Some(p))))
+        }
+        Err(kind) => Ok(Either::B(kind.name().to_string())),
+    }
 }
 
 /// Any thread, synchronous: values the drawing thread publishes (docs/protocol.md, requests).
@@ -334,26 +381,11 @@ pub fn close_on_exec(fd: i32) -> bool {
     }
 }
 
-/// Dev setting (T343): which form of the autocorrect rule corrects in this process while the
-/// owner chooses one: `measured` (the default), `common-typos` or `common-slips`
-/// (crates/autocorrect). Set from the canvas; not an interface to write an app against, and
-/// removed (or made a system setting) once the owner has chosen.
-#[napi]
-pub fn dev_autocorrect_variant(name: String) -> Result<()> {
-    let variant = match name.as_str() {
-        "measured" => kit_autocorrect::Variant::Measured,
-        "common-typos" => kit_autocorrect::Variant::CommonTypos,
-        "common-slips" => kit_autocorrect::Variant::CommonSlips,
-        _ => return Err(Error::from_reason(format!("no autocorrect variant {name:?}"))),
-    };
-    kit_autocorrect::set_variant(variant);
-    Ok(())
-}
-
 /// Dev setting (T343): on a platform whose spell checker cannot be asked which words it accepts
 /// (macOS), the English autocorrect word list stands in for the dictionary while `on`, so that
-/// the owner can try the rule by typing in the canvas; it is loaded here. Never on our OS.
-/// Removed with `dev_autocorrect_variant`.
+/// the rule can be tried by typing in the canvas; it is loaded here. Never on our OS. Set from the
+/// canvas; not an interface to write an app against, and removed once macOS has a correction of its
+/// own (D216).
 #[napi]
 pub fn dev_autocorrect_stand_in(on: bool) {
     kit_autocorrect::set_dev_stand_in(on);

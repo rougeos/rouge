@@ -1,11 +1,11 @@
 ---
 id: T684
 title: Gradients: a full-screen one with several stops costs too much
-status: queued
-owner: coordinator
+status: in-progress
+owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:56Z
+updated: 2026-12-23T10:17Z
 ---
 
 ## Goal
@@ -20,3 +20,41 @@ Any app or wallpaper with a large gradient pays it, and an older laptop pays mor
 
 - [ ] Measured on its own: one full-screen gradient with two, three and four stops, on the GPU painter, before and after
 - [ ] Each pixel is worked on once, or the reason it cannot be is written down; the pictures do not change
+
+## Log
+
+- 2026-12-23T08:23Z started: Reading how the renderer draws a gradient, then measuring one full-screen gradient alone with two, three and four stops.
+- 2026-12-23T08:25Z Cause confirmed by reading the renderer at our pin; not measured yet.
+  - A linear gradient of N stops is drawn as N-1 quads, each over the whole box. Outside its own part a quad still computes every pixel, gets zero and blends it.
+  - Radial gradients already shrink their inner parts, and the CPU painter already skips the rows outside a part. Only linear gradients on the GPU do not.
+  - The measurement needs a real GPU, which only the development Mac has: asked the coordinator.
+- 2026-12-23T08:36Z Measured before any change: a full-screen gradient's GPU time grows with its stops, and a gradient's pixel costs over twice a flat one's.
+  - GPU time one gradient of 2880 by 1800 pixels adds to a frame, at 60 frames a second (median of 5; the frame without it takes 3.1 ms):
+  - flat color 1.3 ms; two stops 2.9; three 4.4; four 7.9. Diagonal: 2.7, 4.2, 8.6.
+  - The same drawn six deep, for each layer, so that the chip's clock stays high: flat 0.7 ms; two stops 1.7; three 2.3; four 3.6. Diagonal: 1.7, 2.3, 3.5.
+  - Spread of the five frames' figures around the median: within 10% in 11 of the 15 cases, up to 19% in the other four. The third part costs more than the second, and I do not know why.
+  - The three-stop veil alone costs 4.4 ms here, not the 7 read in T310, which was over the gold scene.
+  - Conditions: Apple M5, on mains power, both displays asleep, nobody at the machine, processor load 4 to 20, nice 15. Main's hosted module, off-screen, nothing compiled, 75 runs in shuffled order. The GPU's time is the total macOS keeps per process.
+  - Second cause, by reading: flat fills have a fast pipeline of their own; gradients go through the renderer's general one.
+- 2026-12-23T08:41Z The design is approved: narrower quads in the vertex shader, the fragment shader untouched. A pipeline for gradients will be a task of its own.
+  - Order: the patch, a check on Linux (the GPU painter's gradients against the CPU painter's), one compile on the development Mac, stills old against new byte for byte, then the 75 runs again.
+  - Added by the coordinator: a gradient under a transform or an opacity group, and a box thinner than the stretch between two stops.
+- 2026-12-23T08:49Z The patch is written; its first Linux run is started.
+  - In the renderer's vertex shader, a part of a linear gradient gets a quad over its own stretch, plus a pixel each side. 39 lines in each of the shader's two copies; the code that colors a pixel is untouched.
+  - Simulated in 32-bit floats before any build: 30,000 random boxes (thin, clipped, scrolled far out, two stops at one place). No pixel missed, none drawn twice.
+  - For three stops and more, the pixels worked on for each one seen go from 3.09 to 1.09 (median).
+  - A lasting check: gpu-pictures has a new entry, gradients, the GPU painter against the CPU painter. It holds the two cases the coordinator asked for (turned, shrunk and half-opaque boxes; boxes thinner than a stretch).
+  - The run on the build machine builds three renderers: today's, one broken on purpose, and the patched one, and compares their pictures.
+  - Found on the way, not touched: stop positions (from-50%, via-45%) given in one variant have no effect when the direction is in another variant, and the build says nothing. The style README promises an error for a class that does nothing.
+- 2026-12-23T08:52Z Waiting for a slot on the build machine: the run is eighth of nine in the line (two run at once). Nothing is compiled on the Mac before it is green.
+  - Meanwhile, the "old" pictures for the byte-for-byte comparison are taken with today's module, off-screen: the eight measured cases, the new gradient page at scale 1 and 2, and 80 canvas entries in light and dark (every direction, materials, lock screen, launcher, notifications). All of them come out the same twice.
+- 2026-12-23T09:21Z The Linux run is done, 5 minutes in its slot.
+  - The patched GPU painter draws the same pixels as today's: 0 different of 2.0 million, on the four pages of gpu-pictures, the new gradients page included.
+  - The quad broken on purpose (each edge 1 pixel in instead of out) differs in 10,111 pixels, so the comparison sees that fault.
+  - The new check, gradients on the GPU painter against the CPU painter, fails with the patch AND without it: 1.7 to 1.8% of the pixels differ, at most by 188 of 255. The two painters already draw something on that page differently today. A short run is sending both pictures back to find what.
+  - The type check is clean.
+- 2026-12-23T10:17Z Why the new check failed: the page, not the patch and not a fault in a painter.
+  - All the differences were in the two boxes turned by 12 degrees. The CPU painter turns a layer by quarters only; with the GPU ruled out, it draws any other angle upright, as its own notes say.
+  - The page now turns them by half, which both painters draw, and hides the scroll bars, which fade between two pictures.
+  - The 12-degree boxes stay in the comparison of the old renderer with the new one; there they are the same on Linux, pixel for pixel.
+  - The same run (today's, broken on purpose, patched) is queued again. The compile on the Mac waits for it.

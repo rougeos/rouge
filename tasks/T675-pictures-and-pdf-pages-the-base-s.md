@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T07:44Z
+updated: 2026-12-23T11:07Z
 ---
 
 ## Goal
@@ -61,3 +61,53 @@ The shape (T640's answer):
   - The large size, 1950 by 1300, costs about 10 ms more than the display size; the reduction is 2 ms on four threads.
   - Ended helpers are gone in under a millisecond, 25 a second.
   - The Flatpak part is being tried in a container before the script goes to the test machine.
+- 2026-12-23T07:52Z The page is brought up to the readers' answer: os/docs/picture-helper.md at e2da60c9a on base/picture-helper, with --kinds, the color field, the caller's checks, the bar as measured on the x86_64 machine, and a recommendation for our apps in a Flatpak. The second script for that machine is ready; the program waits for its figures.
+  - Trial figures, aarch64, not our image: the large size 91 ms against 82; the start holds JavaScript's thread 2 ms; an ended helper is gone in 0.5 ms; a sub-sandbox from Flatpak's portal starts in 37 ms, and a kept one answers in 0.6 ms a file.
+- 2026-12-23T07:52Z A mistake of mine in the shared Linux build machine: I cleaned up my trial container with a podman reset as root, and it also cleared podman's running state for everyone.
+  - Two containers of T106 (t106-box, t106-node) are now recorded as stopped, though their processes still run. Each only runs a sleep. Their files, the images and the volumes are still there.
+  - I have not touched them. Way back, not tried: end the two leftover sleep processes, then podman start both.
+- 2026-12-23T07:56Z The coordinator's answer: build it as the page describes. In a Flatpak one sub-sandbox for each file, by an explicit option of the helper, never by falling back. Added: --background, for thumbnails.
+  - Order: the lab figures in the page; the Flatpak test's wrong flag, as its own commit; the program, its element, its image test.
+- 2026-12-23T07:56Z Coordinator: second measurement on the lab PC read: 84 ms at the panel's size, 96 ms at the large one, 100 ms from inside a Flatpak with a sub-sandbox for each file
+  - The build is approved. Ruled: in a Flatpak one sub-sandbox a file, not a kept one; Poppler's command goes into our own framework extension as a later step; --background for thumbnails
+- 2026-12-23T08:05Z Two commits on the branch.
+  - The page has the test machine's figures, a sub-sandbox for each file in a Flatpak, and --background.
+  - The Flatpak test's sub-sandbox case asks for a sandbox (flag 4), and is judged on Flatpak's own record in it: only the third start may say it is one. The Flatpak tests alone run on GitHub, on main's image.
+  - Next: the program.
+- 2026-12-23T08:14Z The program's first draft is written: the helper, four decoders in the sandbox (JPEG, the picture library, its loader under a stricter filter, a PDF page), their limits and system-call lists. It is about to be built and tried in a container of my own.
+- 2026-12-23T08:19Z The program builds and runs in a container of our own aarch64 image.
+  - Every kind in the page's list comes out at the asked size and color, a turned PDF page, a camera's orientation and an AVIF in Display P3 included.
+  - The probe, in the place of the JPEG decoder, of the picture library's loader and of Poppler's command, reaches no file, bus, network, process or environment of the user; run plainly it reaches all of them.
+  - A decoder that never ends is stopped by the time limit. When the reader goes, or the caller is killed, nothing of it is left after 0.02 s.
+  - Not tried yet: in a unit, on x86_64, in a Flatpak, damaged files at random, timings.
+- 2026-12-23T08:23Z The program, its element (TEST image only) and the image test G11 are on the branch. A run builds both architectures and runs G7's machine, which holds G11.
+  - 1,500 files damaged at random, of every kind, each gave a picture or one line of error; none ended a decoder in an unexplained way.
+  - A bomb of a PNG, an SVG that expands for ever, a JPEG over 200 megapixels and a locked PDF each give their own error.
+- 2026-12-23T08:39Z The branch's first run is under way (51285949364). Meanwhile the program is tried in a VM of main's aarch64 TEST image, with the built files laid over: units, the font cache, a Flatpak.
+- 2026-12-23T10:00Z First run of the branch: both images build, the element's own tests pass on both, and G7 to G10 pass. G11 failed on one line of the test itself: it wrote its probe's file into the home folder, which is root's; the file now goes into the account's own folder.
+  - With that, all 43 checks pass in a VM of the aarch64 image, in a signed-in user's session: the probe reaches nothing in any decoder's place, and everything when run plainly; a unit with RestrictNamespaces=yes gets cannotConfine and no pixels.
+  - Next: the helper inside a Flatpak, in the same VM.
+- 2026-12-23T10:05Z The Flatpak test asks for a real sandbox now, and it holds: F5 passes on x86_64 (run 51282594146), so an app's sub-sandbox sees ~/user's rule and its own data's as before.
+  - The run is red all the same: its verdict says "parts with no result: FP" although F1 to F7 passed. That is the verdict's count when the part FP is asked for alone, not the test.
+  - In a VM of the aarch64 image, the helper works inside a Flatpak of ours: every kind but PDF decodes in a sub-sandbox with no network.
+  - A probe in the decoder's place reaches nothing there: not the app's data, no file to write, no port, no bus, no other process.
+  - It refuses with cannotConfine in the app itself, in a plain start by the portal, and in a sub-sandbox that has the app's network.
+- 2026-12-23T10:07Z Pushed the whole candidate with main merged in: the program, its page as built, G11's fix. The full run, naming no job, is started.
+  - The page now says what the Flatpak extension must hold for a PDF: Poppler's two commands and its library, 5.2 MB; every other library is in the platform.
+  - Next: a script for the x86_64 test machine with the program's own times, while the run goes.
+- 2026-12-23T10:09Z Read my own program again as a reviewer would, and closed two gaps. The full run was started again with them.
+  - The sandbox's own root and /dev are file systems in memory, which a decoder could have filled past its memory limit. They are read-only now, and G11's probe tries to write there.
+  - A second page asked of a picture was "failed"; it is "noSuchPage" as the page says, and G11 checks it.
+- 2026-12-23T10:13Z The final program passes all 45 checks in the VM on aarch64, and the Flatpak trial again. Another 1,500 damaged files gave nothing unexplained. The full run is 51305871291.
+- 2026-12-23T10:30Z Waiting for the full run (51305871291): its x86_64 image gives the binaries for the test machine's script, which is otherwise ready.
+- 2026-12-23T10:40Z The script for the x86_64 test machine is packed, with the binaries of the branch's own image: the image test's checks, the program's times, a page of thumbnails, and the helper in a Flatpak. The coordinator runs it. The full run goes on.
+- 2026-12-23T10:57Z Full run 51305871291: images, lints, both tamper groups, memory and two of the update parts are green so far; graphics (G11), accounts and the rest are still running.
+- 2026-12-23T10:57Z The full run is green (51305871291, commit cd07d94e8): every image test, update test and account test, and both lints.
+  - G11 on x86_64: all 45 checks. A probe in each decoder's place reaches nothing of the user's, no bus, no network, no file to write; run plainly it reaches all ten things.
+  - The same 45 pass on aarch64 in a VM, with the program of the same commit laid over main's image.
+  - Ready for both outside readings. Still open: the program's own times on the x86_64 test machine (script packed), and the coordinator's word on them.
+- 2026-12-23T11:07Z Coordinator: ran the picture helper on the lab PC (x86_64, 24 processors) from the branch's own build.
+  - JPEG of 24 megapixels at 1040x650: 90.5 ms (the bar is 100); a thumbnail 76.9 ms; a small artwork 8.7 ms; a PDF page 25.2 ms; AVIF of 24 megapixels 254 ms. In a Flatpak the same JPEG takes 101 to 111 ms.
+  - A fault no run on GitHub can show: PNG, SVG and AVIF fail when the library edits the picture, because it starts one thread per processor and 24 do not fit in the decoder's memory limit. Sent back with the results.
+  - Both outside readings started on cd07d94e8.
+- 2026-12-23T11:07Z The lab machine's run shows a fault that no other run could: on 24 processors, pictures the library edits (a scaled PNG, an SVG, an AVIF in Display P3) fail for lack of room for threads. Confirming the cause before any fix; nothing is pushed while the outside readings run.

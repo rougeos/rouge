@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:00Z
+updated: 2026-12-23T10:44Z
 parent: T594
 ---
 
@@ -20,7 +20,7 @@ Please design a scope check before Kit answers, as suggested in T594. Home for F
 ## Done when
 
 - [ ] Tell Apps how to declare the scope and what error the caller receives. Avoid including private paths in errors.
-- [ ] Check refusal outside Home with no window and with a window open. Keep valid opens of Home and its child folders working.
+- [x] Check refusal outside Home with no window and with a window open. Keep valid opens of Home and its child folders working.
 - [ ] Land and tell OS and Apps which revision enables the image check.
 
 ## Log
@@ -53,3 +53,32 @@ Please design a scope check before Kit answers, as suggested in T594. Home for F
   - One slip: the launcher's declaration tests were run once on the owner's Mac (node only, small temporary folders it removes), against the brief's rule that nothing is tested there. They run on the build machine from now on.
   - Its first job on the build machine: 20261223-075548-1897.
 - 2026-12-23T08:00Z Waiting for a slot on the build machine: job 20261223-075548-1897 was 11th in the line when sent, 10th now. The code, the checks, the documents and the outside readers' prompt are written; nothing else of T630 can go on before the job's result.
+- 2026-12-23T08:19Z First job on Linux (20261223-075548-1897, at 7bfe58e7a):
+  - the change's own checks all pass: launches.within.* 21 of 21, launches.from-bus.not-in-home, the core's unit tests (opens 24, launch 27) and the launcher's node tests (18);
+  - 11 other checks of the launches part failed and 1 was unjudged. The job built the native module without the checks' hooks, my script's mistake, and several of the lines say so. That this explains all of them is not shown yet;
+  - the whole part is run again with the hooks: 20261223-081931-4792.
+- 2026-12-23T08:39Z Ready for the two outside readers, at 761af390e (main merged at 2b2d09d6c, pushed [skip ci]).
+  - The whole launches part with the checks' hooks, at 7bfe58e7a before the merge: 133 PASS, 0 FAIL, 3 UNJUDGED (job 20261223-081931-4792). The first job's 11 failures were its build without the hooks.
+  - The 3 unjudged need a root of their own, which that container lets no process make.
+  - Home is looked for at each open, not once at the start as the design said: a Home made later is taken.
+  - Left: the two readings, a hosted run on the merged head, the landing, then telling Apps (T632) and OS (T631) the revision.
+- 2026-12-23T08:39Z checked: Check refusal outside Home with no window and with a window open. Keep valid opens of Home and its child folders working.
+- 2026-12-23T08:47Z Both outside readers have read the change, 2026-12-23. Neither found a way for a path that leads outside Home to be opened.
+  - One real fault: a Home reached through two links (kept on another disk, for one) would have refused the person's own folders. It is being fixed.
+  - The other points are stronger tests and more exact words. One round, then a joint run with Files' side (T632).
+- 2026-12-23T08:49Z Correction by the coordinator, 2026-12-23: the fault with a Home behind two links cannot happen on our system.
+  - An account's top folder is a read-only mount and user is a subvolume in it (specs/04, section 1.1), so no link can stand on the way.
+  - The change stays with its two forms, as written and as it leads; the note says what is not covered.
+- 2026-12-23T08:50Z Both outside readers answered: no way for a path that leads outside Home to be accepted. Their round, as the coordinator ruled it, is written at 14946abf4, not run yet.
+  - Code: a HOME written with .. names no place.
+  - Checks: the kind of a refused path is never read (counted); a Home that is missing while its account's folder is there; the launcher's variables; another window stays in front; every line of the app's log; all six cases on the command line; the app's whole history after two refused calls.
+  - A Home behind two links was taken, then withdrawn by the coordinator: on our system no link leads to Home. opens.md says so.
+  - Next: one job, with the rule taken out as well, once T693's measurement has ended.
+- 2026-12-23T09:10Z Its check waits for T693's, which goes first (the coordinator's order); one job of mine in line at a time.
+- 2026-12-23T09:40Z main merged in (with T590, T656, T689): b89de8a9f, pushed.
+  - kit-react package (T656) refuses a field it does not know, so opensWithin is now in DECLARED_FIELDS. Without it Files could not have been packaged; main's own test of that list would have failed.
+  - Its check, once T693's has ended, runs all of the cli's tests.
+- 2026-12-23T10:09Z main merged in again (T661's private /tmp, T642, T687, T530): d698c97a8. Its check is in line: 20261223-100918-a1e8
+- 2026-12-23T10:44Z The merged head d698c97a8 on the build machine: the cli's 53 tests and kit-core's 26 of opens pass; the whole launches part 143 PASS, 0 FAIL, 4 UNJUDGED (the container makes no other root).
+  - With the rule taken out 27 launches checks and 2 unit cases fail; with the kind read before the place, 1 unit case.
+  - Sent to the coordinator for the joint branch with Files (T632).

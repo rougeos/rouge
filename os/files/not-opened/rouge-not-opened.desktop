@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Not Opened
+Comment=Stands for the kinds of file that no app opens by a click
+Exec=/usr/libexec/rouge/not-opened %F
+NoDisplay=true
+Terminal=false
+StartupNotify=false
