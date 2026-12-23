@@ -37,8 +37,9 @@ use smithay::{
 
 use crate::{
     clients::Key,
+    feed::Owner,
     launched::{Answer, Asked, Judge, Process, WAITING},
-    state::{ClientState, Comp, WinData, win_id},
+    state::{ClientState, Comp, WinData, client_id, win_id},
 };
 
 /// How long a press counts. Longer than a slow start, because the next press
@@ -68,6 +69,8 @@ const TYPING: Duration = Duration::from_secs(1);
 /// Why a token opens nothing. For the log and the tests, never told a client.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
+    /// A new window that came with no token, and that nobody asked for.
+    NoToken,
     /// The request named no input event.
     NoSerial,
     /// The serial is not of the last press, or not of one sent to this client.
@@ -327,6 +330,16 @@ impl Activation {
         })
     }
 
+    /// For the check: a press of nobody's in particular, and a good token
+    /// for it, as the person's own start of an app gives one.
+    pub fn press_token(&mut self) -> String {
+        self.presses.pressed(Instant::now(), crate::launched::step_now(), false);
+        let press = self.presses.last.as_ref().map(|p| p.number);
+        let (token, data) = self.state.create_external_token(None::<XdgActivationTokenData>);
+        data.user_data.insert_if_missing_threadsafe(|| Grant { press, answer: None, maker: None, gone: Arc::default() });
+        token.as_str().to_owned()
+    }
+
     /// How many tokens are remembered (for the check).
     pub fn tokens(&self) -> usize {
         self.state.tokens().count()
@@ -355,6 +368,19 @@ impl Activation {
             state.remove_token(t);
         }
         true
+    }
+
+    /// The window of `surface` is judged once `answer` is there, or once
+    /// `press` no longer stands. False: too many wait. Another program's for
+    /// the same window waits beside it: either may be the one that was
+    /// started for the press.
+    fn wait_for(&mut self, surface: &WlSurface, press: u64, answer: &Arc<Answer>) -> bool {
+        let is_there = self.unanswered.iter().any(|u| u.surface == *surface && u.press == press && Arc::ptr_eq(&u.answer, answer));
+        if !is_there && self.unanswered.len() < WAITING {
+            self.unanswered.push(Unanswered { surface: surface.clone(), press, answer: answer.clone() });
+            return true;
+        }
+        is_there
     }
 
     /// The window of `surface` has come forward, or is gone: nothing of a
@@ -433,6 +459,69 @@ impl Comp {
         }
     }
 
+    /// The window that has the keyboard, or gets it back when the layer
+    /// surface that took it lets it go; `Err`: a layer surface has it, and
+    /// no window waits for it.
+    fn keyboard_window(&self) -> Result<Option<Window>, ()> {
+        if self.exclusive_layer().is_some() {
+            return self.focus_return.as_ref().and_then(|s| self.window_of(s)).map(Some).ok_or(());
+        }
+        let Some(f) = self.seat.get_keyboard().and_then(|k| k.current_focus()).filter(|f| f.alive()) else { return Ok(None) };
+        match self.feed_owner(&f) {
+            Owner::Window(s) => Ok(self.window_for_surface(&s)),
+            Owner::Layer => Err(()),
+            Owner::Unknown => Ok(None),
+        }
+    }
+
+    /// Whether a new window takes the keyboard whether or not a press asked
+    /// for it: nothing has it, or a window of the same client. One that
+    /// waits for a layer surface to let it go counts as having it, and the
+    /// new one waits in its place (`focus_window`).
+    pub fn opens_in_front(&self, window: &Window) -> bool {
+        match self.keyboard_window() {
+            Ok(None) => true,
+            Ok(Some(w)) => client_id(&w) == client_id(window),
+            Err(()) => false,
+        }
+    }
+
+    /// A new window that does not take the keyboard by itself, just shown: it
+    /// goes directly under the window that has it, so that it covers nothing
+    /// the person is at; a dialog, directly over its parent. If the last press asked for it, by a token or by
+    /// starting its program, it comes forward from there before it is drawn;
+    /// else it asks for attention.
+    pub fn open_unasked(&mut self, window: &Window) {
+        let others = || self.space.elements().filter(move |w| *w != window);
+        let parent = window.toplevel().and_then(|t| t.parent()).and_then(|p| others().find(|w| w.toplevel().is_some_and(|t| *t.wl_surface() == p)));
+        let above: Vec<Window> = match parent {
+            Some(p) => others().skip_while(|w| *w != p).skip(1).cloned().collect(),
+            None => {
+                let top = self.keyboard_window().ok().flatten().or_else(|| others().next_back().cloned());
+                others().skip_while(|w| Some(*w) != top.as_ref()).cloned().collect()
+            }
+        };
+        for w in &above {
+            self.space.raise_element(w, false);
+        }
+        let Some(surface) = window.toplevel().map(|t| t.wl_surface().clone()) else { return };
+        let a = &self.activation;
+        if a.consent.as_ref().is_some_and(|c| c.surface == surface) {
+            self.activation_follow();
+            return;
+        }
+        if a.unanswered.iter().any(|u| u.surface == surface) {
+            return;
+        }
+        // With no token: its program may have been started for the press.
+        let asked = surface.client().and_then(|c| self.dh.backend_handle().get_client_data(c.id()).ok()).and_then(|d| d.downcast_ref::<ClientState>()?.asked.clone());
+        match asked.map(|a| (a.answer.get(), a)) {
+            Some((Some(true), a)) => self.activation_use(Some(a.press), surface),
+            Some((None, a)) if self.activation.wait_for(&surface, a.press, &a.answer) => {}
+            _ => self.ask_attention(window, Refusal::NoToken),
+        }
+    }
+
     /// The window asks for attention: its app wanted it forward and the
     /// person did not ask for it. Nothing moves. Until it has the keyboard,
     /// or is no longer shown.
@@ -444,7 +533,8 @@ impl Comp {
         if let Some(d) = w.user_data().get::<std::cell::RefCell<WinData>>()
             && !std::mem::replace(&mut d.borrow_mut().attention, true)
         {
-            tracing::debug!("window {}: asks for attention (its token opens nothing: {why:?})", win_id(w));
+            tracing::debug!("window {}: asks for attention ({why:?})", win_id(w));
+            self.feed_attention();
         }
     }
 }
@@ -485,17 +575,10 @@ impl XdgActivationHandler for Comp {
         // not another token has been made since (`make_room`).
         let Some(grant) = data.user_data.get::<Grant>().filter(|g| g.remembered(data.timestamp.elapsed())) else { return };
         let (press, is_sure) = grant.press();
-        if let (false, Some(press), Some(answer)) = (is_sure, press, &grant.answer) {
-            let unanswered = &mut self.activation.unanswered;
-            // Another program's for the same window waits beside it: either
-            // may be the one that was started for the press.
-            if unanswered.iter().any(|u| u.surface == surface && u.press == press && Arc::ptr_eq(&u.answer, answer)) {
-                return;
-            }
-            if unanswered.len() < WAITING {
-                unanswered.push(Unanswered { surface, press, answer: answer.clone() });
-                return;
-            }
+        if let (false, Some(press), Some(answer)) = (is_sure, press, &grant.answer)
+            && self.activation.wait_for(&surface, press, answer)
+        {
+            return;
         }
         self.activation_use(press.filter(|_| is_sure), surface);
     }

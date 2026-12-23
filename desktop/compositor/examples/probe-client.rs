@@ -25,8 +25,9 @@
 //!   cursor RGB                                   a 16x16 cursor of that color, set at each pointer enter
 //!   toplevel ... fullscreen                      set_fullscreen before the first commit
 //!   toplevel ... server                          ask for a server frame before the first commit
-//!   extra N W H RRGGBB [newbind]                 N more windows on this connection, mapped (newbind:
-//!                                                on a second xdg_wm_base); answers "extras N"
+//!   extra N W H RRGGBB [newbind] [child]         N more windows on this connection, mapped (newbind:
+//!                                                on a second xdg_wm_base; child: the window is their
+//!                                                parent); answers "extras N"
 //!   toplevel ... bounds                          its first size within the configure's bounds, if no size
 //!   toplevel ... within                          at each `frame` with no size configured, shrunk into the
 //!                                                last bounds (as a toolkit that keeps within them)
@@ -217,6 +218,9 @@
 //!   start PATH [left|apart]                      another of these, driven through the socket at PATH, as a
 //!                                                terminal starts a program: "started PID"
 //!   tokens N                                     N tokens asked with no serial: "tokens FIRST LAST"
+//!                                                (With PROBE_CONTROL, a compositor's control socket, each
+//!                                                window opens as one the person asked for: with a token of
+//!                                                its `test_token`. What `start` starts does not have it.)
 //!   activate TEXT                                xdg_activation_v1.activate on the window's surface: "ok"
 //!   still N                                      N commits with nothing new (no buffer, no damage): "ok"
 //!   quit
@@ -682,6 +686,7 @@ fn main() {
                     wn.decoration = Some(d);
                 }
                 if flags.contains(&"nobuffer") {
+                    cx.asked_for(&wn.surface);
                     cx.state.configured = false;
                     wn.surface.commit();
                     while !cx.state.configured {
@@ -702,6 +707,9 @@ fn main() {
                     let xdg = wm.get_xdg_surface(&surface, &cx.qh, ());
                     let toplevel = xdg.get_toplevel(&cx.qh, ());
                     toplevel.set_title("probe extra".into());
+                    if more.contains(&"child") {
+                        toplevel.set_parent(win.as_ref().map(|w| &w.toplevel));
+                    }
                     let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None, child: None, many: Vec::new(), draw: Draw::One, fractional: None };
                     cx.map(&mut wn, false);
                     extras.push(wn);
@@ -1841,7 +1849,7 @@ fn main() {
                     _ => "exec \"$0\" --connect \"$1\"",
                 };
                 let mut c = std::process::Command::new("setsid");
-                c.args(["sh", "-c", script]).arg(me).arg(path).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null());
+                c.args(["sh", "-c", script]).arg(me).arg(path).env_remove("PROBE_CONTROL").stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null());
                 format!("started {}", c.spawn().unwrap().id())
             }
             ["tokens", n] => {
@@ -2466,6 +2474,25 @@ impl Ctx {
 
     /// The initial commit, its configure, then a buffer of the configured
     /// size (or the window's own).
+    /// The window about to appear is one the person asked for, if the check
+    /// says so (PROBE_CONTROL): it has the token of a press.
+    fn asked_for(&mut self, surface: &WlSurface) {
+        let Ok(path) = std::env::var("PROBE_CONTROL") else { return };
+        let token = || {
+            let mut s = std::os::unix::net::UnixStream::connect(path).ok()?;
+            s.write_all(b"{\"cmd\":\"test_token\"}\n").ok()?;
+            let mut line = String::new();
+            std::io::BufRead::read_line(&mut std::io::BufReader::new(s), &mut line).ok()?;
+            let answer: serde_json::Value = serde_json::from_str(&line).ok()?;
+            Some(answer["token"].as_str()?.to_string())
+        };
+        // No answer: the compositor is gone, or takes no more connections.
+        let Some(token) = token() else { return };
+        let act: XdgActivationV1 = self.globals.bind(&self.qh, 1..=1, ()).expect("xdg_activation_v1");
+        act.activate(token, surface);
+        act.destroy();
+    }
+
     fn map(&mut self, wn: &mut Win, feedback: bool) {
         self.state.configured = false;
         wn.surface.commit();
@@ -2482,6 +2509,7 @@ impl Ctx {
             (wn.w, wn.h) = (wn.w.min(bw), wn.h.min(bh));
         }
         self.draw(wn);
+        self.asked_for(&wn.surface);
         if feedback {
             let p: WpPresentation = self.globals.bind(&self.qh, 1..=1, ()).expect("wp_presentation");
             p.feedback(&wn.surface, &self.qh, ());

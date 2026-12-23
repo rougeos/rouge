@@ -242,7 +242,7 @@ def run(renderer, target, work):
         check(n0 == 1 and n1 == n0, f"{renderer}: idle compositor drew its first frame and then none ({n0} -> {n1})")
 
         # 2. A window.
-        cenv = dict(env, WAYLAND_DISPLAY="wayland-check")
+        cenv = dict(env, WAYLAND_DISPLAY="wayland-check", PROBE_CONTROL=ctl)
         client = subprocess.Popen(
             [os.path.join(target, "examples", "test-client"), str(WIN_SIZE[0]), str(WIN_SIZE[1]),
              "%02x%02x%02x" % WIN, "check window"],
@@ -416,7 +416,8 @@ def start(renderer, target, rt, name, extra_env=None, extra_args=(), preexec_fn=
         env=env, stdout=log, stderr=subprocess.STDOUT, preexec_fn=preexec_fn)
     ctl = os.path.join(rt, name + ".control")
     wait_for(lambda: os.path.exists(ctl))
-    return comp, ctl, dict(env, WAYLAND_DISPLAY=name), log
+    # PROBE_CONTROL: a probe's window opens as one the person asked for.
+    return comp, ctl, dict(env, WAYLAND_DISPLAY=name, PROBE_CONTROL=ctl), log
 
 
 def stop(comp, log):
@@ -2058,7 +2059,7 @@ def session_ready(renderer, target, work):
             return [l for l in text if all(w in l for w in words)]
 
         ctl = os.path.join(rt, name + ".control")
-        cenv = dict(env, WAYLAND_DISPLAY=name)
+        cenv = dict(env, WAYLAND_DISPLAY=name, PROBE_CONTROL=ctl)
         cenv.pop("NOTIFY_SOCKET")
         try:
             body(ready, lines, ctl, cenv, t0, name)
@@ -11443,11 +11444,13 @@ def activation(renderer, target, work):
     listener.listen(4)
     probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
     with open(os.path.join(folder, "strip.shell"), "w") as f:
-        f.write(f"command = {probe} --connect {sock}\norder = 10\n")
-    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-activation",
+        f.write(f"command = {probe} --connect {sock}\norder = 10\nfeed = yes\n")
+    comp, ctl, asked, log = start(renderer, target, rt, "wayland-activation",
                                  {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PRESS_MS": "3000",
                                   "ROUGE_COMPOSITOR_TEST_PING_MS": "400", "ROUGE_COMPOSITOR_LOG": "trace"},
                                  ("--shell-folders", folder))
+    # The windows of the set-up are asked for; the others only by what a case says.
+    cenv = {k: v for k, v in asked.items() if k != "PROBE_CONTROL"}
     probes, given = [], []
     SHIFT, CTRL, LOGO, KEY_A, RETURN = 42, 29, 125, 30, 28
     programs = os.path.join(rt, "programs.sock")
@@ -11486,8 +11489,8 @@ def activation(renderer, target, work):
         given.append(t)
         return t
 
-    def opened(size="300 200", flags="", rgb="3355aa"):
-        p = Probe(target, cenv)
+    def opened(size="300 200", flags="", rgb="3355aa", env=asked):
+        p = Probe(target, env)
         probes.append(p)
         before = {w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"]}
         p(f"toplevel {size} {rgb} {flags}".strip())
@@ -11847,6 +11850,128 @@ def activation(renderer, target, work):
               f"{renderer}: two programs ask for one window before it is known who started them, and only the first was started from the terminal: "
               f"it comes forward: {now}, marked: {byid(ia)['attention']} (T511)")
 
+        # A new window that came with no token (T511's second part).
+        def asking():
+            """The apps the feed's last line says ask for attention."""
+            lines = json.loads(strip("feed")).get("lines") or ["{}"]
+            return [x["app_id"] for x in json.loads(lines[-1]).get("attention", [])]
+
+        def gone(p):
+            p.close()
+            probes.remove(p)
+            wait_for(lambda: len(stack()) == 3, 3)
+
+        APP = "org.rouge.CompositorProbe"
+
+        def behind(what, p, i, focus=None):
+            """Window `i` has just opened: directly under B, which keeps the keyboard."""
+            s, m = state(), byid(i)["attention"]
+            n = int(b("keys").split()[1])
+            key(KEY_A)
+            typed = int(b("keys").split()[1]) - n
+            told = wait_for(lambda: asking() == [APP], 2)
+            check(s == ([ib], [id_, ia, i, ib]) and m and typed == 1 and told,
+                  f"{renderer}: a new window, {what}: under the window that has the keyboard, which keeps it ({s}, {typed} key of 1), marked ({m}), and the shell is told: {asking()} (T511)")
+            gone(p)
+            check(wait_for(lambda: asking() == [], 2) is not None, f"{renderer}: the shell is told that it no longer asks, when it is gone: {asking()} (T511)")
+
+        def newest():
+            return next(i for i in state()[1] if i not in (ia, ib, id_))
+
+        def in_front(what, i):
+            ok = wait_for(lambda: state()[0] == [i], 2)
+            s = state()
+            check(ok and s[1][-1] == i and not byid(i)["attention"], f"{renderer}: a new window, {what}: in front, with the keyboard: {s} (T511)")
+
+        reset()
+        check(asking() == [], f"{renderer}: no window asks for attention: {asking()} (set-up) (T511)")
+        behind("that nobody asked for", *opened("120 80", env=cenv))
+        reset()
+        click(on_strip)
+        behind("after a press that says nothing of it", *opened("120 80", env=cenv))
+        reset()
+        b("extra 1 120 80 884422")
+        i = newest()
+        in_front("of the app that has the keyboard", i)
+        # That app's other window has the keyboard: B's own is behind now.
+        click(on_a)
+        b("extra 1 100 60 448822 child")
+        s = state()
+        n = next(w["id"] for w in stack() if w["id"] not in (ia, ib, id_, i))
+        check(s[0] == [ia] and s[1].index(n) == s[1].index(ib) + 1 and byid(n)["attention"],
+              f"{renderer}: a dialog of an app that does not have the keyboard: directly over its parent, marked: {s} (T511)")
+        b.close()
+        probes.remove(b)
+        wait_for(lambda: len(stack()) == 2, 3)
+        b, ib = opened(rgb="aa5533")
+        wb = byid(ib)
+        on_b = (wb["x"] + wb["width"] - 8, wb["y"] + wb["height"] - 8)
+        reset()
+
+        for what, how in (("a program started since Return in a terminal", ""), ("one left behind by the shell it was typed in", "left")):
+            reset()
+            key(RETURN)
+            p = program(b, how)
+            p("toplevel 120 80 226688")
+            in_front(f"of {what}, that asks for no token", newest())
+            gone(p)
+        for what, by, first, then in (("a program that another app started", d, True, False), ("a program started before the press", b, False, False),
+                                      ("a program started since Return, after another key", b, True, True)):
+            reset()
+            if first:
+                key(RETURN)
+            p = program(by)
+            p("has xdg_wm_base")
+            if not first:
+                key(RETURN)
+            if then:
+                key(KEY_A)
+            p("toplevel 120 80 226688")
+            behind(f"of {what}", p, newest())
+        for comes in (True, False):
+            reset()
+            held(True)
+            key(RETURN)
+            p = program(b if comes else d)
+            p("toplevel 120 80 226688")
+            before, i = state(), newest()
+            m = byid(i)["attention"]
+            held(False)
+            wait_for(lambda: state()[0] == [i] or byid(i)["attention"], 5)
+            s = state()
+            check(before == ([ib], [id_, ia, i, ib]) and not m and (s[0] == [i]) == comes and byid(i)["attention"] != comes,
+                  f"{renderer}: a new window before it is known who started its program: under the other, not marked ({before}, {m}), "
+                  f"and then {'in front' if comes else 'marked'}: {s} (T511)")
+            gone(p)
+
+        # A menu, a launcher, and nothing at all have the keyboard.
+        reset()
+        click(on_b)
+        b("popup 60 40 22aa22 grab last")
+        p, i = opened("120 80", env=cenv)
+        during, m = state()[1], byid(i)["attention"]
+        b("popup-destroy")
+        ok = wait_for(lambda: state()[0] == [ib], 2)
+        check(during == [id_, ia, i, ib] and m and ok, f"{renderer}: a new window that nobody asked for, while a menu is open: under its window ({during}), marked ({m}), and the keyboard goes back: {state()} (T511)")
+        gone(p)
+        reset()
+        strip("layer launcher overlay 200 60 444444 keyboard=exclusive")
+        p, i = opened("120 80", env=cenv)
+        during, m = state(), byid(i)["attention"]
+        strip("layer-destroy launcher")
+        ok = wait_for(lambda: state()[0] == [ib], 2)
+        check(during[1] == [id_, ia, i, ib] and m and ok, f"{renderer}: the same while a layer surface has the keyboard: {during}, marked ({m}), and the keyboard goes back: {state()} (T511)")
+        gone(p)
+        reset()
+        click(desk)
+        nobody = state()[0]
+        p, i = opened("120 80", env=cenv)
+        if not nobody:
+            in_front("when nothing has the keyboard", i)
+        else:
+            check(False, f"{renderer}: a press on the desktop leaves the keyboard with nobody: {nobody} (set-up) (T511)")
+        gone(p)
+
         # The mark ends with the keyboard, and with the window's picture.
         reset()
         refused("to see the mark end", token(strip, "none"))
@@ -11882,7 +12007,7 @@ def activation(renderer, target, work):
         # its sandboxes (T609's key).
         boxes = [Sandbox(rt, n, os.path.join(rt, "wayland-activation"), engine="org.example.Sandbox", app="org.example.App", instance=n)
                  for n in ("one", "two")]
-        apps = [Probe(target, dict(cenv, WAYLAND_DISPLAY=x.path)) for x in boxes]
+        apps = [Probe(target, dict(asked, WAYLAND_DISPLAY=x.path)) for x in boxes]
         probes.extend(apps)
         n0 = ask(ctl, {"cmd": "test_tokens"})["tokens"]
         firsts, lasts = zip(*(p("tokens 16").split()[1:] for p in apps))

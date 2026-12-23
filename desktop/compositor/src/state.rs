@@ -1950,9 +1950,9 @@ fn has_buffer(surface: &WlSurface) -> bool {
 }
 
 impl Comp {
-    /// A toplevel's first commit with a buffer: place it, show it, focus it.
-    /// (Taking the focus on map is what lets a window the user just opened
-    /// come to the front; README, "Security notes".)
+    /// A toplevel's first commit with a buffer: place it, show it, and give
+    /// it the keyboard if the person asked for it (activation.rs,
+    /// `opens_in_front`); else it goes under the window that has it.
     fn map_if_ready(&mut self, window: &Window) {
         let Some(idx) = self.unmapped.iter().position(|w| w == window) else { return };
         if window.geometry().size.w <= 0 {
@@ -1970,6 +1970,8 @@ impl Comp {
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             d.borrow_mut().mapped = true;
         }
+        // Judged before it is shown, by who has the keyboard now.
+        let in_front = self.opens_in_front(window);
         self.space.map_element(window.clone(), loc, false);
         if self.frames.first_window_ms.is_none() {
             self.frames.first_window_ms = Some(self.ms_since_start());
@@ -1977,7 +1979,9 @@ impl Comp {
         // Not while a grab (a menu, a move) holds the input.
         let grabbed = self.seat.get_keyboard().is_some_and(|k| k.is_grabbed())
             || self.seat.get_pointer().is_some_and(|p| p.is_grabbed());
-        if !grabbed {
+        if !in_front {
+            self.open_unasked(window);
+        } else if !grabbed {
             self.focus_window(window);
         }
         // It may have kept the keyboard while unmapped: no focus_changed.
@@ -2032,6 +2036,8 @@ impl Comp {
             d.step = None;
             d.attention = false;
         }
+        // The mark goes with the picture.
+        self.feed_attention();
         self.unmapped.push(window.clone());
         self.focus_after_loss(window);
         self.refresh_pointer_focus();
@@ -2396,6 +2402,7 @@ impl XdgShellHandler for Comp {
         self.unmapped.retain(|w| w.toplevel().is_some_and(|t| t != &surface));
         let Some(window) = window else { return };
         self.space.unmap_elem(&window);
+        self.feed_attention();
         self.end_move_resize(&window);
         self.focus_after_loss(&window);
         self.refresh_pointer_focus();
@@ -2704,6 +2711,7 @@ impl SeatHandler for Comp {
         {
             d.borrow_mut().attention = false;
         }
+        self.feed_attention();
         self.feed_focus(focused);
     }
 }

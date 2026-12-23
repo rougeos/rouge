@@ -22,6 +22,11 @@
 //!   anything else (a window not mapped, a surface of no known role) is no
 //!   focus, and a window unmapped or gone is no longer the focus. A reader
 //!   ignores keys it does not know: later lines may carry more.
+//!   While windows ask for attention (T511), the line says of which apps:
+//!   `{"attention":[{"app_id":"…"}],"focus":…}`, each app once, the one
+//!   whose window came first ahead, `ATTENTION_MAX` at most. With no such
+//!   key none asks. A window asks until it has the keyboard or is no longer
+//!   shown (activation.rs).
 //! - **The strings are claims**: an app id and a title are what a client
 //!   says, not who it is. Control characters (C0 and C1), the line and
 //!   paragraph separators and the explicit bidirectional controls (U+202A
@@ -97,6 +102,7 @@
 //!   connection.
 
 use std::{
+    cell::RefCell,
     collections::{HashMap, VecDeque},
     io::{ErrorKind, Write},
     time::{Duration, Instant},
@@ -123,7 +129,7 @@ use smithay::{
     },
 };
 
-use crate::state::Comp;
+use crate::state::{Comp, WinData};
 
 /// The environment variable that names the piece's descriptor.
 pub const ENV: &str = "ROUGE_SHELL_FEED";
@@ -133,6 +139,8 @@ pub const VERSION: u32 = 1;
 /// bounded otherwise).
 const TITLE_MAX: usize = 512;
 const APP_ID_MAX: usize = 255;
+/// The apps named in one line as asking for attention.
+const ATTENTION_MAX: usize = 32;
 /// At most one line in this time: about 60 a second.
 const SPACING: Duration = Duration::from_millis(16);
 /// The key lines kept for a piece that does not read (T555): a second of a
@@ -206,6 +214,8 @@ pub struct Feed {
     conns: HashMap<usize, Conn>,
     /// The toplevel surface with the keyboard; None: no window has it.
     focus: Option<WlSurface>,
+    /// The apps with a window that asks for attention, as a line says them.
+    attention: Vec<String>,
     /// A change waits for the loop's idle.
     dirty: bool,
     /// The state lines built, for the control socket's `feed`.
@@ -357,7 +367,7 @@ impl Write for Sender<'_> {
 }
 
 /// What the keyboard's surface belongs to (`Comp::feed_owner`).
-enum Owner {
+pub enum Owner {
     Window(WlSurface),
     Layer,
     Unknown,
@@ -420,6 +430,21 @@ pub fn pair() -> std::io::Result<(UnixStream, OwnedFd)> {
 fn clean(s: &str, max: usize) -> String {
     let taken = |c: &char| c.is_control() || matches!(*c, '\u{2028}' | '\u{2029}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
     s.chars().filter(|c| !taken(c)).take(max).collect()
+}
+
+/// The app id and the title a window's client says, ready for a line. Empty
+/// for a surface that is no toplevel.
+fn claims(s: &WlSurface) -> (String, String) {
+    with_states(s, |st| {
+        let said = st.data_map.get::<XdgToplevelSurfaceData>().map(|d| {
+            // A lock poisoned by a panic elsewhere is still read: the
+            // compositor does not die for a feed line. Cut in it: nothing
+            // longer is copied.
+            let d = d.lock().unwrap_or_else(|e| e.into_inner());
+            (clean(d.app_id.as_deref().unwrap_or(""), APP_ID_MAX), clean(d.title.as_deref().unwrap_or(""), TITLE_MAX))
+        });
+        said.unwrap_or_default()
+    })
 }
 
 impl Comp {
@@ -557,8 +582,32 @@ impl Comp {
         }
     }
 
-    /// A window's title or app id changed: a line only if it has the focus.
+    /// The windows that ask for attention may be others than before: a line
+    /// only if the apps are.
+    pub fn feed_attention(&mut self) {
+        let mut asking: Vec<_> = self
+            .space
+            .elements()
+            .filter_map(|w| Some((w.user_data().get::<RefCell<WinData>>().filter(|d| d.borrow().attention)?.borrow().id, w)))
+            .collect();
+        asking.sort_by_key(|(id, _)| *id);
+        let mut apps: Vec<String> = Vec::new();
+        for (_, w) in asking {
+            let Some(app) = w.toplevel().map(|t| claims(t.wl_surface()).0) else { continue };
+            if apps.len() < ATTENTION_MAX && !apps.contains(&app) {
+                apps.push(app);
+            }
+        }
+        if apps != self.feed.attention {
+            self.feed.attention = apps;
+            self.feed_update();
+        }
+    }
+
+    /// A window's title or app id changed: a line only if it has the focus,
+    /// or asks for attention under another app id.
     pub fn feed_changed(&mut self, surface: &WlSurface) {
+        self.feed_attention();
         if self.feed.focus.as_ref() == Some(surface) {
             self.feed_update();
         }
@@ -566,7 +615,7 @@ impl Comp {
 
     /// What `s` belongs to: a mapped toplevel (itself, its subsurface's
     /// root, or its popup's), a layer surface of the output, or neither.
-    fn feed_owner(&self, s: &WlSurface) -> Owner {
+    pub fn feed_owner(&self, s: &WlSurface) -> Owner {
         // A dead surface (a popup or subsurface gone) belongs to nothing.
         if !s.is_alive() {
             return Owner::Unknown;
@@ -641,21 +690,13 @@ impl Comp {
 
     /// The state line; `keys`: for a piece with the keys, Caps Lock too.
     fn feed_line(&self, keys: bool) -> String {
-        let focus = self.feed.focus.as_ref().filter(|s| self.feed_is_mapped(s)).and_then(|s| {
-            with_states(s, |st| {
-                st.data_map.get::<XdgToplevelSurfaceData>().map(|d| {
-                    // A lock poisoned by a panic elsewhere is still read: the
-                    // compositor does not die for a feed line. Cut in it:
-                    // nothing longer is copied.
-                    let d = d.lock().unwrap_or_else(|e| e.into_inner());
-                    (clean(d.app_id.as_deref().unwrap_or(""), APP_ID_MAX), clean(d.title.as_deref().unwrap_or(""), TITLE_MAX))
-                })
-            })
-        });
-        let mut v = match focus {
+        let mut v = match self.feed.focus.as_ref().filter(|s| self.feed_is_mapped(s)).map(claims) {
             Some((app_id, title)) => serde_json::json!({"focus": {"app_id": app_id, "title": title}}),
             None => serde_json::json!({"focus": null}),
         };
+        if !self.feed.attention.is_empty() {
+            v["attention"] = self.feed.attention.iter().map(|a| serde_json::json!({"app_id": a})).collect();
+        }
         if keys {
             v["capsLock"] = self.feed.caps_lock.into();
         }
