@@ -29,7 +29,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: a870cf48c09eaaf0d2953b620256132a1240570f
+  ref: 829a6291cf6df1b547cb9c9f98ebeb938e86a4fc
 - kind: local
   path: files/kit-play
   directory: os-play
@@ -137,4 +137,4 @@ config:
     ln -s ../rouge-dev-apps.service "$u/graphical-session.target.wants/rouge-dev-apps.service"
   # The apps' bundles hold Lucide's icons (kit/packages/icons) beside what the
   # background's does. kit/launcher.bst installs those licences, Lucide's
-  # among them since the menu bar's bundle holds its icons too (T430).
+  # among them since the desktop program's bundle holds its icons too (T430, T809).

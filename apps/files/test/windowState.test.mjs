@@ -10,7 +10,6 @@ import { createElement } from "react";
 import { act, create } from "react-test-renderer";
 import { dialogRequest } from "../src/dialogRequest.ts";
 import { FolderCache } from "../src/folderCache.ts";
-import { FilesWindows, visibleSelection } from "../src/windowState.ts";
 
 // Kit uses TypeScript parameter properties, which Node cannot strip directly.
 const root = fileURLToPath(new URL("../../../build/", import.meta.url));
@@ -22,6 +21,7 @@ await build({
   stdin: {
     contents: `
       export { LiveDb } from "@rouge-kit/live-query";
+      export { FilesWindows, visibleSelection } from "./src/windowState.ts";
       export { openFilesDb } from "./src/openFilesDb.ts";
       export { FolderCacheContext, useFolder } from "./src/useFolder.ts";
       export { FilesWindowContext, useWindowState } from "./src/useWindowState.ts";
@@ -37,7 +37,7 @@ await build({
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
 });
 const liveUrl = pathToFileURL(bundle).href;
-const { LiveDb, openFilesDb, FilesWindowContext, useWindowState, FolderCacheContext, useFolder } = await import(liveUrl);
+const { LiveDb, FilesWindows, visibleSelection, openFilesDb, FilesWindowContext, useWindowState, FolderCacheContext, useFolder } = await import(liveUrl);
 const left = { path: "work", selected: [".draft", "gone"], direction: "descending" };
 const right = { path: "work", selected: ["second"], direction: "ascending" };
 
@@ -65,6 +65,95 @@ test("a quit keeps two views of one folder, a close retires just its own key", a
   assert.deepEqual(windows.keys(), [b]);
   assert.equal(windows.get(a), undefined);
   assert.deepEqual(windows.get(b), right);
+  db.raw.close();
+});
+
+test("a failing sidebar reader cannot hide a resize from another reader", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const windows = new FilesWindows(db);
+  const view = windows.open();
+  const failure = new Error("sidebar reader broke");
+  const report = t.mock.method(console, "error", () => {});
+  const stop = view.sidebar.subscribe(() => { throw failure; });
+  const widths = [];
+  view.sidebar.subscribe(() => widths.push(view.sidebar.get().width));
+  view.sidebar.resize(240);
+  assert.deepEqual(widths, [240]);
+  stop();
+  view.sidebar.resize(260);
+  assert.deepEqual(widths, [240, 260]);
+  assert.equal(report.mock.callCount(), 1);
+  view.finish("quit");
+  const reopened = windows.open(view.key);
+  reopened.sidebar.resize(280);
+  assert.deepEqual(widths, [240, 260]);
+  reopened.finish("quit");
+});
+
+test("sidebar choices survive restart by window key without changing navigation", async () => {
+  const file = join(dir, "sidebars.db");
+  let db = await LiveDb.open(file);
+  let windows = new FilesWindows(db);
+  const a = windows.open();
+  const b = windows.open();
+  a.update(left);
+  b.update(right);
+  const before = a.get();
+  const notices = [];
+  const layout = () => a.sidebar.get();
+  const other = b.sidebar.get();
+  const navigation = [];
+  a.subscribe(() => navigation.push(a.get()));
+  a.sidebar.subscribe(() => notices.push(layout()));
+  assert.deepEqual(layout(), { width: 200, isCollapsed: false });
+  const writes = () => db.get("SELECT total_changes() AS n").n;
+  const start = writes();
+  // Layout clamps and cancelled drags are local to Kit. Only a
+  // completed resize reaches the window. Never store zero as hidden.
+  for (const width of [200, 0, -1, 1.2, NaN, Infinity]) a.sidebar.resize(width);
+  a.sidebar.setCollapsed(false);
+  assert.equal(writes(), start);
+  a.sidebar.resize(420);
+  a.sidebar.resize(420);
+  assert.equal(writes(), start + 1);
+  a.sidebar.setCollapsed(true);
+  assert.equal(writes(), start + 2);
+  assert.equal(a.get(), before);
+  assert.equal(b.sidebar.get(), other);
+  assert.throws(() => db.transaction(() => {
+    a.sidebar.resize(280);
+    throw new Error("cancel");
+  }), /cancel/);
+  db.transaction(() => {
+    a.sidebar.resize(240);
+    a.sidebar.resize(420);
+    a.sidebar.setCollapsed(false);
+    a.sidebar.setCollapsed(true);
+  });
+  assert.deepEqual(layout(), { width: 420, isCollapsed: true });
+  b.sidebar.resize(245);
+  assert.deepEqual(navigation, []);
+  assert.deepEqual(notices, [{ width: 420, isCollapsed: false }, { width: 420, isCollapsed: true }]);
+  a.finish("quit");
+  b.finish("ended");
+  a.sidebar.resize(220);
+  db.raw.close();
+
+  db = await LiveDb.open(file);
+  windows = new FilesWindows(db);
+  const second = windows.open(b.key);
+  const first = windows.open(a.key);
+  assert.deepEqual(second.sidebar.get(), { width: 245, isCollapsed: false });
+  assert.deepEqual(first.sidebar.get(), { width: 420, isCollapsed: true });
+  first.sidebar.setCollapsed(false);
+  assert.deepEqual(first.sidebar.get(), { width: 420, isCollapsed: false });
+  assert.deepEqual(windows.get(a.key), left);
+  assert.deepEqual(windows.get(b.key), right);
+  first.finish("closed");
+  first.sidebar.resize(300);
+  assert.deepEqual(windows.keys(), [b.key]);
+  second.finish("ended");
   db.raw.close();
 });
 
@@ -185,9 +274,9 @@ test("an interrupted migration rolls back and a newer version is left intact", a
   const windows = new FilesWindows(db);
   const key = windows.create();
   windows.save(key, left);
-  db.raw.exec("PRAGMA user_version = 3");
+  db.raw.exec("PRAGMA user_version = 5");
   assert.throws(() => new FilesWindows(db), /Unsupported/);
-  assert.equal(db.get("PRAGMA user_version").user_version, 3);
+  assert.equal(db.get("PRAGMA user_version").user_version, 5);
   assert.equal(db.get("SELECT path FROM open_windows").path, left.path);
 });
 
@@ -202,8 +291,7 @@ test("a killed process recovers exactly its last committed window edit", async (
   for (const beforeCommit of [true, false]) {
     const child = spawnSync(process.execPath, ["--input-type=module"], {
       input: `
-        import { LiveDb } from ${JSON.stringify(liveUrl)};
-        import { FilesWindows } from ${JSON.stringify(new URL("../src/windowState.ts", import.meta.url).href)};
+        import { LiveDb, FilesWindows } from ${JSON.stringify(liveUrl)};
         const db = await LiveDb.open(${JSON.stringify(path)});
         const windows = new FilesWindows(db);
         db.transaction(() => {
@@ -484,6 +572,110 @@ test("a later selection or visit wins even after returning to the same folder an
   assert.deepEqual(await Promise.all([old, latest]), ["superseded", "selected"]);
   assert.deepEqual(view.get().selected, ["Later"]);
   view.finish("closed");
+});
+
+test("an unreadable visit supersedes a pending rename even after the original row returns", async t => {
+  const path = join(dir, "unreadable-visit.db");
+  const db = await LiveDb.open(path);
+  const windows = new FilesWindows(db);
+  const writer = await LiveDb.open(path);
+  t.after(() => { writer.raw.close(); db.raw.close(); });
+  const other = new FilesWindows(writer);
+  const view = windows.open();
+  view.update(right);
+  const gate = Promise.withResolvers();
+  const rename = t.mock.fn(() => gate.promise);
+  const result = view.edit({ rename }, { kind: "rename", key: "second", name: "renamed" });
+  const report = t.mock.method(console, "error", () => {});
+  const told = t.mock.fn();
+  view.subscribe(() => view.get());
+  view.subscribe(told);
+  const failure = new Error("window read failed");
+  other.save(view.key, { ...right, path: "away" });
+  t.mock.method(db.raw, "all", () => { throw failure; }, { times: 1 });
+  // Starting the watch checks for an external commit synchronously.
+  db.watchExternal(path)();
+  assert.throws(() => view.get(), failure);
+  assert.equal(other.get(view.key).path, "away");
+  const first = told.mock.callCount();
+  other.save(view.key, right);
+  db.watchExternal(path)();
+  assert.deepEqual(view.get(), right);
+  gate.resolve();
+  const outcome = await result;
+  assert.deepEqual({ first, outcome }, { first: 1, outcome: "superseded" });
+  assert.equal(told.mock.callCount(), 2);
+  assert.equal(rename.mock.callCount(), 1);
+  assert.deepEqual(other.get(view.key), right);
+  assert.ok(report.mock.calls.some(call => call.arguments.includes(failure)));
+  view.finish("quit");
+});
+
+test("a saved selection survives an unreadable refresh after creating a folder", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const windows = new FilesWindows(db);
+  const key = windows.create();
+  windows.save(key, right);
+  const view = windows.open(key);
+  const createFolder = t.mock.fn(async () => {});
+  const failure = new Error("selection read failed");
+  const operation = view.edit({ createFolder }, { kind: "createFolder", name: "New" });
+  t.mock.method(db.raw, "all", () => { throw failure; }, { times: 1 });
+  const result = await operation;
+  assert.throws(() => view.get(), failure);
+  assert.deepEqual(windows.get(key).selected, ["New"]);
+  assert.equal(result, "selected");
+  view.update({ direction: "descending" });
+  assert.deepEqual(view.get().selected, ["New"]);
+  assert.equal(createFolder.mock.callCount(), 1);
+  view.finish("quit");
+});
+
+test("a local reveal propagates the errors that stop unbounded updates", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const windows = new FilesWindows(db);
+  const observe = async () => ({ parent: token(1), items: [token(2)] });
+  const initial = windows.open(undefined, observe);
+  initial.update(right);
+  await settled();
+  initial.finish("quit");
+  const restore = windows.open(initial.key, observe);
+  restore.subscribe(() => { throw new Error("Maximum update depth exceeded"); });
+  await assert.rejects(restore.restored, /Maximum update depth exceeded/);
+  restore.finish("quit");
+
+  const view = windows.open(initial.key);
+  view.subscribe(() => { throw new RangeError("Maximum call stack size exceeded"); });
+  assert.throws(() => view.update(right), /Maximum call stack size exceeded/);
+  view.finish("quit");
+});
+
+test("revealing the same saved name tells every reader without changing a completed edit", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const windows = new FilesWindows(db);
+  const key = windows.create();
+  windows.save(key, right);
+  const view = windows.open(key);
+  assert.deepEqual(view.get().selected, []);
+  const failure = new Error("reader broke");
+  const report = t.mock.method(console, "error", () => {});
+  const stop = view.subscribe(() => { throw failure; });
+  const seen = [];
+  view.subscribe(() => seen.push(view.get().selected));
+  const createFolder = t.mock.fn(async () => {});
+  assert.equal(await view.edit({ createFolder }, { kind: "createFolder", name: "second" }), "selected");
+  assert.equal(createFolder.mock.callCount(), 1);
+  assert.deepEqual(seen, [["second"]]);
+  stop();
+  view.update({ selected: ["next"] });
+  assert.deepEqual(seen, [["second"], ["next"]]);
+  assert.equal(report.mock.callCount(), 1);
+  view.finish("quit");
+  windows.save(key, right);
+  assert.equal(seen.length, 2);
 });
 
 test("closing or ending a window during an edit cannot revive it or write to a reopened key", async t => {
@@ -858,7 +1050,7 @@ test("a v1 upgrade preserves names, other windows and unrelated tables but resto
   }), /interrupt/);
   assert.equal(db.get("PRAGMA user_version").user_version, 1);
   const windows = new FilesWindows(db);
-  assert.equal(db.get("PRAGMA user_version").user_version, 2);
+  assert.equal(db.get("PRAGMA user_version").user_version, 4);
   assert.deepEqual(windows.keys(), ["a", "b"]);
   const observe = t.mock.fn();
   const window = windows.open("a", observe);
@@ -868,6 +1060,101 @@ test("a v1 upgrade preserves names, other windows and unrelated tables but resto
   assert.deepEqual(windows.get("b"), { path: "art", direction: "ascending", selected: ["print"] });
   assert.equal(db.get("SELECT value FROM workspace").value, "other work");
   assert.equal(observe.mock.callCount(), 0);
+  window.finish("quit");
+});
+
+test("window sizes migrate from v3, survive restart by key and leave navigation and the sidebar alone", async t => {
+  const file = join(dir, "window-sizes.db");
+  let db = await LiveDb.open(file);
+  t.after(() => db.raw.close());
+  db.raw.exec(`
+    CREATE TABLE open_windows(window_key TEXT PRIMARY KEY, path TEXT NOT NULL, selected TEXT NOT NULL,
+      direction TEXT NOT NULL, selection_proof TEXT, sidebar_width INTEGER NOT NULL, sidebar_hidden INTEGER NOT NULL) STRICT;
+    INSERT INTO open_windows VALUES ('a', 'work', '["draft"]', 'ascending', 'proof', 260, 1);
+    INSERT INTO open_windows VALUES ('b', 'print', '[]', 'descending', NULL, 230, 0);
+    PRAGMA user_version = 3;
+  `);
+  assert.throws(() => db.transaction(() => {
+    new FilesWindows(db);
+    throw new Error("interrupt");
+  }), /interrupt/);
+  assert.equal(db.get("PRAGMA user_version").user_version, 3);
+  let windows = new FilesWindows(db);
+  assert.equal(db.get("PRAGMA user_version").user_version, 4);
+  assert.equal(windows.size("a"), undefined);
+  const view = windows.open("a");
+  const state = view.get();
+  const sidebar = view.sidebar.get();
+  const notify = t.mock.fn();
+  view.subscribe(notify);
+  view.sidebar.subscribe(notify);
+  const first = { width: 1521.5, height: 801.25 };
+  const second = { width: 900, height: 590 };
+  windows.resize("a", first);
+  windows.resize("b", second);
+  for (const side of [0, -1, Infinity, NaN]) {
+    windows.resize("a", { width: 850, height: side });
+    windows.resize("a", { width: side, height: 400 });
+  }
+  assert.equal(notify.mock.callCount(), 0);
+  assert.equal(view.get(), state);
+  assert.equal(view.sidebar.get(), sidebar);
+  assert.equal(proof(db, "a"), "proof");
+  view.finish("quit");
+  db.raw.close();
+
+  db = await LiveDb.open(file);
+  windows = new FilesWindows(db);
+  assert.deepEqual(windows.size("a"), first);
+  assert.deepEqual(windows.size("b"), second);
+  assert.deepEqual(windows.get("a"), { path: "work", selected: ["draft"], direction: "ascending" });
+  const reopened = windows.open("a");
+  assert.deepEqual(reopened.sidebar.get(), { width: 260, isCollapsed: true });
+  reopened.sidebar.resize(300);
+  reopened.update({ direction: "descending" });
+  assert.deepEqual(windows.size("a"), first);
+  reopened.finish("closed");
+  windows.resize("a", second);
+  assert.deepEqual(windows.keys(), ["b"]);
+  assert.equal(windows.size("a"), undefined);
+  assert.deepEqual(windows.size("b"), second);
+  for (const invalid of ["NULL, 400", "900, 0", "-1, 400", "900, 1e999"]) {
+    db.raw.exec(`UPDATE open_windows SET (window_width, window_height) = (${invalid})`);
+    assert.equal(windows.size("b"), undefined);
+  }
+});
+
+test("the v2 upgrade and a resize during restore preserve the exact pending selection", async t => {
+  const db = await LiveDb.open(join(dir, "sidebar-upgrade.db"));
+  t.after(() => db.raw.close());
+  const selected = ["\0ff", "\\xFF"];
+  const encoded = JSON.stringify({ version: 1, path: "work", names: selected,
+    parent: "AQE=", items: ["AQI=", "AQM="] });
+  db.raw.exec(`
+    CREATE TABLE open_windows(window_key TEXT PRIMARY KEY, path TEXT NOT NULL, selected TEXT NOT NULL,
+      direction TEXT NOT NULL, selection_proof TEXT) STRICT;
+    PRAGMA user_version = 2;
+  `);
+  db.run("INSERT INTO open_windows VALUES ('a', 'work', ?, 'descending', ?)",
+    [JSON.stringify(selected), encoded], ["open_windows"]);
+  assert.throws(() => db.transaction(() => {
+    new FilesWindows(db);
+    throw new Error("interrupt");
+  }), /interrupt/);
+  assert.equal(db.get("PRAGMA user_version").user_version, 2);
+  const windows = new FilesWindows(db);
+  const gate = Promise.withResolvers();
+  const window = windows.open("a", () => gate.promise);
+  assert.deepEqual(window.sidebar.get(), { width: 200, isCollapsed: false });
+  window.sidebar.resize(260);
+  windows.resize("a", { width: 1000, height: 640 });
+  window.sidebar.setCollapsed(true);
+  assert.deepEqual(window.get().selected, []);
+  gate.resolve({ parent: token(1), items: [token(2), token(3)] });
+  await window.restored;
+  assert.deepEqual(window.get(), { path: "work", selected, direction: "descending" });
+  assert.equal(proof(db, "a"), encoded);
+  assert.deepEqual(window.sidebar.get(), { width: 260, isCollapsed: true });
   window.finish("quit");
 });
 
@@ -890,8 +1177,7 @@ test("restart checks the exact parent and each opaque identity independently, in
   const child = spawnSync(process.execPath, ["--input-type=module"], {
     input: `
       import assert from "node:assert/strict";
-      import { LiveDb } from ${JSON.stringify(liveUrl)};
-      import { FilesWindows } from ${JSON.stringify(new URL("../src/windowState.ts", import.meta.url).href)};
+      import { LiveDb, FilesWindows } from ${JSON.stringify(liveUrl)};
       const db = await LiveDb.open(${JSON.stringify(database)});
       const token = n => Uint8Array.of(1, n);
       const window = new FilesWindows(db).open(${JSON.stringify(first.key)}, async () => ({
@@ -1047,12 +1333,15 @@ test("a legacy connection cannot carry proof through A to B to A or attach a lat
   assert.throws(() => old.raw.exec("INSERT INTO open_windows VALUES ('b', '', '[]', 'ascending')"));
   view.update(right);
   const before = proof(db, "a");
-  old.raw.exec("PRAGMA user_version = 3");
+  old.raw.exec("PRAGMA user_version = 5");
   pending.shift()(ids);
   await settled();
   assert.equal(proof(db, "a"), before);
   assert.throws(() => view.update(left), /Unsupported/);
   assert.throws(() => view.update({ direction: "ascending" }), /Unsupported/);
+  assert.throws(() => view.sidebar.resize(245), /Unsupported/);
+  assert.throws(() => view.sidebar.setCollapsed(true), /Unsupported/);
+  assert.throws(() => windows.resize("a", { width: 950, height: 600 }), /Unsupported/);
   assert.throws(() => windows.create(), /Unsupported/);
   assert.throws(() => windows.retire("a"), /Unsupported/);
   assert.deepEqual(windows.get("a"), right);

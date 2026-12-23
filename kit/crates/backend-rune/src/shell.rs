@@ -1,51 +1,135 @@
-//! Shell surfaces (`kit_core::shell`, `docs/shell-surfaces.md`): an app with no window draws
-//! its tree in a surface attached to the display, a layer surface on Wayland.
+//! Shell surfaces (`kit_core::shell`, `docs/shell-surfaces.md`): an app with no window draws its
+//! tree in surfaces attached to the display, layer surfaces on Wayland.
 //!
-//! The app starts without a window, its tree in the app's own state. When the first
-//! `shell_surface` appears at the top of the tree, that state moves into an overlay of the
-//! renderer made for it, which draws the same view; batches queued on the app after the move are
-//! handed on to the overlay ([`crate::Handle::update_if`]). Mounted means shown: removing the
-//! element hides the surface, mounting one again shows it. One surface per process for now: a
-//! second one is warned of and not shown.
+//! The app starts without a window. Each `shell_surface` at the top of the program's tree has an
+//! overlay of the renderer, whose own state draws that root of the tree (host.rs). Mounted means
+//! shown: removing the element closes the surface. One is known by its name: an element that goes
+//! and another of the same name that comes in the same batch are one surface, which stays on the
+//! screen. Of two with one name the second is not shown.
+//!
+//! A batch is applied by the app's own state, which draws nothing; each surface it changed then
+//! takes its share (host.rs), and the others draw no frame for it ([`after_batch`]).
 //!
 //! Where no such surface can be had (macOS, Windows, X11, a compositor that offers none to this
 //! process), the process prints one line saying why and exits with
 //! [`kit_core::shell::UNAVAILABLE_EXIT`].
 
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
+use kit_core::NodeId;
+use kit_core::protocol::Event;
 use kit_core::shell::{EdgeAlign, Keyboard, Level, Pointer, ScreenEdge, ShellSurface, UNAVAILABLE_EXIT};
+use kit_core::tree::Place;
 use rune::{Availability, ContentSizing, DisplayTarget, ExclusiveZone, KeyPolicy, OverlayHandle, OverlayInput, OverlayOptions, OverlayPlacement, OverlaySpec, Tx, WaylandLayer, WaylandSurface};
 
+use crate::emit;
+use crate::host::{Left, OWN_WINDOW, Program, Share, Slot, unanswered};
 use crate::view::Host;
 
 /// The app was started with no window (`WindowSpec::shell`).
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 /// The app's id, which names its surfaces to the display server.
 static APP_ID: OnceLock<Option<String>> = OnceLock::new();
-/// The overlay that draws the surface, once one has been mounted.
-static OVERLAY: OnceLock<OverlayHandle<Host>> = OnceLock::new();
-/// The overlay's name (the layer surface's namespace), by which the renderer's inspect socket
-/// knows it.
-static OVERLAY_NAME: OnceLock<&'static str> = OnceLock::new();
-/// What was last asked of the overlay, to change only what changed.
-static APPLIED: Mutex<Option<Applied>> = Mutex::new(None);
-/// Content laid out larger than the declared thickness has been said (once per process).
-static TALLER_SAID: AtomicBool = AtomicBool::new(false);
 
-#[derive(Clone, PartialEq)]
-struct Applied {
-    node: kit_core::NodeId,
-    surface: ShellSurface,
-    phase: Phase,
+/// The program's surfaces. Changed on the drawing thread only; the inspect interface and the
+/// thread that submits batches read it. Never held while the app is told something.
+static TABLE: Mutex<Table> = Mutex::new(Table { surfaces: Vec::new(), declared: Vec::new(), last_slot: OWN_WINDOW, shows: 0, is_ever_shown: false, used: Used { slot: None, node: None } });
+
+struct Table {
+    /// In the order they were made.
+    surfaces: Vec<Surface>,
+    /// What the tree declared at its last batch, in order.
+    declared: Vec<Declared>,
+    /// The one given last: each has one of its own, for the process's life.
+    last_slot: Slot,
+    shows: u32,
+    /// One of them has been shown: losing one later is no reason to end the program.
+    is_ever_shown: bool,
+    used: Used,
 }
 
-impl Applied {
-    /// Showing was asked for and not taken back (`opening` or `shown`).
-    fn requested(&self) -> bool {
-        self.phase != Phase::Hidden
+struct Surface {
+    slot: Slot,
+    /// The renderer's name for its overlay (the layer surface's namespace), by which the
+    /// renderer's inspect socket knows it.
+    overlay: &'static str,
+    handle: OverlayHandle<Host>,
+    /// The element it draws.
+    node: NodeId,
+    /// What was last asked of the overlay, to change only what changed.
+    asked: ShellSurface,
+    phase: Phase,
+    is_ever_shown: bool,
+    /// Its content was laid out larger than its thickness, which has been said.
+    is_said_taller: bool,
+    /// The display it names is not there: it is on the main one.
+    is_elsewhere: bool,
+}
+
+struct Declared {
+    node: NodeId,
+    name: String,
+    level: Level,
+    /// Another before it has its name: it is not shown.
+    is_second: bool,
+}
+
+/// What the person last used: the surface, by a press or by the keyboard it was given, or an
+/// element, which says its surface.
+struct Used {
+    slot: Option<Slot>,
+    node: Option<NodeId>,
+}
+
+impl Table {
+    fn of_slot(&mut self, slot: Slot) -> Option<&mut Surface> {
+        self.surfaces.iter_mut().find(|s| s.slot == slot)
     }
+
+    fn of_node(&self, node: NodeId) -> Option<&Surface> {
+        self.surfaces.iter().find(|s| s.node == node)
+    }
+}
+
+impl Surface {
+    /// Showing was asked for and not taken back (`opening` or `shown`).
+    fn is_requested(&self) -> bool {
+        matches!(self.phase, Phase::Opening { .. } | Phase::Shown { .. })
+    }
+
+    fn step(&mut self, event: PhaseEvent) {
+        let before = self.phase;
+        self.phase = step(before, event);
+        if before == self.phase {
+            return;
+        }
+        match self.phase {
+            Phase::Shown { .. } => self.trace("shown"),
+            Phase::Taken => self.trace("taken away by the display server"),
+            _ => {}
+        }
+    }
+
+    /// Looks for the display it names, and says so when there is none.
+    fn look_for_display(&mut self) {
+        let missing = self.asked.display.as_deref().filter(|name| named_display(name).is_none());
+        if let Some(name) = missing {
+            eprintln!("kit: shell surface {}: there is no display {name:?}; it is on the main display", self.asked.name);
+        }
+        self.is_elsewhere = missing.is_some();
+    }
+
+    /// One timed line of the surface's life, with KIT_SHELL_TRACE.
+    fn trace(&self, what: &str) {
+        trace_at(&format!("{}: {what}", self.asked.name));
+    }
+}
+
+fn table() -> MutexGuard<'static, Table> {
+    TABLE.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Where a surface is between being asked for and being on screen. `Shown` is the truth the
@@ -55,9 +139,14 @@ impl Applied {
 /// its own number, so that an answer about an earlier show changes nothing.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Phase {
-    Hidden,
+    /// Made, and not asked to be shown yet.
+    Made,
     Opening { show: u32 },
-    Shown,
+    Shown { show: u32 },
+    /// The display server took it away (its display went), which the app was told (`onClose`). Its
+    /// element is still in the tree: it is shown again once another one is mounted in its place, or
+    /// once it is given another display.
+    Taken,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -66,29 +155,16 @@ enum PhaseEvent {
     ShowRequested { show: u32 },
     /// A frame of that show was presented.
     FramePresented { show: u32 },
-    Hidden,
+    /// It was hidden, that show or whichever it is, and not by us, who only close.
+    TakenAway { show: Option<u32> },
 }
 
 fn step(phase: Phase, event: PhaseEvent) -> Phase {
     match (phase, event) {
-        (_, PhaseEvent::Hidden) => Phase::Hidden,
         (_, PhaseEvent::ShowRequested { show }) => Phase::Opening { show },
-        (Phase::Opening { show }, PhaseEvent::FramePresented { show: s }) if s == show => Phase::Shown,
+        (Phase::Opening { show }, PhaseEvent::FramePresented { show: s }) if s == show => Phase::Shown { show },
+        (Phase::Opening { show } | Phase::Shown { show }, PhaseEvent::TakenAway { show: s }) if s.is_none_or(|s| s == show) => Phase::Taken,
         (p, _) => p,
-    }
-}
-
-/// The number of the latest show.
-static SHOW: AtomicU32 = AtomicU32::new(0);
-
-fn phase_event(e: PhaseEvent) {
-    let mut applied = APPLIED.lock().unwrap();
-    if let Some(a) = applied.as_mut() {
-        let before = a.phase;
-        a.phase = step(a.phase, e);
-        if before != Phase::Shown && a.phase == Phase::Shown {
-            trace_at("shown");
-        }
     }
 }
 
@@ -97,25 +173,90 @@ pub fn active() -> bool {
     ACTIVE.load(Ordering::Relaxed)
 }
 
-/// Batches whose presentation the app asked for (`Batch::notify`) while its tree had no surface
-/// to show it: a shell app's tree lives in the app's own state, which no window presents, until
-/// its first surface is shown. They are answered when that surface's first frame is presented.
-static PRESENTED_PENDING: Mutex<Vec<u64>> = Mutex::new(Vec::new());
-
-/// For a batch the app wants told of when presented: whether it waits here for the first
-/// surface's first frame (a shell app whose tree has not moved into a surface yet). Otherwise the
-/// caller asks the transaction it applies in, as for a window or for a surface already made.
-pub(crate) fn defer_presented(seq: u64) -> bool {
-    if !active() || OVERLAY.get().is_some() {
-        return false;
-    }
-    PRESENTED_PENDING.lock().unwrap().push(seq);
-    true
+/// The overlay that draws the surface whose element is `node`.
+pub(crate) fn drawing(node: NodeId) -> Option<OverlayHandle<Host>> {
+    table().of_node(node).map(|s| s.handle.clone())
 }
 
-/// The overlay the tree lives in, once it has moved there.
-pub(crate) fn overlay() -> Option<&'static OverlayHandle<Host>> {
-    OVERLAY.get()
+/// The overlay of a surface.
+pub(crate) fn of_slot(slot: Slot) -> Option<OverlayHandle<Host>> {
+    table().of_slot(slot).map(|s| s.handle.clone())
+}
+
+/// The overlays of all the surfaces, those taken away too.
+pub(crate) fn all() -> Vec<OverlayHandle<Host>> {
+    table().surfaces.iter().map(|s| s.handle.clone()).collect()
+}
+
+/// The overlays of the surfaces asked to be shown.
+pub(crate) fn requested() -> Vec<OverlayHandle<Host>> {
+    table().surfaces.iter().filter(|s| s.is_requested()).map(|s| s.handle.clone()).collect()
+}
+
+/// The surface drawn by the overlay of this name.
+pub(crate) fn slot_of(overlay: &str) -> Option<Slot> {
+    table().surfaces.iter().find(|s| s.overlay == overlay).map(|s| s.slot)
+}
+
+#[cfg(feature = "overlay-surfaces")]
+pub(crate) fn name_of(slot: Slot) -> Option<String> {
+    table().of_slot(slot).map(|s| s.asked.name.clone())
+}
+
+/// Whether the surface is at the bottom of its display.
+#[cfg(feature = "overlay-surfaces")]
+pub(crate) fn is_at_bottom(slot: Slot) -> bool {
+    table().of_slot(slot).is_some_and(|s| s.asked.edge == Some(ScreenEdge::Bottom))
+}
+
+/// The surfaces other than `slot` run their views again.
+#[cfg(feature = "overlay-surfaces")]
+pub(crate) fn redraw_others(slot: Slot) {
+    let others: Vec<_> = table().surfaces.iter().filter(|s| s.slot != slot).map(|s| s.handle.clone()).collect();
+    for o in others {
+        o.update_if(|_, _| true);
+    }
+}
+
+/// Every surface is drawn again.
+pub(crate) fn redraw() {
+    for o in all() {
+        o.update_if(|_, _| true);
+    }
+}
+
+/// Each surface takes what the batches left it. Asked right after a batch is queued: the app's
+/// state then applies it and the surfaces take their shares in one turn of the loop. Asked only
+/// once it is applied ([`after_batch`]), they would wait for the next turn, a frame later while
+/// something moves.
+pub(crate) fn take_shares() {
+    for o in all() {
+        take_share(&o);
+    }
+}
+
+fn take_share(o: &OverlayHandle<Host>) {
+    o.update_if(|h: &mut Host, tx: &mut Tx| h.take_share(tx));
+}
+
+/// Notes the element the person used, when an event says so: a press, a key or text it took.
+pub(crate) fn note_used(e: &Event) {
+    if let Event::Press { id, .. } | Event::DoublePress { id } | Event::Row { id, .. } | Event::KeyDown { id, .. } | Event::Input { id, .. } | Event::Submit { id, .. } = e {
+        table().used.node = Some(*id);
+    }
+}
+
+/// The person used a surface: a press in it, or the keyboard it was given.
+pub(crate) fn note_used_surface(slot: Slot) {
+    table().used = Used { slot: Some(slot), node: None };
+}
+
+/// The overlay of the surface the person last used.
+pub(crate) fn last_used(h: &Host) -> Option<OverlayHandle<Host>> {
+    let table = table();
+    let by_node = table.used.node.and_then(|id| h.tree().root_of(id)).and_then(|root| table.of_node(root));
+    let by_slot = || table.surfaces.iter().find(|s| Some(s.slot) == table.used.slot);
+    by_node.or_else(by_slot).or_else(|| table.surfaces.iter().find(|s| s.is_requested())).map(|s| s.handle.clone())
 }
 
 /// Says why no shell surface can be had, on one line, and exits with status 69.
@@ -142,20 +283,22 @@ fn reason_line(reason: &str) -> String {
     format!("kit: no shell surface: {reason}")
 }
 
-/// What losing the surface means: before it was ever shown, the display server refused it (the
-/// process exits 69 with the renderer's reason); after, it closed a surface that was shown
-/// (`onClose`).
+/// What losing a surface means. One that was shown was closed by the display server (`onClose`).
+/// One that never was, was refused: while the program has shown none the process exits 69 with the
+/// renderer's reason, and once it has shown another the app is told as of a closed one, with a line.
 #[derive(Debug, PartialEq)]
 enum Lost {
     Refused(String),
+    RefusedBesideOthers(String),
     Closed,
 }
 
-fn lost(ever_shown: bool, failure: Option<String>) -> Lost {
-    if ever_shown {
-        Lost::Closed
-    } else {
-        Lost::Refused(failure.unwrap_or_else(|| "the display server refused the surface".into()))
+fn lost(is_ever_shown: bool, is_any_ever_shown: bool, failure: Option<String>) -> Lost {
+    let why = || failure.unwrap_or_else(|| "the display server refused the surface".into());
+    match (is_ever_shown, is_any_ever_shown) {
+        (true, _) => Lost::Closed,
+        (false, true) => Lost::RefusedBesideOthers(why()),
+        (false, false) => Lost::Refused(why()),
     }
 }
 
@@ -228,22 +371,34 @@ fn input(p: Pointer) -> OverlayInput {
     }
 }
 
-fn display(s: &ShellSurface) -> DisplayTarget {
-    if let Some(d) = &s.display {
-        eprintln!("kit: shell surface {}: display {d:?}: naming a display is not supported yet; using the main display", s.name);
-    }
-    DisplayTarget::Primary
+/// The display of this name, while there is one. On the drawing thread.
+fn named_display(name: &str) -> Option<DisplayTarget> {
+    let named = rune::displays().into_iter().find(|d| d.name.as_deref() == Some(name))?;
+    named.id.map(DisplayTarget::Id)
 }
 
-/// The overlay's spec for the first surface. What cannot change later is chosen here: the name
-/// (the layer surface's namespace) and whether it takes the keyboard on a press.
-fn spec(s: &ShellSurface) -> OverlaySpec<Host> {
-    let app_id = APP_ID.get().cloned().flatten();
-    let name: &'static str = Box::leak(s.namespace(app_id.as_deref()).into_boxed_str());
-    let _ = OVERLAY_NAME.set(name);
-    let keys = if s.keyboard == Keyboard::OnPress { KeyPolicy::OnDemand } else { KeyPolicy::Exclusive };
+/// The display `s` is shown on: the one it names, or the main one.
+fn display(s: &ShellSurface) -> DisplayTarget {
+    s.display.as_deref().and_then(named_display).unwrap_or(DisplayTarget::Primary)
+}
+
+/// A display came, went or changed: a surface that names one that was not there goes to it. One
+/// whose display went is hidden by the renderer, and its app told ([`taken_away`]).
+pub(crate) fn displays_changed(_e: &rune::DisplayEvent, _displays: &[rune::Display]) {
+    for s in table().surfaces.iter_mut().filter(|s| s.is_elsewhere) {
+        if let Some(target) = s.asked.display.as_deref().and_then(named_display) {
+            s.is_elsewhere = false;
+            s.handle.set_display(target);
+        }
+    }
+}
+
+/// The overlay's spec for a surface. What cannot change later is chosen here: the name (the layer
+/// surface's namespace) and whether it takes the keyboard on a press.
+fn spec(overlay: &'static str, slot: Slot, s: &ShellSurface) -> OverlaySpec<Host> {
+    let keys = if takes_keys_on_press(s) { KeyPolicy::OnDemand } else { KeyPolicy::Exclusive };
     let options = OverlayOptions { placement: Some(placement(s)), display: display(s), keys, input: input(s.pointer), ..OverlayOptions::default() };
-    OverlaySpec::new(name, (0.0, 0.0), crate::view::view)
+    let mut spec = OverlaySpec::new(overlay, (0.0, 0.0), crate::view::view)
         .poll(crate::view::poll)
         .on_key(on_key)
         .compositor(rune::compose::StatelessCompositor::new(crate::scene::Scenes::default()))
@@ -252,13 +407,41 @@ fn spec(s: &ShellSurface) -> OverlaySpec<Host> {
         // surface or nothing").
         .wayland(WaylandSurface::LayerOnly)
         .on_availability(on_availability)
+        .on_frame_encoded(|f: &rune::FrameEncoded| {
+            crate::rows::frame_encoded(f);
+            crate::present::frame_ended(f);
+        })
+        .on_frame_drawn(|rt: &rune::Runtime<Host>| {
+            crate::caret::drawn(rt);
+            crate::rows::frame_drawn(rt);
+        })
+        .on_window_pointer(move |e: &rune::WindowPointerEvent| {
+            if e.kind() == rune::WindowPointerKind::Down {
+                note_used_surface(slot);
+            }
+        })
         .options(options)
+        .keyboard_dispatch(crate::platform::INPUT_AT_ONCE.0)
+        .pointer_dispatch(crate::platform::INPUT_AT_ONCE.1)
         .sizing(sizing(s))
         .wayland_layer(layer(s.level))
-        .span_edge(s.edge.is_some() && s.align == EdgeAlign::Stretch)
+        .span_edge(is_across_edge(s))
         // The reserved space is known from the props, so it goes with the surface's first
         // commit, before anything is laid out or drawn (T390).
-        .exclusive_zone(zone(s))
+        .exclusive_zone(zone(s));
+    // As in a window (lib.rs): an element with no motion of its own appears and leaves at once. The
+    // renderer has no call for it on an overlay, whose elements would fade in and out.
+    spec.runtime.presence_opt_in = true;
+    spec
+}
+
+/// Whether it takes the keyboard when it is pressed, which its overlay is made with.
+fn takes_keys_on_press(s: &ShellSurface) -> bool {
+    s.keyboard == Keyboard::OnPress
+}
+
+fn is_across_edge(s: &ShellSurface) -> bool {
+    s.edge.is_some() && s.align == EdgeAlign::Stretch
 }
 
 /// The space a surface keeps windows out of, as the overlay takes it.
@@ -266,15 +449,11 @@ fn zone(s: &ShellSurface) -> ExclusiveZone {
     s.reserved().map_or(ExclusiveZone::Auto, ExclusiveZone::Reserve)
 }
 
-/// The surface has been shown at least once: losing it later is the display server closing it
-/// (a display unplugged), told to the app as `onClose`, not a reason to exit.
-static EVER_SHOWN: AtomicBool = AtomicBool::new(false);
-
 /// Asks for the surface to be shown. `KIT_SHELL_TEST_SHOW_DELAY_MS` (tests only) holds the
-/// request back that long, standing in for a slow first frame.
-fn show(o: &OverlayHandle<Host>) -> Phase {
-    trace_at("show requested");
-    let n = SHOW.fetch_add(1, Ordering::Relaxed) + 1;
+/// request back that long, standing in for a slow first frame. `show`: this show's number.
+fn show(s: &mut Surface, show: u32) {
+    s.trace("show requested");
+    let o = &s.handle;
     let delay = std::env::var("KIT_SHELL_TEST_SHOW_DELAY_MS").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
     if delay > 0 {
         let o = o.clone();
@@ -285,17 +464,40 @@ fn show(o: &OverlayHandle<Host>) -> Phase {
     } else {
         o.show();
     }
-    o.after_presented(move |_h: &mut Host, p, _tx: &mut Tx| {
-        trace_at(&format!("first frame presented after the show: {p:?}"));
-        if p.is_presented() {
-            phase_event(PhaseEvent::FramePresented { show: n });
-            let ms = crate::now_ms();
-            for seq in std::mem::take(&mut *PRESENTED_PENDING.lock().unwrap()) {
-                crate::emit(kit_core::protocol::Event::Presented { seq, ms });
+    let slot = s.slot;
+    o.after_presented(move |h: &mut Host, p, _tx: &mut Tx| {
+        let handle = table().of_slot(slot).map(|s| {
+            s.trace(&format!("first frame presented after the show: {p:?}"));
+            if p.is_presented() {
+                s.step(PhaseEvent::FramePresented { show });
             }
+            s.handle.clone()
+        });
+        // A surface whose display goes is hidden by the renderer, which says no more of it.
+        if let Some(o) = handle {
+            o.after_hidden(move |_h: &mut Host, _tx: &mut Tx| taken_away(slot, Some(show)));
+        }
+        if p.is_presented() {
+            // Told as they are dropped, with nothing borrowed.
+            let waited = std::mem::take(&mut *h.program.unshown.borrow_mut());
+            drop(waited);
         }
     });
-    step(Phase::Hidden, PhaseEvent::ShowRequested { show: n })
+    s.step(PhaseEvent::ShowRequested { show });
+}
+
+/// The surface is hidden, which we never ask for: its app is told that it was closed (`onClose`),
+/// once.
+fn taken_away(slot: Slot, show: Option<u32>) {
+    let node = {
+        let mut table = table();
+        let Some(s) = table.of_slot(slot).filter(|s| s.is_requested()) else { return };
+        s.step(PhaseEvent::TakenAway { show });
+        (s.phase == Phase::Taken).then_some(s.node)
+    };
+    if let Some(id) = node {
+        emit(Event::Dismiss { id });
+    }
 }
 
 /// One timed line of the surface's life, with KIT_SHELL_TRACE (wall clock, ms).
@@ -318,126 +520,243 @@ fn on_key(h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx) -> bool {
 }
 
 fn on_availability(h: &mut Host, a: Availability, tx: &mut Tx) {
+    let slot = h.slot;
     match a {
         Availability::Available => {
-            trace_at("available");
+            let (handle, wants_keys, is_first) = {
+                let mut table = table();
+                table.is_ever_shown = true;
+                let Some(s) = table.of_slot(slot) else { return };
+                s.trace("available");
+                let wants_keys = s.is_requested() && s.asked.keyboard == Keyboard::WhileShown;
+                (s.handle.clone(), wants_keys, !std::mem::replace(&mut s.is_ever_shown, true))
+            };
             // The keyboard is asked for once the surface exists: a request made before it is
             // mapped is not kept.
-            let wants_keys = APPLIED.lock().unwrap().as_ref().is_some_and(|a| a.requested() && a.surface.keyboard == Keyboard::WhileShown);
-            if wants_keys && let Some(o) = OVERLAY.get() {
-                o.request_keys();
+            if wants_keys {
+                handle.request_keys();
                 // The field marked to take focus first takes it now that the surface has the
                 // keyboard: at the first build it had none to take.
-                let first = h.tree.nodes.values().filter(|n| n.props.autofocus).min_by_key(|n| n.key.clone()).map(|n| n.key.clone());
+                let first = {
+                    let tree = h.tree();
+                    let ours = tree.nodes.iter().filter(|(id, n)| n.props.autofocus && tree.root_of(**id) == Some(h.root));
+                    ours.map(|(_, n)| &n.key).min().cloned()
+                };
                 if let Some(key) = first {
                     tx.focus(key, false);
                 }
             }
-            if !EVER_SHOWN.swap(true, Ordering::Relaxed) && trace() {
-                let d = OVERLAY.get().and_then(|o| o.surface_description()).unwrap_or_default();
-                let c = OVERLAY.get().map(|o| o.capabilities());
-                eprintln!("kit: shell surface available: {d}; keys asked: {wants_keys}; {c:?}");
+            if is_first && trace() {
+                let d = handle.surface_description().unwrap_or_default();
+                eprintln!("kit: shell surface available: {d}; keys asked: {wants_keys}; {:?}", handle.capabilities());
             }
         }
-        Availability::Unavailable => match lost(EVER_SHOWN.load(Ordering::Relaxed), OVERLAY.get().and_then(|o| o.failure())) {
-            Lost::Refused(why) => unavailable(&why),
-            Lost::Closed => {
-                let node = APPLIED.lock().unwrap().as_ref().map(|a| a.node);
-                if let Some(id) = node {
-                    crate::emit(kit_core::protocol::Event::Dismiss { id });
-                }
+        Availability::Unavailable => {
+            let (name, lost) = {
+                let mut table = table();
+                let is_any_ever_shown = table.is_ever_shown;
+                let Some(s) = table.of_slot(slot) else { return };
+                (s.asked.name.clone(), lost(s.is_ever_shown, is_any_ever_shown, s.handle.failure()))
+            };
+            match lost {
+                Lost::Refused(why) => unavailable(&why),
+                Lost::RefusedBesideOthers(why) => eprintln!("kit: shell surface {name} is not shown: {why}"),
+                Lost::Closed => {}
             }
-        },
-        _ => {}
-    }
-}
-
-/// After a batch has been applied to the tree: shows, changes or hides the surface the tree
-/// declares. Runs on the drawing thread, on the state that holds the tree (the app's before the
-/// first surface, the overlay's after).
-pub(crate) fn after_batch(host: &mut Host) {
-    if !active() {
-        return;
-    }
-    let surfaces = host.tree.shell_surfaces();
-    if surfaces.len() > 1 {
-        let names: Vec<&str> = surfaces.iter().map(|(_, s)| s.name.as_str()).collect();
-        eprintln!("kit: {} shell surfaces ({}): one per process for now; only {} is shown", names.len(), names.join(", "), names[0]);
-    }
-    *DECLARED.lock().unwrap() = surfaces.iter().map(|(id, s)| (*id, s.name.clone(), s.level)).collect();
-    let first = surfaces.first().map(|(id, s)| (*id, (*s).clone()));
-    let mut applied = APPLIED.lock().unwrap();
-    let Some(o) = OVERLAY.get() else {
-        // The first surface: the tree moves into an overlay made for it.
-        if let Some((node, surface)) = first {
-            let taken = SendHost(std::mem::take(host));
-            let first = surface.clone();
-            let handle = crate::HANDLE.get().expect("running").app.overlay(move || {
-                let SendHost(host) = taken;
-                (spec(&first), host)
-            });
-            let phase = show(&handle);
-            if surface.keyboard == Keyboard::WhileShown {
-                handle.request_keys();
-            }
-            let _ = OVERLAY.set(handle);
-            *applied = Some(Applied { node, surface, phase });
-        }
-        return;
-    };
-    match (first, applied.as_mut()) {
-        (None, Some(a)) if a.requested() => {
-            o.hide();
-            a.phase = step(a.phase, PhaseEvent::Hidden);
-        }
-        (Some((node, s)), Some(a)) => {
-            let was = a.clone();
-            if was.requested() && was.surface == s && was.node == node {
-                return;
-            }
-            if (s.keyboard == Keyboard::OnPress) != (was.surface.keyboard == Keyboard::OnPress) {
-                eprintln!("kit: shell surface {}: keyboard changed to or from onPress; this takes effect when the process starts again", s.name);
-            }
-            if s.name != was.surface.name {
-                eprintln!("kit: shell surface {}: a surface keeps the name it was first shown with ({}) for now", s.name, was.surface.name);
-            }
-            if s.level != was.surface.level {
-                o.set_wayland_layer(layer(s.level));
-            }
-            if s.edge != was.surface.edge || s.align != was.surface.align || s.offset != was.surface.offset {
-                o.set_placement(Some(placement(&s)));
-                o.set_span_edge(s.edge.is_some() && s.align == EdgeAlign::Stretch);
-            }
-            if s.pointer != was.surface.pointer {
-                o.set_input(input(s.pointer));
-            }
-            if s.reserved() != was.surface.reserved() {
-                o.set_exclusive_zone(zone(&s));
-            }
-            let phase = if was.requested() { was.phase } else { show(o) };
-            let keys_now = s.keyboard == Keyboard::WhileShown;
-            let keys_before = was.requested() && was.surface.keyboard == Keyboard::WhileShown;
-            if keys_now && !keys_before {
-                o.request_keys();
-            } else if !keys_now && keys_before {
-                o.release_keys();
-            }
-            *a = Applied { node, surface: s, phase };
+            taken_away(slot, None);
         }
         _ => {}
     }
 }
 
-/// The shell surface's element was laid out at `rect` (window points): content that needs more
-/// than the declared thickness is clipped, and said once.
-pub(crate) fn laid_out(rect: [f32; 4]) {
-    let applied = APPLIED.lock().unwrap();
-    let Some(s) = applied.as_ref().filter(|a| a.requested()).map(|a| &a.surface) else { return };
-    let (Some(edge), Some(t)) = (s.edge, s.across()) else { return };
-    let needs = if edge.is_horizontal() { rect[3] } else { rect[2] };
-    if let Some(line) = taller_line(&s.name, needs, t)
-        && !TALLER_SAID.swap(true, Ordering::Relaxed)
+/// After a batch has been applied to the tree, on the drawing thread: makes, shows, changes and
+/// closes the surfaces as the tree declares them, and leaves each its share of what the batch asks.
+pub(crate) fn after_batch(program: &Rc<Program>, batch: Left) {
+    let asked: Vec<(NodeId, ShellSurface)> = program.tree().shell_surfaces().into_iter().map(|(id, s)| (id, s.clone())).collect();
+    let mut undrawn = Vec::new();
+    let waits_for_one;
     {
+        let mut table = table();
+        let before: HashMap<NodeId, Slot> = table.surfaces.iter().map(|s| (s.node, s.slot)).collect();
+        let is_known_second: HashSet<NodeId> = table.declared.iter().filter(|d| d.is_second).map(|d| d.node).collect();
+        let mut names = HashSet::new();
+        table.declared = asked.iter().map(|(node, s)| Declared { node: *node, name: s.name.clone(), level: s.level, is_second: !names.insert(&s.name) }).collect();
+        for d in table.declared.iter().filter(|d| d.is_second && !is_known_second.contains(&d.node)) {
+            eprintln!("kit: shell surface {}: another one has this name; this one is not shown", d.name);
+        }
+
+        let mut shares: HashMap<Slot, Share> = HashMap::new();
+        let mut after: HashMap<NodeId, Slot> = HashMap::new();
+        // Taken out of the table: no longer declared, or replaced by another, which their name or
+        // their keyboard asks.
+        let mut closing: Vec<Surface> = Vec::new();
+        let shown: Vec<_> = asked.iter().zip(&table.declared).filter(|(_, d)| !d.is_second).map(|(a, _)| a.clone()).collect();
+        for (node, s) in shown {
+            if let Some(i) = table.surfaces.iter().position(|o| o.asked.name == s.name && takes_keys_on_press(&o.asked) != takes_keys_on_press(&s)) {
+                closing.push(table.surfaces.remove(i));
+            }
+            let known = table.surfaces.iter().find(|o| o.asked.name == s.name).map(|o| o.slot);
+            let slot = known.unwrap_or_else(|| table.make(program, node, s.clone()));
+            let is_new_root = table.update(slot, node, s, known.is_none());
+            if is_new_root {
+                let share = shares.entry(slot).or_default();
+                share.root = Some(node);
+                share.is_changed = true;
+            }
+            after.insert(node, slot);
+        }
+        let (declared, gone): (Vec<_>, Vec<_>) = std::mem::take(&mut table.surfaces).into_iter().partition(|s| after.values().any(|slot| *slot == s.slot));
+        table.surfaces = declared;
+        closing.extend(gone);
+        // An element drawn by another surface from here on takes what is typed in it along.
+        for (node, slot) in &after {
+            if let Some(from) = before.get(node).filter(|from| *from != slot) {
+                shares.entry(*from).or_default().gives_inputs_to = Some(*slot);
+            }
+        }
+        for s in &closing {
+            shares.entry(s.slot).or_default().closes = Some(s.handle.clone());
+        }
+
+        let drawing = |root: &NodeId| after.get(root).or_else(|| before.get(root)).copied();
+        for root in &batch.touched {
+            if let Some(slot) = drawing(root) {
+                shares.entry(slot).or_default().is_changed = true;
+            }
+        }
+        for (place, effect) in batch.effects {
+            match place {
+                Place::Root(root) => match drawing(&root) {
+                    Some(slot) => shares.entry(slot).or_default().effects.push(effect),
+                    None => undrawn.push(effect),
+                },
+                Place::EveryRoot => {
+                    for s in &table.surfaces {
+                        shares.entry(s.slot).or_default().effects.push(effect.clone());
+                    }
+                }
+                Place::Program => {}
+            }
+        }
+        let mut is_shown_by_one = false;
+        let mut kept = program.shares.borrow_mut();
+        for (slot, mut share) in shares {
+            let s = table.surfaces.iter().chain(&closing).find(|s| s.slot == slot);
+            let Some(s) = s else { continue };
+            share.is_animated = batch.is_animated && share.is_changed;
+            share.landing.push(batch.landing.clone());
+            if share.is_changed && share.closes.is_none() && s.is_requested() && let Some(p) = &batch.presenting {
+                share.presenting.push(p.clone());
+                is_shown_by_one = true;
+            }
+            kept.entry(slot).or_default().add(share);
+            take_share(&s.handle);
+        }
+        waits_for_one = !is_shown_by_one && !table.surfaces.iter().any(Surface::is_requested);
+    }
+    // While no surface is there to show it, a batch is presented with the first that is. One that
+    // changed nothing on the screen is told as presented here, where it is dropped.
+    if waits_for_one {
+        program.unshown.borrow_mut().extend(batch.presenting);
+    }
+    unanswered(undrawn);
+}
+
+impl Table {
+    /// A surface for element `node`, not shown yet.
+    fn make(&mut self, program: &Rc<Program>, node: NodeId, asked: ShellSurface) -> Slot {
+        self.last_slot += 1;
+        let slot = self.last_slot;
+        let namespace = asked.namespace(APP_ID.get().cloned().flatten().as_deref());
+        let overlay = overlay_name(namespace);
+        let state = SendHost(Host::of_surface(program, slot, node));
+        let first = asked.clone();
+        let handle = crate::HANDLE.get().expect("running").app.overlay(move || (spec(overlay, slot, &first), state.take()));
+        // Its menus open out of it (popups.rs).
+        #[cfg(feature = "overlay-surfaces")]
+        crate::popups::bind_shell(slot, &handle);
+        // The look the app asked for, which the others were given when it was.
+        if let Some(dark) = program.dark_override.get() {
+            handle.update_if(move |_h: &mut Host, tx: &mut Tx| {
+                tx.set_color_scheme(crate::scheme(Some(dark)));
+                true
+            });
+        }
+        self.surfaces.push(Surface { slot, overlay, handle, node, asked, phase: Phase::Made, is_ever_shown: false, is_said_taller: false, is_elsewhere: false });
+        slot
+    }
+
+    /// The surface `slot` draws `node` from here on, shown and placed as `asked`; `is_made`: it was
+    /// made so just now. Whether it drew another before.
+    fn update(&mut self, slot: Slot, node: NodeId, asked: ShellSurface, is_made: bool) -> bool {
+        let number = self.shows + 1;
+        let s = self.of_slot(slot).expect("in the table");
+        let is_new_root = std::mem::replace(&mut s.node, node) != node;
+        let was_requested = s.is_requested();
+        let was = std::mem::replace(&mut s.asked, asked);
+        let (now, o) = (&s.asked, &s.handle);
+        if now.level != was.level {
+            o.set_wayland_layer(layer(now.level));
+        }
+        if now.edge != was.edge || now.align != was.align || now.offset != was.offset {
+            o.set_placement(Some(placement(now)));
+            o.set_span_edge(is_across_edge(now));
+        }
+        if now.pointer != was.pointer {
+            o.set_input(input(now.pointer));
+        }
+        if now.reserved() != was.reserved() {
+            o.set_exclusive_zone(zone(now));
+        }
+        // Taken away, and nothing since that asks for it again.
+        if s.phase == Phase::Taken && !is_new_root && now.display == was.display {
+            return is_new_root;
+        }
+        let wants_keys = now.keyboard == Keyboard::WhileShown;
+        let had_keys = was_requested && was.keyboard == Keyboard::WhileShown;
+        // Also as it is shown again: the display it names may have gone and come meanwhile.
+        if now.display != was.display || (!was_requested && now.display.is_some()) {
+            if !is_made {
+                o.set_display(display(now));
+            }
+            s.look_for_display();
+        }
+        if !was_requested {
+            show(s, number);
+        }
+        if wants_keys && !had_keys {
+            s.handle.request_keys();
+        } else if !wants_keys && had_keys {
+            s.handle.release_keys();
+        }
+        if !was_requested {
+            self.shows = number;
+        }
+        is_new_root
+    }
+}
+
+/// The renderer keeps an overlay's name for the process's life: each name once.
+fn overlay_name(name: String) -> &'static str {
+    static NAMES: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+    let mut names = NAMES.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(known) = names.iter().copied().find(|n| *n == name) {
+        return known;
+    }
+    let name: &'static str = Box::leak(name.into_boxed_str());
+    names.push(name);
+    name
+}
+
+/// The shell surface element `id` was laid out at `rect` (its surface's points): content that needs
+/// more than the declared thickness is clipped, and said once a surface.
+pub(crate) fn laid_out(id: NodeId, rect: [f32; 4]) {
+    let mut table = table();
+    let Some(s) = table.surfaces.iter_mut().find(|s| s.node == id && s.is_requested() && !s.is_said_taller) else { return };
+    let (Some(edge), Some(t)) = (s.asked.edge, s.asked.across()) else { return };
+    let needs = if edge.is_horizontal() { rect[3] } else { rect[2] };
+    if let Some(line) = taller_line(&s.asked.name, needs, t) {
+        s.is_said_taller = true;
         eprintln!("{line}");
     }
 }
@@ -452,16 +771,16 @@ fn taller_line(name: &str, needs: f32, thickness: f32) -> Option<String> {
 /// decides, as thick as declared across its edge (content beyond is clipped), and as large as
 /// the surface's element on the others.
 pub(crate) fn root(h: &Host) -> rune::El {
-    let first = h.tree.shell_surfaces().first().map(|(_, s)| (*s).clone());
+    let surface = h.tree().nodes.get(&h.root).and_then(|n| n.props.shell.clone());
     let mut root = rune::col().key("kit-root");
-    let d = first.as_ref().map_or(kit_core::shell::DisplaySized { width: true, height: true }, ShellSurface::display_sized);
+    let d = surface.as_ref().map_or(kit_core::shell::DisplaySized { width: true, height: true }, ShellSurface::display_sized);
     if d.width {
         root = root.w_full();
     }
     if d.height {
         root = root.h_full();
     }
-    if let Some(s) = &first
+    if let Some(s) = &surface
         && let (Some(edge), Some(t)) = (s.edge, s.across())
     {
         root = (if edge.is_horizontal() { root.h(t) } else { root.w(t) }).clip_rounded(0.0);
@@ -472,7 +791,7 @@ pub(crate) fn root(h: &Host) -> rune::El {
 /// A `shell_surface` element: a box laid out like a view, filling the surface on the axes the
 /// display decides, and at least its declared thickness across its edge. Its laid-out size is
 /// published (the inspect interface's `shell` answer); more than the thickness is said.
-pub(crate) fn element(id: kit_core::NodeId, s: Option<&ShellSurface>, is_row: bool) -> rune::El {
+pub(crate) fn element(id: NodeId, s: Option<&ShellSurface>, is_row: bool) -> rune::El {
     // Its own size on the content's axes: never shrunk below what its content needs.
     let mut e = if is_row { rune::row() } else { rune::col() }.shrink_by(0.0);
     if let Some(s) = s {
@@ -488,16 +807,11 @@ pub(crate) fn element(id: kit_core::NodeId, s: Option<&ShellSurface>, is_row: bo
         }
     }
     let live = crate::live::shared().rects.entry(id).or_insert_with(|| rune::Live::new([0.0; 4])).clone();
-    e.drawn_rect_into(&live).on_layout_any(|rect, tx: &mut Tx| {
-        laid_out(rect);
+    e.drawn_rect_into(&live).on_layout_any(move |rect, tx: &mut Tx| {
+        laid_out(id, rect);
         tx.live_only();
     })
 }
-
-static INSPECT_SAID_SHOWN: AtomicBool = AtomicBool::new(false);
-
-/// The surfaces the tree declared at its last batch: their node, name and level.
-static DECLARED: Mutex<Vec<(kit_core::NodeId, String, Level)>> = Mutex::new(Vec::new());
 
 /// A declared surface as the inspect interface addresses it (T543): its name, and, while it is
 /// asked to be shown (opening or shown), the renderer's name for the overlay that draws it.
@@ -506,19 +820,12 @@ pub(crate) struct Addressed {
     pub overlay: Option<&'static str>,
 }
 
-/// The surfaces the tree declared at its last batch, in order.
+/// The surfaces the tree declared at its last batch, in order, but for one whose name another
+/// before it has.
 pub(crate) fn addressed() -> Vec<Addressed> {
-    let applied = APPLIED.lock().unwrap().clone();
-    let overlay = OVERLAY_NAME.get().copied().filter(|_| OVERLAY.get().is_some());
-    DECLARED
-        .lock()
-        .unwrap()
-        .iter()
-        .map(|(id, name, _)| Addressed {
-            name: name.clone(),
-            overlay: overlay.filter(|_| applied.as_ref().is_some_and(|a| a.node == *id && a.requested())),
-        })
-        .collect()
+    let table = table();
+    let declared = table.declared.iter().filter(|d| !d.is_second);
+    declared.map(|d| Addressed { name: d.name.clone(), overlay: table.of_node(d.node).filter(|s| s.is_requested()).map(|s| s.overlay) }).collect()
 }
 
 /// What the inspect interface's `tree` says in an app of shell surfaces: a `shell` root with one
@@ -530,38 +837,34 @@ pub(crate) fn addressed() -> Vec<Addressed> {
 pub(crate) fn inspect_tree(
     content: impl Fn(&'static str, bool) -> Result<Vec<kit_core::inspect::InspectNode>, String>,
 ) -> Result<kit_core::inspect::InspectNode, String> {
-    let overlay = OVERLAY_NAME.get().copied().filter(|_| OVERLAY.get().is_some());
-    let applied = APPLIED.lock().unwrap().clone();
-    let declared = DECLARED.lock().unwrap().clone();
-    // The sizes read first: the content is asked of the renderer's loop, which takes this lock.
+    // Read first: the content is asked of the renderer's loop, which takes both locks.
+    let declared: Vec<_> = {
+        let table = table();
+        let one = |d: &Declared| {
+            let s = table.of_node(d.node).filter(|s| !d.is_second && s.is_requested());
+            (d.node, d.name.clone(), d.level, s.map(|s| (s.overlay, s.phase, s.handle.availability())))
+        };
+        table.declared.iter().map(one).collect()
+    };
     let sizes: Vec<[f32; 4]> = {
         let live = crate::live::shared();
-        declared.iter().map(|(id, _, _)| live.rects.get(id).map(|l| l.get()).unwrap_or([0.0; 4])).collect()
+        declared.iter().map(|d| live.rects.get(&d.0).map(|l| l.get()).unwrap_or([0.0; 4])).collect()
     };
     let children = declared
         .into_iter()
         .zip(sizes)
-        .map(|((id, name, level), r)| -> Result<kit_core::inspect::InspectNode, String> {
-            let phase = applied.as_ref().filter(|a| a.node == id).map_or(Phase::Hidden, |a| a.phase);
-            let shown = phase == Phase::Shown;
-            if shown && !INSPECT_SAID_SHOWN.swap(true, Ordering::Relaxed) {
-                trace_at("inspect tree first says shown");
-            }
-            let mut states: Vec<String> = match phase {
-                Phase::Hidden => vec![],
-                Phase::Opening { .. } => vec!["opening".into()],
-                Phase::Shown => vec!["shown".into()],
-            };
-            if phase != Phase::Hidden {
-                states.push(match OVERLAY.get().map(|o| o.availability()) {
-                    Some(Availability::Available) => "available".into(),
-                    Some(Availability::Unavailable) => "unavailable".into(),
-                    _ => "pending".into(),
-                });
-            }
-            let children = match overlay {
-                Some(o) if phase != Phase::Hidden => content(o, shown)?,
-                _ => vec![],
+        .map(|((_, name, level, surface), r)| -> Result<kit_core::inspect::InspectNode, String> {
+            let (states, children) = match surface {
+                None => (vec![], vec![]),
+                Some((overlay, phase, availability)) => {
+                    let is_shown = matches!(phase, Phase::Shown { .. });
+                    let availability = match availability {
+                        Availability::Available => "available",
+                        Availability::Unavailable => "unavailable",
+                        _ => "pending",
+                    };
+                    (vec![if is_shown { "shown" } else { "opening" }.into(), availability.into()], content(overlay, is_shown)?)
+                }
             };
             Ok(kit_core::inspect::InspectNode {
                 id: Some(name.clone()),
@@ -578,12 +881,20 @@ pub(crate) fn inspect_tree(
     Ok(kit_core::inspect::InspectNode { role: "shell".into(), children, ..Default::default() })
 }
 
-/// The tree, moved from the app's state into the overlay's: made and consumed on the drawing
-/// thread (the overlay's `build` runs there, in the loop's next turn), so it never crosses to
-/// another thread.
+/// An overlay's state, on its way there from the app's: made and consumed on the drawing thread
+/// (the overlay's `build` runs there, in the loop's next turn), so it never crosses to another
+/// thread, and neither does the count of who reads the program's tree (`Rc`).
 struct SendHost(Host);
 // SAFETY: see above: the value is created and taken on the drawing thread only.
 unsafe impl Send for SendHost {}
+
+impl SendHost {
+    /// The state itself. A call, so that a closure takes the whole of this with it: naming the
+    /// field there would take the field alone, which may not cross.
+    fn take(self) -> Host {
+        self.0
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -592,21 +903,32 @@ mod tests {
     #[test]
     fn a_surface_refused_before_it_was_shown_is_an_exit_with_the_renderers_reason() {
         let why = "the compositor offers no layer-shell to this client".to_string();
-        assert_eq!(lost(false, Some(why.clone())), Lost::Refused(why.clone()));
+        assert_eq!(lost(false, false, Some(why.clone())), Lost::Refused(why.clone()));
         assert_eq!(reason_line(&why), "kit: no shell surface: the compositor offers no layer-shell to this client");
-        assert_eq!(lost(false, None), Lost::Refused("the display server refused the surface".into()));
+        assert_eq!(lost(false, false, None), Lost::Refused("the display server refused the surface".into()));
+        // Beside one that was shown, it does not end the program.
+        assert_eq!(lost(false, true, Some(why.clone())), Lost::RefusedBesideOthers(why));
         assert_eq!(UNAVAILABLE_EXIT, 69);
     }
 
     #[test]
     fn shown_only_once_its_first_frame_is_presented() {
-        let opening = step(Phase::Hidden, PhaseEvent::ShowRequested { show: 1 });
+        let opening = step(Phase::Made, PhaseEvent::ShowRequested { show: 1 });
         assert!(matches!(opening, Phase::Opening { .. }), "asking is not showing");
-        assert_eq!(step(opening, PhaseEvent::FramePresented { show: 1 }), Phase::Shown);
+        assert_eq!(step(opening, PhaseEvent::FramePresented { show: 1 }), Phase::Shown { show: 1 });
         // A frame of an earlier show changes nothing.
-        let again = step(Phase::Hidden, PhaseEvent::ShowRequested { show: 2 });
+        let again = step(Phase::Made, PhaseEvent::ShowRequested { show: 2 });
         assert_eq!(step(again, PhaseEvent::FramePresented { show: 1 }), again);
-        assert_eq!(step(Phase::Shown, PhaseEvent::Hidden), Phase::Hidden);
+    }
+
+    #[test]
+    fn taken_away_only_while_that_show_stands() {
+        let shown = Phase::Shown { show: 2 };
+        assert_eq!(step(shown, PhaseEvent::TakenAway { show: Some(2) }), Phase::Taken);
+        assert_eq!(step(shown, PhaseEvent::TakenAway { show: None }), Phase::Taken);
+        // The hide of an earlier show, answered late.
+        assert_eq!(step(shown, PhaseEvent::TakenAway { show: Some(1) }), shown);
+        assert_eq!(step(Phase::Taken, PhaseEvent::ShowRequested { show: 3 }), Phase::Opening { show: 3 });
     }
 
     #[test]
@@ -626,6 +948,6 @@ mod tests {
 
     #[test]
     fn a_surface_lost_after_it_was_shown_is_closed() {
-        assert_eq!(lost(true, Some("output removed".into())), Lost::Closed);
+        assert_eq!(lost(true, true, Some("output removed".into())), Lost::Closed);
     }
 }

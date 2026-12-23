@@ -643,16 +643,13 @@ Under Prototypes/Emoji picker:
   text in for the caret and append what they insert. In the system both come through the
   compositor (section 4), so this is for the canvas and for an in-app fallback only.
 
-**A row shown at a list's top** (T874).
-- Smallest example: `native.show(list, { top: "h:food" })` putting that record at the list's
-  start, clear of its fade (today a row can only be centered, or brought into view).
-- Blocks: nothing. The prototype works the offset out from its rows' heights, which every list with
-  sections would have to repeat, and which is right only when every row has the list's one height
-  (section 2.1).
-
 **The caret beside the insertion point** (T821).
 - Every field draws its caret from the insertion point to the right, so in an empty field it
   covers the placeholder's first letter.
+
+**No longer missing: a row shown at a list's top** (T874). A pressed category shows its header with
+`native.show(list, { top: "h:food", inset: 8 })`. The 8 pt keeps the place the owner approved; without
+an `inset` the header would stand clear of the list's whole fade, 40 pt down.
 
 **No longer missing: a scroll position from a template list.** `TemplateList` has
 `onVisibleRange` since T642: the indexes of the rows in view, at most once a frame. It should be

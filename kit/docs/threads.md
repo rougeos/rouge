@@ -119,7 +119,20 @@ The thread that is stuck cannot draw, so who draws the loader depends on the mod
   - the app's worker has ended (below).
 
   The layer takes every pointer event. It stays until the app answers: its next batch, or a
-  `pong`.
+  `pong`. Either one also begins the wait anew for the events that still wait: an app that
+  answers some of them is slow, not stuck, and the layer says "stuck" (T858).
+- **Input at once** (T908). On Linux, in windows and shell surfaces. A key, committed text, and a
+  press or release go to the app when they arrive, not with the window's next frame. Drawing keeps
+  the display's pace, and motion and scrolling still go with the frames.
+  - Why: while anything in the window moves (a spinner, a scroll bar fading), the next frame is up
+    to a refresh away, and it leaves without the app's answer, which goes in the one after. With a
+    spinner, a key that the app answers was on the screen after 40 ms and a click after 55 (medians,
+    60 Hz); both are after 25. With nothing moving there is no difference on the CPU painter, 3 ms.
+    On the GPU painter a click then went from 39 ms to 23.
+  - It is the renderer's own setting (`platform.rs`, `INPUT_AT_ONCE`), off by default there. Not on
+    macOS yet, where it has not been measured, nor in a menu that has a surface of its own.
+  - `input-at-once` checks it against the same app with `RUNE_KEYBOARD_DISPATCH=batched` and
+    `RUNE_POINTER_DISPATCH=batched`, which turn it off.
 - **Input in order** (T444; [proposals/held-input.md](proposals/held-input.md)). On Linux only
   for now: on macOS the hold does nothing (below, "macOS, not held yet"). A discrete
   input (a pointer button, a key, input-method text, a touch's start or end) that comes while
@@ -207,10 +220,12 @@ click. Now:
   the thread ends); when it is torn down while the window is open, the backend logs
   `kit: the app's JavaScript thread has stopped …` and `{"event":"app-gone",…}`, and draws the
   window busy for good;
-- with no window open there is nothing to draw busy and nobody to close it, so the process ends
+- with no window on screen there is nothing to draw busy and nobody to close it, so the process ends
   with status 1, and what started it starts it again (T809): our compositor a piece of the
-  desktop, its unit an app kept without its window. The same holds when a kept app's thread ended
-  under its window, once the person closes it;
+  desktop, its unit an app kept without its window. A window still held for its first content is
+  not on screen either (T306): an app that has rendered nothing yet when an error ends its thread
+  ends the same way. The same holds when a kept app's thread ended under its window, once
+  the person closes it;
 - the canvas's control API logs `{"event":"control-closed",…}` when its record and socket go
   with the thread, or as the process ends (`onClosing`).
 
@@ -235,9 +250,29 @@ code, in each thread model and in dev mode (`packages/cli/node/start-failure.mjs
   it (`os/elements/kit/launcher.bst`); the part `start-failures` builds it that way and starts
   apps through it. Closing the window would not do: the renderer then ends the process itself,
   with status 0, and nothing after the drawing loop runs.
+- a worker that ends after the bundle has loaded and before the app's first `render` ends the process
+  too, with its own status and a line that gives the error, if there was one (T306): what the app
+  awaited first was rejected, or it called `process.exit`, which in a worker ends the worker alone.
+  From the first `render` on, the renderer and the native module see to it (above).
 Before, such a start opened a window that stayed blank, printed nothing and never ended: the
 worker's error was an event for a thread that runs no JavaScript. The check is the behaviour part
 `start-failures` (`packages/cli/test/start_failures.py`).
+
+**When a built app's first render fails** (T306). An error of a render or an effect that no boundary
+catches takes React's whole tree down, while the app's thread goes on. The renderer tells the native
+module (`appFailed`; `backend-rune/src/busy.rs`, `app_failed`), which looks at what the person sees:
+- no window of the app is on screen (the first frame has not come, or the app runs without a
+  window): the process ends with status 1 and one line, `kit: <app id> failed with no window on
+  screen: …: <error>`. It would otherwise stay as a process that nobody sees, and, as its id's one
+  process, take every later launch and show nothing. If the app had said that work was under way
+  (`setUnfinishedWork`), the line says that it was cut short;
+- its window is on screen: nothing ends, and the error is in the log, as before. The window is there
+  to close. An app that runs without a window ends once that window has gone, also when it went
+  with the tree.
+Left as they are: a piece of the desktop, a program that goes on after errors
+(`goOnAfterErrors`, T809), and dev mode, which shows the error in the window (below). A launch is
+answered as taken once the app's code has loaded, which is before its first render (T714); a launch
+that comes after the end starts a new process.
 
 In dev mode an error nothing caught (a throw in a timer, a promise nobody awaited) does not end
 the worker: it is logged as `app-error` and the app goes on, as a page in a browser does
@@ -255,6 +290,15 @@ names nodes and batches is the thread's, not the module's (`packages/react/src/r
 carries over; React state does not, as on a page reload. Before this, the second load counted
 from 1 and rendered into the first's root: the host replaced the first's nodes with the second's
 and deleted them with the first's tree, and the window stayed blank (`insert: unknown child N`).
+
+**An error that nothing catches, in dev mode** (T823). React takes the whole tree down when an error
+of a render or an effect meets no boundary, and the window was blank until a later save. In dev mode
+the app is now mounted again from nothing, once for each hot reload; if it throws again, the window
+shows the error and the app's frames until the next hot reload, which mounts the app anew
+(`packages/react/src/reconciler.ts`, "an error nothing caught"; `test/uncaught.test.mjs`). A built app
+logs the error, and ends if no window of it is on screen (above). The usual cause is gone too: hooks in plain `.ts` files (an app's
+controllers) are signed for React's refresh like components, so one that calls another hook after an
+edit starts its component anew, where it threw before.
 
 When the host reports a node the renderer named and it does not hold (`unknown node`, `unknown
 parent`, `unknown child`), the two no longer agree, and every later batch is suspect. Each

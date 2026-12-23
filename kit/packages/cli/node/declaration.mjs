@@ -48,6 +48,14 @@
 //   docs/app-structure.md, "What an app opens"), by a word: "home", the person's Home. An open
 //   launch for a path outside it is refused before any of the app's code runs. Only beside
 //   `opens`. Default none: any place.
+// - `opensReadOnly`: true for an app that only shows the files a person gives it, from Files or in
+//   an Open dialog (D239, T920): its desktop entry says so (service-files.mjs, `opensReadOnly`),
+//   and an app in a sandbox then gets each file for reading alone. For the whole app, with or
+//   without `opens`. Only for an app with a window. Default false: reading and saving.
+// - `links`: the schemes of the links the app is opened with (T646,
+//   docs/app-structure.md, "Links"): `["rouge-settings"]`. Only a scheme of LINK_SCHEMES, by the app
+//   it belongs to: today Settings, for the links to its pages. An open with such a link reaches the
+//   app as a launch of its own kind, and the desktop entry lists the scheme. Default none.
 // - `summary`: one line that says what the app does, in English: its desktop entry's comment and
 //   the line under its name in a store (`kit-react package`, T656).
 // - `description`: a few sentences, in English, on one line: the text of its page in a store.
@@ -59,14 +67,18 @@ import { join, resolve } from "node:path";
 /** The namespace of our own apps' ids: the one place it is written. */
 export const APP_ID_NAMESPACE = "com.rougeos";
 
-/** Every field of the declaration. A package refuses any other (package.mjs): a new field is added
- *  here and in readDeclaration. */
-export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "minSize", "size", "titleBar", "runsWithoutWindow", "actions", "opens", "opensWithin"];
+/** Every field of the declaration. A package and an app's files in the image refuse any other
+ *  (refuseUnknownFields): a new field is added here and in readDeclaration. */
+export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "minSize", "size", "titleBar", "runsWithoutWindow", "actions", "opens", "opensWithin", "links", "opensReadOnly"];
 
 /** The most kinds an app may declare in kit.opens: the native side's bound
  *  (crates/core/src/opens.rs, MAX_DECLARED), which refuses more and opens nothing. A test on each
  *  side reads the other's. */
 export const MAX_OPENS = 256;
+
+/** The schemes an app may declare in kit.links, each with the one app that may. A web page can hold a
+ *  link of any scheme: which other apps may be opened by one is not decided, so no other is taken. */
+export const LINK_SCHEMES = { "rouge-settings": `${APP_ID_NAMESPACE}.Settings` };
 
 /** The places an app may declare in kit.opensWithin, by their words: those the native side knows
  *  (crates/core/src/opens.rs, Within::parse), which opens nothing for another. */
@@ -158,7 +170,6 @@ export function readDeclaration(dir = process.cwd()) {
   if (kit.id !== undefined) {
     const problem = appIdProblem(kit.id);
     if (problem) throw new Error(`${file}: kit.id ${JSON.stringify(kit.id)} is not an application id: ${problem}`);
-    if (!kit.id.startsWith(`${APP_ID_NAMESPACE}.`)) process.stderr.write(`kit: ${file}: kit.id ${kit.id} is outside ${APP_ID_NAMESPACE}, our apps' namespace\n`);
   }
   if (kit.name !== undefined && typeof kit.name !== "string") throw new Error(`${file}: kit.name must be a string`);
   if (kit.summary !== undefined && typeof kit.summary !== "string") throw new Error(`${file}: kit.summary must be a string`);
@@ -196,6 +207,7 @@ export function readDeclaration(dir = process.cwd()) {
     for (const k of kit.opens) {
       const problem = kindProblem(k);
       if (problem) throw new Error(`${file}: kit.opens: ${JSON.stringify(k)} is not a MIME type: ${problem}`);
+      if (/^x-scheme-handler\//i.test(k)) throw new Error(`${file}: kit.opens: ${k} is a scheme of links, not a kind of file: kit.links names those`);
       // Kinds are named in any case (RFC 6838): kept as written, compared without it.
       if (seen.has(k.toLowerCase())) throw new Error(`${file}: kit.opens: ${k} is named twice`);
       seen.add(k.toLowerCase());
@@ -204,6 +216,19 @@ export function readDeclaration(dir = process.cwd()) {
   if (kit.opensWithin !== undefined) {
     if (!PLACES.includes(kit.opensWithin)) throw new Error(`${file}: kit.opensWithin must be ${PLACES.map((p) => JSON.stringify(p)).join(" or ")}, not ${JSON.stringify(kit.opensWithin)}`);
     if (!kit.opens?.length) throw new Error(`${file}: kit.opensWithin is for an app that opens files or folders (kit.opens names none)`);
+  }
+  if (kit.opensReadOnly !== undefined && typeof kit.opensReadOnly !== "boolean") throw new Error(`${file}: kit.opensReadOnly must be true or false`);
+  if (kit.opensReadOnly === true && kit.hasWindow === false) throw new Error(`${file}: kit.opensReadOnly is for an app with a window (kit.hasWindow is false)`);
+  if (kit.links !== undefined) {
+    if (!Array.isArray(kit.links)) throw new Error(`${file}: kit.links must be a list of schemes ("rouge-settings")`);
+    if (!kit.links.length) throw new Error(`${file}: kit.links names no scheme: leave it out`);
+    if (kit.hasWindow === false) throw new Error(`${file}: kit.links is for an app with a window (kit.hasWindow is false)`);
+    for (const [i, scheme] of kit.links.entries()) {
+      const owner = typeof scheme === "string" && Object.hasOwn(LINK_SCHEMES, scheme) ? LINK_SCHEMES[scheme] : undefined;
+      if (!owner) throw new Error(`${file}: kit.links: ${JSON.stringify(scheme)} is not a scheme an app may take: ${Object.keys(LINK_SCHEMES).join(", ")}`);
+      if (kit.id !== owner) throw new Error(`${file}: kit.links: ${scheme} belongs to ${owner}`);
+      if (kit.links.indexOf(scheme) !== i) throw new Error(`${file}: kit.links: ${scheme} is named twice`);
+    }
   }
   for (const field of ["minSize", "size"]) {
     const v = kit[field];
@@ -231,8 +256,18 @@ export function readDeclaration(dir = process.cwd()) {
     ...(kit.titleBar ? { titleBar: kit.titleBar } : {}),
     ...(kit.opens?.length ? { opens: [...kit.opens] } : {}),
     ...(kit.opensWithin ? { opensWithin: kit.opensWithin } : {}),
+    ...(kit.opensReadOnly ? { opensReadOnly: true } : {}),
+    ...(kit.links ? { links: [...kit.links] } : {}),
     ...(kit.actions?.length ? { actions: kit.actions.map((a) => ({ name: a.name, ...(a.input ? { input: a.input } : {}) })) } : {}),
   };
+}
+
+/** Refuses a field of `kit`, the section of the package.json `file`, that is none of the declaration's:
+ *  a misspelt `opensReadOnly` would leave an app able to save, with nobody told (T920). */
+export function refuseUnknownFields(file, kit) {
+  for (const key of Object.keys(kit)) {
+    if (!DECLARED_FIELDS.includes(key)) throw new Error(`${file}: kit.${key} is not a field of the declaration (${DECLARED_FIELDS.join(", ")})`);
+  }
 }
 
 /**
@@ -259,8 +294,9 @@ export function windowOf(decl, { size, titleBar } = {}, envTitleBar = undefined)
  * KIT_APP_ID (with `.Devel` in dev mode), KIT_SHELL for an app without a window, KIT_TITLE
  * from the name when none is set, KIT_MIN_SIZE from the minimum size, KIT_RUNS_WITHOUT_WINDOW
  * for an app that runs without one, KIT_OPENS, the kinds it opens, separated by commas, and
- * KIT_OPENS_WITHIN, the place it opens them in (the launcher's own channel to the native module:
- * the declaration is the only place an app states them).
+ * KIT_OPENS_WITHIN, the place it opens them in, and KIT_LINKS, the schemes of the links it takes
+ * (the launcher's own channel to the native module: the declaration is the only place an app states
+ * them).
  */
 export function applyDeclaration(decl, { dev = false } = {}) {
   if (decl.id) process.env.KIT_APP_ID = dev ? `${decl.id}.Devel` : decl.id;
@@ -274,4 +310,6 @@ export function applyDeclaration(decl, { dev = false } = {}) {
   else delete process.env.KIT_OPENS;
   if (decl.opensWithin) process.env.KIT_OPENS_WITHIN = decl.opensWithin;
   else delete process.env.KIT_OPENS_WITHIN;
+  if (decl.links?.length) process.env.KIT_LINKS = decl.links.join(",");
+  else delete process.env.KIT_LINKS;
 }

@@ -1,8 +1,10 @@
 import { Component, type ReactNode } from "react";
-import type { identifyEntries } from "@rouge-kit/fs";
+import { identifyEntries } from "@rouge-kit/fs";
 import type { LiveDb } from "@rouge-kit/live-query";
-import { isWindowlessStart, log, onClosing, onLaunch, render, Window, type ClosingReason, type Launch } from "@rouge-kit/react";
-import { dialogRequest, type Dialog } from "./dialogRequest.ts";
+import {
+  isWindowlessStart, log, onClosing, onLaunch, render, Window, type ClosingReason, type Launch, type WindowSize,
+} from "@rouge-kit/react";
+import { dialogRequest, type CheckChoice, type Dialog } from "./dialogRequest.ts";
 import { Files } from "./files.tsx";
 import { FolderCache } from "./folderCache.ts";
 import { FolderCacheContext } from "./useFolder.ts";
@@ -11,7 +13,10 @@ import { FilesWindows } from "./windowState.ts";
 
 // The cache and database belong to the process. Only an explicit close of a
 // window retires its key. Kit currently presents one window at a time.
-export async function startFiles(home: string, db: LiveDb, key?: string, identify?: typeof identifyEntries) {
+export async function startFiles(
+  home: string, db: LiveDb, key?: string,
+  identify = process.platform === "linux" ? identifyEntries : undefined,
+) {
   const cache = new FolderCache(home);
   let active: ReturnType<FilesWindows["open"]> | undefined;
   // A verified request holds its listing until the screen subscribes.
@@ -23,11 +28,12 @@ export async function startFiles(home: string, db: LiveDb, key?: string, identif
 
   // Dialogs share the session's cache, never the browser's lifetime or queue.
   const dialogs = new Set<() => void>();
-  const requestDialog = (dialog: Dialog, caller: AbortSignal) => {
+  const requestDialog = (dialog: Dialog, caller: AbortSignal, check?: CheckChoice) => {
     if (finished) {
       throw new Error("Files session ended");
     }
-    const request = dialogRequest(cache, dialog, caller);
+    if (check && !identify) throw new Error("File identities unavailable");
+    const request = dialogRequest(cache, dialog, caller, undefined, check && identify ? { identify, check } : undefined);
     dialogs.add(request.dispose);
     void request.result.then(() => dialogs.delete(request.dispose));
     return request;
@@ -43,6 +49,8 @@ export async function startFiles(home: string, db: LiveDb, key?: string, identif
       return;
     }
     finished = true;
+    // Stop admission before canceling visits or disposing dialogs can call back.
+    cache.transfers.end();
     cancel();
     stopLaunches();
     dispose();
@@ -120,12 +128,27 @@ export async function startFiles(home: string, db: LiveDb, key?: string, identif
         return unsubscribe;
       },
     };
+    // The first visible window may be resized before a fresh launch has a row.
+    let earlySize: WindowSize | undefined;
+    const keepSize = (size: WindowSize) => {
+      const current = active?.key ?? pending?.restoreKey ?? key;
+      if (current === undefined) {
+        earlySize = size;
+        return;
+      }
+      try {
+        windows.resize(current, size);
+      } catch {
+        log("[Files] Unable to keep the window size");
+      }
+    };
     const dismiss = () => {
+      earlySize = undefined;
       lifetime++;
       render(null);
     };
-    const close = () => {
-      if (finished) {
+    const close = (instance: number) => {
+      if (finished || instance !== lifetime) {
         return;
       }
       const restoring = pending?.restoreKey ?? key;
@@ -139,21 +162,33 @@ export async function startFiles(home: string, db: LiveDb, key?: string, identif
       }
       dismiss();
     };
-    const show = (visit?: (go: (path: string) => void) => void) => render(
-      <FilesRoot>
-        <Window key={lifetime} onClose={close}>
-          {active && (
-            <FilesWindowContext.Provider value={active}>
-              <FolderCacheContext.Provider value={source}>
-                <Files isAppWindow testID="files" onVisit={visit} />
-              </FolderCacheContext.Provider>
-            </FilesWindowContext.Provider>
-          )}
-        </Window>
-      </FilesRoot>,
-    );
+    const show = (visit?: (go: (path: string) => void) => void) => {
+      const instance = lifetime;
+      const current = active?.key ?? key;
+      const resize = (size: WindowSize) => {
+        if (!finished && instance === lifetime) keepSize(size);
+      };
+      render(
+        <FilesRoot>
+          <Window
+            key={instance}
+            initialSize={current === undefined ? undefined : windows.size(current)}
+            onResizeEnd={resize}
+            onClose={() => close(instance)}
+          >
+            {active && (
+              <FilesWindowContext.Provider value={active}>
+                <FolderCacheContext.Provider value={source}>
+                  <Files isAppWindow testID="files" onVisit={visit} />
+                </FolderCacheContext.Provider>
+              </FilesWindowContext.Provider>
+            )}
+          </Window>
+        </FilesRoot>,
+      );
+    };
 
-    const open = async (restoreKey?: string, paths?: readonly string[]) => {
+    const open = async (restoreKey?: string, paths?: readonly (string | Buffer)[]) => {
       if (finished || pending || (!paths && active)) {
         return;
       }
@@ -198,6 +233,10 @@ export async function startFiles(home: string, db: LiveDb, key?: string, identif
           active = windows.open(restoreKey ?? created, identify
             ? (state, signal) => cache.observeSelection(state, signal, identify)
             : undefined);
+          if (earlySize) {
+            keepSize(earlySize);
+            earlySize = undefined;
+          }
           active.subscribe(() => {
             // A local visit wins over an external read still in progress.
             if (pending && pending.path !== active?.get().path) {

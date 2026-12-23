@@ -1,11 +1,11 @@
 ---
 id: T662
 title: Desktop: an app that is starting, or does not respond, shows in the dock and the menu bar
-status: queued
-owner: coordinator
+status: in-progress
+owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:39Z
+updated: 2026-12-23T23:12Z
 ---
 
 ## Goal
@@ -24,3 +24,5 @@ What exists: the launch knows when it was asked and when the first window came, 
 
 - 2026-12-23T07:39Z To take into account, found while designing the file dialogs (T625): the compositor's own test for a hung app misses the common case for our apps.
   - Their drawing runs beside the app's code, so it still answers the compositor while the code is stuck. The framework knows, since it sees that the app has not answered an input; that has to reach the dock.
+- 2026-12-23T23:11Z assigned: t486-app-lifetime
+- 2026-12-23T23:12Z started

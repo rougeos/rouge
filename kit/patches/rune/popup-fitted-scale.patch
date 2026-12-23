@@ -1,0 +1,39 @@
+Subject: [PATCH] popup: a fitted popup is measured at the overlay's current scale
+
+`PopupHost::open_fitted` lays the content out before it calls `open`, and `open` is what reads the
+scale of the overlay the host is bound to. The first popup after the display's scale changed was so
+measured at the old one. A menu with a hairline border of one physical pixel, 82 points tall at
+scale 1 and 81 at scale 2, was asked for at 82 points at scale 2, and at 81 back at scale 1; the
+next one was right.
+
+The scale is now read before the content is measured. A host bound to a window is not touched: its
+scale is given by `set_scale_factor`.
+
+To check: bind a host to an overlay, change the output's scale, and open the same fitted popup
+twice. Both are asked for at one size.
+
+---
+ changelog/unreleased/2026-12-23-popup-fitted-scale.md | 1 +
+ crates/rune-shell/src/popup/host/fitted.rs            | 2 ++
+ 2 files changed, 3 insertions(+)
+
+diff --git a/changelog/unreleased/2026-12-23-popup-fitted-scale.md b/changelog/unreleased/2026-12-23-popup-fitted-scale.md
+new file mode 100644
+index 000000000..0e03945c2
+--- /dev/null
++++ b/changelog/unreleased/2026-12-23-popup-fitted-scale.md
+@@ -0,0 +1 @@
++- **A popup fitted to its content is measured at the overlay's current scale (`rune-shell`).** `PopupHost::open_fitted`, for a host bound to an overlay, laid the content out at the scale of the popup before it, so the first one opened after the display's scale changed was asked for a point too tall or too short where its size depends on whole pixels.
+diff --git a/crates/rune-shell/src/popup/host/fitted.rs b/crates/rune-shell/src/popup/host/fitted.rs
+index 5547991ff..cbdc9e4e4 100644
+--- a/crates/rune-shell/src/popup/host/fitted.rs
++++ b/crates/rune-shell/src/popup/host/fitted.rs
+@@ -18,6 +18,8 @@ impl PopupHost {
+     /// replaces it. Returns the outcome and the size asked for. A later change of the content's
+     /// size is the caller's [`Self::reposition`].
+     pub fn open_fitted(&mut self, spec: &PopupSpec, max: (f32, f32), content: El) -> (PopupOutcome, (f32, f32)) {
++        // Measured at the scale it opens at.
++        self.follow_overlay_scale();
+         // `open` gives the next id; the content's actions are sent for it.
+         let id = PopupId::from_raw(self.next_popup_id);
+         let sender = self.ensure_action_queue().sender(id);

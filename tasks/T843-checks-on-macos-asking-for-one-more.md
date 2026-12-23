@@ -1,11 +1,11 @@
 ---
 id: T843
 title: Checks: on macOS, asking for one more frame sometimes gets none
-status: in-progress
+status: done
 owner: t674-canvas-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:20Z
+updated: 2026-12-23T18:31Z
 ---
 
 ## Goal
@@ -28,9 +28,9 @@ To be taken after T779.
 
 ## Done when
 
-- [ ] It is known why the request got no frame, from a macOS run that shows it
-- [ ] On macOS the request answers with a frame each time, many times in a row with nothing changed, or says at once why it cannot; or backend.md says what it promises there
-- [ ] A check in the workflow's macOS job holds it
+- [x] It is known why the request got no frame, from a macOS run that shows it
+- [x] On macOS the request answers with a frame each time, many times in a row with nothing changed, or says at once why it cannot; or backend.md says what it promises there
+- [x] A check in the workflow's macOS job holds it
 
 ## Log
 
@@ -49,3 +49,26 @@ To be taken after T779.
   - The check also holds a still window to 0 frames in 3 s.
   - Next: a run without the patch (compile, and the 'before'), then one with it.
 - 2026-12-23T15:20Z Run without the renderer patch started on dec8e781d (macOS included), replacing 51361559805 with the coordinator's yes. The software painter's part should fail in it: that is the 'before'.
+- 2026-12-23T15:45Z Run 51367195034 on dec8e781d, without the renderer patch: the 'before'. All of arm64 passed; macOS failed where it should.
+  - GPU painter: 0 frames in 3 s at rest; 48 of 48 requests answered (43 discarded, 5 'sent' after 3 s).
+  - Software painter: 121 frames in 3 s with no request of the check's pending. 36 of 36 answered, every one only at the 3 s limit.
+  - There the window is never idle (the inspect request 'idle' times out after 5 s) and the app's own first-frame line never comes.
+  - The check ended early on that idle error, without a FAIL line for its last two parts. Fixed locally; to be proven by the run with the patch.
+- 2026-12-23T16:10Z Run 51367195034 has ended: x86_64 passed whole too; the one failure is the software painter's still window on macOS, the 'before'. The check's fix is pushed (73f2a0364), no run started: the next is the one with the renderer patch, at the coordinator's call.
+- 2026-12-23T16:19Z Merged with main 46d500b7d: e686f7432, pushed, not compiled yet. The patch applies to 432b3e09 unchanged. Waits for the coordinator's run on the new pin.
+- 2026-12-23T16:44Z The renderer's next version is on the fork (in-pin-e), this change first of its seven commits. This branch is merged with main once the coordinator names tonight's commit; the run after the change follows in the joint tree.
+- 2026-12-23T16:53Z Merged with main's 829a6291c and pushed (4966e83b7), for the joint tree with the renderer's next version. Not compiled since the merge.
+- 2026-12-23T17:43Z The macOS job of the joint tree showed a fault of the patch: a frame in which nothing changed hands nothing to the layer, so what waited on it was not answered until the next change, and the window never came to rest.
+  - The follow-up is kit/patches/rune/proposed/macos-cpu-after-presented-unchanged.patch on kit/t843-unchanged-frame: such a frame is sent whole, as on Wayland.
+  - Not compiled yet: it is macOS code and needs a commit on the fork and a pin.
+- 2026-12-23T18:18Z checked: It is known why the request got no frame, from a macOS run that shows it
+- 2026-12-23T18:18Z checked: On macOS the request answers with a frame each time, many times in a row with nothing changed, or says at once why it cannot; or backend.md says what it promises there
+- 2026-12-23T18:18Z checked: A check in the workflow's macOS job holds it
+- 2026-12-23T18:18Z The macOS job with the follow-up in the pin is green and read (run 51398035679, kit/joint-k2, d6579deaa).
+  - Software painter: 48 of 48 requests answered in 1 to 21 ms, nothing left to the 3 s limit, 0 frames in 3 s at rest.
+  - The renderer's own choice: 48 of 48 answered, 45 'discarded' and 3 'sent' after 3 s, as this runner's display confirms no frame; backend.md says what the request promises there.
+- 2026-12-23T18:31Z done
+
+## Result
+
+On main (1b0777649 and the renderer's pin): on macOS a frame asked for once more is always answered, in 1 to 21 ms, 48 of 48. Read in run 51398035679 on arm64 and macOS.

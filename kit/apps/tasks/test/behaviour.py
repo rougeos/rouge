@@ -9,16 +9,19 @@ a half-updated task.
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures.
 TASK_TOOL names tools/task (default: beside kit/).
 """
-import os, re, shutil, subprocess, sys, tempfile, threading, time
+import json, os, re, shutil, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App, centre, find, pointer  # noqa: E402
-from behaviour import check, key, typed, click, node, walk, focused, failures  # noqa: E402
+from checks import check, failures  # noqa: E402
+from driving import key, typed, click  # noqa: E402
+from reading import node, walk, focused  # noqa: E402
 
-BUNDLE = os.path.join(HERE, "..", "dist", "app.mjs")
+APP = os.path.join(HERE, "..")
+BUNDLE = os.path.join(APP, "dist", "app.mjs")
 FIXTURE = os.path.join(HERE, "..", "fixture")
 TOOL = os.environ.get("TASK_TOOL") or os.path.join(KIT, "..", "tools", "task")
 GROUPS = ["broken", "in-progress", "queued", "done"]
@@ -31,8 +34,8 @@ def tool(folder, *args):
     return r.stdout
 
 
-def open_app(folder, n, env=None):
-    a = App(bundle=BUNDLE, size="1100x640", n=n, env={"TASKS_DIR": folder, "TZ": "UTC", "TASK_TOOL": os.path.abspath(TOOL), **(env or {})})
+def open_app(folder, n, env=None, cwd=None):
+    a = App(bundle=BUNDLE, size="1100x640", n=n, cwd=cwd, env={"TASKS_DIR": folder, "TZ": "UTC", "TASK_TOOL": os.path.abspath(TOOL), **(env or {})})
     a.wait_first_frame()
     for _ in range(200):
         if os.path.exists(a.insp_path):
@@ -243,8 +246,10 @@ def title_bar_checks(folder):
     moved = {k: (shown.get(k), hidden.get(k)) for k in set(shown) | set(hidden) if shown.get(k) != hidden.get(k)}
     check("tasks.title-bar-request-changes-nothing-here", not moved and len(shown) > 50, {"moved": dict(list(moved.items())[:6]), "ids": len(shown)})
     # The session's compositor has no window shape protocol: not shaped either (T258); nor the
-    # material's: nothing asked (T530).
-    unchanged = {"frameless": False, "controls": [], "fullScreen": False, "shaped": False, "shape": None, "material": None}
+    # material's: nothing asked (T530). The person may close and minimize it (T858); the buttons are
+    # a Mac's. The app calls its one window nothing (T820).
+    unchanged = {"frameless": False, "controls": [], "fullScreen": False, "shaped": False, "shape": None, "material": None,
+                 "closable": True, "minimizable": True, "buttons": None, "id": None, "title": None}
     # What draws the window (`drawnOn`) is the drawn-on part's to judge, not the title bar's; the
     # look it was last drawn with (`inactive`, T535) is the focus checks'
     # (packages/components/test/overlay_surfaces.py).
@@ -827,6 +832,7 @@ def empty_checks(folder):
     try:
         e = [n.get("label") for n in walk(node(a, "tasks-empty")) if n.get("label")]
         check("empty.folder", node(a, "tasks-empty").get("label") == "No Tasks"
+              and node(a, "tasks-empty").get("description") == "Task files in this folder show here as they are written."
               and "Task files in this folder show here as they are written." in e and rows(a) == [], e)
         # No list of areas: no Areas section; nothing waits, so it opens on All Tasks.
         check("empty.no-areas-section", list(sidebar(a)) == ["inbox", "all", "reports"] and sidebar(a)["all"][2]
@@ -966,8 +972,9 @@ def no_reports_checks(folder):
     try:
         show(a, "reports")
         e = texts_of(a, "tasks-no-reports")
-        # The state speaks its title; the sentence is a text of its own.
+        # The state is named by its title and described by its sentence, which is a text of its own too.
         check("reports.none-yet", node(a, "tasks-no-reports").get("label") == "No Reports Yet"
+              and "reports folder" in (node(a, "tasks-no-reports").get("description") or "")
               and any("reports folder" in t for t in e) and days(a) == [], [e, days(a)])
     finally:
         a.stop()
@@ -1004,13 +1011,19 @@ def pseudo_checks(folder):
     drawn = re.sub(r"\[([^\]]*)\]\(([^)]*)\)", r"\1 (\2)", text)
     drawn = re.sub(r"\*\*|__|`|(?<!\w)[*_]|[*_](?!\w)", "", drawn)
     corpus = "\n".join([*files, text, drawn])
-    a = open_app(folder, 6, {"KIT_LANG": "pseudo-long"})
+    # Under the app's own declaration, whose name its window has (the other checks start in the
+    # demo's folder). A declared name is one word for every language, so it is not bracketed.
+    with open(os.path.join(APP, "package.json")) as f:
+        name = json.load(f)["kit"]["name"]
+    a = open_app(folder, 6, {"KIT_LANG": "pseudo-long"}, cwd=APP)
     seen, bracketed, bad = set(), 0, {}
 
     def read(where):
         nonlocal bracketed
-        # The root is the window, named by the session, not by the app.
-        for n in walk(a.tree())[1:]:
+        window, *inside = walk(a.tree())
+        if window.get("label") != name:
+            bad.setdefault(where, []).append([window.get("id"), "label", window.get("label"), f"the window's name is not the app's, {name}"])
+        for n in inside:
             for k in ("label", "placeholder"):
                 v = n.get(k)
                 if not isinstance(v, str) or not v or (k, v) in seen:

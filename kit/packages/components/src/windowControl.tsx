@@ -4,7 +4,9 @@
 // brightness than the one before it so they can be told apart; a hairline edge, so that it stands
 // off the title bar whatever the accent and the display (owner, 2026-12-18, T124); the glyph
 // while the pointer is over the group; grey when the window is inactive and the pointer is not
-// over the group; darker while pressed. Zoom's glyph is the plus, as classic macOS drew zoom.
+// over the group; darker while pressed. One that is disabled (a window that stays, T858) is the grey
+// one, on an active window too, with no glyph and no press, as the compositor draws minimize until
+// there is a dock (D202). Zoom's glyph is the plus, as classic macOS drew zoom.
 import { x, minus, plus } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import type { FC } from "react";
@@ -23,6 +25,8 @@ const GLYPHS = { close: x, minimize: minus, zoom: plus } as const;
 
 export interface WindowControlProps {
   readonly kind: "close" | "minimize" | "zoom";
+  /** The window refuses it: grey, without its glyph, and it takes no press. */
+  readonly isDisabled?: boolean;
   /** Grey, as when the window is inactive and the pointer is not over the controls. */
   readonly isOff?: boolean;
   readonly hasGlyph?: boolean;
@@ -85,13 +89,14 @@ const Dim = tiwi.view`
 //
 
 export const WindowControl: FC<WindowControlProps> = props => {
-  const { kind, isOff, hasGlyph, isPressed, label, testID, onPress } = props;
+  const { kind, isDisabled, isOff, hasGlyph, isPressed, label, testID, onPress } = props;
+  const isGrey = isOff || isDisabled;
 
   return (
-    <Hit role="button" aria-label={label} focusable={false} onPress={onPress} testID={testID}>
-      <Light $inactive={isOff} $pressed={isPressed && !isOff}>
-        {!isOff && kind !== "close" ? <Dim $step={kind === "minimize" ? "one" : "two"} /> : undefined}
-        {hasGlyph ? <Icon icon={GLYPHS[kind]} size={8} stroke={3.5} /> : undefined}
+    <Hit role="button" aria-label={label} disabled={isDisabled} focusable={false} onPress={isDisabled ? undefined : onPress} testID={testID}>
+      <Light $inactive={isGrey} $pressed={isPressed && !isGrey}>
+        {!isGrey && kind !== "close" ? <Dim $step={kind === "minimize" ? "one" : "two"} /> : undefined}
+        {hasGlyph && !isDisabled ? <Icon icon={GLYPHS[kind]} size={8} stroke={3.5} /> : undefined}
       </Light>
     </Hit>
   );

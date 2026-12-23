@@ -904,6 +904,109 @@ def t_esp_check():
            f"[the check's output]\n{fsck}\n{logs}")
 
 
+# --- Bluetooth: paired devices belong to the computer (task T896) ---------------
+
+BT_KEPT = "/var/lib/rouge/area/shared/bluetooth"
+# Three virtual controllers of BlueZ's own (test/btvirt.bst), which see each
+# other: the first is the computer's, the second a device to pair with, the
+# third a stranger's device that is only near. One BlueZ drives all three.
+BT_START = (
+    "modprobe hci_vhci; systemctl reset-failed rouge-test-btvirt.service 2>/dev/null; "
+    "systemd-run --quiet --collect --unit=rouge-test-btvirt /usr/libexec/rouge-test/btvirt -l3 && "
+    "end=$((SECONDS+45)); while [ $SECONDS -lt $end ]; do n=$(for h in 0 1 2; do busctl --timeout=3 get-property org.bluez /org/bluez/hci$h "
+    "org.bluez.Adapter1 Powered 2>/dev/null; done | grep -c 'b true'); [ \"$n\" = 3 ] && break; sleep 0.5; done; echo \"controllers $n\"")
+# The computer looks for devices while the two others can be found, then pairs
+# with the second. bluetoothctl says yes for both sides (its answer for tests).
+BT_PAIR = (
+    "a() { busctl --timeout=3 get-property org.bluez /org/bluez/hci$1 org.bluez.Adapter1 Address | cut -d'\"' -f2; }; "
+    "[ -n \"$(a 0)\" ] || { echo 'pair rc=no-bluetooth'; false; } && { "
+    "d=dev_$(a 1 | tr : _); c=dev_$(a 2 | tr : _); "
+    "for h in 1 2; do busctl set-property org.bluez /org/bluez/hci$h org.bluez.Adapter1 Alias s device-$h; "
+    "busctl set-property org.bluez /org/bluez/hci$h org.bluez.Adapter1 Discoverable b true; done; "
+    "systemd-run --quiet --collect --unit=rouge-test-btagent sh -c "
+    "\"(sleep 1; echo default-agent; echo select $(a 0); sleep 1; echo scan on; sleep 90) | bluetoothctl --agent auto:NoInputNoOutput\"; "
+    "end=$((SECONDS+30)); while [ $SECONDS -lt $end ]; do "
+    "busctl --timeout=3 get-property org.bluez /org/bluez/hci0/$d org.bluez.Device1 Address >/dev/null 2>&1 "
+    "&& busctl --timeout=3 get-property org.bluez /org/bluez/hci0/$c org.bluez.Device1 Address >/dev/null 2>&1 && break; sleep 0.5; done; "
+    "sleep 2; busctl --timeout=40 call org.bluez /org/bluez/hci0/$d org.bluez.Device1 Pair 2>&1; echo \"pair rc=$?\"; "
+    "systemctl stop rouge-test-btagent.service; sleep 1; }")
+BT_STATE = "; ".join([
+    "a() { busctl --timeout=3 get-property org.bluez /org/bluez/hci$1 org.bluez.Adapter1 Address 2>/dev/null | cut -d'\"' -f2; }; A=$(a 0); B=$(a 1); C=$(a 2)",
+    'echo "area $(mountpoint -q /var/lib/rouge/area && echo open || echo closed)"',
+    'echo "service $(systemctl show -P ActiveState bluetooth.service) $(systemctl show -P Result bluetooth.service)"',
+    'echo "addresses $A $B $C"',
+    'echo "paired $(busctl --timeout=3 get-property org.bluez /org/bluez/hci0/dev_$(echo $B | tr : _) org.bluez.Device1 Paired 2>&1)"',
+    'echo "folder $(tr "\\0" "\\n" < /proc/$(systemctl show -P MainPID bluetooth.service)/environ | sed -n s/^STATE_DIRECTORY=//p)"',
+    'F=$(tr "\\0" "\\n" < /proc/$(systemctl show -P MainPID bluetooth.service)/environ | sed -n s/^STATE_DIRECTORY=//p)',
+    'echo "folder-mode $(stat -c %a:%U $F 2>&1)"',
+    'echo "folder-on $(findmnt -nro FSTYPE -T $F 2>&1)"',
+    'echo "key $(grep -cE "^\\[(LinkKey|LongTermKey|PeripheralLongTermKey|SlaveLongTermKey)\\]" $F/$A/$B/info 2>/dev/null)"',
+    'echo "info $(sha256sum $F/$A/$B/info 2>/dev/null | cut -c1-16)"',
+    'echo "stranger-known $(test -d $F/$A/$C && echo yes || echo no)"',
+    'echo "stranger-written-down $(test -e $F/$A/cache/$C && echo yes || echo no)"',
+    'echo "people $(loginctl list-users --no-legend | awk "{print \\$2}" | tr "\\n" " ")"',
+    'echo "log $(journalctl -b -o cat --no-pager -u bluetooth.service | tail -4 | tr "\\n" "|")"'])
+
+
+def t_bluetooth():
+    """BT1, BT2, BT3: a device paired once stays paired over a restart with
+    nobody signed in, a device that was only near is not remembered, and
+    Bluetooth works with a machine area that does not open (task T896)."""
+    title = "A Bluetooth device stays paired over a restart, with nobody signed in"
+    crit = ("Three virtual controllers of BlueZ's own (btvirt) see each other; the first pairs with the second. BlueZ "
+            f"keeps its folder in the machine area ({BT_KEPT}, root's alone), with the pairing's key. After a restart, "
+            "with no account signed in but the console's root, the same device is paired, by the same record")
+    title2 = "A Bluetooth device that was only near is not remembered after a restart"
+    crit2 = ("The third controller was seen by the first one's search and never paired: BlueZ writes it down (cache/), and "
+             "after a restart nothing of it is left in the machine area, while the paired device is")
+    title3 = "Bluetooth works with a machine area that does not open"
+    crit3 = ("The same disk started with another TPM: the area is closed, bluetooth.service is active, the device paired "
+             "before is not known, BlueZ's folder has the same path, root's alone and in memory, and pairing works")
+    d = overlay("BT1")
+    with vm(d, "BT1") as v:
+        v.login(300)
+        rc, tool = v.run("ls -l /usr/libexec/rouge-test/btvirt 2>&1")
+        if rc != 0:
+            for tid, t, c in (("BT1", title, crit), ("BT2", title2, crit2), ("BT3", title3, crit3)):
+                record(tid, t, c, False, f"the TEST image has no virtual controllers: {tool}")
+            v.poweroff()
+            return
+        _, up1 = v.run(BT_START, timeout=120)
+        _, pair = v.run(BT_PAIR, timeout=180)
+        _, one = v.run(BT_STATE)
+        mark = v.mark()
+        v.send("\nsystemctl reboot\n")
+        again = relogin(v, mark)
+        up2, two = "", ""
+        if again:
+            _, up2 = v.run(BT_START, timeout=120)
+            _, two = v.run(BT_STATE)
+            v.poweroff()
+    f, g = esp_fields(one), esp_fields(two)
+    paired = (f.get("paired") == "b true" and f.get("key", "0") != "0" and "pair rc=0" in pair)
+    ok = (paired and again and f.get("folder") == BT_KEPT and f.get("folder-mode") == "700:root" and f.get("folder-on") == "btrfs"
+          and g.get("paired") == "b true" and g.get("folder") == BT_KEPT and g.get("key") == f.get("key")
+          and g.get("info") == f.get("info") and g.get("people", "").split() == ["root"] and g.get("service") == "active success")
+    ev = f"{up1}\n{pair}\n[paired]\n{one}\n[after the restart{'' if again else ': NO LOGIN'}]\n{up2}\n{two or tail(v)}"
+    record("BT1", title, crit, ok, ev)
+    record("BT2", title2, crit2,
+           again and f.get("stranger-written-down") == "yes" and f.get("stranger-known") == "no" and g.get("paired") == "b true"
+           and g.get("stranger-written-down") == "no" and g.get("stranger-known") == "no", "as BT1's evidence")
+
+    with vm(d, "BT3") as v:
+        v.login(300)
+        _, up3 = v.run(BT_START, timeout=120)
+        _, before = v.run(BT_STATE)
+        _, pair3 = v.run(BT_PAIR, timeout=180)
+        _, after = v.run(BT_STATE)
+        v.poweroff()
+    b, a = esp_fields(before), esp_fields(after)
+    record("BT3", title3, crit3,
+           b.get("area") == "closed" and b.get("service") == "active success" and b.get("paired") != "b true"
+           and b.get("folder") == BT_KEPT and b.get("folder-on") == "tmpfs" and b.get("folder-mode") == "700:root" and a.get("paired") == "b true" and "pair rc=0" in pair3,
+           f"{up3}\n[at the start]\n{before}\n{pair3}\n[paired]\n{after}")
+
+
 # What a refused start prints on the serial console, after which no login
 # can come (task T320: a tamper test waited its whole limit, 2 or 4 minutes,
 # for a login that must not come, where a normal start logs in in 17 s; 24 of
@@ -1983,6 +2086,20 @@ def kv(out):
     return dict(l.split("=", 1) for l in out.splitlines() if re.match(r"^[a-z_0-9]+=", l))
 
 
+def zones_at_top(log):
+    """The pieces of the shell that reserve space, from the compositor's
+    "a layer surface committed" lines in order: name to True when the usable
+    area's top moved down with the piece's zone, so that it lies along the top."""
+    at_top, y = {}, 0
+    for m in re.finditer(r"shell process `([^`]+)`: a layer surface committed \(.*?exclusive zone Some\((\w+)(?:\((\d+)\))?\)\); "
+                         r"usable area -?\d+,(-?\d+) ", log):
+        name, kind, size, top = m[1], m[2], int(m[3] or 0), int(m[4])
+        if kind == "Exclusive" and size > 0:
+            at_top[name] = at_top.get(name, False) or top > y
+        y = top
+    return at_top
+
+
 # The bounds of M1, from the measurements in spec 32 section 2.2.2.
 M1_PROBE_WORST_MS = 500      # the session's stand-in: worst delay of one 50 ms wake
 M1_SHELL_WORST_S = 10        # the root shell on the serial console: worst answer
@@ -2104,7 +2221,7 @@ def t_session():
             "XDG_SESSION_ID naming that session, holding the screen's DRM device and at least one input device "
             "(given by logind); graphical-session.target is active and the user manager's environment holds "
             "WAYLAND_DISPLAY; seatd is not running. The menu bar's piece (/usr/share/rouge/shell.d/"
-            "menu-bar.shell, root's, 644) is started by ours as the user, and the screen shows the wallpaper, a "
+            "shell.shell, root's, 644: the desktop's one program, T809) is started by ours as the user, and the screen shows the wallpaper, a "
             "gradient that ours draws itself: no background program runs and the image has none (T810) "
             "(#3d4a5c at the top left, read 48 rows down because the menu bar (T430) covers the screen's top edge; "
             "#8a6a52 at the bottom right, within 14 a channel, read 80 rows up because "
@@ -2113,6 +2230,9 @@ def t_session():
             "Our client (shared memory), started as a service of the user's "
             "manager with no Wayland variable given, and a Flatpak app with only the Wayland socket, each fill "
             "90 to 101 % of their 280x176 window in their colour on the screen and report at least 10 frames. "
+            "The desktop's portal service (rouge-portal.service) is running with the session, and the Flatpak app reads "
+            "through the portal the dark that the person's ~/config/desktop/appearance.json says; the portal's front end has the desktop's name (XDG_CURRENT_DESKTOP) that "
+            "the session gives, in its environment and in its own unit (T341). "
             "`rouge-session scale USER 1.5` answers scale 1.5 drawn the exact way, `... shrink` the shrink way, "
             "`... exact` the exact way again (T352), and `... 1.5x` prints the usage and exits 2, as "
             "`rouge-session scale --help` does. "
@@ -2148,7 +2268,7 @@ def t_session():
     ours = "/usr/libexec/rouge-compositor"
     size = (280, 176)
     colours = {"client": "e01b24", "flatpak": "2ec27e", "restarted": "1c71d8"}
-    bar_app = "/usr/lib/rouge/apps/menu-bar"
+    bar_app = "/usr/lib/rouge/apps/shell"  # the desktop's one program, the menu bar its first part (T809)
     bar_cmd = f"kit-react.mjs start --app {bar_app} "
     qsock = os.path.join(tempfile.mkdtemp(prefix="g3-"), "qmp.sock")
     d = overlay("G3")
@@ -2322,13 +2442,13 @@ def t_session():
         end, piece = time.time() + 90, {}
         while time.time() < end:
             _, _, piece = facts(
-                f"echo piece=$(stat -c %U:%a /usr/share/rouge/shell.d/menu-bar.shell 2>/dev/null); "
+                f"echo piece=$(stat -c %U:%a /usr/share/rouge/shell.d/shell.shell 2>/dev/null); "
                 f"echo background=$(ls -d /usr/share/rouge/shell.d/background.shell /usr/lib/rouge/apps/background 2>/dev/null | wc -l); "
                 f"echo background_runs=$(pgrep -u {uid} -f 'kit-react.mjs start --app /usr/lib/rouge/apps/background ' | wc -l); "
                 f"pid=$(pgrep -u {uid} -f '{bar_cmd}' | head -1); echo bar_pid=$pid; "
                 f"[ -n \"$pid\" ] && echo bar_ppid_is_ours=$([ \"$(awk '/^PPid:/ {{print $2}}' /proc/$pid/status)\" = "
                 f"\"$(pgrep -u {uid} -f '^{ours}' | head -1)\" ] && echo yes || echo no); "
-                f"echo bar_log=\"$(journalctl -b _UID={uid} --no-pager -o cat 2>/dev/null | grep -i -e 'menu-bar' | tail -3 | cut -c1-200 | tr '\\n' '|')\"")
+                f"echo bar_log=\"$(journalctl -b _UID={uid} --no-pager -o cat 2>/dev/null | grep -F -e 'shell process `shell`' | tail -3 | cut -c1-200 | tr '\\n' '|')\"")
             if piece.get("bar_pid") and piece.get("bar_ppid_is_ours"):
                 break
             time.sleep(2)
@@ -2364,6 +2484,30 @@ def t_session():
             ev.append(f"--- inside the sandbox\n{inside}")
             draw("flatpak", f"{U} flatpak run com.rougeos.test.Wayland shm --color {colours['flatpak']} "
                             f"--size {size[0]}x{size[1]} --seconds 8")
+            # The desktop's portal service (T341) in a real session, with
+            # nothing set by hand: started with it, and asked by the app.
+            # What it does with a damaged file, or gone, is accounts' F15.
+            v.run(f"{U} sh -c 'printf \"{{\\\"colorScheme\\\":\\\"dark\\\"}}\" > ~/config/desktop/.new && "
+                  "mv ~/config/desktop/.new ~/config/desktop/appearance.json'")
+            time.sleep(0.5)
+            _, state = v.run(f"{mgr} systemctl --user show -P ActiveState -P SubState rouge-portal.service")
+            rcp, said = rcrun(f"{U} flatpak run --command=bash com.rougeos.test.Wayland -c 'gdbus call --session --timeout 20 "
+                              "--dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop "
+                              "--method org.freedesktop.portal.Settings.ReadOne org.freedesktop.appearance color-scheme'", timeout=60, lines=3)
+            checks["a Flatpak app reads the person's dark through the portal service, started with the session"] = (
+                state.split() == ["active", "running"] and rcp == 0 and "uint32 1" in said)
+            ev.append(f"--- the portal service: {' '.join(state.split())}; what the app read (rc {rcp}): {said}")
+            # The desktop's name stands in the session's unit and in the front
+            # end's own (T341): the two must agree.
+            _, names = v.run(f"{mgr} systemctl --user show-environment | sed -n 's/^XDG_CURRENT_DESKTOP=/manager=/p'; "
+                             f"tr '\\0' '\\n' < /proc/$({mgr} systemctl --user show -P MainPID xdg-desktop-portal.service)/environ | "
+                             "sed -n 's/^XDG_CURRENT_DESKTOP=/front=/p'; "
+                             f"{mgr} systemctl --user show -P Environment xdg-desktop-portal.service | sed 's/^/unit=/'")
+            named = dict(re.findall(r"^(\w+)=(.*)$", names, re.M))
+            checks["the portal's front end has the desktop's name that the session gives"] = (
+                bool(named.get("manager")) and named.get("front") == named["manager"]
+                and named.get("unit") == f"XDG_CURRENT_DESKTOP={named['manager']}")
+            ev.append(f"--- the desktop's name: {named}")
 
         # G4: what else the session has, recorded for spec 34's list.
         _, have = v.run(
@@ -3391,9 +3535,11 @@ def t_play():
             "rouge-dev-apps.service has ended with result success; once ours' journal says the usable area is less than the "
             "whole output at both its top and its bottom (the menu bar's zone and the strip's are in, within 60 s) and the two windows have stayed still for 2 s, both their bottoms are at or above the "
             "strip's top line (read from G7-play.png), the strip's piece declaring that it reserves space (T351). The menu bar "
-            "(kit-react start --app /usr/lib/rouge/apps/menu-bar, T430) runs as the user, ours' child; in G7-play.png the "
+            "(a part of the desktop's one program, kit-react start --app /usr/lib/rouge/apps/shell, T430, T809) runs as the user, ours' child; in G7-play.png the "
             "column at a quarter of the screen's width is black from the top for 20 to 40 rows (the bar's bottom), and both windows' tops are at "
-            "or under that bottom. The development strip (kit-react start --app "
+            "or under that bottom. Exactly one piece of shell.d reserves space along the top (ours' line for each piece's zone, "
+            "read with the usable area it leaves), and every piece whose file says `reserves = yes` got its zone. "
+            "The development strip (kit-react start --app "
             "/usr/lib/rouge/apps/dev-strip) and the painter (--app /usr/lib/rouge/apps/painter) run as the user, each "
             "ours' child, and ours' journal says it switched to the painter's set. Our cursor theme is there "
             "(/usr/share/icons/rouge, with its default cursor), /usr/share/icons/default/index.theme says Inherits=rouge, and "
@@ -3563,6 +3709,14 @@ def t_play():
               "uid_map, the person's id and their range, from the unit, which is the first in the session to call "
               "Podman, and then from an ordinary unit")
     checks11, ev11 = {}, []
+    # G13, recorded from the same machine and session (task T896).
+    title13 = "The keyboard's light has one writer: UPower's own setter is refused, and the login service's works"
+    crit13 = ("Each call is made on the system bus. UPower's SetBrightness (org.freedesktop.UPower.KbdBacklight) is refused by "
+              "the bus ('Access denied') for the signed-in person at the screen, by its name and by its connection's own "
+              "number, and for another account; reading the highest level still answers. The login service's SetBrightness "
+              "on the person's session, called by them, turns a light of the seat on (the VM's keyboard has no light of its "
+              "own to set, so it is the caps lock's), and is refused to another account")
+    checks13, ev13 = {}, []
     checks12, ev12 = {}, []
     # G14, recorded from the same machine, in G8's second session (task T882,
     # os/services/now-playing): os/tests/now-playing-guest.py holds the checks.
@@ -3713,6 +3867,7 @@ def t_play():
             record("G10", title10, crit10, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G11", title11, crit11, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G12", title12, crit12, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            record("G13", title13, crit13, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G14", title14, crit14, False, f"the TEST image lacks the play set or the painter:\n{out}")
             return
         v.run("mkdir -p /run/g7 && chmod 755 /run/g7", check=True)
@@ -3884,6 +4039,34 @@ def t_play():
                      f"| tr '\\n' ' ')", timeout=60)
         ev9.append(f"--- the services it reads (recorded)\n{o}")
 
+        # G13: who may set the keyboard's light.
+        kbd = "/org/freedesktop/UPower/KbdBacklight org.freedesktop.UPower.KbdBacklight"
+        other = "setpriv --reuid=65534 --regid=65534 --clear-groups --"
+        _, o = v.run(
+            f"s=$(loginctl list-sessions --no-legend | awk '$3==\"{u}\" && $4==\"seat0\" {{print $1}}' | head -1); "
+            "p=$(busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager GetSession s \"$s\" | cut -d'\"' -f2); "
+            "l=$(ls /sys/class/leds | grep capslock | head -1); b=/sys/class/leds/$l/brightness; "
+            "n=$(busctl call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetNameOwner s org.freedesktop.UPower | cut -d'\"' -f2); "
+            "echo \"session $s $(loginctl show-session $s -P Active)\"; echo \"light $l $(cat $b)\"; "
+            f"echo \"read $({mgr} busctl call org.freedesktop.UPower {kbd} GetMaxBrightness 2>&1)\"; "
+            f"echo \"upower $({mgr} busctl call org.freedesktop.UPower {kbd} SetBrightness i 0 2>&1)\"; "
+            f"echo \"upower-by-number $({mgr} busctl call $n {kbd} SetBrightness i 0 2>&1)\"; "
+            f"echo \"upower-other $({other} busctl call org.freedesktop.UPower {kbd} SetBrightness i 0 2>&1)\"; "
+            "echo 0 > $b; "
+            f"echo \"login-other $({other} busctl call org.freedesktop.login1 $p org.freedesktop.login1.Session SetBrightness ssu leds $l 1 2>&1)\"; "
+            "echo \"after-other $(cat $b)\"; "
+            f"echo \"login $({mgr} busctl call org.freedesktop.login1 $p org.freedesktop.login1.Session SetBrightness ssu leds $l 1 2>&1)\"; "
+            "echo \"after $(cat $b)\"; echo 0 > $b", timeout=90)
+        f13 = esp_fields(o)
+        checks13["UPower refuses the person at the screen, by name and by number"] = (
+            "Access denied" in f13.get("upower", "") and "Access denied" in f13.get("upower-by-number", ""))
+        checks13["UPower refuses another account"] = "Access denied" in f13.get("upower-other", "")
+        checks13["reading through UPower still answers"] = re.fullmatch(r"i \d+", f13.get("read", "")) is not None
+        checks13["the login service sets a light for the person in front"] = (
+            f13.get("session", "").endswith(" yes") and f13.get("login", "x") == "" and f13.get("after") == "1")
+        checks13["the login service refuses another account"] = bool(f13.get("login-other")) and f13.get("after-other") == "0"
+        ev13.append(o)
+
         # G11: the picture helper, in this user's session.
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "picture-guest.py"), "/run/g7/picture-guest.py")
         _, o = v.run(f"python3 -I /run/g7/picture-guest.py {u} 2>&1 | tail -1", timeout=300)
@@ -4014,7 +4197,7 @@ def t_play():
         # The menu bar (T430): a piece of the shell from launcher.bst, ours'
         # child, black along the top (28 points, so 20 to 40 rows), and the
         # first windows' tops at or under its bottom: it reserves its band.
-        bar = piece("menu-bar")
+        bar = piece("shell")
 
         def top_of(w):
             r = w.get("frame") if isinstance(w.get("frame"), dict) else w
@@ -4023,6 +4206,16 @@ def t_play():
         checks["the menu bar, a piece of the shell along the top, and the first windows under it"] = (
             bool(bar.get("pid")) and bar.get("parent_is_ours") == "yes" and 20 <= bar_bottom <= 40
             and len(tops) == 2 and all(t is not None and t >= bar_bottom - 1 for t in tops.values()))
+        # Exactly one piece reserves space along the top, so that two bars
+        # never ship (T809). A piece's file says that it reserves space and
+        # not at which edge; ours' line for its zone gives the usable area.
+        _, o = v.run("grep -l '^reserves = yes$' /usr/share/rouge/shell.d/*.shell | sed 's,.*/,,; s,[.]shell$,,'", timeout=30)
+        _, zones = v.run(f"journalctl -b _UID={uid} --no-pager -o cat | grep -a 'usable area' | cut -c1-300 | head -40", timeout=60)
+        reserving, zoned = set(o.split()), zones_at_top(zones)
+        checks["exactly one piece of the shell reserves space along the top"] = (
+            [n for n, top in zoned.items() if top] == ["shell"] and set(zoned) == reserving)
+        ev.append(f"--- the pieces whose file says that they reserve space: {sorted(reserving)}; "
+                  f"whose zone came, and whether it is along the top: {zoned}\n{zones}")
         ev.append(f"--- the menu bar: {bar}; its bottom at row {bar_bottom} (the first row at x {bar_x} that is not "
                   f"black); the first windows' tops {tops}, bottoms {bottoms}")
         _, piece = v.run("cat /usr/share/rouge/shell.d/dev-strip.shell 2>&1 | cut -c1-300", timeout=30)
@@ -5033,6 +5226,7 @@ def t_play():
     record("G10", title10, crit10, all(checks10.values()) and bool(checks10), f"checks: {checks10}\n" + "\n".join(ev10))
     record("G11", title11, crit11, all(checks11.values()) and bool(checks11), f"checks: {checks11}\n" + "\n".join(ev11))
     record("G12", title12, crit12, all(checks12.values()) and bool(checks12), f"checks: {checks12}\n" + "\n".join(ev12))
+    record("G13", title13, crit13, all(checks13.values()) and bool(checks13), f"checks: {checks13}\n" + "\n".join(ev13))
     record("G14", title14, crit14, all(checks14.values()) and bool(checks14), f"checks: {checks14}\n" + "\n".join(ev14))
 
 
@@ -5757,7 +5951,8 @@ def t_delivery():
                 "An update signed with key B alone is taken while A and B are trusted; with A withdrawn, one signed with A "
                 "alone is refused, also under a list of contents signed with B; the same version signed with both is taken; "
                 "version 1 published again (a rollback) is taken and gives version 1's files; os/tools/app-publish refuses a "
-                "second publication at the same time, and a single signature"),
+                "second publication at the same time, a single signature, and a list of contents that carries a key or another "
+                "address"),
         "DL3": ("Our source is never left unchecked in an account",
                 "Each of seven faults (a check off, both off or unset, another address, another key named, a key file in the "
                 "account) is put right by the sign-in's unit; a source the user disabled stays disabled; the script killed at "
@@ -5853,7 +6048,9 @@ def f1_cases(families):
     """(pattern, the family it must give)."""
     ui = next((f for f in ("Inter", "Inter Variable") if f in families), "Noto Sans")
     cases = [("sans-serif", "Noto Sans"), ("serif", "Noto Serif"), ("monospace", "Noto Sans Mono"),
-             ("system-ui", ui), ("emoji", "Noto Color Emoji")]
+             # A bare hyphen starts a size in a pattern: `system-ui` asks for
+             # the family "system", and any fallback answers (T341).
+             ("system\\-ui", ui), ("emoji", "Noto Color Emoji")]
     for lang, v in F1_HAN.items():
         for fam, name in F1_HAN_FAMILY.items():
             if lang.startswith("zh-H") and fam != "sans-serif":
@@ -6452,6 +6649,7 @@ TESTS["PD"] = t_product_dev_door  # the product refuses it
 TESTS["N1"] = t_node  # Node from source in the TEST image (task T231)
 TESTS["F1"] = t_fonts  # the image's font preferences and font caches (task T373)
 TESTS["DL1"] = t_delivery  # an app of ours on the shared framework, from a signed repository (task T245); records DL1 to DL4
+TESTS["BT1"] = t_bluetooth  # paired Bluetooth devices are kept (task T896); records BT1, BT2 and BT3
 TESTS["S2"] = t_esp_check  # a check of the ESP that hangs, fails or finds it dirty (task T308); records S2, S3 and S4
 
 

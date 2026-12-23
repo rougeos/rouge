@@ -1,0 +1,18 @@
+{
+  "name": "@rouge-kit/apps",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "The apps installed beside this one: opening a file in the default app for its kind or in a chosen one, which apps open it, and starting one",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/fs": "*",
+    "@rouge-kit/react": "*"
+  }
+}

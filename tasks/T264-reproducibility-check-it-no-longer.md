@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-23T16:27Z
+updated: 2026-12-23T23:26Z
 ---
 
 ## Goal
@@ -46,3 +46,13 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
 - 2026-12-23T16:27Z A tool, os/tools/build-again: it keeps main's artifact, deletes it, builds again and compares everything the artifact holds. Pushed to base/repro-split with a workflow of that branch only.
   - Read in BuildStream's source: an artifact keeps no date and no file mode but the executable bit, so only an archive (an image's layers) can differ in those; there the entries are compared one by one.
   - First run: two small elements, then one made to differ each time, which must turn the job red.
+- 2026-12-23T16:37Z The mechanism is proven on hosted runners, run 51381706005 (7 minutes, red on purpose at its last step):
+  - rouge/layerkeep.bst and rouge/accounts.bst were deleted, built again (21 s and 1 min 54 s) and are identical to what main ships.
+  - The planted element was called DIFFERENT, the job red. Named: a file's contents, a link's target, a file more and one less, seven executable bits, and inside an archive one entry's contents and another's date. The files that never change were not named.
+  - Now the kernel, its relink kit and NVIDIA's modules, once, on one runner.
+- 2026-12-23T17:42Z The kernel, once, run 51383867390 (green, 63 minutes on an Intel Xeon 6975P-C, the fastest processor seen):
+  - kernel/linux.bst (3371 files), kernel/relink-kit.bst (1188) and nvidia/kernel-modules.bst (5) were deleted and built again, and are identical to what main ships.
+  - The kernel's second build took 50 min 54 s and NVIDIA's modules 4 min 16 s. Restoring and importing the caches took 2 minutes, fetching sources 5.
+  - On the slowest processor the same job is worked out at 100 to 110 minutes; its limit is 200.
+  - The trial is over. The other jobs are not started: the coordinator reads this first.
+- 2026-12-23T23:26Z The coordinator accepts the form. Steps 2 and 3 begin: the other jobs, the lint, repro.yml off pushes, the docs. Main is merged into base/repro-split.
