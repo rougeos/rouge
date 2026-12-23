@@ -132,9 +132,13 @@ Only Flatpak apps are listed. Files, Settings and the other parts of the desktop
 
 ### The catalogue's folder
 
-It is AppStream's: `appstream.xml.gz` with every app's texts, and `icons/64x64/<id>.png` and `icons/128x128/<id>.png`. The store reads it itself. Its texts come from strangers: show them as text, never as markup or code.
+It is AppStream's: `appstream.xml.gz` with every app's texts, and PNG icons in `icons/64x64/` and `icons/128x128/`. The store reads it itself. Its texts come from strangers: show them as text, never as markup or code.
 
 **An app can be in it more than once**, one entry for each branch. Show one of them: the one that `Look` describes and an install takes. It is that of the source's `branch`, else of `stable`, else of the first by name. An entry is of the build that its `<bundle type="flatpak">` names, `app/ID/ARCH/BRANCH`, whole. Do not go by its `<id>`: many end in `.desktop`, and a source could lend one app's name to another. `Look` goes by the same, and says `not-listed` when no entry fits.
+
+**An icon is the file that the entry's `<icon type="cached">` names**, in the folder of its size, at scale 1. Do not make the name from the app's id: Flatpak names the file after the entry's `<id>`, so some are `ID.desktop.png`. Only the two sizes are ever there, whatever else an entry declares (48, or a scale of 2), and a declared file can be missing: show the app without it.
+
+**Nothing says which build an icon is from.** The builds of one app that use the same file name share one file, the last in the source's own order. So an icon is a picture of the app, never a sign of a build or of its commit.
 
 A refresh replaces the folder whole. Read it again after a `Refresh` that says `changed`, and open a file again if it vanished while you read.
 
