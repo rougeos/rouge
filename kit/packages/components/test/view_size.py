@@ -13,8 +13,8 @@ window's own tree.
 - `.hidden`, `.away`: hidden by the `hidden` class, or by an `<Activity>`, and shown again: no
   render. `.away-changed`: made wider meanwhile: one, once it is shown.
 - `.at-rest`: with all three standing still, the window draws no frame for a second.
-- `.scale` (Linux, in the session's compositor): the display's scale changed, the value is the box's
-  size in points again, and no render repeats one.
+- `.scale` (Linux, in the session's compositor): the display's scale changed, and once the app has
+  the new one every value is its box's size in points. A reader rendered only if its points changed.
 
 All of it goes through the inspect interface, so the workflow's macOS job runs it too (with
 KIT_ADDON). Exit status: the number of failures."""
@@ -155,11 +155,19 @@ def scaled(r):
     output = json.loads(swaymsg("-t", "get_outputs", "-r"))[0]
     try:
         for scale in (1.5, 2):
+            whos = ("now", "settled", "beside")
+            before = {w: r.sizes(w) for w in whos}
             swaymsg("output", output["name"], "scale", str(scale))
-            ok = r.reaches("now", "settled", "beside")
-            seen = {w: r.sizes(w) for w in ("now", "settled", "beside")}
-            check(f"view-size.scale.{scale}", ok and not any(map(repeats, seen.values())),
-                  {w: {"last": s[-3:], "box": r.box(w)} for w, s in seen.items()})
+            end = time.time() + 10
+            while r.sizes("scale")[-1:] != [scale] and time.time() < end:
+                time.sleep(0.02)
+            has_scale = r.sizes("scale")[-1:] == [scale]
+            ok = r.reaches(*whos)
+            pause()
+            seen = {w: r.sizes(w) for w in whos}
+            check(f"view-size.scale.{scale}",
+                  has_scale and ok and all(same(s[-1:], [r.box(w)]) and not repeats(s) for w, s in seen.items()),
+                  {"app_has": r.sizes("scale"), **{w: {"new": s[len(before[w]):], "last": s[-1], "box": r.box(w)} for w, s in seen.items()}})
     finally:
         swaymsg("output", output["name"], "scale", repr(output["scale"]))
 

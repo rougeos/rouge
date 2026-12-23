@@ -1,10 +1,11 @@
 // The size of an element as a component reads it (test/view_size.py, T865). Two boxes share the
 // window's width, one read at every change and one settled; a third, of a size of its own, moves,
 // is hidden and is made wider by the buttons' actions. Each reader writes a line to VIEW_SIZE_OUT
-// at every render.
+// at every render, and so does a reader of the display's scale, by which the check knows that the
+// app has it.
 import { appendFileSync } from "node:fs";
 import { Activity, type FC, useRef, useState } from "react";
-import { type HostNode, render, useViewSize, type ViewSize, type ViewSizeOptions } from "@rouge-kit/react";
+import { type HostNode, render, useDisplayScale, useViewSize, type ViewSize, type ViewSizeOptions } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
 //
@@ -92,11 +93,18 @@ const Beside: FC = () => {
   return <Full testID="beside" ref={box} />;
 };
 
+const Scale: FC = () => {
+  const scale = useDisplayScale();
+  if (OUT) appendFileSync(OUT, JSON.stringify({ who: "scale", at: Date.now(), size: scale }) + "\n");
+  return null;
+};
+
 // The same elements at every render, so that a reader renders for its own size alone.
 const BOXES = (
   <>
     <Now />
     <Settled />
+    <Scale />
   </>
 );
 const BESIDE = <Beside />;
