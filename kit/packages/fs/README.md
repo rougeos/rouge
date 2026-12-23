@@ -332,8 +332,8 @@ Each answer, the directory's and each entry's, in the order of the names:
 | `kind` | |
 | --- | --- |
 | `identified` | `identity` is the item's. |
-| `missing` | No entry has the name. |
-| `unavailable` | Nothing proves which item it is. `reason` is `fileSystem` (this file system cannot; the directory and all its entries answer so, whether or not they are there) or `otherMount` (another volume is mounted at that name). |
+| `missing` | No entry has the name. Every file system can say so. |
+| `unavailable` | Nothing proves which item it is. `reason` is `fileSystem` (this file system cannot; the directory and all the entries it has answer so) or `otherMount` (another volume is mounted at that name). |
 | `invalidName` | As for the rename. |
 | `failed` | Any other reason, as the system's `code`. |
 
@@ -352,7 +352,7 @@ Each answer, the directory's and each entry's, in the order of the names:
   through a restart, and no identity from before it is met again.
 
 **Which file systems prove an item** is a list, not a guess: btrfs (a person's home), ext4, XFS and
-the memory file system on Linux, APFS on macOS. Every other is `unavailable`, whatever it answers: a
+the memory file system on Linux, APFS on macOS. For what is on any other the answer is `unavailable`, whatever that one says: a
 FAT or exFAT stick makes its numbers up at each mount, a network share's are the server's, and a
 document shared through a portal is in a file system that is a program and may use a number again.
 
