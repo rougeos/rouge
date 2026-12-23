@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T02:18Z
+updated: 2026-12-23T02:44Z
 ---
 
 ## Goal
@@ -199,3 +199,9 @@ What is not known yet and comes first, as a short written design: where each val
 - 2026-12-23T02:18Z The coordinator, 2026-12-23: step 2 (the bar's volume) is written on kit/t555-bar-volume (09cae7f7): the three volume keys set the default output through the system value's write, and the pill shows the level read back, whoever changed it, with the prototype's look. The coordinator looked at the canvas entry's picture (56%, muted, full, silent) and read the controller; the menubar part passes on the build machine by its agent; a hosted run on both architectures is started.
   - The agent's choices where the prototype says nothing, by the classic behaviour (D63): steps of a sixteenth from the nearest step, the keys never amplify, up or down while muted unmutes, a key at the limit still shows the pill; no service or no output: nothing shows.
   - Not yet seen on real hardware: a held key at the real tool's speed.
+- 2026-12-23T02:39Z The coordinator, 2026-12-23: hosted run 51226706214 on 09cae7f7 failed in the first behaviour shard, and not on the overlay: the menu bar's part now builds the sound helper, and the shards' container has no Rust (cargo not found, exit 127, after 22 s). Every other job of the run is green, 0 FAIL.
+  - The fix, with the agent: the build job, which has Rust, builds the helper and hands it to the shards with the other built files; the part only looks for it. One path added to the workflow; the OS coordinator is told.
+- 2026-12-23T02:44Z Hosted run 51226706214 failed in the menubar part's own build: the behaviour shards' box has no cargo. Fixed at 54915db5, as the coordinator set it:
+  - the build job builds the helper (stage system-helper) and puts it beside the native module, kit/target/addon/kit-system; the hand-over step carries it, and the shards set its execute bit with vinput's;
+  - the part takes the helper from there or a checkout's build, builds it only where cargo is, and otherwise menubar.py says so in one FAIL line.
+  - Remote run 20261223-024103-06a2, cargo off the PATH: with the helper beside the addon every line passed; with neither, only FAIL menubar.system-helper, the other lines passing. The helper's stage took 11 s there.

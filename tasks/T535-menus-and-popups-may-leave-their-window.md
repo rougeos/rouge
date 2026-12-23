@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T02:26Z
+updated: 2026-12-23T02:51Z
 ---
 
 ## Goal
@@ -374,3 +374,13 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - reactivated's second press goes.
   - Nothing pushed while hosted run 51229xxx on 23d9b43a1 is read.
 - 2026-12-23T02:26Z Correction to the entry above: the hosted run on 23d9b43a1 is 51227565212 (in progress), not the placeholder written there.
+- 2026-12-23T02:46Z The coordinator, 2026-12-23: the third hosted run (51227565212, 23d9b43a) failed in the unit job, on a test that guards how the checks' module is built and that the branch's build line no longer matches; and the macOS step, run for the first time, judged the menu in the window (seven lines pass) but not the popup itself (one line unjudged: the window under the point has no owner for the check).
+  - The coordinator's miss: the same unit failure was in the run before and was not seen, because a failed stage prints no FAIL line; the stage table is now read with the lines.
+  - Both are with the agent, with the merge of main and the two known marks to drop now that the popup keyboard fix is on main.
+- 2026-12-23T02:51Z Hosted run 51227565212 on 23d9b43a1 failed on two things (#3479).
+  - unit-pictures: packages/cli's test-hooks guard wanted suite.sh's old KIT_ADDON_FEATURES line. It now accepts test-hooks first, then our own crates' features.
+  - macOS: the menu in the window was judged (opens 20 of 20, escape, inside, keys, hover, press, outside), then 'UNJUDGED os.mac.window: the window at 656,352 is not ours (pid none)'.
+  - That point is the trigger, pressed 26 times before in the same run, so it is not a matter of coordinates or scale. The helper's top found no window at layer 0 containing it, and printed nothing more. The app was alive then: its trace has a focus loss a second after the last menu.
+  - Fix: when a window is not ours, the check now says what was on screen (the helper's new windows command: every window front to back, and ours that are off screen), with the app's state, its frame, the frontmost app and the time. A helper that does not build is a FAIL with the compiler's words.
+  - Also: merged main (T583), dropped T583's KNOWN marks and second presses, and brought overlays.md and ci.md up to date.
+  - Head 462c0ac50, pushed with [skip ci]. Waiting from now on remote run 20261223-025107-b9a0: packages/cli's npm test, the imports, and the part on the merged tree at 2 and 4 CPUs.
