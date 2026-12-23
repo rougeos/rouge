@@ -149,9 +149,10 @@ nothing has to be put together from what a player said and what it answered.
   outside 0.1 to 10 (0, backwards, absurd, not a number) is taken as 1. What the app's advancing
   cannot know: a player that plays but does not move (buffering) says nothing, and is ahead in
   the app until its next change or seek. Nothing guesses at that.
-- **The reads** (`helper/src/reads.rs`). Each is a task of its own, over in 2 seconds, one at a time a
-  player. One table says when: ten in a row with 100 ms between two, then one each half second. A
-  change during a read has the player read once more after it.
+- **The reads** (`helper/src/reads.rs`). Each is a task of its own, one at a time a player. The player
+  has 2 seconds to answer. The bus then has 2 more to say who it is, and with no answer the song is
+  shown without its app. One table says when: twelve in a row with 100 ms between two, then one each
+  half second. A change during a read has the player read once more after it.
   - So a player that never answers, or speaks without end, slows its own state and no other's. The
     last thing it says is shown within half a second. Another player's change, with 31 that each
     speak some 500 times a second, is shown within 0.2 seconds (measured: 1 to 2 ms).
@@ -159,6 +160,8 @@ nothing has to be put together from what a player said and what it answered.
     fifth of a core, and at three quarters of one with six players at full speed.
   - The first line waits until each player there at the start has answered once, or its 2 seconds
     have ended. A player that comes later hides nothing until then.
+  - The last to start is told by the order in which players say that they play, not by their answers.
+    An answer counts as such a word only where the player has said nothing since it was asked.
   - A player that did not answer is not known, whatever it answered before. It is read again when it
     says anything.
   - An answer or a signal of more than 8 MB is not opened. A player that answers so is as if it were not
@@ -181,11 +184,13 @@ nothing has to be put together from what a player said and what it answered.
   - while one of the 32 plays, that one, as ever. One past them is not shown, even if it was the last to
     start;
   - while none of the 32 plays, no player at all: the value is `unknown`;
-  - when one of the 32 goes, the bus's list is read again, and one that was past them has its place.
+  - when one of the 32 goes, the bus's list is read again, and one that was past them has its place. A
+    list the bus does not give is asked for once more, by the rules of the reads.
+  - Of one player 16 names are kept. When it has given back those and had more, the list is read again.
 - **The writes.** `{"action":"play"|"pause"|"next"|"previous","player":N}`, a call of the player
   interface's method, to the player shown and only if `N` is still its number: a write pressed on
   another player is `superseded` and calls nobody, and so are the waiting ones when the player
-  shown changes. One call at a time; a waiting play or pause is replaced by a later one, skips
+  shown changes or is not known any more. While the value is `unknown` a write is `unavailable`. One call at a time; a waiting play or pause is replaced by a later one, skips
   count, up to eight waiting. A press the player says it cannot do (its `Can` property) is refused
   at once in the helper's words, as the interface says such a call does nothing; an error of the
   player's is refused in its words; a player that has not answered in 2 seconds is `unavailable`
@@ -194,7 +199,8 @@ nothing has to be put together from what a player said and what it answered.
   `$XDG_RUNTIME_DIR/bus`, else `/run/user/<uid>/bus`. No session bus, or one that takes the
   connection and never answers (3 seconds), is `noService`; one that lets nobody follow it is
   `unknown`. It is tried again as the power family does, and found by itself. Meanwhile each
-  write is `unavailable`. The bus going ends the helper, and the package starts it again.
+  write is `unavailable`. A bus that goes before the helper has its first list is one of these tries;
+  later, the bus going ends the helper, and the package starts it again.
 - **A sandboxed app.** The helper runs as the app, on the app's own connection, through its
   sandbox's filter: it shows what that bus shows the app, and calls only the four methods on the
   player shown. Under Flatpak an app owns its own player's name with no grant and sees no other
@@ -354,7 +360,8 @@ its first step: a picture inside the player's message (`data:`), and a file of a
 - **The bytes** are copied into a sealed memory file, 10 MB at most, and that is all the decoder is
   given. The decoder is the base's picture helper (T675), with a sandbox of its own. Its answer
   counts only if it is whole and the decoder then ends as a success.
-- **Its time** is 5 seconds in all, and a second for the request to come whole. The caller closing
+- **Its time** is 5 seconds in all, a second for the request to come whole, and 2 for the bus and the
+  player to answer. The caller closing
   its side ends it at once.
 
 **It is not in the image yet.** Its socket and its unit are the base's, and come once the base's
@@ -414,12 +421,14 @@ python3 tests/licences.py --metadata        # the crates against the list below
 - `fake-player/` is a stand-in media player, for the checks only; it is never shipped: one process
   a player, so that a check can stop one (SIGSTOP) to make a player that never answers, or hold
   its reads from its first moment (`--hold`). `tests/player.py` starts a private session bus and
-  checks: no bus, one that comes later, one that never answers and one that lets nobody follow it
-  (each said, then found by itself, and the helper ended during each); a player that says something
-  during every read, and one that comes back on its connection; the bus found with no address given, no player, one, two (the last to start
+  checks: no bus, one that comes later, one that never answers, one that lets nobody follow it and
+  one that goes as it is asked who is there (each said, then found by itself, and the helper ended
+  during each); a list of players not answered in time, and a bus slow to say whose a connection is; a
+  player that says something during every read, one that comes back on its connection, and one of more
+  names than are kept; the bus found with no address given, no player, one, two (the last to start
   playing shown), the shown one ending; the writes (done, pressed on another player, refused in
-  the player's words, one the player cannot do, in order behind a slow call); a call and a read
-  that are not answered (2 seconds each); text of 10,000 characters cut and control characters
+  the player's words, one the player cannot do, in order behind a slow call, none while nothing is
+  known); a call and a read that are not answered (2 seconds each); text of 10,000 characters cut and control characters
   cleaned; 1000 changes held to ten lines a second and a held change shown within the gap; the
   length and position read with the track, moving while it plays with no line meanwhile, and
   where the player says at a pause, as the app would have advanced it (within 50 ms); a seek, and

@@ -39,7 +39,8 @@
 //! read of its metadata, and says nothing of it.
 //! `{"speakAtEachRead":true}` says its state on the bus during each read of it, before the answer;
 //! `{"sayReads":true}` prints `fake-player: read` as each begins, held or not. `{"leave":true}`
-//! gives its name back and takes it again at once, on the same connection.
+//! gives its name back and takes it again at once, on the same connection. `{"release":["a.b"]}` gives
+//! back these names of the namespace, and then `{"take":["a.c"]}` takes these beside those it has.
 //! `"isSilent":true` in a change: nothing is said of it on the bus.
 //! After `ready` it says `fake-player: is :1.42 PID`, its unique name and its process.
 use std::collections::HashMap;
@@ -454,6 +455,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 conn.request_name(own).await?;
                 say("fake-player: set");
                 continue;
+            }
+            let names = |key: &str| change[key].as_array().into_iter().flatten().filter_map(|v| v.as_str()).map(|n| format!("{ROOT}.{n}")).collect::<Vec<_>>();
+            for its in names("release") {
+                conn.release_name(its).await?;
+            }
+            for its in names("take") {
+                conn.request_name(its).await?;
             }
             let (props, identity) = {
                 let mut s = state.lock().unwrap();

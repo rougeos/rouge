@@ -156,8 +156,10 @@ pub async fn run(outside: Outside) {
     let mut before = BeforeBus::default();
     loop {
         let failure = match before.during(connect(), &mut input).await {
-            Ok((conn, signals)) => match follow(&conn, signals, &mut input, &outside, &mut before.is_artwork_watched).await {
+            Ok((conn, signals)) => match follow(&conn, signals, &mut input, &outside, &mut before).await {
                 Some(failure) => failure,
+                // The process ends, and the package starts another (packages/system/src/family.ts): the
+                // players' numbers are of this one's bus.
                 None => return,
             },
             Err(failure) => failure,
@@ -167,14 +169,14 @@ pub async fn run(outside: Outside) {
     }
 }
 
-/// Follows the players on a bus until it ends; or until it fails to list them at the start, before
-/// anything was said.
+/// Follows the players on a bus until it ends; or until it fails to list them at the start, or ends
+/// before it has, with nothing said yet.
 async fn follow(
     conn: &Connection,
     mut signals: Signals,
     input: &mut Receiver<Vec<u8>>,
     outside: &Arc<Outside>,
-    is_artwork_watched: &mut bool,
+    before: &mut BeforeBus,
 ) -> Option<Failure> {
     // What the calls' ends bring.
     let (tx, mut ends) = channel(MAX_WAITING);
@@ -206,7 +208,7 @@ async fn follow(
             writes.start_next(conn, &tx, &model);
         }
         let song = model.song();
-        asker.want(song.clone().filter(|_| *is_artwork_watched && !is_starting), now);
+        asker.want(song.clone().filter(|_| before.is_artwork_watched && !is_starting), now);
         let ask_at = loop {
             match asker.next(now) {
                 Step::Start(key) => {
@@ -241,7 +243,7 @@ async fn follow(
                 out.flush(now);
             }
             // Its line comes after the song's own, never before.
-            if *is_artwork_watched && !is_starting && out.due.is_none() && last_artwork != Some(asker.shown()) {
+            if before.is_artwork_watched && !is_starting && out.due.is_none() && last_artwork != Some(asker.shown()) {
                 last_artwork = Some(asker.shown());
                 lines::send(&asker.line());
             }
@@ -255,15 +257,15 @@ async fn follow(
                     Heard::Change(owner) => reads.want(&owner, Instant::now()),
                     Heard::Owner { name, old, new } => {
                         let now = Instant::now();
-                        // What was past the cap may have its place now.
-                        if !old.is_empty() && model.is_over {
-                            reads.want(BUS, now);
-                        }
                         if model.name_lost(&name, &old) {
                             reads.forget(&old);
                             if let Some(left) = &mut starting {
                                 left.remove(&old);
                             }
+                        }
+                        // What was past the cap may have its place now.
+                        if !old.is_empty() && model.is_over {
+                            reads.want(BUS, now);
                         }
                         if model.name_owned(&name, &new, false) {
                             reads.want(&new, now);
@@ -282,7 +284,8 @@ async fn follow(
         let mut was_read = None;
         match event {
             None | Some(Event::Signal(_)) => {}
-            Some(Event::BusEnded) => return None,
+            // It may end before its list fails for that.
+            Some(Event::BusEnded) => return starting.is_none().then(bus::ended),
             Some(Event::Listed(listed)) => {
                 reads.ended(BUS);
                 let changed = changed_since.take().unwrap_or_default();
@@ -295,6 +298,8 @@ async fn follow(
                         if is_one_missed {
                             reads.want(BUS, now);
                         }
+                        // A start said before its player is kept, here, is not counted: of those that play
+                        // already the first by name is shown, until the next one starts.
                         let mut new = HashSet::new();
                         for (name, owner) in players {
                             if !changed.contains(&name) && model.name_owned(&name, &owner, true) {
@@ -305,8 +310,8 @@ async fn follow(
                         starting.get_or_insert(new);
                     }
                     Err(failure) if starting.is_none() => return Some(failure),
-                    // Those kept stay, and it is read again when a name goes.
-                    Err(_) => {}
+                    // Those kept stay, and it is read again, by the rules of any read.
+                    Err(_) => reads.want(BUS, Instant::now()),
                 }
             }
             Some(Event::Read(who, answer)) => {
@@ -334,7 +339,7 @@ async fn follow(
             Some(Event::Artwork(answer)) => asker.ended(answer, Instant::now()),
             Some(Event::Input(line)) => match artwork::is_watched(&line) {
                 Some(is_watched) => {
-                    *is_artwork_watched = is_watched;
+                    before.watch_artwork(is_watched);
                     last_artwork = None;
                 }
                 None => writes.take(&line, &model),
@@ -384,6 +389,8 @@ async fn next(input: &mut Receiver<Vec<u8>>, ends: &mut Receiver<Event>, signals
 struct BeforeBus {
     state: Option<&'static str>,
     is_artwork_watched: bool,
+    /// The watch there is has had its answer.
+    is_artwork_told: bool,
 }
 
 impl BeforeBus {
@@ -401,7 +408,7 @@ impl BeforeBus {
             };
             match artwork::is_watched(&line) {
                 Some(is_watched) => {
-                    self.is_artwork_watched = is_watched;
+                    self.watch_artwork(is_watched);
                     self.say_no_artwork();
                 }
                 None => {
@@ -414,18 +421,20 @@ impl BeforeBus {
 
     /// A try failed: said when it is news.
     fn failed(&mut self, state: &'static str) {
-        let is_first = self.state.is_none();
         if self.state.replace(state) != Some(state) {
             lines::send(&json!({ "source": SOURCE, "state": state }));
         }
-        if is_first {
-            self.say_no_artwork();
-        }
+        self.say_no_artwork();
     }
 
-    /// Not before the source itself has said anything.
-    fn say_no_artwork(&self) {
-        if self.is_artwork_watched && self.state.is_some() {
+    fn watch_artwork(&mut self, is_watched: bool) {
+        (self.is_artwork_watched, self.is_artwork_told) = (is_watched, false);
+    }
+
+    /// Once a watch, and not before the source itself has said anything.
+    fn say_no_artwork(&mut self) {
+        if self.is_artwork_watched && !self.is_artwork_told && self.state.is_some() {
+            self.is_artwork_told = true;
             lines::send(&json!({ "source": artwork::SOURCE, "state": "noService" }));
         }
     }
@@ -505,17 +514,11 @@ fn spawn_read(conn: &Connection, tx: &Sender<Event>, outside: &Arc<Outside>, who
             // The position in it is as of its answer.
             let at = Instant::now();
             let body = reply.body();
-            if body.len() > MAX_BODY {
-                return Ok(None);
-            }
-            let says = body.deserialize()?;
-            // Asked of the bus, not of the player. One whose app is not known is still a player.
-            let app = Process::behind(&conn, &who.owner).await.ok().and_then(|p| p.app(outside.group_of, &outside.units));
-            zbus::Result::Ok(Some(Answer { app, says, at }))
+            zbus::Result::Ok(if body.len() > MAX_BODY { None } else { Some((body.deserialize()?, at)) })
         })
         .await;
         let answer = match read {
-            Ok(Ok(Some(answer))) => Ok(answer),
+            Ok(Ok(Some((says, at)))) => Ok(Answer { app: app_behind(&conn, &who.owner, &outside).await, says, at }),
             Ok(Ok(None)) => {
                 eprintln!("kit-system: player: a player answered with more than {MAX_BODY} bytes; left out until it goes");
                 Err(Known::TooLarge)
@@ -531,6 +534,13 @@ fn spawn_read(conn: &Connection, tx: &Sender<Event>, outside: &Arc<Outside>, who
         };
         let _ = tx.send(Event::Read(who, answer)).await;
     });
+}
+
+/// The app behind a player, asked of the bus and not of the player, with a bound of its own: one whose
+/// app is not known is still a player, and its answer counts.
+async fn app_behind(conn: &Connection, owner: &str, outside: &Outside) -> Option<String> {
+    let process = tokio::time::timeout(CALL_LIMIT, Process::behind(conn, owner)).await.ok()?.ok()?;
+    process.app(outside.group_of, &outside.units)
 }
 
 /// A line to the app, with the position it carries forward to the moment it is written.
@@ -833,6 +843,8 @@ struct Player {
     id: u64,
     /// Its names in the namespace (one, nearly always).
     names: BTreeSet<String>,
+    /// It has had more names than are kept.
+    is_cut: bool,
     known: Known,
     /// It was there before the helper looked, and has not answered: if it plays, nobody knows since when.
     is_found: bool,
@@ -877,7 +889,7 @@ enum Heard {
 struct Model {
     /// The players kept, by their unique name on the bus.
     players: HashMap<String, Player>,
-    /// There are players past the cap, not kept.
+    /// There are players not kept, or may be: past the cap, or by a name that was not.
     is_over: bool,
     next_id: u64,
     counts: Counts,
@@ -900,6 +912,8 @@ impl Model {
         if let Some(p) = self.players.get_mut(owner) {
             if p.names.len() < MAX_NAMES_EACH {
                 p.names.insert(name.to_string());
+            } else {
+                p.is_cut |= !p.names.contains(name);
             }
             return false;
         }
@@ -915,11 +929,12 @@ impl Model {
         true
     }
 
-    /// True when it was the last name of a player kept, which is one no more.
+    /// True when it was the last name of a player kept, which is one no more. With a name that was not
+    /// kept it may still be one, as those past the cap are.
     fn name_lost(&mut self, name: &str, owner: &str) -> bool {
         let is_gone = self.players.get_mut(owner).is_some_and(|p| p.names.remove(name) && p.names.is_empty());
         if is_gone {
-            self.players.remove(owner);
+            self.is_over |= self.players.remove(owner).is_some_and(|p| p.is_cut);
         }
         is_gone
     }
@@ -959,16 +974,14 @@ impl Model {
         p.known = Known::Yes;
         p.app = answer.app;
         let status = says.get("PlaybackStatus").and_then(string).map_or(Status::Unknown, |s| Status::of(&s));
-        if status == Status::Playing {
-            // By its own word of it, else as of now.
-            if p.heard.is_none() && p.status != Status::Playing && !p.is_found {
-                self.counts.start += 1;
-                p.heard = Some(self.counts.start);
-            }
-            p.started = p.heard.take().or(p.started);
+        if p.is_found && p.said == Status::Unknown {
+            p.said = status;
+        } else if is_last || p.said == Status::Unknown {
+            // Its word too: nothing it has said is newer.
+            p.says(status, &mut self.counts);
         }
-        if is_last {
-            (p.said, p.heard) = (status, None);
+        if status == Status::Playing {
+            p.started = p.heard.take().or(p.started);
         }
         p.status = status;
         p.is_found = false;
@@ -1003,8 +1016,12 @@ impl Model {
         }
     }
 
-    /// The player shown, with its unique name.
+    /// The player shown, with its unique name; none while what is shown is not known, when nothing is
+    /// asked of a player either.
     fn shown(&self) -> Option<(&str, &Player)> {
+        if !self.is_known() {
+            return None;
+        }
         let read = || self.players.iter().filter(|(_, p)| p.known == Known::Yes);
         let first = |status: Option<Status>| read().filter(|(_, p)| status.is_none_or(|s| p.status == s)).min_by_key(|(_, p)| p.names.first());
         read()
@@ -1030,9 +1047,9 @@ impl Model {
         self.shown().map(|(_, p)| p.id)
     }
 
-    /// The song shown, with its picture's address; none while what is shown is not known.
+    /// The song shown, with its picture's address.
     fn song(&self) -> Option<(Song, Option<Address>)> {
-        let (owner, p) = self.shown().filter(|_| self.is_known())?;
+        let (owner, p) = self.shown()?;
         Some((Song { owner: owner.to_string(), player: p.id, track: p.song, identity: p.song_identity? }, p.artwork))
     }
 
@@ -1487,6 +1504,51 @@ mod tests {
         read(&mut m, "b", "Playing", true);
         read(&mut m, "a", "Playing", true);
         assert_eq!(shown(&m), "a");
+    }
+
+    #[test]
+    fn an_answer_older_than_its_last_word_is_no_start() {
+        let mut m = Model::default();
+        add(&mut m, "a", "Paused", false);
+        add(&mut m, "b", "Paused", false);
+        // It starts, another does, and it pauses, all before its first answer comes.
+        says(&mut m, "a", "Playing");
+        says(&mut m, "b", "Playing");
+        says(&mut m, "a", "Paused");
+        read(&mut m, "a", "Playing", false);
+        read(&mut m, "b", "Playing", true);
+        read(&mut m, "a", "Paused", true);
+        assert_eq!(shown(&m), "b");
+        // A start that is never said is counted by the last answer, whatever an older one showed.
+        read(&mut m, "a", "Playing", false);
+        assert_eq!(shown(&m), "b");
+        read(&mut m, "a", "Playing", true);
+        assert_eq!(shown(&m), "a");
+        // One that comes, and says other things during its first read, has started by that answer.
+        come(&mut m, "c", false);
+        read(&mut m, "c", "Playing", false);
+        assert_eq!(shown(&m), "c");
+    }
+
+    #[test]
+    fn nothing_is_asked_of_a_player_while_none_is_known() {
+        let mut m = Model::default();
+        add(&mut m, "a", "Paused", false);
+        assert!(m.shown_id().is_some());
+        come(&mut m, "slow", false);
+        m.not_read(":1.slow", Known::No);
+        assert_eq!((m.shown_id(), m.shown().is_none()), (None, true));
+    }
+
+    #[test]
+    fn one_with_more_names_than_are_kept_is_looked_for_when_they_have_gone() {
+        for (many, is_over) in [(MAX_NAMES_EACH, false), (MAX_NAMES_EACH + 1, true)] {
+            let mut m = Model::default();
+            let names: Vec<String> = (0..many).map(|i| format!("{PREFIX}.a{i:02}")).collect();
+            names.iter().for_each(|name| assert_eq!(m.name_owned(name, ":1.a", false), *name == names[0]));
+            let gone = names.iter().filter(|name| m.name_lost(name, ":1.a")).count();
+            assert_eq!((gone, m.players.len(), m.is_over), (1, 0, is_over), "{many}");
+        }
     }
 
     #[test]

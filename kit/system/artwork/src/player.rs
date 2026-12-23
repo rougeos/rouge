@@ -1,4 +1,6 @@
 //! The player on the session bus: what it says is playing, and the process behind it.
+use std::time::Duration;
+
 use zbus::Connection;
 use zbus::zvariant::OwnedValue;
 
@@ -17,10 +19,13 @@ pub struct Player {
 /// sends one of 6 MB is still shown, without it, and one that says more than this is not.
 pub const MAX_BODY: usize = 8 << 20;
 
+/// How long the bus and the player have to answer, all together.
+const LIMIT: Duration = Duration::from_secs(2);
+
 /// The player that has `unique` on the session bus, and what it says is playing now.
 pub fn read(unique: &str) -> Option<Player> {
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().ok()?;
-    runtime.block_on(async {
+    let read = async {
         let conn = Connection::session().await.ok()?;
         let process = Process::behind(&conn, unique).await.ok()?;
         let reply = conn
@@ -33,5 +38,6 @@ pub fn read(unique: &str) -> Option<Player> {
         }
         let metadata: OwnedValue = body.deserialize().ok()?;
         Some(Player { metadata: Metadata::try_from(metadata).ok()?, process })
-    })
+    };
+    runtime.block_on(async { tokio::time::timeout(LIMIT, read).await.ok()? })
 }
