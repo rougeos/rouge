@@ -40,6 +40,10 @@
 //!   {"cmd":"set_tint","color":"#ba6047"}  what the materials' fills are
 //!                       tinted by (fill.rs) in place of the wallpaper's
 //!                       color; null for none. Only with test input on
+//!   {"cmd":"leaving"}   the popups that have gone and are still seen
+//!                       (leaving.rs), and what their pictures cost
+//!   {"cmd":"hold_leaving","ms":53}  each of them held as it is that long
+//!                       after it went; null: let run. Only with test input on
 //!   {"cmd":"set_scrolling","gain":1,"v_half":130,"top":2.5,"v_grow":5000}
 //!                       any of them set now, the others kept;
 //!                       "gain":"default" alone for the defaults
@@ -151,6 +155,10 @@ enum Request {
     /// The color the materials' fills are tinted by (fill.rs), in place of the wallpaper's own:
     /// "#rrggbb", or null for none. The check's alone.
     SetTint { color: Option<String> },
+    /// The popups that have gone and are still seen (leaving.rs), and what they cost.
+    Leaving,
+    /// Every one drawn as it is `ms` after it went, and held there; null: let run. The check's alone.
+    HoldLeaving { ms: Option<u64> },
     Windows,
     /// The output's last frame as a PNG; `rect` (x, y, width, height in pixels): only that part
     /// of it, cut to the output (a check sampling frames quickly).
@@ -902,6 +910,12 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                     json!({"ok": true})
                 }
             }
+        }
+        Request::Leaving => json!({"ok": true, "leaving": state.leaving.report()}),
+        Request::HoldLeaving { .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
+        Request::HoldLeaving { ms } => {
+            state.hold_leaving(ms.map(std::time::Duration::from_millis));
+            json!({"ok": true})
         }
         Request::SetMaterial { on, freeze, fail, retry_ms, steps } => {
             let freeze = match freeze.as_deref() {

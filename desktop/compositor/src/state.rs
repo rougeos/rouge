@@ -359,6 +359,8 @@ pub struct Comp {
     pub material_global: crate::material::MaterialGlobal,
     /// The wallpaper's color, which the materials' fills are tinted by (fill.rs, `set_tint`).
     pub tint: crate::fill::Tint,
+    /// The popups that have gone and are still seen (leaving.rs).
+    pub leaving: crate::leaving::Leaving,
     /// Each framed window's shadow and corners for the next frame (frames.rs).
     pub frame_draws: crate::frames::Draws,
     /// The desktop's rounded corners (corners.rs): off until set.
@@ -367,7 +369,8 @@ pub struct Comp {
     pub wallpaper: crate::wallpaper::Wallpaper,
     /// The focused window, for the shell's pieces (feed.rs).
     pub feed: crate::feed::Feed,
-    /// Reduced motion: a stuck window's spinner holds one phase (frames.rs).
+    /// Reduced motion: a stuck window's spinner holds one phase (frames.rs),
+    /// and a popup fades in place (leaving.rs).
     /// From `ROUGE_REDUCED_MOTION=1` until the desktop's settings reach the
     /// compositor.
     pub reduced_motion: bool,
@@ -421,6 +424,7 @@ impl Comp {
         let painter = crate::painter::Painter::new(&dh);
         let shape_global = crate::shape::ShapeGlobal::new(&dh);
         let material_global = crate::material::MaterialGlobal::new(&dh, true);
+        let leaving = crate::leaving::Leaving::new(&dh);
         let activation = crate::activation::Activation::new(&dh);
         let contexts = crate::sandbox::Contexts::new(&dh);
         let idle = crate::idle::Idle::new(&dh);
@@ -536,6 +540,7 @@ impl Comp {
             shape_global,
             material_global,
             tint: Default::default(),
+            leaving,
             frame_draws: Default::default(),
             desktop_corners: Default::default(),
             wallpaper: crate::wallpaper::Wallpaper::new(crate::wallpaper::Source::None),
@@ -2394,7 +2399,9 @@ impl XdgShellHandler for Comp {
         self.schedule_redraw();
     }
 
-    fn popup_destroyed(&mut self, _surface: PopupSurface) {
+    fn popup_destroyed(&mut self, surface: PopupSurface) {
+        // First, while its parents are known and its surfaces are as shown.
+        self.popup_leaves(&surface);
         self.popup_gone();
         // What was under it may be under the pointer now.
         self.pointer_recheck = true;
