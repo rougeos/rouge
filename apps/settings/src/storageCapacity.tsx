@@ -92,6 +92,7 @@ export const StorageCapacity: FC<StorageCapacityProps> = props => {
   const { report, testID } = props;
   const { capacity, free, growth, rest, parts } = report.account;
   const disk = storageSize(report.diskCapacity);
+  const accountSize = storageSize(capacity);
   const inside = storageSize(free);
   const extra = growth === undefined ? undefined : storageSize(growth);
   const available = report.account.available === undefined ? undefined : storageSize(report.account.available);
@@ -100,13 +101,14 @@ export const StorageCapacity: FC<StorageCapacityProps> = props => {
     <Layout role="group" aria-label={t`Account storage`} testID={testID}>
       <Line role="none">
         <Headline>{available === undefined ? <Tr>{inside} free in your account</Tr> : <Tr>{available} available to you</Tr>}</Headline>
-        <Note><Tr>{disk} disk</Tr></Note>
+        <Note><Tr>Disk capacity · {disk}</Tr></Note>
       </Line>
       <Note>{extra === undefined
         ? <Tr>How much more your account can grow isn’t known yet.</Tr>
         : <Tr>{inside} free now, with room to grow by {extra}.</Tr>}</Note>
       {capacity > 0 && rest >= 0 ? (
         <>
+          <Headline><Tr>Your account · {accountSize}</Tr></Headline>
           <Bar role="none">
             {parts.map(part => (
               <Segment key={part.tone} role="none" $tone={part.tone} style={{ w: `${100 * part.bytes / capacity}%` }} />

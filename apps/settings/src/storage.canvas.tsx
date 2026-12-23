@@ -19,21 +19,21 @@ const REPORT: StorageReport = {
   diskCapacity: 512 * GB,
   account: {
     capacity: 314 * GB, used: 234 * GB, free: 80 * GB, growth: 72 * GB, available: 152 * GB,
-    rest: 0, reclaimableCache: 6 * GB,
+    rest: 0, appData: 64 * GB,
     parts: [
       { tone: "files", bytes: 170 * GB },
       { tone: "apps", bytes: 64 * GB },
       { tone: "free", bytes: 80 * GB },
     ],
   },
-  appTotals: { programs: 10 * GB, data: 64 * GB, total: 74 * GB },
+  programEstimate: 10 * GB,
   apps: [
-    { id: "photos", name: "Photo Editor", isInstalled: true, bytes: 24 * GB, program: 4 * GB, data: 17 * GB, cache: 2 * GB, temporary: GB },
-    { id: "music", name: "Music Player", isInstalled: true, bytes: 18 * GB, program: 2 * GB, data: 14 * GB, cache: 2 * GB, temporary: 0 },
+    { id: "photos", name: "Photo Editor", isInstalled: true, bytes: 20 * GB, program: 4 * GB, data: 17 * GB, cache: 2 * GB, temporary: GB },
+    { id: "music", name: "Music Player", isInstalled: true, bytes: 16 * GB, program: 2 * GB, data: 14 * GB, cache: 2 * GB, temporary: 0 },
     { id: "maps", name: "Trail Maps", isInstalled: false, bytes: 14 * GB, retained: 14 * GB },
-    { id: "calls", name: "Video Calls", isInstalled: true, bytes: 8 * GB, program: 2 * GB, data: 5 * GB, cache: GB, temporary: 0 },
-    { id: "browser", name: "Browser", isInstalled: true, bytes: 6 * GB, program: GB, data: 4 * GB, cache: GB, temporary: 0 },
-    { id: "mail", name: "Mail", isInstalled: true, bytes: 4 * GB, program: GB, data: 3 * GB, cache: 0, temporary: 0 },
+    { id: "calls", name: "Video Calls", isInstalled: true, bytes: 6 * GB, program: 2 * GB, data: 5 * GB, cache: GB, temporary: 0 },
+    { id: "browser", name: "Browser", isInstalled: true, bytes: 5 * GB, program: GB, data: 4 * GB, cache: GB, temporary: 0 },
+    { id: "mail", name: "Mail", isInstalled: true, bytes: 3 * GB, program: GB, data: 3 * GB, cache: 0, temporary: 0 },
   ],
   files: [
     { id: "coast", name: "Coastal walk.mov", folder: "Movies", bytes: 31 * GB, logicalSize: 31 * GB },
@@ -63,14 +63,19 @@ const INDIVIDUAL: StorageReport = {
 const PARTIAL: StorageReport = {
   ...REPORT,
   account: {
-    ...REPORT.account, growth: undefined, available: undefined, rest: 64 * GB, reclaimableCache: undefined,
+    ...REPORT.account, growth: undefined, available: undefined, rest: 64 * GB, appData: undefined,
     parts: [
       { tone: "files", bytes: 170 * GB },
       { tone: "rest", bytes: 64 * GB },
       { tone: "free", bytes: 80 * GB },
     ],
   },
-  apps: [], appTotals: undefined,
+  programEstimate: undefined,
+  apps: [
+    { id: "photos", name: "Photo Editor", isInstalled: true, bytes: 20 * GB, program: undefined, data: 17 * GB, cache: 2 * GB, temporary: GB },
+    { id: "music", name: "Music Player", isInstalled: true, bytes: 16 * GB, program: 2 * GB, data: 14 * GB, cache: 2 * GB, temporary: 0 },
+    { id: "calls", name: "Video Calls", isInstalled: true, bytes: undefined, program: 2 * GB, data: 5 * GB, cache: undefined, temporary: 0 },
+  ],
   sharedRuntimes: undefined, system: undefined, reserve: undefined, others: undefined,
 };
 
@@ -163,12 +168,12 @@ const sample = (name: string, page: StoragePage, report: StorageReport | undefin
     </Fakes>
   ), { group: "Apps/Settings", size: [width, height], padding: 0 });
 
-export const Storage = sample("Storage", { kind: "overview" }, REPORT, 920);
+export const Storage = sample("Storage", { kind: "overview" }, REPORT, 1000);
 export const Compact = sample("Storage in a small window", { kind: "overview" }, REPORT, 660, 470);
-export const People = sample("Storage with account totals", { kind: "overview" }, INDIVIDUAL, 960);
+export const People = sample("Storage with account totals", { kind: "overview" }, INDIVIDUAL, 1040);
 export const Apps = sample("Storage by app", { kind: "apps" }, REPORT, 540);
 export const App = sample("Storage in an app", { kind: "app", id: "photos" }, REPORT, 420);
 export const Kept = sample("Storage after removing an app", { kind: "app", id: "maps" }, REPORT, 420);
 export const Files = sample("Storage by file", { kind: "files" }, REPORT, 450);
-export const Partial = sample("Storage with missing figures", { kind: "overview" }, PARTIAL, 450);
+export const Partial = sample("Storage with missing figures", { kind: "overview" }, PARTIAL, 750);
 export const Unavailable = sample("Storage unavailable", { kind: "overview" }, undefined, 260);

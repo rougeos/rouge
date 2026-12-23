@@ -5,6 +5,7 @@ import { controller } from "@rouge-kit/react";
 export type AppStorage = {
   readonly id: string;
   readonly name: string;
+  // Allocated account data only. Program estimates never affect row order.
   readonly bytes: number | undefined;
 } & (
   | { readonly isInstalled: true; readonly program: number | undefined; readonly data: number | undefined;
@@ -22,10 +23,10 @@ export interface StorageReport {
     readonly available: number | undefined;
     readonly rest: number;
     readonly parts: readonly { readonly tone: "files" | "apps" | "rest" | "free"; readonly bytes: number }[];
-    readonly reclaimableCache: number | undefined;
+    readonly appData: number | undefined;
   };
   readonly apps: readonly AppStorage[];
-  readonly appTotals?: { readonly programs: number; readonly data: number; readonly total: number };
+  readonly programEstimate: number | undefined;
   readonly files: readonly {
     readonly id: string;
     readonly name: string;

@@ -57,8 +57,11 @@ export const StorageBreakdown: FC<StorageBreakdownProps> = props => {
   }
   if (page.kind === "app") {
     const item = report.apps.find(app => app.id === page.id);
-    return item ? <StorageDetails item={item} testID={`${testID}-details`} />
-      : <Note role="status"><Tr>This app is no longer listed.</Tr></Note>;
+    return item ? (
+      <Layout role="none">
+        <StorageDetails item={item} testID={`${testID}-details`} />
+      </Layout>
+    ) : <Note role="status"><Tr>This app is no longer listed.</Tr></Note>;
   }
 
   const { account, apps, files, others, sharedRuntimes, system, reserve } = report;
@@ -66,7 +69,7 @@ export const StorageBreakdown: FC<StorageBreakdownProps> = props => {
   return (
     <Layout role="none" testID={testID}>
       {isOverview && <StorageCapacity report={report} testID={`${testID}-capacity`} />}
-      {page.kind !== "files" && (apps.length > 0 || sharedRuntimes !== undefined) && (
+      {page.kind !== "files" && (apps.length > 0 || report.programEstimate !== undefined || sharedRuntimes !== undefined) && (
         <StorageCollection kind="apps" report={report} isPreview={isOverview} testID={`${testID}-apps`} onOpen={onOpen} />
       )}
       {page.kind !== "apps" && files.length > 0 && (

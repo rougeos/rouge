@@ -32,17 +32,24 @@ export const StorageDetails: FC<StorageDetailsProps> = props => {
     );
   }
 
+  const amount = item.bytes === undefined ? undefined : storageSize(item.bytes);
   return (
-    <StorageGroup title={t`Storage`} testID={testID}
-      note={item.bytes === undefined ? t`Some measurements are missing. The total isn’t available yet.`
-        : t`Shared resources are counted separately. The cache can grow again as you use the app.`}>
-      {item.bytes !== undefined && <StorageRow title={t`Estimated Size on Disk`} value={storageSize(item.bytes)} isFirst testID={`${testID}-total`} />}
-      <StorageRow title={t`App`} value={item.program === undefined ? t`Unknown` : storageSize(item.program)}
-        isFirst={item.bytes === undefined} testID={`${testID}-program`} />
-      {item.data !== undefined && <StorageRow title={t`Private Data`} detail={t`Saved work and preferences`}
-        value={storageSize(item.data)} testID={`${testID}-data`} />}
-      {item.cache !== undefined && <StorageRow title={t`Cache`} value={storageSize(item.cache)} testID={`${testID}-cache`} />}
-      {item.temporary !== undefined && <StorageRow title={t`Temporary Files`} value={storageSize(item.temporary)} testID={`${testID}-temp`} />}
-    </StorageGroup>
+    <>
+      <StorageGroup title={amount === undefined ? t`App Data` : t`App Data · ${amount}`}
+        note={item.bytes === undefined ? t`Some measurements are missing. The total isn’t available yet.` : undefined}
+        testID={testID}>
+        <StorageRow title={t`Saved Work and Settings`} value={item.data === undefined ? t`Unknown` : storageSize(item.data)}
+          isFirst testID={`${testID}-data`} />
+        <StorageRow title={t`Cache`} value={item.cache === undefined ? t`Unknown` : storageSize(item.cache)}
+          testID={`${testID}-cache`} />
+        <StorageRow title={t`Temporary Files`} value={item.temporary === undefined ? t`Unknown` : storageSize(item.temporary)}
+          testID={`${testID}-temp`} />
+      </StorageGroup>
+      <StorageGroup title={t`Estimated Installation Size`} testID={`${testID}-estimate`}
+        note={t`Shared runtimes and extensions are listed separately in Storage.`}>
+        <StorageRow title={t`Program`} value={item.program === undefined ? t`Unknown` : storageSize(item.program)}
+          isFirst testID={`${testID}-program`} />
+      </StorageGroup>
+    </>
   );
 };

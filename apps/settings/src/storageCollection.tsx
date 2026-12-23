@@ -33,7 +33,7 @@ interface StorageCollectionProps {
 
 export const StorageCollection: FC<StorageCollectionProps> = props => {
   const { kind, report, isPreview, testID, onOpen } = props;
-  const { apps, files, sharedRuntimes, appTotals } = report;
+  const { apps, files, sharedRuntimes, programEstimate } = report;
   const limit = isPreview ? PREVIEW_COUNT : undefined;
 
   if (kind === "files") {
@@ -58,47 +58,41 @@ export const StorageCollection: FC<StorageCollectionProps> = props => {
     );
   }
 
-  const { reclaimableCache } = report.account;
-  const cache = reclaimableCache ? storageSize(reclaimableCache) : undefined;
-  const summary = !isPreview && appTotals ? {
-    programs: storageSize(appTotals.programs),
-    data: storageSize(appTotals.data),
-    total: storageSize(appTotals.total),
-  } : undefined;
-  const note = summary ? (cache ? t`Clearing app caches could free about ${cache}.` : undefined)
-    : cache ? t`App sizes are estimates. Clearing caches could free about ${cache}.` : t`App sizes are estimates.`;
+  const { appData } = report.account;
+  const amount = appData === undefined ? undefined : storageSize(appData);
+  const title = !isPreview && amount !== undefined ? t`App Data · ${amount}` : t`App Data`;
+  const note = appData === undefined
+    ? t`Some measurements are missing. App data is included in Everything Else.`
+    : t`Includes saved work, settings, caches and temporary files.`;
 
   return (
     <>
-      {summary && (
-        <StorageGroup title={t`Estimated Space on Disk`}
-          note={t`Versions can share files, so removing an app may free less than its estimated size.`}
-          testID={`${testID}-summary`}>
-          <StorageRow title={t`Apps and Their Data`} detail={t`${summary.programs} in apps and ${summary.data} in your account`}
-            value={summary.total} isFirst testID={`${testID}-total`} />
-          {sharedRuntimes !== undefined && (
-            <StorageRow title={t`Shared by Your Apps`} detail={t`Shown separately from individual app sizes`}
-              value={storageSize(sharedRuntimes)} testID={`${testID}-shared`} />
-          )}
+      {apps.length > 0 && (
+        <StorageGroup title={title} note={note}
+          testID={testID} onShowAll={isPreview && apps.length > PREVIEW_COUNT ? () => onOpen({ kind }) : undefined}>
+          {apps.slice(0, limit).map((app, i) => {
+            const size = app.bytes === undefined ? t`Unknown` : storageSize(app.bytes);
+            const detail = app.isInstalled ? undefined : t`Removed, data kept`;
+            return (
+              <StorageRowLink key={app.id} label={detail ? t`${app.name}, ${detail}, ${size}` : t`${app.name}, ${size}`}
+                isFirst={i === 0} testID={`${testID}-${app.id}-open`} onOpen={() => onOpen({ kind: "app", id: app.id })}>
+                <StorageRow title={app.name} detail={detail} value={size} icon={app.isInstalled ? appWindow : archive}
+                  hue={app.isInstalled ? "indigo" : "silver"} isFirst testID={`${testID}-${app.id}`} />
+              </StorageRowLink>
+            );
+          })}
         </StorageGroup>
       )}
-      <StorageGroup title={isPreview ? t`Apps` : t`All Apps`} note={note}
-        testID={testID} onShowAll={isPreview && apps.length > PREVIEW_COUNT ? () => onOpen({ kind }) : undefined}>
-        {apps.slice(0, limit).map((app, i) => {
-          const size = app.bytes === undefined ? t`Unknown` : storageSize(app.bytes);
-          const detail = app.isInstalled ? undefined : t`Removed, data kept`;
-          return (
-            <StorageRowLink key={app.id} label={detail ? t`${app.name}, ${detail}, ${size}` : t`${app.name}, ${size}`}
-              isFirst={i === 0} testID={`${testID}-${app.id}-open`} onOpen={() => onOpen({ kind: "app", id: app.id })}>
-              <StorageRow title={app.name} detail={detail} value={size} icon={app.isInstalled ? appWindow : archive}
-                hue={app.isInstalled ? "indigo" : "silver"} isFirst testID={`${testID}-${app.id}`} />
-            </StorageRowLink>
-          );
-        })}
-        {!summary && sharedRuntimes !== undefined && (
-          <StorageRow title={t`Shared by Your Apps`} detail={t`Shown separately from individual app sizes`}
-            value={storageSize(sharedRuntimes)} icon={box} isFirst={apps.length === 0} testID={`${testID}-shared`} />
-        )}
+      <StorageGroup title={t`Estimated Installation Sizes`}
+        note={programEstimate === undefined && sharedRuntimes === undefined ? undefined
+          : t`Different versions can share files, so these estimates can exceed the space used on disk.`}
+        testID={`${testID}-estimates`}>
+        <StorageRow title={t`Programs in Your Account`} icon={appWindow} hue="indigo"
+          value={programEstimate === undefined ? t`Unknown` : storageSize(programEstimate)}
+          isFirst testID={`${testID}-programs`} />
+        <StorageRow title={t`Shared Runtimes and Extensions`} icon={box}
+          value={sharedRuntimes === undefined ? t`Unknown` : storageSize(sharedRuntimes)}
+          testID={`${testID}-shared`} />
       </StorageGroup>
     </>
   );
