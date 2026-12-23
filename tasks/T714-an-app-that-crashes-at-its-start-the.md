@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:30Z
+updated: 2026-12-23T16:54Z
 ---
 
 ## Goal
@@ -129,3 +129,11 @@ A way that works, tried there: when the app's unit fails, a small helper takes t
 - 2026-12-23T15:28Z To settle before or with T850: the comment of openFile still says 35 s in all and 12 for the answer. For an app started for the file it is now 45 and 22. T850's branch has the corrected text.
 - 2026-12-23T15:30Z The build machine has room again: the job that takes the two new rules out is started, on abeac1ee7.
   - The kit coordinator has settled two points: a start from a terminal may take 12 s to say that a running app hangs, and the comment of openFile comes with T850 unless this branch is pushed again.
+- 2026-12-23T15:52Z The two new rules have each been seen to fail, on the build machine at abeac1ee7. As it is, all 12 checks of the part pass.
+  - Without the app's own word that it did not start: the file's opener is told canceled, not startFailed.
+  - Without the look at the unit's failed run: it is told only after 10 s, and the unit is started six times in place of once.
+- 2026-12-23T15:54Z All of arm64 and macOS has passed at abeac1ee7, the hung-app test with it. x86_64 is building. The kit coordinator has the head and what is not shown.
+- 2026-12-23T16:14Z The whole run has passed at abeac1ee7, x86_64 included: 190 launch checks there, none failed, and the hung-app test at 12.1 s. The kit coordinator has it in the next landing tree.
+  - Still not shown: anything against the real user manager, the image script, and a start by the bus whose request for its name fails.
+- 2026-12-23T16:54Z On main at a94452441. The apps coordinator is told of the revision, of openFile's startFailed and of com.rougeos.Launch.DidNotStart.
+  - Still not shown: the real user manager and the image. That is the image's check.

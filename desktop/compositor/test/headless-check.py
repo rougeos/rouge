@@ -200,14 +200,15 @@ def frames(ctl):
     return ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
 
 
-def told_scale(pr, want, timeout=5):
+def told_scale(pr, want, timeout=5, ask="scale-told"):
     """The scale a client was told, once it is `want`, or the last one it
     knew: on a busy machine the news of a change takes longer than one
-    look."""
+    look. `scale-heard` asks the compositor nothing, so it can answer while
+    the compositor's loop is held."""
     last = [None]
 
     def there():
-        last[0] = pr("scale-told")
+        last[0] = pr(ask)
         return last[0].startswith(want)
     wait_for(there, timeout, 0)
     return last[0]
@@ -618,6 +619,19 @@ def popup_grabs(renderer, target, work):
         a("popup-destroy")
         r = a("popup 40 40 ff0000 grab last")
         check(r == "ok done 0", f"{renderer}: a menu opened with the serial of the click just made keeps its grab: {r} (security 1)")
+
+        # The keyboard held by something that is no menu, as an emoji picker
+        # will: A keeps its focus, and that opens no menu for it (T890).
+        a("popup-destroy")
+        held = ask(ctl, {"cmd": "test_keys_held", "on": True})
+        none, last = a("popup 40 40 ff0000 grab 0"), (a("popup-destroy"), a("popup 40 40 ff0000 grab last"))[1]
+        check(held["ok"] and (none, last) == ("ok done 1", "ok done 1") and focused() == [wa["id"]],
+              f"{renderer}: with the keyboard held by something else, the client that has its focus gets no menu: with no serial {none}, with its click's {last}, {held} (T890)")
+        a("popup-destroy")
+        ask(ctl, {"cmd": "test_keys_held", "on": False})
+        ask(ctl, {"cmd": "test_click", "x": pa[0], "y": pa[1]})
+        r = a("popup 40 40 ff0000 grab last")
+        check(r == "ok done 0", f"{renderer}: and once it is let go, it does: {r} (T890)")
     finally:
         for p in probes:
             p.close()
@@ -646,6 +660,27 @@ def popup_parents(renderer, target, work):
         finally:
             p.close()
             stop(comp, log)
+
+
+def surface_parents(renderer, target, work):
+    """A surface's parents are walked by the compositor, at most 32 of them, whichever way a client
+    puts its subsurfaces together: each on a compositor of its own, whether that client is ended,
+    and that the compositor answers after."""
+    for how in ("down", "up", "joined"):
+        for n in (32, 33):
+            rt = os.path.join(work, f"{renderer}-surface-parents-{how}-{n}")
+            os.mkdir(rt, 0o700)
+            comp, ctl, cenv, log = start(renderer, target, rt, "wayland-surface-parents")
+            p = Probe(target, cenv)
+            try:
+                p("toplevel 300 200 3355aa")
+                r = p(f"surface-parents {how} {n}", timeout=5)
+                answers = ask(ctl, {"cmd": "info"}, timeout=5).get("ok") is True
+                check(answers and (r.startswith("dead") and "error 1 " in r if n > 32 else r == "ok"),
+                      f"{renderer}: {n} subsurfaces one below the other ({how}): {r}, want {'the client ended' if n > 32 else 'ok'}; the compositor answers after: {answers}")
+            finally:
+                p.close()
+                stop(comp, log)
 
 
 def bad_options(target):
@@ -6869,7 +6904,7 @@ def scale_ways(renderer, target, work):
                 c.settimeout(20)
                 c.connect(ctl)
                 c.sendall((json.dumps({"cmd": "set_scale", "slow_frame_ms": 1500, **asked}) + "\n").encode())
-                news = told_scale(a, told, 10)
+                news = told_scale(a, told, 10, "scale-heard")
                 t1 = time.monotonic()
                 early = not select.select([c], [], [], 0)[0]
                 answer = json.loads(c.makefile().readline())
@@ -9153,7 +9188,14 @@ def shadow_reach(renderer, target, work):
     - a reach over the compositor's limit is refused (a "could not paint"
       line), and the window has the shadow made in code all the same;
     - with no painter, the shadow made in code; it reaches no further than
-      its own reach."""
+      its own reach.
+
+    T795: the pieces of the shadow meet with no step. With a shadow as the
+    design states it, over one light color, at 1.25, 1.5 and 1.75 (and at 1
+    and 2, where it was so before): 4 pixels out of each side of a window,
+    from past a corner to the side's middle, no pixel differs from the next
+    by more than 2 of 255, and the side is one color between the corners."""
+    global SIZE
     rt = os.path.join(work, renderer + "-shadow-reach")
     os.mkdir(rt, 0o700)
     tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
@@ -9236,6 +9278,53 @@ def shadow_reach(renderer, target, work):
         case("refused", scale, f"{tp} --set a --shadow-reach 140", made_in_code("a shadow refused"))
         case("none", scale, None, made_in_code("no painter"))
         made_dark(scale)
+
+    size0 = SIZE
+    for scale in (1, 1.25, 1.5, 1.75, 2):
+        SIZE = (round(640 * scale), round(420 * scale))
+        probes = []
+        args = ("--no-shell-folders", "--shell", f"{tp} --set s --design-shadow", "--scale", str(scale))
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-seams-{scale}", env, args)
+        try:
+            for line in ("toplevel 620 400 f0f0f0", "toplevel 300 200 2b2b30"):
+                probes.append(Probe(target, cenv))
+                probes[-1](line)
+            probes[-1]("shape radius 18")
+            probes[-1]("shape commit")
+            ask(ctl, {"cmd": "test_motion", "x": 636, "y": 416})
+            pic = lambda: png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+            wide = next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["width"] == 620)
+            w = next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["width"] == 300)
+            px = lambda v: math.floor(v * scale + 0.5)
+            x0, y0, x1, y1 = px(w["x"]), px(w["y"]), px(w["x"] + 300), px(w["y"] + 200)
+            # The painter's shadow reaches further than the one made in code.
+            below = (px(w["x"] + 150), min(px(w["y"] + 225), SIZE[1] - 1))
+            there = wait_for(lambda: pixel(pic(), *below)[0] < 0xf0 - 2, 8, 0.1)
+            time.sleep(0.2)
+            rows = pic()
+            light = lambda x, y: (px(wide["x"]) < x < min(SIZE[0], px(wide["x"] + 620)) - 1 and px(wide["y"]) < y < min(SIZE[1], px(wide["y"] + 400)) - 1)
+            # The picture's corners run 24 points along a side (`corner_run`, and half its middle).
+            past, run = round(10 * scale), px(24) + 1
+            worst, uneven, read = (0, None), (0, None), 0
+            for side, cross, (a, b) in (("left", x0 - 4, (y0, y1)), ("right", x1 + 3, (y0, y1)), ("top", y0 - 4, (x0, x1)), ("bottom", y1 + 3, (x0, x1))):
+                line = [(k, (cross, k) if side in ("left", "right") else (k, cross)) for k in range(a - past, b + past)]
+                line = [(k, pixel(rows, *at)[1]) for k, at in line if light(*at)]
+                read += len(line)
+                for (k, p), (_, q) in zip(line, line[1:]):
+                    worst = max(worst, (abs(p - q), f"{side}, {(k - a) / scale:.1f} points along"), key=lambda v: v[0])
+                along = [v for k, v in line if a + run <= k < b - run]
+                if along:
+                    uneven = max(uneven, (max(along) - min(along), side), key=lambda v: v[0])
+            name = f"{renderer} at {scale:g}"
+            print(f"MEASURE {name}: the shadow 4 pixels out of the window's sides: its largest step {worst}, a side's darkest and lightest apart {uneven}, {read} pixels read (T795)", flush=True)
+            check(there and read > 900 * scale and worst[0] <= 2 and uneven[0] <= 1,
+                  f"{name}: the shadow's pieces meet with no step: the largest {worst[0]} of 255 (2 allowed) at {worst[1]}, "
+                  f"one color along a side but for {uneven[0]} (1 allowed); the painter's shadow there {bool(there)} (T795)")
+        finally:
+            for pr in probes:
+                pr.close()
+            stop(comp, log)
+            SIZE = size0
 
 
 def sd_continuous(p, half, r):
@@ -9422,6 +9511,35 @@ def corners_any(renderer, target, work):
     if renderer == "gles":
         for scale in (1.5, 2):
             session(scale, True)
+
+
+def crowds(renderer, target, work):
+    """The lists an app's surfaces send are bounded together (damage.rs):
+    with many surfaces, of one window and of a hundred, the picture is the
+    same whether each sends as much damage and as large an opaque region as a
+    surface may, or one damage and no region."""
+    rt = os.path.join(work, renderer + "-crowds")
+    os.mkdir(rt, 0o700)
+    for what, windows, each in (("300 surfaces of a window", 1, 300), ("3 surfaces of each of 100 windows", 100, 3)):
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-crowd{windows}")
+        pr = Probe(target, cenv)
+        try:
+            pr("toplevel 760 560 3355aa")
+            if windows > 1:
+                pr(f"extra {windows - 1} 300 200 aa5533", timeout=60)
+            made = pr(f"crowd {each} 128 {20 if windows == 1 else 60}", timeout=60)
+            pics, said = [], []
+            for damages, opaque, color in ((1, 0, "336699"), (64, 64, "996633"), (1, 0, "996633"), (64, 64, "336699")):
+                said.append(pr(f"crowd-frame {damages} {opaque} {color} 3", timeout=60))
+                time.sleep(0.3)
+                pics.append(png_rgba(ask(ctl, {"cmd": "picture"}, timeout=60)["png"])[2])
+            same = (pics[0] == pics[3], pics[1] == pics[2])
+            check(made == f"ok {windows * each}" and all(v.startswith("ok") for v in said) and all(same) and pics[0] != pics[1],
+                  f"{renderer}: {what}: made {made}, drawn {said}: the picture is the same with their lists and without, in two colors: {same}, "
+                  f"and another in the other color: {pics[0] != pics[1]}")
+        finally:
+            pr.close()
+            stop(comp, log)
 
 
 def corners_review(renderer, target, work):
@@ -14868,7 +14986,7 @@ STEP_SECONDS = {
     "shape_review": (17, 17), "scale_cost": (18, 12), "pieces_review": (11, 12), "server_frames": (11, 12),
     "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (7, 8), "scales": (7, 7),
     "session_ready": (5, 6), "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
-    "shadow_reach": (3, 3), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
+    "shadow_reach": (12, 12), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
     "popup_grabs": (2, 2), "popup_parents": (1, 1), "control_file": (1, 2), "display_props": (1, 1), "faults": (1, 1), "scale_after": (6, 7),
     # T563: 10.3 s pixman, 16.0 s gles on run 51350580473 (five compositors,
     # and two more on gles; most of it pictures decoded).
@@ -14876,12 +14994,15 @@ STEP_SECONDS = {
     # T377, T563: 12.0 s pixman, 12.7 s gles on the same run; the surface left
     # out of the scene and the third stack since, about 8 s (4.2 of them waits).
     "corners_review": (20, 21),
+    # Not yet measured on a runner.
+    "crowds": (12, 20),
     # T530, T563: 35.5 s pixman, 35.6 s gles on the same run; the lists'
     # bounds since, about 2 s.
     "materials": (38, 38),
     # T812: about 2 s on either renderer on the remote build machine but for
     # its waits, one and a half times that for a runner.
     "dark_fallback": (3, 3),
+    "surface_parents": (1, 1),
     # T816: 39.1 s pixman, 35.0 s gles on a runner (three compositors).
     "fills": (39, 35),
     # T816 with T810: 4.6 s pixman, 5.7 s gles on a runner (three compositors, two windows each).
@@ -15022,7 +15143,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, popup_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there]
+    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, crowds, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:

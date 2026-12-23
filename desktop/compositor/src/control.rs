@@ -88,7 +88,8 @@
 //! `test_hold` (fingers resting on a touchpad, through scroll.rs),
 //! `test_piece` (a painter's piece shown at a place), `test_radius` (a
 //! window's corner radius, until the shape protocol), `test_focus` (the
-//! keyboard on a window, mapped or not: the feed's check) and `bench`
+//! keyboard on a window, mapped or not: the feed's check), `test_keys_held`
+//! (the keyboard held by something that is no menu, T890) and `bench`
 //! (frames of the whole scene drawn in full, timed).
 //!
 //! What a client of it cannot do to the desktop:
@@ -282,6 +283,9 @@ enum Request {
     /// of an app gives one (activation.rs). Headless only, with or without
     /// the test input: the check's clients open their windows with it.
     TestToken,
+    /// The keyboard held by something that is no menu, its focus left where
+    /// it is (`on`), or let go: no request of a client does it (T890).
+    TestKeysHeld { on: bool },
     /// How many activation tokens are remembered (activation.rs); never what they are.
     TestTokens,
     /// The answers on who started a program are held, or no more (launched.rs).
@@ -997,6 +1001,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestStall { .. }
             | Request::TestRadius { .. }
             | Request::TestFocus { .. }
+            | Request::TestKeysHeld { .. }
             | Request::TestIdle
             | Request::TestTokens
             | Request::TestLaunchedHold { .. }
@@ -1236,6 +1241,16 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 }
                 None => json!({"ok": false, "error": "no such window"}),
             }
+        }
+        Request::TestKeysHeld { on } => {
+            let kb = state.seat.get_keyboard().unwrap();
+            if on {
+                let start = smithay::input::keyboard::GrabStartData { focus: kb.current_focus() };
+                kb.set_grab(state, crate::grabs::HeldKeys(start), smithay::utils::SERIAL_COUNTER.next_serial());
+            } else {
+                kb.unset_grab(state);
+            }
+            json!({"ok": true})
         }
         Request::TestRadius { id, radius } => {
             let w = state.space.elements().find(|w| crate::state::win_id(w) == id).cloned();

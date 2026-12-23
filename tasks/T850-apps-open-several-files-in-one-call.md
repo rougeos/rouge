@@ -5,7 +5,7 @@ status: queued
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:28Z
+updated: 2026-12-23T16:42Z
 parent: T625
 ---
 
@@ -51,3 +51,21 @@ Known before the design:
 - 2026-12-23T14:17Z checked: The interface and the bound on the count are agreed with the kit and apps coordinators before code.
 - 2026-12-23T15:28Z The code is written, on top of T714's head (which changes how long an app's answer is waited for), in the agent's worktree. Nothing of its Rust is compiled yet: its job follows T625's on the build machine.
   - The TypeScript side type-checks and its six plain tests pass.
+- 2026-12-23T15:38Z The type of the app in an answer is `TargetApp` now (it was `InstalledApp`, which T817 uses for another thing). Files imports only the answers, so no app changes. Types check and the six plain tests pass; the Rust side waits for its first compile, once T625's run has ended.
+- 2026-12-23T15:49Z Pushed at e71c005ff, not compiled. The build machine refused the first job: 13 GB free, 15 wanted.
+  - The kit coordinator has been told that the code is ready for its outside reader, and asked whether one hosted run may be the first compile meanwhile.
+  - The measurement with 256 files and the twelve faults to put back wait for space on the build machine.
+- 2026-12-23T16:04Z Compiled for the first time, on GitHub's machines; head 52b1c7b14.
+  - The native module builds, and all of the package's tests that can run there pass, those for several files and for starting an app included. In the core 243 of 245 passed; the two failures were one mistake in a new test, which shared a folder with an older one. It is fixed and not run yet.
+  - Going now: the full run 51376505894 (arm64 and macOS), and jobs that put 23 faults back, one at a time. x86_64 waits for the head that has the outside reader's findings in it.
+- 2026-12-23T16:25Z The outside reader's answer is in (one harness, a reading and not a run).
+  - Its first finding does not hold: it was given an older copy of one file. Most of the others do, and are being repaired in the branch, each with a check that fails without the repair where one can be made.
+  - Before that, at 52b1c7b14: the 12 repairs of this step were each taken out again on a hosted machine, and the check that holds each one failed, as it must. The same for T773's 11.
+- 2026-12-23T16:33Z The reader's findings are repaired in the branch (7bc25454e), and a first compile runs on a hosted machine.
+  - Twelve of fifteen held. What can wait for ever on a disk is now counted apart: the files, the system's own files, the apps' programs.
+  - An app's answer is that of all its files at every moment. Nothing is sent again once a request is given up.
+  - The full run at 52b1c7b14 was green on arm64 and macOS. I stopped its x86_64 part: this head replaces it, and gets a full run with x86_64.
+- 2026-12-23T16:42Z The outside reader's findings are repaired in kit/t625-default-apps (7bc25454e), and its first compile passed on a hosted arm64 runner.
+  - Core tests: 253 of 253. Package tests: 41 passed, 0 failed, 1 skipped (the machine lets no process make a namespace).
+  - Going now at 338c60bec: the full run 51384468087 with x86_64 and macOS, 31 faults put back one by one, and the figures for 256 files.
+  - Not checked: the format of the Rust. cargo fmt is not in the image the jobs run in.
