@@ -101,7 +101,8 @@ pub const ASK_TIMEOUT: Duration = Duration::from_secs(5);
 /// Hellos allowed in `HELLO_WINDOW`.
 const HELLOS_MAX: usize = 4;
 const HELLO_WINDOW: Duration = Duration::from_secs(10);
-/// Pieces shown at once (more are drawn by the fallback).
+/// Pieces shown at once. More are drawn by the fallback: the windows
+/// furthest behind first (frames.rs, `frames_prepare`).
 pub const WANTED_MAX: usize = 48;
 /// The largest shadow piece, in pixels a side (the protocol's bound): the
 /// design's reach at scale 2 fits a radius up to 23 points (489 pixels at

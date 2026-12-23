@@ -1679,7 +1679,8 @@ one shown; one refused picture, one late picture and one the store has no room f
 set shown and as the first set) each leave the set to come in whole but for that one, and a piece
 shown afterwards is painted; a late picture is used when it comes, a refused one is asked for once,
 also when it leaves the screen and comes back; with 120 titles asked and none answered a button is
-painted at once; a painter that destroys its link
+painted at once; with 42 titled windows (55 pieces, over the 48 asked for) the front window and the
+pointer are painted (`painter_front`); a painter that destroys its link
 and binds again, and a replaced painter that binds again, are each `already_bound` (the new
 painter's set comes in untouched); with 40 pieces shown and the first 32 answers failed, the last
 8 are asked and placed on a still screen; a second answer to a question is dropped, and a piece
