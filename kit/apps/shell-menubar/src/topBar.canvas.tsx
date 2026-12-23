@@ -10,27 +10,29 @@
 // as the owner judged the icons' scale with them: those two are the canvas's only, as the bar has
 // no network or sound item yet. Sound is the set's filled twin; Wi-Fi is a glyph of our own, its
 // shape the owner's over several rounds (below).
-import { useEffect, useState, type FC } from "react";
+import { useEffect, useRef, useState, type FC } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { volume2, wifi, type FilledIcon } from "@rouge-kit/icons";
-import { Icon, SegmentedControl } from "@rouge-kit/components";
+import { Button, Icon, SegmentedControl } from "@rouge-kit/components";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { BarCenter } from "./barCenter.tsx";
 import { BatteryStatus } from "./batteryStatus.tsx";
-import { BAR_SURFACE_HEIGHT, VOLUME_STEPS, type SystemChange } from "./overlay.ts";
+import { BAR_SURFACE_HEIGHT, VOLUME_STEPS, overlayBoxes, type SystemChange } from "./overlay.ts";
 import { TopBar } from "./topBar.tsx";
 import { useBarCenter } from "./useBarCenter.ts";
 import { useBattery, type Battery } from "./useBattery.ts";
+import { useCenterRules } from "./useCenterRules.ts";
 import { useClock } from "./useClock.ts";
 import { useFocusedApp, type FocusedApp } from "./useFocusedApp.ts";
 import { useNowPlaying, type NowPlayingController } from "./useNowPlaying.ts";
 import { NowPlayingArtwork } from "./nowPlayingArtwork.tsx";
+import { NowPlayingExpanded } from "./nowPlayingExpanded.tsx";
 import { NowPlayingPanel } from "./nowPlayingPanel.tsx";
 import { NowPlayingPosition } from "./nowPlayingPosition.tsx";
 import { NowPlayingSource } from "./nowPlayingSource.tsx";
 import { OverlayContent } from "./overlayContent.tsx";
-import { NOW_PLAYING_COVERS, NOW_PLAYING_FOOTER_H, NOW_PLAYING_PANEL, type NowPlaying } from "./nowPlaying.ts";
+import { NOW_PLAYING_COVERS, NOW_PLAYING_PANEL, nowPlayingElapsed, nowPlayingPanelBox, type NowPlaying } from "./nowPlaying.ts";
 // The prototype's own item and panel, beside the bar's in the entry that compares them (T555).
 import { NowPlayingIndicator as PrototypeItem } from "../../prototypes/desktop/nowPlayingIndicator.tsx";
 import { NowPlayingPanel as PrototypePanel } from "../../prototypes/desktop/nowPlayingPanel.tsx";
@@ -194,6 +196,7 @@ const PLAYING: NowPlaying = {
   canPause: true,
   canGoNext: true,
   canGoPrevious: true,
+  canSeek: true,
   length: TRACK.length,
   position: { seconds: AT, at: 0, rate: 0 },
 };
@@ -207,7 +210,7 @@ const PLAYINGS: Readonly<Record<Playing, NowPlaying | undefined>> = {
     title: "An Unreasonably Long Song About Trains, Rivers and the Towns Between Them (Live at the Harbor Hall)",
     artist: "Ensemble Nord and the Quiet Orchestra",
   },
-  stream: { ...PLAYING, title: "Harbor Radio", artist: "Evening Tide", length: undefined, position: undefined },
+  stream: { ...PLAYING, title: "Harbor Radio", artist: "Evening Tide", canSeek: false, length: undefined, position: undefined },
   firstTrack: { ...PLAYING, canGoPrevious: false },
 };
 const PLAYING_ORDER: readonly Playing[] = ["none", "playing", "paused", "noArtist", "long", "stream", "firstTrack"];
@@ -229,8 +232,8 @@ const fakesOf = (state: State, center: Center, player: NowPlayingController): re
   fake(useBattery, () => ({ battery: state.battery })),
   fake(useBarCenter, () =>
     center === "rest"
-      ? { change: undefined, isOverlayShown: false, isPanelBlocked: false, panelChange: undefined }
-      : { change: CENTER_CHANGES[center], isOverlayShown: true, isPanelBlocked: true, panelChange: undefined },
+      ? { change: undefined, isOverlayShown: false, isPanelBlocked: false, replacement: undefined }
+      : { change: CENTER_CHANGES[center], isOverlayShown: true, isPanelBlocked: true, replacement: undefined },
   ),
   fake(useNowPlaying, () => player),
 ];
@@ -375,6 +378,15 @@ const BarStrip = tiwi.view`
   bg-black
 `;
 
+// A strip of the screen's middle, as wide as shows the panel, the bar over the dark wallpaper.
+const Strip = tiwi.view`
+  relative
+  w-[420px]
+  h-[140px]
+  overflow-hidden
+  bg-black
+`;
+
 const Controls = tiwi.view`
   flex
   flex-row
@@ -412,9 +424,11 @@ const Screen: FC<ScreenProps> = props => {
   // from the case's own.
   const [step, setStep] = useState(0);
   const [isToggled, setToggled] = useState(false);
+  const [place, setPlace] = useState(AT);
   useEffect(() => {
     setStep(0);
     setToggled(false);
+    setPlace(AT);
   }, [playing]);
   const first = PLAYINGS[playing];
   const song = NOW_PLAYING_TRACKS[Math.abs(step) % NOW_PLAYING_TRACKS.length] ?? TRACK;
@@ -423,10 +437,12 @@ const Screen: FC<ScreenProps> = props => {
       ...first,
       ...(step === 0 ? {} : { title: song.title, artist: song.artist }),
       isPlaying: first.isPlaying !== isToggled,
+      position: first.position && { seconds: place, at: 0, rate: 0 },
     },
     onPlayPause: () => setToggled(!isToggled),
     onNext: () => setStep(step + 1),
     onPrevious: () => setStep(step - 1),
+    onSeek: setPlace,
   };
   const extras = hasExtras ? (
     <>
@@ -599,7 +615,7 @@ export const NowPlayingInTheBar = entry("Menu bar: now playing", () => (
 
 /** The panel's lower row for a case: the position where it is known, the player's name where not. */
 const footerOf = (n: NowPlaying) =>
-  n.length !== undefined && n.position !== undefined ? <NowPlayingPosition nowPlaying={n} /> : <NowPlayingSource source={n.source} />;
+  n.length !== undefined && n.position !== undefined ? <NowPlayingPosition nowPlaying={n} testID="panel-position" onSeek={() => {}} onHoldChange={() => {}} /> : <NowPlayingSource source={n.source} />;
 
 /** The panel's cases, as it rests under the bar. */
 const PANEL_ORDER: readonly Playing[] = ["playing", "paused", "noArtist", "long", "stream", "firstTrack"];
@@ -618,19 +634,6 @@ export const NowPlayingPanels = entry("Menu bar: now playing panel", () => (
       );
     })}
     <PanelCell>
-      <PanelLabel>A volume change while the panel is out</PanelLabel>
-      <PanelBox>
-        <NowPlayingPanel
-          nowPlaying={PLAYING}
-          footer={<OverlayContent change={CENTER_CHANGES.volume} place="panel" width={NOW_PLAYING_PANEL.w} height={NOW_PLAYING_FOOTER_H} testID="panel-change-volume" />}
-          testID="panel-change"
-          onPrevious={() => {}}
-          onPlayPause={() => {}}
-          onNext={() => {}}
-        />
-      </PanelBox>
-    </PanelCell>
-    <PanelCell>
       <PanelLabel>The gradients a song can have, by a hash of its title and artist</PanelLabel>
       <Covers>
         {NOW_PLAYING_COVERS.map((cover) => <NowPlayingArtwork key={cover} cover={cover} size={40} />)}
@@ -639,6 +642,143 @@ export const NowPlayingPanels = entry("Menu bar: now playing panel", () => (
     </PanelCell>
   </Panels>
 ), { group: GROUP, size: [3 * 320 + 4 * 16, 3 * (90 + 8 + 12) + 22 + 4 * 16], padding: 0, background: "sunken" });
+
+/** What the owner tries (T555): the bar's own rules and components over a player and a volume made up
+ *  here. The changes come a moment after the press, so that the pointer can be over the bar or the
+ *  panel by then. */
+export const NowPlayingToTry = entry("Menu bar: try now playing", () => {
+  const [song, setSong] = useState(0);
+  const [isPlaying, setPlaying] = useState(true);
+  const [position, setPosition] = useState(() => ({ seconds: AT, at: performance.now(), rate: 1 }));
+  const level = useRef(9);
+  const isCapsOn = useRef(false);
+  const listeners = useRef(new Set<(change: SystemChange) => void>()).current;
+  const track = NOW_PLAYING_TRACKS[song % NOW_PLAYING_TRACKS.length] ?? TRACK;
+  const nowPlaying: NowPlaying = { ...PLAYING, title: track.title, artist: track.artist, length: track.length, isPlaying, position };
+  const moveTo = (seconds: number, isMoving: boolean) => setPosition({ seconds, at: performance.now(), rate: isMoving ? 1 : 0 });
+  const go = (by: number) => {
+    setSong((song + by + NOW_PLAYING_TRACKS.length) % NOW_PLAYING_TRACKS.length);
+    moveTo(0, isPlaying);
+  };
+
+  const tell = (change: SystemChange) => listeners.forEach(l => l(change));
+  const volume = (steps: number) => {
+    level.current = Math.min(VOLUME_STEPS, Math.max(0, level.current + steps));
+    tell({ kind: "volume", level: level.current / VOLUME_STEPS, isMuted: false });
+  };
+  const later = (act: () => void, ms = 0) => void setTimeout(act, 2000 + ms);
+
+  const fakes = [
+    ...fakesOf(CASES.tasks, "rest", {
+      nowPlaying,
+      onPlayPause: () => {
+        moveTo(nowPlayingElapsed(nowPlaying, performance.now()) ?? 0, !isPlaying);
+        setPlaying(!isPlaying);
+      },
+      onNext: () => go(1),
+      onPrevious: () => go(-1),
+      onSeek: seconds => moveTo(seconds, isPlaying),
+    }),
+    // The rules are the bar's own; only what tells them is made up.
+    fake(useBarCenter, (hasNowPlaying, isPanelWanted) => {
+      const { show, ...center } = useCenterRules(hasNowPlaying, isPanelWanted);
+      const latest = useRef(show);
+      latest.current = show;
+      useEffect(() => {
+        const hear = (change: SystemChange) => latest.current(change);
+        listeners.add(hear);
+        return () => void listeners.delete(hear);
+      }, []);
+      return center;
+    }),
+  ];
+
+  return (
+    <Page>
+      <ScreenBox role="none" style={{ h: 420 }}>
+        <Fakes fakes={fakes}>
+          <TopBar />
+          <Area role="none" $wallpaper="dark" />
+          <BarCenter />
+        </Fakes>
+      </ScreenBox>
+      <Controls>
+        <Label>In 2 seconds, so that the pointer can be over the bar by then:</Label>
+        <Button size="small" testID="try-volume" onPress={() => later(() => volume(1))}>Volume up</Button>
+        <Button
+          size="small"
+          testID="try-volume-held"
+          onPress={() => Array.from({ length: 8 }, (_, i) => later(() => volume(i === 0 && level.current > 8 ? 1 - level.current : 1), i * 60))}
+        >
+          Volume up, held
+        </Button>
+        <Button
+          size="small"
+          testID="try-caps"
+          onPress={() => later(() => {
+            isCapsOn.current = !isCapsOn.current;
+            tell({ kind: "capsLock", isOn: isCapsOn.current });
+          })}
+        >
+          Caps Lock
+        </Button>
+        <Button
+          size="small"
+          testID="try-volume-caps"
+          onPress={() => {
+            later(() => volume(-1));
+            later(() => {
+              isCapsOn.current = !isCapsOn.current;
+              tell({ kind: "capsLock", isOn: isCapsOn.current });
+            }, 700);
+          }}
+        >
+          Volume, then Caps Lock
+        </Button>
+      </Controls>
+      <Note>
+        The bar&apos;s own rules and components, over a made-up player and volume. Rest the pointer on the song in the bar: its panel comes out. Press Volume up and go back there within two seconds: the volume takes the panel&apos;s place, and the panel comes back after it if the pointer is still over the bar or where the panel was. Press or drag the line under the song to go to another place in it.
+      </Note>
+    </Page>
+  );
+}, { group: GROUP, size: [SCREEN[0] + 48, 420 + 110], padding: 24, background: "sunken" });
+
+/** The three moments at rest when the volume changes while the panel is out: the shape is the same
+ *  one, its place under the bar the surface's middle. */
+export const VolumeInThePanelsPlace = entry("Menu bar: the volume in the panel's place", () => {
+  const width = 420;
+  const { rest, start } = overlayBoxes(width);
+  const to = nowPlayingPanelBox(width);
+  const moments = [
+    { label: "The panel is out", overlay: undefined },
+    { label: "The volume changes: the pill in its place, 1.5 s", overlay: CENTER_CHANGES.volume },
+    { label: "Caps Lock during it: the same pill", overlay: CENTER_CHANGES.capsOn },
+  ];
+  return (
+    <Panels>
+      {moments.map(({ label, overlay }) => (
+        <PanelCell key={label}>
+          <PanelLabel>{label}</PanelLabel>
+          <Strip>
+            <Area role="none" $wallpaper="dark" style={{ mt: 28 }} />
+            <NowPlayingExpanded
+              from={{ x: 86, y: 0, w: 248, h: 28 }}
+              to={to}
+              overlayRest={rest}
+              overlayStart={start}
+              isShown
+              overlay={overlay && <OverlayContent change={overlay} testID="moment-change" />}
+              testID="moment"
+              onHoverChange={() => {}}
+            >
+              <NowPlayingPanel nowPlaying={PLAYING} footer={footerOf(PLAYING)} testID="moment-panel" onPrevious={() => {}} onPlayPause={() => {}} onNext={() => {}} />
+            </NowPlayingExpanded>
+          </Strip>
+        </PanelCell>
+      ))}
+    </Panels>
+  );
+}, { group: GROUP, size: [3 * 420 + 4 * 16, 140 + 8 + 12 + 2 * 16], padding: 0, background: "sunken" });
 
 export const NowPlayingRealData = entry("Menu bar: now playing, real data", () => (
   <Page>

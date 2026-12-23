@@ -10,6 +10,8 @@
 //   press the player says it cannot do is not sent. Play is pause while it plays. What is shown is
 //   what the player then reports: a press that waits, is refused, is unavailable (a player that
 //   does not answer in 2 s) or is superseded (another player is shown by then) shows nothing.
+// - A place in the track cannot be asked for yet: the system's value takes no seek, so the line
+//   takes no press in the running bar. The design is shown over fakes in the canvas (T555).
 // - The track's length and position are the system's (T610); where either is not known (a stream,
 //   a player that does not say), the panel's lower row says the player's name.
 import { useEffect, useMemo, useRef } from "react";
@@ -28,8 +30,9 @@ export interface NowPlayingController {
   readonly onPlayPause: () => void;
   readonly onNext: () => void;
   readonly onPrevious: () => void;
+  /** Go to this place in the track, in seconds. */
+  readonly onSeek: (seconds: number) => void;
 }
-
 
 //
 // Functions.
@@ -50,6 +53,7 @@ const nowPlayingOf = (p: MediaPlayer): NowPlaying | undefined => {
     canPause: p.canPause,
     canGoNext: p.canGoNext,
     canGoPrevious: p.canGoPrevious,
+    canSeek: false,
     length: p.length,
     position: p.position,
   };
@@ -97,5 +101,6 @@ export const useNowPlaying = controller(function useNowPlaying(): NowPlayingCont
     onPlayPause: () => press("playPause"),
     onNext: () => press("next"),
     onPrevious: () => press("previous"),
+    onSeek: () => {},
   };
 });

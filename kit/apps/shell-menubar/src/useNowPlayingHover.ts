@@ -5,8 +5,9 @@
 // between the bar and the panel, and the panel ("keep the area in the menu bar + the space between
 // the menu bar and pill as active hover trigger in addition to the pill"). The panel goes back a
 // moment after the pointer has left them all ("it takes too long to trigger when removing
-// cursor"). A press brings it out as the pointer does. The panel blocked (a system change's pill
-// holds the space under the bar): the pointer is still followed, but nothing grows or fades.
+// cursor"). A press brings it out as the pointer does, and the position's line held by the pointer
+// keeps it out wherever the pointer goes. The panel blocked (a system change's pill holds the space
+// under the bar): the pointer is still followed, but nothing grows or fades.
 //
 // The component's own state (what the pointer does to it), not the app's: no controller.
 import { useEffect, useRef, useState } from "react";
@@ -16,7 +17,7 @@ import { NOW_PLAYING_GROW, NOW_PLAYING_LEAVE_MS, NOW_PLAYING_START_MS } from "./
 // Hook.
 //
 
-export const useNowPlayingHover = (isBlocked: boolean) => {
+export const useNowPlayingHover = (isBlocked: boolean, isHeld: boolean) => {
   const [isOverItem, setOverItem] = useState(false);
   const [isOverGap, setOverGap] = useState(false);
   const [isOverPanel, setOverPanel] = useState(false);
@@ -62,7 +63,7 @@ export const useNowPlayingHover = (isBlocked: boolean) => {
     return () => clearTimeout(t);
   }, [isOut]);
 
-  const isOver = isOverItem || isOverGap || isOverPanel;
+  const isOver = isOverItem || isOverGap || isOverPanel || isHeld;
   useEffect(() => {
     clearTimeout(timer.current);
     if (isOver) {

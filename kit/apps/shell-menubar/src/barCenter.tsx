@@ -10,11 +10,11 @@
 //
 // What plays is in the bar's middle too (NowPlayingItem, step 3), over the pill: it stays while the
 // pill shows, and its panel and the pill are never out together; a change while the panel is out
-// shows in the panel's lower row, in place of the position (useBarCenter, the rules).
+// takes the panel's place, in the panel's own shape (NowPlayingExpanded; useCenterRules, the rules).
 //
 // It draws in the part of the bar's surface under the bar, which windows are not kept out of. The
 // pill takes no press (the surface takes the pointer by regions: the bar, the now-playing item,
-// and its panel while it is out), never the focus, and nothing in it changes on hover. Reduced
+// and its panel's place while it is out), never the focus, and nothing in it changes on hover. Reduced
 // motion is a known limit (README).
 import { useEffect, useRef, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
@@ -27,8 +27,7 @@ import { OverlayContent } from "./overlayContent.tsx";
 import { BAR_HEIGHT } from "./topBar.tsx";
 import { useBarCenter } from "./useBarCenter.ts";
 import { useNowPlaying } from "./useNowPlaying.ts";
-import { NOW_PLAYING_FOOTER_H, NOW_PLAYING_PANEL } from "./nowPlaying.ts";
-import { OVERLAY_BLUR, OVERLAY_GROW, OVERLAY_PILL, OVERLAY_START_MS, overlayContentKey } from "./overlay.ts";
+import { OVERLAY_BLUR, OVERLAY_GROW, OVERLAY_PILL, OVERLAY_START_MS, overlayContentKey, type SystemChange } from "./overlay.ts";
 
 //
 // Types.
@@ -100,9 +99,10 @@ const Fade = tiwi.view`
 //
 
 export const BarCenter: FC = () => {
-  const { nowPlaying, onPlayPause, onNext, onPrevious } = useNowPlaying();
+  const { nowPlaying, onPlayPause, onNext, onPrevious, onSeek } = useNowPlaying();
   const [isPanelWanted, setPanelWanted] = useState(false);
-  const { change, isOverlayShown, isPanelBlocked, panelChange } = useBarCenter(nowPlaying !== undefined, isPanelWanted);
+  const [isPanelHeld, setPanelHeld] = useState(false);
+  const { change, isOverlayShown, isPanelBlocked, replacement } = useBarCenter(nowPlaying !== undefined, isPanelWanted);
   const [stage, setStage] = useState<Stage>(isOverlayShown ? "out" : "gone");
   const [isContentShown, setContentShown] = useState(isOverlayShown);
   const [left, setLeft] = useState<number | undefined>(undefined);
@@ -166,17 +166,19 @@ export const BarCenter: FC = () => {
   const mix = (a: number, b: number) => a + (b - a) * p;
   const shown = isContentShown ? 1 : 0;
 
-  // The panel's lower row: a change while the panel is out, or the position, or the player's name
-  // where the position is not known.
+  const contentOf = (c: SystemChange, testID: string) => (
+    <CrossFade contentKey={overlayContentKey(c)} testID={`${testID}-content`}>
+      <OverlayContent change={c} testID={`${testID}-change`} />
+    </CrossFade>
+  );
+
+  // The panel's lower row: the position, or the player's name where the position is not known.
   const hasPosition = last?.length !== undefined && last.position !== undefined;
-  const footerKey = panelChange ? overlayContentKey(panelChange) : hasPosition ? "position" : "source";
   const footer =
     last === undefined ? null : (
-      <CrossFade contentKey={footerKey} resize="instant" testID="bar-now-playing-footer">
-        {panelChange ? (
-          <OverlayContent change={panelChange} place="panel" width={NOW_PLAYING_PANEL.w} height={NOW_PLAYING_FOOTER_H} testID="bar-now-playing-change" />
-        ) : hasPosition ? (
-          <NowPlayingPosition nowPlaying={last} />
+      <CrossFade contentKey={hasPosition ? "position" : "source"} resize="instant" testID="bar-now-playing-footer">
+        {hasPosition ? (
+          <NowPlayingPosition nowPlaying={last} testID="bar-now-playing-position" onSeek={onSeek} onHoldChange={setPanelHeld} />
         ) : (
           <NowPlayingSource source={last.source} />
         )}
@@ -191,9 +193,7 @@ export const BarCenter: FC = () => {
             <Shape role="none" testID="bar-overlay">
               <Mover role="none" spring={SPRING} style={{ w: TO.w, h: TO.h, scale: mix(FROM.w / TO.w, 1) }}>
                 <Fade role="none" style={{ opacity: shown, blur: OVERLAY_BLUR * (1 - shown) }}>
-                  <CrossFade contentKey={overlayContentKey(change)} testID="bar-overlay-content">
-                    <OverlayContent change={change} place="pill" width={TO.w} height={TO.h} testID="bar-overlay-change" />
-                  </CrossFade>
+                  {contentOf(change, "bar-overlay")}
                 </Fade>
               </Mover>
             </Shape>
@@ -203,6 +203,8 @@ export const BarCenter: FC = () => {
       <NowPlayingItem
         nowPlaying={nowPlaying}
         isPanelBlocked={isPanelBlocked}
+        isPanelHeld={isPanelHeld}
+        overlay={replacement && contentOf(replacement, "bar-now-playing-overlay")}
         footer={footer}
         testID="bar-now-playing"
         onPanelWanted={setPanelWanted}

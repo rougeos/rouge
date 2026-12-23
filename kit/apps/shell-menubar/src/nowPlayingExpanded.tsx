@@ -6,8 +6,18 @@
 // the panel's place 8 pt under the bar on the now-playing spring; the panel is in it, clipped by
 // it, growing from the item's width, and fades in with a blur half over the item's fade (the owner:
 // "a little more of a crossfade, but with not full cross timing. Maybe like 50% overlap"). Let go,
-// it shrinks back into the item the other way round, its content fading first. While it is out it
-// takes the pointer (the bar's surface takes it by regions); gone, it takes nothing.
+// it shrinks back into the item the other way round, its content fading first.
+//
+// A system change while it is out takes its place (the owner, 2026-12-23: "The volume overlay should
+// replace the now playing overlay. The now playing overlay can be shown again afterwards if the
+// pointer is still hovering the bar."): the same shape, where it is, takes the overlay's pill's size
+// on the same spring, the panel fading out with its blur and the change fading in half over it. So
+// there is one shape under the bar at any moment, and it turns from one into the other. Afterwards
+// it is the panel again, the same way, or goes back into the middle of the bar as the pill does.
+//
+// While the panel is out, or a change is in its place with the pointer still there, its whole place
+// takes the pointer (the bar's surface takes it by regions), so that the pointer staying is known;
+// otherwise it takes nothing.
 import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { NOW_PLAYING_BLUR, NOW_PLAYING_GROW, NOW_PLAYING_SPRING, NOW_PLAYING_START_MS, type NowPlayingBox } from "./nowPlaying.ts";
@@ -19,6 +29,9 @@ import { NOW_PLAYING_BLUR, NOW_PLAYING_GROW, NOW_PLAYING_SPRING, NOW_PLAYING_STA
 /** Where the shape is: just added at its start, grown (or growing), shrinking, or gone. */
 type Stage = "start" | "out" | "back" | "gone";
 
+/** What the shape is: the panel, or a system change in its place. */
+type Face = "panel" | "overlay";
+
 //
 // Props.
 //
@@ -28,8 +41,13 @@ interface NowPlayingExpandedProps {
   readonly from: NowPlayingBox;
   /** Where it rests. */
   readonly to: NowPlayingBox;
-  /** Shown: it grows out (or stays); not shown: it shrinks back into the item. */
+  /** Where the overlay's pill rests, and where it goes back to in the bar. */
+  readonly overlayRest: NowPlayingBox;
+  readonly overlayStart: NowPlayingBox;
+  /** The panel is asked for: the shape grows out (or stays); else it goes back. */
   readonly isShown: boolean;
+  /** A system change, in the panel's place; undefined with none. */
+  readonly overlay: ReactNode | undefined;
   readonly testID: string;
   readonly onHoverChange: (isOver: boolean) => void;
   /** The panel. */
@@ -40,13 +58,19 @@ interface NowPlayingExpandedProps {
 // Style.
 //
 
-// The shape's box and its content's: each moves on the spring (its `spring` prop).
-const Mover = tiwi.view``;
+// The panel's place, at rest: what takes the pointer.
+const Hold = tiwi.view`
+  absolute
+`;
 
+// The shape's box and its content's: each moves on the spring (its `spring` prop).
+const Mover = tiwi.view`
+  shrink-0
+`;
+
+// Its corners are the panel's; on the pill, lower than twice that, they are its round ends.
 const Shape = tiwi.view`
-  flex
-  items-center
-  justify-center
+  relative
   w-full
   h-full
   overflow-hidden
@@ -54,6 +78,14 @@ const Shape = tiwi.view`
   rounded-[22px]
   corner-continuous
   corner-smoothing-bar-pill
+`;
+
+const Middle = tiwi.view`
+  absolute
+  inset-0
+  flex
+  items-center
+  justify-center
 `;
 
 // The content's fade, with its blur: 0.2 s both ways.
@@ -71,29 +103,32 @@ const Fade = tiwi.view`
 //
 
 export const NowPlayingExpanded: FC<NowPlayingExpandedProps> = props => {
-  const { from, to, isShown, testID, onHoverChange, children } = props;
-  const [stage, setStage] = useState<Stage>(isShown ? "out" : "gone");
-  const [isContentShown, setContentShown] = useState(isShown);
+  const { from, to, overlayRest, overlayStart, isShown, overlay, testID, onHoverChange, children } = props;
+  const wanted: Face | undefined = overlay !== undefined ? "overlay" : isShown ? "panel" : undefined;
+  const isOut = wanted !== undefined;
+  const [stage, setStage] = useState<Stage>(isOut ? "out" : "gone");
+  // Whose content is in, and the one that is fading out before it goes.
+  const [shown, setShown] = useState<Face | undefined>(wanted);
+  const [leaving, setLeaving] = useState<Face | undefined>(undefined);
   const stageRef = useRef(stage);
   stageRef.current = stage;
+  // What the shape is, kept while it goes back; and the last change, kept while it fades.
+  const face = useRef<Face>(wanted ?? "panel");
+  face.current = wanted ?? face.current;
+  const lastOverlay = useRef(overlay);
+  lastOverlay.current = overlay ?? lastOverlay.current;
 
   useEffect(() => {
-    if (isShown) {
-      // The content comes in after the item has started to fade.
-      const content = setTimeout(() => setContentShown(true), NOW_PLAYING_GROW.inAtMs);
+    if (isOut) {
       if (stageRef.current !== "gone") {
         setStage("out");
-        return () => clearTimeout(content);
+        return undefined;
       }
       // Drawn once at its start, then grown, so that it grows from there.
       setStage("start");
       const grow = setTimeout(() => setStage("out"), NOW_PLAYING_START_MS);
-      return () => {
-        clearTimeout(grow);
-        clearTimeout(content);
-      };
+      return () => clearTimeout(grow);
     }
-    setContentShown(false);
     if (stageRef.current === "gone") {
       return undefined;
     }
@@ -101,24 +136,59 @@ export const NowPlayingExpanded: FC<NowPlayingExpandedProps> = props => {
     // A spring settles a little after its time; the shape is black on the bar's black by then.
     const gone = setTimeout(() => setStage("gone"), NOW_PLAYING_GROW.duration * 1.5);
     return () => clearTimeout(gone);
-  }, [isShown]);
+  }, [isOut]);
+
+  // One content goes at once, the other comes half over it.
+  const isFirst = useRef(true);
+  useEffect(() => {
+    if (isFirst.current) {
+      isFirst.current = false;
+      if (shown === wanted) {
+        return undefined;
+      }
+    }
+    setLeaving(shown);
+    setShown(undefined);
+    const gone = setTimeout(() => setLeaving(undefined), NOW_PLAYING_GROW.fadeMs + NOW_PLAYING_START_MS);
+    const come = setTimeout(() => setShown(wanted), NOW_PLAYING_GROW.inAtMs);
+    return () => {
+      clearTimeout(gone);
+      clearTimeout(come);
+    };
+  }, [wanted]);
 
   if (stage === "gone") {
     return null;
   }
-  const p = stage === "out" ? 1 : 0;
-  const mix = (a: number, b: number) => a + (b - a) * p;
-  const shown = isContentShown ? 1 : 0;
+  const isPill = face.current === "overlay";
+  const box = stage === "out" ? (isPill ? overlayRest : to) : isPill ? overlayStart : from;
+  // Each content's box is there as long as the shape is, as wide as the shape at every moment, so
+  // that the one that comes grows or shrinks with it; a content that has gone is not in its box,
+  // where it could be pressed.
+  const isDrawn = (f: Face) => face.current === f || shown === f || leaving === f;
+  const content = (f: Face, size: NowPlayingBox, node: ReactNode) => (
+    <Middle role="none">
+      <Mover role="none" spring={NOW_PLAYING_SPRING} style={{ w: size.w, h: size.h, scale: box.w / size.w }}>
+        <Fade role="none" style={{ opacity: shown === f ? 1 : 0, blur: shown === f ? 0 : NOW_PLAYING_BLUR }}>
+          {isDrawn(f) ? node : null}
+        </Fade>
+      </Mover>
+    </Middle>
+  );
 
   return (
-    <Mover role="none" spring={NOW_PLAYING_SPRING} style={{ abs: [mix(from.x, to.x), mix(from.y, to.y)], w: mix(from.w, to.w), h: mix(from.h, to.h) }}>
-      <Shape role="none" takesPointer={stage === "out"} testID={testID} onHoverChange={onHoverChange}>
-        <Mover role="none" spring={NOW_PLAYING_SPRING} style={{ w: to.w, h: to.h, scale: mix(from.w / to.w, 1) }}>
-          <Fade role="none" style={{ opacity: shown, blur: NOW_PLAYING_BLUR * (1 - shown) }}>
-            {children}
-          </Fade>
-        </Mover>
-      </Shape>
-    </Mover>
+    <Hold
+      role="none"
+      takesPointer={isShown && stage === "out"}
+      style={{ abs: [to.x, to.y], w: to.w, h: to.h }}
+      onHoverChange={isOver => onHoverChange(isOver && isShown)}
+    >
+      <Mover role="none" spring={NOW_PLAYING_SPRING} style={{ abs: [box.x - to.x, box.y - to.y], w: box.w, h: box.h }}>
+        <Shape role="none" testID={testID}>
+          {content("panel", to, children)}
+          {content("overlay", overlayRest, lastOverlay.current)}
+        </Shape>
+      </Mover>
+    </Hold>
   );
 };

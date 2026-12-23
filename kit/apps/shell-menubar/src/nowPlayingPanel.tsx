@@ -1,9 +1,9 @@
 // What the now-playing panel holds (T555, step 3; the prototype's NowPlayingPanel, T313, T194),
 // tight (the owner, 2026-12-21: "tighten the UI. Too much white space. Also, use filled icons"):
 // one row with the artwork, the title over the artist, and previous, play or pause, next;
-// under it its caller's lower row (the position, the player's name, or a system change in their
-// place). White on the black of the shape that holds it (NowPlayingExpanded), with no background of
-// its own; its size is fixed, since the shape that comes out of the bar is drawn at that size.
+// under it its caller's lower row (the position, or the player's name in its place). White on the
+// black of the shape that holds it (NowPlayingExpanded), with no background of its own; its size is
+// fixed, since the shape that comes out of the bar is drawn at that size.
 //
 // The buttons are the library's round icon buttons, bare (the owner, 2026-12-23: "let's use
 // standard controls for the buttons. IconButtons should have a rounded mode and a disabled

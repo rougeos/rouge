@@ -10,9 +10,11 @@
 //
 // In the bar's middle as one system (T194): the item stays in the bar while a system change's
 // pill shows under it, but the panel does not come out then (`isPanelBlocked`); the pointer asking
-// for it is told (`onPanelWanted`). Paused, the title is in the quieter ink. The tiny live level of
-// the prototype comes with the spectrum (step 4). What plays going away with the panel out: the
-// panel goes back first, then the item leaves.
+// for it is told (`onPanelWanted`). A system change while the panel is out takes the panel's place
+// in its shape (`overlay`), and the item is back in the bar meanwhile, fading in where it stands.
+// Paused, the title is in the quieter ink. The tiny live level of the prototype comes with the
+// spectrum (step 4). What plays going away with the panel out: the panel goes back first, then the
+// item leaves.
 //
 // It takes the pointer by regions (the bar's surface): the item always, the bar above the panel and
 // the gap under it while the panel is out, and the panel itself.
@@ -38,6 +40,7 @@ import {
   nowPlayingPanelBox,
   type NowPlaying,
 } from "./nowPlaying.ts";
+import { overlayBoxes } from "./overlay.ts";
 
 //
 // Props.
@@ -48,6 +51,10 @@ interface NowPlayingItemProps {
   readonly nowPlaying: NowPlaying | undefined;
   /** A system change's pill holds the space under the bar. */
   readonly isPanelBlocked: boolean;
+  /** The position's line is held by the pointer: the panel stays out. */
+  readonly isPanelHeld: boolean;
+  /** A system change in the panel's place, undefined with none. */
+  readonly overlay: ReactNode | undefined;
   /** The panel's lower row. */
   readonly footer: ReactNode;
   readonly testID: string;
@@ -153,9 +160,10 @@ const labelOf = (n: NowPlaying): Text =>
 //
 
 export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
-  const { nowPlaying, isPanelBlocked, footer, testID, onPanelWanted, onPrevious, onPlayPause, onNext } = props;
-  const { isHovered, isOut, isGrown, isMoving, isItemShown, onItemHover, onGapHover, onPanelHover, onPress } = useNowPlayingHover(isPanelBlocked);
+  const { nowPlaying, isPanelBlocked, isPanelHeld, overlay, footer, testID, onPanelWanted, onPrevious, onPlayPause, onNext } = props;
+  const { isHovered, isOut, isGrown, isMoving, isItemShown, onItemHover, onGapHover, onPanelHover, onPress } = useNowPlayingHover(isPanelBlocked, isPanelHeld);
   const isShown = nowPlaying !== undefined;
+  const isReplaced = overlay !== undefined;
   // The last thing shown, kept while the panel goes back after it has gone.
   const [kept, setKept] = useState(nowPlaying);
   if (nowPlaying !== undefined && nowPlaying !== kept) {
@@ -189,7 +197,7 @@ export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
     return () => clearTimeout(gone);
   }, [isShown]);
   useEffect(() => {
-    wasExpanded.current = isExpanded;
+    wasExpanded.current = isExpanded && !isReplaced;
   });
   const drawn = nowPlaying ?? (isKeptAfter ? kept : undefined);
 
@@ -198,37 +206,62 @@ export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
     onPanelWanted(isWanted);
   }, [isWanted]);
 
-  // The item's size and the surface's width, read as the pointer comes over the item while it is
-  // at rest: the panel grows from the item's box to its place under the middle of the bar. Until
-  // they are read, a likely size, and no panel.
+  // The item's size and the surface's width, read as the pointer comes over the item, or as it is
+  // pressed without one (assistive technology), while it is at rest: the panel grows from the
+  // item's box to its place under the middle of the bar. Until they are read, a likely size, and no
+  // panel.
   const layer = useRef<any>(null);
   const place = useRef<any>(null);
   const [size, setSize] = useState<readonly [number, number]>(NOW_PLAYING_ITEM_GUESS);
   const [width, setWidth] = useState<number | undefined>(undefined);
+  const readPlace = () => {
+    if (isHovered) {
+      return;
+    }
+    const r = place.current ? native.rect(place.current) : null;
+    if (r && r[2] > 0) {
+      setSize([r[2], r[3]]);
+    }
+    const l = layer.current ? native.rect(layer.current) : null;
+    if (l && l[2] > 0) {
+      setWidth(l[2]);
+    }
+  };
   const onPlaceHover = (isOver: boolean) => {
-    if (isOver && !isHovered) {
-      const r = place.current ? native.rect(place.current) : null;
-      if (r && r[2] > 0) {
-        setSize([r[2], r[3]]);
-      }
-      const l = layer.current ? native.rect(layer.current) : null;
-      if (l && l[2] > 0) {
-        setWidth(l[2]);
-      }
+    if (isOver) {
+      readPlace();
     }
     onItemHover(isOver);
+  };
+  const onItemPress = () => {
+    readPlace();
+    onPress();
   };
   const w = width ?? 0;
   const fromW = size[0] + 2 * NOW_PLAYING_START_PAD;
   const from = { x: (w - fromW) / 2, y: 0, w: fromW, h: BAR_HEIGHT };
   const to = nowPlayingPanelBox(w);
 
+  // While a change is in the panel's place the item is where it stands in the bar, and until it has
+  // faded out again after it: it fades there, and moves only with a shape that comes from it.
+  const [isInPlace, setInPlace] = useState(isReplaced);
+  useEffect(() => {
+    if (isReplaced) {
+      setInPlace(true);
+      return undefined;
+    }
+    const moved = setTimeout(() => setInPlace(false), NOW_PLAYING_GROW.fadeMs);
+    return () => clearTimeout(moved);
+  }, [isReplaced]);
+  const isStill = isReplaced || isInPlace;
+
   // The item grows with the shape toward the panel's middle, staying inside it, and fades out at
   // the start of the way out, back in as the panel's content fades on the way back.
-  const p = isGrown && isExpanded && width !== undefined ? 1 : 0;
+  const p = isGrown && isExpanded && !isStill && width !== undefined ? 1 : 0;
   const scale = 1 + (to.w / from.w - 1) * p;
   const away = { off: [(to.x + to.w / 2 - (from.x + from.w / 2)) * p, (to.y + to.h / 2 - (from.y + from.h / 2)) * p], scale };
-  const shown = isItemShown ? 1 : 0;
+  const shown = isItemShown || isReplaced ? 1 : 0;
+  const pill = overlayBoxes(w);
 
   const panelOf = kept === undefined ? null : (
     <NowPlayingPanel nowPlaying={kept} footer={footer} testID={`${testID}-panel`} onPrevious={onPrevious} onPlayPause={onPlayPause} onNext={onNext} />
@@ -236,8 +269,17 @@ export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
 
   return (
     <Layer ref={layer} measure role="none" testID={testID}>
-      {kept === undefined || width === undefined ? null : (
-        <NowPlayingExpanded from={from} to={to} isShown={isExpanded} testID={`${testID}-expanded`} onHoverChange={onPanelHover}>
+      {kept === undefined ? null : (
+        <NowPlayingExpanded
+          from={from}
+          to={to}
+          overlayRest={pill.rest}
+          overlayStart={pill.start}
+          isShown={isExpanded && width !== undefined}
+          overlay={overlay}
+          testID={`${testID}-expanded`}
+          onHoverChange={onPanelHover}
+        >
           {panelOf}
         </NowPlayingExpanded>
       )}
@@ -245,9 +287,9 @@ export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
       <Middle role="none">
         {drawn === undefined ? null : (
           <Place ref={place} measure role="none" $enter={hasBeenHidden ? "fade" : "none"} takesPointer testID={`${testID}-place`} onHoverChange={onPlaceHover}>
-            <Away role="none" spring={isMoving ? NOW_PLAYING_SPRING : undefined} style={away}>
+            <Away role="none" spring={isMoving && !isStill ? NOW_PLAYING_SPRING : undefined} style={away}>
               <AwayFade role="none" $time={isMoving ? "moving" : "still"} style={{ opacity: shown, blur: NOW_PLAYING_BLUR * (1 - shown) }}>
-                <Item label={labelOf(drawn)} popup="dialog" isOpen={isExpanded} testID={`${testID}-item`} onPress={onPress}>
+                <Item label={labelOf(drawn)} popup="dialog" isOpen={isExpanded && !isReplaced} testID={`${testID}-item`} onPress={onItemPress}>
                   <NowPlayingArtwork cover={nowPlayingCover(drawn)} size={16} />
                   <NowPlayingTitle
                     title={drawn.title}

@@ -22,6 +22,8 @@ export interface NowPlaying {
   readonly canPause: boolean;
   readonly canGoNext: boolean;
   readonly canGoPrevious: boolean;
+  /** It takes a new position, and its length and position are known. */
+  readonly canSeek: boolean;
   /** The track's length in seconds; undefined for a stream, or not known. */
   readonly length: number | undefined;
   readonly position: MediaPosition | undefined;
@@ -79,8 +81,12 @@ export const NOW_PLAYING_START_PAD = 6;
 export const NOW_PLAYING_ITEM_MAX = 380;
 export const NOW_PLAYING_ITEM_GUESS: readonly [number, number] = [236, 22];
 
-/** The height of the panel's lower row: the position's, or what takes its place. */
-export const NOW_PLAYING_FOOTER_H = 12;
+/** How far an arrow key moves the position, in seconds, for assistive technology (ten times that
+ *  for Page Up and Page Down). */
+export const NOW_PLAYING_SEEK_STEP = 5;
+
+/** How long a position asked for is shown while the player has not said it is there. */
+export const NOW_PLAYING_SEEK_MS = 1000;
 
 /** The gradients a track can have; the first three are the prototype's. */
 export const NOW_PLAYING_COVERS = [

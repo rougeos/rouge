@@ -3,8 +3,8 @@
 A piece of the shell (T430): the black band along the top of the screen, started by the
 compositor from its piece file (`kit/docs/shell-surfaces.md`). What it shows is in
 `src/topBar.tsx`; the middle of the bar, the overlay of a system change, in `src/barCenter.tsx`
-(T555, the design settled in T194), with its rules in `src/useBarCenter.ts`. Its checks are
-`test/menubar.py`; its canvas entries are in `src/topBar.canvas.tsx`.
+(T555, the design settled in T194), with its rules in `src/useCenterRules.ts` and what tells them
+of changes in `src/useBarCenter.ts`. Its checks are `test/menubar.py`; its canvas entries are in `src/topBar.canvas.tsx`.
 
 The middle shows Caps Lock, from the compositor's feed, and the default sound output's volume and
 mute, from the system's values (`@rouge-kit/system`, `sound.output`), whoever changes them. The
@@ -17,10 +17,12 @@ and the keys do nothing.
 
 What plays is in the middle too (step 3): the player the system shows (`player.current`; one
 player, no chooser), as an item in the bar that grows into its panel under the pointer, with
-previous, play or pause and next; the media keys press the same player. The item stays while the
-pill shows; the panel and the pill are never out together, and a change while the panel is out
-shows in the panel's lower row (`src/useBarCenter.ts`). The design is the prototype's (T313,
-T194); where the real data differs (no picture from the player yet, no live level until the spectrum, a stream's
+previous, play or pause and next; the media keys press the same player. A press or a drag on the
+panel's line goes to that place in the track, where the player can. The item stays while the
+pill shows; the panel and the pill are never out together: a change while the panel is out takes
+its place, in the same shape, and the panel comes back after it if the pointer has stayed
+(`src/useCenterRules.ts`). The design is the prototype's (T313, T194) with the owner's changes
+since; where the real data differs (no picture from the player yet, no live level until the spectrum, a stream's
 unknown length, no artist, a button the player cannot use) the canvas entry "Menu bar: now
 playing, real data" puts the two side by side.
 
@@ -41,6 +43,9 @@ superseded, and nothing of a refusal's words. The pill and the panel show only w
   stays the artwork of a song with no picture. The tiny live level beside the title comes with the
   spectrum (step 4). Where the system knows no length or no position (T610: a stream, a
   player that does not say), the panel's lower row says the player's name.
+- The panel's line takes no press in the running bar yet (T555): the system's player has no way to
+  ask for a place in the track, so `canSeek` is false there and the line only shows where the track
+  is. The canvas has it.
 - A held volume key at the real tool's speed is not yet seen on real hardware. The checks hold one
   with the stand-in tool (30 to 60 ms a write, about a key's repeat: every step written and shown
   in order) and with half-second writes (the waiting steps replaced by the last, the words never

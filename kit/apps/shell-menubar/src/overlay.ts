@@ -71,6 +71,14 @@ export const VOLUME_STEPS = 16;
 // Functions.
 //
 
+/** Where the pill rests, and where it grows from and goes back to in the bar (half its size, in the
+ *  bar's middle), on a surface of this width. */
+export const overlayBoxes = (width: number) => {
+  const { w, h, gap } = OVERLAY_PILL;
+  const x = Math.round((width - w) / 2);
+  return { rest: { x, y: BAR_HEIGHT + gap, w, h }, start: { x: x + w / 4, y: (BAR_HEIGHT - h / 2) / 2, w: w / 2, h: h / 2 } };
+};
+
 /** How long a change keeps the overlay out after it: a level 1.5 s, words 2 s. */
 export const overlayStay = (change: SystemChange) => (change.kind === "volume" ? OVERLAY_STAY_LEVEL_MS : OVERLAY_STAY_WORDS_MS);
 
