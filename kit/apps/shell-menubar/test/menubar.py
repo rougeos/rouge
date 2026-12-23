@@ -58,6 +58,16 @@ from behaviour import check, failures, typed  # noqa: E402
 from shell import colour_at, log_tail, near, output_size, pixels, shown_surface, sway, window, window_y_once_moved  # noqa: E402
 
 BAR = os.path.join(KIT, "apps", "shell-menubar")
+# The apps the image ships with a window (os/elements/apps/files.bst, os/elements/kit/play.bst),
+# by their folder, and the name the bar shows for each (T613). Their ids are read from their
+# declarations, so that an id changed in an app and not in the bar's table fails here.
+REPO = os.path.dirname(KIT)
+SHIPPED = [
+    (os.path.join(REPO, "apps", "files"), "Files"),
+    (os.path.join(KIT, "apps", "tasks"), "Tasks"),
+    (os.path.join(KIT, "apps", "demo"), "Demo"),
+    (os.path.join(KIT, "apps", "prototypes", "messages"), "Messages"),
+]
 BUNDLE = os.environ.get("MENUBAR_BUNDLE") or os.path.join(BAR, "dist", "app.mjs")
 HEIGHT = 28
 # The surface: the bar and, under it, the room for what grows out of its middle (src/overlay.ts).
@@ -244,6 +254,17 @@ def main():
         none = label_once(bar, "menu-bar-app-name", None)
         check("menubar.name-follows-the-feed", first == "Tasks" and other == "org.example.Other" and none is None,
               {"com.rougeos.Tasks": first, "org.example.Other": other, "no focus": none})
+
+        # Every app the image ships is named, Files first: none of ours shows its id (T613).
+        named = {}
+        for folder, name in SHIPPED:
+            with open(os.path.join(folder, "package.json")) as f:
+                app_id = json.load(f)["kit"]["id"]
+            send(ours, {"focus": {"app_id": app_id, "title": name}})
+            named[app_id] = [name, label_once(bar, "menu-bar-app-name", name)]
+        send(ours, {"focus": None})
+        label_once(bar, "menu-bar-app-name", None)
+        check("menubar.names-our-apps", all(want == got for want, got in named.values()), {"wanted, shown": named})
 
         battery = label(bar, "menu-bar-battery")
         check("menubar.battery", battery == "Battery 57%", {"battery": battery})
