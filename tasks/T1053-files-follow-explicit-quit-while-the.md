@@ -5,7 +5,7 @@ status: in-progress
 owner: Files history agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:16Z
+updated: 2026-12-23T21:17Z
 parent: T856
 ---
 
@@ -24,3 +24,4 @@ Follow the real Files queue and the Kit T858 lifecycle as far as possible with g
 ## Log
 
 - 2026-12-23T21:16Z started
+- 2026-12-23T21:17Z Files requires the worker-thread launch mode. T858 checks the held summary in the renderer, then cleanup releases the bus name and sends a nonblocking closing event to JavaScript. Those are separate events. At 2307dd7cf the queue has no host installed by startFiles and no transfer action wired in production. Comparing current startup and a controlled queue-to-T858 binding.

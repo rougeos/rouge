@@ -5,7 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:16Z
+updated: 2026-12-23T21:17Z
+blocked: Waiting for the joint Kit workflow with the writer on Linux arm64 and x86_64, then Apps coordinator landing.
 parent: T644
 ---
 
@@ -17,8 +18,8 @@ Use the public Kit T625 proposal. Start opening first and save the explicit pref
 
 ## Done when
 
-- [ ] Admit one current offered app for the current file and kind, including a sole handler and a missing old choice. Preserve the exact path. No stale callback, duplicate press, unreadable list or ordinary Open Once may write a preference.
-- [ ] Keep both outcomes in either order, even if one fails or is uncertain. Preserve explicit cancellation of Open and avoid retrying either request. Retire late results when the selection changes. Use a fresh reading to learn the default on reopening.
+- [x] Admit one current offered app for the current file and kind, including a sole handler and a missing old choice. Preserve the exact path. No stale callback, duplicate press, unreadable list or ordinary Open Once may write a preference.
+- [x] Keep both outcomes in either order, even if one fails or is uncertain. Preserve explicit cancellation of Open and avoid retrying either request. Retire late results when the selection changes. Use a fresh reading to learn the default on reopening.
 - [ ] Review tests through the public Kit calls with controlled replies, types and controller structure. Check the agreed Kit writer and Files together on both Linux targets before landing.
 
 ## Log
@@ -27,3 +28,15 @@ Use the public Kit T625 proposal. Start opening first and save the explicit pref
 - 2026-12-23T21:13Z Applied only the four public TypeScript changes from Kit 6a43907ff in scratch. This keeps the existing file dialog exports in the joint tree. useOpenItem currently has no mounted Files caller. The test supplies the real Kit calls over a controlled host.
 - 2026-12-23T21:15Z The controller now takes its service from the app root. A single guard admits Set Default and Open, starts Open first and keeps the write result separately. Cancel applies only to a pending Open. Existing 31 tests, Files types and controller structure passed on the isolated Kit combination. Adding targeted regressions.
 - 2026-12-23T21:16Z Kit T1051 covers simultaneous choices across processes before the shared writer lands. The caller still needs a fresh read after a timeout.
+- 2026-12-23T21:16Z All 40 controlled Open tests passed on Linux arm64 with the public Kit writer. The additional cases cover both result orders, double presses, cancellation, a fresh lookup, stale callbacks and independent synchronous exceptions or delayed rejections.
+  - Files typecheck and the controller and component checks on 37 sources passed. Running the broader scratch replay against the two changed files.
+- 2026-12-23T21:16Z checked: Admit one current offered app for the current file and kind, including a sole handler and a missing old choice. Preserve the exact path. No stale callback, duplicate press, unreadable list or ordinary Open Once may write a preference.
+- 2026-12-23T21:16Z checked: Keep both outcomes in either order, even if one fails or is uncertain. Preserve explicit cancellation of Open and avoid retrying either request. Retire late results when the selection changes. Use a fresh reading to learn the default on reopening.
+- 2026-12-23T21:16Z The committed-test candidates and the independent 61-case T1044 replay both passed against the changed controller. The root supplies the Kit service. No view, preview, group Open or real preference changed.
+  - The two-file diff is in build/t1050/review.patch for review. Native behavior and the visible chooser stay with T644. T929 remains open.
+- 2026-12-23T21:17Z blocked: Waiting for Apps coordinator review before signing and joint verification with the Kit writer on both Linux architectures.
+- 2026-12-23T21:17Z started: Apps approved the two-file diff. Verifying the staged change and signing locally on the review branch.
+- 2026-12-23T21:17Z Reviewed the signed two-file change at 2b968e5b2. The patch matches the tested controller and tests at 0e5deacedd8d. All 40 Open tests and 61 replay cases passed with the proposed public writer on arm64. T1054 checks selection changes in the separate T1002 row action.
+- 2026-12-23T21:17Z Signed 2b968e5b29231f932b43d118390c8a80f745191e on kit/t1050-files-default. Verified the SSH signature against the configured public key and the direct parent 2307dd7cf0e325a05bf378c2ae98ccc68efe9deb.
+  - The staged and committed diff match the approved two-file patch byte for byte. Both source hashes match the tested copy. Clean worktree, no push or preview change.
+- 2026-12-23T21:17Z blocked: Waiting for the joint Kit workflow with the writer on Linux arm64 and x86_64, then Apps coordinator landing.

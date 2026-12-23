@@ -5,7 +5,7 @@ status: in-progress
 owner: t1002-files-invoke
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:58Z
+updated: 2026-12-23T21:17Z
 blocked: The design handoff is reviewed. Waiting for Kit T1001 and the T644 design review before connecting the row action. Installed and accessibility checks remain open.
 parent: T644
 ---
@@ -47,3 +47,4 @@ Use existing Files controllers in an isolated nonvisual trial. Do not open actua
 - 2026-12-23T19:57Z Reviewed the handoff from the T644 sample. Keep the sample listing stable and read the current selection for the invoked keys. Preserve the existing navigation commands in T967 and the multi-document operation in T921.
   - The signed change 90c955b30 remains separate from the registered preview. Kit T1001 will supply the row eligibility and edit checks.
 - 2026-12-23T19:58Z blocked: The design handoff is reviewed. Waiting for Kit T1001 and the T644 design review before connecting the row action. Installed and accessibility checks remain open.
+- 2026-12-23T21:17Z The default choice in T1050 needs the explicit service at the root. T1054 combines the controllers in isolation. Keep the check against the new row on its first render, even while an old launch or write is pending.
