@@ -7,6 +7,8 @@ the app's own (D209, [docs/app-structure.md](../../docs/app-structure.md)), so a
 fakes the controller and shows the screen in any state with no service running. The design is
 D228; the study is [docs/proposals/system-values.md](../../docs/proposals/system-values.md).
 
+One plain call is here too: `appFolders()`, [the app's own folders](#the-apps-own-folders).
+
 ```ts
 // src/useBatteryStatus.ts
 import { controller } from "@rouge-kit/react";
@@ -163,6 +165,46 @@ export const useStandardFolders = controller(function useStandardFolders(): Stan
 What it does not see: a change in a directory the app may not read, or once the system has no
 watch left to give. What was there at the last read then stays until another change is seen.
 
+## The app's own folders
+
+`appFolders()` gives the folders the system keeps for this app alone (D513): `~/apps/<id>/data`,
+`cache` and `tmp`, as absolute paths. It is a plain call, not a source: call it once as the app
+starts, in `main.tsx`.
+
+| Field | |
+| --- | --- |
+| `data` | what the app must not lose: its database. `undefined` where the system gives the app none |
+| `cache` | what the app can make again. In no history and no backup, and empty after a restore. `undefined` where there is none |
+| `temporary` | files of the moment, gone once the app has ended. The same as Node's `os.tmpdir()` |
+
+```ts
+// src/openThumbnails.ts
+import { appFolders } from "@rouge-kit/system";
+import { ThumbnailFiles, ThumbnailMemory } from "./thumbnails.ts";
+
+export function openThumbnails() {
+  const { cache } = appFolders();
+  return cache === undefined ? new ThumbnailMemory() : new ThumbnailFiles(cache);
+}
+```
+
+- **No cache is an ordinary answer.** The app then keeps such things in memory. It never writes them in
+  `data`, never in `XDG_CACHE_HOME` read by itself (that may be the person's shared cache), and never
+  makes the folder.
+- **What a cache holds may go at any time.** A read or a write that fails is a miss.
+- **A folder counts only by its place:** named `data` or `cache`, in a folder named by the app's id, there,
+  no link, the person's own. The person's shared folders, another app's, and the cache that a sandboxed
+  app has inside its data today are all `undefined`.
+- **In development both are `undefined`,** and on a Mac: `kit-react dev` runs under another id. A check
+  that wants them makes `<somewhere>/<id>/data` and `<somewhere>/<id>/cache` and names them in
+  `XDG_DATA_HOME` and `XDG_CACHE_HOME`, with the app's id in `KIT_APP_ID` when no launcher sets it.
+- **A helper of the app's** inherits what this reads: one in JavaScript calls it too. One in another
+  language is given the folder as an argument, so that this stays the one reader of the rule.
+- **A finished file is written beside its destination** under another name and renamed there. A rename
+  from `temporary` may fail: the three folders can be on different file systems.
+
+**Not yet on the image** (T756): until the system names the folders, both are `undefined` there too.
+
 ## Setting a value
 
 ```ts
@@ -305,5 +347,5 @@ standard error says why, once.
 `npm test -w @rouge-kit/system`: first the package's typecheck (the node tests run with type
 stripping, which checks no type), then the helper's processes as the package runs them, with a stand-in
 helper (`test/fakeHelper.mjs`), and the values read from its lines; then the standard folders over
-accounts made for the test, on Linux. The helper with an app's side
+accounts made for the test, on Linux, and the app's own folders. The helper with an app's side
 (Node with this package, its wakeups at rest) is checked by `kit/system/tests/power.py`.
