@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T07:23Z
+updated: 2026-12-23T08:19Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -24,7 +24,7 @@ Scrolling in other toolkits' apps (GTK, Qt, Firefox, Chromium) on our desktop. Y
 
 (1) The glide: your idea works. When a finger catches a glide, we send the stop at once, then the event that says "fingers are resting on the touchpad". GTK 4, Firefox, Chromium and Electron then stay still, in every try. GTK 3 apps ignore that second event, so for them alone we wait 300 ms before the stop; what shows is a scroll bar that fades a little later. Qt apps never glide by themselves.
 
-(2) The distance: presets by framework, as you said, kept in our compositor. No framework has a variable that gives our distance. Chromium's reaches 2.5 times ours instead of 12, and only where its start script reads it. Firefox and Qt have a settings file, but it changes the mouse wheel too. GTK has nothing.
+(2) The distance: presets by framework, as you said, kept in our compositor and applied to the touchpad only. You asked if a variable could do it instead. Two frameworks take one, and each has a cost. Firefox's gives exactly our distance, but its mouse wheel then scrolls about an eighth of what it did. Chromium's gives 2.5 times our distance instead of 12, and it replaces options that the app's own start script sets. Electron, Qt and GTK take none.
 
 What stays inexact: Qt Widgets and GTK 3 apps have no single factor, so they come close and no more. Not tried yet: apps installed from Flathub, and a real touchpad.
 
@@ -56,6 +56,11 @@ Lean: 1
   - Electron does not read that variable, so its apps stay at 12 without our preset.
   - My recommendation does not change: 2.5 is still not 1.
   - I also found a variable in Firefox that may take its settings. I am trying it next and will write the result here.
+- 2026-12-23T08:11Z agent: Firefox takes its multiplier from an environment variable too, and it gives exactly our distance. I was wrong to write that no framework has one.
+  - The variable is MOZ_DEFAULT_PREFS. It also turns Firefox's own glide off. Its cost: the mouse wheel then scrolls about an eighth of what it did.
+  - Chromium's variable, CHROME_EXTRA_FLAGS, has a cost I had not seen: it replaces the options an app's own start script gives in the same way, so they would be lost.
+  - So of all the frameworks, two take a variable: Firefox (exactly 1) and Chromium (2.5). Electron, Qt, GTK 3 and GTK 4 have none.
+  - My recommendation stays: presets in our compositor, for every framework. They leave the mouse wheel alone. We should not use both for one app, since it would be slowed twice.
 
 ## Done when
 
@@ -124,3 +129,10 @@ Lean: 1
   - Not measured: Flatpak, a real touchpad, an app busy during the glide, and a variable Chromium's own program asks for (in the queued job 20261223-070444-fbbb).
   - The write-up is being updated on kit/t479-toolkits.
 - 2026-12-23T07:14Z asked: Scrolling in other toolkits' apps (GTK, Qt, Firefox, Chromium) on our desktop. Your two answers were tried and measured; nothing is built yet. (1) The glide: your idea works. When a finger catches a glide, we send the stop at once, then the event that says "fingers are resting on the touchpad". GTK 4, Firefox, Chromium and Electron then stay still, in every try. GTK 3 apps ignore that second event, so for them alone we wait 300 ms before the stop; what shows is a scroll bar that fades a little later. Qt apps never glide by themselves. (2) The distance: presets by framework, as you said, kept in our compositor. No framework has a variable that gives our distance. Chromium's reaches 2.5 times ours instead of 12, and only where its start script reads it. Firefox and Qt have a settings file, but it changes the mouse wheel too. GTK has nothing. What stays inexact: Qt Widgets and GTK 3 apps have no single factor, so they come close and no more. Not tried yet: apps installed from Flathub, and a real touchpad. My lean is to build both, then try them on the laptop. (1: Yes, build both; 2: Yes, with changes (I'll say which); 3: Not yet: I have questions)
+- 2026-12-23T08:11Z The variables are measured, and the write-up is on kit/t479-toolkits at 84cee569 (main merged in, [skip ci]).
+  - Firefox takes its preferences from MOZ_DEFAULT_PREFS: exactly our distance and no glide of its own, and a mouse wheel at an eighth of its distance (remote run 20261223-073438-dba2). This corrects the entry of 07:10, which had only its settings file.
+  - Chromium's own program reads CHROME_EXTRA_FLAGS: 2.5 and not 12, the wheel unchanged, its own glide kept (20261223-070444-fbbb). It replaces the features named on the command line.
+  - Electron, Qt and GTK have no variable, so the recommendation stays: presets in the compositor.
+  - The coordinator is asked to correct point 2 of the question in the owner's inbox, and to land the branch.
+- 2026-12-23T08:19Z reworded: Scrolling in other toolkits' apps (GTK, Qt, Firefox, Chromium) on our desktop. Your two answers were tried and measured; nothing is built yet. (1) The glide: your idea works. When a finger catches a glide, we send the stop at once, then the event that says "fingers are resting on the touchpad". GTK 4, Firefox, Chromium and Electron then stay still, in every try. GTK 3 apps ignore that second event, so for them alone we wait 300 ms before the stop; what shows is a scroll bar that fades a little later. Qt apps never glide by themselves. (2) The distance: presets by framework, as you said, kept in our compositor and applied to the touchpad only. You asked if a variable could do it instead. Two frameworks take one, and each has a cost. Firefox's gives exactly our distance, but its mouse wheel then scrolls about an eighth of what it did. Chromium's gives 2.5 times our distance instead of 12, and it replaces options that the app's own start script sets. Electron, Qt and GTK take none. What stays inexact: Qt Widgets and GTK 3 apps have no single factor, so they come close and no more. Not tried yet: apps installed from Flathub, and a real touchpad. My lean is to build both, then try them on the laptop. (1: Yes, build both; 2: Yes, with changes (I'll say which); 3: Not yet: I have questions)
+- 2026-12-23T08:19Z The measurements are on main: desktop/compositor/docs/toolkits.md. The question in the inbox is corrected: Firefox and Chromium do take a variable, each with a cost. The recommendation is the same.

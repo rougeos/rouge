@@ -5,8 +5,11 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:42Z
+updated: 2026-12-23T09:49Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T524
+preview: canvas kit/t642-table-pictures: Table: pictures in rows, their edge (compare)
 ---
 
 ## Goal
@@ -17,10 +20,26 @@ TableColumn.icon accepts glyphs only. Files cannot give the first column an imag
 
 Please provide a way to show an already decoded picture in the icon slot and request only visible rows. A sample image is enough to unblock the preview. OS T640 covers decoder confinement separately.
 
+## Choice
+
+Small pictures can now stand in the place of a file's icon in a table's rows (Files' thumbnails will use this). What should a picture's edge look like?
+
+Open Preview shows the three side by side, in light and in dark.
+
+(a) No edge: a white or black picture can melt into the row behind it.
+(b) Rounded corners, 3 points: softer, but the same melting.
+(c) Rounded corners and a thin line around: every picture stands out from its row. A picture with a transparent background gets a line around its whole box too.
+
+1. No edge, as today
+2. Rounded corners
+3. Rounded corners and a thin line (my pick)
+
+Lean: 3
+
 ## Done when
 
-- [ ] A sample picture draws at the correct aspect ratio in the existing icon space. The regular icon stays if the image is missing or fails.
-- [ ] Support bounded work on visible rows as the table opens, scrolls, resizes, sorts and changes folders. Keep row identity, selection and keyboard navigation intact.
+- [x] A sample picture draws at the correct aspect ratio in the existing icon space. The regular icon stays if the image is missing or fails.
+- [x] Support bounded work on visible rows as the table opens, scrolls, resizes, sorts and changes folders. Keep row identity, selection and keyboard navigation intact.
 - [ ] Tell Apps the supported API and revision to use for T524.
 
 ## Log
@@ -80,3 +99,30 @@ Please provide a way to show an already decoded picture in the icon slot and req
   - Waiting: the remote checks of the merged branch (20261223-072827-868c) are 8th in the line of 9.
 - 2026-12-23T07:42Z The coordinator's full run (51277828400: arm64, x86_64, macOS) is going on a5f903197. The queued remote job of the same checks (20261223-072827-868c) was stopped before it began, at the coordinator's word: it gave no result.
   - The branch's head is 6d58b100a, the same work with main merged in; pushed after that run began, which it did not cancel.
+- 2026-12-23T07:55Z The hosted run on a5f903197 (51277828400): unit-pictures is red with 3 FAILs, one row of the compare entry ('Lighthouse' on the accent, dark, scale 1: text -1.5 pt off center).
+  - Cause: the check, not the row. It tells an icon from a letter by its width, 10 pt or more; a tall picture is 8 pt wide, so its ink was read as the row's text. The text alone is 0.19 to 0.3 pt off, as in every other row.
+  - Fix, in packages/components/test/checks.mjs: with no icon found, the row is measured from where the tree says its text starts. With the tree moved by 1 pt the check fails on all 12 of those rows.
+  - A Mac build that my picture command queued by itself is stopped.
+- 2026-12-23T08:01Z Run 51277828400 on a5f903197 ended: arm64 and macOS green but for unit-pictures. The 40 checks of the two new parts passed, the border's among them.
+  - Not judged by it: scale 2, the prototypes, the Tasks app and the examples (the job stops at its first red step), and x86_64 (it starts only after a green arm64).
+  - The check's fix has a test that must fail when a row's text is 1 pt low, with an icon, with a picture 8 pt wide and with neither. Over the pictures of two hosted runs it turns the red ones green and leaves 341 other entries green.
+  - Committed, not pushed: it goes up with main once T672 has landed, for one full run.
+- 2026-12-23T08:18Z Main is merged in with T672 (landed as 44b754031), and the check's fix is pushed: head 632603607, 33 files, +1773 -52 against main. The coordinator is asked for the full run on it.
+  - Checked on this head: types, the shard list, the react package's 42 tests, the picture check's own tests. Nothing native has run on it yet.
+- 2026-12-23T08:44Z The full run on the final head 632603607 (51285010459): every arm64 job and macOS passed. x86_64 has started and is not read yet.
+  - unit-pictures: 995 passed, 0 failed; it judged scale 2, the prototypes, the Tasks app and the examples this time.
+  - The two new parts: 44 checks passed (I wrote 40 for the run before; it was 44 there too).
+  - Both entries as Linux drew them at scale 2 are looked at: the same as on the Mac, the hairline seen around the night sky and the badge.
+  - Left for the coordinator: x86_64's result, landing, and the owner's choice of a picture's edge (none is the default).
+- 2026-12-23T08:45Z The coordinator looked at the run's own pictures of both entries, 2026-12-23: scale 2, one in light, one in dark.
+  - No row is taller and no text moves, in all three row sizes. A refused picture and one that has not arrived keep the icon.
+  - The edge is a real choice. Without a line, a white page on a light table shows only its text, and a night sky on a dark one nearly disappears. With the line both are seen, but a transparent picture gets a square around it.
+  - The owner is asked when this is on main, so that the preview opens at once.
+- 2026-12-23T08:54Z The head 632603607 is in the coordinator's joint tree (49e70324d), whose full run is going. Its join of this task's part with T590's in the batch is read and right; nothing was run on it here.
+  - This branch's own run (51285010459): arm64 and macOS green, x86_64's build green, its six test jobs still going at 08:54 UTC.
+- 2026-12-23T09:06Z The full run on 632603607 (51285010459) passed on every job: arm64, x86_64 and macOS. This task's work is not on main yet; it is in the coordinator's joint tree (49e70324d).
+- 2026-12-23T09:48Z checked: A sample picture draws at the correct aspect ratio in the existing icon space. The regular icon stays if the image is missing or fails.
+- 2026-12-23T09:48Z checked: Support bounded work on visible rows as the table opens, scrolls, resizes, sorts and changes folders. Keep row identity, selection and keyboard navigation intact.
+- 2026-12-23T09:48Z preview: canvas kit/t642-table-pictures: Table: pictures in rows, their edge (compare)
+- 2026-12-23T09:49Z asked: Small pictures can now stand in the place of a file's icon in a table's rows (Files' thumbnails will use this). What should a picture's edge look like? Open Preview shows the three side by side, in light and in dark. (a) No edge: a white or black picture can melt into the row behind it. (b) Rounded corners, 3 points: softer, but the same melting. (c) Rounded corners and a thin line around: every picture stands out from its row. A picture with a transparent background gets a line around its whole box too. (1: No edge, as today; 2: Rounded corners; 3: Rounded corners and a thin line (my pick))
+- 2026-12-23T09:49Z On main as 4715f1182, from run 51291503298: table pictures 26 checks and decoded pixels 18 checks pass on both architectures. Apps told, with the revision, for T524.

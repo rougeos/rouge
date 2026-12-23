@@ -36,6 +36,11 @@ def exercise(app, home):
     app.wait_sockets()
     app.inspect.idle(5)
     check_size(app, "files-home.window-size")
+    # The sidebar's list, and with it its fade and its scroll bar, starts on the content card's top line (T539).
+    ids = ("files-sidebar-list", "files-content")
+    drawn = app.inspect.call("drawn", ids=list(ids)) or {}
+    tops = [((drawn.get(i) or {}).get("bounds") or [None, None])[1] for i in ids]
+    check("files-home.sidebar-top", None not in tops and abs(tops[0] - tops[1]) < 0.5, dict(zip(ids, tops)))
     ascending = ["Documents", "Music", "Pictures", ".profile", "A.txt", "Z.txt"]
     descending = ["Pictures", "Music", "Documents", "Z.txt", "A.txt", ".profile"]
     check("files-home.contents", rows(app) == ascending, rows(app))

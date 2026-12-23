@@ -1,0 +1,284 @@
+#!/usr/bin/env python3
+"""The native module for macOS that main's own workflow made (.github/workflows/kit-mac-module.yml),
+for a checkout whose Rust is main's: fetched instead of compiled (T673; dev/build-mac).
+
+  addon-prebuilt fetch CHECKOUT      print the path of a module that is right for CHECKOUT, one kept
+                                     here already or one fetched now; exit 1, with the reason on
+                                     stderr, when there is none (then it is built, as before)
+  addon-prebuilt exists CHECKOUT [--commit C]
+                                     exit 0 and print the run when the workflow has kept the module of
+                                     CHECKOUT's inputs (commit C's), 1 when not, 3 when GitHub did not say
+  addon-prebuilt name CHECKOUT       print the name of the artifact
+  addon-prebuilt pack CHECKOUT MODULE DIR
+                                     (the workflow) put MODULE, its stamp and its facts in DIR
+
+What is taken, and nothing else: an artifact named after the checkout's own inputs (dev/addon-inputs,
+key), of a run of that workflow, on main, in this repository, started by a push or by hand; whose
+commit git itself finds in origin/main's history here, with these same inputs; whose bytes have the
+digest GitHub gives; whose module has the hash its facts and its stamp say; and whose stamp matches
+the checkout file by file. What fails one of these is not kept.
+
+Modules are kept in build/kit-mac/prebuilt/<key>/ of the main checkout (KIT_MAC_BUILD), the newest
+five. A name that gave none is not asked for again for two minutes, by any worktree.
+"""
+import fcntl
+import hashlib
+import importlib.machinery
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPOSITORY = "rougeos/rouge"
+WORKFLOW = ".github/workflows/kit-mac-module.yml"
+MODULE = "kit_node_host.node"
+MEMBERS = {MODULE, MODULE + ".inputs", "facts.json"}
+KEEP = 5
+ASK_AGAIN = 120  # seconds a "none" holds
+LARGEST = 100 << 20  # bytes, packed or not: a module is 35 MB
+
+
+def inputs():
+    loader = importlib.machinery.SourceFileLoader("addon_inputs", os.path.join(HERE, "addon-inputs"))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("addon_inputs", loader))
+    writes, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    try:
+        loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = writes
+    return module
+
+
+INPUTS = inputs()
+
+
+class No(Exception):
+    """There is no module to take, and why."""
+
+
+class Unknown(No):
+    """GitHub did not answer: nothing is known."""
+
+
+def name(key):
+    return f"kit-mac-module-{key}"
+
+
+def gh(path, out=None, timeout=20):
+    try:
+        p = subprocess.run(["gh", "api", f"repos/{REPOSITORY}/{path}"] + (["--allow-escape-sequences"] if out else []),
+                           stdout=out or subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise Unknown(f"GitHub was not asked ({type(e).__name__})")
+    if p.returncode:
+        raise Unknown(f"GitHub did not answer: {p.stderr.decode(errors='replace').strip()[:200]}")
+    if out:
+        return None
+    try:
+        return json.loads(p.stdout)
+    except ValueError:
+        raise Unknown("GitHub's answer could not be read")
+
+
+def kept(key):
+    """The artifacts of this name that main's own runs of the workflow made, newest first, each with
+    its run. The run is asked for only when the artifact says it is one of them."""
+    listed = gh(f"actions/artifacts?name={name(key)}&per_page=20").get("artifacts", [])
+    out = []
+    for a in sorted(listed, key=lambda a: a.get("created_at", ""), reverse=True):
+        by = a.get("workflow_run") or {}
+        if a.get("name") != name(key) or a.get("expired") is not False or by.get("head_branch") != "main":
+            continue
+        if by.get("repository_id") is None or by.get("head_repository_id") != by.get("repository_id"):
+            continue
+        run = gh(f"actions/runs/{int(by['id'])}")
+        if (run.get("path") == WORKFLOW and run.get("event") in ("push", "workflow_dispatch") and run.get("head_branch") == "main"
+                and (run.get("head_repository") or {}).get("id") == by["repository_id"] == (run.get("repository") or {}).get("id")
+                and (run.get("repository") or {}).get("full_name") == REPOSITORY and run.get("head_sha") == by.get("head_sha")):
+            out.append((a, run))
+            break  # The newest is enough: the same name is the same inputs.
+    return out
+
+
+def git(top, *args):
+    try:
+        return subprocess.run(["git", "-C", top, *args], capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
+    except subprocess.TimeoutExpired:
+        raise Unknown(f"git {args[0]} did not end")
+
+
+def in_main(top, commit):
+    """Whether `commit` is in origin/main's history, as this machine's git has it."""
+    def known():
+        return git(top, "merge-base", "--is-ancestor", commit, "refs/remotes/origin/main").returncode == 0
+    if len(commit) != 40 or any(c not in "0123456789abcdef" for c in commit):
+        return False
+    if known():
+        return True
+    git(top, "fetch", "-q", "origin", "+refs/heads/main:refs/remotes/origin/main")
+    return known()
+
+
+def sha256(path):
+    return INPUTS.digest(path)
+
+
+def unpack(archive, into):
+    with zipfile.ZipFile(archive) as z:
+        members = z.infolist()
+        if {m.filename for m in members} != MEMBERS or len(members) != len(MEMBERS) or sum(m.file_size for m in members) > LARGEST:
+            raise No("the artifact does not hold what a module's does")
+        for m in members:
+            with z.open(m) as src, open(os.path.join(into, m.filename), "wb") as dst:
+                shutil.copyfileobj(src, dst)
+    os.chmod(os.path.join(into, MODULE), 0o755)
+
+
+def checked(top, folder, commit):
+    """Raises unless `folder` holds the module of `commit`, whole, and it is right for `top`."""
+    module = os.path.join(folder, MODULE)
+    try:
+        with open(os.path.join(folder, "facts.json"), encoding="utf-8") as f:
+            facts = json.load(f)
+    except (OSError, ValueError):
+        raise No("its facts cannot be read")
+    if facts.get("commit") != commit:
+        raise No("it says it is of another commit than its run")
+    if facts.get("module") != sha256(module):
+        raise No("its hash is not the one its facts say")
+    if not INPUTS.match(top, module):
+        raise No("its inputs are not this checkout's")
+
+
+def take(top, key, root):
+    found = kept(key)
+    if not found:
+        raise No("main's workflow has kept none for these inputs")
+    artifact, run = found[0]
+    commit = run["head_sha"]
+    if not in_main(top, commit):
+        raise No(f"its commit {commit[:9]} is not in origin/main")
+    if INPUTS.key(top, commit) != key:
+        raise No(f"its commit {commit[:9]} has other inputs")
+    want = artifact.get("digest") or ""
+    if not want.startswith("sha256:") or not 0 < artifact.get("size_in_bytes", 0) <= LARGEST:
+        raise No("GitHub gives no digest for it, or a size no module has")
+    tmp = tempfile.mkdtemp(prefix=".new-", dir=root)
+    try:
+        archive, folder = os.path.join(tmp, "artifact.zip"), os.path.join(tmp, "module")
+        os.mkdir(folder)
+        with open(archive, "wb") as f:
+            gh(f"actions/artifacts/{int(artifact['id'])}/zip", out=f, timeout=180)
+        if "sha256:" + sha256(archive) != want:
+            raise No("what came is not what GitHub's digest says")
+        try:
+            unpack(archive, folder)
+        except (zipfile.BadZipFile, OSError) as e:
+            raise No(f"it could not be unpacked ({type(e).__name__})")
+        checked(top, folder, commit)
+        final = os.path.join(root, key)
+        shutil.rmtree(final, ignore_errors=True)
+        os.rename(folder, final)
+        return os.path.join(final, MODULE), f"commit {commit[:9]}, run {run['id']}"
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def here(top, root, key):
+    """A module kept here that is right for `top`: the one of its name first, then any whose stamp
+    matches (a key also names files the Mac's build does not read)."""
+    others = sorted((d for d in os.listdir(root) if not d.startswith(".") and d != key),
+                    key=lambda d: os.path.getmtime(os.path.join(root, d)), reverse=True)
+    for d in [key] + others:
+        module = os.path.join(root, d, MODULE)
+        if os.path.isfile(module) and INPUTS.match(top, module):
+            os.utime(os.path.join(root, d))
+            return module
+    return None
+
+
+def prune(root):
+    dirs = [os.path.join(root, d) for d in os.listdir(root)]
+    now = time.time()
+    modules = sorted((d for d in dirs if not os.path.basename(d).startswith(".")), key=os.path.getmtime, reverse=True)
+    # A download that was killed, a lock or an answer nobody needs any more.
+    old = [d for d in dirs if os.path.basename(d).startswith(".") and now - os.path.getmtime(d) > 86400]
+    for d in modules[KEEP:] + old:
+        shutil.rmtree(d, ignore_errors=True) if os.path.isdir(d) else os.unlink(d)
+
+
+def fetch(top):
+    build = os.environ.get("KIT_MAC_BUILD")
+    if not build:
+        raise No("KIT_MAC_BUILD is not set (dev/mac-env.sh)")
+    root = os.path.join(build, "prebuilt")
+    os.makedirs(root, exist_ok=True)
+    key = INPUTS.key(top)
+    module = here(top, root, key)
+    if module:
+        return module, "kept here"
+    # One worktree asks for a name; the others wait for its answer.
+    with open(os.path.join(root, f".lock-{key}"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        module = here(top, root, key)
+        if module:
+            return module, "kept here"
+        none = os.path.join(root, f".none-{key}")
+        if os.path.exists(none) and time.time() - os.path.getmtime(none) < ASK_AGAIN:
+            with open(none, encoding="utf-8") as f:
+                raise No(f.read().strip() + " (asked less than two minutes ago)")
+        try:
+            got = take(top, key, root)
+        except No as e:
+            with open(none, "w", encoding="utf-8") as f:
+                f.write(str(e) + "\n")
+            raise
+        prune(root)
+        return got
+
+
+def pack(top, module, into):
+    os.makedirs(into, exist_ok=True)
+    if not INPUTS.match(top, module):
+        raise No("the module's stamp does not match the checkout it was built in")
+    facts = {"commit": git(top, "rev-parse", "HEAD").stdout.strip(), "key": INPUTS.key(top), "module": sha256(module),
+             "bytes": os.path.getsize(module), "features": INPUTS.features()}
+    shutil.copyfile(module, os.path.join(into, MODULE))
+    shutil.copyfile(module + ".inputs", os.path.join(into, MODULE + ".inputs"))
+    with open(os.path.join(into, "facts.json"), "w", encoding="utf-8") as f:
+        json.dump(facts, f, indent=1)
+        f.write("\n")
+    return json.dumps(facts)
+
+
+def main(a):
+    try:
+        if len(a) == 2 and a[0] == "fetch":
+            module, how = fetch(os.path.realpath(a[1]))
+            print(f"addon-prebuilt: main's own module, not compiled here ({how})", file=sys.stderr)
+            print(module)
+        elif len(a) in (2, 4) and a[0] == "exists" and (len(a) == 2 or a[2] == "--commit"):
+            found = kept(INPUTS.key(a[1], a[3] if len(a) == 4 else None))
+            if not found:
+                return 1
+            print(f"run {found[0][1]['id']} of {found[0][1]['head_sha'][:9]}, until {found[0][0].get('expires_at')}")
+        elif len(a) == 2 and a[0] == "name":
+            print(name(INPUTS.key(a[1])))
+        elif len(a) == 4 and a[0] == "pack":
+            print(pack(*a[1:]))
+        else:
+            sys.exit(__doc__)
+        return 0
+    except No as e:
+        print(f"addon-prebuilt: no module of main's to use: {e}", file=sys.stderr)
+        return 3 if isinstance(e, Unknown) and a[0] == "exists" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

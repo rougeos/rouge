@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T07:49Z
+updated: 2026-12-23T10:43Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -58,3 +58,50 @@ Lean: 1
   - Second: the rule for windows without a token, once the strip, the launcher, the renderer and the image's opener pass tokens, and GTK, Qt, Firefox and Chromium are measured.
   - Started on the first.
 - 2026-12-23T07:49Z asked: May every app, sandboxed ones included, ask for a window to come forward? This is what makes pressing an open app's icon bring it to the front, and a link in one app open the browser on top. Today neither works. The rule is that it only works off your own last key press or click: once, within 10 seconds, and not if you have pressed anything since. An app that asks without that gets nothing but a mark that says it wants attention. It learns nothing about other apps. One effect you would notice: an app you start by typing a command in a terminal opens behind the terminal, with a mark, and the keyboard stays in the terminal. That follows from your earlier ruling that a window nobody asked for never takes the keyboard. We can't tell a program you just typed from one that started itself. Say so if you want terminals to be an exception. (1: Yes, every app may ask, under that rule; 2: Yes, but look for a way to let apps started from a terminal open in front; 3: Only our own apps for now)
+- 2026-12-23T07:52Z Part 1, the compositor's side is written and pushed, not compiled yet: 011eb05f1 on kit/t511-activation.
+  - The rule is a module with no Wayland in it (desktop/compositor/src/activation.rs) and 10 unit tests; a headless step, activation, has a check for each token that works and each that must be refused.
+  - The build machine has nine jobs waiting; asked the coordinator for a place in the line.
+  - Next: the renderer's patch, the framework and the strip.
+- 2026-12-23T07:54Z Correction: our renderer needs no patch. It already names the last press when it asks for a token, and has a call that gives a layer surface a token for a program it starts. An earlier entry here said otherwise; it was read in a function nothing of ours calls.
+  - Left on our side: the framework hands on the token a launch carries, one call for the strip and the launcher, and the image's opener passes the variable on.
+- 2026-12-23T07:59Z The framework's side of the first landing is written, on kit/t511-activation (e9a17515b); not compiled yet, its job waits in the build machine's line.
+  - A launch's token goes to the compositor with the window it shows. launchEnvironment() gives a bar what a program it starts needs, and the development strip uses it.
+  - A new part, launch-token, checks the whole way under our compositor: with the token the app comes forward; without it, or after a press elsewhere, it keeps its place and asks for attention.
+- 2026-12-23T08:02Z Waiting on the build machine's line, last of 10: one job (20261223-080218-8000, on b28780838) compiles both halves for the first time and runs their checks.
+  - The same job measures what GTK, Qt, Firefox and Chromium do with a token they are started with (test/toolkits/activation.py), which the second landing waits for.
+  - Also written: an app's own start token is no longer in the environment its code passes on to what it starts.
+- 2026-12-23T08:28Z First job (20261223-080218-8000, on b28780838): failed on small faults, fixed; the next is queued and goes on to the whole headless check if its first parts pass.
+  - The compositor compiles: 169 unit tests pass, all 10 mutants are caught, and the new step passes on both renderers but for one line whose set-up was wrong.
+  - The framework's native module did not compile (a missing import), so the check of the whole way has judged nothing yet.
+  - Measured: GTK 4.22, Qt 6.11, Firefox 162 and Chromium 159 all use the token they are started with, before their window's first buffer. A second start of Chromium, while it is open, does not: the running process asks for its own. That one is with the coordinator.
+- 2026-12-23T08:53Z Second job (20261223-083200-3881): the case this work started from works under our compositor. A press in a bar on an app that is already open brings it forward with the keyboard, 3 of 3; after a press elsewhere it stays behind, marked.
+  - The compositor's new step passes on both renderers; the framework's tests and the launches part pass.
+  - Failed on the new check's own set-up (a press before the bar was drawn, an old build of its test app). Fixed. The whole headless check has not run yet.
+  - Correction on the toolkits: an ordinary second start of Chromium does hand its token in; only --app does not. The second-start figures are measured again, because the app may have had the keyboard already.
+- 2026-12-23T08:58Z OS coordinator: rouge-dev-app now passes XDG_ACTIVATION_TOKEN on by its name (on main at a2f819832). With a token the app has it and it is on no command line; without one it is absent
+- 2026-12-23T09:57Z The third job passed (a05f6f9f9), read line by line.
+  - The whole headless check: 1,432 PASS on pixman, 1,389 on gles, 0 failed. The activation step alone: 0 failed on both. 169 unit tests, 10 of 10 mutants caught.
+  - The framework's side: the part launch-token, five of five; launches, types, client and core tests pass.
+  - Chromium's second start uses its token as a new window and as a new tab; only --app does not. So the rule by app id is not built, and docs/activation.md says why, with the four lines.
+- 2026-12-23T09:57Z Main is merged into kit/t511-activation (three small joins in the framework, none in the compositor); the head is 1132abdcc, and only the note differs from 036e964ab, which the job in the line checks: units with mutants, the activation step, the framework's parts, then the whole headless check.
+  - The prompt for both outside readers is ready, names masked, 136,450 bytes: the design, activation.rs whole, every other source line as a diff, the functions around it whole, the library's side, the check. The coordinator starts them.
+- 2026-12-23T09:58Z Both outside readers are at work on landing 1; their findings come back through the coordinator in one round.
+  - The landing waits for them, for the job on the merged head and for the owner's answer on offering the protocol to every app.
+  - T609's listener lands first; its one conflict with this branch, in test/headless-check.py, is joined here.
+- 2026-12-23T10:07Z Both outside readers have read landing 1. Nine points to fix and one sentence of the doc to correct; none changes the rule.
+  - The ones that matter to a person: a launch that arrives while the app is still starting now brings its window forward, and one app cannot keep others from asking for attention.
+  - The checks move from the build machine to the hosted runs. The landing still waits for the owner's answer.
+- 2026-12-23T10:11Z Both outside readers have answered on landing 1, and the coordinator checked each point and ruled on it: nine to fix in code, one in the note, three to check. The job on the old head is stopped.
+  - Main is merged again (T609's listener is in it; its one conflict in the check is joined).
+  - Next: the checks first, seen to fail, then the fixes; built on a Linux machine under the shared lock.
+- 2026-12-23T10:25Z The readers' points in the compositor are fixed and committed (5e4283381), each with its check: eight of the activation step's new lines fail on the code the readers had and pass now, on both renderers; 183 unit tests pass.
+  - Counted for a process with all its connections; a token made for no press goes with its client; one that opens something is never dropped for one that does not.
+  - A held button is waited for with no menu left; a token ends with the window it was for.
+  - Found while checking the coordinator's three questions: a key the seat absorbs (held already on another keyboard) named the focused client for an event it was never sent. Fixed, with a check that failed.
+  - The framework's side (a launch held until the app's thread connects, a token's age, the start's token out of the environment) is written; its build and check are running on the Linux machine.
+- 2026-12-23T10:43Z Landing 1, the framework's half is written and checked on the Linux machine (69e9e71c4, not pushed yet).
+  - A launch held until the app's thread connects now brings the window forward once the held events are out.
+  - A launch's token waits ten seconds, then the renderer asks for its own.
+  - The start's own token leaves the process's environment before any of the app's code runs, on whichever thread that is.
+  - The part `launch-token` passes, 7 of 7 lines. Each new rule was then broken on purpose, and its own line failed: `held`, `first` and `start-only`.
+  - The compositor's rules were broken the same way: 15 of 16 were caught. The one that was not (tokens counted whoever made them) has a new line in the activation step, being run now with the whole headless check.

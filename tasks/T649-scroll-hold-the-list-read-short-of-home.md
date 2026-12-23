@@ -1,11 +1,11 @@
 ---
 id: T649
 title: Scroll hold: the list read short of home after the lift, once on a hosted runner
-status: in-progress
+status: done
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:35Z
+updated: 2026-12-23T08:54Z
 ---
 
 ## Goal
@@ -21,7 +21,7 @@ No bound is loosened and no sleep is added as the fix.
 ## Done when
 
 - [x] The cause named with a measurement: pinned runs at 2 and 4 CPUs that reproduce it or show how often it happens
-- [ ] The fault fixed where it is, a run read, landed
+- [x] The fault fixed where it is, a run read, landed
 
 ## Log
 
@@ -49,3 +49,12 @@ No bound is loosened and no sleep is added as the fix.
 - 2026-12-23T07:34Z checked: The cause named with a measurement: pinned runs at 2 and 4 CPUs that reproduce it or show how often it happens
 - 2026-12-23T07:35Z The proof is read: the hold part passed six times pinned to 2 and 4 processors, 320 tries of the new wait with none read short, and a list that does not come home is still caught.
   - It is judged on the hosted machines together with T539's branch, and lands as its own commit.
+- 2026-12-23T08:54Z checked: The fault fixed where it is, a run read, landed
+- 2026-12-23T08:54Z done
+
+## Result
+
+On main as 29834ee8.
+
+- The scroll hold check waits for the list to be home, instead of for an app that has not seen the lift.
+- Run 51283217446 read: no failure on arm64, x86_64 or macOS.

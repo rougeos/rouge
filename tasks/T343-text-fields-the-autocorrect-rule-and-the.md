@@ -1,13 +1,11 @@
 ---
 id: T343
 title: Text fields: the autocorrect rule and the field's correction (stages 2 and 3)
-status: in-progress
+status: done
 owner: spell-check agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T07:28Z
-blocked: Landed (21acae15). Waiting on the owner's variant choice in the thread; nothing to do until it comes.
-waiting: the owner
+updated: 2026-12-23T09:59Z
 preview: canvas kit/t343-variant: Text fields: autocorrect
 ---
 
@@ -66,6 +64,8 @@ Lean: 1
 - 2026-12-23T06:22Z agent: Thank you. Common Slips Too becomes the default, and the switch goes.
   - wifi to wife comes only from Common Typos Too. With Common Slips Too, wifi is left as typed.
   - Correcting from the whole sentence (a model) is a larger step; I've passed it to the kit coordinator to place.
+- 2026-12-23T09:58Z owner: Ok thanks.
+- 2026-12-23T09:58Z agent: Your choice is on main since this morning: "teh" becomes "the", and "wifi" stays as typed. Nothing is needed from you here.
 
 ## Done when
 
@@ -255,3 +255,16 @@ Lean: 1
   - The first job failed on a test of the shipped lists that still held the old rule ('becuase' left alone); it now expects 'because'.
   - Not checked: the canvas entry on a Mac (its Rust changed, so the next Open Preview builds the module first, 162 s last time), and macOS at all.
 - 2026-12-23T07:28Z main (1d35177c, with T639 landed) is merged into kit/t343-variant, now at dcf71d56, pushed [skip ci]. The type checks and the components' Node tests pass; the coordinator starts the workflow run, the first build of the two together.
+- 2026-12-23T08:19Z The owner's choice landed on main as 1741ad7a: 'teh' becomes 'the', 'wifi' stays. My branch's autocorrect files and main's are the same.
+  - My scratch files for it are removed. The branch stays, since the thread's preview opens it.
+  - Still open for the owner in the thread: macOS, Apple's own correction or our rule there too. I am still listening on the thread.
+- 2026-12-23T09:58Z The owner closed the round in the thread, 2026-12-23: "Ok thanks."
+  - Answered with a note that the choice is on main (no reply needed).
+  - It does not answer the macOS question (Apple's own correction as its own task, or our rule there too), asked twice in the thread. Passed to the coordinator to place as its own question; nothing in this task waits on it.
+- 2026-12-23T09:59Z done
+
+## Result
+
+Common slips are corrected as you type ("teh" becomes "the"); a real word such as "wifi" is never changed into another. The owner chose the rule on 2026-12-23 and closed the round.
+
+Correction from the whole sentence by a model is in the kit plan for later, in the owner's words. On macOS, Apple's own correction (D216) is a task of its own.

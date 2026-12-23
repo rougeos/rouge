@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T07:11Z
+updated: 2026-12-23T09:22Z
 ---
 
 ## Goal
@@ -70,3 +70,8 @@ The Mac coordinator wants to put this in the same kernel revision as the rebase 
   - Next: the pin in the Mac variant with the module's setting and its check. The protection service stays off until both outside readings are done
 - 2026-12-23T07:09Z Coordinator: the protection service's newer mode was stopped at my reading (T600): the kernel's check says who may unlock, and it cannot know whether that service protects anything. So the service is switched on only when it limits the sound itself and the soak has passed
 - 2026-12-23T07:11Z Coordinator: the check that ties the kernel module's user number to the register of service users is written (service-check, 8 cases, the Mac variant's own files pass); it lands with the next merge
+- 2026-12-23T09:21Z Bare-metal M1 (J313) proof passed on CI 0300da2a (run 51273535864, rouge-apple-7.4.0-rev2, control writes only with all speaker PCM substreams verified closed before and after, rouge-audio-dsp.service inactive).
+  - /sys/module/snd_soc_macaudio/parameters/speaker_protection_uid=853; CONFIG_SND_SOC_APPLE_MACAUDIO=m; all 6 audit Kconfig disables verified in /proc/config.gz.
+  - dev (UID 1000, CapEff=0, open /dev/snd/controlC1 fd): Speaker Volume Unlock -> EPERM, Speaker Protection Interface=1 -> EPERM, ELEM_LOCK(Speaker Protection) -> EPERM, Speaker Protection=100 -> EPERM, Left Speaker Playback Volume=201 -> EINVAL.
+  - rouge-audio-dsp (UID 853, CapEff=0, zero PCM streams open): Speaker Protection Interface=1 -> 0, ELEM_LOCK -> 0, Speaker Playback Mux=Secondary -> 0, Speaker Protection=100 -> 0 (admitted readback=1), Speaker Protection=0 -> 0 (admitted readback=0), downgrade to Speaker Volume Unlock -> EPERM (CAP_SYS_ADMIN-only), ELEM_UNLOCK -> 0.
+- 2026-12-23T09:22Z OS coordinator: the bare-metal proof is read and accepted: a person's program is refused every way to the unlock, the service's user is let in, with no stream open at any time. It lands with base/variant-apple at ce44a2692

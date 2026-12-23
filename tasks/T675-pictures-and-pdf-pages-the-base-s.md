@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T07:44Z
+updated: 2026-12-23T08:39Z
 ---
 
 ## Goal
@@ -61,3 +61,26 @@ The shape (T640's answer):
   - The large size, 1950 by 1300, costs about 10 ms more than the display size; the reduction is 2 ms on four threads.
   - Ended helpers are gone in under a millisecond, 25 a second.
   - The Flatpak part is being tried in a container before the script goes to the test machine.
+- 2026-12-23T07:52Z The page is brought up to the readers' answer: os/docs/picture-helper.md at e2da60c9a on base/picture-helper, with --kinds, the color field, the caller's checks, the bar as measured on the x86_64 machine, and a recommendation for our apps in a Flatpak. The second script for that machine is ready; the program waits for its figures.
+  - Trial figures, aarch64, not our image: the large size 91 ms against 82; the start holds JavaScript's thread 2 ms; an ended helper is gone in 0.5 ms; a sub-sandbox from Flatpak's portal starts in 37 ms, and a kept one answers in 0.6 ms a file.
+- 2026-12-23T07:52Z A mistake of mine in the shared Linux build machine: I cleaned up my trial container with a podman reset as root, and it also cleared podman's running state for everyone.
+  - Two containers of T106 (t106-box, t106-node) are now recorded as stopped, though their processes still run. Each only runs a sleep. Their files, the images and the volumes are still there.
+  - I have not touched them. Way back, not tried: end the two leftover sleep processes, then podman start both.
+- 2026-12-23T07:56Z The coordinator's answer: build it as the page describes. In a Flatpak one sub-sandbox for each file, by an explicit option of the helper, never by falling back. Added: --background, for thumbnails.
+  - Order: the lab figures in the page; the Flatpak test's wrong flag, as its own commit; the program, its element, its image test.
+- 2026-12-23T07:56Z Coordinator: second measurement on the lab PC read: 84 ms at the panel's size, 96 ms at the large one, 100 ms from inside a Flatpak with a sub-sandbox for each file
+  - The build is approved. Ruled: in a Flatpak one sub-sandbox a file, not a kept one; Poppler's command goes into our own framework extension as a later step; --background for thumbnails
+- 2026-12-23T08:05Z Two commits on the branch.
+  - The page has the test machine's figures, a sub-sandbox for each file in a Flatpak, and --background.
+  - The Flatpak test's sub-sandbox case asks for a sandbox (flag 4), and is judged on Flatpak's own record in it: only the third start may say it is one. The Flatpak tests alone run on GitHub, on main's image.
+  - Next: the program.
+- 2026-12-23T08:14Z The program's first draft is written: the helper, four decoders in the sandbox (JPEG, the picture library, its loader under a stricter filter, a PDF page), their limits and system-call lists. It is about to be built and tried in a container of my own.
+- 2026-12-23T08:19Z The program builds and runs in a container of our own aarch64 image.
+  - Every kind in the page's list comes out at the asked size and color, a turned PDF page, a camera's orientation and an AVIF in Display P3 included.
+  - The probe, in the place of the JPEG decoder, of the picture library's loader and of Poppler's command, reaches no file, bus, network, process or environment of the user; run plainly it reaches all of them.
+  - A decoder that never ends is stopped by the time limit. When the reader goes, or the caller is killed, nothing of it is left after 0.02 s.
+  - Not tried yet: in a unit, on x86_64, in a Flatpak, damaged files at random, timings.
+- 2026-12-23T08:23Z The program, its element (TEST image only) and the image test G11 are on the branch. A run builds both architectures and runs G7's machine, which holds G11.
+  - 1,500 files damaged at random, of every kind, each gave a picture or one line of error; none ended a decoder in an unexplained way.
+  - A bomb of a PNG, an SVG that expands for ever, a JPEG over 200 megapixels and a locked PDF each give their own error.
+- 2026-12-23T08:39Z The branch's first run is under way (51285949364). Meanwhile the program is tried in a VM of main's aarch64 TEST image, with the built files laid over: units, the font cache, a Flatpak.

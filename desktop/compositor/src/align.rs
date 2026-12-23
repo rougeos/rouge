@@ -19,6 +19,9 @@
 //! - **The hold** lasts `hold` points of the pointer's travel past the line.
 //!   It lets go when that is used up, when the pointer's speed is over
 //!   `pass_speed`, or when the key in Option's place (Alt) is held.
+//! - **Only arriving at a line holds.** A pointer that arrives slowly and
+//!   stops on it is held when it goes on; a window that a fast drag leaves
+//!   exactly on a line is where the person put it, and goes on freely.
 //! - **After letting go**, a moved window goes on from the line at the
 //!   pointer's pace and does not catch up: the pointer keeps its lead (the
 //!   slip), as on macOS. Travel back during a hold lets go at once, and what
@@ -836,6 +839,64 @@ mod tests {
     }
 
     #[test]
+    fn a_first_motion_onto_a_line_is_not_fast() {
+        // Pressed 4 points from the line; the first motion, 4 points in 8 ms
+        // (500 a second but for the shortest interval), lands on it: held.
+        let sc = scene(&[r(700, 120, 300, 260)]);
+        let mut d = Drag::new(396, 150);
+        d.st = Hold::pressed(d.pointer, 1000);
+        assert_eq!(d.step(&sc, 4.0, 0.0, 8).x, 400);
+        assert!(d.st.is_held(0));
+        let xs: Vec<i32> = (0..60).map(|_| d.step(&sc, 1.0, 0.0, 16).x).collect();
+        assert_eq!((xs[31], xs[32]), (400, 401), "{xs:?}");
+    }
+
+    #[test]
+    fn a_still_pointer_stays_held() {
+        // Slowly onto the line, or 10 points past it, then still for 300 ms
+        // (a motion that goes nowhere), then on: 32 points of travel in all.
+        for past in [0, 10] {
+            let sc = scene(&[r(700, 120, 300, 260)]);
+            let mut d = Drag::new(340, 150);
+            d.run_x(&sc, 60 + past, 1.0);
+            assert_eq!(d.step(&sc, 0.0, 0.0, 300).x, 400);
+            let xs = d.run_x(&sc, 60, 1.0);
+            assert_eq!((xs[31 - past], xs[32 - past]), (400, 401), "{past} past: {xs:?}");
+        }
+    }
+
+    #[test]
+    fn a_fast_drag_that_stops_on_a_line_goes_on_freely() {
+        let sc = scene(&[r(700, 120, 300, 260)]);
+        let mut d = Drag::new(340, 150);
+        for _ in 0..60 {
+            d.step(&sc, 1.0, 0.0, 1);
+        }
+        assert_eq!((d.frame.loc.x, d.st.is_held(0)), (400, false));
+        d.step(&sc, 0.0, 0.0, 300);
+        assert_eq!(d.run_x(&sc, 40, 1.0), (401..=440).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_window_that_only_covers_gives_no_line() {
+        let sc = Scene { others: vec![(r(700, 120, 300, 260), false)], outputs: vec![(out_rect(), out_rect())] };
+        let mut d = Drag::new(340, 150);
+        let xs = d.run_x(&sc, 120, 1.0);
+        assert_eq!(xs, (341..=460).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_covered_edge_on_the_same_side_does_not_count() {
+        // Touching two windows whose left edges are at 700 and 660, the one
+        // at 660 above the other and over its left edge.
+        let sc = scene(&[r(700, 420, 500, 260), r(660, 420, 100, 260)]);
+        let mut d = Drag::new(640, 220);
+        let xs = d.run_x(&sc, 120, 1.0);
+        assert_eq!(held_for(&xs, 660), 32, "{xs:?}");
+        assert_eq!(held_for(&xs, 700), 0, "{xs:?}");
+    }
+
+    #[test]
     fn the_default_gap_is_between_windows_only() {
         // Meeting another window: 1 point short of it.
         let sc = scene(&[r(700, 120, 300, 260)]);
@@ -843,6 +904,11 @@ mod tests {
         d.s = Align::DEFAULT;
         let xs = d.run_x(&sc, 120, 1.0);
         assert_eq!(held_for(&xs, 399), 32, "{xs:?}");
+        // From its other side, moving left to its right edge at 700.
+        let mut d = Drag::new(760, 320);
+        d.s = Align::DEFAULT;
+        let xs = d.run_x(&scene(&[r(500, 300, 200, 200)]), 100, -1.0);
+        assert_eq!(held_for(&xs, 701), 32, "{xs:?}");
         // The screen's side: on it.
         let sc = scene(&[]);
         let mut d = Drag::new(940, 150);
@@ -883,20 +949,27 @@ mod tests {
     /// on the moving edges, by (dx, dy) a step at 50 points a second; the
     /// frame each step (asked, not committed).
     fn resize(sc: &Scene, edges: u32, n: usize, dx: f64, dy: f64) -> Vec<Rect> {
+        resize_with(sc, &GAP0, edges, n, dx, dy, |_| (20, false))
+    }
+
+    /// The same with the settings given, and each step's time after the last
+    /// (ms) and whether Alt is held at it.
+    fn resize_with(sc: &Scene, s: &Align, edges: u32, n: usize, dx: f64, dy: f64, how: impl Fn(usize) -> (u32, bool)) -> Vec<Rect> {
         let start = r(340, 150, 300, 200);
         let mut st = Hold::default();
         let mut now = start;
         let mut t = 0u32;
         let (mut px, mut py) = (0.0, 0.0);
         let mut out = vec![];
-        for _ in 0..n {
+        for k in 0..n {
+            let (ms, pass_key) = how(k);
             px += dx;
             py += dy;
-            t += 20;
+            t += ms;
             let (x0, x1) = (start.loc.x as f64, (start.loc.x + start.size.w) as f64);
             let (y0, y1) = (start.loc.y as f64, (start.loc.y + start.size.h) as f64);
             let want = p(if edges & 4 != 0 { x0 + px } else { x1 + px }, if edges & 1 != 0 { y0 + py } else { y1 + py });
-            let e = aligned_edges(edges, want, now, sc, &GAP0, &mut st, p(px, py), t, false);
+            let e = aligned_edges(edges, want, now, sc, s, &mut st, p(px, py), t, pass_key);
             let (mut a, mut b) = (span(start, 0), span(start, 1));
             if edges & 4 != 0 { a.0 = e.x.round() as i32 } else if edges & 8 != 0 { a.1 = e.x.round() as i32 }
             if edges & 1 != 0 { b.0 = e.y.round() as i32 } else if edges & 2 != 0 { b.1 = e.y.round() as i32 }
@@ -935,6 +1008,38 @@ mod tests {
         let ends: Vec<(i32, i32)> = fs.iter().map(|f| (f.loc.x + f.size.w, f.loc.y + f.size.h)).collect();
         assert_eq!(ends.iter().filter(|e| e.0 == 700).count() - 1, 32, "{ends:?}");
         assert_eq!(ends.iter().filter(|e| e.1 == 400).count() - 1, 32, "{ends:?}");
+    }
+
+    #[test]
+    fn a_fast_resize_and_the_key_pass() {
+        let sc = scene(&[r(700, 120, 300, 260)]);
+        let ends = |fs: Vec<Rect>| fs.iter().map(|f| f.loc.x + f.size.w).collect::<Vec<i32>>();
+        // 3 ms a point, 333 a second; then slowly with Alt held.
+        let fast = ends(resize_with(&sc, &GAP0, 8, 120, 1.0, 0.0, |_| (3, false)));
+        assert_eq!(fast, (641..=760).collect::<Vec<_>>());
+        let alt = ends(resize_with(&sc, &GAP0, 8, 120, 1.0, 0.0, |_| (20, true)));
+        assert_eq!(alt, (641..=760).collect::<Vec<_>>());
+        // Alt pressed 10 points into the hold: under the pointer at once.
+        let late = ends(resize_with(&sc, &GAP0, 8, 80, 1.0, 0.0, |k| (20, k >= 70)));
+        assert_eq!((late[69], late[70]), (700, 711), "{late:?}");
+    }
+
+    #[test]
+    fn a_resized_edge_stops_the_gap_short_of_a_window() {
+        // Right edge to a left edge at 700, left edge to a right edge at 300.
+        let sc = scene(&[r(700, 120, 300, 260), r(100, 120, 200, 260)]);
+        let fs = resize_with(&sc, &Align::DEFAULT, 8, 120, 1.0, 0.0, |_| (20, false));
+        assert_eq!(held_for(&fs.iter().map(|f| f.loc.x + f.size.w).collect::<Vec<_>>(), 699), 32);
+        let fs = resize_with(&sc, &Align::DEFAULT, 4, 120, -1.0, 0.0, |_| (20, false));
+        assert_eq!(held_for(&fs.iter().map(|f| f.loc.x).collect::<Vec<_>>(), 301), 32);
+    }
+
+    #[test]
+    fn a_resize_step_longer_than_the_hold_goes_to_the_pointer() {
+        let sc = scene(&[r(700, 120, 300, 260)]);
+        let end = |dx: f64| resize(&sc, 8, 1, dx, 0.0)[0].size.w + 340;
+        assert_eq!(end(92.0), 700, "32 past the line: held");
+        assert_eq!(end(93.0), 733, "33 past it: under the pointer");
     }
 
     #[test]
