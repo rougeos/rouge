@@ -34,6 +34,13 @@ Linux:
 
     python3 packages/components/test/material.py     # after building test/app/appWindow.tsx
 
+A picture of the screen is the compositor's last composed frame, and the app's own report (its
+`window` and `node` answers) is a step ahead of it: the app reports a state once it has drawn and
+committed that frame, and the compositor composes it at its next frame (paced to the refresh, after
+any blur), so a picture taken at once may still show the frame before. A case that judges pixels
+after an app's report waits for them in the compositor's frames (`frames`, then `picture`), a few
+frames at most, and never for a fixed pause: on-again-shown and the jump case's rest do.
+
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import os, shutil, sys, tempfile, time
 
