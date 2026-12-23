@@ -20,7 +20,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
 import type { HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { batteryFull, bellOff, folder, layoutGrid, messageCircle, slidersHorizontal, volume2, wifi } from "@rouge-kit/icons";
+import { asterisk, batteryFull, bellOff, folder, layoutGrid, messageCircle, slidersHorizontal, volume2, wifi } from "@rouge-kit/icons";
 import { CommandMenuBar, Icon, MenuBar, Pressable, Text, type IconProps } from "@rouge-kit/components";
 import { useCommandRegistry, type CommandRegistry } from "@rouge-kit/commands";
 import { FILES_KEYMAP, FILES_MENUS } from "../files/commands.ts";
@@ -28,6 +28,7 @@ import { Files } from "../files/files.tsx";
 import { Messages } from "../messages/messages.tsx";
 import { MENUS, type AppId, type AppMenu } from "./menus.ts";
 import { strings } from "./strings.ts";
+import { batteryGlyph, WIFI_FAN } from "./barGlyphs.ts";
 import type { BarFrame } from "./screen-corners.ts";
 
 //
@@ -131,6 +132,14 @@ export interface DesktopCropMotion {
   readonly zoomFrom: number;
   /** How long after the edge starts the content starts to appear, in milliseconds. */
   readonly revealDelay: number;
+  /** The edge's spring when closing; the edge's own when absent (T291: the standard motion's
+   *  Move is shorter on the way back). */
+  readonly edgeOut?: [number, number];
+  /** The content's spring as it is revealed, and as it is hidden; when absent, the zoom is on the
+   *  edge's spring and the fade on its own 0.25 s curve (T291: the standard motion's Appear puts
+   *  both on one spring). */
+  readonly reveal?: [number, number];
+  readonly revealOut?: [number, number];
 }
 
 /** With the black bar (T133): the desktop's rounded area cropped from its end to show a panel on
@@ -255,13 +264,20 @@ const CropAppear = tiwi.view`
   h-full
 
   ${{
-    moves: `
-      enter-fade
-      exit-fade
-      blur-fade
-      duration-250
-      ease-out
-    `,
+    fade: {
+      curve: `
+        enter-fade
+        exit-fade
+        blur-fade
+        duration-250
+        ease-out
+      `,
+      spring: `
+        enter-fade
+        exit-fade
+        blur-fade
+      `,
+    },
   }}
 `;
 
@@ -346,6 +362,12 @@ const MenuTitleBox = tiwi(Pressable)`
         open:bg-white/12
       `,
     },
+    // The clock on the black bar: its box reaches 8 pt past the time on both sides, so that the
+    // time's ink sits where the menu bar's does (T430: 12 pt after the battery, 16 pt from the
+    // screen's end), and the box's highlight spreads around it.
+    flush: `
+      -mx-2
+    `,
   }}
 `;
 
@@ -401,6 +423,16 @@ const AppName = tiwi.view`
 
 const Spacer = tiwi.view`
   grow
+`;
+
+// The system menu's place at the black bar's very start, as the menu bar has it (T430): the icon
+// set's asterisk, a placeholder, in a 24 pt box with 8 pt sides.
+const SystemMark = tiwi.view`
+  flex
+  flex-row
+  items-center
+  h-6
+  px-2
 `;
 
 const StatusRow = tiwi.view`
@@ -576,9 +608,21 @@ const Status: FC<StatusProps> = props => {
   const isBlack = useContext(OnBlack);
   return (
     <StatusRow role="group" aria-label={strings.status} $ink={isBlack ? "black" : "plain"}>
-      <view role="image" aria-label={strings.wifi}><Icon icon={wifi} size={16} stroke={1.75} /></view>
-      <view role="image" aria-label={strings.volume}><Icon icon={volume2} size={16} stroke={1.75} /></view>
-      <view role="image" aria-label={strings.battery}><Icon icon={batteryFull} size={16} stroke={1.75} /></view>
+      {isBlack ? (
+        // The black bar's icons are the menu bar's (T430): Wi-Fi as its fan, sound filled, the
+        // battery drawn to its level (82%, the bar's own canvas's).
+        <>
+          <view role="image" aria-label={strings.wifi}><Icon icon={WIFI_FAN} isFilled size={16} /></view>
+          <view role="image" aria-label={strings.volume}><Icon icon={volume2} isFilled size={16} /></view>
+          <view role="image" aria-label={strings.battery}><Icon icon={batteryGlyph(82, false, 1.75)} isFilled size={16} /></view>
+        </>
+      ) : (
+        <>
+          <view role="image" aria-label={strings.wifi}><Icon icon={wifi} size={16} stroke={1.75} /></view>
+          <view role="image" aria-label={strings.volume}><Icon icon={volume2} size={16} stroke={1.75} /></view>
+          <view role="image" aria-label={strings.battery}><Icon icon={batteryFull} size={16} stroke={1.75} /></view>
+        </>
+      )}
       {controlCenter ? (
         <MenuTitleBox ref={controlCenter.focusRef} label={strings.quick.controlCenter} isOpen={controlCenter.isOpen} popup="dialog" testID={`${testID}-control-center`} $look={isBlack ? "black" : "plain"} onPress={controlCenter.onPress}>
           <Icon icon={slidersHorizontal} size={16} stroke={1.75} />
@@ -586,7 +630,7 @@ const Status: FC<StatusProps> = props => {
       ) : null}
       {clock?.isDoNotDisturb ? <view role="image" aria-label={strings.notifications.doNotDisturbOn}><Icon icon={bellOff} size={16} stroke={1.75} /></view> : null}
       {clock ? (
-        <MenuTitleBox ref={clock.focusRef} label={clock.hasControls ? strings.notifications.centerAndControls : strings.notifications.center} isOpen={clock.isOpen} popup="dialog" testID={`${testID}-clock`} $look={isBlack ? "black" : "plain"} onPress={clock.onPress}>
+        <MenuTitleBox ref={clock.focusRef} label={clock.hasControls ? strings.notifications.centerAndControls : strings.notifications.center} isOpen={clock.isOpen} popup="dialog" testID={`${testID}-clock`} $look={isBlack ? "black" : "plain"} $flush={isBlack} onPress={clock.onPress}>
           {clock.hasControls && clock.hasControlsIcon ? <ClockIcon role="none"><Icon icon={slidersHorizontal} size={16} stroke={1.75} /></ClockIcon> : null}
           <Text $tone={isBlack ? "inherit" : undefined}>{strings.clockText}</Text>
         </MenuTitleBox>
@@ -615,7 +659,7 @@ const CropColumn: FC<CropColumnProps> = props => {
     setIsRevealed(false);
     // A critically damped spring is within half a point of 400 from rest after 1.5 times its
     // duration.
-    const t = setTimeout(() => setIsShown(false), motion ? motion.edge[0] * 1500 : 0);
+    const t = setTimeout(() => setIsShown(false), motion ? (motion.edgeOut ?? motion.edge)[0] * 1500 : 0);
     return () => clearTimeout(t);
   }, [isOpen]);
   const isFull = motion ? isRevealed && isOpen : isOpen;
@@ -631,8 +675,14 @@ const CropColumn: FC<CropColumnProps> = props => {
 
   return (
     <CropPanel role="none" style={{ abs: [screenWidth - width, top], w: width, h: screenHeight - top }}>
-      <CropReveal role="none" spring={motion?.edge} style={{ scale: isFull ? 1 : zoom, transformOrigin: "top" }} testID={`${testID}-reveal`}>
-        {isFull ? <CropAppear role="none" testID={`${testID}-appear`} $moves={!!motion}>{panel}</CropAppear> : null}
+      <CropReveal role="none" spring={motion && (isFull ? motion.reveal ?? motion.edge : motion.revealOut ?? motion.edge)} style={{ scale: isFull ? 1 : zoom, transformOrigin: "top" }} testID={`${testID}-reveal`}>
+        {isFull ? (
+          // On the standard motion the fade is on Appear's spring, the zoom's, with no curve of
+          // its own beside it: an element has one spring for its entrance and its exit, so the
+          // fade leaves on Appear's 0.25 s too, not on its 0.2 s out (kit/docs/motion.md, "What
+          // the framework cannot do yet").
+          <CropAppear role="none" spring={motion?.reveal} testID={`${testID}-appear`} $fade={!motion ? undefined : motion.reveal ? "spring" : "curve"}>{panel}</CropAppear>
+        ) : null}
       </CropReveal>
     </CropPanel>
   );
@@ -704,7 +754,7 @@ export const Desktop: FC<DesktopProps> = props => {
     ? { corners: [f!.area, c.edgeRadius, c.edgeRadius, f!.area], mr: c.isOpen ? c.width : 0 }
     : { radius: f?.area };
   const below = (node: ReactNode) => (isBlack ? (
-    <RoundedArea role="none" testID={`${testID}-area`} spring={c?.motion?.edge} style={areaStyle}>
+    <RoundedArea role="none" testID={`${testID}-area`} spring={c?.motion && (c.isOpen ? c.motion.edge : c.motion.edgeOut ?? c.motion.edge)} style={areaStyle}>
       {c ? <AreaContent role="none" style={{ w: c.screenWidth }}>{node}</AreaContent> : node}
       {c?.isOpen ? (
         <CropShield role="button" aria-label={strings.notifications.closeColumn} focusable={false} testID={`${testID}-shield`} onPress={c.onDesktopPress} />
@@ -719,6 +769,7 @@ export const Desktop: FC<DesktopProps> = props => {
       {hasBar ? (
         <OnBlack.Provider value={isBlack}>
         <TopBar role="group" aria-label={strings.menuBar} testID={`${testID}-menubar`} $look={f?.look ?? "plain"} style={frameStyle}>
+          {isBlack ? <SystemMark role="image" aria-label={strings.systemMenu}><Icon icon={asterisk} size={16} stroke={1.75} /></SystemMark> : null}
           {focused ? (
             <>
               <AppName role="none"><Text $weight="semibold" $tone={isBlack ? "inherit" : undefined} testID={`${testID}-app-name`}>{MENUS[focused].name}</Text></AppName>

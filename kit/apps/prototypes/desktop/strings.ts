@@ -3,6 +3,7 @@ export const strings = {
   desktop: "Desktop",
   screen: "Screen",
   menuBar: "Menu Bar",
+  systemMenu: "System Menu",
   dock: "Dock",
   taskbar: "Taskbar",
   status: "Status",
