@@ -1,11 +1,11 @@
 ---
 id: T563
 title: Compositor: window corners at a fractional scale on the cpu painter
-status: queued
-owner: coordinator
+status: in-progress
+owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T08:55Z
+updated: 2026-12-23T10:42Z
 ---
 
 ## Goal
@@ -33,3 +33,7 @@ It is not fixed inside the blur's work: the corner pieces are drawn for the outp
   - Likely cause, from reading the code, not confirmed: the mask path refuses a buffer shown through a viewport (mask_refusal in desktop/compositor/src/frames.rs), the limit T377 states.
   - The compositor says its reason once in its log (cannot round its corners on this renderer): to be read from the next run that keeps that log.
   - Who meets it: a virtual machine at scale 2, which is how people will first try the system (kit coordinator).
+- 2026-12-23T10:33Z assigned: t530-blur
+- 2026-12-23T10:33Z Given to the agent that did the blur, scale 2 first: a virtual machine without a graphics card shows our own apps with square corners.
+- 2026-12-23T10:33Z started
+- 2026-12-23T10:42Z Started on kit/t563-cpu-corners, from main 498922b59. Before any change: the unchanged compositor is being built in the arm64 Linux machine, to get its own word for the square corners of a real app's window at scale 2, and today's corner and frame cost at 1, 1.25, 1.5, 1.75 and 2.

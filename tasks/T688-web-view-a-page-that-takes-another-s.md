@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:53Z
+updated: 2026-12-23T10:31Z
 ---
 
 ## Goal
@@ -34,3 +34,6 @@ Found by the agent of T642 while fixing the same fault in pictures (T672).
   - The renderer forgets a name as soon as no element has it, so a page shown after a frame with none in its place is told too. The box kept here is forgotten by the same rule.
   - The check needs a producer with no web engine: one of the checks' own paints a color at the size it is told. It is in the checks' build of the native module only (test-hooks), and the check runs on the GPU painter, the only one that draws surfaces.
   - The size is handed on after the layout, not from inside the view's build: an engine is not called there, and a box that the same change resizes is told once, as it ends up.
+- 2026-12-23T10:30Z The check shows the fault on main's code (job 20261223-095255-2a18): 6 FAIL. The other source and the new element are told nothing and stay blank; the first source, back in a box made larger meanwhile, is drawn at its old size.
+  - The fix has not run: it did not compile (a parameter hid a function of the same name). Corrected, and a second job is queued: 20261223-103037-1e63.
+- 2026-12-23T10:31Z The coordinator started the full run on b8cc34c88 (arm64 and x86_64), which compiles the fix and runs the check with all the others. The queued remote job 20261223-103037-1e63 is stopped, unrun. Nothing is pushed to the branch until the run ends.

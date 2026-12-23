@@ -5,7 +5,7 @@ status: in-progress
 owner: t135-draggable
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T10:20Z
+updated: 2026-12-23T10:39Z
 parent: T115
 ---
 
@@ -402,3 +402,4 @@ Lean: 1
   - 6 are main's change of the sidebars (9b02bc863, T539): the same boxes and pixel counts.
   - The other 2 are the desktop entry: T539's sidebar, and an area that ends where the "Dragging" switch did, which step 2 removes on purpose. Step 2's own picture is still to be looked at.
   - The coordinator started the full hosted run 51307388495 on kit/t135-adopt at 9413ca927; no push there meanwhile.
+- 2026-12-23T10:39Z The hosted run 51307388495 on 9413ca927 has one failure so far, assistive.tree.tables: the stored tree lacks the button that the late-app check presses ("Slow Widths"). That one line is added, committed and not pushed: the push waits until behaviour-2 has ended and the job 20261223-101638-02c4 is read.
