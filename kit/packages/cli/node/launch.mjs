@@ -60,20 +60,30 @@ const here = dirname(fileURLToPath(import.meta.url));
 // worker file named from here would not exist there. It imports the app's bundle, which then runs
 // in the worker as it would as the worker's own file (the same workerData, argv and environment);
 // a bundle that fails while loading ends the start with the line and the status failStart gives
-// (start-failure.mjs). Text that esbuild leaves alone: `require` here is the worker's own.
+// (start-failure.mjs). So does a thread that ends once the bundle has loaded and before the app draws:
+// what the app awaits first failed, or it gave up (`process.exit`). Nothing else would hear of it: the
+// renderer reports the thread's end only from the first `render` on (`__kitReportsAppErrors`,
+// packages/react/src/reconciler.ts), and this process would stay with no window (T306). Text that
+// esbuild leaves alone: `require` here is the worker's own.
 const APP_WORKER = `
 const { workerData } = require("node:worker_threads");
 const { writeSync } = require("node:fs");
 const { pathToFileURL } = require("node:url");
 const host = () => require(process.env.KIT_ADDON);
-import(pathToFileURL(workerData.bundle).href).then(() => host().appLoaded?.(true), (e) => {
+const end = (why, code) => {
   host().appLoaded?.(false);
   try {
-    writeSync(2, "kit-react start: the app's bundle " + workerData.bundle + " failed to load: " + (e?.stack ?? e) + "\\n");
+    writeSync(2, "kit-react start: the app's bundle " + workerData.bundle + " " + why + "\\n");
   } finally {
-    host().exitNow(1);
+    host().exitNow(code);
   }
+};
+let failure = "";
+process.on("uncaughtExceptionMonitor", (e) => { failure = ": " + (e?.stack ?? e); });
+process.on("exit", (code) => {
+  if (!globalThis.__kitReportsAppErrors) end("ended before it drew anything, with status " + code + failure, code);
 });
+import(pathToFileURL(workerData.bundle).href).then(() => host().appLoaded?.(true), (e) => end("failed to load: " + (e?.stack ?? e), 1));
 `;
 
 // The design language's fonts (committed in kit/fonts/files), used when they are there and the

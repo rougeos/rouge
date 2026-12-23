@@ -3,6 +3,8 @@
 // - `render`: its first render throws;
 // - `effect`: an effect of its first render throws;
 // - `start`: what it awaits before it renders is rejected, and nothing of its own catches it;
+// - `exit`: it gives up before it renders, with a status of its own;
+// - `wait`: it renders nothing yet, and then a timer throws;
 // - `update`: a later render throws, once its first frame is on screen.
 import { useEffect, useState, type FC } from "react";
 import { render, Window } from "@rouge-kit/react";
@@ -36,6 +38,9 @@ const App: FC = () => {
     if (FAILS === "effect") {
       throw new Error("thrown in the first effect");
     }
+    if (FAILS === "wait") {
+      setTimeout(() => { throw new Error("thrown while it had nothing to show"); }, 300);
+    }
     if (FAILS === "update") {
       setTimeout(() => setIsUpdated(true), 1000);
     }
@@ -45,6 +50,9 @@ const App: FC = () => {
   }
   if (isUpdated) {
     throw new Error("thrown in a later render");
+  }
+  if (FAILS === "wait") {
+    return null;
   }
   return (
     <Window onClose={() => process.exit(0)}>
@@ -56,6 +64,9 @@ const App: FC = () => {
 const start = async () => {
   if (FAILS === "start") {
     await Promise.reject(new Error("rejected before the first render"));
+  }
+  if (FAILS === "exit") {
+    process.exit(3);
   }
   render(<App />);
 };

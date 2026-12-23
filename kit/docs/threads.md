@@ -210,8 +210,8 @@ click. Now:
 - with no window on screen there is nothing to draw busy and nobody to close it, so the process ends
   with status 1, and what started it starts it again (T809): our compositor a piece of the
   desktop, its unit an app kept without its window. A window still held for its first content is
-  not on screen either (T306): an app whose start awaits something that fails, before its first
-  render, ends the same way. The same holds when a kept app's thread ended under its window, once
+  not on screen either (T306): an app that has rendered nothing yet when an error ends its thread
+  ends the same way. The same holds when a kept app's thread ended under its window, once
   the person closes it;
 - the canvas's control API logs `{"event":"control-closed",…}` when its record and socket go
   with the thread, or as the process ends (`onClosing`).
@@ -237,6 +237,10 @@ code, in each thread model and in dev mode (`packages/cli/node/start-failure.mjs
   it (`os/elements/kit/launcher.bst`); the part `start-failures` builds it that way and starts
   apps through it. Closing the window would not do: the renderer then ends the process itself,
   with status 0, and nothing after the drawing loop runs.
+- a worker that ends after the bundle has loaded and before the app's first `render` ends the process
+  too, with its own status and a line that gives the error, if there was one (T306): what the app
+  awaited first was rejected, or it called `process.exit`, which in a worker ends the worker alone.
+  From the first `render` on, the renderer and the native module see to it (above).
 Before, such a start opened a window that stayed blank, printed nothing and never ended: the
 worker's error was an event for a thread that runs no JavaScript. The check is the behaviour part
 `start-failures` (`packages/cli/test/start_failures.py`).

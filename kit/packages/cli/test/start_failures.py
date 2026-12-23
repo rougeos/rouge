@@ -23,8 +23,10 @@ The cases:
   database could not be opened);
 - `first-render`, `first-effect`: a bundle that loads, whose first render throws, or an effect of
   it, in the worker model and on the interface thread (`-interface`); `first-start`: one whose own
-  start is rejected before it renders. No window was ever shown for any of them, so a process that
-  went on would be one nobody sees (app/startFailure.tsx, T306);
+  start is rejected before it renders; `first-wait`: one that has rendered nothing yet when a timer
+  of its own throws; `first-exit`: one that ends itself before it renders, with the status it
+  gives, which the worker's own exit would lose. No window was ever shown for any of them, so a
+  process that went on would be one nobody sees (app/startFailure.tsx, T306);
 - `later-render`: a render that throws once the first frame is on screen does not end the app: its
   window is there, for the person to close;
 - `kept.windowless-render`, `kept.later-render`: an app that runs without a window, whose first
@@ -101,11 +103,11 @@ def failed_loudly(name, args, path, window, cwd=WORK, cli=CLI, env=None):
           and path in seen["stderr"] and in_time, seen)
 
 
-def failed_unseen(name, fails, error, args=(), cwd=WORK):
-    """An app with no window on screen ends within the limit of its error, with a failing code and
-    the error in what it printed."""
+def failed_unseen(name, fails, error, args=(), cwd=WORK, code=1):
+    """An app with no window on screen ends within the limit of its error, with a failing code (1,
+    or the app's own) and the error in what it printed."""
     seen = start(name, ["start", "--bundle", FAILING, *args], cwd, env={"KIT_TEST_FAILS": fails}, failure=re.compile(re.escape(error)))
-    check(f"start-failures.{name}", isinstance(seen["code"], int) and seen["code"] != 0
+    check(f"start-failures.{name}", seen["code"] == code
           and seen["after_error_s"] is not None and seen["after_error_s"] <= LIMIT_S, seen)
 
 
@@ -157,6 +159,9 @@ def main():
             failed_unseen(f"first-render{thread}", "render", "thrown in the first render", args)
             failed_unseen(f"first-effect{thread}", "effect", "thrown in the first effect", args)
             failed_unseen(f"first-start{thread}", "start", "rejected before the first render", args)
+            failed_unseen(f"first-wait{thread}", "wait", "thrown while it had nothing to show", args)
+        # On the interface thread this is Node's own exit, and prints nothing.
+        failed_unseen("first-exit", "exit", "ended before it drew anything, with status 3", code=3)
         kept = os.path.join(WORK, "kept")
         os.makedirs(kept)
         write(os.path.join(kept, "package.json"), '{"name": "kept", "kit": {"id": "com.rougeos.test.KeptFailure", "runsWithoutWindow": true}}\n')
