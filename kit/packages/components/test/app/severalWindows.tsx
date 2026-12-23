@@ -16,10 +16,10 @@
 // SEVERAL_IDS are the windows of a visible start (none by default: the first `set` opens the first).
 import { appendFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
-import { useContext, useEffect, useState, type FC } from "react";
+import { useContext, useEffect, useLayoutEffect, useState, type FC } from "react";
 import { Button, Menu, TextInput, WindowFrame } from "@rouge-kit/components";
 import {
-  addKeyListener, isWindowlessStart, notifyOnNextCommit, onClosing, onLaunch, quit, render, setUnfinishedWork, SurfaceContext, Window, type WindowSize,
+  addKeyListener, isWindowlessStart, native, notifyOnNextCommit, onClosing, onLaunch, quit, render, setUnfinishedWork, SurfaceContext, Window, type WindowSize,
 } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
@@ -74,6 +74,8 @@ const Content: FC<ContentProps> = props => {
   const [ticks, setTicks] = useState(0);
   const surface = useContext(SurfaceContext);
   useEffect(() => addKeyListener(({ key }) => note({ event: "key", id, key }), surface), [id, surface]);
+  // As its `<CommandWindow>` would.
+  useLayoutEffect(() => native.publishCommands(() => ({ menus: [`Menus of ${id}`] }), surface), [id, surface]);
   useEffect(() => {
     fromSocket.tick[id] = () => setTicks((n) => n + 1);
   }, [id]);

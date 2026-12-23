@@ -98,7 +98,7 @@ pub fn handle(ins: &dyn Inspector, op: &str, v: &Value) -> Option<Result<Value, 
             None => Err("node needs an id".into()),
         },
         "nodes" => ins.read_core(Box::new(|c: CoreView| Ok(describe::nodes_json(c.tree)))),
-        "commands" => ins.read_core(Box::new(|c: CoreView| Ok(c.tree.commands.clone()))),
+        "commands" => ins.root(surface).and_then(|root| ins.read_core(Box::new(move |c: CoreView| Ok(c.tree.commands_in(root).clone())))),
         "resize" => {
             let n = |k: &str| v.get(k).and_then(Value::as_f64).filter(|x| *x >= 1.0).map(|x| x as f32);
             match (n("width"), n("height")) {

@@ -10,6 +10,8 @@ Two windows, `a` the app's first and `b` opened after it:
   it was. `.minimum`: each has its own smallest size.
 - `.keys`: a key goes to the window that has the keyboard, and no other hears it. `.field`: so does
   what is typed into a field. `.press`: a press is of the window under the pointer.
+- `.commands`: each has the commands it published, and a request that names none is answered with those of
+  the window used last.
 - `.menu`: a menu opens in its own window, is of that one to the display server and to the inspect
   interface, and Escape closes it alone.
 - `.frames`: what changes in `b` draws no frame in `a`, and the other way round. `.title`: a title is
@@ -287,6 +289,9 @@ def input_goes_to_its_window(s, at):
     wait_for(lambda: s.events("press"), 3, 0.02)
     s.rest("a", "b")
     labels = [s.said(i, f"press-{i}") for i in "ab"]
+    published = {i: s.a.inspect.call("commands", surface=i) for i in "ab"}
+    last = s.a.inspect.call("commands")
+    judge(f"{at}.commands", published == {i: {"menus": [f"Menus of {i}"]} for i in "ab"} and last == published["b"], {"published": published, "used_last": last}, s)
     judge(f"{at}.press", [e["id"] for e in s.events("press")] == ["b"] and labels == ["pressed 0", "pressed 1"], {"labels": labels}, s)
 
 

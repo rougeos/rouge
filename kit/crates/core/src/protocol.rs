@@ -11,7 +11,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::NodeId;
+use crate::{NodeId, ROOT};
 use crate::styles::{Drawing, StyleTable};
 use crate::system_menu::SystemMenu;
 
@@ -140,10 +140,10 @@ pub enum Op {
     /// follows in the frame that draws this batch, with no element rebuilt (a table's column
     /// widths, bound by every row).
     SetValue { name: String, value: f32 },
-    /// Publish the app's commands as this window has them now: their state, their shortcuts and
+    /// Publish the app's commands as the window whose node is `root` ([`ROOT`]: the app's one) has them now: their state, their shortcuts and
     /// its menus (`docs/commands.md`, "What the core holds"). The core keeps the last one whole,
     /// for the inspect interface (`commands`) and, later, for the shell's menu bar.
-    Commands { doc: Value },
+    Commands { root: NodeId, doc: Value },
 }
 
 /// One commit: the operations an interface sends together, applied before the next frame.
@@ -369,7 +369,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
                 Op::Records { id: id_at(a, 1)?, start: u64_at(a, 2) as usize, delete: u64_at(a, 3) as usize, records, drawings }
             }
             "sv" => Op::SetValue { name: str_at(a, 1), value: f32_at(a, 2) },
-            "cm" => Op::Commands { doc: a.get(1).cloned().unwrap_or(Value::Null) },
+            "cm" => Op::Commands { root: if a.len() > 2 { id_at(a, 2)? } else { ROOT }, doc: a.get(1).cloned().unwrap_or(Value::Null) },
             t => return Err(format!("unknown op {t}")),
         });
     }
@@ -402,7 +402,8 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::FocusPlace { id, ask } => json!(["fp", id, ask]),
             Op::Records { id, start, delete, records, .. } => json!(["rd", id, start, delete, records]),
             Op::SetValue { name, value } => json!(["sv", name, value]),
-            Op::Commands { doc } => json!(["cm", doc]),
+            Op::Commands { root: ROOT, doc } => json!(["cm", doc]),
+            Op::Commands { root, doc } => json!(["cm", doc, root]),
         })
         .collect();
     let mut v = json!({"seq": b.seq, "notify": b.notify, "animate": b.animate, "ops": ops});
