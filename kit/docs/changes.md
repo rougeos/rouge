@@ -29,6 +29,14 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New**: a `Table` with no rows can show more than a text: `emptyContent`, in the place of
+  `emptyText`, for a message with a button (Try Again, Clear Search).
+  - It is centered under the header, which keeps its columns' widths.
+  - Tab goes from the table to the button and Space presses it. While it is shown the table takes no
+    keys, so its `onKeyDown` hears none.
+  - When the button has the focus and goes, or is disabled, the table takes the focus: a second try,
+    rows that arrive. A focus that is elsewhere stays there.
+
 - **Note. The compositor draws the wallpaper itself, a gradient** (T810;
   [desktop/compositor/README.md](../../desktop/compositor/README.md)). A check that starts our compositor
   and reads one plain color beside or behind its windows gives it `--wallpaper none`; every check in
