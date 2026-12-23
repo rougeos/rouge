@@ -1,0 +1,68 @@
+// macrows: what a list, a table or a sidebar gives assistive technology on macOS, through the
+// system's accessibility interface (AXUIElement), for reader_rows_mac.py. macOS only. NAME is the
+// element's own name, in the process PID.
+//   macrows PID read NAME           one JSON line: its role, how many columns it names, the names of
+//                                   its selected rows, and its children, each with its role, its name
+//                                   and the first element inside it
+//   macrows PID press NAME ROW      presses the row, in a table by its first cell, where VoiceOver's
+//                                   cursor is; "pressed", or the answer
+//   macrows PID watch NAME SECONDS  "watching", then the name of each notification told of it
+// Exit status 3: the system does not let this process read other apps (the Accessibility
+// permission). It never asks for it. 4: there is no element of that name.
+import ApplicationServices
+import Foundation
+
+let args = CommandLine.arguments
+guard args.count >= 4, let pid = Int32(args[1]) else {
+    print("usage: macrows PID read|press|watch NAME [ROW|SECONDS]")
+    exit(2)
+}
+guard AXIsProcessTrusted() else { exit(3) }
+setvbuf(stdout, nil, _IOLBF, 0)
+
+func read(_ e: AXUIElement, _ name: String) -> CFTypeRef? {
+    var v: CFTypeRef?
+    return AXUIElementCopyAttributeValue(e, name as CFString, &v) == .success ? v : nil
+}
+func elements(_ e: AXUIElement, _ name: String) -> [AXUIElement]? { read(e, name) as? [AXUIElement] }
+func role(_ e: AXUIElement) -> String { read(e, kAXRoleAttribute) as? String ?? "" }
+func name(_ e: AXUIElement) -> String {
+    [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute].lazy.compactMap { read(e, $0) as? String }.first { !$0.isEmpty } ?? ""
+}
+func named(_ wanted: String, in e: AXUIElement, _ depth: Int = 0) -> AXUIElement? {
+    if name(e) == wanted && [kAXListRole, kAXTableRole, kAXOutlineRole].contains(role(e)) { return e }
+    if depth > 40 || role(e) == kAXMenuBarRole { return nil }
+    return (elements(e, kAXChildrenAttribute) ?? []).lazy.compactMap { named(wanted, in: $0, depth + 1) }.first
+}
+
+let app = AXUIElementCreateApplication(pid)
+guard let holder = named(args[3], in: app) else { exit(4) }
+
+switch args[2] {
+case "read":
+    var line: [String: Any] = ["role": role(holder), "selected": (elements(holder, kAXSelectedRowsAttribute) ?? []).map(name)]
+    if let columns = elements(holder, kAXColumnsAttribute) { line["columns"] = columns.count }
+    line["children"] = (elements(holder, kAXChildrenAttribute) ?? []).map { child -> [String: Any] in
+        var c: [String: Any] = ["role": role(child), "name": name(child)]
+        if let first = elements(child, kAXChildrenAttribute)?.first { c["first"] = [role(first), name(first)] }
+        return c
+    }
+    print(String(data: try! JSONSerialization.data(withJSONObject: line, options: [.sortedKeys]), encoding: .utf8)!)
+case "press":
+    guard args.count > 4, let row = elements(holder, kAXRowsAttribute)?.first(where: { name($0) == args[4] }) else { exit(4) }
+    let cell = elements(row, kAXChildrenAttribute)?.first { role($0) == kAXCellRole }
+    let answer = AXUIElementPerformAction(cell ?? row, kAXPressAction as CFString)
+    print(answer == .success ? "pressed" : "\(answer.rawValue)")
+case "watch":
+    var observer: AXObserver?
+    let made = AXObserverCreate(pid, { _, element, told, _ in if CFEqual(element, holder) { print(told) } }, &observer)
+    guard made == .success, let observer else { print("no observer: \(made.rawValue)"); exit(5) }
+    for told in [kAXSelectedRowsChangedNotification, kAXSelectedChildrenChangedNotification] {
+        AXObserverAddNotification(observer, app, told as CFString, nil)
+    }
+    CFRunLoopAddSource(CFRunLoopGetCurrent(), AXObserverGetRunLoopSource(observer), .defaultMode)
+    print("watching")
+    CFRunLoopRunInMode(.defaultMode, args.count > 4 ? Double(args[4]) ?? 5 : 5, false)
+default:
+    exit(2)
+}

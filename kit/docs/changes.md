@@ -29,6 +29,12 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. On macOS, VoiceOver says the row that the arrow keys select in a list, a table and a sidebar** (T1084),
+  and its press on a table's cell selects the row. Nothing to change in an app.
+  - Give each row its name as before. A row's icon without a name of its own is not read on macOS.
+  - VoiceOver's cursor selects no row as it comes to it. The person presses the row.
+  - Linux is as it was.
+
 - **New. Saving the app that a person chose for a kind: `saveDefaultApp(kind, appId)`** of `@rouge-kit/apps`
   (T625; [packages/apps/README.md](../packages/apps/README.md), "Saving the person's choice"). For Settings'
   Default Apps and "Always open with…".
