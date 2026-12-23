@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T06:26Z
+updated: 2026-12-23T06:30Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -137,3 +137,8 @@ Lean: 1
 - 2026-12-23T06:26Z The early-close checks run with the hold off under KIT_TEST_SHOW_BEFORE_CONTENT, our checks' own variable, named .unheld; null-first.no-flash gets a held form (never mapped before its first render).
   - The launcher keeps the variable from the app's code and its children.
   - Commit d501dfa1f; job 20261223-062612-5106 on the pinned renderer queued.
+- 2026-12-23T06:30Z Job 20261223-062612-5106 on d501dfa1f, the renderer pinned at the fork: 71 PASS, 0 FAIL.
+  - first-content 36/36 on both painters; lifetime 35, its .unheld cases closing before the app connects, as T569 meant.
+  - null-first.no-flash held: mapped 12 ms after the first render; unheld: 1532 ms before it.
+  - Not judged there: lifetime.ours (no compositor build). overlay-surfaces was not in the job. The macOS half is not compiled yet.
+  - Ready for the hosted run on the coordinator's word; proposed after the T584 train lands, since the two conflict in changes.md and macpointer.swift.

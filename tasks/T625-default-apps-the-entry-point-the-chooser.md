@@ -1,11 +1,11 @@
 ---
 id: T625
 title: Default apps: the entry point, the chooser, and the portal's chooser backend
-status: queued
+status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T06:24Z
+updated: 2026-12-23T06:29Z
 ---
 
 ## Goal
@@ -26,3 +26,4 @@ Also read that day: an installed Flatpak can make itself GIO's default for progr
 ## Log
 
 - 2026-12-23T06:24Z assigned: t625-default-apps
+- 2026-12-23T06:29Z started
