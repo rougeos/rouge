@@ -7,6 +7,7 @@ import { tiwi } from "@rouge-kit/style";
 import { FILES_KEYMAP } from "./commands.ts";
 import { FilesTable } from "./filesTable.tsx";
 import { FilesToolbar } from "./filesToolbar.tsx";
+import { folderRows } from "./folderRows.ts";
 import { useFolder } from "./useFolder.ts";
 import { useNavigation } from "./useNavigation.ts";
 import { useWindowState } from "./useWindowState.ts";
@@ -16,7 +17,6 @@ import { visibleSelection } from "./windowState.ts";
 // Constants.
 //
 
-const ORDER = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 const FAVORITES = new Map([
   ["Desktop", monitor],
   ["Documents", fileText],
@@ -77,20 +77,7 @@ export const Files: FC<FilesProps> = props => {
     }];
   }, [home]);
 
-  const rows = useMemo(() => {
-    const needle = search.toLocaleLowerCase();
-    const visible = snapshot?.entries.filter(entry => !needle || (entry.label ?? entry.name).toLocaleLowerCase().includes(needle)) ?? [];
-    const direction = sort.direction === "ascending" ? 1 : -1;
-    return visible.sort((a, b) => {
-      const isFolderA = a.kind === "directory";
-      const isFolderB = b.kind === "directory";
-      if (isFolderA !== isFolderB) {
-        return isFolderA ? -1 : 1;
-      }
-      return direction * ORDER.compare(a.label ?? a.name, b.label ?? b.name);
-    });
-  }, [snapshot, search, sort]);
-  const byName = useMemo(() => new Map(rows.map(row => [row.name, row])), [rows]);
+  const { rows, byName } = useMemo(() => folderRows(snapshot, direction, search), [snapshot, direction, search]);
   const shown = visibleSelection(state, byName);
 
   const child = (key: string) => path ? `${path}/${key}` : key;
