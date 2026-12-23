@@ -8,16 +8,26 @@
 // CrossFade; the pill keeps its shape, so there are never two. When and what is its controller's
 // (useBarCenter).
 //
-// It draws in the part of the bar's surface under the bar, which windows are not kept out of; it
-// takes no press there (the surface takes the pointer by regions: only the bar does, topBar.tsx),
-// never the focus, and nothing in it changes on hover. Reduced motion is a known limit (README).
+// What plays is in the bar's middle too (NowPlayingItem, step 3), over the pill: it stays while the
+// pill shows, and its panel and the pill are never out together; a change while the panel is out
+// shows in the panel's lower row, in place of the position (useBarCenter, the rules).
+//
+// It draws in the part of the bar's surface under the bar, which windows are not kept out of. The
+// pill takes no press (the surface takes the pointer by regions: the bar, the now-playing item,
+// and its panel while it is out), never the focus, and nothing in it changes on hover. Reduced
+// motion is a known limit (README).
 import { useEffect, useRef, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { native } from "@rouge-kit/react";
 import { CrossFade } from "@rouge-kit/components";
+import { NowPlayingItem } from "./nowPlayingItem.tsx";
+import { NowPlayingPosition } from "./nowPlayingPosition.tsx";
+import { NowPlayingSource } from "./nowPlayingSource.tsx";
 import { OverlayContent } from "./overlayContent.tsx";
 import { BAR_HEIGHT } from "./topBar.tsx";
 import { useBarCenter } from "./useBarCenter.ts";
+import { useNowPlaying } from "./useNowPlaying.ts";
+import { NOW_PLAYING_FOOTER_H, NOW_PLAYING_PANEL } from "./nowPlaying.ts";
 import { OVERLAY_BLUR, OVERLAY_GROW, OVERLAY_PILL, OVERLAY_START_MS, overlayContentKey } from "./overlay.ts";
 
 //
@@ -90,29 +100,38 @@ const Fade = tiwi.view`
 //
 
 export const BarCenter: FC = () => {
-  const { change, isOverlayShown } = useBarCenter();
+  const { nowPlaying, onPlayPause, onNext, onPrevious } = useNowPlaying();
+  const [isPanelWanted, setPanelWanted] = useState(false);
+  const { change, isOverlayShown, isPanelBlocked, panelChange } = useBarCenter(nowPlaying !== undefined, isPanelWanted);
   const [stage, setStage] = useState<Stage>(isOverlayShown ? "out" : "gone");
   const [isContentShown, setContentShown] = useState(isOverlayShown);
-  const [left, setLeft] = useState<number | undefined>(undefined);
+  const [width, setWidth] = useState<number | undefined>(undefined);
   const layer = useRef<any>(null);
   const stageRef = useRef(stage);
   stageRef.current = stage;
+  // What played last, for the panel's lower row while the panel goes back after it.
+  const played = useRef(nowPlaying);
+  if (nowPlaying !== undefined) {
+    played.current = nowPlaying;
+  }
+  const last = played.current;
+  const left = width === undefined ? undefined : Math.round((width - TO.w) / 2);
 
-  // The pill's whole point, from the layer's width (the screen's): read as the pill comes out,
-  // and again once the layer is drawn if it was not yet (a pill shown from the start).
-  const place = () => {
+  // The layer's width (the screen's), for the pill's whole point and the item's place: read once
+  // the layer is drawn, again as the pill comes out.
+  const measure = () => {
     const r = layer.current ? native.rect(layer.current) : null;
     if (r && r[2] > 0) {
-      setLeft(Math.round((r[2] - TO.w) / 2));
+      setWidth(r[2]);
       return true;
     }
     return false;
   };
 
   useEffect(() => {
-    if (isOverlayShown && !place()) {
-      const again = setTimeout(place, 50);
-      return () => clearTimeout(again);
+    if (!measure()) {
+      const again = setInterval(() => measure() && clearInterval(again), 50);
+      return () => clearInterval(again);
     }
     return undefined;
   }, [isOverlayShown]);
@@ -148,6 +167,23 @@ export const BarCenter: FC = () => {
   const mix = (a: number, b: number) => a + (b - a) * p;
   const shown = isContentShown ? 1 : 0;
 
+  // The panel's lower row: a change while the panel is out, or the position, or the player's name
+  // where the position is not known.
+  const hasPosition = last?.length !== undefined && last.position !== undefined;
+  const footerKey = panelChange ? overlayContentKey(panelChange) : hasPosition ? "position" : "source";
+  const footer =
+    last === undefined ? null : (
+      <CrossFade contentKey={footerKey} resize="instant" testID="bar-now-playing-footer">
+        {panelChange ? (
+          <OverlayContent change={panelChange} place="panel" width={NOW_PLAYING_PANEL.w} height={NOW_PLAYING_FOOTER_H} testID="bar-now-playing-change" />
+        ) : hasPosition ? (
+          <NowPlayingPosition nowPlaying={last} />
+        ) : (
+          <NowPlayingSource source={last.source} />
+        )}
+      </CrossFade>
+    );
+
   return (
     <Layer role="none" ref={layer} measure>
       {isDrawn ? (
@@ -157,7 +193,7 @@ export const BarCenter: FC = () => {
               <Mover role="none" spring={SPRING} style={{ w: TO.w, h: TO.h, scale: mix(FROM.w / TO.w, 1) }}>
                 <Fade role="none" style={{ opacity: shown, blur: OVERLAY_BLUR * (1 - shown) }}>
                   <CrossFade contentKey={overlayContentKey(change)} testID="bar-overlay-content">
-                    <OverlayContent change={change} width={TO.w} height={TO.h} testID="bar-overlay-change" />
+                    <OverlayContent change={change} place="pill" width={TO.w} height={TO.h} testID="bar-overlay-change" />
                   </CrossFade>
                 </Fade>
               </Mover>
@@ -165,6 +201,19 @@ export const BarCenter: FC = () => {
           </Mover>
         </Column>
       ) : null}
+      {width === undefined ? null : (
+        <NowPlayingItem
+          nowPlaying={nowPlaying}
+          width={width}
+          isPanelBlocked={isPanelBlocked}
+          footer={footer}
+          testID="bar-now-playing"
+          onPanelWanted={setPanelWanted}
+          onPrevious={onPrevious}
+          onPlayPause={onPlayPause}
+          onNext={onNext}
+        />
+      )}
     </Layer>
   );
 };
