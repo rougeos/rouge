@@ -88,6 +88,66 @@ Subclasses (`text/x-python` is a `text/plain`) follow the database's `subclasses
 first build (the coordinator, 2026-12-22): an editor that declares `text/plain` takes a script.
 The chain is followed to a fixed depth, so that a loop in the file ends, with a test for one.
 
+## The place
+
+Files opens only what is in the person's Home, and an app that asks for another folder is told so
+(the owner's choice in T594, 2026-12-23: "Return an error so the requesting app can explain it"). So
+an app may declare the one place whose files and folders it opens (T630):
+
+```json
+"kit": { "id": "com.rougeos.Files", "opens": ["inode/directory"], "opensWithin": "home" }
+```
+
+- `opensWithin` is a word the framework resolves, never a path in the package file. "home" is the
+  one there is: the folder `user` in the account's folder (`$HOME/user`), which the person sees as
+  Home. An unknown word, or the field without `opens`, is refused when the app is built or started.
+- It holds for the whole app, every kind it opens. None: any place, as before.
+
+A path is judged against the place before its kind, on every route, inside the bounds an open is
+judged by ("A running app", below). The whole rule is one function (`Within::judge`,
+`kit_core::opens`), in two steps:
+
+1. **By its text**, its `.` and `..` worked out, with nothing of the path read. It must lie under
+   Home as `HOME` gives it or under Home with its links followed. A path under neither is refused
+   at once.
+2. **By where it leads**, its links followed. That must lie under Home, its own links followed too.
+
+What follows from it:
+
+- Home itself is in Home. A folder beside it whose name begins the same (`user2`) is not.
+- A link in Home that leads out of it is refused, and so is what is past it.
+- A link outside that leads into Home is refused: its text is not in Home, and it is not read.
+- `..` past a link is the file system's to resolve, as everywhere here: the second step sees it.
+- A path written in Home that is not there is `Unreadable`, as before: a link there whose target
+  is missing too, wherever it leads. A path written outside is `NotInHome` whether it is there or
+  not.
+- A place that cannot be found refuses every path: no `HOME`, one that is not absolute or is
+  written with `..`, or an account with no `user` folder. It is looked for at each open, so a Home
+  made later is taken.
+- A Home on a disk that does not answer ends the open as `Stalled` at its 10 s. Its answer names
+  the path the caller gave, and the app's log names none.
+- Home behind more than one link is not covered: a path written with only some of them followed is
+  refused. On our system no link leads to Home: the account's folder is a mount whose top is
+  read-only, and `user` a subvolume in it ([specs/04](../../../specs/04-state-model.md),
+  section 1.1), so both forms are the same there.
+- The place is what the app's own environment and disk say it is. A `user` that is a link to `/`
+  makes everything Home, and whoever starts the app sets its `HOME`; who can do either can start
+  any program as that person.
+
+**What a caller learns.** Less than before of a path written outside Home: nothing of it is read, so
+the answer is the same for a folder, a file and nothing at all. Of one written in Home, what it
+learnt before, and one thing more: whether a link there leads out. Past such a link, what is there
+is `NotInHome` and what is not is `Unreadable`. Only an unsandboxed process of the same person gets that far,
+and it can read both itself.
+
+**A sandboxed app.** Home is that of the app's own process: `user` in the `HOME` its sandbox gives
+it, read through the sandbox's own file system, as every path of an open already is. A sandbox
+that does not show that folder refuses every open. Whose call it is changes nothing: a sandboxed
+caller is refused before its paths are read (T584).
+
+As with the kind, this is a gate on what the app is asked to do, not a guarantee: a link may be
+changed between the check and the app's own open, and Files keeps its own checks.
+
 ## The refusals
 
 New names under `com.rougeos.Launch`, answered to the caller as the step 2 refusals are:
@@ -95,6 +155,8 @@ New names under `com.rougeos.Launch`, answered to the caller as the step 2 refus
 - `OpensNothing`: the app declares no kind.
 - `KindNotOpened`: a path is not of a kind the app declares. The message names the kinds the app
   does declare.
+- `NotInHome` (T630): a path is not in Home, for an app that opens only what is there, or its Home
+  cannot be found. The text is "this app opens only what is in Home": the rule, never the path.
 - `Unreadable`: a path could not be `stat`ed.
 - `Stalled`: the open's paths were not judged within `JUDGE_WITHIN` (10 s), the message naming the
   path being read then; or earlier opens still wait on such paths (four of them), and this one was
@@ -422,21 +484,22 @@ nothing.
 - **Base system:** nothing new for the declaration. The generated desktop entry carries
   `MimeType=` and the unit carries `--from-bus`, both written by `kit-react service-files`, and
   the image ships them as written. The MIME cache is T564.
-- **Apps:** Files declares `"opens": ["inode/directory"]`, and its desktop entry's `Exec` ends in
+- **Apps:** Files declares `"opensWithin": "home"` (T632). Files declares `"opens": ["inode/directory"]`, and its desktop entry's `Exec` ends in
   `--files %F` (on `main` since 2026-12-23, with its handler, T557). Before that, Files handled
   `open` as `activate`, left the paths untouched, wrote one line to its log, and said nothing in
   its UI about the paths being opened (the coordinator, 2026-12-22).
 
 ## What stays open
 
-- **A refusal after the check.** Files opens some folders, not every folder (those under Home).
-  The declaration says kinds, and the app may still refuse a path once it has been started. The
-  bus's success then still means "taken": the app leaves its view as it was, and the caller is
-  not told. And the window has come forward already: a launch that passes the check is
-  delivered, and delivering it brings the window forward before the app's handler runs. So a
-  folder outside Home raises Files' window for a path Files then
-  declines (the apps coordinator, 2026-12-22). Only the refusal by kind raises nothing. Until the
-  way back exists, this is a documented limit: the app keeps its view, and the raise stands. The way back is a reply that waits for the app's handler, bounded in time, with the window
+- **A refusal after the check.** An app may still refuse a path the check has passed. The bus's
+  success then still means "taken": the app leaves its view as it was, and the caller is not
+  told. And the window has come forward already: a launch that passes the check is delivered, and
+  delivering it brings the window forward before the app's handler runs. The case that showed it,
+  a folder outside Home asked of Files (the apps coordinator, 2026-12-22), is refused by the check
+  now ("The place", T630). What is left is what only the app can judge, and there this is a
+  documented limit: the app keeps its view, and the raise stands. For Files that is three cases, on
+  purpose (T557; confirmed by the apps coordinator, 2026-12-23): a path in Home with a `..` in it, a
+  folder reached through a link in Home, and an open of more than one folder. The way back is a reply that waits for the app's handler, bounded in time, with the window
   brought forward only once the handler has taken the launch. It needs a
   reply that the bus thread can send later, and whether `rune-dbus` allows that has not been
   read. It is its own task, not part of this one.
