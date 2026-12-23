@@ -20,6 +20,9 @@ system's accessibility interface on macOS (macax.swift). The app is app/descript
   inspect tree and as it is read from outside. For two apps: this one, and the same code under
   another declaration. On Linux so does the application that holds the window (T981). On macOS that
   name is the system's, taken from the program or its bundle: it is given in the line, not judged.
+- `description.window-title`: a window given a title (`<Window title>`) has that name instead, in both
+  readings, from its first frame on; another once the app changes it; and the app's once it has none
+  (T820). The application keeps its own.
 
 It posts no input on macOS. UNJUDGED there where the system does not let the check read other apps.
 
@@ -142,6 +145,18 @@ def window_names(a):
     return a.tree().get("label"), *([e.name for e in seen if e.role == kind] for kind in (WINDOW, APPLICATION))
 
 
+def window_titles(a):
+    """The same as the window is called "Documents", then "Pictures", then nothing; and what the app says
+    of it to the backend."""
+    names, told = [window_names(a)], [a.inspect.call("window")]
+    for press, want in (("rename", "Pictures"), ("no-title", "Titles")):
+        a.action(press)
+        a.inspect.idle(5)
+        names.append(until(lambda: window_names(a), lambda got: got[:2] == (want, [want])))
+        told.append(a.inspect.call("window"))
+    return names, [(w["id"], w["title"]) for w in told]
+
+
 def password(a, read):
     """The password field, filled by the app and then typed into."""
     letters = lambda: (find(a.tree(), "letters") or {}).get("label")
@@ -208,22 +223,29 @@ def main():
     names = {}
     try:
         with tempfile.TemporaryDirectory(prefix="kit-declared-") as work:
-            for n, name in enumerate(["Descriptions", "Another App"]):
+            for n, (name, env) in enumerate([("Descriptions", None), ("Another App", None), ("Titles", {"WINDOW_TITLE": "Documents"})]):
                 # As scroll_into_view.py: on macOS the renderer chooses what draws.
                 a = App(bundle=os.path.join(HERE, "app", "dist", "description.mjs"), size="640x480", n=n,
-                        cwd=declared(os.path.join(work, str(n)), name), painter="shipped" if IS_MAC else "cpu")
+                        cwd=declared(os.path.join(work, str(n)), name), painter="shipped" if IS_MAC else "cpu", env=env)
                 try:
                     a.wait_first_frame()
                     a.wait_sockets()
                     a.inspect.idle(5)
                     if n == 0:
                         run(a)
-                    names[name] = window_names(a)
+                    if env:
+                        titles, told = window_titles(a)
+                    else:
+                        names[name] = window_names(a)
                 finally:
                     a.stop()
         check("description.window-name", all(got[:2] == (name, [name]) and (IS_MAC or got[2] == [name]) for name, got in names.items()), names)
+        want = ["Documents", "Pictures", "Titles"]
+        check("description.window-title", all(got[:2] == (name, [name]) and (IS_MAC or got[2] == ["Titles"]) for name, got in zip(want, titles))
+              and told == [("folder", "Documents"), ("folder", "Pictures"), ("folder", None)], {"read": titles, "told": told})
     except Refused:
         not_judged("description.window-name", REFUSED, {})
+        not_judged("description.window-title", REFUSED, {})
     finally:
         if not IS_MAC:
             subprocess.run([os.path.join(KIT, "tests", "lib", "session.sh"), "assistive", "off"], check=False, capture_output=True, timeout=10)

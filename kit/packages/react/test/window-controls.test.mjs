@@ -58,6 +58,26 @@ const shown = async (element) => {
 };
 const window = (props, id = "a") => h(StrictMode, null, h(Window, { onClose() {}, ...props }, h("view", { id })));
 
+test("a window is an element at the top, that says what it is called", async () => {
+  const named = (title, child = "a") => h(Window, { onClose() {}, id: "browser", title }, h("view", { id: child }));
+  batches.length = 0;
+  render(named("Documents"));
+  await turns();
+  const ops = batches.flatMap((b) => b.ops);
+  const [, id, , props] = ops.find(([op, , kind]) => op === "c" && kind === "window");
+  assert.deepEqual(props.window, { id: "browser", title: "Documents" });
+  const [, content] = ops.find(([op, , kind]) => op === "c" && kind === "view");
+  assert.ok(ops.some(([op, parent, child]) => op === "a" && parent === id && child === content));
+  assert.ok(ops.some(([op, parent, child]) => op === "a" && parent === 0 && child === id));
+  // Another title is a change of that element alone; a message is sent as its text.
+  batches.length = 0;
+  render(named({ [Symbol.for("rouge-kit.message")]: true, message: "Pictures", toString: () => "Bilder" }));
+  await turns();
+  assert.deepEqual(batches.flatMap((b) => b.ops), [["u", id, { window: { id: "browser", title: "Bilder" } }]]);
+  render(null);
+  await turns();
+});
+
 test("the window's first commit says it, with its content", async () => {
   assert.deepEqual(await shown(window({ isClosable: false })), [[true, { closable: false, minimizable: true }]]);
 });

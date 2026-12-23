@@ -22,11 +22,11 @@ use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use kit_core::NodeId;
 use kit_core::protocol::Event;
 use kit_core::shell::{EdgeAlign, Keyboard, Level, Pointer, ScreenEdge, ShellSurface, UNAVAILABLE_EXIT};
-use kit_core::tree::{Effect, Place};
+use kit_core::tree::Place;
 use rune::{Availability, ContentSizing, DisplayTarget, ExclusiveZone, KeyPolicy, OverlayHandle, OverlayInput, OverlayOptions, OverlayPlacement, OverlaySpec, Tx, WaylandLayer, WaylandSurface};
 
 use crate::emit;
-use crate::host::{Landing, Presenting, Program, Share, Slot};
+use crate::host::{Left, OWN_WINDOW, Program, Share, Slot, unanswered};
 use crate::view::Host;
 
 /// The app was started with no window (`WindowSpec::shell`).
@@ -36,14 +36,15 @@ static APP_ID: OnceLock<Option<String>> = OnceLock::new();
 
 /// The program's surfaces. Changed on the drawing thread only; the inspect interface and the
 /// thread that submits batches read it. Never held while the app is told something.
-static TABLE: Mutex<Table> = Mutex::new(Table { surfaces: Vec::new(), declared: Vec::new(), slots: 0, shows: 0, is_ever_shown: false, used: Used { slot: None, node: None } });
+static TABLE: Mutex<Table> = Mutex::new(Table { surfaces: Vec::new(), declared: Vec::new(), last_slot: OWN_WINDOW, shows: 0, is_ever_shown: false, used: Used { slot: None, node: None } });
 
 struct Table {
     /// In the order they were made.
     surfaces: Vec<Surface>,
     /// What the tree declared at its last batch, in order.
     declared: Vec<Declared>,
-    slots: Slot,
+    /// The one given last: each has one of its own, for the process's life.
+    last_slot: Slot,
     shows: u32,
     /// One of them has been shown: losing one later is no reason to end the program.
     is_ever_shown: bool,
@@ -193,7 +194,6 @@ pub(crate) fn requested() -> Vec<OverlayHandle<Host>> {
 }
 
 /// The surface drawn by the overlay of this name.
-#[cfg(feature = "overlay-surfaces")]
 pub(crate) fn slot_of(overlay: &str) -> Option<Slot> {
     table().surfaces.iter().find(|s| s.overlay == overlay).map(|s| s.slot)
 }
@@ -569,21 +569,11 @@ fn on_availability(h: &mut Host, a: Availability, tx: &mut Tx) {
     }
 }
 
-/// What a batch that was applied to the tree leaves to the surfaces.
-pub(crate) struct Batch {
-    pub effects: Vec<(Place, Effect)>,
-    /// The roots whose content changed.
-    pub touched: Vec<NodeId>,
-    pub is_animated: bool,
-    pub landing: Rc<Landing>,
-    pub presenting: Option<Rc<Presenting>>,
-}
-
 /// After a batch has been applied to the tree, on the drawing thread: makes, shows, changes and
 /// closes the surfaces as the tree declares them, and leaves each its share of what the batch asks.
-pub(crate) fn after_batch(program: &Rc<Program>, batch: Batch) {
+pub(crate) fn after_batch(program: &Rc<Program>, batch: Left) {
     let asked: Vec<(NodeId, ShellSurface)> = program.tree().shell_surfaces().into_iter().map(|(id, s)| (id, s.clone())).collect();
-    let mut unanswered = Vec::new();
+    let mut undrawn = Vec::new();
     let waits_for_one;
     {
         let mut table = table();
@@ -638,7 +628,7 @@ pub(crate) fn after_batch(program: &Rc<Program>, batch: Batch) {
             match place {
                 Place::Root(root) => match drawing(&root) {
                     Some(slot) => shares.entry(slot).or_default().effects.push(effect),
-                    None => unanswered.push(effect),
+                    None => undrawn.push(effect),
                 },
                 Place::EveryRoot => {
                     for s in &table.surfaces {
@@ -669,20 +659,14 @@ pub(crate) fn after_batch(program: &Rc<Program>, batch: Batch) {
     if waits_for_one {
         program.unshown.borrow_mut().extend(batch.presenting);
     }
-    for effect in unanswered {
-        match effect {
-            Effect::FocusFirst(_, ask) => emit(Event::FocusedFirst { ask, found: false }),
-            Effect::FocusPlace(_, ask) => emit(Event::FocusPlace { ask, rect: None, visible: None }),
-            _ => {}
-        }
-    }
+    unanswered(undrawn);
 }
 
 impl Table {
     /// A surface for element `node`, not shown yet.
     fn make(&mut self, program: &Rc<Program>, node: NodeId, asked: ShellSurface) -> Slot {
-        let slot = self.slots;
-        self.slots += 1;
+        self.last_slot += 1;
+        let slot = self.last_slot;
         let namespace = asked.namespace(APP_ID.get().cloned().flatten().as_deref());
         let overlay = overlay_name(namespace);
         let state = SendHost(Host::of_surface(program, slot, node));
@@ -842,11 +826,6 @@ pub(crate) fn addressed() -> Vec<Addressed> {
     let table = table();
     let declared = table.declared.iter().filter(|d| !d.is_second);
     declared.map(|d| Addressed { name: d.name.clone(), overlay: table.of_node(d.node).filter(|s| s.is_requested()).map(|s| s.overlay) }).collect()
-}
-
-/// The element drawn by the overlay the renderer calls `overlay`.
-pub(crate) fn drawn_by(overlay: &str) -> Option<NodeId> {
-    table().surfaces.iter().find(|s| s.overlay == overlay).map(|s| s.node)
 }
 
 /// What the inspect interface's `tree` says in an app of shell surfaces: a `shell` root with one

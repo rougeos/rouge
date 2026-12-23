@@ -442,6 +442,22 @@ setUnfinishedWork(undefined); // all done, and nobody asked to quit
     has none, a few milliseconds after the press. If the app does nothing in `onClose`, or is stuck, the
     window stands as it was for half a second and then goes.
 
+## What the window is called
+
+A window has the app's name until its `<Window>` says another:
+
+```tsx
+<Window title={folder.name} onClose={onClose}>
+```
+
+- `title` is what the desktop shows where it lists windows, what a platform's own title bar shows, and
+  what a screen reader says as the person comes to the window. Give the name of what the window shows,
+  the same as in its `<WindowFrame title>`, which only draws it. It may change while the window is open.
+- `id` is the app's own name for the window, the same after a restart. An app with one window leaves it
+  out; it is for an app of several, which is being built (T820).
+- A `<Window>` is at the top of the app's tree, under components and contexts only. Inside a `<Column>` or
+  any other element it is refused: nothing of it is drawn, and a line in the log says why.
+
 ## The window's first size and its title bar
 
 An app states them in its declaration, beside its minimum size (T561;
