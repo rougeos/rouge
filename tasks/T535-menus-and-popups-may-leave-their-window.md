@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T04:31Z
+updated: 2026-12-23T04:44Z
 ---
 
 ## Goal
@@ -429,3 +429,7 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - macOS: the in-window lines pass (opens 20 of 20, escape, keys, hover, press); the popup half is NOT judged there: os.mac.window prints unjudged, 'no point of behind clear of the window's buttons', a fault of the check. So on macOS the menus in a surface of their own are still shown by no hosted run.
   - Not landed yet: main changed the compositor since the branch's base (T588), three files in common. It merges cleanly, but no run has seen the merged compositor; the agent merges main and a desktop run on the merged head comes first.
 - 2026-12-23T04:31Z Merged origin/main (223c6852b, T588's compositor changes) with no conflict and pushed head 47356ccd0 with [skip ci], per the coordinator (#3602). The coordinator starts the desktop run on it; kit/t535-built-in waits for the landed commit.
+- 2026-12-23T04:44Z Landed on main as 5e019449, behind its switch (off): menus in a surface of their own, the compositor sliding a popup below the bar, the overlay-surfaces part and the macOS step.
+  - Read by the coordinator before landing: kit run 51241241935 (Linux green on both architectures) and desktop run 51247780337 on the merge with main (green: four compositor parts, 2,682 passes, 0 failed, one frame-time line unjudged on a loaded runner).
+  - Not shown by any hosted run: the popup half on macOS (the check's own fault). It is the first item of the next branch, kit/t535-built-in.
+  - The OS and apps coordinators are told.
