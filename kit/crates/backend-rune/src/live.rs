@@ -33,6 +33,8 @@ pub struct Shared {
     pub ranges: HashMap<NodeId, (usize, usize)>,
     /// Each text input's selection as last drawn, in UTF-16 code units (caret.rs).
     pub carets: HashMap<NodeId, (usize, usize)>,
+    /// Where each text input's caret was last drawn, `[x, y, w, h]` in window points (caret.rs).
+    pub caret_rects: HashMap<NodeId, [f32; 4]>,
 }
 
 static SHARED: OnceLock<Mutex<Shared>> = OnceLock::new();

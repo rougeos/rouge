@@ -25,6 +25,7 @@ pub(crate) fn tell(h: &Host) {
             if p.secure {
                 seen.remove(&id);
                 sh.carets.remove(&id);
+                sh.caret_rects.remove(&id);
                 continue;
             }
             // The offsets are counted again only when the caret or the text changed.
@@ -40,5 +41,27 @@ pub(crate) fn tell(h: &Host) {
     }
     for e in moved {
         crate::emit(e);
+    }
+}
+
+/// Called after each drawn frame: where it drew each field's caret, with the keyboard or without,
+/// for the `caret` request. With a selection, the end that moves with Shift and an arrow.
+pub(crate) fn drawn(rt: &rune::Runtime<Host>) {
+    let h = &rt.state;
+    if h.editors.is_empty() {
+        return;
+    }
+    let rects: Vec<_> = h
+        .editors
+        .keys()
+        .filter_map(|&id| Some((id, h.tree.nodes.get(&id).filter(|n| !n.props.secure)?)))
+        .map(|(id, n)| (id, rt.input_caret(&n.key)))
+        .collect();
+    let mut sh = shared();
+    for (id, rect) in rects {
+        match rect {
+            Some(r) => sh.caret_rects.insert(id, r),
+            None => sh.caret_rects.remove(&id),
+        };
     }
 }

@@ -6,7 +6,7 @@ import { createContext, createElement, type ReactNode } from "react";
 // intl depends on nothing of ours (only on react): keep it so, or this import makes a cycle.
 import { currentLanguage, languageTag, onLanguageChange } from "@rouge-kit/intl";
 import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
-import type { ScrollPlace, TextSelection } from "./elements.ts";
+import type { ScrollPlace, TextCaret } from "./elements.ts";
 import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, releaseLaunches, runLaunch, waitingShows, type Launch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
 import { PictureScale, setWindowScale } from "./displayScale.ts";
@@ -1428,8 +1428,16 @@ export const native = {
   rect: (n: HostNode) => request<[number, number, number, number] | null>({ op: "rect", id: n.id }),
   scroll: (n: HostNode) => request<[number, number] | null>({ op: "scroll", id: n.id }),
   /** A text field's caret (`start` equal to `end`) or selection, as last drawn, in the offsets
-   *  `initialSelection` takes. `null` for a secure field, and before the field is drawn. */
-  caret: (n: HostNode) => request<TextSelection | null>({ op: "caret", id: n.id }),
+   *  `initialSelection` takes, and its place in the window. The place is the last frame's: asked
+   *  for in `onSelectionChange`, it is the one before the move. A field in a popup that is
+   *  drawn in a surface of its own has no place yet: its `rect` is `null`. The whole answer is
+   *  `null` for a secure field, and before the field is drawn. */
+  caret: (n: HostNode) => request<TextCaret | null>({ op: "caret", id: n.id }),
+  /** Inserts text at a field's caret, over its selection if it has one, with the keyboard or
+   *  without, and leaves the caret after it. The person can undo it in one step. `onChangeText` and
+   *  then `onSelectionChange` tell of it, as of typing. A disabled field ignores it, and a one-line
+   *  field takes a line break as a space. */
+  insertText: (n: HostNode, text: string) => { ops.push(["it", n.id, text]); scheduleFlush(); },
   value: (name: string) => request<number | null>({ op: "value", name }),
   /** Sets a shared value, the source of `bind`s: what is bound to it follows in the frame that
    *  draws this update, with no element rendered again (a table's column widths, bound by its

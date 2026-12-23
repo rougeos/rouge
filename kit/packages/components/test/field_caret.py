@@ -8,7 +8,11 @@ in test/app/fieldCaret.tsx, with the session's own keyboard and pointer:
 - the text of an edit is told before its caret;
 - a secure field tells nothing and answers nothing; a field without the keyboard still answers;
 - a long text opens at the offset it is given, in its first frame, and tells how it scrolls;
-- another document and back: the text is where it was, and the keyboard goes on at its caret.
+- another document and back: the text is where it was, and the keyboard goes on at its caret;
+- the caret's place in the window: inside its field, at the end of a selection that moves, and of a
+  line scrolled out of its box; none for a secure field (T873);
+- a text put at the caret by code: over the selection, told as typing is, undone in one step,
+  without the keyboard too, on one line in a one-line field, and not in a disabled one (T873).
 
 Linux, in the shard's session:
 
@@ -38,11 +42,19 @@ def scrolled(a):
     return round(node(a, "body/box")["bounds"][1] - node(a, "body")["bounds"][1])
 
 
+def places(a):
+    """Where the carets of the one-line field, the secure one and the long text are: `[x, y, w, h]`
+    in the window, or None."""
+    a.inspect.act("do-places")
+    time.sleep(0.2)
+    return [None if r == "none" else [float(n) for n in r.split(",")] for r in (out(a, "rects") or "").split()]
+
+
 def main():
     if not os.path.exists(BUNDLE):
         check("field-caret.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (its part builds it)")
         return len(failures)
-    a = App(bundle=BUNDLE, size="600x620", n=0, painter="cpu", cwd=KIT)
+    a = App(bundle=BUNDLE, size="600x720", n=0, painter="cpu", cwd=KIT)
     try:
         a.wait_first_frame(30)
         a.wait_sockets()
@@ -121,6 +133,63 @@ def main():
         a.inspect.act("do-top")
         got = wait_for(lambda: scrolled(a) == 0)
         check("field-caret.body.scrolled-by-code", got, {"scrolled": scrolled(a), "told": out(a, "offset")})
+
+        # Where the carets are in the window (T873). The long text's is scrolled out of its box, and
+        # it has not the keyboard: its place is still that of its line.
+        click(a, "name")
+        key("ctrl+a")
+        typed("ab")
+        key("Home")
+        time.sleep(0.2)
+        first, secret, body = places(a)
+        x, y, w, h = node(a, "name")["bounds"]
+        check("field-caret.place.in-its-field", bool(first) and x <= first[0] <= x + 12 and y <= first[1] and first[1] + first[3] <= y + h and first[3] >= 10, {"caret": first, "field": [x, y, w, h]})
+        check("field-caret.place.none-for-a-secure-field", secret is None, secret)
+        line = (node(a, "body").get("value") or "")[:int(out(a, "selection").split("-")[0])].count("\n")
+        box, text = node(a, "body/box")["bounds"], node(a, "body")["bounds"]
+        check("field-caret.place.of-a-line-scrolled-out", bool(body) and line > 10 and abs(body[1] - text[1] - 20 * line) <= 3 and body[1] > box[1] + box[3], {"caret": body, "line": line, "box": box, "text": text})
+        key("End")
+        time.sleep(0.2)
+        last = places(a)[0]
+        check("field-caret.place.follows-the-caret", bool(last) and last[0] > first[0] + 8 and last[1] == first[1], {"was": first, "now": last})
+        key("shift+Home")
+        time.sleep(0.2)
+        got = places(a)[0]
+        check("field-caret.place.is-the-end-that-moves", got == first, {"now": got, "want": first})
+
+        # Text put at the caret by code, as a paste.
+        value = lambda id="name": node(a, id).get("value")
+        key("End", "Left")
+        a.inspect.act("do-insert")
+        wait_for(lambda: value() == "a\U0001F44Db")
+        got = says(a, "name", "3-3")
+        check("field-caret.insert.at-the-caret", value() == "a\U0001F44Db" and got == "3-3", {"value": value(), "caret": got})
+        check("field-caret.insert.told-as-typing", (out(a, "order") or "").endswith("ts"), out(a, "order"))
+        typed("c")
+        wait_for(lambda: value() == "a\U0001F44Dcb")
+        after = value()
+        key("ctrl+z")
+        key("ctrl+z")
+        wait_for(lambda: value() == "ab")
+        check("field-caret.insert.typing-goes-on-and-one-undo-takes-it", after == "a\U0001F44Dcb" and value() == "ab", {"typed after": after, "undone": value()})
+        key("ctrl+a")
+        a.inspect.act("do-insert")
+        wait_for(lambda: value() == "\U0001F44D")
+        check("field-caret.insert.over-a-selection", value() == "\U0001F44D", value())
+        a.inspect.act("do-insert-lines")
+        wait_for(lambda: value() == "\U0001F44Da b")
+        check("field-caret.insert.one-line-stays-one-line", value() == "\U0001F44Da b", value())
+        before, at = value("body"), int(out(a, "selection").split("-")[0])
+        a.inspect.act("do-insert-body")
+        want = before[:at] + "x\ny" + before[at:]
+        wait_for(lambda: value("body") == want)
+        got = says(a, "selection", f"{at + 3}-{at + 3}")
+        typed("d")
+        wait_for(lambda: value() == "\U0001F44Da bd")
+        check("field-caret.insert.without-the-keyboard", value("body") == want and got == f"{at + 3}-{at + 3}" and value() == "\U0001F44Da bd", {"caret": got, "want": at + 3, "same text": value("body") == want, "the keyboard's field": value()})
+        a.inspect.act("do-insert-off")
+        time.sleep(0.3)
+        check("field-caret.insert.not-in-a-disabled-field", value("off") == "Off", value("off"))
     finally:
         a.stop()
     print(f"{len(failures)} failures", flush=True)

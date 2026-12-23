@@ -54,6 +54,8 @@ pub enum Effect {
     /// Show a place in the list or scroll area with this key (the node's id for a template
     /// list's rows): on its creation (`scroll_start`) or by the `show` op.
     Show(String, NodeId, crate::props::ScrollPlace),
+    /// Insert this text at an input's caret, over its selection.
+    InsertText(NodeId, String),
     /// The records of a template list that follows its end changed: if it was at its end, the
     /// backend keeps it there in the frame that draws the change.
     Follow(String, NodeId),
@@ -350,6 +352,13 @@ impl Tree {
             Op::ScrollTo { id, x, y } => {
                 if let Some(n) = self.nodes.get(&id) {
                     self.effects.push(Effect::ScrollTo(n.key.clone(), id, x, y))
+                }
+                Ok(false)
+            }
+            Op::InsertText { id, text } => {
+                // A disabled input takes no typing, from the app either.
+                if self.nodes.get(&id).is_some_and(|n| n.kind == Kind::Input && !n.props.disabled) {
+                    self.effects.push(Effect::InsertText(id, text))
                 }
                 Ok(false)
             }

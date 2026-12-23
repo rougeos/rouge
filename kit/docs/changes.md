@@ -29,6 +29,14 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. Where a field's caret is in the window, and a text put at it** (T873).
+  - `native.caret(input)` also gives `rect`, the caret's line in the window's points: the place for
+    a panel that opens at the caret. It is the last frame's, so ask before you open, not from
+    `onSelectionChange`. It is `null` for a field in a popup drawn in a surface of its own.
+  - `native.insertText(input, text)` inserts at the caret, or over the selection, as a paste does.
+    The person can undo it in one step, and `onChangeText` tells of it. The field needs not have the
+    keyboard.
+
 - **New. A field tells where its caret is, and a long text opens where it was left** (T791).
   - `onSelectionChange` on an input gives `{ start, end }` as the caret moves, however it moves; equal
     ends are a caret. `native.caret(input)` asks for the same. Neither answers for a secure field.

@@ -1,6 +1,7 @@
 // Where a field's caret is, told to the app and given back (test/field_caret.py, T791): a one-line
 // field, a secure one, and a long text whose caret and scroll offset the app keeps for each of two
-// documents, as an app of notes does. "Ask" reads the carets by code, with no event.
+// documents, as an app of notes does. "Ask" reads the carets by code, with no event. "Places" reads
+// where they are in the window, and the Insert buttons put text at them (T873).
 import { useRef, useState, type FC } from "react";
 import { native, render, type HostNode, type TextSelection } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -87,12 +88,15 @@ const App: FC = () => {
   const [order, setOrder] = useState("");
   const [secret, setSecret] = useState<TextSelection>();
   const [asked, setAsked] = useState("none");
+  const [rects, setRects] = useState("none");
   const [document, setDocument] = useState("a");
   const [places, setPlaces] = useState(START);
   const nameRef = useRef<HostNode>(null);
   const secretRef = useRef<HostNode>(null);
   const bodyRef = useRef<HostNode>(null);
+  const offRef = useRef<HostNode>(null);
   const place = places[document]!;
+  const insert = (ref: typeof nameRef, text: string) => ref.current && native.insertText(ref.current, text);
   const keep = (part: Partial<Place>) => setPlaces(all => ({ ...all, [document]: { ...all[document]!, ...part } }));
 
   return (
@@ -114,6 +118,15 @@ const App: FC = () => {
         <Button testID="do-top" onPress={() => bodyRef.current && native.scrollTo(bodyRef.current, 0, 0)}>Top</Button>
         <Button testID="do-ask" onPress={() => setAsked([nameRef, secretRef, bodyRef].map(r => shown(r.current && native.caret(r.current))).join(" "))}>Ask</Button>
       </Row>
+      <Row>
+        <Button testID="do-places" onPress={() => setRects([nameRef, secretRef, bodyRef].map(r => r.current && native.caret(r.current)?.rect?.map(n => Math.round(n * 10) / 10).join(",") || "none").join(" "))}>Places</Button>
+        <Button testID="do-insert" onPress={() => insert(nameRef, "\u{1F44D}")}>Insert</Button>
+        <Button testID="do-insert-lines" onPress={() => insert(nameRef, "a\r\nb")}>Insert lines</Button>
+        <Button testID="do-insert-body" onPress={() => insert(bodyRef, "x\ny")}>Insert in the text</Button>
+        <Button testID="do-insert-off" onPress={() => insert(offRef, "x")}>Insert in the disabled</Button>
+      </Row>
+      <Field ref={offRef} testID="off" role="textbox" aria-label="Off" defaultValue="Off" disabled />
+      <Out id="rects" value={rects} />
       <Out id="name" value={shown(name)} />
       <Out id="told" value={`${told}`} />
       <Out id="order" value={order || "none"} />

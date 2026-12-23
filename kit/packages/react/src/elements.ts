@@ -325,6 +325,16 @@ export interface TextSelection {
   readonly end: number;
 }
 
+/** Where a field's caret is, in its text and in the window (`native.caret`). */
+export interface TextCaret extends TextSelection {
+  /** The caret's line, `[x, y, width, height]` in the window's points, as last drawn. With a
+   *  selection, the end that moves with Shift and an arrow. A caret scrolled out of the field keeps
+   *  its true place, outside the field's own. `null` until a frame has drawn the field, and always for
+   *  a field in a popup that is drawn in a surface of its own: open such a panel at the field's
+   *  side instead. */
+  readonly rect: readonly [number, number, number, number] | null;
+}
+
 export interface InputProps extends BaseProps {
   value?: string;
   defaultValue?: string;

@@ -174,6 +174,7 @@ Node ids are unsigned 32-bit integers chosen by the client and never reused. Id 
 | `["f", id]`, `["b"]` | Focus a node; clear focus. |
 | `["s", id, x, y]` | Scroll a scroll view to an offset, in points. |
 | `["sh", id, place]` | Show a place in a list or scroll view at once, in the frame that draws this batch: `"start"`, `"end"`, `{"row": key}` (a template list's record, centred unless already in view), or `{"visible": key}` (that record brought into view by the smallest move, none if it is already fully visible: the keyboard moving a selection). Sent with the ops that change the rows, the new rows are first drawn at that place. |
+| `["it", id, text]` | Insert text at an input's caret, over its selection, as a paste does: one undo step, told with `input` and then `selection`. A `disabled` input ignores it; a one-line input takes line breaks as a space (`native.insertText`). |
 | `["rd", id, start, delete, records]` | Splice a `tlist`'s records: remove `delete` records from `start` and insert `records` (JSON objects) there. |
 | `["sv", name, value]` | Set the shared value `name` (a number), the source of `bind`s, as a scroll or a drag sets one: what is bound to it follows in the frame that draws this batch, with no element rebuilt (`native.setValue`). A table's resizable columns bind every cell's width to one (`table.tsx`, T191). |
 | `["st", id, style]` | Define shared style `id` (a style object, as `tw`), below. |
@@ -407,8 +408,9 @@ No event reaches the client and no rebuild runs while these move.
 
 An `input` is abstract in the protocol: the client sees its text, never a composition. The native
 side owns the text's editing, its caret and its selection, so typing never waits for the client: a
-client that listens is told where the caret is (`selection`), can ask (the `caret` request), and
-gives a place for the field to start from (`initial_selection`, `scroll_start`), no more. Each user
+client that listens is told where the caret is (`selection`), can ask (the `caret` request),
+gives a place for the field to start from (`initial_selection`, `scroll_start`), and can put a
+text at the caret (`it`), no more. Each user
 edit bumps the field's sequence number and sends `input` with the text and the number. The
 client answers with `v` carrying the number it has seen (`ack`). The core drops an answer older
 than the field's latest edit, and an answer equal to the field's text (an echo), so a slow
@@ -481,7 +483,7 @@ The host does not merge: a client in another language receives every event.
 | Request | Returns |
 | --- | --- |
 | `{"op":"stats"}` | Counters: batches, ops, apply time, rebuilds and their time, nodes built. |
-| `{"op":"caret","id":N}` | An input's selection as last drawn, `{"start","end"}` as `selection` gives it, with the keyboard or without; `null` for a `secure` input, one not drawn yet, and any other node (`native.caret`). |
+| `{"op":"caret","id":N}` | An input's selection as last drawn, `{"start","end","rect"}`: the range as `selection` gives it, with the keyboard or without, and the place of the caret's line in the window, `[x, y, w, h]`, as the last frame drew it (`null` until one has, and for a field in a popup that is a surface of its own); `null` for a `secure` input, one not drawn yet, and any other node (`native.caret`). |
 | `{"op":"rect","id":N}` | The drawn rectangle `[x, y, w, h]` of a node with `measure`, once drawn; `null` for any other node (`native.rect`). |
 | `{"op":"scroll","id":N}` | The offset `[x, y]` of a list, a template list, or a scroll view that reports its scrolling (`onScroll` or `scrollValue`): `[0, 0]` from its first build, before any scroll. `null` for any other node (`native.scroll`). |
 | `{"op":"value","name":S}` | A published value (`scroll_value`, `drag`), or `null`. |

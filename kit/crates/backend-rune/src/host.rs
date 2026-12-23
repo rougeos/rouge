@@ -195,6 +195,21 @@ impl Host {
                 tx.focus(key, ring)
             }
             Effect::Blur => tx.blur(),
+            // As a paste: one undo step over the selection, told to the app as typing is. Its
+            // caret is told after it, when the view has run (caret.rs).
+            Effect::InsertText(id, text) => {
+                let is_one_line = self.tree.nodes.get(&id).is_some_and(|n| !n.props.multiline);
+                let Some(e) = self.editors.get_mut(&id) else { return };
+                if is_one_line {
+                    e.paste(&text.split(['\r', '\n']).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" "));
+                } else {
+                    e.paste(&text);
+                }
+                let v = e.text.clone();
+                if let Some(seq) = self.tree.input_edited(id, &v) {
+                    emit(Event::Input { id, v, seq })
+                }
+            }
             // A scroll asked for by the app jumps, as it did before batches could be animated
             // (`tx.scroll_to` glides in an animated commit).
             Effect::ScrollTo(key, id, x, y) => tx.scroll_to_with(self.scroller(key, id), x, y, Spring::NONE),
@@ -244,7 +259,10 @@ impl Host {
             Effect::InputRemoved(id) => {
                 self.initial_selections.remove(&id);
                 self.carets.get_mut().remove(&id);
-                shared().carets.remove(&id);
+                let mut sh = shared();
+                sh.carets.remove(&id);
+                sh.caret_rects.remove(&id);
+                drop(sh);
                 if let Some(e) = self.editors.remove(&id) {
                     crate::autocorrect::set_correcting(e.model_id(), false);
                 }

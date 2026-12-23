@@ -170,6 +170,15 @@ fn errors_name_the_problem() {
 }
 
 #[test]
+fn a_text_is_inserted_in_an_input_that_takes_typing() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"input",{"id":"a"}],["c",2,"input",{"id":"b","disabled":true}],["c",3,"view"]]"#);
+    t.take_effects();
+    apply(&mut t, r#"[["it",1,"x"],["it",2,"x"],["it",3,"x"],["it",9,"x"]]"#);
+    assert_eq!(t.take_effects(), vec![Effect::InsertText(1, "x".into())]);
+}
+
+#[test]
 fn a_list_is_built_at_its_place_and_shown_by_op() {
     use kit_core::props::ScrollPlace;
     let mut t = Tree::default();

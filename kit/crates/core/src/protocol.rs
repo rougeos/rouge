@@ -106,6 +106,9 @@ pub enum Op {
     /// Show a place in a list or scroll area (its start, its end, a template list's row), at
     /// once, in the frame that draws this batch.
     Show { id: NodeId, place: crate::props::ScrollPlace },
+    /// Insert text at a text input's caret, over its selection if it has one, as a paste does: one
+    /// undo step, and an [`Event::Input`] to the interface.
+    InsertText { id: NodeId, text: String },
     /// Replace `delete` records of a template list from `start` with `records` (a splice), which
     /// name their icons among `drawings` ([`StyleTable::expand_records`]).
     Records { id: NodeId, start: usize, delete: usize, records: Vec<Value>, drawings: Vec<Arc<Drawing>> },
@@ -282,6 +285,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
                 id: id_at(a, 1)?,
                 place: serde_json::from_value(a.get(2).cloned().unwrap_or(Value::Null)).map_err(|e| format!("show: {e}"))?,
             },
+            "it" => Op::InsertText { id: id_at(a, 1)?, text: a.get(2).and_then(Value::as_str).ok_or("it: no text")?.to_string() },
             "rd" => {
                 // Taken, not copied: a folder's records are nearly all of its batch.
                 let mut records = match a.get_mut(4).map(Value::take) {
@@ -319,6 +323,7 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::Blur => json!(["b"]),
             Op::ScrollTo { id, x, y } => json!(["s", id, x, y]),
             Op::Show { id, place } => json!(["sh", id, place]),
+            Op::InsertText { id, text } => json!(["it", id, text]),
             Op::Records { id, start, delete, records, .. } => json!(["rd", id, start, delete, records]),
             Op::SetValue { name, value } => json!(["sv", name, value]),
             Op::Commands { doc } => json!(["cm", doc]),
@@ -551,8 +556,9 @@ pub enum Request {
     Rect { id: NodeId },
     /// A scroll area's offset `[x, y]`, or null.
     Scroll { id: NodeId },
-    /// A text input's selection as last drawn, `{"start", "end"}` as [`Event::Selection`] gives it;
-    /// null for a secure input, one not drawn yet, and any other node.
+    /// A text input's selection as last drawn, `{"start", "end"}` as [`Event::Selection`] gives it,
+    /// and `"rect"`, where its caret's line is in the window; null for a secure input, one not
+    /// drawn yet, and any other node.
     Caret { id: NodeId },
     /// A named shared value (a scroll offset or a drag), or null.
     Value { name: String },
