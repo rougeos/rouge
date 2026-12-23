@@ -733,7 +733,17 @@ fn boolean(v: &OwnedValue) -> Option<bool> {
 }
 
 fn strings(v: &OwnedValue) -> Option<Vec<String>> {
-    v.try_clone().ok().and_then(|v| Vec::<String>::try_from(v).ok())
+    match &**v {
+        Value::Array(a) => Some(
+            a.iter()
+                .filter_map(|x| match x {
+                    Value::Str(s) => Some(s.as_str().to_string()),
+                    _ => None,
+                })
+                .collect(),
+        ),
+        _ => None,
+    }
 }
 
 fn dict(v: &OwnedValue) -> Option<HashMap<String, OwnedValue>> {

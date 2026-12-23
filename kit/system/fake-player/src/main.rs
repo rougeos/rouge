@@ -10,7 +10,9 @@
 //! Its standard input takes one line of JSON a change:
 //! `{"status":"Playing","title":"A","artist":["B"],"identity":"C","canGoNext":false}`;
 //! `{"refuse":"words"}` makes its methods fail with those words, `{"refuse":null}` undoes it;
-//! `{"flood":N}` changes its title N times, a millisecond apart. `quit`, or the end of the input,
+//! `{"flood":N}` changes its title N times, a millisecond apart. Started with `--hold` (or after
+//! `{"hold":true}`), it answers no read of its player's properties until `{"hold":false}`: a player
+//! that never answers, from its first moment. `quit`, or the end of the input,
 //! ends it: the player goes from the bus. It prints `fake-player: ready` once it holds the name,
 //! `fake-player: set` after each change, and `fake-player: called METHOD` for each call.
 use std::collections::HashMap;
@@ -63,8 +65,8 @@ impl State {
     }
 }
 
-/// The state, and the way to the loop: `None` says a call changed the state.
-struct Player(Arc<Mutex<State>>, tokio::sync::mpsc::UnboundedSender<Option<String>>);
+/// The state, the way to the loop (`None` says a call changed the state), and the hold on reads.
+struct Player(Arc<Mutex<State>>, tokio::sync::mpsc::UnboundedSender<Option<String>>, tokio::sync::watch::Receiver<bool>);
 
 impl Player {
     fn call(&self, method: &str, change: impl FnOnce(&mut State)) -> zbus::fdo::Result<()> {
@@ -100,7 +102,13 @@ impl Player {
         })
     }
     #[zbus(property)]
-    fn playback_status(&self) -> String {
+    async fn playback_status(&self) -> String {
+        let mut hold = self.2.clone();
+        while *hold.borrow_and_update() {
+            if hold.changed().await.is_err() {
+                break;
+            }
+        }
         self.0.lock().unwrap().status.clone()
     }
     #[zbus(property)]
@@ -140,7 +148,8 @@ impl Root {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let name = std::env::args().nth(1).ok_or("usage: kit-system-fake-player NAME")?;
+    let name = std::env::args().nth(1).ok_or("usage: kit-system-fake-player NAME [--hold]")?;
+    let (hold_tx, hold_rx) = tokio::sync::watch::channel(std::env::args().nth(2).as_deref() == Some("--hold"));
     let state = Arc::new(Mutex::new(State {
         identity: name.clone(),
         status: "Stopped".into(),
@@ -168,7 +177,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let conn = zbus::connection::Builder::session()?
             .name(format!("{ROOT}.{name}"))?
             .serve_at(PATH, Root(state.clone()))?
-            .serve_at(PATH, Player(state.clone(), called_tx))?
+            .serve_at(PATH, Player(state.clone(), called_tx, hold_rx))?
             .build()
             .await?;
         say("fake-player: ready");
@@ -217,6 +226,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 if let Some(v) = change.get("artist") {
                     s.artist = v.as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect());
+                }
+                if let Some(v) = change.get("hold").and_then(|v| v.as_bool()) {
+                    let _ = hold_tx.send(v);
                 }
                 if let Some(v) = change.get("refuse") {
                     s.refusal = v.as_str().map(str::to_string);

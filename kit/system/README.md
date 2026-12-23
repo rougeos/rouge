@@ -86,6 +86,51 @@ vector and never through a shell, and links no library of theirs:
 With no session manager (no `default` metadata) the value is `noService`: the server answers, but
 nothing says which output is the default.
 
+### `player`
+
+One source, `player.current`: the media player shown, among the players that announce themselves
+on the session bus by the media player interface (MPRIS, names under `org.mpris.MediaPlayer2.`).
+The helper subscribes to two things the bus filters for it, the namespace's names changing owner
+and the players' `PropertiesChanged`, so that the bus's other traffic never wakes it; it lists the
+players once at the start and reads each whole (`GetAll` of the root and the player interfaces), in
+a task of its own bounded at 2 seconds, so that a player that never answers holds up nobody.
+
+- **Which player.** The last to start playing; when it goes, the one that started before it. With
+  none seen to start since the helper started, the first playing one, then the first paused one,
+  then the first, in the order of their names. So two apps' helpers can show different players
+  until one starts playing; the bar's is the one that matters.
+- **The value.** `isPresent` (false with no player), `player` (a number the helper counts for each
+  player, never a bus name), `name` (its `Identity`), `title` and `artist` (`xesam:title`, and
+  `xesam:artist` joined with ", "), `state` (`playing`, `paused`, `stopped`), and `canPlay`,
+  `canPause`, `canGoNext`, `canGoPrevious` (all false when its `CanControl` is). No position and
+  no artwork.
+- **Another app's text.** `name` is cut to 128 characters, `title` and `artist` to 256. Control
+  characters (C0, C1, the line and paragraph separators) become a space, the bidirectional
+  controls go, the ends are trimmed, and nothing left is `null`.
+- **Ten lines a second at most.** A player can change its title as often as it likes; the helper
+  wakes for each, the app does not: a line comes at least 100 ms after the one before, the last
+  value winning, and no change waits longer than that.
+- **The cap.** At most 32 players are kept; past that a newcomer is not read (said once on
+  standard error). While a player is there that the helper has not read (past the cap, or one
+  that did not answer, read again at its next change) and none of those read is playing, the
+  value is `unknown`.
+- **The writes.** `{"action":"play"|"pause"|"next"|"previous","player":N}`, a call of the player
+  interface's method, to the player shown and only if `N` is still its number: a write pressed on
+  another player is `superseded` and calls nobody, and so are the waiting ones when the player
+  shown changes. One call at a time; a waiting play or pause is replaced by a later one, skips
+  count, up to eight waiting. A press the player says it cannot do (its `Can` property) is refused
+  at once in the helper's words, as the interface says such a call does nothing; an error of the
+  player's is refused in its words; a player that has not answered in 2 seconds is `unavailable`
+  ("the player did not answer in 2 s"), and the next write goes on.
+- **The bus.** Where `DBUS_SESSION_BUS_ADDRESS` says; without it, zbus takes
+  `$XDG_RUNTIME_DIR/bus`, else `/run/user/<uid>/bus`. No session bus is `noService`, and each
+  write `unavailable`. The bus going ends the helper, and the package starts it again.
+- **A sandboxed app.** The helper runs as the app, on the app's own connection, through its
+  sandbox's filter: it shows what that bus shows the app, and calls only the four methods on the
+  player shown. Under Flatpak an app owns its own player's name with no grant and sees no other
+  (os/docs/flatpak-ceiling.md), so the value is its own player or none; with a `talk` grant on the
+  namespace it sees them all, as it would on the bus by itself.
+
 ### What a family costs at rest
 
 Measured on the remote build machine (aarch64), the helper alone, after 10 seconds with no

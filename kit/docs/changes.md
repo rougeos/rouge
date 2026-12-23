@@ -27,6 +27,22 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-23
+
+- **New. System values: the media player shown, and pressing it** (T587, D228).
+  `useSystemValue(player.current)` gives the player the bar shows, among those on the session bus
+  (MPRIS): `player` (a number), `name`, `title`, `artist`, `state` (`playing`, `paused`,
+  `stopped`), and `canPlay`, `canPause`, `canGoNext`, `canGoPrevious`. `isPresent: false` with no
+  player; `noService` with no session bus.
+  - The player shown is the last to start playing, and the one before it when it goes.
+  - `useSystemWrite(player.current)` gives `set({ action, player })`, the action `play`, `pause`,
+    `next` or `previous`, and `player` the number of the player it was pressed on: a press that
+    lands after another player is shown is `superseded` and touches nobody.
+  - The text is another app's: bounded, with control characters made spaces and the bidirectional
+    controls dropped. The value changes at most ten times a second.
+  - The package's README has an example controller, `useNowPlaying`: `kit/packages/system/README.md`.
+  - Not on the image yet, as for the battery and the sound.
+
 ## 2026-12-22
 
 - **New. System values: the sound output, and setting it with `useSystemWrite`** (T570, D228).
