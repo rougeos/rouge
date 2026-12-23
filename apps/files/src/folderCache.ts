@@ -52,6 +52,10 @@ interface ListedFolder {
   readonly listing: FolderSnapshot;
 }
 
+interface SelectedFiles extends ListedFolder {
+  readonly entries: readonly FolderEntry[];
+}
+
 type TransferRefusal = { kind: "staleListing" | "canceled" | "unsupported" } | { kind: "failed"; code: string };
 
 // Budgets cover all hints and idle windows. A visible folder always gets a full listing.
@@ -202,23 +206,23 @@ export class FolderCache {
     destination: ListedFolder,
     signal: AbortSignal,
   ): Promise<{ kind: "queued"; id: string } | TransferRefusal> {
-    const result = await this.startSelection(operation, source, [source.entry], destination, signal);
+    const result = await this.startSelection(operation, source, source.entry, destination, signal);
     return result.kind === "queued" ? { kind: "queued", id: result.ids[0] } : result;
   }
 
-  startCopies(
-    source: ListedFolder & { readonly entries: readonly FolderEntry[] },
-    destination: ListedFolder,
-    signal: AbortSignal,
-  ) {
+  startCopies(source: SelectedFiles, destination: ListedFolder, signal: AbortSignal) {
     return this.startSelection("copy", source, source.entries, destination, signal);
   }
 
-  // Check the whole selection before a fast copy can change the target listing.
+  startMoves(source: SelectedFiles, destination: ListedFolder, signal: AbortSignal) {
+    return this.startSelection("move", source, source.entries, destination, signal);
+  }
+
+  // Check the whole selection before a copy or move changes either listing.
   private async startSelection(
     operation: TransferRequest["operation"],
     source: ListedFolder,
-    entries: readonly FolderEntry[],
+    selection: FolderEntry | readonly FolderEntry[],
     destination: ListedFolder,
     signal: AbortSignal,
   ): Promise<{ kind: "queued"; ids: readonly string[] } | TransferRefusal> {
@@ -239,9 +243,12 @@ export class FolderCache {
     if (!current()) return stale;
     const listed = folderIndex(listing);
     const names = new Set<string>();
+    // An individual move can also rename a folder. A selection is files only.
+    const isGroup = Array.isArray(selection);
+    const entries: readonly FolderEntry[] = isGroup ? selection : [selection];
     for (const entry of entries) {
       if (!entry || listed.get(entry.name) !== entry) return stale;
-      if (operation === "copy" && entry.kind !== "file") return { kind: "unsupported" };
+      if ((operation === "copy" || isGroup) && entry.kind !== "file") return { kind: "unsupported" };
       if (names.has(entry.name) || !isNameKey(entry.name)) return { kind: "failed", code: "EINVAL" };
       names.add(entry.name);
     }
