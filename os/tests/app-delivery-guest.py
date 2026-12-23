@@ -206,7 +206,7 @@ done
 for f in @KIT@/bin/node @KIT@/kit/kit_node_host.node; do
   "$ld" --list "$f" | grep -o '/usr[^ ]*' | grep -v libcares | while read -r l; do with "$l"; done
 done
-for d in /usr/share/X11/xkb /usr/share/fontconfig; do [ ! -e $d ] || take $d; done
+for d in /usr/share/X11/xkb /usr/share/fontconfig /usr/share/mime; do [ ! -e $d ] || take $d; done
 cp -aL /etc/fonts $rt/etc/fonts
 take "$ld"
 # As the stock Platform's: what Flatpak writes for the app's extensions.
@@ -436,7 +436,8 @@ def folder(user):
     note("windows", w)
     checks["a file opened through its entry starts it, with a document's path"] = bool(given) and bool(w) and APP in w
     if not given:
-        note("its journal", u.direct("journalctl", "--user", "-u", "app-delivery-open", "-o", "cat", "--no-pager", "-n", "30")[1])
+        # Not the unit's alone: Flatpak has moved the app to a scope of its own.
+        note("the user's journal", u.direct("journalctl", "--user", "-o", "cat", "--no-pager", "-n", "40")[1])
         return
     beside = os.path.dirname(given)
     # Read by the app itself: another start of the same id, a shell this time.
