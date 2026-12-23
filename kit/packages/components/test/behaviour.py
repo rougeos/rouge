@@ -1815,6 +1815,11 @@ def main_window():
         # Window controls: pressable, not Tab stops.
         click(a, "win-close")
         check("window.close-click", out(a, "closes") == "1", out(a, "closes"))
+        # A window that stays (T858): close and minimize take no press and say so; zoom does.
+        for light in ("close", "minimize", "zoom"):
+            click(a, f"stays-{light}")
+        states = ["disabled" in node(a, f"stays-{light}").get("states", []) for light in ("close", "minimize", "zoom")]
+        check("window.stays-controls-disabled", states == [True, True, False] and out(a, "refused") == "0+1", [states, out(a, "refused")])
         a.action("btn", "focus")
         stops = []
         for _ in range(3):

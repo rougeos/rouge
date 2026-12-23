@@ -1,12 +1,11 @@
 ---
 id: T845
 title: Files — Cancel pending Open and Save requests before a window appears
-status: in-progress
+status: done
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:01Z
-blocked: Awaiting Kit 51375569159 at 1fb2b3752 on both Linux targets. Check by 17:06 UTC. The previous run passed the app suites on arm64 but failed in Kit Quick Look before the x86_64 checks.
+updated: 2026-12-23T17:23Z
 parent: T659
 ---
 
@@ -19,7 +18,7 @@ Use controlled requests and real Files sessions. Leave transport, permission dec
 ## Done when
 
 - [x] Check early cancellation, two callers, delayed confirmation, loss and restart of the shared service and orderly Files exit. A new connection must be able to reuse an old number without receiving any earlier result.
-- [ ] Review request ownership and cleanup with Kit. Verify the independent Files logic on both Linux targets. Leave actual desktop and image checks to T659, T664 and T341.
+- [x] Review request ownership and cleanup with Kit. Verify the independent Files logic on both Linux targets. Leave actual desktop and image checks to T659, T664 and T341.
 
 ## Log
 
@@ -44,3 +43,16 @@ Use controlled requests and real Files sessions. Leave transport, permission dec
 - 2026-12-23T15:34Z blocked: Kit shared run 51369992705 at 5dfa68d00 started at 15:32 UTC. Check the app results for both Linux architectures by 16:39 UTC.
 - 2026-12-23T15:48Z Read both unit logs from 51362524548 at 0a65f4799. The previously failing Kit user manager case now passes on both architectures. All 19 executed jobs passed. The baseline Files suite had 137 passes and one skip on each target. The combined Apps change still awaits 51369992705 and Kit landing.
 - 2026-12-23T16:01Z blocked: Awaiting Kit 51375569159 at 1fb2b3752 on both Linux targets. Check by 17:06 UTC. The previous run passed the app suites on arm64 but failed in Kit Quick Look before the x86_64 checks.
+- 2026-12-23T16:30Z blocked: Kit 51375569159 passed the Apps suites on arm64. A Quick Look failure in Kit prevented x86_64. Waiting for both targets in 51380399829 at 2b074cd70 with the T102 fix. Check by 17:28 UTC.
+- 2026-12-23T16:54Z blocked: On main in 32a8bda73. Verified the Apps sources match 2b074cd70 in run 51380399829. The arm64 app suites passed. Waiting for the x86_64 result by 17:28 UTC before closing this check.
+- 2026-12-23T17:23Z unblocked: Checked the two unit logs from 51380399829 at 2b074cd70 against the Apps files on main.
+  - The five app suites passed 326 checks per Linux target. Two checks for a missing decoder skipped because it was present.
+  - The x86_64 job failed in the separate Kit app-name monitor. Kit confirmed the five-second delay is tracked in T937.
+- 2026-12-23T17:23Z checked: Review request ownership and cleanup with Kit. Verify the independent Files logic on both Linux targets. Leave actual desktop and image checks to T659, T664 and T341.
+- 2026-12-23T17:23Z done
+
+## Result
+
+At 32a8bda73 Files drops a canceled dialog before delivery and isolates requests across restarts. Two callers and shutdown passed.
+
+T935, T664 and T341 cover the portal, parent window and image.

@@ -55,6 +55,11 @@ ops, so a frame waiting for rows learns that nothing more is coming), and `trace
 timings the interface measured for the commit, for diagnostics only; a backend may record or
 ignore it.
 
+`controls: {"closable": false, "minimizable": true}` says what the person may do with the window
+(`<Window isClosable isMinimizable>`, T858). It comes in the batch of the commit that says it, and
+only when it changes; until the first, both are true. A backend refuses the close itself, without an
+event, and gives the app no say while it does not answer.
+
 Two serve the window's first showing, each sent when it changes: `loading` says whether the open
 window shows its loading state ([proposals/first-content.md](proposals/first-content.md)), and
 `content_size` is the size its content is to be first shown at, `{"width", "height",
@@ -124,6 +129,14 @@ decided per batch. The rule is in `crates/core/src/motion.rs` (`plan`), with uni
   `enter_delay` (`enter-delay-40`; seconds on the wire) holds the entrance that long after the
   element is added, on the backend's clock: it is laid out at once and not drawn while it waits.
   Without an `enter` it means nothing, and under reduced motion it stays.
+- **From and to a size.** `scale-N`, N any whole number from 50 to 110 (`enter-scale-95`,
+  `exit-scale-104`; `style={{ exit: "scale-104" }}`): the element comes from, or leaves to, N percent of
+  its size about its center, and fades. `zoom-N` (`enter-zoom-95`) comes in the same way but whole,
+  with no fade, for a screen that something over it uncovers; leaving, it fades, as every element
+  that leaves does. With a `blur_fade` the element blurs on the same curve, and the renderer draws
+  it once and moves that drawing. A frosted panel anywhere inside (`backdrop-blur-*`) turns that
+  off: the element is then drawn again at every size, which on a whole screen costs several times
+  as much (T310), so nothing in it should be frosted while it moves.
 - **Rolls, and how removed children leave.** `roll-up` and `roll-down` (`enter-roll-up`,
   `exit-roll-up`, `enter-roll-down`, `exit-roll-down`) are a counter's roll: the element comes in
   from one side by its own height and leaves through the other by its own height, a line apart,
@@ -180,8 +193,9 @@ Node ids are unsigned 32-bit integers chosen by the client and never reused. Id 
 | `["a", parent, child, before]` | Insert or move `child` into `parent`, before `before` (0 appends). |
 | `["d", parent, child]` | Remove `child` and delete its subtree. |
 | `["f", id]`, `["b"]` | Focus a node; clear focus. Focusing by `f` scrolls nothing: an app that moves the focus to something that may be out of sight sends `ff`, or `rv` beside it. Tab and the arrow keys bring what they reach into view themselves. |
-| `["s", id, x, y]` | Scroll a scroll view to an offset, in points. |
-| `["sh", id, place]` | Show a place in a list or scroll view at once, in the frame that draws this batch: `"start"`, `"end"` (its left and right ends for a scroll view that scrolls sideways only, its top and bottom for any other), `{"row": key}` (a template list's record, centred unless already in view), or `{"visible": key}` (that record brought into view by the smallest move, none if it is already fully visible: the keyboard moving a selection). Sent with the ops that change the rows, the new rows are first drawn at that place. |
+| `["s", id, x, y]` | Scroll a scroll view or a `multiline` `input` to an offset, in points. |
+| `["sh", id, place]` | Show a place in a list, a scroll view or a `multiline` `input` at once, in the frame that draws this batch: `"start"`, `"end"` (its left and right ends for a scroll view that scrolls sideways only, its top and bottom for any other), `{"offset": points}` from its start, along the same way, `{"row": key}` (a template list's record, centred unless already in view), `{"visible": key}` (that record brought into view by the smallest move, none if it is already fully visible: the keyboard moving a selection), or `{"top": {"key": key, "inset": 8}}` (that record's row as the first in view: its top `inset` points below the list's edge, or, with no `inset`, clear of the list's whole `scroll-fade` there; as far as the list scrolls, near its end). Sent with the ops that change the rows, the new rows are first drawn at that place. |
+| `["it", id, text]` | Insert text at an input's caret, over its selection, as a paste does: one undo step, told with `input` and then `selection`. A one-line input takes line breaks as a space. While an input method composes in the input, the text waits, and goes in after what was composed. A `disabled` input ignores it, and so does a `secure` one, which answers no `caret` request either (`native.insertText`). |
 | `["rv", id]` | Bring any node into view by the smallest move, both ways, at once, in the frame that draws this batch: in the nearest scroll view around it that scrolls up and down, and the nearest that scrolls sideways. A node already in full view moves nothing. (`native.reveal`; a template list's row: `sh` with `visible`.) |
 | `["ff", id, ask]` | Give the keyboard's focus to the node, or to the first thing inside it that can take it, and bring the node into view as `rv` does (`native.focusFirst`). What can take it: what says `focusable`, a pressable that does not refuse, a field, a range control, a surface, a template list with such rows; nothing hidden or disabled. Judged on the tree as the whole batch leaves it, and answered by the event `focusedfirst`; with nothing to focus, neither the focus nor a scroll moves. The ring follows `f`'s rule: drawn if the last input was the keyboard. |
 | `["rd", id, start, delete, records]` | Splice a `tlist`'s records: remove `delete` records from `start` and insert `records` (JSON objects) there. |
@@ -246,7 +260,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `focus_follows` | In a focus group, moving focus also presses the node focused (a radio group: selection follows focus). |
 | `keys` | Key names this node handles while it or a descendant has focus; with the key bit in `ev`, each sends `keydown` and does nothing else. A name is the key as in the `keydown` event, for the key with no Command or Control held; a chord is named in the one notation (`Mod+a`: Command on macOS, Control elsewhere; `Ctrl+a`: Control on macOS), and the node claims only the chords it names, so any other Command or Control chord goes on to the window's `key` event and the app's commands ([commands.md](commands.md)). On an `input` the node sees them before the field's own editing (Escape). `*` stands for any typed printable character without Command or Control (type-ahead); its `keydown` carries the character. |
 | `force` | `["press"]`, `["focus"]` or both: paint as if pressed or keyboard-focused whatever input does (previews and snapshots; the components honour it only inside a preview). |
-| `ev` | Bit mask of the events the client listens to: press 1, input 2, submit 4, focus 8, hover 16, scroll 32, double press 64, measure 128, zoom 256, key 512, dismiss 1024, context 2048, adjust 4096, track 8192, pointer 16384, load 32768, loadfailed 65536, focuswithin 131072. |
+| `ev` | Bit mask of the events the client listens to: press 1, input 2, submit 4, focus 8, hover 16, scroll 32, double press 64, measure 128, zoom 256, key 512, dismiss 1024, context 2048, adjust 4096, track 8192, pointer 16384, load 32768, loadfailed 65536, focuswithin 131072, selection 262144. |
 | `range` | `{"v", "min", "max", "step"}`: a range control's value and bounds, for assistive technology (a slider). |
 | `overlay` | Draw the node in the window's overlay layer, placed against an anchor node, a point or the window: `{anchor, at, side, align, gap, margin, fit, modal, outside, restore, passive}` ([overlays.md](overlays.md)). |
 | `text` | A `text` node's own text (instead of `raw` children). A `text` with children is a paragraph: its content is its children in order (`raw` text, `text` runs, `icon`s), and it carries no `text` of its own. A run takes only text styles (size, weight, colour, italic, monospace, letter spacing, ligatures, tabular digits, underline), a pressed colour and a keyboard focus ring; the core ignores the rest, with a warning on standard error naming the property and the element. A run with the press bit in `ev` is a link: a Tab stop, pressed by the pointer, Return or Space (`press` with the run's id). An icon in a paragraph is one em of its run, centred on its capitals, in its run's colour. |
@@ -270,13 +284,14 @@ Props are defined by what they mean, not by any renderer's types.
 | `tw`/`style` `fade`, `fade_s`, `fade_e`, `fade_share`, `fade_min_*`, `fade_reveal_*`, `fade_inset_*` | Not props but style properties (the `scroll-fade-*` classes): a `scroll`, `vlist` or `tlist` whose content fades toward each end along its scroll axis, its length following the scroll offset, evaluated where the offset lives each frame (`kit_core::scroll_fade`; `packages/style/README.md`, "Scroll fade"). |
 | `reveal` | `"hover"`: shown only while the row around it (the nearest `group`) is hovered, or is the selected row of a list with keyboard focus; `"rest"`: the other way round. Changes opacity only: the element keeps its place and still takes presses (a sidebar row's chevron). |
 | `follow_end` | A `tlist` that follows its end (a conversation, a log): it opens at its end (unless `scroll_start` says otherwise), and while it is at its end, records added there are drawn in view in their first frame, with no glide; scrolled away from the end, it stays where it is. |
-| `scroll_start` | Where a `scroll`, `vlist` or `tlist` shows from when it is created: `"start"`, `"end"`, or `{"row": key}` for a `tlist`. Applied before its first frame is drawn; read at creation only (later moves: the `sh` op). |
+| `scroll_start` | Where a `scroll`, `vlist`, `tlist` or `multiline` `input` shows from when it is created: `"start"`, `"end"`, `{"offset": points}` from its start, or a record's row for a `tlist` (`{"row": key}`, or `{"top": {"key": key}}` for the first in view; the `sh` op has them all). Applied before its first frame is drawn; read at creation only (later moves: the `sh` op). |
 | `measure` | Publish the drawn rectangle, read with the `rect` request. |
 | `cursor` | The pointer's shape over the node (or a descendant that names none) and through a press held on it, by CSS's name (`col-resize`); an unknown name is the arrow. Absent: what the role gives. The platform draws it (on macOS, its own cursors). |
 | `source` | A `surface`'s source: the name its producer presents frames under. |
 | `scroll_value`, `drag`, `bind` | Bindings evaluated on the drawing thread each frame, below. |
 | `draggable` | The user drags the node: the interface thread draws it where its constraints put it, in the frame of each input, and the app places it there. `{"grab"?, "constraints"?, "drives"?}` ([drags.md](drags.md)). `grab` is `where-pressed` (the default) or `center`. `constraints` is an ordered list of `{"kind": "axis", "axis"}`, `{"kind": "step", "size", "from"?}`, `{"kind": "stops", "places", "distance"?, "measure"?}` and `{"kind": "within", "area", "padding"?}`; a size or a place is a number of points or a share of the node's room, `"25%"`. `drives` is `{"name", "at"}`. |
 | `handle_of` | A primary press on this node drags the `draggable` node of this id, which may be itself. One node a handle. |
+| `follows_size` | Tell the client the node's laid-out size, by the event `size`. Without it the node's size is not looked at. |
 | `glyph`, `stroke`, `filled` | An `icon`'s drawing: `glyph` is `{"v": grid, "o": outline, "f"?: filled twin, "faint"?: parts not lit}` in SVG path syntax on a square grid (`v` defaults to 24); the outline is stroked `stroke` grid units wide (default 2) with round caps and joins; `filled` draws `f` instead, filled with non-zero winding, and so does an empty outline (a drawing that is only filled); `faint` is filled under either, at 30% of the color's strength. The icon's box is its style's width (or the text size); its colour is the inherited text colour. It is rasterised at device pixels from a pixel-snapped origin. |
 | `shell` | A `shell_surface`'s place on the display: `{"name", "level", "edge"?, "align"?, "offset"?, "reserves"?, "keyboard"?, "pointer"?, "display"?}`. `name` is unique in the app; `level` is `background`, `belowWindows`, `aboveWindows` or `aboveAll`; `edge` is `top`, `bottom`, `left` or `right` (none: it fills the display); `align` along the edge is `stretch` (the default), `start`, `center` or `end`; `offset` is points from the edge; `reserves` keeps windows out of its size across its edge plus `offset`, as laid out; `keyboard` is `never` (the default), `onPress` or `whileShown`; `pointer` is `all` (the default) or `none` (presses go through it); `display` names a display (none: the main one). A `shell_surface` without it is a warning and is not shown; one inserted under another node is refused (`kit_core::shell`). |
 | `image` | An `image` element's picture: `{"source": {"path": P}, {"bytes": N} or {"pixels": N}, "fit"?, "align"?}`. `fit` is `contain` (the default), `cover`, `fill` or `none`; `align` is `center` (the default), `top`, `bottom`, `left`, `right`, `topLeft`, `topRight`, `bottomLeft` or `bottomRight`. Bytes are handed over beside the batches by the native module's `putBytes(N, data)` and released by `dropBytes(N)`. Decoded pixels are handed over by `putPixels(width, height, rgba)`, which checks and copies them once and answers an object that holds them, whose `id` is N, or the kind they are refused for (`corrupt`, `tooLarge`); they live while that object, a batch on its way, an element or a record holds them (`docs/images.md`, "Decoded pixels"). Events: `load` (`width`, `height`: the picture's own size), when `ev` has 32768, and `loadfailed` (`kind`: `notFound`, `unreadable`, `unsupported`, `corrupt` or `tooLarge`; `detail`: text for a log), when `ev` has 65536. An `image` without the prop, without a size of its own in its style, or with an empty label is a warning (`kit_core::image`). |
@@ -350,9 +365,27 @@ is: the frame's chrome is `bg-chrome translucent:bg-material`.
   the compositor's own; nothing of what is behind comes back to the app.
   - The rectangles go with the frame that draws the elements there, from the window's first. An
     element that moves on a curve is the exception: it is told as drawn, one frame late.
+  - A known limit, left as it is (T815): while such an element moves beside an opaque one, a line one
+    pixel wide at its edge can let up to a third of what is behind the window through. Between two
+    pixels both edges are smoothed, and the two together do not cover the whole pixel. At rest, on
+    whole pixels, there is none. A window's whole frame has nothing beside it, so `WindowFrame` never
+    shows it.
   - The background the backend paints behind every window's content is painted beside the marked
     elements only while the window is translucent: under them it would hide the blur.
-- **Elsewhere, for now:** nothing is asked, and `translucent:` never applies.
+  - **The compositor paints the marked elements' background** (T815; version 2 of its protocol):
+    the backend tells it the background the element resolves to, in the translucent form and in the
+    opaque one, and leaves it unpainted. The compositor puts it over the blur, tinted by the
+    wallpaper's color (D238). No app is told that color, nor when it changes.
+    - So a picture an app makes of its own window (`snapshot`) does not have that background in it.
+      A check that judges the chrome's color reads the compositor's picture of the screen.
+    - What the element resolves to is unchanged: `node` gives its `fill` as ever.
+    - The element paints its background itself, untinted, where the compositor could not paint the
+      same: when it is not one plain color (a gradient, an opacity, another color under the pointer
+      or pressed), when it has an entrance, an exit or a curve of its own, when it lies between
+      whole points, when two marked elements have two backgrounds, and in each frame in which it
+      moves on a curve that it follows.
+- **Elsewhere, for now:** nothing is asked, `translucent:` never applies, and the element paints its
+  background.
 
 The Rust interface (designed, specs/13-app-framework.md, section 5) takes the same names: the
 window spec's `title_bar` and the element builders `.moves_window()` and
@@ -419,8 +452,11 @@ No event reaches the client and no rebuild runs while these move.
 
 ## Inputs
 
-An `input` is abstract in the protocol: the client sees its text, never a caret, a selection
-or a composition. The native side owns those, so typing never waits for the client. Each user
+An `input` is abstract in the protocol: the client sees its text, never a composition. The native
+side owns the text's editing, its caret and its selection, so typing never waits for the client: a
+client that listens is told where the caret is (`selection`), can ask (the `caret` request),
+gives a place for the field to start from (`initial_selection`, `scroll_start`), and can put a
+text at the caret (`it`), no more. Each user
 edit bumps the field's sequence number and sends `input` with the text and the number. The
 client answers with `v` carrying the number it has seen (`ack`). The core drops an answer older
 than the field's latest edit, and an answer equal to the field's text (an echo), so a slow
@@ -438,7 +474,8 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `input`, `submit` | `id`, `v` (text), `seq` |
 | `focus`, `hover` | `id`, `on` |
 | `focuswithin` | `id`, `on`: the focus entered the node or a descendant (true), or left the subtree (false): it moved elsewhere in the window, or the focused descendant was removed; a move between two descendants sends nothing, nor does the window losing the keyboard (the focus stays where it is in the window, as for `focus`). With the focuswithin bit only; the node does not become focusable |
-| `scroll` | `id`, `x`, `y` (with the scroll bit only) |
+| `scroll` | `id`, `x`, `y` (with the scroll bit only); a `multiline` input's too, as its text scrolls |
+| `selection` | `id`, `start`, `end`: an input's caret moved (`start` equal to `end`) or its selection changed, however it did: typing, a key, a press, undo, a text the client gave. In the units of `initial_selection`, the ends in order. At most once a frame, after the `input` of the same edit; not as the input appears, and never for a `secure` one (with the selection bit only) |
 | `keydown` | `id`, `key`, `shift`, `cmd`, `alt`, `ctrl`, `repeat` (held, and come again by itself): a key named in the node's `keys` |
 | `range` | `id`, `first`, `last` (exclusive): the rows a `vlist` or a `tlist` shows; for a `vlist` the client renders children with `index` props for them, for a `tlist` it is for the app alone (a table's `onRowsInView`). Worked out from the rows' estimate, without a padding above the rows. Sent when they change, never again for the same rows; `first <= last <= count`, at the end the last rows a viewport holds, and empty only for an empty list (T471) |
 | `rows` | `id`, `first`, `last` (exclusive), `req`: a frame is waiting for these rows of a `vlist`; the client renders them ahead of other work and marks the batch that brings them `answers: req` ([lists.md](lists.md)) |
@@ -453,23 +490,26 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `pointer` | `id`, `x`, `y` (window points): the pointer moved over the node; with the pointer bit only |
 | `track` | `id`, `phase` (`down`, `move`, `up`), `x`, `y` (the node's own points from its start edge, left or right by the reading direction, and its top), `w`, `h` (its size), `dx`, `dy` (the pointer's travel since the press in window points, toward the end edge for `dx`, whatever the node does meanwhile: a node that moves under its own drag places itself at its place at the press plus the travel), `canceled` (on `up`: the gesture was taken away, put back what it moved), `input` (the window's number for this pointer input, named back by the batch the app makes after handling it: "Drag delay"): a primary press on the node followed until release; with the track bit only |
 | `displayscale` | `scale`: the pixels a point of the display the window (or the app's shell surface) is on, 1.5 included, sent when it changes. An app takes it to be 1 until told: one that connects when it is known already is told at once, unless it is 1. A scale in 120ths, as displays give theirs, is the nearest double to it (4/3, not 1.3333334). No zoom of the app's counts, and an off-screen picture sends none. Not among the events the app answers for ("Busy state"). The React client's `useDisplayScale` |
+| `size` | `id`, `w`, `h`: the laid-out size in points, borders included, of a node with `follows_size`: after its first layout, then when it changes, at most once a frame. Not where a motion is on its way there, and not sent for a move, a scroll or another scale of the display that leaves the points alone. Hiding the node sends nothing: a size of 0 by 0 is never sent. Of the sizes tried while a window takes its content's before its first frame, only the last is sent. An `image` or a `shell_surface` tells a change of more than half a point, any other node every change |
 | `drag` | `id` (the `draggable` node, not its handle), `phase` (`down`, `move`, `up`), `placed` (`[x, y]`, the place its constraints gave, from its parent's start edge and top; when canceled, its place at the press), `room` (`[x, y]`, its parent's size less its own), `canceled`, `input` (as `track`'s). Sent for every input that drags a `draggable` node. A handle that listens for `track` too gets that event after, with the same `input` |
 | `focusedfirst` | `ask`, `found`: the answer to the op `ff` numbered `ask`, whether the node held something that can take the focus |
 | `presented` | `seq`, `ms` (wall clock, milliseconds since the epoch) |
 | `error` | `message` |
 | `ping` | `seq`: answer with `pong(seq)` on reaching it. Worker model only, and only while events wait for the app (docs/threads.md, "Busy state") |
 | `closed` | |
-| `windowclosed` | The person closed the window of an app that runs without one (`kit.runsWithoutWindow`; docs/app-structure.md, "An app that runs without a window"): the window is gone and the process goes on, with no `closing`. Never sent to any other app |
+| `windowclosed` | The person closed the window of an app that runs without one (`kit.runsWithoutWindow`; docs/app-structure.md, "An app that runs without a window"): the window is gone and the process goes on, with no `closing`. Never sent to any other app. While the app has work under way (T858) it comes with `hold: "asked"` and the window is still there: the app answers with `{"op":"window"}`, `true` when it has other content for it. Without an answer in 500 ms the window goes, and `hold: "over"` says so |
+| `quitrequest` | The person asked the app to quit while it has work under way (`{"op":"unfinished"}`): the app goes on, and ends when it asks (`{"op":"quit"}`). Again for each Quit |
 | `system-menu-closed` | `id`, `value`: the menu shown by the system that was asked for as `id` is gone, with the chosen item's value, or `null` when nothing was chosen; once for each ("A menu shown by the system") |
 | `launch` | A launch reached the app (docs/app-structure.md, "Launches"): its start's own, or one handed to it on the session bus, checked first by `kit_core::launch`. `kind` is `activate`; `open` with `paths`, absolute and normalised; or `action` with `name` and, for an action that takes one, `input`. The React client gives it to `onLaunch`, holding those that come before the first handler |
 | `activationtoken` | `req`, and `token` unless the desktop gives none: the answer to the request of the same number (`{"op":"activationToken"}`). A secret for a few seconds: never written to a log |
+| `cuttext` | `req`, and `text` (the whole of it) and `rect` (`[x, y, w, h]` in window points) unless no text is drawn cut there: the answer to the request of the same number (`{"op":"cutText"}`) |
 | `closing` | `reason` (`closed`, `quit`, `ended`): the process is about to end; answer with `closingDone()` when the app's handlers have settled, or it ends at the bound (200 ms; docs/app-structure.md, "When the process ends") |
 
 ### Merged events
 
 While the app is behind, the React client merges the events where only the latest value counts
-before its handlers see them (T119): a drag's moves (`track` and `drag` with phase `move`), `pointer` and
-`scroll`, each per node. An event of these is held until the JavaScript event loop's next turn;
+before its handlers see them (T119): a drag's moves (`track` and `drag` with phase `move`), `pointer`,
+`scroll` and `size`, each per node. An event of these is held until the JavaScript event loop's next turn;
 one of the same kind and node that arrives meanwhile replaces it, in its place. Any other event
 for a handler delivers what is held first (a `ping` is answered at once: what is held is
 delivered in the same turn), so a press, a release and a cancel (`track` `down` and `up`) are
@@ -494,8 +534,9 @@ The host does not merge: a client in another language receives every event.
 | Request | Returns |
 | --- | --- |
 | `{"op":"stats"}` | Counters: batches, ops, apply time, rebuilds and their time, nodes built. |
+| `{"op":"caret","id":N}` | An input's selection as last drawn, `{"start","end","rect"}`: the range as `selection` gives it, with the keyboard or without, and the place of the caret's line in the window, `[x, y, w, h]`, as the last frame drew it (`null` until one has, and for a field in a popup that is a surface of its own); `null` for a `secure` input, one not drawn yet, and any other node (`native.caret`). |
 | `{"op":"rect","id":N}` | The drawn rectangle `[x, y, w, h]` of a node with `measure`, once drawn; `null` for any other node (`native.rect`). |
-| `{"op":"scroll","id":N}` | The offset `[x, y]` of a list, a template list, or a scroll view that reports its scrolling (`onScroll` or `scrollValue`): `[0, 0]` from its first build, before any scroll. `null` for any other node (`native.scroll`). |
+| `{"op":"scroll","id":N}` | The offset `[x, y]` of a list, a template list, or a scroll view or `multiline` `input` that reports its scrolling (`onScroll` or `scrollValue`): `[0, 0]` from its first build, before any scroll. `null` for any other node (`native.scroll`). |
 | `{"op":"value","name":S}` | A published value (`scroll_value`, `drag`), or `null`. |
 | `{"op":"appearance","dark":true\|false\|null}` | Test only: overrides the light or dark appearance (`null` follows the system). Stands in for the desktop's colour-scheme signal. |
 | `{"op":"language","tag":S\|null,"words":{…}}` | The app's language as a BCP 47 tag, for the whole process (D217): the text engine shapes and falls back in it (which regional forms Han takes, which font a script falls back to). `words`, by name (`cut`, `copy`, `paste`, `learnSpelling`, `noGuesses`), are the app's for a text field's own menu, which macOS shows; one left out stays English. The renderer sends it before the first commit and on each change of language (`@rouge-kit/intl`). Returns `null`. |
@@ -503,9 +544,13 @@ The host does not merge: a client in another language receives every event.
 | `{"op":"launch","launch":"native"\|"chosen"}` | How fast a flick's glide starts, for the whole process: `native` (the default) or the launch first chosen (docs/scrolling.md). Used by the canvas's scrolling entry. |
 | `{"op":"drags"}` | The delay of the recent drags (below, "Drag delay"); `native.drags()`. |
 | `{"op":"window","open":true\|false}` | An app that runs without a window opens or closes it, after the batches sent before the request are applied, so that the window's first frame draws them; the React client sends it as its `<Window>` is rendered or removed. Returns `true`; an error for any other app. |
+| `{"op":"unfinished","summary":S\|null}` | What the app is doing that a quit would cut short, in one line, or `null` when there is nothing any more (T858; `setUnfinishedWork`). |
+| `{"op":"quit"}` | Ends the app, with `closing` `quit`. With `"asks":true`, as its Quit command: with work under way it is asked first (`quitrequest`). |
+| `{"op":"closeWindow"}` | The app's Close Window command: as the person's close of its window. |
 | `{"op":"system-menus"}` | Whether the system shows this app's menus, the same for the life of the process (below, "A menu shown by the system"). |
 | `{"op":"system-menu","id":N,…}` | Opens one. Returns `true`; an error where the system shows none. |
 | `{"op":"activationToken","req":N}` | Asks for what lets a program the app starts now bring its window forward, for the press the app is answering (T511; desktop/compositor/docs/activation.md). Returns `true`; the answer is one `activationtoken` event with the same number, with no token from an ordinary window or where the desktop has none. `launchEnvironment()` in the React client. |
+| `{"op":"cutText","req":N,"id":N,"at":[x,y]}` | Asks whether the text under a point (window points), inside the node `id`, is drawn cut: an ellipsis, a fade, or a clamp that does not hold every line (T861). Returns `true`; the answer is one `cuttext` event with the same number, read from the last frame. For a pointer at rest, not for every move. Nothing is found in a popup drawn on a surface of its own. `native.cutText` in the React client. |
 
 ### A menu shown by the system
 

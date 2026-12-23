@@ -19,7 +19,8 @@ import { QuickLookContent } from "./quickLookContent.tsx";
 
 export interface QuickLookItem {
   /** Names this content, not the file: give another id when the file's content changes, also when
-   *  it is replaced under the same name. While the id stays the same, the file is not read again. */
+   *  it is replaced under the same name. While the id stays the same, the file is not read again:
+   *  in a folder that tells of no changes, the panel shows what it read until it is opened again. */
   readonly id: string;
   readonly name: string;
   /** Its MIME type as the caller knows it: a hint, for the icon and for whether there is a

@@ -1,5 +1,5 @@
 import { Component, type ReactNode } from "react";
-import type { identifyEntries } from "@rouge-kit/fs";
+import { identifyEntries } from "@rouge-kit/fs";
 import type { LiveDb } from "@rouge-kit/live-query";
 import { isWindowlessStart, log, onClosing, onLaunch, render, Window, type ClosingReason, type Launch } from "@rouge-kit/react";
 import { dialogRequest, type Dialog } from "./dialogRequest.ts";
@@ -11,7 +11,10 @@ import { FilesWindows } from "./windowState.ts";
 
 // The cache and database belong to the process. Only an explicit close of a
 // window retires its key. Kit currently presents one window at a time.
-export async function startFiles(home: string, db: LiveDb, key?: string, identify?: typeof identifyEntries) {
+export async function startFiles(
+  home: string, db: LiveDb, key?: string,
+  identify = process.platform === "linux" ? identifyEntries : undefined,
+) {
   const cache = new FolderCache(home);
   let active: ReturnType<FilesWindows["open"]> | undefined;
   // A verified request holds its listing until the screen subscribes.
@@ -43,6 +46,8 @@ export async function startFiles(home: string, db: LiveDb, key?: string, identif
       return;
     }
     finished = true;
+    // Stop admission before canceling visits or disposing dialogs can call back.
+    cache.transfers.end();
     cancel();
     stopLaunches();
     dispose();

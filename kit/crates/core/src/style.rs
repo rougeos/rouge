@@ -196,8 +196,9 @@ pub struct Style {
     pub align: Option<TextAlign>,
     // Text (not inherited)
     /// How a text that does not fit is cut ([`Truncate`]): one line with an ellipsis (`true`, the
-    /// `truncate` class, which also sets `clip`), or one line that fades out at its end where it
-    /// is cut (`"fade"`, `truncate-fade`). `false` turns either off.
+    /// `truncate` class, which also sets `clip`), one line that fades out at its end where it is
+    /// cut (`"fade"`, `truncate-fade`), or one line with the ellipsis in its middle (`"middle"`,
+    /// `truncate-middle`). `false` turns each off.
     pub truncate: Option<Truncate>,
     /// The length of `truncate: "fade"`'s fade, in points (`truncate-fade-N`); without it, 1.5
     /// times the text's size.
@@ -416,6 +417,9 @@ pub struct Env {
     /// The platform draws a blur of what is behind the window behind its material (`translucent:`
     /// styles apply).
     pub translucent: bool,
+    /// The platform paints the background of the window's material itself (T815): an element
+    /// marked `is_window_material` resolves to its own as always, and leaves it unpainted.
+    pub material_filled: bool,
     /// Window width in points.
     pub width: f32,
     /// Window height in points.
@@ -436,10 +440,11 @@ impl Env {
         Env { dark, inactive: self.inactive || p.inactive, ..self }
     }
 
-    /// A number that changes only when a resolved style could: the breakpoint, the
-    /// appearance, whether the window is active and whether it is translucent. A resize within one breakpoint keeps it, so cached subtrees stay valid.
+    /// A number that changes only when what is drawn of a style could: the breakpoint, the
+    /// appearance, whether the window is active, whether it is translucent and who paints its
+    /// material. A resize within one breakpoint keeps it, so cached subtrees stay valid.
     pub fn bucket(&self) -> u64 {
         let bp = BREAKPOINTS.iter().filter(|&&m| self.width >= m).count() as u64;
-        bp * 8 + self.dark as u64 + 2 * self.inactive as u64 + 4 * self.translucent as u64
+        bp * 16 + self.dark as u64 + 2 * self.inactive as u64 + 4 * self.translucent as u64 + 8 * self.material_filled as u64
     }
 }

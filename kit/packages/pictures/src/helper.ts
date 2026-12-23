@@ -4,11 +4,11 @@
 import type { DecodedPixels } from "@rouge-kit/react";
 import { spawn, type ChildProcessByStdio } from "node:child_process";
 import type { Readable } from "node:stream";
-import type { PictureFormat, PictureRequest, PictureResult } from "./readPicture.ts";
+import type { PictureFacts, PictureFormat, PictureRequest, PictureResult } from "./readPicture.ts";
 
 /** As `PictureResult`, with the checked pixels where that has a picture made of them. */
 export type PixelsResult =
-  | (Facts & { readonly kind: "pixels"; readonly pixels: DecodedPixels })
+  | (PictureFacts & { readonly kind: "pixels"; readonly pixels: DecodedPixels })
   | Exclude<PictureResult, { readonly kind: "picture" | "noRoom" }>;
 
 /** What was asked, as whole numbers the helper takes. */
@@ -20,16 +20,11 @@ interface Asked {
   readonly formats: readonly PictureFormat[];
 }
 
-interface Facts {
-  readonly format: PictureFormat;
-  readonly original: { readonly width: number; readonly height: number; readonly unit: "pixels" | "points" };
-  readonly page: number;
-  readonly pages: number;
-}
-
-/** What the helper sent: pixels, one of its error words, or something that is not an answer. */
+/** What the helper sent: pixels, the facts alone if only they were asked for, one of its error
+ *  words, or something that is not an answer. */
 type Answer =
-  | { readonly kind: "pixels"; readonly facts: Facts; readonly pixels: DecodedPixels }
+  | { readonly kind: "facts"; readonly facts: PictureFacts }
+  | { readonly kind: "pixels"; readonly facts: PictureFacts; readonly pixels: DecodedPixels }
   | { readonly kind: "word"; readonly word: unknown; readonly pages: unknown; readonly detail: unknown }
   | { readonly kind: "broken"; readonly why: string };
 
@@ -49,15 +44,20 @@ export async function readPixels(
   path: string, request: PictureRequest, onFailed: (why: string) => void, givenUpMs = GIVEN_UP_MS,
 ): Promise<PixelsResult> {
   const asked = askedOf(request);
-  const { signal } = request;
+  const { signal, onFacts } = request;
   if (signal.aborted) {
     return { kind: "canceled" };
   }
-  const answer = await run(path, request, asked, givenUpMs);
+  const answer = onFacts
+    ? await runWithFacts(path, request, asked, onFacts, givenUpMs)
+    : await run(path, request, asked, "picture", signal, givenUpMs);
   if (signal.aborted) {
     return { kind: "canceled" };
   }
   switch (answer.kind) {
+    case "facts":
+      onFailed("it sent no pixels");
+      return { kind: "failed" };
     case "broken":
       onFailed(answer.why);
       return { kind: "failed" };
@@ -68,12 +68,54 @@ export async function readPixels(
   }
 }
 
+/**
+ * The picture, and a second helper beside it for the facts alone. The helper writes nothing before
+ * its picture is finished, which takes up to a third of a second for a large photo; the facts come
+ * in 4 to 8 ms, and cost the picture 1 to 3 (T912). A second helper that fails says nothing: the
+ * picture's answer tells why.
+ */
+async function runWithFacts(
+  path: string, request: PictureRequest, asked: Asked, onFacts: (facts: PictureFacts) => void, givenUpMs: number,
+): Promise<Answer> {
+  const { signal } = request;
+  // Once the picture has answered, or `onFacts` has thrown, nothing more is wanted of either.
+  const over = new AbortController();
+  const ends = AbortSignal.any([signal, over.signal]);
+  const mistakes: unknown[] = [];
+  let isTold = false;
+  const read = async (wanted: "picture" | "facts") => {
+    const answer = await run(path, request, asked, wanted, ends, givenUpMs);
+    if ((answer.kind === "facts" || answer.kind === "pixels") && !isTold && !signal.aborted) {
+      isTold = true;
+      try {
+        onFacts(answer.facts);
+      } catch (error) {
+        mistakes.push(error);
+        over.abort();
+      }
+    }
+    if (wanted === "picture") {
+      over.abort();
+    }
+    return answer;
+  };
+  const [answer] = await Promise.all([read("picture"), read("facts")]);
+  if (mistakes.length > 0) {
+    // The caller's own, so the call rejects with it; both helpers have gone.
+    throw mistakes[0];
+  }
+  return answer;
+}
+
 /** Starts the helper and reads its answer. Settles once it has gone, and its output with it; or when
  *  it is given up, so that no fault of the helper's leaves a caller waiting for good. */
-function run(path: string, request: PictureRequest, asked: Asked, givenUpMs: number): Promise<Answer> {
-  const { file, signal, isBackground } = request;
+function run(
+  path: string, request: PictureRequest, asked: Asked, wanted: "picture" | "facts", signal: AbortSignal, givenUpMs: number,
+): Promise<Answer> {
+  const { file, isBackground } = request;
+  const size = [asked.isExact ? "--fill" : "--fit", `${asked.width}x${asked.height}`];
   const args = [
-    asked.isExact ? "--fill" : "--fit", `${asked.width}x${asked.height}`,
+    ...(wanted === "facts" ? ["--facts"] : size),
     "--page", String(asked.page),
     "--kinds", asked.formats.join(","),
     ...(isBackground ? ["--background"] : []),
@@ -193,9 +235,19 @@ function readLine(text: string, asked: Asked): Answer {
   }
   const { width, height, color, page, pages } = said;
   const format = asked.formats.find(name => name === said.kind);
-  const original = said.original as Partial<Facts["original"]> | undefined;
+  const original = said.original as Partial<PictureFacts["original"]> | undefined;
   if (!format) {
     return broken("it answered with a format that was not asked for");
+  }
+  if (!isCount(pages) || page !== asked.page || asked.page > pages) {
+    return broken("its page is not the one that was asked for");
+  }
+  if (!original || !isLength(original.width) || !isLength(original.height) || original.unit !== (format === "pdf" ? "points" : "pixels")) {
+    return broken("it does not say the file's own size");
+  }
+  const facts = { format, original: { width: original.width, height: original.height, unit: original.unit }, page: asked.page, pages };
+  if (width === undefined && height === undefined) {
+    return { kind: "facts", facts };
   }
   if (!isCount(width) || !isCount(height) || width > asked.width || height > asked.height || width * height * 4 > MAX_BYTES) {
     return broken("its size is not one that was asked for");
@@ -206,17 +258,7 @@ function readLine(text: string, asked: Asked): Answer {
   if (color !== "srgb") {
     return broken("its colors are not sRGB");
   }
-  if (!isCount(pages) || page !== asked.page || asked.page > pages) {
-    return broken("its page is not the one that was asked for");
-  }
-  if (!original || !isLength(original.width) || !isLength(original.height) || original.unit !== (format === "pdf" ? "points" : "pixels")) {
-    return broken("it does not say the file's own size");
-  }
-  return {
-    kind: "pixels",
-    facts: { format, original: { width: original.width, height: original.height, unit: original.unit }, page: asked.page, pages },
-    pixels: { width, height, rgba: new Uint8Array(width * height * 4) },
-  };
+  return { kind: "pixels", facts, pixels: { width, height, rgba: new Uint8Array(width * height * 4) } };
 }
 
 /** What an error word of the helper's means for the caller. */

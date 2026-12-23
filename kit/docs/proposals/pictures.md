@@ -35,6 +35,8 @@ export interface PictureRequest {
   /** True for every thumbnail, false for the picture being looked at. */
   readonly isBackground: boolean;
   readonly signal: AbortSignal;
+  /** Told once, before the picture: what the file says of itself (T912). */
+  readonly onFacts?: (facts: PictureFacts) => void;
 }
 
 export type PictureResult =
@@ -70,8 +72,14 @@ export function readPicture(request: PictureRequest): Promise<PictureResult>;
 - **On macOS and in the canvas** there is no helper: `unsupported`. A canvas entry fakes the
   controller that calls it (D209).
 
-**Later, only if asked:** the facts alone, without pixels, if Preview measures that the facts with the
-first picture come too late; and `readPixels`, the same request with the checked bytes in place of a
+**The facts before the picture** (T912): Preview's window takes its size from the picture, and waits at
+most 150 ms for it. The helper writes nothing before its picture is finished, a promise its callers
+lean on, and a progressive photo of 48 megapixels takes 325 ms. So `onFacts` starts a second helper
+beside the first, with `--facts`. It answers in 4 to 8 ms and costs the picture 1 to 3 ms, started
+directly; through a Flatpak's portal a start takes 20 to 37 ms more. An early line
+from the one helper was considered, and would have gained nothing that a window can use.
+
+**Later, only if asked:** `readPixels`, the same request with the checked bytes in place of a
 `DecodedImage`, for a thumbnail store (T758).
 
 ## 2. What an app cannot do yet: know its window's scale
@@ -155,9 +163,11 @@ the base's image tests (agreed with the OS coordinator).
 ## 7. What is measured
 
 - **The bar: 100 ms from the key press to the picture on screen**, a 24-megapixel JPEG at the panel's
-  size. The helper takes 84 ms of it (975 × 650, x86_64 test machine, a Node process), so about 16 ms
-  are left for the open, the message to the worker and the frame. **Not shown to be met.** If the
-  panel misses it, the coordinator is told before anything is built around it.
+  size. The helper takes 91 ms of it (the median of 20, 88 to 94; 975 × 650, a photo of 10 MB, x86_64
+  test machine, a Node process), so 9 ms are left for the open, the message to the worker and the
+  frame. **Not measured yet, and a miss of about one frame is expected for that photo.** The
+  coordinator accepts it (2026-12-23), if the thumbnail stands until the picture is there and the
+  change is not seen as a jump. An ordinary photo is measured beside it.
 - **A list of thumbnails** through Node's pipe: the worker's time for each, and whether a scroll or an
   arrow key waits. A native thread is proposed only if this asks for it.
 
@@ -165,7 +175,7 @@ the base's image tests (agreed with the OS coordinator).
 
 1. `readPicture` with the stand-in's checks (done). Preview and Files can write against it.
 2. `useDisplayScale` (section 2).
-3. The panel on it, the real helper's checks, the bar measured.
+3. The panel on it (done), the real helper's checks (done), the bar measured on the image.
 4. In a Flatpak (section 5), with the base's side.
 
 ## 9. Open

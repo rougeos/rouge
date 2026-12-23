@@ -200,6 +200,20 @@ def frames(ctl):
     return ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
 
 
+def told_scale(pr, want, timeout=5, ask="scale-told"):
+    """The scale a client was told, once it is `want`, or the last one it
+    knew: on a busy machine the news of a change takes longer than one
+    look. `scale-heard` asks the compositor nothing, so it can answer while
+    the compositor's loop is held."""
+    last = [None]
+
+    def there():
+        last[0] = pr(ask)
+        return last[0].startswith(want)
+    wait_for(there, timeout, 0)
+    return last[0]
+
+
 def run(renderer, target, work):
     print(f"--- renderer {renderer}", flush=True)
     rt = os.path.join(work, renderer)
@@ -604,6 +618,19 @@ def popup_grabs(renderer, target, work):
         a("popup-destroy")
         r = a("popup 40 40 ff0000 grab last")
         check(r == "ok done 0", f"{renderer}: a menu opened with the serial of the click just made keeps its grab: {r} (security 1)")
+
+        # The keyboard held by something that is no menu, as an emoji picker
+        # will: A keeps its focus, and that opens no menu for it (T890).
+        a("popup-destroy")
+        held = ask(ctl, {"cmd": "test_keys_held", "on": True})
+        none, last = a("popup 40 40 ff0000 grab 0"), (a("popup-destroy"), a("popup 40 40 ff0000 grab last"))[1]
+        check(held["ok"] and (none, last) == ("ok done 1", "ok done 1") and focused() == [wa["id"]],
+              f"{renderer}: with the keyboard held by something else, the client that has its focus gets no menu: with no serial {none}, with its click's {last}, {held} (T890)")
+        a("popup-destroy")
+        ask(ctl, {"cmd": "test_keys_held", "on": False})
+        ask(ctl, {"cmd": "test_click", "x": pa[0], "y": pa[1]})
+        r = a("popup 40 40 ff0000 grab last")
+        check(r == "ok done 0", f"{renderer}: and once it is let go, it does: {r} (T890)")
     finally:
         for p in probes:
             p.close()
@@ -632,6 +659,27 @@ def popup_parents(renderer, target, work):
         finally:
             p.close()
             stop(comp, log)
+
+
+def surface_parents(renderer, target, work):
+    """A surface's parents are walked by the compositor, at most 32 of them, whichever way a client
+    puts its subsurfaces together: each on a compositor of its own, whether that client is ended,
+    and that the compositor answers after."""
+    for how in ("down", "up", "joined"):
+        for n in (32, 33):
+            rt = os.path.join(work, f"{renderer}-surface-parents-{how}-{n}")
+            os.mkdir(rt, 0o700)
+            comp, ctl, cenv, log = start(renderer, target, rt, "wayland-surface-parents")
+            p = Probe(target, cenv)
+            try:
+                p("toplevel 300 200 3355aa")
+                r = p(f"surface-parents {how} {n}", timeout=5)
+                answers = ask(ctl, {"cmd": "info"}, timeout=5).get("ok") is True
+                check(answers and (r.startswith("dead") and "error 1 " in r if n > 32 else r == "ok"),
+                      f"{renderer}: {n} subsurfaces one below the other ({how}): {r}, want {'the client ended' if n > 32 else 'ok'}; the compositor answers after: {answers}")
+            finally:
+                p.close()
+                stop(comp, log)
 
 
 def bad_options(target):
@@ -1176,9 +1224,10 @@ EVERYONE = {
     "wl_compositor", "wl_subcompositor", "wl_shm", "wl_seat", "xdg_wm_base", "rouge_material_manager_v1",
     "xdg_activation_v1", "wl_data_device_manager", "zwp_pointer_gestures_v1", "wp_presentation", "wl_output", "zxdg_output_manager_v1",
     "wp_fractional_scale_manager_v1", "wp_viewporter", "wp_cursor_shape_manager_v1",
-    "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1"}
-NOT_APPS = {"wp_security_context_manager_v1"}
-SHELLS = {"zwlr_layer_shell_v1", "rouge_painter_manager_v1", "ext_idle_notifier_v1", "zwp_idle_inhibit_manager_v1"}
+    "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1",
+    "zwp_idle_inhibit_manager_v1"}
+NOT_APPS = {"wp_security_context_manager_v1", "rouge_popup_exit_manager_v1"}
+SHELLS = {"zwlr_layer_shell_v1", "rouge_painter_manager_v1", "ext_idle_notifier_v1"}
 
 
 def sandboxed(renderer, target, work):
@@ -1555,6 +1604,418 @@ class ShellProbe:
         self.s.close()
 
 
+def kept_awake(renderer, target, work):
+    """T868: an app keeps the screen on while its window is seen (awake.rs).
+    The piece whose file says `awake = yes` is told on its feed which app does,
+    by the name its sandbox or its unit gave it, and can stop it there until it
+    allows it again or the app's last connection has gone. (Which unit a program
+    is in is said by the check; how the kernel's answer is read is a unit test.)"""
+    rt = os.path.join(work, renderer + "-kept-awake")
+    folder, entries = (os.path.join(rt, d) for d in ("shell.d", "entries"))
+    for d in (rt, folder, entries):
+        os.mkdir(d, 0o700)
+    for app in ("org.example.Term", "org.example.Film"):
+        open(os.path.join(entries, app + ".desktop"), "w").close()
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    listeners = {}
+    for k, order in (("bar", 10), ("late", 20)):
+        path = os.path.join(rt, k + ".sock")
+        listeners[k] = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listeners[k].bind(path)
+        listeners[k].listen(4)
+        with open(os.path.join(folder, k + ".shell"), "w") as f:
+            f.write(f"command = {probe} --connect {path}\norder = {order}\nfeed = yes\nawake = yes\n")
+    name = "wayland-kept-awake"
+    # (The bar reads its feed when it is asked for it here, and only then.)
+    comp, ctl, cenv, log = start(renderer, target, rt, name, {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_TAKEN_MS": "1500"},
+                                 ("--shell-folders", folder))
+    probes, boxes, bar, late = [], [], None, None
+    FILM, SLIDES, TERM, TALK = "org.example.Film", "org.example.Slides", "org.example.Term", "org.example.Talk"
+    WHERE = "/user.slice/user-1000.slice/user@1000.service/app.slice/"
+
+    def lines(piece):
+        r = piece("feed")
+        return [json.loads(l) for l in json.loads(r)["lines"]] if r.startswith("{") else []
+
+    def told():
+        """The last list the bar was told, as {id: whether it is stopped}."""
+        states = [l for l in lines(bar) if "focus" in l]
+        listed = states[-1].get("awake") if states else None
+        return None if listed is None else {a["id"]: a["stopped"] for a in listed}
+
+    def on():
+        return ask(ctl, {"cmd": "test_idle"})["awake"]
+
+    def stops():
+        return ask(ctl, {"cmd": "test_idle"})["stops"]
+
+    def comes(want, awake):
+        """The bar is told this list, and the screen is kept on or not."""
+        wait_for(lambda: told() == want and on() == awake, 5)
+        r = told(), on()
+        return r == (want, awake), r
+
+    def then(want, awake):
+        """The same, on the way to a check: said only when it does not come."""
+        ok, r = comes(want, awake)
+        if not ok:
+            check(False, f"{renderer}: on the way to the next check: wanted {(want, awake)}, got {r} (T868)")
+
+    def stops_are(n):
+        return bool(wait_for(lambda: stops() == n, 5))
+
+    def say(what, app):
+        return bar("feed-write " + (json.dumps({"awake": what, "id": app}) + "\n").encode().hex())
+
+    def count(words):
+        return sum(words in l for l in open(os.path.join(rt, name + ".log"), errors="replace"))
+
+    def box(n, app):
+        b = Sandbox(rt, n, os.path.join(rt, name), engine="org.example.Sandbox", app=app)
+        boxes.append(b)
+        return b
+
+    def window(env, asks=True, size="200 150"):
+        """A program with a window that asks to keep the screen on."""
+        pr = Probe(target, env)
+        probes.append(pr)
+        pr(f"toplevel {size} aa5533")
+        if asks:
+            pr("keep-awake on")
+        return pr
+
+    def inside(b, **how):
+        return window(dict(cenv, WAYLAND_DISPLAY=b.path), **how)
+
+    def unit(group):
+        """The unit of who connects from now on."""
+        return ask(ctl, {"cmd": "test_units", "entries": entries, "group": group and WHERE + group})
+
+    def refuses(b):
+        """The compositor takes nobody any more from this sandbox's socket."""
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            try:
+                s.connect(b.path)
+            except OSError:
+                return True
+        return False
+
+    def windows_of(app):
+        return [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["sandbox"] and w["sandbox"]["app"] == app]
+
+    try:
+        bar, late = ShellProbe(listeners["bar"]), ShellProbe(listeners["late"])
+        wait_for(lambda: len(lines(bar)) >= 2 and len(lines(late)) >= 2, 5)
+        first, other = lines(bar)[:2], lines(late)[:2]
+        refused = late("feed-write")
+        check(first == [{"feed": 1}, {"focus": None, "awake": []}] and other == [{"feed": 1}, {"focus": None}] and refused.startswith("refused")
+              and count("shell piece `late`: `awake = yes` refused") == 1,
+              f"{renderer}: one piece is told what keeps the screen on, the first that asks: {first}; the second is not, and cannot write: {other}, {refused} (T868)")
+
+        # Seen, it counts, and the bar is told who: not what the window claims.
+        unit(None)
+        bar("idle-ask screen 400")
+        wait_for(lambda: bar("idle-told screen").split()[-2:-1] == ["idled"], 5)
+        film_box = box("film", FILM)
+        film = inside(film_box)
+        ok, r = comes({FILM: False}, True)
+        ask(ctl, {"cmd": "test_motion", "x": 310, "y": 300})
+        time.sleep(0.6)
+        held = bar("idle-told screen").split()[-2:-1]
+        check(ok and held == ["resumed"], f"{renderer}: an app's window keeps the screen on, and the bar is told which app: {r}, the screen's time {held} (T868)")
+
+        # Stopped, the screen's time runs from then.
+        t0 = time.monotonic()
+        wrote = say("stop", FILM)
+        ok, r = comes({FILM: True}, False)
+        wait_for(lambda: bar("idle-told screen").split()[-2:-1] == ["idled"], 5)
+        t = time.monotonic() - t0
+        idled = bar("idle-told screen").split()[-2:-1]
+        check(wrote == "wrote" and ok and idled == ["idled"] and t >= 0.4, f"{renderer}: the bar stops it: {r}, and the screen's time runs from then: {idled} after {t * 1000:.0f} ms (T868)")
+        bar("idle-drop screen")
+
+        # The stop is the app's, while any connection of its is there: a new
+        # window, a second connection, another sandbox of it, and the first
+        # one's going. Another app is not stopped, and its going changes nothing.
+        film("toplevel 210 160 5533aa")
+        film("keep-awake on")
+        film("frame 1000")
+        ok, r = comes({FILM: True}, False)
+        check(ok and len(windows_of(FILM)) == 2, f"{renderer}: the stop holds for the app's next window: {r}, {len(windows_of(FILM))} windows (T868)")
+        second = inside(film_box)
+        second("frame 1000")
+        third = inside(box("film-2", FILM))
+        third("frame 1000")
+        ok, r = comes({FILM: True}, False)
+        n = len(windows_of(FILM))
+        film.close()
+        second.close()
+        went = bool(wait_for(lambda: len(windows_of(FILM)) == 1, 5))
+        ok2, r2 = comes({FILM: True}, False)
+        check(ok and n == 4 and went and ok2 and stops() == 1, f"{renderer}: and for its next connections: {r}, {n} windows, also when the first have gone: {r2} (T868)")
+        film = third
+        slides_box = box("slides", SLIDES)
+        slides = inside(slides_box)
+        ok, r = comes({FILM: True, SLIDES: False}, True)
+        slides.close()
+        ok2, r2 = comes({FILM: True}, False)
+        check(ok and ok2 and stops() == 1, f"{renderer}: another app is not stopped: {r}, and when it goes the stop holds: {r2} (T868)")
+        slides = inside(slides_box)
+        then({FILM: True, SLIDES: False}, True)
+        say("stop", SLIDES)
+        both, r = comes({FILM: True, SLIDES: True}, False)
+        say("allow", FILM)
+        one, r2 = comes({FILM: False, SLIDES: True}, True)
+        check(both and one, f"{renderer}: both stopped, nothing keeps it on: {r}; one allowed again: {r2} (T868)")
+
+        # What it says of an app that asks for nothing is ignored.
+        before = stops()
+        for app in ("org.example.Nobody", "", "\n", "a" * 400):
+            say("stop", app)
+        time.sleep(0.2)
+        r = told(), stops()
+        check(before == 1 and r == ({FILM: False, SLIDES: True}, 1), f"{renderer}: a stop of an app that asks for nothing is none: {r} (T868)")
+        # One that is stopped may be allowed when it asks for nothing now.
+        slides("keep-awake off")
+        ok, r = comes({FILM: False}, True)
+        say("allow", SLIDES)
+        left = stops_are(0)
+        slides("keep-awake on")
+        ok2, r2 = comes({FILM: False, SLIDES: False}, True)
+        check(ok and left and ok2, f"{renderer}: a stopped app that asks for nothing now: {r}, is allowed again: {r2} (T868)")
+
+        # Many in one go: nothing waits for them, each is done, and the last
+        # one on an app holds. (The last of all is on the other app.)
+        many = [("allow", FILM), ("stop", FILM)] * 300 + [("stop", SLIDES)]
+        many = "".join(json.dumps({"awake": w, "id": app}) + "\n" for w, app in many)
+        n = len(lines(bar))
+        t0 = time.monotonic()
+        wrote = bar("feed-write " + many.encode().hex())
+        ask(ctl, {"cmd": "frames"})
+        t = time.monotonic() - t0
+        ok, r = comes({FILM: True, SLIDES: True}, False)
+        whole = time.monotonic() - t0
+        n = len(lines(bar)) - n
+        check(wrote == "wrote" and ok and t < 1 and whole < 2 and n < 20,
+              f"{renderer}: 601 lines in one go: the last hold: {r} after {whole * 1000:.0f} ms, the compositor answers in {t * 1000:.0f} ms, and says {n} lines back (T868)")
+
+        # Its last connection gone, it is not stopped any more, whatever else
+        # of it is there: its sandboxes are open.
+        still = stops()
+        film.close()
+        left = stops_are(1)
+        film = inside(film_box)
+        ok, r = comes({FILM: False, SLIDES: True}, True)
+        check(still == 2 and left and ok and not refuses(film_box), f"{renderer}: a stop ends with the app's last connection ({still} stops before): {r} (T868)")
+        # And no sooner: its sandbox takes nobody any more, and it is connected.
+        say("stop", FILM)
+        then({FILM: True, SLIDES: True}, False)
+        film_box.close()
+        ended = bool(wait_for(lambda: refuses(film_box), 5))
+        film("keep-awake off")
+        then({SLIDES: True}, False)
+        film("keep-awake on")
+        ok, r = comes({FILM: True, SLIDES: True}, False)
+        still = stops()
+        film.close()
+        left = stops_are(1)
+        check(ended and ok and still == 2 and left, f"{renderer}: a stop holds for a program whose sandbox has ended: {r}, {still} stops, and goes with it (T868)")
+        film_box = box("film-3", FILM)
+        film = inside(film_box)
+        then({FILM: False, SLIDES: True}, True)
+
+        # Only what is seen: covered whole, hidden; and one column of it left.
+        slides("unmap")
+        then({FILM: False}, True)
+        for what, end, again in (("covered whole", lambda: bar(f"layer cover overlay {SIZE[0]} {SIZE[1]} 202020 anchor=tblr"), lambda: bar("layer-destroy cover")),
+                                 ("hidden", lambda: film("unmap"), lambda: film("remap"))):
+            end()
+            ok, r = comes({}, False)
+            again()
+            ok2, r2 = comes({FILM: False}, True)
+            check(ok and ok2, f"{renderer}: a window that is {what} does not keep the screen on: {r}; seen again it does: {r2} (T868)")
+        w = next(w for w in windows_of(FILM) if w["mapped"])
+        x, y = w["x"] + w["width"] - 1, w["y"] + w["height"] // 2
+
+        def seen():
+            """The column left to see, and the one beside it under the cover."""
+            _, _, rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])
+            return pixel(rows, x, y), pixel(rows, x - 1, y)
+
+        bar(f"layer cover overlay {x} {SIZE[1]} 202020 anchor=tl")
+        covered = wait_for(lambda: close(seen()[1], (0x20, 0x20, 0x20)), 5)
+        time.sleep(0.3)
+        r = told(), on()
+        check(covered and not close(seen()[0], (0x20, 0x20, 0x20)) and not close(seen()[0], BG) and r == ({FILM: False}, True),
+              f"{renderer}: with one column of it left to see, it does: {r}, {seen()} (T868)")
+        bar("layer-destroy cover")
+
+        # A program of the person's is the app its unit is named after, as one
+        # started in a terminal is the terminal.
+        film.close()
+        then({}, False)
+        unit("app-org.example.Term-1.scope")
+        one = window(cenv)
+        ok, r = comes({TERM: False}, True)
+        say("stop", TERM)
+        ok2, r2 = comes({TERM: True}, False)
+        check(ok and ok2, f"{renderer}: a program outside a sandbox is the app of its unit: {r}, and is stopped as that: {r2} (T868)")
+        # Another unit of it is the same app, while one of the two is connected.
+        unit("app-org.example.Term-2.scope")
+        two = window(cenv, asks=False)
+        one.close()
+        then({}, False)
+        two("keep-awake on")
+        ok, r = comes({TERM: True}, False)
+        still = stops()
+        two.close()
+        left = stops_are(1)
+        three = window(cenv)
+        ok2, r2 = comes({TERM: False}, True)
+        check(ok and still == 2 and left and ok2, f"{renderer}: the stop holds for what another unit of it runs: {r}, {still} stops; with the last one gone it counts when it is back: {r2} (T868)")
+        three.close()
+        then({}, False)
+        # A unit named after an app that the image has not is no part of the
+        # app that a sandbox calls so.
+        talk = inside(box("talk", TALK))
+        then({TALK: False}, True)
+        say("stop", TALK)
+        ok, r = comes({TALK: True}, False)
+        still = stops()
+        unit("app-org.example.Talk-1.scope")
+        other = window(cenv, asks=False)
+        talk.close()
+        left = stops_are(1)
+        check(ok and still == 2 and left, f"{renderer}: a program in a unit with a sandboxed app's name does not hold its stop: {r}, {still} stops (T868)")
+        other.close()
+        then({}, False)
+
+        # Nobody the person could be told of: not counted, one line of the log.
+        for what, start_it in (("in no unit of an app", lambda: unit("run-u7.scope") and window(cenv)),
+                               ("in the unit of an app that is not installed", lambda: unit("app-org.example.Gone-1.scope") and window(cenv)),
+                               ("in a sandbox that gave no id", lambda: inside(box("no-id", ""))),
+                               ("in a sandbox that gave no app's id", lambda: inside(box("odd-id", "Film")))):
+            n = count("not counted, no installed app is known for it")
+            pr = start_it()
+            pr("keep-awake on")
+            pr("frame 1000")
+            time.sleep(0.1)
+            r = told(), on(), count("not counted, no installed app is known for it") - n
+            check(r == ({}, False, 1), f"{renderer}: a program {what} does not keep the screen on, and the log says so once: {r} (T868)")
+            pr.close()
+
+        # An app has 64 surfaces that ask, and no more.
+        crowd = inside(film_box, asks=False)
+        # (The other app's hidden window asks still.)
+        before = ask(ctl, {"cmd": "test_idle"})["keepers"]
+        crowd("keep-awake many 64")
+        crowd("keep-awake on")
+        crowd("frame 1000")
+        r = told(), on(), ask(ctl, {"cmd": "test_idle"})["keepers"] - before, count("one more is not counted")
+        crowd("keep-awake off")
+        crowd("keep-awake many 63")
+        crowd("keep-awake on")
+        ok, r2 = comes({FILM: False}, True)
+        check(r == ({}, False, 64, 1) and ok, f"{renderer}: the 65th surface of an app that asks is not counted: {r}; the 64th is: {r2} (T868)")
+        # A request that was one too many, and a later one for the same surface
+        # that counts: the end of the first is not the end of the second.
+        crowd("keep-awake off")
+        then({}, False)
+        crowd("keep-awake many 64")
+        crowd("keep-awake on")
+        crowd("keep-awake drop 0")
+        crowd("frame 1000")
+        r = told(), on()
+        crowd("keep-awake on")
+        ok, r2 = comes({FILM: False}, True)
+        crowd("keep-awake drop 63")
+        crowd("frame 1000")
+        time.sleep(0.2)
+        r3 = told(), on()
+        check(r == ({}, False) and ok and r3 == ({FILM: False}, True), f"{renderer}: of two requests for a surface the one that counts holds when the other ends: {r}, {r2}, {r3} (T868)")
+        crowd.close()
+
+        # The bar says something else: it is not heard any more, so no app may
+        # be stopped, and none keeps the screen on. It still reads. What it said
+        # together with it is not done (below: still stopped).
+        slides("remap")
+        film = inside(film_box)
+        ok, r = comes({FILM: False, SLIDES: True}, True)
+        bar("feed-write " + (json.dumps({"awake": "allow", "id": SLIDES}) + "\nx\n").encode().hex())
+        ok2, r2 = comes({}, False)
+        film("title after")
+        reads = bool(wait_for(lambda: (lines(bar)[-1].get("focus") or {}).get("title") == "after", 5))
+        wrote = say("allow", SLIDES)
+        check(ok and ok2 and reads and wrote.startswith("refused") and count("says a line that is not known on its feed") == 1,
+              f"{renderer}: after a line that is none the bar is not heard ({wrote}) and no app counts: {r}, then {r2}; it still reads its feed: {reads} (T868)")
+
+        # Started again it is, with what was stopped before.
+        bar("exit 1 again")
+        bar.close()
+        bar = ShellProbe(listeners["bar"])
+        ok, r = comes({FILM: False, SLIDES: True}, True)
+        check(ok and lines(bar)[0] == {"feed": 1}, f"{renderer}: a bar that starts again is told all of it, the stops too: {r} (T868)")
+        # A bar that restarts for no fault of its feed is no fault of the feed.
+        n = count("on its feed")
+        bar("exit 1 again")
+        bar.close()
+        bar = ShellProbe(listeners["bar"])
+        ok, r = comes({FILM: False, SLIDES: True}, True)
+        check(ok and count("on its feed") == n, f"{renderer}: one that ends and starts is said nothing of but that: {r}, {count('on its feed') - n} lines (T868)")
+
+        # While it is away, nobody can be told or stop an app: none counts.
+        # (Its third end in a row: 400 ms.) Back, it is told what is then.
+        bar("exit 1 again")
+        away = bool(wait_for(lambda: not on(), 0.3, 0.01))
+        slides("keep-awake off")
+        bar.close()
+        bar = ShellProbe(listeners["bar"])
+        ok, r = comes({FILM: False}, True)
+        never = all(a["id"] != SLIDES for l in lines(bar) for a in l.get("awake", []))
+        check(away and ok and never, f"{renderer}: while the bar is away no app keeps the screen on ({away}); back, it does, and what changed meanwhile is told: {r}, {never} (T868)")
+        slides("keep-awake on")
+        then({FILM: False, SLIDES: True}, True)
+
+        # It runs and reads nothing: what it shows is not what is.
+        before = count("has not read its feed")
+        film("title unread")
+        early = on()
+        t0 = time.monotonic()
+        off = bool(wait_for(lambda: not on(), 5))
+        t = time.monotonic() - t0
+        n = count("has not read its feed") - before
+        ok, r = comes({FILM: False, SLIDES: True}, True)
+        check(early and off and t > 1 and n == 1 and ok, f"{renderer}: a bar that reads nothing for 1.5 s: no app keeps the screen on after {t:.1f} s, {n} line of the log; once it has read, it does: {r} (T868)")
+
+        # Its last word is done, also when it ends right after it: more than is
+        # read in a turn, and its end, all there when the compositor looks.
+        many = "".join(json.dumps({"awake": w, "id": FILM}) + "\n" for w in ("allow",) * 200 + ("stop",))
+        comp.send_signal(signal.SIGSTOP)
+        try:
+            wrote = bar("feed-write " + many.encode().hex())
+            bar("exit 1 again")
+            time.sleep(0.2)
+        finally:
+            comp.send_signal(signal.SIGCONT)
+        bar.close()
+        bar = ShellProbe(listeners["bar"])
+        ok, r = comes({FILM: True, SLIDES: True}, False)
+        check(wrote == "wrote" and ok, f"{renderer}: what the bar says last before it ends is done: {r} (T868)")
+        say("allow", FILM)
+        then({FILM: False, SLIDES: True}, True)
+        bar("exit 69 enough")
+        time.sleep(0.3)
+        check(not on(), f"{renderer}: with the bar left stopped no app keeps the screen on: {on()} (T868)")
+    finally:
+        for p in (bar, late, *probes, *boxes):
+            if p:
+                p.close()
+        for l in listeners.values():
+            l.close()
+        stop(comp, log)
+
+
+
 def nobody_there(renderer, target, work):
     """T764: a piece of the shell is told when nobody has used the machine
     for the time it asks for, and at the first input again (idle.rs); what
@@ -1716,6 +2177,19 @@ def nobody_there(renderer, target, work):
             if again:
                 again()
                 check(bool(wait_for(awake, 5)) and idle("screen"), f"{renderer}: a film seen again keeps the screen on from the next time (T764)")
+
+        # With no piece that says which app does it, none does (T868).
+        b = Sandbox(rt, "app", os.path.join(rt, "wayland-nobody-there"), engine="org.example.Sandbox", app="org.example.Film")
+        person = Probe(target, dict(cenv, WAYLAND_DISPLAY=b.path))
+        person("toplevel 200 150 aa5533")
+        person("keep-awake on")
+        person("frame 1000")
+        time.sleep(0.2)
+        r = ask(ctl, {"cmd": "test_idle"})
+        check(r["keepers"] == 1 and not r["awake"], f"{renderer}: an app that asks where no piece shows it keeps nothing awake: {r} (T868)")
+        person.close()
+        person = None
+        b.close()
 
         # Never shown, it keeps nothing awake.
         film.close()
@@ -6523,7 +6997,7 @@ def scales(renderer, target, work):
             got = q(ctl, {"cmd": "set_scale", "scale": scale})
             check(got.get("ok") and got.get("scale") == scale and (got.get("output") or {}).get("logical") == [SIZE[0] // scale, SIZE[1] // scale],
                   f"{name}: set_scale {scale} at run time answers the new scale and size in points: {got} (live change, set_scale {scale})")
-            told = a("scale-told")
+            told = told_scale(a, f"buffer {scale} ")
             check(told.startswith(f"buffer {scale} "), f"{name}: after the change, a client is told {scale}: {told} (live change, told {scale})")
             a("redraw")
             b("redraw")
@@ -6837,7 +7311,7 @@ def scale_ways(renderer, target, work):
         stable(ctl)
         for way, told_a, told_b in (("shrink", "buffer 2 fractional 240", "buffer 2 "), ("exact", "buffer 2 fractional 180", "buffer 2 ")):
             got = q(ctl, {"cmd": "set_scale", "way": way})
-            ta, tb = a("scale-told"), b("scale-told")
+            ta, tb = told_scale(a, told_a), told_scale(b, told_b)
             a("redraw")
             b("redraw")
             now = stable(ctl, fresh.get(way))
@@ -6846,6 +7320,24 @@ def scale_ways(renderer, target, work):
                   f"{name}: switched to the {way} way at run time, clients told {ta} and {tb}, the picture a fresh start's: {n} pixels differ (switch, to {way})")
         got = q(ctl, {"cmd": "set_scale", "way": "sideways"})
         check(not got.get("ok") and out(ctl).get("way") == "exact", f"{name}: an unknown way is refused: {got} (switch, refusal)")
+        # The news of a change goes out before its first picture is drawn: the
+        # loop is held for 1.5 s where it goes on to that one, as a slow
+        # picture holds it, and the command is answered after that.
+        for what, asked, told in (("way", {"way": "shrink"}, "buffer 2 fractional 240"), ("scale", {"scale": 1.25, "way": "exact"}, "buffer 2 fractional 150")):
+            t0 = time.monotonic()
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as c:
+                c.settimeout(20)
+                c.connect(ctl)
+                c.sendall((json.dumps({"cmd": "set_scale", "slow_frame_ms": 1500, **asked}) + "\n").encode())
+                news = told_scale(a, told, 10, "scale-heard")
+                t1 = time.monotonic()
+                early = not select.select([c], [], [], 0)[0]
+                answer = json.loads(c.makefile().readline())
+                t2 = time.monotonic()
+            check(answer.get("ok") and news == told and early,
+                  f"{name}: a change of the {what}, the loop held for 1.5 s before its first picture: a client is told ({news}) after {(t1 - t0) * 1000:.0f} ms, "
+                  f"the command is answered after {(t2 - t0) * 1000:.0f} ms (T830)")
+        q(ctl, {"cmd": "set_scale", "scale": 1.5, "way": "exact"})
         got = q(ctl, {"cmd": "set_scale", "scale": 0.75, "way": "shrink"})
         o = out(ctl)
         check(got.get("ok") and o.get("drawn_at") == 0.75 and pic(ctl) is not None,
@@ -9121,7 +9613,14 @@ def shadow_reach(renderer, target, work):
     - a reach over the compositor's limit is refused (a "could not paint"
       line), and the window has the shadow made in code all the same;
     - with no painter, the shadow made in code; it reaches no further than
-      its own reach."""
+      its own reach.
+
+    T795: the pieces of the shadow meet with no step. With a shadow as the
+    design states it, over one light color, at 1.25, 1.5 and 1.75 (and at 1
+    and 2, where it was so before): 4 pixels out of each side of a window,
+    from past a corner to the side's middle, no pixel differs from the next
+    by more than 2 of 255, and the side is one color between the corners."""
+    global SIZE
     rt = os.path.join(work, renderer + "-shadow-reach")
     os.mkdir(rt, 0o700)
     tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
@@ -9204,6 +9703,53 @@ def shadow_reach(renderer, target, work):
         case("refused", scale, f"{tp} --set a --shadow-reach 140", made_in_code("a shadow refused"))
         case("none", scale, None, made_in_code("no painter"))
         made_dark(scale)
+
+    size0 = SIZE
+    for scale in (1, 1.25, 1.5, 1.75, 2):
+        SIZE = (round(640 * scale), round(420 * scale))
+        probes = []
+        args = ("--no-shell-folders", "--shell", f"{tp} --set s --design-shadow", "--scale", str(scale))
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-seams-{scale}", env, args)
+        try:
+            for line in ("toplevel 620 400 f0f0f0", "toplevel 300 200 2b2b30"):
+                probes.append(Probe(target, cenv))
+                probes[-1](line)
+            probes[-1]("shape radius 18")
+            probes[-1]("shape commit")
+            ask(ctl, {"cmd": "test_motion", "x": 636, "y": 416})
+            pic = lambda: png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+            wide = next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["width"] == 620)
+            w = next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["width"] == 300)
+            px = lambda v: math.floor(v * scale + 0.5)
+            x0, y0, x1, y1 = px(w["x"]), px(w["y"]), px(w["x"] + 300), px(w["y"] + 200)
+            # The painter's shadow reaches further than the one made in code.
+            below = (px(w["x"] + 150), min(px(w["y"] + 225), SIZE[1] - 1))
+            there = wait_for(lambda: pixel(pic(), *below)[0] < 0xf0 - 2, 8, 0.1)
+            time.sleep(0.2)
+            rows = pic()
+            light = lambda x, y: (px(wide["x"]) < x < min(SIZE[0], px(wide["x"] + 620)) - 1 and px(wide["y"]) < y < min(SIZE[1], px(wide["y"] + 400)) - 1)
+            # The picture's corners run 24 points along a side (`corner_run`, and half its middle).
+            past, run = round(10 * scale), px(24) + 1
+            worst, uneven, read = (0, None), (0, None), 0
+            for side, cross, (a, b) in (("left", x0 - 4, (y0, y1)), ("right", x1 + 3, (y0, y1)), ("top", y0 - 4, (x0, x1)), ("bottom", y1 + 3, (x0, x1))):
+                line = [(k, (cross, k) if side in ("left", "right") else (k, cross)) for k in range(a - past, b + past)]
+                line = [(k, pixel(rows, *at)[1]) for k, at in line if light(*at)]
+                read += len(line)
+                for (k, p), (_, q) in zip(line, line[1:]):
+                    worst = max(worst, (abs(p - q), f"{side}, {(k - a) / scale:.1f} points along"), key=lambda v: v[0])
+                along = [v for k, v in line if a + run <= k < b - run]
+                if along:
+                    uneven = max(uneven, (max(along) - min(along), side), key=lambda v: v[0])
+            name = f"{renderer} at {scale:g}"
+            print(f"MEASURE {name}: the shadow 4 pixels out of the window's sides: its largest step {worst}, a side's darkest and lightest apart {uneven}, {read} pixels read (T795)", flush=True)
+            check(there and read > 900 * scale and worst[0] <= 2 and uneven[0] <= 1,
+                  f"{name}: the shadow's pieces meet with no step: the largest {worst[0]} of 255 (2 allowed) at {worst[1]}, "
+                  f"one color along a side but for {uneven[0]} (1 allowed); the painter's shadow there {bool(there)} (T795)")
+        finally:
+            for pr in probes:
+                pr.close()
+            stop(comp, log)
+            SIZE = size0
 
 
 def sd_continuous(p, half, r):
@@ -9390,6 +9936,35 @@ def corners_any(renderer, target, work):
     if renderer == "gles":
         for scale in (1.5, 2):
             session(scale, True)
+
+
+def crowds(renderer, target, work):
+    """The lists an app's surfaces send are bounded together (damage.rs):
+    with many surfaces, of one window and of a hundred, the picture is the
+    same whether each sends as much damage and as large an opaque region as a
+    surface may, or one damage and no region."""
+    rt = os.path.join(work, renderer + "-crowds")
+    os.mkdir(rt, 0o700)
+    for what, windows, each in (("300 surfaces of a window", 1, 300), ("3 surfaces of each of 100 windows", 100, 3)):
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-crowd{windows}")
+        pr = Probe(target, cenv)
+        try:
+            pr("toplevel 760 560 3355aa")
+            if windows > 1:
+                pr(f"extra {windows - 1} 300 200 aa5533", timeout=60)
+            made = pr(f"crowd {each} 128 {20 if windows == 1 else 60}", timeout=60)
+            pics, said = [], []
+            for damages, opaque, color in ((1, 0, "336699"), (64, 64, "996633"), (1, 0, "996633"), (64, 64, "336699")):
+                said.append(pr(f"crowd-frame {damages} {opaque} {color} 3", timeout=60))
+                time.sleep(0.3)
+                pics.append(png_rgba(ask(ctl, {"cmd": "picture"}, timeout=60)["png"])[2])
+            same = (pics[0] == pics[3], pics[1] == pics[2])
+            check(made == f"ok {windows * each}" and all(v.startswith("ok") for v in said) and all(same) and pics[0] != pics[1],
+                  f"{renderer}: {what}: made {made}, drawn {said}: the picture is the same with their lists and without, in two colors: {same}, "
+                  f"and another in the other color: {pics[0] != pics[1]}")
+        finally:
+            pr.close()
+            stop(comp, log)
 
 
 def corners_review(renderer, target, work):
@@ -10444,6 +11019,347 @@ def first_place(renderer, target, work):
             p.close()
         stop(comp, log)
         listener.close()
+
+
+def toolkits(renderer, target, work):
+    """T755 (D222): a client's toolkit is known from the files its process has
+    mapped, whatever their folder, before its first window's first
+    configure, and a finger's scroll is divided by that toolkit's factor
+    (docs/toolkits.md), so that every app's content moves as far. A wheel's
+    click and a continuous source's scroll are not, and a client that maps
+    none of them gets the plain values. A process whose list cannot be read
+    in time is unknown: its window waits 100 ms and no more, and nobody else
+    waits for it."""
+    rt = os.path.join(work, renderer + "-toolkits")
+    os.mkdir(rt, 0o700)
+    name = f"{renderer}: toolkits"
+    clock = [5_000_000_000]
+    probes = []
+
+    def app(cenv, *files):
+        # Each in a folder of its own, none where a system has it.
+        maps = []
+        for f in files:
+            at = os.path.join(rt, f"some where {len(probes)}", f)
+            os.makedirs(os.path.dirname(at), exist_ok=True)
+            with open(at, "wb") as out:
+                out.write(b"x" * 4096)
+            maps.append(at)
+        p = Probe(target, dict(cenv, PROBE_MAPS=":".join(maps)) if maps else cenv)
+        probes.append(p)
+        return p
+
+    def stroke(ctl, dy, n, dx=0.0):
+        clock[0] += 1_000_000
+        for i, v in enumerate([(dx, dy)] * n + [(0, 0)]):
+            clock[0] += 8_000 if i < n else 400_000  # (at rest before they lift: no glide)
+            ask(ctl, dict({"cmd": "test_scroll", "source": "finger", "dy": v[1], "time_us": clock[0]}, **({"dx": v[0]} if dx else {})))
+
+    def got(p):
+        r = p("scrolled").split()
+        p("scrolled-reset")
+        return {"h": float(r[1]), "v": float(r[2]), "stops": int(r[4]), "sources": r[9]}
+
+    comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-toolkits", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    try:
+        ask(ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
+        for files, toolkit, factor in (((), "unknown", 1), (("libgtk-4.so.1",), "gtk4", 2.5), (("libgtk-3.so.0.2404.1",), "gtk3", 300 ** (2 / 3) / 10),
+                                       (("libQt6Widgets.so.6",), "qt-widgets", 6), (("libQt6Quick.so.6",), "qt-quick", 1),
+                                       (("libgtk-3.so.0", "libxul.so"), "firefox", 4), (("libgtk-3.so.0", "chrome_100_percent.pak"), "chromium", 12),
+                                       (("libQt6Quick.so.6", "libQt6Widgets.so.6"), "unknown", 1), (("chrome_100_percent.pak", "libcef.so"), "unknown", 1)):
+            p = app(cenv, *files)
+            p("toplevel 300 300 3355aa")
+            w = window(ctl)
+            check(w.get("toolkit") == toolkit, f"{name}: a client that maps {files or 'none of them'} is {w.get('toolkit')} (want {toolkit})")
+            ask(ctl, {"cmd": "test_motion", "x": w["x"] + 150, "y": w["y"] + 100})
+            p("scrolled-reset")
+            stroke(ctl, 6, 10)
+            g = got(p)
+            # A slow one as well: 200 steps of 0.1, where a step of the
+            # protocol (1/256) is a large part of what is sent.
+            stroke(ctl, 0.1, 200, dx=0.05)
+            s = got(p)
+            # (With nothing divided each step is cut to the protocol's, as before T755.)
+            down, across = (20, 10) if factor != 1 else (200 * int(0.1 * 256) / 256, 200 * int(0.05 * 256) / 256)
+            check(abs(g["v"] * factor - 60) < 0.06 and g["stops"] == 1 and abs(s["v"] * factor - down) < 0.1 and abs(s["h"] * factor - across) < 0.1,
+                  f"{name}: {toolkit}: 60 points of a finger move its content by {g['v'] * factor:.2f}, 20 slow ones by {s['v'] * factor:.2f} "
+                  f"and 10 across by {s['h'] * factor:.2f}: {g} {s}")
+            ask(ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120})
+            wheel = got(p)
+            ask(ctl, {"cmd": "test_scroll", "source": "continuous", "dy": 6})
+            cont = got(p)
+            check(abs(wheel["v"] - 15) < 0.02 and abs(cont["v"] - 6) < 0.02, f"{name}: {toolkit}: a wheel's click and a continuous source untouched: {wheel} {cont}")
+            p.close()
+            wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
+
+    # Each read a second longer, as one that its process holds.
+    probes.clear()
+    comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-toolkits-slow", {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_TOOLKIT_MS": "1000"})
+    try:
+        p = app(cenv, "libgtk-4.so.1")
+        # (Connected, and the compositor's own start over.)
+        p("scrolled")
+        wait_for(lambda: ask(ctl, {"cmd": "frames"})["frames"]["drawn"] >= 1, 2.0)
+        p.p.stdin.write("toplevel 300 300 3355aa\n")
+        p.p.stdin.flush()
+        slowest = 0.0
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < 0.08:
+            t = time.monotonic()
+            ask(ctl, {"cmd": "info"})
+            slowest = max(slowest, time.monotonic() - t)
+        p.p.stdout.readline()
+        waited = float(p("first-configure"))
+        time.sleep(1.2)
+        w = window(ctl)
+        check(90 <= waited <= 400 and slowest < 0.06 and w.get("toolkit") == "unknown",
+              f"{name}: a process that is not read in time: its window waits {waited:.0f} ms (100 at most, and a loaded machine), "
+              f"everyone else {slowest * 1000:.0f} ms at most, and it is {w.get('toolkit')} for good, also once the answer is in")
+        p("extra 1 200 150 aa5533")
+        check(all(x.get("toolkit") == "unknown" for x in ask(ctl, {"cmd": "windows"})["windows"]), f"{name}: its next window does not wait again")
+        # More than may be read at once: none is left without its configure.
+        many = [app(cenv, "libgtk-4.so.1") for _ in range(40)]
+        for m in many:
+            m.p.stdin.write("toplevel 60 40 3355aa\n")
+            m.p.stdin.flush()
+        opened = sum(m.p.stdout.readline().strip() == "ok" for m in many)
+        check(opened == 40, f"{name}: 40 clients at once whose processes are not read in time: {opened} get their window")
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
+
+
+def glides(renderer, target, work):
+    """T755 (D222, glide.rs): after a flick in a window of a toolkit we know,
+    the compositor goes on scrolling it along our apps' own curve
+    (kit/docs/scrolling.md: 681.5 points from 3000 a second), and holds the
+    stop back until that is over. What the app gets is read from the probe's
+    log, each event with its own time. An app of no known toolkit gets its
+    stop at the lift and nothing more. Then what ends a glide: two fingers
+    put down (the stop, then the hold), a key, a button, a wheel's click, the
+    pointer leaving, the window going away; what does not, as in our own apps:
+    one finger that rests and then moves the pointer over the window, three
+    fingers, a mouse; fingers that scroll on; and a lift too slow to glide."""
+    rt = os.path.join(work, renderer + "-glides")
+    os.mkdir(rt, 0o700)
+    name = f"{renderer}: glides"
+    probes, logs = [], [0]
+    comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-glides", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+
+    def app(mark, colour="3355aa"):
+        env = cenv
+        if mark:
+            at = os.path.join(rt, f"files{len(probes)}", mark)
+            os.makedirs(os.path.dirname(at))
+            with open(at, "wb") as f:
+                f.write(b"x" * 4096)
+            env = dict(cenv, PROBE_MAPS=at)
+        p = Probe(target, env)
+        probes.append(p)
+        p(f"toplevel 300 300 {colour}")
+        p("hold")
+        w = window(ctl)
+        point(w)
+        return p, w
+
+    def point(w, dx=150, dy=100):
+        ask(ctl, {"cmd": "test_motion", "x": w["x"] + dx, "y": w["y"] + dy})
+
+    def stroke(dy=24.0, n=10):
+        """The fingers move `n` times, 8 ms apart, and lift 8 ms after the
+        last; when they did, in microseconds."""
+        t = int(time.monotonic() * 1e6)
+        for i in range(n + 1):
+            time.sleep(max(0.0, (t + i * 8000) / 1e6 - time.monotonic()))
+            ask(ctl, {"cmd": "test_scroll", "source": "finger", "dy": dy if i < n else 0, "time_us": t + i * 8000})
+        return t + n * 8000
+
+    def rec(p, what, wait=1.5):
+        """What `p` gets of a stroke and what `what(lift)` does after it."""
+        logs[0] += 1
+        path = os.path.join(rt, f"log{logs[0]}")
+        p(f"log {path}")
+        lift = stroke()
+        what(lift)
+        time.sleep(max(0.0, lift / 1e6 + wait - time.monotonic()))
+        p("log-stop")
+        with open(path) as f:
+            return lift, [json.loads(l) for l in f][1:]
+
+    def after(events, lift):
+        """The glide of a log: its steps (seconds after the lift, content's
+        points so far) and the times of its stops."""
+        steps, stops, y = [], [], 0.0
+        for e in events:
+            if e["k"] != "scroll" or e["t"] < lift - 1000:
+                continue
+            if "stop" in e:
+                stops.append((e["t"] - lift) / 1e6)
+            elif e.get("dy"):
+                y += e["dy"]
+                steps.append(((e["t"] - lift) / 1e6, y))
+        return steps, stops
+
+    def curve(s, v0=3000.0):
+        t = 0.063 * v0 ** (1 / 3)
+        return v0 * t / 4 * (1 - max(0.0, 1 - s / t) ** 4)
+
+    def until(lift, s):
+        time.sleep(max(0.0, lift / 1e6 + s - time.monotonic()))
+
+    kinds = lambda events, t: [e["k"] + ("-" + e["phase"] if e["k"] != "move" else "") for e in events if e["t"] >= t]
+    try:
+        ask(ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
+        for mark, factor, rests in ((None, 1, True), ("libgtk-4.so.1", 2.5, True), ("libgtk-3.so.0", 300 ** (2 / 3) / 10, False),
+                                    ("libxul.so", 4, False), ("chrome_100_percent.pak", 12, True)):
+            p, w = app(mark)
+            who = w["toolkit"]
+            lift, ev = rec(p, lambda lift: None)
+            steps, stops = after(ev, lift)
+            if not mark:
+                check(steps == [] and len(stops) == 1 and stops[0] <= 0.002, f"{name}: {who}: its stop at the lift and nothing after it: {steps[:3]} {stops}")
+                p.close()
+                continue
+            far = steps[-1][1] * factor if steps else 0.0
+            off = max((abs(y * factor - curve(s)) for s, y in steps), default=1e9)
+            check(abs(far - curve(9)) < 2 and off < 5 and len(steps) >= 20,
+                  f"{name}: {who}: glides {far:.1f} points in {len(steps)} steps, ours {curve(9):.1f}, never {off:.1f} off our curve")
+            last = steps[-1][0] if steps else 0.0
+            wait = stops[0] - last if stops else -1.0
+            check(len(stops) == 1 and (0 <= wait < 0.25 if rests else 0.299 <= wait < 0.45),
+                  f"{name}: {who}: one stop, {wait * 1000:.0f} ms after the last movement (want {'at once' if rests else '300'})")
+
+            # Two fingers put down, 0.2 s into it.
+            def touch(lift):
+                until(lift, 0.2)
+                ask(ctl, {"cmd": "test_hold", "phase": "begin", "fingers": 2})
+                until(lift, 0.8)
+                ask(ctl, {"cmd": "test_hold", "phase": "end"})
+            lift, ev = rec(p, touch)
+            steps, stops = after(ev, lift)
+            hold = next(((e["t"] - lift) / 1e6 for e in ev if e["k"] == "hold"), 9.0)
+            far = steps[-1][1] * factor
+            order = [k for k in kinds(ev, lift) if k != "scroll-change"]
+            wait = stops[0] - steps[-1][0] if stops else -1.0
+            check(steps[-1][0] <= hold + 0.001 and abs(far - curve(steps[-1][0])) < 5 and len(stops) == 1
+                  and (order[:2] == ["scroll-end", "hold-begin"] and wait < 0.1 if rests else order[0] == "hold-begin" and 0.299 <= wait < 0.45),
+                  f"{name}: {who}: fingers put down at {hold * 1000:.0f} ms: it stands from {steps[-1][0] * 1000:.0f} ms at {far:.0f} points, the stop {wait * 1000:.0f} ms after: {order}")
+            if mark == "libgtk-3.so.0":
+                # A stop at once would set it gliding, and it is not told that
+                # a finger rests: once the pointer left, it gets neither.
+                lift, ev = rec(p, lambda lift: (until(lift, 0.2), point(w, -40, 100)))
+                steps, stops = after(ev, lift)
+                check(steps[-1][0] < 0.35 and stops == [] and not any(e["k"] == "hold" for e in ev),
+                      f"{name}: {who}: the pointer leaves the window: it stands from {steps[-1][0] * 1000:.0f} ms, stops {stops}")
+                point(w)
+            p.close()
+            wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+
+        p, w = app("libgtk-4.so.1")
+        # What ends it with the stop held back.
+        for what, req in (("a key", {"cmd": "test_key", "code": 29}), ("a wheel's click", {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120}),
+                          ("a button", {"cmd": "test_button", "x": w["x"] + 150, "y": w["y"] + 100, "state": "press"})):
+            did = []
+
+            def end(lift):
+                until(lift, 0.2)
+                ask(ctl, req)
+                did.append((int(time.monotonic() * 1e6) - lift) / 1e6)
+            lift, ev = rec(p, end)
+            steps, stops = after([e for e in ev if e.get("source") != "wheel"], lift)
+            wait = stops[0] - steps[-1][0] if stops else -1.0
+            check(steps[-1][0] <= did[0] and len(stops) == 1 and 0.299 <= wait < 0.45,
+                  f"{name}: {what} at {did[0] * 1000:.0f} ms ends it: the last step at {steps[-1][0] * 1000:.0f} ms, one stop {wait * 1000:.0f} ms later")
+        ask(ctl, {"cmd": "test_button", "x": w["x"] + 150, "y": w["y"] + 100, "state": "release"})
+
+        # Over the same window it glides on: under a mouse, under one finger
+        # that rests (the app is told) and then moves the pointer, and under
+        # three that rest (it is not).
+        def move(lift, fingers=0):
+            until(lift, 0.1)
+            if fingers:
+                ask(ctl, {"cmd": "test_hold", "phase": "begin", "fingers": fingers})
+                until(lift, 0.2)
+                ask(ctl, {"cmd": "test_hold", "phase": "end", "cancelled": True})
+            for i in range(10):
+                until(lift, 0.2 + i * 0.03)
+                point(w, 150 + i, 100)
+        for what, fingers, holds in (("a mouse that moves", 0, 0), ("one finger that rests and moves the pointer", 1, 2), ("three fingers that rest", 3, 0)):
+            lift, ev = rec(p, lambda lift: move(lift, fingers))
+            steps, stops = after(ev, lift)
+            told = sum(e["k"] == "hold" for e in ev)
+            check(abs(steps[-1][1] * 2.5 - curve(9)) < 2 and len(stops) == 1 and stops[0] > 0.8 and told == holds and sum(e["k"] == "move" for e in ev) == 10,
+                  f"{name}: {what} over the window: it glides on, {steps[-1][1] * 2.5:.1f} points, stops {stops}, {told} hold events (want {holds})")
+
+        # The pointer leaves it.
+        left = p("leaves")
+        lift, ev = rec(p, lambda lift: (until(lift, 0.2), point(w, -40, 100)))
+        steps, stops = after(ev, lift)
+        order = [k for k in kinds(ev, lift) if k != "scroll-change"]
+        check(steps[-1][0] < 0.35 and order[:2] == ["scroll-end", "hold-begin"] and order.count("hold-end") == len(stops) == 1,
+              f"{name}: the pointer leaves the window: the stop, then a finger that rests a moment: {order} ({left}, {p('leaves')})")
+        point(w)
+
+        # The fingers scroll on, in a glide and in the wait after a slow lift:
+        # one scroll, with one stop.
+        def again(lift):
+            until(lift, 0.15)
+            stroke()
+        lift, ev = rec(p, again, wait=1.8)
+        steps, stops = after(ev, lift)
+        check(len(stops) == 1 and stops[0] > 1.0, f"{name}: a second flick in the first's glide: one stop, at the end: {stops}")
+        logs[0] += 1
+        path = os.path.join(rt, f"log{logs[0]}")
+        p(f"log {path}")
+        lift = stroke(dy=0.4)
+        time.sleep(0.6)
+        p("log-stop")
+        with open(path) as f:
+            steps, stops = after([json.loads(l) for l in f][1:], lift)
+        check(steps == [] and len(stops) == 1 and 0.28 <= stops[0] < 0.45, f"{name}: a lift at 50 points a second does not glide: {steps[:2]}, its stop {stops} s later")
+
+        # Nothing is drawn for it once it is over.
+        time.sleep(0.2)
+        f0 = ask(ctl, {"cmd": "frames"})["frames"]
+        time.sleep(0.5)
+        f1 = ask(ctl, {"cmd": "frames"})["frames"]
+        passes = f1["drawn"] + f1["empty"] - f0["drawn"] - f0["empty"]
+        check(passes <= 1, f"{name}: at rest again, the screen is not drawn: {passes} passes in half a second")
+
+        # A window opens over it: it is left, as when the pointer moves off.
+        lift, ev = rec(p, lambda lift: (until(lift, 0.15), probes.append(Probe(target, cenv)), probes[-1]("toplevel 300 300 55aa33")))
+        steps, stops = after(ev, lift)
+        order = [k for k in kinds(ev, lift) if k != "scroll-change"]
+        over = window(ctl)
+        check(steps[-1][0] < 1.0 and order[:2] == ["scroll-end", "hold-begin"] and len(stops) == 1,
+              f"{name}: a window opens over it in the glide: {order}, from {steps[-1][0] * 1000:.0f} ms ({over['x']}, {over['y']}; {w['x']}, {w['y']})")
+        probes[-1].close()
+        time.sleep(0.2)
+        point(w)
+
+        # Its window goes away under it, another's behind it.
+        below = p
+        q, wq = app("libgtk-4.so.1", "aa5533")
+        logs[0] += 1
+        path = os.path.join(rt, f"log{logs[0]}")
+        below(f"log {path}")
+        lift = stroke()
+        until(lift, 0.15)
+        q.close()
+        time.sleep(1.2)
+        below("log-stop")
+        with open(path) as f:
+            got = [e for e in map(json.loads, f) if e["k"] in ("scroll", "hold")]
+        check(got == [] and below("frame 1000") == "done 1", f"{name}: its window closed in the glide: the one behind gets none of it: {got[:3]}")
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
 
 
 def scrolling(renderer, target, work):
@@ -11887,7 +12803,11 @@ def activation(renderer, target, work):
                                   "ROUGE_COMPOSITOR_TEST_PING_MS": "400", "ROUGE_COMPOSITOR_LOG": "trace"},
                                  ("--shell-folders", folder))
     probes, given = [], []
-    SHIFT, CTRL, LOGO, KEY_A = 42, 29, 125, 30
+    SHIFT, CTRL, LOGO, KEY_A, RETURN = 42, 29, 125, 30, 28
+    programs = os.path.join(rt, "programs.sock")
+    started = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    started.bind(programs)
+    started.listen(4)
 
     def stack():
         """The mapped windows, bottom to top."""
@@ -12178,6 +13098,108 @@ def activation(renderer, target, work):
         check(all(re.fullmatch("[A-Za-z0-9]{32}", x) for x in (good, none)) and good != none,
               f"{renderer}: a good token and one that opens nothing have the same form (T511)")
 
+        # Started by another app (launched.rs): B is the terminal, and what it
+        # starts asks for the token, with no serial, for a window that is open.
+        def program(p=b, how=""):
+            r = p(f"start {programs} {how}".strip())
+            probes.append(ShellProbe(started))
+            check(r.startswith("started "), f"{renderer}: a program started by an app (set-up): {r} (T511)")
+            return probes[-1]
+
+        for what, how, name in (("started since Return in a terminal", "", "none"),
+                                ("the same, naming the serial 0 as GTK does", "", "0"),
+                                ("left behind by the shell it was typed in", "left", "none")):
+            reset()
+            key(RETURN)
+            works(f"asked by a program {what}", token(program(how=how), name))
+        reset()
+        for k in (KEY_A, KEY_A, RETURN):
+            key(k)
+        p, q = program(), program()
+        works("asked by a program started since the Return after a word", token(p, "none"))
+        refused("asked by the second program of the same Return", token(q, "none"), b, ib)
+        reset()
+        key(KEY_A)
+        ask(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
+        key(KEY_A)
+        ask(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+        works("asked by a program started since a shortcut right after a letter", token(program(), "none"))
+
+        reset()
+        key(RETURN)
+        refused("asked by a program in a session of its own that its parent left", token(program(how="apart"), "none"))
+        reset()
+        key(RETURN)
+        refused("asked by a program that another app started since Return in the terminal", token(program(d), "none"))
+        reset()
+        p = program()
+        key(RETURN)
+        refused("asked by a program started before the press", token(p, "none"))
+        reset()
+        key(RETURN)
+        p = program()
+        t = token(p, "none")
+        key(KEY_A)
+        refused("asked by a program started since Return, after another key", t)
+        reset()
+        refused("asked by it after that key", token(p, "none"))
+        reset()
+        key(RETURN)
+        p = program()
+        time.sleep(3.2)
+        refused("asked by a program 3.2 s after its press, where a press counts for 3", token(p, "none"))
+        reset()
+        key(KEY_A)
+        key(KEY_A)
+        refused("asked by a program started while the person types in the terminal", token(program(), "none"))
+
+        # It is not known yet who started a program: the loop goes on, and the
+        # token used meanwhile is judged when the answer is there.
+        def held(hold):
+            check(ask(ctl, {"cmd": "test_launched_hold", "hold": hold}).get("ok"), f"{renderer}: the answers on who started a program held: {hold} (set-up) (T511)")
+        for what, by, then, comes in (("the terminal", b, None, True), ("the terminal, and a key came first", b, KEY_A, False), ("another app", d, None, False)):
+            reset()
+            held(True)
+            enters = lambda: int(a("keys").split()[3])
+            n = enters()
+            key(RETURN)
+            t = token(program(by), "none")
+            before = state()
+            a(f"activate {t}")
+            time.sleep(0.1)
+            meanwhile, m = state(), byid(ia)["attention"]
+            if then:
+                key(then)
+            else:
+                held(False)
+            if comes:
+                # The answer wakes the loop by itself: nothing is asked of the
+                # compositor meanwhile, as that would.
+                woke = wait_for(lambda: enters() > n, 5)
+                check(woke, f"{renderer}: the window has the keyboard once it is known who started the program, with nothing else going on (T511)")
+            wait_for(lambda: state()[0] == [ia] or byid(ia)["attention"], 5)
+            now = state()
+            check(meanwhile == before and not m and (now[0] == [ia]) == comes and byid(ia)["attention"] != comes,
+                  f"{renderer}: a token used before it is known who started its program, {what}: nothing moves ({before}, then {meanwhile}, marked: {m}), "
+                  f"and then {'the window comes forward' if comes else 'it is marked'}: {now} (T511)")
+            if then:
+                held(False)
+        # Two programs ask for the same window before it is known who started
+        # them: the second, that another app started, takes nothing from the
+        # first.
+        reset()
+        held(True)
+        key(RETURN)
+        others, ours = token(program(d), "none"), token(program(b), "none")
+        a(f"activate {ours}")
+        a(f"activate {others}")
+        held(False)
+        wait_for(lambda: state()[0] == [ia], 5)
+        now = state()
+        check(now[0] == [ia] and not byid(ia)["attention"],
+              f"{renderer}: two programs ask for one window before it is known who started them, and only the first was started from the terminal: "
+              f"it comes forward: {now}, marked: {byid(ia)['attention']} (T511)")
+
         # The mark ends with the keyboard, and with the window's picture.
         reset()
         refused("to see the mark end", token(strip, "none"))
@@ -12245,6 +13267,29 @@ def activation(renderer, target, work):
         token(strip, "none")
         n1 = ask(ctl, {"cmd": "test_tokens"})["tokens"]
         check(n1 <= n0 - 15, f"{renderer}: the tokens of a client that is gone: {n0} remembered before, {n1} after (T511)")
+
+        # In all, filled by 64 processes: one more that opens nothing is not
+        # remembered, a good one takes the place of one that opens nothing.
+        remembered = lambda: ask(ctl, {"cmd": "test_tokens"})["tokens"]
+        crowd = [Probe(target, cenv) for _ in range(65)]
+        probes.extend(crowd)
+        for c in crowd[:64]:
+            given.extend(c("tokens 16").split()[1:])
+        n = [remembered()]
+        reset()
+        refused("asked with 1,024 remembered", token(crowd[64], "none"), mark=False)
+        key(KEY_A)
+        t = token(b)
+        n.append(remembered())
+        works("asked with 1,024 remembered", t)
+        again = token(b)
+        n.append(remembered())
+        reset()
+        refused("asked for a press already used, with 1,024 remembered", again, mark=False)
+        check(n == [1024] * 3, f"{renderer}: never more than 1,024 tokens, whoever asks: {n} (T511)")
+        for c in crowd:
+            c.close()
+            probes.remove(c)
 
         # A client that does not answer.
         e, ie = opened("120 80", "", "999999")
@@ -13650,6 +14695,349 @@ def fill_wallpaper(renderer, target, work):
             stop(comp, log)
 
 
+def popup_exit(renderer, target, work):
+    """T769: a popup that asked for an exit (rouge_popup_exit_v1) is seen a moment more after it is
+    destroyed, as a picture the compositor keeps (leaving.rs), and is gone in every other way.
+    With the fade held at a moment (`hold_leaving`): at its start the screen is what it was with
+    the popup open, its material and fill included, at scale 1 and 1.5; half way it is half of the
+    popup over what is behind it, at the size the curve gives, about its middle; with reduced
+    motion, in place. Running: about a quarter of a second of frames, then none, and the screen as
+    before the popup. A submenu and its menu; a press and a key during the fade, for what is
+    behind; the window moved, and closed. At once: never asked, and taken back. The bounds, and an
+    exit the protocol has not. The picture's making and a frame's cost are recorded, not judged."""
+    import math
+    probe_bin = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    size0 = SIZE
+
+    def look(ms):
+        """The strength and the size `ms` after it went (leaving.rs, Exit::Standard)."""
+        x = 2 * math.pi / 0.2 * ms / 1000
+        left = (1 + x) * math.exp(-x)
+        return left, 0.96 + 0.04 * left
+
+    def run_at(scale, part, env=None, painter=False):
+        """A compositor of its own for `part`, which gets it as an object."""
+        global SIZE
+        name = f"{renderer} s{scale}{' reduced' if env else ''}"
+        rt = os.path.join(work, f"{renderer}-exit-{part.__name__}-s{scale}")
+        os.mkdir(rt, 0o700)
+        sock = os.path.join(rt, "probe.sock")
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(sock)
+        listener.listen(2)
+        shells = ("--shell", f"{probe_bin} --connect {sock}") + (("--shell", f"{tp} --set s --design-shadow") if painter else ())
+        SIZE = (round(size0[0] * scale), round(size0[1] * scale))
+        try:
+            comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-exit-s{scale}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1", **(env or {})},
+                                         ("--no-shell-folders", "--scale", str(scale), *shells))
+        finally:
+            SIZE = size0
+        probes = []
+
+        class On:
+            pass
+        on = On()
+        on.name, on.ctl, on.scale, on.log = name, ctl, scale, os.path.join(rt, f"{renderer}-exit-s{scale}.log")
+
+        def windows():
+            return [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]]
+
+        def new(cmd):
+            pr = Probe(target, cenv)
+            probes.append(pr)
+            before = {w["id"] for w in windows()}
+            pr("material version 2")
+            pr(cmd)
+            return pr, wait_for(lambda: next((w for w in windows() if w["id"] not in before), None), 5)
+
+        def settled():
+            """The screen once two pictures in a row are the same."""
+            last = [None]
+
+            def same():
+                now = png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
+                ok, last[0] = now == last[0], now
+                return ok
+            wait_for(same, 5, 0.1)
+            return last[0]
+
+        on.windows, on.new, on.settled = windows, new, settled
+        on.told = lambda: ask(ctl, {"cmd": "leaving"})["leaving"]
+        on.hold = lambda ms: ask(ctl, {"cmd": "hold_leaving", "ms": ms})
+        on.gone = lambda: bool(wait_for(lambda: not on.told()["leaving"], 3))
+        bg = None
+        try:
+            bg = ShellProbe(listener)
+            bg("layer wall background 0 0 4070a0 anchor=tblr")
+            ask(ctl, {"cmd": "test_motion", "x": 1, "y": 1})
+            part(on)
+        finally:
+            for pr in probes:
+                pr.close()
+            if bg:
+                bg.close()
+            stop(comp, log)
+            listener.close()
+
+    def apart(a, b, but=()):
+        """How far two screens are, the pixels `but` left out: the largest difference of a
+        channel, and where."""
+        worst = (0, None)
+        for y, (p, q) in enumerate(zip(a, b)):
+            if p != q:
+                d, i = max(((abs(u - v), i) for i, (u, v) in enumerate(zip(p, q)) if u != v and (i // 4, y) not in but), default=(0, 0))
+                if d > worst[0]:
+                    worst = (d, (i // 4, y))
+        return worst
+
+    def pictures(on):
+        """The start of the fade against the open popup; its end against the screen before it."""
+        p, w = on.new("toplevel 420 300 4a6a8a")
+        for c in ("shape radius 18", "shape commit"):
+            p(c)
+        for what, rgb, material in (("opaque", "22aa22", ()), ("a material and its fill", "03000000", ("rects 0 0 201 121 14", "fill ffffffcc", "commit"))):
+            before = on.settled()
+            p(f"popup-at 160 110 201 121 {rgb}")
+            for c in material:
+                p(f"material popup {c}")
+            p("popup-exit standard")
+            shown = on.settled()
+            seen = apart(before, shown)[0]
+            on.hold(0)
+            p("popup-destroy")
+            held, st = on.settled(), on.told()
+            edge = set()
+            if renderer == "pixman" and on.scale != 1 and not material:
+                # The CPU painter writes an opaque buffer that it scales with a dark line round it:
+                # the outermost pixels blended with nothing, and written over what is behind. The
+                # picture has the same share of the popup there, drawn over the window: so these
+                # pixels are judged for that, each between the popup's color and the window's.
+                x0, y0, x1, y1 = (round(v * on.scale) for v in (w["x"] + 70, w["y"] + 60, w["x"] + 271, w["y"] + 181))
+                edge = {(x, y) for y in range(y0 - 1, y1 + 2) for x in range(x0 - 1, x1 + 2) if not (x0 + 1 < x < x1 - 2 and y0 + 1 < y < y1 - 2)}
+                wrong = [(at, pixel(held, *at)) for at in sorted(edge)
+                         if not all(min(u, v) - 2 <= c <= max(u, v) + 2 for c, u, v in zip(pixel(held, *at), (0x22, 0xaa, 0x22), (0x4a, 0x6a, 0x8a)))]
+                check(not wrong, f"{on.name}: {what}: the {len(edge)} pixels along its outline are the popup's color and the window's mixed: {wrong[:3] or 'each'} (start)")
+            far = apart(shown, held, edge)
+            check(seen > 40 and len(st["leaving"]) == 1 and far[0] <= 2,
+                  f"{on.name}: {what}: the popup gone, its fade held at its start: the screen as with it open, {far[0]} apart at most "
+                  f"(at {far[1]}; the popup itself {seen}), {st['leaving']} (start)")
+            on.hold(None)
+            ended, after = on.gone(), on.settled()
+            far = apart(before, after)
+            check(ended and far[0] == 0, f"{on.name}: {what}: the fade ended: {ended}, the screen as before the popup: {far} (end)")
+
+    def halfway(on, sized=True):
+        """Partway: the popup's share, and its place."""
+        p, w = on.new("toplevel 420 300 dfe6ee")
+        window = (0xdf, 0xe6, 0xee)
+        for ms in (53, 100):
+            p("popup-at 160 110 200 120 22aa22")
+            p("popup-exit standard")
+            on.settled()
+            on.hold(ms)
+            p("popup-destroy")
+            rows, st = on.settled(), on.told()["leaving"]
+            u = ms / 180
+            strength, size = look(ms) if sized else (1 - u * u * (3 - 2 * u), 1.0)
+            want = tuple(round(a * strength + b * (1 - strength)) for a, b in zip((0x22, 0xaa, 0x22), window))
+            # Its middle is the window's point (170, 120) (the probe's `popup-at`).
+            mx, my = w["x"] + 170, w["y"] + 120
+            x0, y0 = round(mx - 100 * size), round(my - 60 * size)
+            x1, y1 = round(mx + 100 * size), round(my + 60 * size)
+            got = pixel(rows, mx, my)
+            check(len(st) == 1 and abs(st[0]["strength"] - strength) < 0.002 and abs(st[0]["size"] - size) < 0.001 and close(got, want, 3),
+                  f"{on.name}: {ms} ms after it went: {got} in its middle, want {want}; {st}, want {strength:.3f} and {size:.4f} (part)")
+            edges = {"left": ((x0 + 1, my), (x0 - 2, my)), "right": ((x1 - 2, my), (x1 + 1, my)),
+                     "top": ((mx, y0 + 1), (mx, y0 - 2)), "bottom": ((mx, y1 - 2), (mx, y1 + 1))}
+            wrong = {k: (pixel(rows, *i), pixel(rows, *o)) for k, (i, o) in edges.items()
+                     if not close(pixel(rows, *i), want, 3) or not close(pixel(rows, *o), window, 3)}
+            check(not wrong, f"{on.name}: {ms} ms after it went, from ({x0}, {y0}) to ({x1}, {y1}) and no further: {wrong or 'each edge'} (place)")
+            on.hold(None)
+            on.gone()
+
+    def in_place(on):
+        halfway(on, sized=False)
+
+    def ways(on):
+        """What happens during a fade, and what does not have one."""
+        ctl, name = on.ctl, on.name
+        p, w = on.new("toplevel 420 300 dfe6ee")
+
+        # At its own pace: frames for about a quarter of a second, then none.
+        before = on.settled()
+        p("popup-at 160 110 200 120 22aa22")
+        p("popup-exit standard")
+        on.settled()
+        f0, t0 = frames(ctl), time.monotonic()
+        p("popup-destroy")
+        n0 = len(on.told()["leaving"])
+        ended = on.gone()
+        took = time.monotonic() - t0
+        time.sleep(0.2)
+        f1 = frames(ctl)
+        time.sleep(0.8)
+        f2 = frames(ctl)
+        check(n0 == 1 and ended and 5 <= f1 - f0 <= 24 and f2 == f1,
+              f"{name}: a fade on its own: {f1 - f0} frames, ended in {took * 1000:.0f} ms, then {f2 - f1} frames in 0.8 s (idle)")
+        far = apart(before, on.settled())
+        check(far[0] == 0, f"{name}: after it the screen is as before: {far} (idle)")
+
+        # Never asked, and taken back: at once.
+        for what, asks in (("never asked", ()), ("asked and taken back", ("popup-exit standard", "popup-exit none"))):
+            on.hold(0)
+            p("popup-at 160 110 200 120 22aa22")
+            for c in asks:
+                p(c)
+            on.settled()
+            p("popup-destroy")
+            far, st = apart(before, on.settled()), on.told()
+            check(far[0] == 0 and not st["leaving"], f"{name}: {what}: gone at once: {far}, {st['leaving']} (at once)")
+            on.hold(None)
+
+        # A submenu, then its menu, each held where it was; then both in one batch. Both have the
+        # grab: a press during the fade is the window's, and so is the keyboard.
+        def nested():
+            ask(ctl, {"cmd": "test_click", "x": w["x"] + 380, "y": w["y"] + 270})
+            r = p("popup-at 160 110 200 120 22aa22 grab last"), p("submenu 80 60 aa2222 grab last")
+            p("popup-exit standard")
+            p("popup-exit standard submenu")
+            return r, on.settled()
+        r, shown = nested()
+        on.hold(0)
+        p("submenu-destroy")
+        far1, n1 = apart(shown, on.settled()), len(on.told()["leaving"])
+        p("popup-destroy")
+        far2, n2 = apart(shown, on.settled()), len(on.told()["leaving"])
+        check(r == ("ok done 0", "ok done 0") and (n1, n2) == (1, 2) and far1[0] <= 2 and far2[0] <= 2,
+              f"{name}: a submenu gone, then its menu, both held at their start: the screen as with both open: {far1}, {far2}, {n1} then {n2} leaving, {r} (submenu)")
+        kf, g = p("kfocus"), ask(ctl, {"cmd": "info"}).get("grabs")
+        p("keys-on")
+        b0 = p("pointer").split()
+        ask(ctl, {"cmd": "test_click", "x": w["x"] + 170, "y": w["y"] + 120})
+        b1 = p("pointer").split()
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        k = p("keys-on")
+        check(kf == "kfocus main" and g == {"pointer": False, "keyboard": False} and int(b1[3]) - int(b0[3]) == 2 and b1[5:7] == ["170", "120"]
+              and k == "keys-on main" and len(on.told()["leaving"]) == 2,
+              f"{name}: a press and a key where the menu is still seen: the window's ({' '.join(b0)} -> {' '.join(b1)}, {k}; {kf}, grabs {g}) (input)")
+        on.hold(None)
+        on.gone()
+        r, shown = nested()
+        on.hold(0)
+        p("popup-destroy")
+        far, n = apart(shown, on.settled()), len(on.told()["leaving"])
+        check(n == 2 and far[0] <= 2, f"{name}: a submenu and its menu gone in one batch: {n} leaving, the screen as with both open: {far} (submenu)")
+
+        # A press on another client's surface (the wall) dismisses the menu: it is seen leaving while
+        # its client still has it, and its client destroying it after makes no second picture.
+        on.hold(None)
+        on.gone()
+        ask(ctl, {"cmd": "test_click", "x": w["x"] + 380, "y": w["y"] + 270})
+        r = p("popup-at 160 110 200 120 22aa22 grab last")
+        p("popup-exit standard")
+        # The pointer is where the press will be, and its own picture there is not judged.
+        ask(ctl, {"cmd": "test_motion", "x": 2, "y": 2})
+        arrow = {(x, y) for x in range(40) for y in range(40)}
+        shown = on.settled()
+        on.hold(0)
+        s0 = on.told()["stats"]["made"]
+        ask(ctl, {"cmd": "test_click", "x": 2, "y": 2})
+        far1, n1 = apart(shown, on.settled(), arrow), on.told()["stats"]["made"] - s0
+        done = p("popup-done")
+        p("popup-destroy")
+        far2, n2 = apart(shown, on.settled(), arrow), on.told()["stats"]["made"] - s0
+        check(r == "ok done 0" and (n1, n2) == (1, 1) and far1[0] <= 2 and far2[0] <= 2,
+              f"{name}: a menu dismissed by a press outside: the screen as with it open, {far1} before its client destroys it "
+              f"and {far2} after; {n1} then {n2} pictures made ({r}, {done}) (dismissed)")
+
+        # Hidden, its surface kept, and asked for again on it without ever being shown.
+        on.hold(None)
+        on.gone()
+        p("popup-at 160 110 200 120 22aa22")
+        p("popup-exit standard")
+        on.settled()
+        s0 = on.told()["stats"]["made"]
+        p("popup-hide")
+        r = p("popup-blink 5")
+        made = on.told()["stats"]["made"] - s0
+        check(r == "ok" and made == 1, f"{name}: a menu hidden, then five on its surface that are never shown: {made} picture made, want 1 ({r}) (reused)")
+
+        # The window moved meanwhile: they go with it. Then its client gone: so are they.
+        on.hold(None)
+        on.gone()
+        p("popup-at 160 110 200 120 22aa22")
+        p("popup-exit standard")
+        on.settled()
+        on.hold(0)
+        p("popup-destroy")
+        ask(ctl, {"cmd": "test_button", "x": w["x"] + 380, "y": w["y"] + 270, "state": "press"})
+        p("serial")  # read, so that the move is asked for with this press
+        p("move")
+        ask(ctl, {"cmd": "test_motion", "x": w["x"] + 340, "y": w["y"] + 230})
+        ask(ctl, {"cmd": "test_button", "x": w["x"] + 340, "y": w["y"] + 230, "state": "release"})
+        v, rows = next(v for v in on.windows() if v["id"] == w["id"]), on.settled()
+        by = (v["x"] - w["x"], v["y"] - w["y"])
+        spot, left = pixel(rows, v["x"] + 200, v["y"] + 150), pixel(rows, w["x"] + 269, w["y"] + 179)
+        check(by == (-40, -40) and close(spot, (0x22, 0xaa, 0x22), 2) and close(left, (0xdf, 0xe6, 0xee), 2),
+              f"{name}: the window moved by {by}: the menu seen with it, {spot}, and not where it was, {left} (moved)")
+        p.close()
+        ended = on.gone()
+        check(ended and not on.windows(), f"{name}: the client gone with its menu still seen: {on.told()['leaving']} leaving (closed)")
+
+        # Its client killed with a menu open; and a menu whose buffer can no longer be read, which
+        # the CPU painter finds as it makes the picture: that client is ended, and no one else.
+        for what in ("killed", "pool cut"):
+            p, w = on.new("toplevel 420 300 dfe6ee")
+            p("popup-at 160 110 200 120 22aa22")
+            p("popup-exit standard")
+            on.settled()
+            s0 = on.told()["stats"]["made"]
+            if what == "killed":
+                p.p.kill()
+                ok = wait_for(lambda: not on.windows(), 5) and on.gone()
+                check(ok, f"{name}: the client killed with its menu open: nothing leaves, {on.told()['leaving']} (closed)")
+                continue
+            p("pool-cut")
+            p("popup-destroy")
+            made = on.told()["stats"]["made"] - s0
+            check(made == (renderer == "gles") and ask(ctl, {"cmd": "info"}).get("ok"),
+                  f"{name}: a menu gone whose buffer cannot be read any more: {made} picture made, the compositor goes on (unreadable)")
+            p.close()
+            on.gone()
+
+        # The bounds, the fades held so that none ends meanwhile.
+        p, w = on.new("toplevel 420 300 dfe6ee")
+        for cmd, want in (("popup-flood 20 60 40 cc3333", (16, 4, 16 * 2400)), ("popup-flood 3 700 500 cc3333", (1, 2, 350000))):
+            on.hold(0)
+            s0 = on.told()["stats"]
+            p(cmd)
+            st = on.told()
+            got = (st["stats"]["made"] - s0["made"], st["stats"]["at_once"] - s0["at_once"], st["pixels"])
+            check(got == want, f"{name}: {cmd}: {got[0]} pictures of {got[2]} pixels together, {got[1]} popups at once "
+                               f"({st['stats']['why']}); want {want} (bounds)")
+            if want[0] == 1:
+                cost = lambda: sorted(ask(ctl, {"cmd": "bench", "frames": 30}, timeout=60)["ms"])[15]  # noqa: E731
+                with_ = cost()
+            on.hold(None)
+            on.gone()
+        print(f"    NOTE {name}: a picture of 700x500 made in {st['stats']['last_ms']:.1f} ms; a whole frame with it {with_:.2f} ms, "
+              f"without {cost():.2f} ms (recorded, not judged)", flush=True)
+
+        # An exit the protocol has not.
+        p("popup-at 160 110 200 120 22aa22")
+        r = p("popup-exit 7")
+        told = any("protocol error bad_exit" in line for line in open(on.log, errors="replace"))
+        check(r.startswith("dead") and told and ask(ctl, {"cmd": "info"}).get("ok"),
+              f"{name}: an exit numbered 7: {r}, logged: {told}; the compositor goes on (protocol)")
+
+    run_at(1, pictures, painter=True)
+    run_at(1.5, pictures, painter=True)
+    run_at(1, halfway)
+    run_at(1, in_place, env={"ROUGE_REDUCED_MOTION": "1"})
+    run_at(1, ways)
+
+
 def fills(renderer, target, work):
     """T816: the material's fill (rouge_material_v1 version 2, set_fill; src/fill.rs): the client
     leaves its material unpainted and the compositor paints the color it told, tinted by the
@@ -14478,11 +15866,11 @@ TOUCHPAD_TARGET = [os.path.join("..", "touchpad", "target", "checked")]
 STEP_SECONDS = {
     # T867: painter and painter_front on a hosted runner, with the checks of a refused picture.
     "modes": (138, 138), "painter": (49, 53), "painter_front": (11, 12), "stuck": (51, 51), "scale_follow": (31, 31),
-    "scale_follow_review": (28, 28), "cursor_pictures": (50, 51), "cursors": (26, 26), "scale_review": (21, 22), "scale_ways": (19, 20),
+    "scale_follow_review": (28, 28), "cursor_pictures": (50, 51), "cursors": (26, 26), "scale_review": (21, 22), "scale_ways": (22, 23),
     "shape_review": (17, 17), "scale_cost": (18, 12), "pieces_review": (11, 12), "server_frames": (11, 12),
     "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (7, 8), "scales": (7, 7),
     "session_ready": (5, 6), "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
-    "shadow_reach": (3, 3), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
+    "shadow_reach": (12, 12), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
     "popup_grabs": (2, 2), "popup_parents": (1, 1), "control_file": (1, 2), "display_props": (1, 1), "faults": (1, 1), "scale_after": (6, 7),
     # T563: 10.3 s pixman, 16.0 s gles on run 51350580473 (five compositors,
     # and two more on gles; most of it pictures decoded).
@@ -14490,18 +15878,24 @@ STEP_SECONDS = {
     # T377, T563: 12.0 s pixman, 12.7 s gles on the same run; the surface left
     # out of the scene and the third stack since, about 8 s (4.2 of them waits).
     "corners_review": (20, 21),
+    # Not yet measured on a runner.
+    "crowds": (12, 20),
     # T530, T563: 35.5 s pixman, 35.6 s gles on the same run; the lists'
     # bounds since, about 2 s.
     "materials": (38, 38),
     # T812: about 2 s on either renderer on the remote build machine but for
     # its waits, one and a half times that for a runner.
     "dark_fallback": (3, 3),
+    "surface_parents": (1, 1),
     # T816: 39.1 s pixman, 35.0 s gles on a runner (three compositors).
     "fills": (39, 35),
     # T816 with T810: 4.6 s pixman, 5.7 s gles on a runner (three compositors, two windows each).
     "fill_wallpaper": (5, 6),
     # T369, T449: not yet measured on a runner; 2.4 s on an arm64 build machine, both renderers.
     "scrolling": (3, 3),
+    # T755: 10.6 and 34.3 s pixman, 10.5 and 34.3 s gles on run 51354134611.
+    "toolkits": (11, 11),
+    "glides": (34, 34),
     # T370: not yet measured on a runner; 0.1 s on an arm64 build machine.
     "touchpad": (1, 1),
     # T449: not yet measured on a runner; 5.0 s on an arm64 build machine.
@@ -14522,14 +15916,18 @@ STEP_SECONDS = {
     # T764: 15.8 s with each renderer on the remote build machine (7 s of it
     # fixed waits), 16.0 s at 2 CPUs; not yet measured on a runner.
     "nobody_there": (17, 17),
+    # T868: 12.3 s with each renderer on a hosted arm64 runner.
+    "kept_awake": (13, 13),
     # T560: 2.1 s pixman, 2.1 s gles on run 51150798927.
     "desktop_press": (3, 3),
     # T511: 15.1 s pixman, 15.2 s gles on an arm64 build machine (one wait of 3.2 s in it).
-    "activation": (15, 15),
+    "activation": (22, 22),
     # T555: 14.6 s pixman, 14.7 s gles on the remote build machine with the
     # readings' checks (6.5 s of it fixed waits); not yet measured on a runner.
     "system_keys": (15, 15),
     "focus_after_menu": (8, 8),
+    # T769: 18.1 s pixman, 17.0 s gles on run 51365974317, two clients more since.
+    "popup_exit": (21, 22),
     # T583, T683: 20.3 s pixman, 20.4 s gles on the remote build machine,
     # the same at 2 CPUs; not yet measured on a runner.
     "popup_keyboard": (22, 22),
@@ -14636,7 +16034,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, popup_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there]
+    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, crowds, cursors, cursor_pictures, scrolling, toolkits, glides, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there, kept_awake]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:

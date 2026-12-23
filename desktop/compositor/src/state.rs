@@ -42,7 +42,7 @@ use smithay::{
         wayland_server::{
             Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
             backend::{ClientData, ClientId, DisconnectReason},
-            protocol::{wl_buffer::WlBuffer, wl_output::WlOutput, wl_seat::WlSeat, wl_surface::WlSurface},
+            protocol::{wl_buffer::WlBuffer, wl_output::WlOutput, wl_seat::WlSeat, wl_subcompositor, wl_surface::WlSurface},
         },
     },
     utils::{Clock, Logical, Monotonic, Point, Rectangle, Serial, Size, Time},
@@ -50,7 +50,7 @@ use smithay::{
         Dispatch2, GlobalDispatch2,
         buffer::BufferHandler,
         compositor::{
-            CompositorClientState, CompositorHandler, CompositorState, get_parent, get_role, is_sync_subsurface, with_states,
+            CompositorClientState, CompositorHandler, CompositorState, get_children, get_parent, get_role, is_sync_subsurface, with_states,
         },
         cursor_shape::CursorShapeManagerState,
         dmabuf::{DmabufFeedbackBuilder, DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier},
@@ -179,6 +179,8 @@ pub struct Comp {
     pub contexts: crate::sandbox::Contexts,
     /// Who is told that nobody is using the machine (idle.rs).
     pub idle: crate::idle::Idle,
+    /// What keeps the screen on, and which apps the person stopped (awake.rs).
+    pub awake: crate::awake::Awake,
 
     pub space: Space<Window>,
     pub popups: PopupManager,
@@ -226,6 +228,8 @@ pub struct Comp {
     /// The renderer's largest texture side (the shrink way's bound; set
     /// from the backend at the start, lowered by `test_max_texture`).
     pub max_texture: i32,
+    /// How much damage each app has sent since the last frame (damage.rs).
+    pub redrawn: crate::damage::Shares,
     pub backend: Backend,
     pub frames: FrameLog,
     pub control_path: Option<PathBuf>,
@@ -312,6 +316,17 @@ pub struct Comp {
     pub grips_show: bool,
     pub grip_tints: crate::grips_show::Tints,
     pub scroll_speed: crate::scroll::Speed,
+    /// What the protocol's steps left out of the last scroll sent (scroll.rs).
+    pub scroll_rest: crate::scroll::Rest,
+    /// The glide after a flick for apps of other toolkits, and whose it is
+    /// (glide.rs).
+    pub glides: crate::glide::Glides,
+    pub glide_of: crate::glide::GlideOf,
+    /// The screen's time of its last refresh, in microseconds, where it gives
+    /// one.
+    pub last_refresh_us: Option<u64>,
+    /// Which toolkit each client draws with (toolkit.rs).
+    pub toolkits: crate::toolkit::Reads,
     /// The touchpad hold in progress, as sent to clients (scroll.rs, T449).
     pub holds: crate::scroll::Holds,
     /// The touchpads' settings and the touchpads the input library has
@@ -353,6 +368,8 @@ pub struct Comp {
     pub material_global: crate::material::MaterialGlobal,
     /// The wallpaper's color, which the materials' fills are tinted by (fill.rs, `set_tint`).
     pub tint: crate::fill::Tint,
+    /// The popups that have gone and are still seen (leaving.rs).
+    pub leaving: crate::leaving::Leaving,
     /// Each framed window's shadow and corners for the next frame (frames.rs).
     pub frame_draws: crate::frames::Draws,
     /// The desktop's rounded corners (corners.rs): off until set.
@@ -361,7 +378,8 @@ pub struct Comp {
     pub wallpaper: crate::wallpaper::Wallpaper,
     /// The focused window, for the shell's pieces (feed.rs).
     pub feed: crate::feed::Feed,
-    /// Reduced motion: a stuck window's spinner holds one phase (frames.rs).
+    /// Reduced motion: a stuck window's spinner holds one phase (frames.rs),
+    /// and a popup fades in place (leaving.rs).
     /// From `ROUGE_REDUCED_MOTION=1` until the desktop's settings reach the
     /// compositor.
     pub reduced_motion: bool,
@@ -415,9 +433,11 @@ impl Comp {
         let painter = crate::painter::Painter::new(&dh);
         let shape_global = crate::shape::ShapeGlobal::new(&dh);
         let material_global = crate::material::MaterialGlobal::new(&dh, true);
-        let activation = crate::activation::Activation::new(&dh);
+        let leaving = crate::leaving::Leaving::new(&dh);
+        let activation = crate::activation::Activation::new(&dh, &handle)?;
         let contexts = crate::sandbox::Contexts::new(&dh);
         let idle = crate::idle::Idle::new(&dh);
+        let awake = crate::awake::Awake::new(&dh);
 
         let mut seat_state = SeatState::new();
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "seat0");
@@ -446,12 +466,14 @@ impl Comp {
             clock,
             socket_name,
             dh,
+            toolkits: crate::toolkit::Reads::new(&handle),
             handle,
             loop_signal,
             // Room for nobody until main says the limit.
             peers: crate::clients::Peers::new(0),
             contexts,
             idle,
+            awake,
             space,
             popups: PopupManager::default(),
             output,
@@ -481,6 +503,7 @@ impl Comp {
             cursor_arrow: crate::cursor::arrow(scale),
             drag_icon: None,
             max_texture: crate::scale::SHRINK_MAX_SIDE as i32,
+            redrawn: Default::default(),
             backend,
             frames: FrameLog::default(),
             control_path,
@@ -513,6 +536,10 @@ impl Comp {
             grips_show: false,
             grip_tints: Default::default(),
             scroll_speed: Default::default(),
+            scroll_rest: Default::default(),
+            glides: Default::default(),
+            glide_of: Default::default(),
+            last_refresh_us: None,
             holds: Default::default(),
             touchpads: crate::touchpad::Pads::new(crate::touchpad::Settings::DEFAULT),
             pings: Default::default(),
@@ -528,6 +555,7 @@ impl Comp {
             shape_global,
             material_global,
             tint: Default::default(),
+            leaving,
             frame_draws: Default::default(),
             desktop_corners: Default::default(),
             wallpaper: crate::wallpaper::Wallpaper::new(crate::wallpaper::Source::None),
@@ -1000,6 +1028,15 @@ impl Comp {
     }
 }
 
+/// The most parents a surface has, its window's own counted: a program's
+/// subsurfaces are a few deep.
+const SURFACE_PARENTS_MAX: usize = 32;
+
+/// Whether there is more than `levels` of subsurfaces below a surface.
+fn is_deeper(surface: &WlSurface, levels: usize) -> bool {
+    get_children(surface).iter().any(|c| levels == 0 || is_deeper(c, levels - 1))
+}
+
 /// The most parents a popup has, its window counted: menus are a few deep.
 const POPUP_PARENTS_MAX: usize = 32;
 
@@ -1039,7 +1076,8 @@ impl Comp {
     /// client was sent since it last got the keyboard, and the client has the
     /// keyboard or the pointer now; or the client already holds the popup
     /// grab (a nested menu). Neither the pointer nor the keyboard may be
-    /// grabbed by anything else.
+    /// grabbed by anything else: a client can have the focus of a keyboard
+    /// that something else holds, and that gives it no menu (T890).
     fn popup_grab_allowed(&self, surface: &PopupSurface, seat: &WlSeat, serial: Serial) -> Result<(), &'static str> {
         let seat = Seat::<Self>::from_resource(seat).ok_or("unknown seat")?;
         let root = find_popup_root_surface(&PopupKind::Xdg(surface.clone())).map_err(|_| "no root")?;
@@ -1054,7 +1092,7 @@ impl Comp {
         }
         let keyboard = seat.get_keyboard().ok_or("no keyboard")?;
         let pointer = seat.get_pointer().ok_or("no pointer")?;
-        let holds_grab = keyboard.is_grabbed()
+        let holds_grab = keyboard.with_grab(|_, g| g.is::<smithay::desktop::PopupKeyboardGrab<Self>>()).unwrap_or(false)
             && keyboard.current_focus().and_then(|f| f.client()).is_some_and(|c| c.id() == client);
         let from_input = self.recent_input.iter().any(|(s, c)| *s == serial && *c == client);
         if !(from_input || holds_grab) {
@@ -1302,7 +1340,10 @@ impl Comp {
         // alone is no press of the person's. None for a key the seat absorbs
         // (one already held, on another keyboard say): no client is sent it.
         let mut modifier = None;
-        let kept = kb.input::<i32, _>(self, code, state, serial, time, |data, _, keysym| {
+        // And whether it may be typing (`Presses::pressed`). Return is not:
+        // it asks for something, as a shortcut does.
+        let mut plain = false;
+        let kept = kb.input::<i32, _>(self, code, state, serial, time, |data, held, keysym| {
             let code = keysym.raw_code();
             modifier = Some(keysym.raw_syms().first().is_some_and(|s| s.is_modifier_key()));
             if !pressed {
@@ -1310,6 +1351,7 @@ impl Comp {
                 return if data.release_is_kept(code) { FilterResult::Intercept(0) } else { FilterResult::Forward };
             }
             let sym = keysym.modified_sym().raw();
+            plain = !(held.ctrl || held.alt || held.logo || matches!(sym, keysyms::KEY_Return | keysyms::KEY_KP_Enter));
             // Who gets a system key is decided by the key's first-level
             // symbol: no modifier changes it (Shift+Play is XF86AudioPause on
             // the standard layouts, and still the bar's).
@@ -1347,6 +1389,8 @@ impl Comp {
         // its window and is remembered for its client: a kept key gives no
         // client a serial of input to present, nor a ping to time.
         if pressed && kept.is_none() {
+            // An app may read a scroll otherwise with it held (a zoom).
+            self.glide_end();
             if let Some(w) = focus.as_ref().and_then(|f| self.window_of(f)) {
                 self.ping_window(&w);
             }
@@ -1358,7 +1402,7 @@ impl Comp {
         // release names the press before it.
         let to = focus.as_ref().and_then(|f| f.client()).filter(|_| kept.is_none() && modifier.is_some()).map(|c| c.id());
         if pressed && modifier == Some(false) && kept != Some(0) {
-            self.activation.presses.pressed(std::time::Instant::now());
+            self.activation.presses.pressed(std::time::Instant::now(), crate::launched::step_now(), plain);
             if let Some(c) = to {
                 self.activation.presses.sent(c, serial.into());
             }
@@ -1453,6 +1497,7 @@ impl Comp {
         // own handling starts then).
         let others_held = self.buttons_down.iter().any(|b| *b != button);
         if state == smithay::backend::input::ButtonState::Pressed {
+            self.glide_end();
             if !self.buttons_down.contains(&button) && self.buttons_down.len() < 32 {
                 self.buttons_down.push(button);
             }
@@ -1461,7 +1506,7 @@ impl Comp {
             // The person's last press from here on, sent to no client until
             // it is (below): wherever this function returns before that, no
             // client has it and the tokens made before it are over.
-            self.activation.presses.pressed(std::time::Instant::now());
+            self.activation.presses.pressed(std::time::Instant::now(), crate::launched::step_now(), false);
         } else {
             self.buttons_down.retain(|b| *b != button);
         }
@@ -1739,6 +1784,7 @@ impl Comp {
     /// The pointer moved to `pos`.
     pub fn pointer_to(&mut self, pos: Point<f64, Logical>, time: smithay::backend::input::InputTime) {
         let under = self.surface_under(pos);
+        self.glide_over(under.as_ref().map(|u| &u.0));
         let pointer = self.seat.get_pointer().unwrap();
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         pointer.motion(self, under, &smithay::input::pointer::MotionEvent { location: pos, serial, time });
@@ -1913,8 +1959,21 @@ pub struct ClientState {
     /// The process or the app it is of, for a connection taken from a
     /// socket (clients.rs).
     pub peer: Option<Arc<crate::clients::Peer>>,
+    /// What it draws with (toolkit.rs).
+    pub toolkit: std::sync::Mutex<crate::toolkit::Known>,
     /// The app it is, for one from a sandbox's socket (sandbox.rs).
     pub app: Option<Arc<crate::sandbox::App>>,
+    /// The app of the image that the unit it ran in when it connected is named
+    /// after, for a program of the person's (awake.rs).
+    pub app_by_unit: Option<String>,
+    /// The log says that a request of its to keep the screen on is not
+    /// counted (awake.rs).
+    pub not_counted: AtomicBool,
+    /// That process, also of an app in a sandbox, for who started whom
+    /// (launched.rs) and for its toolkit (toolkit.rs), and the press it may
+    /// have been started for.
+    pub process: Option<crate::launched::Process>,
+    pub asked: Option<crate::launched::Asked>,
     /// Set when the client is disconnected, before its objects are
     /// destroyed: a layer surface destroyed then went with its process.
     pub gone: Arc<AtomicBool>,
@@ -1927,6 +1986,9 @@ impl ClientData for ClientState {
     fn initialized(&self, _client_id: ClientId) {}
     fn disconnected(&self, _client_id: ClientId, _reason: DisconnectReason) {
         self.gone.store(true, Ordering::Relaxed);
+        if let Some(peer) = &self.peer {
+            peer.left.store(true, Ordering::Relaxed);
+        }
     }
 }
 
@@ -1948,8 +2010,38 @@ impl CompositorHandler for Comp {
         self.tell_scale_one(surface);
     }
 
+    /// A surface's parents are walked by the compositor, at most
+    /// `SURFACE_PARENTS_MAX` of them. A surface gets its parent here only, and
+    /// brings what is below it already, so the count is of both: whichever way
+    /// a tree is put together, every walk of it relies on this.
+    fn new_subsurface(&mut self, surface: &WlSurface, parent: &WlSurface) {
+        let (mut above, mut at) = (1, parent.clone());
+        while above <= SURFACE_PARENTS_MAX
+            && let Some(parent) = get_parent(&at)
+        {
+            above += 1;
+            at = parent;
+        }
+        if above <= SURFACE_PARENTS_MAX && !is_deeper(surface, SURFACE_PARENTS_MAX - above) {
+            return;
+        }
+        // Its error is the subcompositor's, which the library does not hand us.
+        let Some(client) = surface.client() else { return };
+        let handle = self.dh.backend_handle();
+        let mut subcompositor = None;
+        let _ = handle.with_all_objects_for(client.id(), |o| {
+            if o.interface().name == "wl_subcompositor" {
+                subcompositor = Some(o);
+            }
+        });
+        if let Some(o) = subcompositor {
+            tracing::warn!("subsurface: protocol error bad_parent: a surface has too many parents");
+            handle.post_error(o, wl_subcompositor::Error::BadParent as u32, c"a surface has too many parents".into());
+        }
+    }
+
     fn commit(&mut self, surface: &WlSurface) {
-        crate::damage::bound(surface);
+        crate::damage::bound(surface, &mut self.redrawn);
         smithay::backend::renderer::utils::on_commit_buffer_handler::<Self>(surface);
         self.cursor_commit(surface);
         // (Sent only if it changed since the surface was last told.)
@@ -2239,6 +2331,7 @@ impl Comp {
         let pointer = self.seat.get_pointer().unwrap();
         let pos = pointer.current_location();
         let under = self.surface_under(pos);
+        self.glide_over(under.as_ref().map(|u| &u.0));
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         let time = smithay::backend::input::InputTime::now();
         pointer.motion(self, under, &smithay::input::pointer::MotionEvent { location: pos, serial, time });
@@ -2301,13 +2394,14 @@ impl Comp {
     }
 }
 
-fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
+pub fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
     if let Some(window) = state.window_for_surface(surface) {
         let toplevel = window.toplevel().unwrap();
         let sent = with_states(surface, |states| {
             states.data_map.get::<XdgToplevelSurfaceData>().unwrap().lock().unwrap().initial_configure_sent
         });
-        if !sent {
+        // (With its client's toolkit known, toolkit.rs.)
+        if !sent && state.toolkit_first(surface) {
             let bounds = state.room_told(toplevel);
             toplevel.with_pending_state(|s| s.bounds = Some(bounds));
             toplevel.send_configure();
@@ -2462,7 +2556,9 @@ impl XdgShellHandler for Comp {
         self.schedule_redraw();
     }
 
-    fn popup_destroyed(&mut self, _surface: PopupSurface) {
+    fn popup_destroyed(&mut self, surface: PopupSurface) {
+        // First, while its parent is known and its surfaces are as shown.
+        self.popup_leaves(&surface);
         self.popup_gone();
         // What was under it may be under the pointer now.
         self.pointer_recheck = true;

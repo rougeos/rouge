@@ -75,15 +75,26 @@
 //!   popup-told                                   "fractional F": the fractional scale (120ths) last
 //!                                                told to the popup (0: none, or no such object)
 //!   popup-destroy                                destroy it
+//!   popup-exit HOW [submenu]                     rouge_popup_exit_v1 for it, or for its submenu: none,
+//!                                                standard or fade, or a number the protocol has not
+//!   popup-flood N W H RRGGBB                     N popups side by side, each asking for the standard
+//!                                                exit, shown, then all destroyed in one batch
 //!   popup-parents HOW                            popups asked for with these parents, in one batch, none shown:
 //!                                                "ok" or "dead ..."; every one destroyed after. own: the
 //!                                                popup's own xdg_surface; round: P2 from P1, P1 gone, and P1's
 //!                                                xdg_surface given a popup from P2; again: the same from the
 //!                                                window; twice: two popups of one xdg_surface; no-role: an
 //!                                                xdg_surface with none; a number: as many, each from the last
+//!   surface-parents HOW N                        N subsurfaces, each the last one's child, the first the
+//!                                                window's; "ok" or "dead ..."; every one destroyed after. down:
+//!                                                given their parents from the window down; up: from the last up,
+//!                                                the window's last; joined: half of them down, the rest up, and
+//!                                                then those put below the first half
 //!   popup-hide                                   hide it as Chromium and GTK 4 do: the xdg_popup and its
 //!                                                xdg_surface destroyed, then no buffer attached to the bare
 //!                                                surface and a commit; the surface is kept (T683)
+//!   popup-blink N                                on the kept surface, N times: a popup, committed with no
+//!                                                buffer, and hidden once it is configured
 //!   popup-over W H RRGGBB [grab SERIAL]          `popup` on the kept surface; with a popup still open, that
 //!                                                one hidden and the new one asked for in one batch
 //!   submenu-destroy                              destroy only its submenu (Escape in a submenu)
@@ -106,6 +117,8 @@
 //!   pointer                                      "enter E buttons B at X Y" seen so far (X Y: the last
 //!                                                enter or motion, surface-local)
 //!   leaves                                       "leaves L": pointer leaves seen so far
+//!   first-configure                              how many ms the last window mapped waited for its first
+//!                                                configure
 //!   scrolled                                     "axis H V stops S discrete DH DV sources A,B": the
 //!                                                scroll received since the start or the last
 //!                                                scrolled-reset (axis values summed; "-": no source)
@@ -144,7 +157,8 @@
 //!   feed                                         the focused window's feed (ROUGE_SHELL_FEED), read now:
 //!                                                {"lines":[...],"partial":N,"eof":B}, every line so far;
 //!                                                "feed none" without the variable
-//!   feed-write                                   a write to the feed: "wrote" or "refused KIND"
+//!   feed-write [HEX]                             a write to the feed, of these bytes (a line with an x if
+//!                                                not said): "wrote" or "refused KIND"
 //!   title TEXT                                   the window's title set
 //!   title-flood N LEN                            N titles of LEN characters set in a row
 //!   title-hex HEX                                the title set to these UTF-8 bytes (any character)
@@ -163,6 +177,8 @@
 //!   idle-drop NAME                               the notice destroyed
 //!   keep-awake on|off                            zwp_idle_inhibit_manager_v1 on the window's surface: one
 //!                                                more object; every one destroyed
+//!   keep-awake many N                            N more surfaces that ask, never shown
+//!   keep-awake drop N                            the Nth object of those there are, from 0, destroyed
 //!   material state                               rouge_material_v1's manager bound (once): "drawn D", the
 //!                                                last state told (or "drawn none")
 //!   material version N                           bind the manager up to version N from here on (1 if not said)
@@ -186,6 +202,8 @@
 //!                                                same pattern, at 1).
 //!   scale-told                                   "buffer B fractional F": the last preferred buffer scale
 //!                                                and fractional scale (in 120ths) told, 0 when none came
+//!   scale-heard                                  the same without asking the compositor anything: what has come by
+//!                                                itself, also while the compositor's loop is held (T830)
 //!   redraw                                       draw the window again at its size and the scale told now
 //!   layer-size                                   "size W H": the last layer surface configure's size
 //!   buffer-scale N                               set_buffer_scale(N) and commit (no new buffer): "ok" or "dead ..."
@@ -234,11 +252,16 @@
 //!                                                every STEP; FRAMES times, each at the last one's callback: "ok ms T"
 //!   regions opaque N SIDE STEP FRAMES            its picture again FRAMES times, each with such a region of N
 //!                                                separate rectangles of SIDE pixels, one every STEP: "ok ms T"
+//!   crowd N SIDE STEP                            N more children of SIDE in each of its windows, one every STEP
+//!   crowd-frame D O RRGGBB FRAMES                all of them drawn again FRAMES times, each with 1 or 64 damages (D)
+//!                                                and an opaque region of O rectangles (0: none): "ok ms T"
 //!   damages-kept COMMITS N SIDE STEP              COMMITS with N of them each and no buffer, then its picture
 //!   token last|release|enter|none|N              xdg-activation-v1: a token asked with the serial of the last
 //!                                                press, the last release or the last pointer enter, with none,
 //!                                                or with N, and the window's surface if there is one:
 //!                                                "token TEXT"
+//!   start PATH [left|apart]                      another of these, driven through the socket at PATH, as a
+//!                                                terminal starts a program: "started PID"
 //!   tokens N                                     N tokens asked with no serial: "tokens FIRST LAST"
 //!   activate TEXT                                xdg_activation_v1.activate on the window's surface: "ok"
 //!   still N                                      N commits with nothing new (no buffer, no damage): "ok"
@@ -286,6 +309,22 @@ use material_proto::{
     rouge_material_manager_v1::{self, RougeMaterialManagerV1},
     rouge_material_v1::RougeMaterialV1,
 };
+
+#[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
+mod exit_proto {
+    use wayland_client;
+    use wayland_client::protocol::*;
+    pub mod __interfaces {
+        use wayland_client::backend as wayland_backend;
+        use wayland_client::protocol::__interfaces::*;
+        wayland_scanner::generate_interfaces!("protocols/rouge-popup-exit-v1.xml");
+    }
+    use self::__interfaces::*;
+    wayland_scanner::generate_client_code!("protocols/rouge-popup-exit-v1.xml");
+}
+use exit_proto::rouge_popup_exit_manager_v1::{Exit, RougePopupExitManagerV1};
+
+const _EXIT_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-popup-exit-v1.xml");
 
 const _MATERIAL_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-material-v1.xml");
 
@@ -362,6 +401,9 @@ struct State {
     /// Configure events of the toplevel's xdg_surface, and the last size.
     configures: u32,
     configured: bool,
+    /// How long the last window mapped waited for its first configure.
+    first_configure: Duration,
+    configured_at: Option<Instant>,
     size: (i32, i32),
     popup_configured: bool,
     popup_pending: bool,
@@ -624,6 +666,19 @@ struct Ctx {
     state: State,
 }
 
+/// Maps the files named in `PROBE_MAPS` (a colon between two) for as long as
+/// the probe lives, as a program has its toolkit's library (T755).
+fn map_files() {
+    use std::os::fd::AsRawFd;
+    let Ok(files) = std::env::var("PROBE_MAPS") else { return };
+    for name in files.split(':') {
+        let f = std::fs::File::open(name).expect(name);
+        // SAFETY: a new private mapping of a file, never read or unmapped.
+        let at = unsafe { libc::mmap(std::ptr::null_mut(), 4096, libc::PROT_READ, libc::MAP_PRIVATE, f.as_raw_fd(), 0) };
+        assert!(at != libc::MAP_FAILED, "{name}: {}", std::io::Error::last_os_error());
+    }
+}
+
 /// The clock of wp_presentation (CLOCK_MONOTONIC here), in ms.
 fn monotonic_ms() -> f64 {
     let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
@@ -633,6 +688,7 @@ fn monotonic_ms() -> f64 {
 }
 
 fn main() {
+    map_files();
     let conn = Connection::connect_to_env().expect("connect to the compositor");
     let (globals, queue) = registry_queue_init::<State>(&conn).expect("registry");
     let qh = queue.handle();
@@ -1129,6 +1185,68 @@ fn main() {
                     Err(e) => format!("dead {e}"),
                 }
             }
+            ["crowd", n, side, step] => {
+                // N synchronized children in each of its windows, in rows.
+                let (n, side, step): (i32, i32, i32) = (n.parse().unwrap(), side.parse().unwrap(), step.parse().unwrap());
+                let sc: wayland_client::protocol::wl_subcompositor::WlSubcompositor = cx.globals.bind(&cx.qh, 1..=1, ()).expect("subcompositor");
+                for wn in win.iter_mut().chain(&mut extras) {
+                    let across = ((wn.w - side) / step + 1).max(1);
+                    let down = ((wn.h - side) / step + 1).max(1);
+                    for k in 0..n {
+                        let s = cx.compositor.create_surface(&cx.qh, ());
+                        let ss = sc.get_subsurface(&s, &wn.surface, &cx.qh, ());
+                        ss.set_position(k % across * step, k / across % down * step);
+                        wn.many.push((s, ss));
+                    }
+                    wn.surface.commit();
+                    cx.roundtrip();
+                }
+                format!("ok {}", win.iter().chain(&extras).map(|wn| wn.many.len()).sum::<usize>())
+            }
+            ["crowd-frame", damages, opaque, rgb, frames] => {
+                // Each child of each window drawn again, opaque in every
+                // pixel though its buffer has alpha: all of it damaged, in
+                // one piece or in 64, and a region of up to 64 that says less
+                // than is so; then their parents' commits, and the first
+                // window's callback.
+                let (d, o): (i32, i32) = (damages.parse().unwrap(), opaque.parse().unwrap());
+                let rgb = 0xff00_0000 | u32::from_str_radix(rgb, 16).unwrap();
+                let bufs = [cx.buffer(128, 128, rgb), cx.buffer(128, 128, rgb)];
+                let at = |k: i32| (k % 8 * 16, k / 8 % 8 * 16);
+                let region = cx.compositor.create_region(&cx.qh, ());
+                for (x, y) in (0..o).map(at) {
+                    region.add(x, y, 8, 8);
+                }
+                let start = Instant::now();
+                for f in 0..frames.parse::<usize>().unwrap() {
+                    let before = cx.state.done;
+                    for wn in win.iter().chain(&extras) {
+                        for (k, (s, _)) in wn.many.iter().enumerate() {
+                            s.attach(Some(&bufs[f % 2]), 0, 0);
+                            let side = if d == 1 { 128 } else { 16 };
+                            for (x, y) in (0..d).map(at) {
+                                s.damage_buffer(x, y, side, side);
+                            }
+                            s.set_opaque_region((o > 0).then_some(&region));
+                            s.commit();
+                            // (Before the socket is full.)
+                            if k % 16 == 15 {
+                                cx.roundtrip();
+                            }
+                        }
+                    }
+                    win.as_ref().unwrap().surface.frame(&cx.qh, ());
+                    for wn in win.iter().chain(&extras) {
+                        wn.surface.commit();
+                    }
+                    let end = Instant::now() + Duration::from_secs(20);
+                    while cx.state.done == before && Instant::now() < end {
+                        cx.dispatch_for(Duration::from_millis(2));
+                    }
+                }
+                region.destroy();
+                format!("ok ms {}", start.elapsed().as_millis())
+            }
             ["child-frames", k, ms] => {
                 // The K-th of `subsurfaces` asks a frame callback, and again
                 // each time one comes, for MS.
@@ -1546,6 +1664,80 @@ fn main() {
                 cx.dispatch_for(Duration::from_millis(300));
                 format!("ok done {}", cx.state.popup_done - done_before)
             }
+            ["surface-parents", how, n] => {
+                let n: usize = n.parse().unwrap();
+                let sc: wayland_client::protocol::wl_subcompositor::WlSubcompositor = cx.globals.bind(&cx.qh, 1..=1, ()).expect("subcompositor");
+                let all: Vec<WlSurface> = (0..n).map(|_| cx.compositor.create_surface(&cx.qh, ())).collect();
+                let main = &win.as_ref().unwrap().surface;
+                let down = match *how {
+                    "down" => n,
+                    "joined" => n / 2,
+                    _ => 0,
+                };
+                let order = (0..down).chain((down..n).rev());
+                let subs: Vec<_> = order.map(|i| sc.get_subsurface(&all[i], if i == 0 { main } else { &all[i - 1] }, &cx.qh, ())).collect();
+                main.commit();
+                let answer = match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead {e}"),
+                };
+                subs.iter().for_each(|s| s.destroy());
+                all.iter().for_each(|s| s.destroy());
+                let _ = cx.queue.roundtrip(&mut cx.state);
+                answer
+            }
+            ["popup-exit", how, of @ ..] => {
+                let mgr: RougePopupExitManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("popup exit manager");
+                let of = if of.is_empty() { &popup } else { &submenu };
+                let surface = &of.as_ref().expect("a popup first").surface;
+                match *how {
+                    "none" => mgr.set_exit(surface, Exit::None),
+                    "standard" => mgr.set_exit(surface, Exit::Standard),
+                    "fade" => mgr.set_exit(surface, Exit::Fade),
+                    n => mgr
+                        .send_request(exit_proto::rouge_popup_exit_manager_v1::Request::SetExit { surface: surface.clone(), exit: WEnum::Unknown(n.parse().unwrap()) })
+                        .expect("sent"),
+                }
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead {e}"),
+                }
+            }
+            ["popup-flood", n, w, h, rgb] => {
+                let mgr: RougePopupExitManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("popup exit manager");
+                let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
+                let mut all = Vec::new();
+                for i in 0..n.parse::<i32>().unwrap() {
+                    let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
+                    pos.set_size(w, h);
+                    pos.set_anchor_rect(10, 10, 1, 1);
+                    // Each a little to the left of and above the one before, which so stays seen.
+                    pos.set_offset(-i * 6, -i * 2);
+                    let surface = cx.compositor.create_surface(&cx.qh, ());
+                    let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
+                    let p = xdg.get_popup(Some(&win.as_ref().unwrap().xdg), &pos, &cx.qh, ());
+                    mgr.set_exit(&surface, Exit::Standard);
+                    surface.commit();
+                    cx.state.popup_configured = false;
+                    while !cx.state.popup_configured {
+                        cx.dispatch_for(Duration::from_millis(20));
+                    }
+                    let buf = cx.buffer(w, h, rgb);
+                    surface.attach(Some(&buf), 0, 0);
+                    surface.damage_buffer(0, 0, w, h);
+                    surface.commit();
+                    all.push(Popup { surface, xdg, popup: p, fractional: None });
+                }
+                // Each on the screen before any goes.
+                cx.dispatch_for(Duration::from_millis(400));
+                for p in all.into_iter().rev() {
+                    p.popup.destroy();
+                    p.xdg.destroy();
+                    p.surface.destroy();
+                }
+                cx.roundtrip();
+                "ok".into()
+            }
             ["popup-parents", how] => {
                 let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
                 pos.set_size(20, 20);
@@ -1656,6 +1848,28 @@ fn main() {
                     Err(e) => format!("dead ({e})"),
                 }
             }
+            ["popup-blink", n] => {
+                let surface = kept.take().expect("a hidden popup");
+                let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
+                pos.set_size(20, 20);
+                pos.set_anchor_rect(10, 10, 1, 1);
+                for _ in 0..n.parse::<usize>().unwrap() {
+                    let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
+                    let p = xdg.get_popup(Some(&win.as_ref().unwrap().xdg), &pos, &cx.qh, ());
+                    surface.commit();
+                    cx.state.popup_configured = false;
+                    while !cx.state.popup_configured {
+                        cx.dispatch_for(Duration::from_millis(20));
+                    }
+                    p.destroy();
+                    xdg.destroy();
+                    surface.attach(None, 0, 0);
+                    surface.commit();
+                }
+                kept = Some(surface);
+                cx.roundtrip();
+                "ok".into()
+            }
             ["popup-destroy"] => {
                 // Its material object outlives it, inert (material.rs); a new
                 // popup gets a new one.
@@ -1731,6 +1945,7 @@ fn main() {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("leaves {}", cx.state.leaves)
             }
+            ["first-configure"] => format!("{:.3}", cx.state.first_configure.as_secs_f64() * 1000.0),
             ["scrolled"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 let st = &cx.state;
@@ -1763,6 +1978,10 @@ fn main() {
                 cx.state.axis_discrete = [0; 2];
                 cx.state.axis_sources.clear();
                 "ok".into()
+            }
+            ["scale-heard"] => {
+                cx.dispatch_for(Duration::from_millis(50));
+                format!("buffer {} fractional {}", cx.state.told_buffer, cx.state.told_fractional)
             }
             ["scale-told"] => {
                 cx.told();
@@ -2095,6 +2314,21 @@ fn main() {
                 act.destroy();
                 format!("token {}", cx.state.tokens.pop().unwrap_or_else(|| "(none)".into()))
             }
+            // Another of these, driven through the socket at `path`, as a
+            // terminal starts a program: this process's child, or left behind
+            // by a shell that is the leader of its session (`left`), or in a
+            // session of its own (`apart`).
+            ["start", path, how @ ..] => {
+                let me = std::env::current_exe().unwrap();
+                let script = match how {
+                    ["left"] => "(\"$0\" --connect \"$1\" &); sleep 3",
+                    ["apart"] => "setsid -f \"$0\" --connect \"$1\"",
+                    _ => "exec \"$0\" --connect \"$1\"",
+                };
+                let mut c = std::process::Command::new("setsid");
+                c.args(["sh", "-c", script]).arg(me).arg(path).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null());
+                format!("started {}", c.spawn().unwrap().id())
+            }
             ["tokens", n] => {
                 let act: XdgActivationV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("xdg_activation_v1");
                 cx.state.tokens.clear();
@@ -2154,6 +2388,21 @@ fn main() {
                 let m: ZwpIdleInhibitManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("zwp_idle_inhibit_manager_v1");
                 keepers.push(m.create_inhibitor(&win.as_ref().unwrap().surface, &cx.qh, ()));
                 m.destroy();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["keep-awake", "many", n] => {
+                let m: ZwpIdleInhibitManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("zwp_idle_inhibit_manager_v1");
+                for _ in 0..n.parse().unwrap() {
+                    let surface = cx.compositor.create_surface(&cx.qh, ());
+                    keepers.push(m.create_inhibitor(&surface, &cx.qh, ()));
+                }
+                m.destroy();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["keep-awake", "drop", n] => {
+                keepers.remove(n.parse().unwrap()).destroy();
                 cx.roundtrip();
                 "ok".into()
             }
@@ -2463,11 +2712,14 @@ fn main() {
                     "closed".into()
                 }
             },
-            ["feed-write"] => match &feed {
+            ["feed-write", hex @ ..] => match &feed {
                 None => "feed none".into(),
                 Some(f) => {
                     let mut f: &std::fs::File = f;
-                    match f.write_all(b"x\n") {
+                    let hex = hex.first().copied().unwrap_or("780a").as_bytes();
+                    let digit = |b: u8| (b as char).to_digit(16).unwrap() as u8;
+                    let bytes: Vec<u8> = hex.chunks(2).map(|b| digit(b[0]) << 4 | digit(b[1])).collect();
+                    match f.write_all(&bytes) {
                         Ok(_) => "wrote".into(),
                         Err(e) => format!("refused {}", e.kind()),
                     }
@@ -2779,10 +3031,13 @@ impl Ctx {
     /// size (or the window's own).
     fn map(&mut self, wn: &mut Win, feedback: bool) {
         self.state.configured = false;
+        self.state.configured_at = None;
         wn.surface.commit();
+        let asked = Instant::now();
         while !self.state.configured {
             self.dispatch_for(Duration::from_millis(50));
         }
+        self.state.first_configure = self.state.configured_at.map_or(Duration::ZERO, |at| at.saturating_duration_since(asked));
         let (cw, ch) = self.state.size;
         if cw > 0 && ch > 0 {
             (wn.w, wn.h) = (cw, ch);
@@ -3097,6 +3352,7 @@ impl Dispatch<XdgSurface, ()> for State {
                 st.popup_configures += 1;
             } else {
                 st.configured = true;
+                st.configured_at.get_or_insert_with(Instant::now);
                 st.configures += 1;
                 st.events.push("configure");
             }
@@ -3145,6 +3401,7 @@ impl Dispatch<XdgPopup, ()> for State {
 
 delegate_noop!(State: RougeWindowShapeManagerV1);
 delegate_noop!(State: RougeMaterialV1);
+delegate_noop!(State: RougePopupExitManagerV1);
 impl Dispatch<RougeMaterialManagerV1, ()> for State {
     fn event(st: &mut Self, _: &RougeMaterialManagerV1, ev: rouge_material_manager_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         let rouge_material_manager_v1::Event::State { drawn } = ev;

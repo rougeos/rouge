@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-23T15:48Z
+updated: 2026-12-23T16:49Z
 ---
 
 ## Goal
@@ -48,3 +48,23 @@ The service is the desktop's code. Ours: its element, the portals.conf that name
   - Written and committed on base/portal-service, not pushed yet: the element, the fonts, the settings folder at sign-in, the rule in service-check (accepted), test F15, and one line in the session test G3. The fonts' element builds; the portal's is being built for aarch64.
 - 2026-12-23T15:48Z Waiting for a slot of the build lock since 15:40Z, for the portal's element and for the test machine's disk; other areas' builds hold all three.
 - 2026-12-23T15:48Z Correction: one of the three slots is this task's own, the test machine's disk; the element's build waits behind it.
+- 2026-12-23T16:15Z Pushed base/portal-service at 4dc5f3f7e, a selective run: both images and their lint, the accounts tests (F15), the graphics group (G3), F1 and S1.
+  - Checked locally first, on aarch64:
+  - The element builds from f377f97fb, its own tests pass in the build, and service-check passes on what it installs (157 files). It first failed on an empty licence folder; repaired in the element.
+  - F15's steps in a test machine, with the new files laid over an image of main: all 18 parts true, twice.
+  - From inside a sandboxed app: a change is told 1 ms after the file is replaced. The front end's start takes 27 ms with the service and 13 ms with it masked.
+  - A memory limit for the portal's front end is in: 512 MB. In ordinary work it holds 13 to 15 MB.
+  - Found, not caused by this branch: an app that asks the portal while the session's target is down waits 120 s, and so does every app that asks in those 120 s, also when the session is up again. Reported to the coordinator with a proposal.
+- 2026-12-23T16:16Z OS coordinator: the branch is pushed and in its run (4dc5f3f7e). All 18 parts of its test pass in a virtual machine.
+  - Found on the way, and older than this work: an app that asks the portal before the session is up holds every other app's questions for two minutes. The cause is one line in the portal's own unit. It is taken out in our element, with a test that an early start loses nothing later.
+- 2026-12-23T16:16Z The coordinator's answer: yes, on this branch, after the run that is going has ended.
+  - The front end's unit loses the one line in its own element, which fails if the line is not there exactly once. F15 gains a part: asked before the session's target is up, the front end answers at once, and the same process still offers every portal afterwards.
+- 2026-12-23T16:21Z OS coordinator: the branch is read whole at 4dc5f3f7e: the elements, the presets, the units' limits, the rule for a service that runs as the person, and both tests (F15, and the read in a real session). Nothing to repair.
+  - What is left before it lands: this run's result, then the early start of the portal's front end, then one push.
+- 2026-12-23T16:25Z The front end's element is written: upstream's unit without its Requisite= line, and the build fails if the line is not there exactly once. The desktop's name and the memory limit stand in one drop-in.
+  - Measured in a test machine with that unit: asked before the session is up, and while the compositor is down, the front end answers in 105 to 164 ms, and the same process then offers the same nine portals as one started in the session.
+  - F15 and G3 have the new parts; os/docs/service.md has a section on the front end. The local build is running.
+- 2026-12-23T16:38Z Committed locally, not pushed: the run on 4dc5f3f7e goes on.
+  - The element builds: the files are upstream's but for that one line of the unit. F15 passes in a freshly started test machine with the built files, all 20 parts.
+  - Asked before the session is up: 97 ms. Asked while the compositor is down: 57 ms. Each time the same process serves the session afterwards, with the same nine portals.
+- 2026-12-23T16:49Z Waiting: the shared GitHub API budget is spent since 16:42Z, so the state of run 51379116087 is not known. At 16:38Z both images were green and the tests were running. The one waiter goes on; the next commit is ready and not pushed.

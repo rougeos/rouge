@@ -16,6 +16,15 @@
 //! wheel's clicks, a continuous source's amounts and a finger's stop are
 //! sent as they come.
 //!
+//! The toolkits do not take what they are sent one for one: the same scroll
+//! moves a GTK 4 list 2.5 points a point and a Chromium page 12. So a
+//! finger's scroll is divided by its client's factor (`Toolkit::points`,
+//! toolkit.rs) after the feel, and the same stroke moves every app's content
+//! as far (D222, T755). Not a wheel's: its clicks are the toolkits' own to
+//! scale. The protocol carries 256ths of a point; what a step leaves out is
+//! sent with the next (`Rest`), as a slow stroke divided by 12 would
+//! otherwise come out short.
+//!
 //! Fingers that rest on a touchpad without moving are a hold (T449): the
 //! pointer-gestures protocol's hold begin and end, sent to the pointer's
 //! focus with their finger count, so that an app can stop a glide when
@@ -87,6 +96,10 @@ impl Holds {
     /// it comes, is dropped.
     pub fn cancel(&mut self) -> Option<Hold> {
         self.device.take().map(|_| Hold::End { cancelled: true })
+    }
+
+    pub fn is_on(&self) -> bool {
+        self.device.is_some()
     }
 
     /// A touchpad went away: its hold in progress, if any, ends cancelled.
@@ -220,13 +233,45 @@ impl Speed {
     }
 }
 
+/// A divided scroll in the protocol's steps, on each axis, with what the last
+/// one left out.
+#[derive(Debug, Default)]
+pub struct Rest([f64; 2]);
+
+impl Rest {
+    pub fn reset(&mut self) {
+        self.0 = [0.0; 2];
+    }
+
+    /// What is sent of `v` points on an axis now.
+    pub fn step(&mut self, axis: usize, v: f64) -> f64 {
+        let all = v + self.0[axis];
+        let sent = (all * 256.0).trunc() / 256.0;
+        self.0[axis] = all - sent;
+        sent
+    }
+}
+
 impl Comp {
+    /// How many points the content under the pointer moves for one that its
+    /// client is sent.
+    pub fn points_under(&self) -> f64 {
+        let Some(surface) = self.seat.get_pointer().and_then(|p| p.current_focus()) else { return 1.0 };
+        match crate::toolkit::of(&surface) {
+            crate::toolkit::Toolkit::Unknown => 1.0,
+            toolkit => toolkit.points(self.window_of(&surface).map_or(0.0, |w| w.geometry().size.h.into())),
+        }
+    }
+
     /// A scroll from the seat, sent to the client under the pointer as one
     /// axis frame.
     pub fn scroll_input(&mut self, s: Scroll) {
         let mut frame = AxisFrame::new(s.time).source(s.source);
         let finger = matches!(s.source, AxisSource::Finger | AxisSource::Continuous);
         let mut amount = s.amount;
+        if s.source != AxisSource::Finger {
+            self.glide_end();
+        }
         // A finger's movement, through the feel: its factor from the
         // fingers' speed, on both axes.
         if s.source == AxisSource::Finger {
@@ -236,8 +281,22 @@ impl Comp {
                 let speed = self.scroll_speed.add(s.time.micros(), len);
                 let k = self.scroll_feel.factor(speed);
                 amount = amount.map(|a| a.map(|v| v * k));
+                self.glide_moved(s.time, amount.map(|a| a.unwrap_or(0.0)));
+                let points = self.points_under();
+                if points != 1.0 {
+                    for (i, a) in amount.iter_mut().enumerate() {
+                        *a = a.map(|v| self.scroll_rest.step(i, v / points));
+                    }
+                }
             } else {
                 self.scroll_speed.reset();
+                // For an app that the compositor glides for, the stop is the
+                // glide's to send (glide.rs).
+                let stopped = s.amount.map(|a| a == Some(0.0));
+                if stopped != [false; 2] && self.glide_lifted(s.time, stopped) {
+                    return;
+                }
+                self.scroll_rest.reset();
             }
         }
         for (i, axis) in [Axis::Horizontal, Axis::Vertical].into_iter().enumerate() {
@@ -277,20 +336,30 @@ impl Comp {
             .filter(|g| g.popup_root.is_some() && held == Some((g.serial, true)))
             .map(|g| g.client.clone());
         let may_begin = menu_client.is_none() || menu_client == focus_client;
-        for sent in self.holds.on(device, hold, may_begin) {
+        let sends = self.holds.on(device, hold, may_begin);
+        // Two fingers stop a glide, as in our own apps (kit/docs/scrolling.md,
+        // "Fingers that rest"): one is a pointer about to move, and more than
+        // two do not scroll.
+        if matches!(hold, Hold::Begin { fingers: 2 }) {
+            self.glide_touched(sends.iter().flatten().any(|h| matches!(h, Hold::Begin { .. })));
+        }
+        for sent in sends {
             self.send_hold(sent, time);
         }
     }
 
-    /// The hold in progress, if any, ends now, cancelled: before a grab
-    /// starts (while the pointer's focus is still its surface), at a pause.
+    /// The hold in progress, if any, ends now, cancelled, and a glide with
+    /// it (glide.rs): before a grab starts (while the pointer's focus is still
+    /// its surface), at a pause.
     pub fn cancel_hold(&mut self) {
+        self.glide_leave();
         let sent = self.holds.cancel();
         self.send_hold(sent, InputTime::now());
     }
 
     /// A touchpad went away, with its hold in progress if it had one.
     pub fn hold_device_removed(&mut self, device: &str) {
+        self.glide_end();
         let sent = self.holds.removed(device);
         self.send_hold(sent, InputTime::now());
     }

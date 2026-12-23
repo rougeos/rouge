@@ -20,6 +20,7 @@ import { Popover } from "./popover.tsx";
 import { Tooltip } from "./tooltip.tsx";
 import { TextInput } from "./textInput.tsx";
 import { Checkbox } from "./checkbox.tsx";
+import { RadioGroup } from "./radioGroup.tsx";
 import { Preview } from "./preview.tsx";
 
 
@@ -380,6 +381,13 @@ const JudgeDialogStage = tiwi.view`
   h-[320px]
 `;
 
+// Files' smallest window.
+const LowStage = tiwi.view`
+  relative
+  w-[680px]
+  h-[360px]
+`;
+
 const JudgePopoverStage = tiwi(Column)`
   items-start
   gap-2
@@ -649,3 +657,16 @@ export const DialogGuidelines = entry("Dialog: large controls, a fixed title", (
     </JudgeRow>
   </Stage>
 ), { group: "Components/Dialog", size: [1300, 540], moving: ["guide-pop"] });
+
+export const DialogLow = entry("Dialog: a low window", () => (
+  <Preview>
+    <LowStage>
+      <Dialog title="Open With" description="Choose an app for “Quarterly Report.txt”." confirmLabel="Open Once" onConfirm={() => {}} onCancel={() => {}} testID="low">
+        <Text $tone="secondary">Plain text document</Text>
+        <RadioGroup label="App" defaultValue="0" options={["Text Editor", "Files", "Web", "Terminal", "Notes", "Pictures", "Music", "Mail", "Calendar"].map((label, i) => ({ value: String(i), label }))} />
+        <Checkbox>Always use this app</Checkbox>
+      </Dialog>
+    </LowStage>
+    <Note>In a window of 680 by 360 the panel keeps 16 pt above and below. The title and the buttons stay in view; what is between them scrolls, and fades where there is more.</Note>
+  </Preview>
+), { group: "Components/Dialog", size: [728, 480] });
