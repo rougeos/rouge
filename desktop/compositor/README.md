@@ -857,13 +857,16 @@ shares no build with the renderer.
     as a film does. The other counts input alone (`get_input_idle_notification`), for what should
     happen during a film too, such as the keyboard's light going out.
   - The time counts from the last input, or from the request when that is later. A piece that wants
-    another time destroys its request and makes a new one. The shortest time is 100 ms.
+    another time destroys its request and makes a new one.
   - What counts as input is every event of every device: keys (those the compositor keeps included),
     buttons, motion, scrolling, a touchpad's gestures and resting fingers, touch, a tablet. So do a
-    lid that opens, a laptop folded into a tablet or back, and the return from another console.
-  - What does not: a key that is held and repeats, a device plugged in or out, a lid that closes, and
-    a window that moves or opens under a still pointer. A game controller is not known to the
+    lid that opens and a laptop folded back from a tablet.
+  - What does not: a key that is held and repeats, a device plugged in or out, a lid that closes, a
+    laptop folded into a tablet, and a window that moves or opens under a still pointer. A game controller is not known to the
     compositor: a game has to keep the screen on.
+  - The session's return from another console is no input either, since a service can bring it back
+    with nobody there. While another console is shown, this session has no input and its pieces are
+    told so after their time.
   - Keeping the screen on is asked for a surface (`zwp_idle_inhibit_manager_v1`), and holds only while
     the last frame showed that surface and the session has the screen. Hidden, covered whole, or gone,
     it holds nothing, and the time starts again from there.
@@ -872,8 +875,8 @@ shares no build with the renderer.
     asked of it.
   - Asleep, the clock stands still, and waking tells nobody anything: the first input does. A piece
     that wants to know that nobody came makes a new request at the wake.
-  - One timer serves all requests. While someone types it wakes the machine at most once in the
-    shortest time asked for, and once everyone has been told, never.
+  - One timer serves all requests. It wakes the machine only to tell a piece that nobody is there:
+    never while someone types, and never once everyone has been told.
   - Both are offered to the shell's pieces only (below, "Security notes").
 - **The control socket** is a development and test tool, off unless `--control` is given. It is
   `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.control`, made with mode 0600 (a `--control-path` outside
@@ -1547,6 +1550,8 @@ and one that shows a film:
   pointer, a key, a click, a scroll, fingers on the touchpad (the check's stand-ins for devices);
 - a window that opens, takes the keyboard and goes is no input;
 - the timer's wake-ups are counted while keys come every 50 ms, and after everyone was told;
+- a key that waits while the loop is held past the time asked for: the person who is back is not told
+  gone;
 - the film holds back the ordinary request and not the one for input alone; covered, hidden, asking
   no longer or ended with its program, it holds nothing; one that starts with nobody there tells
   nobody that someone is back; one that was never shown holds nothing.

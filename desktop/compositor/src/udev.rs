@@ -829,9 +829,8 @@ impl Comp {
                 self.handle.remove(t);
             }
             self.schedule_redraw();
-            // The person came back to this console.
-            self.person_input();
-            self.keep_awake_look();
+            // Not the person's input (idle.rs): a service can bring this
+            // console back, at a wake for one. The first device event is.
             return;
         }
         u.resume_tries = u.resume_tries.saturating_add(1);

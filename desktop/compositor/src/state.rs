@@ -1879,7 +1879,7 @@ impl CompositorHandler for Comp {
         // The focused window's surface going (before its toplevel) is no
         // focus (feed.rs).
         self.feed_gone(surface);
-        self.keep_awake_look();
+        self.keeper_gone(surface);
         // A subsurface or popup going takes its pixels with it.
         if get_parent(surface).is_some() || self.popups.find_popup(surface).is_some() {
             self.schedule_redraw();

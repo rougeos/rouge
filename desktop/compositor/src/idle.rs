@@ -8,11 +8,12 @@
 //!   the log says it.
 //! - **What counts as the person**: `person_input`'s callers, each device's
 //!   event (udev.rs, `of_the_person`).
-//! - **One timer** for everyone, set for the earliest time anybody is due.
-//!   Input only writes down when it came; a timer that then fires early is
-//!   set again for what is left. So it wakes the machine at most once in the
-//!   shortest time asked for while someone types, and never once everyone
-//!   has been told.
+//! - **One timer** for everyone, always set for the very time the next one is
+//!   due: each input moves it, while the machine is awake for that input. So
+//!   it wakes the machine only to tell somebody, never while someone types,
+//!   and never once everyone has been told.
+//! - **A turn of the loop that comes late** reads the devices before the
+//!   timers (calloop's order): a person who is back by then is not told gone.
 //! - **Sleep**: the clock (monotonic) stands still while the machine sleeps,
 //!   and waking is no input: who was told stays told until the person does
 //!   something.
@@ -50,18 +51,11 @@ use smithay::{
 
 use crate::state::Comp;
 
-/// The shortest time counted: a program may ask for 0, "as soon as
-/// possible", which would be told and untold at every event of a device.
-const LEAST: Duration = Duration::from_millis(100);
-
 /// Whether a switch's change is the person's: a lid opened, a laptop folded
-/// into a tablet or back. A lid closed is someone leaving.
+/// back from a tablet. Not the other way: a lid closed is someone leaving,
+/// and a switch that is on is told again whenever its device appears.
 pub fn switch_counts(switch: Option<Switch>, state: SwitchState) -> bool {
-    match switch {
-        Some(Switch::Lid) => state == SwitchState::Off,
-        Some(Switch::TabletMode) => true,
-        _ => false,
-    }
+    matches!(switch, Some(Switch::Lid | Switch::TabletMode)) && state == SwitchState::Off
 }
 
 // The rule, on times since the compositor's start.
@@ -86,21 +80,13 @@ struct Rule<K> {
     awake_until: Duration,
 }
 
-/// What to do with the one timer.
-#[derive(Debug, PartialEq)]
-enum Next {
-    Leave,
-    Off,
-    At(Duration),
-}
-
 impl<K: Clone + PartialEq> Rule<K> {
     fn new() -> Self {
         Rule { asked: Vec::new(), last_input: Duration::ZERO, awake: false, awake_until: Duration::ZERO }
     }
 
     fn ask(&mut self, key: K, timeout: Duration, input_only: bool, now: Duration) {
-        self.asked.push(Asked { key, timeout: timeout.max(LEAST), since: now, input_only, idle: false });
+        self.asked.push(Asked { key, timeout, since: now, input_only, idle: false });
     }
 
     fn forget(&mut self, key: &K) {
@@ -148,15 +134,9 @@ impl<K: Clone + PartialEq> Rule<K> {
             .collect()
     }
 
-    /// The timer, set for `set` now: one that fires too early is left, and
-    /// set again when it has.
-    fn timer(&self, set: Option<Duration>) -> Next {
-        match (set, self.asked.iter().filter_map(|a| self.due_at(a)).min()) {
-            (None, None) => Next::Leave,
-            (Some(_), None) => Next::Off,
-            (Some(at), Some(next)) if at <= next => Next::Leave,
-            (_, Some(next)) => Next::At(next),
-        }
+    /// When the next one is due (None: nobody waits).
+    fn next(&self) -> Option<Duration> {
+        self.asked.iter().filter_map(|a| self.due_at(a)).min()
     }
 }
 
@@ -168,8 +148,8 @@ pub struct Idle {
     rule: Rule<ExtIdleNotificationV1>,
     /// The surfaces that ask to keep the screen on, with how many times each
     /// did. The library says when an object goes by its client's request
-    /// only: a surface that is gone is dropped here.
-    keepers: HashMap<ObjectId, (WlSurface, u32)>,
+    /// only: a surface that goes is forgotten by `keeper_gone`.
+    keepers: HashMap<ObjectId, u32>,
     timer: Option<(RegistrationToken, Duration)>,
     /// How often the timer woke us (the check's `test_idle`).
     wakes: u64,
@@ -238,18 +218,17 @@ impl Dispatch2<ExtIdleNotificationV1, Comp> for NoticeData {
 
 impl IdleInhibitHandler for Comp {
     fn inhibit(&mut self, surface: WlSurface) {
-        self.idle.keepers.entry(surface.id()).or_insert((surface, 0)).1 += 1;
-        self.keep_awake_look();
+        *self.idle.keepers.entry(surface.id()).or_default() += 1;
+        self.schedule_redraw();
     }
 
     fn uninhibit(&mut self, surface: WlSurface) {
-        if let Some((_, n)) = self.idle.keepers.get_mut(&surface.id()) {
-            *n -= 1;
-            if *n == 0 {
-                self.idle.keepers.remove(&surface.id());
-            }
+        // (None: the surface went first.)
+        let Some(n) = self.idle.keepers.get_mut(&surface.id()) else { return };
+        *n -= 1;
+        if *n == 0 {
+            self.keeper_gone(&surface);
         }
-        self.keep_awake_look();
     }
 }
 
@@ -257,24 +236,29 @@ impl Comp {
     /// The person did something with a device: who was told that nobody is
     /// there is told now that someone is.
     pub fn person_input(&mut self) {
-        let back = self.idle.rule.input(self.start.elapsed());
-        if back.is_empty() {
-            return;
-        }
-        for n in back {
+        for n in self.idle.rule.input(self.start.elapsed()) {
             n.resumed();
         }
         self.idle_timer();
     }
 
-    /// Whether something on the screen keeps it on, looked at again: after
-    /// each frame, and when a surface asks, stops asking or goes, or the
-    /// screen is given back or taken.
+    /// A surface is destroyed, or asks no longer. (Any surface, while the
+    /// screen is kept on: the one that asks may have been under it.)
+    pub fn keeper_gone(&mut self, surface: &WlSurface) {
+        if self.idle.keepers.remove(&surface.id()).is_some() || self.idle.rule.awake {
+            self.schedule_redraw();
+        }
+    }
+
+    /// Whether something on the screen keeps it on, looked at again: right
+    /// after a frame pass, drawn or not, and when the screen is given back.
+    /// Not in between: until the next pass, a surface that was hidden and is
+    /// shown again still has its old answer. So a request, its end and a
+    /// surface that goes only ask for a pass.
     pub fn keep_awake_look(&mut self) {
         if self.idle.keepers.is_empty() && !self.idle.rule.awake {
             return;
         }
-        self.idle.keepers.retain(|_, (s, _)| s.is_alive());
         let on = self.backend.is_active() && self.keeper_shown();
         if self.idle.rule.keep_awake(on, self.start.elapsed()) {
             self.idle_timer();
@@ -300,28 +284,36 @@ impl Comp {
         shown
     }
 
+    /// The timer, moved to when the next one is due.
     fn idle_timer(&mut self) {
-        let at = match self.idle.rule.timer(self.idle.timer.map(|(_, at)| at)) {
-            Next::Leave => return,
-            Next::Off => None,
-            Next::At(at) => Some(at),
-        };
+        let next = self.idle.rule.next();
+        if self.idle.timer.map(|(_, at)| at) == next {
+            return;
+        }
         if let Some((token, _)) = self.idle.timer.take() {
             self.handle.remove(token);
         }
-        let Some(at) = at else { return };
+        let Some(at) = next else { return };
         match self.handle.insert_source(Timer::from_deadline(self.start + at), |_, _, state| {
-            state.idle.timer = None;
             state.idle.wakes += 1;
-            let now = state.start.elapsed();
-            for n in state.idle.rule.due(now) {
+            for n in state.idle.rule.due(state.start.elapsed()) {
                 n.idled();
             }
-            state.idle_timer();
-            TimeoutAction::Drop
+            // The same timer for the next one: nothing to register that
+            // could fail with nobody there to set it again.
+            match (&mut state.idle.timer, state.idle.rule.next()) {
+                (Some((_, at)), Some(next)) => {
+                    *at = next;
+                    TimeoutAction::ToInstant(state.start + next)
+                }
+                _ => {
+                    state.idle.timer = None;
+                    TimeoutAction::Drop
+                }
+            }
         }) {
             Ok(token) => self.idle.timer = Some((token, at)),
-            Err(e) => tracing::error!("nobody can be told that the machine is not used: no timer ({e})"),
+            Err(e) => tracing::error!("no timer for an unused machine ({e}): tried again at the next input"),
         }
     }
 }
@@ -349,11 +341,7 @@ mod tests {
         }
 
         fn set(&mut self) {
-            match self.rule.timer(self.timer) {
-                Next::Leave => {}
-                Next::Off => self.timer = None,
-                Next::At(at) => self.timer = Some(at),
-            }
+            self.timer = self.rule.next();
         }
 
         fn to(&mut self, t: u64) {
@@ -414,24 +402,31 @@ mod tests {
         assert_eq!(l.told, [(3_660_000, "sleep again", "idled")]);
     }
 
+    /// Whatever the time between two keys, also one nearly as long as the
+    /// time asked for.
     #[test]
-    fn typing_wakes_at_most_once_in_the_shortest_time() {
+    fn typing_wakes_nothing() {
+        for gap in [100, 10_000, 18_000, 29_990] {
+            let mut l = Loop::new();
+            l.ask("light", 30_000, true);
+            for t in 1..=100 {
+                l.to(t * gap);
+                l.input();
+            }
+            assert_eq!((l.wakes, l.told.len()), (0, 0), "a key every {gap} ms");
+        }
+    }
+
+    #[test]
+    fn once_everyone_is_told_nothing_wakes() {
         let mut l = Loop::new();
         l.ask("light", 30_000, true);
         l.ask("screen", 300_000, false);
-        for t in 1..=6_000 {
-            l.to(t * 100);
-            l.input();
-        }
-        assert!(l.told.is_empty());
-        assert!(l.wakes <= 20, "{} wake-ups in 20 times 30 s", l.wakes);
-        // Then nobody: each at its time, and no wake-up after.
-        l.to(900_000);
-        assert_eq!(l.told, [(630_000, "light", "idled"), (900_000, "screen", "idled")]);
-        assert_eq!(l.timer, None);
-        let wakes = l.wakes;
+        l.to(10_000);
+        l.input();
         l.to(90_000_000);
-        assert_eq!(l.wakes, wakes);
+        assert_eq!(l.told, [(40_000, "light", "idled"), (310_000, "screen", "idled")]);
+        assert_eq!((l.wakes, l.timer), (2, None));
         // The first input sets it for the shortest again.
         l.input();
         assert_eq!(l.timer, Some(ms(90_030_000)));
@@ -446,8 +441,7 @@ mod tests {
         l.rule.forget(&"light");
         l.set();
         l.to(6_000);
-        assert!(l.told.is_empty());
-        assert_eq!((l.wakes, l.timer), (1, Some(ms(300_000))));
+        assert_eq!((l.told.len(), l.wakes, l.timer), (0, 0, Some(ms(300_000))));
         l.rule.forget(&"screen");
         l.set();
         assert_eq!(l.timer, None);
@@ -491,25 +485,24 @@ mod tests {
         assert_eq!(l.told[2..], [(960_000, "screen", "idled")]);
     }
 
+    /// "As soon as possible": told at once, once after each input.
     #[test]
-    fn no_time_at_all_is_a_tenth_of_a_second() {
+    fn no_time_at_all_is_told_at_once_and_does_not_loop() {
         let mut l = Loop::new();
         l.ask("now", 0, false);
-        for t in 1..=100 {
-            l.to(t * 10);
-            l.input();
-        }
-        // (Set again for a tenth from the last input, 10 ms before.)
-        assert!(l.told.is_empty() && l.wakes <= 11, "{} wake-ups, {:?}", l.wakes, l.told);
-        l.to(2_000);
-        assert_eq!(l.told, [(1_100, "now", "idled")]);
+        l.to(10);
+        l.input();
+        l.to(5_000);
+        assert_eq!(l.told, [(0, "now", "idled"), (10, "now", "resumed"), (10, "now", "idled")]);
+        assert_eq!((l.wakes, l.timer), (2, None));
     }
 
     #[test]
     fn a_lid_counts_when_it_opens() {
-        assert!(switch_counts(Some(Switch::Lid), SwitchState::Off));
-        assert!(!switch_counts(Some(Switch::Lid), SwitchState::On));
-        assert!(switch_counts(Some(Switch::TabletMode), SwitchState::On));
+        for s in [Switch::Lid, Switch::TabletMode] {
+            assert!(switch_counts(Some(s), SwitchState::Off));
+            assert!(!switch_counts(Some(s), SwitchState::On));
+        }
         assert!(!switch_counts(None, SwitchState::Off));
     }
 }

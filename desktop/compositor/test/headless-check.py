@@ -1579,8 +1579,8 @@ def nobody_there(renderer, target, work):
         sh("idle-drop screen")
         sh("idle-drop light")
 
-        # The timer: while someone types it wakes at most once in the time
-        # asked for, and nobody is told; once told, never.
+        # The timer: while someone types it never wakes, and nobody is told;
+        # once told, never.
         sh("idle-ask light 1000 input")
         sh("idle-ask screen 600000")
         r0, t0, gap, last = ask(ctl, {"cmd": "test_idle"}), time.monotonic(), 0, time.monotonic()
@@ -1590,12 +1590,11 @@ def nobody_there(renderer, target, work):
             gap, last = max(gap, now - last), now
             time.sleep(0.05)
         r1, took = ask(ctl, {"cmd": "test_idle"}), time.monotonic() - t0
-        most = int(took / (1 - gap)) + 1 if gap < 0.9 else None
-        if most is None:
+        if gap >= 0.9:
             print(f"    NOTE {renderer}: the check itself paused {gap:.2f} s between two keys: the wake-ups while typing are not judged")
         else:
-            check(r1["wakes"] - r0["wakes"] <= most and told("light") == [] and r1["asked"] == 2,
-                  f"{renderer}: a key every 50 ms for {took:.1f} s with 1 s asked for: {r1['wakes'] - r0['wakes']} wake-ups (at most {most}), nobody told {told('light')} (T764)")
+            check(r1["wakes"] == r0["wakes"] and told("light") == [] and r1["asked"] == 2,
+                  f"{renderer}: a key every 50 ms for {took:.1f} s with 1 s asked for: {r1['wakes'] - r0['wakes']} wake-ups, nobody told {told('light')} (T764)")
         wait_for(lambda: idle("light"), 5)
         sh("idle-drop screen")
         r0 = ask(ctl, {"cmd": "test_idle"})["wakes"]
@@ -1603,6 +1602,36 @@ def nobody_there(renderer, target, work):
         r1 = ask(ctl, {"cmd": "test_idle"})["wakes"]
         check(idle("light") and r0 == r1, f"{renderer}: once told, no wake-up: {r1 - r0} in 1.5 s (T764)")
         sh("idle-drop light")
+
+        # The loop held up past the time while a key waits: the devices are
+        # read before the timers, so the time runs from that key. (Told first,
+        # it would be from about 900 ms on, not 1300.)
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as keys, socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as stall:
+            for s in (keys, stall):
+                s.settimeout(5)
+                s.connect(ctl)
+                s.sendall(b'{"cmd":"frames"}\n')
+                s.makefile().readline()
+            sh("idle-ask light 400 input")
+            stall.sendall(b'{"cmd":"test_stall","ms":900}\n')
+            time.sleep(0.2)
+            keys.sendall(b'{"cmd":"test_key","code":30}\n')
+            keys.makefile().readline()
+        wait_for(lambda: idle("light"), 5)
+        r = told("light")
+        check(len(r) == 1 and r[0][1] >= 1300, f"{renderer}: a key that waits while the loop is held past the time is read first: {r} (T764)")
+        sh("idle-drop light")
+
+        # No time at all: told at once, and once after each input.
+        sh("idle-ask now 0")
+        wait_for(lambda: idle("now"), 5)
+        move(305)
+        wait_for(lambda: len(told("now")) >= 3, 5)
+        r0 = ask(ctl, {"cmd": "test_idle"})["wakes"]
+        time.sleep(0.3)
+        r1 = ask(ctl, {"cmd": "test_idle"})["wakes"]
+        check(words("now") == ["idled", "resumed", "idled"] and r0 == r1, f"{renderer}: asked for 0 ms: told at once, once after an input, and no loop ({r1 - r0} wake-ups): {told('now')} (T764)")
+        sh("idle-drop now")
 
         # Kept awake by a window that is seen. It is not the person: who is
         # told that nobody is there stays told when it starts.
