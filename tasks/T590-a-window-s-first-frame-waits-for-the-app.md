@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T05:51Z
+updated: 2026-12-23T06:03Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -112,3 +112,4 @@ Lean: 1
   - quit-during-hold was wrong: no app exports a quit action (UnknownAction); now the session's end (SIGTERM);
   - lifetime all PASS on main, early-close included.
   - Job fixed (git apply, the renderer under the repository's build/) and queued again: 20261223-055103-7ca6, with overlay-surfaces added.
+- 2026-12-23T06:03Z The trace lines landed on main as 96c35739 (kit run 51255036166 on 072ba44a, read by the coordinator: success on both architectures and macOS, 0 FAIL, no failed stage; the lines are printed in the launches parts, 18 and 7 times). With KIT_TRACE_LAUNCH an app prints first-commit and first-frame in milliseconds from the launcher's start. No check judges the figures: they are for the image's test on real graphics.

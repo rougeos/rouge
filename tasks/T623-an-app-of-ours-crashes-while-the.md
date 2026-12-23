@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T05:52Z
+updated: 2026-12-23T06:01Z
 ---
 
 ## Goal
@@ -18,7 +18,7 @@ The owner's rule (D86): a single app should never be able to crash the desktop; 
 
 ## Done when
 
-- [ ] Reproduced without the laptop: the compositor ended under a running app of ours, on both painters, 20 times; the fault or its absence counted
+- [x] Reproduced without the laptop: the compositor ended under a running app of ours, on both painters, 20 times; the fault or its absence counted
 - [ ] The cause named (which object is destroyed after the disconnect, ours or the renderer's) and fixed where it is; if in the renderer, as a patch on the fork
 - [ ] A check: the compositor ends under an app, the app ends with a clean status and no core, 20 of 20
 
@@ -33,3 +33,11 @@ The owner's rule (D86): a single app should never be able to crash the desktop; 
   - First suspect, from reading the code: backend-rune/src/shape.rs. Its Shaped object lives in a thread-local, holds proxies on the renderer's own wl_display (Backend::from_foreign_display), and destroys them in Drop with no check that the display is still alive.
   - One remote job started (9e4c5fa8, [skip ci]): a build that keeps symbols, the check before any fix, then one round of each kind under gdb.
 - 2026-12-23T05:52Z Waiting on the remote build machine: the job has been queued for a slot since 05:46Z (two kit jobs at once, mine fourth in line, now first).
+- 2026-12-23T06:01Z Reproduced on the build machine (job 20261223-054548-0374, 9e4c5fa8): 20 rounds of each case, 160 in all.
+  - With our shape objects (--title-bar hidden, Tasks' way): SIGSEGV in every round, 80 of 80, on gpu and cpu, by SIGTERM and by SIGKILL. Each app logged the renderer's line 'run: OS windowing error: Wayland display read error: Broken pipe' just before.
+  - Without them (the compositor's title bar): status 1 in every round, 80 of 80, with the same line, within 30 ms.
+  - So the fault is ours: shape.rs. The renderer ends its loop on the lost connection, closes its display and exits 1 on the window's thread; the C library's exit then runs that thread's destructors, and Shaped's Drop destroys our proxies and our queue on the closed display.
+  - gdb could not be installed in the container (no root), so the frames are named from the variant comparison and the code, not from a backtrace.
+  - The compositor would not build in the container (libudev missing for smithay's udev); the slot's existing binary was used.
+  - Fix pushed as 9f24772c: what is left of Shaped when the thread's destructors run is forgotten, not destroyed. The check now expects status 1 and the renderer's line. The after-fix job runs compositor-gone and shape.
+- 2026-12-23T06:01Z checked: Reproduced without the laptop: the compositor ended under a running app of ours, on both painters, 20 times; the fault or its absence counted

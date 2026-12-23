@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T05:57Z
+updated: 2026-12-23T06:02Z
 ---
 
 ## Goal
@@ -383,3 +383,6 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - Read by the coordinator; hosted run started on 2f721e59.
 - 2026-12-23T05:16Z The coordinator accepted the evidence and the check's change and started the hosted run on 2f721e593 (ci all). The header line on why an app's report can precede the screen by a frame is a local commit, d7938b039, unpushed while the run goes.
 - 2026-12-23T05:57Z Job 20261223-051524-ef9d on 2f721e593 (the jump's wait by frames): the material part 10 times pinned at 2 CPUs and 10 at 4, 20 runs, 0 with a failure; the old single-read baseline would have read the opaque fill in 5 of them at scale 1.
+- 2026-12-23T06:02Z Merged origin/main (104 commits) into the app half: 1df2215d5, and the header line on top, 04c6f4259, pushed with [skip ci].
+  - Two conflicts, both kept both sides: the Tasks check (material null in the expected report; drawnOn and main's inactive left to their own checks) and changes.md (the material's entry beside main's motion and player entries, under 2026-12-23).
+  - inspect.rs, lib.rs and view.rs merged by themselves; main's changes there (the window report's inactive, the overlay surfaces' hooks, the focus handler) touch nothing of the material's. The app half changes no file under desktop/.
