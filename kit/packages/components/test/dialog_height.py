@@ -15,8 +15,11 @@ between them scrolls.
   whether the dialog scrolls, fits, or is a title alone.
 - `.text.keys`: a dialog that is only a long text, the focus on Cancel: Down goes a line, Page Down a
   page, End to the end, and Up, Page Up and Home back; Space presses the button.
-- `.focus-at-open.*`: below a long description, a field that asks for the focus and a checkbox that is
-  the dialog's first control are in view as the dialog opens.
+- `.opens-on.field`: a field that asks for the focus, below a long description, is in view as the
+  dialog opens.
+- `.opens-on.first-line`: with a checkbox there and nothing that asks, the dialog opens at its first line
+  and the scrolling part has the focus: Space scrolls, Tab brings the checkbox into view with the
+  focus, unchecked still, and Return presses the default button.
 - `.fade.*`: a red block that does not fit fades at the end where there is more, and not at the end
   it rests at; one that fits is red to both its edges.
 - `.bar`: the scroll bar shows at the panel's edge once the wheel has moved the content.
@@ -189,11 +192,25 @@ def text_keys(a):
 
 
 def at_open(a):
-    for kind in ("field", "agree"):
-        opened(a, kind)
-        wait_for(lambda: focused(a) == ["first"])
-        seen, room = in_view(a, "first")
-        check(f"dialog-height.focus-at-open.{kind}", focused(a) == ["first"] and seen, {"focused": focused(a), "room": room})
+    opened(a, "field")
+    wait_for(lambda: focused(a) == ["first"])
+    seen, room = in_view(a, "first")
+    check("dialog-height.opens-on.field", focused(a) == ["first"] and seen, {"focused": focused(a), "room": room})
+
+    p = opened(a, "agree")
+    wait_for(lambda: focused(a) == ["dialog-middle"])
+    at, first_line = focused(a), p["description"][1] - end(p["title"])
+    key("space")
+    time.sleep(0.2)
+    paged = p["description"][1] - places(a)["description"][1]
+    key("Tab")
+    then, (seen, room) = focused(a), in_view(a, "first")
+    unchecked = "checked" not in (find(a.tree(), "first").get("states") or [])
+    key("Return")
+    wait_for(lambda: not find(a.tree(), "dialog"))
+    closed = not find(a.tree(), "dialog")
+    check("dialog-height.opens-on.first-line", at == ["dialog-middle"] and near(first_line, 8) and paged > 20 and then == ["first"] and seen and unchecked and closed,
+          {"focused": at, "title_to_text": round(first_line, 1), "space_scrolled": round(paged, 1), "after_tab": then, "room": room, "unchecked": unchecked, "return_closed_it": closed})
 
 
 def picture(a):

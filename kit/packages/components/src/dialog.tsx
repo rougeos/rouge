@@ -19,13 +19,18 @@
 // fade where there is more. The scrolling part is as wide as the panel and holds the gaps above and
 // below its content, so that it cuts no focus ring and its bar runs from the first line to the last.
 //
+// It opens at its first line, unless a field in it asks for the focus: that one is in view. If the
+// description leaves no room for the first control, that control does not get the focus, since Space
+// would press what nobody sees. The scrolling part has it: Space and the paging keys scroll, and Tab
+// goes to the control and brings it into view.
+//
 // The buttons are outside that part, so their row passes it the keys that scroll. Without that, a
 // dialog that is only a long text could not be read with the keyboard, and Page Down would move a
 // list behind the dialog: the renderer gives a paging key that nothing took to the first area in the
 // window that scrolls.
-import { native, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
+import { native, notifyOnNextCommit, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useRef, type FC, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { Button } from "./button.tsx";
 import { OnMaterial } from "./material-context.ts";
 import { useInPreview } from "./preview.tsx";
@@ -42,6 +47,9 @@ const SCROLL_KEYS = ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"
 // How far an arrow and a Page key go, as the renderer's own: 40 pt, and 90% of the height.
 const LINE = 40;
 const PAGE = 0.9;
+
+// From the description's end to the end of a control right below it: the gap, and a large control.
+const FIRST_CONTROL = 12 + 28;
 
 //
 // Props.
@@ -62,6 +70,8 @@ export interface DialogProps {
   readonly isDestructive?: boolean;
   readonly isWide?: boolean;
   readonly testID?: string;
+  /** With a long text of the app's own among them, give `shouldAutoFocus` to the control that is to
+   *  have the focus: the dialog leaves its first control only for a long `description`. */
   readonly children?: ReactNode;
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
@@ -127,6 +137,9 @@ const Middle = tiwi.scroll`
   gap-3
   px-4
   pb-4
+  focus-visible:ring-2
+  ring-focus-ring
+  ring-inset
   scroll-fade
   scroll-fade-min-0
 
@@ -183,6 +196,20 @@ export const Dialog: FC<DialogProps> = props => {
   const isPreview = useInPreview();
   const hasMiddle = !!description || !!children;
   const middle = useRef<HostNode>(null);
+  const text = useRef<HostNode>(null);
+  const isFocusInMiddle = useRef(false);
+  const [isReading, setIsReading] = useState(false);
+  // Read from the first frame, once it is on screen: the places are known from then on.
+  useLayoutEffect(() => {
+    void notifyOnNextCommit().then(() => {
+      const area = middle.current ? native.rect(middle.current) : null;
+      const read = text.current ? native.rect(text.current) : null;
+      if (isFocusInMiddle.current && area && read && read[1] + read[3] + FIRST_CONTROL > area[1] + area[3]) setIsReading(true);
+    });
+  }, []);
+  useLayoutEffect(() => {
+    if (isReading && middle.current) native.focus(middle.current);
+  }, [isReading]);
   const scrollMiddle = (e: KeyDownEvent) => {
     const node = middle.current;
     if (!node) return;
@@ -203,8 +230,16 @@ export const Dialog: FC<DialogProps> = props => {
             <Title>{title}</Title>
             {/* onScroll, measure: without them native.scroll and native.rect have no answer for it. */}
             {hasMiddle ? (
-              <Middle ref={middle} $first={description ? "description" : "body"} measure onScroll={() => {}} testID={testID && `${testID}-middle`}>
-                {description ? <Description>{description}</Description> : undefined}
+              <Middle
+                ref={middle}
+                $first={description ? "description" : "body"}
+                measure
+                focusable={isReading}
+                onScroll={() => {}}
+                onFocusWithin={isWithin => { isFocusInMiddle.current = isWithin; }}
+                testID={testID && `${testID}-middle`}
+              >
+                {description ? <Description ref={text} measure>{description}</Description> : undefined}
                 {children ? <Body>{children}</Body> : undefined}
               </Middle>
             ) : undefined}

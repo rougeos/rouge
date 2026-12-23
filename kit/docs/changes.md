@@ -33,8 +33,11 @@ Each entry says what changed, and one of:
   It keeps 16 points of the window above and below it. The title and the buttons always stay in view;
   the description and the children between them scroll when they do not fit.
   - Nothing to pass. Take out a height or a scroll area an app put around a dialog's content for this.
-  - Tab and the arrow keys bring the control they reach into view, and so does the opening: a dialog
-    whose first control is below a long text opens scrolled to it.
+  - Tab and the arrow keys bring the control they reach into view.
+  - A dialog opens at its first line, unless a field in it has `shouldAutoFocus`: that field is in view.
+    With a long description, its first control gets the focus from Tab, not at the opening.
+  - An app with a long text of its own among the children gives the focus itself, with
+    `shouldAutoFocus` on the control it wants: the dialog knows only of its description's length.
   - With the focus on a dialog's button, Up, Down, Page Up, Page Down, Home and End scroll the dialog,
     and no longer a list behind it. Space presses the button.
   - A dialog that fits is drawn as before.
