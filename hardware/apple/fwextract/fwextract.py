@@ -1713,13 +1713,13 @@ def merge_files_atomically(
                     raise ExtractError(f"refusing to replace symlink target {target_path}")
                 tmp_path = subdir / f".{filename}.{os.getpid()}.{secrets.token_hex(6)}.tmp"
                 fd = os.open(tmp_path, open_flags, item.mode)
+                staged_pairs.append((tmp_path, target_path))
                 try:
                     os.fchmod(fd, item.mode)
                     _write_all_fd(fd, item.data)
                     os.fsync(fd)
                 finally:
                     os.close(fd)
-                staged_pairs.append((tmp_path, target_path))
                 touched_subdirs.add(subdir)
 
             for idx, (tmp_path, target_path) in enumerate(staged_pairs):

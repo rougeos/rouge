@@ -5639,6 +5639,49 @@ class TestSubsystemFaultIsolation(unittest.TestCase):
         src_nonov = bytes([0xE6]) + b"ABCDEF" + bytes([0x08, 0x06, 0x06])  # MMM=1 -> M=4, D=6
         self.assertEqual(lzvn_decode(src_nonov, 64), b"ABCDEFABCD")
 
+    def test_merge_files_atomically_cleans_up_temp_on_write_failure(self) -> None:
+        """If writing a temporary file fails (e.g. ENOSPC), merge_files_atomically unlinks it."""
+        import errno as _errno
+        from unittest import mock as _mock
+        from fwextract import merge_files_atomically
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            out_dir = root / "firmware"
+            existing = out_dir / "brcm" / "brcmfmac4378b1-pcie.apple,shikoku.bin"
+            existing.parent.mkdir(parents=True, mode=0o755)
+            existing.write_bytes(b"WIFI-CORE-KEEP")
+
+            isp_file = StagedFile(
+                relpath="apple/isp_1820_01XX.dat",
+                data=b"\x00" * 1024,
+                mode=0o644,
+                subsystem="isp",
+                source="test",
+            )
+
+            with _mock.patch(
+                "fwextract._write_all_fd",
+                side_effect=OSError(_errno.ENOSPC, "No space left on device"),
+            ):
+                with self.assertRaises(OSError) as ctx:
+                    merge_files_atomically(
+                        output_dir=out_dir,
+                        files=[isp_file],
+                        manifest_path=None,
+                        sealed_firmware_dir=None,
+                    )
+                self.assertEqual(ctx.exception.errno, _errno.ENOSPC)
+
+            # No temporary dot-files left behind, target not created, core file untouched.
+            leftovers = [
+                p.name
+                for p in (out_dir / "apple").iterdir()
+            ] if (out_dir / "apple").exists() else []
+            self.assertEqual(leftovers, [], f"stale temp files left after ENOSPC: {leftovers}")
+            self.assertFalse((out_dir / "apple" / "isp_1820_01XX.dat").exists())
+            self.assertEqual(existing.read_bytes(), b"WIFI-CORE-KEEP")
+
 
 if __name__ == "__main__":
     unittest.main()
