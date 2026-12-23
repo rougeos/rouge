@@ -302,6 +302,10 @@ shares no build with the renderer.
     programs in no sandbox only, and without its part for selected text. wl-copy and wl-paste use it
     by themselves, for editors, tmux and scripts. Their other way is a window of one point that needs
     the keyboard, which a window nobody asked for never gets (T511).
+    - In a sandbox that window is their only way. wl-copy then waits behind, and so does wl-paste, with
+      the editor that called it: Neovim no longer answers. Both ignore being asked to close; they end
+      once the person goes to their window. A dev environment whose connection is marked as a sandbox
+      is in this case.
   - xdg-decoration answers client-side unless a client asks for server side: then it gets our
     frame (below, "Server frames"). A client that asks client side, or never binds it, draws its
     own. Smithay at our pin sends the decoration's configure only
