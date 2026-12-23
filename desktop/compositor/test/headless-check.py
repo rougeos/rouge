@@ -12224,6 +12224,22 @@ def activation(renderer, target, work):
         ok = wait_for(lambda: state() == ([ia], [id_, ib, ia]), 2)
         check(r == "ok done 0" and during == [id_, ia, ib] and ok, f"{renderer}: a good token used while a menu is open: nothing moves ({during}) until it ends, then {state()} (T511)")
 
+        # The same, and a key pressed in the menu: the token is over at once.
+        reset()
+        click(on_b)
+        t = token(b)
+        b("popup 60 40 22aa22 grab last")
+        a(f"activate {t}")
+        waits = byid(ia)["attention"]
+        key(KEY_A)
+        over = wait_for(lambda: byid(ia)["attention"], 2)
+        during = state()[1]
+        b("popup-destroy")
+        time.sleep(0.1)
+        s = state()
+        check(not waits and over and during == [id_, ia, ib] and s == ([ib], [id_, ia, ib]) and byid(ia)["attention"],
+              f"{renderer}: a good token that waits for a menu to end, and a key is pressed in the menu: marked at the key ({waits}, then {over}), and behind when the menu is gone: {s} (T511)")
+
         # While a layer surface holds the keyboard (a launcher).
         reset()
         strip("layer launcher overlay 200 60 444444 keyboard=exclusive")

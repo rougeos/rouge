@@ -41,7 +41,7 @@ Linux:
     python3 packages/components/test/shape.py     # after building test/app/appWindow.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import array, json, os, re, select, shutil, signal, socket, subprocess, sys, tempfile, threading, time
+import array, glob, json, os, re, select, shutil, signal, socket, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -99,7 +99,9 @@ def stop(comp, log, log_path, saved_as):
 
 def open_app(n, rt, display, extra_env=None, size=APP_SIZE, cwd=KIT, painter="cpu"):
     # Opened as the person opens one, with a token for a press (T511): in front of those open.
-    token = ask(os.path.join(rt, display + ".control"), {"cmd": "test_token"})["token"]
+    # The compositor's own socket, whatever `display` goes through (a proxy).
+    [control] = glob.glob(os.path.join(rt, "*.control"))
+    token = ask(control, {"cmd": "test_token"})["token"]
     env = dict(XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY=display, XDG_ACTIVATION_TOKEN=token, **(extra_env or {}))
     a = App(bundle=BUNDLE, size=size, n=n, painter=painter, env=env, cwd=cwd, args=("--title-bar", "hidden"))
     # The first frame can take long on a software GPU (drawn_on.py).
