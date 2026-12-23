@@ -280,9 +280,9 @@ frames in it (pixman, 800 by 600, a build machine).
 
 - **The hold adds nothing that shows.** A motion over a held window costs what one over the desktop does, with
   windows that are no dialogs too.
-- **The cost is the search for what is under the pointer**, which was there before: it asks each window from the
-  top for its place, and each answer is a search of its own. A press on a window under 1,000 dialogs pays for it
-  too; one on the frontmost window does not.
+- **The cost seems to be the search for what is under the pointer** (read in the code, not profiled; T1039). It was there
+  before: it asks each window from the top for its place, and each answer is a search of its own. A press on a window
+  under 1,000 dialogs pays for it too; one on the frontmost window does not.
 - Bringing the window forward with its dialogs is 0.2 ms of a press when they are in order already.
 
 ## 10. Open
