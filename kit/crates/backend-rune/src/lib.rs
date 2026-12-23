@@ -604,10 +604,11 @@ impl Backend for RuneBackend {
             }
             Request::Scroll { id } => json!(live::shared().scrolls.get(&id)),
             Request::Value { name } => json!(live::shared().values.get(&name)),
-            Request::Language { tag } => {
+            Request::Language { tag, words } => {
                 // Process-wide: every text system drops what it shaped in the old language
                 // before its next layout. A tag the engine cannot read counts as none.
                 rune::text::set_language(tag.as_deref());
+                system_menus::set_words(words);
                 Value::Null
             }
             Request::Appearance { dark } => {

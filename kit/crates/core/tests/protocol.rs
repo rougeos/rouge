@@ -160,9 +160,14 @@ fn decodes_requests() {
     assert_eq!(Request::decode(r#"{"op":"value","name":"feed"}"#).unwrap(), Request::Value { name: "feed".into() });
     assert_eq!(Request::decode(r#"{"op":"appearance","dark":true}"#).unwrap(), Request::Appearance { dark: Some(true) });
     assert_eq!(Request::decode(r#"{"op":"appearance","dark":null}"#).unwrap(), Request::Appearance { dark: None });
-    assert_eq!(Request::decode(r#"{"op":"language","tag":"ja"}"#).unwrap(), Request::Language { tag: Some("ja".into()) });
-    assert_eq!(Request::decode(r#"{"op":"language","tag":null}"#).unwrap(), Request::Language { tag: None });
-    assert_eq!(Request::decode(r#"{"op":"language","tag":""}"#).unwrap(), Request::Language { tag: None });
+    let none = || [].into();
+    assert_eq!(Request::decode(r#"{"op":"language","tag":"ja"}"#).unwrap(), Request::Language { tag: Some("ja".into()), words: none() });
+    assert_eq!(Request::decode(r#"{"op":"language","tag":null}"#).unwrap(), Request::Language { tag: None, words: none() });
+    assert_eq!(Request::decode(r#"{"op":"language","tag":""}"#).unwrap(), Request::Language { tag: None, words: none() });
+    assert_eq!(
+        Request::decode(r#"{"op":"language","tag":"fr","words":{"cut":"Couper","copy":3}}"#).unwrap(),
+        Request::Language { tag: Some("fr".into()), words: [("cut".into(), "Couper".into())].into() }
+    );
     assert_eq!(Request::decode(r#"{"op":"window","open":true}"#).unwrap(), Request::Window { open: true });
     assert_eq!(Request::decode(r#"{"op":"window","open":false}"#).unwrap(), Request::Window { open: false });
     assert!(Request::decode(r#"{"op":"window"}"#).is_err());

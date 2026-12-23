@@ -97,8 +97,8 @@ a shortcut shown beside the title, placed at a point or over an item as a pop-up
 - **Previews** (`isInitiallyOpen`, `defaultSubmenu`, `defaultAt`) never open natively.
 - **A text field's own menu** (right-click in a field) is the system's as well. Elsewhere it is
   dismissed. The renderer has one setting for every menu of a window, so ours cannot be the
-  system's while the field's is not. Its names (Cut, Copy, Paste) are the renderer's English until
-  the interface gives the app's own: the renderer has a hook for them.
+  system's while the field's is not. Its words are the app's, in the app's language: the interface
+  sends them with the language (`docs/protocol.md`, `language`).
 
 Two limits come with the renderer's interface:
 

@@ -33,11 +33,11 @@ Each entry says what changed, and one of:
   [proposals/system-menus.md](proposals/system-menus.md)). Menu, ContextMenu and Select open as the
   system's menus, with their icons, checks, shortcuts, submenus and red for a destructive item.
   - No prop changes, and Linux draws our menus as before. So does the canvas on a Mac.
-  - A menu shows its entries as they were when it opened, and the app cannot close it. It always
-    starts at its button's start edge.
+  - A menu shows its entries as they were when it opened, and the app cannot close it. `align`
+    has no effect on it: it opens at its button's start.
   - The inspect interface does not see such a menu. A check that opens one on a Mac starts the app
     with `KIT_SYSTEM_MENUS=0`.
-  - A right-click in a text field opens the system's menu there too, for now with English names.
+  - A right-click in a text field opens the system's menu there too, with the app's own words.
 
 - **Note. An app that closes a window and opens another no longer ends by itself, on our
   compositor** (T668, T766). An app that runs without a window could end as its window closed, or

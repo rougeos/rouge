@@ -4,7 +4,7 @@ import Reconciler from "react-reconciler";
 import { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority, ContinuousEventPriority, NoEventPriority } from "react-reconciler/constants.js";
 import { createContext, type ReactNode } from "react";
 // intl depends on nothing of ours (only on react): keep it so, or this import makes a cycle.
-import { currentLanguage, languageTag, onLanguageChange } from "@rouge-kit/intl";
+import { currentLanguage, languageTag, onLanguageChange, t } from "@rouge-kit/intl";
 import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
 import type { Glyph, ScrollPlace } from "./elements.ts";
 import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, releaseLaunches, runLaunch, waitingShows, type Launch } from "./launch.ts";
@@ -1241,7 +1241,13 @@ export function render(element: ReactNode) {
     host.connect((json) => thread.dispatch?.(json));
     // The text engine draws in the app's language (D217): Han's regional forms and the font a
     // script falls back to follow it. Sent before the first commit, and again on each change.
-    const sendLanguage = () => host.request(JSON.stringify({ op: "language", tag: languageTag(currentLanguage()) }));
+    // With it go the words of a text field's own menu, which macOS shows and we do not draw: the
+    // same messages as the titles of the standard commands (packages/commands/src/standard.ts).
+    const fieldMenuWords = () => ({
+      cut: t.string`Cut`, copy: t.string`Copy`, paste: t.string`Paste`,
+      learnSpelling: t.string`Learn Spelling`, noGuesses: t.string`No Guesses Found`,
+    });
+    const sendLanguage = () => host.request(JSON.stringify({ op: "language", tag: languageTag(currentLanguage()), words: fieldMenuWords() }));
     sendLanguage();
     onLanguageChange(sendLanguage);
     // Report when React's first tree is on screen (launch time comes from the launcher).

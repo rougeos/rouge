@@ -10,12 +10,13 @@
 //! There is no call to close it from here: an app that removes the menu while it is open leaves it
 //! up until the person closes it, and the interface drops its answer.
 
+use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use kit_core::protocol::Event;
 use kit_core::props::Glyph;
 use kit_core::system_menu::{MenuEntry, MenuPlace, SystemMenu};
-use rune::{PopupAnchor, PopupItem, PopupMenu, Shortcut};
+use rune::{Label, PopupAnchor, PopupItem, PopupMenu, Shortcut};
 
 use crate::icons;
 use crate::view::Host;
@@ -23,6 +24,22 @@ use crate::view::Host;
 pub(crate) fn enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| cfg!(target_os = "macos") && std::env::var("KIT_SYSTEM_MENUS").map_or(true, |v| v != "0"))
+}
+
+/// The app's own words for the menu the renderer opens over a text field, where the system shows
+/// menus: without them its items are in English. The menu bar's items of the same name follow.
+pub(crate) fn set_words(words: HashMap<String, String>) {
+    rune::set_labels(move |label| {
+        let name = match label {
+            Label::Cut => "cut",
+            Label::Copy => "copy",
+            Label::Paste => "paste",
+            Label::LearnSpelling => "learnSpelling",
+            Label::NoGuesses => "noGuesses",
+            _ => return None,
+        };
+        words.get(name).cloned()
+    });
 }
 
 /// Opens `menu`, numbered `id` by the interface, which is told once when it is gone.
@@ -131,6 +148,15 @@ mod tests {
         assert_eq!(shown.selected_id(), Some("3"));
         assert!(matches!(&shown.entries()[0], PopupEntry::Submenu { title, menu, enabled: false } if title == "More" && items(menu)[0].id() == "0"));
         assert!(matches!(shown.entries()[1], PopupEntry::Separator));
+    }
+
+    #[test]
+    fn a_fields_menu_has_the_apps_words() {
+        set_words([("cut".into(), "Couper".into()), ("noGuesses".into(), "Aucune suggestion".into())].into());
+        let shown = [Label::Cut, Label::NoGuesses, Label::Paste].map(rune::labels::label);
+        assert_eq!(shown, ["Couper", "Aucune suggestion", "Paste"]);
+        set_words(HashMap::new());
+        assert_eq!(rune::labels::label(Label::Cut), "Cut");
     }
 
     #[test]
