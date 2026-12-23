@@ -6,6 +6,7 @@ owner: apps-t498
 area: apps
 created: 2026-12-23
 updated: 2026-12-23T12:39Z
+blocked: Waiting for the owner’s review of iteration 1. T813 integration follows its landing. T803 and T817 cover live measurements.
 waiting: the owner
 parent: T498
 preview: canvas kit/t802-storage-preview: Storage; Storage with account totals; Storage with missing figures
@@ -66,3 +67,6 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
 - 2026-12-23T12:39Z Prepared a separate local integration worktree for the battery controller and storage pane. Resolved the two Settings dependency conflicts by keeping both dependency sets and the battery test script.
   - The registered design branch is unchanged. T813 will integrate separately after it lands.
 - 2026-12-23T12:39Z Reviewed the updated overview, app breakdown, missing readings and account variants. The installed size estimate separates the 10 GB program total from 64 GB of account data and 12 GB shared. Confirmed the registered three-entry canvas and the first thread iteration.
+- 2026-12-23T12:39Z Signed local integration 043efca6d on kit/t802-settings-integration combines 506b17638 and 23251e6d6. The targeted strict type check passed for the storage pane and battery controller together.
+  - All three T802 worktrees are clean. The design round remains on ad297a3b7.
+- 2026-12-23T12:39Z blocked: Waiting for the owner’s review of iteration 1. T813 integration follows its landing. T803 and T817 cover live measurements.

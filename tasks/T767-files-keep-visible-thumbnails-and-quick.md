@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T12:39Z
+updated: 2026-12-23T12:42Z
 blocked: The reviewed 7fee972a2 branch is with Kit for both Linux checks. Waiting on T711 and Kit’s picture interfaces.
 parent: T650
 ---
@@ -46,3 +46,4 @@ Use generated content with the combined Kit reader. Keep the live design samples
 - 2026-12-23T12:06Z blocked: Needs both Linux checks with T711 and the Kit picture interfaces before landing.
 - 2026-12-23T12:25Z blocked: The reviewed 7fee972a2 branch is with Kit for both Linux checks. Waiting on T711 and Kit’s picture interfaces.
 - 2026-12-23T12:39Z Kit included 7fee972a2 in 51329096242 at 03dfe1068. Confirmed the Files source matches. Only T632 packaging, documentation and the reopen test differ. T789 joins the next workflow. Check by 12:57 UTC.
+- 2026-12-23T12:42Z Read the 03dfe1068 arm64 job. Files passed 134 cases with one skip. The x86_64 build was still in progress at 12:40 UTC.
