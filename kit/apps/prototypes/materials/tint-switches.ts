@@ -1,10 +1,8 @@
 // The switches of T612's tinted desktop (tintDesktop.tsx): the wallpaper, where the tint comes
-// from, how strong it is, which surfaces take it, whether the windows' chrome is the material or
-// opaque, and the windows' edge in light. Their choices, with the names the panel shows
-// (tintPanel.tsx).
+// from, how strong it is, which surfaces take it, and whether the windows' chrome is the material or
+// opaque. Their choices, with the names the panel shows (tintPanel.tsx).
 import { useState } from "react";
 import { t, type Text } from "@rouge-kit/intl";
-import type { EdgeLook } from "./edge-lines.ts";
 import type { TintChrome, TintScope, TintSource, TintStrength, WallpaperId } from "./wallpaper-tint.ts";
 
 //
@@ -17,7 +15,6 @@ export interface TintChoices {
   readonly strength: TintStrength;
   readonly scope: TintScope;
   readonly chrome: TintChrome;
-  readonly edge: EdgeLook;
 }
 
 //
@@ -55,16 +52,10 @@ export const CHROME_CHOICES: { value: TintChrome; label: Text }[] = [
   { value: "opaque", label: t`Opaque` },
 ];
 
-export const EDGE_CHOICES: { value: EdgeLook; label: Text }[] = [
-  { value: "today", label: t`Today` },
-  { value: "black", label: t`Black, 22%` },
-  { value: "gray", label: t`Gray, 60%` },
-];
-
-/** The first state. The tint is what the owner settled in the round (2026-12-23: "Ok for: Whole
- *  picture. Strong. Chrome. Material."; "Yes, double line."); the color of the edge's outside line in light is open. */
+/** The first state: what the owner settled in the round (2026-12-23: "Ok for: Whole picture. Strong.
+ *  Chrome. Material."). */
 export const INITIAL_TINT: TintChoices = {
-  wallpaper: "warm", source: "whole", strength: "strong", scope: "chrome", chrome: "material", edge: "black",
+  wallpaper: "warm", source: "whole", strength: "strong", scope: "chrome", chrome: "material",
 };
 
 //

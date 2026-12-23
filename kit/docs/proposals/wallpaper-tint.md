@@ -272,21 +272,24 @@ behind windows (T530), and wherever the blur is not offered.
 
 ## 6. The window's edge: the double line, tried in light
 
-In dark, a window's edge is two lines, both the theme's:
+**Built** (T622, on `main` since 2026-12-23): every window has both lines, in the theme's colors
+(`--window-outline`, `--color-window-rim`; kit/design/theme.css). What follows is how it was before, and
+how the light one was chosen. The comparison's entry and its switch are gone from the canvas.
+
+In dark, a window's edge was two lines, both the theme's:
 
 - outside, 1 pt of black at 90% (85% without focus): the first layer of `shadow-window`;
 - inside, 0.5 pt of white at 20%: the frame's own ring, `line-2`.
 
-In light the outside line is transparent and the inside one is black at 20%, so there is one line. Over
-the Gray wallpaper it has nearly the wallpaper's own tone and is lost. Over another light window it is
+In light the outside line was transparent and the inside one black at 20%, so there was one line. Over
+the Gray wallpaper it had nearly the wallpaper's own tone and was lost. Over another light window it was
 thin.
 
-That is the window as the canvas draws it. An app's window on the real desktop has less: its frame draws
-no line, and the compositor asks for the light shadow in both appearances, which has none either. So
-it has no line at all, in light or in dark (T622).
+That was the window as the canvas drew it. An app's window on the real desktop had less: its frame drew
+no line, and the compositor asked for the light shadow in both appearances, which had none either. So
+it had no line at all, in light or in dark.
 
-The entry "Window edge: light, today and the double line" puts the same two lines in light, dark
-outside and light inside, beside today's one (`edge-lines.ts`):
+The entry put the same two lines in light, dark outside and light inside, beside the one line:
 
 - outside, 1 pt of black at 22%;
 - inside, 0.5 pt of white at 90%, in place of today's black one;
@@ -297,11 +300,9 @@ window, and a thin gray line over a dark wallpaper where the black one vanishes.
 black (2026-12-23: "Let's go for the 22% option we already had."). It is also the closer to macOS,
 whose line in light adds about 16% to its shadow (kit/design/tokens.md).
 
-It shows both over Warm, over Gray and over another light window (the case of T622). On a near-white
+It showed both over Warm, over Gray and over another light window (the case of T622). On a near-white
 chrome the inside line hardly shows, since white has nowhere lighter to go; the outside line does the
 separating there. On a tinted chrome both show. In dark nothing changes.
-
-"Wallpaper tint: choose" has the same switch, "Light edge".
 
 ## 7. What the chosen one asks, to ship it
 

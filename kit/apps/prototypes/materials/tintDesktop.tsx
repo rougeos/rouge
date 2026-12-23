@@ -7,16 +7,14 @@
 // the content panels take it too; and whether the chrome is the material, over a blur of the
 // wallpaper, or opaque, as a window is drawn where the blur is not offered.
 //
-// The last switch is the windows' edge in light: today's one line, or the double line dark has,
-// with its outside line a see-through black or a more solid gray (edge-lines.ts). In dark it changes nothing.
-//
 // The chrome's tint is the frame's own fill (tintedWindow.tsx). The content card is
 // the library's and has no tint yet, so here a wash over the card stands in for it (wallpaper-tint.ts,
 // `washTones`): it moves the card's text 3% towards its colour too, which a real tint would not.
-import { useRef, useState, type FC } from "react";
-import type { TrackEvent } from "@rouge-kit/react";
+import { useRef, useState, type FC, type RefObject } from "react";
+import { within, type DragEvent, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { t } from "@rouge-kit/intl";
+import { Draggable } from "@rouge-kit/components";
 import { MATERIAL } from "./material.ts";
 import { DESKTOP_H, DESKTOP_W, MENU_H, type Place, type WindowId } from "./desktop.ts";
 import { TintedWindow } from "./tintedWindow.tsx";
@@ -94,25 +92,16 @@ export const TintDesktop: FC<TintDesktopProps> = props => {
   const switches = useTintSwitches(initial);
   const { choices } = switches;
   const [places, setPlaces] = useState(START);
-  // The places as last set, which a press reads before any render shows them.
-  const latest = useRef(START);
   // Back to front: the last is in front, and has the focus.
   const [order, setOrder] = useState<WindowId[]>(["files", "messages"]);
-  const grab = useRef<{ id: WindowId; from: Place } | null>(null);
+  const bars: Record<WindowId, RefObject<HostNode | null>> = { files: useRef(null), messages: useRef(null) };
 
-  const track = (id: WindowId) => (e: TrackEvent) => {
+  const drag = (id: WindowId) => (e: DragEvent) => {
     if (e.phase === "down") {
-      grab.current = { id, from: latest.current[id] };
       setOrder((o) => [...o.filter((w) => w !== id), id]);
       return;
     }
-    const g = grab.current;
-    if (!g || g.id !== id) return;
-    // The title bar stays below the menu bar, as a window manager keeps it.
-    const to: Place = e.canceled ? g.from : [g.from[0] + e.dx, Math.max(MENU_H, g.from[1] + e.dy)];
-    latest.current = { ...latest.current, [id]: to };
-    setPlaces(latest.current);
-    if (e.phase === "up") grab.current = null;
+    setPlaces((all) => ({ ...all, [id]: e.placed }));
   };
 
   const wallpaper = WALLPAPERS[choices.wallpaper];
@@ -126,10 +115,10 @@ export const TintDesktop: FC<TintDesktopProps> = props => {
     const wash = choices.scope === "content" ? washTones(s, k) : undefined;
     const card = CARD[id](w, h);
     return (
-      <view key={id} testID={`tint-${id}-place`} style={{ abs: places[id] }} follow={{ axes: "both", within: { y: [MENU_H, null] } }}>
-        <TintedWindow app={id} w={w} h={h} chrome={chromeStyle(choices.chrome, s, k)} edge={choices.edge} isActive={front === id} testID={`tint-${id}`} onBarTrack={track(id)} />
+      <Draggable key={id} testID={`tint-${id}-place`} place={places[id]} handle={bars[id]} constraints={[within({ y: [MENU_H, undefined] })]} onDrag={drag(id)}>
+        <TintedWindow app={id} w={w} h={h} chrome={chromeStyle(choices.chrome, s, k)} isActive={front === id} testID={`tint-${id}`} barRef={bars[id]} />
         {wash ? <Wash role="none" style={{ abs: [card[0], card[1]], w: card[2], h: card[3], radius: CARD_RADIUS, fill: wash, opacity: WASH }} /> : null}
-      </view>
+      </Draggable>
     );
   };
 
