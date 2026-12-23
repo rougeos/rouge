@@ -509,6 +509,7 @@ impl Comp {
         self.recent_input.clear();
         self.activation.presses.forget();
         self.opening_over("the way out");
+        self.launcher_forget();
         for w in &full {
             if under.as_ref() == Some(w) {
                 self.mode_take_out(w, at);

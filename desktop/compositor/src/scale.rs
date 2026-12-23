@@ -639,8 +639,8 @@ impl Comp {
         // new size); every toplevel's bounds; then the usable area, and
         // maximized and fullscreen windows fitted to it (one configure each,
         // bounds included).
-        layer_map_for_output(&self.output).arrange();
         self.launcher_lay();
+        layer_map_for_output(&self.output).arrange();
         let windows: Vec<Window> = self.space.elements().chain(self.unmapped.iter()).cloned().collect();
         for w in &windows {
             self.tell_room(w, Size::default());

@@ -9,8 +9,9 @@
 //! - **It begins** when a piece of the shell gets a good token for a press on
 //!   one of its own surfaces (activation.rs): the launcher, the strip. Never
 //!   for an app's own token: any app may ask for one at each key it is sent.
-//!   The window that had the keyboard is drawn as not active. While the
-//!   launcher or a menu is still there, it begins as that goes.
+//!   The window that had the keyboard is drawn as not active; the feed names it
+//!   on (feed.rs), so that the bar does not change twice. While the launcher or
+//!   a menu is still there, it begins as that goes.
 //! - **A key is dropped,** and is no press of the person's: it does not end the
 //!   token. Its release is kept too, whoever has the keyboard by then. A
 //!   modifier acts on the keyboard as always, so that a window that comes is
@@ -54,6 +55,8 @@ struct Wait {
     taken: Option<Option<WlSurface>>,
     /// Something was typed for it, and dropped.
     is_typed: bool,
+    /// It did not open: the shell asked for its launcher, to say so.
+    is_asked: bool,
     timer: Option<RegistrationToken>,
 }
 
@@ -89,7 +92,7 @@ impl Comp {
             // It could last for ever.
             Err(e) => return tracing::warn!("the keyboard stays where it is while an app opens: no timer ({e})"),
         };
-        self.opening.wait = Some(Wait { press, taken: None, is_typed: false, timer });
+        self.opening.wait = Some(Wait { press, taken: None, is_typed: false, is_asked: false, timer });
         self.opening_take();
     }
 
@@ -100,9 +103,16 @@ impl Comp {
         }
     }
 
-    /// Nobody has the keyboard, for an app that opens, and nothing was typed.
-    pub fn is_opening_untouched(&self) -> bool {
-        self.opening.wait.as_ref().is_some_and(|w| w.taken.is_some() && !w.is_typed)
+    /// The shell asks for its launcher, as the app did not open. Whether this
+    /// is the first time, nobody has the keyboard and nothing was typed.
+    pub fn opening_ask(&mut self) -> bool {
+        let first = self.opening.wait.as_mut().filter(|w| w.taken.is_some() && !w.is_typed && !w.is_asked);
+        first.map(|w| w.is_asked = true).is_some()
+    }
+
+    /// Whether the launcher may still come for that.
+    pub fn is_opening_asked(&self) -> bool {
+        self.opening.wait.as_ref().is_some_and(|w| w.is_asked && !w.is_typed)
     }
 
     /// Whether an app opens.
@@ -154,8 +164,9 @@ impl Comp {
         tracing::debug!("an app opens no longer: {by}");
         let back = self.opening_taken().flatten().filter(|w| self.space.element_location(w).is_some());
         self.opening_ends();
-        if let Some(w) = back {
-            self.focus_window(&w);
+        match back {
+            Some(w) => self.focus_window(&w),
+            None => self.feed_sync(),
         }
     }
 }
