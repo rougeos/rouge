@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:03Z
+updated: 2026-12-23T22:15Z
 blocked: Waiting for joint Kit verification on both Linux targets. Real Table, input timing, design and installed desktop checks remain with T659.
 parent: T659
 ---
@@ -40,3 +40,5 @@ Route folder activation and confirmation through the committed selection. Keep e
   - The committed four-file binary diff is byte-for-byte identical to the review patch with SHA-256 8d423f1926a556d09e29c51a3d7eb5ee3a5cd79e1860ed31459ee2d9a26935e8.
 - 2026-12-23T22:03Z blocked: Waiting for joint Kit verification on both Linux targets. Real Table, input timing, design and installed desktop checks remain with T659.
 - 2026-12-23T22:03Z Apps repeated all 157 tests with T1069 and 19 handoff cases on Linux arm64. Verified the signed four-file patch at 475431020 and sent it to Kit. A delayed action can only enter a folder. Saving there needs a fresh action.
+- 2026-12-23T22:14Z Verified the full Apps tree on kit/joint-e2 at d04917fda against the reviewed 00451779d and 475431020 combination. T943, T1069 and the folder fix are present. Kit will report both workflows before landing.
+- 2026-12-23T22:15Z Kit workflow 51450202634 is running on d04917fda. The plan includes arm64 and x86_64. Desktop workflow 51450207748 is separate. Kit will report both before landing.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:01Z
+updated: 2026-12-23T22:14Z
 blocked: Waiting for feedback on the Attach and Save design. The real granting path depends on the portal.
 waiting: the owner
 parent: T651
@@ -176,3 +176,5 @@ A person should be able to attach a picture in another app, try several pictures
   - The controller must wait for the exact selection and check it again before entering the folder. Editing the name must leave navigation mode.
 - 2026-12-23T22:01Z T1073 confirmed that registration and the subscription for dialog windows belong inside startFiles before the first render. With a delayed Home read, that function could return after the session had already closed.
   - Keep dialogs mounted when the browser alone closes. On process shutdown unregister first, then close outstanding dialogs and release held choices. The registration trial used a controlled host. T1075 checks how to distinguish full Save destinations.
+- 2026-12-23T22:14Z T1075 preserved the destination in 25 handoffs. T1079 will compare the displayed name and location while Quick Look shows a different picture. Keep the current preview until review.
+  - T1077 found that Quick Look can show a hidden picture if given every file in the folder while a filter is pending. T1078 shares the visible rows with the table and uses the complete folder only for revisions and confirmation.
