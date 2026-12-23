@@ -17,7 +17,7 @@ await build({
   stdin: {
     contents: `
       export { appsService } from "@rouge-kit/system";
-      export { prepareListings } from "./src/listings.ts";
+      export { prepareListings, prepareSearch } from "./src/listings.ts";
       export { useAppAccess } from "./src/useAppAccess.ts";
       export { useStoreInventory } from "./src/useStoreInventory.ts";
     `,
@@ -30,7 +30,7 @@ await build({
   external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
 });
-const { appsService, prepareListings, useAppAccess, useStoreInventory } = await import(pathToFileURL(bundle).href);
+const { appsService, prepareListings, prepareSearch, useAppAccess, useStoreInventory } = await import(pathToFileURL(bundle).href);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const id = "org.example.Studio";
@@ -638,4 +638,113 @@ test("replacement retires a delayed read even at the same path, second and offer
   assert.equal(fresh.offeredFor(s.current), undefined);
   assert.deepEqual(s.current.page.selection, page);
   assert.deepEqual(s.calls.slice(10).map(c => c.method), ["List", "Access"]);
+});
+
+test("search combines localized partial terms across fields and separates name prefixes from All Apps order", async t => {
+  const s = await session(t, useStoreInventory);
+  await s.calls[0].answer(inventory);
+  const catalog = prepareListings(s.current.inventory.sources[0], "x86_64", [
+    { ...entry("stable", "Retoucher les portraits"), name: "Éditeur 10", summary: "Ajuster les couleurs",
+      publisher: "Atelier Lumière", categoryLabel: "Photo et vidéo" },
+    { ...entry("stable", "Un autre éditeur", "org.example.Draw"), name: "Éditeur 2" },
+    { bundle: "app/org.example.Bare/x86_64/stable" },
+  ]);
+  const search = prepareSearch(s.current, [catalog], "fr");
+  const [ten, two, bare] = catalog.rowsFor(s.current);
+  assert.deepEqual(search.matchesFor(s.current, "  ÉDI   lumiÈr\tVIDÉ  portR coul  stu "), [ten]);
+  assert.deepEqual(search.matchesFor(s.current, "Éditeur"), [ten, two]);
+  assert.deepEqual(search.matchesFor(s.current, "org.example.ba"), [bare]);
+  assert.deepEqual(search.matchesFor(s.current, "undefined"), []);
+  assert.equal(bare.publisher, undefined);
+  assert.equal(bare.categoryLabel, undefined);
+  assert.deepEqual(search.matchesFor(s.current, "   "), [ten, two, bare]);
+  assert.deepEqual(search.allFor(s.current), [two, ten, bare]);
+  assert.equal(search.allFor(s.current), search.allFor(s.current));
+  assert.equal(s.calls.length, 1);
+});
+
+test("prefix priority spans sources without blending metadata or using the search branch for Look", async t => {
+  const s = await session(t, useStoreInventory);
+  await s.calls[0].answer({ ...inventory, sources: [source, { ...source, name: "other" }] });
+  const [first, second] = s.current.inventory.sources;
+  const a = prepareListings(first, "x86_64", [
+    { ...entry("stable", "Audio mixer"), name: "Wave", publisher: "Lake" },
+    { ...entry("beta", "Unlisted in search"), publisher: "River", categoryLabel: "Tools" },
+  ]);
+  const b = prepareListings(second, "x86_64", [
+    { ...entry("stable", "Music"), name: "Audio Mixer", publisher: "Sea" },
+  ]);
+  const search = prepareSearch(s.current, [a, b]);
+  const hits = search.matchesFor(s.current, "audio mix");
+  assert.deepEqual(hits.map(hit => [hit.source, hit.id]), [["other", id], ["store", id]]);
+  assert.deepEqual(search.matchesFor(s.current, "audio sea lake"), []);
+  assert.deepEqual(search.matchesFor(s.current, "river"), []);
+  assert.equal(s.calls.length, 1);
+  const hit = hits[1];
+  await s.select({ id: hit.id, offer: { source: hit.source } });
+  await s.calls[1].answer(listing);
+  assert.equal(a.offeredFor(s.current).publisher, "River");
+  assert.equal(a.offeredFor(s.current).categoryLabel, "Tools");
+  assert.equal(b.offeredFor(s.current), undefined);
+  assert.equal(search.matchesFor(s.current, "lake")[0], hit);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Look", "Access"]);
+});
+
+test("disagreeing publisher or category withholds both the row and the exact offer", async t => {
+  const s = await session(t, useStoreInventory);
+  await s.calls[0].answer(inventory);
+  await s.select(page);
+  await s.calls[1].answer(listing);
+  const record = { ...entry("beta", "Studio"), publisher: "Lake", categoryLabel: "Music" };
+  for (const change of [{ publisher: "Sea" }, { categoryLabel: "Audio" }]) {
+    const catalog = prepareListings(s.current.inventory.sources[0], "x86_64", [record, { ...record, ...change }, record]);
+    const search = prepareSearch(s.current, [catalog]);
+    assert.deepEqual(search.matchesFor(s.current, "studio"), []);
+    assert.deepEqual(search.allFor(s.current), []);
+    assert.equal(catalog.offeredFor(s.current), undefined);
+  }
+});
+
+test("search retires old, stale and disabled rows even with identical catalog paths and times", async t => {
+  const s = await session(t, useStoreInventory);
+  await s.calls[0].answer(inventory);
+  const prepare = text => prepareListings(s.current.inventory.sources[0], "x86_64", [entry("stable", text)]);
+  const old = prepare("old");
+  const search = prepareSearch(s.current, [old]);
+  assert.equal(search.matchesFor(s.current, "old").length, 1);
+  await act(() => s.current.refresh("store"));
+  assert.deepEqual(search.matchesFor(s.current, "old"), []);
+  assert.deepEqual(search.allFor(s.current), []);
+  await s.calls[1].answer({ step: "done", changed: true });
+  await s.calls[2].answer(inventory);
+  const fresh = prepare("fresh");
+  const replaced = prepareSearch(s.current, [old, fresh]);
+  assert.deepEqual(search.matchesFor(s.current, "old"), []);
+  assert.deepEqual(replaced.matchesFor(s.current, "old"), []);
+  assert.equal(replaced.matchesFor(s.current, "fresh").length, 1);
+  await act(() => s.current.reload());
+  await s.calls[3].answer({ ...inventory, sources: [{ ...source, state: "off" }] });
+  assert.deepEqual(replaced.allFor(s.current), []);
+  assert.deepEqual(prepareSearch(s.current, [prepare("disabled")]).matchesFor(s.current, "disabled"), []);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Refresh", "List", "List"]);
+});
+
+test("equivalent spellings of É match within text and lead by name without changing the listing", async t => {
+  const s = await session(t, useStoreInventory);
+  await s.calls[0].answer(inventory);
+  const catalog = prepareListings(s.current.inventory.sources[0], "x86_64", [
+    { ...entry("stable", "Un éditeur"), name: "Studio" },
+    { ...entry("stable", "Un e\u0301diteur", "org.example.Paint"), name: "Paint" },
+    { ...entry("stable", "", "org.example.One"), name: "Éditeur" },
+    { ...entry("stable", "", "org.example.Two"), name: "E\u0301diteur" },
+  ]);
+  const search = prepareSearch(s.current, [catalog], "fr");
+  const [studio, paint, one, two] = catalog.rowsFor(s.current);
+  for (const query of ["édi", "e\u0301di"]) {
+    assert.deepEqual(search.matchesFor(s.current, query), [one, two, studio, paint]);
+  }
+  assert.deepEqual(search.matchesFor(s.current, "edi"), []);
+  assert.equal(two.name, "E\u0301diteur");
+  assert.equal(two.id, "org.example.Two");
+  assert.equal(paint.description, "Un e\u0301diteur");
 });

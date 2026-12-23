@@ -132,6 +132,8 @@ export interface MenuListProps {
   /** A submenu: where it puts its key handler for the menu above, which keeps the focus and
    *  passes the keys on while the submenu has them. */
   readonly keysTo?: { current: ((e: KeyDownEvent) => void) | null };
+  /** A submenu's: the keys act on it, or on a submenu of its own. A screen reader follows its row. */
+  readonly hasKeys?: boolean;
   /** Where it puts its handle for a held press (useHold): the press's moves and its release. */
   readonly drive?: { current: MenuDrive | null };
   readonly testID?: string;
@@ -264,7 +266,7 @@ const SubAnchor = tiwi.view`
 /** The popup: a modal overlay with the rows, the highlight, the keys and any submenu. */
 export const MenuList: FC<MenuListProps> = props => {
   const {
-    label, entries, role, overlay, control, initial, selected, minWidth, size, openSubmenu, extra, surfaceRef, keysTo, drive, testID,
+    label, entries, role, overlay, control, initial, selected, minWidth, size, openSubmenu, extra, surfaceRef, keysTo, hasKeys = false, drive, testID,
     onPick, onClose, onBack, onPointerInside, onSide,
   } = props;
   const m = useMetrics(size);
@@ -284,7 +286,7 @@ export const MenuList: FC<MenuListProps> = props => {
   // The keys stay with the top menu's focused list; while a submenu has them (opened by the
   // keys, or the pointer went into it) they are passed on to it.
   const childKeys = useRef<((e: KeyDownEvent) => void) | null>(null);
-  const areKeysInSub = useRef(false);
+  const [areKeysInSub, setAreKeysInSub] = useState(false);
   // Timers and the pointer's way toward an open submenu: the triangle's apex, the apex before it
   // (to judge the move that brought the pointer onto another row), and the row (or none: a
   // disabled row) waiting to take the highlight while the pointer is on its way.
@@ -318,7 +320,7 @@ export const MenuList: FC<MenuListProps> = props => {
   const openSub = (v: string, hasKeys: boolean) => {
     clearOpen();
     clearGrace();
-    areKeysInSub.current = hasKeys;
+    setAreKeysInSub(hasKeys);
     setHi(v);
     setSub({ value: v, hasKeys });
   };
@@ -329,7 +331,7 @@ export const MenuList: FC<MenuListProps> = props => {
     clearOpen();
     t.current.pending = undefined;
     setHi(v);
-    if (sub && sub.value !== v) { setSub(null); areKeysInSub.current = false; }
+    if (sub && sub.value !== v) { setSub(null); setAreKeysInSub(false); }
     const it = itemOf(v);
     if (v && it?.submenu && !it.isDisabled && sub?.value !== v) t.current.open = setTimeout(() => openSub(v, false), SUBMENU_OPEN_MS);
   };
@@ -378,7 +380,7 @@ export const MenuList: FC<MenuListProps> = props => {
       setHi((h) => (h === v ? null : h));
       return;
     }
-    areKeysInSub.current = false;
+    setAreKeysInSub(false);
     onPointerInside?.();
     if (sub && sub.value === v) { t.current.pending = undefined; clearGrace(); return; }
     enterRow(v);
@@ -417,7 +419,7 @@ export const MenuList: FC<MenuListProps> = props => {
     highlight(enabled[next].value);
   };
   const onKey = (e: KeyDownEvent) => {
-    if (sub && areKeysInSub.current && childKeys.current) return childKeys.current(e);
+    if (sub && areKeysInSub && childKeys.current) return childKeys.current(e);
     const it = itemOf(hi);
     switch (e.key) {
       case "ArrowDown": return move(1);
@@ -527,6 +529,7 @@ export const MenuList: FC<MenuListProps> = props => {
                 aria-haspopup={e.submenu ? "menu" : undefined}
                 aria-expanded={e.submenu ? sub?.value === e.value : undefined}
                 highlighted={hi === e.value && !e.isDisabled}
+                readerFocus={hasKeys && !areKeysInSub && hi === e.value && !e.isDisabled}
                 disabled={e.isDisabled}
                 focusable={false}
                 onHoverChange={(isOver: boolean) => { if (!e.isDisabled) onRowHover(e.value, isOver); else onDisabledHover(e.value, isOver); }}
@@ -556,10 +559,11 @@ export const MenuList: FC<MenuListProps> = props => {
           overlay={{ anchor: `${lk}-${sub.value}-at`, side: "end", align: "start", gap: SUBMENU_GAP, fit: true, restore: false }}
           initial={sub.hasKeys ? subItem.submenu.filter(isMenuItem).find((i) => !i.isDisabled)?.value : undefined}
           keysTo={childKeys}
+          hasKeys={areKeysInSub && (hasKeys || !keysTo)}
           onPick={onPick}
           onClose={onClose}
-          onBack={() => { areKeysInSub.current = false; setSub(null); }}
-          onPointerInside={() => { clearGrace(); clearOpen(); t.current.pending = undefined; areKeysInSub.current = true; setHi(sub.value); }}
+          onBack={() => { setAreKeysInSub(false); setSub(null); }}
+          onPointerInside={() => { clearGrace(); clearOpen(); t.current.pending = undefined; setAreKeysInSub(true); setHi(sub.value); }}
           surfaceRef={subSurface}
           drive={childDrive}
           size={size}

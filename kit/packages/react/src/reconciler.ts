@@ -723,13 +723,14 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p["aria-invalid"] ?? p.invalid) w.invalid = true;
   if (p["aria-sort"] === "ascending" || p["aria-sort"] === "descending") w.sort = p["aria-sort"];
   if (p["aria-multiselectable"]) w.multiselectable = true;
-  if (p.accessibleActions?.length) w.actions = p.accessibleActions.map((a: AccessibleAction) => String(a.name));
+  if (p.accessibleActions?.length) w.actions = p.accessibleActions.map((a: AccessibleAction) => (a.isDisabled ? null : String(a.name)));
   if (p.pressSelects) w.press_selects = true;
   if (p.inactive) w.inactive = true;
   if (p.appearance === "dark" || p.appearance === "light") w.appearance = p.appearance;
   if (p.reveal === "hover" || p.reveal === "rest") w.reveal = p.reveal;
   if (p["aria-haspopup"]) w.popup = p["aria-haspopup"] === true ? "menu" : String(p["aria-haspopup"]);
   if (p["aria-activedescendant"]) w.active_descendant = String(p["aria-activedescendant"]);
+  if (p.readerFocus) w.reader_focus = true;
   if (p.focusGroup) w.focus_group = true;
   if (p.focusFollows) w.focus_follows = true;
   if (p.defaultAction) w.default_action = true;

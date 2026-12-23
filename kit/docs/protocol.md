@@ -247,8 +247,11 @@ warning, once for each such id.
 
 A batch that does not decode (bad JSON, an unknown op, a bad kind) is refused whole: `apply`
 throws. An op that names an unknown node is skipped when the batch is applied, the others
-still apply, and an `error` event says which. A prop of the wrong shape is not an error: the
-node gets the defaults and the native side prints a warning (`kit: bad props …`).
+still apply, and an `error` event says which. A value that cannot be read, in
+the props, in a style or in a row's template, costs only itself: the node keeps the others, and the
+native side names it once for each kind of node
+(`kit: view: the prop tw.curve cannot be read and is left out: …`). A part of a row whose `shown`
+cannot be read is not shown.
 
 ## Props
 
@@ -264,13 +267,14 @@ Props are defined by what they mean, not by any renderer's types.
 | `checked`, `disabled`, `focusable` | States. `disabled` also selects the `disabled` style. |
 | `sort` | `ascending` or `descending`: how a column header sorts its table, reported to assistive technology (absent: not sorted by this column). |
 | `multiselectable` | Several options or rows inside may be selected at once (a list box, a grid); reported to assistive technology. |
-| `actions` | What assistive technology can do with the node beside pressing it, by name, in order: `["Open"]`. Each sends `action`. Not reached by the pointer or a key; none while the node is disabled. |
+| `actions` | What assistive technology can do with the node beside pressing it, by name, in order: `["Open"]`. Each sends `action`. Not reached by the pointer or a key; none while the node is disabled. `null` in the place of a name: not offered now, and the others keep their places. |
 | `press_selects` | A press selects the node and does nothing else (a list's row). Assistive technology hears whether it is `selected`, and is offered the press only while it is not: the platforms ask to take a node out of the selection by pressing it, and such a request is then refused. |
 | `expanded`, `selected`, `highlighted`, `invalid` | Component states: each selects its style variant (`open`, `selected`, `highlighted`, `invalid`) and is reported to assistive technology (expanded, selected, invalid). `expanded` is three-valued, as ARIA's is: absent for an element that does not expand (a leaf), `false` for a collapsed one (reported as collapsed), `true` for an expanded one; only `true` selects `open`. |
 | `inactive` | Draw the node and its subtree as in a window that is not the active one (`inactive` styles apply): a preview of an inactive window. A real window needs nothing. |
 | `appearance` | `"dark"` or `"light"`: draw the node and its subtree in that appearance, whatever the window's (`dark` styles and the matching value of every colour follow it). Overlays opened from inside the subtree (popovers, menus) take it too; the innermost node that names one wins. Absent: the window's. For content on a surface that is black in both appearances, such as the desktop's column on black (T225), or a light island in a dark window. |
 | `popup` | The kind of popup the node opens: `menu`, `listbox`, `dialog`, `tree` or `grid`; reported with `expanded`. |
 | `active_descendant` | The key of the element inside that is the active one while this node has the focus (a menu's highlighted row); assistive technology is told that one has the focus. |
+| `reader_focus` | Assistive technology is told that this node has the focus, wherever the keyboard's is (a submenu's highlighted row, whose keys come through the menu it opened from). One node of a window at a time. |
 | `mixed` | With `checked`: neither on nor off (a checkbox for some of a group); reported as mixed to assistive technology. |
 | `default_action` | The window's default action: Return presses it whatever has focus (classic macOS: Space presses the focused control, Return the default one), unless the focused element takes Return itself: a field with a submit handler, multi-line text, a link, a menu item or a list option. A focused button does not take Return. |
 | `cancel_action` | The window's cancel action: Escape presses it, unless an open popup or the focused field uses Escape first. A dialog's or sheet's Cancel button carries it. |

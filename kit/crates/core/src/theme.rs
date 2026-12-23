@@ -221,6 +221,22 @@ pub fn caret_from(css: &str) -> Caret {
 /// token, so that no theme rounds them again (kit/docs/caret.md, "Selection").
 pub const SELECTION_RADIUS: f32 = 0.0;
 
+/// The highlight behind selected text that is not a field (`select-text`), where the element names
+/// none of its own (`selection:bg-*`): the design's `--color-selection`, as our fields draw it. The
+/// renderer's own is white, which cannot be seen on a light surface (T187). Read once.
+pub fn selection() -> ColorValue {
+    static SELECTION: std::sync::OnceLock<ColorValue> = std::sync::OnceLock::new();
+    *SELECTION.get_or_init(|| selection_from(DESIGN_THEME))
+}
+
+/// [`selection`] from a theme file's text; the accent at 35% where the token does not read.
+pub fn selection_from(css: &str) -> ColorValue {
+    token(css, "--color-selection:").unwrap_or_else(|| {
+        eprintln!("kit: the theme's --color-selection does not read; using the accent at 35%");
+        ColorValue::LightDark { l: Color { a: 89, ..Color::rgb(0xf0b100) }, d: Color { a: 89, ..Color::rgb(0xd08700) } }
+    })
+}
+
 /// The overlay scroll bar every scrolling element draws: its size, place, timing and colours.
 /// Ours, not a renderer's; the values are the `--scroll-bar-*` tokens of `kit/design/theme.css`
 /// (kit/docs/scrolling.md, "The overlay scroll bar").
@@ -427,11 +443,24 @@ fn token(css: &str, key: &str) -> Option<ColorValue> {
     css.find(key).map(|at| &css[at + key.len()..]).and_then(|rest| rest.split_once(';')).and_then(|(v, _)| theme_color(v.trim()))
 }
 
-/// A theme colour written `#hex` or `light-dark(#hex, #hex)`; other forms are not read here.
+/// A theme colour, or `light-dark(a, b)` of two, each written `#hex` or `rgb(r g b / a)`; other
+/// forms are not read here.
 fn theme_color(v: &str) -> Option<ColorValue> {
     if let Some(inner) = v.strip_prefix("light-dark(").and_then(|v| v.strip_suffix(')')) {
         let (l, d) = inner.split_once(',')?;
-        return Some(ColorValue::LightDark { l: Color::parse_hex(l.trim())?, d: Color::parse_hex(d.trim())? });
+        return Some(ColorValue::LightDark { l: one_color(l.trim())?, d: one_color(d.trim())? });
     }
-    Color::parse_hex(v).map(ColorValue::Fixed)
+    one_color(v).map(ColorValue::Fixed)
+}
+
+/// `#hex`, `rgb(r g b)` or `rgb(r g b / a)`, with `a` from 0 to 1.
+fn one_color(v: &str) -> Option<Color> {
+    let Some(inner) = v.strip_prefix("rgb(").and_then(|v| v.strip_suffix(')')) else {
+        return Color::parse_hex(v);
+    };
+    let (rgb, a) = inner.split_once('/').unwrap_or((inner, "1"));
+    let a = a.trim().parse::<f32>().ok().filter(|a| (0.0..=1.0).contains(a))?;
+    let mut parts = rgb.split_whitespace().map(|p| p.parse::<u8>().ok());
+    let c = Color { r: parts.next()??, g: parts.next()??, b: parts.next()??, a: (a * 255.0).round() as u8 };
+    parts.next().is_none().then_some(c)
 }
