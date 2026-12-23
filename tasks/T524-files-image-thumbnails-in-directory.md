@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T07:22Z
+updated: 2026-12-23T07:26Z
 parent: T117
 ---
 
@@ -77,3 +77,11 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
 - 2026-12-23T07:20Z unblocked: T642 now gives Files the keys of visible rows. Feed the independent queue from these keys while picture display and decoding remain separate.
 - 2026-12-23T07:20Z Table.onRowsInView can omit an update if keys stay the same. Use the last keys again when the folder or its entry objects change. No picture or real decoder in this step.
 - 2026-12-23T07:22Z T675 will supply the confined pixels. T640 measured 3 to 7 ms per file for starting confinement alone on x86_64. Prioritize Quick Look over background thumbnail requests. OS reports HEIC unsupported on the current image.
+- 2026-12-23T07:22Z Files passes the visible keys to its per-window queue and reuses them on a listing or path change. Without a decoder there is no callback. The sample decoder returns no picture.
+  - Six nonvisual checks passed including a controller check for repeated keys, replacement, rapid changes, clearing the view and unmounting. The Files type check passed against main’s current table.
+- 2026-12-23T07:23Z Prepared the callback wiring for review in local commit 654a2bf32. The table callback uses main’s T642 change 9d9100b6d. No native build, disk cache, image reads, visible changes or push.
+- 2026-12-23T07:23Z blocked: Waiting for Kit T642 picture support after T672 before connecting visible sample pictures. T675 covers real decoding.
+- 2026-12-23T07:25Z Reviewed 654a2bf32 against the T642 callback. The queue tracks visible keys and entry identity. Its controller test covers identical names after replacement and navigation. No picture is returned in this revision.
+  - The T642 branch now has TableColumn.picture, so the next design can use generated pixels with a fallback icon. Use only a matching native module. The real decoder is still T675.
+- 2026-12-23T07:25Z unblocked: Preparing a generated sample against Kit’s candidate picture API. Keep unsupported, failed and pending entries on the usual icons.
+- 2026-12-23T07:26Z T642 confirmed its picture callback and a matching native build. The candidate accepts decoded pixels. Use only generated samples in the design. AVIF and SVG are candidates for the real helper after T675 confirms format support. Keep ordinary icons for missing or unsupported formats.

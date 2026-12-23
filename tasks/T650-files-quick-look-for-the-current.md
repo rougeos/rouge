@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T07:22Z
+updated: 2026-12-23T07:26Z
 waiting: the owner
 parent: T102
 preview: canvas kit/t650-files-quick-look: Quick Look
@@ -120,3 +120,4 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
   - The thumbnail while loading still needs T672. Kit is renaming the panel property to isFloatingPanel. Preserve the temporary arrow commands in Files until that version lands and the Files sample itself is checked.
 - 2026-12-23T07:22Z OS completed the T640 feasibility checks. The x86_64 trial took 131 to 144 ms for a full 24-megapixel JPEG and 30 to 264 ms for a PDF page. Starting confinement took 3 to 7 ms per file. These are decoder measurements, before drawing in Files.
   - T675 is the shared helper to build. Keep the samples on generated images until it is available. HEIC is unsupported on the tested image. OS owns that follow-up.
+- 2026-12-23T07:26Z Kit and OS agreed on a 100 ms target for the first picture at the panel’s display size, including a 24-megapixel JPEG. Full resolution can follow. T675 will measure a reduced decode. The existing full-size timings do not measure that target.
