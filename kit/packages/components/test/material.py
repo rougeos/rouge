@@ -425,31 +425,43 @@ def run_glide(scale, work):
         check(f"{tag}.rest", bool(m.get("fill")) and m.get("rects") == [[40, 195, 200, 120, 0]] and panel != content,
               {"material": m, "panel": panel, "content": content})
         low, high = [min(p, c) - 4 for p, c in zip(panel, content)], [max(p, c) + 4 for p, c in zip(panel, content)]
-        fills, stopped = [], threading.Event()
+        # Pressed beside the sampling: the press may be answered only once the window has moved.
+        fills, stopped, t0, pressed = [], threading.Event(), time.time(), []
+
+        def press():
+            a.inspect.act("win-new")
+            pressed.append(round(time.time() - t0, 3))
 
         def watch():
             while not stopped.is_set():
-                fills.append(told().get("fill"))
-        watcher = threading.Thread(target=watch)
-        bad, moving, n, t_end = [], set(), 0, time.time() + 1.5
-        a.inspect.act("win-new")
+                f = told().get("fill")
+                if not fills or fills[-1][1] != f:
+                    fills.append([round(time.time() - t0, 3), f])
+        watcher, presser = threading.Thread(target=watch), threading.Thread(target=press)
+        bad, moving, ways, n = [], set(), [], 0
         watcher.start()
+        presser.start()
         try:
-            while time.time() < t_end:
-                s = shot()
+            while time.time() < t0 + (pressed[0] if pressed else 5) + 1.5:
+                at, s = round(time.time() - t0, 3), shot()
                 n += 1
                 bad += [{"at": x, "pixel": c} for x, c in s.items() if not all(lo <= v <= hi for v, lo, hi in zip(c, low, high))]
                 first = next((x for x, c in s.items() if close(c, panel)), None)
                 if first is not None and 48 < first < 236:
                     moving.add(first)
+                way = [[x, c] for k, (x, c) in enumerate(s.items()) if k == 0 or not close(c, list(s.values())[k - 1])]
+                if len(ways) < 40 and (not ways or ways[-1][1] != way):
+                    ways.append([at, way])
         finally:
             stopped.set()
             watcher.join()
+            presser.join()
         m = wait_for(lambda: (lambda m: m if m.get("fill") and m.get("rects") == [[240, 195, 200, 120, 0]] else None)(told()), 5, 0.05) or told()
         after = shot()
-        check(f"{tag}.no-hole", not bad and bool(moving), {"bad": bad[:8], "n_bad": len(bad), "pictures": n, "seen_on_its_way": sorted(moving), "panel": panel, "content": content})
-        check(f"{tag}.its-own-on-the-way", None in fills and bool(m.get("fill")) and close(after[340], panel) and close(after[140], content),
-              {"told_on_the_way": sorted({str(f) for f in fills}), "after": m, "screen": [after[140], after[340]]})
+        check(f"{tag}.no-hole", not bad and bool(moving), {"bad": bad[:8], "n_bad": len(bad), "pictures": n, "seen_on_its_way": sorted(moving), "panel": panel, "content": content,
+                                                             "press_answered_s": pressed, "fill_told_s": fills[:12], "changes": ways[:12]})
+        check(f"{tag}.its-own-on-the-way", any(f is None for _, f in fills) and bool(m.get("fill")) and close(after[340], panel) and close(after[140], content),
+              {"told_on_the_way": fills[:12], "after": m, "screen": [after[140], after[340]]})
     except Exception as e:  # noqa: BLE001
         check(f"{tag}.ran", False, repr(e))
     finally:
