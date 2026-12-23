@@ -227,7 +227,7 @@ Built, and what the first readings said (hosted runner, arm64, sway, the painter
   met. With a graphics card it is to be read on the test PC, before a heavy part moves in (step 5).
 - **A surface that comes, goes or changes its size** makes sway ask every other one to draw again: one
   frame each, with no view run and nothing changed in it. That is sway's: it sends each a new
-  configuration, though its size is the same.
+  configuration, though its size is the same. Under our compositor they draw no frame at all.
 
 An error in one part, and its return, are T809's checks.
 

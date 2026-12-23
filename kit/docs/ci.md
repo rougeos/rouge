@@ -555,8 +555,8 @@ end, from title to title, and the bar taken away and at another scale with one o
 the compositor and is in shard 2.
 
 `several-surfaces` (T808: two and five shell surfaces of one program, on sway and under our
-compositor) took 17 s on a hosted arm64 runner without the compositor (gh-51401595997). It is in
-shard 2, for the compositor. `surface-gap` (T808: what the launcher and the lock screen do to the
+compositor) took 26 s on a hosted arm64 runner (gh-51405107778). It is in shard 2, for the
+compositor. `surface-gap` (T808: what the launcher and the lock screen do to the
 bar's animation in the same program) took 19 s there; it needs no compositor and is in shard 3.
 
 `active-look` (T593: a window opened in front and behind, and its menu's keyboard taken by another
