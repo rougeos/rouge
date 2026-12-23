@@ -169,9 +169,9 @@ pub struct Batch {
     /// what is drawn; a backend may record it or ignore it.
     pub input: Option<InputAnswer>,
     /// Whether the app's window shows its loading state, sent when it changes. This and the five
-    /// below are what an interface built before a window's element said them sends
-    /// ([`crate::props::WindowProps`]): they are of the app's one window, and count while no node
-    /// is in it.
+    /// below are what an interface sends that was built before a window's element said them
+    /// ([`crate::props::WindowProps`]): they are of the app's own window, and go over what the node
+    /// in it says.
     pub loading: Option<bool>,
     /// What the person may do with that window, sent when it changes; both, until then.
     pub controls: Option<WindowControls>,

@@ -383,8 +383,8 @@ fn spec(overlay: &'static str, slot: Slot, s: &ShellSurface) -> OverlaySpec<Host
         // surface or nothing").
         .wayland(WaylandSurface::LayerOnly)
         .on_availability(on_availability)
-        .on_frame_encoded(|f: &rune::FrameEncoded| {
-            crate::rows::frame_encoded(f);
+        .on_frame_encoded(move |f: &rune::FrameEncoded| {
+            crate::rows::frame_encoded(slot, f);
             crate::present::frame_ended(f);
         })
         .on_frame_drawn(|rt: &rune::Runtime<Host>| {
