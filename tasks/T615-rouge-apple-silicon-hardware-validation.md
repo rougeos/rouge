@@ -1,11 +1,11 @@
 ---
 id: T615
 title: Rouge Apple Silicon hardware validation matrix and 100% M1/M5 support scorecard
-status: queued
+status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T04:45Z
+updated: 2026-12-23T04:51Z
 ---
 
 ## Goal
@@ -23,3 +23,8 @@ Tracks every applicable hardware feature on M1 (47 features, starting with J313)
 - [ ] Declarative feature/board matrix schema and automated check hooks added to hardware/apple/hil/ covering all 47 M1 features and 58 M5 features (with unit tests in test_rouge_hil.py)
 - [ ] Rendered hardware/apple/hil/SUPPORT.md scorecard generated from real M1 bare-metal sweep receipts on our landed image, with every gap mapped to an active task
 - [ ] M1 reaches 100% support across all applicable hardware features on bare-metal Rouge, and M5 reaches 100% once M5 bring-up (T597, T599, T600, T603, T605) is tested on hardware
+
+## Log
+
+- 2026-12-23T04:51Z started
+- 2026-12-23T04:51Z Owner approved starting T615 (2026-12-22: 'Go for it.'). Delegating declarative M1/M5 feature matrix, expanded rouge-hil.py automated probes, and SUPPORT.md scorecard generator in build/worktrees/hil-matrix.

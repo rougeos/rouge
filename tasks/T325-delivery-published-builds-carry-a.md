@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-23T04:04Z
+updated: 2026-12-23T04:07Z
 ---
 
 ## Goal
@@ -94,3 +94,7 @@ Lean: 1
   - What happened there: the version tag 1.20261223.3262 was written and read back; then the copy to latest returned success, and the reading made just after gave the tag's earlier digest, so the job stopped before the Release and the pruning. Read a few minutes later from here: latest, the version tag and the commit's tag all hold the new index (sha256:e9dc1c29...). So the image is published and the tag moved; the GitHub Release still holds the build before, until main's next run.
   - The lab image's job did the same two writes in the same run and passed, so this is the registry answering a read just after a write with the earlier value, not the tool's logic.
   - Fixed in os/tools/lab-tag: after a copy the tag is read again for about a minute (0, 3, 7, 15, 30 s) before the copy is called failed; four cases in its self-test. Committed to main with no build of its own; main's next run is the first to use it. The failed job is not run again: by then a newer run of main holds the tag
+- 2026-12-23T04:07Z Coordinator: read on the published image of main at 4ae16f1f.
+  - The registry holds the version tag 1.20261223.3262 on the dev index, with both architectures in it (amd64 and arm64), and the lab image has the same tag.
+  - On the lab PC (x86_64), updated to it: bootc status shows version 1.20261223.3262 for the running image and 0.1 for the one before; rouge-update status says 'Runs: 1.20261223.3262' and 'Kept to go back to: unversioned'.
+  - Not yet seen: a staged image's version (the next update of the lab PC shows it), aarch64 (the Mac's VM), the Release's title and notes (that step was skipped in this run, see the entry before), and the two builds of one commit
