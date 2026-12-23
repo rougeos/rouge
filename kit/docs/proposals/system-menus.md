@@ -2,7 +2,7 @@
 
 Status: decided. Asked on 2026-12-23 with pictures of the three looks, the owner chose "The Mac's
 own menus, on a Mac". The app's side is on by default on macOS; it needs
-`patches/rune/proposed/popup-menu-items.patch` in the renderer.
+`patches/rune/popup-menu-items.patch` in the renderer.
 
 The owner, 2026-12-22, on the faults of our own popup menus on macOS (T621):
 
@@ -194,7 +194,7 @@ posted through the system. The second judged everything: 37 PASS, 0 FAIL, 0 UNJU
 ## What it still wants from the renderer
 
 None of these is built. The icons, the red, the least width and the gap were on this list;
-they are in `patches/rune/proposed/popup-menu-items.patch`.
+they are in `patches/rune/popup-menu-items.patch`.
 
 - A call that closes an open menu, for an app that takes its menu away: not sized.
 - Section headers for a group's label (macOS 14 and later; a disabled item before): about 40 to

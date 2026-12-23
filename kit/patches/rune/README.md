@@ -5,9 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (spec 13, section 8.1), the input hold (`input-hold.patch`, T444, on `pin-2026-12-22f`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves), and a Wayland window's own activated state (`window-activated.patch`, T593, on `pin-2026-12-23c`): `App::on_activated`, which kit's module does not build without.
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (spec 13, section 8.1), the input hold (`input-hold.patch`, T444, on `pin-2026-12-22f`; its note is below), a gradient's parts drawn over their own stretch only (`gradient-segment-quads.patch`, T684, on `pin-2026-12-23b`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (spec 13, section 8.1), the input hold (`input-hold.patch`, T444, on `pin-2026-12-22f`; its note is below), a see-through window's first frame from the CPU painter on Wayland (`wayland-transparent-cpu-first.patch`, T766, on `pin-2026-12-23c`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
 
 ## Building with a proposed patch
 
@@ -19,7 +17,7 @@ the patch applied, on the remote build machine (`docs/remote.md`), with nothing 
 ```sh
 set -e
 R=$PWD/../build/rune-proposed
-PIN=pin-2026-12-23c   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
+PIN=pin-2026-12-23d   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
 [ -d $R/.git ] || git clone -q --depth 1 --branch $PIN https://github.com/rougeos/rune $R
 git -C $R fetch -q --depth 1 origin tag $PIN
 git -C $R checkout -q -f $PIN
@@ -354,7 +352,11 @@ Patches added after this base, with the checks their authors named (not reverted
 | A popup opened at the size its content lays out to (`popup-fitted-open.patch`, `03710ffd`, tag `pin-2026-12-22m`): `PopupHost::open_fitted`, no measuring copy and no frame spent on it. If `open()` gives another id than the one it predicted, the popup opens without the laid-out runtime; the caller sets its content as after `open()`. | none on `main` yet: behaviour `overlay-surfaces` (`os.surface.steps`: opened within a few ms of the view) lands with the popup path | T535 |
 | A method call on the bus answered later (`dbus-deferred-reply.patch`, `c1ac1d45`, tag `pin-2026-12-23b`): `CallContext::defer` and `Reply::send`, a reply dropped unsent answered `Failed` | behaviour `launches`, part `serving`: `launches.serving.slow-open-activate`, `.second-slow-open-busy`, `.busy-sent-again`, `.deferred-at-closing`, `.deferred-panic`, `.deferred-early`; `launches.from-bus.slow-first-open-then-activate`. Without the patch kit does not build (`bus.rs`) | T584 |
 | A window's first present held until the app releases it (`first-present-hold.patch`, `f5cda955`, `0a1cf38f`, tag `pin-2026-12-23c`): `App::hold_first_present(bound)` and `AppHandle::release_first_present`, a held window's frames skipped and its motion run once released | behaviour `first-content` (`first-content.*`), macOS `os.mac.first-content.first-shown-holds-content`; its motion after the release: parts `main`, `fade`, `table-columns`, `lists`, `prototypes`. Without the patch kit does not build (`first_content.rs`) | T590 |
-| A held window released at a size chosen from its content (`proposed/first-present-fitted.patch`, not in the pin yet): `AppHandle::release_first_present_fitted(fit)`, the content laid out undrawn, `fit` given the window's size and its screen's room, the size applied before the first frame | behaviour `content-size` (`content-size.*`). Without the patch kit does not build (`first_content.rs`) | T668 |
+| A held window released at a size chosen from its content (`first-present-fitted.patch`, `5da84072`, tag `pin-2026-12-23d`): `AppHandle::release_first_present_fitted(fit)`, the content laid out undrawn, `fit` given the window's size and its screen's room, the size applied before the first frame | behaviour `content-size` (`content-size.*`). Without the patch kit does not build (`first_content.rs`) | T668 |
+| A Wayland window hears its own activated state (`window-activated.patch`, `48527b0d`, in the pin from `432b3e09`, tag `pin-2026-12-23d`): `App::on_activated`, sent when the compositor's word changes, whatever the keyboard does | behaviour `active-look`: `active.sway.*` and `active.ours.*` (`front`, `behind`, `behind-comes-forward`, `menu-held`, `menu-taken`). Without the patch kit does not build (`lib.rs`) | T593 |
+| A native menu's icons, red, least width and gap on macOS (`popup-menu-items.patch`, `bc1a9012`, in the pin from `432b3e09`): `PopupItem::icon`, `PopupMenu::icon`, `min_width` and `gap`, and a destructive item in red | macOS job: `os.system.place` (the gap and the least width). The icons and the red are in that check's pictures, which a person compares: nothing fails without them. Without the patch kit does not build (`system_menus.rs`) | T624 |
+| A linear gradient's parts drawn over their own stretch only (`gradient-segment-quads.patch`, `0e794089`, in the pin from `432b3e09`): the same pixels for less work on the GPU | behaviour `gpu-pictures.gradients` holds the pixels. Nothing fails without the patch: gradients of several stops only cost more | T684 |
+| A see-through window opens on the CPU painter on Wayland (`wayland-transparent-cpu-first.patch`, `432b3e09`, tag `pin-2026-12-23d`): its first frame as early as an opaque window's | behaviour `see-through-start.on-cpu` and `.no-later`, which fail without the patch | T766 |
 
 ## Worth offering upstream
 
@@ -402,7 +404,11 @@ This is the renderer's part of the running list of patches that their own projec
 | One corner radius for every selection highlight (`9944ebd3`) | yes | a small general setting, default unchanged; square highlights are a common look |
 | A method call on the bus answered later (`dbus-deferred-reply.patch`, `c1ac1d45`) | yes | any service whose answer waits on slow work needs it; opt-in, nothing changes for a handler that does not defer |
 | A window's first present held until the app releases it (`first-present-hold.patch`, `f5cda955`, `0a1cf38f`) | yes, once Windows has it | an option, off by default: any app that would rather open a moment later than open blank needs it |
-| A held window released at a size chosen from its content (`proposed/first-present-fitted.patch`) | yes, with the hold it follows | opt-in: any viewer that opens at its document's size needs the room of the screen and what surrounds the content before its first frame |
+| A held window released at a size chosen from its content (`first-present-fitted.patch`, `5da84072`) | yes, with the hold it follows | opt-in: any viewer that opens at its document's size needs the room of the screen and what surrounds the content before its first frame |
+| A Wayland window hears its own activated state (`window-activated.patch`, `48527b0d`) | yes | a general gap: the state is read and dropped, and an app that draws its active look from the keyboard is wrong while a popup holds it |
+| A native menu's icons, red, least width and gap on macOS (`popup-menu-items.patch`, `bc1a9012`) | yes | options for any app with a native menu; a menu that uses none opens as before |
+| A linear gradient's parts drawn over their own stretch only (`gradient-segment-quads.patch`, `0e794089`) | yes | the same pixels for less work, no change of interface |
+| A see-through window opens on the CPU painter on Wayland (`wayland-transparent-cpu-first.patch`, `432b3e09`) | yes | any see-through window opens earlier; the setting that turns the painter off still holds |
 
 ## The patches
 
@@ -1897,12 +1903,13 @@ window there is for the next one made.
 
 ### Window: a held window released at a size chosen from its content (T668)
 
-`proposed/first-present-fitted.patch`, written on `0a1cf38f` (`pin-2026-12-23c`) and needing the
-hold above. `AppHandle::release_first_present_fitted(fit)` releases a held window whose first size
-depends on what is in it. While nothing is drawn the host runs the view and the layout at the size
-the window has, then calls `fit` on the window's thread with that size and the room its screen gives
-it, and applies the size it returns before the first frame. After a change it lays out and asks
-once more, for content whose surroundings depend on the size.
+`first-present-fitted.patch` (this folder; the fork's commit `5da84072`), written on `0a1cf38f`
+(`pin-2026-12-23c`) and needing the hold above. `AppHandle::release_first_present_fitted(fit)`
+releases a held window whose first size depends on what is in it. While nothing is drawn the host
+runs the view and the layout at the size the window has, then calls `fit` on the window's thread
+with that size and the room its screen gives it, and applies the size it returns before the first
+frame. After a change it lays out and asks once more, for content whose surroundings depend on the
+size.
 
 - Why: `<Window initialContentSize>` (docs/proposals/window-content-size.md). An app knows its
   document's size, not what the frame draws around it, nor the room on the screen. Our backend
@@ -1931,16 +1938,64 @@ once more, for content whose surroundings depend on the size.
   for when it floats.
 - Its proof: the behaviour part `content-size`, whose `big-*` cases fail where the room is not
   given. No unit case of the renderer's is written, as its suite is never run here.
-### Gradients: each part over its own stretch
+- In the pin since 2026-12-23: `5da84072` (in `432b3e09`, tag `pin-2026-12-23d`), on `0a1cf38f` (c).
 
-- **What**: `proposed/gradient-segment-quads.patch`, written on `c1ac1d45` (`pin-2026-12-23b`;
-  T684). The GPU painter draws a linear gradient as one part for each pair of stops, and each part
-  was a quad over the whole box: a gradient of four stops shaded and blended every pixel three
-  times, two of them for nothing. In the vertex shader (`base_vs`, and a new `stretch_corner`),
-  a part's quad now covers the stretch between its two stops, with a pixel more at each stop
-  inside the box; for a slanted gradient the quad's two edges slant with it. The fragment shader
-  is untouched: it alone decides which part a pixel at a stop belongs to, so the pixels are the
-  same. No change in Rust, no new data for the GPU. Radial and conic gradients are as before.
+### Window: a Wayland window hears its own activated state (T593)
+
+- **What**: `window-activated.patch` (this folder; the fork's commit `48527b0d`). `xdg_toplevel`'s
+  `activated` state was read from each configure and dropped. It now reaches the app as
+  `WindowEvent::Activated(bool)`, `App::on_activated` and `WindowSpec::on_activated`, when it
+  changes. It moves neither the focus nor what follows it: held keys, the caret, hover.
+  - A window maps before it is activated. So nothing is sent until its first frame has been shown
+    and the compositor has answered a `wl_display.sync` sent at that frame's callback: sway sends
+    the callback before the activated state, in 80 openings of 80. A window that opens in front
+    hears `true` and never `false` before it; one that opens behind hears `false` once.
+  - Other platforms and layer surfaces never send it.
+- **Why**: the keyboard says something else while a menu's popup holds it. The window stays active
+  then; and when another app takes the keyboard from the popup, the window becomes inactive though
+  it had no keyboard to lose.
+- **Used by**: `kit-backend-rune`'s `activation.rs` (docs/backend.md, "The active look").
+- **Tests**: one case in the renderer's `unix/tests.rs`, never run here (its suite is never
+  compiled). In the framework, behaviour `active-look`, under sway and under our compositor.
+- **To drop it**: kit does not build; the active look would follow the keyboard again.
+- **Upstream**: general; worth offering.
+- **Rebase**: the Wayland window's configure and state (`rune-window`, `unix/wayland`), one event in
+  `event.rs`, and its way to the app through `rune-host` and `rune-runtime`.
+- **In the pin** since 2026-12-23: `48527b0d` (in `432b3e09`, tag `pin-2026-12-23d`), on `5da84072`.
+
+### macOS: a native menu's icons, red, least width and gap (T624)
+
+- **What**: `popup-menu-items.patch` (this folder; the fork's commit `bc1a9012`).
+  - `PopupItem::icon(OwnedIcon, points)`, and `PopupMenu::icon` for the item that opens a submenu:
+    the app's own drawing as a template image, which AppKit colors as it does the title.
+  - `PopupItem::destructive` is red on macOS too, with its icon. On the highlighted row the menu's
+    delegate gives it the system's highlighted text color. A disabled one stays as the system's.
+  - `PopupMenu::min_width`, for a menu and a submenu, and `PopupMenu::gap` between an element and the
+    menu below it, edge to edge. AppKit places the first item and not the edge, so the space above
+    that item is read from AppKit, as half the height of an empty menu.
+  - Windows, the web and the in-window fallback ignore the icon, the width and the gap. A menu that
+    uses none of these opens as before.
+- **Why**: an app's menus on macOS are the system's own (docs/proposals/system-menus.md).
+- **Used by**: `kit-backend-rune`'s `system_menus.rs`.
+- **Tests**: cases in the renderer's `popup_menu` tests, never run here (its suite is never
+  compiled). In the framework, the macOS job's `os.system.*`: `place` judges the gap and the least
+  width; the icons and the red are only in its pictures.
+- **To drop it**: kit does not build.
+- **Upstream**: general; worth offering.
+- **Rebase**: `popup_menu/macos.rs` in `rune-shell`, `menu.rs` and `mod.rs` in `rune-el`'s `popup_menu`.
+- **In the pin** since 2026-12-23: `bc1a9012` (in `432b3e09`, tag `pin-2026-12-23d`), on `48527b0d`.
+
+### Gradients: each part over its own stretch (T684)
+
+- **What**: `gradient-segment-quads.patch` (this folder; the fork's commit `0e794089`), written on
+  `c1ac1d45` (`pin-2026-12-23b`). The GPU painter draws a linear gradient as one part for each pair
+  of stops, and each part was a quad over the whole box: a gradient of four stops shaded and blended
+  every pixel three times, two of them for nothing. In the vertex shader (`base_vs`, and a new
+  `stretch_corner`), a part's quad now covers the stretch between its two stops, with a pixel more
+  at each stop inside the box; for a slanted gradient the quad's two edges slant with it. The
+  fragment shader is untouched: it alone decides which part a pixel at a stop belongs to, so the
+  pixels are the same. No change in Rust, no new data for the GPU. Radial and conic gradients are as
+  before.
 - **Why**: T684, found in T310: a veil of three stops over the whole lock screen.
 - **Used by**: every linear gradient of three stops or more. One of two stops is drawn as before.
 - **Shaders left stale**: the uber shader's generated copies, as for the pill ends above; they
@@ -1953,15 +2008,17 @@ once more, for content whose surroundings depend on the size.
 - **Upstream**: general, no change in pixels or interfaces: worth offering.
 - **Rebase**: `base_vs` in `shader.wgsl`, in its two copies (`rune-render-core` and
   `rune-paint`), which must stay the same.
+- **In the pin** since 2026-12-23: `0e794089` (in `432b3e09`, tag `pin-2026-12-23d`), on `bc1a9012`.
+
 ### Linux: a see-through window opens on the CPU painter too (T766)
 
-- **What**: `proposed/wayland-transparent-cpu-first.patch`, written on `0a1cf38f`
-  (`pin-2026-12-23c`). On Wayland, with the adapter chosen by the renderer (`WGPU_ADAPTER_NAME`
-  unset), a transparent window opens by the rules of an opaque one: its first frame comes from the
-  CPU painter, in `wl_shm` buffers with alpha, and it moves to the GPU once that is ready, or
-  stays on the painter when the GPU is a software one. `RUNE_CPU_FIRST=only` now keeps such a
-  window on the painter too; `off` still opens it on the GPU. X11, a pinned adapter and the other
-  systems are as before. One rule, `CpuFirst::linux_transparent_opens_as_opaque`, asked in
+- **What**: `wayland-transparent-cpu-first.patch` (this folder; the fork's commit `432b3e09`),
+  written on `0a1cf38f` (`pin-2026-12-23c`). On Wayland, with the adapter chosen by the renderer
+  (`WGPU_ADAPTER_NAME` unset), a transparent window opens by the rules of an opaque one: its first
+  frame comes from the CPU painter, in `wl_shm` buffers with alpha, and it moves to the GPU once
+  that is ready, or stays on the painter when the GPU is a software one. `RUNE_CPU_FIRST=only` now
+  keeps such a window on the painter too; `off` still opens it on the GPU. X11, a pinned adapter and
+  the other systems are as before. One rule, `CpuFirst::linux_transparent_opens_as_opaque`, asked in
   `opens_on_cpu`; the handover and the buffers were there already.
 - **Why**: every app window is transparent on our compositor since the material (T530), and so
   waited for the GPU's driver, device and programs before its first frame.
@@ -1980,7 +2037,7 @@ once more, for content whose surroundings depend on the size.
 - **Upstream**: general; worth offering.
 - **Rebase**: `opens_on_cpu` in `rune-host`'s `window/cpu_first.rs`, and the comments that say
   which windows open on the painter.
-- **In the pin**: not yet.
+- **In the pin** since 2026-12-23: `432b3e09` (tag `pin-2026-12-23d`), on `0e794089`.
 
 ## Open
 
