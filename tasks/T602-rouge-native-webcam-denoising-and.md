@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T15:15Z
+updated: 2026-12-23T16:27Z
 ---
 
 ## Goal
@@ -50,3 +50,7 @@ Integrates cleanly with the built-in camera ISP driver, Rouge's camera portal pe
 - 2026-12-23T15:15Z OS coordinator: both outside readings of the firmware reader are done and the findings weighed.
   - One change of form: the camera's files are read by a run of their own, after Wi-Fi's. In one process, the camera's part could use up the memory or the time and cost the laptop its Wi-Fi.
   - Ten smaller changes went to the Mac coordinator, with the tests that prove them.
+- 2026-12-23T16:26Z OS coordinator: the reader's part for the camera's tuning files is on main as 44c96245e, read whole before the merge. The camera itself is not tried yet.
+- 2026-12-23T16:27Z Camera tuning extraction part merged on main at 44c96245e (rouge-apple-fwextract-isp.service, warm CI run 51376326551 GREEN in 21m 16s; live M1 verified 8 tuning files staged in 499 ms / 38.1 MiB peak with all 29 core files untouched).
+  - Next on real M1 boot: verify both rouge-apple-fwextract and rouge-apple-fwextract-isp unit journals succeed and Wi-Fi comes up cleanly.
+  - Camera filter pipeline itself stays queued behind T600 and T601; no camera capture without the owner's word.

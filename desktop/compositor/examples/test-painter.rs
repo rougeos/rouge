@@ -400,7 +400,8 @@ fn main() {
                     let (off, blur, alpha) = if inactive { (7.0, 17.0, 0.24) } else { (18.0, 41.0, 0.42) };
                     let a = design_shadow(w, b, radius as f64, f(off), f(blur) / 2.0, alpha);
                     let (buf, file) = buffer(&shm, &qh, w.max(1), h.max(1), |x, y| [0, 0, 0, a[(y * w + x) as usize]]);
-                    (buf, file, b + radius, b)
+                    // One pixel is stretched along the window, as the shell's painter has it.
+                    (buf, file, (w - 1) / 2, b)
                 }
                 SHADOW => {
                     let inactive = p.state & 1 == 1;

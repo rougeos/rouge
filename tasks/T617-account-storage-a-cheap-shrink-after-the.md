@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T16:11Z
+updated: 2026-12-23T16:24Z
 ---
 
 ## Goal
@@ -285,3 +285,7 @@ To settle in the design before any code, and to bring back to the coordinator: w
   - Checked before the push: both test programs compile. The job itself has never run before, so its first fault may be its own. Not known until it runs: whether the runner's kernel has dm-crypt and btrfs
 - 2026-12-23T16:11Z OS coordinator: pushed once at 50563eb95, with a hosted job of its own for the tests that need root (33 of the 48 that ran only on the owner's Mac). Two runs answer the question of the slow held sign-out: main's program and the branch's, in turn, on the same machine.
   - The 15 tests in folder.rs, session.rs and record.rs still run nowhere hosted. They follow once this job has proven itself.
+- 2026-12-23T16:24Z base/signout-cut, in the source, on the newer full-mark (not committed until that has landed; kept in build/t617)
+  - Found while joining the two: with a folder that refused and a partition nearly full, the 5 s pass committed the partition at every pass (12 commits in 10 passes), for the half-reserve check and for a plan it then did not carry out. Now it commits only when it will act: 0 in 10. The check was seen to fail first
+  - Unit 124 of 124; the three root tests this touches pass. The race commit compiles, its tests have not run yet
+  - My unit run took 292 s of the short slot's 300 (the machine was loaded): it goes on heavy or to the hosted job from now on

@@ -195,7 +195,7 @@ pub(crate) fn cleanup(_: &mut Host, token: QuitCleanup, _: &mut Tx) {
     // than reaching one that is ending (bus.rs). Under the unit, the manager stops this process
     // as the name goes: that signal is this closing (catch_signals).
     #[cfg(target_os = "linux")]
-    crate::bus::release();
+    crate::bus::release(ENDED.load(Ordering::Relaxed) && !CLOSE_ASKED.load(Ordering::Relaxed));
     let reason = if ENDED.load(Ordering::Relaxed) {
         ClosingReason::Ended
     } else if CLOSE_ASKED.load(Ordering::Relaxed) {

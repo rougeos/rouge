@@ -19,6 +19,8 @@ mod autocorrect;
 mod bus;
 mod busy;
 mod closing;
+#[cfg(target_os = "linux")]
+mod command_token;
 mod content_size;
 mod display_scale;
 mod drags;
@@ -58,6 +60,8 @@ mod rows;
 mod scene;
 mod shape;
 mod shell;
+#[cfg(target_os = "linux")]
+mod start;
 mod template;
 mod unfinished;
 mod view;
@@ -540,8 +544,24 @@ impl Backend for RuneBackend {
         claim
     }
 
+    #[cfg(target_os = "linux")]
+    fn did_not_start(&self, id: &str) -> Result<(), String> {
+        bus::did_not_start(id)
+    }
+
+    #[cfg(target_os = "linux")]
+    fn app_loaded(&self, is_loaded: bool) {
+        bus::app_loaded(is_loaded);
+    }
+
     fn closing_done(&self) {
         closing::done();
+    }
+
+    #[cfg(target_os = "linux")]
+    fn apps(&self) -> &(dyn kit_core::apps::Deliver + Sync) {
+        bus::is_traced();
+        &bus::Apps
     }
 
     fn app_gone(&self, why: &str) {
