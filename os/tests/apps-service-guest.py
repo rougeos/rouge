@@ -245,7 +245,9 @@ def run(user):
     # logged.
     s.restart()
     r = s.read(fg.sh(s.client("List")))
-    log = s.logged("uid 0 (root) refused")
+    # The unit has a user namespace of its own, where every account but its
+    # person's is "nobody": root is refused as another account.
+    log = s.logged("caller refused: a process in another user's slice")
     note("root is refused", refused(r) and log[0], (r, log))
 
     s.restart()
