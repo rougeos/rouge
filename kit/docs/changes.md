@@ -55,6 +55,12 @@ Each entry says what changed, and one of:
     which now has both: a table refuses an id declared twice. On `main` only Files declares its own,
     and it does not spread them.
   - A sideways swipe on a touchpad does not run them yet.
+- **Note. `CutTextTooltip` changes nothing in the layout around it** (T957). Its own size
+  counted as none, so the names in a popover sized by its content had no height, and a name in a row
+  sized by its content no width. It now has its content's size, both ways.
+  - A fixed height or width given to its parent only for this can go.
+  - Around content that fills its room and scrolls, let it fill too: `className="grow min-h-0"`.
+    `Table` and `List` do it by themselves.
 - **Note. A list or a table sends only the rows that show something else** (T926;
   [lists.md](lists.md), "A template list: rows the core builds"). `List` and `Table` took an item for
   changed when it was another object, so an app that maps its rows at each render sent the whole list
