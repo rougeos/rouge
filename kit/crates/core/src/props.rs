@@ -428,6 +428,9 @@ pub struct Props {
     /// The kind of popup this element opens (`menu`, `listbox`, `dialog`), for assistive
     /// technology; with `expanded`, whether it is open.
     pub popup: Option<String>,
+    /// The key of the element inside that is the active one while this one has the focus (a menu's
+    /// highlighted row), for assistive technology: ARIA's `activedescendant`.
+    pub active_descendant: Option<String>,
     /// Interaction states painted regardless of input (`press`, `focus`), for previews.
     pub force: Option<Vec<String>>,
     /// Drawn in the window's overlay layer, placed against an anchor (`crate::overlay`).

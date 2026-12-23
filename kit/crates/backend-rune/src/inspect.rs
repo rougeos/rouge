@@ -133,6 +133,57 @@ fn content_of(r: &Value) -> Result<Vec<InspectNode>, String> {
     Ok(convert(acc).children)
 }
 
+/// `tree` with what the open popups hold (popups.rs): each one's elements under the element it opened
+/// from, or at the end when that one is in no tree (a point's stand-in), in window points.
+#[cfg(feature = "overlay-surfaces")]
+fn with_popups(mut tree: InspectNode) -> Result<InspectNode, String> {
+    if !crate::popups::enabled() {
+        return Ok(tree);
+    }
+    for held in on_tree(crate::popups::held)? {
+        let v: Value = serde_json::from_str(&held.tree).map_err(|e| format!("a popup's tree: {e}"))?;
+        let mut nodes = convert(&v).children;
+        nodes.iter_mut().for_each(|n| shift(n, held.origin));
+        match find_mut(&mut tree, &held.anchor) {
+            Some(n) => n.children.extend(nodes),
+            None => tree.children.extend(nodes),
+        }
+    }
+    Ok(tree)
+}
+
+#[cfg(not(feature = "overlay-surfaces"))]
+fn with_popups(tree: InspectNode) -> Result<InspectNode, String> {
+    Ok(tree)
+}
+
+#[cfg(feature = "overlay-surfaces")]
+fn shift(n: &mut InspectNode, by: [f32; 2]) {
+    n.bounds[0] += by[0];
+    n.bounds[1] += by[1];
+    n.children.iter_mut().for_each(|c| shift(c, by));
+}
+
+#[cfg(feature = "overlay-surfaces")]
+fn find_mut<'a>(n: &'a mut InspectNode, id: &str) -> Option<&'a mut InspectNode> {
+    if n.id.as_deref() == Some(id) {
+        return Some(n);
+    }
+    n.children.iter_mut().find_map(|c| find_mut(c, id))
+}
+
+/// What `f` answers on the thread that holds the tree.
+#[cfg(feature = "overlay-surfaces")]
+fn on_tree<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
+    let h = crate::HANDLE.get().ok_or("not running")?;
+    let (send, recv) = std::sync::mpsc::channel();
+    h.update_if(move |_s: &mut crate::view::Host, _tx: &mut rune::Tx| {
+        let _ = send.send(f());
+        false
+    });
+    recv.recv_timeout(Duration::from_secs(10)).map_err(|_| "the interface thread did not answer in 10 s".into())
+}
+
 /// Rune's role names are AccessKit's in kebab case; ours are ARIA's.
 fn our_role(rune: &str) -> String {
     let flat: String = rune.chars().filter(|c| *c != '-').collect();
@@ -217,15 +268,16 @@ impl Inspector for RuneInspector {
         // Each surface's content is the renderer's tree of its overlay, asked by the overlay's
         // name; a surface still opening may not be known to the renderer yet, and holds nothing.
         if crate::shell::active() {
-            return crate::shell::inspect_tree(|overlay, shown| match self.call("tree", json!({"window": overlay}), Duration::from_secs(20)) {
+            let tree = crate::shell::inspect_tree(|overlay, shown| match self.call("tree", json!({"window": overlay}), Duration::from_secs(20)) {
                 Ok(r) => content_of(&r),
                 Err(_) if !shown => Ok(vec![]),
                 Err(e) => Err(format!("shell surface {overlay}: {e}")),
-            });
+            })?;
+            return with_popups(tree);
         }
         let r = self.call("tree", json!({}), Duration::from_secs(20))?;
         let acc = r.get("tree").and_then(|t| t.get("accessibility")).ok_or("no accessibility tree")?;
-        Ok(convert(acc))
+        with_popups(convert(acc))
     }
 
     fn act(&self, id: &str, action: Action, surface: Option<&str>) -> Result<(), String> {
@@ -251,6 +303,16 @@ impl Inspector for RuneInspector {
         let start = Instant::now();
         let waited = || answers(start + ANSWER_WAIT);
         let mut o = waited();
+        // In a popup: its own runtime, not the window's the renderer's `action` acts on.
+        #[cfg(feature = "overlay-surfaces")]
+        if crate::popups::enabled() {
+            let key = id.to_string();
+            match on_tree(move || crate::popups::act(&key, action))? {
+                Some(true) => return Ok(()),
+                Some(false) => return Err(format!("{id:?}, in a popup, declined {action:?}")),
+                None => {}
+            }
+        }
         // A shell surface: the renderer's `action` takes windows only, so a press is a pointer
         // press at the node, through the renderer's own input path (its hit test, as a person's
         // press goes); nothing else is sent that way, and no other action is pretended.

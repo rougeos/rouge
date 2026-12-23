@@ -215,6 +215,50 @@ pub(crate) fn enter(id: NodeId, o: Option<&Overlay>) {
     });
 }
 
+/// What an open popup holds, for the inspect tree.
+pub(crate) struct Held {
+    /// The key of the element it opened from.
+    pub anchor: String,
+    /// Where its surface's corner is, in window points.
+    pub origin: [f32; 2],
+    /// Its accessibility tree, as the renderer writes a window's.
+    pub tree: String,
+}
+
+/// The open popups, a popup before those that opened from inside it. On the thread that holds the tree.
+pub(crate) fn held() -> Vec<Held> {
+    ST.with(|s| {
+        let s = &mut *s.borrow_mut();
+        let Some(host) = s.host.as_mut() else { return Vec::new() };
+        let mut held = Vec::new();
+        for popup in host.live_ids() {
+            let Some((id, _)) = s.shown.iter().find(|(_, sh)| sh.popup == popup) else { continue };
+            let place = frames().frames.get(id).copied();
+            if let (Some(w), Some((origin, margin)), Some(tree)) = (s.wanted.get(id), place, host.accessibility_json(popup)) {
+                held.push(Held { anchor: w.anchor.clone(), origin: surface_to_window(origin, margin, [0.0; 2]), tree });
+            }
+        }
+        held
+    })
+}
+
+/// Presses the element keyed `key` in the topmost popup that holds it, or gives it the focus.
+/// Whether it took that; `None` when no popup holds it. On the thread that holds the tree.
+pub(crate) fn act(key: &str, action: kit_core::inspect::Action) -> Option<bool> {
+    let took = ST.with(|s| {
+        let mut s = s.borrow_mut();
+        let host = s.host.as_mut()?;
+        host.live_ids().into_iter().rev().find_map(|popup| match action {
+            kit_core::inspect::Action::Press => host.press_element(popup, key),
+            kit_core::inspect::Action::Focus => host.focus_element(popup, key),
+        })
+    });
+    if took == Some(true) {
+        poll_soon();
+    }
+    took
+}
+
 /// Whether what is being built goes to a popup. A popup's surface has nothing under it, so a
 /// material's blur there blurs nothing, and what is behind the popup would show through sharp: it is
 /// painted opaque instead (paint.rs), until the compositor blurs behind popups (T530).

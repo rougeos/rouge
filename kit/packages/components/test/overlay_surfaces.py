@@ -40,14 +40,13 @@ What it reports, for each path:
 - `os.<path>.follows`: the window made larger with the menu open: the menu stays beside its
   trigger, which moved;
 - `os.<path>.closing`: the window closed with the menu open: the app ends cleanly;
-- `os.surface.tree`: with the menu open in its popup, none of its items is in the window's tree
-  (neither twice nor with the popup's own points).
+- `os.surface.tree`: with the menu open in its popup, each of its items is in the window's tree once,
+  in the window's points, where the pointer finds it.
 
 Whether a popup's menu is open is read from the backend's trace (KIT_OVERLAY_TRACE: opened, then
-not closed or dismissed since), never from the inspect tree. With the switch on, a popup menu's
-items are in no inspect or accessibility tree, so a screen reader cannot read a menu; P2 brings
-them in, once, in window points, before the switch can ever be the default. Read from the tree,
-every "it closed" step of the popup path passed whatever the menu did (T535, 2026-12-22).
+not closed or dismissed since), never from the inspect tree: read from the tree while a popup's items
+were not in it, every "it closed" step of the popup path passed whatever the menu did (T535,
+2026-12-22).
 - MEASURE lines: from the press to the menu's first frame (TRIES tries), and the app's resident
   memory before and with the menu open.
 
@@ -242,6 +241,13 @@ def placed(a, id=None):
 
 def opened_ids(a):
     return [fields(l)["id"] for l in lines(a, "overlay-step") if " opened " in l and "id" in fields(l)]
+
+
+def walk(n):
+    """Node `n` of an inspect tree and all it holds."""
+    yield n
+    for c in n.get("children", []):
+        yield from walk(c)
 
 
 def rect_of(a, w, surfaces, id, node):
@@ -446,9 +452,13 @@ def run(work, surfaces, offsets):
         right = w["x"] + w["width"]
         if surfaces:
             check(f"os.{path}.leaves", bool(r) and r[1] + r[3] > bottom + 1, {"menu": r, "window": [w["x"], w["y"], w["width"], w["height"]]})
-            t = a.tree()
-            items = [n for n in (find(t, MENU), *(find(t, f"{MENU}-{v}") for v in ("alpha", "bravo", "charlie"))) if n]
-            check(f"os.{path}.tree", is_open(a) and not items, {"in the window's tree": [n.get("id") for n in items]})
+            # Each row of the menu once in the window's tree, where the pointer finds it.
+            rows = ("alpha", "bravo", "charlie")
+            told = {v: [n["bounds"] for n in walk(a.tree()) if n.get("id") in (f"{MENU}-{v}", f"edge-{v}")] for v in rows}
+            at = lambda v: (r[0] - w["x"] + offsets[v][0], r[1] - w["y"] + offsets[v][1])
+            there = lambda v: len(told[v]) == 1 and all(abs(told[v][0][i] + told[v][0][i + 2] / 2 - at(v)[i]) <= 1 for i in (0, 1))
+            check(f"os.{path}.tree", bool(r) and all(v in offsets and there(v) for v in rows),
+                  {"in the window's tree": told, "expected centers": {v: at(v) for v in rows if r and v in offsets}})
         else:
             if not offsets:
                 offsets.update(row_offsets(a))

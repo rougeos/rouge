@@ -12,6 +12,9 @@ popup has the focus while it holds the keyboard. An update held back for pacing 
 A client's request comes on a thread of its own and wakes the bound window or overlay; a host that is
 polled another way gives its own wake with `PopupHost::set_accessibility_waker`.
 
+Tools and tests read a popup too, with or without a client: `PopupHost::accessibility_json` gives its
+tree as a window's is given, and `press_element` and `focus_element` act on an element by its key.
+
 A popup that closes leaves the bus first: a request that comes later is refused, and one not yet
 taken in is dropped. The bus answers a press when it arrives, not when it has run, so a press in
 that short gap was answered as done.
@@ -24,24 +27,25 @@ the focus move between them, and can press one; after the popup closes, a press 
 
 ---
  .../unreleased/2026-12-23-popup-accessibility.md   |   1 +
- crates/rune-shell/src/popup/host.rs                |  17 +++-
+ crates/rune-shell/src/popup/host.rs                |  19 +++-
  crates/rune-shell/src/popup/host/access.rs         | 100 +++++++++++++++++++++
  crates/rune-shell/src/popup/host/effects.rs        |   3 +
  crates/rune-shell/src/popup/host/input.rs          |  13 ++-
- 5 files changed, 125 insertions(+), 9 deletions(-)
+ crates/rune-shell/src/popup/host/inspect.rs        |  42 +++++++++
+ 6 files changed, 169 insertions(+), 9 deletions(-)
 
 diff --git a/changelog/unreleased/2026-12-23-popup-accessibility.md b/changelog/unreleased/2026-12-23-popup-accessibility.md
 new file mode 100644
-index 000000000..b166865f0
+index 000000000..65b0a3ccc
 --- /dev/null
 +++ b/changelog/unreleased/2026-12-23-popup-accessibility.md
 @@ -0,0 +1 @@
-+- Native popups are read by assistive clients on Linux: their nodes, the focus in them and presses. `PopupHost::set_accessibility_waker` for a host polled other than by its window or overlay.
++- **Native popups are read by assistive clients on Linux (`rune-shell`).** The nodes of a popup in a surface of its own were in no accessibility tree. Each popup now has an adapter as a layer-surface overlay has: its nodes, the focus in it while it holds the keyboard, and presses, until it starts to close. `PopupHost::set_accessibility_waker` is for a host polled other than by its window or overlay. `PopupHost::accessibility_json`, `press_element` and `focus_element` read and drive a popup from a tool or a test.
 diff --git a/crates/rune-shell/src/popup/host.rs b/crates/rune-shell/src/popup/host.rs
-index ef7154f14..3b2c87929 100644
+index ef7154f14..b2f019cc2 100644
 --- a/crates/rune-shell/src/popup/host.rs
 +++ b/crates/rune-shell/src/popup/host.rs
-@@ -12,6 +12,7 @@ use rune_core::fx::FxHashMap;
+@@ -12,11 +12,14 @@ use rune_core::fx::FxHashMap;
  use crate::WindowHandle;
  use crate::overlay::OverlayHandle;
  
@@ -49,7 +53,14 @@ index ef7154f14..3b2c87929 100644
  #[doc(hidden)] pub mod backend;
  #[doc(hidden)] pub mod content;
  #[doc(hidden)] pub mod effects;
-@@ -117,6 +118,7 @@ struct PopupEntry {
+ #[doc(hidden)] pub mod fitted;
+ #[doc(hidden)] pub mod input;
++#[cfg(all(feature = "json", feature = "a11y-tree"))]
++#[doc(hidden)] pub mod inspect;
+ #[doc(hidden)] pub mod motion;
+ #[doc(hidden)] pub mod runtime;
+ #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android")), feature = "x11"))]
+@@ -117,6 +120,7 @@ struct PopupEntry {
      scale_authority: ScaleAuthority,
      frame_wait: PendingFrameWait,
      content: Option<Box<PopupContent>>,
@@ -57,7 +68,7 @@ index ef7154f14..3b2c87929 100644
  }
  
  impl PopupEntry {
-@@ -184,6 +186,8 @@ pub struct PopupHost {
+@@ -184,6 +188,8 @@ pub struct PopupHost {
      retry: FrameRetryState,
      clock: PopupClock,
      pending_parent_focus_restore: bool,
@@ -66,7 +77,7 @@ index ef7154f14..3b2c87929 100644
      backend: HostBackend,
      _not_send_sync: PhantomData<*const ()>,
  }
-@@ -266,6 +270,7 @@ impl PopupHost {
+@@ -266,6 +272,7 @@ impl PopupHost {
              retry: FrameRetryState::Idle,
              clock: PopupClock::System,
              pending_parent_focus_restore: false,
@@ -74,7 +85,7 @@ index ef7154f14..3b2c87929 100644
              backend,
              _not_send_sync: PhantomData,
          }
-@@ -286,6 +291,11 @@ impl PopupHost {
+@@ -286,6 +293,11 @@ impl PopupHost {
          if let Some(baseline) = self.backend.as_ref().peek_input_serial(Some(&parent)) {
              self.last_observed_wire_serial = Some(baseline);
          }
@@ -86,7 +97,7 @@ index ef7154f14..3b2c87929 100644
          self.parent = Some(parent);
      }
  
-@@ -304,7 +314,9 @@ impl PopupHost {
+@@ -304,7 +316,9 @@ impl PopupHost {
          }
          self.serials.invalidate_all();
          self.parent = None;
@@ -97,7 +108,7 @@ index ef7154f14..3b2c87929 100644
          self.follow_overlay_scale();
      }
  
-@@ -533,6 +545,7 @@ impl PopupHost {
+@@ -533,6 +547,7 @@ impl PopupHost {
                  scale_authority: ScaleAuthority::Parent,
                  frame_wait: PendingFrameWait::None,
                  content: None,
@@ -105,7 +116,7 @@ index ef7154f14..3b2c87929 100644
              },
          );
          self.order.push(id);
-@@ -676,7 +689,9 @@ impl PopupHost {
+@@ -676,7 +691,9 @@ impl PopupHost {
      pub fn poll_events(&mut self) -> Vec<PopupNotification> {
          let now = self.clock.now();
          let deferred = self.drain_backend_events(now);
@@ -266,3 +277,51 @@ index b692bfcf4..4fc83fc58 100644
          tx.wake_at(due);
          Some(due)
      }
+diff --git a/crates/rune-shell/src/popup/host/inspect.rs b/crates/rune-shell/src/popup/host/inspect.rs
+new file mode 100644
+index 000000000..95d1dd384
+--- /dev/null
++++ b/crates/rune-shell/src/popup/host/inspect.rs
+@@ -0,0 +1,42 @@
++//! A popup read and driven by a tool or a test, as a window is through its tree.
++
++use super::super::types::PopupId;
++use super::PopupHost;
++use crate::a11y::tree::element_id;
++use crate::a11y::{Action, ActionRequest, TreeId};
++
++impl PopupHost {
++    /// The accessibility tree of popup `id` as JSON text, in the form a window's has under
++    /// `"accessibility"`, in the points of the popup's surface: its content lies
++    /// [`Self::effective_shadow_insets`] in from the corner. `None` when the popup is not on
++    /// screen.
++    pub fn accessibility_json(&mut self, id: PopupId) -> Option<String> {
++        let entry = self.entries.get_mut(&id).filter(|e| e.state.is_mapped())?;
++        Some(entry.content.as_deref_mut()?.core_mut().accessibility_json().to_string())
++    }
++
++    /// Presses the element keyed `key` in popup `id`, as an assistive client does. It runs at the
++    /// next [`Self::poll_events`]. Returns whether the element took it, or `None` when the popup
++    /// holds no such element.
++    pub fn press_element(&mut self, id: PopupId, key: &str) -> Option<bool> {
++        self.act_on(id, key, Action::Click)
++    }
++
++    /// As [`Self::press_element`], giving the element the focus.
++    pub fn focus_element(&mut self, id: PopupId, key: &str) -> Option<bool> {
++        self.act_on(id, key, Action::Focus)
++    }
++
++    fn act_on(&mut self, id: PopupId, key: &str, action: Action) -> Option<bool> {
++        let entry = self.entries.get_mut(&id).filter(|e| e.state.is_mapped())?;
++        let content = entry.content.as_deref_mut()?;
++        let rt = content.core_mut();
++        let node = rt.live_named(None, key)?;
++        let target_node = element_id(rt.semantic_view().nodes()[node].id);
++        let took = rt.a11y_action(&ActionRequest { action, target_tree: TreeId::ROOT, target_node, data: None });
++        if took {
++            content.mark_deferred_dirty();
++        }
++        Some(took)
++    }
++}

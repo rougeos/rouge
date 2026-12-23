@@ -23,6 +23,8 @@ opens in a surface of its own.
 - `shell-menus.height`: the first menu opened after a change of scale has the height of the second;
 - `shell-menus.hidden`: the bar taken away with a menu open: the menu goes with it, the window has the
   keyboard; brought back, its menu opens and picks. ROUNDS times;
+- `shell-menus.tree`: the menu's items are in the bar's inspect tree once, inside the menu's place, and
+  one pressed by its id is picked;
 - `shell-menus.reader`: what an assistive client has of a bar's menu through the accessibility bus
   (T535): `items`, its three items while it is open; `focus`, on the item Down moves to; `press`, an
   item pressed from the bus is picked and the menu closes; `gone`, then nothing of the menu is
@@ -31,8 +33,7 @@ opens in a surface of its own.
   error.
 
 Whether a menu is open is read from the backend's trace, and its place from the compositor's
-answer to it (KIT_OVERLAY_TRACE), as in overlay_surfaces.py: a popup's items are not in the inspect
-tree yet (T535).
+answer to it (KIT_OVERLAY_TRACE), as in overlay_surfaces.py.
 
 The compositor's binary as for the painter's check (painter.py): KIT_COMPOSITOR, or
 target/compositor/rouge-compositor; without one an UNJUDGED line, except on arm64 in the workflow,
@@ -49,7 +50,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from atspi import Client  # noqa: E402
 from behaviour import check, failures  # noqa: E402
 from kitapp import App, CLI, Inspect, NODE, PAINTER_ENV, find, inspect_path  # noqa: E402
-from overlay_surfaces import DOWN, ENTER, ESC, RIGHT, fields, glide  # noqa: E402
+from overlay_surfaces import DOWN, ENTER, ESC, RIGHT, fields, glide, walk  # noqa: E402
 from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
 
 BAR_APP = os.path.join(HERE, "app", "dist", "shell_menus.mjs")
@@ -320,6 +321,14 @@ def main():
             rounds.append(r)
         check("shell-menus.hidden", all(r["place"] and r["gone"] and r["closed"] and r["keyboard"] and r["again"] and r["then"] and r["picked"] == ["file-one"] for r in rounds),
               rounds)
+
+        # The menu's items in the bar's inspect tree, and one pressed by its id.
+        p = opened()
+        told = [n for n in walk(bar_inspect.tree()) if n.get("role") == "menuitem" and n.get("label") in ("One", "Two", "Three")]
+        within = p and all(p[0] <= b[0] and p[1] <= b[1] and b[0] + b[2] <= p[0] + p[2] + 1 and b[1] + b[3] <= p[1] + p[3] + 1 for b in (n["bounds"] for n in told))
+        got = picked(lambda: bar_inspect.act(told[1]["id"])) if len(told) == 3 else []
+        check("shell-menus.tree", len(told) == 3 and bool(within) and got == ["file-two"] and closed(),
+              {"place": p, "items": [(n.get("id"), n["bounds"]) for n in told], "picked": got})
 
         # What an assistive client reads of the bar's menu, through the accessibility bus (T535).
         reader(int(re.search(r"\(pid (\d+)", said("` started (pid ")[-1]).group(1)), opened, closed, picked, key)
