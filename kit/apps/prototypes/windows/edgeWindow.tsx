@@ -4,10 +4,10 @@
 // those corners.
 //
 // Two edges, by the lines on either side of the window's edge:
-// - no `outline`, today: none, in light or in dark. The app's frame draws none of its own
-//   (windowFrame.tsx turns its hairline off for an app's own window), and the compositor asks for
-//   the shadow piece in light always (desktop/compositor/src/frames.rs), so a dark window has the
-//   light token's shadow, without the black line that dark's token has outside;
+// - no `outline`, the edge before T622: none, in light or in dark. The app's frame drew none of
+//   its own (windowFrame.tsx turns its line off for an app's own window), and the compositor asked
+//   for the shadow piece in light, so a dark window had the light token's shadow, without the black
+//   line that dark's token has outside;
 // - an `outline`, the double line the owner chose for light and dark (2026-12-23): black outside,
 //   1 pt wide, at the opacity given for each appearance; inside, 0.5 pt, white at 90% in light (as
 //   T612 tried it) and line-2 in dark. Dark's shadow is dark's own token's.
@@ -37,7 +37,7 @@ const DARK_INACTIVE = 0.85 / 0.9;
 //
 
 interface EdgeWindowProps {
-  /** The line outside the window, with the one inside it; none: today's edge. */
+  /** The line outside the window, with the one inside it; none: the edge before T622. */
   readonly outline?: EdgeOutline;
   /** The window has focus: the active shadow, else the inactive one. */
   readonly isActive?: boolean;
@@ -100,8 +100,8 @@ export const EdgeWindow: FC<EdgeWindowProps> = props => {
 // Helpers.
 //
 
-// The window shadow tokens' soft layer, written out so that today's is light's in both
-// appearances, and the outside line, whose opacity the page sets.
+// The window shadow tokens' soft layer, written out so that the edge before is light's in
+// both appearances, and the outside line, whose opacity the page sets.
 function shadowOf(outline: EdgeOutline | undefined, isActive: boolean) {
   const [y, blur, light, dark] = isActive ? [18, 41, 0.42, 0.73] : [7, 17, 0.24, 0.49];
   if (!outline) return [[0, y, blur, 0, black(light)]];

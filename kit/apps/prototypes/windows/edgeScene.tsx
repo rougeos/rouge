@@ -25,7 +25,7 @@ const CHROME = { material: MATERIAL };
 //
 
 interface EdgeSceneProps {
-  /** The line outside both windows, with the one inside; none: today's edge. */
+  /** The line outside both windows, with the one inside; none: the edge before T622. */
   readonly outline?: EdgeOutline;
   readonly testID: string;
 }

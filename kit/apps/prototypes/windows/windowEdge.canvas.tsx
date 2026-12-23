@@ -4,14 +4,13 @@
 // with one another at the top."
 //
 // Settled (2026-12-23): the double line, "in both light and dark", a black line outside the window
-// and a light one inside. Open: how solid the outside line is in dark. The owner: "in light mode,
-// the outer border has transparency. But not in dark mode. Is it like this on macOS? Explain the
-// choice. Maybe give me options." Measured on macOS (kit/design/tokens.md, "Why dark is
-// different"): faint in light, nearly solid in dark (98% on the window with focus).
+// and a light one inside. Outside, light's is 22%: "Let's go for the 22% option we already had."
+// Dark's is 90%, as the owner saw it all along; the entry keeps the two softer ones it was compared
+// with. The real windows have it from the theme (`shadow-window`, `window-rim`; kit/design/tokens.md,
+// "A window's edge is two lines"), not from here.
 //
-// The switch on the page: today's edge, then three strengths of dark's outside line; a slider for
-// each appearance goes between them. The hidden entries in Lab are the same scene, one for each
-// choice, for pictures.
+// The switch on the page: the edge before, then three strengths of dark's outside line; a slider for
+// each appearance goes between them.
 import type { FC } from "react";
 import { entry, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
@@ -27,7 +26,7 @@ import type { EdgeOutline } from "./edgeWindow.tsx";
 //
 
 /** What the switch shows; "custom" is a slider's own value, which no segment stands for. */
-type Choice = "today" | "solid" | "softer" | "same" | "custom";
+type Choice = "before" | "solid" | "softer" | "same" | "custom";
 
 //
 // Constants.
@@ -39,13 +38,12 @@ const OUTLINES = {
   same: { light: 0.22, dark: 0.22 },
 } satisfies Record<string, EdgeOutline>;
 const CHOICES: { value: Choice; label: Text }[] = [
-  { value: "today", label: t`Today` },
+  { value: "before", label: t`Before` },
   { value: "solid", label: t`Solid in Dark` },
   { value: "softer", label: t`Softer in Dark` },
   { value: "same", label: t`Same in Both` },
 ];
 const DATA = { db: `${FILES}\n${MESSAGES}`, now: NOW };
-const STILL = { ...DATA, group: "Lab/Fixtures", size: "content" as const, padding: 24, hidden: true };
 
 //
 // Style.
@@ -94,37 +92,37 @@ const Note = tiwi.text`
 //
 
 const WindowEdgeSwitch: FC = () => {
-  const { isToday, light, dark } = useKnobs({ isToday: false, ...OUTLINES.solid });
+  const { isBefore, light, dark } = useKnobs({ isBefore: false, ...OUTLINES.solid });
   const lightPercent = Math.round(light * 100);
   const darkPercent = Math.round(dark * 100);
 
   function onChoose(choice: Choice) {
-    if (choice === "today") setKnobs({ isToday: true });
-    else if (choice !== "custom") setKnobs({ isToday: false, ...OUTLINES[choice] });
+    if (choice === "before") setKnobs({ isBefore: true });
+    else if (choice !== "custom") setKnobs({ isBefore: false, ...OUTLINES[choice] });
   }
 
   return (
     <Page>
       <Controls>
-        <SegmentedControl label={t`Window edge`} options={CHOICES} value={isToday ? "today" : choiceOf({ light, dark })} testID="we-edge" onChange={onChoose} />
+        <SegmentedControl label={t`Window edge`} options={CHOICES} value={isBefore ? "before" : choiceOf({ light, dark })} testID="we-edge" onChange={onChoose} />
         <Control>
           <ControlName><Tr>Outer line, light</Tr></ControlName>
           <ControlSlider>
-            <Slider label={t`Outer line's opacity in light`} value={light} min={0} max={1} step={0.01} size="small" testID="we-light" onChange={v => setKnobs({ isToday: false, light: v })} />
+            <Slider label={t`Outer line's opacity in light`} value={light} min={0} max={1} step={0.01} size="small" testID="we-light" onChange={v => setKnobs({ isBefore: false, light: v })} />
           </ControlSlider>
           <ControlValue><Tr>{lightPercent}%</Tr></ControlValue>
         </Control>
         <Control>
           <ControlName><Tr>Outer line, dark</Tr></ControlName>
           <ControlSlider>
-            <Slider label={t`Outer line's opacity in dark`} value={dark} min={0} max={1} step={0.01} size="small" testID="we-dark" onChange={v => setKnobs({ isToday: false, dark: v })} />
+            <Slider label={t`Outer line's opacity in dark`} value={dark} min={0} max={1} step={0.01} size="small" testID="we-dark" onChange={v => setKnobs({ isBefore: false, dark: v })} />
           </ControlSlider>
           <ControlValue><Tr>{darkPercent}%</Tr></ControlValue>
         </Control>
       </Controls>
-      <EdgeScene outline={isToday ? undefined : { light, dark }} testID="we" />
+      <EdgeScene outline={isBefore ? undefined : { light, dark }} testID="we" />
       <Note>
-        <Tr>Two app windows with no title bar from the compositor, with the double line: black outside the window, light inside. The choices differ in dark only: the outer line at 90%, at 60%, or at light's 22%. Today: no line at all, in light or in dark. In dark, look at the front window's top edge over the sidebar behind it, then over the wallpaper on the right.</Tr>
+        <Tr>Two app windows with no title bar from the compositor, with the double line: black outside the window, light inside. The choices differ in dark only: the outer line at 90%, at 60%, or at light's 22%. Before: no line at all, in light or in dark. In dark, look at the front window's top edge over the sidebar behind it, then over the wallpaper on the right.</Tr>
       </Note>
     </Page>
   );
@@ -146,8 +144,3 @@ function choiceOf(outline: EdgeOutline): Choice {
 export const WindowEdgeEntry = entry("Window edge: an app window over another (compare)", () => <WindowEdgeSwitch />, {
   ...DATA, group: "Prototypes/Windows", size: "content", padding: 24,
 });
-
-export const EdgeToday = entry("Window edge: still, today", () => <EdgeScene testID="we-today" />, STILL);
-export const EdgeSolid = entry("Window edge: still, solid in dark", () => <EdgeScene outline={OUTLINES.solid} testID="we-solid" />, STILL);
-export const EdgeSofter = entry("Window edge: still, softer in dark", () => <EdgeScene outline={OUTLINES.softer} testID="we-softer" />, STILL);
-export const EdgeSame = entry("Window edge: still, same in both", () => <EdgeScene outline={OUTLINES.same} testID="we-same" />, STILL);
