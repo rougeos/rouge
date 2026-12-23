@@ -29,10 +29,10 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
-- **A menu opens out of a shell surface** (T879; [shell-surfaces.md](shell-surfaces.md), "Menus"). A
+- **New. A menu opens out of a shell surface** (T879; [shell-surfaces.md](shell-surfaces.md), "Menus"). A
   `Menu`, a `MenuBar` or a `ContextMenu` in a `<ShellSurface>` opens in a surface of its own, under a
   bar of any height, and has the keyboard while it is open, though the bar never takes it. Nothing
-  is written differently from a window. A screen reader does not read such a menu yet. **New.**
+  is written differently from a window. A screen reader does not read such a menu yet.
 
 - **New. An element can appear from, and leave to, a size you choose** (T310; docs/protocol.md,
   "From and to a size").
