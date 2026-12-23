@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { runInNewContext } from "node:vm";
 import { createElement as h, useState } from "react";
+import { until } from "./commits.mjs";
 
 // Inside the package (gitignored by node_modules), so `react` resolves from kit's node_modules.
 mkdirSync(fileURLToPath(new URL("../node_modules", import.meta.url)), { recursive: true });
@@ -52,16 +53,6 @@ globalThis.__kitHost = {
 };
 process.env.KIT_RUNS_WITHOUT_WINDOW = "1";
 const { render, stats, Window, collectWith, RELEASE_AFTER_MS } = await import(pathToFileURL(join(dir, "kept.mjs")).href);
-
-/** Waits for `isSo`, a turn of the event loop at a time. The limit is only for giving up. */
-const GIVE_UP_MS = 30_000;
-async function until(isSo, what) {
-  const end = performance.now() + GIVE_UP_MS;
-  while (!isSo()) {
-    assert.ok(performance.now() < end, `given up after ${GIVE_UP_MS / 1000} s waiting for ${what}`);
-    await new Promise((r) => setImmediate(r));
-  }
-}
 
 let setOpen;
 const App = () => {

@@ -13,6 +13,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { queryObjects, setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { createElement as h, useState } from "react";
+import { settled, useSettled } from "./commits.mjs";
 
 // Inside the package (gitignored by node_modules), so `react` resolves from kit's node_modules.
 mkdirSync(fileURLToPath(new URL("../node_modules", import.meta.url)), { recursive: true });
@@ -36,9 +37,6 @@ globalThis.__kitHost = {
 };
 const { render, stats, HostNode } = await import(pathToFileURL(join(dir, "reconciler.mjs")).href);
 
-// React removes a subtree in its commit and visits each of its host nodes afterwards, in the
-// passive effects it flushes after the commit: a few turns of the event loop.
-const settle = () => new Promise((r) => setTimeout(r, 30));
 setFlagsFromString("--expose-gc");
 const gc = runInNewContext("gc");
 const live = () => {
@@ -60,21 +58,20 @@ let setShown;
 const App = () => {
   const [isShown, show] = useState(false);
   setShown = show;
+  useSettled();
   return h("view", { id: "kept" }, h("text", null, "kept"), isShown ? h(Page) : null);
 };
 
 test("a removed subtree's host nodes are all forgotten, its root and every descendant", async () => {
-  render(h(App));
-  await settle();
+  await settled(() => render(h(App)));
   const before = stats.nodes;
   assert.ok(before >= 2, `the kept part is mounted (${before} nodes)`);
 
-  setShown(true);
-  await settle();
+  await settled(() => setShown(true));
   assert.equal(stats.nodes, before + 1 + 50 * 3, "the page's nodes are in the map while it is shown");
 
-  setShown(false);
-  await settle();
+  // React visits each of the page's host nodes after the commit that removes it.
+  await settled(() => setShown(false));
   assert.equal(stats.nodes, before, "the map is back to what it held before the page, exactly");
   assert.equal(live(), before, "and no host node of the page is still alive");
 });
@@ -82,18 +79,15 @@ test("a removed subtree's host nodes are all forgotten, its root and every desce
 test("thirty shows and removals leave the map where it started", async () => {
   const before = stats.nodes;
   for (let i = 0; i < 30; i++) {
-    setShown(true);
-    await settle();
-    setShown(false);
-    await settle();
+    await settled(() => setShown(true));
+    await settled(() => setShown(false));
   }
   assert.equal(stats.nodes, before);
   assert.equal(live(), before);
 });
 
 test("unmounting the whole tree forgets every host node", async () => {
-  render(null);
-  await settle();
+  await settled(() => render(null));
   assert.equal(stats.nodes, 0);
   assert.equal(live(), 0);
 });

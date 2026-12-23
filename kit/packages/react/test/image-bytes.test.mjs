@@ -11,6 +11,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createElement as h } from "react";
+import { settled, useSettled } from "./commits.mjs";
 
 mkdirSync(fileURLToPath(new URL("../node_modules", import.meta.url)), { recursive: true });
 const dir = mkdtempSync(fileURLToPath(new URL("../node_modules/.test-", import.meta.url)));
@@ -38,14 +39,15 @@ const { render } = await import(pathToFileURL(join(dir, "reconciler.mjs")).href)
 
 // React visits what a commit removed in the passive effects it flushes after it, and what nothing
 // uses is dropped with the batch after that: a line of text that changes sends one.
-const settle = () => new Promise((r) => setTimeout(r, 30));
+const Pictures = ({ line, images }) => {
+  useSettled();
+  return h("view", null, h("text", null, line), images);
+};
 let batches = 0;
 const show = async (...images) => {
   const pictures = images.map(([key, bytes, label]) => h("image", { key, label, image: { source: { bytes } } }));
-  render(h("view", null, h("text", null, "before"), pictures));
-  await settle();
-  render(h("view", null, h("text", null, `batch ${++batches}`), pictures));
-  await settle();
+  await settled(() => render(h(Pictures, { line: "before", images: pictures })));
+  await settled(() => render(h(Pictures, { line: `batch ${++batches}`, images: pictures })));
 };
 
 test("bytes shown by two elements stay until the second has gone, however often the first has rendered", async () => {
