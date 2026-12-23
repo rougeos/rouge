@@ -18,7 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
-from kitapp import App, centre, pointer, window_rect  # noqa: E402
+from kitapp import App, centre, pointer, send_input, window_rect  # noqa: E402
 from behaviour import bounds, check, click, failures, focused, key, node, out, text_in  # noqa: E402
 
 
@@ -200,18 +200,21 @@ def resize_late_app_checks(a):
     at the pointer's last move handled before it began, the header and the rows together, and no
     frame goes back, the release included; Escape gives the width back."""
     widths = lambda: [int(x) for x in out(a, "widths").split(",")]
+    # Without the pause `pointer` makes after each event, in which the app would catch up.
+    raw = lambda *c: send_input(" ".join(str(v) for v in c) + "\n")
     a.action("slow-widths")
     a.inspect.idle(5)
     w0, start = widths(), bounds(a, "r-h-size")[0]
     x, y = (int(v) for v in centre(a, "r-resize-modified"))
-    pointer("move", x, y)
+    raw("move", x, y)
     time.sleep(0.15)
     a.inspect.call("lists", record=True)
-    pointer("down")
+    raw("down")
+    time.sleep(0.1)
     for i in range(1, 21):
-        pointer("move", x + 3 * i, y)
-        time.sleep(1 / 30)
-    pointer("up")
+        raw("move", x + 3 * i, y)
+        time.sleep(1 / 60)
+    raw("up")
     until = time.time() + 5
     while time.time() < until and widths()[1] != w0[1] + 60:
         time.sleep(0.05)
@@ -236,15 +239,16 @@ def resize_late_app_checks(a):
           and widths() == [w0[0], w0[1] + 60, w0[2]] and bounds(a, "r-h-size")[0] == start + 60,
           {"moves": len(moves), "frames": len(drawn), "behind": behind[:5], "back": back[:5], "apart": apart[:5], "widths": [w0, widths()]})
     x += 60
-    pointer("move", x, y)
-    pointer("down")
+    raw("move", x, y)
+    raw("down")
+    time.sleep(0.1)
     for i in range(1, 11):
-        pointer("move", x - 6 * i, y)
+        raw("move", x - 6 * i, y)
         time.sleep(1 / 60)
     time.sleep(0.3)
     moved = widths()
     key("Escape")
-    pointer("up")
+    raw("up")
     a.inspect.idle(5)
     time.sleep(0.3)
     check("table.resize.escape-restores", moved[1] == w0[1] and widths()[1] == w0[1] + 60 and bounds(a, "r-h-size")[0] == start + 60,
