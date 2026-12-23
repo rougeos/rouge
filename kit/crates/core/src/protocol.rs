@@ -119,6 +119,9 @@ pub enum Op {
     /// it, and answered by [`Event::FocusedFirst`] with the same `ask`. When nothing can take the
     /// focus, neither the focus nor any scroll moves.
     FocusFirst { id: NodeId, ask: u64 },
+    /// Ask where what has the keyboard's focus inside a node is, in the frame now on screen,
+    /// answered by [`Event::FocusPlace`] with the same `ask`.
+    FocusPlace { id: NodeId, ask: u64 },
     /// Replace `delete` records of a template list from `start` with `records` (a splice), which
     /// name their icons among `drawings` ([`StyleTable::expand_records`]).
     Records { id: NodeId, start: usize, delete: usize, records: Vec<Value>, drawings: Vec<Arc<Drawing>> },
@@ -332,6 +335,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
             "it" => Op::InsertText { id: id_at(a, 1)?, text: a.get(2).and_then(Value::as_str).ok_or("it: no text")?.to_string() },
             "rv" => Op::Reveal { id: id_at(a, 1)? },
             "ff" => Op::FocusFirst { id: id_at(a, 1)?, ask: u64_at(a, 2) },
+            "fp" => Op::FocusPlace { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "rd" => {
                 // Taken, not copied: a folder's records are nearly all of its batch.
                 let mut records = match a.get_mut(4).map(Value::take) {
@@ -372,6 +376,7 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::InsertText { id, text } => json!(["it", id, text]),
             Op::Reveal { id } => json!(["rv", id]),
             Op::FocusFirst { id, ask } => json!(["ff", id, ask]),
+            Op::FocusPlace { id, ask } => json!(["fp", id, ask]),
             Op::Records { id, start, delete, records, .. } => json!(["rd", id, start, delete, records]),
             Op::SetValue { name, value } => json!(["sv", name, value]),
             Op::Commands { doc } => json!(["cm", doc]),
@@ -504,6 +509,17 @@ pub enum Event {
     /// and so was given it.
     #[serde(rename = "focusedfirst")]
     FocusedFirst { ask: u64, found: bool },
+    /// The answer to [`Op::FocusPlace`] `ask`: `x`, `y`, width and height of what has the focus,
+    /// in window points, whole (`rect`) and what the areas around it leave of it in view
+    /// (`visible`); both absent when nothing in the node has the focus.
+    #[serde(rename = "focusplace")]
+    FocusPlace {
+        ask: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        rect: Option<[f32; 4]>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        visible: Option<[f32; 4]>,
+    },
     /// The frame containing batch `seq` is on screen; `ms` is wall-clock milliseconds.
     #[serde(rename = "presented")]
     Presented { seq: u64, ms: f64 },
