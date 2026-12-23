@@ -9833,6 +9833,7 @@ def shadow_reach(renderer, target, work):
 
     T1021: the shadow made in code is not seen through a see-through window:
     beside each side and in each corner, inside, it is as light as its body.
+    T1048: nor is a painter's, which is painted under the window too.
 
     T795: the pieces of the shadow meet with no step. With a shadow as the
     design states it, over one light color, at 1.25, 1.5 and 1.75 (and at 1
@@ -9917,10 +9918,12 @@ def shadow_reach(renderer, target, work):
             pr.close()
             stop(comp, log)
 
-    def under(scale):
-        # A see-through window over one color, with no painter (T1021).
-        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-shadow-under-{scale}", env,
-                                     ("--no-shell-folders",) + (("--scale", str(scale)) if scale != 1 else ()))
+    def under(scale, painted):
+        # A see-through window over one color, with no painter (T1021), and with one whose shadow is
+        # black and is painted under the window too (T1048).
+        shell = ("--shell", f"{tp} --set a --shadow-under") if painted else ()
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-shadow-under-{scale}{'-painted' if painted else ''}", env,
+                                     ("--no-shell-folders",) + shell + (("--scale", str(scale)) if scale != 1 else ()))
         pr = Probe(target, cenv)
         try:
             pr("toplevel 240 160 80ffffff")
@@ -9930,8 +9933,10 @@ def shadow_reach(renderer, target, work):
             px = lambda v: math.floor(v * scale + 0.5)
             x0, y0, x1, y1 = px(w["x"]), px(w["y"]), px(w["x"] + 240), px(w["y"] + 160)
             pic = lambda: png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
-            # Its shadow is there, beside it.
-            there = wait_for(lambda: sum(pixel(pic(), x0 - px(3), (y0 + y1) // 2)) < sum(BACK) - 15, 5)
+            # Its shadow is there, beside it: the painter's, 20 points out too, where the one made in
+            # code does not reach.
+            beside = lambda d: pixel(pic(), x0 - px(d), (y0 + y1) // 2)
+            there = wait_for((lambda: close(beside(20), BLACK)) if painted else (lambda: sum(beside(3)) < sum(BACK) - 15), 5)
             rows = pic()
             # Beside the pointer, which stands in the middle.
             body = pixel(rows, x0 + px(60), y0 + px(50))
@@ -9940,13 +9945,15 @@ def shadow_reach(renderer, target, work):
                       "top left": (x0 + c, y0 + c), "top right": (x1 - 1 - c, y0 + c), "bottom left": (x0 + c, y1 - 1 - c), "bottom right": (x1 - 1 - c, y1 - 1 - c)}
             off = {k: pixel(rows, *p) for k, p in inside.items() if not close(pixel(rows, *p), body, 1)}
             check(there and close(body, over("80ffffff", BACK), 2) and not off,
-                  f"{renderer} at {scale}x: with no painter, a see-through window is as light at its sides and corners as in its body, {body}: {off or 'all eight'} (T1021)")
+                  f"{renderer} at {scale}x: with {'a painter that paints the shadow under it too' if painted else 'no painter'}, a see-through window is as light "
+                  f"at its sides and corners as in its body, {body}: {off or 'all eight'}{'' if there else ', no shadow beside it'} ({'T1048' if painted else 'T1021'})")
         finally:
             pr.close()
             stop(comp, log)
 
     for scale in (1, 1.5, 2):
-        under(scale)
+        under(scale, False)
+        under(scale, True)
     for scale in (1, 2):
         case("design", scale, f"{tp} --set a --shadow-reach 59", accepted)
         case("refused", scale, f"{tp} --set a --shadow-reach 140", made_in_code("a shadow refused"))
