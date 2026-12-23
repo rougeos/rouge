@@ -168,6 +168,8 @@ What it costs, size-optimized and stripped (2026-12-23):
 - The file is 927 KB with every language, 231 KB of it when compressed (zstd), and 180 KB with
   sixteen. Nine formats out of it take 32 KB of a program's own memory; the rest is the file's,
   shared.
+- A program that opens no file carries no formatter. It is still built with the crates they are in:
+  74 instead of 47, 10 s more from nothing on four processors.
 - A number takes 0.8 µs, a list 1.1 µs, a date 5 µs and a relative time 6 µs. So nothing is kept
   from one to the next.
 
@@ -201,7 +203,7 @@ same. The others:
 - in one the order: a long date with its weekday in Persian is day, month, year here, and year, month,
   day there;
 - **the percent sign in Arabic and Persian digits is `%`, where it should be `٪`**: a fault of
-  `icu_experimental`;
+  `icu_experimental`, on [the list](../../../os/docs/upstream.md) of what could be reported;
 - a short date in the Thai calendar has the whole year, and a currency in Swiss German its sign
   (`€-1'234.50`) where `Intl` writes its code.
 
