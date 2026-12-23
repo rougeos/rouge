@@ -220,7 +220,8 @@ Check two windows on the same folder, Back and Forward, revisiting from the side
 
 ## Open
 
-- **Thumbnail budget (T524, T758, T934, T938).** With a 30 MiB test database and a 4:3 image at 2×, Files could keep 9,392 list thumbnails or 268 large icons. The two views compete for space. The budget, how to share it and reuse by Quick Look remain open.
+- **Thumbnail budget (T524, T758, T934, T938).** With a 30 MiB test database and a 4:3 image at 2×, Files could keep 9,392 list thumbnails or 268 large icons. In a separate test with a 2 MiB allowance for compressed images, protecting space for the list kept all 60 list thumbnails and 39 large icons. Keeping only the most recently used images left 41 large icons and no list thumbnails. Returning to the full list took 46 ms with protection and 233 ms without. These are medians of three trials in temporary storage with generated JPEGs. The proposed starting limit is 32 MiB including overhead, with up to a quarter protected for the list and unused space available to either view. The limit and reuse by Quick Look remain open.
+- **Thumbnail removal (Q525, T939).** A cached picture can remain after the original disappears. The current proposal drops the entry when Files learns the original was deleted or access was revoked. Temporary absence, such as an unplugged drive, would leave the entry subject to ordinary eviction. The existing check before display applies either way.
 - **Folder views (T637, Q507).** [Compare the options](#folder-sort-options) for how long a local sort should last and what a person can explicitly save as a default.
 
 - **Cloud storage (Q209).** The owner included Files in the [adapter discussion](19-adapters.md) on 2026-12-21. How other apps open a cloud item, offline access and the scope of backups remain open.
