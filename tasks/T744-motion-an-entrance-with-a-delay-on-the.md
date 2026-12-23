@@ -5,7 +5,7 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:04Z
+updated: 2026-12-23T12:27Z
 ---
 
 ## Goal
@@ -53,3 +53,5 @@ The renderer has such a delay on its own clock. The framework does not pass it o
 - 2026-12-23T12:04Z The hosted run on 02a02aa6d (51321922139) passed: debug check, macOS, build, conformance, unit and pictures, the four behaviour jobs and the compositor, on arm64. The x86_64 build was still going at 12:01Z and does not decide the run. Ready for the coordinator to read and land.
 - 2026-12-23T12:04Z checked: Built in the core, the backend and both style resolvers; the fade's first frame comes within one frame of the 40 ms set, in a check that fails with a timer
 - 2026-12-23T12:04Z Item 2 ticked on the hosted conformance job. Measured on Linux in the joint run (51322932182), which carries the same code: the fade starts 38.1 ms after the element appears for 40 asked; the same content put there by the app's own 40 ms timer starts at 114.2 ms, so the check fails with a timer.
+- 2026-12-23T12:23Z On main as d8d15cb4c (the coordinator, 12:23Z). Told the notification column's agent, with how it is written; item 3 waits for their measurement.
+- 2026-12-23T12:27Z The notification column is on the delay, on its own branch (its agent, 12:27Z): both timers are gone, with no workaround. Item 3 waits for its measurement, in line on the build machine.

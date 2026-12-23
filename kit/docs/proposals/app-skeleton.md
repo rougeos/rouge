@@ -814,8 +814,8 @@ When this proposal's first build stage is done (T244's last item):
   package`, the experiment of section 4.
 - The system apps as image elements (with the base system's coordinator; T210 and T074's element).
 - An app on our own image from a development folder, in a VM (`kit-app dev --vm`, `--sandboxed`).
-- A data folder interface for apps (`appDataDir()` and the SQLite file in it) and portal clients
-  (file chooser first; the framework has none).
+- Portal clients (file chooser first; the framework has none). The app's own folders are built:
+  `appFolders()` in `@rouge-kit/system` (T757).
 - The interface version (section 5).
 - Localization's tooling (Q86, T165), the extra windows (spec 13's gaps), and everything a real
   app will find the framework lacks.

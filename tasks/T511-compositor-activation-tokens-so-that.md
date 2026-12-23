@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T11:56Z
+updated: 2026-12-23T12:21Z
 ---
 
 ## Goal
@@ -127,3 +127,9 @@ Lean: 1
   - Tried with a stand-in terminal: the process's parents alone miss a program left behind by its shell or script, and the desktop's own opener. The parents of its session's leader find those too.
   - Still missed: `setsid -f` and `systemd-run --user`. To be tried: a multiplexer, a container's shell, a terminal in a sandbox.
   - The outside reader's low findings on ruling 4 are fixed for the same branch, with unit tests: never more than 1,024 tokens in all, and a used or expired press gives no more than none.
+- 2026-12-23T12:21Z Step 1: `main` is merged into the landing branch and pushed, 5c45b4de0. This takes the place of 69e9e71c4.
+  - Tokens are now counted by who a client is, with T609's key: a process, or an app with all its processes and sandboxes.
+  - The protocol is in the compositor's list of what is offered to whom, "to all", as the owner ruled. A global missing from that list goes to the shell only, so without this line no app could have asked for a token.
+  - On the merged tree, 191 unit tests pass, and the four steps the two tasks share pass on both renderers.
+  - The whole headless check and the framework's launch parts are running.
+  - Step 2 is saved as a local commit and stands aside until step 1 has landed.

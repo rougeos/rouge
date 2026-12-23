@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:09Z
+updated: 2026-12-23T12:59Z
 parent: T634
 preview: canvas kit/t754-edit-name: Table: a name edited in its row
 ---
@@ -64,3 +64,9 @@ Please coordinate the smallest usable Kit interface with the Files design agent.
   - A row with a field keeps its own name for assistive technology; before, it took the field's label.
   - lists.md, the components' README and changes.md written.
   - T734's branch would meet this one only in changes.md. It is merged once it is on main.
+- 2026-12-23T12:23Z T734 is on main and merged here: one conflict, in changes.md, both notes kept. A plain test more holds that an open edit reads no row again and sends no record but the selected one's (table-records, 5 of 5; the components' plain tests, 73). The queued remote job was stopped for one at the new head.
+- 2026-12-23T12:59Z Remote job 20261223-122316-482c passed at dec65d9c3, with T734 merged in.
+  - The name edit 24 of 24, twice; the four table parts beside it 125 PASS, none failed.
+  - The pictures of the 13 table entries at scales 1 and 2: 14 checks of the edit and 18 of the icons' ink at each.
+  - The plain tests of the components (73) and of the renderer's package (51), and the types.
+  - Not run: any hosted run, and the keyboard on a Mac. The design waits for the owner, in T634.
