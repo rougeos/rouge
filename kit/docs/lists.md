@@ -97,10 +97,10 @@ Which list to use, and why, is in the next section.
    stops waiting and the window is drawn busy (dimmed, a loader, no input) until the app's next
    batch (docs/threads.md, "Busy state"). Without it a script stuck in a loop would freeze the
    whole window.
-5. **With the app on the interface thread** (the default, docs/threads.md), steps 2 and 3 are
-   the same code, but there is nothing to wait for: `rows` is emitted as a direct call into the
-   app, which answers before the call returns. The cost of rows is then the app's render time,
-   inside the frame.
+5. **With the app on the interface thread** (an option; a worker is the default, docs/threads.md),
+   steps 2 and 3 are the same code, but there is nothing to wait for: `rows` is emitted as a
+   direct call into the app, which answers before the call returns. The cost of rows is then the
+   app's render time, inside the frame.
 
 Files: `crates/backend-rune/src/rows.rs` (the wait and the small tree), the `vlist` arm of
 `crates/backend-rune/src/view.rs`, `packages/react/src/virtualList.tsx`, and the `rows` case in
@@ -146,6 +146,10 @@ spec 10). The core instantiates a row while drawing from the template and the re
 them with the same code as any other node, so a template row looks, animates and is reached by
 assistive technology exactly as the same elements sent one by one. Rows keep their nodes by
 record key while the record is unchanged, so a commit or a scroll back does not rebuild them.
+
+`List` makes the records from its items, and sends those that differ, field by field, from what it
+sent before. So an app may make its items anew at each render (`rows.map(…)`), with localized titles:
+only the rows that show something else are sent (T926).
 
 **What a template cannot express** is an error at that first render, naming the element and the
 reason: a component that uses hooks, a field inside a computed style object, an event other than
