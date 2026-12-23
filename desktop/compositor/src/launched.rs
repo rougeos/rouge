@@ -300,7 +300,7 @@ mod tests {
         // This process is the app, and starts a program right after a press.
         let me = Process::connected_now(std::process::id() as libc::pid_t);
         let (mut presses, now) = (crate::activation::Presses::default(), std::time::Instant::now());
-        presses.pressed(now, step_now(), false);
+        presses.pressed(now, step_now(), crate::activation::Stroke::Command);
         presses.sent((), 1);
         let mut program = std::process::Command::new("sleep").arg("60").spawn().unwrap();
         let client = Process::connected_now(program.id() as libc::pid_t);
