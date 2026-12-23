@@ -131,8 +131,8 @@ owner's design round, with the dock (T780).
 | A new window of the app that press went to, the press still good and not typing (a control in a window behind, or in the bar) | yes, and it uses the press |
 | A new window of a client whose window went with the keyboard, nothing pressed since, within 10 s of the last that went (a splash screen, then the app's window) | yes: one, however many went. One that opens while a menu or a held button has the input opens as any does then, on top without the keyboard, and another may still follow |
 | A dialog of a client that does not have the keyboard | no. It opens above its parent, with the mark |
-| A dialog whose parent is another app's window, and the parent has the keyboard (the file dialog, T625): **not built** | yes, unless the person is typing there. Then it opens above its parent, with the mark |
-| The same, and the parent does not have the keyboard: **not built** | no. It opens above its parent, with the mark |
+| A dialog whose parent is another app's window (the file dialog, T625, T664), and the parent or another dialog of it has the keyboard | yes, unless the person is typing there. Then it opens above its parent, with the mark |
+| The same, and the keyboard is elsewhere, also in a window of the dialog's own app | no. It opens above its parent, with the mark |
 | A popup | as today: only by its grab, with a press of its own |
 | Any, while a layer surface holds the keyboard | no, as today |
 | Any, while the screen is locked | never |

@@ -750,18 +750,47 @@ impl Dialogs {
                 }
                 "ok".into()
             }
-            // Many small windows with these flags, one in another with `chain`.
+            // Many small windows with these flags, shown together: over the
+            // main one, each over the last (`chain`), or over none (`alone`).
             ["many", n, flags @ ..] => {
-                for i in 0..n.parse::<usize>().unwrap() {
-                    let (name, over) = (format!("m{i}"), if i > 0 && flags.contains(&"chain") { format!("over=m{}", i - 1) } else { "over=main".into() });
-                    let mut all = vec!["open", &name, "40", "30", "8855aa", &over];
+                let n: usize = n.parse().unwrap();
+                for i in 0..n {
+                    let name = format!("m{i}");
+                    let over = if i > 0 && flags.contains(&"chain") { format!("over=m{}", i - 1) } else { "over=main".into() };
+                    let mut all = vec!["open", &name, "40", "30", "8855aa", "later"];
+                    all.extend((!flags.contains(&"alone") && !flags.contains(&"chain")).then_some(over.as_str()));
                     all.extend(flags);
                     self.command(cx, main, &all);
+                    let win = &mut self.windows.get_mut(&name).unwrap().win;
+                    win.surface.commit();
+                    if flags.contains(&"chain") {
+                        // A parent is one that is shown.
+                        cx.roundtrip();
+                        self.command(cx, main, &["over", &name, over.trim_start_matches("over=")]);
+                    }
+                    if flags.contains(&"chain") || i % 100 == 99 || i == n - 1 {
+                        cx.roundtrip();
+                        for j in if flags.contains(&"chain") { i } else { i / 100 * 100 }..=i {
+                            let win = &mut self.windows.get_mut(&format!("m{j}")).unwrap().win;
+                            cx.draw(win);
+                            win.surface.commit();
+                        }
+                        cx.roundtrip();
+                    }
                 }
                 "ok".into()
             }
             ["show", name] => {
                 cx.map(&mut self.windows.get_mut(*name).unwrap().win, false);
+                "ok".into()
+            }
+            // Drawn at the size it was last told.
+            ["fit", name] => {
+                let wn = &mut self.windows.get_mut(*name).unwrap().win;
+                (wn.w, wn.h) = cx.state.size;
+                cx.draw(wn);
+                wn.surface.commit();
+                cx.roundtrip();
                 "ok".into()
             }
             ["hide", name] => {
@@ -804,7 +833,14 @@ impl Dialogs {
                 cx.roundtrip();
                 "ok".into()
             }
-            // The objects of windows that have gone are used and destroyed.
+            // The objects of windows that have gone are used, and destroyed.
+            ["old", "mark"] => {
+                for o in &self.old {
+                    o.set_modal();
+                }
+                cx.roundtrip();
+                "ok".into()
+            }
             ["old"] => {
                 for o in self.old.drain(..) {
                     o.set_modal();
@@ -3178,8 +3214,13 @@ impl Ctx {
             // SAFETY: two pollfds on the stack.
             let n = unsafe { libc::poll(pfds.as_mut_ptr(), 2, -1) };
             if n > 0 && pfds[1].revents != 0 {
-                if guard.read().is_err() {
-                    return;
+                // (Nothing for an object of ours, an id that is free again: the
+                // library says that it would block. Taken as the end, the
+                // probe answered no ping until its next command.)
+                match guard.read() {
+                    Err(wayland_client::backend::WaylandError::Io(e)) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+                    Err(_) => return,
+                    Ok(_) => {}
                 }
             } else {
                 drop(guard);

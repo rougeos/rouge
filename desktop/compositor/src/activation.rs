@@ -583,9 +583,11 @@ impl Comp {
         // program started for it. A press that was typing is neither
         // (`launching`): its app opens windows in front while it has the
         // keyboard, and not once the person's own click has brought another
-        // window forward.
+        // window forward. Nor is a press in a window of its own app one for a
+        // dialog of another app's window (T664): the person was in that one.
         let client = surface.client();
-        let its = a.presses.launching(Instant::now(), a.life).filter(|(_, to, _)| client.as_ref().is_some_and(|c| c.id() == **to)).map(|(n, ..)| n);
+        let is_others = self.is_of_another_app(window);
+        let its = a.presses.launching(Instant::now(), a.life).filter(|(_, to, _)| !is_others && client.as_ref().is_some_and(|c| c.id() == **to)).map(|(n, ..)| n);
         if its.is_some() {
             self.activation_use(its, surface);
             return;

@@ -338,7 +338,8 @@ impl Comp {
 
     /// If a dialog holds its window, or does once it is shown: the window's
     /// popups close, with the grab of a menu. Everything else the person began
-    /// there ends as it began.
+    /// there ends as it began: a button's grab by its release, resting fingers
+    /// and a glide as the pointer leaves (`refresh_pointer_focus`).
     pub fn hold_begins(&mut self, dialog: &Window) {
         if !is_modal(dialog) || !self.answering(dialog) {
             return;
@@ -357,11 +358,6 @@ impl Comp {
         let popups: Vec<_> = PopupManager::popups_for_surface(&root).map(|(p, _)| p).collect();
         for p in popups {
             let _ = PopupManager::dismiss_popup(&root, &p);
-        }
-        // Fingers that rest there, and a glide.
-        let under = self.seat.get_pointer().and_then(|p| p.current_focus()).and_then(|s| self.window_of(&s));
-        if under.as_ref() == Some(&held) {
-            self.cancel_hold();
         }
     }
 

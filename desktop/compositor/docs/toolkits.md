@@ -348,6 +348,9 @@ Each case prints one JSON line:
 - `after`: its travel in the 2.5 s after the stop;
 - `follow`: the ratio and the best-fitting delay.
 
+`dialogs.py` beside it asks a third question of the same programs (T664): what their modal dialogs do
+once the compositor offers `xdg-foreign` and `xdg-dialog`, in a sandbox too. RESULT
+
 It is not in the desktop workflow: 456 MB and about two minutes on every run (the coordinator,
 2026-12-22). The workflow runs the `toolkits` and `glides` steps of the headless check, with stand-ins.
 This one is run by hand, on a build machine. Run it at a release of one of these toolkits, and with any

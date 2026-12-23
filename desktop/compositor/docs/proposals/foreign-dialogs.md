@@ -1,26 +1,27 @@
 # A dialog that belongs to another app's window (T664)
 
-**Status: proposed, 2026-12-23.** No code is written yet. This is the compositor's half: what it offers, and what it
-does with a dialog and the window it belongs to. What the dialog shows is Files' and the framework's
+**Status: accepted by the kit coordinator, 2026-12-23, and built** (`src/foreign.rs`, `src/dialogs.rs`). This is the
+compositor's half: what it offers, and what it does with a dialog and the window it belongs to. What the dialog shows is Files' and the framework's
 (`kit/docs/proposals/file-dialogs.md`, section 7).
 
 **(R)** marks what was read in the source or a public document. **(U)** marks what is not verified. The rest is design.
 
 ## In short
 
-- An app can give out a handle of its window. Another program can then place its own window above that one. Both
-  protocols are standard, and every app may use them.
+- An app can give out a handle of its window. Another program can then place its own window above that one. The
+  protocols are standard.
+- Every app may give out a handle. Only a program outside a sandbox may use one.
 - A modal dialog **holds** the window it belongs to. The window takes no press, never gets the keyboard, and a press on
   it brings the dialog forward.
 - The hold is never stored. It is worked out from what is on the screen each time it is needed, so no missed event can
   leave a window locked.
-- An app in a sandbox can never hold another app's window, nor take the keyboard from it. It gets the place above it.
 
 ## 1. The two protocols
 
 | Protocol | What it gives | Offered to |
 | --- | --- | --- |
-| `xdg-foreign` v2 | a window's handle, given out by its app and used by another | every app |
+| `xdg-foreign` v2, the exporter | an app gives out a handle of its window | every app |
+| `xdg-foreign` v2, the importer | a program uses a handle of another app's window | programs outside a sandbox |
 | `xdg-dialog` v1 | a window says that it is a dialog, and that it is modal | every app |
 
 **What a handle is.** 32 random letters and digits from a generator made for secrets, about 190 bits, as an activation
@@ -33,7 +34,7 @@ shown again **(R)**.
 **What someone who has a handle can do:**
 
 - place windows of their own above that window;
-- hold it, if they may (section 4);
+- hold it (section 4);
 - learn when the handle ends.
 
 Nothing else: no picture, size, place, title or name of the app, and no way to move, resize or close it.
@@ -66,7 +67,7 @@ library is what we avoid.
 
 ## 2. The hold
 
-**A window is held while a modal dialog of its own is on the screen, may hold it (section 4), and its app answers.**
+**A window is held while a modal dialog of its own is on the screen and its app answers.**
 
 | | What happens |
 | --- | --- |
@@ -86,10 +87,26 @@ asked. Without this, a dialog that hangs would be found out only by a press on t
 **When the app answers again** the window is held again. If the person is in the window by then, it keeps the keyboard
 as described next.
 
-**One case differs from "no key from the moment it is shown".** If the person is typing in the window as the dialog
-appears, the dialog opens without the keyboard (D225). Their keys then still go to the window, until the next press on
-either of the two. Otherwise the letters would go nowhere, in the middle of a word. A window that is held never *gets*
-the keyboard; one that has it is not robbed of it while the person types.
+**There is one exception, and it is for the person who types.** If they are typing in the window as the dialog appears,
+the dialog opens without the keyboard (D225). Their keys then still go to the window, until the next press on either of
+the two.
+
+- Why: the letters would otherwise go nowhere, or into the dialog, in the middle of a word.
+- What stays: a window that is held never *gets* the keyboard. One that has it is not robbed of it while the person
+  types.
+
+**What was begun before the hold ends as it began.** Only new presses are held.
+
+| Under way as the dialog appears | What the app gets |
+| --- | --- |
+| A button that is down | its movements and its release. A second button, or a scroll, goes nowhere |
+| A drag out of the window | it goes on, and ends where the person lets go |
+| A key that is down | the keyboard leaves, if the dialog takes it |
+| Fingers that rest on the touchpad | their end, as cancelled; a glide ends too |
+| A menu | it closes |
+
+**The lock screen and the system's prompts are above all of it.** A surface of the system that has the keyboard for
+itself keeps it: from the dialog as it appears, from a press on the held window, and as the dialog closes.
 
 ### Closing, moving and resizing a held window
 
@@ -102,11 +119,15 @@ the keyboard; one that has it is not robbed of it while the person types.
 The compositor has no shortcut of its own for closing a window. The app's shortcut goes to the dialog, which has the
 keyboard, and closes that.
 
-This changes the file dialogs' page, which says that the window can be closed from its frame.
+**Quitting the app is another matter.** The menu bar's Quit and the dock's are never held. If the app then asks "Save
+changes?", that is a second dialog of the same window, in front of the first.
+
+A press on the close button counts as a press on the window, so it also finds out a dialog whose app does not answer.
 
 **The rest of our frame works:** the bar moves it, the edges resize it, zoom zooms. None of these is the app's to answer
-for. A window that draws its own title bar cannot be moved by that bar while it is held, because the bar is the app's
-content. The modifier drag still moves it.
+for. A window that draws its own bar is moved by it too, if it has told the compositor where that bar is, as our own
+apps do. One that has not cannot be moved by it while it is held, because the bar is the app's content. The modifier
+drag still moves it.
 
 ## 3. Several dialogs of one window
 
@@ -125,13 +146,17 @@ dialog can end up behind its own window.
 **The danger:** a program that has a handle opens a modal dialog of one transparent pixel. The window is locked, and
 nothing on the screen says why.
 
-| Whose dialog | Above the window | Holds it, and may take the keyboard from it |
-| --- | --- | --- |
-| The app's own | yes | yes |
-| Another program's, outside any sandbox | yes | yes |
-| Another app's, in a sandbox | yes | **no** |
+| Whose dialog | Above the window, and holds it |
+| --- | --- |
+| The app's own | yes |
+| Another program's, outside any sandbox | yes |
+| Another app's, in a sandbox | **no: it cannot use a handle at all** |
 
 The first row is safe because an app can only lock itself.
+
+The last row is the coordinator's, narrower than first proposed. An app in a sandbox has to give its handle out, for the
+portal. Nothing it needs asks it to place a window above another app's, and a stranger's window above one's own is no
+small thing to a person. If an app needs it one day, that is a question for the owner.
 
 **This is wider than "only our own services", on purpose.** Files is an ordinary program of the person's, and the
 compositor does not start it. Anything that would tell it from another such program, its name, its unit or its file, can
@@ -153,8 +178,8 @@ The rule is D225's, in the two rows of `activation.md` that are marked "not buil
 - **The window has the keyboard and the person is not typing:** the dialog takes it.
 - **Otherwise:** it opens above its window without the keyboard, and asks for attention.
 
-A dialog that may not hold (section 4) is always the second case. Otherwise a handle would be a way to take the
-keyboard.
+A dialog goes by the window it belongs to, not by its own app. The person may be in a window of Files as another app's
+file dialog appears: that dialog does not come forward for it.
 
 **The token.** The portal's file request has none: its public description, version 4, lists no such option **(R)**. So
 the dialog of an app that asks through the portal always goes by the rule above. If Files is given a token by another
@@ -170,7 +195,9 @@ that window. If the person is elsewhere, nothing moves.
 that is too large is fitted, as every new window is. A second dialog of the same window goes one step (32 points) down
 and to the right, so that it does not hide the first.
 
-**It moves along when its window is moved.** Moving the dialog moves only the dialog.
+**It moves along when its window is moved,** if it is modal. Moving the dialog moves only the dialog. When the move ends,
+a dialog that is not whole inside the usable screen comes back by as little as needed. Its window stays where the person
+put it.
 
 | System | Documented |
 | --- | --- |
@@ -183,13 +210,12 @@ Why along: the held window and its dialog are one thing to the person (D63). Why
 person may need to read what is under it.
 
 **A fullscreen window** stays fullscreen under its dialog: the menu bar does not appear because a dialog has opened.
-Today only the front window counts for that, so this needs a line of its own.
 
 ## 7. Our own second windows (T820)
 
 They use the same hold, without a handle. What they need:
 
-- **From the compositor:** nothing more than the above. A dialog of the same app always may hold.
+- **From the compositor:** nothing more than the above.
 - **From the framework:** a window that names its parent and says that it is modal, both before it is first shown; and a
   way to drop the mark while it is shown, for when the app's own code hangs.
 - **From the renderer:** both requests are there for a parent of the same process (**R**, in an earlier commit of our
@@ -205,34 +231,52 @@ should be lost by it. It is measured with the programs in `test/toolkits` before
 
 ## 9. The checks
 
-Each is seen to fail with its cause put in. On both painters where a picture is compared.
+The step `dialogs` of `test/headless-check.py`. Each check was seen to fail with its cause put in. The place is checked
+with both painters, the rest once.
 
-1. **Handles:** used by another client; a wrong one, one too long, one of a closed window, one withdrawn; the 65th of an
-   app, while another app's still works; none in the log.
-2. **Several dialogs:** two of one handle, and two handles of one window. The handle goes: all are let go. One modal
-   dialog closes: still held. The last one closes: free.
-3. **The hold:** press, scroll, hover, key and drop; an open menu; the app's other window, the bar and the desktop stay
-   free.
-4. **Its end:** the dialog closes; drops the mark; its client is killed; its client stops answering, found by a press
-   on the *held* window; and it answers again.
-5. **Close, move, resize, zoom** of a held window.
-6. **Who:** the same dialog from a sandboxed client holds nothing and gets no keyboard, but is above.
-7. **The keyboard:** each row of section 5; typing as the dialog opens; back to the window, and not when the person is
-   elsewhere.
-8. **The place:** at every edge, over a window half off the screen, too large, a second one, a fullscreen window, at
-   1.5.
-9. **Hostile orders:** a window and its parent destroyed in every order; loops, 33 deep, two chains joined; a dialog
-   object used after its window. The compositor must not end or hang.
-10. **Work:** 1,000 windows of one app with parents, a raise of the lowest.
+1. **The place:** at every edge, over a window half off the screen, too large, a second one, over a fullscreen window
+   that stays above the bar; moving along, and coming back at the move's end. At 1 and at 1.5.
+2. **Handles:** used by another client; a wrong one, one too long, one of a closed window, one withdrawn; the 65th of an
+   app, while another app's still works; a surface that is no window; none of them in the log.
+3. **Several dialogs:** two of one handle, and one more by another. One closes: still held. The handle goes: free.
+4. **The hold:** press, scroll, hover, key, token and drop; an open menu, and one it asks for; the app's other window,
+   the bar and the desktop stay free. A dialog that is not modal; the app's own dialogs, and a dialog of a dialog.
+5. **What was begun before:** a button, a drag, a key, resting fingers.
+6. **Its end:** the dialog closes, is hidden, loses its parent; `unset_modal` on a shown window; its client is killed; its
+   client stops answering, found by a press on the *held* window; and it answers again.
+7. **Close, move, resize, zoom** of a held window.
+8. **Who:** an app in a sandbox is not offered the importer, and a program outside uses its handle.
+9. **The keyboard:** each row of section 5; typing as the dialog opens; back to the window, and not when the person is
+   elsewhere; under a surface of the system that has the keyboard for itself.
+10. **Hostile orders:** three dialogs of one another closed in every order; loops by handles, 40 deep, two chains joined;
+    a dialog object used after its window; a parent set 2,000 times in a row.
 
 Then GTK, Qt, Firefox and Chromium, one hosted job, and both outside readers.
 
+### What it costs
+
+Measured with `--only dialogs_cost`: one window and 1,000 more, the compositor's processor time in ms, its
+frames in it (pixman, 800 by 600, a build machine).
+
+| The 1,000 | A motion over the window | A motion over the desktop | A press and its release on the window | The same from behind another window | All of them close |
+| --- | --- | --- | --- | --- | --- |
+| windows of their own | 3.9 | 5.7 | 0.5 | 4 | 520 |
+| its dialogs, not modal | 3.4 | 5.6 | 8.3 | 16 | 541 |
+| its modal dialogs | 5.9 | 5.8 | 6.2 | 14 | 555 |
+| modal, 32 above one another | 5.9 | 5.7 | 0.9 | 4 | 552 |
+
+- **The hold adds nothing that shows.** A motion over a held window costs what one over the desktop does, with
+  windows that are no dialogs too.
+- **The cost is the search for what is under the pointer**, which was there before: it asks each window from the
+  top for its place, and each answer is a search of its own. A press on a window under 1,000 dialogs pays for it
+  too; one on the frontmost window does not.
+- Bringing the window forward with its dialogs is 0.2 ms of a press when they are in order already.
+
 ## 10. Open
 
-| | Whose | Lean |
-| --- | --- | --- |
-| Is any program outside a sandbox allowed to hold (section 4) | the kit coordinator | yes |
-| The close button of a held window brings the dialog forward (section 2) | the kit coordinator, with the file dialogs' page | yes |
-| The person who types keeps the keyboard, though the window is held (section 2) | the kit coordinator | yes |
-| Whether a held window is dimmed. Apple's guidelines dim it **(R)** | the owner, a design round | not in the first version |
-| What the menu bar shows while a file dialog has the keyboard: it would name Files, not the app that asked | the owner, a design round | the app that asked |
+Both are the owner's, and go with the dialogs' design round (T659), when there is a real one to look at.
+
+| | Lean |
+| --- | --- |
+| Whether a held window is dimmed. Apple's guidelines dim it **(R)** | not in the first version |
+| What the menu bar shows while a file dialog has the keyboard. As built it goes by the keyboard, so it names Files and not the app that asked | the app that asked |
