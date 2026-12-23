@@ -754,6 +754,10 @@ try:
         ("address", lambda i: {"artUrl": inside(b"ok %d" % i)}, 14, True),
         ("song", lambda i: {"title": f"S{i}", "artUrl": inside(b"ok %d" % (i % 10))}, 8, False),
     ]:
+        # To a helper of its own, whose minute is its own.
+        helper.end()
+        helper = Helper()
+        helper.watch("player.artwork")
         n, since = len(service.starts), time.monotonic()
         for i in range(seconds * 10):
             player.tell(change(i))
@@ -763,6 +767,20 @@ try:
         report(3 <= got <= most and service.most == 1, f"asked.limit-{name}", f"{got} runs in {over:.1f} s of changes, at most {most}")
     last = f"S{8 * 10 - 1}"
     report(helper.shows(last, "9", 3), "asked.then-the-latest", f"{helper.took * 1000:.0f} ms after the last change")
+
+    # One that goes on so has its own share of the minute and no more: another's picture comes at once.
+    for i in range(120):
+        last = f"T{i}"
+        player.tell({"title": last, "artUrl": inside(b"ok %d" % (i % 10))})
+        helper.until(lambda: False, 0.1)
+    is_held, got = not helper.shows(last, "9", 2), len(service.starts) - n
+    other = Fake("other")
+    other.tell({"title": "Other", "status": "Playing", "artUrl": inside(b"ok O")})
+    is_ = helper.shows("Other", "O")
+    report(is_held and 18 <= got <= 21 and is_ and helper.took < 1, "asked.one-leaves-the-others-some",
+           f"{got} runs of the one, whose last {'waits' if is_held else 'came'}; the other's after {helper.took * 1000:.0f} ms")
+    other.proc.stdin.close()
+    other.proc.wait(5)
 
     # Answers that are not whole; to a new helper, whose minute is its own.
     helper.end()
