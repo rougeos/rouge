@@ -9,66 +9,89 @@
 set -euo pipefail
 source "$(dirname "$0")/mac-env.sh"
 cd "$KIT"
-# A preview or a picture (KIT_ADDON_REUSE=1) whose own module is current, and whose packages are
-# installed, has nothing to build: it ends here, without the lock below. Behind it, three previews
-# waited minutes for another worktree's compile (2026-12-23, T295). Only this checkout's own module is
-# taken here: another checkout's is cloned under the lock, since its file and its stamp are
-# replaced one after the other.
-if [[ ${KIT_ADDON_REUSE:-} == 1 && -z ${KIT_RUNE_PATCH:-} && ! -d node_modules && -f $KIT_ADDON && -f $KIT_ADDON.inputs ]] &&
-  [[ $(cat ../node_modules/.lock-hash-darwin 2>/dev/null) == "$(shasum -a 256 ../package-lock.json | cut -c1-64)" ]] &&
-  "$CANVAS_DEV/addon-inputs" match "$(git rev-parse --show-toplevel)" "$KIT_ADDON.inputs"; then
+# Three steps, so that only a compile waits for a compile (T295, T673): the packages and a module
+# that exists already need no other worktree's build to end.
+top=$(git rev-parse --show-toplevel)
+packages=../node_modules/.lock-hash-darwin
+packages_want=$(shasum -a 256 ../package-lock.json | cut -c1-64)
+packages_current() { [[ ! -d node_modules && $(cat "$packages" 2>/dev/null) == "$packages_want" ]]; }
+# A preview or a picture asks for a module built already from the same Rust inputs (dev/addon-inputs)
+# instead of a build. Not with a renderer of its own, which no stamp describes.
+reuse=false
+[[ ${KIT_ADDON_REUSE:-} == 1 && -z ${KIT_RUNE_PATCH:-} ]] && reuse=true
+own_current() { [[ -f $KIT_ADDON ]] && "$CANVAS_DEV/addon-inputs" match "$top" "$KIT_ADDON"; }
+
+# 1. Everything is current: nothing to do and nobody to wait for.
+if $reuse && packages_current && own_current; then
   mlog "native module current (its Rust inputs are unchanged): $KIT_ADDON"
   exit 0
 fi
-# One build-and-copy at a time per target folder: the worktrees share release/, and another
-# worktree's build could replace the library between this build and its copy.
-if [[ -z ${KIT_ADDON_LOCKED:-} ]]; then
-  mkdir -p "$CARGO_TARGET_DIR"
-  export KIT_ADDON_LOCKED=1
-  # By its full path: mac-env.sh may have changed the working folder since this script was named.
-  exec lockf -k "$CARGO_TARGET_DIR/.addon.lock" "$CANVAS_DEV/build-mac" "$@"
-fi
 
+# 2. The packages and a module to reuse, one build-mac of this worktree at a time.
+if [[ -z ${KIT_MAC_PREPARED:-} ]]; then
+  export KIT_MAC_PREPARED=1
+  # By its full path: mac-env.sh may have changed the working folder since this script was named.
+  exec lockf -k "$MAC_RUN/.build-mac.lock" "$CANVAS_DEV/build-mac" "$@"
+fi
 # The workspace is the repository's root, above kit/ (T244). A kit/node_modules left from before
 # would be found before the root's packages: it goes.
 if [[ -d node_modules ]]; then
   mlog "removing kit/node_modules, left from before the workspace moved to the repository's root"
   rm -rf node_modules
 fi
-stamp=../node_modules/.lock-hash-darwin
-want=$(shasum -a 256 ../package-lock.json | cut -c1-64)
-if [[ ! -f $stamp || $(cat "$stamp") != "$want" ]]; then
+if ! packages_current; then
   mlog "npm ci at the repository's root (the lock file changed, or first run)"
   (cd .. && npm ci --no-audit --no-fund --loglevel=error)
-  echo "$want" > "$stamp"
+  echo "$packages_want" > "$packages"
 fi
 
-# A preview (KIT_ADDON_REUSE=1, dev/focus-mac) uses a native module already built from the same
-# Rust inputs instead of building: this checkout's own when its inputs have not changed since, or
-# another checkout's (the main checkout's first), cloned into place. Every build stamps what it was
-# built from beside the module (dev/addon-inputs). Without it, a branch that changed no Rust would
-# still build the workspace's own crates again (below) before its first preview.
-if [[ ${KIT_ADDON_REUSE:-} == 1 && -z ${KIT_RUNE_PATCH:-} ]]; then
-  top=$(git rev-parse --show-toplevel)
-  if [[ -f $KIT_ADDON && -f $KIT_ADDON.inputs ]] && "$CANVAS_DEV/addon-inputs" match "$top" "$KIT_ADDON.inputs"; then
+# Clones module $1 and its stamp to this checkout's place if it is right for it. Judged again as
+# cloned: its owner may be replacing it, and the stamp holds the module's own hash.
+clone_module() {
+  local new=$KIT_ADDON.new.$$
+  mkdir -p "$(dirname "$KIT_ADDON")"
+  # A clone on APFS (no copy of the bytes), moved into place: a running app keeps its file.
+  { cp -c "$1" "$new" 2>/dev/null || cp "$1" "$new"; } && cp "$1.inputs" "$new.inputs" &&
+    "$CANVAS_DEV/addon-inputs" match "$top" "$new" ||
+    { rm -f "$new" "$new.inputs"; return 1; }
+  mv -f "$new" "$KIT_ADDON"
+  mv -f "$new.inputs" "$KIT_ADDON.inputs"
+}
+# A module built already: this checkout's own, another's on this machine (the main checkout's
+# first), or the one main's workflow keeps (dev/addon-prebuilt; not asked with `here`). Without
+# this, a branch that changed no Rust would still build the workspace's own crates before its
+# first preview. The main checkout takes none that the workflow made, for now (T673): its module
+# is the one the owner's canvas runs.
+reuse_module() {
+  local m built_here=()
+  [[ -n $MAC_KEY ]] || built_here=(--built-here)
+  if own_current; then
     mlog "native module current (its Rust inputs are unchanged): $KIT_ADDON"
-    exit 0
+    return 0
   fi
-  # The main checkout's module first (target-main), then the worktrees' (target).
-  for stamp in "$KIT_MAC_BUILD/target-main/addon-main/kit_node_host.node.inputs" "$KIT_MAC_BUILD"/target/addon-*/kit_node_host.node.inputs; do
-    [[ -f $stamp && -f ${stamp%.inputs} && $stamp != "$KIT_ADDON.inputs" ]] || continue
-    if "$CANVAS_DEV/addon-inputs" match "$top" "$stamp"; then
-      mkdir -p "$(dirname "$KIT_ADDON")"
-      # A clone on APFS (no copy of the bytes), moved into place: a running app keeps its file.
-      cp -c "${stamp%.inputs}" "$KIT_ADDON.new.$$" 2>/dev/null || cp "${stamp%.inputs}" "$KIT_ADDON.new.$$"
-      cp "$stamp" "$KIT_ADDON.inputs.new.$$"
-      mv -f "$KIT_ADDON.new.$$" "$KIT_ADDON"
-      mv -f "$KIT_ADDON.inputs.new.$$" "$KIT_ADDON.inputs"
-      mlog "native module from $(basename "$(dirname "$stamp")") (the same Rust inputs): $KIT_ADDON"
-      exit 0
-    fi
-  done
+  if m=$("$CANVAS_DEV/addon-inputs" first "$top" ${built_here[@]+"${built_here[@]}"} \
+    "$KIT_MAC_BUILD/target-main/addon-main/kit_node_host.node" "$KIT_MAC_BUILD"/target/addon-*/kit_node_host.node) && clone_module "$m"; then
+    mlog "native module from $(basename "$(dirname "$m")") (the same Rust inputs): $KIT_ADDON"
+    return 0
+  fi
+  [[ ${1:-} != here && -n $MAC_KEY ]] || return 1
+  # The reason there is none is one line of its own, on stderr.
+  m=$("$CANVAS_DEV/addon-prebuilt" fetch "$top") && clone_module "$m" || return 1
+  mlog "native module made by main's workflow (the same Rust inputs): $KIT_ADDON"
+}
+if $reuse && [[ -z ${KIT_ADDON_LOCKED:-} ]] && reuse_module; then exit 0; fi
+
+# 3. A compile. One build-and-copy at a time per target folder: the worktrees share release/, and
+# another worktree's build could replace the library between this build and its copy.
+if [[ -z ${KIT_ADDON_LOCKED:-} ]]; then
+  mkdir -p "$CARGO_TARGET_DIR"
+  export KIT_ADDON_LOCKED=1
+  # How long, and for whom it waits. Without `reuse` cargo may well find nothing to compile.
+  "$CANVAS_DEV/addon-queue" "$($reuse && echo say || echo waits)" "$top" >&2 || true
+  exec lockf -k "$CARGO_TARGET_DIR/.addon.lock" "$CANVAS_DEV/build-mac" "$@"
 fi
+# What it waited for may have been this very module.
+if $reuse && reuse_module here; then exit 0; fi
 
 # A worktree that has to build gets a target folder of its own, build/kit-mac/target-<worktree>,
 # cloned on its first build from the main checkout's (target-main; an APFS clone: about 6 s for
@@ -126,6 +149,7 @@ fi
 echo "$here" > "$last"
 
 t0=$(date +%s)
+kind=$("$CANVAS_DEV/addon-queue" kind "$top" || true)
 mlog "building the native module (cargo skips it when nothing changed)"
 if [[ -n ${KIT_RUNE_PATCH:-} ]]; then
   # A local checkout of the renderer fork instead of the pinned revision (to try a renderer
@@ -161,6 +185,7 @@ else
   # What it was built from, for a preview's reuse (above). A stamp that cannot be written only
   # means the next preview builds.
   rm -f "$KIT_ADDON.inputs"
-  "$CANVAS_DEV/addon-inputs" stamp "$here" "$CARGO_TARGET_DIR/release/libkit_node_host.d" "$KIT_ADDON.inputs" || true
+  "$CANVAS_DEV/addon-inputs" stamp "$here" "$CARGO_TARGET_DIR/release/libkit_node_host.d" "$KIT_ADDON" || true
 fi
+"$CANVAS_DEV/addon-queue" built "$top" "$kind" $(( $(date +%s) - t0 )) || true
 mlog "native module ready in $(( $(date +%s) - t0 )) s: $KIT_ADDON"

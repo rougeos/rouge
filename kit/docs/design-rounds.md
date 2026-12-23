@@ -55,8 +55,9 @@ The task's details in the Tasks app then show **Open Preview**. Pressing it runs
 
 - finds the worktree that has the branch checked out on this machine (`git worktree list`);
 - builds that worktree's native module if it needs one: none when its Rust inputs are those of a
-  module already built (the main checkout's, cloned in a second), the workspace's own crates
-  (about two minutes) when the branch changed Rust, longer when the renderer's pin moved. The
+  module already built (one on this machine, cloned in a second, or the one main's workflow keeps,
+  fetched in a few), the workspace's own crates when the branch changed Rust, longer when the
+  renderer's pin moved, and the builds that stand in line before it. The
   button says "Building the branch's native module, about N minutes left" meanwhile;
 - opens the focused canvas from that worktree: only the named entries (a switch between them when
   there are several), light or dark and the zoom, the entry's own controls, hot reload, and the
@@ -79,7 +80,9 @@ A branch made before T295 landed has no focused canvas: merge `main` into it fir
 
 **Where a branch's build goes.** A worktree's native module is reused without a build when its
 Rust inputs are those of a module already built (`dev/addon-inputs` stamps each module with the
-files Cargo read for it). When it has to build, the worktree gets a target folder of its own,
+files Cargo read for it, its features and its settings), on this machine or by main's own workflow
+(`dev/addon-prebuilt`; [ci.md](ci.md#the-module-main-keeps)). When it has to build, `build-mac` says
+how long the last builds of the kind took and which worktrees it waits for (`dev/addon-queue`), and the worktree gets a target folder of its own,
 `build/kit-mac/target-<worktree>`, cloned from the main checkout's `target-main` on its first build
 (an APFS clone: about 6 s, and no disk space until a file changes); the first build there compiles
 the workspace's own crates once, about three and a half minutes. So a branch never rebuilds the main
