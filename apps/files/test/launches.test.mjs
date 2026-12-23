@@ -400,7 +400,7 @@ for (const choose of [false, true]) {
 
 // Start a fresh session and drive Kit's launch callback. main.tsx supplies
 // no key. A test can supply one at the existing startFiles boundary.
-async function visit(home, { main, key, identify }, run) {
+async function visit(home, { main, key, identify, paths }, run) {
   const db = await openFilesDb(home);
   let renderer;
   let window;
@@ -414,7 +414,7 @@ async function visit(home, { main, key, identify }, run) {
       else await startFiles(join(home, "user"), db, key, identify);
       const shown = Promise.withResolvers();
       host.render = element => { renderer.update(element); shown.resolve(); };
-      host.launch(activate);
+      host.launch(paths ? { kind: "open", paths } : activate);
       await shown.promise;
     });
     await run(window, db);
@@ -1247,4 +1247,23 @@ test("Linux Save checks the exact byte parent and one absent name through Kit", 
   assert.deepEqual(check.mock.calls[0].arguments[0], { path: "\0ff", names: [item], identities });
   assert.deepEqual(await result, { kind: "confirmed", target: "\0ff/draft" });
   assert.deepEqual(await fs.readdir(folder), []);
+});
+
+test("a Linux folder launched by its bytes reopens at the same key", { skip: process.platform !== "linux", timeout: 5000 }, async () => {
+  const home = await mkdtemp(join(dir, "restore-"));
+  const user = join(home, "user");
+  await mkdir(user);
+  const folder = Buffer.concat([Buffer.from(user + "/"), Buffer.of(255)]);
+  await mkdir(folder);
+  await mkdir(join(user, "�"));
+  await mkdir(join(user, "\\xFF"));
+  let key;
+  await visit(home, { paths: [new Uint8Array(folder)] }, async window => {
+    assert.equal(window.get().path, "\0ff");
+    key = window.key;
+  });
+  await visit(home, { key }, async window => {
+    assert.equal(window.key, key);
+    assert.equal(window.get().path, "\0ff");
+  });
 });
