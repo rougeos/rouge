@@ -56,6 +56,26 @@ The same unit serves a launch through the bus and a restart after a crash. Nothi
 
 An app's element does nothing for this. The base's drop-in for every `app-*.service` of a user's manager (`os/files/presets/50-rouge-app-tmp.conf`, T657) gives it a folder of its own at each start, `$XDG_RUNTIME_DIR/app-tmp/<unit>`, mode 0700, names it in `TMPDIR` and removes it when the app stops. It is in memory: large work goes in the app's cache folder. A unit does not set `PrivateTmp=`: the framework then cannot read who calls the app, and refuses every launch.
 
+## The folders of an installed app
+
+A Flatpak's files are in `~/apps/<id>/` (T756; `FLATPAK_APP_DATA_DIR=~/apps/{id}` and patch `os/patches/flatpak/0005`). An app of the image does not have these yet: only `data/`, which Files makes itself, and the temporary folder above.
+
+| Folder | The app's variable | In history and backups |
+| --- | --- | --- |
+| `data/` | `XDG_DATA_HOME` | yes |
+| `config/` | `XDG_CONFIG_HOME` | yes |
+| `.local/state/` | `XDG_STATE_HOME` | yes |
+| `sandbox/` | `FLATPAK_SANDBOX_DIR`, files shared with a sub-sandbox | yes |
+| `cache/` | `XDG_CACHE_HOME` | no |
+| `tmp/` | `TMPDIR`, and `/var/tmp` | no |
+
+- **What the app sees.** Each of the six is a mount of its own, 0700. The rest of `~/apps/<id>/` is hidden: `app.toml` (the app's record) and `.ld.so/` (Flatpak's cache of the app's library list). An app cannot replace one of the six by a link. `/tmp` is private and in memory, as before. `--persist` keeps its folders in `data/`.
+- **Out of history.** `cache/` and `tmp/` are btrfs subvolumes, which a snapshot of `apps` leaves out. `flatpak run` makes them as the person at each start if they are missing. It also repairs the empty placeholders of a restored snapshot, and replaces a plain folder by a subvolume, whose files are then lost. Off btrfs they are plain folders.
+- **When `tmp/` is emptied.** At sign-in, when the person's service manager starts and before any app does. While it runs, its daily cleaning removes files that nothing has touched for 30 days, so that a computer that only sleeps is covered. Both are lines of `os/files/presets/50-rouge-app-tmp-folders.conf`. Signing in again within seconds of signing out may find the manager still running, and then empties nothing.
+- **Moving files.** A rename between two of the folders fails ("Invalid cross-device link"): a program copies instead. Write a file's temporary copy beside its destination.
+- **`flatpak uninstall --delete-data <id>`** deletes the whole folder, the record included. Without an id it does so for every folder in `~/apps` that holds a `data/` and is not an installed Flatpak. That takes in Files and any app that waits to be installed again after a restore, so nothing of ours runs it.
+- **A test account from before this change** starts its Flatpaks afresh. Their old files stay in `~/apps/<id>/data/` under `data/`, `config/`, `cache/` and `.local/`, and may be deleted by hand. Nothing moves them. Files' database does not move.
+
 ## The list of system apps
 
 `/usr/lib/rouge/system-apps.list` (`os/elements/apps/system-apps.bst`): one app id a line, `#` comments. These are our own system apps (D85's refinement, spec 32 section 3.1): apps of the image that may run with no window and no status icon, and are left out of the list of what runs in the background. It holds Files alone (D225, point 2); another app goes on it only by name, on the owner's word.
