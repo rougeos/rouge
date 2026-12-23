@@ -149,9 +149,10 @@ if (made.kind === "decoded") {
   `onError`; a table's row its icon. A development build says so once on standard error.
 - **Drawn by the frame that is given them.** There is no loading state, so a picture that arrives
   replaces what stood there with no frame of neither.
-- **The size to ask for** is the size drawn: the box in points times the display's scale. A larger
-  picture is scaled down by the GPU from its full size with no smaller levels, which costs its whole
-  memory and is less even than a decode at the right size; a much larger one shimmers.
+- **The size to ask for** is the size drawn: the box in points times the display's scale
+  (`useDisplayScale()`), each side rounded up. A larger picture is scaled down by the GPU from its
+  full size with no smaller levels, which costs its whole memory and is less even than a decode at
+  the right size; a much larger one shimmers.
 - **A new picture is a new object.** The object is what an element and a table compare. Give the same
   one for the same picture (keep it, do not make it at each render) and nothing is sent; give another
   under the same row and that row alone is sent again, and the first one's pixels go with it.

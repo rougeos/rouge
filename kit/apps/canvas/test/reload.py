@@ -16,6 +16,8 @@ sequences seen then, one after the other:
 - many files saved at once (a landing pulled into the checkout);
 - all of them put back at once.
 
+Then a table is left open over a program reload: each of its rows must draw the icon it drew before.
+
 Then the safety net (packages/react/src/reconciler.ts, "out of step"): an entry, added for the
 check, hands the renderer a report as the host makes it when it does not hold a node the renderer
 named (`patch: unknown node N`), when it mounts. In dev mode the canvas must be mounted again from
@@ -71,6 +73,17 @@ const Fault = () => {
 export const Report = entry("Reload fault", () => <Fault />, { group: "Lab/Reload fault" });
 '''
 FAULT_ENTRY = os.path.join(COMPONENTS, "zzReloadFault.canvas.tsx")
+# Rows that differ in nothing but their icon, so a picture of one tells which icon it draws.
+ICONS_SOURCE = '''import { entry } from "@rouge-kit/canvas";
+import { file, folder } from "@rouge-kit/icons";
+import { Table } from "./table.tsx";
+
+const ROWS = [folder, file, file, file, folder].map((icon, i) => ({ id: `r${i}`, icon }));
+const COLUMNS = [{ id: "name", title: "Name", value: () => "The same", icon: (r: (typeof ROWS)[number]) => r.icon }];
+
+export const Icons = entry("Reload icons", () => <Table testID="reload-icons" label="Files" rows={ROWS} rowKey={(r) => r.id} columns={COLUMNS} />, { group: "Lab/Reload icons" });
+'''
+ICONS_ENTRY = os.path.join(COMPONENTS, "zzReloadIcons.canvas.tsx")
 failures = []
 
 
@@ -220,6 +233,36 @@ def main():
         step("renderer", lambda: files.touch(RENDERER, 5))
         step("many-files", lambda: [files.touch(f, 6) for f in MANY])
         step("all-put-back", files.restore)
+        # A table left open: the app's modules start again, and each row still draws its own icon.
+        files.write(ICONS_ENTRY, ICONS_SOURCE)
+        quiet()
+
+        def rows_drawn(when):
+            """The pictures of three rows: two with a folder, and one with a file between them."""
+            pictures = []
+            for row in ("r0", "r2", "r4"):
+                path = os.path.join(work, f"icons-{when}-{row}.png")
+                ins.call("snapshot", path=path, id=f"reload-icons-{row}")
+                with open(path, "rb") as f:
+                    pictures.append(f.read())
+            return pictures
+
+        start = len(log_lines(log))
+        try:
+            ins.call("act", id="entry:zzReloadIcons.canvas.tsx#Icons", action="press")
+            quiet()
+            before = rows_drawn("before")
+            files.touch(CANVAS_STATE, 7)
+            quiet()
+            after = rows_drawn("after")
+            detail = {"told_apart": before[0] == before[2] != before[1], "same_after": after == before,
+                      "program_reloads": events(start, "program-reload"), "errors": bad_lines(start)[:4]}
+            ok = detail["told_apart"] and detail["same_after"] and detail["program_reloads"] >= 1 and not detail["errors"]
+        except (OSError, InspectError, ValueError) as e:
+            ok, detail = False, str(e)
+        check("reload.rows-keep-their-icons", ok, detail)
+        files.restore()
+        quiet()
         # The safety net: one remount, and no second one for the report made again at once.
         files.write(FAULT_ENTRY, FAULT_SOURCE)
         quiet()
