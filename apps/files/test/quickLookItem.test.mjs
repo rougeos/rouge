@@ -193,7 +193,7 @@ test("only a commit can retire a showing, including with equal labels in Strict 
     },
   };
   let tree, set, item;
-  let attempts = 0;
+  let attempts = 0, speculative;
   function View() {
     const [choice, update] = useState({});
     const { path = "", selected = [bytes.name], search = "", isShowing = true } = choice;
@@ -202,6 +202,7 @@ test("only a commit can retire a showing, including with equal labels in Strict 
     useLayoutEffect(() => { set = update; item = next.item; });
     if (choice.isSuspended) {
       attempts++;
+      speculative = next.item;
       throw never;
     }
     return null;
@@ -223,6 +224,8 @@ test("only a commit can retire a showing, including with equal labels in Strict 
   const before = lookups.length;
   await act(() => startTransition(() => set({ selected: [literal.name], isSuspended: true })));
   assert.ok(attempts > 0);
+  await assert.rejects(speculative.open(signal), { name: "AbortError" });
+  assert.equal(opens, 1);
   assert.equal(lookups.length, before);
   assert.equal(active.aborted, false);
   assert.equal(item, withThumbnail);
@@ -249,4 +252,47 @@ test("only a commit can retire a showing, including with equal labels in Strict 
     assert.notEqual(item.id, previous.id);
   }
   await act(() => tree.unmount());
+});
+
+test("the shell stays mounted through a step and a same-name refresh", async () => {
+  const first = { name: "First.jpg", kind: "file" };
+  const second = { name: "Next.jpg", kind: "file" };
+  const refreshed = { ...second };
+  const commits = [];
+  const opens = [];
+  let mounts = 0, unmounts = 0;
+  const reader = {
+    async openForQuickLook(path, entry) {
+      opens.push(entry);
+      return { fd: 1, close: async () => {} };
+    },
+  };
+  const thumbnails = { picture: () => undefined };
+  function Shell({ item }) {
+    useLayoutEffect(() => {
+      mounts++;
+      return () => { unmounts++; };
+    }, []);
+    useLayoutEffect(() => { commits.push(item); }, [item.id]);
+    return null;
+  }
+  function View({ entry }) {
+    const state = { path: "", selected: [entry.name] };
+    const { item } = useQuickLookItem(reader, thumbnails, state, new Map([[entry.name, entry]]), jpeg, true);
+    return item && h(Shell, { item });
+  }
+  let tree;
+  await act(() => { tree = create(h(View, { entry: first })); });
+  await act(() => tree.update(h(View, { entry: second })));
+  const afterStep = mounts;
+  await act(() => tree.update(h(View, { entry: refreshed })));
+  assert.deepEqual([afterStep, mounts, unmounts], [1, 1, 0]);
+  assert.deepEqual(commits.map(item => item.name), [first.name, second.name, refreshed.name]);
+  assert.equal(new Set(commits.map(item => item.id)).size, 3);
+  await assert.rejects(commits[0].open(signal), { name: "AbortError" });
+  await assert.rejects(commits[1].open(signal), { name: "AbortError" });
+  await (await commits[2].open(signal)).close();
+  assert.deepEqual(opens, [refreshed]);
+  await act(() => tree.unmount());
+  assert.equal(unmounts, 1);
 });
