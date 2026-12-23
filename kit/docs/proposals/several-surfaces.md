@@ -171,7 +171,8 @@ show took 51 and 44):
 | A dock | 40 | 36 |
 
 So a name may be made up at run time. 40 surfaces that came and went, each under a name of its own,
-added 2 MB to the program (M; `several.memory.come-and-go`, gh-51412303931).
+added 2 MB to the program, and 40 more after them added nothing (M; 248.3, 250.6 and 249.4 MB;
+`several.memory.come-and-go`, gh-51415877020).
 
 ## 5. What a window will need that a surface does not (T820)
 
