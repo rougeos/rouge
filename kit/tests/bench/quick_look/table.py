@@ -14,6 +14,7 @@ press is written to the kernel's virtual keyboard: a real keyboard's own delay i
 import json, os, signal, socket, statistics, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+APP = "com.rougeos.QuickLookTimes"
 BAR = 100
 FOR_FIRST, FOR_KEYS = 60, 125
 
@@ -50,12 +51,41 @@ def wait(until, seconds):
     return False
 
 
+def has_keyboard():
+    """Whether the app's window has the keyboard; None where the compositor has no test socket."""
+    windows = (control("windows") or {}).get("windows")
+    return None if windows is None else any(w["focused"] and w["app_id"] == APP for w in windows)
+
+
+class Watch:
+    """Looks five times a second whether the app's window still has the keyboard."""
+
+    def __init__(self):
+        self.held = time.monotonic()  # the last time it was seen to
+        self.is_lost = self.is_over = False
+        threading.Thread(target=self.look, daemon=True).start()
+
+    def look(self):
+        while not self.is_over:
+            asked = time.monotonic()
+            if has_keyboard() is False:
+                self.is_lost = True
+                return
+            self.held = asked
+            time.sleep(0.2)
+
+
 def shown_as(ms):
     return f"{ms:7.1f}" if ms is not None else "      -"
 
 
-def report(presses, seen, photos, offset):
-    """Prints the table. Its status is 0 if every press led to a thumbnail and a picture."""
+def report(presses, seen, photos, offset, lost=None):
+    """Prints the table. Its status is 0 if every press led to a thumbnail and a picture. `lost`:
+    when the window was last seen with the keyboard, if it then lost it: no later press counts."""
+    if lost is not None:
+        late = sum(p[0] >= lost for p in presses)
+        print(f"FAIL: the app's window lost the keyboard: {late} of {len(presses)} presses came after that and are left out. Stop keys.py if it still runs")
+        presses = [p for p in presses if p[0] < lost]
     shows = [p for p in presses if p[1] in ("open", "step")]
     at = {}
     for s in seen:
@@ -63,7 +93,8 @@ def report(presses, seen, photos, offset):
             at[s["seen"], s["n"]] = s
     count = sum(s["seen"] == "key" for s in seen)
     failed = [s for s in seen if s["seen"] == "failed"]
-    if count != len(shows):
+    is_astray = count < len(shows) or (lost is None and count > len(shows))
+    if is_astray:
         print(f"FAIL: {len(shows)} presses were to show an item and the app showed {count}: the times below may be of the wrong press")
     rows = []
     for n, (pressed, what, photo) in enumerate(shows, 1):
@@ -88,7 +119,7 @@ def report(presses, seen, photos, offset):
     missing = sum(r[3] is None or r[4] is None for r in rows)
     if missing:
         print(f"FAIL: {missing} presses led to no thumbnail or no picture")
-    return 1 if missing or failed or count != len(shows) or not rows else 0
+    return 1 if missing or failed or is_astray or lost is not None or not rows else 0
 
 
 def main():
@@ -127,19 +158,23 @@ def main():
             return 1
         time.sleep(1)
         # Keys go to the window that has the keyboard: it must be this one.
-        windows = (control("windows") or {}).get("windows")
-        if windows is not None and not any(w.get("focused") and w["app_id"] == "com.rougeos.QuickLookTimes" for w in windows):
-            print("FAIL: the app's window does not have the keyboard: nothing should be pressed.", [(w.get("title"), w.get("focused")) for w in windows])
+        focused = has_keyboard()
+        if focused is False:
+            print("FAIL: the app's window does not have the keyboard: do not start keys.py")
             return 1
+        if focused is None:
+            print("The compositor has no test socket: a window that takes the keyboard would not be seen")
+        watch = Watch()
         print(f"READY: start keys.py {len(photos)} now", flush=True)
         if not wait(lambda: presses_in(path)[0], FOR_FIRST):
             print(f"FAIL: no press in {FOR_FIRST} s")
             return 1
-        whole = wait(lambda: presses_in(path)[1] or app.poll() is not None, FOR_KEYS)
+        whole = wait(lambda: presses_in(path)[1] or watch.is_lost or app.poll() is not None, FOR_KEYS)
         time.sleep(1)
-        if not whole or app.poll() is not None:
+        watch.is_over = True
+        if not watch.is_lost and not whole or app.poll() is not None:
             print("FAIL: the keys or the app stopped before the end")
-        status = report(presses_in(path)[0], seen, photos, time.time() - time.monotonic()) or (0 if whole and app.poll() is None else 1)
+        status = report(presses_in(path)[0], seen, photos, time.time() - time.monotonic(), watch.held if watch.is_lost else None) or (0 if whole and app.poll() is None else 1)
         return status
     finally:
         try:
