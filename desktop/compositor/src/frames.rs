@@ -300,7 +300,7 @@ impl Comp {
         // pieces the painter is asked for (painter.rs, `WANTED_MAX`), those
         // furthest behind go without (T867). What is drawn over what is not
         // decided here (render.rs).
-        let windows: Vec<Window> = self.space.elements().rev().cloned().collect();
+        let windows: Vec<Window> = self.windows_shown(screen).rev().cloned().collect();
         // The spinner's phase for this frame: the clock's (the first with
         // reduced motion), the same for every window.
         self.spin.phase = if self.reduced_motion { 0 } else { ((self.start.elapsed().as_millis() % SPINNER_PERIOD_MS) * SPINNER_PHASES as u128 / SPINNER_PERIOD_MS) as u32 };
@@ -553,7 +553,7 @@ impl Comp {
     /// After a frame drawn on the output: how each window was cut in it is
     /// what the next frame's change is measured from.
     pub fn frames_shown(&mut self) {
-        for w in self.space.elements() {
+        for w in self.windows_shown(&self.output) {
             if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
                 let mut d = d.borrow_mut();
                 d.frame.round_shown = d.frame.round_now;

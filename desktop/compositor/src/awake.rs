@@ -316,21 +316,20 @@ impl Comp {
     /// surface's popups and subsurfaces; a cursor's or a drag's picture never.
     fn keepers_shown(&self) -> (bool, Vec<String>) {
         let (mut desktop, mut apps) = (false, Vec::new());
-        let mut look = |s: &WlSurface, states: &SurfaceData| {
-            let Some(k) = self.awake.keepers.get(&s.id()) else { return };
-            // On any of the screens.
-            if surface_primary_scanout_output(s, states).is_none_or(|on| !self.space.outputs().any(|o| *o == on)) {
-                return;
-            }
-            match k {
-                Who::Desktop => desktop = true,
-                Who::App(id) => apps.push(id.clone()),
-            }
-        };
-        for w in self.space.elements() {
-            w.with_surfaces(&mut look);
-        }
         for screen in self.space.outputs() {
+            let mut look = |s: &WlSurface, states: &SurfaceData| {
+                let Some(k) = self.awake.keepers.get(&s.id()) else { return };
+                if surface_primary_scanout_output(s, states).is_none_or(|o| o != *screen) {
+                    return;
+                }
+                match k {
+                    Who::Desktop => desktop = true,
+                    Who::App(id) => apps.push(id.clone()),
+                }
+            };
+            for w in self.windows_shown(screen) {
+                w.with_surfaces(&mut look);
+            }
             for l in layer_map_for_output(screen).layers() {
                 l.with_surfaces(&mut look);
             }

@@ -311,8 +311,8 @@ impl Comp {
     pub fn popups_shown(&mut self) {
         let (screen, scale) = (self.output.clone(), self.draw_scale());
         let area = self.space.output_geometry(&screen).unwrap_or_default();
-        self.leaving.shown.retain(|s| s.screen != screen);
-        for w in self.space.elements() {
+        let mut shown = Vec::new();
+        for w in self.windows_shown(&screen) {
             let Some(root) = w.toplevel().map(|t| t.wl_surface()) else { continue };
             let popups: Vec<_> = PopupManager::popups_for_surface(root).collect();
             let Some(loc) = self.space.element_location(w).filter(|_| !popups.is_empty()) else { continue };
@@ -325,10 +325,12 @@ impl Comp {
                 let surface = popup.wl_surface();
                 let seen = with_states(surface, |s| surface_primary_scanout_output(surface, s)).is_some();
                 if let Some(parent) = popup.get_parent_surface().filter(|_| seen) {
-                    self.leaving.shown.push(Shown { screen: screen.clone(), popup, root: root.clone(), parent, from, at: popup_px(base, from, scale), scale });
+                    shown.push(Shown { screen: screen.clone(), popup, root: root.clone(), parent, from, at: popup_px(base, from, scale), scale });
                 }
             }
         }
+        self.leaving.shown.retain(|s| s.screen != screen);
+        self.leaving.shown.append(&mut shown);
     }
 
     /// A popup is being destroyed. If the last frame showed it, it leaves.

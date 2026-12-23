@@ -71,7 +71,7 @@ impl Comp {
             return;
         }
         let Some(origin) = self.space.output_geometry(screen).map(|g| g.loc) else { return };
-        let windows: Vec<Window> = self.space.elements().cloned().collect();
+        let windows: Vec<Window> = self.windows_shown(screen).cloned().collect();
         let mut seen = Vec::with_capacity(windows.len());
         for w in &windows {
             let Some(outline) = self.outline(w) else { continue };
