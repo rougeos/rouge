@@ -29,6 +29,18 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. A value in a message cannot reorder the text around it** (T171; `packages/intl/README.md`).
+  Nothing to change in an app. It is for a name that a person or another program chose.
+  - The characters that open or close a direction are taken out of a text value.
+  - A value with right-to-left text in it stands in an isolate: "עדה: 3" keeps its order in English.
+    So the text of such a message (`` t.string`…` ``, `String(msg)`) holds U+2068 and U+2069, which
+    draw nothing. Search or compare the value itself, not the message made from it.
+  - A text given for a plural's number counts as a number only when it is written as one. An empty
+    text counted as 0.
+- **New, for a Rust program with no window: `kit-intl`** (T171;
+  [crates/intl/README.md](../crates/intl/README.md)). A system service says what happened as an id
+  and values, and the program that shows it finds the text in the person's languages. The same
+  message gives the same id and the same text as in TSX.
 - **Changed. What a shell surface draws appears and leaves at once, as in a window** (T808). For the
   desktop's own parts; an app with a window sees no difference. An element with no motion of its own
   faded in and out over 0.3 s there, though nothing asked for it. Where you want that, ask for it:
