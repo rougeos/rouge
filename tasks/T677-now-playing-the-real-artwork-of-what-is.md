@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:34Z
+updated: 2026-12-23T10:22Z
 ---
 
 ## Goal
@@ -98,3 +98,17 @@ The bar itself never fetches or decodes anything. A small program finds and boun
 - 2026-12-23T09:34Z Step 1's code was read by the coordinator and both outside readers at 895bff6d3; one of the two declined the part on security. No way out of the folders found, nobody taken for another.
   - One round of ten fixes asked for. The first matters most: the answer does not say which song it is of, so a picture could be shown and kept under another song.
   - Fixes 2, 3, 4 and 8 touch what is on main and come first, in commits of their own.
+- 2026-12-23T09:46Z The round of fixes after the two outside readers is written and pushed (86a4c3149), not built yet: its one remote job waits in the line.
+  - A picture is now tied to its song. The request carries a digest of the song and one of its picture's address; the program compares them with what the player says when it reads it, before anything is opened, and answers 'changed' if they differ.
+  - Items 2, 3, 4 and 8, which touch what is on main, are four commits of their own, before the rest.
+  - The job also builds the sources of 895bff6d3 and runs the new song checks on them, where they must fail.
+  - Left as it is, on the coordinator's word: a full read of the player that lands after a newer change shows the older song until the read that follows it, some milliseconds later. It was so before this work.
+- 2026-12-23T10:18Z Correction: the remote runs of step 1 (0b81ba542, 3a64fbade, c62fe700b) were on aarch64, not x86_64 as written above. The build machine is arm64 only.
+  - So the checks have not run on x86_64 yet; the kit run before landing is the first that can show it.
+- 2026-12-23T10:21Z The round's first job (86a4c3149, on aarch64): all of the artwork checks pass, 59 unit tests, the licences, the package. On the sources before the round the three song checks fail, as they must: another song's picture was shown, and kept.
+  - The job is red all the same. The check of a bus nobody can follow got no line, and the player's other checks did not run after it. The likely cause is the check's own bus, which let no answer through; fixed in 113d4942a and in the line to run.
+  - Found on the way, not touched, and on main too: with a bus that takes the connection and never answers, the helper waits without a limit and stays after its app has gone.
+- 2026-12-23T10:22Z The coordinator read the whole round of fixes: accepted, with one addition.
+  - A cover is now only ever that of the song it was asked for. On the old code, song B's cover could show under song A.
+  - Addition: a player whose change signal does not match its own answer is read once more, or it would never have a cover.
+  - Then a run on both architectures and one outside reader for that part.

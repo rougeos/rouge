@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:33Z
+updated: 2026-12-23T10:09Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -140,3 +140,8 @@ Lean: 1
   - The kit coordinator is asked to widen the owner's question to both before it is answered.
   - Written as a known limit in open-file.md; step 1 does not wait for it.
 - 2026-12-23T09:33Z reworded: When you give an app a file, may the app also save changes to that file? You give an app a file in two ways: you pick it in an Open dialog, or you open it from Files with a double click or Open With. This is about apps in a sandbox, which see none of your files until you do that. - If the app may save, an editor works as you expect: you open a file, change it, save it. The cost: an app you only meant to show a file to could also change it. - If it may only read, no app changes a file you only wanted it to look at. The cost: an editor cannot save over the file you opened. We expect existing editors to show an error there, or to offer Save As, since most were not written for this. A file opened from Files can already be changed by the app today. The app format we use always gives both rights there, but we can give reading only. What others do: the GTK dialog, common on Linux, lets the app save unless you tick "Open files read-only". On a Mac, each app declares whether it reads or also saves the files you pick. My pick is the first, for both ways. You chose that file for that app, and the file history we plan would let you go back. An app that only shows files, such as Preview, would say so itself and then get reading only. (1: Yes, read and save, both ways; an app that says it only shows files gets reading only (my pick); 2: Yes, read and save, with a "read only" checkbox in the Open dialog, as the GTK one has; 3: No, reading only, both ways: the app has to ask again to save)
+- 2026-12-23T10:09Z The checks of the fix round, second look, and main merged (branch at 49c6d908e).
+  - The check for a process without its own input and output let its fix be taken out unseen: the native module took the two numbers first. It now loads the module before it closes them, and looks at where the program's output goes.
+  - Six other checks had failed with the fixes taken out only because a failed check left its app for the next ones. Each now clears its own.
+  - One limit found in the merge and written in open-file.md: a program that an app with a private /tmp starts would inherit that app's namespaces (T657). No app of the image has a private /tmp today.
+  - One remote job queued on the merged head: 20261223-100913-59b4, twelfth in the line.

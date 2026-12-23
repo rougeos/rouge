@@ -5,6 +5,7 @@
 // <text>, <input>, <scroll>, and <vlist> (a virtualised list; use <VirtualList> rather than this).
 // <image> draws a picture; use <Image> (image.tsx) rather than this.
 import type { Key, ReactNode, Ref } from "react";
+import type { DecodedImage } from "./decodedImage.ts";
 import type { HostNode } from "./reconciler.ts";
 
 /** Text a host prop takes: a string, or a message value (@rouge-kit/intl, D217), which the
@@ -448,7 +449,7 @@ export type ImageErrorKind = "notFound" | "unreadable" | "unsupported" | "corrup
 
 export interface ImageElementProps extends BaseProps {
   image: {
-    source: { path: string } | { bytes: Uint8Array };
+    source: { path: string } | { bytes: Uint8Array } | { pixels: DecodedImage };
     fit?: string;
     align?: string;
   };

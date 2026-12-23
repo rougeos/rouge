@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T08:50Z
+updated: 2026-12-23T10:10Z
 blocked: The declaration and regression are staged for Apps review. Exercising the updated launch fixture needs Kit T630 and a Linux files-home run.
 parent: T594
 ---
@@ -45,3 +45,6 @@ A person using Show in Files outside Home should get feedback from the requestin
   - Keep the existing Home spelling and the check on its final directory. The joint run still waits for the remaining Kit review follow-up.
 - 2026-12-23T08:50Z Reviewed Kit’s 14946abf4 update against D504 and T557. The agreed caller error covers requests outside Home. Kit can still accept multiple folders within Home, an internal link or a path with a parent step. Files declines those and leaves the original listing intact. A caller can receive success for those three requests.
   - Kept the current single-folder behavior for this run. The broader question of waiting for Files to accept a request remains separate.
+- 2026-12-23T09:43Z The staged Files change 64af90112 merges cleanly with Kit T630 at b89de8a9f. The result adds only the three reviewed Files paths. The patch also applies cleanly on main with T635. Kit now accepts opensWithin in the packaging declaration.
+  - Use the updated Kit branch for the joint run. The original branch includes an older Kit version and cannot be merged into main directly.
+- 2026-12-23T10:10Z Preflighted the Files declaration against the latest Kit T630 at d698c97a8. The merge is clean and preserves exactly the reviewed Files diff in three paths. Kit has queued the CLI check. T706 and T707 use a separate joint run.

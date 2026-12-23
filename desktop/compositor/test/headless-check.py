@@ -30,6 +30,7 @@ import json
 import math
 import os
 import re
+import resource
 import shutil
 import signal
 import socket
@@ -386,7 +387,7 @@ class Probe:
             self.p.wait()
 
 
-def start(renderer, target, rt, name, extra_env=None, extra_args=()):
+def start(renderer, target, rt, name, extra_env=None, extra_args=(), preexec_fn=None):
     env = dict(os.environ, XDG_RUNTIME_DIR=rt, **(extra_env or {}))
     env.pop("WAYLAND_DISPLAY", None)
     env.pop("NOTIFY_SOCKET", None)
@@ -394,7 +395,7 @@ def start(renderer, target, rt, name, extra_env=None, extra_args=()):
     comp = subprocess.Popen(
         [os.path.join(target, "rouge-compositor"), "--headless", "--size", f"{SIZE[0]}x{SIZE[1]}",
          "--renderer", renderer, "--socket", name, "--control", *(extra_args or ("--no-shell-folders",))],
-        env=env, stdout=log, stderr=subprocess.STDOUT)
+        env=env, stdout=log, stderr=subprocess.STDOUT, preexec_fn=preexec_fn)
     ctl = os.path.join(rt, name + ".control")
     wait_for(lambda: os.path.exists(ctl))
     return comp, ctl, dict(env, WAYLAND_DISPLAY=name), log
@@ -643,6 +644,356 @@ def faults(renderer, target, work):
         finally:
             a.close()
     finally:
+        stop(comp, log)
+
+
+# A process that opens connections and holds them: argv is the socket and how
+# many. It says how many it opened (a queue that is full ends it sooner), then
+# waits for its standard input to end.
+HOLDER = """
+import socket, sys
+held = []
+for _ in range(int(sys.argv[2])):
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(0.5)
+    try:
+        s.connect(sys.argv[1])
+    except OSError:
+        break
+    held.append(s)
+print(len(held), flush=True)
+sys.stdin.read()
+"""
+
+
+def connections(renderer, target, work):
+    """T609: how many connections and descriptors there may be (clients.rs),
+    with limits of 200 (soft) and 256 (hard) on the compositor's descriptors:
+    a process has its share of connections and no more; with no descriptor to
+    be had, or only the reserve left, the session goes on, a shell piece
+    starts again, and who connects meanwhile is taken when there is room."""
+    rt = os.path.join(work, renderer + "-connections")
+    os.mkdir(rt, 0o700)
+    sock = os.path.join(rt, "probe.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    probe = os.path.join(target, "examples", "probe-client")
+    name = "wayland-connections"
+    SOFT, HARD, SHARE, CEILING = 200, 256, 128, 192
+    comp, ctl, cenv, log = start(renderer, target, rt, name, None, ("--shell", f"{probe} --connect {sock}"),
+                                 lambda: resource.setrlimit(resource.RLIMIT_NOFILE, (SOFT, HARD)))
+    probes, holders, mine = [], [], []
+    sh = None
+
+    def alive():
+        return comp.poll() is None
+
+    def held():
+        try:
+            return len(os.listdir(f"/proc/{comp.pid}/fd"))
+        except OSError:
+            return -1
+
+    def opens(pr, size):
+        """Whether the client gets a window of this size, in the list."""
+        pr(f"toplevel {size} {size} 3355aa")
+        return bool(wait_for(lambda: any(w["mapped"] and w["width"] == size for w in ask(ctl, {"cmd": "windows"})["windows"]), 5))
+
+    def hold(n):
+        p = subprocess.Popen([sys.executable, "-I", "-c", HOLDER, os.path.join(rt, name), str(n)],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        holders.append(p)
+        return int(p.stdout.readline() or 0)
+
+    def let_go():
+        for p in holders:
+            p.stdin.close()
+            p.wait(5)
+            p.stdout.close()
+        holders.clear()
+
+    try:
+        sh = ShellProbe(listener)
+        first = Probe(target, cenv)
+        probes.append(first)
+        check(opens(first, 101), f"{renderer}: a window before anything (T609)")
+        limits = [l.split()[3:5] for pid in (comp.pid, int(sh("pid").split()[1]))
+                  for l in open(f"/proc/{pid}/limits") if l.startswith("Max open files")]
+        check(limits == [[str(HARD)] * 2, [str(SOFT), str(HARD)]],
+              f"{renderer}: the compositor has its limit raised, its shell piece has the one we started with: {limits} (T609)")
+        base = held()
+
+        # One process, more connections than its share: this one. The ones
+        # past it are closed, and a window of another process opens.
+        for _ in range(SHARE + 60):
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            s.settimeout(2)
+            try:
+                s.connect(os.path.join(rt, name))
+            except OSError:
+                s.close()
+                break
+            mine.append(s)
+
+        def closed():
+            r, _, _ = select.select(mine, [], [], 0)
+            return len(r)
+        wait_for(lambda: not alive() or (len(mine) == SHARE + 60 and closed() >= 60), 5)
+        # (Here and below: a control connection that just closed may still be
+        # counted, or just not.)
+        check(alive() and closed() == 60 and abs(held() - base - SHARE) <= 2,
+              f"{renderer}: of {len(mine)} connections of one process {closed()} are closed, {held() - base} held (want 60 and {SHARE}) (T609)")
+        if not alive():
+            return
+        second = Probe(target, cenv)
+        probes.append(second)
+        check(opens(second, 102), f"{renderer}: a window of another process opens beside them (T609)")
+        for s in mine:
+            s.close()
+        mine.clear()
+        # Its share is its own again.
+        wait_for(lambda: held() < base + 20, 5)
+        again = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        again.connect(os.path.join(rt, name))
+        mine.append(again)
+        time.sleep(0.2)
+        check(closed() == 0, f"{renderer}: once they are closed the process may connect again (T609)")
+
+        # Several processes, more than there are descriptors: none is taken
+        # past the ceiling, and what runs goes on.
+        asked = sum(hold(100) for _ in range(3))
+        wait_for(lambda: held() >= CEILING - 1, 5)
+        time.sleep(0.5)
+        full = held()
+        check(alive() and asked > CEILING and CEILING - 2 <= full <= CEILING + 8,
+              f"{renderer}: {asked} connections of three processes: {full} descriptors in use, a ceiling of {CEILING} (T609)")
+        r = first("frame 1000")
+        check(r == "done 1", f"{renderer}: with no room for a connection, a window gets its frames: {r} (T609)")
+        os.kill(int(sh("pid").split()[1]), signal.SIGKILL)
+        sh.close()
+        try:
+            sh = ShellProbe(listener, 5)
+        except OSError:
+            sh = None
+        r = sh and sh("layer bar top 0 20 ff00ff anchor=tlr")
+        check(bool(r) and r.startswith("configured"), f"{renderer}: and a shell piece that ended is started again and drawn: {r} (T609)")
+        # Who connects now waits, and has its window when there is room.
+        third = Probe(target, cenv)
+        probes.append(third)
+        third.p.stdin.write("toplevel 103 103 3355aa\n")
+        third.p.stdin.flush()
+        time.sleep(1.2)
+        early = any(w["width"] == 103 for w in ask(ctl, {"cmd": "windows"})["windows"])
+        let_go()
+        late = wait_for(lambda: any(w["mapped"] and w["width"] == 103 for w in ask(ctl, {"cmd": "windows"})["windows"]), 5)
+        check(not early and bool(late), f"{renderer}: a client that connected meanwhile waited ({not early}) and has its window after ({bool(late)}) (T609)")
+
+        # No descriptor at all: the limit lowered under what is in use.
+        third.p.stdout.readline()
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as c:
+            c.settimeout(5)
+            c.connect(ctl)
+            c.sendall(b'{"cmd":"frames"}\n')
+            c.recv(1 << 16)
+            resource.prlimit(comp.pid, resource.RLIMIT_NOFILE, (10, HARD))
+            fourth = Probe(target, cenv)
+            probes.append(fourth)
+            fourth.p.stdin.write("toplevel 104 104 3355aa\n")
+            fourth.p.stdin.flush()
+            time.sleep(1.5)
+            try:
+                c.sendall(b'{"cmd":"frames"}\n')
+                answered = c.recv(1 << 16).endswith(b"\n")
+            except OSError:
+                answered = False
+            r = first("frame 1000")
+            if alive():
+                resource.prlimit(comp.pid, resource.RLIMIT_NOFILE, (HARD, HARD))
+        check(alive() and answered and r == "done 1",
+              f"{renderer}: with no descriptor to be had the session goes on: answers {answered}, frames {r} (T609)")
+        late = alive() and wait_for(lambda: any(w["mapped"] and w["width"] == 104 for w in ask(ctl, {"cmd": "windows"})["windows"]), 5)
+        check(bool(late), f"{renderer}: and who connected then has its window once there are some (T609)")
+        paused = sum("Wayland socket" in l and "paused" in l for l in open(os.path.join(rt, name + ".log"), errors="replace"))
+        check(2 <= paused <= 12, f"{renderer}: the log says each pause, one a second: {paused} (T609)")
+    finally:
+        let_go()
+        for s in mine:
+            s.close()
+        for pr in probes:
+            pr.close()
+        if sh:
+            sh.close()
+        stop(comp, log)
+        listener.close()
+
+
+# A client that keeps descriptors with the compositor, on the wire: argv is the
+# socket, a way and how many. "pools" makes that many pools of shared memory;
+# "buffers" a buffer from each pool, whose own object it destroys; "planes"
+# that many planes of buffers from the graphics card, four each. It says how
+# many it made before it was disconnected, and the error it was told ("-" for
+# none), then waits for its standard input to end.
+KEEPER = """
+import array, os, select, socket, struct, sys
+way, many = sys.argv[2], int(sys.argv[3])
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.connect(sys.argv[1])
+s.settimeout(5)
+def msg(obj, op, body=b""):
+    return struct.pack("<IHH", obj, op, 8 + len(body)) + body
+def events(buf):
+    while len(buf) >= 8:
+        obj, op, size = struct.unpack("<IHH", buf[:8])
+        if len(buf) < size:
+            break
+        yield obj, op, buf[8:size]
+        buf = buf[size:]
+def string(b):
+    n = struct.unpack("<I", b[:4])[0]
+    return b[4:3 + n].decode()
+s.sendall(msg(1, 1, struct.pack("<I", 2)) + msg(1, 0, struct.pack("<I", 3)))
+buf = b""
+while not any(o == 3 for o, _, _ in events(buf)):
+    buf += s.recv(65536)
+names = {string(b[4:]): struct.unpack("<I", b[:4])[0] for o, op, b in events(buf) if o == 2 and op == 0}
+want = "zwp_linux_dmabuf_v1" if way == "planes" else "wl_shm"
+if want not in names:
+    print("0 not offered", flush=True)
+    sys.exit()
+raw = want.encode() + b"\\0"
+raw += b"\\0" * (-len(raw) % 4)
+s.sendall(msg(2, 0, struct.pack("<II", names[want], len(want) + 1) + raw + struct.pack("<II", 1, 4)))
+f = os.memfd_create("pool")
+os.ftruncate(f, 4096)
+anc = [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", [f]))]
+made, nid, late = 0, 5, b""
+try:
+    while made < many:
+        if way == "planes":
+            if made % 4 == 0:
+                params, nid = nid, nid + 1
+                s.sendall(msg(4, 1, struct.pack("<I", params)))
+            s.sendmsg([msg(params, 1, struct.pack("<IIIII", made % 4, 0, 256, 0, 0))], anc)
+        else:
+            pool, nid = nid, nid + 1
+            s.sendmsg([msg(4, 0, struct.pack("<II", pool, 4096))], anc)
+            if way == "buffers":
+                s.sendall(msg(pool, 0, struct.pack("<IIIIII", nid, 0, 16, 16, 64, 0)) + msg(pool, 1))
+                nid += 1
+        made += 1
+        # What it is told is read as it goes: a client that reads nothing
+        # may miss the error at the end.
+        while select.select([s], [], [], 0)[0]:
+            chunk = s.recv(65536)
+            if not chunk:
+                raise OSError
+            late += chunk
+except OSError:
+    pass
+told, buf = "-", late
+s.settimeout(1)
+try:
+    while True:
+        chunk = s.recv(65536)
+        if not chunk:
+            break
+        buf += chunk
+except OSError:
+    pass
+for o, op, b in events(buf):
+    if o == 1 and op == 0:
+        told = str(struct.unpack("<II", b[:8])[1]) + " " + string(b[8:])
+print(made, told, flush=True)
+sys.stdin.read()
+"""
+
+
+def buffers_held(renderer, target, work):
+    """T609: what clients' buffers hold of the compositor's descriptors
+    (clients.rs, `relieve`), with a limit of 4,096: the process that holds
+    the most is disconnected and told why when the reserve is reached, the
+    other clients keep their windows, and one that holds many but leaves
+    room is let be."""
+    rt = os.path.join(work, renderer + "-buffers-held")
+    os.mkdir(rt, 0o700)
+    name = "wayland-buffers"
+    LIMIT, CEILING = 4096, 4096 - 256
+    comp, ctl, cenv, log = start(renderer, target, rt, name, None, (),
+                                 lambda: resource.setrlimit(resource.RLIMIT_NOFILE, (LIMIT, LIMIT)))
+    probes, keepers = [], []
+
+    def held():
+        try:
+            return len(os.listdir(f"/proc/{comp.pid}/fd"))
+        except OSError:
+            return -1
+
+    def keep(way, n):
+        p = subprocess.Popen([sys.executable, "-I", "-c", KEEPER, os.path.join(rt, name), way, str(n)],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        keepers.append(p)
+        r, _, _ = select.select([p.stdout], [], [], 20)
+        made, _, told = (p.stdout.readline().strip() if r else "-1 no answer").partition(" ")
+        return int(made or -1), told
+
+    def widths():
+        return [w["width"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]]
+
+    try:
+        first = Probe(target, cenv)
+        probes.append(first)
+        first("toplevel 101 101 3355aa")
+        wait_for(lambda: 101 in widths(), 5)
+        # (A control connection that just closed may still be counted.)
+        base = held()
+        made, told = keep("pools", 1500)
+        check((made, told) == (1500, "-") and held() >= base + 1490,
+              f"{renderer}: a client with {made} pools is let be: told {told!r}, {held() - base} descriptors held (T609)")
+        for i, (way, n) in enumerate([("pools", 6000), ("buffers", 6000), ("planes", 6000)]):
+            made, told = keep(way, n)
+            if told == "not offered":
+                print(f"    NOTE {renderer}: buffers from the graphics card are not offered here: not checked", flush=True)
+                continue
+            back = wait_for(lambda: 0 <= held() < base + 1600, 5)
+            check(comp.poll() is None and made > 0 and told.startswith("2 ") and bool(back),
+                  f"{renderer}: one that goes on past the ceiling ({way}) is disconnected and told so: made {made}, told {told!r}; {held()} descriptors after (T609)")
+            if comp.poll() is not None:
+                return
+            pr = Probe(target, cenv)
+            probes.append(pr)
+            pr(f"toplevel {110 + i} 60 aa3355")
+            wait_for(lambda: 110 + i in widths(), 5)
+            r = first("frame 1000")
+            check(101 in widths() and 110 + i in widths() and r == "done 1",
+                  f"{renderer}: the first window is still there with its frames ({r}), and a new one opens: {widths()} (T609)")
+        # One that stops just short of the ceiling and is quiet, with nobody
+        # else asking anything: the next connections find no room.
+        near = CEILING - held() - 4
+        made, told = keep("pools", near)
+        quiet = keepers[-1].pid
+        keepers.append(subprocess.Popen([sys.executable, "-I", "-c", HOLDER, os.path.join(rt, name), "20"],
+                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True))
+        back = wait_for(lambda: 0 <= held() < base + 1600, 5)
+        text = open(os.path.join(rt, name + ".log"), errors="replace").read()
+        check((made, told) == (near, "-") and f"process {quiet}: its buffers hold" in text and bool(back),
+              f"{renderer}: one quiet with {made} pools is disconnected when a connection finds no room: {held()} descriptors after (T609)")
+        last = Probe(target, cenv)
+        probes.append(last)
+        last("toplevel 120 60 aa3355")
+        check(bool(wait_for(lambda: 120 in widths(), 5)), f"{renderer}: and the next client has its window: {widths()} (T609)")
+        r = keepers[0].poll() is None and select.select([keepers[0].stdout], [], [], 0)[0] == []
+        text = open(os.path.join(rt, name + ".log"), errors="replace").read()
+        gone = re.findall(r"process (\d+): its buffers hold up to (\d+)", text)
+        check(r and str(keepers[0].pid) not in [p for p, _ in gone] and all(1024 <= int(n) <= CEILING + 8 for _, n in gone) and len(gone) >= 3,
+              f"{renderer}: the log names each, and not the client with 1,500: {gone} (T609)")
+    finally:
+        for p in keepers:
+            p.stdin.close()
+            p.stdout.close()
+            p.wait(5)
+        for pr in probes:
+            pr.close()
         stop(comp, log)
 
 
@@ -9767,7 +10118,8 @@ def popup_keyboard(renderer, target, work):
     grabs look only at their next event, so the window stayed without the
     keyboard until then (an app showed itself inactive), and a pointer that
     had been over the menu lost its next click. Then the app gone with its
-    menu open: the keyboard is on no dead surface."""
+    menu open: the keyboard is on no dead surface. T683: a menu hidden as
+    Chromium and GTK 4 hide theirs, and shown again on the same surface."""
     rt = os.path.join(work, renderer + "-popup-keyboard")
     os.mkdir(rt, 0o700)
     sock = os.path.join(rt, "shell.sock")
@@ -9996,10 +10348,59 @@ def popup_keyboard(renderer, target, work):
               f"(grabs {g}) (T583)")
         ask(ctl, {"cmd": "test_click", "x": pt[0], "y": pt[1]})
 
-        # 6. The app gone with its menu open (no destroy request: the
-        # connection closed): no input needed for the keyboard to leave its
-        # dead surfaces for the window left on top.
+        # 5b. T683: a menu hidden as Chromium and GTK 4 do (its xdg_popup
+        # destroyed, then a commit of the bare surface with no buffer), then
+        # shown again on the same surface. The compositor holds nothing of
+        # the hidden one: no picture, no grab. The one shown again is a menu
+        # like any other: drawn, and dismissed by a press outside. Shown
+        # again both after the hide was answered and in one batch with it.
+        green, menu_px = (0x22, 0xaa, 0x22), (wa["x"] + 30, wa["y"] + 20)
+        seen = lambda: close(pixel(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2], *menu_px), green)  # noqa: E731
+        log.flush()
+        log_at = os.path.getsize(log.name)
         r = opened()
+        drawn = wait_for(seen, 3)
+        h = a("popup-hide")
+        kf, g = a("kfocus"), grabs()
+        left = wait_for(lambda: not seen(), 3)
+        check(r == "ok done 0" and drawn and h == "ok" and kf == "kfocus main" and g == free and left,
+              f"{renderer}: a menu hidden by its app, its bare surface committed after: the app goes on ({h}), the keyboard on the window "
+              f"({kf}), grabs {g}, drawn before {bool(drawn)}, gone after {bool(left)} (T683)")
+        for how in ("after the hide", "in one batch with the hide"):
+            ask(ctl, {"cmd": "test_click", "x": pt[0], "y": pt[1]})
+            r = a("popup-over 100 60 22aa22 grab last")
+            kf0, g0, drawn = a("kfocus"), grabs(), wait_for(seen, 3)
+            check(r == "ok done 0" and kf0 == "kfocus popup" and g0 == {"pointer": True, "keyboard": True} and drawn,
+                  f"{renderer}: the menu shown again on the same surface, {how}: {r}, {kf0}, grabs {g0}, drawn {bool(drawn)} (T683)")
+            if how == "after the hide":
+                continue
+            d0 = int(a("popup-done").split()[1])
+            for st in ("press", "release"):
+                ask(ctl, {"cmd": "test_button", "x": on_nothing[0], "y": on_nothing[1], "state": st})
+            d1, kf1, g1 = int(a("popup-done").split()[1]), a("kfocus"), grabs()
+            left = wait_for(lambda: not seen(), 3)
+            check(d1 - d0 == 1 and kf1 == "kfocus main" and g1 == free and left,
+                  f"{renderer}: a press outside that menu dismisses it ({d1 - d0} of 1): {kf1}, grabs {g1}, gone {bool(left)} (T683)")
+        a("popup-hide")
+        # What the compositor logged meanwhile: nothing above information
+        # but the library's own line for such a commit (docs/upstream.md).
+        log.flush()
+        with open(log.name, errors="replace") as f:
+            f.seek(log_at)
+            loud = [ln.strip() for ln in f if " ERROR " in ln or " WARN " in ln]
+        known = [ln for ln in loud if ln.endswith("surface missing from known popups")]
+        check(len(known) == len(loud), f"{renderer}: nothing else is logged as an error or a warning by it: {[ln for ln in loud if ln not in known]} (T683)")
+        print(f"    NOTE {renderer}: the library logged a hidden popup's bare commit {len(known)} times"
+              + ("" if known else ": no longer, so its row in docs/upstream.md can go") + " (T683)", flush=True)
+
+        # 6. The app gone with its menu open (no destroy request: the
+        # connection closed), a menu shown again on a hidden one's surface
+        # (T683): no input needed for the keyboard to leave its dead
+        # surfaces for the window left on top.
+        opened()
+        a("popup-hide")
+        ask(ctl, {"cmd": "test_click", "x": pt[0], "y": pt[1]})
+        r = a("popup-over 100 60 22aa22 grab last")
         a.p.kill()
         a.p.wait()
         probes.remove(a)
@@ -11826,15 +12227,18 @@ STEP_SECONDS = {
     # T588: not yet measured; a hundred rounds of a client each.
     "unreadable": (39, 21),
     "focus_feed": (8, 8),
+    # T609: not yet measured on a runner; 4.7 s and 1.7 s on an arm64 build machine.
+    "connections": (7, 7),
+    "buffers_held": (3, 3),
     # T560: 2.1 s pixman, 2.1 s gles on run 51150798927.
     "desktop_press": (3, 3),
     # T555: 14.6 s pixman, 14.7 s gles on the remote build machine with the
     # readings' checks (6.5 s of it fixed waits); not yet measured on a runner.
     "system_keys": (15, 15),
     "focus_after_menu": (8, 8),
-    # T583: 17.7 s pixman, 17.8 s gles on the remote build machine, the
-    # same at 2 and at 4 CPUs; not yet measured on a runner.
-    "popup_keyboard": (19, 19),
+    # T583, T683: 20.3 s pixman, 20.4 s gles on the remote build machine,
+    # the same at 2 CPUs; not yet measured on a runner.
+    "popup_keyboard": (22, 22),
     # T448: measured on run 51007547152 (16.5 s pixman, 16.7 s gles).
     "corner_grips": (17, 17),
     # T451: 22.3 s pixman on run 51265318314; the rule draws nothing, so it
@@ -11937,7 +12341,7 @@ def main():
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, desktop_press, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, unreadable]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, desktop_press, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, unreadable, connections, buffers_held]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.only:

@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:33Z
+updated: 2026-12-23T09:35Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: page Mac menus: three ways
@@ -135,3 +135,4 @@ Lean: 1
   - The note is brought up to the second run, locally; pushed when run 51294537311 has ended.
 - 2026-12-23T09:33Z preview: page Mac menus: three ways
 - 2026-12-23T09:33Z asked: Should our apps use the Mac's own menus when they run on a Mac? You suggested it on 2026-12-22. It now works behind a switch, and Open Preview shows our menus and the Mac's side by side. Better with the Mac's own: (a) Command-W works while a menu is open, and a press on the desktop no longer moves your windows aside. These are the two faults ours have there. (b) Menus leave the window at its edges, and keys and typing to find an item are the Mac's own. Lost with them: (c) Icons in menu items, red for a destructive one, and our own design of the menu. The width and the gap under the button also differ in the pictures. A small fix brings both back, and I would make it before turning this on. Our own desktop keeps our menus either way, and so does the canvas, where you judge their design. (1: Yes: the Mac's own menus on a Mac, once the width and the gap are fixed (my pick); 2: No: keep our design on the Mac, in a surface of its own, and go on with its two faults; 3: Not now: leave the Mac's menus inside the window as they are today)
+- 2026-12-23T09:35Z Run 51294537311 (98df0b32b) passed whole: every arm64 job and macOS. The note's update is pushed, 2b9d35cfd, [skip ci]. The branch waits for the owner's answer.
