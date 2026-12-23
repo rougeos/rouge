@@ -228,6 +228,7 @@ function flush(force = false) {
     // be kept for the next batch (an `instantly` commit that changed nothing made the next motion
     // jump, T291).
     pendingAnimate = undefined;
+    dropBytes();
     syncWindow();
     armRelease();
     return;
@@ -251,10 +252,7 @@ function flush(force = false) {
   const tEncoded = performance.now();
   thread.notifyNext = false;
   host.apply(batch);
-  if (bytesToDrop.length) {
-    for (const id of bytesToDrop) host.dropBytes?.(id);
-    bytesToDrop = [];
-  }
+  dropBytes();
   const dt = performance.now() - t0;
   if (traced?.event) {
     const e = traced.event, start = traced.commitStart ?? performance.timeOrigin + t0, s = seq;
@@ -925,8 +923,8 @@ function handle(m: any, traced = false) {
 // ------------------------------------------------------------------ an image's bytes
 
 // An image's bytes cross to the native module once, beside the batches (`putBytes`), and are
-// named by a number in its `image` prop; they are dropped once no element uses them, after the
-// batch that stopped using them (docs/images.md).
+// named by a number in its `image` prop; they are dropped once no element uses them and the batch
+// that stopped using them has gone (docs/images.md).
 const bytesHeld = new WeakMap<Uint8Array, { id: number; refs: number }>();
 let bytesToDrop: number[] = [];
 
@@ -951,6 +949,12 @@ function releaseBytes(b: Uint8Array | undefined) {
   if (!e || --e.refs > 0) return;
   bytesHeld.delete(b);
   bytesToDrop.push(e.id);
+}
+
+/** Only where no batch is still to go: it may name them. */
+function dropBytes() {
+  for (const id of bytesToDrop) host.dropBytes?.(id);
+  bytesToDrop = [];
 }
 
 function wireImage(image: Props): Props {
@@ -1162,6 +1166,8 @@ export const hostConfig: any = {
     node.isGone = true;
     forget(node);
     if (node.type === "image") releaseBytes(bytesOf(node.props));
+    // As a rule its batch has gone, and an app whose last window has closed sends no other (T811).
+    if (!flushQueued) dropBytes();
   },
   resetTextContent: () => {},
   commitTextUpdate(node: HostText, _old: string, text: string) {
