@@ -54,6 +54,7 @@ Each entry says what changed, and one of:
   image and in a Flatpak; nothing is declared.
   - A program your app starts is no longer handed `MALLOC_ARENA_MAX`, whoever set it.
   - An app that runs without a window no longer starts itself a second time, which cost about 14 ms.
+  - The desktop's own programs and the system helper have the limit too: 70 MB less on arm64, 2 on x86_64.
   - `npx kit-react start` in a checkout does not set the limit, so an app reads heavier there.
 
 - **New. On macOS an app hears Control-Tab and Shift-Control-Tab** (T991), as on Linux: `Ctrl+Tab` in

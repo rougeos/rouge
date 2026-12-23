@@ -74,6 +74,19 @@ and Files:
   110,000, one with two pools and one with huge pages off.
 - Not measured: the painter on a graphics card.
 
+The desktop's own programs start by the same script. The system helper (`kit-system`) is given the limit
+by `@rouge-kit/system`, as it starts it. Private memory in MB, the middle of four starts, with
+`tests/bench/shell_memory.py` of T323 (runs 51436745040 and 51436753831; the processor's painter):
+
+| | arm64, nothing set | arm64, two pools | x86_64, nothing set | x86_64, two pools |
+| --- | --- | --- | --- | --- |
+| The desktop's program | 141 | 97 | 77 | 76 |
+| The windows' painter | 37 | 23 | 22 | 21 |
+| The system helper, the larger of the two that run | 14.3 | 2.3 | 0.4 | 0.4 |
+
+- That is 70 MB for the desktop on arm64, and 2 on x86_64.
+- What the helper starts in turn (the sound's own tools) inherits its limit. An app's programs do not.
+
 ## Diagnostics and measurements
 
 None of these changes what an app does; each makes it log or record something, or keeps an old
