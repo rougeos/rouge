@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T15:59Z
+updated: 2026-12-23T16:34Z
 parent: T197
 ---
 
@@ -32,3 +32,15 @@ UPower lets any program of anyone set the keyboard's light. The power service (T
   - The check pairs two virtual controllers for real (btvirt, BlueZ's own, in the TEST image alone). It is seen to fail in a VM first, then one push.
 - 2026-12-23T15:59Z The change and its checks are written, not tried yet: BT1 to BT3 (group machine) and G12 (in G7, group graphics).
   - The new elements load in BuildStream. The virtual controllers compile. The test disk from main is being made in the Mac VM, where the checks must first fail on the image as it is.
+- 2026-12-23T16:26Z The checks were tried in the Mac VM on main's image (aarch64), by running the test functions themselves, first on the image as it is and then with the change.
+  - As it is: BT1, BT2, BT3 and G12 fail. After a restart the device is unknown. UPower accepts the light call from any account, a background one too.
+  - With the change: all four pass. The pairing's record is the same file before and after the restart, and the two devices connect again.
+  - Wrong variants fail too: Requires= in place of Wants= stops Bluetooth when the area is closed (BT3), and without the clean-up the stranger's device stays written down (BT2).
+  - The trial found a fault in my drop-in: emptying StateDirectory= also sets its mode back to 0755. The folder of keys is 0700 again, and BT1 and BT3 check it.
+- 2026-12-23T16:27Z Pushed once: base/bluetooth-pairings, two commits on top of today's main; run 51381556377.
+  - 553fa0734 is the change with its checks. 55901b478 only names the branch in the workflow and is not for main.
+  - The run builds the x86_64 TEST image and runs BT1 (group machine) and G7 (group graphics) alone. The full run waits for the coordinator to have read the difference.
+- 2026-12-23T16:27Z OS coordinator: read whole and accepted: the folder in the machine area, the clean-up at each start, the rule for the keyboard's light, and the four checks.
+  - One question went back: that the list of seen devices stays small while the computer runs. Then the full run, and it lands.
+- 2026-12-23T16:34Z OS coordinator: the list of seen devices stays as it is. A restart clears it, and nothing small does it better.
+  - What does it properly is a limit for each folder of the machine area, which holds for every service there. That is a task of its own.

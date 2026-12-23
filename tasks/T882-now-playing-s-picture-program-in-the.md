@@ -5,7 +5,7 @@ status: in-progress
 owner: now-playing agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T16:13Z
+updated: 2026-12-23T16:30Z
 ---
 
 ## Goal
@@ -30,3 +30,13 @@ Until this lands, the bar on the image shows the color gradient, as decided for 
   - Both outside readings are mine to run, before it merges.
 - 2026-12-23T16:13Z assigned: now-playing agent
 - 2026-12-23T16:13Z started
+- 2026-12-23T16:15Z The picture program comes from the same Cargo workspace as kit-system, and compiles the same 58 crates (cargo tree, both programs). So one build gives both.
+  - Found on the way: since the desktop's next pin, kit-system has a second package of ours in it, and the element's licence step still expects one. Reported to the coordinator, as the pin's run is on.
+  - The framework's helper connects to a socket directly in the person's runtime folder, and the services' page wants a folder for each service: the two disagree, and the unit has to serve both.
+- 2026-12-23T16:27Z The unit and the socket run on the image's own service manager: the published aarch64 development image, started in a container on the build machine, with the program built from this tree. Not a boot of our image: no image of this branch exists yet.
+  - A first form of the image check passes there but for one line of its own (it read another program's log).
+  - Seen: a sandboxed player's file is shown from its /tmp, its data folder and its runtime folder; a player with no sandbox gets only a picture inside its message; the sandboxed app does not find the socket, even when it asks for its folder; 300 connections at once leave the socket working, where systemd's own limits break it.
+  - Next: the memory of the largest pictures, which sets the unit's limit.
+- 2026-12-23T16:30Z Two waits, neither stops the work: the job that makes the large test pictures has been in the build lock's queue for 6 minutes. The image check (G14), the elements, the service's page and the reviewers' file go on meanwhile.
+  - The check passes whole in the container without those pictures: 38 lines, 23 seconds, also with a second asker beside it as the menu bar will be.
+  - The files pass the service checker of the portal's branch and of the apps service's branch. This branch's own copy refuses them, as it does not know a socket in a person's runtime folder yet: so this lands after one of those two.

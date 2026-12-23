@@ -93,6 +93,7 @@ use smithay::{
     utils::{Buffer as BufferCoords, Physical, Point, Rectangle, Scale, Size, Transform},
 };
 
+use crate::damage::{App, share};
 use crate::render::{BG, OutElem, OutElems};
 use crate::schedule::{ADMIT_MAX, Decision, Health, LOOKED_MAX, Now, Told, admit, decide, drawing};
 
@@ -466,6 +467,9 @@ pub struct MaterialElement<T> {
     inside: Vec<Rect>,
     edges: Vec<Rect>,
     opaque: Vec<Rect>,
+    /// Whom it is counted with, and whether what is opaque of it is looked at (damage.rs).
+    pub app: App,
+    pub claims: bool,
     /// How many elements right behind it are its window's own shadow: not
     /// in its backdrop (it is drawn in front of them, so that the shadow's
     /// slices, which reach under the window's edge, do not darken it).
@@ -480,6 +484,11 @@ pub struct MaterialElement<T> {
 }
 
 impl<T> MaterialElement<T> {
+    /// Where it is opaque, relative to its place.
+    pub fn claimed(&self) -> &[Rect] {
+        &self.opaque
+    }
+
     /// A surface's material, cut by its window's outline when it has one,
     /// with nothing drawn until its prepass; None when it has none.
     pub fn new(surface: &WlSurface, parts: Vec<PxPart>, outline: Option<PxPart>) -> Option<MaterialElement<T>> {
@@ -500,6 +509,8 @@ impl<T> MaterialElement<T> {
             inside: Vec::new(),
             edges: Vec::new(),
             opaque: Vec::new(),
+            app: App::of(surface),
+            claims: true,
             skip: 0,
             grabbed: false,
             rank: if surface.client().is_some_and(|c| crate::shell::is_shell(&c)) { 0 } else { 2 },
@@ -553,7 +564,7 @@ impl<T: Texture> Element for MaterialElement<T> {
     }
 
     fn opaque_regions(&self, _scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
-        OpaqueRegions::from_slice(&self.opaque)
+        if self.claims { OpaqueRegions::from_slice(&self.opaque) } else { OpaqueRegions::default() }
     }
 
     fn kind(&self) -> Kind {
@@ -1362,14 +1373,18 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
         let _ = r.downscale_filter(smithay::backend::renderer::TextureFilter::Linear);
     }
     // First: a blur reads the fills of the windows behind it.
+    share(elems, scale);
     crate::fill::prepass_gles(r, elems, scale, out, &mut cache.fills, made);
     prepass(r, elems, scale, out, cache, false, |r, scratch, behind, job| blur_gles(r, behind, job, &mut scratch.gles_chain));
+    share(elems, scale);
 }
 
 /// Gives every admitted material of `elems` its picture (pixman), as `prepass_gles`.
 pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRenderer>], scale: f64, out: Size<i32, Physical>, cache: &mut Cache<PixmanTexture>) {
+    share(elems, scale);
     crate::fill::prepass_pixman(r, elems, scale, out, &mut cache.fills);
-    prepass(r, elems, scale, out, cache, true, |r, scratch, behind, job| blur_pixman(r, behind, job, &mut scratch.pixman))
+    prepass(r, elems, scale, out, cache, true, |r, scratch, behind, job| blur_pixman(r, behind, job, &mut scratch.pixman));
+    share(elems, scale);
 }
 
 /// A material's own geometry, as the prepass reads it after `enter`.
@@ -2276,6 +2291,8 @@ mod tests {
             inside: vec![whole],
             edges: Vec::new(),
             opaque: Vec::new(),
+            app: App::default(),
+            claims: true,
             skip: 0,
             grabbed: false,
             rank: 2,
