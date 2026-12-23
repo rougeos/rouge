@@ -480,6 +480,12 @@ impl Defaults {
     }
 }
 
+/// The kinds of a list that has one a line; none when it is not there or cannot be read.
+pub fn read_kinds(file: &Path) -> HashSet<String> {
+    let bytes = read_within(file, MAX_FILE_BYTES, &mut { MAX_FILE_BYTES }).unwrap_or_default();
+    bytes.split(|&b| b == b'\n').filter_map(|line| one_kind(std::str::from_utf8(line).ok()?)).collect()
+}
+
 /// A folder of desktop entries.
 #[derive(Clone, Debug)]
 pub struct Folder {

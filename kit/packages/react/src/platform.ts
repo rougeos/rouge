@@ -33,6 +33,7 @@ export interface AppsAnswer {
   readonly app?: { readonly id: string; readonly name: string };
   readonly apps?: readonly { readonly id: string; readonly name: string }[];
   readonly defaultId?: string;
+  readonly defaultFrom?: string;
   readonly reason?: string;
   /** The system's own number, positive. */
   readonly errno?: number;

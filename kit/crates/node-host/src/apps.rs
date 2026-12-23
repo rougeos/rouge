@@ -8,7 +8,7 @@ use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use kit_core::apps::{self, App, Candidates, GivenUp, Outcome, Places, Reason, RefusedBy, Request, Unreadable};
+use kit_core::apps::{self, App, Candidates, DefaultFrom, GivenUp, Outcome, Places, Reason, RefusedBy, Request, Unreadable};
 use kit_core::backend::Backend;
 use kit_core::stuck::Stuck;
 use napi::Env;
@@ -39,6 +39,7 @@ pub struct AppsAnswer {
     pub app: Option<FoundApp>,
     pub apps: Option<Vec<FoundApp>>,
     pub default_id: Option<String>,
+    pub default_from: Option<String>,
     pub reason: Option<String>,
     pub errno: Option<i32>,
     pub is_timed_out: Option<bool>,
@@ -57,9 +58,19 @@ fn reason(reason: Reason) -> Option<String> {
         match reason {
             Reason::NoDefault => "noDefault",
             Reason::SavedAppUnavailable => "savedAppUnavailable",
+            Reason::ChoicesUnreadable => "choicesUnreadable",
         }
         .into(),
     )
+}
+
+fn from(from: DefaultFrom) -> String {
+    match from {
+        DefaultFrom::Person => "person",
+        DefaultFrom::System => "system",
+        DefaultFrom::OnlyApp => "onlyApp",
+    }
+    .into()
 }
 
 impl From<Outcome> for AppsAnswer {
@@ -94,12 +105,20 @@ impl From<Outcome> for AppsAnswer {
 impl From<std::result::Result<Candidates, Outcome>> for AppsAnswer {
     fn from(found: std::result::Result<Candidates, Outcome>) -> AppsAnswer {
         match found {
-            Ok(found) => AppsAnswer {
-                file_kind: Some(found.kind),
-                apps: Some(found.apps.into_iter().map(FoundApp::from).collect()),
-                default_id: found.default,
-                ..answer("apps")
-            },
+            Ok(found) => {
+                let (default_id, default_from, why) = match found.default {
+                    Ok((id, whose)) => (Some(id), Some(from(whose)), None),
+                    Err(why) => (None, None, reason(why)),
+                };
+                AppsAnswer {
+                    file_kind: Some(found.kind),
+                    apps: Some(found.apps.into_iter().map(FoundApp::from).collect()),
+                    default_id,
+                    default_from,
+                    reason: why,
+                    ..answer("apps")
+                }
+            }
             Err(outcome) => outcome.into(),
         }
     }

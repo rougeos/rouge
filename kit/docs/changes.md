@@ -35,9 +35,12 @@ Each entry says what changed, and one of:
     chosen one, and `appsForFile(path)` gives the apps for the Open With menu.
   - Each answers what became of the request by name, and never tries a second app. With several
     apps and no default it answers `needsChoice` with the apps: there is no chooser yet.
+  - `appsForFile` says whose choice the default is (`defaultFrom`: `person`, `system`, `onlyApp`), or
+    the `reason` there is none. With `choicesUnreadable`, do not offer to save a choice.
   - An answer can take about 35 seconds when a disk or an app does not answer: show that the app
     waits. A `signal` gives the request up.
-  - An app is offered only for the kinds its entry declares by name: `image/*` counts for none.
+  - An app is offered only for the kinds its entry declares by name: `image/*` counts for none. An
+    editor that declares `text/plain` is offered for scripts and JSON too, by the system's own list.
   - Our own apps cannot be given a name that is not text yet (T663): the answer is `nameNotCarried`.
   - To use it: add `"@rouge-kit/apps": "*"` to the app's dependencies, run `npm install` at the
     root, and build the native module again.

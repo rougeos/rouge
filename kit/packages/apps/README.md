@@ -35,7 +35,7 @@ export const useOpenItem = controller(function useOpenItem(): OpenItemController
 | --- | --- |
 | `openFile(path, options?)` | Opens a file in the default app for its kind: a double click, Open. |
 | `openFileWith(path, appId, options?)` | Opens it in this app, once: a line of the Open With menu. It changes no default. |
-| `appsForFile(path)` | The apps that declare the file's kind, by name, and the default's id if there is one. It starts nothing. |
+| `appsForFile(path)` | The apps that declare the file's kind, by name. The default's id and whose choice it is (`defaultFrom`: `person`, `system`, or `onlyApp`), or the `reason` there is none. It starts nothing. |
 
 - **`path`** is absolute. A string is passed as UTF-8. A `Uint8Array` is passed byte for byte, for a
   Linux name that is not text. No result repeats it.
@@ -57,7 +57,7 @@ Only `delivered` handed the file over, and `noAnswer` may have. No second app is
 | --- | --- | --- |
 | `delivered` | `app` | The running app took the file, or was started with it. Never say "opened": the app may still decline it. |
 | `cancelled` | | Given up through the `signal` before anything was handed over. |
-| `needsChoice` | `fileKind`, `apps`, `reason` | `noDefault`: several apps could, and nobody chose. `savedAppUnavailable`: the app the person chose is gone or no longer opens this kind, or their list of choices cannot be read; `apps` may then hold only one. |
+| `needsChoice` | `fileKind`, `apps`, `reason` | `noDefault`: several apps could, and nobody chose. `savedAppUnavailable`: the app the person chose is gone, or no longer opens this kind. `choicesUnreadable`: the list of their choices cannot be read, so none can be saved; a file can still be opened once. In both, `apps` may hold only one. |
 | `noApp` | `fileKind`, `reason` | No installed app declares this kind. |
 | `fileMissing` | | Nothing has this path. |
 | `fileUnreadable` | `code` | The person may not read it (`EACCES`), or its disk or network folder failed (`ETIMEDOUT` when it did not answer). No `code`: the app could not read it. |

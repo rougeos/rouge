@@ -287,10 +287,10 @@ kinds, in `/usr/share/mime/packages/`.
   text editor, all 37 go to it and a program is still refused; with none, all 37 are refused. The list is
   the same, and no name's kind changed. With a file name that sorts after `freedesktop.org.xml`, only 24
   of the 37 reach the editor, so the lint must hold the order.
-- The base system builds it with T576's list, as `00-rouge-text-first.xml` (on its branch, not landed
-  yet). The 37 kinds are in the image, one a line, in `/usr/share/rouge/default-apps/text-kinds.list`:
-  that file is the one to read, never a copy of it here. Its set is the one derived here (compared,
-  2026-12-23).
+- The base system builds it with T576's list, as `00-rouge-text-first.xml`. The 37 kinds are in the image,
+  one a line, in `/usr/share/rouge/default-apps/text-kinds.list`: that file is the one to read, never a
+  copy of it here. Its set is the one derived here (compared, 2026-12-23). Our entry point reads it, so
+  that a double click in Files and the platform's own tools offer the same editor.
 
 A shorter list was weighed and set aside. Without `application/x-executable` on it, an installed app
 can take programs, and 7 of the 37 still reach no editor.
@@ -351,6 +351,11 @@ through a shell, as the system values for sound are written.
 - The kind is checked against the registered kinds (the MIME database).
 - The app's id is checked against the installed entries that declare that kind.
 - Only Settings and the chooser's "always" do it.
+- **Nothing is written over a list that cannot be read** (the kit coordinator, 2026-12-23). The platform's
+  tool does write over it: when it cannot load the person's list, or one line of it is of no known form,
+  it starts from an empty one, and every other choice is lost (read in GLib 2.88). So the writer looks
+  first, by the tool's own strict rule and not by our reader's, which passes over a bad line. If the list
+  would not load, it writes nothing and says why.
 
 The image has GIO's: `/usr/bin/gio`; the freedesktop `xdg-mime` is not on it (OS coordinator,
 tried on the image in a throwaway account, 2026-12-22). What was seen:

@@ -9,9 +9,19 @@ export interface InstalledApp {
   readonly name: string;
 }
 
-/** Why no app is used without asking: nobody chose one and several could; or the app the person
- *  chose is gone or no longer opens this kind, or the list of their choices cannot be read. */
-export type ChoiceReason = "noDefault" | "savedAppUnavailable";
+/** Why no app is used without asking. */
+export type ChoiceReason =
+  /** Nobody chose one, and several could. */
+  | "noDefault"
+  /** The app the person chose is gone, or no longer opens this kind. Choosing again repairs it. */
+  | "savedAppUnavailable"
+  /** The list of the person's choices is there and cannot be read. Nothing can be saved in it: a
+   *  file can still be opened once, in any app. */
+  | "choicesUnreadable";
+
+/** Whose choice the default is: the person's, the system's, or nobody's, it being the only app for
+ *  the kind until another is installed. */
+export type DefaultFrom = "person" | "system" | "onlyApp";
 
 /** Why nothing can be said of the file itself. */
 export type FileFailure =
@@ -56,6 +66,10 @@ export type AppsResult =
       readonly apps: readonly InstalledApp[];
       /** The default's id. None: opening asks. */
       readonly defaultId: string | undefined;
+      /** None with no default. */
+      readonly defaultFrom: DefaultFrom | undefined;
+      /** Why there is no default. None with one. */
+      readonly reason: ChoiceReason | undefined;
     }
   | FileFailure;
 
@@ -65,9 +79,10 @@ export function resultOf(answer: AppsAnswer): OpenResult | AppsResult {
   const app = answer.app!;
   const fileKind = answer.fileKind!;
   const reason = answer.reason as ChoiceReason;
+  const defaultFrom = (answer.defaultFrom ?? undefined) as DefaultFrom | undefined;
   switch (kind) {
     case "apps":
-      return { kind, fileKind, apps: answer.apps!, defaultId: answer.defaultId ?? undefined };
+      return { kind, fileKind, apps: answer.apps!, defaultId: answer.defaultId ?? undefined, defaultFrom, reason: reason ?? undefined };
     case "needsChoice":
       return { kind, fileKind, apps: answer.apps!, reason };
     case "noApp":

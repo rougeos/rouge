@@ -42,10 +42,10 @@ test("each answer has its own fields and no other", async () => {
     answer = native;
     assert.deepEqual(await openFile("/a"), result);
   }
-  answer = { kind: "apps", fileKind, apps: [app] };
-  assert.deepEqual(await appsForFile("/a"), { kind: "apps", fileKind, apps: [app], defaultId: undefined });
-  answer = { kind: "apps", fileKind, apps: [app], defaultId: app.id };
-  assert.equal((await appsForFile("/a")).defaultId, app.id);
+  answer = { kind: "apps", fileKind, apps: [app], reason: "choicesUnreadable" };
+  assert.deepEqual(await appsForFile("/a"), { kind: "apps", fileKind, apps: [app], defaultId: undefined, defaultFrom: undefined, reason: "choicesUnreadable" });
+  answer = { kind: "apps", fileKind, apps: [app], defaultId: app.id, defaultFrom: "onlyApp" };
+  assert.deepEqual(await appsForFile("/a"), { kind: "apps", fileKind, apps: [app], defaultId: app.id, defaultFrom: "onlyApp", reason: undefined });
 });
 
 test("a path goes as its bytes, and one no file can have is a mistake in the code", async () => {

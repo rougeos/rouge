@@ -34,6 +34,11 @@ export function openFileWith(path: FilePath, appId: string, options?: OpenOption
 /** The apps that declare the file's kind, for the Open With menu. Starts nothing. */
 export function appsForFile(path: FilePath): Promise<AppsResult>;
 
+/** Why no app is used without asking. */
+export type ChoiceReason = "noDefault" | "savedAppUnavailable" | "choicesUnreadable";
+/** Whose choice the default is. */
+export type DefaultFrom = "person" | "system" | "onlyApp";
+
 export type AppsResult =
   | {
       readonly kind: "apps";
@@ -41,6 +46,10 @@ export type AppsResult =
       readonly apps: readonly InstalledApp[];
       /** The default's id. None: opening asks. */
       readonly defaultId: string | undefined;
+      /** None with no default. */
+      readonly defaultFrom: DefaultFrom | undefined;
+      /** Why there is no default. None with one. */
+      readonly reason: ChoiceReason | undefined;
     }
   | { readonly kind: "fileMissing" }
   | { readonly kind: "fileUnreadable"; readonly code: string | undefined }
@@ -66,7 +75,7 @@ export type AppsResult =
 | --- | --- | --- |
 | `delivered` | `app` | The running app took the file, or the app was started with it. Never "opened": the app may still decline it. |
 | `cancelled` | | The caller gave the request up before anything was handed over; from step 2, also the person who dismissed the chooser. |
-| `needsChoice` | `fileKind`, `apps`, `reason` | No default, several apps. `reason` is `noDefault`, or `savedAppUnavailable`: the app the person chose is gone or no longer opens this kind, or the list of their choices cannot be read. There `apps` may hold only one. |
+| `needsChoice` | `fileKind`, `apps`, `reason` | No default, several apps. `reason` is `noDefault`; `savedAppUnavailable`, the app the person chose is gone or no longer opens this kind; or `choicesUnreadable`, the list of their choices cannot be read. In the last two `apps` may hold only one. |
 | `noApp` | `fileKind`, `reason` | No installed app declares this kind. |
 | `fileMissing` | | Nothing has this path. |
 | `fileUnreadable` | `code` | The person may not read it (`EACCES`), or its disk or network folder failed or did not answer. Found before any app starts. |
@@ -81,6 +90,11 @@ export type AppsResult =
   about the app.
 - **No second app is ever tried,** whatever the result. Files keeps its folder and selection.
 - **No result holds words to show** but an app's name. The sentences are Files', and localized.
+- **Whose choice the default is** (`defaultFrom`): "Always" is worth offering for the only app too. Once
+  saved, it is the person's, and installing a second app changes nothing.
+- **`savedAppUnavailable` is repaired by choosing again, `choicesUnreadable` is not:** nothing is written
+  over a list that cannot be read, so "Always" is not offered there. The file can still be opened once,
+  in any app that takes it.
 - **`needsChoice` is this step's stand-in for the chooser.** Files can show `apps` and call
   `openFileWith`. From step 2, `openFile` shows the chooser itself and gives `delivered` or
   `cancelled` in its place; `needsChoice` then leaves the type, with an entry in `changes.md`.
@@ -122,7 +136,8 @@ one we have, and GIO is not linked or run: this step writes no default.
   bus it would get a path that its sandbox cannot see.
 - **Never as part of the caller.** An app started from Files would sit in Files' own unit, and end
   when Files does. So it gets a scope of its own in `app.slice` (spec 32), asked of the user manager
-  before it runs. It keeps none of the caller's open files or of the framework's variables. A session
+  before it runs. It keeps none of the caller's open files, of the framework's variables or of what
+  the caller's unit gave it alone, its temporary folder (`TMPDIR`) among them. A session
   that has no user manager has no scopes, and the app starts without one; a bus that is there and does
   not answer is a failure, and nothing starts.
 - **An id that the image names is the image's entry**, as for names in the menu bar
@@ -144,7 +159,9 @@ portal. `appsForFile` cannot: the portal does not list apps. That is open.
 - The effective default: saved, the image's, an only app, none, a saved app removed and installed
   again, a second app installed after the first, an entry that stopped declaring the kind.
 - An entry that reaches a kind only through `sub-class-of` or an alias is neither offered nor
-  opened, and the refusing entry is never offered or started.
+  opened, and the refusing entry is never offered or started. An editor of plain text is offered for the
+  kinds of the image's list, and for no other.
+- Whose choice the default is, and an open once in a chosen app while the choices cannot be read.
 - A name that is not text reaches an `Exec` app byte for byte, and gives `nameNotCarried` for ours.
 - Every result in the table but `cancelled`, each by a case that causes it.
 - An app started by its `Exec` line goes on after the caller ends.
@@ -177,6 +194,9 @@ unit as the caller.
   '%f` a shell would read the file's name as a command.
 - **The person's choice is the first app of its line.** If that one is gone, the person is asked and the
   next is not taken. A file whose name gives it two kinds with two different choices asks too.
+- **`text/plain` counts for the image's text kinds,** and for no other: scripts, JSON and the like, 37 today,
+  in `/usr/share/rouge/default-apps/text-kinds.list` (T576). An editor that declares only `text/plain` is
+  offered for them, as the image's own tools do. Without the list, only a kind declared by name counts.
 - **A list that is there and cannot be read,** or is too long, is not taken for an empty one. The
   person's: every open asks. The image's: only the person's own choices are used.
 - `type/*` in `MimeType=` counts for nothing. An app names its kinds.
@@ -189,8 +209,9 @@ unit as the caller.
 - **An app that answers with the bus's own errors** is asked again until the 10 seconds end. The errors
   "nobody has this name" and "disconnected" mean that the app was ending, and they do not say who sent
   them. An app outside a sandbox can send them itself; it only delays its own opening.
-- **A pipe or a device put in the file's place** between the look and the opening is opened, without
-  waiting, and then left out. A pinned opening (T690) replaces this.
+- **A pipe or a device put in a file's place** between the look and the opening is opened, without
+  waiting, and then left out. In the same way a folder can be changed for a link and entered. A pinned
+  opening (T690) replaces this.
 - **A command line can still name a shell itself:** `sh -c %f` runs the file's name as a command. The
   entry's own author asked for that, and could as well run any other program.
 
@@ -217,7 +238,8 @@ By the kit coordinator, 2026-12-23:
 
 1. It runs in the calling app. The reader is `kit_core`'s, and the system helper uses the same one.
 2. The package is `@rouge-kit/apps`.
-3. The exact rule: an editor that declares only `text/plain` is not offered for a `.py` file. A wider
-   rule is a choice of its own, once an editor exists.
+3. The exact rule, but for text: an editor that declares only `text/plain` is offered for the kinds of the
+   image's own list (scripts, JSON). At first it was not; the image's rule of the same day decided it
+   (T576).
 4. Names that are not text, in our own apps: a task of its own (T663).
 5. Both outside readers read the shared reader before it merges.

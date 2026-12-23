@@ -195,16 +195,22 @@ test("no app, several, a choice that is gone, and no file", { skip }, async () =
   const [a, b] = ["org.example.A", "org.example.B"].map((id) => ({ id, name: id }));
   assert.deepEqual(await openFile(path), { kind: "needsChoice", fileKind: KIND, apps: [a, b], reason: "noDefault" });
   assert.deepEqual(await openFileWith(path, b.id), { kind: "delivered", app: b });
-  assert.deepEqual(await appsForFile(path), { kind: "apps", fileKind: KIND, apps: [a, b], defaultId: undefined });
+  assert.deepEqual(await appsForFile(path), { kind: "apps", fileKind: KIND, apps: [a, b], defaultId: undefined, defaultFrom: undefined, reason: "noDefault" });
   put(at("config/mimeapps.list"), `[Default Applications]\n${KIND}=org.example.A.desktop\n`);
-  assert.equal((await appsForFile(path)).defaultId, a.id);
+  assert.deepEqual(await appsForFile(path), { kind: "apps", fileKind: KIND, apps: [a, b], defaultId: a.id, defaultFrom: "person", reason: undefined });
   assert.deepEqual(await openFile(path), { kind: "delivered", app: a });
   forget(a.id);
   assert.deepEqual(await openFile(path), { kind: "needsChoice", fileKind: KIND, apps: [b], reason: "savedAppUnavailable" });
   assert.deepEqual(await openFileWith(path, a.id), { kind: "appMissing" });
-  forget(b.id);
-  assert.deepEqual(await openFile(path), { kind: "noApp", fileKind: KIND, reason: "savedAppUnavailable" });
+  assert.equal((await appsForFile(path)).reason, "savedAppUnavailable");
   rmSync(at("config/mimeapps.list"));
+  assert.equal((await appsForFile(path)).defaultFrom, "onlyApp");
+  mkdirSync(at("config/mimeapps.list"));
+  assert.deepEqual(await openFile(path), { kind: "needsChoice", fileKind: KIND, apps: [b], reason: "choicesUnreadable" });
+  assert.deepEqual(await openFileWith(path, b.id), { kind: "delivered", app: b });
+  forget(b.id);
+  assert.deepEqual(await openFile(path), { kind: "noApp", fileKind: KIND, reason: "choicesUnreadable" });
+  rmSync(at("config/mimeapps.list"), { recursive: true });
   assert.deepEqual(await openFile(at("files/none.kit")), { kind: "fileMissing" });
   chmodSync(path, 0);
   if (process.getuid() !== 0) assert.deepEqual(await openFile(path), { kind: "fileUnreadable", code: "EACCES" });
@@ -249,7 +255,7 @@ test("an app of ours that does not run is started by the bus, or cannot be", { s
 test("an app is not started for a request that was given up", { skip }, async () => {
   const id = "org.example.GivenUp";
   entry(id, "DBusActivatable=true");
-  service(id, `echo >${at("given-up.started")}`);
+  service(id, `echo >${at("given-up.started")}; exit 1`);
   const path = file("given-up.kit");
   const stop = new AbortController();
   const asked = openFile(path, { signal: stop.signal });
