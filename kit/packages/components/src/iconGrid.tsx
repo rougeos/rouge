@@ -172,6 +172,12 @@ const Frame = tiwi(Column)`
   }}
 `;
 
+const Body = tiwi(Column)`
+  grow
+  min-h-0
+  w-full
+`;
+
 // Where the lines are laid out across, for the count of what fits.
 const Across = tiwi.view`
   absolute
@@ -295,7 +301,7 @@ const Glyph = tiwi.icon`
   shrink-0
 
   ${{
-    isFaded: "opacity-50",
+    faded: "opacity-50",
   }}
 `;
 
@@ -303,7 +309,7 @@ const Picture = tiwi(Image)`
   shrink-0
 
   ${{
-    isFaded: "opacity-50",
+    faded: "opacity-50",
   }}
 `;
 
@@ -451,6 +457,15 @@ export function IconGrid<T>(props: IconGridProps<T>) {
     reportInView();
   }, [order, columns, reportInView, !onItemsInView]);
 
+  // Read at each render, as the table's: an app may look the pictures up in a map it changes. The
+  // same ones again are the same list, which prepares no line.
+  const read = picture && items.map((item) => picture(item));
+  const kept = useRef(read);
+  if (read?.length !== kept.current?.length || read?.some((v, i) => v !== kept.current?.[i])) {
+    kept.current = read;
+  }
+  const pictures = kept.current;
+
   // A line keeps its record while its items, their pictures and their selection are unchanged.
   const cache = useRef(new Map<string, { sources: readonly unknown[]; line: Line }>());
   const lines = useMemo<Line[]>(() => {
@@ -463,7 +478,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
         const isSelected = s.state.selected.has(k);
         const tone = iconTone?.(item) ?? "secondary";
         return {
-          item, key: k, title: title(item), icon: icon(item), picture: picture?.(item) ?? null, isSelected,
+          item, key: k, title: title(item), icon: icon(item), picture: pictures?.[l * columns + i] ?? null, isSelected,
           sel: disabled.has(k) ? "off" : isSelected ? family : "rest",
           // In parts, the icon stands on a neutral shape whatever the look, so it keeps its ink.
           ink: !isSelected || ink === "none" || selectedLook === "parts" ? tone : ink === "contrast" ? "contrast" : "tint",
@@ -495,7 +510,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
     });
     cache.current = next;
     return out;
-  }, [items, order, columns, s.state.selected, s.state.cursor, disabled, family, look, selectedLook, title, icon, iconTone, picture]);
+  }, [items, order, columns, s.state.selected, s.state.cursor, disabled, family, look, selectedLook, title, icon, iconTone, pictures]);
 
   const text = { size: m.text, lh: m.line };
   const box = { w: iconSize, h: iconSize };
@@ -519,7 +534,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
       onBlur={() => s.setFocused(false)}
     >
       <Across role="none"><FitCount width={WIDTHS[iconSize]} onChange={setFitting} /></Across>
-      <Column ref={s.bodyRef} className="grow min-h-0 w-full" measure role="none">
+      <Body ref={s.bodyRef} measure role="none">
         {items.length === 0 ? (
           <EmptyLayout role="none"><Empty testID={`${testID}-empty`}>{emptyText}</Empty></EmptyLayout>
         ) : fitting === undefined ? undefined : (
@@ -556,8 +571,8 @@ export function IconGrid<T>(props: IconGridProps<T>) {
                         <Cursor role="none" $cur={r[`c${i}`]} />
                         <IconBox role="none" $ink={r[`i${i}`].is(...INKS)} style={box}>
                           {isInParts ? <IconBack role="none" $sel={r[`s${i}`].is(...SELS)} /> : undefined}
-                          {when(r[`m${i}`].not(), <Glyph glyph={r[`g${i}`]} filled={isIconFilled} stroke={1.25} style={box} $isFaded={r[`f${i}`]} />)}
-                          {when(r[`m${i}`], <Picture source={{ pixels: r[`m${i}`] }} style={box} $isFaded={r[`f${i}`]} testID={`${testID}-${r[`k${i}`]}-picture`} isDecorative />)}
+                          {when(r[`m${i}`].not(), <Glyph glyph={r[`g${i}`]} filled={isIconFilled} stroke={1.25} style={box} $faded={r[`f${i}`]} />)}
+                          {when(r[`m${i}`], <Picture source={{ pixels: r[`m${i}`] }} style={box} $faded={r[`f${i}`]} testID={`${testID}-${r[`k${i}`]}-picture`} isDecorative />)}
                         </IconBox>
                         <NameBox role="none" $sel={isInParts ? r[`s${i}`].is(...SELS) : "rest"}>
                           <Name style={text}>{r[`t${i}`]}</Name>
@@ -570,7 +585,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
             )}
           />
         )}
-      </Column>
+      </Body>
     </Frame>
   );
 }

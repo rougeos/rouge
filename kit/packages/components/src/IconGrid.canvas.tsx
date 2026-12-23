@@ -1,6 +1,6 @@
 // The icon grid (iconGrid.tsx) over made-up files, for the design round of Files' large icon view:
 // one to try, and the choices put to the owner side by side. Every picture is painted in code.
-import { useMemo, useState, type FC } from "react";
+import { useCallback, useMemo, useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { decodedImage, type DecodedImage } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -188,21 +188,38 @@ function usePictures(): ReadonlyMap<Scene, DecodedImage> {
  *  library cuts a text at its end only. */
 const cutInMiddle = (name: string) => (name.length <= 26 ? name : `${name.slice(0, 12).trimEnd()}…${name.slice(-9).trimStart()}`);
 
+const keyOf = (f: FileItem) => f.id;
+const iconOf = (f: FileItem) => f.icon;
+const toneOf = (f: FileItem) => f.tone;
+const isArriving = (f: FileItem) => !!f.isArriving;
+
 const FileGrid: FC<FileGridProps> = props => {
   const { items = FILES, iconSize, selectedLook, look, nameCut = "end", defaultSelected, forceState, testID, onSelectionChange, onOpen, onItemsInView } = props;
   const pictures = usePictures();
-  const getters = useMemo(() => ({
-    itemKey: (f: FileItem) => f.id,
-    title: (f: FileItem) => (nameCut === "middle" ? cutInMiddle(f.name) : f.name),
-    icon: (f: FileItem) => f.icon,
-    isDisabled: (f: FileItem) => !!f.isArriving,
-    iconTone: (f: FileItem) => f.tone,
-    picture: (f: FileItem) => (f.scene ? pictures.get(f.scene) : undefined),
-  }), [pictures, nameCut]);
+  const title = useCallback((f: FileItem) => (nameCut === "middle" ? cutInMiddle(f.name) : f.name), [nameCut]);
+  const picture = useCallback((f: FileItem) => (f.scene ? pictures.get(f.scene) : undefined), [pictures]);
 
   return (
-    <IconGrid label="Files" items={items} {...getters} isIconFilled iconSize={iconSize} selectedLook={selectedLook} look={look}
-      defaultSelected={defaultSelected} forceState={forceState} testID={testID} onSelectionChange={onSelectionChange} onOpen={onOpen} onItemsInView={onItemsInView} />
+    <IconGrid
+      label="Files"
+      items={items}
+      itemKey={keyOf}
+      title={title}
+      icon={iconOf}
+      isIconFilled
+      iconTone={toneOf}
+      picture={picture}
+      isDisabled={isArriving}
+      iconSize={iconSize}
+      selectedLook={selectedLook}
+      look={look}
+      defaultSelected={defaultSelected}
+      forceState={forceState}
+      testID={testID}
+      onSelectionChange={onSelectionChange}
+      onOpen={onOpen}
+      onItemsInView={onItemsInView}
+    />
   );
 };
 
