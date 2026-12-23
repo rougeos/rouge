@@ -30,6 +30,7 @@ import json
 import math
 import os
 import re
+import resource
 import shutil
 import signal
 import socket
@@ -386,7 +387,7 @@ class Probe:
             self.p.wait()
 
 
-def start(renderer, target, rt, name, extra_env=None, extra_args=()):
+def start(renderer, target, rt, name, extra_env=None, extra_args=(), preexec_fn=None):
     env = dict(os.environ, XDG_RUNTIME_DIR=rt, **(extra_env or {}))
     env.pop("WAYLAND_DISPLAY", None)
     env.pop("NOTIFY_SOCKET", None)
@@ -394,7 +395,7 @@ def start(renderer, target, rt, name, extra_env=None, extra_args=()):
     comp = subprocess.Popen(
         [os.path.join(target, "rouge-compositor"), "--headless", "--size", f"{SIZE[0]}x{SIZE[1]}",
          "--renderer", renderer, "--socket", name, "--control", *(extra_args or ("--no-shell-folders",))],
-        env=env, stdout=log, stderr=subprocess.STDOUT)
+        env=env, stdout=log, stderr=subprocess.STDOUT, preexec_fn=preexec_fn)
     ctl = os.path.join(rt, name + ".control")
     wait_for(lambda: os.path.exists(ctl))
     return comp, ctl, dict(env, WAYLAND_DISPLAY=name), log
@@ -644,6 +645,185 @@ def faults(renderer, target, work):
             a.close()
     finally:
         stop(comp, log)
+
+
+# A process that opens connections and holds them: argv is the socket and how
+# many. It says how many it opened (a queue that is full ends it sooner), then
+# waits for its standard input to end.
+HOLDER = """
+import socket, sys
+held = []
+for _ in range(int(sys.argv[2])):
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(0.5)
+    try:
+        s.connect(sys.argv[1])
+    except OSError:
+        break
+    held.append(s)
+print(len(held), flush=True)
+sys.stdin.read()
+"""
+
+
+def connections(renderer, target, work):
+    """T609: how many connections and descriptors there may be (clients.rs),
+    with limits of 200 (soft) and 256 (hard) on the compositor's descriptors:
+    a process has its share of connections and no more; with no descriptor to
+    be had, or only the reserve left, the session goes on, a shell piece
+    starts again, and who connects meanwhile is taken when there is room."""
+    rt = os.path.join(work, renderer + "-connections")
+    os.mkdir(rt, 0o700)
+    sock = os.path.join(rt, "probe.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    probe = os.path.join(target, "examples", "probe-client")
+    name = "wayland-connections"
+    SOFT, HARD, SHARE, CEILING = 200, 256, 128, 192
+    comp, ctl, cenv, log = start(renderer, target, rt, name, None, ("--shell", f"{probe} --connect {sock}"),
+                                 lambda: resource.setrlimit(resource.RLIMIT_NOFILE, (SOFT, HARD)))
+    probes, holders, mine = [], [], []
+    sh = None
+
+    def alive():
+        return comp.poll() is None
+
+    def held():
+        try:
+            return len(os.listdir(f"/proc/{comp.pid}/fd"))
+        except OSError:
+            return -1
+
+    def opens(pr, size):
+        """Whether the client gets a window of this size, in the list."""
+        pr(f"toplevel {size} {size} 3355aa")
+        return bool(wait_for(lambda: any(w["mapped"] and w["width"] == size for w in ask(ctl, {"cmd": "windows"})["windows"]), 5))
+
+    def hold(n):
+        p = subprocess.Popen([sys.executable, "-I", "-c", HOLDER, os.path.join(rt, name), str(n)],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        holders.append(p)
+        return int(p.stdout.readline() or 0)
+
+    def let_go():
+        for p in holders:
+            p.stdin.close()
+            p.wait(5)
+            p.stdout.close()
+        holders.clear()
+
+    try:
+        sh = ShellProbe(listener)
+        first = Probe(target, cenv)
+        probes.append(first)
+        check(opens(first, 101), f"{renderer}: a window before anything (T609)")
+        limits = [l.split()[3:5] for pid in (comp.pid, int(sh("pid").split()[1]))
+                  for l in open(f"/proc/{pid}/limits") if l.startswith("Max open files")]
+        check(limits == [[str(HARD)] * 2, [str(SOFT), str(HARD)]],
+              f"{renderer}: the compositor has its limit raised, its shell piece has the one we started with: {limits} (T609)")
+        base = held()
+
+        # One process, more connections than its share: this one. The ones
+        # past it are closed, and a window of another process opens.
+        for _ in range(SHARE + 60):
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            s.settimeout(2)
+            try:
+                s.connect(os.path.join(rt, name))
+            except OSError:
+                s.close()
+                break
+            mine.append(s)
+
+        def closed():
+            r, _, _ = select.select(mine, [], [], 0)
+            return len(r)
+        wait_for(lambda: not alive() or (len(mine) == SHARE + 60 and closed() >= 60), 5)
+        check(alive() and closed() == 60 and held() == base + SHARE,
+              f"{renderer}: of {len(mine)} connections of one process {closed()} are closed, {held() - base} held (want 60 and {SHARE}) (T609)")
+        if not alive():
+            return
+        second = Probe(target, cenv)
+        probes.append(second)
+        check(opens(second, 102), f"{renderer}: a window of another process opens beside them (T609)")
+        for s in mine:
+            s.close()
+        mine.clear()
+        # Its share is its own again.
+        wait_for(lambda: held() < base + 20, 5)
+        again = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        again.connect(os.path.join(rt, name))
+        mine.append(again)
+        time.sleep(0.2)
+        check(closed() == 0, f"{renderer}: once they are closed the process may connect again (T609)")
+
+        # Several processes, more than there are descriptors: none is taken
+        # past the ceiling, and what runs goes on.
+        asked = sum(hold(100) for _ in range(3))
+        wait_for(lambda: held() >= CEILING, 5)
+        time.sleep(0.5)
+        full = held()
+        check(alive() and asked > CEILING and CEILING <= full <= CEILING + 8,
+              f"{renderer}: {asked} connections of three processes: {full} descriptors in use, a ceiling of {CEILING} (T609)")
+        r = first("frame 1000")
+        check(r == "done 1", f"{renderer}: with no room for a connection, a window gets its frames: {r} (T609)")
+        os.kill(int(sh("pid").split()[1]), signal.SIGKILL)
+        sh.close()
+        try:
+            sh = ShellProbe(listener, 5)
+        except OSError:
+            sh = None
+        r = sh and sh("layer bar top 0 20 ff00ff anchor=tlr")
+        check(bool(r) and r.startswith("configured"), f"{renderer}: and a shell piece that ended is started again and drawn: {r} (T609)")
+        # Who connects now waits, and has its window when there is room.
+        third = Probe(target, cenv)
+        probes.append(third)
+        third.p.stdin.write("toplevel 103 103 3355aa\n")
+        third.p.stdin.flush()
+        time.sleep(1.2)
+        early = any(w["width"] == 103 for w in ask(ctl, {"cmd": "windows"})["windows"])
+        let_go()
+        late = wait_for(lambda: any(w["mapped"] and w["width"] == 103 for w in ask(ctl, {"cmd": "windows"})["windows"]), 5)
+        check(not early and bool(late), f"{renderer}: a client that connected meanwhile waited ({not early}) and has its window after ({bool(late)}) (T609)")
+
+        # No descriptor at all: the limit lowered under what is in use.
+        third.p.stdout.readline()
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as c:
+            c.settimeout(5)
+            c.connect(ctl)
+            c.sendall(b'{"cmd":"frames"}\n')
+            c.recv(1 << 16)
+            resource.prlimit(comp.pid, resource.RLIMIT_NOFILE, (10, HARD))
+            fourth = Probe(target, cenv)
+            probes.append(fourth)
+            fourth.p.stdin.write("toplevel 104 104 3355aa\n")
+            fourth.p.stdin.flush()
+            time.sleep(1.5)
+            try:
+                c.sendall(b'{"cmd":"frames"}\n')
+                answered = c.recv(1 << 16).endswith(b"\n")
+            except OSError:
+                answered = False
+            r = first("frame 1000")
+            if alive():
+                resource.prlimit(comp.pid, resource.RLIMIT_NOFILE, (HARD, HARD))
+        check(alive() and answered and r == "done 1",
+              f"{renderer}: with no descriptor to be had the session goes on: answers {answered}, frames {r} (T609)")
+        late = alive() and wait_for(lambda: any(w["mapped"] and w["width"] == 104 for w in ask(ctl, {"cmd": "windows"})["windows"]), 5)
+        check(bool(late), f"{renderer}: and who connected then has its window once there are some (T609)")
+        paused = sum("Wayland socket" in l and "paused" in l for l in open(os.path.join(rt, name + ".log"), errors="replace"))
+        check(2 <= paused <= 12, f"{renderer}: the log says each pause, one a second: {paused} (T609)")
+    finally:
+        let_go()
+        for s in mine:
+            s.close()
+        for pr in probes:
+            pr.close()
+        if sh:
+            sh.close()
+        stop(comp, log)
+        listener.close()
 
 
 def unreadable(renderer, target, work):
@@ -11820,6 +12000,8 @@ STEP_SECONDS = {
     # T588: not yet measured; a hundred rounds of a client each.
     "unreadable": (39, 21),
     "focus_feed": (8, 8),
+    # T609: not yet measured on a runner; 4.7 s on an arm64 build machine.
+    "connections": (7, 7),
     # T560: 2.1 s pixman, 2.1 s gles on run 51150798927.
     "desktop_press": (3, 3),
     # T555: 14.6 s pixman, 14.7 s gles on the remote build machine with the
@@ -11931,7 +12113,7 @@ def main():
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, desktop_press, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, unreadable]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, desktop_press, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, unreadable, connections]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.only:

@@ -169,6 +169,8 @@ pub struct Comp {
     pub dh: DisplayHandle,
     pub handle: LoopHandle<'static, Comp>,
     pub loop_signal: LoopSignal,
+    /// Who has connections, and how many there may be (clients.rs).
+    pub peers: crate::clients::Peers,
 
     pub space: Space<Window>,
     pub popups: PopupManager,
@@ -433,6 +435,8 @@ impl Comp {
             dh,
             handle,
             loop_signal,
+            // Room for nobody until main says the limit.
+            peers: crate::clients::Peers::new(0),
             space,
             popups: PopupManager::default(),
             output,
@@ -1781,6 +1785,10 @@ pub struct ClientState {
     /// connection the compositor made and handed to a process it started
     /// (shell.rs).
     pub shell: Option<usize>,
+    /// The process it came from, for a connection taken from the socket
+    /// (clients.rs).
+    #[expect(dead_code, reason = "held, not read: its holders are counted")]
+    pub peer: Option<Arc<crate::clients::Peer>>,
     /// Set when the client is disconnected, before its objects are
     /// destroyed: a layer surface destroyed then went with its process.
     pub gone: Arc<AtomicBool>,
