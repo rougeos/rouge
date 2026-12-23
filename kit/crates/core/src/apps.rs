@@ -13,6 +13,7 @@
 //! - **What can wait for ever is bounded:** the file and the folders are read on a thread of
 //!   their own, left behind past [`LOOK_WITHIN`].
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -122,9 +123,16 @@ pub struct Places {
     /// Where a program named without a folder is looked for.
     pub programs: Vec<PathBuf>,
     pub locale: Locale,
+    /// The folder an app is started in when its entry names none: the person's.
+    pub home: PathBuf,
+    /// What an app started from here has as its environment ([`is_handed_on`]).
+    pub env: Vec<(OsString, OsString)>,
 }
 
 impl Places {
+    /// Read on the thread that may change this process's variables (the JavaScript one), and
+    /// carried from there: another thread could read them half changed.
+    ///
     /// The image's own folders, and the person's and the installed apps' as the session's
     /// variables have them (the XDG Base Directory Specification: a path that is not absolute is
     /// ignored). The behaviour checks' build moves the image's with `KIT_TEST_IMAGE_SHARE`.
@@ -159,6 +167,8 @@ impl Places {
             is_sandboxed: Path::new("/.flatpak-info").exists(),
             programs: list("PATH", "/usr/bin"),
             locale: Locale::from_env(),
+            home,
+            env: std::env::vars_os().filter(|(k, _)| is_handed_on(&k.to_string_lossy())).collect(),
         }
     }
 }
@@ -170,8 +180,9 @@ pub struct Command {
     pub program: PathBuf,
     /// The arguments, the program's name as its entry has it first.
     pub args: Vec<Vec<u8>>,
-    /// The folder to run it in, when its entry names one.
-    pub dir: Option<PathBuf>,
+    /// The folder to run it in: its entry's, or the person's.
+    pub dir: PathBuf,
+    pub env: Vec<(OsString, OsString)>,
 }
 
 /// What a delivery came to.
@@ -197,6 +208,54 @@ pub trait Deliver {
     fn on_bus(&self, id: &str, is_image: bool, uri: &str, handing: &Handing) -> Reply;
     /// The program started, as no part of this process.
     fn start(&self, id: &str, command: &Command, handing: &Handing) -> Reply;
+}
+
+/// No way to reach an app: a backend that has none (a Mac's, in development).
+pub struct Nowhere;
+
+impl Deliver for Nowhere {
+    fn on_bus(&self, _: &str, _: bool, _: &str, _: &Handing) -> Reply {
+        Reply::NotStarted
+    }
+
+    fn start(&self, _: &str, _: &Command, _: &Handing) -> Reply {
+        Reply::NotStarted
+    }
+}
+
+/// Whether a variable of this process's environment goes to an app it starts: the session's do,
+/// and what was said to this process alone does not. That is the framework's own settings, what
+/// the user manager and the bus tell a unit about itself, a display connection or a launch token
+/// (each good for one process, once), and the allocator's setting of our launcher.
+pub fn is_handed_on(variable: &str) -> bool {
+    const OURS: [&str; 2] = ["KIT_", "RUNE_"];
+    const UNITS: [&str; 3] = ["LISTEN_", "DBUS_STARTER_", "WATCHDOG_"];
+    const ONCE: [&str; 22] = [
+        "WAYLAND_SOCKET",
+        "XDG_ACTIVATION_TOKEN",
+        "DESKTOP_STARTUP_ID",
+        "MALLOC_ARENA_MAX",
+        "INVOCATION_ID",
+        "JOURNAL_STREAM",
+        "NOTIFY_SOCKET",
+        "MAINPID",
+        "MANAGERPID",
+        "MANAGERPIDFDID",
+        "SYSTEMD_EXEC_PID",
+        "FDSTORE",
+        "CREDENTIALS_DIRECTORY",
+        "RUNTIME_DIRECTORY",
+        "STATE_DIRECTORY",
+        "CACHE_DIRECTORY",
+        "LOGS_DIRECTORY",
+        "CONFIGURATION_DIRECTORY",
+        "MEMORY_PRESSURE_WATCH",
+        "MEMORY_PRESSURE_WRITE",
+        // The folders of the shell a development start was typed in.
+        "PWD",
+        "OLDPWD",
+    ];
+    !OURS.iter().chain(&UNITS).any(|p| variable.starts_with(p)) && !ONCE.contains(&variable)
 }
 
 /// A request's state, shared with the caller that may give it up: whichever comes first, the
@@ -335,7 +394,8 @@ fn is_available(entry: &Entry, places: &Places) -> bool {
 fn command(entry: &Entry, path: &Path, places: &Places) -> Option<Command> {
     let args = entry.command(path.as_os_str().as_encoded_bytes()).ok()?;
     let program = find_program(std::str::from_utf8(&args[0]).ok()?.as_ref(), &places.programs)?;
-    Some(Command { program, args, dir: entry.dir.as_ref().map(PathBuf::from).filter(|d| d.is_absolute()) })
+    let dir = entry.dir.as_ref().map(PathBuf::from).filter(|d| d.is_absolute()).unwrap_or_else(|| places.home.clone());
+    Some(Command { program, args, dir, env: places.env.clone() })
 }
 
 /// A program by its whole path, or by its name in one of `folders`: a file that can be run.
@@ -517,6 +577,8 @@ mod tests {
                 is_sandboxed: false,
                 programs: vec![self.0.join("bin")],
                 locale: Locale::default(),
+                home: self.0.join("home"),
+                env: vec![("LANG".into(), "C".into())],
             }
         }
 
@@ -680,6 +742,28 @@ mod tests {
         assert_eq!(w.open("files/a.png", Some("org.gone")).0, Outcome::AppMissing);
         w.program("gone");
         assert_eq!(w.candidates("files/a.png").0, ["org.gone", "org.needs"]);
+    }
+
+    #[test]
+    fn an_app_starts_in_its_own_folder_or_the_persons_with_the_sessions_variables() {
+        let w = World::new("start");
+        w.app("home", "org.a", "image/png;");
+        let of = |id: &str| {
+            let look = Look::at(&w.0.join("files/a.png"), &w.places()).unwrap();
+            command(look.apps.iter().find(|e| e.id == id).unwrap(), Path::new("/x.png"), &w.places()).unwrap()
+        };
+        assert_eq!((of("org.a").program, of("org.a").dir), (w.0.join("bin/view"), w.0.join("home")));
+        assert_eq!(of("org.a").env, w.places().env);
+        for (path, dir) in [("/usr", PathBuf::from("/usr")), ("usr", w.0.join("home"))] {
+            w.entry("home", "org.b", &format!("Type=Application\nExec=view %f\nPath={path}\nMimeType=image/png;\n"));
+            assert_eq!(of("org.b").dir, dir);
+        }
+        for kept in ["PATH", "HOME", "LANG", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "NODE_OPTIONS", "MY_KIT_"] {
+            assert!(is_handed_on(kept), "{kept}");
+        }
+        for ours in ["KIT_APP_ID", "RUNE_X", "WAYLAND_SOCKET", "XDG_ACTIVATION_TOKEN", "MALLOC_ARENA_MAX", "INVOCATION_ID", "LISTEN_FDS", "DBUS_STARTER_ADDRESS", "PWD"] {
+            assert!(!is_handed_on(ours), "{ours}");
+        }
     }
 
     #[test]

@@ -23,6 +23,27 @@ export const isBun = typeof (globalThis as any).Bun !== "undefined";
 export const inWorker = !isMainThread;
 export const runtimeName = isBun ? "bun" : "node";
 
+/** What the native module answers about a file and the apps for it (`@rouge-kit/apps`, which gives
+ *  each `kind` its own shape: only the fields that kind has are set). */
+export interface AppsAnswer {
+  readonly kind:
+    | "apps" | "delivered" | "cancelled" | "needsChoice" | "noApp" | "fileMissing" | "fileUnreadable"
+    | "appMissing" | "kindNotOpened" | "nameNotCarried" | "refused" | "noAnswer" | "startFailed";
+  readonly fileKind?: string;
+  readonly app?: { readonly id: string; readonly name: string };
+  readonly apps?: readonly { readonly id: string; readonly name: string }[];
+  readonly defaultId?: string;
+  readonly reason?: string;
+  /** The system's own number, positive. */
+  readonly errno?: number;
+  readonly isTimedOut?: boolean;
+}
+
+/** One request to open a file, to give it up: the app that may have it already, if any. */
+export interface NativeOpenRequest {
+  giveUp(): { readonly id: string; readonly name: string } | null | undefined;
+}
+
 export interface NativeHost {
   run(title: string, width: number, height: number, args: string[]): void;
   runOnThread(title: string, width: number, height: number, args: string[]): void;
@@ -50,6 +71,10 @@ export interface NativeHost {
   painterServe?(set: string, onEvent: (json: string) => void, display?: number): void;
   painterSet?(set: string): void;
   painterAnswer?(serial: number, batch: string | undefined, a: number, b: number, reason: string | undefined): void;
+  /** Opening a file in another app (`@rouge-kit/apps`; absent from older modules). */
+  OpenRequest?: new () => NativeOpenRequest;
+  openFile?(path: Uint8Array, appId: string | undefined, request: NativeOpenRequest): Promise<AppsAnswer>;
+  appsForFile?(path: Uint8Array): Promise<AppsAnswer>;
   /** Dev setting (T343): the autocorrect rule's form in this process, while the owner chooses
    *  (absent from older modules). Set by the canvas only. */
   devAutocorrectVariant?(name: string): void;

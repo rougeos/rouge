@@ -31,6 +31,7 @@ use napi_derive::napi;
 
 #[cfg(feature = "web")]
 mod web;
+mod apps;
 mod here;
 
 /// The backend this module is built with: the one place that chooses it.

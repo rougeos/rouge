@@ -674,6 +674,23 @@ pub fn unit_name(id: &str) -> String {
     format!("app-{}.service", systemd_escape(id))
 }
 
+/// The name of a scope for one start of the app `id`, `app-<id>-<number>.scope` with the id escaped
+/// as in [`unit_name`] (spec 32). An id too long for a unit's name is cut, between two of its
+/// escaped characters: the number alone tells two scopes apart.
+pub fn scope_name(id: &str, number: u64) -> String {
+    let end = format!("-{number}.scope");
+    let mut name = String::from("app-");
+    for (i, c) in id.char_indices() {
+        // Whole, for the first character is escaped as no other is.
+        let next = systemd_escape(&id[..i + c.len_utf8()]);
+        if "app-".len() + next.len() + end.len() > MAX_UNIT_NAME_BYTES {
+            break;
+        }
+        name = format!("app-{next}");
+    }
+    name + &end
+}
+
 /// A string escaped as `systemd-escape` escapes it: ASCII letters, digits, `:`, `_` and `.` kept
 /// (but a `.` first), `/` written `-`, every other byte `\xNN`.
 pub fn systemd_escape(s: &str) -> String {
@@ -1082,6 +1099,12 @@ mod tests {
         assert_eq!(unit_name("com.rougeos.Files"), "app-com.rougeos.Files.service");
         assert_eq!(unit_name("com.rougeos.my-app"), "app-com.rougeos.my\\x2dapp.service");
         assert_eq!(systemd_escape(".x/y z"), "\\x2ex-y\\x20z");
+        assert_eq!(scope_name("com.rougeos.my-app", 7), "app-com.rougeos.my\\x2dapp-7.scope");
+        assert_eq!(scope_name(".é", 7), "app-\\x2e\\xc3\\xa9-7.scope");
+        // Cut between characters, never within one's escape.
+        let long = scope_name(&"-".repeat(200), u64::MAX);
+        assert!(long.len() <= MAX_UNIT_NAME_BYTES && long.len() > MAX_UNIT_NAME_BYTES - 4);
+        assert_eq!(long.replace("\\x2d", ""), format!("app--{}.scope", u64::MAX));
     }
 
     #[test]

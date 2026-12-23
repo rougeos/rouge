@@ -27,6 +27,8 @@
 //!   is, another open is answered `com.rougeos.Launch.Busy` before anything of it is decoded, and
 //!   our launcher sends it again. An open's count of URIs and their lengths are checked before a
 //!   thread is begun for it.
+//! - [`Apps`]: a file this app opens in another: `Open` on that app's name, its holder checked as
+//!   above, or its program started in a scope of its own (`kit_core::apps`).
 //! - [`release`]: at the start of `closing` (and at the end of a start by the bus of an app that is
 //!   not kept, whose calls were all refused or that had none, [`first_call`]) the gate shuts
 //!   ([`shut`]): an open still being judged is answered `Ending` at once, and every call from then
@@ -48,11 +50,14 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
+use kit_core::apps::{Command, Deliver, Handing, Reply as Handed};
 use kit_core::backend::Claim;
 use kit_core::launch::{self, Action, AfterCall, Caller, Known, Launch, OwnerRefusal, Param, Questions, Rate, Read, Refusal, Route, Said, Verdicts};
 use kit_core::opens::{JUDGE_INLINE, Judge, Judging, Opens};
 use kit_core::stuck::Stuck;
-use rune_dbus::{CallContext, Connection, DbusDecode, Decoder, EncodedBody, Interface, MethodError, ObjectPath, PollSource, Reply, Value, VarDict, Wakeup, fdo, poll_until};
+use rune_dbus::{CallContext, Connection, DbusDecode, Decoder, EncodedBody, Interface, MethodError, ObjectPath, PollSource, Reply, Signature, Value, VarDict, Wakeup, fdo, poll_until};
+
+use crate::start::{self, NotStarted, Program};
 
 /// How long connecting and asking for the name may take before the app starts without them.
 const SETUP_WITHIN: Duration = Duration::from_secs(2);
@@ -281,6 +286,12 @@ const BUS: &str = "org.freedesktop.DBus";
 const BUS_PATH: &str = "/org/freedesktop/DBus";
 const APPLICATION: &str = "org.freedesktop.Application";
 const NAME_HAS_NO_OWNER: &str = "org.freedesktop.DBus.Error.NameHasNoOwner";
+/// The user manager.
+const MANAGER: &str = "org.freedesktop.systemd1";
+const MANAGER_PATH: &str = "/org/freedesktop/systemd1";
+const MANAGER_INTERFACE: &str = "org.freedesktop.systemd1.Manager";
+/// How long a started app may take to be in its scope once the user manager has queued the move.
+const SCOPE_WITHIN: Duration = Duration::from_secs(2);
 
 /// What the serving thread and the rest of the process share, while the process owns its name.
 ///
@@ -492,7 +503,8 @@ pub(crate) fn claim(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens:
         }
     };
     let unit = launch::unit_name(id);
-    let shipped = (unit.len() <= launch::MAX_UNIT_NAME_BYTES && Path::new(IMAGE_UNITS).join(&unit).exists()).then_some(unit.as_str());
+    let shipped = shipped_unit(id);
+    let shipped = shipped.as_deref();
     let own_cgroup = std::fs::read_to_string("/proc/self/cgroup").ok().and_then(|t| launch::cgroup_of(&t));
     match launch::route(own_cgroup.as_deref(), own_uid(), shipped) {
         Route::ThroughUnit => return through_unit(&conn, id, &unit, own),
@@ -891,42 +903,83 @@ enum Forward {
     OwnerGone,
 }
 
-/// Hands this start's launch to the owner of `id`, once the owner is checked. `shipped`: the
-/// app's unit, when the image ships it.
-/// `route`: this start's own (Claim inside the app's unit, ThroughUnit from a terminal).
-fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&str>, route: Route) -> Forward {
+/// Why no process is sent a launch for a name.
+enum NoOwner {
+    /// Nobody holds the name, or its holder has just let it go.
+    Gone,
+    /// Its holder is not one to send to.
+    Not(OwnerRefusal),
+    /// The bus did not say who holds it: what it answered instead.
+    Unsaid(String),
+}
+
+impl NoOwner {
+    /// The refusal in words, for the app's log and a terminal.
+    fn line(&self, id: &str, shipped: Option<&str>) -> String {
+        match self {
+            NoOwner::Gone => format!("nobody holds {id} on the session bus: nothing was sent"),
+            NoOwner::Unsaid(why) => format!("the session bus did not say which process holds {id} ({why}): nothing was sent"),
+            NoOwner::Not(OwnerRefusal::Unknown) => format!("{id} is held on the session bus by a process that could not be read: nothing was sent to it"),
+            NoOwner::Not(OwnerRefusal::OtherUser) => format!("{id} is held on the session bus by another user's process: nothing was sent to it"),
+            NoOwner::Not(OwnerRefusal::Sandboxed(cgroup)) => {
+                format!("{id} is held on the session bus by a sandboxed app ({}): nothing was sent to it", launch::printable(cgroup))
+            }
+            NoOwner::Not(OwnerRefusal::NotTheUnit(cgroup)) => format!(
+                "{id} is held on the session bus by another program ({}), not by the app's own {}: nothing was sent to it; end that program and start the app again",
+                launch::printable(cgroup),
+                shipped.unwrap_or_default()
+            ),
+        }
+    }
+}
+
+/// The process that holds `id`, by its own name on the bus, once it is checked as one to send a
+/// launch to ([`launch::check_owner`]). `shipped`: the app's unit, when the image ships it.
+fn checked_owner(conn: &Connection, id: &str, shipped: Option<&str>) -> Result<String, NoOwner> {
     let owner: Result<String, _> = conn.call(Some(BUS), BUS_PATH, Some(BUS), "GetNameOwner", &(id,), CREDENTIALS_WITHIN);
     let owner = match owner {
         Ok(o) => o,
-        Err(e) if e.error_name() == Some(NAME_HAS_NO_OWNER) => return Forward::OwnerGone,
-        Err(e) => return Forward::Done(Claim::Refused(format!("the session bus did not say which process holds {id} ({}): nothing was sent", launch::printable(&e.to_string())))),
+        Err(e) if e.error_name() == Some(NAME_HAS_NO_OWNER) => return Err(NoOwner::Gone),
+        Err(e) => return Err(NoOwner::Unsaid(launch::printable(&e.to_string()))),
     };
     let read = caller_of(conn, &owner, own_uid(), &Stuck::default(), CREDENTIALS_WITHIN);
     if read == Read::Gone {
-        return Forward::OwnerGone;
+        return Err(NoOwner::Gone);
     }
     if read == Read::Unreadable {
         // The owner may have ended between the two questions: if the name has gone, or another
         // now holds it, ask for the name again.
         let again: Result<String, _> = conn.call(Some(BUS), BUS_PATH, Some(BUS), "GetNameOwner", &(id,), CREDENTIALS_WITHIN);
         if again.as_deref().map_or(true, |o| o != owner) {
-            return Forward::OwnerGone;
+            return Err(NoOwner::Gone);
         }
     }
-    if let Err(why) = launch::check_owner(read.caller(), own_uid(), shipped) {
-        let is_held_elsewhere = launch::is_held_elsewhere(route, shipped, &why);
-        let line = match why {
-            OwnerRefusal::Unknown => format!("{id} is held on the session bus by a process that could not be read: nothing was sent to it"),
-            OwnerRefusal::OtherUser => format!("{id} is held on the session bus by another user's process: nothing was sent to it"),
-            OwnerRefusal::Sandboxed(cgroup) => format!("{id} is held on the session bus by a sandboxed app ({}): nothing was sent to it", launch::printable(&cgroup)),
-            OwnerRefusal::NotTheUnit(cgroup) => format!(
-                "{id} is held on the session bus by another program ({}), not by the app's own {}: nothing was sent to it; end that program and start the app again",
-                launch::printable(&cgroup),
-                shipped.unwrap_or_default()
-            ),
-        };
-        return Forward::Done(if is_held_elsewhere { Claim::Yielded(line) } else { Claim::Refused(line) });
+    launch::check_owner(read.caller(), own_uid(), shipped).map_err(NoOwner::Not)?;
+    Ok(owner)
+}
+
+/// The error's name, as [`launch::after_call`] reads it: None when no answer came in time.
+fn call_error(e: &rune_dbus::Error) -> Option<String> {
+    match e {
+        rune_dbus::Error::TimedOut => None,
+        rune_dbus::Error::MethodError { name, .. } => Some(name.to_string()),
+        _ => Some("org.freedesktop.DBus.Error.Disconnected".to_string()),
     }
+}
+
+/// Hands this start's launch to the owner of `id`, once the owner is checked. `shipped`: the
+/// app's unit, when the image ships it.
+/// `route`: this start's own (Claim inside the app's unit, ThroughUnit from a terminal).
+fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&str>, route: Route) -> Forward {
+    let owner = match checked_owner(conn, id, shipped) {
+        Ok(owner) => owner,
+        Err(NoOwner::Gone) => return Forward::OwnerGone,
+        Err(why) => {
+            let is_held_elsewhere = matches!(&why, NoOwner::Not(r) if launch::is_held_elsewhere(route, shipped, r));
+            let line = why.line(id, shipped);
+            return Forward::Done(if is_held_elsewhere { Claim::Yielded(line) } else { Claim::Refused(line) });
+        }
+    };
     // A start with no launch of its own (--windowless: the session's, at sign-in) asks nothing of
     // the app that already runs.
     let Some(own) = own else { return Forward::Done(Claim::Forwarded) };
@@ -952,11 +1005,7 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&s
             }
         };
         let Err(e) = answer else { return Forward::Done(Claim::Forwarded) };
-        let name = match &e {
-            rune_dbus::Error::TimedOut => None,
-            rune_dbus::Error::MethodError { name, .. } => Some(name.to_string()),
-            _ => Some("org.freedesktop.DBus.Error.Disconnected".to_string()),
-        };
+        let name = call_error(&e);
         let is_again = launch::after_call(name.as_deref()) == AfterCall::Again;
         if is_again && first_sent.elapsed() + launch::BUSY_AGAIN_EVERY < FORWARD_OPEN_WITHIN {
             if std::env::var_os("KIT_TRACE_LAUNCH").is_some() {
@@ -1003,15 +1052,7 @@ fn through_unit(conn: &Connection, id: &str, unit: &str, own: Option<&Launch>) -
         Err(e) if e.error_name() == Some(NAME_HAS_NO_OWNER) => {}
         Err(e) => return Claim::Refused(format!("the session bus did not say which process holds {id} ({}): nothing was sent", launch::printable(&e.to_string()))),
     }
-    let started: Result<ObjectPath, _> = conn.call(
-        Some("org.freedesktop.systemd1"),
-        "/org/freedesktop/systemd1",
-        Some("org.freedesktop.systemd1.Manager"),
-        "StartUnit",
-        &(unit, "replace"),
-        SETUP_WITHIN,
-    );
-    if let Err(e) = started {
+    if let Err(e) = start_unit(conn, unit) {
         return Claim::Refused(format!("the user manager would not start {unit} for {id} ({}): nothing was sent", launch::printable(&e.to_string())));
     }
     let deadline = Instant::now() + UNIT_WITHIN;
@@ -1027,19 +1068,164 @@ fn through_unit(conn: &Connection, id: &str, unit: &str, own: Option<&Launch>) -
                 // closing lets the name go first), and that start did nothing. Asked again; the
                 // manager queues a start behind a stop under way.
                 if asked.elapsed() >= UNIT_AGAIN_EVERY {
-                    let _: Result<ObjectPath, _> = conn.call(
-                        Some("org.freedesktop.systemd1"),
-                        "/org/freedesktop/systemd1",
-                        Some("org.freedesktop.systemd1.Manager"),
-                        "StartUnit",
-                        &(unit, "replace"),
-                        SETUP_WITHIN,
-                    );
+                    let _ = start_unit(conn, unit);
                     asked = Instant::now();
                 }
                 std::thread::sleep(Duration::from_millis(20));
             }
         }
+    }
+}
+
+/// Asks the user manager to start `unit`: answered as the start is queued, not once it has run.
+fn start_unit(conn: &Connection, unit: &str) -> Result<ObjectPath, rune_dbus::Error> {
+    conn.call(Some(MANAGER), MANAGER_PATH, Some(MANAGER_INTERFACE), "StartUnit", &(unit, "replace"), SETUP_WITHIN)
+}
+
+/// The app's unit, when the image ships one.
+fn shipped_unit(id: &str) -> Option<String> {
+    let unit = launch::unit_name(id);
+    (unit.len() <= launch::MAX_UNIT_NAME_BYTES && Path::new(IMAGE_UNITS).join(&unit).exists()).then_some(unit)
+}
+
+/// Files opened in other apps (docs/proposals/open-file.md; `kit_core::apps` has the rules). Each
+/// request has a connection of its own, closed with it: this process may own no name, and what it
+/// serves under its own is not touched.
+pub(crate) struct Apps;
+
+impl Deliver for Apps {
+    /// Started if it does not run: by its unit when the image ships the app, else by the bus. The
+    /// call goes to the process that then holds the name, checked as [`forward`] checks it, and
+    /// never to the name: what is asked is what was checked.
+    fn on_bus(&self, id: &str, is_image: bool, uri: &str, handing: &Handing) -> Handed {
+        let not_started = |why: &str| {
+            eprintln!("kit: {id} was not opened with a file: {why}");
+            Handed::NotStarted
+        };
+        let Some(path) = object_path(id) else { return not_started("its id is not a bus name") };
+        let conn = match Connection::session_timeout(SETUP_WITHIN) {
+            Ok(c) => c,
+            Err(e) => return not_started(&format!("no session bus ({})", launch::printable(&e.to_string()))),
+        };
+        let unit = if is_image { shipped_unit(id) } else { None };
+        let start = || match &unit {
+            Some(unit) => start_unit(&conn, unit).map(drop),
+            // Answered once the app holds the name, or cannot be started.
+            None => conn.call::<_, u32>(Some(BUS), BUS_PATH, Some(BUS), "StartServiceByName", &(id, 0u32), UNIT_WITHIN).map(drop),
+        };
+        let deadline = Instant::now() + UNIT_WITHIN;
+        let mut asked: Option<Instant> = None;
+        loop {
+            match checked_owner(&conn, id, unit.as_deref()) {
+                Ok(owner) => {
+                    if let Some(reply) = open_in(&conn, &owner, &path, uri, handing) {
+                        return reply;
+                    }
+                }
+                Err(NoOwner::Gone) => {}
+                Err(why) => return not_started(&why.line(id, unit.as_deref())),
+            }
+            // Nobody holds the name, or its holder is ending. Asked again as in `through_unit`:
+            // a start asked for while the app was ending did nothing.
+            if Instant::now() >= deadline {
+                return not_started(&format!("it did not take its name within {} s", UNIT_WITHIN.as_secs()));
+            }
+            if asked.is_none_or(|t| t.elapsed() >= UNIT_AGAIN_EVERY) {
+                if let Err(e) = start()
+                    && asked.is_none()
+                {
+                    return not_started(&launch::printable(&e.to_string()));
+                }
+                asked = Some(Instant::now());
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    /// Held until it is in a scope of its own, so that it is no part of this app's unit and goes
+    /// on when this app ends ([`crate::start`]).
+    fn start(&self, id: &str, command: &Command, handing: &Handing) -> Handed {
+        let Some(program) = Program::new(command) else {
+            eprintln!("kit: {id} was not started: its command line holds a zero byte");
+            return Handed::NotStarted;
+        };
+        let started = start::start(&program, |pid| {
+            own_scope(id, pid).map_err(Some)?;
+            if handing.may_go() { Ok(()) } else { Err(None) }
+        });
+        let why = match started {
+            Ok(_) => return Handed::Taken,
+            Err(NotStarted::NotAdopted(None)) => return Handed::NotHanded,
+            Err(NotStarted::NotAdopted(Some(why))) => why,
+            Err(NotStarted::Process(e)) => format!("no process for it: {e}"),
+            Err(NotStarted::Program(e)) => format!("{}: {e}", launch::printable(&command.program.to_string_lossy())),
+        };
+        eprintln!("kit: {id} was not started: {why}");
+        Handed::NotStarted
+    }
+}
+
+/// `Open` with one file, sent to `owner`. None when it is known not to have reached the app, which
+/// was ending: another process may take its name.
+fn open_in(conn: &Connection, owner: &str, path: &str, uri: &str, handing: &Handing) -> Option<Handed> {
+    if !handing.may_go() {
+        return Some(Handed::NotHanded);
+    }
+    let first_sent = Instant::now();
+    loop {
+        let within = FORWARD_OPEN_WITHIN.saturating_sub(first_sent.elapsed());
+        let answer: Result<(), _> = conn.call(Some(owner), path, Some(APPLICATION), "Open", &(vec![uri.to_string()], VarDict::new()), within);
+        let Err(e) = answer else { return Some(Handed::Taken) };
+        let name = call_error(&e);
+        match launch::after_call(name.as_deref()) {
+            AfterCall::Again if first_sent.elapsed() + launch::BUSY_AGAIN_EVERY < FORWARD_OPEN_WITHIN => std::thread::sleep(launch::BUSY_AGAIN_EVERY),
+            AfterCall::Retry => return None,
+            AfterCall::Unknown => return Some(Handed::NoAnswer),
+            AfterCall::Again | AfterCall::Refused => return Some(Handed::Refused(name.unwrap_or_default())),
+        }
+    }
+}
+
+/// Moves the process `pid`, held, into a scope of its own in `app.slice` (spec 32), and waits until
+/// it is there. A session with no user manager on its bus, or no bus (a test's, a system of another
+/// kind), has no scopes: the app is then started without one, said once in the log.
+fn own_scope(id: &str, pid: u32) -> Result<(), String> {
+    let without = || {
+        static SAID: std::sync::Once = std::sync::Once::new();
+        SAID.call_once(|| eprintln!("kit: no user manager on the session bus: an app started from here gets no scope of its own"));
+        Ok(())
+    };
+    let Ok(conn) = Connection::session_timeout(SETUP_WITHIN) else { return without() };
+    let scope = launch::scope_name(id, std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), pid));
+    let pids = Value::Array(Signature::new("u").map_err(|e| e.to_string())?, vec![Value::U32(pid)]);
+    let properties: Vec<(String, Value)> = vec![
+        ("PIDs".into(), pids),
+        ("Slice".into(), Value::Str("app.slice".into())),
+        // Gone with its last process, however that one ended.
+        ("CollectMode".into(), Value::Str("inactive-or-failed".into())),
+    ];
+    let auxiliary: Vec<(String, Vec<(String, Value)>)> = Vec::new();
+    let job: Result<ObjectPath, _> =
+        conn.call(Some(MANAGER), MANAGER_PATH, Some(MANAGER_INTERFACE), "StartTransientUnit", &(scope.as_str(), "fail", properties, auxiliary), SETUP_WITHIN);
+    match job {
+        Ok(_) => {}
+        // Not there, or there only as a file that would start one, which cannot be (a container).
+        Err(e) if e.error_name().is_some_and(|n| n == "org.freedesktop.DBus.Error.ServiceUnknown" || n.starts_with("org.freedesktop.DBus.Error.Spawn.")) => {
+            return without();
+        }
+        Err(e) => return Err(format!("the user manager gave it no scope ({})", launch::printable(&e.to_string()))),
+    }
+    // The answer comes as the move is queued.
+    let end = Instant::now() + SCOPE_WITHIN;
+    loop {
+        let group = std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok().and_then(|t| launch::cgroup_of(&t));
+        if group.is_some_and(|g| g.rsplit('/').next() == Some(scope.as_str())) {
+            return Ok(());
+        }
+        if Instant::now() >= end {
+            return Err(format!("it was not moved to its scope within {} s", SCOPE_WITHIN.as_secs()));
+        }
+        std::thread::sleep(Duration::from_millis(1));
     }
 }
 

@@ -15,6 +15,8 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::ptr;
 use std::time::{Duration, Instant};
 
+use kit_core::apps::Command;
+
 /// What is run: a program by its path (never looked for in PATH here, never a shell), its
 /// arguments with its own name first, its whole environment and its working folder.
 pub struct Program {
@@ -22,6 +24,19 @@ pub struct Program {
     pub args: Vec<CString>,
     pub env: Vec<CString>,
     pub dir: CString,
+}
+
+impl Program {
+    /// None when a string holds a zero byte, which no program can be given.
+    pub fn new(command: &Command) -> Option<Program> {
+        let string = |s: &[u8]| CString::new(s).ok();
+        Some(Program {
+            path: string(command.program.as_os_str().as_encoded_bytes())?,
+            args: command.args.iter().map(|a| string(a)).collect::<Option<_>>()?,
+            env: command.env.iter().map(|(k, v)| string(&[k.as_encoded_bytes(), b"=", v.as_encoded_bytes()].concat())).collect::<Option<_>>()?,
+            dir: string(command.dir.as_os_str().as_encoded_bytes())?,
+        })
+    }
 }
 
 /// Why a program was not started. Nothing of it ran.
