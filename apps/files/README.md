@@ -50,9 +50,11 @@ The desktop entry, user unit and manual start all read those defaults.
 - Read and watch directory listings under `$HOME/user`, including hidden
   entries. Linux uses inotify and `/proc/self/fd` to enumerate opened
   directories without following links. Files does not read file contents.
-- Create `$HOME/apps/com.rougeos.Files/data` privately (0700). Read and
-  write `windows.sqlite` and its WAL and shared-memory sidecars there
-  via Node’s SQLite support.
+- The launcher must provide a private data folder (0700) for this app ID.
+  Files reads and writes `windows.sqlite` and its WAL and shared-memory
+  sidecars in Kit’s `appFolders().data`. The installed database stays in
+  `$HOME/apps/com.rougeos.Files/data`. Trial and development IDs each
+  need their own folder. Files stops at startup if it has none.
 - Kit owns `com.rougeos.Files` on the session bus for this process. The app
   needs no extra base service, network connection or privileged helper.
   Activating an open window leaves its selection intact. Activation

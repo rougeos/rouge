@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -8,6 +8,7 @@ import { addonPath } from "@rouge-kit/react/addon";
 import { build } from "esbuild";
 import { createElement } from "react";
 import { act, create } from "react-test-renderer";
+import { provisionData } from "./appData.mjs";
 import { dialogRequest } from "../src/dialogRequest.ts";
 import { FolderCache } from "../src/folderCache.ts";
 import { FilesWindows, visibleSelection } from "../src/windowState.ts";
@@ -303,12 +304,75 @@ test("the first read inside a failed transaction cannot seed a stale snapshot", 
   assert.equal(windows.get(key), windows.get(key));
 });
 
+test("installed, trial and development IDs in one Home reopen only their own windows", async () => {
+  const home = join(dir, "one-home");
+  const shipped = "com.rougeos.Files";
+  const file = join(home, "apps", shipped, "data", "windows.sqlite");
+  await mkdir(join(home, "apps", shipped, "data"), { recursive: true, mode: 0o700 });
+  const old = await LiveDb.open(file);
+  const installed = new FilesWindows(old);
+  const key = installed.create();
+  installed.save(key, left);
+  old.raw.close();
+  const inode = (await stat(file)).ino;
+
+  const keys = new Map([[shipped, key]]);
+  for (const id of ["org.example.FilesTrial", shipped + ".Devel"]) {
+    const data = await provisionData(home, id);
+    const db = await openFilesDb();
+    assert.equal(db.raw.get("PRAGMA database_list").file, join(data, "windows.sqlite"));
+    const windows = new FilesWindows(db);
+    assert.deepEqual(windows.keys(), []);
+    const own = windows.create();
+    windows.save(own, right);
+    keys.set(id, own);
+    db.raw.close();
+  }
+
+  for (const [id, own] of keys) {
+    await provisionData(home, id);
+    const db = await openFilesDb();
+    const windows = new FilesWindows(db);
+    assert.deepEqual(windows.keys(), [own]);
+    assert.deepEqual(windows.get(own), id === shipped ? left : right);
+    db.raw.close();
+  }
+  assert.equal((await stat(file)).ino, inode);
+});
+
+test("missing, shared, mismatched and linked data folders never create a database", async () => {
+  const home = join(dir, "no-data");
+  const data = await provisionData(home);
+  const shared = join(home, "config", "xdg", "data");
+  await mkdir(shared, { recursive: true });
+  const trial = "org.example.FilesTrial";
+  const trialData = join(home, "apps", trial, "data");
+  const before = (await readdir(home, { recursive: true })).sort();
+  const refuses = () => assert.rejects(openFilesDb(), /requires its own data folder/);
+  delete process.env.KIT_APP_ID;
+  await refuses();
+  process.env.KIT_APP_ID = trial;
+  await refuses();
+  delete process.env.XDG_DATA_HOME;
+  await refuses();
+  process.env.XDG_DATA_HOME = shared;
+  await refuses();
+  process.env.XDG_DATA_HOME = trialData;
+  await refuses();
+  assert.deepEqual((await readdir(home, { recursive: true })).sort(), before);
+
+  await mkdir(join(home, "apps", trial));
+  await symlink(data, trialData);
+  await refuses();
+  assert.deepEqual(await readdir(data), []);
+});
+
 test("a fresh launch never claims another key, including after quit or session end", async () => {
   const home = join(dir, "generated-home");
   const { kit } = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
   assert.equal(kit.id, "com.rougeos.Files");
-  const data = join(home, "apps", kit.id, "data");
-  let db = await openFilesDb(home);
+  const data = await provisionData(home);
+  let db = await openFilesDb();
   assert.equal((await stat(data)).mode & 0o777, 0o700);
   const file = await realpath(join(data, "windows.sqlite"));
   assert.equal(await realpath(db.raw.get("PRAGMA database_list").file), file);
@@ -317,7 +381,7 @@ test("a fresh launch never claims another key, including after quit or session e
   first.finish("quit");
   db.raw.close();
 
-  db = await openFilesDb(home);
+  db = await openFilesDb();
   const windows = new FilesWindows(db);
   const second = windows.open();
   assert.notEqual(first.key, second.key);
@@ -328,7 +392,7 @@ test("a fresh launch never claims another key, including after quit or session e
   assert.deepEqual(windows.keys(), [first.key, second.key]);
   db.raw.close();
 
-  db = await openFilesDb(home);
+  db = await openFilesDb();
   assert.equal(await realpath(db.raw.get("PRAGMA database_list").file), file);
   const restored = new FilesWindows(db);
   const b = restored.open(second.key);
@@ -341,7 +405,7 @@ test("a fresh launch never claims another key, including after quit or session e
   b.finish("quit");
   db.raw.close();
 
-  db = await openFilesDb(home);
+  db = await openFilesDb();
   assert.deepEqual(new FilesWindows(db).keys(), [second.key]);
   db.raw.close();
   assert.deepEqual(await readdir(join(home, "apps")), [kit.id]);
@@ -350,7 +414,8 @@ test("a fresh launch never claims another key, including after quit or session e
 test("controller reads a stable live snapshot without SQL on render", async t => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   t.after(() => { delete globalThis.IS_REACT_ACT_ENVIRONMENT; });
-  const db = await openFilesDb(join(dir, "controller-home"));
+  await provisionData(join(dir, "controller-home"));
+  const db = await openFilesDb();
   t.after(() => db.raw.close());
   const window = new FilesWindows(db).open();
   const reads = [t.mock.method(db.raw, "get"), t.mock.method(db.raw, "all")];

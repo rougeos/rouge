@@ -11,6 +11,7 @@ import { identifyEntries } from "@rouge-kit/fs";
 import { addonPath } from "@rouge-kit/react/addon";
 import { build } from "esbuild";
 import { act, create } from "react-test-renderer";
+import { provisionData } from "./appData.mjs";
 
 // Replace only the launch boundary and the view. Use the real Files startup,
 // controller subscriptions, directory reads and SQLite writes.
@@ -88,9 +89,10 @@ for (const [name, launches, expected] of [
 ]) {
   test(name, async () => {
     const home = await mkdtemp(join(dir, "home-"));
+    await provisionData(home);
     const user = join(home, "user");
     await mkdir(join(user, "Work"), { recursive: true });
-    const db = await openFilesDb(home);
+    const db = await openFilesDb();
     const windows = new FilesWindows(db);
     const key = name.startsWith("restore") ? windows.create("Work") : undefined;
     let renderer;
@@ -119,7 +121,7 @@ for (const [name, launches, expected] of [
     }
     await act(() => renderer.unmount());
     if (!ended) host.finish("ended");
-    const reopened = await openFilesDb(home);
+    const reopened = await openFilesDb();
     try {
       const saved = new FilesWindows(reopened);
       assert.deepEqual(saved.keys().map(id => saved.get(id).path), expected === undefined ? [] : [expected]);
@@ -132,10 +134,11 @@ for (const [name, launches, expected] of [
 
 test("session ends after opening a folder but before React subscribes", async () => {
   const home = await mkdtemp(join(dir, "home-"));
+  await provisionData(home);
   const user = join(home, "user");
   const work = join(user, "Work");
   await mkdir(work, { recursive: true });
-  const db = await openFilesDb(home);
+  const db = await openFilesDb();
   let renderer;
   let key;
   await act(async () => {
@@ -150,7 +153,7 @@ test("session ends after opening a folder but before React subscribes", async ()
   });
   delete host.onMount;
   await act(() => renderer.unmount());
-  const reopened = await openFilesDb(home);
+  const reopened = await openFilesDb();
   try {
     const saved = new FilesWindows(reopened);
     assert.deepEqual(saved.keys(), [key]);
@@ -163,11 +166,12 @@ test("session ends after opening a folder but before React subscribes", async ()
 for (const search of ["", "one"]) {
   test(`a supplied key checks the listing without overriding a newer search "${search}"`, async t => {
     const home = await mkdtemp(join(dir, "restore-"));
+    await provisionData(home);
     const user = join(home, "user");
     await mkdir(user);
     await writeFile(join(user, "one"), "edited");
     await writeFile(join(user, "two"), "replacement");
-    const db = await openFilesDb(home);
+    const db = await openFilesDb();
     const parent = Uint8Array.of(1);
     const same = Uint8Array.of(0, 255, 2);
     const first = new FilesWindows(db).open(undefined, async () => ({ parent, items: [same, same, same] }));
@@ -221,10 +225,11 @@ for (const search of ["", "one"]) {
 for (const choose of [false, true]) {
   test(`an unwatched mount shares its refresh for the ${choose ? "new" : "saved"} choice`, { timeout: 5000 }, async t => {
     const home = await mkdtemp(join(dir, "refresh-"));
+    await provisionData(home);
     const user = join(home, "user");
     await mkdir(user);
     for (const name of ["saved", "new"]) await writeFile(join(user, name), "");
-    const db = await openFilesDb(home);
+    const db = await openFilesDb();
     const parent = Uint8Array.of(1);
     const first = new FilesWindows(db).open(undefined, async () => ({ parent, items: [Uint8Array.of(2)] }));
     first.update({ selected: ["saved"] });
@@ -293,7 +298,8 @@ for (const choose of [false, true]) {
 // Start a fresh session and drive Kit's launch callback. main.tsx supplies
 // no key. A test can supply one at the existing startFiles boundary.
 async function visit(home, { main, key, identify }, run) {
-  const db = await openFilesDb(home);
+  await provisionData(home);
+  const db = await openFilesDb();
   let renderer;
   let window;
   host.home = home;
@@ -358,7 +364,8 @@ test("Linux main saves native proof but only a supplied key can restore it", { s
   const user = join(home, "user");
   const names = ["same", "replaced", "gone"];
   for (const name of names) await writeFile(join(user, name), name);
-  const seed = await openFilesDb(home);
+  await provisionData(home);
+  const seed = await openFilesDb();
   const older = new FilesWindows(seed).create();
   seed.raw.close();
   let key;
@@ -541,10 +548,11 @@ if (process.env.FILES_PROOF_TIMING === "1") {
 
 async function windowlessSession(t) {
   const home = await mkdtemp(join(dir, "dialog-"));
+  await provisionData(home);
   const user = join(home, "user");
   await mkdir(join(user, "Work"), { recursive: true });
   await writeFile(join(user, "note"), "original");
-  const db = await openFilesDb(home);
+  const db = await openFilesDb();
   const windows = new FilesWindows(db);
   let renderer;
   let session;
