@@ -242,6 +242,9 @@ function claimInstance(host, decl, { open, windowless, isNewInstance, fromBus })
   // app's own unit found its name held by another process, said in one line; ends with 0 so that
   // the service manager does not start it again until its limit (T579).
   if (claim === "forwarded" || claim === "answered" || claim === "yielded") process.exit(0);
+  // The native module has read the activation token this start came with, for the app's first
+  // window (launches.rs, T511): gone from here on, so that no program the app starts is handed it.
+  delete process.env.XDG_ACTIVATION_TOKEN;
 }
 
 /** The environment the app's worker starts with: the process's, without the variables that name

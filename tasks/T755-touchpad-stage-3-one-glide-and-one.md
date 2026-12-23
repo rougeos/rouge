@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:45Z
+updated: 2026-12-23T12:41Z
 ---
 
 ## Goal
@@ -50,3 +50,7 @@ The engine takes its input from one small type, so that our own reading of the t
   - An unknown toolkit, and an app with both Qt libraries, stay exactly as today.
   - GTK 3's factor by the window's height, held between the two ends measured (3.4 and 7.9).
   - A glide ends as at a touch when the touchpad itself moves the pointer. For a mouse, endings are tried on Chromium first.
+- 2026-12-23T12:41Z The distance half and the glide are written on kit/t755-one-scroll, not pushed yet; the checks on real toolkits are next.
+  - The toolkit is known from the files the app's process has mapped, before its first window opens. Checked with stand-ins on both renderers: each toolkit's scroll is divided by its factor, a mouse wheel is untouched, and an unknown app gets what it got before.
+  - What that costs a window's opening: 0.1 ms becomes 0.3 ms for a small program and 0.8 ms for one with 300 libraries (medians of 100, on a loaded arm64 build machine). A program that cannot be read holds its own window back 100 ms and nobody else's.
+  - The glide's curve and the rule for which lifts glide are a small crate of plain arithmetic, desktop/touchpad/glide. It passes the framework's own recorded cases: 80 lifts and 22 flicks.

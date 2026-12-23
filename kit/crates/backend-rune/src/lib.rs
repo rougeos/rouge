@@ -359,24 +359,30 @@ fn run_loop(w: WindowSpec) {
             popups::frame_drawn(f);
         }
     });
-    // Overlays in a surface of their own (popups.rs): their host hangs from the window, made on
-    // the thread that holds the tree, and is told when the window closes.
-    #[cfg(feature = "overlay-surfaces")]
+    // What was told to the compositor for a window goes before it does (shape.rs). And overlays in
+    // a surface of their own (popups.rs): their host hangs from the window, made on the thread that
+    // holds the tree, and is told when the window closes.
     let app = app
-        .on_window(|window: &rune::WindowHandle| {
-            if !popups::enabled() {
-                popups::built_in_but_off();
-                return;
-            }
-            let win = window.clone();
-            if let Some(h) = HANDLE.get() {
-                h.update_if(move |_h, _tx| {
-                    popups::bind(&win);
-                    false
-                });
+        .on_window(|_window: &rune::WindowHandle| {
+            shape::window_opened();
+            #[cfg(feature = "overlay-surfaces")]
+            {
+                if !popups::enabled() {
+                    popups::built_in_but_off();
+                    return;
+                }
+                let win = _window.clone();
+                if let Some(h) = HANDLE.get() {
+                    h.update_if(move |_h, _tx| {
+                        popups::bind(&win);
+                        false
+                    });
+                }
             }
         })
-        .on_close(|_h: &mut Host, _tx| popups::parent_closed());
+        .on_window_released(|_: &rune::WindowHandle| shape::window_released());
+    #[cfg(feature = "overlay-surfaces")]
+    let app = app.on_close(|_h: &mut Host, _tx| popups::parent_closed());
     let _ = HANDLE.set(Handle { app: app.handle() });
     if let Some(path) = &w.inspect
         && let Err(e) = kit_core::inspect::serve(path, Arc::new(inspect::RuneInspector::new(path)))
@@ -385,6 +391,7 @@ fn run_loop(w: WindowSpec) {
     }
     busy::start_watchdog();
     closing::catch_signals();
+    launches::start_window(&app.handle());
     set_start(Start::Ready);
     // Does not return once the app has quit: the renderer ends the process itself (its fast exit),
     // after the app's last moment (closing.rs).
@@ -456,6 +463,8 @@ impl Backend for RuneBackend {
     }
 
     fn claim(&self, id: Option<&str>, start: kit_core::backend::Start, is_single: bool) -> kit_core::backend::Claim {
+        // Before the bus's first call, which may bring a newer one.
+        launches::keep_start_token();
         // A start by the bus has no launch of its own: its first call is (bus.rs, first_call).
         let (own, from_bus) = match start {
             kit_core::backend::Start::Own(own) => (own, None),
@@ -621,13 +630,10 @@ impl Backend for RuneBackend {
                 }
                 h.app.update_if(move |host, tx| {
                     if open {
-                        // A launch's activation token is for this window; dropped until the
-                        // compositor can be handed it (launches.rs, T511).
-                        let _ = launches::take_token();
                         // Its first content: what is applied already, else the next batch's.
                         launches::window_opened();
                         launches::first_content(tx, !host.tree.nodes.is_empty());
-                        app.open();
+                        launches::show(&app);
                         // Held until it has content: what was applied before, if anything.
                         first_content::applied(!host.tree.nodes.is_empty(), None);
                     } else {
@@ -635,6 +641,10 @@ impl Backend for RuneBackend {
                     }
                     false
                 });
+                json!(true)
+            }
+            Request::ActivationToken { req } => {
+                launches::give_token(req);
                 json!(true)
             }
             Request::Launch { launch } => {

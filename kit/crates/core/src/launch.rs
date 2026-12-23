@@ -1130,6 +1130,29 @@ pub fn token(s: &str) -> Option<&str> {
     (!s.is_empty() && s.len() <= MAX_TOKEN_BYTES && s.bytes().all(|b| b.is_ascii_graphic())).then_some(s)
 }
 
+/// How long a launch's token waits for the window it is for: as long as the compositor counts the
+/// press it stands for (desktop/compositor/docs/activation.md). A window shown later was not asked
+/// for by that press.
+pub const TOKEN_WAITS: Duration = Duration::from_secs(10);
+
+/// A launch's activation token, kept for the next window shown. It has no `Debug`: its text is
+/// never written to a log.
+pub struct WaitingToken {
+    text: String,
+    since: Instant,
+}
+
+impl WaitingToken {
+    pub fn new(text: String, now: Instant) -> Self {
+        WaitingToken { text, since: now }
+    }
+
+    /// The token, unless it has waited too long.
+    pub fn take(self, now: Instant) -> Option<String> {
+        (now.saturating_duration_since(self.since) <= TOKEN_WAITS).then_some(self.text)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1664,6 +1687,15 @@ mod tests {
         assert_eq!(v(Launch::Activate), serde_json::json!({"kind": "activate"}));
         assert_eq!(v(Launch::Open { paths: vec!["/a".into()] }), serde_json::json!({"kind": "open", "paths": ["/a"]}));
         assert_eq!(v(Launch::Action { name: "n".into(), input: None }), serde_json::json!({"kind": "action", "name": "n"}));
+    }
+
+    #[test]
+    fn a_token_waits_ten_seconds_for_its_window() {
+        let t = Instant::now();
+        let after = |ms| WaitingToken::new("tok".into(), t).take(t + Duration::from_millis(ms));
+        assert_eq!(after(0).as_deref(), Some("tok"));
+        assert_eq!(after(10_000).as_deref(), Some("tok"));
+        assert_eq!(after(10_001), None);
     }
 
     #[test]

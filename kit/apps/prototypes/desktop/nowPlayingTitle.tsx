@@ -62,7 +62,7 @@ const Frame = tiwi.view`
 
   ${{
     resize: {
-      animated: `spring-settle`,
+      animated: `motion-resize`,
       instant: ``,
     },
   }}
