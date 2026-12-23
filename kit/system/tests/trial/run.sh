@@ -7,6 +7,8 @@ case "$1" in
   old)
     song target/release old 4 0 beta-asks-first; song target/release old 4 0 delta-asks-first
     song target/release old 25 0; song target/release old 90 8 ;;
+  forced)
+    for o in beta-asks-first delta-asks-first; do song target/release old 5 0 $o; done ;;
   new)
     song target/release new 25 0; song target/release new 90 8
     # Without what it checks: the helper waits for the app as long as the bus takes.

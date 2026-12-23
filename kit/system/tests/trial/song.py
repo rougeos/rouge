@@ -56,6 +56,6 @@ finally:
 print(f"{which}{' ' + order if order else ''}, {load} busy processes on 2 processors: {dict(tally)} in {rounds} rounds, {time.monotonic() - t:.0f} s; "
       f"in {lost} the helper said that a player did not answer", flush=True)
 for (ok, detail), its in said.items():
-    print(f"   {'PASS' if ok else 'FAIL'} x{len(its)}: {detail}")
+    print(f"   {'PASS' if ok else 'FAIL'} x{len(its)}: {detail}", flush=True)
 os.kill(g["bus_pid"], 15)
 os._exit(0)
