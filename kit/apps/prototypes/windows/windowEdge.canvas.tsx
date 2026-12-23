@@ -61,7 +61,7 @@ const WindowEdgeSwitch: FC = () => {
       <SegmentedControl label={t`Window edge`} options={EDGES} value={edge} testID="we-edge" onChange={v => setKnobs({ edge: v })} />
       <EdgeScene edge={edge} testID="we" />
       <Note>
-        <Tr>Two app windows with no title bar from the compositor. Border: the edge of the windows in the wallpaper tint round, a hairline inside the edge, and in dark a black line outside it. Double in Light: light has both lines too, a dark one outside and a white one inside. Look at the front window's top edge over the sidebar behind it.</Tr>
+        <Tr>Two app windows with no title bar from the compositor. Today: no line at the edge, and in dark the light shadow, since the compositor asks for no other. Border: the edge of the windows in the wallpaper tint round, a hairline inside the edge, and in dark a black line outside it. Double in Light: light has both lines too, a dark one outside and a white one inside. Look at the front window's top edge over the sidebar behind it.</Tr>
       </Note>
     </Page>
   );
