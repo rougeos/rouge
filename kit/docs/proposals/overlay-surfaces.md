@@ -419,8 +419,9 @@ submenu, from one title to the next, and the bar hidden with its menu open.
 ## 18. Screen readers (T535, P2): the design
 
 Accepted by the coordinator on 2026-12-23. Steps 1 and 2 are built and checked on Linux (hosted job
-gh-51408385395); of step 3, macOS, the two trials are done and nothing is built. What it says of the renderer was read in its code, at the version
-that holds `popup-of-layer`. macOS is the part known least.
+gh-51408385395). Step 3, macOS, is a proposed patch for the renderer, heard with VoiceOver on the macOS
+test VM. What it says of the renderer was read in its code, at the version that holds
+`popup-of-layer`.
 
 **What is missing.** A popup has a runtime of its own, and with it a tree of its nodes. Nothing hands
 that tree to the system: the popup host has no accessibility at all. Our own inspect tree asks the
@@ -525,12 +526,16 @@ row, the submenu with its own number, and the press chooses the row it is on.
 arrows come to. The renderer answers that with a click, and the first arrow chose a value and closed
 the list.
 
-**A fault that stays, in a select's list drawn by us, in a window as in a panel.** VoiceOver's press
-chooses the value that was chosen as the list opened, not the row it has just said. Return chooses the
-right one. VoiceOver presses the list's selected row when a group is between. The repair is in the
-renderer: rows directly in the list, and a row of a popup's list that cannot be selected without
-being chosen says so. It was the same before this work. A list that is the Mac's own is not touched
-by it.
+**A fault that stays, in a select's list drawn by us.** VoiceOver's press can choose the value that was
+chosen as the list opened, not the row it has just said:
+
+- In a panel, each of the 9 times it was tried.
+- In a window, 4 of 7 times. What tells the two apart is not known.
+
+Return chooses the right row. The cause, tried apart: with a group between, VoiceOver presses the
+list's selected row. It was the same before this work, and a list that is the Mac's own is not touched
+by it. A repair needs the renderer: the rows directly in the list, and no way to select a row where
+selecting it chooses it.
 
 **The inspect tree.** Tests and tools read one tree a window. A popup's nodes go in it once, under the
 element they opened from, in the window's points: the popup's place against its root window, less the

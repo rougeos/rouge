@@ -46,7 +46,8 @@ What it reports, for each path:
   with a menu open, the pointer on the next title opens that one's in its place, with no press, and
   the keyboard is in it (Down, Return);
 - `os.<path>.reader`: the menu as an assistive client has it over the accessibility bus, in a session
-  of its own with the client there first: `items`, its rows in their order; `focus`, on the row Down
+  of its own with the client there first: `items`, its rows in their order; `menu`, each row held by
+  the menu itself, with no group between (VoiceOver's press needs it); `focus`, on the row Down
   moves to; `press`, a row pressed from the bus is picked; `gone`, the closed menu's rows answer
   nothing; `submenu-focus`, on a submenu's row as Right opens it and Down moves in it, and on the
   first menu's row again once Left has closed it; `submenu`, the submenu's rows, one of them pressed
