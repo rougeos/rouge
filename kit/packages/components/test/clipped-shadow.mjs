@@ -14,7 +14,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { readPng, at } from "./picture.mjs";
 
-const NAMES = ["column", "row", "placed", "least", "most", "bordered", "wrapped", "shaped"];
+const NAMES = ["column", "row", "placed", "least", "most", "bordered", "wrapped", "shaped", "floating", "squeezed"];
 
 const [dir, scaleArg = "1"] = process.argv.slice(2);
 const scale = Number(scaleArg);
