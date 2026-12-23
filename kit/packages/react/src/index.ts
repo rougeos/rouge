@@ -6,6 +6,8 @@ export { WebView } from "./webView.tsx";
 export { SceneView } from "./sceneView.tsx";
 export type { SceneViewProps } from "./sceneView.tsx";
 export { ShellSurface } from "./shellSurface.tsx";
+export { Part } from "./part.tsx";
+export type { PartProps } from "./part.tsx";
 export { Window } from "./window.tsx";
 export type { WindowProps } from "./window.tsx";
 export { Image } from "./image.tsx";

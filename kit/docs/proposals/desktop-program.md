@@ -1,10 +1,11 @@
 # The desktop's one program (T809)
 
-A design; what is built is named under "The order". The owner decided on 2026-12-23 that the desktop's parts run as one
-program ([D236](../../../decisions/D236-the-desktops-parts-are-one-program.md)): the menu bar, the
-dock, the notifications, the overlays and the launcher. This page says how a part is written and
-started, what an error in one part does, how the program comes back when it dies, what must not run
-on its shared thread, and what the menu bar's checks become.
+A design; what is built is named under "The order". The owner decided on 2026-12-23 that the
+desktop's parts run as one program
+([D236](../../../decisions/D236-the-desktops-parts-are-one-program.md)): the menu bar, the dock, the
+notifications, the overlays and the launcher. This page says how a part is written and started, what
+an error in one part does, how the program comes back when it dies, what must not run on its shared
+thread, and what the menu bar's checks become.
 
 It stands on T808 (several desktop surfaces in one process), whose agent sent a first shape of its
 interface the same day. The first step here does not wait for the rest of T808.
