@@ -329,7 +329,7 @@ fn read_struct<'de, V: Visitor<'de>>(ask: &Ask, ty: &str, fields: &'static [&'st
     if let Some(f) = left_out {
         let must = match &r {
             Ok(_) => Some(false),
-            Err(e) if e.missing == Some(f) => Some(true),
+            Err(e) if e.missing == Some(f) && !e.is_placed => Some(true),
             Err(_) => None,
         };
         if must.is_some() {
@@ -338,10 +338,15 @@ fn read_struct<'de, V: Visitor<'de>>(ask: &Ask, ty: &str, fields: &'static [&'st
         }
     }
     drop(st);
-    // The type lacks a field that could not be read: its own place is then unread too.
     r.map_err(|mut e| {
-        if e.missing.is_some() && left_out != e.missing {
-            e.missing = None;
+        if !e.is_placed && e.missing.is_some() {
+            if left_out == e.missing {
+                // Left out on purpose, and now known to be needed: this pass ends here.
+                e.is_placed = true;
+            } else {
+                // It lacks a field that could not be read: its own place is then unread too.
+                e.missing = None;
+            }
         }
         e
     })
