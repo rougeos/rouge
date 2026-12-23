@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:02Z
+updated: 2026-12-23T21:56Z
 blocked: Waiting for feedback on the Attach and Save design. The real granting path depends on the portal.
 waiting: the owner
 parent: T651
@@ -167,3 +167,10 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-23T19:45Z T997 found that a selected folder disables Attach and Save can submit the draft instead of navigating. With focus in the table, let the default action enter the folder. In the filename field preserve submit. Navigation never grants the folder. See T943 and T1001.
 - 2026-12-23T20:02Z T1005 exercised 20 runs of 15 dialogs on each of three Kit revisions. The original aborted each of 100 successful deliveries before settlement. Both newer revisions delivered all 100 without cancellation and left no choices held.
   - On f7eadf24c Files still releases abandoned attempts. Kit ignores releases after a caller leaves. The native host and presentation were simulated.
+- 2026-12-23T21:42Z From T935, tried with real Flatpak apps: until Files serves the dialogs, a sandboxed GTK 4 app can neither open nor save a file (nothing appears), and a file saved from a GTK 3 or Qt 6 app's own dialog is gone once the app ends. With a stand-in for Files answering, the GTK 4 and the Qt 6 app open and save in Documents. The runs are in T935's log.
+- 2026-12-23T21:45Z Open and Save now come first in Files. The T935 hosted trial used the current portal configuration on arm64. It did not boot the image. KWrite and gedit appeared to save to a temporary home. Text Editor showed no chooser.
+  - With the stand-in, KWrite saved to Documents. Text Editor updated its title. gedit still bypassed the portal. Keep activation paired with the actual Files responder and check each application separately on the image.
+- 2026-12-23T21:48Z Kit T1070 will use an ordinary Window attached to the caller. The compositor holds the parent only while the dialog is on screen. Closing removes the chooser from the tree. Escape dismisses Quick Look first. T949 covers the first frame and input events. T820 adds multiple windows.
+- 2026-12-23T21:49Z Asked OS in T1071 to verify an editor using its own dialog. The T935 hosted trial stopped the apps forcibly. Check normal exit and relaunch independently on the image, with separate names and contents for each editor.
+- 2026-12-23T21:56Z The combined chooser trial exposed a wrong destination in Save. Confirming an ordinary folder could submit the draft in its parent. Navigating in the same callback as selection could instead do nothing.
+  - The controller must wait for the exact selection and check it again before entering the folder. Editing the name must leave navigation mode.

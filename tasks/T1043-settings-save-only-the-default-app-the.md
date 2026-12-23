@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings defaults agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:23Z
+updated: 2026-12-23T21:46Z
 blocked: Waiting for Kit T1051 and the combined Linux workflow on both architectures.
 parent: T645
 ---
@@ -44,3 +44,5 @@ Keep the page design, reset and installed tests separate. Exercise the public re
 - 2026-12-23T21:22Z Signed the reviewed test-only follow-up 804393f0fc8e643975f03e4e59f10922424a2721 locally. Verified the SSH signature, parent 8664ec1f0, exact diff faf7f95c8115 and the checked Settings and proposed Kit source hashes. Clean worktree, no push.
 - 2026-12-23T21:22Z blocked: Waiting for Kit T1051 and the combined Linux workflow on both architectures.
 - 2026-12-23T21:23Z Reviewed the signed test follow-up at 804393f0f against the 35 passing Settings checks. Applying both changes to the joint tree at 18a04cf11 reproduced the two tested files. Sent both commits to Kit for verification with T1051.
+- 2026-12-23T21:33Z Kit confirmed both reviewed pairs for T1043 and T1050 after T1051 in the combined branch.
+- 2026-12-23T21:46Z The two Settings files in 64db3c63f match the reviewed pair at 804393f0f after the T1051 writer. Verify two consecutive changes on the installed image too. A remaining child of the write command could hold the lock.

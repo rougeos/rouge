@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:21Z
+updated: 2026-12-23T21:57Z
 waiting: the owner
 parent: T572
 preview: canvas kit/t644-files-default-source: Open With; Default App Unavailable; No Other App; App Failed to Start; Only One Viewer; Can’t Read Preferences
@@ -107,3 +107,6 @@ Keep the current selection and folder on cancellation, failure or a missing app.
 - 2026-12-23T21:06Z Kit T625 now has a candidate preference writer. In T1044 check the two actions from Set Default and Open separately. A delayed write must leave the explicit Open free to proceed. The registered design is unchanged.
 - 2026-12-23T21:11Z T1044 reproduced an extra preference write after a double press and a write from an obsolete chooser, both in a trial that saved from the view. T1050 puts the explicit choice behind the controller check that already protects Open. Keep a fresh lookup when the chooser opens again.
 - 2026-12-23T21:21Z Kit T1051 now reports whether another file type’s default changed during a save. T1050 will retain this alongside the outcome of opening the file. Keep a fresh chooser read. Do not try to undo another preference change.
+- 2026-12-23T21:50Z Kit T625 identified the overlap with its Open With window. Proposed one design round here, preserving the existing examples and comparing radio buttons with a longer list. The current preview remains available. The Store has no link for a file type yet.
+- 2026-12-23T21:57Z Kit agreed to one design review in this thread. Keep all six examples and wait for the T625 pictures before changing Open Preview.
+  - Include one policy question with the comparison. May someone open a file once in an app that does not list the file type? Keep that feature and Find Apps in Store as proposals until answered.
