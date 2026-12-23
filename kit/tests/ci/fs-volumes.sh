@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # The lasting identity of items (`identify_entries`, crates/core/src/fs/identity.rs) on volumes of
 # their own, which a test cannot mount: what a volume mounted again answers for the same items, and
-# for one made again under its name. On GitHub's runner, after the unit suite, whose test program
-# and example it runs in the suite's container; the volumes are images mounted by the runner.
+# for one made again under its name; then the checks of every file operation (crates/core/src/fs*) on
+# btrfs and ext4. On GitHub's runner, after the unit suite, whose test program and example it runs in
+# the suite's container; the volumes are images mounted by the runner.
 #
 #   kit/tests/ci/fs-volumes.sh      # needs sudo, docker and the box started (box.sh)
 set -euo pipefail
@@ -45,8 +46,8 @@ for fs in btrfs ext4; do
   check "$fs.made-again.another" "$(differ "$(of "$first" last)" "$(of "$other" last)")" "number $number, then $(stat -c %i "$dir/$fs/last"); $(tail -1 <<<"$other")"
 done
 sudo btrfs subvolume snapshot "$dir/btrfs" "$dir/btrfs/snapshot" >/dev/null
-restored=$(identify btrfs/snapshot a)
-check btrfs.snapshot.another "$(differ "$(of "$first" a)" "$(of "$restored" a)")" "$(tr '\n' ' ' <<<"$restored")"
+here=$(identify btrfs a) restored=$(identify btrfs/snapshot a)
+check btrfs.snapshot.another "$(differ "$(of "$here" a)" "$(of "$restored" a)")" "$(tr '\n' ' ' <<<"$here $restored")"
 
 # A stick: exFAT, or FAT where the runner's kernel has no exFAT.
 mkdir "$dir/stick"; truncate -s 64M "$dir/stick.img"; kind=exfat; mkfs.exfat "$dir/stick.img" >/dev/null
@@ -55,13 +56,16 @@ echo one >"$dir/stick/a"
 answer=$(identify stick a)
 check "stick.unavailable" "$(same "$(grep -c 'cannot prove which item it is$' <<<"$answer")" 2)" "$kind: $(tr '\n' ' ' <<<"$answer")"
 
-# The operation's own checks, on both.
-out=$(inside bash -c 'export KIT_FS_VOLUMES=/v/btrfs:/v/ext4
-  for f in /src/kit/target/debug/deps/kit_core-*; do
-    if [ -x "$f" ] && [ "${f%.*}" = "$f" ] && "$f" --list 2>/dev/null | grep -q "^fs::identity::"; then exec "$f" fs::identity:: --nocapture; fi
-  done; echo "no test program of kit-core"; exit 1' 2>&1) && ok=yes || ok=no
-grep -E '^/v/.*(numbers|names in)|^test result' <<<"$out" || true
-[ $ok = yes ] || echo "$out" | tail -40
-check the-operations-own "$ok" "$(grep -E '^test result' <<<"$out" || echo 'no result')"
+# Every file operation's own checks, with btrfs (a person's home) and then ext4 as the temporary
+# folder they work in.
+for fs in btrfs ext4; do
+  out=$(inside env TMPDIR="/v/$fs" KIT_FS_VOLUMES="/v/$fs" bash -c '
+    for f in $(ls -t /src/kit/target/debug/deps/kit_core-* | grep -v "\.d$"); do
+      if [ -x "$f" ] && "$f" --list 2>/dev/null | grep -q "^fs::identity::"; then exec "$f" fs:: --nocapture; fi
+    done; echo "no test program of kit-core"; exit 1' 2>&1) && ok=yes || ok=no
+  grep -E "^/v/.*(numbers|names in|identities)|skipped" <<<"$out" || true
+  [ $ok = yes ] || echo "$out" | tail -60
+  check "$fs.all-checks" "$ok" "$(grep -E '^test result' <<<"$out" || echo 'no result')"
+done
 echo "fs-volumes.sh: $((SECONDS - t0)) s, $failed failed"
 exit "$failed"
