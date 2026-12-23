@@ -29,10 +29,12 @@ const TABLE: &[(&str, Rule)] = &[
     ("wl_seat", All),
     ("xdg_wm_base", All),
     ("zwp_linux_dmabuf_v1", All),
-    // The owner, T609.
-    ("rouge_material_manager_v1", All),
-    // Not ruled on for apps yet: as they were before there was a table.
+    // Asked back by the owner (T609): what is copied is to be given at a
+    // paste only, a task of its own.
     ("wl_data_device_manager", All),
+    // The owner, T609. (What is only selected is given to nobody: there is
+    // no primary selection here.)
+    ("rouge_material_manager_v1", All),
     ("zwp_pointer_gestures_v1", All),
     ("wp_presentation", All),
     ("wl_output", All),
