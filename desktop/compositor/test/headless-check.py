@@ -10027,11 +10027,17 @@ def first_place(renderer, target, work):
         close_all()
 
         # Bounds: told at the first configure, the usable area less the
-        # bar; an app that keeps within them opens fitted at its first frame.
+        # margin at each end and the bar; an app that keeps within them opens
+        # fitted at its first frame, clear of the area's edges (T668).
         pr, before = new(300, 700, "server bounds")
         w = newest(before)
-        check(w is not None and w["height"] == UH - BAR and inside(w),
+        check(w is not None and w["height"] == UH - 2 * M - BAR and inside(w),
               f"{name}: a client that keeps within its bounds opens fitted at its first frame: {rect(w)} (place, bounds)")
+        close_all()
+        pr, before = new(900, 700, "bounds")
+        w = newest(before)
+        check(w is not None and rect(w) == (M, M, SIZE[0] - 2 * M, UH - 2 * M),
+              f"{name}: one too big on both sides opens {M} points in from each end of the area: {rect(w)} (place, bounds, both sides)")
         close_all()
 
         # A geometry of a huge height with a server bar: no overflow.

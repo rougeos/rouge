@@ -34,6 +34,17 @@ Each entry says what changed, and one of:
   2px more."). The pair stays centered on the controls' line, and a title alone does not move.
   **Note.**
 
+- **New. A window that opens at its document's size: `<Window initialContentSize>`** (T668;
+  [app-structure.md](app-structure.md#a-window-that-opens-at-its-documents-size)).
+  - `initialContentSize={{ width, height, isProportional }}` is the size of the content alone, in
+    points. The framework adds the title bar, the insets and a sidebar, keeps the window within the
+    screen and over `kit.minSize`, and shows no resize.
+  - The last size given before the window is first shown counts. Give it before the picture itself
+    where it can be read first: past 150 ms of `isLoading` the window opens at `kit.size`.
+  - An app that adds the height of our title bar to its `kit.size` by hand can stop doing it.
+  - Our compositor now tells every window a room 8 points smaller at each end of the screen, less
+    the bar and the dock: a window that keeps within it no longer touches them.
+
 - **Note. An app that closes a window and opens another no longer ends by itself, on our
   compositor** (T668, T766). An app that runs without a window could end as its window closed, or
   as it opened the next one, with the line "the toplevel is gone" or with none. It was a fault of

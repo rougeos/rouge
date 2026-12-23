@@ -7,7 +7,7 @@ export { SceneView } from "./sceneView.tsx";
 export type { SceneViewProps } from "./sceneView.tsx";
 export { ShellSurface } from "./shellSurface.tsx";
 export { Window } from "./window.tsx";
-export type { WindowProps } from "./window.tsx";
+export type { ContentSize, WindowProps } from "./window.tsx";
 export { Image } from "./image.tsx";
 export { decodedImage } from "./decodedImage.ts";
 export type { DecodedImage, DecodedImageResult, DecodedPixels } from "./decodedImage.ts";
