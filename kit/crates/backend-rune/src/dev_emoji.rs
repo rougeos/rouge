@@ -59,7 +59,72 @@ fn note(what: &str) {
 fn memory() -> String {
     let s = std::fs::read_to_string("/proc/self/smaps_rollup").unwrap_or_default();
     let kb = |k: &str| s.lines().find(|l| l.starts_with(k)).and_then(|l| l.split_whitespace().nth(1)).unwrap_or("?").to_string();
-    format!("pss_kb={} rss_kb={}", kb("Pss:"), kb("Rss:"))
+    // Private_Clean holds a mapped file's pages while one process alone maps it (they can be
+    // dropped and read again); Private_Dirty and Anonymous are the process's own.
+    format!(
+        "pss_kb={} rss_kb={} private_clean_kb={} private_dirty_kb={} shared_clean_kb={} anon_kb={}",
+        kb("Pss:"),
+        kb("Rss:"),
+        kb("Private_Clean:"),
+        kb("Private_Dirty:"),
+        kb("Shared_Clean:"),
+        kb("Anonymous:")
+    )
+}
+
+/// The font files the process maps, from /proc/self/smaps, each as `map=name:size:rss:pss:dirty`
+/// in kB. Read at marks only (the whole smaps is long).
+#[cfg(target_os = "linux")]
+fn mapped_fonts() -> String {
+    let s = std::fs::read_to_string("/proc/self/smaps").unwrap_or_default();
+    let mut files: std::collections::BTreeMap<&str, [u64; 4]> = std::collections::BTreeMap::new();
+    let mut inside = None;
+    for l in s.lines() {
+        let mut words = l.split_whitespace();
+        let first = words.next().unwrap_or("");
+        if !first.ends_with(':') {
+            // A mapping's own line: addresses, rights, offset, device, inode, path.
+            inside = words.nth(4).filter(|p| [".ttf", ".otf", ".ttc"].iter().any(|e| p.ends_with(e))).and_then(|p| p.rsplit('/').next());
+            continue;
+        }
+        let (Some(name), Some(kb)) = (inside, words.next().and_then(|v| v.parse::<u64>().ok())) else {
+            continue;
+        };
+        let at = match first {
+            "Size:" => 0,
+            "Rss:" => 1,
+            "Pss:" => 2,
+            "Private_Dirty:" | "Shared_Dirty:" => 3,
+            _ => continue,
+        };
+        files.entry(name).or_default()[at] += kb;
+    }
+    files.iter().map(|(name, [size, rss, pss, dirty])| format!("map={name}:{size}:{rss}:{pss}:{dirty}")).collect::<Vec<_>>().join(" ")
+}
+
+#[cfg(not(target_os = "linux"))]
+fn mapped_fonts() -> String {
+    String::new()
+}
+
+/// With KIT_DEV_EMOJI_SYNC=<folder> and KIT_DEV_EMOJI_SYNC_N=<count>, processes started together
+/// wait for each other at each mark, so that each measures while all have drawn the same and none
+/// has gone on: a file a process a step, counted in the folder (at most 30 s a wait).
+fn barrier(mark: usize, step: &str) {
+    let (Ok(dir), Some(count)) = (std::env::var("KIT_DEV_EMOJI_SYNC"), std::env::var("KIT_DEV_EMOJI_SYNC_N").ok().and_then(|n| n.parse::<usize>().ok())) else {
+        return;
+    };
+    let suffix = format!(".{mark}.{step}");
+    let _ = std::fs::write(format!("{dir}/{}{suffix}", std::process::id()), b"");
+    let until = Instant::now() + std::time::Duration::from_secs(30);
+    while Instant::now() < until {
+        let arrived = std::fs::read_dir(&dir).map(|d| d.filter_map(|e| e.ok()).filter(|e| e.file_name().to_string_lossy().ends_with(&suffix)).count()).unwrap_or(0);
+        if arrived >= count {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    note(&format!("barrier mark={mark} step={step} timed out"));
 }
 
 #[cfg(target_vendor = "apple")]
@@ -182,7 +247,13 @@ fn renamed(mut font: Vec<u8>, family: &str) -> Option<Vec<u8>> {
 
 /// The list as registered, for the entry: `[{label, loaded, bytes, reason}]`, and which is chosen.
 pub fn fonts() -> Value {
-    note("mark");
+    static MARKS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let mark = MARKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    barrier(mark, "a");
+    if trace().is_some() {
+        note(&format!("mark n={mark} {}", mapped_fonts()));
+    }
+    barrier(mark, "b");
     let given = GIVEN.lock().unwrap();
     let chosen = CHOSEN.lock().unwrap().clone();
     json!({
