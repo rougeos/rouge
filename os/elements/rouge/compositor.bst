@@ -6,7 +6,7 @@
 # session. The lint job checks that no product image has
 # /usr/libexec/rouge-compositor.
 #
-# The pin (b93445ce) is the commit the desktop's elements are pinned
+# The pin (ad8b82a5) is the commit the desktop's elements are pinned
 # to too (kit/node-host.bst, launcher, play, painter), so that the painter
 # and the compositor speak the same protocol. Over the fullscreen work of
 # 54089050 (T263, T120: maximize and restore, fullscreen, and one way out
@@ -34,7 +34,10 @@
 # (/usr/share/icons/rouge, icons/default/index.theme and
 # /usr/lib/environment.d/60-rouge-cursor.conf; T106, D218). It draws the
 # wallpaper itself, with no program for it (T810), and a window's chrome,
-# tinted by the wallpaper's color (T816, D238). Its
+# tinted by the wallpaper's color (T816, D238). At Command-Space it shows the
+# launcher's panel, which the desktop's program keeps ready (T972,
+# kit/launcher.bst); while an app started from the shell opens, no window has
+# the keyboard (T455). Its
 # Cargo.lock vendors the same crates as 54089050's, with Smithay seven
 # commits on (ffdc374; T796, T683). One crate of ours comes by path from
 # outside its folder: the glide after a flick (desktop/touchpad/glide, T755).
@@ -61,7 +64,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: b93445ce61bdbc56343c30b3d1aa68ce5612fa05
+  ref: ad8b82a56789f669d81bac244e065dfe0afd0019
 - kind: cargo-vendor
   manifest: desktop/compositor/Cargo.toml
   ref: 7a0672a38920d0bdf09e4637c342b5314943649cce77c2379dbc7385ee69c5c4

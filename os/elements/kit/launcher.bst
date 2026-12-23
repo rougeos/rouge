@@ -1,8 +1,9 @@
 # The framework's JavaScript side on the image (task T257, stage 3; kit's
 # docs/proposals/framework-on-the-image.md, sections 2 to 4): the launcher
-# that starts an app of ours, and the desktop's one program (T809), whose
-# first part is the menu bar (T430). The wallpaper has no
-# program: the compositor draws it (T810, desktop/compositor/README.md).
+# that starts an app of ours (kit-react), and the desktop's one program
+# (T809), whose parts are the menu bar (T430) and the launcher's panel, where
+# a person looks for an app (T972). The wallpaper has no program: the
+# compositor draws it (T810, desktop/compositor/README.md).
 # TEST and dev images only: os/files/product-absent names this element.
 #
 # Built from our repository at a pinned commit of main with no network: the
@@ -18,7 +19,8 @@
 #   /usr/share/rouge/shell.d/shell.shell  the program as a piece of the shell, its bar at the top: the
 #                                         compositor starts it (desktop/compositor/README.md,
 #                                         "The shell's pieces from folders"), it reserves its
-#                                         space and reads the focused window's feed
+#                                         space, reads the focused window's feed, and names the
+#                                         surface that the compositor shows at the launcher's key
 #   /usr/share/licenses/rouge-kit/        the licences of what the bundles hold
 #
 # The native module and the fonts it uses are kit/node-host.bst's, under
@@ -29,7 +31,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: b93445ce61bdbc56343c30b3d1aa68ce5612fa05
+  ref: ad8b82a56789f669d81bac244e065dfe0afd0019
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -94,15 +96,18 @@ config:
       if (bad.length || ext.length) { console.error("launcher holds", bad, ext); process.exit(1); }
       console.log(`kit-react.mjs: ${Object.keys(m.inputs).length} files of kit, ${out.bytes} bytes`);'
   # The desktop's program (kit/apps/shell, T809, order 20): its parts in one
-  # process, the menu bar the first. Its piece is made from its own declaration
+  # process, the menu bar and the launcher's panel. Its piece is made from its own declaration
   # by kit's command, for where it is installed; the compositor runs the
   # piece's command with no shell, and kit-react takes a bundle named in full
   # when it is inside the app's folder. The declaration
   # (package.json: kit.hasWindow false, kit.readsShellFeed true,
-  # kit.takesSystemKeys true) gives the piece its `feed = yes` and its
-  # `keys = system` (T555: the compositor tells it of the system keys and Caps
-  # Lock, which no app then gets); `--reserves` its `reserves = yes`, the bar
-  # keeping its band from windows. The four lines are checked.
+  # kit.takesSystemKeys true, kit.launcherSurface launcher) gives the piece
+  # its `feed = yes`, its `keys = system` (T555: the compositor tells it of
+  # the system keys and Caps Lock, which no app then gets) and its
+  # `launcher = ` (T972: which of its surfaces the compositor itself shows at
+  # Command-Space; without the line the key opens nothing); `--reserves` its
+  # `reserves = yes`, the bar keeping its band from windows. The five lines
+  # are checked.
   - |
     cd kit/apps/shell
     node ../../packages/cli/node/cli.mjs build --entry src/main.tsx --out dist/app.mjs --css src/app.css
@@ -113,7 +118,7 @@ config:
       --order 20 --reserves --out ../../../shell.shell
     cat ../../../shell.shell
     for want in "command = %{bindir}/kit-react start --app %{appsdir}/shell --bundle %{appsdir}/shell/dist/app.mjs" \
-                "reserves = yes" "feed = yes" "keys = system"; do
+                "reserves = yes" "feed = yes" "keys = system" "launcher = com.rougeos.Shell.launcher"; do
       found=no
       while IFS= read -r line; do [ "$line" = "$want" ] && found=yes; done < ../../../shell.shell
       [ "$found" = yes ] || { echo "shell.shell: no line '$want'"; exit 1; }
