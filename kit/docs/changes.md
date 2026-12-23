@@ -29,6 +29,12 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. A window opens at the size the person left it: `<Window initialSize onResizeEnd>`** (T565;
+  [app-structure.md](app-structure.md), "A window that opens at the size it kept").
+  - `onResizeEnd={size => …}` gives the size once, when the person lets go of the window's edge. Keep
+    it in the app's database, by window, and give it back as `initialSize`.
+  - It goes over `initialContentSize` and `kit.size`, and is held to the screen and the smallest size.
+  - The template does it: `useWindowSize.ts` and `appWindow.tsx`.
 - **New. A window whose first frame already has what was made at the size it is shown** (T865;
   `packages/react/src/viewSize.ts`). `useViewSize` in a `<Window isLoading>` has its size before the
   window is shown, and `useDisplayScale` its scale. So an app that makes a picture for them has the

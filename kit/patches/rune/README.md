@@ -370,7 +370,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | Vector color glyphs keep their color at soft edges (`colr-straight-alpha.patch`, `f847c17c`, in the pin from `ebdc7cf0`, tag `pin-2026-12-23f`): no dark rim where a layer is partly see-through | behaviour `emoji-layers`, which fails without it | T945 |
 | A fitted popup is measured at its overlay's current scale (`popup-fitted-scale.patch`, `5121fdc7`, in the pin from `ebdc7cf0`) | behaviour `shell-menus`: a menu's height after a change of scale | T879 |
 | A held window laid out and sized before its release (`held-present-fitted.patch`, `28064a12`, in the pin from `ebdc7cf0`): `AppHandle::fit_held_present`, so that content made at the size it is shown can be in the first frame | behaviour `first-size` | T865 |
-| A view reads whether the person is resizing its window (`window-being-resized.patch`, `d5a9ccbb`, in the pin from `ebdc7cf0`): `Cx::is_being_resized` | none on `main` yet: behaviour `kept-size` lands with the kept size | T565 |
+| A view reads whether the person is resizing its window (`window-being-resized.patch`, `d5a9ccbb`, in the pin from `ebdc7cf0`): `Cx::is_being_resized` | behaviour `kept-size` | T565 |
 | Tab types a tab in a field that asks (`tab-types-in-a-text.patch`, `10292ab3`, in the pin from `ebdc7cf0`): `El::tab_inserts`, with Ctrl+Tab as the way out | none on `main` yet: behaviour `document-tab` lands with the document text | T791 |
 | Assistive clients read native popups on Linux (`popup-accessibility.patch`, `ebdc7cf0`, tag `pin-2026-12-23f`): an adapter for each popup, and `PopupHost::accessibility_json`, `press_element` and `focus_element` for tools | behaviour `shell-menus` and `assistive` | T535 |
 

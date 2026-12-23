@@ -244,8 +244,8 @@ impl Host {
             changed |= crate::min_size::give(size, self.env.get().map(|e| (e.width, e.height)), tx);
         }
         // The window's first present waits for content (first_content.rs, T590).
-        let stays_held = crate::first_content::applied(has_content, b.loading, b.content_size, b.tells_late_size);
-        if stays_held && (changed || b.content_size.is_some()) {
+        let stays_held = crate::first_content::applied(has_content, b.loading, b.first_size, b.content_size, b.tells_late_size);
+        if stays_held && (changed || b.first_size.is_some() || b.content_size.is_some()) {
             self.lay_out_held();
         }
         if b.notify {

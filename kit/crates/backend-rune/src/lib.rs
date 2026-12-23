@@ -59,6 +59,7 @@ mod edge_fade;
 mod scroll_record;
 pub mod surface;
 mod system_menus;
+mod resized;
 mod rows;
 mod scene;
 mod shape;
@@ -402,6 +403,7 @@ fn run_loop(w: WindowSpec) {
     let app = app
         .on_window(|_window: &rune::WindowHandle| {
             shape::window_opened();
+            resized::window_opened();
             #[cfg(feature = "overlay-surfaces")]
             {
                 if !popups::enabled() {
@@ -688,7 +690,7 @@ impl Backend for RuneBackend {
                         launches::first_content(tx, has_content);
                         launches::show(&app);
                         // Held until it has content: what was applied before, if anything.
-                        if first_content::applied(has_content, None, None, false) {
+                        if first_content::applied(has_content, None, None, None, false) {
                             host.lay_out_held();
                         }
                     } else {

@@ -96,6 +96,17 @@ fn a_windows_content_size_is_given_taken_back_or_left_alone() {
 }
 
 #[test]
+fn a_windows_first_size_is_given_taken_back_or_left_alone() {
+    let size = |s: &str| decode_batch(&format!(r#"{{"seq": 1, "ops": []{s}}}"#)).unwrap().first_size;
+    assert_eq!(size(""), None, "nothing said");
+    assert_eq!(size(r#", "first_size": null"#), Some(None), "none any more");
+    for first_size in [Some(None), Some(Some((740.0, 520.0)))] {
+        let b = Batch { seq: 2, first_size, ..Default::default() };
+        assert_eq!(decode_batch(&encode_batch(&b)).unwrap(), b);
+    }
+}
+
+#[test]
 fn a_windows_smallest_size_is_given_taken_back_or_left_alone() {
     let size = |s: &str| decode_batch(&format!(r#"{{"seq": 1, "ops": []{s}}}"#)).unwrap().min_size;
     assert_eq!(size(""), None, "nothing said");
