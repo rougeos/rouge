@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T13:32Z
+updated: 2026-12-23T13:37Z
 parent: T498
 ---
 
@@ -39,3 +39,4 @@ Start with what the current platform can measure. Never expose another accountâ€
   - A category's parts always add up to its total: active, retained and unmatched are parts of app data, none of them beside it.
   - A program is named by its place and its full Flatpak name. App data belongs to the app's id and is shown once, never per copy.
   - Retained can be known only when the program list is whole. With a partial list that data is unmatched, and retained is not known, not zero.
+- 2026-12-23T13:37Z Coordinator: from the apps coordinator's second pass (16 cases): the program that starts is named by its place and full Flatpak name, also when two branches are the same size.

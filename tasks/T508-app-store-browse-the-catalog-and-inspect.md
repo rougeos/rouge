@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t508
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T13:01Z
+updated: 2026-12-23T13:36Z
 waiting: the owner
 parent: T118
 preview: canvas kit/t508-app: App catalog
@@ -103,3 +103,19 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-23T13:01Z All 34 adapted checks and TypeScript passed on Kit ec81df9d1. The test now uses the shared List, Look and Refresh readers. Empty optional text and entirely omitted values read as not-known.
   - The unchanged reader accepts a short commit identifier and treats explicit partial false as a full component. The fixture keeps Access and Look permission details pending T782.
   - The isolated patch passes whitespace and applicability checks against 056fbbf8c. Delivery remains pending T817. No preview changes or live calls.
+- 2026-12-23T13:26Z Comparing OS T807 64cab202c with public Kit T817 ec81df9d1 and the isolated shared reader trial using generated messages. No service, endpoint, preview or installed app changes.
+- 2026-12-23T13:28Z Replayed T807 serializer examples through both the public Kit client with an in-memory stand-in and the Store trial. List, Look and Refresh agree, including ten repeated progress messages followed by Offline or SourceDown and a closed partial stream. A disabled source suppresses refresh.
+  - Two gaps in the Store trial. An unlisted source remains refreshable after a complete List and fails UnknownSource. Switching from an active refresh to a second one that fails can leave the old inventory marked current despite unseen work. Reproductions are in build/t508-service-contract/replay.log. Testing the first correction in isolation.
+- 2026-12-23T13:29Z A complete source list now rules out a missing source in the isolated trial. The enabled source with update reason not-known still refreshed. The test first failed on the unchanged trial. With only this correction 40 cases passed, leaving the source-switch case failing separately. Access and Look permissions still wait for T782.
+- 2026-12-23T13:31Z The second isolated patch reuses Stop Watching when a replacement Refresh is accepted. An unlisted source leaves active requests alone. The earlier List cannot make inventory current, and a later successful List can. No duplicate refresh or automatic retry.
+  - Both regressions failed before their respective changes. The final TypeScript check and 42 generated checks passed, including six comparisons using the public Kit client with in-memory byte frames. Both numbered patches in build/t508-service-contract/ replayed exactly after shared-reader.patch on 056fbbf8c.
+  - No service or socket was opened. Live integration, T782 permissions and owner review remain separate. No change to the preview or signed branches.
+- 2026-12-23T13:32Z Preserving the reviewed trial in a separate local branch based on 056fbbf8c. Comparing each patch with the matching tested files and checking the minimum Kit source separately.
+- 2026-12-23T13:32Z Reviewed the isolated shared reader patches and 42 passing checks. A complete inventory rules out an unlisted source. Switching sources while a refresh may finish makes the old inventory stale until a fresh List succeeds. Asked for the verified trial as a local branch only. The preview is unchanged.
+- 2026-12-23T13:32Z The three staged patch steps match the original, first correction and final tested files byte for byte. The final test subtree is 6557ea51256e69d5a1a7efacd95c0421e4629ff1.
+  - The base lacks Kit T817. The system package at 79e720394, the first revision with the empty text fix, matches ec81df9d1 in full. Checking it as an external dependency in a disposable copy.
+- 2026-12-23T13:34Z Signed three local commits on kit/t508-shared-reader from 056fbbf8c. Shared reader a6842364b, missing source 40dac77e1 and refresh switch a19b96ef9. Verified all three SSH signatures and compared each test subtree with the corresponding reviewed files. The final worktree is clean. Only four files under apps/app-store/test changed.
+  - TypeScript and all 42 controlled checks passed with the external Kit system package at 79e720394. The preceding 59e034a0d failed the empty optional text test. Kit T817 is required separately. Evidence is in build/t508-service-contract/branch/. No push, workflow, service or preview change.
+- 2026-12-23T13:35Z T782 provided an example with access to rendering allowed while the request for all devices was refused. Look describes initial access before the person answers anything. Access describes the installed copy with current grants. Neither predicts future questions.
+  - T807 at 6c776743a still reports both fields unavailable. Asked Kit and OS for generated examples before connecting T817. Verified the local trial commit a19b96ef9 against its tested subtree. No live access claimed.
+- 2026-12-23T13:36Z OS confirmed that T782 follows T756. The first examples will cover all granted, partial and refused. Look and Access keep different names so the Store can distinguish initial access from grants already in effect. Until then both remain unavailable.

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T13:21Z
+updated: 2026-12-23T13:35Z
 ---
 
 ## Goal
@@ -237,3 +237,4 @@ To settle in the design before any code, and to bring back to the coordinator: w
   - over its share and refusing, 20 passes, the ten minutes over at every fifth: asked 4 times, 4 MiB larger, 4 MiB more on the partition, 0 lines. A sign-in within the ten minutes asks it (6 tries) and leaves the mark for the next pass
   - at its capacity: one line however many passes, none for a folder only watched again after a restart; nothing grows while a program on it has not ended
   - Still to do before the push: the same with the re-watch's line deleted (must fail), then the whole suites, which need a heavy slot
+- 2026-12-23T13:35Z With the line that marks a re-watched folder deleted, the sign-out test fails (192 MiB of 5,159): it proves that line. The whole suites are queued for a heavy slot (the last wait was 14 minutes)

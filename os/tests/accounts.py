@@ -1784,9 +1784,9 @@ def part_fp():
                  and granted_filesystems(gperms) == ["~/user"])
     spawned = g.get("spawned", "")
     spawn_ok = (gin.get("gdbus") != ["absent"]
-                and f"fg-spawn-plain: XDG_DATA_HOME={gd}/data" in spawned
-                and re.search(r"fg-spawn-clear: XDG_DATA_HOME=\S", spawned) is not None
-                and "fg-spawn-sandbox: XDG_DATA_HOME=" in spawned)
+                and f"fg-spawn-plain: XDG_DATA_HOME={gd}/data sandbox=no" in spawned
+                and re.search(r"fg-spawn-clear: XDG_DATA_HOME=\S+ sandbox=no", spawned) is not None
+                and re.search(r"fg-spawn-sandbox: XDG_DATA_HOME=\S+ sandbox=yes", spawned) is not None)
     gap = {k: gin.get(k) for k in ("bus_address", "flatpak_session_helper", "dev_entries", "dev", "slash_home_entry")}
     record("F5", "An app that asks for every kind of file access gets only ~/user and its own data; sub-sandboxes keep the layout",
            "an app whose manifest asks for home, host, xdg-cache, xdg-config, xdg-data, xdg-documents, ~/config, "
@@ -1794,7 +1794,8 @@ def part_fp():
            "config/xdg/config, data and state, another app's data folder, this folder's other app's data folder, "
            "/var/lib, /etc), sees ~/user (and writes there) and its own data folder, and flatpak info shows ~/user "
            "as its only granted filesystem; three sub-sandboxes started through the Flatpak portal (plain, "
-           "clear-env, and --sandbox with a folder exposed) start and write where the layout says (each start "
+           "clear-env, and --sandbox with a folder exposed) start and write where the layout says, and the third "
+           "alone is a --sandbox one by Flatpak's own record in it (/.flatpak-info) (each start "
            "fails if the layout is lost: the default ~/.var/app cannot be made); what the app gets of the session "
            "bus, Flatpak's bus name and devices, which the policy does not cover yet, is recorded, not judged",
            policy_ok and spawn_ok,
