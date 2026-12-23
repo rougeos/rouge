@@ -426,8 +426,12 @@ setUnfinishedWork(undefined); // all done, and nobody asked to quit
   return isBrowserOpen ? <Window key="browser" onClose={closeBrowser}>…</Window> : null;
   ```
 
-  The window is the same one, with the new content, at the size it had: something is on screen the
-  whole time. The `key` matters: without it React keeps the closed `<Window>`.
+  - The window is the same one, with the new content: something is on screen the whole time. The
+    `key` matters: without it React keeps the closed `<Window>`.
+  - It stays at the size it had. A window of its own size comes when an app can have two (T820).
+  - What the person sees when the app has no other window: the window goes as soon as the app's commit
+    has none, a few milliseconds after the press. If the app does nothing in `onClose`, or is stuck, the
+    window stands as it was for half a second and then goes.
 
 ## The window's first size and its title bar
 

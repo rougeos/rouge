@@ -75,8 +75,8 @@ setUnfinishedWork(undefined);
     `onClose` is called as always, and the window stays on screen meanwhile.
   - If the app's answer renders another `<Window>`, that content is shown in the same window. Files
     takes its browser's `<Window>` away and renders its transfer window's, in one commit.
-  - If the answer renders none, the window closes then. An app that does not answer within 500 ms
-    loses the window as today.
+  - If the answer renders none, the window goes with that commit, a few milliseconds after the press.
+    With no answer at all it stands as it was for 500 ms, and then goes.
   - The new `<Window>` has a `key` of its own, or React keeps the closed one.
   - Its size stays the browser's. A window of its own size comes with two windows at once (T820).
 
