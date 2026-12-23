@@ -1,5 +1,5 @@
 // The store of the installed apps' decoded icons (src/app-icons.ts), with a reader of the test's
-// own, and <AppIcon> over it: one decode for each icon and size, two at a time, what is kept and
+// own, and <AppIcon> and useAppIcons over it: one decode for each icon and size, two at a time, what is kept and
 // what is let go. No file is opened and nothing is decoded: readPicture has its own tests, and its
 // helper is on the base's image alone.
 import { test } from "node:test";
@@ -24,6 +24,7 @@ await build({
       export { AppIcons, appIcons } from "./src/app-icons.ts";
       export { AppIcon } from "./src/appIcon.tsx";
       export { useAppIcon } from "./src/useAppIcon.ts";
+      export { useAppIcons } from "./src/useAppIcons.ts";
       export { fake, Fakes } from "@rouge-kit/react";`,
     resolveDir: pkg,
     loader: "ts",
@@ -40,7 +41,7 @@ await build({
   plugins: [styleCompilerEsbuild()],
   logLevel: "error",
 });
-const { AppIcon, AppIcons, appIcons, fake, Fakes, useAppIcon } = await import(pathToFileURL(join(dir, "app-icons.mjs")).href);
+const { AppIcon, AppIcons, appIcons, fake, Fakes, useAppIcon, useAppIcons } = await import(pathToFileURL(join(dir, "app-icons.mjs")).href);
 
 const iconOf = (name, stamp = "1") => ({ folder: "/icons", file: `${name}.svg`, stamp });
 const settled = () => new Promise((resolve) => setImmediate(resolve));
@@ -115,7 +116,11 @@ test("one with no picture is not tried again while it is shown, and is the next 
   assert.deepEqual(names(), ["a"]);
   stop();
   stop();
+  await settled();
+  icons.show(iconOf("a"), 32, () => {})();
+  assert.deepEqual(names(), ["a"], "still shown by the other");
   stopOther();
+  await settled();
   icons.show(iconOf("a"), 32, () => {});
   assert.deepEqual(names(), ["a", "a"]);
   // A reader that throws is one with no picture.
@@ -132,18 +137,35 @@ test("what nothing shows is let go, the first left first, and never what is show
     stops[name] = icons.show(iconOf(name), 10, () => {});
     await end(name);
   }
-  stops.b();
-  stops.a();
+  const leave = async (stop) => {
+    stop();
+    await settled();
+  };
+  await leave(stops.b);
+  await leave(stops.a);
   assert.deepEqual(released, []);
   // Shown again and left again: the last to be left now.
-  icons.show(iconOf("b"), 10, () => {})();
-  stops.c();
+  await leave(icons.show(iconOf("b"), 10, () => {}));
+  await leave(stops.c);
   assert.deepEqual(released, ["a"]);
-  stops.d();
+  await leave(stops.d);
   assert.deepEqual(released, ["a", "b"]);
   assert.deepEqual(["a", "b", "c", "d", "e"].map((name) => icons.image(iconOf(name), 10)?.name), [undefined, undefined, "c", "d", "e"]);
   icons.show(iconOf("a"), 10, () => {});
   assert.equal(names().at(-1), "a", "read again");
+});
+
+test("one that a render shows elsewhere is not let go on the way", async () => {
+  const { icons, released, end, names } = store(0);
+  const stop = icons.show(iconOf("a"), 32, () => {});
+  await end("a");
+  stop();
+  const stopNext = icons.show(iconOf("a"), 32, () => {});
+  await settled();
+  assert.deepEqual([names(), released], [["a"], []]);
+  stopNext();
+  await settled();
+  assert.deepEqual(released, ["a"]);
 });
 
 test("the stand-in, then the icon, at one size; the name only where it is given", async () => {
@@ -180,4 +202,43 @@ test("a new value of the source with the same icon reads nothing; another icon d
   act(() => shown.update(tree(undefined)));
   act(() => shown.unmount());
   assert.deepEqual(asked, ["a.svg 21", "a.svg left", "b.svg 21", "b.svg left"]);
+});
+
+test("the icons of many: the same map until one of them changes, whatever the order", async (t) => {
+  const { icons, end, names, released } = store(0);
+  t.mock.method(appIcons, "show", (...of) => icons.show(...of));
+  t.mock.method(appIcons, "image", (...of) => icons.image(...of));
+  const seen = [];
+  const Rows = ({ ids, files }) => {
+    seen.push(useAppIcons(ids, new Map(files.map((file) => [`org.${file.file[0]}`, file])), 16).pictures);
+    return null;
+  };
+  const ended = (...of) => act(() => end(...of));
+  const files = () => ["a", "b", "c"].map((name) => iconOf(name));
+  let shown;
+  await act(async () => { shown = create(h(Rows, { ids: ["org.a", "org.none", "org.b", "org.c"], files: [] })); });
+  const draw = (ids, of = files()) => act(async () => shown.update(h(Rows, { ids, files: of })));
+  assert.deepEqual([names(), seen.at(-1).size], [[], 0], "no list of apps yet");
+
+  await draw(["org.a", "org.none", "org.b", "org.c"]);
+  await ended("a", false);
+  assert.equal(seen.at(-1), seen[0], "a broken icon is a row's own affair");
+  await ended("c");
+  const withC = seen.at(-1);
+  assert.deepEqual([...withC.keys()], ["org.c"], "one still to come holds up no other");
+  await ended("b");
+  const both = seen.at(-1);
+  assert.deepEqual([...both.keys()], ["org.b", "org.c"]);
+  assert.equal(both.get("org.c"), withC.get("org.c"));
+
+  await draw(["org.c", "org.b", "org.none", "org.a"]);
+  assert.equal(seen.at(-1), both, "sorted anew, in a new value of the source");
+  await draw(["org.c", "org.a"]);
+  assert.deepEqual([[...seen.at(-1).keys()], released, names()], [["org.c"], ["b"], ["a", "b", "c"]], "a row that goes takes its own icon alone");
+  await draw(["org.c", "org.a"], [iconOf("a"), iconOf("c", "2")]);
+  assert.equal(seen.at(-1).size, 0, "drawn anew");
+  await ended("c");
+  assert.notEqual(seen.at(-1).get("org.c"), withC.get("org.c"));
+  await act(async () => shown.unmount());
+  assert.deepEqual(released, ["b", "c", "c"]);
 });

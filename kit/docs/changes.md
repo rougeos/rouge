@@ -42,6 +42,8 @@ Each entry says what changed, and one of:
   ([packages/system/README.md](../packages/system/README.md), "`apps.names`").
   - `<AppIcon icon={installed.icons.get(id)} size={48} standIn={…} />` draws it. Its `standIn` is drawn
     until the icon is decoded, and for an app with none.
+  - A table's rows take pictures: `useAppIcons(ids, installed.icons, 16).pictures.get(id)`, the same
+    object until that icon is drawn anew. Missing, the row shows your stand-in.
   - A list of apps to start goes over `apps`, never over `names`, which has the ids of windows too.
   - On a Mac and in a canvas entry nothing is decoded: `fake(useAppIcon, …)` puts a picture there.
   - Our own apps have no icon in the image yet, so they show their stand-in.

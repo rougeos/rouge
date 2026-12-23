@@ -150,7 +150,9 @@ desktop are to be one program (D236, not built yet), so with one store of decode
   of its own.
 - **One that cannot be drawn** is tried again the next time it is shown, never while it is.
 - **A table's row** takes a decoded picture and no component (Task Manager, T506; Files' list of apps,
-  T771). It needs a hook for many icons over the same store. Not built: it comes with the first of them.
+  T771): `useAppIcons(ids, icons, size)` gives them by id, from the same store. The map and its pictures
+  stay the same objects through a new reading or another order of the rows. An app with no icon, or a
+  broken one, is not in it, and holds up no other: a decode ends within 10 s, and has one place of two.
 - **Meanwhile, and for an app with none,** the caller's `standIn` is drawn. What it looks like is a
   question for the launcher's design round.
 - **In the canvas and on macOS** nothing is decoded **(R)**: entries fake the controller.

@@ -55,13 +55,13 @@ export class AppIcons {
 
   /** The icon's picture, if it is decoded. */
   image(icon: AppIconFile, side: number): DecodedImage | undefined {
-    return this.#kept.get(keyOf(icon, side))?.image;
+    return this.#kept.get(iconKey(icon, side))?.image;
   }
 
   /** Has an icon read, if it is not, and keeps it until the returned function is called; `onRead` is
    *  called once it is read, if it was not. */
   show(icon: AppIconFile, side: number, onRead: () => void): () => void {
-    const key = keyOf(icon, side);
+    const key = iconKey(icon, side);
     const kept: Kept = this.#kept.get(key) ?? { icon, side, shown: new Set(), state: "waiting", image: undefined };
     // Its own function: the same one may be given for two places.
     const call = () => onRead();
@@ -69,15 +69,16 @@ export class AppIcons {
     kept.shown.add(call);
     this.#readNext();
     return () => {
-      if (kept.shown.delete(call) && kept.shown.size === 0) {
-        this.#leave(key, kept);
-      }
+      kept.shown.delete(call);
+      // A render that shows it elsewhere leaves it first: it is let go only once that is over.
+      queueMicrotask(() => this.#leave(key, kept));
     };
   }
 
-  /** Nothing shows it any more. One that is being read goes on, and is kept once it is read. */
+  /** Lets go of an icon if nothing shows it any more. One that is being read goes on, and is kept
+   *  once it is read. */
   #leave(key: string, kept: Kept): void {
-    if (kept.state === "reading") {
+    if (kept.shown.size > 0 || kept.state === "reading" || this.#kept.get(key) !== kept) {
       return;
     }
     this.#kept.delete(key);
@@ -103,9 +104,7 @@ export class AppIcons {
       log(`[components] no icon from ${kept.icon.file}: ${error}`);
     }
     kept.state = "read";
-    if (kept.shown.size === 0) {
-      this.#leave(key, kept);
-    }
+    this.#leave(key, kept);
     this.#readNext();
     kept.shown.forEach(call => call());
   }
@@ -153,7 +152,7 @@ export const appIcons = new AppIcons(async (icon, side) => {
 });
 
 /** One that was drawn anew has another stamp, and so another key. No path has a NUL. */
-function keyOf(icon: AppIconFile, side: number): string {
+export function iconKey(icon: AppIconFile, side: number): string {
   return [icon.folder, icon.file, icon.stamp, side].join("\0");
 }
 
