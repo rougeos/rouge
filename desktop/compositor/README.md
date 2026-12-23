@@ -1359,6 +1359,21 @@ What a client can and cannot do today:
     be on the screen at once. Then it reads what became of the panel, each once done:
     `{"launcher":"opened"}`, `{"launcher":"closed"}`, and `{"launcher":"wanted"}` for a key that found
     none ready. They are events, in order with the key lines, and under the same bound.
+  - The piece can say one thing back, `{"launcher":"open"}`, when an app that it started did not open. The
+    panel then comes back to say so, only while nobody has the keyboard for that app and nothing was typed
+    (T455, below). Any other line ends its side for writing, as for the keep-awake piece.
+- **Nobody has the keyboard while an app opens** (T455, `src/opening.rs`): from a good token that a piece
+  of the shell gets for a press on one of its own surfaces (the launcher, the strip), until the window
+  that the token brings forward, for 5 s at most, counted from the press.
+  - The window behind is drawn as not active. What is typed goes to no window and is dropped. It is no
+    press, so the token stays good. The compositor's own keys act as always.
+  - Escape, a button, the launcher's key, a VT switch, the session's pause and the end of the 5 s give the
+    keyboard back to the window that had it, or to the one on top if that one went. A system prompt takes
+    it at once, and it goes back after.
+  - Another window that opens meanwhile stays behind, as asking for attention. If nobody had the keyboard
+    before, it takes it, as in 6 below.
+  - An app's own token starts none of this. The check shortens the 5 s with
+    `ROUGE_COMPOSITOR_TEST_OPENING_MS` (headless and test input only).
 - A client cannot take the keyboard, and with it the clipboard, by opening a window
   (`src/activation.rs`; `docs/activation.md`). Six new windows still get it:
   1. one with a good token (below);
@@ -2316,6 +2331,13 @@ surface has the keyboard, closes an open menu, and ends an earlier token. A proc
 has no panel is ended once, not at the next presses, and again once a panel was shown; the key that
 ended it opens nothing after, nor one pressed twice. The times from
 the key to the screen are printed (MEASURE).
+
+Then the time an app takes to open (T455, `opening`), 1.5 s at most there, from the bar, from its menu
+and from the launcher: nobody has the keyboard and no window is active; what is typed reaches no window
+and leaves the token good; the token's window has the keyboard, and is told nothing of a key still down.
+Escape, the end of the time, a press, the launcher and a prompt each give the keyboard where the rule
+says. Another window that opens stays behind. The panel comes back for an app that did not open, and not
+once something was typed or the time is over.
 
 Then the lesser findings of the outside readings (T303, `lesser` and `control_file`): a frame
 asked before a maximized window's first commit leaves the bar's room; a maximized window is placed

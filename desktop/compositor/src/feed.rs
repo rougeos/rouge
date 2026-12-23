@@ -121,7 +121,10 @@
 //!   `{"launcher":"opened"}`, `{"launcher":"closed"}`, and
 //!   `{"launcher":"wanted"}` when its key was pressed and no panel was ready.
 //!   They are events, sent at once and in order with the key lines, under the
-//!   same bound. No other piece is told.
+//!   same bound. No other piece is told. It can say one thing back, by the
+//!   rules above: `{"launcher":"open"}`, when an app that it was asked to start
+//!   did not open. The panel comes back only while nobody has the keyboard for
+//!   that app and nothing was typed (launcher.rs, opening.rs).
 //! - **Its limit**: a piece runs as the person's user, so another process of
 //!   the same user that can inspect it (ptrace, its descriptors under /proc)
 //!   could read the feed through it, as it could the piece's display
@@ -283,6 +286,8 @@ struct Conn {
     keys: bool,
     /// Its file says `awake = yes`.
     awake: bool,
+    /// Its file gives a `launcher`.
+    launcher: bool,
     /// What it says is read; the line not yet whole.
     is_heard: bool,
     heard: Vec<u8>,
@@ -296,10 +301,18 @@ struct Conn {
 impl Conn {
     /// What the piece said, a turn's at most. Err: it is not heard any more,
     /// and why; nothing is given if it is ending, as its end says that.
-    fn hear(&mut self) -> Result<Vec<Say>, &'static str> {
+    fn hear(&mut self) -> Result<Vec<Said>, &'static str> {
         let mut chunk = [0; CHUNK];
         match (&self.stream).read(&mut chunk) {
-            Ok(n) if n > 0 => hear(&mut self.heard, &chunk[..n]),
+            Ok(n) if n > 0 => {
+                let said = hear(&mut self.heard, &chunk[..n])?;
+                // What another piece may say is no word of this one's.
+                let is_its = |s: &Said| match s {
+                    Said::Awake(_) => self.awake,
+                    Said::Launcher(_) => self.launcher,
+                };
+                if said.iter().all(is_its) { Ok(said) } else { Err(NOT_KNOWN) }
+            }
             Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => Ok(Vec::new()),
             _ if hung_up(&self.stream) => Err(""),
             _ => Err("nothing more"),
@@ -478,10 +491,37 @@ fn is_unread(stream: &UnixStream) -> bool {
     r != 0 || n > 0
 }
 
+/// Why a piece is heard no more: it said what is none of its words.
+const NOT_KNOWN: &str = "a line that is not known";
+
+/// One line of what a piece says back.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(untagged)]
+enum Said {
+    /// Of a piece with `awake = yes` (awake.rs).
+    Awake(Say),
+    /// Of the piece that has the launcher (launcher.rs).
+    Launcher(Ask),
+}
+
+/// `{"launcher":"open"}`: its panel is asked for again.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Ask {
+    #[serde(rename = "launcher")]
+    _open: Open,
+}
+
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Open {
+    Open,
+}
+
 /// The lines in what was read, after the `rest` of what was read before, which
 /// then keeps the line not yet whole. Err: one is none of ours, or too long to
 /// be one; the others count for nothing then.
-fn hear(rest: &mut Vec<u8>, chunk: &[u8]) -> Result<Vec<Say>, &'static str> {
+fn hear(rest: &mut Vec<u8>, chunk: &[u8]) -> Result<Vec<Said>, &'static str> {
     rest.extend_from_slice(chunk);
     let mut said = Vec::new();
     while let Some(n) = rest.iter().position(|b| *b == b'\n') {
@@ -491,7 +531,7 @@ fn hear(rest: &mut Vec<u8>, chunk: &[u8]) -> Result<Vec<Say>, &'static str> {
         }
         match serde_json::from_slice(&line) {
             Ok(say) => said.push(say),
-            Err(_) => return Err("a line that is not known"),
+            Err(_) => return Err(NOT_KNOWN),
         }
     }
     if rest.len() > HEARD_MAX { Err("a line that is too long") } else { Ok(said) }
@@ -554,15 +594,16 @@ impl Comp {
     pub fn feed_attach(&mut self, i: usize, generation: u64, stream: UnixStream) {
         self.feed_detach(i);
         let (keys, awake) = (self.shell[i].keys, self.shell[i].awake);
+        let launcher = self.shell[i].launcher.is_some();
         let queue = Queue::new(self.feed_line(keys, awake));
-        let conn = Conn { stream, queue, watch: None, generation, keys, awake, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None };
+        let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None };
         self.feed.conns.insert(i, conn);
         // Its panel is kept off the screen here, wherever another compositor
         // would show it: said first, so that the piece makes it only then.
-        if self.shell[i].launcher.is_some() {
+        if launcher {
             self.feed_launcher("closed");
         }
-        if awake {
+        if awake || launcher {
             self.feed_listen(i);
         }
         self.feed_flush(i);
@@ -594,8 +635,15 @@ impl Comp {
         let Some(c) = self.feed.conns.get_mut(&i).filter(|c| c.is_heard) else { return false };
         let why = match c.hear() {
             Ok(said) => {
-                if !said.is_empty() {
-                    self.awake_said(said);
+                let mut awake = Vec::new();
+                for s in said {
+                    match s {
+                        Said::Awake(s) => awake.push(s),
+                        Said::Launcher(_) => self.launcher_asked(),
+                    }
+                }
+                if !awake.is_empty() {
+                    self.awake_said(awake);
                 }
                 return true;
             }
@@ -605,7 +653,8 @@ impl Comp {
         c.heard = Vec::new();
         let _ = c.stream.shutdown(Shutdown::Read);
         if !why.is_empty() {
-            tracing::warn!("shell process `{}` says {why} on its feed: it is not heard any more, and no app keeps the screen on", self.shell[i].name());
+            let so = if c.awake { ", and no app keeps the screen on" } else { "" };
+            tracing::warn!("shell process `{}` says {why} on its feed: it is not heard any more{so}", self.shell[i].name());
         }
         self.keep_awake_look();
         false
@@ -691,7 +740,8 @@ impl Comp {
             self.key_repeat_stop();
         }
         if c.awake {
-            self.awake_said(said);
+            // The panel went with it: that word is of no use now.
+            self.awake_said(said.into_iter().filter_map(|s| if let Said::Awake(s) = s { Some(s) } else { None }).collect());
         }
     }
 
@@ -1036,6 +1086,11 @@ mod tests {
             assert_eq!(heard(&[&line[..], b"x\n", &line[..]].concat(), n), (before, Err("a line that is not known")), "{n}");
             assert_eq!(heard(b"\n", n), (0, Err("a line that is not known")), "{n}");
             assert_eq!(heard(b"\xff\n", n), (0, Err("a line that is not known")), "{n}");
+        }
+        // The launcher's word, and nothing like it.
+        assert_eq!(heard(b"{\"launcher\":\"open\"}\n", CHUNK), (1, Ok(())));
+        for bad in [&br#"{"launcher":"close"}"#[..], br#"{"launcher":true}"#, br#"{"launcher":"open","id":"org.a.A"}"#, br#"{"launcher":"open","launcher":"open"}"#] {
+            assert_eq!(heard(&[bad, b"\n"].concat(), CHUNK), (0, Err(NOT_KNOWN)));
         }
         // The longest line, and one byte more, with and without its end.
         let long = |len: usize| [&stop[..], &vec![b' '; len - stop.len()]].concat();

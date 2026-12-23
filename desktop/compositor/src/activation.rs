@@ -172,6 +172,11 @@ impl<C: PartialEq> Presses<C> {
         self.last.as_ref().map(|p| p.number)
     }
 
+    /// When that press was made, if it is the last one.
+    pub fn made(&self, press: u64) -> Option<Instant> {
+        self.last.as_ref().filter(|p| p.number == press).map(|p| p.at)
+    }
+
     /// The person took the input back (the way out), or the screen is locked,
     /// once there is a lock: no press counts, nor a window that went.
     pub fn forget(&mut self) {
@@ -528,6 +533,10 @@ impl Comp {
         if self.exclusive_layer().is_some() {
             return self.focus_return.as_ref().and_then(|s| self.window_of(s)).map(Some).ok_or(());
         }
+        // Taken from it while an app opens (opening.rs).
+        if let Some(had) = self.opening_taken() {
+            return Ok(had);
+        }
         let Some(f) = self.seat.get_keyboard().and_then(|k| k.current_focus()).filter(|f| f.alive()) else { return Ok(None) };
         match self.feed_owner(&f) {
             Owner::Window(s) => Ok(self.window_for_surface(&s)),
@@ -545,6 +554,8 @@ impl Comp {
         let Activation { presses, life, .. } = &self.activation;
         match self.keyboard_window() {
             Ok(None) => Some(InFront::Free),
+            // The person waits for another app's (opening.rs).
+            Ok(Some(_)) if self.is_opening() => None,
             Ok(Some(w)) if client_id(&w) == client => Some(InFront::Free),
             Ok(Some(_)) => client.filter(|c| presses.follows(c, Instant::now(), *life)).map(|_| InFront::Follows),
             Err(()) => None,
@@ -646,6 +657,11 @@ impl XdgActivationHandler for Comp {
             Ok(n) if answer.is_some() => tracing::debug!("a token for the person's press {n}, to {client:?}, a program started for it"),
             Ok(n) => tracing::debug!("a token for the person's press {n}, to {client:?}"),
             Err(why) => tracing::debug!("a token that opens nothing, to {client:?}: {why:?}"),
+        }
+        // The person opens an app from the shell: nobody has the keyboard until
+        // its window is there (opening.rs).
+        if let (Ok(n), None, Some(_)) = (press, &answer, known.shell) {
+            self.opening_begins(n);
         }
         let grant = Grant { press: press.ok(), answer, maker: crate::clients::key_of(known), gone: known.gone.clone() };
         let remembered = self.activation.make_room(&client, &grant, now);

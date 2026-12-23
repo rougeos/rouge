@@ -756,6 +756,7 @@ impl Comp {
                 let caps = kb.modifier_state().caps_lock;
                 self.feed_caps_lock(caps);
                 kb.unset_grab(self);
+                self.opening_over("the session pauses");
                 let pointer = self.seat.get_pointer().unwrap();
                 pointer.unset_grab(self, SERIAL_COUNTER.next_serial(), time);
                 // A hold in progress too, its end would never come
