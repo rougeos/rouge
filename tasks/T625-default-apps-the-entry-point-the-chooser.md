@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:03Z
+updated: 2026-12-23T14:09Z
 ---
 
 ## Goal
@@ -224,3 +224,7 @@ Lean: 1
 - 2026-12-23T14:02Z The coordinator settled two points of the dialogs' interface: it lives in `@rouge-kit/apps`, and the extra menus an app may ask for inside a dialog are left out at first, answered with the values the app sent.
   - Waiting for Apps on two: whether the draft fits Files' module (T845), and whether the first version can save several files into one folder.
 - 2026-12-23T14:03Z Apps confirmed that the dialogs' interface fits Files' module (T845). Added to the design: a request that Files cannot draw yet fails and is never answered in part, at first the save of several files into one folder. Documents only; nothing of the dialogs is built.
+- 2026-12-23T14:06Z The coordinator read and accepted 3a5e68807; in the joint run it compiled, and all of mine passed but two tests that had not followed the change.
+  - Found a fault of mine in the older run (51340931841, unit-pictures on x86_64): with more than four files opened at the same moment, a healthy one can be answered as unreadable. The cap on reads stuck on a dead disk also counts healthy ones in progress. Being fixed; told the coordinator before the joint run decides.
+- 2026-12-23T14:09Z The fix is pushed (85f827ec8): files opened at one moment wait their turn to be read, and one is refused at once only when all four places are held by reads that do not answer. New tests: sixteen files at one moment on two processors, 64 looks, eight files to one app.
+  - The hosted run 51352112081, with x86_64, is on it, started at the coordinator's word. Opening several files in one call is T850, next after this step.

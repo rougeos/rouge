@@ -73,7 +73,7 @@ def start(scale, work, name):
     log = open(log_path, "w")
     comp = subprocess.Popen(
         [COMPOSITOR, "--headless", "--size", f"{OUTPUT[0] * scale}x{OUTPUT[1] * scale}", "--scale", str(scale),
-         "--renderer", "pixman", "--socket", name, "--control", "--no-shell-folders"],
+         "--renderer", "pixman", "--socket", name, "--control", "--no-shell-folders", "--wallpaper", "none"],
         cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
     ctl = os.path.join(rt, name + ".control")
     if not wait_for(lambda: os.path.exists(ctl), 15):

@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:04Z
+updated: 2026-12-23T14:14Z
 preview: page Mac menus: three ways
 ---
 
@@ -184,3 +184,15 @@ Lean: 1
 - 2026-12-23T14:02Z answered: option 1 (The Mac's own menus, on a Mac)
 - 2026-12-23T14:02Z The owner chose the Mac's own menus on a Mac (option 1, 2026-12-23T14:02Z). Started: the app's look given to the system by our backend, the switch on by default on macOS, the canvas keeping our drawn menus, then the check and the documents.
 - 2026-12-23T14:04Z The owner's answer is D231 on main. The renderer's patch goes into the next shared pin, with T668, T593, T684 and T766.
+- 2026-12-23T14:07Z The default and the look are written (kit/t624-system-menus, fdcc11e61, main merged in; not compiled yet, the remote job follows T683's):
+  - On macOS an app's menus, context menus and selects are the system's own unless KIT_SYSTEM_MENUS=0. Linux as before.
+  - The canvas sets that switch for itself, so it shows our menus on a Mac too.
+  - The app's look goes to the whole application by the renderer's own call (AppHandle::set_color_scheme), one line and no AppKit code of ours; the inspect interface's appearance now does the same as the app's.
+  - The macOS check runs the system path with no switch, which proves the default, and has a judged line, os.system.look: the menu light in a light app, dark in a dark one.
+  - Found: with the default on, a right-click in a text field opens the system's menu too, with the renderer's English names (Cut, Copy, Paste). The renderer has a hook for the app's own names; not written.
+  - <Menu align="end"> opens at the start on a Mac. No app of ours uses it; one prototype does, on Linux.
+- 2026-12-23T14:14Z The coordinator's ruling (#6345): a text field's own menu gets the app's words now, as part of T624. Written:
+  - There was no field menu of ours on Linux to take them from (Linux dismisses the renderer's), so they are the same messages as the standard commands' titles: Cut, Copy, Paste; and for a misspelled word Learn Spelling, No Guesses Found.
+  - They go with the language request, before the first commit and at each change of language; the backend gives them to the renderer's hook.
+  - <Menu align> says in its own documentation that a Mac's menu always opens at the start.
+  - Type check passes; the remote job (unit tests, clippy, the parts) is started.

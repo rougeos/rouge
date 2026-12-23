@@ -5,7 +5,7 @@ status: in-progress
 owner: t516 agent
 area: os
 created: 2026-12-22
-updated: 2026-12-23T14:07Z
+updated: 2026-12-23T14:14Z
 ---
 
 ## Goal
@@ -73,3 +73,7 @@ The part that only reads (what is installed, what an app would get) is being bui
   - Next: the installing half (stage B) starts when the reading half (T807) has landed.
 - 2026-12-23T14:07Z started
 - 2026-12-23T14:07Z checked: The answer put to the owner and to the apps coordinator; Q212 updated
+- 2026-12-23T14:14Z Coordinator: the interface of the installing half is written and read, and is with the apps and desktop coordinators; no code yet.
+  - An install or update is a job of the service: it goes on when the store's window closes, and can be cancelled until the last short step.
+  - List names the installed build and each build that is open, so a screen can say that the new version waits for the next start.
+  - The service knows our store by what the kernel says is mounted as its code and runtime, not by what a file says. Because an update removes the old build's signature from the account at once, the service keeps a record of the builds it has checked.

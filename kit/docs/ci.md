@@ -540,6 +540,10 @@ once at what the kinds of page share). Most of it is real swipes and the waits f
 to rest. It needs no compositor and is in shard 3: shard 2, where `canvas-pan` is, already holds
 `lifetime` and `launches`.
 
+`desktop-look` (T810: our compositor with the wallpaper it draws, the menu bar, the windows' painter
+and an app's window, light and dark, at scale 1 and 2) leaves its four pictures in the job's logs,
+`desktop-look/<look>-<scale>.png`, to look at. It needs the compositor and is in shard 2.
+
 Each shard also builds the test apps and starts its session, about 25 s, before its first part.
 
 What the fourth shard costs, measured on the shards of those runs: a job takes 19 to 21 s from

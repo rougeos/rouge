@@ -69,6 +69,10 @@ Each entry says what changed, and one of:
   - `WindowFrame`, drawn in a page, has a white line inside in light where it had a black one. A
     picture of a drawn window changes along its edge.
   - An app that draws a line of its own along its window's edge takes it out.
+- **Note. The compositor draws the wallpaper itself, a gradient** (T810;
+  [desktop/compositor/README.md](../../desktop/compositor/README.md)). A check that starts our compositor
+  and reads one plain color beside or behind its windows gives it `--wallpaper none`; every check in
+  `kit/` that does so has it. Behind see-through material the gradient shows, as on the desktop.
 
 - **Note. An app that closes a window and opens another no longer ends by itself, on our
   compositor** (T668, T766). An app that runs without a window could end as its window closed, or
@@ -156,10 +160,6 @@ Each entry says what changed, and one of:
     changes nothing.
   - An app that kept its own copy of the menu bar's Wi-Fi drawing should use `wifi` instead.
 
-- **Note. An app that closes a window and opens another no longer ends by itself, on our
-  compositor** (T668, T766). An app that runs without a window could end as its window closed, or
-  as it opened the next one, with the line "the toplevel is gone" or with none. It was a fault of
-  the framework. Nothing to change in an app.
 - **Note. An app with no window open ends when its JavaScript thread ends** (T809;
   [threads.md](threads.md), "When the app's worker ends"). An error that nothing catches, in a timer
   or a promise, ends that thread. A piece of the desktop then stayed on screen and answered nothing
@@ -192,16 +192,6 @@ Each entry says what changed, and one of:
     that has a database today keeps opening it as it does until then; the path will be the same.
   - An app that starts programs: a tool for its own work inherits the folders, another app must not
     ([making-an-app.md](making-an-app.md#writing-it)).
-- **New. A piece of the shell that starts a program lets it come forward: `launchEnvironment()`**
-  (T511; [app-structure.md](app-structure.md), "Launches"). Ask first thing in the press's handler
-  and pass what it gives on in the program's environment:
-  `const more = await launchEnvironment()`. For a `<ShellSurface>` only; from an ordinary window it
-  is empty for now, and the program opens all the same.
-
-- **Note. An app that is open comes forward when the person asked for it, and only then** (T511).
-  On our desktop, a launch from a press brings the app's window to the front with the keyboard. A
-  launch nobody pressed for leaves it where it is, asking for attention. An app does nothing for
-  either.
 - **Note. A commit by another connection reaches the live queries while that connection stays open**
   (T806). On macOS an app that uses `watchExternal` saw it only when the other one closed the
   database. On both systems one that came about a quarter of a second after another could be missed.
@@ -218,13 +208,6 @@ Each entry says what changed, and one of:
     something from a timer so that it comes in a little later.
   - The element takes its place at once, is not seen while it waits, and can take the focus.
   - An exit has no delay, and `delay-*` is still an error.
-- **Note. Fix: a page left and opened again quickly keeps its system values** (T793). A helper that
-  was still ending made every value of its family `unknown` again, and a second or so later the app
-  had two of them. It is no longer heard once its last watch has ended.
-  - `power.battery` finds the power service by itself when the system bus comes late or is restarted.
-  - Where the service does not say whether there is a battery, `power.battery` is `unknown`. Before,
-    it read as "no battery".
-
 - **Note. A table that is rendered again with nothing changed prepares no row again** (T734). Every
   render of a `Table` went over all its rows, three times as a folder of Files opened. It now does so
   only when `rows`, `rowKey`, `columns` or `isDisabled` is another object, or the selection or a
