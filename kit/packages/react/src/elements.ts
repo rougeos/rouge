@@ -338,6 +338,12 @@ export interface InputProps extends BaseProps {
    *  correction is near certain (`correct`; until that rule exists it marks as `check` does). A
    *  secure field does nothing, whatever it is given. */
   spelling?: "off" | "check" | "correct";
+  /** A part of the text the field selects before it first takes the focus: offsets into the
+   *  string as JavaScript indexes it (UTF-16 code units, as `lastIndexOf` gives them), clamped to
+   *  the text and widened to whole characters as a person sees them. Spent at that first focus:
+   *  focus by code, Tab or `autoFocus` shows it, a click places its own caret, and nothing later
+   *  (a render, a new object, a new value) sets it again. */
+  initialSelection?: { readonly start: number; readonly end: number };
   onChangeText?: (text: string) => void;
   onChange?: (e: { target: { value: string } }) => void;
   onSubmit?: (text: string) => void;

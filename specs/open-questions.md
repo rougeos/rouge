@@ -119,7 +119,7 @@ Numbers are given out in ranges, so that two coordinators never take the same on
 | Q501 | How should a person enable hosted or self-hosted services on the signed-in system account without a second account setup (D500)? | later | Service authorization and provisioning under Q148 | Owner choice before the first service. Apps owns the adapter experience and OS owns local sign-in. See [the proposal](19-adapters.md) and T409. |
 | Q502 | Which setup steps belong in Onboarding, and when does it run relative to account creation and sign-in? | later | Onboarding (T461), the session and Settings | D501 covers resuming from saved answers. If any steps precede the first account, agree with OS on where to store those answers before a user folder exists. |
 | Q503 | What should Task Manager show and let the user do? | later | Task Manager (T464) | The [Apps plan](apps-plan.md) proposes a first view of running apps and resource use. Background visibility (D85) and the low-memory dialog (D197) remain desktop responsibilities. |
-| Q507 | Should folder views be saved in the Files database, in metadata on the folder or only with the window? | owner | [Files](16-files-app.md) (T637) | Window restoration under D501 remains separate. |
+| Q507 | How long should a sort change stay in one window, and should there be an explicit way to remember it for a folder across windows? | owner | [Files comparison](16-files-app.md#folder-sort-options) (T637) | The owner leans toward one default with local changes and asked to compare the options. Window restoration under D501 remains separate. |
 
 ## Resolved without a decision
 

@@ -1,5 +1,5 @@
 // Text fields and key shortcuts.
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { entry, setAutocorrectStandIn, setAutocorrectVariant, setKnobs, useKnobs, variants, type AutocorrectVariant } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { search } from "@rouge-kit/icons";
@@ -62,6 +62,14 @@ const SELECTIONS: { readonly title: string; readonly hint: string; readonly text
   { title: "One Paragraph That Wraps", hint: "Command-A", text: "One paragraph with no line break, long enough to wrap onto three rows" },
   { title: "Ending in a Line Break", hint: "Command-A", text: "Two lines, and a line\nbreak after the second\n" },
   { title: "Two Lines That Do Not Meet: Two Shapes", hint: "Click before \u201cend\u201d, Shift-click the end below", text: "Click before the word end\nShift-click here" },
+];
+
+// Rename fields that open with the name selected (T639): Files' rename, an emoji sequence and a
+// letter with its accent, each ending where the extension starts.
+const RENAMES: { readonly title: string; readonly name: string }[] = [
+  { title: "A Name", name: "Book list.txt" },
+  { title: "An Emoji Sequence", name: "\u{1F469}\u200D\u{1F469}\u200D\u{1F467} trip.txt" },
+  { title: "An Accent", name: "Cafe\u0301 menu.txt" },
 ];
 
 //
@@ -503,6 +511,32 @@ export const TextAutocorrect = entry("Text fields: autocorrect", () => {
     </Preview>
   );
 }, { group: "Components/Text area", size: "content" });
+
+export const TextInitialSelection = entry("Text input: initial selection", () => {
+  const [round, setRound] = useState(0);
+
+  return (
+    <Preview>
+      <SpellingStack>
+        <AutocorrectNote>
+          <NoteLine>Each field opens with its name selected and the extension left out, as a rename does (initialSelection).</NoteLine>
+          <NoteLine>Press Tab to move into the first field, then type: the name is replaced and the extension kept. Tab again for the next.</NoteLine>
+          <NoteLine>A click puts the caret where you click instead; the selection is only for the first focus, by Tab, by code, or a field that takes the focus as it opens.</NoteLine>
+          <NoteLine>An entry cannot open with a field focused, so the first one is reached with Tab here. Start Again makes the fields anew.</NoteLine>
+        </AutocorrectNote>
+        <VariantChoice><Button size="small" testID="initial-selection-again" onPress={() => setRound(n => n + 1)}>Start Again</Button></VariantChoice>
+        <SpellingRow key={round}>
+          {RENAMES.map((r) => (
+            <SpellingCell key={r.title}>
+              <Text $tone="secondary">{r.title}</Text>
+              <TextInput label={r.title} defaultValue={r.name} initialSelection={{ start: 0, end: r.name.lastIndexOf(".") }} spelling="off" />
+            </SpellingCell>
+          ))}
+        </SpellingRow>
+      </SpellingStack>
+    </Preview>
+  );
+}, { group: "Components/Text input", size: "content" });
 
 export const Shortcuts = entry("Keyboard shortcut", () => (
   <ShortcutStack>

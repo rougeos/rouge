@@ -5,9 +5,10 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T07:17Z
-blocked: Waiting for the matching native canvas module in the shared build queue. Both samples are prepared. Registration follows their own worktree’s draw.
+updated: 2026-12-23T07:23Z
+waiting: the owner
 parent: T651
+preview: canvas kit/t659-files-dialogs: Attach a Picture; Save a Picture
 ---
 
 ## Goal
@@ -17,6 +18,13 @@ The owner chose to ship Quick Look and the native Open and Save dialogs with Fil
 Share the folder browser, localized folder labels and Quick Look. Keep each dialog’s selection and history separate from ordinary Files windows. Show the dialog with its requesting window.
 
 A person should be able to attach a picture in another app, try several pictures with Quick Look and return only the confirmed selection. The Save dialog should make it clear when an existing item would be replaced.
+
+## Thread
+
+- 2026-12-23T07:23Z agent, iteration 1: Both samples use a mock Mail draft and generated files. They make no portal requests and read or write no personal files.
+  - In Attach a Picture, select a picture. Press Space to preview, Up or Down to compare, and Escape to dismiss. Attach it, edit the draft, then try Change Picture and Cancel.
+  - In Save a Picture, try a fresh name or double-click 01 Dawn.svg to copy its name. Save asks before replacing a file and defaults to Cancel.
+  - your turn: Do the choices and the return to the draft feel clear in both dialogs?
 
 ## Done when
 
@@ -61,3 +69,8 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-23T07:17Z In Save a Picture, opening an existing image copies its name into Save As. It still requires Save and an explicit Replace. Arrow navigation alone leaves the name untouched.
   - The sample typecheck passed in the temporary copy. The first T659 draw has waited 21 minutes in the shared queue, currently behind T642 and T658.
 - 2026-12-23T07:17Z blocked: Waiting for the matching native canvas module in the shared build queue. Both samples are prepared. Registration follows their own worktree’s draw.
+- 2026-12-23T07:22Z unblocked: The initial draw completed at 07:22 UTC. The launcher reused the T658 native module with matching inputs. Drawing the two focused entries in their own workspace.
+- 2026-12-23T07:23Z preview: canvas kit/t659-files-dialogs: Attach a Picture; Save a Picture
+- 2026-12-23T07:23Z Registered Attach a Picture and Save a Picture on kit/t659-files-dialogs for the first design round. Focused Files typecheck passed. Both entries, the draft return and the replacement prompt drew in light and dark.
+  - In one offscreen chooser, four timed selection changes showed noon, dusk, dawn and noon with matching images, headers and footers. This exercised selection changes without input. Real keyboard, pointer and portal checks remain open.
+- 2026-12-23T07:23Z Reviewed Attach with the evening image, Save As and the replacement alert from the matching worktree. The panel and the footer show the same file. Cancel is the default for replacement. Both entries are available in Open Preview with sample files only.

@@ -556,8 +556,13 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // A field that corrects starts autocorrect's loads at its first focus (autocorrect.rs).
     let is_correcting = n.kind == Kind::Input && p.effective_spelling() == kit_core::props::Spelling::Correct;
     let listens_focus = p.listens(listen::FOCUS);
-    if listens_focus || is_correcting {
-        e = e.on_focus_change(move |_h: &mut Host, on: bool, _tx: &mut Tx| {
+    // An input's initial selection is spent at its first focus, however it comes (host.rs, T639).
+    let selects_initially = n.kind == Kind::Input && p.initial_selection.is_some();
+    if listens_focus || is_correcting || selects_initially {
+        e = e.on_focus_change(move |h: &mut Host, on: bool, _tx: &mut Tx| {
+            if on && selects_initially {
+                h.initial_selections.remove(&id);
+            }
             if on && is_correcting {
                 crate::autocorrect::focused();
             }
