@@ -1313,6 +1313,33 @@ def materials_checks(a):
         time.sleep(0.1)
         end = place("messages")
     check("materials.follow-lands", end[0] == start[0] + 120 and end[1] == start[1], [start, end])
+    # Pressed again before the app has answered the release (it takes 40 ms to answer each input):
+    # the second drag goes on from where the window is drawn. No frame shows it going back to
+    # where the app had got to, and it lands where the pointer took it over both drags.
+    settle()
+    start = place("messages")
+    x, y = bar_point("messages")
+    pointer("move", x, y)
+    a.inspect.call("lists", record=True)
+    raw("down")
+    time.sleep(0.05)
+    for i in range(1, 36):
+        raw("move", x - 6 * i, y)
+        time.sleep(1 / 60)
+        if i == 20:
+            raw("up")
+            raw("down")
+    raw("up")
+    end, until = place("messages"), time.time() + 5
+    while time.time() < until and end[0] != start[0] - 210:
+        time.sleep(0.1)
+        end = place("messages")
+    settle()
+    drawn = a.inspect.call("lists", record=False).get("drawn", [])
+    xs = [f["nodes"]["mat-desk-messages"]["rect"][0] for f in drawn if "mat-desk-messages" in f.get("nodes", {})]
+    back = [(p, q) for p, q in zip(xs, xs[1:]) if q > p + 0.01]
+    check("materials.follow-press-again", len(xs) > 5 and not back and end[0] == start[0] - 210 and end[1] == start[1],
+          {"start": start, "end": end, "frames": len(xs), "back": back[:5]})
     # An app that places the window elsewhere than the declaration said: `test-loose` drops the
     # declared limit below the menu bar, which the app still keeps. Dragged up past the bar, the
     # window ends where the app put it, and no frame shows it going back along x.
