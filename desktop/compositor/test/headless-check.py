@@ -11209,7 +11209,7 @@ def toolkits(renderer, target, work):
         w = window(ctl) or {}
         check(said == "ok" and w.get("mapped") and w.get("toolkit", "-") is None,
               f"{name}: a process still being read ({w.get('toolkit', 'no window')}): its window has its first configure within one round trip, and its picture: {said}")
-        ask(ctl, {"cmd": "test_motion", "x": w.get("x", 0) + 150, "y": w.get("y", 0) + 100})
+        ask(ctl, {"cmd": "test_motion", "x": (w.get("x") or 0) + 150, "y": (w.get("y") or 0) + 100})
         p("scrolled-reset")
         stroke(ctl, 6, 10)
         early = got(p)
