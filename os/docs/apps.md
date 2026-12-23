@@ -72,6 +72,7 @@ What reads it: the session's background service (spec 32, section 3.1, and the c
   - the app's data folder under `~/apps/<id>/` is the person's, mode 700;
   - after `rouge-session stop`, the app is no longer running and its unit is neither active nor failed;
   - in the next session, with Files started again with no window: `gio open` of a folder made for the check under `$HOME/user` opens one window in the same process, and Files' database (`windows.sqlite`, table `open_windows`, read-only as the user) gains one row whose path is that folder. The window's title is recorded, not judged.
+  - at the end of that session (after G10), a cold start: with `KIT_TRACE_LAUNCH=1` set in the user's manager for that start only, Files' unit is stopped and the session's `Activate` makes the bus start it; one window opens in a new process that owns the name. G8 prints that start's two trace lines from the unit's journal, `first-commit` (the first batch with content applied to the open window) and `first-frame` (the frame that put it on screen), each with its `ms` from the launcher's start (`KIT_LAUNCHED_AT`), or "not seen" for a line that did not come within 30 s. The figures are recorded, not judged: under software rendering in a VM they say little (T633, kit T590).
 
   For the next app, add its id to the same checks, or a G-numbered record of its own in the same session if it needs more.
 
