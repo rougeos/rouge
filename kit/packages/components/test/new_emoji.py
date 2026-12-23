@@ -89,7 +89,9 @@ def main():
         a.inspect.snapshot(os.path.join(SHOTS, "page.png"))
     finally:
         a.stop()
-    in_ink = {c: sum(max(abs(px[i] - INK[i]) for i in range(3)) <= 8 for row in rows for px in row) for c, rows in old.items()}
+    # An emoji is drawn at its text's opacity, so INK comes out paler: what tells it is its red, far
+    # above its green. Text and the box of a missing glyph are gray.
+    in_ink = {c: sum(px[0] - px[1] >= 180 for row in rows for px in row) for c, rows in old.items()}
     different = len({json.dumps(rows) for rows in old.values()})
     check("new-emoji.font", min(in_ink.values()) > 0 and different == len(PAIRS), {"pixels_in_its_color": in_ink, "different_pictures": different})
     for p in PAIRS:
