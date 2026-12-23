@@ -1,7 +1,7 @@
 // A field beside a list, to see what a key costs with what the window holds (T297): nothing beside the
 // field, 400 rows, 1,600 rows, or 400 rows in ten groups, each inside a box of its own. A key changes the
 // field alone: its text is the field's own state, and no row renders again.
-import { memo, useState, type FC } from "react";
+import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Button, Column, Row, TextInput } from "../../src/index.ts";
@@ -96,7 +96,7 @@ const Rows: FC<RowsProps> = props => {
   );
 };
 
-const List: FC<BesideProps> = memo(function List(props) {
+const List: FC<BesideProps> = props => {
   const { name } = props;
   const count = CASES[name];
   if (name !== "groups") return <Beside testID={`beside-${name}`}><Rows from={0} count={count} /></Beside>;
@@ -106,7 +106,7 @@ const List: FC<BesideProps> = memo(function List(props) {
       {Array.from({ length: GROUPS }, (_, g) => <Group key={g}><Rows from={g * each} count={each} /></Group>)}
     </Beside>
   );
-});
+};
 
 const App: FC = () => {
   const [name, setName] = useState("none");
