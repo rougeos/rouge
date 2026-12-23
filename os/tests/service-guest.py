@@ -320,7 +320,7 @@ def before(user, other, out_user, never_user):
     V = Verdicts({
         "SV1": ["count", "status", "uid", "caps", "nnp", "seccomp", "score", "passwd", "folder"],
         "SV2": ["a1", "a2", "other", "root", "reset", "a3", "other2"],
-        "SV3": ["nobody", "nobody-log", "reset", "reset-log", "fp", "fp-moved", "fp-log", "boxed", "boxed-log"],
+        "SV3": ["system", "system-log", "nobody", "nobody-log", "reset", "reset-log", "fp", "fp-moved", "fp-log", "boxed", "boxed-log"],
         "SV4": ["session", "session-reset", "app", "app-reset", "logs"],
         "SV5": ["start", "modes", "reply", "service-mac", "user-mac", "root", "core", "filter", "after"],
         "SV6": ["c1", "restart", "c2", "pid-restart", "kill", "c3", "pid-kill", "secret"],
@@ -378,16 +378,21 @@ def before(user, other, out_user, never_user):
     V.note("SV2", "other2", counted(o2, ouid, 1, "user"), o2)
 
     # SV3: refusals, each proved by the service's own log line (its class
-    # for the caller), not by the shared NotAllowed alone. A system unit as
-    # nobody; the user asking for root's call; and a caller with one of the
-    # two signs of an app and not the other (T807): a process in a
-    # Flatpak-named scope but in no sandbox, and one in a sandbox but in no
-    # such scope. SV2 is the control.
+    # for the caller), not by the shared NotAllowed alone. A system unit with
+    # an account of its own, which the service refuses; one as nobody, which
+    # the crate refuses, because that ID says of no one who it is (T807); the
+    # user asking for root's call; and a caller with one of the two signs of
+    # an app and not the other (T807): a process in a Flatpak-named scope but
+    # in no sandbox, and one in a sandbox but in no such scope. SV2 is the
+    # control.
     mark = journal_mark()
-    rc, n, _ = sh(f"systemd-run --wait -q -P -p User=nobody /usr/bin/python3 -I {ME} client Count", 60)
-    nobody = last_json(n)
-    V.note("SV3", "nobody", rc == 0 and nobody == {"error": NA, "parameters": {}}, nobody)
-    V.note("SV3", "nobody-log", *logged(mark, "rouge-example: uid 65534 (system): Count refused"))
+    account = next(p for p in pwd.getpwall() if 0 < p.pw_uid < 1000 and p.pw_uid != UID)
+    for key, name, line in (("system", account.pw_name, f"rouge-example: uid {account.pw_uid} (system): Count refused"),
+                            ("nobody", "nobody", "caller refused: the peer has no user ID (1 refused so far)")):
+        rc, n, _ = sh(f"systemd-run --wait -q -P -p User={name} /usr/bin/python3 -I {ME} client Count", 60)
+        answer = last_json(n)
+        V.note("SV3", key, rc == 0 and answer == {"error": NA, "parameters": {}}, f"{name}: {answer}")
+        V.note("SV3", f"{key}-log", *logged(mark, line))
     mark = journal_mark()
     ur = user_json(user, "client Reset")
     V.note("SV3", "reset", ur.get("_rc") == 0 and ur.get("error") == NA, ur)
