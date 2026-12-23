@@ -1287,8 +1287,9 @@ export const native = {
    *  inspect interface reports it (`{"op":"commands"}`). */
   publishCommands: (read: () => unknown) => { commandsSource = read; scheduleFlush(); },
   /** Whether the system shows this app's menus, for the life of the process: a trial on macOS
-   *  (docs/proposals/system-menus.md). */
-  hasSystemMenus: () => (hasSystemMenus ??= !!request<boolean>({ op: "system-menus" })),
+   *  (docs/proposals/system-menus.md). Asked while a component renders, so a tree with no
+   *  window behind it (a test's renderer) is answered no, and loads nothing. */
+  hasSystemMenus: () => thread.connected && (hasSystemMenus ??= !!request<boolean>({ op: "system-menus" })),
   /** Opens a menu the system shows. `onClose` is called once, when it is gone, with the chosen
    *  item's value or undefined; never after the function returned is called, which does not close
    *  the menu (nothing can but the person). */
