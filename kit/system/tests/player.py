@@ -776,7 +776,9 @@ try:
     calls = seeker.called()
     report(a == {"source": SOURCE, "write": 40, "result": "done"} and v and calls == ["SetPosition 90500000"], "seek",
            f"{json.dumps(a)}, {json.dumps(v and v['position'])}, {calls}")
-    seeker.tell({"saySeeks": False})
+    seeker.tell({"saySeeks": False, "isSilent": True})
+    # No read is left from before, which would find the new place by chance.
+    out.drain(0.5)
     a, _ = write(helper, out, 41, "seek", at, track=song, seconds=20)
     v, _ = until_value(out, near(20))
     report(a and a["result"] == "done" and v is not None, "seek-that-the-player-does-not-say", json.dumps(v and v["position"]))
