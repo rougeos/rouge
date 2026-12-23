@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:20Z
+updated: 2026-12-23T18:36Z
 blocked: Waiting for feedback on the Attach and Save design. The real granting path depends on the portal.
 waiting: the owner
 parent: T651
@@ -159,3 +159,5 @@ A person should be able to attach a picture in another app, try several pictures
   - Show the complete destination as it changes. In the trial a late hint never replaced typing or navigation, and a filtered-out existing name still needed Replace. Check readability on deep paths and distinguish literal escape marks from byte names in the design round.
 - 2026-12-23T18:20Z T960 found that a new Save name has no selected row. Check its folder and its exact name together once the suggestion is resolved or typing pauses. If Save comes first, read it before asking about Replace. Reuse that observation until the draft changes.
   - Compare with the full listing even when the file is hidden by a filter. Keep T929 open. The trial handed no access to another app.
+- 2026-12-23T18:36Z The T966 rehearsal found that Kit also signaled cancellation on a successful return. A recipient could release a good choice before delivery. Kit confirmed the defect and is adding a regression check in T935.
+  - Files released abandoned choices per attempt. In twelve controlled runs a new file appeared after the first destination check. No stale choice was sent and no file was overwritten. Native grants and real windows remain separate.

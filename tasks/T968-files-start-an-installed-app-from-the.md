@@ -1,11 +1,12 @@
 ---
 id: T968
 title: Files — Start an installed app from the shared desktop list
-status: queued
+status: in-progress
 owner: Files apps agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:32Z
+updated: 2026-12-23T18:38Z
+blocked: Waiting for Apps review of the unsigned controller and tests. Linux x86_64 and joint landing remain open. T771 retains the actual installed check.
 parent: T771
 ---
 
@@ -17,6 +18,17 @@ Keep T771’s design, icons on the screen, real launches, retained data, removal
 
 ## Done when
 
-- [ ] Use one visible row per listed canonical ID. Distinguish missing, empty, changing and unavailable lists. Cover aliases, identical labels, rename, disappearance, late responses and a built-in app.
-- [ ] Exercise activation, start, refusal, missing app, cancellation, failure and unknown delivery with a controlled host. An uncertain launch must never repeat by itself. A stale action must never start another item.
+- [x] Use one visible row per listed canonical ID. Distinguish missing, empty, changing and unavailable lists. Cover aliases, identical labels, rename, disappearance, late responses and a built-in app.
+- [x] Exercise activation, start, refusal, missing app, cancellation, failure and unknown delivery with a controlled host. An uncertain launch must never repeat by itself. A stale action must never start another item.
 - [ ] Review controller and tests on both Linux targets and check the landing. Keep the installed check in T771.
+
+## Log
+
+- 2026-12-23T18:34Z started
+- 2026-12-23T18:36Z Reviewed apps.names and startApp at af661f053. Keeping selection in the caller, with a launch by the exact row from the current list so onOpen can act before a selection redraw. The result names its originating ID. Using the Kit source and host boundaries for generated tests.
+- 2026-12-23T18:37Z A first run passed all 35 Files app-launch and document-opening tests and type checking. A synthetic source supplied the real Kit reader. The controlled host received the exact ID synchronously once per press. Starting a different row retired the older cancel action and its reply. A launch given up after dispatch kept noAnswer even after late success.
+- 2026-12-23T18:38Z Added a regression for a disappearance and return of the same ID before React renders. The old reply first survived that case. A single Kit watch now retires it on the missing report. The regression passes, including a held start callback invoked before the next render.
+  - Type checking passed. All 36 app and document launch tests passed on macOS. The same tests plus the removal checks passed on Linux arm64, 45 total. All launches used a fake recipient. No UI, icon decoding or installed behavior was exercised.
+- 2026-12-23T18:38Z checked: Use one visible row per listed canonical ID. Distinguish missing, empty, changing and unavailable lists. Cover aliases, identical labels, rename, disappearance, late responses and a built-in app.
+- 2026-12-23T18:38Z checked: Exercise activation, start, refusal, missing app, cancellation, failure and unknown delivery with a controlled host. An uncertain launch must never repeat by itself. A stale action must never start another item.
+- 2026-12-23T18:38Z blocked: Waiting for Apps review of the unsigned controller and tests. Linux x86_64 and joint landing remain open. T771 retains the actual installed check.

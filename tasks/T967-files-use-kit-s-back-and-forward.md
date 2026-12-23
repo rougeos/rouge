@@ -5,7 +5,8 @@ status: in-progress
 owner: Files commands agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:32Z
+updated: 2026-12-23T18:34Z
+blocked: Waiting on joint checks and Kit’s integration of common alternate keys. Live mouse behavior in Files remains unverified.
 parent: T117
 ---
 
@@ -22,3 +23,10 @@ Adopt the shared commands from T548 in the existing Files browser. Keep the same
 
 - 2026-12-23T18:31Z started
 - 2026-12-23T18:32Z At 3703f545c the Kit standard commands provide the existing Mod bracket shortcuts. STANDARD_ALTERNATES includes only Redo. Imported the commands directly for the Files toolbar and shortcut table, leaving handlers intact. Files still uses its fixed kit.minSize, supported by T439.
+- 2026-12-23T18:34Z The primary changes passed type checking, the Kit build with no warnings and the existing navigation and window tests. On Linux arm64 47 passed and a native rename test skipped. On macOS 44 passed and four Linux cases skipped. A headless probe used the real Files toolbar, navigation hook and Kit CommandWindow with fake input listeners. One Back and one Forward handled brackets, navigation callbacks and toolbar controls, and did nothing at history limits. Native mouse routing remains a Kit check.
+- 2026-12-23T18:34Z Kit added the Alt arrow alternates in 931768323 on a separate branch. An isolated follow-up on that Kit code passed the same build and type checks. The headless probe confirmed that the two alternates navigated only on the non-Mac keymap and that the primary labels did not change. Keeping this addition separate for the joint tree.
+- 2026-12-23T18:34Z Reapplying the primary patch and then the alternate to clean source copies produced exactly the tested files. The alternate also passed 47 Linux arm64 navigation and window cases with one unrelated native rename skipped. Physical mouse, focus in a native text field, x86_64 and full workflow checks are pending.
+- 2026-12-23T18:34Z blocked: Waiting for Apps review of the primary change and the optional follow-up for Kit 931768323. Native checks remain with Kit.
+- 2026-12-23T18:34Z Signed primary only as a27d7f1c2f4928e3784891e404c6a357ff36e8c7 on 3703f545c. The committed diff matches the reviewed patch byte for byte. The alternate is held separately until its dependency lands.
+- 2026-12-23T18:34Z Checked the reviewed patch and signature of a27d7f1c2. The toolbar uses the shared command objects. Sent to Kit for inclusion after T548. The separate Alt arrow bindings need Kit 931768323.
+- 2026-12-23T18:34Z blocked: Waiting on joint checks and Kit’s integration of common alternate keys. Live mouse behavior in Files remains unverified.
