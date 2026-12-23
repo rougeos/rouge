@@ -5,7 +5,7 @@ status: in-progress
 owner: window edge agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:48Z
+updated: 2026-12-23T14:17Z
 preview: canvas kit/t622-window-edge: Window edge: an app window over another (compare)
 ---
 
@@ -220,3 +220,17 @@ A visual change: designed with the owner first.
 - 2026-12-23T13:48Z The coordinator looked at the pictures at 1, 1.75 and 2, light and dark, whole and zoomed: the edge is right, and the soft shadow's small change is fine.
   - Next: job 20261223-134407-fdda on the merge with main; if it is clean the coordinator starts both workflows.
   - It lands after the renderer pin that carries the rest of the closed-window fix (T766), which the coordinator makes next.
+- 2026-12-23T13:55Z Ready for the full runs: 0c2049d4f, the merge with main. Job 20261223-134407-fdda is clean.
+  - The compositor: lint clean; its four shadow tests; the shadow, corner, blur and alignment steps, 140 checks on the software renderer and 90 on OpenGL, 0 failed.
+  - The framework: the shape, painter and material parts, 148 passed, 0 failed.
+  - material.kept: 240 of 240 passed, with two processors; it was 15 failures in 120 before main's fix.
+  - The pictures at 1, 1.5, 1.75 and 2 read the same as those the coordinator looked at.
+  - Not verified: x86_64 with the two fixes, real hardware, live use.
+- 2026-12-23T14:01Z Both full runs are started by the coordinator on 0c2049d4f: the framework 51350372713 and the desktop 51350379182. I read them as they end.
+- 2026-12-23T14:11Z The desktop run on 0c2049d4f (51350379182): one failure, known and not of this change.
+  - popup_keyboard, on the software renderer: the event loop's warning "Received an event for non-existent source". The first desktop run had it on OpenGL, and the coordinator has seen it in other runs.
+  - Everything else passed: 194 unit tests, lint with the test code, and the four parts' other steps on both renderers.
+  - The framework run is still going.
+- 2026-12-23T14:12Z The desktop part is read and accepted by the coordinator: no second run. The one failing line was a fault of its own (T683), fixed on main since (ed812eda8).
+  - Left before landing: the framework run 51350372713, then the renderer pin; it lands joined with main.
+- 2026-12-23T14:17Z T812's desktop run (51351679783) is green in all four parts and holds this change whole (0c2049d4f), so the compositor part has a full green run as well.

@@ -397,7 +397,7 @@ def populate_full_synthetic_root(root: Path, dt_compat: bytes = b"apple,j813\x00
             return (0, "CRTC 0: CTM GAMMA_LUT\nConnector eDP-1: Colorspace=Display P3\n", "")
         if cmd == ["wayland-info"]:
             return (0, "interface: 'wp_color_manager_v1', version: 1\n", "")
-        if cmd == ["systemctl", "is-active", "rouge-apple-biometrics"]:
+        if cmd == ["systemctl", "is-active", "rouge-apple-biometrics.socket"]:
             return (0, "active\n", "")
         if cmd == ["systemctl", "is-active", "rouge-audio-dsp"]:
             return (0, "active\n", "")
@@ -834,9 +834,16 @@ class TestMatrixProbes(unittest.TestCase):
             _write_file(root, "/proc/bus/input/devices", 'N: Name="Apple SPI Keyboard"\n')
             self.assertEqual(rouge_hil.MATRIX_PROBES["input"](env).state, "partial")
 
-            # Touch ID device present without active D-Bus service -> partial
+            # Touch ID device present without active Varlink socket -> partial; with socket -> pass
             _write_file(root, "/dev/sep-bio", "")
             self.assertEqual(rouge_hil.MATRIX_PROBES["touchid_internal"](env).state, "partial")
+            bio_env = rouge_hil.ProbeEnv(
+                root=root,
+                command_runner=lambda cmd: (0, "active\n", "")
+                if cmd == ["systemctl", "is-active", "rouge-apple-biometrics.socket"]
+                else (3, "inactive\n", ""),
+            )
+            self.assertEqual(rouge_hil.MATRIX_PROBES["touchid_internal"](bio_env).state, "pass")
 
             # Speakers card present without active rouge-audio-dsp -> partial
             _write_file(root, "/proc/asound/cards", " 0 [AppleAudio]: snd-soc-macaudio\n")

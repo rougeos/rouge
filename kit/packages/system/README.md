@@ -1,7 +1,7 @@
 # @rouge-kit/system
 
-System values for a TSX app: the battery, the sound output, the media player shown, and the
-person's Documents, Downloads and Projects folders. Each is a typed source, read with
+System values for a TSX app: the battery, the sound output, the media player shown, the
+person's Documents, Downloads and Projects folders, and the apps that run. Each is a typed source, read with
 `useSystemValue` (and the output and the player set with `useSystemWrite`) in a controller hook of
 the app's own (D209, [docs/app-structure.md](../../docs/app-structure.md)), so a canvas entry
 fakes the controller and shows the screen in any state with no service running. The design is
@@ -57,7 +57,8 @@ The machine's battery, as the power service sums it up (`Battery`):
 | `health` | the battery's capacity now against its design, 0 to 100, where the hardware says it |
 | `chargeCycles` | where the hardware says it |
 
-A change shows at once: nothing is polled.
+A change shows at once: nothing is polled. Where the service does not say whether there is a battery,
+the source is `unknown`, never "no battery".
 
 ### `sound.output`
 
@@ -184,6 +185,47 @@ export const useStandardFolders = controller(function useStandardFolders(): Stan
 
 What it does not see: a change in a directory the app may not read, or once the system has no
 watch left to give. What was there at the last read then stays until another change is seen.
+
+### `apps.running`
+
+The apps that run in the person's session, and what each uses now (T788): a list, by id, of
+
+| Field | |
+| --- | --- |
+| `id` | the app's id: the name of its desktop entry's file, without `.desktop` |
+| `cpu` | processor time since the last reading; 1 is one core kept busy, so an app on several cores passes 1 |
+| `memory` | bytes held, without the files the system keeps in memory and can drop |
+
+It is read from the control groups that the service manager keeps for the session's apps, about once a
+second and only while it is watched. It changes nothing, and names no process and no command.
+
+- **`cpu` and `memory` are each `undefined` where they are not known,** never 0: at an app's first
+  reading there is nothing to count `cpu` from, and a small app that has just started may have no
+  `memory` for a second or more, until the kernel has counted it.
+- **An app of several units is their sum** (two windows started apart, a terminal's). While one of them
+  is not known, neither is the sum: a unit that joins leaves the app's `cpu` unknown for one reading.
+- **An app that ends is gone at the next reading;** started again, it is counted from nothing.
+- **An id may have no desktop entry:** a program that was removed as it ran, or that no entry names.
+  Names and icons are not here.
+- **For showing only.** A program outside a sandbox can take any app's name (D183): decide nothing by it.
+- What an app runs outside a unit of its own (the desktop's parts, a service) is not listed.
+- `noService` where the session's units cannot be read: in a sandbox, and on a Mac.
+
+```ts
+// src/useBusyApps.ts
+import { controller } from "@rouge-kit/react";
+import { apps, useSystemValue, type RunningApp } from "@rouge-kit/system";
+
+export interface BusyAppsController {
+  /** Undefined until they are read, and where they cannot be. */
+  readonly apps: readonly RunningApp[] | undefined;
+}
+
+export const useBusyApps = controller(function useBusyApps(): BusyAppsController {
+  const running = useSystemValue(apps.running);
+  return { apps: running.kind === "value" ? running.value.filter((app) => (app.cpu ?? 0) > 0.5) : undefined };
+});
+```
 
 ## The app's own folders
 
@@ -422,12 +464,23 @@ one process per family (`power`, `sound`, `player`), started at the family's fir
 its last. An app that reads no source starts nothing and loads nothing more. A helper that ends shows its
 values as unknown, and is started again after a pause.
 
+A page left and opened again at once starts a new helper while the old one is still ending. The old
+one is no longer heard: nothing it says, and not its end, touches what the new one gives.
+
 `folders.standard` starts no process: it is files alone, read in the app's own, one operation at
 a time, with watches on the directories on the way and nothing running between changes. Measured on
 the build machine (2026-12-23, aarch64): the first value 0.6 to 2.8 ms after the watch, which itself
 returns at once, and one wakeup in 2 seconds at rest. A change by any program directly inside a
 folder on the way (Home itself, the settings folder) wakes the app; one that is not of a name it
 follows is passed over with nothing read.
+
+`apps.running` starts no process either. It is read in a thread of its own in the app's process, started
+at the first watch and ended after the last. The kernel now and then takes several milliseconds over one
+unit (14 at the longest seen), and the app's own thread should not wait for that. Measured with 40 units on
+a busy Linux machine (2026-12-23, aarch64, load 7 to 17): 7 to 9 ms of processor time a second for the whole
+process, and 6 to 16 MB while it is watched. The app's own thread gets one finished value a reading, 0.02 ms
+at the median. The first watch costs it 8 ms once (38 at the highest load), to start the thread: not at
+each reading.
 
 The helper is found through `KIT_SYSTEM_HELPER`, else beside the framework's native module
 (`KIT_ADDON`), else, in a checkout, in `kit/system/target/release`. Not found, the values stay unknown, and the app's
@@ -438,6 +491,8 @@ standard error says why, once.
 `npm test -w @rouge-kit/system`: first the package's typecheck (the node tests run with type
 stripping, which checks no type), then the helper's processes as the package runs them, with a stand-in
 helper (`test/fakeHelper.mjs`), and the values read from its lines; then the standard folders over
-accounts made for the test, on Linux, and the app's own folders; then the calls to a service, against
-the package's fake one, and the apps service's readers against its interface file. The helper with an app's side
+accounts made for the test, on Linux, and the app's own folders; then the running apps over a tree of
+units made for the test, and, where the user has a service manager, over real units against its own
+count; then the calls to a service, against the package's fake one, and the apps service's readers
+against its interface file. The helper with an app's side
 (Node with this package, its wakeups at rest) is checked by `kit/system/tests/power.py`.

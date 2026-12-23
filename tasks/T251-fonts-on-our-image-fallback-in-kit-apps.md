@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-23T13:29Z
+updated: 2026-12-23T14:16Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: page Thai letters: with loops or without
@@ -314,3 +314,8 @@ Lean: 1
   - A fault found in them: system-ui in Japanese and Chinese gives the Korean Han forms, today and with the first patch. Corrected in the patch; its check is in the build machine's line.
 - 2026-12-23T13:28Z asked: Thai letters in our font: with loops, or without? Press Open Preview to see both, in menus, buttons and a paragraph. Many Thai letters start with a small circle, the loop. It is the shape taught at school, and it helps tell similar letters apart. - With loops: the usual choice for running text. - Without: closer to Inter, and common in headings and advertising. For long text it is disputed. We recommend with loops, because everyone reads an interface. On an ordinary display, not Retina, the loops shrink to small dots and the text looks a little softer. This only changes what people who read Thai see. (1: With loops; 2: Without loops)
 - 2026-12-23T13:29Z preview: page Thai letters: with loops or without
+- 2026-12-23T14:16Z The image's rules are checked over its full set of fonts, with the correction.
+  - system-ui and Rouge System give Inter, our Thai and Korean, then Noto. Japanese and Chinese get their own Han forms; Arabic, Hebrew and Devanagari get Noto Sans. The other families are unchanged.
+  - Checked with fontconfig 2.17.0; the image has 2.18.4. The image's own font test was not run.
+  - The patch is with the coordinator. It waits for the owner's choice of the Thai letters.
+  - With Korean on screen, the renderer still opens the system's Han fonts (38.6 MB read) though ours are drawn. It did so before this change. Proposed as a task of its own.

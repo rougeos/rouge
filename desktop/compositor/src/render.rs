@@ -58,8 +58,7 @@ const FRAME_THROTTLE: Duration = Duration::from_secs(1);
 #[derive(Clone, Copy)]
 struct LastFrame(Duration);
 
-/// The output's background where nothing is drawn (the desktop's own scene,
-/// a kit app on the background layer, is a later stage).
+/// What every pass is cleared to: seen with no wallpaper (wallpaper.rs).
 pub const BG: [f32; 4] = [0.16, 0.18, 0.23, 1.0];
 
 smithay::backend::renderer::element::render_elements! {
@@ -82,10 +81,13 @@ smithay::backend::renderer::element::render_elements! {
     Rounded=Rounded<CropRenderElement<WaylandSurfaceRenderElement<R>>>,
     /// A rounded window's dark layer, cut the same.
     RoundedLayer=Rounded<Snapped<MemoryRenderBufferRenderElement<R>>>,
-    /// The shrink way's picture, composed at the next whole scale (scale.rs).
-    Shrunk=ShrunkElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>,
+    /// A picture over the whole of a pass: the shrink way's, composed at the
+    /// next whole scale (scale.rs), or the wallpaper (wallpaper.rs).
+    Full=FullElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>,
     /// A surface's material: the blur of what is behind it (blur.rs).
     Material=crate::blur::MaterialElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>,
+    /// What a surface asked its material to be filled with, tinted (fill.rs).
+    Fill=crate::fill::FillElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>,
 }
 
 /// The scene's elements for a renderer.
@@ -113,6 +115,8 @@ pub struct SceneInput<'a> {
     pub pieces: &'a [crate::painter::Ready],
     /// Framed windows' shadows and corners, by window id (frames.rs).
     pub frames: &'a crate::frames::Draws,
+    /// What is behind everything (wallpaper.rs).
+    pub wallpaper: &'a crate::wallpaper::Wallpaper,
     /// The desktop's rounded corners (corners.rs), and the points reserved
     /// at the output's top edge, where their area starts.
     pub corners: &'a crate::corners::DesktopCorners,
@@ -121,6 +125,8 @@ pub struct SceneInput<'a> {
     pub grip_tints: &'a crate::grips_show::Tints,
     /// Whether surfaces' materials are blurred (material.rs, blur.rs).
     pub material: bool,
+    /// The wallpaper's color, for the materials' fills (fill.rs).
+    pub tint: crate::fill::Tint,
     /// The window the compositor's own grab moves or resizes (blur.rs, the
     /// move rule).
     pub grabbed: Option<&'a Window>,
@@ -149,12 +155,14 @@ macro_rules! scene_input {
             mark: $c.cursor_mark.shown.map(|_| &$c.cursor_mark.buf),
             pieces: &$c.painter.ready,
             frames: &$c.frame_draws,
+            wallpaper: &$c.wallpaper,
             corners: &$c.desktop_corners,
             corners_top: $c.corners_top(),
             grip_tints: &$c.grip_tints,
             // Off for a failure, the materials stay in the scene, drawn as nothing, so that a
             // blur can be tried again on one (schedule.rs, `Health`).
             material: $c.material_global.drawn || $c.material_global.off_for_failure,
+            tint: $c.tint,
             grabbed: $c.grab_window.as_ref(),
             focused: $c.seat.get_keyboard().and_then(|k| k.current_focus()).and_then(|f| $c.window_of(&f)),
         }
@@ -402,6 +410,9 @@ pub struct ShrinkCache {
     /// that every compose is given them.
     pub blur_gles: crate::blur::Cache<GlesTexture>,
     pub blur_pixman: crate::blur::Cache<PixmanTexture>,
+    /// The wallpaper's (wallpaper.rs), the same way.
+    pub wall_gles: crate::wallpaper::Kept<GlesTexture>,
+    pub wall_pixman: crate::wallpaper::Kept<PixmanTexture>,
 }
 
 /// The filter each pass was last drawn with (sharp or not; None: not
@@ -436,6 +447,8 @@ impl Default for ShrinkCache {
             filters: Filters::default(),
             blur_gles: Default::default(),
             blur_pixman: Default::default(),
+            wall_gles: Default::default(),
+            wall_pixman: Default::default(),
         }
     }
 }
@@ -517,11 +530,32 @@ impl ShrinkCache {
 
     /// The element that shows the picture: the part the screen shows
     /// (`plan.shown`), on exactly the screen's pixels, opaque.
-    fn element<T: Texture>(&self, context: ContextId<T>, tex: T, plan: &crate::scale::ShrinkPlan) -> ShrunkElement<T> {
-        let shown = Rectangle::from_size(plan.shown.into());
-        let damage = self.bag.snapshot();
+    fn element<T: Texture>(&self, context: ContextId<T>, tex: T, plan: &crate::scale::ShrinkPlan) -> FullElement<T> {
+        FullElement::new(self.id.clone(), context, tex, Rectangle::from_size(plan.shown.into()), plan.screen.into(), self.bag.snapshot())
+    }
+}
+
+/// An opaque picture of ours over the whole of a pass: the shrink way's on
+/// the screen (B1 of the outside review), or the wallpaper (wallpaper.rs).
+/// The part of the picture to show, drawn onto exactly the pass's pixels
+/// (`screen`), whatever the output's size in points rounds to (Smithay's
+/// space rounds it up; an element sized in whole points would land a
+/// pixel or more past the screen, or short of it). The picture's pixel x
+/// is at x × screen / shown on the screen: for the shrink way its scale
+/// over the whole number, exactly; for the wallpaper x itself. Its damage
+/// is the picture's, so mapped, a pixel wider each way (the filter reads
+/// the pixels beside an edge).
+pub struct FullElement<T: Texture> {
+    inner: TextureRenderElement<T>,
+    screen: Size<i32, Physical>,
+    shown: Rectangle<f64, BufferCoords>,
+    damage: DamageSnapshot<i32, BufferCoords>,
+}
+
+impl<T: Texture> FullElement<T> {
+    pub fn new(id: Id, context: ContextId<T>, tex: T, shown: Rectangle<f64, BufferCoords>, screen: Size<i32, Physical>, damage: DamageSnapshot<i32, BufferCoords>) -> Self {
         let inner = TextureRenderElement::from_texture_with_damage(
-            self.id.clone(),
+            id,
             context,
             (0.0, 0.0),
             tex,
@@ -534,26 +568,11 @@ impl ShrinkCache {
             damage.clone(),
             Kind::Unspecified,
         );
-        ShrunkElement { inner, screen: plan.screen.into(), shown, damage }
+        FullElement { inner, screen, shown, damage }
     }
 }
 
-/// The shrink way's picture on the screen (B1 of the outside review): the
-/// part of the picture the screen shows, drawn onto exactly the screen's
-/// pixels, whatever the output's size in points rounds to (Smithay's
-/// space rounds it up; an element sized in whole points would land a
-/// pixel or more past the screen, or short of it). The picture's pixel x
-/// is at x × screen / shown on the screen: its scale over the whole
-/// number, exactly. Its damage is the picture's, so mapped, a pixel wider
-/// each way (the filter reads the pixels beside an edge).
-pub struct ShrunkElement<T: Texture> {
-    inner: TextureRenderElement<T>,
-    screen: Size<i32, Physical>,
-    shown: Rectangle<f64, BufferCoords>,
-    damage: DamageSnapshot<i32, BufferCoords>,
-}
-
-impl<T: Texture> Element for ShrunkElement<T> {
+impl<T: Texture> Element for FullElement<T> {
     fn id(&self) -> &Id {
         self.inner.id()
     }
@@ -594,7 +613,7 @@ impl<T: Texture> Element for ShrunkElement<T> {
     }
 }
 
-impl<R, T> RenderElement<R> for ShrunkElement<T>
+impl<R, T> RenderElement<R> for FullElement<T>
 where
     R: Renderer<TextureId = T>,
     T: Texture,
@@ -1119,6 +1138,7 @@ pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut Shrink
             cache.clear();
             let mut elems = scene(r, s);
             if let Some(px) = pass_px(s) {
+                elems.extend(cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full));
                 crate::blur::prepass_gles(r, &mut elems, s.scale, px, &mut cache.blur_gles);
             }
             let whole = outer_filter(r, s, cache, s.scale, true, screen);
@@ -1134,7 +1154,9 @@ pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut Shrink
         }
         let mut tex = cache.gles.clone().ok_or("no picture")?;
         let mut inner = content(r, s, s.scale);
-        crate::blur::prepass_gles(r, &mut inner, s.scale, (inner_size.w, inner_size.h).into(), &mut cache.blur_gles);
+        let px = (inner_size.w, inner_size.h).into();
+        inner.extend(cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full));
+        crate::blur::prepass_gles(r, &mut inner, s.scale, px, &mut cache.blur_gles);
         inner_filter(r, s, cache);
         let (damage, states) = {
             let mut target = r.bind(&mut tex).map_err(|e| format!("{e:?}"))?;
@@ -1149,7 +1171,7 @@ pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut Shrink
         Ok((tex, states)) => {
             let whole = outer_filter(r, s, cache, outer, true, screen);
             let mut elems = cursor(r, s, outer);
-            elems.push(OutElems::Shrunk(cache.element(r.context_id(), tex, &plan)));
+            elems.push(OutElems::Full(cache.element(r.context_id(), tex, &plan)));
             Composed { elems, inner: Some(states), failed: None, whole }
         }
         Err(e) => fallback_gles(r, s, cache, e, screen),
@@ -1166,6 +1188,7 @@ fn fallback_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCac
     let mut c = fallback(r, s, cache, why, screen);
     if let Some(px) = pass_px(s) {
         let outer = s.output.current_scale().fractional_scale();
+        c.elems.extend(cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full));
         crate::blur::prepass_gles(r, &mut c.elems, outer, px, &mut cache.blur_gles);
         // The prepass sets its own filters: the pass's again.
         outer_filter(r, s, cache, outer, true, false);
@@ -1178,6 +1201,7 @@ fn fallback_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut Shrin
     let mut c = fallback(r, s, cache, why, screen);
     if let Some(px) = pass_px(s) {
         let outer = s.output.current_scale().fractional_scale();
+        c.elems.extend(cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full));
         crate::blur::prepass_pixman(r, &mut c.elems, outer, px, &mut cache.blur_pixman);
         outer_filter(r, s, cache, outer, true, false);
     }
@@ -1200,6 +1224,7 @@ pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: 
             cache.clear();
             let mut elems = scene(r, s);
             if let Some(px) = pass_px(s) {
+                elems.extend(cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full));
                 crate::blur::prepass_pixman(r, &mut elems, s.scale, px, &mut cache.blur_pixman);
             }
             let whole = outer_filter(r, s, cache, s.scale, true, screen);
@@ -1236,7 +1261,9 @@ pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: 
         //   into while it lives.
         let image = || unsafe { pixman::Image::from_raw_mut(format, w, h, bits, w * 4, false) }.map_err(|_| "pixman: no image".to_string());
         let mut inner = content(r, s, s.scale);
-        crate::blur::prepass_pixman(r, &mut inner, s.scale, (w as i32, h as i32).into(), &mut cache.blur_pixman);
+        let px = (w as i32, h as i32).into();
+        inner.extend(cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full));
+        crate::blur::prepass_pixman(r, &mut inner, s.scale, px, &mut cache.blur_pixman);
         inner_filter(r, s, cache);
         let (damage, states) = {
             let mut img = image()?;
@@ -1252,7 +1279,7 @@ pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: 
         Ok((tex, states)) => {
             let whole = outer_filter(r, s, cache, outer, true, screen);
             let mut elems = cursor(r, s, outer);
-            elems.push(OutElems::Shrunk(cache.element(r.context_id(), tex, &plan)));
+            elems.push(OutElems::Full(cache.element(r.context_id(), tex, &plan)));
             Composed { elems, inner: Some(states), failed: None, whole }
         }
         Err(e) => fallback_pixman(r, s, cache, e, screen),
@@ -1353,7 +1380,8 @@ where
     out
 }
 
-/// Everything but the pointer, front to back, at a scale.
+/// Everything but the pointer and the wallpaper, front to back, at a scale
+/// (the wallpaper is over a pass's pixels, so each compose puts it last).
 fn content<R>(r: &mut R, s: &SceneInput<'_>, scale: f64) -> Vec<OutElem<R>>
 where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
@@ -1383,9 +1411,11 @@ where
         if let Some(geo) = map.layer_geometry(l) {
             let loc = geo.loc.to_physical_precise_round(scale);
             out.extend(l.render_elements::<WaylandSurfaceRenderElement<R>>(r, loc, Scale::from(scale), 1.0).into_iter().map(OutElems::Surface));
-            // A layer's material behind it (its popups' are not drawn yet).
+            // A layer's material behind it, its fill first (its popups' are not drawn yet).
+            let parts = crate::blur::parts_px(l.wl_surface(), loc, scale);
+            out.extend(crate::fill::FillElement::new(l.wl_surface(), parts.clone(), None, s.tint).map(OutElems::Fill));
             if s.material
-                && let Some(m) = crate::blur::MaterialElement::new(l.wl_surface(), crate::blur::parts_px(l.wl_surface(), loc, scale), None)
+                && let Some(m) = crate::blur::MaterialElement::new(l.wl_surface(), parts, None)
             {
                 out.push(OutElems::Material(m));
             }
@@ -1446,12 +1476,12 @@ where
         // way, with nothing of a frame, so that its material has its place.
         let bare = crate::frames::Frame::default();
         let frame = match frame.filter(|f| f.draws()) {
-            None if s.material && has_material(w) => Some(&bare),
+            None if has_material(w, s.material) => Some(&bare),
             f => f,
         };
         match frame {
             None => out.extend(w.render_elements::<WaylandSurfaceRenderElement<R>>(r, render_loc, Scale::from(scale), 1.0).into_iter().map(OutElems::Surface)),
-            Some(f) => window_framed(r, &mut out, w, f, origin - out_geo.loc, out_geo.loc, scale, s.material, s.grabbed == Some(w), s.focused.as_ref() == Some(w)),
+            Some(f) => window_framed(r, &mut out, w, f, origin - out_geo.loc, out_geo.loc, scale, s.material, s.tint, s.grabbed == Some(w), s.focused.as_ref() == Some(w)),
         }
     }
     if front_full {
@@ -1497,6 +1527,7 @@ fn window_framed<R>(
     origin: Point<i32, Logical>,
     scale: f64,
     material: bool,
+    tint: crate::fill::Tint,
     grabbed: bool,
     focused: bool,
 ) where
@@ -1519,8 +1550,10 @@ fn window_framed<R>(
             render_elements_from_surface_tree(r, popup.wl_surface(), at, scale, 1.0, Kind::Unspecified).into_iter().map(OutElems::Surface),
         );
         // A popup's material behind it: what is behind it may be its
-        // window, another window or the desktop (blur.rs).
-        if material && let Some(mut m) = crate::blur::MaterialElement::new(popup.wl_surface(), crate::blur::parts_px(popup.wl_surface(), at, scale), None) {
+        // window, another window or the desktop (blur.rs). Its fill first.
+        let parts = crate::blur::parts_px(popup.wl_surface(), at, scale);
+        out.extend(crate::fill::FillElement::new(popup.wl_surface(), parts.clone(), None, tint).map(OutElems::Fill));
+        if material && let Some(mut m) = crate::blur::MaterialElement::new(popup.wl_surface(), parts, None) {
             m.grabbed = grabbed;
             if focused {
                 m.rank = m.rank.min(1);
@@ -1535,15 +1568,24 @@ fn window_framed<R>(
     // The window's own material, behind its shadow (which is then not in
     // its backdrop), cut by its rounded outline; none when fullscreen (no
     // outline, and nothing of the desktop behind it to show).
+    let outline = f.outline.map(|(rect, radius, bottom_only)| {
+        let r = (radius as f64 * scale) as f32;
+        crate::blur::PxPart::new(placed(rect), if bottom_only { [0.0, 0.0, r, r] } else { [r; 4] })
+    });
+    // Its parts, cut straight to what the mode lets be seen, as its surfaces are; the outline
+    // stays whole, as theirs does.
+    let parts = || -> Vec<crate::blur::PxPart> {
+        let parts = crate::blur::parts_px(surface, render_loc, scale);
+        match f.clip.map(placed) {
+            Some(c) => parts.iter().filter_map(|p| p.cut(c)).collect(),
+            None => parts,
+        }
+    };
     let own = || -> Option<crate::blur::MaterialElement<R::TextureId>> {
         if !material || f.backdrop.is_some() {
             return None;
         }
-        let outline = f.outline.map(|(rect, radius, bottom_only)| {
-            let r = (radius as f64 * scale) as f32;
-            crate::blur::PxPart::new(placed(rect), if bottom_only { [0.0, 0.0, r, r] } else { [r; 4] })
-        });
-        let mut m = crate::blur::MaterialElement::new(surface, crate::blur::parts_px(surface, render_loc, scale), outline)?;
+        let mut m = crate::blur::MaterialElement::new(surface, parts(), outline)?;
         m.grabbed = grabbed;
         if focused {
             m.rank = m.rank.min(1);
@@ -1562,9 +1604,11 @@ fn window_framed<R>(
             }
         }
     };
-    // The window's material, then its shadow behind it, which its backdrop
-    // leaves out (blur.rs, `skip`).
+    // The window's fill (whatever the blur does, and fullscreen too: the
+    // client painted nothing there; fill.rs), its material, then its shadow
+    // behind it, which its backdrop leaves out (blur.rs, `skip`).
     let shadow_behind = |r: &mut R, out: &mut Vec<OutElem<R>>, m: Option<crate::blur::MaterialElement<R::TextureId>>| {
+        out.extend(crate::fill::FillElement::new(surface, parts(), outline, tint).map(OutElems::Fill));
         let at = m.map(|m| {
             out.push(OutElems::Material(m));
             out.len() - 1
@@ -1669,12 +1713,15 @@ fn window_framed<R>(
     }
 }
 
-/// Whether a window or one of its popups has a material set.
-fn has_material(w: &Window) -> bool {
+/// Whether a window or one of its popups has a material that draws something: its blur, when
+/// blurs are drawn (`blurred`), or its fill.
+fn has_material(w: &Window, blurred: bool) -> bool {
     let Some(tl) = w.toplevel() else { return false };
     let surface = tl.wl_surface();
-    crate::material::rects_of(surface).is_some_and(|p| !p.is_empty())
-        || PopupManager::popups_for_surface(surface).any(|(p, _)| crate::material::rects_of(p.wl_surface()).is_some_and(|p| !p.is_empty()))
+    let draws = |s: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface| {
+        (blurred || crate::material::fill_of(s).is_some()) && crate::material::rects_of(s).is_some()
+    };
+    draws(surface) || PopupManager::popups_for_surface(surface).any(|(p, _)| draws(p.wl_surface()))
 }
 
 /// One element of a frame as the damage tracker draws it (T588): while its
@@ -1987,20 +2034,23 @@ impl Comp {
         self.frames_shown();
         self.last_empty_pass = (!drawn).then(Instant::now);
         if drawn {
-            if let Some(t) = self.callbacks_timer.take() {
-                self.handle.remove(t);
-            }
+            self.callbacks_due = None;
             self.send_frame_callbacks();
-        } else if self.callbacks_timer.is_none() {
-            let d = self.frame_duration();
-            self.callbacks_timer = self
-                .handle
-                .insert_source(Timer::from_duration(d), |_, _, state| {
-                    state.callbacks_timer = None;
+        } else if self.callbacks_due.is_none() {
+            // A frame drawn meanwhile sends the callbacks itself and leaves
+            // this timer to end by itself, with nothing to do. It does not
+            // remove it: that frame's own timer (`render_after`) is due a
+            // moment earlier, so the loop often has both events in hand, and
+            // it warns of an event whose source is gone.
+            let due = Instant::now() + self.frame_duration();
+            let timed = self.handle.insert_source(Timer::from_deadline(due), move |_, _, state| {
+                if state.callbacks_due == Some(due) {
+                    state.callbacks_due = None;
                     state.send_frame_callbacks();
-                    TimeoutAction::Drop
-                })
-                .ok();
+                }
+                TimeoutAction::Drop
+            });
+            self.callbacks_due = timed.is_ok().then_some(due);
         }
     }
 

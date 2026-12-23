@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T13:50Z
+updated: 2026-12-23T13:53Z
 ---
 
 ## Goal
@@ -18,3 +18,7 @@ Measured in T835: /usr/lib/modules/7.4.0-rouge-apple is 399 MiB (144 MiB DTBs ac
 
 - [ ] Prune non-Apple DTBs to dtbs/apple only (-140 MiB) and trim non-Apple arm64 SoC modules (3,027 -> ~400-600) while passing kernel-check and QEMU/M1 boot
 - [ ] Measure cold compile time, image size, initramfs/UKI size, and sealing time before vs after in variant=apple CI
+
+## Log
+
+- 2026-12-23T13:53Z os-coordinator (#6239) cleared T840 as ours, to be batched into the next scheduled rougeos/linux-apple kernel revision alongside T604's Apple TSO option and fix (one cold build for both, with commits read before push).
