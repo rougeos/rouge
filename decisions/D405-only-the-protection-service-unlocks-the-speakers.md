@@ -16,7 +16,7 @@ specs:
 
 On an Apple Silicon Mac the kernel keeps the built-in speakers locked until a protection service takes an unlock, and keeps renewing it. Our kernel fork gives that unlock to one fixed user, the protection service's, and to the system administrator (root), and to nobody else. The service holds no special privilege.
 
-**Status:** decided on 2026-12-23 by the owner, answering task T595 (the first of two options). The kernel change is written and read by the base system's coordinator. It is not yet in an image, and the service is switched on for no machine.
+**Status:** decided on 2026-12-23 by the owner, answering task T595 (the first of two options). The kernel change is written and read by the base system's coordinator. It is in the Mac variant's image since the same day (kernel `rouge-apple-7.4.0-rev2`), and was tried on a real machine with no sound played: a signed-in person's programs are refused, the service's own user is let in. The service is switched on for no machine.
 
 ## Context
 

@@ -11,7 +11,7 @@ D=$(cd "$D" && pwd)
 start=$(date +%s)
 if [ ! -e "$D/root/done" ]; then
   dnf download -q --resolve --setopt=cachedir="$D/cache" --destdir "$D/rpms" \
-    gtk4 python3-gobject gobject-introspection \
+    gtk4 gtk3 python3-gobject gobject-introspection \
     python3-pyqt6 python3-pyqt6-base qt6-qtdeclarative qt6-qtwayland \
     firefox chromium >/dev/null
   cd "$D/root"
@@ -27,7 +27,7 @@ if [ ! -e "$D/root/done" ]; then
 fi
 rm -rf "$D/cache"
 echo "toolkits: $(ls "$D/rpms" | wc -l) packages, $(du -sh "$D/rpms" | cut -f1) downloaded, $(du -sh "$D/root" | cut -f1) unpacked, $(( $(date +%s) - start )) s"
-for p in gtk4 python3-gobject qt6-qtbase qt6-qtdeclarative python3-pyqt6 firefox chromium; do
+for p in gtk4 gtk3 python3-gobject qt6-qtbase qt6-qtdeclarative python3-pyqt6 firefox chromium; do
   f=$(ls "$D/rpms" | grep -E "^$p-[0-9]" | head -1)
   echo "  $p: ${f%.rpm}"
 done

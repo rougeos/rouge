@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:48Z
+updated: 2026-12-23T09:46Z
 ---
 
 ## Goal
@@ -71,3 +71,35 @@ The bar itself never fetches or decodes anything. A small program finds and boun
   - The package gives the pixels, and player.current numbers its song (track), so that a picture is never shown with another song. Type check clean.
   - What the unit must hold is sent to the OS coordinator.
   - Waiting on: a slot of the remote machine.
+- 2026-12-23T08:00Z The canvas entry for the turn between songs is written and drawn off-screen (a local draft, from T555's branch). It is not ready for the owner.
+  - What it shows: the last picture stays 300 ms at most, so that the next one turns in once; past that the song's colors turn in, and its picture fades in over them. Controls for both times.
+  - It waits for T642 on main: a picture went missing in my own drawing, which is T672's fault, fixed on T642's branch.
+  - Not seen yet: the motion itself.
+  - Step 1 is still waiting for a slot of the remote machine (place 6).
+- 2026-12-23T08:15Z First remote run of step 1 (x86_64, at 0b81ba542): it compiles with no warning.
+  - Passed: the unit tests (13 of the program, 38 of the helper), the player's checks, the licence list.
+  - Not shown: the program's own checks stopped before the first one, a fault of the script's reader (it lost the second of two lines that came together); fixed. The package's tests ran, but my filter hid their result.
+  - Next: the run again at the head with both put right, after T689's tests.
+- 2026-12-23T08:32Z main is merged in (T660 landed); the head is 3a64fbade, the program and the package unchanged by it.
+  - Second remote run started at 08:32Z at that head, in the line: all the checks, the package's tests shown this time, and a real status at the end.
+- 2026-12-23T08:48Z Second remote run (3a64fbade, x86_64): 89 of 91 of the program's checks pass: the doubts about who a player is, the decoder's bad answers, the bounds in time, the helper's asking and its limits, 0 wakeups at rest.
+  - Failed: a file in the app's data folder and one in its runtime folder. The checks' stand-in Home was under /tmp, which the program takes for the app's own /tmp, as it should. The refusals in those two folders are therefore not shown either.
+  - The setup is corrected and 4 checks added (c62fe700b); a third run is in the line.
+  - Also failed: a test of T660's, on main, that counts wakeups at rest (13 in 2 s, at most 6 allowed; 1 in its first run). The cause is being measured in the same run.
+- 2026-12-23T09:21Z Step 1's checks pass (run of c62fe700b, x86_64): 95 of 95 of the program's and the helper's asking, the unit tests (13 and 38), the player's checks, the licence list.
+  - Now shown: a file is given from each of the app's three folders, and refused through a link, from above it, or with the folder replaced by a link; the three give again after.
+  - Not shown: aarch64; a real sandboxed player, the base's decoder and the unit's limits, which need the image; a file on another mount, or one cut short while read (by reading only).
+  - Next: the code to both outside readers, through the coordinator. Head 4 lines of the design note later, no code changed.
+- 2026-12-23T09:34Z Step 1's code (895bff6d3) read whole by the coordinator and by both outside readers.
+  - Who a player is, and the folders: no way out found. One of the two readers declined that part.
+  - Found by both: an answer does not say which song it is of, so a picture could be kept under the wrong song. To be fixed before it lands, with a check seen failing first.
+  - Eight smaller fixes and three better tests go in the same round; what is not changed is in the message to the agent, with why.
+  - Next: one round of fixes, one remote job, the changed parts read again, then a kit run.
+- 2026-12-23T09:34Z Step 1's code was read by the coordinator and both outside readers at 895bff6d3; one of the two declined the part on security. No way out of the folders found, nobody taken for another.
+  - One round of ten fixes asked for. The first matters most: the answer does not say which song it is of, so a picture could be shown and kept under another song.
+  - Fixes 2, 3, 4 and 8 touch what is on main and come first, in commits of their own.
+- 2026-12-23T09:46Z The round of fixes after the two outside readers is written and pushed (86a4c3149), not built yet: its one remote job waits in the line.
+  - A picture is now tied to its song. The request carries a digest of the song and one of its picture's address; the program compares them with what the player says when it reads it, before anything is opened, and answers 'changed' if they differ.
+  - Items 2, 3, 4 and 8, which touch what is on main, are four commits of their own, before the rest.
+  - The job also builds the sources of 895bff6d3 and runs the new song checks on them, where they must fail.
+  - Left as it is, on the coordinator's word: a full read of the player that lands after a newer change shows the older song until the read that follows it, some milliseconds later. It was so before this work.

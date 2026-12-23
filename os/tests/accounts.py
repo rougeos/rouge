@@ -385,6 +385,24 @@ def large_ok(ld):
     beyond = [r["partition_used"] - r["image_allocated"] for r in rounds]
     return beyond[1] - beyond[0] < LARGE_BOUNDS["leak_mib"] << 20
 
+def standard_folders_ok(sf):
+    """O30: what the guest read of a new account (u1) and an older one (u2)."""
+    new, old = sf.get("new", {}), sf.get("old", {})
+    home = "/home/u1/user"
+    glib = {"documents": f"{home}/Documents", "download": f"{home}/Downloads", "public": "/home/u1", "templates": "/home/u1",
+            **{k: home for k in ("desktop", "music", "pictures", "videos")}}
+    keys = {"DOCUMENTS": "user/Documents", "DOWNLOAD": "user/Downloads", "PROJECTS": "user/Projects",
+            "PUBLICSHARE": "", "TEMPLATES": "", **{k: "user" for k in ("DESKTOP", "MUSIC", "PICTURES", "VIDEOS")}}
+    lines = sorted(f'XDG_{k}_DIR="$HOME/{v}"' for k, v in keys.items())
+    return (new.get("home") == {d: f"40700 {new.get('ids')}" for d in ("Documents", "Downloads", "Projects")}
+            and new.get("file") == f"100600 {new.get('ids')}"
+            and sorted((new.get("text") or "").splitlines()) == lines
+            and new.get("glib") == glib
+            and all((sf.get(k) or {}).get("ok") is True for k in ("stripped", "out", "in"))
+            and list(old.get("home", {})) == ["documents"] and "file" in old and old["file"] is None
+            and old.get("glib") == {**dict.fromkeys(glib), "desktop": "/home/u2/Desktop"})
+
+
 def part_o():
     b = Box("O")
     b.boot()
@@ -432,6 +450,15 @@ def part_o():
            json.dumps(res, indent=1) + f"\nusers {bool(users_ok)} wheel {wheel_ok} shadow {shadow_ok}\n" + out)
 
     b.ag("prep", "u1", "in")
+    sf = b.ag("standardfolders", "u1", "u2")["result"]
+    record("O30", "A new account has Documents, Downloads and Projects, and an existing one is not changed (D407)",
+           "at u1's first sign-in Home (user/) holds exactly Documents, Downloads and Projects, directories of the "
+           "user's, 0700; ~/config/xdg/config/user-dirs.dirs, the user's, 0600, names the three, Home for desktop, "
+           "music, pictures and videos, and $HOME/ (disabled) for public and templates; from the session GLib answers "
+           "the same (the folder's root for the disabled two; it knows no projects folder). u2, made to look like an older account (the three folders and the file removed, a folder "
+           "documents made), has after a sign-out and a sign-in only that folder and no file; what GLib answers then is "
+           "Desktop in the folder's root, and nothing for the others",
+           standard_folders_ok(sf), json.dumps(sf, indent=1))
     rw = b.ag("root-write", "u1")["result"]
     rc, out = b.run("findmnt -R -o TARGET,FSTYPE,OPTIONS /home/u1 | cut -c1-90; "
                     "btrfs subvolume list /home/u1; blkid -o value -s TYPE /dev/mapper/home-u1; "
@@ -1667,14 +1694,24 @@ def part_fp():
         else:
             inside_reg = False
     cache_ok = "application/x-rouge-test=org.rouge.Test.desktop;" in (kd.get("cache") or "").splitlines()
-    kinds_ok = gio_rc == 0 and "org.rouge.Test.desktop" in listed and cache_ok
-    record("F10", "After an app is installed for the user, the kind of file it declares is found for it",
+    # It declares programs too (T576): the image's list keeps them from it.
+    prog = (kd.get("gio_program") or [1, ""])[1]
+    opened = (kd.get("open_program") or [1, ""])[1]
+    kept = (prog.splitlines() or [""])[0].endswith(": rouge-not-opened.desktop") and "org.rouge.Test.desktop" in prog
+    refused = ("rc=0" in opened.splitlines() and "a file was not opened: no app opens this kind by a click" in opened
+               and "hello from" not in opened)
+    kinds_ok = gio_rc == 0 and "org.rouge.Test.desktop" in listed and cache_ok and kept and refused
+    record("F10", "After an app is installed for the user, the kind of file it declares is found for it, and a "
+           "program is not opened by it",
            "the app's exported desktop entry declares application/x-rouge-test; after the install, the user "
            "installation's exports/share/applications holds a mimeinfo.cache (written by Flatpak's trigger with "
            "the image's update-desktop-database) that names the entry for that kind, and gio mime for that kind, "
-           "run in the user's session, lists org.rouge.Test.desktop among the registered applications",
+           "run in the user's session, lists org.rouge.Test.desktop among the registered applications; the entry also "
+           "declares application/x-executable: gio mime registers it for that kind and names rouge-not-opened.desktop "
+           "as the default, and gio open of a program runs that entry's program and not the app",
            kinds_ok,
-           f"cache names it {cache_ok}; gio rc {gio_rc}, registered {listed}\n" + json.dumps(kd, indent=1)[:4000])
+           f"cache names it {cache_ok}; gio rc {gio_rc}, registered {listed}; programs kept from it {kept}, "
+           f"gio open refused {refused}\n" + json.dumps(kd, indent=1)[:4000])
 
     # F3: run with the patch; remove.
     ru = r.get("run", {})

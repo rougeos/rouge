@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:52Z
+updated: 2026-12-23T09:58Z
 parent: T643
 ---
 
@@ -30,3 +30,27 @@ Please advise on requesting a size for a newly opened document and keeping the w
 - 2026-12-23T07:52Z Assigned. The way in: a window holds its first picture until there is content (T590), so a size the app gives with that first content can apply before anything is shown.
   - A design note first, agreed with Apps; code once T590 is on main.
 - 2026-12-23T07:52Z started
+- 2026-12-23T08:00Z Design note written and pushed: kit/docs/proposals/window-content-size.md, commit a5468364 on kit/t668-content-size. Read in the code, nothing run.
+  - Proposes the prop initialContentSize on Window, in points of content; the last value before the window is first shown counts.
+  - Found: an app cannot read the display's scale today; an app has one window, so a window for each document waits for step 5 of app-lifetime.md; a picture too big for the screen needs a small patch to our fork of the renderer.
+  - Differs from the brief on one point: an oversized picture keeps its shape (isProportional), or camera photos open with bands at their sides.
+  - Waiting on the kit coordinator's rulings, the apps side's agreement, T685 and T590.
+- 2026-12-23T08:01Z The apps side agreed to the interface (its answer of 2026-12-23); recorded in the note, commit 72e733d26.
+  - Added at its request: a measurement of how often a document's size comes after the 150 ms.
+  - Still open: the kit coordinator's rulings, T685 (the owner), T590 on main.
+- 2026-12-23T08:01Z Corrected in the note, commit c990cfa65: fitting alone would enlarge a small picture and remove the space around it, so its box is held to the picture's own size. Found by the agent on Preview's window (T643).
+- 2026-12-23T08:04Z The coordinator read the design note (kit/docs/proposals/window-content-size.md) and accepted it.
+  - initialContentSize, with isProportional for pictures; 8 points left at each end of the screen's room, as the compositor's own fit does.
+  - useDisplayScale is built only if the owner's answer on T685 is screen pixels. Code starts once T590 is on main.
+- 2026-12-23T08:04Z The kit coordinator ruled on the design: accepted, with isProportional; recorded in the note, commit 067a65e59.
+  - useDisplayScale is built only if the owner's answer on T685 is screen pixels.
+  - First thing to try in code: a layout during T590's hold. No code until T590 is on main; its full run is going.
+- 2026-12-23T09:40Z T590 is on main (366af2e78): the code starts. main is merged into the branch; the renderer's pin is 0a1cf38f. First the layout during the hold, then the rest; one remote job when everything is written.
+- 2026-12-23T09:53Z The code is written and type-checked where it can be without a build: the prop and its batch, the measuring in the backend, the renderer's patch (a proposal, not in the pin), the compositor's 8 points as their own commit, a fixture and a check of 15 cases. The packages' local tests pass, but for one of the packaging that fails on two copies of react when run from a worktree inside the checkout.
+  - A <Window key=…> replaced in one commit keeps the open window today: it is not closed and opened again, so the note's table was wrong there and is being corrected.
+  - Next: the docs, then one remote job that builds with the patch.
+- 2026-12-23T09:55Z Pushed: de5a28f92 (the prop, the backend, the proposed patch, the checks, the docs) and b5c3811a8 (the compositor's 8 points). One remote job is in the line, place 13 of 13: the core's tests, the build against the patched renderer, the compositor and its steps on a window's place, the new check and its neighbours.
+  - Until the patch is in the pin, the branch does not build by itself.
+- 2026-12-23T09:58Z The coordinator's reading of the patch found a real fault, confirmed in the source: a hold whose time had passed stayed among the loop's deadlines while its size waited for the window's first configure, so the loop woke at once, turn after turn. A redraw asked before the configure does not do that: the loop counts it only once the window can draw.
+  - Fixed in a96c83cf1: once a size waits, the hold no longer has a bound.
+  - The check has a new case, a compositor that answers 2 s late. The job was taken out of the line and submitted again with the fix and a count of the loop's turns (place 13 of 13).

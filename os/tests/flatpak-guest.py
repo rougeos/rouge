@@ -301,6 +301,7 @@ def install(user):
 
 
 KIND = "application/x-rouge-test"
+PROGRAM_KIND = "application/x-executable"
 
 
 def kinds(user):
@@ -308,12 +309,18 @@ def kinds(user):
     declares (flatpak-repo.sh) is found for it. Flatpak's trigger ran
     update-desktop-database over the user's exported entries at the install;
     GIO reads that cache through XDG_DATA_DIRS, where Flatpak's generator
-    put the exports (F1)."""
+    put the exports (F1). The entry declares programs too (task T576): the
+    image's list of defaults gives them to the refusing entry, so `gio open`
+    of a program runs that and not the app. Whichever ran writes one line."""
     apps = f"/home/{user}/config/flatpak/exports/share/applications"
     rc, exported = sh(f"ls -l {apps}")
     rc, cache = sh(f"cat {apps}/mimeinfo.cache")
     return {"exported": exported, "cache": cache,
             "gio": as_user(user, f"LC_ALL=C gio mime {KIND}"),
+            "gio_program": as_user(user, f"LC_ALL=C gio mime {PROGRAM_KIND}"),
+            "open_program": as_user(user, "d=$(mktemp -d) && cp /usr/bin/true $d/prog && gio open $d/prog > $d/out 2>&1; "
+                                          "echo rc=$?; i=0; while [ ! -s $d/out ] && [ $i -lt 40 ]; do sleep 0.25; "
+                                          "i=$((i+1)); done; cat $d/out; rm -r $d"),
             "data_dirs": as_user(user, "echo \"$XDG_DATA_DIRS\"")}
 
 
@@ -335,6 +342,8 @@ echo "HOME=$HOME"
 echo "XDG_DATA_HOME=$XDG_DATA_HOME"
 echo "XDG_CONFIG_HOME=$XDG_CONFIG_HOME"
 for v in GNUPGHOME HISTFILE PYTHON_HISTORY SQLITE_HISTORY; do echo "passed_$v=${!v:-unset}"; done
+# Recorded: whether the app is told where Documents and Downloads are (T493).
+[ -e "$XDG_CONFIG_HOME/user-dirs.dirs" ] && echo "user_dirs=yes" || echo "user_dirs=no"
 echo from-the-app > "$XDG_DATA_HOME/proof" && echo "wrote_data=yes" || echo "wrote_data=no"
 echo from-the-app > "$HOME/user/fg-from-app" && echo "wrote_user=yes" || echo "wrote_user=no"
 for p in "$HOME/config" "$HOME/config/xdg" "$HOME/apps/APP/app.toml" "$HOME/apps/fg-other-app" "$HOME/.var" "$HOME/user" "$HOME/apps/APP/data"; do

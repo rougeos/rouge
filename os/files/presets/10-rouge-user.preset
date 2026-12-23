@@ -35,6 +35,9 @@ enable systemd-storage-fs.socket
 #   podman-clean-transient: the socket starts the API; nothing restarts or
 #   updates containers when a session starts.
 # - xdg-user-dirs.service: it creates Desktop, Documents and the like, against
-#   the home layout (exactly apps, config and user; D25).
+#   the home layout (exactly apps, config and user; D25). The account service
+#   makes the standard folders, and user-dirs.dirs, with the account (D407).
+#   Its /etc/xdg/autostart entry does not run either: nothing in our session
+#   starts xdg-desktop-autostart.target (spec 32).
 # - machines.target: no nspawn machines.
 disable *
