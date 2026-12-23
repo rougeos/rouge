@@ -391,11 +391,13 @@ pub(crate) fn is_released() -> bool {
 pub(crate) fn report() -> serde_json::Value {
     #[cfg(target_os = "linux")]
     if let Some(d) = wl::told() {
+        let buttons = [(d.is_close_off, "close"), (d.is_minimize_off, "minimize")];
+        let disabled: Vec<&str> = buttons.into_iter().filter(|(is_off, _)| *is_off).map(|(_, name)| name).collect();
         return serde_json::json!({
             "radius": d.radius,
             "dark": d.dark,
             "controls": d.controls.map(|(x, y)| [x, y]),
-            "disabled": [(d.is_close_off, "close"), (d.is_minimize_off, "minimize")].iter().filter(|(is_off, _)| *is_off).map(|(_, name)| *name).collect::<Vec<_>>(),
+            "disabled": disabled,
             "region": d.region.map(|r| r.iter().map(|(add, x, y, w, h)| serde_json::json!([if *add { "add" } else { "sub" }, x, y, w, h])).collect::<Vec<_>>()),
         });
     }
