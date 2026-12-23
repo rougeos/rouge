@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T05:35Z
+updated: 2026-12-23T05:37Z
 ---
 
 ## Goal
@@ -57,3 +57,7 @@ The fix belongs in the tool or in the one sending function the scripts share, no
   - So the lost second click is older than this change and not the pipe's: a burst in one write, read the same by both tools. Worth a task of its own if it shows on hosted runs.
   - Ten rounds at 4 CPUs: started.
 - 2026-12-23T05:35Z The coordinator asked (05:07Z): the build machine had jobs waiting; start no new remote job while another agent's waits. Read late, during the 4-CPU rounds already running; answered with where it stands. No new job is needed after this one.
+- 2026-12-23T05:37Z Cause named and reproduced by the agent: the test input tool closed and reopened its pipe at each end of file, and a send that opened in that moment met the closing end. Unaltered, main's tool met it 0 times in about 630,000 sends on the build machine; with the window widened by 1 ms, 8 of 5,000 sends failed and up to 251 of 5,000 lines were written without error and never read.
+  - Fix on kit/t596-input-pipe (5aac5949): the tool opens its pipe once for reading and writing and never sees an end of file; every sender goes through one function that fails loudly. 0 failures and 0 lines lost in the same 630,000 sends.
+  - Found beside it, on main too: one second click of 15 lost in a one-write burst, about once in ten rounds. A fault of its own, to become a task.
+  - Hosted run to be started by the coordinator when the agent's 4-CPU rounds end.

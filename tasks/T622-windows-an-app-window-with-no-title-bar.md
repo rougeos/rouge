@@ -5,7 +5,7 @@ status: in-progress
 owner: window edge agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T05:35Z
+updated: 2026-12-23T05:37Z
 ---
 
 ## Goal
@@ -21,3 +21,7 @@ A visual change: designed with the owner first.
 - [ ] A compare entry: two overlapping app windows with no title bar, light and dark, today beside two or three candidates (an outline in the light shadow, as dark mode and macOS have; the frame's own hairline for app windows; a lighter upward shadow), on the wallpaper and on a window behind
 - [ ] The owner has chosen in the thread
 - [ ] Built where it belongs (every window, whoever draws its bar), checked on our compositor with a picture of the top edge at scale 1, 1.75 and 2, landed; the Mac coordinator told for a look on the laptop
+
+## Log
+
+- 2026-12-23T05:37Z started
