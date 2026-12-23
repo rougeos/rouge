@@ -48,6 +48,9 @@ const UNTIL_HANDED_OVER: Duration = Duration::from_secs(10);
 /// Before either of them ends a request, Files is asked once more.
 const LAST_QUESTION: Duration = Duration::from_secs(2);
 const BETWEEN_QUESTIONS: Duration = Duration::from_secs(5);
+/// How long a Files that says it is ending has for it. Past that it is asked again: a person can
+/// take back that they quit it.
+const UNTIL_GONE: Duration = Duration::from_secs(5);
 /// How long Files may say nothing, or nothing of a request.
 const SILENCE: Duration = Duration::from_secs(15);
 /// What a new request has while Files is known to hang.
@@ -109,8 +112,8 @@ struct Files {
     owner: Option<String>,
     /// It has answered `Alive`, so it takes requests.
     is_ready: bool,
-    /// It has said that it is ending. Another one is waited for.
-    is_ending: bool,
+    /// When it said that it is ending. Another one is waited for.
+    ending: Option<Instant>,
     is_starting: bool,
     /// When the question was sent that it has not answered yet.
     asked: Option<Instant>,
@@ -226,22 +229,23 @@ impl Dialogs {
     /// Returns only when it cannot go on, and says why.
     pub async fn run(mut self) -> String {
         loop {
-            let next = self.keep_time(Instant::now());
-            if let Err(error) = self.send().await {
-                return format!("the file dialogs cannot say anything any more: {error}");
+            if let Err(error) = self.step().await {
+                return format!("the file dialogs ended: {error}");
             }
-            let event = match next {
-                Some(next) => tokio::time::timeout_at(next.into(), self.events.recv()).await,
-                None => Ok(self.events.recv().await),
-            };
-            let taken = match event {
-                Err(_) => Ok(()),
-                Ok(Some(event)) => self.take(event, Instant::now()),
-                Ok(None) => Err("the file dialogs hear nothing any more".into()),
-            };
-            if let Err(error) = taken {
-                return error.to_string();
-            }
+        }
+    }
+
+    async fn step(&mut self) -> Result<(), Failure> {
+        let next = self.keep_time(Instant::now())?;
+        self.send().await?;
+        let event = match next {
+            Some(next) => tokio::time::timeout_at(next.into(), self.events.recv()).await,
+            None => Ok(self.events.recv().await),
+        };
+        match event {
+            Err(_) => self.go_on(Instant::now()),
+            Ok(Some(event)) => self.take(event, Instant::now()),
+            Ok(None) => Err("nothing more is heard of the bus".into()),
         }
     }
 
@@ -419,7 +423,9 @@ impl Dialogs {
                 if is_ending {
                     // It may have lost its name by now, to the next one.
                     open.old_files = header.sender().map(|sender| sender.as_str().into());
-                    self.files.is_ending |= self.files.owner == open.old_files;
+                    if self.files.owner == open.old_files {
+                        self.files.ending = Some(now);
+                    }
                 }
                 return Ok(());
             }
@@ -520,7 +526,7 @@ impl Dialogs {
             }
             return Ok(());
         };
-        if self.files.is_ending {
+        if self.files.ending.is_some_and(|ending| after(ending, UNTIL_GONE) > now) {
             return Ok(());
         }
         if self.files.is_ready && !self.files.hangs(now) {
@@ -555,13 +561,14 @@ impl Dialogs {
 
     /// Ends what has run out, and returns when to look again. With no request there is nothing to
     /// wake for.
-    fn keep_time(&mut self, now: Instant) -> Option<Instant> {
-        // A message that cannot be built is a mistake in this file, and nothing ends for it.
-        if let Err(error) = self.run_out(now) {
-            say(format_args!("the file dialogs: {error}"));
+    fn keep_time(&mut self, now: Instant) -> zbus::Result<Option<Instant>> {
+        self.run_out(now)?;
+        if self.requests.is_empty() {
+            return Ok(None);
         }
-        // Its silence may just now have become too long for a request that waits.
-        let mut next: Vec<Instant> = self.files.silent_at().filter(|at| *at > now && !self.requests.is_empty()).into_iter().collect();
+        // What changes with these matters to a request that waits.
+        let ending = self.files.ending.map(|ending| after(ending, UNTIL_GONE));
+        let mut next: Vec<Instant> = [self.files.silent_at(), ending].into_iter().flatten().filter(|at| *at > now).collect();
         for open in self.requests.values() {
             match &open.stage {
                 Stage::Waiting => next.push(self.waits_until(open, now)),
@@ -574,7 +581,7 @@ impl Dialogs {
                 Stage::Looking { end, .. } => next.push(after(now, BETWEEN_LOOKS).min(*end)),
             }
         }
-        next.into_iter().min()
+        Ok(next.into_iter().min())
     }
 
     fn waits_until(&self, open: &Open, now: Instant) -> Instant {
@@ -749,8 +756,7 @@ impl Apps {
         self.0.retain(|_, time| *time > now);
         let time = self.0.get(app).copied().unwrap_or(now);
         let most = after(now, ONE_IN.saturating_mul(AT_A_STROKE.saturating_sub(1)));
-        // The other way out is a program that makes up ids. It gets no more of them than there are
-        // requests in the time that a time is kept.
+        // Only a program outside a sandbox can make up ids, and then it holds up nobody for long.
         if time > most || self.0.len() >= MAX_REQUESTS.saturating_mul(4) {
             return false;
         }

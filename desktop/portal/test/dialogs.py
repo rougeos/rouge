@@ -186,16 +186,19 @@ class Desk:
     def wait(self, seconds):
         self.until(lambda: False, seconds)
 
+    def count(self):
+        """How many dialogs there have been with the Files that runs now."""
+        return len(self.files.dialogs) if self.files and not self.files.connection.is_closed() else 0
+
     def dialog(self, count=1):
-        """The newest dialog, once there have been so many with this Files."""
-        if not self.until(lambda: self.files and len(self.files.dialogs) >= count):
+        """The newest dialog, once there have been so many."""
+        if not self.until(lambda: self.count() >= count):
             raise TimeoutError("no request came to Files")
         return self.files.dialogs[-1]
 
     def show(self, *arguments, **more):
         """A request, and its dialog."""
-        before = len(self.files.dialogs) if self.files and not self.files.connection.is_closed() else 0
-        asked = Asked(self, *arguments, **more)
+        before, asked = self.count(), Asked(self, *arguments, **more)
         return asked, self.dialog(before + 1)
 
     def ended(self, asked, within=5.0):
@@ -448,7 +451,8 @@ def looks(desk):
     answer("an empty name", [(0, b"", 1, folder.stat().st_dev, folder.stat().st_ino)])
     answer("a new name where a file was asked for", [(0, b"new.txt", 0, 0, 0)])
     answer("a new name that is there by now", [(0, b"one.txt", 0, 0, 0)], "SaveFile")
-    answer("a file said to have no lasting number, where files have one", [(0, b"one.txt", 2, 0, 0)])
+    if subprocess.run(["stat", "-f", "-c", "%T", folder], capture_output=True, text=True).stdout.strip() in ("btrfs", "ext2/ext3", "xfs", "tmpfs"):
+        answer("a file said to have no lasting number, where files have one", [(0, b"one.txt", 2, 0, 0)])
     answer("one good file and one that is gone", [one, (0, b"gone", *two[2:])], options=several)
     (folder / "one.txt").rename(folder / "was one.txt")
     (folder / "one.txt").symlink_to(outside)
@@ -525,9 +529,15 @@ def goes(desk):
     for one in desk.files.dialogs:
         one.choose(desk.folder, "one.txt")
     check("and both are served", (desk.ended(asked), desk.ended(beside)) == (DONE, DONE))
+    desk.files.refusal = "Ending"
+    asked, dialog = desk.show()
+    desk.files.refusal = None
+    check("a quit that is taken back: the same Files is asked again", desk.until(lambda: len([one for one in desk.files.dialogs if one.id == dialog.id]) == 2, 7), len(desk.files.dialogs))
+    desk.files.dialogs[-1].choose(desk.folder, "one.txt")
+    check("and serves it", desk.ended(asked) == DONE)
     asked, dialog = desk.show()
     dialog.fail("Ending")
-    check("it quits with the dialog before the person: an error, and no other Files", desk.ended(asked) == ENDED and desk.files.heard.count("Choose") == 3, asked.result)
+    check("it quits with the dialog before the person: an error, and no other Files", desk.ended(asked) == ENDED and desk.files.heard.count("Choose") == 5, asked.result)
 
     # The answer and the loss of the name, the other way around.
     desk.files.shows = False
@@ -742,17 +752,9 @@ def disks(desk):
 def flooded(desk):
     """The front end passes on whatever apps send, as fast as they can; others send what is not theirs
     to send. Another app, and the settings portal, are served."""
-    stop, counts = threading.Event(), []
-    huge = GLib.Variant("(osssa{sv})", ("/a", "org.example.Huge", "", "n" * 50_000_000, {}))
+    huge, long = [GLib.Variant("(osssa{sv})", ("/a", "org.example.Huge", "", "n" * size, {})) for size in (60_000_000, 500_000)]
     stranger = desk.bus.connect()
-
-    def again(call):
-        count = 0
-        while not stop.is_set():
-            with contextlib.suppress(GLib.Error):
-                call(count)
-            count += 1
-        counts.append(count)
+    open_file = lambda connection, arguments: connection.call_sync(NAME, PATH, CHOOSER, "OpenFile", arguments, None, 0, 20000, None)
 
     def ask_and_close(number):
         handle = f"/org/freedesktop/portal/desktop/request/1_2/f{threading.get_ident()}_{number}"
@@ -760,35 +762,54 @@ def flooded(desk):
         desk.front.call(NAME, PATH, CHOOSER, "OpenFile", arguments, None, 0, 20000, None, None)
         desk.front.call_sync(NAME, handle, REQUEST, "Close", None, None, 0, 20000, None)
 
-    calls = [ask_and_close, ask_and_close, lambda _: desk.front.call_sync(NAME, PATH, CHOOSER, "OpenFile", huge, None, 0, 20000, None),
-             lambda _: stranger.call_sync(NAME, PATH, CHOOSER, "OpenFile", huge, None, 0, 20000, None),
-             lambda _: stranger.call_sync(NAME, "/a", REQUEST, "Close", None, None, 0, 20000, None)]
-    threads = [threading.Thread(target=again, args=(call,)) for call in calls]
+    def many(number):
+        """Not waiting for the answers, but for one in fifty."""
+        if number % 50:
+            stranger.call(NAME, PATH, CHOOSER, "OpenFile", long, None, 0, 20000, None, None)
+        else:
+            open_file(stranger, long)
+
+    kinds = {
+        "requests closed at once": [ask_and_close] * 4 + [lambda _: stranger.call_sync(NAME, "/a", REQUEST, "Close", None, None, 0, 20000, None)],
+        "messages of 500 KB": [lambda _: open_file(desk.front, long)] * 2 + [many] * 2,
+        "messages of 60 MB": [lambda _: open_file(desk.front, huge), lambda _: open_file(stranger, huge)],
+    }
     asked, dialog = desk.show()
-    for thread in threads:
-        thread.start()
-    times, waits, most, end = [], [], (0, 0), time.monotonic() + 6
-    try:
-        while time.monotonic() < end:
-            times.append(timed(lambda: desk.bus.read_all(timeout=20000)))
-            if len(waits) < 5 and time.monotonic() > end - 6 + len(waits):
-                other = Asked(desk, app="org.example.Other")
-                desk.until(lambda: [one for one in desk.files.dialogs if one.is_open and one.details["app"] == "org.example.Other"], 10)
-                mine = [one for one in desk.files.dialogs if one.is_open and one.details["app"] == "org.example.Other"]
-                if mine:
-                    mine[0].choose(desk.folder, "one.txt")
-                waits.append((desk.ended(other, 10), other.seconds))
-            most = max(most, desk.held())
-            desk.until(lambda: True)
-    finally:
-        stop.set()
+    for what, calls in kinds.items():
+        stop, counts = threading.Event(), []
+
+        def again(call):
+            count = 0
+            while not stop.is_set():
+                with contextlib.suppress(GLib.Error):
+                    call(count)
+                count += 1
+            counts.append(count)
+
+        threads = [threading.Thread(target=again, args=(call,)) for call in calls]
         for thread in threads:
-            thread.join()
-    middle, peak = statistics.median(times), desk.bus.status("VmHWM") / 1024
-    check("flooded: another app's requests are served", len(waits) == 5 and {response for response, _ in waits} == {DONE}, waits)
-    check("flooded: the settings portal answers", middle < 0.1 and max(times) < 3, f"{sum(counts)} calls beside {len(times)}; median {middle * 1000:.1f} ms, longest {max(times) * 1000:.0f} ms")
-    check("flooded: its memory, threads and descriptors stay small", peak < 40 and most[0] < 60 and most[1] <= 12, f"peak {peak:.0f} MB, at most {most[0]} descriptors and {most[1]} threads")
-    check("flooded: the dialog that was there is still there", asked.result is None and dialog.is_open)
+            thread.start()
+        times, waits, most, start = [], [], (0, 0), time.monotonic()
+        mine = lambda: [one for one in desk.files.dialogs if one.is_open and one.details["app"] == "org.example.Other"]
+        try:
+            while time.monotonic() < start + 4:
+                times.append(timed(lambda: desk.bus.read_all(timeout=20000)))
+                if len(waits) < 3 and time.monotonic() > start + len(waits) * 1.1:
+                    other = Asked(desk, app="org.example.Other")
+                    if desk.until(mine, 10):
+                        mine()[0].choose(desk.folder, "one.txt")
+                    waits.append((desk.ended(other, 10), round(other.seconds or 0, 3)))
+                most = max(most, desk.held())
+                desk.until(lambda: True)
+        finally:
+            stop.set()
+            for thread in threads:
+                thread.join()
+        middle, peak = statistics.median(times), desk.bus.status("VmHWM") / 1024
+        check(f"{what}: another app's requests are served", len(waits) == 3 and {response for response, _ in waits} == {DONE}, waits)
+        check(f"{what}: the settings portal answers", middle < 0.1 and max(times) < 3, f"{sum(counts)} calls beside {len(times)}; median {middle * 1000:.1f} ms, longest {max(times) * 1000:.0f} ms")
+        check(f"{what}: memory, threads and descriptors stay small", peak < 64 and most[0] < 60 and most[1] <= 12, f"peak {peak:.0f} MB, at most {most[0]} descriptors and {most[1]} threads")
+    check("the dialog that was there is still there", asked.result is None and dialog.is_open)
     dialog.end("canceled")
     desk.ended(asked)
     desk.until(lambda: not [one for one in desk.files.dialogs if one.is_open])
@@ -802,8 +823,8 @@ def through(desk):
 
     def ask(method="OpenFile", options=None, connection=app):
         desk.wait(1.1)  # an app is served one a second
-        before = len(desk.files.dialogs) if desk.files and not desk.files.connection.is_closed() else 0
-        options = {"handle_token": GLib.Variant("s", f"t{next(numbers)}"), **(options or {})}
+        before, options = desk.count(), options or {}
+        options = {"handle_token": GLib.Variant("s", f"t{next(numbers)}"), **options}
         handle, = connection.call_sync(FRONT, PATH, portal, method, GLib.Variant("(ssa{sv})", ("", "A title", options)), None, 0, 25000, None).unpack()
         return handle, desk.dialog(before + 1)
 

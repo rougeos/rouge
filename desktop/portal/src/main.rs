@@ -93,7 +93,7 @@ async fn serve(mut file: watch::Receiver<Option<Appearance>>) -> Result<(), Box<
     let mut announcer = pin!(settings::announce(&emitter, file, show));
     let why = poll_fn(|context| match (closed.as_mut().poll(context), pin!(&mut dialogs).poll(context)) {
         (Poll::Ready(()), _) => Poll::Ready("the session bus went away".into()),
-        (_, Poll::Ready(ended)) => Poll::Ready(ended.unwrap_or_else(|error| format!("the file dialogs ended: {error}"))),
+        (_, Poll::Ready(ended)) => Poll::Ready(ended.unwrap_or_else(|error| format!("the file dialogs broke off: {error}"))),
         _ => announcer.as_mut().poll(context),
     });
     Err(why.await.into())
