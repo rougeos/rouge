@@ -173,8 +173,9 @@ pub(crate) fn after_build(h: &Host, cx: &mut Cx<Host>) {
 }
 
 /// The inspect interface's `window` request: the title bar the app asked for, whether that
-/// changed the window here (`frameless`), the frames of its own controls over the content, and
-/// what draws it (`drawnOn`, as of the last build).
+/// changed the window here (`frameless`), its shape and its material as told to our compositor
+/// (null where nothing is asked), the frames of its own controls over the content, and what draws
+/// it (`drawnOn`, as of the last build).
 pub(crate) fn report() -> serde_json::Value {
     #[cfg(target_os = "macos")]
     let (controls, full_screen) = macos::controls();

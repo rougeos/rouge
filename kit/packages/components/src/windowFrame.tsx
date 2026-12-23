@@ -140,7 +140,10 @@ const Frame = tiwi.view`
   ${{
     layout: {
       divided: "bg-surface-1",
-      unified: "bg-chrome translucent:bg-material",
+      unified: `
+        bg-chrome
+        translucent:bg-material
+      `,
       "unified-surface-3": "bg-surface-3",
       "unified-material": "",
     },
