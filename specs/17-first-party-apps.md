@@ -44,6 +44,12 @@ Size a new image window around the picture where it fits. Center a small picture
 
 The second document and initial PDF window remain open in Q512. A restored window uses its saved placement under D501.
 
+## Browsing the Store
+
+T889 follows the source and app ID from the catalog to the app page. The same ID can appear in two sources. The system service supplies the catalog location and the details of a specific build. T516 plans read-only catalog access for the signed Store. The sandboxed launch still needs verification.
+
+Two questions remain open. Should the Store keep a searchable index in its own cache between launches (Q522, T892)? When may it fetch screenshots from another server (Q523, T893)? The sample uses local artwork.
+
 ## Installing and updating apps
 
 [The Store’s Install button starts installation](../decisions/D410-the-store-installs-without-a-system-question.md). Put it on the app’s page. Selecting a search result opens that page. The service checks the signed Store. First-launch permission questions still apply. Store removal keeps saved data. Files and Settings can [ask whether to remove it](../decisions/D520-files-app-removal.md).
