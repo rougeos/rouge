@@ -505,7 +505,7 @@ the same under ours. The session sets `KIT_NEW_INSTANCE=test` (tests/lib/session
 every other check's starts of one app are processes of their own; `launches` unsets it.
 
 `launch-token` (T511: a press in a bar brings an open app's window forward, and the same start without
-the press's token does not) took 7 s on the remote machine (20261223-085312-84dc), its own build of
+the press's token does not; T773: so does a start by the app's id, `startApp`, running or not) took 7 s on the remote machine (20261223-085312-84dc), its own build of
 the app included. It needs our compositor and is in shard 2; without the binary it is UNJUDGED.
 
 `menubar` (T430: the menu bar as it ships, under sway, read from the display's pixels) took 14 s
