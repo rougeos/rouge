@@ -5,7 +5,7 @@ status: done
 owner: t369-scroll
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T19:34Z
+updated: 2026-12-23T20:08Z
 ---
 
 ## Goal
@@ -54,6 +54,7 @@ The swipe is decided with the touchpad work (T271, T479): which gesture, and how
   - The branch now has tree D's base (1b68b3563). On that joined tree only the unit tests and the types have run.
 - 2026-12-23T19:34Z checked: The mouse's back and forward buttons run the app's Back and Forward commands, with a check on Linux and macOS
 - 2026-12-23T19:34Z done
+- 2026-12-23T20:08Z Alt+Left and Alt+Right run Back and Forward outside macOS, on main in edda5da46. A focused text keeps them. The sideways swipe is T973.
 
 ## Result
 

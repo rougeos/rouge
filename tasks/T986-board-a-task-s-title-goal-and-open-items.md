@@ -1,12 +1,11 @@
 ---
 id: T986
 title: Board: a task's title, goal and open items can be reworded with the tool
-status: in-progress
+status: done
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T19:34Z
-blocked: waits for the landing of tools/task reword (kit/t986-reword), then the coordinator's word to put the twelve texts in
+updated: 2026-12-23T19:36Z
 ---
 
 ## Goal
@@ -17,9 +16,9 @@ Read in T982: nine old kit tasks need a new text.
 
 ## Done when
 
-- [ ] tools/task reword ID changes the title, the goal or one open item; the old words go into the log, and it refuses to change a ticked item, a closed task or words of the owner's in quotes
-- [ ] Tests, the text in specs/14-task-board.md, and the other coordinators told
-- [ ] The nine tasks of T982's table have goals that are true today
+- [x] tools/task reword ID changes the title, the goal or one open item; the old words go into the log, and it refuses to change a ticked item, a closed task or words of the owner's in quotes
+- [x] Tests, the text in specs/14-task-board.md, and the other coordinators told
+- [x] The nine tasks of T982's table have goals that are true today
 
 ## Log
 
@@ -34,3 +33,15 @@ Read in T982: nine old kit tasks need a new text.
   - They go in on the coordinator's word, after the landing.
 - 2026-12-23T19:21Z blocked: waits for the landing of tools/task reword (kit/t986-reword), then the coordinator's word to put the twelve texts in
 - 2026-12-23T19:34Z The command is on main (b7b300fd6), the same as on the branch. The new texts wait for the coordinator's word.
+- 2026-12-23T19:36Z unblocked
+- 2026-12-23T19:36Z checked: The nine tasks of T982's table have goals that are true today
+- 2026-12-23T19:36Z The twelve texts are on the board, written with the command: 12 goals, 3 titles and 7 open items.
+  - Each task's old words were compared with its file from before: every line is still there, in the log.
+  - T222 stays one task; its goal and its third item say that the password field's name is T984.
+- 2026-12-23T19:36Z checked: tools/task reword ID changes the title, the goal or one open item; the old words go into the log, and it refuses to change a ticked item, a closed task or words of the owner's in quotes
+- 2026-12-23T19:36Z checked: Tests, the text in specs/14-task-board.md, and the other coordinators told
+- 2026-12-23T19:36Z done
+
+## Result
+
+On main in b7b300fd6. The twelve texts are on the board in new words, the old ones kept in each log; the other coordinators know of the command.
