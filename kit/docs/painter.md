@@ -45,7 +45,8 @@ painter.serve("rouge", request => {
   shadow's `corner` (the nine-slice corner, at most half the smaller side) and `reach` (how far it
   reaches outside the window, at most `corner`); a cursor's `hotspot`. `paint` may be async. A
   `paint` that throws is answered as failed, with its message; the compositor draws its own piece
-  in its place.
+  in its place, and does not ask for that one again while the set is the same; the rest of the set
+  comes in without it.
 - **Sets**: `painter.use(name)` names another set while serving (a set's name is 1 to 64 letters,
   digits, `.`, `_` or `-`). At most four names in ten seconds, the first included; a fifth throws
   here rather than reaching the compositor.

@@ -1250,10 +1250,15 @@ What a client can and cannot do today:
   pool was made smaller; a bad set name (1 to 64 letters, digits, `.`, `_`, `-`); more than 4
   hellos in 10 s; a second bind. Sizes are checked before a byte is read; the copy goes into
   memory allocated before the pool is touched, by raw copies, and the buffer is released at once.
-  The painter has at most 32 questions open, closed after 5 s by one timer. The store holds at
+  The painter has at most 32 questions open, closed after 5 s by one timer; at most 16 of them are
+  titles, so that an app that changes its title without end leaves the rest to everyone else, and
+  the piece that has waited longest is asked first. A question counts until it is answered or its
+  time is over, also when nobody wants the piece any more: the painter still paints it. The store holds at
   most 104 MiB (its worst case: two sets of 48 pieces of 1 MiB and a spinner's sheet each; a
   desktop uses a few MiB), pieces
-  not shown dropped first; a coming set it cannot hold is abandoned. Strings from the painter are
+  not shown dropped first; a piece it cannot hold is refused, as one the painter fails or is late
+  with: its fallback is drawn, the set comes in without it, and the same painter is not asked for
+  it again (T867). Strings from the painter are
   logged escaped, then cut to 256 bytes; a title is at most 512 bytes and only ever drawn as text.
 - Reading a client's shared memory. Our code reads a client's pool in two places, both through
   Smithay's `with_buffer_contents`: the painter's pieces (`painter.rs`, `copy`) and the corners of
@@ -1669,8 +1674,12 @@ error with its code, one log line a time, and the painter is started again; a po
 under its piece, 96 times by 24 painters, is a protocol error each time and the compositor's
 memory does not grow; before any piece the fallback is drawn; a new painter replaces the old one,
 whose late answers are ignored, and its set comes all at once (pictures every 100 ms show no mix);
-a `failed`, a question left unanswered (its late answer dropped without an error), and a hello of
-the set shown each give up a coming set and keep the one shown; a painter that destroys its link
+a set of which every piece is refused, and one whose painter then names the set shown, leave the
+one shown; one refused picture, one late picture and one the store has no room for (T867, over a
+set shown and as the first set) each leave the set to come in whole but for that one, and a piece
+shown afterwards is painted; a late picture is used when it comes, a refused one is asked for once,
+also when it leaves the screen and comes back; with 120 titles asked and none answered a button is
+painted at once; a painter that destroys its link
 and binds again, and a replaced painter that binds again, are each `already_bound` (the new
 painter's set comes in untouched); with 40 pieces shown and the first 32 answers failed, the last
 8 are asked and placed on a still screen; a second answer to a question is dropped, and a piece
