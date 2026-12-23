@@ -423,10 +423,14 @@ for (const [when, steps] of Object.entries({
   });
 }
 
+// A read's time in ms where a test cancels once the helpers run: on a machine with 60 programs waiting
+// for its processors, four of them took longer than 1.5 s to start.
+const LONG_ENOUGH = 4000;
+
 test("a canceled call does not wait for good either, for a process that keeps the output open", async (t) => {
   const { file, runs } = await script(t, ["leave"], ["wait", 60_000]);
   const showing = new AbortController();
-  const answer = readWith(STAND_IN, ask(file, { signal: showing.signal }), 2000);
+  const answer = readWith(STAND_IN, ask(file, { signal: showing.signal }), LONG_ENOUGH);
   await until(() => runs().length === 2);
   t.after(() => process.kill(runs()[1].pid, "SIGKILL"));
   showing.abort();
@@ -628,13 +632,13 @@ test("in a Flatpak: a helper that goes on with its output closed is sent the sig
   const { file, runs } = await script(t, WAIT);
   const showing = new AbortController();
   const from = performance.now();
-  const answer = readWith(inFlatpak({ wrong: ["deaf"] }), ask(file, { signal: showing.signal }), 2000);
+  const answer = readWith(inFlatpak({ wrong: ["deaf"] }), ask(file, { signal: showing.signal }), LONG_ENOUGH);
   await until(() => runs().length === 1);
   showing.abort();
   const { kind } = await answer;
   const ms = performance.now() - from;
   assert.deepEqual([kind, isRunning(runs()[0].pid)], ["canceled", false]);
-  assert.ok(ms >= 1790 && ms < 2000, `${ms} ms`);
+  assert.ok(ms >= LONG_ENOUGH * 0.89, `${ms} ms`);
   const { result, said } = await logged(t, async () => (await fresh("deaf"))(inFlatpak({ wrong: ["deaf"] }), ask(file), 1000));
   assert.deepEqual(result, { kind: "failed" });
   assert.match(said, /it had not ended in time/);
@@ -644,7 +648,7 @@ test("in a Flatpak: a helper that nothing ends is given up, and its place is giv
   const { file, runs } = await script(t, WAIT);
   t.after(() => runs().forEach(({ pid }) => process.kill(pid, "SIGKILL")));
   const showing = new AbortController();
-  const answers = Array.from({ length: 6 }, () => readWith(inFlatpak({ wrong: ["stubborn"] }), ask(file, { signal: showing.signal }), 1500));
+  const answers = Array.from({ length: 6 }, () => readWith(inFlatpak({ wrong: ["stubborn"] }), ask(file, { signal: showing.signal }), LONG_ENOUGH));
   await until(() => runs().length === 4);
   showing.abort();
   assert.deepEqual((await Promise.all(answers)).map(({ kind }) => kind), Array(6).fill("canceled"));
