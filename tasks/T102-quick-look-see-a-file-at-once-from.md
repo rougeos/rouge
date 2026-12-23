@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-23T09:16Z
+updated: 2026-12-23T09:51Z
 ---
 
 ## Goal
@@ -165,3 +165,9 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
   - snapshots: a sample file name tipped the centering check by 0.9 pt. The sample is renamed, the check is unchanged.
   - An item's open is now given a signal that fires when it is no longer shown, with two tests.
   - main is merged. Type check clean, 161 Node tests pass. The two fixes are not yet shown by a run: job 20261223-091611-cb91 at 880076193.
+- 2026-12-23T09:51Z The panel takes decoded pixels (T642 is on main); committed in the work folder, not pushed yet
+  - The thumbnail is a DecodedImage. The file's picture is pixels with the size of the file's own picture, or the file's bytes until T681.
+  - Pixels replace the thumbnail in the frame that is given them. A new test shows it and fails without the change.
+  - The canvas samples are drawn as pixels, when an entry is first shown.
+  - Type check clean, 173 Node tests pass. Nothing native has run on it.
+  - It is pushed once job 20261223-091611-cb91 has been read; the job was 6th in line.
