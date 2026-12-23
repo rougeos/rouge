@@ -3,7 +3,7 @@
 //! T144) and seen to fail on it before the rule was written (T213's log).
 
 use super::*;
-use crate::rule::{cgroup_path, classify};
+use crate::rule::{cgroup_path, classify, has_flatpak_mark};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io::Write;
@@ -13,11 +13,18 @@ use std::time::{Duration, Instant};
 const APP: &str = "/user.slice/user-1000.slice/user@1000.service/app.slice/app-org.example.Editor-1.scope";
 const OTHER: &str = "/user.slice/user-1001.slice/user@1001.service/app.slice/app-org.example.Other-2.scope";
 
+/// Mount lists as the kernel writes them: outside a sandbox, and inside one
+/// (Flatpak binds a file of its own over `/.flatpak-info`).
+const HOST_MOUNTS: &str = "28 1 0:27 / / ro,relatime shared:1 - overlay composefs ro\n41 28 0:36 / /tmp rw,nosuid shared:19 - tmpfs tmpfs rw\n";
+const BOXED_MOUNTS: &str = "600 512 0:71 /newroot / rw,nosuid,nodev,relatime - tmpfs tmpfs rw,uid=1000\n\
+    611 600 0:71 /bindfileK2XW02 /.flatpak-info ro,nosuid,nodev,relatime - tmpfs tmpfs rw,uid=1000\n";
+
 /// A fake kernel: what each call answers, and a log of the calls.
 struct Fake {
     infos: RefCell<Vec<io::Result<Info>>>,
     cgroup: io::Result<Vec<u8>>,
     ids: HashMap<String, u64>,
+    mounts: io::Result<Vec<u8>>,
     calls: RefCell<Vec<String>>,
     max_asked: RefCell<Option<usize>>,
 }
@@ -29,7 +36,7 @@ fn e(code: i32) -> io::Error {
 impl Fake {
     fn new(infos: Vec<io::Result<Info>>, cgroup: &str) -> Fake {
         let ids = [(APP, 10u64), (OTHER, 11), ("/system.slice/foo.service", 12)].iter().map(|(p, i)| (p.to_string(), *i)).collect();
-        Fake { infos: RefCell::new(infos), cgroup: Ok(format!("0::{cgroup}\n").into_bytes()), ids, calls: RefCell::default(), max_asked: RefCell::default() }
+        Fake { infos: RefCell::new(infos), cgroup: Ok(format!("0::{cgroup}\n").into_bytes()), ids, mounts: Ok(HOST_MOUNTS.into()), calls: RefCell::default(), max_asked: RefCell::default() }
     }
 }
 
@@ -47,6 +54,15 @@ impl Kernel for Fake {
         self.calls.borrow_mut().push(format!("read /proc/{pid}/cgroup"));
         *self.max_asked.borrow_mut() = Some(max);
         match &self.cgroup {
+            Ok(b) if b.len() > max => Err(io::Error::new(io::ErrorKind::InvalidData, "long")),
+            Ok(b) => Ok(b.clone()),
+            Err(x) => Err(e(x.raw_os_error().unwrap_or(libc::EIO))),
+        }
+    }
+    fn read_mounts(&self, pid: i32, max: usize) -> io::Result<Vec<u8>> {
+        self.calls.borrow_mut().push(format!("read /proc/{pid}/mountinfo"));
+        *self.max_asked.borrow_mut() = Some(max);
+        match &self.mounts {
             Ok(b) if b.len() > max => Err(io::Error::new(io::ErrorKind::InvalidData, "long")),
             Ok(b) => Ok(b.clone()),
             Err(x) => Err(e(x.raw_os_error().unwrap_or(libc::EIO))),
@@ -808,5 +824,136 @@ mod state {
         for bad in [None, Some(""), Some("var/lib/x"), Some("/var/lib/a:/var/lib/b")] {
             assert!(f(bad.map(Into::into)).is_err(), "{bad:?}");
         }
+    }
+}
+
+// The second sign (T807). A caller is an app when its control group and its
+// mounts both say so, the person's when neither does, and refused otherwise.
+mod second_sign {
+    use super::*;
+
+    fn boxed() -> Caller {
+        Caller { uid: 1000, kind: Kind::User { sandbox: Sandbox::Flatpak { app_id: "org.example.Editor".into() } } }
+    }
+
+    fn kernel(mounts: &str) -> Fake {
+        let mut k = Fake::new(vec![info(4242, 1000, 10), info(4242, 1000, 10)], APP);
+        k.mounts = Ok(mounts.into());
+        k
+    }
+
+    #[test]
+    fn both_signs_or_neither() {
+        assert_eq!(confirm(&kernel(HOST_MOUNTS), Ok(()), &caller_of(1000)), Ok(()));
+        assert_eq!(confirm(&kernel(BOXED_MOUNTS), Ok(()), &boxed()), Ok(()));
+        let r = confirm(&kernel(BOXED_MOUNTS), Ok(()), &caller_of(1000)).unwrap_err();
+        assert_eq!(r.reason(), "in an app's sandbox and in no app's scope");
+        let r = confirm(&kernel(HOST_MOUNTS), Ok(()), &boxed()).unwrap_err();
+        assert_eq!(r.reason(), "in an app's scope and in no app's sandbox");
+        // Whoever it runs as.
+        let system = Caller { uid: 850, kind: Kind::System { unit: "x.service".into() } };
+        for c in [caller_of(0), system] {
+            let k = |mounts: &str| {
+                let mut k = Fake::new(vec![info(4242, c.uid, 10), info(4242, c.uid, 10)], APP);
+                k.mounts = Ok(mounts.into());
+                k
+            };
+            assert_eq!(confirm(&k(HOST_MOUNTS), Ok(()), &c), Ok(()));
+            assert!(confirm(&k(BOXED_MOUNTS), Ok(()), &c).is_err());
+        }
+    }
+
+    // As in the first check: no answer is a refusal, and so is a caller that
+    // ended or changed while its mounts were read (its number may by then be
+    // another process's).
+    #[test]
+    fn what_cannot_be_read_is_refused() {
+        let me = caller_of(1000);
+        assert!(confirm(&kernel(HOST_MOUNTS), Err::<(), _>(e(libc::ENOPROTOOPT)), &me).is_err());
+        let mut k = kernel(HOST_MOUNTS);
+        k.mounts = Err(e(libc::EACCES));
+        assert!(confirm(&k, Ok(()), &me).is_err());
+        assert!(confirm(&kernel(""), Ok(()), &me).is_err(), "a process with no mounts has ended");
+        let mut k = kernel(HOST_MOUNTS);
+        k.infos = RefCell::new(vec![info(4242, 1000, 10), Err(e(libc::ESRCH))]);
+        assert!(confirm(&k, Ok(()), &me).is_err());
+        let mut k = kernel(HOST_MOUNTS);
+        k.infos = RefCell::new(vec![info(4242, 1000, 10), info(4242, 0, 10)]);
+        assert!(confirm(&k, Ok(()), &me).is_err());
+        let mut k = kernel(HOST_MOUNTS);
+        k.infos = RefCell::new(vec![info(4242, 1001, 10), info(4242, 1001, 10)]);
+        assert!(confirm(&k, Ok(()), &me).is_err(), "not the user the first check found");
+        let mut k = kernel(HOST_MOUNTS);
+        k.infos = RefCell::new(vec![info(0, 1000, 10), info(0, 1000, 10)]);
+        assert!(confirm(&k, Ok(()), &me).is_err());
+        // Bounded, and asked for no more than the bound.
+        let k = kernel(&HOST_MOUNTS.repeat(MOUNTS_MAX / HOST_MOUNTS.len() + 1));
+        assert!(confirm(&k, Ok(()), &me).is_err());
+        assert_eq!(*k.max_asked.borrow(), Some(MOUNTS_MAX));
+    }
+
+    // The mark is the mount point itself, whole, and nothing that only
+    // looks like it: a mount's root and its source can hold any text, and a
+    // person can have a file of that name.
+    #[test]
+    fn the_mark_is_the_mount_point_alone() {
+        let line = |root: &str, at: &str, source: &str| format!("28 1 0:27 / / ro - overlay o ro\n30 28 0:5 {root} {at} rw shared:2 - tmpfs {source} rw\n");
+        assert_eq!(has_flatpak_mark(line("/x", "/.flatpak-info", "x").as_bytes()), Some(true));
+        // As the kernel would write it, were a character of it escaped.
+        assert_eq!(has_flatpak_mark(line("/x", r"/\056flatpak-info", "x").as_bytes()), Some(true));
+        assert_eq!(has_flatpak_mark(line("/x", "/x", "/.flatpak-info").as_bytes()), Some(false), "the source alone");
+        assert_eq!(has_flatpak_mark(line("/.flatpak-info", "/x", "x").as_bytes()), Some(false), "the root alone");
+        for at in ["/home/a/user/.flatpak-info", "/.flatpak-info/x", r"/.flatpak-info\040x", r"/x\040/.flatpak-info", "/.flatpak-infos", r"/\134056flatpak-info"] {
+            assert_eq!(has_flatpak_mark(line("/.flatpak-info", at, "/.flatpak-info").as_bytes()), Some(false), "{at}");
+        }
+        // Not text elsewhere (a file system's own name): still read.
+        assert_eq!(has_flatpak_mark(b"28 1 0:27 / /\xff ro - x x x\n"), Some(false));
+    }
+
+    // A list that is not a whole one tells nothing, wherever it is cut.
+    #[test]
+    fn a_list_that_is_not_whole_tells_nothing() {
+        for bad in ["", "\n", "28 1 0:27 /\n", "28 1 0:27 / /\n", "28 1 0:27 / / ro\n", "28 1 0:27 / / ro shared:1\n",
+                    "28 1 0:27 / / ro - x x x\n\n30 28 0:5 / /x rw - x x x\n", "28 1 0:27 / /x\\04 ro - x x x\n", "28 1 0:27 / /x\\09a ro - x x x\n",
+                    "28 1 0:27 / /x\\777 ro - x x x\n"] {
+            assert_eq!(has_flatpak_mark(bad.as_bytes()), None, "{bad:?}");
+        }
+        assert_eq!(has_flatpak_mark(BOXED_MOUNTS.trim_end().as_bytes()), None, "cut in its last line");
+        assert!(confirm(&kernel(BOXED_MOUNTS.trim_end()), Ok(()), &boxed()).is_err());
+        assert!(confirm(&kernel(HOST_MOUNTS.trim_end()), Ok(()), &caller_of(1000)).is_err());
+    }
+
+    // The service's own loop: a caller whose second sign fails is sent the
+    // refusal, and the handler never sees it.
+    #[test]
+    fn a_refused_second_sign_never_reaches_the_handler() {
+        use std::io::Read;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let handled = std::sync::Arc::new(AtomicUsize::new(0));
+        let h = handled.clone();
+        let handler = crate::serve::confirmed(
+            b"no".to_vec(),
+            |_, c| if c.uid() == 1000 { Err(refuse("x")) } else { Ok(()) },
+            move |_, _| {
+                h.fetch_add(1, Ordering::SeqCst);
+            },
+        );
+        let (a, mut b) = UnixStream::pair().unwrap();
+        handler(a, caller_of(1000));
+        let mut got = Vec::new();
+        b.read_to_end(&mut got).unwrap();
+        assert_eq!((got.as_slice(), handled.load(Ordering::SeqCst)), (&b"no\0"[..], 0));
+        let (a, _b) = UnixStream::pair().unwrap();
+        handler(a, caller_of(1001));
+        assert_eq!(handled.load(Ordering::SeqCst), 1);
+    }
+
+    // The real kernel, about this process: no app's sandbox.
+    #[test]
+    fn the_real_kernel_lists_this_process_mounts() {
+        use std::os::fd::AsFd;
+        let (a, _b) = UnixStream::pair().unwrap();
+        let me = caller_of(unsafe { libc::geteuid() });
+        assert_eq!(confirm(&sys::Real, sys::peer_pidfd(a.as_fd()), &me), Ok(()));
     }
 }

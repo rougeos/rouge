@@ -13,6 +13,8 @@ part SV, on the TEST image, which carries rouge-example.
                                          and close; prints how many
     service-guest.py moved TARGET METHOD (as a user) move into the user's
                                          own cgroup TARGET, then call
+    service-guest.py boxed METHOD        (as a user) call from a sandbox made
+                                         as Flatpak makes one, with no scope
 
 Prints one JSON object on its last line: {"results": [[id, passed, evidence],
 ...], "carry": {...}}. A result passes only when every one of its mandatory
@@ -318,7 +320,7 @@ def before(user, other, out_user, never_user):
     V = Verdicts({
         "SV1": ["count", "status", "uid", "caps", "nnp", "seccomp", "score", "passwd", "folder"],
         "SV2": ["a1", "a2", "other", "root", "reset", "a3", "other2"],
-        "SV3": ["nobody", "nobody-log", "reset", "reset-log", "fp", "fp-moved", "fp-log"],
+        "SV3": ["nobody", "nobody-log", "reset", "reset-log", "fp", "fp-moved", "fp-log", "boxed", "boxed-log"],
         "SV4": ["session", "session-reset", "app", "app-reset", "logs"],
         "SV5": ["start", "modes", "reply", "service-mac", "user-mac", "root", "core", "filter", "after"],
         "SV6": ["c1", "restart", "c2", "pid-restart", "kill", "c3", "pid-kill", "secret"],
@@ -377,8 +379,10 @@ def before(user, other, out_user, never_user):
 
     # SV3: refusals, each proved by the service's own log line (its class
     # for the caller), not by the shared NotAllowed alone. A system unit as
-    # nobody; the user asking for root's call; a process in a Flatpak-named
-    # scope (a sandbox: it may only lose rights). SV2 is the control.
+    # nobody; the user asking for root's call; and a caller with one of the
+    # two signs of an app and not the other (T807): a process in a
+    # Flatpak-named scope but in no sandbox, and one in a sandbox but in no
+    # such scope. SV2 is the control.
     mark = journal_mark()
     rc, n, _ = sh(f"systemd-run --wait -q -P -p User=nobody /usr/bin/python3 -I {ME} client Count", 60)
     nobody = last_json(n)
@@ -392,7 +396,14 @@ def before(user, other, out_user, never_user):
     fp = user_json(user, f"moved {mgr}/app.slice/app-flatpak-org.example.Fake-1.scope Count")
     V.note("SV3", "fp", fp.get("error") == NA, fp)
     V.note("SV3", "fp-moved", fp.get("moved_to", "").endswith("/app-flatpak-org.example.Fake-1.scope"), fp.get("moved_to"))
-    V.note("SV3", "fp-log", *logged(mark, f"rouge-example: uid {uid} (sandbox org.example.Fake): Count refused"))
+    V.note("SV3", "fp-log", *logged(mark, f"uid {uid}: caller refused: in an app's scope and in no app's sandbox (1 refused so far)"))
+    main0, mark = main_pid(), journal_mark()
+    # The crate logs the first of its refusals and one in a hundred: a fresh
+    # start of the service makes this one the first.
+    rc, _, err = sh(f"systemctl restart {UNIT}")
+    bx = user_json(user, "boxed Count")
+    V.note("SV3", "boxed", rc == 0 and main_pid() != main0 and bx.get("info") is True and bx.get("error") == NA, f"{bx} {err}")
+    V.note("SV3", "boxed-log", *logged(mark, f"uid {uid}: caller refused: in an app's sandbox and in no app's scope (1 refused so far)"))
 
     # SV4: the forged control group of T213. The user's process moves itself
     # into session.slice and into a scope named after a system app; the move
@@ -880,6 +891,20 @@ def moved(target, method):
     print(json.dumps(r))
 
 
+def boxed(method):
+    """The call from inside a sandbox with Flatpak's mark, a file bound over
+    /.flatpak-info, made in this process's own control group."""
+    r, w = os.pipe()
+    os.write(w, b"[Application]\nname=org.example.Fake\n")
+    os.close(w)
+    os.set_inheritable(r, True)
+    os.execv("/usr/bin/bwrap", [
+        "bwrap", "--tmpfs", "/", "--ro-bind", "/usr", "/usr", "--ro-bind", "/etc", "/etc", "--ro-bind", "/run", "/run",
+        "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
+        "--proc", "/proc", "--dev", "/dev", "--ro-bind", ME, "/service-guest.py", "--ro-bind-data", str(r), "/.flatpak-info",
+        "/usr/bin/python3", "-I", "/service-guest.py", "in-box", method])
+
+
 def main():
     cmd = sys.argv[1]
     if cmd == "client":
@@ -891,6 +916,15 @@ def main():
         churn(sys.argv[2])
     elif cmd == "moved":
         moved(sys.argv[2], sys.argv[3])
+    elif cmd == "boxed":
+        boxed(sys.argv[2])
+    elif cmd == "in-box":
+        try:
+            r = call(sys.argv[2])
+        except OSError as e:
+            r = {"oserror": str(e)}
+        r["info"] = os.path.exists("/.flatpak-info")
+        print(json.dumps(r))
     elif cmd == "before":
         res, carry = before(*sys.argv[2:6])
         print(json.dumps({"results": res, "carry": carry}))

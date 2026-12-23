@@ -1324,9 +1324,9 @@ SV_TITLES = {
     "SV2": ("Answers the callers it should", "each reply whole and exact: a user's process counts 'user' n then n+1, a "
             "second user counts 1 apart, root counts, Reset empties every counter (the user and the second user at 1 "
             "again)"),
-    "SV3": ("Refuses the callers it should", "a system unit as nobody, the user asking for root's call, and a process in a "
-            "Flatpak-named scope get NotAllowed, each with the service's own log line naming its class (system, user, "
-            "sandbox of that app); fails if SV2, the control, failed"),
+    "SV3": ("Refuses the callers it should", "a system unit as nobody, the user asking for root's call, and a caller with one "
+            "sign of an app and not the other (in a Flatpak-named scope but in no sandbox; in a sandbox but in no scope) get "
+            "NotAllowed, each with the service's own log line saying why; fails if SV2, the control, failed"),
     "SV4": ("A forged control group gains nothing", "a user's process that moved itself into session.slice and into a scope "
             "named after a system app (the move seen to succeed) is still 'user' and still refused root's call (logged "
             "twice); fails if SV2 failed"),
