@@ -196,6 +196,11 @@ impl Program {
         (programs.into_iter().map(|(_, effect)| effect).collect(), of_roots)
     }
 
+    /// Deletes a window that the interface has taken out of the tree ([`Tree::left`]).
+    pub(crate) fn let_go(&self, window: NodeId) {
+        self.tree.borrow_mut().let_go(window);
+    }
+
     /// Notes what a batch says of the app's one window beside the tree.
     fn hear(&self, b: &Batch) {
         let (loading, controls, content_size, min_size, first_size) = (b.loading, b.controls, b.content_size, b.min_size, b.first_size);
@@ -773,15 +778,15 @@ mod tests {
     #[test]
     fn what_a_batch_came_to() {
         let host = Host::default();
-        let a = host.program.apply(ops(r#"[["c",1,"input",{}],["a",0,1,0]]"#));
-        assert!(!a.emptied);
-        assert_eq!((a.effects, a.touched), (vec![(Place::Root(ROOT), Effect::InputCreated(1))], vec![ROOT]));
-        assert!(host.program.apply(ops(r#"[["d",0,1]]"#)).emptied);
-        // Nothing was there to go.
-        assert!(!host.program.apply(Vec::new()).emptied);
-        let a = host.program.apply(ops(TWO));
-        assert_eq!(a.touched, [1, 3]);
-        assert_eq!(a.effects, [(Place::Root(1), Effect::InputCreated(2)), (Place::Root(3), Effect::InputCreated(4))]);
+        let came_to = |batch: &str| {
+            host.program.apply(ops(batch));
+            let (programs, effects) = host.program.take_effects();
+            (programs, effects, host.program.tree.borrow_mut().take_touched())
+        };
+        assert_eq!(came_to(r#"[["c",1,"input",{}],["a",0,1,0]]"#), (vec![], vec![(Place::Root(ROOT), Effect::InputCreated(1))], vec![ROOT]));
+        // What was in it is gone for the whole program.
+        assert_eq!(came_to(r#"[["d",0,1]]"#).0, vec![Effect::Deleted(vec![1])]);
+        assert_eq!(came_to(TWO), (vec![], vec![(Place::Root(1), Effect::InputCreated(2)), (Place::Root(3), Effect::InputCreated(4))], vec![1, 3]));
     }
 
     #[test]

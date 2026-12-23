@@ -600,7 +600,7 @@ impl Backend for RuneBackend {
         if let Some(h) = HANDLE.get().filter(|_| !shell::active()) {
             h.app.update_if(windows::connected);
         }
-        unfinished::set(None);
+        unfinished::set(None, None);
         busy::connected();
     }
 
