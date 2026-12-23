@@ -202,8 +202,13 @@ right. `/tmp` is shared by the copies too.
 - a path of the sandbox itself: `/app` and `/usr` may be another version's, `/proc` is each one's own.
 
 The running copy judges each path itself, as today, and answers `Unreadable`. Nothing is passed on
-unjudged. To check: that the entry of an app with `%F`, exported by Flatpak, asks for the portal's
-paths.
+unjudged.
+
+**Tried by the base system on the lab machine, with a stand-in app (T701, 2026-12-23):** an exported
+entry with `%F` gives the portal's path, and the open copy can read it. **It can also write through it:**
+Flatpak always asks for both. Whoever opens the file can give the right to read alone, by asking the
+portal for the document itself before it starts the entry. Which apps get which is the owner's to say
+(T625).
 
 ## A program of the image with a private `/tmp`
 
@@ -279,8 +284,9 @@ and they refuse whoever they cannot read.
    `UnknownCaller`, and not remembered. Each look counts against `Questions`.
 4. **The second connection to the bus is not opened in a sandbox,** nor its process descriptors asked
    for: nothing there uses them. `GetId` is the one question added. The bus library sends one question
-   at a time, so it is a trip of its own; the connection not made saves more. The checks give the time
-   a start's claim takes with the rule and without it.
+   at a time, so it is a trip of its own; the connection not made pays for it. Measured without
+   Flatpak's proxy (aarch64, the middle of 7 starts each): the claim takes 0.34 ms with the rule and
+   0.33 ms without it. Behind the proxy it is not measured.
 5. **At the owner's end** the name is let go first, and the file removed after. The other way round, a
    second copy would meet an owner that is not listed.
 6. **The file belongs to the claim, not to the call.** It goes on every way out that does not own the
@@ -308,6 +314,7 @@ and they refuse whoever they cannot read.
 - old files are never removed: 7 fails;
 - the id is not compared, or the folder's mode: 8 fails;
 - all copies share one key of the rate: the dozen clicks in a second fail;
+- a second start removes its file when it is answered `Ending`: the start after it is not forwarded;
 - the new rule is on outside a sandbox too: 9 fails.
 
 ## Checks

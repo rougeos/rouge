@@ -2140,8 +2140,39 @@ def copies(work):
     finally:
         s.stop()
 
-    # Starts across the app's end: one becomes the app, by way of an `Ending` or not, and is listed:
-    # a start after it is forwarded.
+    # A second start answered `Ending` asks for the name again and becomes the app: its file stays, so
+    # a third start is forwarded. The second holds its call, and the first, stopped just before it is
+    # sent, holds its ending open. A round in which the call came at another moment judges nothing.
+    hold_ms, rounds, judged = 600, [], None
+    for n in range(4):
+        root = Root(work, f"ending-{n}")
+        s = begin(f"ending-{n}", root, {"KIT_HOLD_BEFORE_RELEASE_MS": "120", "LAUNCHES_SLOW_CLOSING": "1"})
+        b = None
+        try:
+            b = Started(work, f"copies-ending-{n}-next", PLAIN, extra={**trace, "KIT_TEST_HOLD_BEFORE_SEND_MS": str(hold_ms)}, inside=root.inside)
+            is_holding = wait_for(lambda: traced(b, "hold-send"), 20, 0.002)
+            time.sleep(hold_ms / 1000 - 0.05)
+            os.kill(s.p.pid, signal.SIGTERM)
+            wait_for(lambda: owner_pid() == b.p.pid or not b.alive(), 5, 0.02)
+            time.sleep(0.2)
+            after = [r["after"] for r in traced(b, "retry")]
+            rounds.append(after)
+            if is_holding and after == ["com.rougeos.Launch.Ending"]:
+                own = unique_of(ID)
+                code, said = b.again(extra=trace)
+                judged = {"is_owner": owner_pid() == b.p.pid, "listed": root.listed(), "owner": own, "third": [code, said[-300:]], "launches": b.wait_launches(2, 3)}
+                break
+        finally:
+            s.stop()
+            if b:
+                b.stop()
+    if judged:
+        check("launches.copies.became-the-app", judged["is_owner"] and judged["listed"] == [judged["owner"]] and judged["third"][0] == 0 and bool(judged["launches"]), judged)
+    else:
+        check("launches.copies.became-the-app", False, {"why": "no round had its call answered Ending", "rounds": rounds})
+
+    # Starts across the app's end: each is delivered or becomes the app, and one after them is
+    # forwarded.
     root = Root(work, "across")
     a = begin("across", root, {"LAUNCHES_SLOW_CLOSING": "1"})
     starts = []

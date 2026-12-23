@@ -1038,9 +1038,9 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&s
         platform_data.insert("activation-token".into(), Value::Str(token.to_string()));
     }
     let Some(path) = object_path(id) else { return Forward::Done(Claim::First) };
+    hold_before_send();
     // An open answered `Busy` (the app judges another open's slow paths) is sent again to the
     // same owner, every BUSY_AGAIN_EVERY, until FORWARD_OPEN_WITHIN from the first send.
-    hold_before_send();
     let first_sent = Instant::now();
     let (e, name) = loop {
         let answer: Result<(), _> = match own {
