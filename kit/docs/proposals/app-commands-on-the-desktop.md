@@ -89,8 +89,11 @@ the key without it. The section then says that the app did not answer, and stays
 | Cost to the framework | one file in the backend, as for the window's shape. The renderer gives us its connection already (R) | a bus connection in each app |
 | Other makers' apps | none speaks it | some publish something (below) |
 
-For A: `rouge_commands_v1`, one object a window, with `ask`, `answer` and `run`. It is offered to every client, as the
-window's shape is, since it lets an app do nothing: it can only answer.
+For A: `rouge_commands_v1`, one object a window, with `ask`, `answer` and `run`.
+
+**The first build offers it only to programs outside a sandbox** (`NotApps` in `globals.rs`): our own apps, and the
+person's programs. An app that has it learns that the person opened the launcher while in its window, and what an
+app that is not ours gets by default is the owner's to rule (D184). Other makers' apps on our framework are part of question 1.
 
 ## Running a command
 
@@ -161,7 +164,7 @@ An app that is not asked costs nothing. The way from `ask` to the answer is not 
 - **How the app knows:** what comes over its display connection comes from its display server. Whoever stands there
   already types into the app, so this gives them nothing.
 - **A press is needed.** A fault in the shell runs nothing by itself, and one press runs one command at most.
-- **What an app learns:** that the person opened the launcher or the list while in its window. Never what they
+- **What an app that has the protocol learns:** that the person opened the launcher or the list while in its window. Never what they
   typed, nor whether a row of it was shown.
 
 **What a hostile app can do with its answer:**
@@ -215,6 +218,8 @@ Not in the first build. An app that publishes nothing is the fallback of T083 (Q
    ours instead?**
    - Why: with the proposed one, any program of the person's can run an app's commands, and it is not agreed after several years.
    - My pick: yes. Ours between our apps and our desktop, and the desktop reads what other makers publish, as a step of its own.
+   - And may another maker's app, built with our framework, have it too? It would learn each time the person opens the
+     launcher while in its window, and nothing of what they type. My pick: yes, once the first build has been used.
 2. **Which key shows the shortcuts?**
    - (a) Command-?, which on a Mac opens Help's search, and that finds menu items too. An app would no longer get that key.
    - (b) Holding Command, as on an iPad. It is easy to find, but it also opens for someone who only hesitates.
