@@ -28,11 +28,16 @@ process.env.KIT_RUNS_WITHOUT_WINDOW = "1";
 const batches = [];
 const requests = [];
 let send;
+let throwsOnce = false;
 globalThis.__kitHost = {
   connect(cb) { send = (e) => cb(JSON.stringify(e)); },
   apply(json) { batches.push(JSON.parse(json)); },
   request(json) {
     const r = JSON.parse(json);
+    if (throwsOnce) {
+      throwsOnce = false;
+      throw new Error("on purpose");
+    }
     if (["window", "unfinished", "quit"].includes(r.op)) requests.push(r);
     return "null";
   },
@@ -129,6 +134,17 @@ test("work under way is said once a change of its text, and a quit asked of it r
   assert.deepEqual(asked, ["second"]);
   setUnfinishedWork(undefined);
   assert.deepEqual(requests.slice(1), [{ op: "unfinished", summary: null }]);
+});
+
+test("work whose telling failed is told again by the next call, and so is its end", () => {
+  requests.length = 0;
+  const work = { summary: "Copying 2 items", onQuitRequest() {} };
+  for (const said of [work, undefined]) {
+    throwsOnce = true;
+    assert.throws(() => setUnfinishedWork(said), /on purpose/);
+    setUnfinishedWork(said);
+  }
+  assert.deepEqual(requests, [{ op: "unfinished", summary: "Copying 2 items" }, { op: "unfinished", summary: null }]);
 });
 
 test("a quit asked just as the work ended goes on, and quit() asks nothing", async () => {
