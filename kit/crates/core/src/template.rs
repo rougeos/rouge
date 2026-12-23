@@ -21,7 +21,8 @@
 //! `{"eq": [E, E]}`, `{"case": E, "cases": {"value": E}, "else": E}`. A string is text as is.
 //!
 //! A template node is a `view`, a `text`, an `icon` or an `image`. An icon's glyph (`{"v", "o", "f"}`, as the
-//! element's prop) may be bound, typically to a `case` choosing one glyph per value of a field;
+//! element's prop) may be bound, to a field that holds one or names it by number
+//! ([`crate::styles::Drawing`]), or to a `case` choosing one glyph per value of a field;
 //! so may whether it is drawn filled. An image draws decoded pixels only, their number usually bound
 //! (`pixels`); fitted whole (`contain`) in a box of both sides in points, it takes the picture's
 //! own shape inside that box.
@@ -36,6 +37,7 @@ use crate::image::{Fit, Named, Pixels, Source, fields_named};
 use crate::props::Props;
 use crate::protocol::Kind;
 use crate::style::{Length, Style};
+use crate::styles::{Drawing, drawing_named};
 
 /// A value computed from a record.
 #[derive(Clone, Debug, PartialEq)]
@@ -278,6 +280,14 @@ pub struct TNode {
     pub children: Vec<TNode>,
 }
 
+impl TNode {
+    /// Whether a row holds something that takes the keyboard's focus, the row included.
+    pub fn takes_focus(&self) -> bool {
+        !self.props.disabled
+            && (self.props.focusable.unwrap_or(self.on_press.is_some() || self.kind == Kind::Input) || self.children.iter().any(TNode::takes_focus))
+    }
+}
+
 #[derive(Deserialize)]
 struct Wire {
     kind: String,
@@ -434,9 +444,37 @@ pub struct ListData {
     pub version: u64,
     /// Per record, the version at which it last changed (for reusing what was built).
     pub changed: Vec<u64>,
-    /// The decoded pixels the records name, by number, each with how many fields name it: held
-    /// while one does.
-    pixels: HashMap<u64, (Arc<Pixels>, usize)>,
+    /// The decoded pixels the records name.
+    pixels: Held<Pixels>,
+    /// The drawings the records name for their icons.
+    drawings: Held<Drawing>,
+}
+
+/// What a list's records name, by number, each with how many fields name it: held while one does.
+type Held<T> = HashMap<u64, (Arc<T>, usize)>;
+
+/// One more field names `number`; `find` gives what it is when no other does.
+fn hold<T>(held: &mut Held<T>, number: u64, find: impl FnOnce() -> Option<Arc<T>>) {
+    if let Some((_, uses)) = held.get_mut(&number) {
+        *uses += 1;
+    } else if let Some(found) = find() {
+        held.insert(number, (found, 1));
+    }
+}
+
+/// One field fewer names `number`.
+fn let_go<T>(held: &mut Held<T>, number: u64) {
+    if let Some((_, uses)) = held.get_mut(&number) {
+        *uses -= 1;
+        if *uses == 0 {
+            held.remove(&number);
+        }
+    }
+}
+
+/// The numbers of the drawings that a record names in its fields.
+fn drawings_named(record: &Value) -> impl Iterator<Item = u64> + '_ {
+    record.as_object().into_iter().flat_map(|r| r.values().filter_map(drawing_named))
 }
 
 impl ListData {
@@ -448,26 +486,31 @@ impl ListData {
         }
     }
 
-    /// Replaces `delete` records from `start` with `insert` (a splice).
-    pub fn splice(&mut self, start: usize, delete: usize, insert: Vec<Value>) {
+    /// The props of the template's node `t` for a record of this list ([`TNode::props_for`]), an
+    /// icon with the drawing its record names.
+    pub fn props_for(&self, t: &TNode, rec: &Value, now_ms: f64) -> Option<Props> {
+        let mut p = t.props_for(rec, now_ms)?;
+        let named = t.bind_glyph.as_ref().and_then(|e| drawing_named(&e.eval(rec, now_ms)));
+        if let Some((d, _)) = named.and_then(|n| self.drawings.get(&n)) {
+            p.glyph = Some(d.glyph.clone());
+        }
+        Some(p)
+    }
+
+    /// Replaces `delete` records from `start` with `insert` (a splice), whose icons are among
+    /// `drawings`.
+    pub fn splice(&mut self, start: usize, delete: usize, insert: Vec<Value>, drawings: &[Arc<Drawing>]) {
         self.version += 1;
         let start = start.min(self.records.len());
         let end = (start + delete).min(self.records.len());
         let n = insert.len();
-        for id in insert.iter().flat_map(fields_named) {
-            if let Some((_, uses)) = self.pixels.get_mut(&id) {
-                *uses += 1;
-            } else if let Some(p) = crate::image::pixels(id) {
-                self.pixels.insert(id, (p, 1));
-            }
+        for record in &insert {
+            fields_named(record).for_each(|id| hold(&mut self.pixels, id, || crate::image::pixels(id)));
+            drawings_named(record).for_each(|n| hold(&mut self.drawings, n, || drawings.iter().find(|d| d.number == n).cloned()));
         }
-        for id in self.records.splice(start..end, insert).collect::<Vec<_>>().iter().flat_map(fields_named) {
-            if let Some((_, uses)) = self.pixels.get_mut(&id) {
-                *uses -= 1;
-                if *uses == 0 {
-                    self.pixels.remove(&id);
-                }
-            }
+        for record in self.records.splice(start..end, insert).collect::<Vec<_>>() {
+            fields_named(&record).for_each(|id| let_go(&mut self.pixels, id));
+            drawings_named(&record).for_each(|n| let_go(&mut self.drawings, n));
         }
         self.changed.splice(start..end, std::iter::repeat_n(self.version, n));
     }

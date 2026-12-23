@@ -29,6 +29,131 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. A curve or a duration of its own in an app fails the checks** (T291; [motion.md](motion.md)).
+  No app has one today. Name a purpose instead: `motion-resize` for a change of size, `motion-state`
+  for a color, `enter-scale exit-scale` for something that appears and leaves.
+  - Found: `transition`, `duration-*`, `ease-*`, `spring-*`, `delay-*` and `enter-delay-*` in a style,
+    a `spring` given as a prop, and curves in an app's own style sheet.
+  - One that the owner has settled is listed with its reason in
+    `packages/components/test/motion-one-offs.test.mjs`.
+
+- **Note. A window's edge is a dark line outside and a light one inside, in light as in dark**
+  (T622; [design/tokens.md](../design/tokens.md), "A window's edge is two lines").
+  - Nothing to write. An app's own window on our desktop has both lines, over whatever the app
+    draws at its edge, and neither when it fills the screen. On macOS the system draws the edge.
+  - `WindowFrame`, drawn in a page, has a white line inside in light where it had a black one. A
+    picture of a drawn window changes along its edge.
+  - An app that draws a line of its own along its window's edge takes it out.
+
+- **Note. On a Mac, an app's menus are the Mac's own** (T624;
+  [proposals/system-menus.md](proposals/system-menus.md)). Menu, ContextMenu and Select open as the
+  system's menus, with their icons, checks, shortcuts, submenus and red for a destructive item.
+  - No prop changes, and Linux draws our menus as before. So does the canvas on a Mac.
+  - A menu shows its entries as they were when it opened, and the app cannot close it. `align`
+    has no effect on it: it opens at its button's start.
+  - The inspect interface does not see such a menu. A check that opens one on a Mac starts the app
+    with `KIT_SYSTEM_MENUS=0`.
+  - A right-click in a text field opens the system's menu there too, with the app's own words.
+
+- **Note. On Linux a window's `inactive:` look follows the desktop's word, not the keyboard**
+  (T593; [backend.md](backend.md), "The active look"). Nothing to change in an app.
+  - A window that opens behind another is drawn inactive once it is shown. Before, it was drawn
+    active until the person had used it and left it.
+  - A window whose open menu loses the keyboard to another app's window is drawn inactive. Before,
+    it could stay active.
+  - A window keeps its active look while a shell piece, such as the launcher, has the keyboard, as
+    on macOS with Spotlight (D63). Before, it was drawn inactive. Its open menus still close.
+
+- **New. A window that opens at its document's size: `<Window initialContentSize>`** (T668;
+  [app-structure.md](app-structure.md#a-window-that-opens-at-its-documents-size)).
+  - `initialContentSize={{ width, height, isProportional }}` is the size of the content alone, in
+    points. The framework adds the title bar, the insets and a sidebar, keeps the window within the
+    screen and over `kit.minSize`, and shows no resize.
+  - The last size given before the window is first shown counts. Give it before the picture itself
+    where it can be read first: past 150 ms of `isLoading` the window opens at `kit.size`.
+  - An app that adds the height of our title bar to its `kit.size` by hand can stop doing it.
+  - Our compositor now tells every window a room 8 points smaller at each end of the screen, less
+    the bar and the dock: a window that keeps within it no longer touches them.
+
+- **New. Calls to the system's own services: `callService` and `followService` in `@rouge-kit/system`**
+  (T817, D237; [packages/system/README.md](../packages/system/README.md#calling-a-service-of-the-systems)).
+  One answer, or progress and then an end. No app writes socket code.
+  - A result says first whether the service may have acted: `done`, `failed` (its own error), `notSent`,
+    or `unknown`. An empty list is only ever a `done`. Nothing is sent again by itself.
+  - `appsService` is the apps service (T807): `list`, `look` and `refresh`, typed, for the App Store,
+    Settings and Files. No image has the service yet: the answer there is `notSent`, `noService`.
+  - `startFakeService` in `@rouge-kit/system/testing` stands in for a service in an app's tests.
+
+- **New. Bring an element into view, and focus the first thing in one** (T779; [protocol.md](protocol.md),
+  `rv` and `ff`). For a strip of columns, a side panel, anything that is not a list's row.
+  - `native.reveal(node)`: the smallest move that shows all of it, up and down and sideways; none if it
+    is in full view. From a layout effect, it is in view in the first frame that draws it.
+  - `native.focusFirst(node)`: the keyboard's focus to the element or the first thing inside it that can
+    take it, and the element you name into view. One call for "Right goes to the next column". It
+    resolves to `true`, or to `false` when nothing inside can take the focus, and then nothing moves.
+  - For an element that the same handler adds, give `focusFirst` its ref object:
+    `setOpen(true); native.focusFirst(ref)`. After an `await` or in a timer, call it from a layout effect.
+  - `native.show(area, "start" | "end")` now goes to the left and right ends of an area that scrolls
+    sideways only; before, it did nothing there.
+  - `native.focus(node)` still scrolls nothing: use `focusFirst` for what may be out of sight. Tab and
+    the arrow keys bring what they reach into view by themselves.
+
+- **`ToolbarTitle` leaves 2 pt more between the title and the subtitle** (T667). The subtitle's
+  capitals now start 6 pt under the title's baseline, 4 before (owner, 2026-12-23: "Title: let's do
+  2px more."). The pair stays centered on the controls' line, and a title alone does not move.
+  **Note.**
+
+- **Note. An app with no window open ends when its JavaScript thread ends** (T809;
+  [threads.md](threads.md), "When the app's worker ends"). An error that nothing catches, in a timer
+  or a promise, ends that thread. A piece of the desktop then stayed on screen and answered nothing
+  until the session ended.
+  - Its process now ends with status 1 and is started again: a piece by the compositor, an app with
+    `kit.runsWithoutWindow` by its unit.
+  - An app with its window open is as before: the window is drawn busy. A kept app ends once the
+    person closes that window.
+  - The compositor no longer gives a piece up after three restarts in a minute. It waits longer each
+    time, 30 s at most ([shell-surfaces.md](shell-surfaces.md)).
+
+- **New. The apps that run, and the processor time and memory of each: `apps.running` in
+  `@rouge-kit/system`** (T788). Read with `useSystemValue(apps.running)` in a controller of the app's: a list of
+  `{ id, cpu, memory }`, read about once a second while it is watched
+  ([README](../packages/system/README.md#appsrunning)).
+  - `cpu` is 1 for one core kept busy. Either figure is `undefined` while it is not known: show that as
+    unknown, not as 0.
+  - `noService` in a sandbox and on a Mac. No names or icons: they come with the list of installed apps (T773).
+
+- **Note. A source read in the app's own process can say `noService`** (T788): `OwnSource.observe` takes a
+  second function for it. A fake of one that ignores it keeps working.
+
+- **New. The scale of the display a component is shown on: `useDisplayScale()`** (T762;
+  `packages/react/src/displayScale.ts`). For an app that reads or makes pictures at the size they
+  are shown: a thumbnail 200 points wide is sharp at `Math.ceil(200 * useDisplayScale())` pixels. At
+  1 it is soft on a sharp display, and always at 2 it costs four times the memory on the others.
+  - A number, always: 1, 2, or one between such as 1.5. The component renders again when it
+    changes: the window moved to another display, or its display's scale changed. No other does.
+  - Before the window has its display it is the last scale known, else 1, and the component renders
+    again with the real one. So cancel the request made for the scale before (its signal).
+  - In an off-screen picture it is the picture's own. It is a controller, so a canvas entry can
+    give one with `fake(useDisplayScale, () => 2)`.
+
+- **Note. Fix: a page left and opened again quickly keeps its system values** (T793). A helper that
+  was still ending made every value of its family `unknown` again, and a second or so later the app
+  had two of them. It is no longer heard once its last watch has ended.
+  - `power.battery` finds the power service by itself when the system bus comes late or is restarted.
+  - Where the service does not say whether there is a battery, `power.battery` is `unknown`. Before,
+    it read as "no battery".
+
+
+- **Note. A commit by another connection reaches the live queries while that connection stays open**
+  (T806). On macOS an app that uses `watchExternal` saw it only when the other one closed the
+  database. On both systems one that came about a quarter of a second after another could be missed.
+  - It holds for another process and for a second connection in the same one. A write that must show
+    in the next render still goes through `run` or `transaction`.
+  - The database is watched only while a live query has a reader. The first reader gets what was
+    committed before it.
+  - Call the function `watchExternal` returns before you close the database.
+
+
 - **Note. The compositor draws the wallpaper itself, a gradient** (T810;
   [desktop/compositor/README.md](../../desktop/compositor/README.md)). A check that starts our compositor
   and reads one plain color beside or behind its windows gives it `--wallpaper none`; every check in
@@ -38,6 +163,7 @@ Each entry says what changed, and one of:
   compositor** (T668, T766). An app that runs without a window could end as its window closed, or
   as it opened the next one, with the line "the toplevel is gone" or with none. It was a fault of
   the framework. Nothing to change in an app.
+
 
 - **New. A piece of the shell that starts a program lets it come forward: `launchEnvironment()`**
   (T511; [app-structure.md](app-structure.md), "Launches"). Ask first thing in the press's handler
@@ -60,6 +186,7 @@ Each entry says what changed, and one of:
     boundary's content down, so a window in one closes, and opens again when the data comes.
   - `<ViewTransition>` draws its children and animates nothing: motion is the elements' classes.
   - A ref on a `<Fragment>` stays `null`, and the app's log says so once. Put it on an element.
+
   - Known fault: when a boundary waits the first time it is shown, the elements of React's first try
     are never given back. Avoid it in an app that stays running, until T736 lands.
 
@@ -83,7 +210,7 @@ Each entry says what changed, and one of:
   - The caller closes the file, and keeps to one request for each picture being looked at and two for
     thumbnails (`isBackground: true`).
   - It answers `unsupported` where there is no helper: on macOS, in the canvas, and in a Flatpak until
-    a later step. An app cannot read its window's scale yet; that is a task of its own.
+    a later step. The size is points times `useDisplayScale()`.
 
 - **New. `appFolders()` gives an app its own `data`, `cache` and `temporary` folders** (T757, D513), from
   `@rouge-kit/system` ([README](../packages/system/README.md#the-apps-own-folders)).
@@ -121,6 +248,31 @@ Each entry says what changed, and one of:
     First it takes one that a player sends inside its message, and a file of a sandboxed app's own;
     not a web address ([packages/system/README.md](../packages/system/README.md),
     "`player.artwork`").
+
+- **New. A cell of a Table edited in its row: `edit`** (T754; `packages/components/src/table.tsx`,
+  `TableEdit`). For a name changed where it stands, as Files' Rename:
+
+  ```tsx
+  <Table … edit={editing && {
+    row: editing.id, column: "name", label: t`Name`, text: editing.name,
+    initialSelection: { start: 0, end: stemEnd }, isInvalid, onChange, onCommit, onCancel,
+  }} />
+  ```
+
+  - It lasts as long as you give it. `onCommit(text)` comes at Return and when the focus leaves the
+    field (a press elsewhere, Tab); `onCancel` at Escape. To accept, give no `edit` any more: the
+    table has the focus again. To refuse, keep giving it: the field keeps its draft, its caret and
+    the focus, and `isInvalid` marks it. The words that say why are yours.
+  - End it in `onCommit` itself when the write takes time, and open it again if the write is refused.
+    An edit still given after a press on another row reads as refused, and that press selects nothing.
+  - `onCommit` comes for an unchanged text too. A row that leaves `rows` takes its field with it, with
+    neither call.
+  - What starts it is yours: a command on Return (`file.rename`), enabled with one row selected.
+    While it lasts, Return and Escape are the field's, and your commands of those keys do not run.
+  - The canvas has it to try: "Table: a name edited in its row".
+
+- **New. One row of a `TemplateList` drawn by React: `reactRow`** (T754;
+  [lists.md](lists.md)). For a row that needs what a template cannot express, such as a text field.
 
 - **Note. Starting an installed app again reaches the one that is open** (T661;
   [proposals/second-start.md](proposals/second-start.md)). A click on its icon arrives as an activate, a
@@ -195,6 +347,22 @@ Each entry says what changed, and one of:
 - **Note. A scroll area appears and leaves on its own motion** (T291). An `enter-*` or `exit-*` on
   a `scroll` or a virtual list that draws its scroll bar played on a spring of 0.3 s, whatever its
   `motion-*` class said. It now plays on the class, or on the default. Nothing to change in an app.
+
+- **New. To the Trash and back, never replacing anything: `moveToTrash`, `putBack` and
+  `readTrashRecord` in `@rouge-kit/fs`** (T784; [packages/fs/README.md](../packages/fs/README.md)).
+  - Over a Trash folder the app has open, in the freedesktop layout. One item a call.
+  - The record also holds the identities of the item and of the folder it came from. After a restart
+    they tell whether the folder and the item are still the ones they were.
+  - Another program's record says what it lacks; ask the person then.
+
+- **New. Knowing later whether an item is still the same one: `identifyEntries` in `@rouge-kit/fs`**
+  (T794; [packages/fs/README.md](../packages/fs/README.md)). For an app that remembers a file and
+  must not take another of the same name for it.
+  - `identifyEntries(directory, names)` gives the open folder's identity and one answer for each name:
+    `identified` with opaque bytes to keep and compare, `missing`, `unavailable`, `invalidName` or
+    `failed`. It opens nothing.
+  - It stays through an edit in place, a rename and a restart. A save that replaces the file makes
+    another item. On a USB stick, a share or a portal's document the answer is `unavailable`.
 
 - **Note. An app may be quit and opened again as often as a person likes** (T693;
   [proposals/app-lifetime.md](proposals/app-lifetime.md), section 4). An installed app's unit had a

@@ -154,6 +154,7 @@ pub(crate) fn mover(e: El) -> El {
 pub(crate) fn after_build(h: &Host, cx: &mut Cx<Host>) {
     crate::shape::after_build(h);
     crate::material::after_build(h);
+    crate::content_size::after_build(h);
     if !frameless() {
         return;
     }
