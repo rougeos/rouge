@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T04:16Z
+updated: 2026-12-23T04:25Z
 ---
 
 ## Goal
@@ -39,3 +39,7 @@ Two steps:
   - Length: cleaned as the feed cleans an id, cut at 64 characters; the bar truncates.
 - 2026-12-23T04:16Z Remote job on 36c8038f, the bar's part (arm64, 141 s): every line PASS, menubar.names-our-apps among them (Files, Tasks, Demo, Messages each named).
   - One FIXED line: menubar.caps-lock-pill.on-time asks for its known mark (T577) to be removed; not this change's.
+- 2026-12-23T04:25Z Step 1 built (branch kit/t613-bar-names): Files named in the bar's table, and a check that reads each shipped app's id from its own declaration and reads its name back from the bar; the bar's part passes on the build machine; the hosted run is going.
+  - Step 2's design note read by the coordinator and accepted as the direction: names from our installed declarations and from other apps' desktop entries, read by the system helper as one map; an id the image names keeps the image's name.
+  - The coordinator's rulings: with no entry the whole id is shown, never its last part alone; our apps' names in other languages come from the apps' catalogs, to agree with the apps coordinator; a sandboxed app's real id waits for the compositor's security-context work.
+  - Conditions for the build: the reader parses files any process of the person can write, so both outside readers read it before it merges and its parser is tested against hostile entries with stated bounds.
