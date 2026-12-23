@@ -14,9 +14,10 @@ refresh. What is judged is the difference of the two medians, from an input made
 handler: what a slow runner adds is in both.
 
 - `input-at-once.keys`, `input-at-once.clicks`: as shipped, an input reaches the app at least
-  `SOONER_MS` sooner. FAIL too when an input never came. UNJUDGED, not FAIL, on a runner the speed
-  gauge finds slow (docs/ci.md, "Unjudged by speed"), and when the ring did not keep the window
-  drawing (nothing was tested).
+  `SOONER_MS` sooner. FAIL too when an input never came. UNJUDGED when the ring did not keep the
+  window drawing (nothing was tested). A slow runner is judged like any other, without the speed
+  gauge: on one 1.5 times slower than the reference, keys came 8 ms sooner and clicks 24, and with
+  the setting off 0 (run gh-51391313178).
 
 Then, as shipped, the order of what is typed fast (a key each `BURST_GAP_S`, faster than anyone
 types) into a text of 300 lines that the app gives back at every change, the ring still turning:
@@ -36,9 +37,7 @@ import json, os, re, statistics, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-sys.path.insert(0, os.path.join(KIT, "tests", "conformance"))
 from kitapp import App, centre, find, send_input  # noqa: E402
-from speed import runner_speed, too_slow  # noqa: E402
 
 COUNT = 34
 REFRESH_S = 1 / 60
@@ -200,13 +199,10 @@ def main():
             continue
         a, b = statistics.median(now), statistics.median(then)
         line.update(shipped_ms=round(a, 1), with_the_frame_ms=round(b, 1), sooner_ms=round(b - a, 1))
-        ok = b - a >= SOONER_MS
-        why = None if ok else too_slow(runner_speed())
         if frames < MIN_FRAMES:
-            why = f"the window drew {frames} frames a second, under {MIN_FRAMES}"
-        if why:
-            print(f"UNJUDGED input-at-once.{kind}: {why}: {json.dumps(line)}", flush=True)
+            print(f"UNJUDGED input-at-once.{kind}: the window drew {frames} frames a second, under {MIN_FRAMES}: {json.dumps(line)}", flush=True)
             continue
+        ok = b - a >= SOONER_MS
         failed += not ok
         print(f"{'PASS' if ok else 'FAIL'} input-at-once.{kind}: {json.dumps(line)}", flush=True)
     return failed

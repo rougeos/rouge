@@ -125,8 +125,9 @@ The thread that is stuck cannot draw, so who draws the loader depends on the mod
   the display's pace, and motion and scrolling still go with the frames.
   - Why: while anything in the window moves (a spinner, a scroll bar fading), the next frame is up
     to a refresh away, and it leaves without the app's answer, which goes in the one after. With a
-    spinner, a key that the app answers was on the screen after 40 ms (median, 60 Hz), and is after
-    25 ms. With nothing moving there is no difference: 3 ms on the CPU painter.
+    spinner, a key that the app answers was on the screen after 40 ms and a click after 55 (medians,
+    60 Hz); both are after 25. With nothing moving there is no difference on the CPU painter, 3 ms.
+    On the GPU painter a click then went from 39 ms to 23.
   - It is the renderer's own setting (`platform.rs`, `INPUT_AT_ONCE`), off by default there. Not on
     macOS yet, where it has not been measured, nor in a menu that has a surface of its own.
   - `input-at-once` checks it against the same app with `RUNE_KEYBOARD_DISPATCH=batched` and

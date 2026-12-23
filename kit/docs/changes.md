@@ -31,8 +31,8 @@ Each entry says what changed, and one of:
 
 - **Note. A key or a press reaches the app when it is made, not with the window's next frame**
   (T908; [threads.md](threads.md), "Input at once"). Nothing to change in an app.
-  - While something in the window moves, the answer to a key is on the screen about one refresh
-    sooner: 25 ms where it was 40, measured with a spinner at 60 Hz.
+  - While something in the window moves, the answer is on the screen sooner: after 25 ms where a key
+    took 40 and a click 55, measured with a spinner at 60 Hz.
   - On Linux only for now.
 - **New. A file's name that does not fit can be cut in its middle, so that its end stays**
   (T861; [packages/style/README.md](../packages/style/README.md), "Middle truncation"). "North coast
