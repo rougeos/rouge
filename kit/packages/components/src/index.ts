@@ -5,6 +5,8 @@ export { Column } from "./column.tsx";
 export { Text } from "./text.tsx";
 export { Link } from "./link.tsx";
 export { Icon, IconContext, type IconProps, type IconMetrics } from "./icon.tsx";
+export { AppIcon, type AppIconProps } from "./appIcon.tsx";
+export { useAppIcon, type AppIconController } from "./useAppIcon.ts";
 export { Pressable, type PressableProps } from "./pressable.tsx";
 export { Draggable, type DraggableProps } from "./draggable.tsx";
 export { usePressable, PressableContext, type PressableControlProps, type PressableInput, type PressableInjection, type PressableHost } from "./usePressable.ts";

@@ -138,15 +138,20 @@ desktop are to be one program (D236, not built yet), so with one store of decode
 
 - **Opened as an untrusted file:** `openRegularFile` in the folder, only `svg` and `png` taken, square,
   at the size of the place times the display's scale.
-- **Kept** by file, stamp and size while anything shows it, and for the session at the dock's and the
-  launcher's size. 128 × 128 pixels are 64 KB, so 200 apps are 13 MB **(C)**. `noRoom` cannot come from
-  icons alone.
+- **Kept** by file, stamp and size while anything shows it. What nothing shows any more is kept too, up to
+  16 MiB for the process, the first left let go first: 256 icons of 128 × 128 pixels, 64 KB each. So a
+  launcher opens again with its icons in its first frame, and no size is a case of its own.
+- **Two at a time,** the number that `readPicture` asks of its callers for thumbnails, in the order in
+  which they were first shown. One that is left before its turn is not read; one that is left while it is
+  read is kept.
 - **The time.** The base measured 9 ms for the smallest PNG and 32 ms for an SVG with text at a large
-  size **(R)**. A launcher of 40 visible apps, four at a time, would have its icons in about 0.2 s the
-  first time **(C)**. So they are decoded after the first frame that needs the shell's thread, in the
-  background, and the visible ones first. If the measurement is worse, a store on the disk is a step of
-  its own.
-- **Meanwhile, and for an app with none,** the caller draws its stand-in. What it looks like is a
+  size **(R)**. A launcher of 40 visible apps would have its icons in 0.2 to 0.6 s the first time
+  **(C)**, after its first frame. If the measurement on the image is worse, a store on the disk is a step
+  of its own.
+- **One that cannot be drawn** is tried again the next time it is shown, never while it is.
+- **A table's row** takes a decoded picture and no component (Task Manager, T506; Files' list of apps,
+  T771). It needs a hook for many icons over the same store. Not built: it comes with the first of them.
+- **Meanwhile, and for an app with none,** the caller's `standIn` is drawn. What it looks like is a
   question for the launcher's design round.
 - **In the canvas and on macOS** nothing is decoded **(R)**: entries fake the controller.
 
