@@ -210,7 +210,7 @@ test("Kit lists exact paths, keeps the source of a default and permits opening o
     OpenRequest: class {},
     appsForFiles: t.mock.fn(async () => [apps]),
     openFiles: t.mock.fn(async (_, id) => [id ? { kind: "delivered", app: imageApp } : choice]),
-    saveDefaultApp: t.mock.fn(async () => "saved"),
+    saveDefaultApp: t.mock.fn(async () => ({ kind: "saved", didOthersChange: false })),
   };
   globalThis.__kitHost = host;
   t.after(() => { globalThis.__kitHost = {}; });
@@ -398,12 +398,16 @@ function chooserHost(t, onCancel = canceled) {
 }
 
 for (const first of ["launch", "save"]) {
-  for (const [opening, saved, expected] of [
-    [{ kind: "startFailed", app: imageApp }, "saved", { kind: "saved" }],
-    [delivered, "choicesUnreadable", { kind: "choicesUnreadable" }],
-    [{ kind: "noAnswer", app: imageApp }, "timedOut", { kind: "unavailable", reason: "timedOut" }],
+  for (const [opening, saved, expected = saved] of [
+    [{ kind: "startFailed", app: imageApp }, { kind: "saved", didOthersChange: false }],
+    [delivered, { kind: "saved", didOthersChange: true }],
+    [delivered, { kind: "failed", didOthersChange: false }],
+    [delivered, { kind: "failed", didOthersChange: true }],
+    [delivered, { kind: "choicesUnreadable" }],
+    [{ kind: "noAnswer", app: imageApp }, { kind: "timedOut" }, { kind: "unavailable", reason: "timedOut" }],
   ]) {
-    test("Set Default and Open keeps " + opening.kind + " and " + saved + ", " + first + " first", async t => {
+    const changed = saved.didOthersChange ? " with other choices changed" : "";
+    test("Set Default and Open keeps " + opening.kind + " and " + saved.kind + changed + ", " + first + " first", async t => {
       const { calls, launch, save, host } = chooserHost(t);
       const raw = { kind: "file", name: "\0fe", label: "\\xFE" };
       const browser = await openController(t, undefined, raw, "Pictures/\0ff");
@@ -456,6 +460,7 @@ for (const first of ["launch", "save"]) {
 }
 
 test("Cancel keeps the independent write and Kit's answer about delivery", async t => {
+  const saved = { kind: "saved", didOthersChange: true };
   for (const reply of [canceled, delivered, { kind: "noAnswer", app: imageApp }]) {
     const { calls, launch, save } = chooserHost(t, reply);
     const browser = await openController(t);
@@ -463,24 +468,25 @@ test("Cancel keeps the independent write and Kit's answer about delivery", async
     let result;
     await act(() => { result = browser.current.setDefaultAndOpen(imageApp.id); });
     const waiting = browser.current;
-    if (reply === canceled) await act(() => { save.resolve("saved"); });
+    if (reply === canceled) await act(() => { save.resolve(saved); });
     await act(() => waiting.cancel());
     assert.deepEqual(browser.current.state, reply);
     await act(async () => {
       if (reply !== canceled) {
         browser.current.cancel();
-        save.resolve("saved");
+        save.resolve(saved);
       }
       launch.resolve({ kind: "startFailed", app: imageApp });
       await result;
     });
     assert.deepEqual(browser.current.state, reply);
-    assert.equal(browser.current.saveState.result.kind, "saved");
+    assert.deepEqual(browser.current.saveState.result, saved);
     assert.deepEqual(calls.map(call => call[0]), ["open", "save", "cancel"]);
   }
 });
 
 test("a new selection retires either late answer without giving up the original handoff", async t => {
+  const failed = { kind: "failed", didOthersChange: true };
   for (const first of ["launch", "save"]) {
     const { calls, launch, save } = chooserHost(t);
     const browser = await openController(t);
@@ -490,7 +496,7 @@ test("a new selection retires either late answer without giving up the original 
     await act(() => {
       result = chooser.setDefaultAndOpen(imageApp.id);
       if (first === "launch") launch.resolve(delivered);
-      else save.resolve("failed");
+      else save.resolve(failed);
     });
     const old = browser.current;
     await browser.select({ ...image, name: "new.png" });
@@ -500,7 +506,7 @@ test("a new selection retires either late answer without giving up the original 
     await act(async () => {
       old.cancel();
       await chooser.setDefaultAndOpen(imageApp.id);
-      if (first === "launch") save.resolve("failed");
+      if (first === "launch") save.resolve(failed);
       else launch.resolve(delivered);
       await result;
     });
@@ -518,7 +524,7 @@ test("a synchronous throw or a rejected promise leaves the other answer intact",
       const apps = {
         appsForFile: async () => imageApps,
         openFileWith: async () => delivered,
-        saveDefaultApp: async () => ({ kind: "saved" }),
+        saveDefaultApp: async () => ({ kind: "saved", didOthersChange: false }),
         [operation]: () => {
           if (late) return pending.promise;
           throw error;
