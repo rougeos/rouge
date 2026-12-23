@@ -186,6 +186,11 @@ impl<C: PartialEq> Presses<C> {
         }
     }
 
+    /// When that press was made, if it is the last one.
+    pub fn made(&self, press: u64) -> Option<Instant> {
+        self.last.as_ref().filter(|p| p.number == press).map(|p| p.at)
+    }
+
     /// The person took the input back (the way out), or the screen is locked,
     /// once there is a lock: no press counts, nor a window that went.
     pub fn forget(&mut self) {
@@ -549,14 +554,22 @@ impl Comp {
         }
     }
 
-    /// The window that has the keyboard, or gets it back when the layer
-    /// surface that holds it exclusively goes; `Err`: a layer surface has it
+    /// The window that has the keyboard, or gets it back: when the layer
+    /// surface that holds it exclusively goes, or as an app that opens is
+    /// waited for no longer (opening.rs). None: nobody has it, nor had it.
+    /// `Err`: somebody had it and no window is left, or a layer surface has it
     /// that no window waits for, or that a window would take it from.
     pub(crate) fn keyboard_window(&self) -> Result<Option<Window>, ()> {
-        if self.exclusive_layer().is_some() {
-            return self.focus_return.as_ref().and_then(|s| self.window_of(s)).map(Some).ok_or(());
+        let focus = self.seat.get_keyboard().and_then(|k| k.current_focus()).filter(|f| f.alive());
+        let is_exclusive = self.exclusive_layer().is_some();
+        if is_exclusive || (self.is_opening() && focus.is_none()) {
+            return match self.keyboard_had() {
+                Some(had) => self.window_back(Some(&had)).map(Some).ok_or(()),
+                None if is_exclusive => Err(()),
+                None => Ok(None),
+            };
         }
-        let Some(f) = self.seat.get_keyboard().and_then(|k| k.current_focus()).filter(|f| f.alive()) else { return Ok(None) };
+        let Some(f) = focus else { return Ok(None) };
         match self.feed_owner(&f) {
             Owner::Window(s) => Ok(self.window_for_surface(&s)),
             Owner::Layer => Err(()),
@@ -582,6 +595,8 @@ impl Comp {
         let (now, is_others) = (Instant::now(), self.is_of_another_app(window));
         match self.keyboard_window() {
             Ok(None) => Some(InFront::Free),
+            // The person waits for another app's (opening.rs).
+            _ if self.is_opening() => None,
             Ok(Some(w)) if client_id(&w) == client && !is_others => Some(InFront::Free),
             Ok(Some(w)) if parents(window).any(|p| p == w) && (client_id(&w) == client || !presses.is_typing(now)) => Some(InFront::Free),
             Ok(Some(_)) => client.filter(|c| !is_others && presses.follows(c, now, *life)).map(|_| InFront::Follows),
@@ -675,9 +690,15 @@ impl XdgActivationHandler for Comp {
             Ok(n) => tracing::debug!("a token for the person's press {n}, to {client:?}"),
             Err(why) => tracing::debug!("a token that opens nothing, to {client:?}: {why:?}"),
         }
+        // The person opens an app from the shell: nobody has the keyboard until
+        // its window is there (opening.rs).
+        let opens = press.ok().filter(|_| answer.is_none() && known.shell.is_some());
         let grant = Grant { press: press.ok(), answer, maker: crate::clients::key_of(known), gone: known.gone.clone() };
         let remembered = self.activation.make_room(&client, &grant, now);
         data.user_data.insert_if_missing_threadsafe(|| grant);
+        if let Some(press) = opens.filter(|_| remembered) {
+            self.opening_begins(press);
+        }
         remembered
     }
 

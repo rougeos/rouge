@@ -320,6 +320,8 @@ pub struct Comp {
     pub key_fates: std::collections::HashMap<smithay::input::keyboard::Keycode, KeyFate>,
     /// The launcher's panel, kept off the screen until its key (launcher.rs).
     pub launcher: crate::launcher::Launcher,
+    /// An app that opens, while nobody has the keyboard (opening.rs).
+    pub opening: crate::opening::Opening,
     /// The held system key that repeats, and its timer.
     pub key_repeat: Option<KeyRepeat>,
     /// The longest a held system key repeats (`key_repeat_start`).
@@ -370,8 +372,8 @@ pub struct Comp {
     /// How long a client has to answer a ping (`PING_DELAY`; shorter for
     /// the check, through a test-only variable).
     pub ping_delay: std::time::Duration,
-    /// The window to give the keyboard back to when a layer surface that
-    /// took it lets it go.
+    /// The window that had the keyboard before a layer surface took it, which
+    /// gives it back there. None: nobody had it, and nobody gets it back.
     pub focus_return: Option<WlSurface>,
     /// The exclusive zones of the shell's mapped layer surfaces, as last
     /// committed, by surface: what to hold if the surface goes with its
@@ -563,6 +565,7 @@ impl Comp {
             activation,
             key_fates: Default::default(),
             launcher: Default::default(),
+            opening: Default::default(),
             key_repeat: None,
             repeat_limit: REPEAT_LIMIT,
             control_conns: 0,
@@ -723,18 +726,51 @@ impl Comp {
         map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL).is_some_and(|l| l.can_receive_keyboard_focus())
     }
 
-    /// Give the keyboard to a layer surface, remembering the window that had
-    /// it, so that it goes back there afterwards.
+    /// Give the keyboard to a layer surface, remembering who had it, so that it
+    /// goes back there afterwards. An app that opens is waited for no longer.
     pub fn focus_layer(&mut self, surface: &WlSurface) {
         let kb = self.seat.get_keyboard().unwrap();
-        if let Some(f) = kb.current_focus()
-            && self.window_for_surface(&f).is_some()
-        {
-            self.focus_return = Some(f);
-        }
         if kb.current_focus().as_ref() != Some(surface) {
+            self.focus_return = self.keyboard_had();
+            self.opening_ends();
             kb.set_focus(self, Some(surface.clone()), smithay::utils::SERIAL_COUNTER.next_serial());
         }
+    }
+
+    /// The window that has the keyboard, or had it before the layer surface or
+    /// the menu that has it now, or before an app that opens (opening.rs). It
+    /// may be gone. None: nobody has it, nor had it.
+    pub fn keyboard_had(&self) -> Option<WlSurface> {
+        if let Some(had) = self.opening_had() {
+            return had;
+        }
+        let kb = self.seat.get_keyboard().unwrap();
+        let window = kb.current_focus().and_then(|f| self.window_of(&f));
+        if let Some(t) = window.as_ref().and_then(|w| w.toplevel()) {
+            return Some(t.wl_surface().clone());
+        }
+        // (`client_grab` outlives its grab: the serial says whether it is on.)
+        let menu = self.client_grab.as_ref().filter(|g| g.popup.is_some() && kb.with_grab(|s, _| s) == Some(g.serial));
+        menu.map_or_else(|| self.focus_return.clone(), |g| g.had.clone())
+    }
+
+    /// The window that the keyboard is given back to: the one that had it, if it
+    /// is on the screen, else the next one. None if nobody had it.
+    pub fn window_back(&self, had: Option<&WlSurface>) -> Option<Window> {
+        self.window_for_surface(had?).filter(|w| self.space.element_location(w).is_some()).or_else(|| self.next_window())
+    }
+
+    /// **The one way to give the keyboard back:** to the window that `had` it,
+    /// where it stands, else forward to the next one (`window_back`). That need
+    /// not be the one on top: a window's dialogs are over it, also while it has
+    /// the keyboard. False: nobody had it, or no window is left.
+    pub fn give_back(&mut self, had: Option<&WlSurface>) -> bool {
+        match self.window_back(had) {
+            Some(w) if w.toplevel().map(|t| t.wl_surface()) == had => self.focus_in_place(&w),
+            Some(w) => self.focus_window(&w),
+            None => return false,
+        }
+        true
     }
 
     /// After a layer surface changed (committed, or went): the windows'
@@ -772,24 +808,28 @@ impl Comp {
         let kb = self.seat.get_keyboard().unwrap();
         let focus = kb.current_focus();
         if let Some(l) = self.exclusive_layer() {
-            // A menu's grab would keep the keyboard from it: the menu goes
-            // first, as at the take-out (T441).
-            if kb.with_grab(|_, g| g.is::<smithay::desktop::PopupKeyboardGrab<Comp>>()).unwrap_or(false)
-                && let Some((client, root)) = self.client_grab.as_ref().and_then(|g| Some((g.client.clone(), g.popup_root.clone()?)))
-            {
-                let windows: Vec<Window> = self.window_for_surface(&root).into_iter().collect();
-                self.release_input(&windows, Some(&client));
+            // The launcher keeps it, also in a menu of its own.
+            if focus.as_ref().is_none_or(|f| !self.launcher_holds(f)) {
+                // A menu's grab would keep the keyboard from it: the menu goes
+                // first, as at the take-out (T441).
+                if kb.with_grab(|_, g| g.is::<smithay::desktop::PopupKeyboardGrab<Comp>>()).unwrap_or(false)
+                    && let Some((client, root)) = self.client_grab.as_ref().and_then(|g| Some((g.client.clone(), g.popup_root.clone()?)))
+                {
+                    let windows: Vec<Window> = self.window_for_surface(&root).into_iter().collect();
+                    self.release_input(&windows, Some(&client));
+                }
+                self.focus_layer(&l);
             }
-            self.focus_layer(&l);
+        } else if self.is_opening() {
+            self.opening_take();
         } else if let Some(f) = focus
             && self.window_for_surface(&f).is_none()
             && !self.layer_takes_keyboard(&f)
             && self.popups.find_popup(&f).is_none()
         {
-            let back = self.focus_return.take().and_then(|s| self.window_for_surface(&s)).filter(|w| self.space.element_location(w).is_some());
-            match back.or_else(|| self.next_window()) {
-                Some(w) => self.focus_window(&w),
-                None => kb.set_focus(self, Option::<WlSurface>::None, smithay::utils::SERIAL_COUNTER.next_serial()),
+            let had = self.focus_return.take();
+            if !self.give_back(had.as_ref()) {
+                self.keyboard_to_nobody();
             }
         }
         self.pointer_recheck = true;
@@ -842,17 +882,35 @@ impl Comp {
     /// ends). One that a modal dialog holds is not given it: the dialog is
     /// (dialogs.rs).
     pub fn focus_window(&mut self, window: &Window) {
+        self.focus(window, true);
+    }
+
+    /// The keyboard back to the window that had it, or to the dialog that holds
+    /// it by now. All stand where they stood.
+    pub fn focus_in_place(&mut self, window: &Window) {
+        self.focus(window, false);
+    }
+
+    fn focus(&mut self, window: &Window, comes_forward: bool) {
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         self.activation.settled(window.toplevel().unwrap().wl_surface());
         let window = &self.front_of(window);
-        self.raise_group(window);
+        if comes_forward {
+            self.raise_group(window);
+        } else {
+            for w in self.space.elements() {
+                w.set_activated(w == window);
+            }
+        }
         let surface = window.toplevel().unwrap().wl_surface().clone();
         self.activation.settled(&surface);
+        self.opening_ends();
         if self.exclusive_layer().is_some() {
             self.focus_return = Some(surface);
             self.schedule_redraw();
             return;
         }
+        self.focus_return = None;
         let kb = self.seat.get_keyboard().unwrap();
         kb.set_focus(self, Some(surface), serial);
         for w in self.space.elements() {
@@ -1336,7 +1394,7 @@ impl Comp {
     /// A move or resize grab given to the client of `surface`.
     fn note_client_grab(&mut self, surface: &WlSurface, serial: Serial) {
         if let Some(c) = surface.client() {
-            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: None, popup: None, nobody: false });
+            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: None, popup: None, had: None });
         }
     }
 
@@ -1428,6 +1486,11 @@ impl Comp {
         // And whether it may be typing (`Presses::pressed`).
         let mut stroke = Stroke::Command;
         let mut is_launcher = false;
+        // An app opens, and nobody has the keyboard, or still the launcher it
+        // was started from (opening.rs): this key is dropped, and whether it
+        // was Escape.
+        let is_dropping = self.is_opening() && focus.as_ref().is_none_or(|f| !f.alive() || self.launcher_holds(f));
+        let mut dropped = None;
         let kept = kb.input::<i32, _>(self, code, state, serial, time, |data, held, keysym| {
             let code = keysym.raw_code();
             modifier = Some(keysym.raw_syms().first().is_some_and(|s| s.is_modifier_key()));
@@ -1457,6 +1520,9 @@ impl Comp {
                 && data.system_keys_kept()
             {
                 KeyFate::System(key)
+            } else if is_dropping && modifier == Some(false) {
+                dropped = Some(sym == keysyms::KEY_Escape);
+                KeyFate::Dropped
             } else {
                 KeyFate::Forwarded
             };
@@ -1477,7 +1543,7 @@ impl Comp {
                     }
                     FilterResult::Intercept(0)
                 }
-                KeyFate::Launcher => FilterResult::Intercept(0),
+                KeyFate::Launcher | KeyFate::Dropped => FilterResult::Intercept(0),
                 KeyFate::Forwarded => FilterResult::Forward,
             }
         });
@@ -1494,7 +1560,8 @@ impl Comp {
         }
         // A key that is not a modifier is the person's last press, sent to
         // the focused client or to none (a VT switch, the launcher's key); a
-        // system key is none (the volume says nothing of where the person is).
+        // system key is none (the volume says nothing of where the person is),
+        // nor is a key dropped while an app opens: it went nowhere.
         // A modifier or a release names the press before it.
         let to = focus.as_ref().and_then(|f| f.client()).filter(|_| kept.is_none() && modifier.is_some()).map(|c| c.id());
         if pressed && modifier == Some(false) && (kept != Some(0) || is_launcher) {
@@ -1503,6 +1570,7 @@ impl Comp {
                 self.activation.presses.sent(c, serial.into());
             }
             if !is_launcher {
+                self.opening_over("another press");
                 self.launcher_forget();
             }
         } else if let Some(c) = to {
@@ -1510,6 +1578,11 @@ impl Comp {
         }
         let caps = kb.modifier_state().caps_lock;
         self.feed_caps_lock(caps);
+        match dropped {
+            Some(true) => self.opening_over("Escape"),
+            Some(false) => self.opening_typed(),
+            None => {}
+        }
         // Last: it may move the keyboard, which the next key then follows.
         if is_launcher {
             self.launcher_key(time);
@@ -1518,8 +1591,8 @@ impl Comp {
     }
 
     /// The release of `code`: whether its press was kept (a VT key, a system
-    /// key, the launcher's), so that the release is not forwarded either; a system key's
-    /// repeat ends with it. One decision for the ordinary release and for
+    /// key, the launcher's, one dropped while an app opens), so that the
+    /// release is not forwarded either; a system key's repeat ends with it. One decision for the ordinary release and for
     /// the releases made when the session pauses (udev.rs).
     pub fn release_is_kept(&mut self, code: smithay::input::keyboard::Keycode) -> bool {
         let repeating = self.key_repeat.as_ref().map(|r| r.code);
@@ -1595,6 +1668,9 @@ impl Comp {
     /// (launcher.rs), and for all that its release does.
     pub fn button_input(&mut self, button: u32, state: smithay::backend::input::ButtonState, time: smithay::backend::input::InputTime) {
         self.button_does(button, state, time);
+        // After it, by what the person saw under the pointer.
+        let is_down = state == smithay::backend::input::ButtonState::Pressed;
+        self.opening_button(is_down, self.activating.as_ref().is_some_and(|a| a.button == button));
         if state == smithay::backend::input::ButtonState::Released && self.buttons_down.is_empty() {
             self.launcher_released();
         }
@@ -1813,7 +1889,12 @@ impl Comp {
         if self.exclusive_layer().is_some() {
             return;
         }
-        self.focus_return = None;
+        self.opening_ends();
+        self.windows_inactive();
+    }
+
+    /// The keyboard to nobody, and every window shown inactive.
+    pub fn windows_inactive(&mut self) {
         self.keyboard_to_nobody();
         let windows: Vec<Window> = self.space.elements().cloned().collect();
         for w in &windows {
@@ -1933,8 +2014,8 @@ impl Comp {
 }
 
 /// Where a key's press went (T555): forwarded to the focused client, kept as
-/// a VT switch, as a system key for the shell or as the launcher's. Written at every press
-/// of the code, over what was there, and taken at its release, so that a
+/// a VT switch, as a system key for the shell or as the launcher's, or dropped while an app
+/// opens (opening.rs). Written at every press of the code, over what was there, and taken at its release, so that a
 /// press and its release go the same way whatever changed between them (the
 /// shell piece's state, a keyboard unplugged, a release that never came).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1943,6 +2024,7 @@ pub enum KeyFate {
     Vt,
     System(crate::feed::SystemKey),
     Launcher,
+    Dropped,
 }
 
 /// The release of `code`, decided from where its press went (`fates`, whose
@@ -1958,7 +2040,7 @@ fn release_decision(
     code: smithay::input::keyboard::Keycode,
 ) -> (bool, bool) {
     match fates.remove(&code) {
-        Some(KeyFate::Vt | KeyFate::Launcher) => (true, false),
+        Some(KeyFate::Vt | KeyFate::Launcher | KeyFate::Dropped) => (true, false),
         Some(KeyFate::System(_)) => (true, repeating == Some(code)),
         Some(KeyFate::Forwarded) | None => (false, false),
     }
@@ -2023,9 +2105,10 @@ pub struct ClientGrab {
     /// For a popup grab, the grab itself: what it holds once one of its
     /// popups is gone (`popup_gone`).
     pub popup: Option<smithay::desktop::PopupGrab<Comp>>,
-    /// For a popup grab, that no window was active as it began (a press on
-    /// the desktop came before): a bar's menu leaves it so (T879).
-    pub nobody: bool,
+    /// For a popup grab, the window that had the keyboard as it began
+    /// (`Comp::keyboard_had`). None: nobody had it (a press on the desktop
+    /// came before), and a bar's menu leaves it so (T879).
+    pub had: Option<WlSurface>,
 }
 
 /// How far in from the place area's edges a new window too big for it is
@@ -2419,26 +2502,29 @@ impl Comp {
     /// topmost, but one that the person never asked for only when there is no
     /// other. Such a one may lie right under a dialog, and would take the
     /// keyboard from the app the person is in as the dialog closes.
-    fn next_window(&self) -> Option<Window> {
+    pub fn next_window(&self) -> Option<Window> {
         let is_asked = |w: &&Window| w.user_data().get::<RefCell<WinData>>().is_none_or(|d| !d.borrow().unasked);
         self.space.elements().rfind(is_asked).or_else(|| self.space.elements().next_back()).cloned()
     }
 
     /// The keyboard to where it goes when what had it went: an exclusive
-    /// layer surface, else a window (`next_window`), else nothing.
+    /// layer surface, else nobody while an app opens (opening.rs), else a
+    /// window (`next_window`), else nothing.
     pub fn keyboard_to_top(&mut self) {
         if let Some(l) = self.exclusive_layer() {
             self.focus_layer(&l);
+        } else if self.is_opening() {
+            self.opening_take();
         } else if let Some(next) = self.next_window() {
             self.focus_window(&next);
         } else {
-            let kb = self.seat.get_keyboard().unwrap();
-            kb.set_focus(self, Option::<WlSurface>::None, smithay::utils::SERIAL_COUNTER.next_serial());
+            self.keyboard_to_nobody();
         }
     }
 
     /// The keyboard to nobody: until a window is pressed or maps.
     fn keyboard_to_nobody(&mut self) {
+        self.focus_return = None;
         let kb = self.seat.get_keyboard().unwrap();
         if kb.current_focus().is_some() {
             kb.set_focus(self, Option::<WlSurface>::None, smithay::utils::SERIAL_COUNTER.next_serial());
@@ -2450,20 +2536,25 @@ impl Comp {
     }
 
     /// Whether the window on top is the active one: else none is.
-    fn top_is_active(&self) -> bool {
+    pub fn top_is_active(&self) -> bool {
         let top = self.space.elements().last().and_then(|w| w.toplevel());
         top.is_some_and(|t| t.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Activated)))
     }
 
     /// The keyboard once a menu's grab has ended. `root`: the window or the
-    /// layer surface the menu hangs from; `nobody`: `ClientGrab::nobody`.
-    /// To the root, if it is a window on screen or a layer surface that takes
-    /// the keyboard. A bar never takes it: back to the window on top, which
-    /// stayed active while the menu had the keyboard; or to nobody, if no
-    /// window was active as the menu opened and none is now, so that a menu
-    /// opened and closed activates nothing (T879). With the root gone, on to
-    /// the top (T441).
-    pub fn keyboard_after_menu(&mut self, root: Option<WlSurface>, nobody: bool) {
+    /// layer surface the menu hangs from; `had`: `ClientGrab::had`.
+    /// While an app opens, to nobody, whatever the menu was of (opening.rs).
+    /// Else to the root, if it is a window on screen or a layer surface that
+    /// takes the keyboard. A bar never takes it: back to the window that had it
+    /// (`give_back`), which stayed active while the menu had the keyboard; or to
+    /// nobody, if nobody had it as the menu opened and no window is active now,
+    /// so that a menu opened and closed activates nothing (T879). With the root
+    /// gone, back too, or on to the top (T441).
+    pub fn keyboard_after_menu(&mut self, root: Option<WlSurface>, had: Option<WlSurface>) {
+        let is_exclusive = self.exclusive_layer().is_some();
+        if self.is_opening() && !is_exclusive {
+            return self.opening_take();
+        }
         let keyboard = self.seat.get_keyboard().unwrap();
         match root.filter(|r| r.alive()) {
             Some(r) if self.window_of(&r).is_some() || self.layer_takes_keyboard(&r) => {
@@ -2474,8 +2565,19 @@ impl Comp {
                     keyboard.set_focus(self, Some(r), smithay::utils::SERIAL_COUNTER.next_serial());
                 }
             }
-            Some(r) if nobody && !self.top_is_active() && self.layer_of(&r).is_some() && self.exclusive_layer().is_none() => self.keyboard_to_nobody(),
-            _ => self.keyboard_to_top(),
+            Some(r) if had.is_none() && !self.top_is_active() && self.layer_of(&r).is_some() && !is_exclusive => self.keyboard_to_nobody(),
+            // To the surface that takes it from the menu, and back after.
+            _ if is_exclusive => {
+                if had.is_some() {
+                    self.focus_return = had;
+                }
+                self.keyboard_to_top();
+            }
+            _ => {
+                if !self.give_back(had.as_ref()) {
+                    self.keyboard_to_top();
+                }
+            }
         }
     }
 
@@ -2489,7 +2591,7 @@ impl Comp {
     /// it was: nothing moves.
     fn popup_gone(&mut self) {
         use smithay::desktop::{PopupKeyboardGrab, PopupPointerGrab};
-        let Some((serial, grab, nobody)) = self.client_grab.as_ref().and_then(|g| Some((g.serial, g.popup.clone()?, g.nobody))) else { return };
+        let Some((serial, grab, had)) = self.client_grab.as_ref().and_then(|g| Some((g.serial, g.popup.clone()?, g.had.clone()))) else { return };
         let keyboard = self.seat.get_keyboard().unwrap();
         let pointer = self.seat.get_pointer().unwrap();
         let holds_keyboard = keyboard.with_grab(|s, g| s == serial && g.is::<PopupKeyboardGrab<Comp>>()).unwrap_or(false);
@@ -2512,7 +2614,7 @@ impl Comp {
                 // layer surfaces.
                 let bar = to.as_ref().filter(|r| r.alive() && self.layer_of(r).is_some()).and_then(|r| r.client()).map(|c| c.id());
                 let presses: Vec<_> = self.recent_input.iter().filter(|(_, c)| Some(c) == bar.as_ref()).cloned().collect();
-                self.keyboard_after_menu(to, nobody);
+                self.keyboard_after_menu(to, had);
                 if !presses.is_empty() {
                     self.recent_input.retain(|(_, c)| Some(c) != bar.as_ref());
                     self.recent_input.extend(presses);
@@ -2564,14 +2666,14 @@ impl Comp {
     /// `keyboard_after_menu` says who).
     pub(crate) fn end_menus_to(&mut self, serial: Serial, mut grab: smithay::desktop::PopupGrab<Self>, to: Option<&WlSurface>) {
         use smithay::desktop::{PopupKeyboardGrab, PopupPointerGrab, PopupUngrabStrategy};
-        let (root, nobody) = self.client_grab.take().map_or((None, false), |g| (g.popup_root, g.nobody));
+        let (root, had) = self.client_grab.take().map_or((None, None), |g| (g.popup_root, g.had));
         let _ = grab.ungrab(PopupUngrabStrategy::All);
         let keyboard = self.seat.get_keyboard().unwrap();
         if keyboard.with_grab(|s, g| s == serial && g.is::<PopupKeyboardGrab<Comp>>()).unwrap_or(false) {
             keyboard.unset_grab(self);
             match to {
                 Some(to) => keyboard.set_focus(self, Some(to.clone()), smithay::utils::SERIAL_COUNTER.next_serial()),
-                None => self.keyboard_after_menu(root, nobody),
+                None => self.keyboard_after_menu(root, had),
             }
         }
         let pointer = self.seat.get_pointer().unwrap();
@@ -2928,6 +3030,7 @@ impl XdgShellHandler for Comp {
         self.activate_for(serial);
         let kind = PopupKind::Xdg(surface.clone());
         let Ok(root) = find_popup_root_surface(&kind) else { return };
+        let had = self.keyboard_had();
         let grab = match self.popups.grab_popup(root.clone(), kind, &seat, serial) {
             Ok(g) => g,
             Err(e) => {
@@ -2970,8 +3073,7 @@ impl XdgShellHandler for Comp {
             keyboard.set_grab(self, PopupKeyboardGrab::new(&grab), serial);
         }
         if let Some(c) = surface.wl_surface().client() {
-            let nobody = !self.top_is_active();
-            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: Some(root), popup: Some(grab), nobody });
+            self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: Some(root), popup: Some(grab), had });
         }
     }
 
@@ -3248,7 +3350,7 @@ impl WaylandDndGrabHandler for Comp {
                 if self.activating.as_ref().is_some_and(|a| a.serial == serial) {
                     self.activating = None;
                 }
-                self.client_grab = Some(ClientGrab { client, serial, popup_root: None, popup: None, nobody: false });
+                self.client_grab = Some(ClientGrab { client, serial, popup_root: None, popup: None, had: None });
             }
             GrabType::Touch => source.cancel(),
         }
@@ -3310,10 +3412,11 @@ mod tests {
     fn a_kept_press_keeps_its_release_once_and_ends_its_repeat() {
         // T555, the outside readings' item 5: one rule for every release.
         let (vt, vol, mute, a) = (Keycode::new(67 + 8), Keycode::new(115 + 8), Keycode::new(113 + 8), Keycode::new(30 + 8));
-        let space = Keycode::new(57 + 8);
+        let (space, esc) = (Keycode::new(57 + 8), Keycode::new(1 + 8));
         let mut fates = HashMap::new();
         press(&mut fates, vt, KeyFate::Vt);
         press(&mut fates, space, KeyFate::Launcher);
+        press(&mut fates, esc, KeyFate::Dropped);
         press(&mut fates, vol, KeyFate::System(SystemKey::VolumeUp));
         press(&mut fates, mute, KeyFate::System(SystemKey::Mute));
         press(&mut fates, a, KeyFate::Forwarded);
@@ -3321,15 +3424,16 @@ mod tests {
         assert_eq!(release_decision(&mut fates, Some(vol), a), (false, false));
         // A kept VT key: kept, no repeat touched.
         assert_eq!(release_decision(&mut fates, Some(vol), vt), (true, false));
-        // So is the launcher's.
+        // So are the launcher's, and one dropped while an app opened.
         assert_eq!(release_decision(&mut fates, Some(vol), space), (true, false));
+        assert_eq!(release_decision(&mut fates, Some(vol), esc), (true, false));
         // A system key that is not the one repeating: kept, the repeat goes on.
         assert_eq!(release_decision(&mut fates, Some(vol), mute), (true, false));
         // The repeating one: kept, and its repeat ends.
         assert_eq!(release_decision(&mut fates, Some(vol), vol), (true, true));
         // Each is forgotten: a second release of the same code, with no
         // record, is the client's.
-        for code in [vt, vol, mute, space, a] {
+        for code in [vt, vol, mute, space, esc, a] {
             assert_eq!(release_decision(&mut fates, None, code), (false, false));
         }
         assert!(fates.is_empty());

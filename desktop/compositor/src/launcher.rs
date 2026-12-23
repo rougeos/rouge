@@ -46,6 +46,13 @@
 //! - **The feed** (feed.rs) tells that piece whether its panel is `opened` or
 //!   `closed` and how often it was opened, in its state line, and
 //!   `{"launcher":"wanted"}` at a key that found no panel ready.
+//! - **It comes back** when the piece asks, `{"launcher":"open","opening":N}`,
+//!   because an app that was started from it did not open: only for the app that
+//!   was started at that opening of it, while nobody has the keyboard for that
+//!   app and nothing was typed (opening.rs). It comes with its next picture,
+//!   which says why, or `PICTURE` later if it has that. The piece asks once it
+//!   has read that the panel is `closed`: the feed and the display's connection
+//!   are two, and which is read first is not said.
 //! - **A timer that cannot be set:** the key does not wait then, and the kept
 //!   panel's callbacks come with its next commit. Both are said in the log.
 
@@ -82,6 +89,8 @@ pub const PATIENCE: Duration = Duration::from_secs(2);
 /// A key older than this opens nothing, however long the process took to start:
 /// the person has given up.
 const GIVEN_UP: Duration = Duration::from_secs(10);
+/// How long the panel that is asked for waits for its next picture.
+const PICTURE: Duration = Duration::from_millis(50);
 /// The openings whose times are kept.
 const SHOWN_MAX: usize = 64;
 
@@ -161,6 +170,8 @@ pub struct Launcher {
     /// `PATIENCE` and `GIVEN_UP`, shorter for the check.
     pub patience: Duration,
     pub given_up: Duration,
+    /// `PICTURE`, longer for the check.
+    pub picture: Duration,
 }
 
 impl Default for Launcher {
@@ -180,6 +191,7 @@ impl Default for Launcher {
             shown_us: VecDeque::new(),
             patience: PATIENCE,
             given_up: GIVEN_UP,
+            picture: PICTURE,
         }
     }
 }
@@ -201,6 +213,11 @@ impl Launcher {
     /// in the count.)
     pub fn told(&self) -> (&'static str, u64) {
         (if self.is_open { "opened" } else { "closed" }, self.openings)
+    }
+
+    /// Which opening of the panel this is, while it is on the screen.
+    pub fn opening(&self) -> Option<u64> {
+        self.is_open.then_some(self.openings)
     }
 
     /// A frame was handed to the screen, with what `states` say: whether the
@@ -246,7 +263,7 @@ impl Comp {
         let l = &self.launcher;
         serde_json::json!({
             "surface": l.surface.is_some(), "ready": self.launcher_is_ready(), "open": l.is_open, "waits": l.waits.is_some(),
-            "ended": l.was_ended, "shown_us": l.shown_us,
+            "ended": l.was_ended, "shown_us": l.shown_us, "openings": l.openings,
         })
     }
 
@@ -292,6 +309,7 @@ impl Comp {
     pub fn launcher_died(&mut self, i: usize) {
         if self.launcher_piece() == Some(i) {
             self.launcher_let_go("its process ended");
+            self.opening_unasked();
         }
     }
 
@@ -336,7 +354,8 @@ impl Comp {
             // No zone: a panel reserves nothing.
             crate::shell::layer_committed(self, i, first, has, None);
         }
-        if !self.launcher_answer() {
+        self.opening_pictured();
+        if !self.launcher_answer() && !self.launcher_comes_back() {
             self.launcher_call();
         }
         true
@@ -352,8 +371,33 @@ impl Comp {
             return false;
         }
         tracing::info!("the launcher opens {} ms after its key", w.since.elapsed().as_millis());
-        self.launcher_open(w.key_us);
+        self.launcher_open(Some(w.key_us));
         true
+    }
+
+    /// The piece asks for its panel, as an app that was started from it at that
+    /// `opening` did not open.
+    pub fn launcher_asked(&mut self, opening: u64) {
+        if self.launcher.is_open || !self.opening_ask(opening) {
+            tracing::debug!("the launcher does not come back: the person went on, or it was asked for already");
+            return;
+        }
+        self.opening_picture_within(self.launcher.picture);
+    }
+
+    /// The panel that was asked for opens, if it is ready, no button is held and
+    /// the person has not gone on. Whether it did.
+    pub fn launcher_comes_back(&mut self) -> bool {
+        let comes = !self.launcher.is_open && self.is_opening_asked() && self.buttons_down.is_empty() && self.launcher_is_ready();
+        if comes {
+            self.launcher_open(None);
+        }
+        comes
+    }
+
+    /// Whether the keyboard, on `focus`, is the open panel's or a menu's of it.
+    pub fn launcher_holds(&self, focus: &WlSurface) -> bool {
+        self.launcher.is_open && self.launcher_has(focus)
     }
 
     /// Whether a surface is the panel's, a subsurface's or a menu's of it.
@@ -434,6 +478,7 @@ impl Comp {
     /// Its key, once the keyboard is done with it (state.rs, `key_input`).
     pub fn launcher_key(&mut self, time: InputTime) {
         if self.launcher.is_open {
+            self.opening_ends();
             return self.launcher_close("its key");
         }
         // Pressed again while it waits, it is taken back.
@@ -442,12 +487,14 @@ impl Comp {
             tracing::debug!("the launcher's key does nothing: another surface has the keyboard");
             return;
         }
+        let (now, is_ready) = (Instant::now(), self.launcher_is_ready());
+        // Before the keyboard is given back: it is the panel's next.
+        if !was_waiting && is_ready && self.buttons_down.is_empty() {
+            return self.launcher_open(Some(time.micros()));
+        }
+        self.opening_over("the launcher's key");
         if was_waiting {
             return;
-        }
-        let (now, is_ready) = (Instant::now(), self.launcher_is_ready());
-        if is_ready && self.buttons_down.is_empty() {
-            return self.launcher_open(time.micros());
         }
         self.launcher_wait(time.micros(), now, now);
         if !is_ready {
@@ -457,7 +504,7 @@ impl Comp {
 
     /// The panel, ready, on the screen from the next frame on. `key_us`: the
     /// time of the key that opens it.
-    fn launcher_open(&mut self, key_us: u64) {
+    fn launcher_open(&mut self, key_us: Option<u64>) {
         let Some(l) = self.launcher.surface.clone() else { return };
         in_the_middle(l.wl_surface(), self.launcher_size());
         let output = self.output.clone();
@@ -466,7 +513,7 @@ impl Comp {
             return;
         }
         let s = &mut self.launcher;
-        (s.is_open, s.key_us, s.is_queued) = (true, Some(key_us), false);
+        (s.is_open, s.key_us, s.is_queued) = (true, key_us, false);
         s.openings += 1;
         self.feed_launcher();
         self.layers_changed();
@@ -551,7 +598,7 @@ impl Comp {
 
     /// The last button that was held is up, and what its release did is done.
     pub fn launcher_released(&mut self) {
-        if !self.launcher_answer() {
+        if !self.launcher_answer() && !self.launcher_comes_back() {
             self.launcher_wait_on(Some(Instant::now()));
         }
     }
