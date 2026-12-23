@@ -25,10 +25,12 @@ interface Icon {
   readonly name: string;
 }
 
-interface Listing extends Omit<CatalogEntry, "artwork"> {
+export interface Listing extends Omit<CatalogEntry, "artwork"> {
   /** Uncontested scale-one leaves in the source's icon folders. The files may be missing. */
   readonly artwork: readonly Icon[];
   readonly source: string;
+  /** The exact List answer that supplied this catalog, even if the path is reused. */
+  readonly origin: AppSource;
   readonly id: string;
   readonly branch: string;
 }
@@ -68,7 +70,7 @@ export function prepareListings(source: AppSource, architecture: string, entries
       const previous = branches.get(branch);
       if (!branches.has(branch)) {
         const { bundle, name, publisher, categoryLabel, summary, description } = entry;
-        branches.set(branch, { bundle, name, publisher, categoryLabel, summary, description, artwork, source: source.name, id, branch });
+        branches.set(branch, { bundle, name, publisher, categoryLabel, summary, description, artwork, origin: source, source: source.name, id, branch });
       } else if (previous && (previous.name !== entry.name || previous.summary !== entry.summary ||
           previous.publisher !== entry.publisher || previous.categoryLabel !== entry.categoryLabel ||
           previous.description !== entry.description || previous.artwork.length !== artwork.length ||

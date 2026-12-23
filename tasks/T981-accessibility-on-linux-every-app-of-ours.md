@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:10Z
+updated: 2026-12-23T20:30Z
 ---
 
 ## Goal
@@ -45,3 +45,5 @@ The name is given inside the renderer, so this is a patch for our fork, handed o
 - 2026-12-23T19:30Z checked: The stored accessibility trees have the new name
 - 2026-12-23T20:09Z A first sight of macOS, from tree D's run (51420238207): among the names read from outside there is one "node", with the app declared as Descriptions. That run's line does not say which object has it. This task's own line gives the application's name apart, and settles it in the run of the tree that takes it.
 - 2026-12-23T20:10Z On the main of tree D (8297f3d5e) with the two tasks beside it, as `kit/t996-on-d` at dcd3b4fa9: T984's commit met two changes there, and is settled by hand (an act on a popup now names its surface, T808; and the list of changes). T981's and T996's own changes are the same. A hosted job runs all three (gh-51427374754).
+- 2026-12-23T20:30Z On the new main with all three together (kit/t996-on-d, dcd3b4fa9, both renderer patches; hosted run gh-51427374754, arm64): description twice, assistive twice (stored trees 114 and 312 match), lock-screen (39 and the 2 about the dots), prototypes (288), shell, shell-inspect and several-surfaces pass; no FAIL.
+  - Not judged there for want of our compositor: overlay-surfaces and several-surfaces' half in ours. The joint tree's run judges them.

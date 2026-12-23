@@ -110,6 +110,10 @@ interface Job {
   row?: QueuedTransfer;
 }
 
+function isUnfinished({ result }: Job) {
+  return !result || result.kind === "exists";
+}
+
 function resultPhase(result: TransferResult) {
   switch (result.kind) {
     case "copied":
@@ -152,6 +156,15 @@ export class TransferQueue {
     };
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };
+  }
+
+  // The session can decide where work belongs without sampling the meter.
+  hasUnfinishedExcept(visible: ReadonlySet<string>): boolean {
+    if (this.quit?.phase === "ended") return false;
+    for (const job of this.jobs.values()) {
+      if (isUnfinished(job) && !visible.has(job.request.id)) return true;
+    }
+    return false;
   }
 
   // Views read on changes and on their own clock ticks while showing rates.
@@ -214,7 +227,7 @@ export class TransferQueue {
     for (const job of this.jobs.values()) {
       if (job.controller) {
         job.controller.abort();
-      } else if (!job.result || job.result.kind === "exists") {
+      } else if (isUnfinished(job)) {
         this.record(job, { kind: "canceled" });
       }
     }
@@ -226,9 +239,9 @@ export class TransferQueue {
     if (!this.host || this.quit?.phase === "ended") return;
     let copies = 0;
     let moves = 0;
-    for (const { request, result } of this.jobs.values()) {
-      if (result && result.kind !== "exists") continue;
-      if (request.operation === "copy") copies++;
+    for (const job of this.jobs.values()) {
+      if (!isUnfinished(job)) continue;
+      if (job.request.operation === "copy") copies++;
       else moves++;
     }
     const count = copies + moves;
@@ -291,7 +304,7 @@ export class TransferQueue {
 
   cancel(shown: QueuedTransfer) {
     const job = this.current(shown);
-    if (!job || (job.result && job.result.kind !== "exists")) {
+    if (!job || !isUnfinished(job)) {
       return;
     }
     if (job.controller) {
@@ -335,7 +348,7 @@ export class TransferQueue {
 
   dismiss(shown: QueuedTransfer) {
     const job = this.current(shown);
-    if (job?.result && job.result.kind !== "exists") {
+    if (job && !isUnfinished(job)) {
       this.jobs.delete(shown.id);
       this.meter.remove(shown.id);
       this.notify();

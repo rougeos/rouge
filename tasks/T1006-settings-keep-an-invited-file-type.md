@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings defaults agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:01Z
+updated: 2026-12-23T20:22Z
 blocked: Awaiting the joint Kit Linux checks and coordinator landing.
 parent: T645
 ---
@@ -34,3 +34,4 @@ The list in T999 can omit a known type without a saved app or a handler. Keep it
 - 2026-12-23T20:01Z Signed the approved three files locally as 6be36149c on 24038c2bc. The committed diff matched the reviewed patch byte for byte. No push.
 - 2026-12-23T20:01Z blocked: Awaiting the joint Kit Linux checks and coordinator landing.
 - 2026-12-23T20:01Z Verified 6be36149c and sent it to Kit after T1004. An invited type missing from the list remains available until the person moves on. Search added no reads. A refresh after installation used the newly listed handler.
+- 2026-12-23T20:22Z Reviewed Kit’s joint branch at c2c449a1d. The patch in d565d8c53 matches the signed Apps change byte for byte. The combined Linux checks and landing are still ahead.
