@@ -26,11 +26,13 @@ import os
 import shutil
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 COMPOSITOR_DIR = os.path.dirname(os.path.dirname(HERE))
@@ -64,6 +66,79 @@ class Control:
             if attempt == 0:
                 self.connect()
         raise RuntimeError(f"the control socket did not answer {req}")
+
+
+def picture(path, rect):
+    """The output's last frame inside rect (x, y, w, h in pixels), as
+    (w, h, rows of RGBA bytes), on a connection of its own."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.settimeout(10)
+        s.connect(path)
+        s.sendall((json.dumps({"cmd": "picture", "rect": [int(v) for v in rect]}) + "\n").encode())
+        buf = b""
+        while not buf.endswith(b"\n"):
+            c = s.recv(1)
+            if not c:
+                raise RuntimeError("picture: no answer")
+            buf += c
+        head = json.loads(buf)
+        if not head.get("ok"):
+            raise RuntimeError(f"picture: {head}")
+        data = b""
+        while len(data) < head["bytes"]:
+            c = s.recv(head["bytes"] - len(data))
+            if not c:
+                raise RuntimeError("picture: short")
+            data += c
+    return data
+
+
+def png_rows(data):
+    """The compositor's PNG (8-bit RGBA) as (w, h, rows)."""
+    pos, idat, w, h = 8, b"", 0, 0
+    while pos < len(data):
+        n, kind = struct.unpack(">I4s", data[pos:pos + 8])
+        body = data[pos + 8:pos + 8 + n]
+        if kind == b"IHDR":
+            w, h = struct.unpack(">II", body[:8])
+        elif kind == b"IDAT":
+            idat += body
+        pos += 12 + n
+    raw, stride, rows, prev, i = zlib.decompress(idat), w * 4, [], bytes(w * 4), 0
+    for _ in range(h):
+        f, line = raw[i], bytearray(raw[i + 1:i + 1 + stride])
+        i += 1 + stride
+        for x in range(stride):
+            a = line[x - 4] if x >= 4 else 0
+            b = prev[x]
+            c = prev[x - 4] if x >= 4 else 0
+            if f == 1:
+                line[x] = (line[x] + a) & 255
+            elif f == 2:
+                line[x] = (line[x] + b) & 255
+            elif f == 3:
+                line[x] = (line[x] + ((a + b) >> 1)) & 255
+            elif f == 4:
+                pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
+                line[x] = (line[x] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+        rows.append(bytes(line))
+        prev = line
+    return w, h, rows
+
+
+def differ(p, q, x0=0, x1=None):
+    """The share of pixels in columns x0..x1 that differ by more than 24 in
+    a channel between two pictures of the same size."""
+    w, h, a = png_rows(p)
+    _, _, b = png_rows(q)
+    x1 = w if x1 is None else x1
+    n = d = 0
+    for ra, rb in zip(a, b):
+        for x in range(max(0, x0), min(w, x1)):
+            n += 1
+            if max(abs(ra[4 * x + k] - rb[4 * x + k]) for k in range(3)) > 24:
+                d += 1
+    return round(d / max(n, 1), 4)
 
 
 def start_compositor(binary, work, scale):
@@ -222,8 +297,8 @@ def start_window(name, args, root, rt, work, url):
     positions = Positions()
     log = open(os.path.join(work, f"{name}.log"), "w")
     py = sys.executable
-    if name in ("gtk4", "qt-widgets", "qt-quick"):
-        script = {"gtk4": "gtk_list.py", "qt-widgets": "qt_widgets.py", "qt-quick": "qt_quick.py"}[name]
+    if name in ("gtk4", "gtk3", "qt-widgets", "qt-quick"):
+        script = {"gtk4": "gtk_list.py", "gtk3": "gtk3_list.py", "qt-widgets": "qt_widgets.py", "qt-quick": "qt_quick.py"}[name]
         proc = subprocess.Popen([py, os.path.join(HERE, script)], env=env, stdout=subprocess.PIPE,
                                 stderr=log, start_new_session=True)
         threading.Thread(target=read_stdout, args=(proc, positions, log), daemon=True).start()
@@ -248,6 +323,11 @@ def start_window(name, args, root, rt, work, url):
         argv = [binary, "--no-remote", "--new-instance", "--profile", profile, "--width", "600", "--height", "500", url]
     else:
         binary = os.path.join(root, "usr/lib64/chromium-browser/chromium-browser")
+        if args.chromium_wrapper:
+            binary = args.chromium_wrapper
+        if args.chromium_local_state:
+            with open(os.path.join(profile, "Local State"), "w") as f:
+                f.write(args.chromium_local_state)
         argv = [binary, "--ozone-platform=wayland", "--no-sandbox", "--no-first-run", "--no-default-browser-check",
                 "--disable-background-networking", "--disable-component-update", "--password-store=basic",
                 f"--user-data-dir={profile}", "--window-size=600,500", f"--app={url}"] + list(args.chromium_flag)
@@ -309,15 +389,25 @@ def flick(sign, speed=3000.0, n=12, dt=0.010):
     return [(i * dt, {"dy": sign * speed * dt}) for i in range(n)]
 
 
-def glide(sign, v0=3000.0, tau=0.325, dt=FRAME, until=10.0, cut=None):
+def glide(sign, v0=3000.0, tau=0.325, dt=FRAME, until=10.0, cut=None, t0=0.0):
     """Our glide as finger frames, from v0 down to `until`, or cut short
     at `cut` seconds by a touch, at speed."""
     frames, t = [], 0.0
     while v0 * math.exp(-t / tau) > until and (cut is None or t < cut):
         v = v0 * math.exp(-t / tau)
         t += dt
-        frames.append((t, {"dy": sign * v * dt}))
+        frames.append((t0 + t, {"dy": sign * v * dt}))
     return frames
+
+
+def with_source(frames, source, v120=False):
+    out = []
+    for t, f in frames:
+        f = dict(f, source=source)
+        if v120 and "dy" in f:
+            f["v120_y"] = f["dy"] * 8.0
+        out.append((t, f))
+    return out
 
 
 def zeros(n=3, dt=FRAME):
@@ -386,6 +476,39 @@ def cases(sign):
                                 + [(0.006 + 0.001 * i, {"dy": 0.0}) for i in range(3)], 0.2, stops("together")),
         "caught-bunched-no-gap": chain(flick(s), glide(s, cut=0.2), [(0.001 * (i + 1), {"dy": s * 1500 * FRAME}) for i in range(4)]
                                        + [(0.006 + 0.001 * i, {"dy": 0.0}) for i in range(3)], 0.003, stops("together")),
+        # T479's second round (the owner, 2026-12-23): ways to end a glide that a touch
+        # catches at speed with no wait, each on its own.
+        # Another source than the finger's: for the glide only, or the whole gesture; with
+        # its stop at once, or no stop at all.
+        "cont-glide-stop": chain(flick(s), with_source(glide(s, cut=0.25), "continuous"), FRAME,
+                                 [(0.0, {"stop_x": True, "stop_y": True, "source": "continuous"})]),
+        "cont-glide-nostop": chain(flick(s), with_source(glide(s, cut=0.25), "continuous")),
+        "cont-all-stop": chain(with_source(flick(s) + glide(s, cut=0.25, t0=0.12), "continuous"), FRAME,
+                               [(0.0, {"stop_x": True, "stop_y": True, "source": "continuous"})]),
+        "cont-all-nostop": chain(with_source(flick(s) + glide(s, cut=0.25, t0=0.12), "continuous")),
+        # A wheel's frames (a wheel has no stop), 8 120ths a point.
+        "wheel-all": chain(with_source(flick(s) + glide(s, cut=0.25, t0=0.12), "wheel", v120=True)),
+        # Movements of zero or near zero, then the stop at once: how many, how far apart.
+        "zeros-1-at-once": chain(flick(s), glide(s, cut=0.25), [(0.001, {"dy": 0.0})], 0.001, stops("together")),
+        "zeros-3-at-once": chain(flick(s), glide(s, cut=0.25), [(0.001 * (i + 1), {"dy": 0.0}) for i in range(3)], 0.001, stops("together")),
+        "zeros-8-at-once": chain(flick(s), glide(s, cut=0.25), [(0.001 * (i + 1), {"dy": 0.0}) for i in range(8)], 0.001, stops("together")),
+        "zeros-8-frames": chain(flick(s), glide(s, cut=0.25), zeros(8), 0.001, stops("together")),
+        "tiny-8-frames": chain(flick(s), glide(s, cut=0.25), [((i + 1) * FRAME, {"dy": s * 0.01}) for i in range(8)], 0.001, stops("together")),
+        "zeros-18-frames": chain(flick(s), glide(s, cut=0.25), zeros(18), 0.001, stops("together")),
+        # The same zeros, their events' times 100 ms apart though sent at once (the
+        # protocol's time is the compositor's to give), then the stop at once.
+        "zeros-3-timed": chain(flick(s), glide(s, cut=0.25),
+                               [(0.001 * (i + 1), {"dy": 0.0, "t_shift": 0.1 * (i + 1)}) for i in range(3)],
+                               0.001, [(0.0, {"stop_x": True, "stop_y": True, "t_shift": 0.301})]),
+        "stop-timed": chain(flick(s), glide(s, cut=0.25), 0.001, [(0.0, {"stop_x": True, "stop_y": True, "t_shift": 0.3})]),
+        # Fingers resting on the pad (pointer-gestures' hold), as a touch that catches
+        # the glide gives: the hold's start with the stop, its end 300 ms later.
+        "hold-then-stop": chain(flick(s), glide(s, cut=0.25), [(0.001, {"hold": "begin"})], 0.001, stops("together"),
+                                0.3, [(0.0, {"hold": "end"})]),
+        "stop-then-hold": chain(flick(s), glide(s, cut=0.25), 0.001, stops("together"), 0.002, [(0.0, {"hold": "begin"})],
+                                0.3, [(0.0, {"hold": "end"})]),
+        # How far 100 points go from a wheel, with its high-resolution value.
+        "distance-wheel": chain([(i * 0.010, {"dy": s * 4.0, "v120_y": s * 32.0, "source": "wheel"}) for i in range(25)], 0.4),
         # The same 100 points with a wheel's high-resolution value on each frame (8 120ths a point,
         # a wheel's 15 points a click), which the protocol gives wheels only.
         "distance-v120": chain([(i * 0.010, {"dy": s * 4.0, "v120_y": s * 32.0}) for i in range(25)], 0.4, stops("together")),
@@ -410,14 +533,23 @@ def run_case(ctl, positions, frames, stop_at, settle=2.5):
             if now >= t0 + off:
                 break
             time.sleep(min(0.002, t0 + off - now))
-        req = {"cmd": "test_axis", "source": "finger"}
-        req.update(frame)
-        if args_scale != 1.0 and "dy" in req:
-            req["dy"] = req["dy"] * args_scale
+        if "hold" in frame:
+            req = {"cmd": "test_hold", "phase": frame["hold"]}
+            if frame["hold"] == "begin":
+                req["fingers"] = 2
+            else:
+                req["cancelled"] = bool(frame.get("cancelled"))
+        else:
+            req = {"cmd": "test_axis", "source": "finger"}
+            req.update({k: v for k, v in frame.items() if k != "t_shift"})
+            if "t_shift" in frame:  # the event's time this far ahead of now
+                req["time_us"] = int((time.monotonic() + frame["t_shift"]) * 1e6)
+            if args_scale != 1.0 and "dy" in req:
+                req["dy"] = req["dy"] * args_scale
         answer = ctl.ask(req)
         if not answer.get("ok"):
-            raise RuntimeError(f"test_axis refused: {answer}")
-        if "dy" in frame:
+            raise RuntimeError(f"{req['cmd']} refused: {answer}")
+        if "dy" in frame and "hold" not in frame:
             sent += req["dy"]
             sent_rows.append((time.monotonic(), sent))
     t_stop = t0 + (stop_at if stop_at is not None else frames[-1][0])
@@ -463,11 +595,83 @@ def run_case(ctl, positions, frames, stop_at, settle=2.5):
     }
 
 
+# Roughly each toolkit's points per protocol point, to move it far enough.
+FACTORS = {"gtk4": 2.5, "gtk3": 3.0, "qt-widgets": 6.0, "qt-quick": 1.0, "firefox": 4.0, "chromium": 12.0}
+
+
+def look(ctl, positions, win, name, source):
+    """What a person sees with a scroll from `source`: whether the scroll bar
+    shows while it moves and while it rests under the fingers (the window's
+    right 24 pixels against a picture at rest), and whether pushing past the
+    top end shows an edge effect (the rest of the window against a picture
+    at rest there) or moves the content."""
+    rect = [win["x"], win["y"], win["width"], win["height"]]
+    w = int(win["width"])
+    strip = (w - 24, w)
+
+    def send(dy, src=source, **extra):
+        req = {"cmd": "test_axis", "source": src}
+        if dy is not None:
+            req["dy"] = dy
+        req.update(extra)
+        if src == "wheel" and dy:
+            req["v120_y"] = dy * 8.0
+        ctl.ask(req)
+
+    def stop(src=source):
+        if src != "wheel":
+            send(None, src, stop_x=True, stop_y=True)
+
+    def pos():
+        rows = positions.snapshot()
+        return rows[-1][1] if rows else None
+
+    out = {}
+    time.sleep(2.5)
+    rest = picture(ctl.path, rect)
+    for _ in range(12):
+        send(8.0)
+        time.sleep(0.010)
+    time.sleep(0.05)
+    during = picture(ctl.path, rect)
+    time.sleep(0.4)
+    held = picture(ctl.path, rect)
+    stop()
+    time.sleep(2.5)
+    rest_after = picture(ctl.path, rect)
+    out["bar"] = {"while_moving": differ(rest, during, *strip), "fingers_resting_0.4s": differ(rest, held, *strip),
+                  "rest_before_vs_after": differ(rest, rest_after, *strip)}
+    # The top end.
+    send(-1e6, "finger")
+    time.sleep(0.4)
+    stop("finger")
+    time.sleep(1.5)
+    top = pos()
+    rest = picture(ctl.path, rect)
+    for _ in range(15):
+        send(-8.0)
+        time.sleep(0.010)
+    time.sleep(0.05)
+    during = picture(ctl.path, rect)
+    p_during = pos()
+    stop()
+    time.sleep(1.5)
+    after = picture(ctl.path, rect)
+    out["edge"] = {"top": top, "pushed_past_moved": None if top is None or p_during is None else round(p_during - top, 1),
+                   "while_pushing": differ(rest, during, 0, strip[0]), "after": differ(rest, after, 0, strip[0])}
+    # Back to the middle.
+    send(10000.0 / FACTORS.get(name, 1.0), "finger")
+    time.sleep(0.4)
+    stop("finger")
+    time.sleep(1.0)
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default="build/toolkits/root")
     ap.add_argument("--compositor", default=os.path.join(COMPOSITOR_DIR, "target/release/rouge-compositor"))
-    ap.add_argument("--only", default="gtk4,qt-widgets,qt-quick,firefox,chromium")
+    ap.add_argument("--only", default="gtk4,gtk3,qt-widgets,qt-quick,firefox,chromium")
     ap.add_argument("--cases", default="distance,lift,held,held-no-zeros,held-no-gap,held-gap-100,held-gap-300,held-stop-vertical,held-stops-apart,held-bare")
     ap.add_argument("--scale", type=int, default=1)
     ap.add_argument("--repeat", type=int, default=1)
@@ -475,6 +679,8 @@ def main():
     ap.add_argument("--chromium-flag", action="append", default=[])
     ap.add_argument("--firefox-pref", action="append", default=[])
     ap.add_argument("--env", action="append", default=[])
+    ap.add_argument("--chromium-wrapper", default=None, help="start Chromium through this script (a distribution's launcher)")
+    ap.add_argument("--chromium-local-state", default=None, help="the profile's Local State file's text (chrome://flags)")
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--correct", action="append", default=[],
                     help="toolkit=factor: what is sent to that toolkit is divided by it (a correction by toolkit)")
@@ -510,6 +716,12 @@ def main():
                 sign = 1
                 for case in args.cases.split(","):
                     for rep in range(args.repeat):
+                        if case.startswith("look-"):
+                            r = look(ctl, positions, win, name, case[len("look-"):])
+                            r.update({"toolkit": name, "case": case, "rep": rep})
+                            results.append(r)
+                            print(json.dumps(r), flush=True)
+                            continue
                         frames, stop_at = cases(sign)[case]
                         r = run_case(ctl, positions, frames, stop_at)
                         r.update({"toolkit": name, "case": case, "sign": sign, "rep": rep})
