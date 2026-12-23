@@ -754,7 +754,7 @@ try:
         ("address", lambda i: {"artUrl": inside(b"ok %d" % i)}, 14, True),
         ("song", lambda i: {"title": f"S{i}", "artUrl": inside(b"ok %d" % (i % 10))}, 8, False),
     ]:
-        # To a helper of its own, whose minute is its own.
+        # To a helper of its own, whose places are its own.
         helper.end()
         helper = Helper()
         helper.watch("player.artwork")
@@ -768,21 +768,23 @@ try:
     last = f"S{8 * 10 - 1}"
     report(helper.shows(last, "9", 3), "asked.then-the-latest", f"{helper.took * 1000:.0f} ms after the last change")
 
-    # One that goes on so has its own share of the minute and no more: another's picture comes at once.
-    for i in range(120):
+    # One that goes on so has twenty places, which come back one every three seconds: its last song
+    # has the next of them, and another's picture comes at once.
+    for i in range(270):
         last = f"T{i}"
         player.tell({"title": last, "artUrl": inside(b"ok %d" % (i % 10))})
         helper.until(lambda: False, 0.1)
-    is_held, got = not helper.shows(last, "9", 2), len(service.starts) - n
+    is_served, took = helper.shows(last, "9", 4), helper.took
+    got, most = len(service.starts) - n, 21 + int((time.monotonic() - since) / 3)
+    report(is_served and most - 3 <= got <= most, "asked.limit-long", f"{got} runs, at most {most}; the last song's after {took * 1000:.0f} ms")
     other = Fake("other")
     other.tell({"title": "Other", "status": "Playing", "artUrl": inside(b"ok O")})
     is_ = helper.shows("Other", "O")
-    report(is_held and 18 <= got <= 21 and is_ and helper.took < 1, "asked.one-leaves-the-others-some",
-           f"{got} runs of the one, whose last {'waits' if is_held else 'came'}; the other's after {helper.took * 1000:.0f} ms")
+    report(is_ and helper.took < 1, "asked.one-leaves-the-others-some", f"{helper.took * 1000:.0f} ms")
     other.proc.stdin.close()
     other.proc.wait(5)
 
-    # Answers that are not whole; to a new helper, whose minute is its own.
+    # Answers that are not whole; to a new helper, whose places are its own.
     helper.end()
     helper = Helper()
     helper.watch("player.artwork")

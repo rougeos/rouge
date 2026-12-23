@@ -230,9 +230,11 @@ bus and what it read of its song, and only while the source is watched (`helper/
   song before.
 - **One run at a time.** A newer wish ends the run there is and waits for its end; the latest is
   the one served. An answer for another song or address than the one wanted is dropped.
-- **Limits:** for each player three starts at once and then one a second, ten for one song, and twenty
-  in any minute; for all players together thirty in any minute. So no player alone keeps another's
-  picture waiting.
+- **Limits:** for each player three starts at once and then one a second, of twenty places that come
+  back one every three seconds, and ten for one song. For all players together thirty places, which
+  come back one every two seconds. Past a limit the newest song waits, and has the next place: when
+  someone stops skipping, that song's picture is asked for within three seconds. No player alone
+  keeps another's picture waiting.
 - **What is right stays:** while the song is the same its picture stays until another has come.
 - **A file named before it is written** is asked for twice more, a second and three seconds after.
 - **The last 8 pictures** are kept, in memory only.
