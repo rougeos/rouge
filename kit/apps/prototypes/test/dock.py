@@ -140,11 +140,21 @@ def main():
         for i in range(1, 11):
             pointer("move", int(x + 12 * i), int(y + 6 * i))
         pointer("up")
-        time.sleep(0.5)
+        t0, seen = time.time(), []
+        while time.time() - t0 < 2.5:
+            seen.append((round((time.time() - t0) * 1000), [round(v, 1) for v in node(a, FILES).get("bounds")[:2]]))
+            time.sleep(0.15)
+        print("  after the release:", seen)
+        g = (a.inspect.call("drags") or {}).get("last") or {}
+        print("  the drag:", {k: g.get(k) for k in ("inputs", "shown", "delay")}, (g.get("stages") or {}).get("received-handled"), (g.get("stages") or {}).get("handled-committing"))
         after = node(a, FILES).get("bounds")
         check("dock.drag", [round(after[0] - before[0]), round(after[1] - before[1])] == [120, 60], [before, after])
         a.action(f"{FILES}-zoom")
-        time.sleep(0.6)
+        t0, seen = time.time(), []
+        while time.time() - t0 < 1.5:
+            seen.append((round((time.time() - t0) * 1000), [round(v, 1) for v in node(a, FILES).get("bounds")]))
+            time.sleep(0.15)
+        print("  after the zoom:", seen)
         check("dock.zoom-ends-above", node(a, FILES).get("bounds")[2:] == [1440, 790], node(a, FILES).get("bounds"))
         shot(a, "09b-zoomed")
         click(a, f"{FILES}-search") if f"{FILES}-search" in ids(a) else print("  no search", [i for i in ids(a) if i.startswith(FILES)][:12])
