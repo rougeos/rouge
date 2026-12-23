@@ -37,6 +37,7 @@ VREG = "".join(l + "\n" for l in REGISTRY.splitlines() if l.split()[:1] == ["res
 SYSUSERS = '# The skeleton\'s user.\nu rouge-example 850 "Rouge example service" / -\n'
 SERVICE = "[Unit]\nRequires=rouge-example.socket\n\n[Service]\nExecStart=/usr/libexec/rouge-example/rouge-example\nUser=rouge-example\n"
 SOCKET = "[Socket]\nListenStream=/run/rouge-example/socket\n\n[Install]\nWantedBy=sockets.target\n"
+USER_SOCKET = "[Socket]\nListenStream=%t/rouge-example/socket\nSocketMode=0600\nDirectoryMode=0700\n\n[Install]\nWantedBy=default.target\n"
 USER_SERVICE = "[Service]\nType=oneshot\nExecStart=/usr/libexec/rouge-example/rouge-example-user\n"
 
 
@@ -176,6 +177,28 @@ def module_uid(fx, text, where="usr/lib/modprobe.d/50-rouge-xv.conf", unit=True)
 
 
 MUID = "options snd_soc_macaudio speaker_protection_uid="
+
+
+def user_socket(fx, text):
+    allow(fx, f"{USER_UNIT}/rouge-example-user.socket")
+    return unit(fx, f"{USER_UNIT}/rouge-example-user.socket", text)
+
+
+def as_person(fx, *keep):
+    """The skeleton as a service that runs as the person: its line in the
+    register, and no system unit and no sysusers.d file but those in KEEP."""
+    fx.write(fx.repo, "os/files/services/users", VREG.replace(" 850 ", " person "))
+    for f in (f"{UNIT}/sockets.target.wants/rouge-example.socket", f"{UNIT}/rouge-example.socket", f"{UNIT}/rouge-example.service", SU):
+        if f not in keep:
+            os.remove(os.path.join(fx.out, f))
+    for d in (f"{UNIT}/sockets.target.wants", UNIT, os.path.dirname(SU)):
+        if os.path.isdir(os.path.join(fx.out, d)) and not os.listdir(os.path.join(fx.out, d)):
+            os.rmdir(os.path.join(fx.out, d))
+    # The image's root: no user, no group and no sysusers.d file by its name.
+    os.remove(os.path.join(fx.root, SU))
+    fx.write(fx.root, "etc/passwd", "root:x:0:0::/root:/bin/sh\n")
+    fx.write(fx.root, "etc/group", "root:x:0:\n")
+    return fx.paths()
 
 
 def no_xattr(fx):
@@ -346,6 +369,31 @@ CASES = [
      lambda fx: unit(fx, f"{UNIT}/rouge-example.socket", SOCKET.replace("/run/rouge-example/socket", "/run/rouge-accounts/socket")), 1, "a socket listens only under"),
     ("units: a socket for another service", "",
      lambda fx: unit(fx, f"{UNIT}/rouge-example.socket", SOCKET.replace("[Install]", "Service=sshd.service\n\n[Install]")), 1, "names a unit that is not the service's own"),
+    # A user unit's socket: the person's own folder, and theirs alone.
+    ("ok: a person's socket", "", lambda fx: user_socket(fx, USER_SOCKET), 0, ""),
+    ("user socket: under /run", "", lambda fx: user_socket(fx, USER_SOCKET.replace("%t/", "/run/")), 1, "listens only under %t/rouge-example/"),
+    ("user socket: another service's folder", "", lambda fx: user_socket(fx, USER_SOCKET.replace("%t/rouge-example/", "%t/bus/")), 1, "listens only under %t/rouge-example/"),
+    ("user socket: up out of its folder", "", lambda fx: user_socket(fx, USER_SOCKET.replace("socket\n", "../bus\n", 1)), 1, "listens only under %t/rouge-example/"),
+    ("user socket: a second one, in the abstract", "", lambda fx: user_socket(fx, USER_SOCKET.replace("SocketMode", "ListenStream=@rouge\nSocketMode")), 1, "listens only under %t/rouge-example/"),
+    ("user socket: no SocketMode=", "", lambda fx: user_socket(fx, USER_SOCKET.replace("SocketMode=0600\n", "")), 1, "SocketMode= must be 0600 (it is not set)"),
+    ("user socket: open to a group", "", lambda fx: user_socket(fx, USER_SOCKET.replace("0600", "0660")), 1, "SocketMode= must be 0600"),
+    ("user socket: a mode set again", "", lambda fx: user_socket(fx, USER_SOCKET.replace("SocketMode=0600\n", "SocketMode=0600\nSocketMode=0666\n")), 1, "SocketMode= must be 0600"),
+    ("user socket: a folder open to all", "", lambda fx: user_socket(fx, USER_SOCKET.replace("0700", "0755")), 1, "DirectoryMode= must be 0700"),
+    ("units: a system socket in the person's folder", "",
+     lambda fx: unit(fx, f"{UNIT}/rouge-example.socket", SOCKET.replace("/run/", "%t/")), 1, "listens only under /run/rouge-example/"),
+    # A service that runs as the person.
+    ("ok: a service that runs as the person", "", lambda fx: as_person(fx), 0, ""),
+    ("ok: users: a service that runs as the person", "", lambda fx: (as_person(fx), fx.users())[1], 0, ""),
+    ("person: with a system unit", "", lambda fx: as_person(fx, f"{UNIT}/rouge-example.service"), 1, "it has no system unit"),
+    ("person: with a sysusers.d file", "", lambda fx: as_person(fx, SU), 1, "no user of its own"),
+    ("person: users: a sysusers.d file", "",
+     lambda fx: (as_person(fx), fx.write(fx.root, SU, SYSUSERS), fx.users())[2], 1, "runs as the person and has no user"),
+    ("person: users: a user by its name", "",
+     lambda fx: (as_person(fx), fx.append(fx.root, "etc/passwd", "rouge-example:x:400:400::/:/usr/bin/nologin\n"), fx.users())[2], 1, "etc/passwd: rouge-example is a service that runs as the person"),
+    ("person: users: a group by its name", "",
+     lambda fx: (as_person(fx), fx.append(fx.root, "etc/group", "rouge-example:x:400:\n"), fx.users())[2], 1, "etc/group: rouge-example is a service that runs as the person"),
+    ("person: another word for the number", "",
+     lambda fx: (fx.write(fx.repo, "os/files/services/users", VREG.replace(" 850 ", " anyone ")), fx.users())[1], 1, "not 'name number element'"),
     # The checkout itself.
     ("checkout: missing", "", lambda fx: fx.paths(top=os.path.join(fx.out, "nothing")), 1, "the checkout is not there"),
     ("checkout: empty", "", lambda fx: (os.makedirs(os.path.join(fx.out, "empty")), fx.paths(top=os.path.join(fx.out, "empty")))[1], 1, "the checkout is empty"),
