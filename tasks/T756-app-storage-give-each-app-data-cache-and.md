@@ -5,7 +5,7 @@ status: in-progress
 owner: OS agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T11:23Z
+updated: 2026-12-23T11:48Z
 parent: T682
 ---
 
@@ -50,3 +50,6 @@ Apply this to image apps and Flatpaks. Coordinate with T657 on private temporary
 - 2026-12-23T11:23Z The coordinator answered the design: no move of existing data (test accounts only), a drop-in per app, tmp emptied at sign-in with an age if the cleaning timer runs.
   - One change: Flatpak's app folder becomes ~/apps/<id> itself, so data and cache come out as the owner wrote them, with config beside them. The patch mounts each folder on its own.
   - Now checking in the code that this holds, then building the part for Flatpaks. The part for apps of the image waits.
+- 2026-12-23T11:48Z Wrote the change to Flatpak in a scratch copy; it compiles. The coordinator's layout holds: nothing that names data, config or cache by path had to change.
+  - Beyond the mounts and the two subvolumes, two things needed a line each: folders kept with --persist go in data (otherwise --persist=. would show the app's record), and the portal's shared sandbox folder is a mount too.
+  - The tests are written (F12). Next: running them in a machine from the last green image, with the patched Flatpak in place of the image's.

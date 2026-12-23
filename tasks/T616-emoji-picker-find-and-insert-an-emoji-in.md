@@ -5,8 +5,9 @@ status: in-progress
 owner: emoji picker agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:36Z
-preview: canvas kit/t616-emoji-picker: Emoji picker: at the caret in a message field; Emoji picker; Emoji picker: grid density (compare); Emoji picker: skin tones (compare); Emoji picker: where the categories sit (compare); Emoji picker: after an insert (compare); Emoji picker: every emoji, made-up names
+updated: 2026-12-23T11:54Z
+waiting: the owner
+preview: canvas kit/t616-emoji-picker: Emoji picker: at the caret in a message field; Emoji picker; Emoji picker: the Mac's emoji and ours, side by side; Emoji picker: skin tones (compare); Emoji picker: where the categories sit (compare); Emoji picker: after an insert (compare); Emoji picker: every emoji, made-up names
 ---
 
 ## Goal
@@ -60,6 +61,19 @@ Design first, with the owner, in the canvas (design rounds): research, a written
   - Let's also have a side by side with our own emoji font (check with the agent working on it).
 - 2026-12-23T11:36Z agent, state: seen
 - 2026-12-23T11:36Z agent, state: working on it: 8 a row at 40 points, one size for the emoji boxes and the categories, the search aligned, no cross-fade, the fade at the top only, a still Frequently Used; asking the emoji font's agent for the side by side
+- 2026-12-23T11:47Z agent, state: iteration 3 is written; the preview's list of entries is being updated before I post it
+- 2026-12-23T11:54Z agent, iteration 3: One size for everything, 8 a row at 40 points, and the two emoji fonts side by side
+  - The emoji, the categories, the emoji at the foot and the skin tones now share one 40-point box, lined up in the same eight columns.
+  - Ten categories do not fit at that size, so there are eight: people joined smileys, and flags joined symbols. Inside the list each keeps its own title.
+  - The search field is a little smaller, at 32 points high, and its sides line up with the outer boxes.
+  - The foot changes instantly again, and the list fades only at the top.
+  - Frequently Used stays still while you insert. An emoji also keeps its place the next time you open the picker, as long as it is still among your 16 most used.
+  - Virtualization: yes. Only the rows near the view are built, 12 to 18 of 486 with every emoji loaded. The rest is plain data.
+  - New entry, "the Mac's emoji and ours, side by side": ours is Noto 3D, the candidate font, not chosen yet. It appears in that entry only; the others use the Mac's emoji.
+  - Also changed: section titles have a little more room above them, and the panel is taller, at 437 points.
+  - Please press Open Preview again: your earlier window is closed.
+  - Your turn: are the sizes and the alignment right, and are eight categories fine?
+  - Still open: the key, close or stay open after an insert, how skin tones are chosen, where the categories sit, and what the key does with no text field.
 
 ## Done when
 
@@ -117,3 +131,15 @@ Design first, with the owner, in the canvas (design rounds): research, a written
   - "Do we do some virtualization/templating so that we don't load all emojis from the get go?"
   - Settled: "Density: 8 a row, 40 pt."
   - "Let's also have a side by side with our own emoji font (check with the agent working on it)."
+- 2026-12-23T11:47Z Iteration 3 is written and pushed (737ca9444, signed, no workflow run); it is not posted yet: the preview's list of entries has to change first, which is the coordinator's.
+  - Done, for the owner's remarks: 8 a row at 40 points; every box one size, under the grid's columns; the search field's sides on the outer cells; the foot instant again; Frequently Used keeps its order; the fade at the top only.
+  - Eight category buttons instead of ten, because ten at 40 points do not fit: people go with smileys, flags with symbols.
+  - A new entry shows the picker with the Mac's emoji and with Noto 3D, the candidate font (T131), side by side. The density comparison is gone, its question being settled.
+  - Checked: ten entries pictured off-screen, 110 plain tests, the type check. Not seen: the live window, and the search's speed at 8 a row on a quiet machine.
+- 2026-12-23T11:47Z preview: canvas kit/t616-emoji-picker: Emoji picker: at the caret in a message field; Emoji picker; Emoji picker: the Mac's emoji and ours, side by side; Emoji picker: skin tones (compare); Emoji picker: where the categories sit (compare); Emoji picker: after an insert (compare); Emoji picker: every emoji, made-up names
+- 2026-12-23T11:54Z Iteration 3 posted (578e7726d, pushed, no workflow run), after the coordinator looked at the pictures and set the preview's entries.
+  - Checked in a canvas started off-screen by the preview's own script: the candidate font loads; 48 inserts leave Frequently Used in the same order; each of five pressed categories lands at the same place, 8 points under the list's top.
+  - Found and fixed there: a pressed category landed too low, by 12 points for each section title above it. Titles are now as high as a row.
+  - The emoji were drawn at 90% opacity, the text color's; they are now fully opaque in the picker.
+  - Not checked: the owner's own window, the pointer and the keyboard by hand, and the search's speed on a quiet machine.
+- 2026-12-23T11:54Z Correction: the check of Frequently Used made 49 inserts, not 48.

@@ -2,7 +2,7 @@
 // docs/proposals/system-values.md, the helper kit/system/README.md).
 export { folders, mediaPositionAt, player, power, sound } from "./sources.ts";
 export type {
-  Battery, BatteryState, HelperSource, MediaPlayer, MediaPlayerAction, MediaPlayerState, MediaPlayerWrite, MediaPosition, OwnSource,
+  Battery, BatteryState, HelperSource, MediaArtwork, MediaArtworkPixels, MediaPlayer, MediaPlayerAction, MediaPlayerState, MediaPlayerWrite, MediaPosition, OwnSource,
   SoundOutput, SoundOutputWrite, Source, SystemValue, WritableSource,
 } from "./sources.ts";
 export type { FolderPath, StandardFolders } from "./standardFolders.ts";

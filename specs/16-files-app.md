@@ -22,7 +22,7 @@ Decided elsewhere and binding here: the file manager shows a user's `user` folde
 - **List.** Keep the current table. The owner confirmed the existing 16 pt thumbnail size is useful in this view (T524). A thumbnail uses the icon slot without changing row height.
 - **Columns.** Try adjacent lists along the current folder path. Selecting a folder shows its contents to the right. Selecting a sibling replaces the columns that belonged to the previous selection (T776).
 
-Restore the window’s working view with its other saved state ([D501](../decisions/D501-restoring-work-in-apps.md)). Whether to remember a choice for one folder in other windows remains open. [Folder sort options](#folder-sort-options) covers the separate question of sort order.
+Restore the window’s working view with its other saved state ([D501](../decisions/D501-restoring-work-in-apps.md)). T786 asks whether to remember a view for one folder in this window or across windows (Q517). [Folder sort options](#folder-sort-options) covers the separate question of sort order.
 
 ## Standard folders
 
@@ -85,11 +85,11 @@ The owner approved **Browse Home**, iteration 4 of T484, for the first version o
 
 ## Restoring a selection
 
-**Open in T739 (Q516).** Files saves the folder, selected names and sort order under the window’s key. If the folder is unavailable, Files keeps the saved state. If a name is missing, no row is highlighted for that name.
+**Decided in [D517](../decisions/D517-restoring-files-selection.md) (T739).** Highlight only the same item at the saved location. Check each selection independently. Keep the saved window recoverable when the folder is unavailable. When it is available, clear a highlight if the item is missing, replaced or uncertain.
 
 With an explicit restore key in T737, a different item at the exact same path inherited the selection. Even a folder replacing a file was highlighted. Restoring the highlight did not open the item or change it.
 
-The proposal is to highlight only an item Files recognizes at that location. Some editors save by replacing a file, so this could clear the highlight on a normal save. The other options are to check the name and kind or keep matching the name alone. The desktop handoff of window keys remains open in T423 and T426.
+An edit in place can preserve the highlight. Some editors replace the item on save, which clears it. Do not assume every volume offers persistent identifiers. T785 covers older saved windows without enough evidence, large selections and checking the parent as well as the item. The desktop handoff of window keys remains open in T423 and T426.
 
 ## Renaming without overwriting
 
@@ -97,7 +97,7 @@ The proposal is to highlight only an item Files recognizes at that location. Som
 
 ## Trash and restore under review
 
-**Open in T723 (Q515).** Should a sandboxed app with general access to Home still see an item after a person moves it to Trash? The proposal is to keep discarded items and their original locations private from those apps. [Q179](open-questions.md) separately covers an app’s ability to move a file it already has to Trash.
+**Decided in [D516](../decisions/D516-private-home-trash.md) (T723).** A sandboxed app’s general access to Home excludes discarded items and their original locations in Trash. [Q179](open-questions.md) separately covers an app’s ability to move a file it already has to Trash.
 
 In T724 the stock image at `c972fac7a` refused the move. With a trial mount option, the standard `.Trash-<uid>` directory on the Home volume worked. A rename took under 0.1 ms for a 300 MB file and for a folder of 2,000 items. The proposed Home listing would show that directory as Trash, keeping the entry visible to the person (D90).
 
@@ -105,7 +105,7 @@ The trial sandbox rule concealed the contents from the test app only when the di
 
 T721 proposes starting in Home. Undo and Put Back would refer to one specific move, so two discarded files with the same name could be restored independently. Keep the original in place if a move cannot be completed safely. If the original folder has disappeared or a new file occupies the name, offer another destination. Cancelling would leave the item in Trash.
 
-The storage layout, permanent deletion, automatic cleanup and other volumes remain open.
+OS T783 covers the Home volume and sandbox rule. Kit T784 covers a reversible move without overwriting. The exact storage layout, permanent deletion, automatic cleanup and other volumes remain open.
 
 ## Apps location under review
 

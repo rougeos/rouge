@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:21Z
+updated: 2026-12-23T12:02Z
 ---
 
 ## Goal
@@ -37,3 +37,6 @@ It serves the owner's rule that the Files app opens instantly (D91).
   - Queued on the build machine: the core's tests, and the parts for lists, tables and the canvas's reload, which now leaves a table open and compares its rows' icons.
 - 2026-12-23T11:20Z Correction: nothing is queued. The build machine refused the job: 14 GB free, and no run starts under 15. The Rust has still not been compiled. Asked the coordinator where to build instead.
 - 2026-12-23T11:21Z Pushed cdf91e0ff for a full hosted run, which the coordinator starts: it is the first compile of the Rust. Files' cold start is measured later, on the coordinator's word.
+- 2026-12-23T11:52Z Run 51319855966 on cdf91e0ff: red in one place, the core's test code did not compile (four calls of a function with a new parameter). Everything else on arm64 is green, the new reload check and every entry's pictures included; x86_64 did not start.
+  - Fixed, main merged, pushed as d0fc554ed. The core's tests are queued on the build machine (20261223-115146-a87e, 5th in line).
+- 2026-12-23T12:02Z The core's tests pass on the build machine at d0fc554ed (20261223-115146-a87e): 255 passed, 0 failed, the four new ones about icons among them. Ready for the full hosted run, which the coordinator starts.

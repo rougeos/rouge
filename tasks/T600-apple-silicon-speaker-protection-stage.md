@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T11:38Z
+updated: 2026-12-23T12:00Z
 ---
 
 ## Goal
@@ -108,3 +108,13 @@ Phase 2 (taking inspiration from speakerguardd): add support in rouge-audio-dsp 
   - Before C5 is checked: a real plug and unplug during playback, the speakers as the default with nothing plugged in, the saved volume after a new sign-in, a restart of WirePlumber and a sleep with the device there exactly once, and the rest of the sound unharmed if the component fails.
   - The rules stay off until G2, C5 and the owner's yes
 - 2026-12-23T11:38Z Logged os-coordinator #5313 acceptance of C5 Option 1 and its 6 verification criteria (unplugged default to Built-in Speakers, live plug/unplug routing for headphones + headset mic, persisted volume/routes across sign-in, restart/sleep/late-card single-instance dedup, minimal card discovery, optional component load).
+- 2026-12-23T11:51Z Implemented complete G2 ruling (R1-R11, T1-T6, C1-C4, Astra 14) on mac/t600-audio-dsp-v2 at SSH-signed commit 434afad977a8fe5754a4e545c80a178cae4e1b81 (parent 24299b339, unpushed):
+  - Test-first failures confirmed on unmodified 24299b339 before fixes: C1 failed (lease written for 26 ms stale block after AfterRead jump) and C3 failed (persistent capture timeouts while active looped instead of exiting Err).
+  - src/*.rs shrank by -366 lines / -12,982 bytes (5,065 -> 4,699 lines; 187,928 -> 174,946 bytes).
+  - Verified arm64: clippy 0 warnings, 28/28 tests PASS debug & release (including 60 C1 jump subcases + C3 + R2/R3/R8/R10), abi_check.c PASS, stripped release binary 530 KiB (sha256 b9439d309017...).
+  - Verified x86_64: 28/28 release tests PASS, stripped release binary 537 KiB (sha256 49c699a214bb...) + updated run-g1-lab.py (C2 numbered 12 kHz BPSK blocks + 200x random 26-120 ms SIGSTOP + exact tas2770/macaudio TLV/ranges) staged in build/t600/g1-lab/ for os-coordinator lab PC rerun.
+- 2026-12-23T12:00Z Coordinator: the changed program (434afad97) read whole against the list, and run on the lab PC. R1 to R11, T1 to T6 and C4 are done as asked.
+  - The first run stopped at the new check of 200 random pauses. Measured: the check was wrong and not the program. The 'old' sound had been in the speaker's queue when the pause began and was played on time, before any silence.
+  - With the check corrected: all 9 parts pass, 200 of 200 pauses, no block of sound missing in the playback, never above the ceiling.
+  - Sent back, small: the check's correction, a count of missing blocks, a late block counted as a stall like the others, and two edges of the error handling.
+  - Then the ten-minute run and one outside reading of the difference
