@@ -20,6 +20,7 @@ Each start is one JSON line:
     flat_ms     how long the window was 98% one color from its first frame on (null:
                 it still is when settled), which is how long a compositor that
                 held back such a window would hold it, if the app went on drawing
+    marks       an Electron app's own steps, in ms from the start or the ask
     blank       the body is 98% one color and not what the window settles to
 
     dbus-run-session -- python3 first_frame.py --root build/toolkits/root \\
@@ -27,12 +28,14 @@ Each start is one JSON line:
 """
 import argparse
 import ctypes
+import http.server
 import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import zlib
 
@@ -48,25 +51,53 @@ CHROMIUM_FLAGS = ["--no-sandbox", "--no-first-run", "--no-default-browser-check"
                   "--disable-component-update", "--password-store=basic", "--window-size=600,500"]
 CASES = ["gtk4", "gtk3", "qt-widgets", "qt-quick", "text-editor", "text-editor-empty", "featherpad",
          "firefox", "firefox-blank-window", "chromium", "chromium-app",
-         "electron", "electron-ready", "electron-late", "electron-ready-late", "x11-gtk3", "x11-electron", "x11-electron-ready"]
+         "electron", "electron-ready", "electron-late", "electron-ready-late",
+         "electron-slow", "electron-ready-slow", "electron-sign-late", "x11-gtk3", "x11-electron", "x11-electron-ready"]
 
 PAGE = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>first-frame</title>
 <style>body{margin:0;font:16px sans-serif} i{display:block;height:20px;width:50%;background:#e69933} i:nth-child(2n){background:#3366b2}</style>
 </head><body><script>
 const fill = () => { document.body.innerHTML = "<i></i>".repeat(60) + "<p>The quick brown fox jumps over the lazy dog</p>"; };
 LATE ? setTimeout(fill, 300) : fill();
+// The page's own sign: its content is there and two frames have been asked for since.
+const drawn = new Promise(done => {
+  const look = () => document.querySelector("p") ? requestAnimationFrame(() => requestAnimationFrame(done)) : requestAnimationFrame(look);
+  look();
+});
 </script></body></html>"""
 
-# Shown at once, or hidden until ready-to-show; a line on stdin opens another.
+# Shown at once; or hidden until ready-to-show, or until the page's own sign
+# (HIDDEN). A line on stdin opens another. Each step is told with its time.
 ELECTRON = """const { app, BrowserWindow } = require("electron");
+const mark = name => console.log("mark", name, Date.now());
 const open = () => {
-  const win = new BrowserWindow({ width: 600, height: 500, show: !process.env.UNTIL_READY });
-  if (process.env.UNTIL_READY) win.once("ready-to-show", () => { console.log("ready-to-show"); win.show(); });
-  win.loadFile(process.env.PAGE);
+  const hidden = process.env.HIDDEN;
+  const win = new BrowserWindow({ width: 600, height: 500, show: !hidden });
+  const show = () => { mark("show"); win.show(); };
+  win.once("ready-to-show", () => { mark("ready-to-show"); if (hidden === "ready") show(); });
+  win.webContents.once("did-finish-load", () => mark("did-finish-load"));
+  win.loadURL(process.env.PAGE).then(() => win.webContents.executeJavaScript("drawn.then(() => 1)"))
+    .then(() => { mark("page-drawn"); if (hidden === "sign") show(); });
 };
 app.whenReady().then(open);
 process.stdin.on("data", open);
 """
+
+
+class SlowPage(http.server.BaseHTTPRequestHandler):
+    """The page, a second after it is asked for."""
+
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        time.sleep(1)
+        body = PAGE.replace("LATE", "false").encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
 
 class Pixels:
@@ -207,9 +238,10 @@ def command(name, args, root, work, profile):
         argv += [f"--app=file://{page}"] if name.endswith("app") else ["--new-window", "file://" + page]
         return argv, {}, argv
     platform = "x11" if name.startswith("x11") else "wayland"
-    env = {"PAGE": late if name.endswith("late") else page}
-    if "ready" in name:
-        env["UNTIL_READY"] = "1"
+    env = {"PAGE": args.slow_url if name.endswith("slow") else "file://" + (late if name.endswith("late") else page)}
+    for sign in ("ready", "sign"):
+        if f"-{sign}" in name:
+            env["HIDDEN"] = sign
     if platform == "x11":
         env["DISPLAY"] = X_DISPLAY
     return [args.electron, f"--ozone-platform={platform}", "--no-sandbox", f"--user-data-dir={profile}", os.path.join(work, "app")], env, None
@@ -254,6 +286,9 @@ def main():
     for name, text in texts.items():
         with open(os.path.join(work, name), "w") as f:
             f.write(text)
+    slow = http.server.ThreadingHTTPServer(("127.0.0.1", 0), SlowPage)
+    threading.Thread(target=slow.serve_forever, daemon=True).start()
+    args.slow_url = f"http://127.0.0.1:{slow.server_address[1]}/"
     comp, rt, ctl = toolkits.start_compositor(binary, work, 1)
     satellite, bad = None, 0
     try:
@@ -278,7 +313,7 @@ def main():
                 procs = []
                 for which in ("start", "second"):
                     before, bare = set(windows(ctl)), toolkits.picture(ctl.path, (0, 0, *toolkits.SIZE))
-                    asked = ctl.ask({"cmd": "frames"})["uptime_ms"]
+                    asked, epoch, said = ctl.ask({"cmd": "frames"})["uptime_ms"], time.time() * 1000, os.path.getsize(log.name)
                     if which == "start" or again:
                         procs.append(subprocess.Popen(argv if which == "start" else again, env=env, stdin=subprocess.PIPE, stdout=log,
                                                       stderr=subprocess.STDOUT, start_new_session=True, cwd=work))
@@ -290,6 +325,9 @@ def main():
                     if not r:
                         bad += 1
                         r = {"error": "no window", "log": open(log.name, errors="replace").read()[-1200:]}
+                    marks = [m.split() for m in open(log.name, errors="replace").read()[said:].splitlines() if m.startswith("mark ")]
+                    if marks:
+                        r["marks"] = {m[1]: round(int(m[2]) - epoch) for m in marks}
                     first = r.pop("png", None)
                     if first and args.keep and run == 0:
                         os.makedirs(args.keep, exist_ok=True)
