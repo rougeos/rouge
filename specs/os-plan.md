@@ -107,6 +107,12 @@ The store's catalogue entry and icons, written when an app is published, are T66
 
 Landed on `main` on 2026-12-23, together: a Flatpak app that gets no scope of its own does not start (T686, a gap in how our services recognize a sandboxed app); no entry in the apps menu that starts nothing (T694); and a media player is seen under the names its package declares (T680, D408). Left of T680: Firefox, Chromium and mpv looked at on the test machine, with their artwork.
 
+At the front of the account's work since 2026-12-23 (owner: "34s to create an account is never acceptable. We need to make sure we don't regress."), in this order:
+
+1. The repair of the stall itself, with two tests that make it happen on purpose (T1107, `base/commit-stall`).
+2. The net under everything else (T1117): every request of every accounts test is judged against a limit, by the slowest one, also under heavy writing, on a nearly full partition, with two accounts at once and right after a start.
+3. Then the "full" mark below.
+
 Before more of the account's sign-out work (T617), because it can tell a person that no space is left while there is room: a folder that could not be made smaller once keeps the file system's "full" mark after the size came back. The fix is on its own branch, `base/full-mark`, and lands first. Both outside readings of its first form found faults that came from taking a piece of the folder off and putting it back, so the form was changed: the folder grows by one small piece and keeps it, and a folder that refused is left alone for ten minutes.
 
 On `main` since 2026-12-23 (T704): the desktop's work of that day, its own packaging command in the place of our stand-in, no folder at all for the apps we make ourselves (T701: such an app is given each file by the person's act of opening it), and a temporary folder of its own for the image's own apps where that does not break a program they start (T657). Files' first frame is 1.26 times the older image's on a machine with no graphics card: the desktop now blurs what lies behind a window, and there the processor does it. Accepted with that known; the desktop's faster blur (T1061) comes with the next pin, and the measure is taken again then, with a graphics card too.

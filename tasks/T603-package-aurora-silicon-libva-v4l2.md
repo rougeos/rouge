@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T23:46Z
+updated: 2026-12-23T23:48Z
 ---
 
 ## Goal
@@ -55,3 +55,10 @@ Enables VA-API hardware video decode and encode on the Apple Video Decoder (H.26
   - The platform has places for Intel's and Nvidia's VA drivers only, and no general one.
   - A possible way: udev marks the decoder's nodes and never the camera's, and our Flatpak gives those to an app that may already use the graphics card. It is a patch of ours to Flatpak and the owner's ruling (D184).
   - Still to find out: which players decode through these nodes directly, with no VA driver at all.
+- 2026-12-23T23:48Z Which players could use the decoder with no VA driver, read by the Flatpak coordinator in the projects' sources, nothing run:
+  - Yes: apps on GStreamer (Showtime, Totem, Clapper, WebKitGTK). freedesktop-sdk builds the decoder element already; it opens the media and the video node.
+  - No: Firefox, Chromium and Electron apps, mpv, VLC. FFmpeg does not have this way of decoding upstream yet.
+  - So the first half can be shown to work with a GStreamer app, and the browsers need the driver or a change upstream. A player of our own on GStreamer would need neither.
+- 2026-12-23T23:48Z Aligned Stage 1 vs Stage 2 plan with os-coordinator (#8656) and flatpak-coordinator (#8659, #8670):
+  - Stage 1 (avd-fw, MIT, sealed /usr/lib/firmware/apple/avd-fw-*.bin): pin upstream main (no docs copied); fdsdk 26.08 LLVM on aarch64 lacks the 32-bit ARM Cortex-M3 backend, so build via a minimal cached build-only arm-none-eabi binutils + C-only GCC (no libc; never enters the image). Document exact /dev/video* and /dev/media* nodes, permissions, and cut/damaged-stream resilience on M1, and bundle into a later variant push.
+  - Stage 2 (libva-v4l2_request + Flatpak D184 codec-node policy): flatpak-coordinator verified fdsdk 26.08 GStreamer already ships -Dv4l2codecs=enabled (opens codec /dev/media* + /dev/video* directly without VA-API or /dev/dma_heap/*), while Firefox, Chromium/Electron, mpv, and VLC still require VA-API because upstream FFmpeg lacks v4l2_request. Held until Flatpak codec-only D184 node scoping and a consumer are ready.

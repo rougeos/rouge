@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T23:43Z
+updated: 2026-12-23T23:49Z
 parent: T197
 ---
 
@@ -46,3 +46,5 @@ The battery menu's power modes: a service of the image that sets the processor's
   - a daemon that keeps hanging is started again for ever
   - one setting we do not offer can still be changed by the person in front
   - a check in the test passes for the wrong reason, and two comments are wrong
+- 2026-12-23T23:49Z The coordinator has read the merge; two outside reviews are done. Their repairs are being written, each to be tried in a VM: how long a daemon that hangs can hold a sign-in, when it stops being tried, what the unit may write and see, one setting that Rouge does not offer, and a stricter check in the test.
+  - Run 51464263824 goes on and is read first. The repairs come with one more full run.
