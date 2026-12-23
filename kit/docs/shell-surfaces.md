@@ -63,7 +63,7 @@ export const Launcher: FC<LauncherProps> = props => {
 | `keyboard` | `never` (default), `onPress`, `whileShown` | When it has the keyboard: never (presses on it leave the keyboard where it was); when pressed, as a window; or the whole time it is shown, no other app getting keys meanwhile. |
 | `pointer` | `all` (default), `none`, `regions` | Whether presses stop at it, go through to what is under it, or stop only at the elements inside it marked `takesPointer` (each its box) and go through elsewhere (T555). |
 | `display` | a display's name (its connector's, `HDMI-A-1`); none | The display it is on; none: the main display. One that is not there gives the main display too, with a line, until it is. |
-| `onClose` | a function | The display server closed a surface that was shown (its display went away). |
+| `onClose` | a function | The display server took away a surface that was shown (its display went away), told once. The surface is hidden and its element stays: another `display`, or mounting it anew (another `key`), shows it again. |
 
 A `ShellSurface` takes `className`, `style` and `testID` too, and lays its children out as a view.
 
@@ -380,10 +380,11 @@ Each is a present limit of what is built, not a principle:
 - `packages/components/test/several_surfaces.py`, the behaviour part `several-surfaces` (second
   shard), under headless sway: a background, a bar, a dock, a panel and an overlay of one program,
   each at its place with its own pointer and keyboard; one that goes and another that comes while
-  the rest draw no frame; a bar replaced by one of its name that never leaves the screen; two of one
-  name; a new name and a changed keyboard; a second display, named before it is there, with a scale
-  of its own; and the longest wait between two frames of one surface while another is updated. Two
-  and five of them under our compositor too, by its own picture.
+  nothing of the rest is built again; a bar replaced by one of its name that never leaves the
+  screen; two of one name; a new name and a changed keyboard; a second display, named before it is
+  there, with a scale of its own, and gone again; and the longest wait between two frames of one
+  surface while another is updated. Two and five of them under our compositor too, by its own
+  picture, where the rest draw no frame either.
 - `packages/react/test/surfaces.test.mjs`: the scale and the keys of one surface reach the components
   in it only.
 - `packages/cli/test/declaration.test.mjs`: the id's rules, the namespace, what the launcher sets.

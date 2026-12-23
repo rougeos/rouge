@@ -8,8 +8,10 @@ ordinary window, and under our compositor.
 - `keys`: what is typed goes to the panel, which has the keyboard while it is shown, and is heard in
   no other surface; once it is gone, a press on the dock's field gives the dock the keyboard
   (keyboard="onPress");
-- `others-draw-nothing`: one removed and another shown while the bar and the background stay: these
-  draw no frame for it; the one removed comes back when it is mounted again;
+- `others-stay`: one removed and another shown while the bar and the background stay: nothing of
+  these is built again, and under our compositor they draw no frame. This one tells every surface
+  its size again when one comes or goes, and each answers with a frame. The one removed comes back
+  when it is mounted again;
 - `same-name`: the bar's element goes and another of its name comes in one update: the surface is
   never hidden, and the window tiled under it never moves;
 - `two-of-one-name`: the second is not shown, and one line says so;
@@ -17,10 +19,12 @@ ordinary window, and under our compositor.
   surface takes its place, what was typed in it is still there, and the new rule holds;
 - `display`: a surface that names a display that is not there is on the main one, with a line; it
   goes to that display once it is there; the components in it are told that display's scale (2) and
-  those in the bar are told theirs (1); the display gone, `onClose`;
+  those in the bar are told theirs (1); the display gone, the app is told once (`onClose`) and the
+  surface is hidden, and given no display's name it is on the main one;
 - `gap`: the longest time between two frames of the bar's turning mark, at rest and while the
   panel redraws 600 boxes 20 times. Said; a bound is held where frames were enough to judge;
-- `ours`: two, then five, then two surfaces under our compositor, by its own picture; UNJUDGED
+- `ours`: two, then five, then two surfaces under our compositor, by its own picture, and the
+  frames of those that stay while another comes and goes; UNJUDGED
   without its binary (KIT_COMPOSITOR, or target/compositor/rouge-compositor).
 
 Linux, in the headless session:
@@ -28,7 +32,7 @@ Linux, in the headless session:
     python3 packages/components/test/several_surfaces.py     # after building test/app/severalSurfaces.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, shutil, sys, tempfile, time
+import json, os, shutil, sys, tempfile, time, types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -139,13 +143,13 @@ def five(a, w, told):
 
 
 def keys(a, told):
-    # The field takes the letters; a key it has no use for is told to the listeners.
+    # The field takes the letters; a shortcut it has no use for is told to the listeners.
     typed("abc")
     wait_for(lambda: value(a, "panel-field") == "abc", 5)
-    key("F5")
+    key("ctrl+j")
     wait_for(lambda: keys_of(a, "panel"), 5)
     heard = {n: keys_of(a, n) for n in FIVE[:4]}
-    check("several.keys.to-the-one-that-has-the-keyboard", value(a, "panel-field") == "abc" and heard == {"background": [], "bar": [], "dock": [], "panel": ["F5"]},
+    check("several.keys.to-the-one-that-has-the-keyboard", value(a, "panel-field") == "abc" and heard == {"background": [], "bar": [], "dock": [], "panel": ["j"]},
           {"field": value(a, "panel-field"), "heard": heard})
     told.say("background", "bar", "dock")
     ok, got = shown(a, "background", "bar", "dock")
@@ -153,29 +157,29 @@ def keys(a, told):
     press(ow // 2, oh - 8 - 30)
     typed("de")
     wait_for(lambda: value(a, "dock-field") == "de", 5)
-    key("F6")
+    key("ctrl+l")
     wait_for(lambda: keys_of(a, "dock"), 5)
     heard = {n: keys_of(a, n) for n in FIVE[:4]}
-    check("several.keys.on-a-press", ok and value(a, "dock-field") == "de" and heard == {"background": [], "bar": [], "dock": ["F6"], "panel": ["F5"]},
+    check("several.keys.on-a-press", ok and value(a, "dock-field") == "de" and heard == {"background": [], "bar": [], "dock": ["l"], "panel": ["j"]},
           {"surfaces": got, "field": value(a, "dock-field"), "heard": heard})
 
 
 def frames_during(a, f):
-    """The frames each surface drew while `f` ran: when each was drawn, by the surface's name."""
+    """The frames each surface drew while `f` ran, by the surface's name."""
     a.inspect.call("lists", record=True)
     f()
     out = {}
     for fr in a.inspect.call("lists", record=False).get("frames") or []:
-        out.setdefault((fr.get("window") or "?").split(".")[-1], []).append(fr["at"])
+        out.setdefault((fr.get("window") or "?").split(".")[-1], []).append(fr)
     return out
 
 
-def others_draw_nothing(a, told):
+def dock_to_panel_and_back(a, told):
+    """What each surface did meanwhile: its frames, and how often its view ran."""
     told.say("background", "bar", "dock")
     shown(a, "background", "bar", "dock")
     for n in ("background", "bar", "dock"):
         a.inspect.idle(5, surface=n)
-    first = len(said(a, " dock: shown"))
     went = []
 
     def change():
@@ -185,9 +189,14 @@ def others_draw_nothing(a, told):
         went.append(shown(a, "background", "bar", "dock")[0])
         time.sleep(0.3)
 
-    drew = {n: len(f) for n, f in frames_during(a, change).items()}
-    check("several.others-draw-nothing", went == [True, True] and drew.get("panel", 0) > 0 and drew.get("dock", 0) > 0 and drew.get("bar", 0) == 0 and drew.get("background", 0) == 0,
-          {"shown": went, "frames": drew})
+    did = {n: {"frames": len(f), "views": sum(fr["views"] for fr in f)} for n, f in frames_during(a, change).items()}
+    return went == [True, True] and all(did.get(n, {}).get("views", 0) > 0 for n in ("dock", "panel")), did
+
+
+def others_stay(a, told):
+    first = len(said(a, " dock: shown"))
+    ok, did = dock_to_panel_and_back(a, told)
+    check("several.others-stay", ok and all(did.get(n, {}).get("views", 0) == 0 for n in ("bar", "background")), did)
     again = len(said(a, " dock: shown")) - first
     ow, oh = output_size()
     check("several.comes-back", again == 1 and near(colour_at(ow // 2 - 146, oh - 12), OCHRE) and near(colour_at(ow // 2 - 156, PANEL_Y + 4), GREEN),
@@ -293,9 +302,14 @@ def display(a, told):
               {n: scales(n) for n in ("dock", "bar", "background")})
     finally:
         sway("output", name, "unplug")
-    closed = wait_for(lambda: said(a, "several: dock closed"), 10) or []
-    ok, got = shown(a, "background", "bar", "dock", timeout=1)
-    check("several.display.gone", len(closed) == 1 and a.p.poll() is None and "shown" in got.get("bar", {}).get("states", []), {"closed": len(closed), "surfaces": got})
+    wait_for(lambda: said(a, "several: dock closed"), 10)
+    time.sleep(0.3)
+    got = surfaces(a.tree())
+    told.say("background", "bar", "dock", barKey=1)
+    again, _ = shown(a, "background", "bar", "dock")
+    closed = len(said(a, "several: dock closed"))
+    check("several.display.gone", closed == 1 and [n for n, s in got.items() if "shown" in s["states"]] == ["background", "bar"] and again and near(colour_at(ow // 2 - 146, oh - 12), OCHRE),
+          {"closed": closed, "surfaces": got, "on_the_main_one_again": again})
     told.say("background", "bar", barKey=1)
     shown(a, "background", "bar")
 
@@ -306,6 +320,7 @@ def gap(a, told):
     told.say(*mounted, barKey=1, isSpinning=True, boxes=600)
     shown(a, *mounted)
     time.sleep(0.5)
+    at = lambda frames: [fr["at"] for fr in frames]
     longest = lambda f: max((b - x for x, b in zip(f, f[1:])), default=None)
 
     def update():
@@ -313,9 +328,9 @@ def gap(a, told):
             told.say(*mounted, barKey=1, isSpinning=True, boxes=600, round=i + 1)
             time.sleep(0.1)
 
-    rest = frames_during(a, lambda: time.sleep(2)).get("bar", [])
+    rest = at(frames_during(a, lambda: time.sleep(2)).get("bar", []))
     drew = frames_during(a, update)
-    busy = drew.get("bar", [])
+    busy = at(drew.get("bar", []))
     seen = {"at_rest": {"frames": len(rest), "longest_ms": longest(rest)}, "while_updating": {"frames": len(busy), "longest_ms": longest(busy), "panel_frames": len(drew.get("panel", []))}}
     if len(rest) < 60 or longest(rest) > 60:
         not_judged("several.gap", "the mark at rest missed frames here", seen)
@@ -330,7 +345,7 @@ def ours(work):
     insp = os.path.join(work, "inspect.sock")
     comp, log, log_path, ctl = painter.start(1, work, "several", f"{NODE} {CLI} start --bundle {BUNDLE}",
                                              {"KIT_SHELL": "1", "KIT_SHELL_TRACE": "1", "KIT_INSPECT": insp, "SEVERAL_STATE": told.path})
-    a = type("Started", (), {"tree": lambda self: Inspect(insp).tree()})()
+    a = types.SimpleNamespace(inspect=Inspect(insp), tree=lambda: Inspect(insp).tree())
     (wide, high), rows = painter.SIZE, lambda: png_rows(ask(ctl, {"cmd": "picture"})["png"])
     places = {"background": ((20, high // 3), GREEN), "bar": ((wide - 20, 14), RED), "dock": ((wide // 2 - 146, high - 12), OCHRE),
               "panel": ((wide // 2 - 156, PANEL_Y + 4), GREY), "overlay": ((wide // 2, high // 2 + 90), BLUE)}
@@ -343,6 +358,8 @@ def ours(work):
             seen = {n: pixel(picture, *at) for n, (at, _) in places.items()}
             right = all(near(seen[n], want) == (n in names) for n, (_, want) in places.items())
             check(f"several.ours.{step}", ok and right, {"surfaces": got, "seen": seen} if ok and right else {"surfaces": got, "seen": seen, "log": open(log_path, errors="replace").read()[-1500:]})
+        ok, did = dock_to_panel_and_back(a, told)
+        check("several.ours.others-draw-nothing", ok and "bar" not in did and "background" not in did, did)
     except Exception as e:
         check("several.ours", False, {"error": repr(e)[:600], "log": open(log_path, errors="replace").read()[-1500:]})
     finally:
@@ -360,7 +377,7 @@ def main():
         a.wait_sockets(30)
         ok, got = shown(a, "background", "bar", timeout=30)
         check("several.two.shown", ok, {"surfaces": got})
-        for name, f in (("five", lambda: five(a, w, told)), ("keys", lambda: keys(a, told)), ("others-draw-nothing", lambda: others_draw_nothing(a, told)),
+        for name, f in (("five", lambda: five(a, w, told)), ("keys", lambda: keys(a, told)), ("others-stay", lambda: others_stay(a, told)),
                         ("same-name", lambda: same_name(a, w, told)), ("two-of-one-name", lambda: two_of_one_name(a, told)), ("replaced", lambda: replaced(a, told)),
                         ("display", lambda: display(a, told)), ("gap", lambda: gap(a, told))):
             try:

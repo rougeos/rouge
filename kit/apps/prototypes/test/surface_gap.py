@@ -6,7 +6,8 @@ The bar's mark turns without end (test/app/surfaceGap.tsx). Meanwhile the launch
 a word is typed in it, which changes its rows at each key, and the lock screen comes up and goes:
 the heaviest there are. The number is the longest time between two frames of the bar. Each is read
 twice: with the parts in one program, and in two, the bar in its own, which is what the program
-replaces. Every line has both.
+replaces. Every line has both, and the longest frame of the other part in the one program: its
+update (the view, layout, text) and its encoding (on the software path, the painting).
 
 Linux, in the headless session:
 
@@ -60,8 +61,14 @@ def read(work, together, rounds):
         def during(f):
             bar.inspect.call("lists", record=True)
             f()
-            record = bar.inspect.call("lists", record=False)
-            return gaps([fr["at"] for fr in record["frames"] if (fr.get("window") or "").split(".")[-1] == "bar"])
+            frames = {}
+            for fr in bar.inspect.call("lists", record=False)["frames"]:
+                frames.setdefault((fr.get("window") or "").split(".")[-1], []).append(fr)
+            seen = gaps([fr["at"] for fr in frames.pop("bar", [])])
+            for name, drew in frames.items():
+                worst = max(drew, key=lambda fr: (fr["update"] or 0) + (fr["encode"] or 0))
+                seen[name] = {"frames": len(drew), "longest": {k: round(worst[k] or 0, 1) for k in ("update", "view", "encode")}, "built": worst["built"]}
+            return seen
 
         def opened(name):
             for _ in range(rounds):

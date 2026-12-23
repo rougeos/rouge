@@ -97,14 +97,19 @@ impl Table {
 impl Surface {
     /// Showing was asked for and not taken back (`opening` or `shown`).
     fn is_requested(&self) -> bool {
-        self.phase != Phase::Hidden
+        matches!(self.phase, Phase::Opening { .. } | Phase::Shown { .. })
     }
 
     fn step(&mut self, event: PhaseEvent) {
         let before = self.phase;
-        self.phase = step(self.phase, event);
-        if before != Phase::Shown && self.phase == Phase::Shown {
-            self.trace("shown");
+        self.phase = step(before, event);
+        if before == self.phase {
+            return;
+        }
+        match self.phase {
+            Phase::Shown { .. } => self.trace("shown"),
+            Phase::Taken => self.trace("taken away by the display server"),
+            _ => {}
         }
     }
 
@@ -136,7 +141,11 @@ fn table() -> MutexGuard<'static, Table> {
 enum Phase {
     Hidden,
     Opening { show: u32 },
-    Shown,
+    Shown { show: u32 },
+    /// The display server took it away (its display went), which the app was told (`onClose`). Its
+    /// element is still in the tree: it is shown again once another one is mounted in its place, or
+    /// once it is given another display.
+    Taken,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -145,14 +154,18 @@ enum PhaseEvent {
     ShowRequested { show: u32 },
     /// A frame of that show was presented.
     FramePresented { show: u32 },
+    /// We hid it.
     Hidden,
+    /// It was hidden, that show or whichever it is, and not by us.
+    TakenAway { show: Option<u32> },
 }
 
 fn step(phase: Phase, event: PhaseEvent) -> Phase {
     match (phase, event) {
         (_, PhaseEvent::Hidden) => Phase::Hidden,
         (_, PhaseEvent::ShowRequested { show }) => Phase::Opening { show },
-        (Phase::Opening { show }, PhaseEvent::FramePresented { show: s }) if s == show => Phase::Shown,
+        (Phase::Opening { show }, PhaseEvent::FramePresented { show: s }) if s == show => Phase::Shown { show },
+        (Phase::Opening { show } | Phase::Shown { show }, PhaseEvent::TakenAway { show: s }) if s.is_none_or(|s| s == show) => Phase::Taken,
         (p, _) => p,
     }
 }
@@ -347,7 +360,7 @@ fn display(s: &ShellSurface) -> DisplayTarget {
 }
 
 /// A display came, went or changed: a surface that names one that was not there goes to it. One
-/// whose display went is closed by the display server (`onClose`).
+/// whose display went is hidden by the renderer, and its app told ([`taken_away`]).
 pub(crate) fn displays_changed(_e: &rune::DisplayEvent, _displays: &[rune::Display]) {
     for s in table().surfaces.iter_mut().filter(|s| s.is_elsewhere) {
         if let Some(target) = s.asked.display.as_deref().and_then(named_display) {
@@ -430,11 +443,16 @@ fn show(s: &mut Surface, show: u32) {
     }
     let slot = s.slot;
     o.after_presented(move |h: &mut Host, p, _tx: &mut Tx| {
-        if let Some(s) = table().of_slot(slot) {
+        let handle = table().of_slot(slot).map(|s| {
             s.trace(&format!("first frame presented after the show: {p:?}"));
             if p.is_presented() {
                 s.step(PhaseEvent::FramePresented { show });
             }
+            s.handle.clone()
+        });
+        // A surface whose display goes is hidden by the renderer, which says no more of it.
+        if let Some(o) = handle {
+            o.after_hidden(move |_h: &mut Host, _tx: &mut Tx| taken_away(slot, Some(show)));
         }
         if p.is_presented() {
             // Told as they are dropped, with nothing borrowed.
@@ -443,6 +461,19 @@ fn show(s: &mut Surface, show: u32) {
         }
     });
     s.step(PhaseEvent::ShowRequested { show });
+}
+
+/// The surface is hidden: unless we did it, its app is told that it was closed (`onClose`), once.
+fn taken_away(slot: Slot, show: Option<u32>) {
+    let node = {
+        let mut table = table();
+        let Some(s) = table.of_slot(slot).filter(|s| s.is_requested()) else { return };
+        s.step(PhaseEvent::TakenAway { show });
+        (s.phase == Phase::Taken).then_some(s.node)
+    };
+    if let Some(id) = node {
+        emit(Event::Dismiss { id });
+    }
 }
 
 /// One timed line of the surface's life, with KIT_SHELL_TRACE (wall clock, ms).
@@ -497,18 +528,18 @@ fn on_availability(h: &mut Host, a: Availability, tx: &mut Tx) {
             }
         }
         Availability::Unavailable => {
-            let (name, node, lost) = {
+            let (name, lost) = {
                 let mut table = table();
                 let is_any_ever_shown = table.is_ever_shown;
                 let Some(s) = table.of_slot(slot) else { return };
-                (s.asked.name.clone(), s.node, lost(s.is_ever_shown, is_any_ever_shown, s.handle.failure()))
+                (s.asked.name.clone(), lost(s.is_ever_shown, is_any_ever_shown, s.handle.failure()))
             };
             match lost {
                 Lost::Refused(why) => unavailable(&why),
                 Lost::RefusedBesideOthers(why) => eprintln!("kit: shell surface {name} is not shown: {why}"),
                 Lost::Closed => {}
             }
-            emit(Event::Dismiss { id: node });
+            taken_away(slot, None);
         }
         _ => {}
     }
@@ -569,7 +600,7 @@ pub(crate) fn after_batch(program: &Rc<Program>, batch: Batch) {
                 closing.push(table.surfaces.remove(i));
                 continue;
             }
-            if !is_declared && s.is_requested() {
+            if !is_declared && s.phase != Phase::Hidden {
                 s.handle.hide();
                 s.step(PhaseEvent::Hidden);
             }
@@ -675,6 +706,10 @@ impl Table {
         }
         if now.reserved() != was.reserved() {
             o.set_exclusive_zone(zone(now));
+        }
+        // Taken away, and nothing since that asks for it again.
+        if s.phase == Phase::Taken && !is_new_root && now.display == was.display {
+            return is_new_root;
         }
         let wants_keys = now.keyboard == Keyboard::WhileShown;
         let had_keys = was_requested && was.keyboard == Keyboard::WhileShown;
@@ -792,6 +827,11 @@ pub(crate) fn addressed() -> Vec<Addressed> {
     declared.map(|d| Addressed { name: d.name.clone(), overlay: table.of_node(d.node).filter(|s| s.is_requested()).map(|s| s.overlay) }).collect()
 }
 
+/// The element drawn by the overlay the renderer calls `overlay`.
+pub(crate) fn drawn_by(overlay: &str) -> Option<NodeId> {
+    table().surfaces.iter().find(|s| s.overlay == overlay).map(|s| s.node)
+}
+
 /// What the inspect interface's `tree` says in an app of shell surfaces: a `shell` root with one
 /// `shellSurface` node per surface, its id and label the surface's name, its value its level,
 /// its bounds its laid-out size, and `shown` among its states while it is shown. Its children
@@ -821,7 +861,7 @@ pub(crate) fn inspect_tree(
             let (states, children) = match surface {
                 None => (vec![], vec![]),
                 Some((overlay, phase, availability)) => {
-                    let is_shown = phase == Phase::Shown;
+                    let is_shown = matches!(phase, Phase::Shown { .. });
                     let availability = match availability {
                         Availability::Available => "available",
                         Availability::Unavailable => "unavailable",
@@ -879,11 +919,22 @@ mod tests {
     fn shown_only_once_its_first_frame_is_presented() {
         let opening = step(Phase::Hidden, PhaseEvent::ShowRequested { show: 1 });
         assert!(matches!(opening, Phase::Opening { .. }), "asking is not showing");
-        assert_eq!(step(opening, PhaseEvent::FramePresented { show: 1 }), Phase::Shown);
+        assert_eq!(step(opening, PhaseEvent::FramePresented { show: 1 }), Phase::Shown { show: 1 });
         // A frame of an earlier show changes nothing.
         let again = step(Phase::Hidden, PhaseEvent::ShowRequested { show: 2 });
         assert_eq!(step(again, PhaseEvent::FramePresented { show: 1 }), again);
-        assert_eq!(step(Phase::Shown, PhaseEvent::Hidden), Phase::Hidden);
+        assert_eq!(step(Phase::Shown { show: 2 }, PhaseEvent::Hidden), Phase::Hidden);
+    }
+
+    #[test]
+    fn taken_away_only_while_that_show_stands() {
+        let shown = Phase::Shown { show: 2 };
+        assert_eq!(step(shown, PhaseEvent::TakenAway { show: Some(2) }), Phase::Taken);
+        assert_eq!(step(shown, PhaseEvent::TakenAway { show: None }), Phase::Taken);
+        // The hide of an earlier show, answered late, and one we asked for.
+        assert_eq!(step(shown, PhaseEvent::TakenAway { show: Some(1) }), shown);
+        assert_eq!(step(Phase::Hidden, PhaseEvent::TakenAway { show: Some(2) }), Phase::Hidden);
+        assert_eq!(step(Phase::Taken, PhaseEvent::ShowRequested { show: 3 }), Phase::Opening { show: 3 });
     }
 
     #[test]

@@ -864,6 +864,8 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     s.built += h.built.get();
     s.last_view_us = us;
     s.last_built = h.built.get();
+    drop(s);
+    crate::rows::note_view(h.root, us, h.built.get());
     root
 }
 
