@@ -56,7 +56,7 @@ tool kept refusing for three to five minutes (the machine is up: try again later
 status, 0 passed, 1 failed or lost, 4 queued or running. A call is asked again while the
 remote-access tool refuses it before it runs anything; a run's start is never given twice.
 """
-import base64, glob, gzip, json, os, re, secrets, shlex, subprocess, sys, tarfile, time
+import base64, glob, gzip, json, os, re, secrets, shlex, shutil, subprocess, sys, tarfile, time
 
 ROOT = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
 COMMON = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
@@ -827,17 +827,30 @@ def hosted_answer(rid):
     """What an ended run handed back: (its folder, its facts); kept in the worktree's build/, so it is
     fetched once. (None, why) when it cannot be read."""
     d = os.path.join(ROOT, "build", "hosted-jobs", rid)
-    if not os.path.isfile(os.path.join(d, "about")):
-        os.makedirs(d, exist_ok=True)
-        code, _, err = gh("run", "download", rid[3:], "--name", "kit-job", "--dir", d)
+    if not os.path.isdir(d):  # made whole beside it first: a fetch that was cut short leaves none
+        new = f"{d}.new-{os.getpid()}"
+        os.makedirs(new)
+        code, _, err = gh("run", "download", rid[3:], "--name", "kit-job", "--dir", new)
         if code:
+            shutil.rmtree(new)
             return None, err
-        pack = os.path.join(d, "files.tar.gz")
+        pack, left = os.path.join(new, "files.tar.gz"), []
+        def inside(member, to):  # only what stays in the folder: a link out of it is left, and named
+            try:
+                return tarfile.data_filter(member, to)
+            except tarfile.FilterError:
+                left.append(member.name)
         if os.path.isfile(pack):
             with tarfile.open(pack) as t:
-                t.extractall(os.path.join(d, "x"), filter="data")
-            os.rename(os.path.join(d, "x", "job-files"), os.path.join(d, "files"))
-            os.rmdir(os.path.join(d, "x")); os.remove(pack)
+                t.extractall(os.path.join(new, "x"), filter=inside)
+            os.rename(os.path.join(new, "x", "job-files"), os.path.join(new, "files"))
+            os.rmdir(os.path.join(new, "x")); os.remove(pack)
+        if left:
+            print(f"remote: not unpacked, they lead out of the folder: {', '.join(left[:5])}", file=sys.stderr)
+        try:
+            os.rename(new, d)
+        except OSError:
+            shutil.rmtree(new)  # another call of the tool has fetched it meanwhile
     facts = {}
     if os.path.isfile(os.path.join(d, "about")):
         facts = dict(l.rstrip("\n").split("=", 1) for l in open(os.path.join(d, "about")) if "=" in l)

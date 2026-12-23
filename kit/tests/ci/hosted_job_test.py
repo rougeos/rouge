@@ -46,6 +46,8 @@ class Hosted(unittest.TestCase):
         with tarfile.open(os.path.join(d, "files.tar.gz"), "w:gz") as t:
             i = tarfile.TarInfo("job-files/a.txt"); i.size = 1
             t.addfile(i, io.BytesIO(b"x"))
+            out = tarfile.TarInfo("job-files/out"); out.type = tarfile.SYMTYPE; out.linkname = "/etc"
+            t.addfile(out)
         return 0, "", ""
 
     def start(self, command, branch="kit/t1-x", **o):
@@ -94,6 +96,8 @@ class Hosted(unittest.TestCase):
         self.assertEqual([c for c in self.calls if c[0] == "sleep"], [("sleep", 120)] * 2)
         with open(os.path.join(self.dir.name, "build/hosted-jobs/gh-7/files/a.txt")) as f:
             self.assertEqual(f.read(), "x")
+        self.assertFalse(os.path.lexists(os.path.join(self.dir.name, "build/hosted-jobs/gh-7/files/out")))
+        self.assertIn("job-files/out", err.getvalue())
 
     def test_a_command_that_compiles_the_framework_is_seen(self):
         for command, rust in (("crates/node-host/build-addon.sh", True), ("cargo test --locked -p kit-core", True),
