@@ -13150,7 +13150,7 @@ def popup_exit(renderer, target, work):
         class On:
             pass
         on = On()
-        on.name, on.ctl, on.log = name, ctl, os.path.join(rt, f"{renderer}-exit-s{scale}.log")
+        on.name, on.ctl, on.scale, on.log = name, ctl, scale, os.path.join(rt, f"{renderer}-exit-s{scale}.log")
 
         def windows():
             return [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]]
@@ -13192,12 +13192,13 @@ def popup_exit(renderer, target, work):
             stop(comp, log)
             listener.close()
 
-    def apart(a, b):
-        """How far two screens are: the largest difference of a channel, and where."""
+    def apart(a, b, but=()):
+        """How far two screens are, the pixels `but` left out: the largest difference of a
+        channel, and where."""
         worst = (0, None)
         for y, (p, q) in enumerate(zip(a, b)):
             if p != q:
-                d, i = max((abs(u - v), i) for i, (u, v) in enumerate(zip(p, q)))
+                d, i = max(((abs(u - v), i) for i, (u, v) in enumerate(zip(p, q)) if u != v and (i // 4, y) not in but), default=(0, 0))
                 if d > worst[0]:
                     worst = (d, (i // 4, y))
         return worst
@@ -13218,7 +13219,18 @@ def popup_exit(renderer, target, work):
             on.hold(0)
             p("popup-destroy")
             held, st = on.settled(), on.told()
-            far = apart(shown, held)
+            edge = set()
+            if renderer == "pixman" and on.scale != 1 and not material:
+                # The CPU painter writes an opaque buffer that it scales with a dark line round it:
+                # the outermost pixels blended with nothing, and written over what is behind. The
+                # picture has the same share of the popup there, drawn over the window: so these
+                # pixels are judged for that, each between the popup's color and the window's.
+                x0, y0, x1, y1 = (round(v * on.scale) for v in (w["x"] + 70, w["y"] + 60, w["x"] + 271, w["y"] + 181))
+                edge = {(x, y) for y in range(y0 - 1, y1 + 2) for x in range(x0 - 1, x1 + 2) if not (x0 + 1 < x < x1 - 2 and y0 + 1 < y < y1 - 2)}
+                wrong = [(at, pixel(held, *at)) for at in sorted(edge)
+                         if not all(min(u, v) - 2 <= c <= max(u, v) + 2 for c, u, v in zip(pixel(held, *at), (0x22, 0xaa, 0x22), (0x4a, 0x6a, 0x8a)))]
+                check(not wrong, f"{on.name}: {what}: the {len(edge)} pixels along its outline are the popup's color and the window's mixed: {wrong[:3] or 'each'} (start)")
+            far = apart(shown, held, edge)
             check(seen > 40 and len(st["leaving"]) == 1 and far[0] <= 2,
                   f"{on.name}: {what}: the popup gone, its fade held at its start: the screen as with it open, {far[0]} apart at most "
                   f"(at {far[1]}; the popup itself {seen}), {st['leaving']} (start)")
@@ -13331,6 +13343,7 @@ def popup_exit(renderer, target, work):
 
         # The window moved meanwhile: they go with it. Then its client gone: so are they.
         ask(ctl, {"cmd": "test_button", "x": w["x"] + 380, "y": w["y"] + 270, "state": "press"})
+        p("serial")  # read, so that the move is asked for with this press
         p("move")
         ask(ctl, {"cmd": "test_motion", "x": w["x"] + 340, "y": w["y"] + 230})
         ask(ctl, {"cmd": "test_button", "x": w["x"] + 340, "y": w["y"] + 230, "state": "release"})
@@ -14272,8 +14285,8 @@ STEP_SECONDS = {
     # readings' checks (6.5 s of it fixed waits); not yet measured on a runner.
     "system_keys": (15, 15),
     "focus_after_menu": (8, 8),
-    # T769: not yet measured.
-    "popup_exit": (30, 30),
+    # T769: 18.1 s pixman, 17.0 s gles on run 51365974317, two clients more since.
+    "popup_exit": (20, 19),
     # T583, T683: 20.3 s pixman, 20.4 s gles on the remote build machine,
     # the same at 2 CPUs; not yet measured on a runner.
     "popup_keyboard": (22, 22),

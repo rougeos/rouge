@@ -1489,7 +1489,8 @@ fn main() {
                     let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
                     pos.set_size(w, h);
                     pos.set_anchor_rect(10, 10, 1, 1);
-                    pos.set_offset(i * 6, i * 2);
+                    // Each a little to the left of and above the one before, which so stays seen.
+                    pos.set_offset(-i * 6, -i * 2);
                     let surface = cx.compositor.create_surface(&cx.qh, ());
                     let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
                     let p = xdg.get_popup(Some(&win.as_ref().unwrap().xdg), &pos, &cx.qh, ());
