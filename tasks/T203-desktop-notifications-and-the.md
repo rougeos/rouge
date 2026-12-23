@@ -5,7 +5,8 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T04:48Z
+updated: 2026-12-23T04:53Z
+waiting: the owner
 preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a menu open (compare)
 ---
 
@@ -96,6 +97,13 @@ Lean: 1
   - Also: a final design was validated for the rest of the menu bar, make sure you're building on the latest.
 - 2026-12-23T04:47Z agent, state: seen
 - 2026-12-23T04:48Z owner: For the animation: let's also try our standard springs that were shipped (or are in the process of shipping) in addition to the current animation.
+- 2026-12-23T04:52Z agent, iteration 5: Fifth iteration, in the same two entries.
+  - The fade-in now starts 40 ms behind the edge (it was 60).
+  - A notice's controls sit in its corners, each 10 pt from the border, top and side, whatever the text: the close control at the top right, where the time gives way to it; the actions at the bottom right, over the last lines, which fade.
+  - The headers: "Notifications" was the column's one heading; "Messages" was a group's header, for an app with several notices. In the column a group no longer has a header, since each notice already names its app. It shows its newest notice, and under it a button, "2 more from Messages", that shows the rest.
+  - The clock is the time only, with no Control Center icon. A Clock switch brings the icon back to compare.
+  - On the latest main: this needs a fresh build of the renderer on the Mac, which this round does not allow, so I have asked the coordinator. This iteration is still on the earlier base; the bar's new design is not in it yet.
+  - Your turn: are the corners right, and does a group read better without its header?
 
 ## Done when
 
@@ -287,3 +295,14 @@ Lean: 1
   - "I don't understand the categories headers for notifications. One says \"Notifications\", the other \"messages\"?"
   - "Let's try with just the time at the top, without the control center icon."
   - "Also: a final design was validated for the rest of the menu bar, make sure you're building on the latest."
+- 2026-12-23T04:52Z Round 3, iteration 5 (commit 28a20657, local). The owner's remarks of 2026-12-23:
+  - "Let's move the delay to 40ms.": revealDelay 40 in CROP_MOTION.
+  - "Buttons on hover should be placed relative to the notifications border. Right now they float randomly.": the close control and the actions in the card's corners, 10 pt from the border.
+  - "I don't understand the categories headers for notifications. One says "Notifications", the other "messages"?": groups in the column have no header; a "2 more from Messages" button sits under the newest.
+  - "Let's try with just the time at the top, without the control center icon.": the clock alone, the icon on a Clock switch.
+  - "make sure you're building on the latest": a merge of main was tried; no built native module matches the merged tree, and building one is outside the round's limits, so it was undone and asked of the coordinator.
+  - tsc clean; 10 entries rendered, 0 failed; the column (dark) and the bar (light) looked at.
+- 2026-12-23T04:53Z The coordinator's rulings for round 3, on the owner's remarks of 04:47Z and 04:48Z:
+  - The round moves onto the latest main (a merge, then one native build on the Mac, as a design round allows).
+  - "The rest of the menu bar" is read as: the bar in these entries is the validated one (T430, and the pill's place as T555 landed it), drawn from the real bar's own components where the packages allow, with this round's changes on top.
+  - The standard springs are tried as a knob beside the current animation, with the values of the motion standard (T291, not on main yet), the same as that round's own notification column entry.

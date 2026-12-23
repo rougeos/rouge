@@ -5,7 +5,7 @@ status: in-progress
 owner: window snapping agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T04:38Z
+updated: 2026-12-23T04:52Z
 ---
 
 ## Goal
@@ -102,3 +102,8 @@ Lean: 1
 - 2026-12-23T04:38Z Stage 2 started, on the owner's answer (a a a a, resizing in the same landing). Branch merged with main.
   - The key in Option's place is Alt; the compositor's own bindings are Ctrl+Logo and Ctrl+Alt+F1..F12, so it collides with none. Told the coordinator.
   - My choices for the cases the study left open sent to the coordinator; building the main path meanwhile.
+- 2026-12-23T04:52Z Stage 2: the rule is built and its 23 unit tests pass on the build machine.
+  - src/align.rs: one pure function for a move (aligned) and one for a resized edge (aligned_edges), with the small state of each axis.
+  - The move and resize grabs call them; the scene is every other mapped window's frame (a maximized or fullscreen one only covers) and the output with its usable area.
+  - The control socket has alignment and set_alignment (hold, pass_speed, gap; default true for the defaults).
+  - The headless check's new step window_align is written; its first run on the build machine is started.

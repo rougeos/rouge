@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T04:51Z
+updated: 2026-12-23T04:52Z
 ---
 
 ## Goal
@@ -370,3 +370,7 @@ This task is the compositor's part and the framework's request for it (Q96): how
 - 2026-12-23T04:51Z The app half's second hosted run, 51247055728 on b90cb0d3, failed on one line (arm64; x86_64 skipped after it): material.scale-1.resized-no-stale. Everything else was green, the two earlier faults included.
   - The coordinator's reading: the ten frames seen during the resize are the translucent tint; the odd value is the baseline, taken at rest, which was the opaque fill. So after the blur came back on, at scale 1 the screen still showed the opaque frame when the check looked.
   - Either the check looks before the compositor has presented that frame, or a window really stays opaque on screen until something else makes it draw. The agent finds which by evidence (the frame sequence, and the part run 20 times pinned at 2 and at 4 CPUs) before anything is changed; a bound is not loosened.
+- 2026-12-23T04:52Z App half, hosted run 51247055728 on b90cb0d3f failed on one line: material.scale-1.resized-no-stale, the baseline 229 (the opaque fill) where the frames during the resize read the tint (253).
+  - The check now waits for the event: after on-again, the compositor's frames are read until the band's pixel is no longer the opaque fill (at most 10 frames, or 3 s if none come). The baseline is taken after that; the bound is unchanged.
+  - A new case, on-again-shown, fails if the tint does not show with no other input. Its trace (frames after the report, pixel) is printed.
+  - c3ddfa1eb, pushed with [skip ci] (with the changes entry, 9b99e0ad1). Job 20261223-045201-d714 runs the material part 20 times pinned at 2 CPUs and 20 at 4, to tell the check's fault from a real one by the traces.

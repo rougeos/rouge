@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T04:47Z
+updated: 2026-12-23T04:51Z
 ---
 
 ## Goal
@@ -436,3 +436,8 @@ It meets blur behind windows (T530): outside its window a menu's material has on
 - 2026-12-23T04:47Z Landed on main as 5e019449, behind the switch (coordinator, #3624). Branch kit/t535-built-in starts from it.
   - First commit 8de40def6: the test app's Behind button comes after Longer and Wider, clear of the window's own buttons, so the macOS check can press it.
   - Waiting from now on remote run 20261223-044728-181f: the part on Linux at 2 and 4 CPUs, to check the move changes nothing there.
+- 2026-12-23T04:51Z Remote run 20261223-044728-181f on 8de40def6: the part passed at 2 and 4 CPUs (44 PASS each). Head sent to the coordinator for the hosted macOS run.
+  - The built-in commit is prepared locally and not pushed.
+  - Finding: the native module takes the backend with default-features = false, so the default goes in node-host's features too.
+  - The image's element names its own features, so the image is untouched: that is the OS coordinator's call.
+  - Measuring the module's size now: remote run 20261223-045126-44ec.
