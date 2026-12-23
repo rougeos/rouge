@@ -77,7 +77,7 @@ export function requireFonts(what = "this run") {
 /** For an app: one line when a role falls back to the renderer's default font. */
 export function warnMissingFonts() {
   const missing = missingFonts();
-  if (missing.length) console.error(`kit: ${missing.join(", ")} not found in kit/fonts/files; text uses the renderer's default font (they are committed: the checkout is incomplete; "git checkout -- kit/fonts/files" restores them)`);
+  if (missing.length) console.error(`kit: ${missing.join(", ")} not found in kit/fonts/files; text uses the renderer's default font, or the system's for a script (they are committed: the checkout is incomplete; "git checkout -- kit/fonts/files" restores them)`);
 }
 
 // Only when this file itself is the program: in a bundle (the image's kit-react.mjs) the file

@@ -56,7 +56,7 @@ workflow artifact. On the remote machine:
 `run.sh --pack font-probe.tar` writes the bundle, `probe.py`, `queries.py` and `lines.json` to one
 archive. Unpack it on the image and run the probe as the session's user, inside the session, with
 the environment the image's `kit-react` wrapper sets (`KIT_ADDON`, `KIT_FONT_INTERFACE`,
-`KIT_FONT_CODE`):
+`KIT_FONT_CODE`, `KIT_FONT_SCRIPTS`, whose files the probe tries as faces too):
 
     python3 font-probe/probe.py --bundle font-probe/fontProbe.mjs --out /var/tmp/font-probe \
       --cli /usr/lib/rouge/kit/kit-react.mjs \
