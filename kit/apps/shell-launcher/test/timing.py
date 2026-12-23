@@ -85,10 +85,13 @@ def main():
             time.sleep(2)
             for i in range(30):
                 d.is_ready()
+                time.sleep(0.1 + 0.003 * (i % 6))  # the frame without it is over: a key in one waits for the next
                 d.chord()
-                time.sleep(0.2 + 0.003 * (i % 6))
+                time.sleep(0.2)
                 d.chord()
             say("from the key to the screen " + spread([us / 1000 for us in d.now()["shown_us"][-30:]]))
+            # What of that is the compositor's own drawing: each frame's time, the last 64.
+            say("the compositor draws a frame in " + spread([us / 1000 for _, us in ask(d.ctl, {"cmd": "frames"})["frames"]["recent"]]))
             first, more = [], []
             for word in ("photo", "disk", "map", "studio", "game", "clock", "text", "web"):
                 d.is_ready()

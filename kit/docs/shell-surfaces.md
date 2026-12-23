@@ -292,8 +292,9 @@ surface's `name`; its piece file then says `launcher = <the app's id>.<name>`.
 - It stands in the middle of the display. `edge` and `align="center"` only make it its content's
   size.
 - `watchLauncher` tells what became of it, each once done: `"opened"`, `"closed"`, and `"wanted"`
-  when the key was pressed and no panel was ready. `"closed"` comes once at the start too, and `now` is
-  the last one.
+  when the key was pressed and no panel was ready. `"closed"` comes once at the start too. `now` is how
+  the panel stands, `"opened"` or `"closed"`. A panel that came and went faster than the feed's lines
+  still gives both words.
 - Under another compositor nothing says `"closed"`, and nothing keeps the panel off the screen. So
   the app mounts it only once `now` is there, or a first event comes.
 - `askForLauncher` asks for the panel back, to say that an app started from it did not open. The

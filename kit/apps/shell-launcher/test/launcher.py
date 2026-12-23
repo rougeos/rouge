@@ -314,8 +314,9 @@ def as_it_ships():
 
         for i in range(20):
             d.is_ready()
+            time.sleep(0.1 + 0.003 * (i % 5))  # the frame without it is over: a key in one waits for the next
             d.chord()
-            time.sleep(0.15 + 0.003 * (i % 5))
+            time.sleep(0.15)
             d.chord()
         shown = sorted(ms / 1000 for ms in d.now()["shown_us"][-20:])
         median = statistics.median(shown) if shown else -1

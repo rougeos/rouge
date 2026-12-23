@@ -51,8 +51,9 @@ the compositor has a rule for one surface that is not like the others.
   `launcher = com.rougeos.Shell.launcher`, the surface's namespace. Only a surface of that program's
   own process is taken for it, so no app can claim it.
 - **It is a press of the person's:** a token made before it opens nothing any more (T511).
-- **On the feed, the shell is told** `{"launcher":"opened"}` and `{"launcher":"closed"}`. It is told after
-  the fact, and is not asked. A third word, `wanted`, says that the key found no panel ready.
+- **On the feed, the shell is told** whether the panel is `opened` or `closed`, and how often it was opened,
+  in the state line, which is never dropped. It is told after the fact, and is not asked. A line of its
+  own, `{"launcher":"wanted"}`, says that the key found no panel ready.
 - **`closed` comes once at the start too.** It says that this compositor keeps the panel off the screen.
   Under one that does not, the shell makes no panel, which would be on the screen at once.
 

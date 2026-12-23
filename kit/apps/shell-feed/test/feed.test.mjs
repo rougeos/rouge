@@ -13,9 +13,10 @@ if (process.argv[2] === "program") {
   watchFocus((app) => say("focus", app ?? null));
   watchCapsLock((isOn) => say("capsLock", isOn ?? null));
   watchSystemKeys((key, isRepeat) => say("key", key, isRepeat));
+  let closings = 0;
   const { now, stop } = watchLauncher((event) => {
     say("launcher", event);
-    if (event === "closed") {
+    if (event === "closed" && ++closings === 3) {
       stop();
       say("last", watchLauncher(() => {}).now);
     }
@@ -41,21 +42,29 @@ if (process.argv[2] === "program") {
   test("the state, the keys and the launcher's panel come in order; what is not known is skipped", async () => {
     const lines = [
       { feed: 1 },
-      { focus: { app_id: "com.example.Notes", title: "Notes" }, capsLock: false },
+      { focus: { app_id: "com.example.Notes", title: "Notes" }, capsLock: false, launcher: "closed", launcherOpenings: 0 },
       { key: "volumeUp", repeat: false },
       { launcher: "wanted" },
-      { launcher: "opened" },
+      { focus: { app_id: "com.example.Notes", title: "Notes" }, capsLock: false, launcher: "opened", launcherOpenings: 1 },
       { launcher: "sideways" },
+      // The same state again, for something else that changed: nothing became of the panel.
+      { focus: { app_id: "com.example.Notes", title: "Notes" }, capsLock: true, launcher: "opened", launcherOpenings: 1 },
       { key: "play", repeat: false },
-      { launcher: "closed" },
-      { launcher: "opened" },
+      { focus: { app_id: "com.example.Notes", title: "Notes" }, capsLock: true, launcher: "closed", launcherOpenings: 1 },
+      // It came and went between two lines.
+      { focus: { app_id: "com.example.Notes", title: "Notes" }, capsLock: true, launcher: "closed", launcherOpenings: 2 },
+      { focus: { app_id: "com.example.Notes", title: "Notes" }, capsLock: true, launcher: "opened", launcherOpenings: 3 },
     ].map((l) => `${JSON.stringify(l)}\n`).join("");
     assert.deepEqual(await seen([lines.slice(0, 40), lines.slice(40, 131), "", lines.slice(131)]), [
       ["at first", null],
       ["focus", { appId: "com.example.Notes", title: "Notes" }],
       ["capsLock", false],
+      ["launcher", "closed"],
       ["key", "volumeUp", false],
       ["launcher", "wanted"],
+      ["launcher", "opened"],
+      ["capsLock", true],
+      ["launcher", "closed"],
       ["launcher", "opened"],
       ["launcher", "closed"],
       ["last", "closed"],

@@ -19,11 +19,12 @@
 //   comes, in order. A held level repeats (`"repeat":true`), from the compositor. Read here are
 //   Caps Lock, and the volume's three keys (step 2); the other keys change nothing until their
 //   levels come (kit/docs/proposals/bar-center-piece.md).
-// - For the piece that has the launcher (`launcherSurface`, `launcher = …`; T972),
-//   `{"launcher":"closed"}` at the start: the compositor keeps its panel off the screen until its
-//   key. Then what became of it, each once done: `{"launcher":"opened"}`, `{"launcher":"closed"}`,
-//   and `{"launcher":"wanted"}` when the key found no panel ready. The program can say one thing
-//   back, `{"launcher":"open"}` (`askForLauncher`).
+// - For the piece that has the launcher (`launcherSurface`, `launcher = …`; T972), the state line
+//   also says `"launcher":"closed"` or `"opened"`, from the first on: the compositor keeps its panel
+//   off the screen until its key. `"launcherOpenings":3` beside it is how often it was on the screen:
+//   one that came and went between two lines is told from that. `{"launcher":"wanted"}` is a line of
+//   its own, when the key found no panel ready. The program can say one thing back,
+//   `{"launcher":"open"}` (`askForLauncher`).
 //
 // A field not known here is ignored, never an error: later versions add to the lines.
 //
@@ -50,8 +51,11 @@ import { log, shellFeed } from "@rouge-kit/react/platform";
 /** A system key the desktop acts on, by its name on the feed. */
 export type SystemKey = "volumeUp" | "volumeDown" | "mute";
 
-/** What became of the launcher's panel: on the screen, off it, or asked for and not ready. */
-export type LauncherEvent = "opened" | "closed" | "wanted";
+/** How the launcher's panel stands: on the screen or off it. */
+export type LauncherState = "opened" | "closed";
+
+/** What became of it, or that its key found none ready. */
+export type LauncherEvent = LauncherState | "wanted";
 
 export interface FocusedApp {
   /** The window's app id, as its client set it (ours are reverse-DNS: `com.rougeos.Tasks`). */
@@ -70,7 +74,6 @@ const FEED_VERSION = 1;
 /** The keys the desktop acts on; a key line naming another is skipped. */
 const SYSTEM_KEYS: ReadonlySet<string> = new Set<SystemKey>(["volumeUp", "volumeDown", "mute"]);
 
-const LAUNCHER_EVENTS: ReadonlySet<string> = new Set<LauncherEvent>(["opened", "closed", "wanted"]);
 
 /** More than this without a line end is not a line of the feed: it is dropped, and said once. */
 const MOST_PENDING = 64 * 1024;
@@ -85,7 +88,8 @@ const keyListeners = new Set<(key: SystemKey, isRepeat: boolean) => void>();
 const launcherListeners = new Set<(event: LauncherEvent) => void>();
 let focus: FocusedApp | undefined;
 let capsLock: boolean | undefined;
-let launcher: LauncherEvent | undefined;
+let launcher: LauncherState | undefined;
+let launcherOpenings: unknown;
 let isOpened = false;
 
 function publishFocus(app: FocusedApp | undefined): void {
@@ -102,6 +106,14 @@ function publishCapsLock(isOn: boolean | undefined): void {
   }
   capsLock = isOn;
   capsLockListeners.forEach((listener) => listener(isOn));
+}
+
+function publishLauncher(state: LauncherState, openings: unknown): void {
+  const hasMissedOne = state === launcher && openings !== launcherOpenings;
+  const events: readonly LauncherState[] = hasMissedOne ? [state === "opened" ? "closed" : "opened", state] : state === launcher ? [] : [state];
+  launcher = state;
+  launcherOpenings = openings;
+  events.forEach((event) => launcherListeners.forEach((listener) => listener(event)));
 }
 
 /** The focus a line names, or undefined for a line that names none or is not understood. */
@@ -166,10 +178,10 @@ function openFeed(): void {
       const isRepeat = message.repeat === true;
       keyListeners.forEach((listener) => listener(key, isRepeat));
     }
-    if (typeof message.launcher === "string" && LAUNCHER_EVENTS.has(message.launcher)) {
-      const event = message.launcher as LauncherEvent;
-      launcher = event;
-      launcherListeners.forEach((listener) => listener(event));
+    if (message.launcher === "wanted") {
+      launcherListeners.forEach((listener) => listener("wanted"));
+    } else if (message.launcher === "opened" || message.launcher === "closed") {
+      publishLauncher(message.launcher, message.launcherOpenings);
     }
   };
   socket.setEncoding("utf8");
@@ -216,9 +228,9 @@ export function watchSystemKeys(listener: (key: SystemKey, isRepeat: boolean) =>
   return () => keyListeners.delete(listener);
 }
 
-/** What last became of the launcher's panel (undefined: the compositor does not show one), and each
- *  thing that does, in order; returns the way to stop. */
-export function watchLauncher(listener: (event: LauncherEvent) => void): { readonly now: LauncherEvent | undefined; readonly stop: () => void } {
+/** How the launcher's panel stands (undefined: the compositor does not show one), and each thing that
+ *  becomes of it, in order; returns the way to stop. */
+export function watchLauncher(listener: (event: LauncherEvent) => void): { readonly now: LauncherState | undefined; readonly stop: () => void } {
   openFeed();
   launcherListeners.add(listener);
   return { now: launcher, stop: () => launcherListeners.delete(listener) };
