@@ -1,11 +1,11 @@
 ---
 id: T567
 title: CI: an image job that is cut or fails late keeps what it built
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T19:19Z
+updated: 2026-12-23T02:57Z
 ---
 
 ## Goal
@@ -21,7 +21,7 @@ A cut or a late failure of that job must lose minutes, not hours: what the build
 - [x] The image job's main build step has a time limit of its own, below the job's, so that a build that runs too long ends as a failed step with time left for the saves
 - [x] The saves of the kernel, of our own elements and of the freedesktop-sdk pieces built here run after a build step that failed or ran out of time, and a save of part of the pieces never stops the rest from being saved by a later run
 - [x] What a step's own time limit does to the steps after it is read in GitHub's documentation, not assumed, and written in os/docs/ci.md with the limits chosen and why
-- [ ] Seen in a run: a build step that fails late still saves (the first real failure after this lands is read for it)
+- [x] Seen in a run: a build step that fails late still saves (the first real failure after this lands is read for it)
 
 ## Log
 
@@ -47,3 +47,14 @@ A cut or a late failure of that job must lose minutes, not hours: what the build
   - the products job no longer goes on building for hours after an image job whose build step failed;
   - a finding: a fully cold x86_64 job cannot finish inside the six hours a hosted runner allows at all (the build step alone was 197 minutes before Node was added), so from empty it takes two runs, the first cut in its build step with its work saved.
   - Not seen in any run: the outcome a cut step really gets, the expression for the step's limit at run time, the partial keys restoring. So it does not go to main untested: once the combined run has saved its x86_64 entries, one warm run of this branch naming only the image jobs, with the aarch64 job's limit set to 30 minutes for that run only, so that its build step is cut after a minute and the cut path is read, while x86_64 takes the normal path
+- 2026-12-22T21:05Z Coordinator: waiting, nothing to do on the task itself. Its test run needs main's x86_64 cache entries, which main's run 51089909796 (attempt 2, build step since 20:06Z) should save near 23:25Z
+- 2026-12-22T23:58Z Coordinator: the test of the cut path is started now, without waiting for main's x86_64 entries, since both long x86_64 builds may yet be cut tonight and this is the change that would make a next attempt keep its work. A commit on base/cut-saves that is never merged sets the image jobs' limits to 55 minutes (x86_64, about 11 minutes of build) and 30 (aarch64, 1 minute), naming [aarch64] so that nothing else runs. To read: the limit line, the step's timeout, 'Build stopped', the partial keys, the saves, and that the products job fails instead of using a half-built image
+- 2026-12-23T00:32Z Coordinator: the cut path is read on both architectures in run 51203166391 (both image jobs cut on purpose):
+  - aarch64: the build step's limit 1 minute, 'The action Build has timed out after 1 minutes', our elements exported and saved under own-aarch64-rouge-own-…-partial-51203166391-1, the save checked.
+  - x86_64: limit 12 minutes, timed out, BuildStream found still running and stopped (the warning 'Build stopped'), 15 freedesktop-sdk artifacts exported and saved (fdsdk_cache_saved=yes); none of our 44 elements nor the kernel's 2 had finished, so nothing of theirs was saved, as intended.
+  - Not seen: the products job's wait reading the build step's result (skipped in a selective run), and the path of a build that succeeds.
+  - Landed on main now, with the 360-minute limit, without waiting for those two: main's second attempt (300 minutes, no fix) cannot finish before its cut at 01:05Z, since the same build on the combined run has run 308 minutes and is not done; a run on main waits for it and starts right after. If the products job's wait is wrong, that job fails and the image job's saves still happen
+- 2026-12-23T00:32Z checked: Seen in a run: a build step that fails late still saves (the first real failure after this lands is read for it)
+- 2026-12-23T00:32Z Coordinator: the test run's four cache entries under base/cut-saves are deleted (about 1 GB). The branch itself stays for now: its fix is on main as 146addf4 (the same change, picked onto main), and its last commit is the test-only one that is never merged
+- 2026-12-23T02:57Z Coordinator: the ordinary path is read on main's run 51209027083: both image jobs succeeded with the step that gives the build what is left of the job's time, the saves ran as before, and the products job's wait took the image job's result and finished in 22.5 minutes. With the cut path tested on its branch, every item holds. The test branch base/cut-saves is kept (its test commit is not on main; deleting it is asked, not assumed)
+- 2026-12-23T02:57Z done

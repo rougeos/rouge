@@ -382,6 +382,10 @@ test("Linux byte names retain selection and open their own directory after resto
   assert.equal(targets.size, 5);
   const saved = [];
   for (const [path, marker] of targets) {
+    const pin = new AbortController();
+    const request = await cache.prepareRequest([home + "/" + path], pin.signal);
+    assert.equal(request, path.startsWith("\0") ? undefined : path);
+    pin.abort();
     await cache.preload(path);
     assert.deepEqual(cache.get(path).entries.map(label), [marker]);
     const key = windows.create();
@@ -495,4 +499,45 @@ test("a rolled-back view and retirement cannot replace a reopened window", async
   assert.deepEqual(restored.get(), left);
   restored.finish("ended");
   assert.deepEqual(windows.keys(), [saved.key]);
+});
+
+test("a requested folder is the first saved path even on immediate close or quit", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const windows = new FilesWindows(db);
+  const home = join(dir, "requested");
+  await mkdir(join(home, "work/sub"), { recursive: true });
+  const cache = new FolderCache(home);
+  t.after(() => cache.close());
+  const original = windows.open();
+  original.update(left);
+  const seen = [];
+  original.subscribe(() => seen.push(original.get()));
+  db.raw.exec(`
+    CREATE TEMP TRIGGER reject_home BEFORE INSERT ON open_windows
+    WHEN NEW.path = '' BEGIN SELECT RAISE(ABORT, 'intermediate Home'); END;
+  `);
+  for (const invalid of ["/absolute", "work/../other", "work/\0ff2f"]) {
+    assert.throws(() => windows.create(invalid));
+  }
+  assert.deepEqual(windows.keys(), [original.key]);
+  const refused = new AbortController();
+  assert.equal(await cache.prepareRequest([join(home, "missing")], refused.signal), undefined);
+  assert.deepEqual(windows.keys(), [original.key]);
+  assert.deepEqual(original.get(), left);
+  const pin = new AbortController();
+  const path = await cache.prepareRequest([join(home, "work/sub")], pin.signal);
+  assert.equal(path, "work/sub");
+  const first = windows.open(windows.create(path));
+  pin.abort();
+  assert.deepEqual(first.get(), { path: "work/sub", selected: [], direction: "ascending" });
+  first.finish("closed");
+  const next = windows.open(windows.create("work/\0ff"));
+  first.finish("ended");
+  next.finish("quit");
+  assert.deepEqual(windows.keys(), [original.key, next.key]);
+  assert.equal(windows.get(next.key).path, "work/\0ff");
+  assert.deepEqual(original.get(), left);
+  assert.deepEqual(seen, []);
+  original.finish("ended");
 });

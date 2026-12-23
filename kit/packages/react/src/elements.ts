@@ -189,6 +189,10 @@ export interface BaseProps {
    *  does (an app's own bar); the controls and fields inside it keep their presses, and a double
    *  press does what the platform does on a title bar. Elsewhere it does nothing. */
   movesWindow?: boolean;
+  /** In a shell surface whose pointer is by regions (`<ShellSurface pointer="regions">`): this
+   *  element's box takes presses and hovering; elsewhere they go through to what is under the
+   *  surface (a bar taller than it draws). Elsewhere it does nothing. */
+  takesPointer?: boolean;
   /** An element inside this one, at any depth, that asks for the focus at start (`autoFocus`: a
    *  field, a list) does not take it as it appears: for a preview of an app's screen (the
    *  canvas's stage).

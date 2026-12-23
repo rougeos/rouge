@@ -6,34 +6,35 @@
 //! - **In the scene** a surface's material is one element (`MaterialElement`),
 //!   placed right behind the surface (for a window, in front of its own
 //!   shadow, which its backdrop leaves out: `skip`). It is built empty; the
-//!   prepass (`prepass_gles`, `prepass_pixman`) gives each its picture in
-//!   three steps: every material chosen is planned (`plan`); then the frame's
-//!   decisions are taken at once by a pure function (schedule.rs: which are
-//!   blurred, kept, owed or drawn without, which pictures go, and whether
-//!   another frame is wanted); then the pictures are made, back to front.
-//!   Nothing is stamped while the materials are walked.
+//!   prepass (`prepass_gles`, `prepass_pixman`) gives each its picture: its
+//!   geometry cut to the guarded output where it enters (`enter`), admission
+//!   (schedule.rs, `admit`: the others draw nothing and hold nothing), then
+//!   each admitted one, back to front, kept or blurred (schedule.rs,
+//!   `decide`). The decision is a function of this frame's scene and each
+//!   picture's own record; nothing is put off to a later frame.
 //! - **Coverage**, one rule for both painters: a pixel's share of the
-//!   material is 1 − Π(1 − cᵢ·o) over its parts, cᵢ a part's own coverage
+//!   material is o·(1 − Π(1 − cᵢ)) over its parts, cᵢ a part's own coverage
 //!   (its rounded rectangle) and o the window's rounded outline's (`outline`,
-//!   kept apart from the parts). Straight edges are on whole pixels (the
+//!   kept apart from the parts): overlapping parts never add up past the
+//!   outline. Straight edges are on whole pixels (the
 //!   window's one rule, frames.rs, `edge`), so only the corners' curves give
 //!   a share between 0 and 1: two parts side by side meet with no seam, and
 //!   the rule does not depend on the parts' order. The parts' insides less
 //!   their corners and the outline's (`inside`) have a share of 1: that is
-//!   the material's opaque region; the rest of each part is drawn with the
-//!   cut (`edges`).
-//! - **Seen**: the parts, made disjoint, less what is opaque in front of it in
-//!   the compositor's own stacking (the surface's own opaque pixels
-//!   included), and less what is off the output. Nothing seen, nothing
-//!   blurred. A material in front does not hide one behind it here (its
-//!   picture is not made yet): more is blurred than is seen, never a wrong
-//!   picture.
-//! - **Kept**: each surface's blurred picture, with its own damage. It is made
-//!   again only when what is behind it changed within its seen box and the
-//!   blur's reach (`margin`): an element there new, gone, moved, or damaged
-//!   there. The surface's own commits redraw the picture, never the blur. A
-//!   material in front of another that did not blur after it sees the other's
-//!   new picture in the next frame, which is asked for.
+//!   the material's opaque region; the rest of the parts is drawn with the
+//!   cut, all parts in one pass (`edges`).
+//! - **Its place** (`place`): its parts within its outline, cut to the
+//!   output, made disjoint. Nothing in front is taken away, on either
+//!   painter: so moving anything over a material blurs nothing again. One
+//!   exception, decided in each frame alone: wholly covered by one opaque
+//!   rectangle of one element in front (`covered`), it is skipped.
+//! - **Kept**: each admitted surface's blurred picture, with its own damage.
+//!   It is made again only when what is behind it changed within its box and
+//!   the blur's reach (`margin`): an element there new, gone, moved, or
+//!   damaged there. The surface's own commits redraw the picture, never the
+//!   blur. Back to front, a material sees the new pictures of those behind it
+//!   in the same frame. The record is the first `BEHIND_MAX` elements
+//!   behind, and a fingerprint of the rest.
 //! - **OpenGL ES**: the backdrop drawn into a picture of the box and its
 //!   margin, then the dual filter (Bjørge, "Bandwidth-efficient rendering",
 //!   SIGGRAPH 2015): `levels` halvings of five taps, as many doublings of
@@ -44,21 +45,32 @@
 //!   averages, blurred there, enlarged with bilinear sampling, saturated and
 //!   given the coverage rule on the CPU (`cpu`), then drawn as it is. Such a
 //!   picture is reused only with the same mask (`Mask`).
-//! - **A move**: OpenGL ES blurs live. pixman chooses once, as the
-//!   compositor's own grab starts moving a window, from the median of its
-//!   last blurs (`FREEZE_OVER_MS`): live, or its picture kept as it was until
-//!   the grab ends; then it is made again in the next frame (asked for at the
-//!   release), with no fade. A client moving its own rectangles is never
-//!   frozen. Each grab is a move of its own: a release and a new press
-//!   within one frame do not carry the earlier choice over.
-//! - **Bounds**, per output's pass (one cache each; this stage drives one
-//!   output): at most `PLANNED_MAX` materials planned and `BLURS_MAX` blurred
-//!   a frame, `AREA_OUTPUTS` outputs' worth of area read, in turns across
-//!   clients (schedule.rs); at most `KEPT_OUTPUTS` outputs' worth of pixels
-//!   held, the passes' scratch pictures included.
+//! - **A move**: OpenGL ES blurs live. pixman keeps a picture frozen, moved
+//!   with its window, while the compositor's own grab moves the window, the
+//!   picture only moved (its size and mask the same) and its last blurs were
+//!   slow (`FREEZE_OVER_MS`): decided in each frame from that frame and the
+//!   picture's own record. Let go, it is made again in the next frame (asked
+//!   for at the release). A client moving its own rectangles is never frozen.
+//! - **Caps**, per output's pass (one cache each; this stage drives one
+//!   output): at most `schedule::ADMIT_MAX` materials admitted, their
+//!   pictures together at most `PICTURES_OUTPUTS` outputs' worth (each
+//!   charged at least `PICTURE_MIN`); a stale picture is dropped before its
+//!   new one is made. Every admitted material whose picture is stale is
+//!   blurred in the frame, so the caps bound the frame's work too.
+//! - **Rectangles**: a client's geometry and another element's go through
+//!   the 64-bit helpers below (`clip`, `shift`, `merge`, `grow`, `meets`,
+//!   `covers`); a material's own is cut to the guarded output where it enters
+//!   (`enter`), so that every rectangle made from it after that lies far
+//!   from i32's ends.
+//! - **Failures**: any failure of a blur's steps draws that material without
+//!   in that frame; a frame with any failure counts once (schedule.rs,
+//!   `Health`): three in a row turn the blur off, one is tried again after a
+//!   wait.
 
 use std::{
     collections::{HashMap, HashSet},
+    fmt::Write as _,
+    hash::{Hash, Hasher},
     time::{Duration, Instant},
 };
 
@@ -74,16 +86,12 @@ use smithay::{
             utils::{CommitCounter, DamageBag, DamageSet, DamageSnapshot, OpaqueRegions},
         },
     },
-    reexports::wayland_server::{
-        Resource, Weak,
-        backend::{ClientId, ObjectId},
-        protocol::wl_surface::WlSurface,
-    },
+    reexports::wayland_server::{Resource, backend::ObjectId, protocol::wl_surface::WlSurface},
     utils::{Buffer as BufferCoords, Physical, Point, Rectangle, Scale, Size, Transform},
 };
 
 use crate::render::{BG, OutElem, OutElems};
-use crate::schedule::{Candidate, Caps, Decision, Idle, Item, PLANNED_MAX, decide, select};
+use crate::schedule::{ADMIT_MAX, Decision, Health, Now, Told, admit, decide, drawing};
 
 type Rect = Rectangle<i32, Physical>;
 
@@ -93,25 +101,18 @@ pub const SIGMA_PT: f64 = 30.0;
 /// How far the backdrop's saturation is raised (D226), the W3C matrix in
 /// straight sRGB with Rec. 709's weights, as the renderer applies it.
 pub const SATURATION: f32 = 2.4;
-/// The most opaque rectangles in front of a material that are taken away
-/// from what is seen (past that it is blurred where it may be hidden: more
-/// work, never a wrong picture).
-const FRONT_MAX: usize = 64;
-/// The most rectangles a material's seen part, and its inside, are made of.
-/// Past it the seen part is its parts' box with nothing taken away, and the
-/// inside is none (nothing claimed opaque, every part drawn with the cut):
-/// more work, never a wrong picture.
+/// The most rectangles a material's own pieces are made of (its parts made
+/// disjoint, its inside, its edges, its opaque region; its parts are at most
+/// 16, the protocol's bound). Past it the pieces are their box, the inside
+/// none (nothing claimed opaque, every part drawn with the cut): more work,
+/// never a wrong picture.
 const PIECES_MAX: usize = 64;
-/// A kept picture not used for this long goes.
-const KEEP: Duration = Duration::from_secs(1);
-/// The most a frame blurs, in the area of the regions read, as outputs'
-/// worth (schedule.rs, `Caps::budget`). One region is at most one output.
-pub const AREA_OUTPUTS: i64 = 2;
-/// The most the blur holds, as outputs' worth of pixels: its kept pictures
-/// and its passes' scratch pictures together (the scratch's most is kept
-/// aside first: `Caps::kept_max`). A material with no room for its picture
-/// is drawn without it, and asks for no frame.
-pub const KEPT_OUTPUTS: usize = 4;
+/// The side of the picture of our own a blur tried again is made of, at most, in pixels.
+const TRY_PX: i32 = 64;
+/// The most the admitted materials' pictures hold together, as outputs'
+/// worth of pixels (schedule.rs, `admit`). The passes' scratch and a blur's
+/// own pictures while it runs come on top (README, "Limits").
+pub const PICTURES_OUTPUTS: usize = 2;
 
 /// The blur's standard deviation in pixels at a scale.
 pub fn sigma_px(scale: f64) -> f64 {
@@ -190,8 +191,61 @@ impl PxPart {
     }
 }
 
+// Rectangles: a client's geometry and another element's go through these, in 64 bits, saturated
+// back into i32 only where a result is made.
+
+/// A rectangle's corners in 64 bits (a negative size counts as none).
+fn ends(r: Rect) -> (i64, i64, i64, i64) {
+    let (x, y) = (i64::from(r.loc.x), i64::from(r.loc.y));
+    (x, y, x + i64::from(r.size.w.max(0)), y + i64::from(r.size.h.max(0)))
+}
+
+/// The rectangle of these corners, each saturated into i32.
+fn of_ends(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
+    let n = |v: i64| i32::try_from(v).unwrap_or(if v < 0 { i32::MIN } else { i32::MAX });
+    let (x0, y0) = (n(x0), n(y0));
+    Rectangle::new((x0, y0).into(), (n(x1.max(i64::from(x0)) - i64::from(x0)), n(y1.max(i64::from(y0)) - i64::from(y0))).into())
+}
+
+/// `r` moved by `d`.
 fn shift(r: Rect, d: Point<i32, Physical>) -> Rect {
-    Rectangle::new((r.loc.x.saturating_add(d.x), r.loc.y.saturating_add(d.y)).into(), r.size)
+    let (x0, y0, x1, y1) = ends(r);
+    let (dx, dy) = (i64::from(d.x), i64::from(d.y));
+    of_ends(x0 + dx, y0 + dy, x1 + dx, y1 + dy)
+}
+
+/// `r` within `to`; None when they do not meet.
+fn clip(r: Rect, to: Rect) -> Option<Rect> {
+    let (ax0, ay0, ax1, ay1) = ends(r);
+    let (bx0, by0, bx1, by1) = ends(to);
+    let (x0, y0, x1, y1) = (ax0.max(bx0), ay0.max(by0), ax1.min(bx1), ay1.min(by1));
+    (x1 > x0 && y1 > y0).then(|| of_ends(x0, y0, x1, y1))
+}
+
+/// The box of both.
+fn merge(a: Rect, b: Rect) -> Rect {
+    let (ax0, ay0, ax1, ay1) = ends(a);
+    let (bx0, by0, bx1, by1) = ends(b);
+    of_ends(ax0.min(bx0), ay0.min(by0), ax1.max(bx1), ay1.max(by1))
+}
+
+/// `r` grown by `m` on each side.
+fn grow(r: Rect, m: i32) -> Rect {
+    let (x0, y0, x1, y1) = ends(r);
+    let m = i64::from(m);
+    of_ends(x0 - m, y0 - m, x1 + m, y1 + m)
+}
+
+/// Whether they share a pixel.
+fn meets(a: Rect, b: Rect) -> bool {
+    clip(a, b).is_some()
+}
+
+/// Whether `a` holds all of `b` (and `b` has a pixel).
+fn covers(a: Rect, b: Rect) -> bool {
+    let (ax0, ay0, ax1, ay1) = ends(a);
+    let (bx0, by0, bx1, by1) = ends(b);
+    bx1 > bx0 && by1 > by0 && ax0 <= bx0 && ay0 <= by0 && ax1 >= bx1 && ay1 >= by1
 }
 
 /// Rectangles made disjoint, the earlier kept whole; None past `PIECES_MAX`.
@@ -210,10 +264,27 @@ fn disjoint(rects: impl IntoIterator<Item = Rect>) -> Option<Vec<Rect>> {
     Some(out)
 }
 
+/// `base` less `sub`, stopping (None) as soon as it is made of more than `max` rectangles.
+fn subtract_capped(base: Vec<Rect>, sub: impl IntoIterator<Item = Rect>, max: usize) -> Option<Vec<Rect>> {
+    let mut cur = base;
+    if cur.len() > max {
+        return None;
+    }
+    for s in sub {
+        if cur.iter().any(|c| meets(*c, s)) {
+            cur = Rectangle::subtract_rects_many(cur, [s]);
+            if cur.len() > max {
+                return None;
+            }
+        }
+    }
+    Some(cur)
+}
+
 /// A part cut to the outline's rectangle (its curve is the coverage rule's).
 fn within(p: &PxPart, outline: Option<&PxPart>) -> Option<Rect> {
     match outline {
-        Some(o) => p.rect.intersection(o.rect),
+        Some(o) => clip(p.rect, o.rect),
         None => (!p.rect.is_empty()).then_some(p.rect),
     }
 }
@@ -224,31 +295,27 @@ fn within(p: &PxPart, outline: Option<&PxPart>) -> Option<Rect> {
 pub fn inside(parts: &[PxPart], outline: Option<&PxPart>) -> Option<Vec<Rect>> {
     let pieces = parts.iter().flat_map(|p| within(p, outline).map(|r| Rectangle::subtract_rects_many([r], p.squares())).unwrap_or_default());
     let d = disjoint(pieces)?;
-    let d = match outline {
-        Some(o) => Rectangle::subtract_rects_many(d, o.squares()),
-        None => d,
-    };
-    (d.len() <= PIECES_MAX).then_some(d)
+    match outline {
+        Some(o) => subtract_capped(d, o.squares(), PIECES_MAX),
+        None => Some(d),
+    }
 }
 
-/// Where each part is drawn with the cut: its corners' and the outline's
-/// squares within it, less `inside`; with no inside (past the bound), all of
-/// it. With `inside`, these cover the parts: a pixel of a part not in a
-/// corner square is in the inside.
-pub fn edges(parts: &[PxPart], outline: Option<&PxPart>, inside: Option<&[Rect]>) -> Vec<Vec<Rect>> {
-    parts
-        .iter()
-        .map(|p| {
-            let Some(r) = within(p, outline) else { return Vec::new() };
-            let Some(inside) = inside else { return vec![r] };
-            let mut squares = p.squares();
-            if let Some(o) = outline {
-                squares.extend(o.squares());
-            }
-            let near = disjoint(squares.iter().filter_map(|s| s.intersection(r))).unwrap_or_else(|| vec![r]);
-            Rectangle::subtract_rects_many(near, inside.iter().copied())
-        })
-        .collect()
+/// Where the parts are drawn with the cut, all parts at once (disjoint): their corners' and
+/// the outline's squares within them, less `inside`. With no inside, or past the bound, the
+/// parts themselves (made disjoint, or their box): the cut gives every pixel its share there
+/// too. With `inside`, these and the inside cover the parts: a pixel of a part not in a corner
+/// square is in the inside.
+pub fn edges(parts: &[PxPart], outline: Option<&PxPart>, inside: Option<&[Rect]>) -> Vec<Rect> {
+    let rects: Vec<Rect> = parts.iter().filter_map(|p| within(p, outline)).collect();
+    let whole = || disjoint(rects.iter().copied()).unwrap_or_else(|| rects.iter().copied().reduce(merge).into_iter().collect());
+    let Some(inside) = inside else { return whole() };
+    let mut near = Vec::new();
+    for (p, r) in parts.iter().filter_map(|p| within(p, outline).map(|r| (p, r))) {
+        near.extend(p.squares().into_iter().chain(outline.map(|o| o.squares()).unwrap_or_default()).filter_map(|s| clip(s, r)));
+    }
+    let Some(near) = disjoint(near) else { return whole() };
+    subtract_capped(near, inside.iter().copied(), PIECES_MAX).unwrap_or_else(whole)
 }
 
 /// Where a surface's material is, in the pass's pixels: its parts as the
@@ -266,10 +333,13 @@ pub fn parts_px(surface: &WlSurface, origin: Point<i32, Physical>, scale: f64) -
         let (x0, y0) = (origin.x.saturating_add(e(p.x0)), origin.y.saturating_add(e(p.y0)));
         let (x1, y1) = (origin.x.saturating_add(e(p.x1)), origin.y.saturating_add(e(p.y1)));
         let rect = Rect::new((x0, y0).into(), (x1.saturating_sub(x0), y1.saturating_sub(y0)).into());
-        if rect.is_empty() {
+        let part = PxPart::new(rect, [(p.radius as f64 * scale) as f32; 4]);
+        // A part the same as one before adds nothing to the union: merged before any mask or
+        // pass (at most 16, so the look is cheap), so that sixteen copies cost one.
+        if rect.is_empty() || out.iter().any(|q: &PxPart| q.rect == part.rect && q.radii == part.radii) {
             continue;
         }
-        out.push(PxPart::new(rect, [(p.radius as f64 * scale) as f32; 4]));
+        out.push(part);
     }
     out
 }
@@ -278,8 +348,6 @@ pub fn parts_px(surface: &WlSurface, origin: Point<i32, Physical>, scale: f64) -
 /// picture its prepass gives it.
 pub struct MaterialElement<T> {
     key: ObjectId,
-    client: Option<ClientId>,
-    surface: Weak<WlSurface>,
     parts: Vec<PxPart>,
     /// The window's rounded outline, which cuts the parts (coverage rule).
     outline: Option<PxPart>,
@@ -289,10 +357,10 @@ pub struct MaterialElement<T> {
     /// The blurred picture and where it is (the pass's pixels); none: not
     /// seen, or not given one this frame.
     tex: Option<(T, Rect)>,
-    /// Where its share is 1, and where each part is drawn with the cut (the
+    /// Where its share is 1, and where the parts are drawn with the cut (the
     /// pass's pixels), and where it is opaque (relative to `geo`).
     inside: Vec<Rect>,
-    edges: Vec<Vec<Rect>>,
+    edges: Vec<Rect>,
     opaque: Vec<Rect>,
     /// How many elements right behind it are its window's own shadow: not
     /// in its backdrop (it is drawn in front of them, so that the shadow's
@@ -301,6 +369,10 @@ pub struct MaterialElement<T> {
     /// Its window is being moved or resized by the compositor's own grab
     /// (pixman's move rule): set where the scene is built, never by a client.
     pub grabbed: bool,
+    /// Which go first to take part (schedule.rs, `taking_part`): 0 the
+    /// shell's, 1 the focused window's and its popups', 2 any other. Set
+    /// where the scene is built, never by a client.
+    pub rank: u8,
 }
 
 impl<T> MaterialElement<T> {
@@ -308,15 +380,13 @@ impl<T> MaterialElement<T> {
     /// with nothing drawn until its prepass; None when it has none.
     pub fn new(surface: &WlSurface, parts: Vec<PxPart>, outline: Option<PxPart>) -> Option<MaterialElement<T>> {
         let first = parts.first()?.rect;
-        let geo = parts.iter().fold(first, |b, p| b.merge(p.rect));
+        let geo = parts.iter().fold(first, |b, p| merge(b, p.rect));
         let geo = match outline {
-            Some(o) => geo.intersection(o.rect)?,
+            Some(o) => clip(geo, o.rect)?,
             None => geo,
         };
         Some(MaterialElement {
             key: surface.id(),
-            client: surface.client().map(|c| c.id()),
-            surface: surface.downgrade(),
             parts,
             outline,
             geo,
@@ -328,7 +398,38 @@ impl<T> MaterialElement<T> {
             opaque: Vec::new(),
             skip: 0,
             grabbed: false,
+            rank: if surface.client().is_some_and(|c| crate::shell::is_shell(&c)) { 0 } else { 2 },
         })
+    }
+
+    /// Its parts and outline cut to `guard` (the output, grown by more than a corner's curve and
+    /// the blur's reach: a cut part's new corner is never seen), where they enter the prepass:
+    /// every rectangle made from them after that lies within it. None left: no place.
+    fn enter(&mut self, guard: Rect) {
+        let had = self.outline.is_some();
+        self.outline = self.outline.and_then(|o| clip(o.rect, guard).map(|r| PxPart::new(r, o.radii)));
+        self.parts = if had && self.outline.is_none() {
+            Vec::new()
+        } else {
+            self.parts.iter().filter_map(|p| clip(p.rect, guard).map(|r| PxPart::new(r, p.radii))).collect()
+        };
+        let bbox = self.parts.iter().map(|p| p.rect).reduce(merge);
+        let geo = match (bbox, self.outline) {
+            (Some(b), Some(o)) => clip(b, o.rect),
+            (b, _) => b,
+        };
+        self.geo = geo.unwrap_or_else(|| Rectangle::new(clip(self.geo, guard).map_or(guard.loc, |g| g.loc), (0, 0).into()));
+    }
+
+    /// Drawn without, taking no part (schedule.rs): no picture, and no place, so that a new
+    /// element each frame is no damage.
+    fn take_no_part(&mut self) {
+        self.geo = Rectangle::new(self.geo.loc, (0, 0).into());
+        self.tex = None;
+        self.inside = Vec::new();
+        self.edges = Vec::new();
+        self.opaque = Vec::new();
+        self.damage = DamageSnapshot::empty();
     }
 }
 
@@ -353,7 +454,7 @@ impl<T: Texture> Element for MaterialElement<T> {
         let whole = Rectangle::from_size(self.geo.size);
         let Some(d) = self.damage.damage_since(commit) else { return DamageSet::from_slice(&[whole]) };
         d.iter()
-            .filter_map(|r| Rectangle::new((r.loc.x.saturating_sub(self.geo.loc.x), r.loc.y.saturating_sub(self.geo.loc.y)).into(), r.size).intersection(whole))
+            .filter_map(|r| clip(shift(*r, Point::from((self.geo.loc.x.saturating_neg(), self.geo.loc.y.saturating_neg()))), whole))
             .collect()
     }
 
@@ -386,14 +487,15 @@ where
         let d = Point::<i32, Physical>::from((dst.loc.x.saturating_sub(self.geo.loc.x), dst.loc.y.saturating_sub(self.geo.loc.y)));
         let at = shift(*at, d);
         // Each pixel once: the damage made disjoint (its box past the bound).
-        let damage: Vec<Rect> = damage.iter().filter_map(|r| shift(*r, dst.loc).intersection(at)).collect();
-        let Some(bbox) = damage.iter().copied().reduce(|a, b| a.merge(b)) else { return Ok(()) };
+        let damage: Vec<Rect> = damage.iter().filter_map(|r| clip(shift(*r, dst.loc), at)).collect();
+        let Some(bbox) = damage.iter().copied().reduce(merge) else { return Ok(()) };
         let damage = disjoint(damage).unwrap_or_else(|| vec![bbox]);
-        let clip = |v: &[Rect]| -> Vec<Rect> { v.iter().map(|r| shift(*r, d)).flat_map(|r| damage.iter().filter_map(move |x| x.intersection(r))).collect() };
+        let clip = |v: &[Rect]| -> Vec<Rect> { v.iter().map(|r| shift(*r, d)).flat_map(|r| damage.iter().filter_map(move |x| clip(*x, r))).collect() };
         let inside = clip(&self.inside);
-        let edges: Vec<(PxPart, Vec<Rect>)> = self.parts.iter().zip(&self.edges).map(|(p, e)| (p.shifted(d), clip(e))).filter(|(_, e)| !e.is_empty()).collect();
+        let edges = clip(&self.edges);
+        let parts: Vec<PxPart> = self.parts.iter().map(|p| p.shifted(d)).collect();
         let outline = self.outline.map(|o| o.shifted(d));
-        R::draw_material(frame, tex, at, &damage, &inside, &edges, outline.as_ref())
+        R::draw_material(frame, tex, at, &damage, &inside, &edges, &parts, outline.as_ref())
     }
 
     fn underlying_storage(&self, _renderer: &mut R) -> Option<UnderlyingStorage<'_>> {
@@ -403,16 +505,18 @@ where
 
 /// How a renderer draws a material's picture: `tex` covers `at` (the pass's
 /// pixels); `damage` is where to draw (disjoint, inside `at`), `inside` the
-/// part of it whose share is 1, `edges` each part's rest with the part (the
-/// coverage rule, with `outline`). All in the pass's pixels.
+/// part of it whose share is 1, `edges` the rest (disjoint), cut by the
+/// coverage rule over `parts` and `outline`. All in the pass's pixels.
 pub trait MaterialDraw: Renderer + Sized {
+    #[allow(clippy::too_many_arguments)]
     fn draw_material(
         frame: &mut Self::Frame<'_, '_>,
         tex: &Self::TextureId,
         at: Rect,
         damage: &[Rect],
         inside: &[Rect],
-        edges: &[(PxPart, Vec<Rect>)],
+        edges: &[Rect],
+        parts: &[PxPart],
         outline: Option<&PxPart>,
     ) -> Result<(), Self::Error>;
 }
@@ -425,18 +529,27 @@ impl MaterialDraw for PixmanRenderer {
         at: Rect,
         damage: &[Rect],
         _inside: &[Rect],
-        _edges: &[(PxPart, Vec<Rect>)],
+        _edges: &[Rect],
+        _parts: &[PxPart],
         _outline: Option<&PxPart>,
     ) -> Result<(), Self::Error> {
-        let rel: Vec<Rect> = damage.iter().map(|r| shift(*r, Point::from((-at.loc.x, -at.loc.y)))).collect();
+        let rel: Vec<Rect> = damage.iter().map(|r| shift(*r, Point::from((at.loc.x.saturating_neg(), at.loc.y.saturating_neg())))).collect();
         let src = Rectangle::from_size((at.size.w as f64, at.size.h as f64).into());
         frame.render_texture_from_to(tex, src, at, &rel, &[], Transform::Normal, 1.0)
     }
 }
 
-/// OpenGL ES: the inside by the default program, opaque; each part's edges by
-/// the cutting program (its share times the outline's, blended over: drawn
-/// once a part, where parts overlap the shares combine as 1 − Π(1 − c)).
+/// The most parts the cutting program takes at once (the protocol's bound on a surface's
+/// rectangles, material.rs).
+const PARTS_MAX: usize = 16;
+const RECT_NAMES: [&str; PARTS_MAX] = [
+    "rects[0]", "rects[1]", "rects[2]", "rects[3]", "rects[4]", "rects[5]", "rects[6]", "rects[7]", "rects[8]", "rects[9]", "rects[10]", "rects[11]", "rects[12]", "rects[13]",
+    "rects[14]", "rects[15]",
+];
+const RAD_NAMES: [&str; PARTS_MAX / 4] = ["rads[0]", "rads[1]", "rads[2]", "rads[3]"];
+
+/// OpenGL ES: the inside by the default program, opaque; the edges by the cutting program,
+/// once, every part at once (the coverage rule, o·(1 − Π(1 − cᵢ)), blended over).
 impl MaterialDraw for GlesRenderer {
     fn draw_material(
         frame: &mut Self::Frame<'_, '_>,
@@ -444,10 +557,11 @@ impl MaterialDraw for GlesRenderer {
         at: Rect,
         _damage: &[Rect],
         inside: &[Rect],
-        edges: &[(PxPart, Vec<Rect>)],
+        edges: &[Rect],
+        parts: &[PxPart],
         outline: Option<&PxPart>,
     ) -> Result<(), Self::Error> {
-        let back = Point::<i32, Physical>::from((-at.loc.x, -at.loc.y));
+        let back = Point::<i32, Physical>::from((at.loc.x.saturating_neg(), at.loc.y.saturating_neg()));
         let rel = |v: &[Rect]| -> Vec<Rect> { v.iter().map(|r| shift(*r, back)).collect() };
         let src = Rectangle::from_size((at.size.w as f64, at.size.h as f64).into());
         if !inside.is_empty() {
@@ -457,29 +571,33 @@ impl MaterialDraw for GlesRenderer {
         if edges.is_empty() {
             return Ok(());
         }
+        let e = rel(edges);
         let programs = frame.egl_context().user_data().get::<Programs>().cloned();
         let to_px = crate::render::fragment_to_pixels(frame);
+        let (Some(pr), Some(to_px)) = (programs, to_px) else {
+            // No program: square corners rather than nothing.
+            return frame.render_texture_from_to(tex, src, at, &e, &[], Transform::Normal, 1.0, None, &[]);
+        };
         let f = |r: Rect| [r.loc.x as f32, r.loc.y as f32, r.size.w as f32, r.size.h as f32];
         // No outline: a zero width says so to the program.
         let (orect, oradii) = outline.map_or(([0.0; 4], [0.0; 4]), |o| (f(o.rect), o.radii));
-        for (p, e) in edges {
-            let e = rel(e);
-            match (&programs, to_px) {
-                (Some(pr), Some(to_px)) => {
-                    let uniforms = vec![
-                        Uniform::new("to_px", smithay::backend::renderer::gles::UniformValue::Matrix3x3 { matrices: vec![to_px], transpose: false }),
-                        Uniform::new("rect", f(p.rect)),
-                        Uniform::new("radii", p.radii),
-                        Uniform::new("orect", orect),
-                        Uniform::new("oradii", oradii),
-                    ];
-                    frame.render_texture_from_to(tex, src, at, &e, &[], Transform::Normal, 1.0, Some(&pr.cut), &uniforms)?;
-                }
-                // No program: square corners rather than nothing.
-                _ => frame.render_texture_from_to(tex, src, at, &e, &[], Transform::Normal, 1.0, None, &[])?,
-            }
+        let n = parts.len().min(PARTS_MAX);
+        let mut uniforms = vec![
+            Uniform::new("to_px", smithay::backend::renderer::gles::UniformValue::Matrix3x3 { matrices: vec![to_px], transpose: false }),
+            Uniform::new("orect", orect),
+            Uniform::new("oradii", oradii),
+            Uniform::new("count", n as f32),
+        ];
+        let mut rads = [[0.0f32; 4]; PARTS_MAX / 4];
+        for (k, name) in RECT_NAMES.iter().enumerate() {
+            let p = parts.get(k).filter(|_| k < n);
+            uniforms.push(Uniform::new(*name, p.map_or([0.0; 4], |p| f(p.rect))));
+            rads[k / 4][k % 4] = p.map_or(0.0, |p| p.radii[0]);
         }
-        Ok(())
+        for (k, name) in RAD_NAMES.iter().enumerate() {
+            uniforms.push(Uniform::new(*name, rads[k]));
+        }
+        frame.render_texture_from_to(tex, src, at, &e, &[], Transform::Normal, 1.0, Some(&pr.cut), &uniforms)
     }
 }
 
@@ -508,8 +626,7 @@ impl<E: Element> Element for Moved<'_, E> {
     }
 
     fn geometry(&self, scale: Scale<f64>) -> Rectangle<i32, Physical> {
-        let g = self.inner.geometry(scale);
-        Rectangle::new((g.loc.x.saturating_sub(self.by.x), g.loc.y.saturating_sub(self.by.y)).into(), g.size)
+        shift(self.inner.geometry(scale), Point::from((self.by.x.saturating_neg(), self.by.y.saturating_neg())))
     }
 
     fn damage_since(&self, scale: Scale<f64>, commit: Option<CommitCounter>) -> DamageSet<i32, Physical> {
@@ -557,6 +674,12 @@ pub const FREEZE_OVER_MS: f64 = 4.0;
 
 /// How many of a window's last blurs `FREEZE_OVER_MS` is judged on.
 const TIMES: usize = 5;
+/// The elements behind a material recorded one by one; the rest by a fingerprint, where any
+/// change is a change.
+const BEHIND_MAX: usize = 256;
+/// The least a picture is charged, whatever its pixels: a texture costs more than its pixels,
+/// so that many tiny pictures meet the memory cap too.
+const PICTURE_MIN: usize = 16 * 1024;
 
 /// The median of a window's last blurs' times; 0 when there are none.
 fn median(times: &[f64]) -> f64 {
@@ -565,9 +688,31 @@ fn median(times: &[f64]) -> f64 {
     t.get(t.len() / 2).copied().unwrap_or(0.0)
 }
 
-/// What a kept picture was made from, element by element: its id, its
-/// commit, its place.
-type Behind = Vec<(Id, CommitCounter, Rect)>;
+/// One element behind a material: its id, its commit, its place.
+type Seen1 = (Id, CommitCounter, Rect);
+
+/// What a kept picture was made from: the elements behind within its region, the first
+/// `BEHIND_MAX` one by one and a fingerprint of the rest with their count.
+#[derive(Clone, Default, PartialEq, Debug)]
+struct Behind {
+    first: Vec<Seen1>,
+    rest: u64,
+    more: usize,
+}
+
+/// A hasher written to as text (a value whose type gives only `Debug`).
+struct HashText<'a, H: Hasher>(&'a mut H);
+
+impl<H: Hasher> std::fmt::Write for HashText<'_, H> {
+    fn write_str(&mut self, s: &str) -> std::fmt::Result {
+        self.0.write(s.as_bytes());
+        Ok(())
+    }
+}
+
+fn hash_rect(h: &mut impl Hasher, r: Rect) {
+    (r.loc.x, r.loc.y, r.size.w, r.size.h).hash(h);
+}
 
 /// What a pixman picture's alpha was made from, relative to its box: the
 /// picture is reused (moved, or kept frozen) only when this is the same.
@@ -591,78 +736,68 @@ impl Mask {
     }
 }
 
-/// What an element drew in a frame: a change of any is damage.
-#[derive(Clone, PartialEq, Debug)]
-struct Drawn {
-    geo: Rect,
-    parts: Vec<PxPart>,
-    outline: Option<PxPart>,
+/// What a picture is made from, but for what is behind: the scale, the box it covers, the region
+/// its blur reads (the box and the blur's reach, cut to the output) and (pixman) what its alpha
+/// was made from.
+#[derive(Clone, Default, PartialEq, Debug)]
+struct Made {
+    scale: f64,
     at: Rect,
-    seen: Vec<Rect>,
-    drew: bool,
+    region: Rect,
+    mask: Option<Mask>,
 }
 
-/// One surface's material across frames: its element's id and damage, and
-/// its kept picture.
+impl Made {
+    /// A picture made from `self` can be drawn for `now`, moved with it: the same scale, size
+    /// and mask.
+    fn fits(&self, now: &Made) -> bool {
+        self.scale == now.scale && self.at.size == now.at.size && self.mask == now.mask
+    }
+
+    /// It shows what `now` reads, but for what is behind: it fits, at the same place, from the
+    /// same region (an output of another size cuts the blur's reach otherwise).
+    fn same(&self, now: &Made) -> bool {
+        self.fits(now) && self.at.loc == now.at.loc && self.region == now.region
+    }
+}
+
+/// An admitted material's picture across frames, with what it was made from (its place, scale,
+/// mask and what was behind), its element's id and damage, and its last blurs' times. It lives
+/// only while its material is admitted.
 struct Entry<T> {
     id: Id,
-    surface: Weak<WlSurface>,
-    /// When it was last in a frame (`KEEP`), and the frame it was last drawn
-    /// in (which idle picture goes first) and last planned in (`select`).
-    seen_at: Instant,
-    used: u64,
-    planned: Option<u64>,
-    scale: f64,
-    /// The box the picture covers, and (pixman) what its alpha was made from.
-    at: Rect,
-    mask: Option<Mask>,
+    /// What its picture was made from: none until one is made.
+    made: Made,
     behind: Behind,
     tex: Option<T>,
     bytes: usize,
     bag: DamageBag<i32, Physical>,
-    /// Its picture is a frozen one (`Cache::freeze`), from before a move.
-    frozen: bool,
-    /// Owed since this frame (schedule.rs): it goes first in the next frames.
-    owed: Option<u64>,
     /// Its last blurs' times (ms), the newest last, at most `TIMES`.
     times: Vec<f64>,
-    /// The choice for the move under way, made once as it starts: frozen
-    /// (true) or live. None between moves.
-    choice: Option<bool>,
-    /// The grab the choice was made in (`Cache::move_no`).
-    choice_move: u64,
-    /// What its element drew in the last frame.
-    drawn: Option<Drawn>,
+    /// What its element drew in the last frame (schedule.rs, `drawing`), and where.
+    drawn: u64,
+    geo: Option<Rect>,
 }
 
 impl<T> Entry<T> {
-    fn new(surface: Weak<WlSurface>) -> Entry<T> {
+    fn new() -> Entry<T> {
         Entry {
             id: Id::new(),
-            surface,
-            seen_at: Instant::now(),
-            used: 0,
-            planned: None,
-            scale: 0.0,
-            at: Rectangle::default(),
-            mask: None,
-            behind: Vec::new(),
+            made: Made::default(),
+            behind: Behind::default(),
             tex: None,
             bytes: 0,
             bag: DamageBag::default(),
-            frozen: false,
-            owed: None,
             times: Vec::new(),
-            choice: None,
-            choice_move: 0,
-            drawn: None,
+            drawn: 0,
+            geo: None,
         }
     }
 }
 
 /// The passes' pictures, kept for the next blur of the same size (OpenGL ES:
-/// a chain of halvings; pixman: the backdrop's picture). Counted in
-/// `KEPT_OUTPUTS`, and freed when no material is left.
+/// a chain of halvings; pixman: the backdrop's picture), and freed when no
+/// material is admitted.
 #[derive(Default)]
 pub struct Scratch {
     gles_chain: Option<(Size<i32, Physical>, Vec<GlesTexture>)>,
@@ -673,16 +808,16 @@ impl Scratch {
     fn bytes(&self) -> usize {
         let chain = self.gles_chain.as_ref().map_or(0, |(s, v)| chain_bytes(*s, v.len()));
         let pixman = self.pixman.as_ref().map_or(0, |(s, _)| picture_bytes(Rectangle::from_size(*s)));
-        chain + pixman
+        chain.saturating_add(pixman)
     }
 }
 
-/// The materials across frames, by surface, and what the check reads of them.
+/// The materials' pictures and the blur's health across frames, and what the check reads.
 pub struct Cache<T> {
     entries: HashMap<ObjectId, Entry<T>>,
     scratch: Scratch,
-    /// Every seen material blurred again at the next prepass (the check's
-    /// timing of a frame where everything behind moved).
+    /// Every admitted material blurred again at the next prepass (the check's timing of a frame
+    /// where everything behind moved).
     again: bool,
     /// pixman only (OpenGL ES is always live): while the compositor's grab
     /// moves a window, its picture may be kept as it was and made again once
@@ -691,15 +826,18 @@ pub struct Cache<T> {
     pub freeze: Option<bool>,
     /// A move or resize by the pointer is under way (`set_held`).
     held: bool,
-    /// The grabs started so far: a choice made in an earlier grab is not
-    /// this one's, even with no frame drawn between the two.
-    move_no: u64,
-    frame_no: u64,
-    /// Another frame is wanted soon (schedule.rs's answer, or a grab's end).
+    /// Another frame is wanted soon (a failing frame while the blur is on, a blur tried again
+    /// and drawn, or a grab's end).
     refresh: bool,
-    /// The blur's programs could not be made: nothing is blurred, and the
-    /// clients are told (state 0).
-    pub failed: bool,
+    /// The blur's programs could not be made: nothing is blurred, and the clients are told.
+    no_programs: bool,
+    /// The blur's health: off after failing frames, tried again, what the clients are told
+    /// (schedule.rs, `Health`).
+    health: Health,
+    /// The check's: every blur fails (`set_fail`).
+    fail: bool,
+    /// The log said a failure in this run of failing frames.
+    fail_said: bool,
     pub stats: Stats,
 }
 
@@ -711,10 +849,11 @@ impl<T> Default for Cache<T> {
             again: false,
             freeze: None,
             held: false,
-            move_no: 0,
-            frame_no: 0,
             refresh: false,
-            failed: false,
+            no_programs: false,
+            health: Health::default(),
+            fail: false,
+            fail_said: false,
             stats: Stats::default(),
         }
     }
@@ -723,92 +862,136 @@ impl<T> Default for Cache<T> {
 /// For the control socket's `material`.
 #[derive(Default, Clone, serde::Serialize)]
 pub struct Stats {
-    /// Blurs made since start.
+    /// Blurs of materials made since start (a blur tried again while off counts in neither this
+    /// nor `failed`).
     pub blurs: u64,
-    /// Materials not planned in a frame for `PLANNED_MAX`, since start.
-    pub over: u64,
-    /// The last blur's time, in ms, and the last prepass's (all of its blurs).
+    /// The last blur's time, in ms, and the last prepass's (all of its blurs); the least blur
+    /// since the check last set it to 0 (its bench).
     pub last_blur_ms: f64,
+    pub least_blur_ms: f64,
     pub last_prepass_ms: f64,
-    /// Pictures kept, and the bytes they and the passes' scratch pictures hold.
+    /// Pictures kept, and the bytes they and the passes' scratch pictures hold between frames, as
+    /// charged (each picture at least `PICTURE_MIN`), not their pixels' bytes.
     pub kept: usize,
     pub bytes: usize,
-    /// The last prepass: materials in the scene, how many were planned, and
-    /// how many of those were seen.
+    /// The last prepass: materials in the scene, and how many were admitted.
     pub materials: usize,
-    pub planned: usize,
-    pub seen: usize,
-    /// Moves begun (pixman), by the choice made: frozen or live.
-    pub moves_frozen: u64,
-    pub moves_live: u64,
-    /// Blurs put off (owed), and materials drawn without for the pictures'
-    /// bound, since start.
-    pub deferred: u64,
+    pub admitted: usize,
+    /// Since start: materials turned away by a cap (one a frame each; a wholly covered one is
+    /// not), pictures drawn frozen (one a frame each, pixman's move rule), and blurs that failed.
     pub without: u64,
+    pub frozen: u64,
+    pub failed: u64,
     #[serde(skip)]
     told_over: bool,
 }
 
 impl<T> Cache<T> {
-    /// The next prepass blurs every seen material again, as if all that is
+    /// The next prepass blurs every admitted material again, as if all that is
     /// behind had changed.
     pub fn blur_again(&mut self) {
         self.again = true;
     }
 
-    /// Whether another frame is wanted since last asked (schedule.rs, or a
-    /// grab's end): the caller draws again shortly.
+    /// Whether another frame is wanted since last asked: the caller draws again shortly.
     pub fn take_refresh(&mut self) -> bool {
         std::mem::take(&mut self.refresh)
     }
 
-    /// Whether the compositor's grab moves or resizes a window, and how many
-    /// grabs have started. At a grab's end one frame is asked: a picture kept
-    /// frozen through the move is made again in it.
-    pub fn set_held(&mut self, held: bool, move_no: u64) {
+    /// Whether the compositor's grab moves or resizes a window. At a grab's end one frame is
+    /// asked: a picture kept frozen through the move is made again in it.
+    pub fn set_held(&mut self, held: bool) {
         if self.held && !held {
             self.refresh = true;
         }
         self.held = held;
-        self.move_no = move_no;
     }
 
-    /// The entries of surfaces gone or not in a frame for `KEEP`.
-    fn sweep(&mut self) {
-        let now = Instant::now();
-        self.entries.retain(|_, e| e.surface.upgrade().is_ok() && now.duration_since(e.seen_at) < KEEP);
+    /// The check's: every blur fails, or none is made to. Off for failures, the blur comes
+    /// back as it always does, by a blur tried again (schedule.rs, `Health`).
+    pub fn set_fail(&mut self, fail: bool) {
+        self.fail = fail;
     }
 
-    fn finish(&mut self, t0: Instant) {
+    /// The check's: the first wait before a blur is tried again.
+    pub fn set_retry_first(&mut self, first: Duration) {
+        self.health.first = first;
+    }
+
+    /// How long until a blur is tried again, while it is off: the caller draws a frame then.
+    pub fn retry_in(&self, now: Instant) -> Option<Duration> {
+        self.health.retry_in(now)
+    }
+
+    /// The clients are to be told the blur is not drawn: its programs could not be made, or it
+    /// failed (until a whole frame after a try that succeeds).
+    pub fn told_off(&self) -> bool {
+        self.no_programs || !self.health.told_on()
+    }
+
+    /// A blur tried again while off, and its result: drawn, the blur is on and a frame is asked,
+    /// in which the materials are drawn (the clients are told after it, `finish`).
+    fn tried_again(&mut self, now: Instant, res: Result<(), String>) {
+        self.health.tried(now, res.is_ok());
+        match res {
+            Ok(()) => {
+                self.refresh = true;
+                tracing::warn!("material: a blur tried again was drawn; materials are drawn again, and the clients told once a whole frame has none failing");
+            }
+            Err(e) => tracing::warn!("material: a blur tried again failed ({e}); the next try in {} s", self.health.wait().as_secs_f64()),
+        }
+    }
+
+    /// The end of every prepass. `frame`: whether a blur failed in it, for a prepass that drew
+    /// its materials (schedule.rs, `Health`); None for one while the blur is off, which drew
+    /// none and is no frame of Health's (a try drawn there is told on only by a later prepass
+    /// that drew its materials with none failing).
+    fn finish(&mut self, t0: Instant, frame: Option<bool>) {
+        if let Some(failed) = frame {
+            let was_off = self.health.off();
+            match self.health.end_frame(Instant::now(), failed) {
+                Told::Off(n, wait) => {
+                    tracing::warn!(
+                        "material: {n} frames in a row had a blur failing; materials are drawn without their blur and the clients told, until a blur tried again in {} s is drawn",
+                        wait.as_secs_f64()
+                    );
+                }
+                Told::On => tracing::warn!("material: a whole frame drawn with no blur failing; the clients are told the blur is drawn again"),
+                Told::Same => {}
+            }
+            if !failed {
+                self.fail_said = false;
+            }
+            // A failing frame asks for another only while the blur is on; the frame that turns
+            // it off, whatever the clients were told, asks for one more, so that the blurs drawn
+            // earlier in it go, and their pictures and the scratch with them.
+            self.refresh |= (failed && !self.health.off()) || (!was_off && self.health.off());
+        }
         self.again = false;
         self.stats.kept = self.entries.values().filter(|e| e.tex.is_some()).count();
-        self.stats.bytes = self.entries.values().map(|e| e.bytes).sum::<usize>() + self.scratch.bytes();
+        self.stats.bytes = self.entries.values().fold(self.scratch.bytes(), |s, e| s.saturating_add(e.bytes));
         self.stats.last_prepass_ms = t0.elapsed().as_secs_f64() * 1000.0;
     }
 }
 
 /// The bytes of a picture of `at`.
 fn picture_bytes(at: Rect) -> usize {
-    (at.size.w.max(0) as usize) * (at.size.h.max(0) as usize) * 4
+    (at.size.w.max(0) as usize).saturating_mul(at.size.h.max(0) as usize).saturating_mul(4)
+}
+
+/// What a material's picture of `at` is charged: its bytes, at least `PICTURE_MIN`.
+fn charged(at: Rect) -> usize {
+    picture_bytes(at).max(PICTURE_MIN)
 }
 
 fn chain_bytes(s: Size<i32, Physical>, levels: usize) -> usize {
     let (mut w, mut h, mut sum) = (s.w.max(1) as usize, s.h.max(1) as usize, 0usize);
     for _ in 0..levels {
-        sum += w * h * 4;
+        sum = sum.saturating_add(w.saturating_mul(h).saturating_mul(4));
         w = w.div_ceil(2);
         h = h.div_ceil(2);
     }
     sum
-}
-
-/// What a prepass needs to do for one material: where it is seen, the box
-/// and region, and what is behind it.
-struct Plan {
-    seen: Vec<Rect>,
-    at: Rect,
-    region: Rect,
-    behind: Behind,
 }
 
 /// One blur to make.
@@ -822,81 +1005,96 @@ pub struct Job<'a> {
     pub scale: f64,
 }
 
-/// What is behind the material at `i` within `region`, as it is now.
+/// Where a material is: its parts within its outline, cut to the output and made disjoint
+/// (`seen`), and their box (`at`). Nothing in front is taken away. None: none of it is on the
+/// output.
+fn place<T>(m: &MaterialElement<T>, out: Rect) -> Option<(Vec<Rect>, Rect)> {
+    let rects: Vec<Rect> = m.parts.iter().filter_map(|p| within(p, m.outline.as_ref())).filter_map(|r| clip(r, out)).collect();
+    let at = rects.iter().copied().reduce(merge)?;
+    // Each pixel once, whatever the client's rectangles overlap.
+    Some((disjoint(rects).unwrap_or_else(|| vec![at]), at))
+}
+
+/// Whether one opaque rectangle of one element in front of the material at `i` covers all of
+/// `at`: then it is skipped in this frame.
+fn covered<R>(elems: &[OutElem<R>], i: usize, at: Rect, scale: f64) -> bool
+where
+    R: Renderer + smithay::backend::renderer::ImportAll + ImportMem + crate::render::RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let sc = Scale::from(scale);
+    elems[..i].iter().any(|e| {
+        let g = e.geometry(sc);
+        covers(g, at) && e.opaque_regions(sc).into_iter().any(|o| covers(shift(o, g.loc), at))
+    })
+}
+
+/// The region a blur of `at` reads: `at` and the blur's reach, within the output.
+fn region_of(at: Rect, out: Rect, scale: f64) -> Rect {
+    clip(grow(at, margin(scale)), out).unwrap_or(at)
+}
+
+/// What is behind the material at `i` within `region`, as it is now: one walk.
 fn behind_of<R>(elems: &[OutElem<R>], i: usize, region: Rect, scale: f64) -> Behind
 where
     R: Renderer + smithay::backend::renderer::ImportAll + ImportMem + crate::render::RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let sc = Scale::from(scale);
-    elems[start(elems, i)..]
-        .iter()
-        .filter_map(|e| {
-            let g = e.geometry(sc);
-            g.overlaps(region).then(|| (e.id().clone(), e.current_commit(), g))
-        })
-        .collect()
-}
-
-/// The seen part of the material at `i`, and what is behind it (None: not
-/// seen).
-fn plan<R>(elems: &[OutElem<R>], i: usize, out: Rect, scale: f64) -> Option<Plan>
-where
-    R: Renderer + smithay::backend::renderer::ImportAll + ImportMem + crate::render::RoundDraw + MaterialDraw,
-    R::TextureId: Clone + Texture + Send + 'static,
-{
-    let OutElems::Material(m) = &elems[i] else { return None };
-    let sc = Scale::from(scale);
-    let rects: Vec<Rect> = m.parts.iter().filter_map(|p| within(p, m.outline.as_ref())).filter_map(|r| r.intersection(out)).collect();
-    let bbox = rects.iter().copied().reduce(|a, b| a.merge(b))?;
-    // Each pixel once, whatever the client's rectangles overlap.
-    let rects = disjoint(rects).unwrap_or_else(|| vec![bbox]);
-    let mut front: Vec<Rect> = Vec::new();
-    'front: for e in &elems[..i] {
+    let mut b = Behind::default();
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    for e in &elems[start(elems, i)..] {
         let g = e.geometry(sc);
-        if !g.overlaps(bbox) {
+        if !meets(g, region) {
             continue;
         }
-        for o in e.opaque_regions(sc) {
-            if let Some(o) = shift(o, g.loc).intersection(bbox) {
-                if front.len() == FRONT_MAX {
-                    break 'front;
-                }
-                front.push(o);
-            }
+        if b.first.len() < BEHIND_MAX {
+            b.first.push((e.id().clone(), e.current_commit(), g));
+        } else {
+            e.id().hash(&mut h);
+            let _ = write!(HashText(&mut h), "{:?}", e.current_commit());
+            hash_rect(&mut h, g);
+            b.more += 1;
         }
     }
-    let seen = Rectangle::subtract_rects_many(rects.clone(), front);
-    let seen = if seen.len() > PIECES_MAX { rects } else { seen };
-    let at = seen.iter().copied().reduce(|a, b| a.merge(b))?;
-    let m = margin(scale);
-    let region = Rect::new(
-        (at.loc.x.saturating_sub(m), at.loc.y.saturating_sub(m)).into(),
-        (at.size.w.saturating_add(m.saturating_mul(2)), at.size.h.saturating_add(m.saturating_mul(2))).into(),
-    )
-    .intersection(out)?;
-    let behind = behind_of(elems, i, region, scale);
-    Some(Plan { seen, at, region, behind })
+    b.rest = h.finish();
+    b
 }
 
-/// Whether what is behind changed within `region` since `was`.
+/// Whether what is behind changed within `region` since `was`: past `BEHIND_MAX`, any change
+/// of the rest.
 fn changed<R>(elems: &[OutElem<R>], i: usize, was: &Behind, now: &Behind, region: Rect, scale: f64) -> bool
 where
     R: Renderer + smithay::backend::renderer::ImportAll + ImportMem + crate::render::RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
-    if was.len() != now.len() {
+    if was.more != now.more || was.rest != now.rest {
         return true;
     }
     let sc = Scale::from(scale);
+    let rest = &elems[start(elems, i)..];
+    changed_in(rest.iter().map(|e| e.id()), &was.first, &now.first, |k, since, g| {
+        let local = shift(region, Point::from((g.loc.x.saturating_neg(), g.loc.y.saturating_neg())));
+        rest[k].damage_since(sc, Some(since)).iter().any(|d| meets(*d, local))
+    })
+}
+
+/// `changed`'s rule over the ids of the elements behind, in the frame's order (`now` was
+/// taken from them in that order): each id is looked at once at most, a cursor going
+/// forward, however many of them committed. `damaged(k, since, geometry)`: whether the
+/// element at `k` drew in the region since `since`.
+fn changed_in<'a>(ids: impl Iterator<Item = &'a Id>, was: &[Seen1], now: &[Seen1], mut damaged: impl FnMut(usize, CommitCounter, Rect) -> bool) -> bool {
+    if was.len() != now.len() {
+        return true;
+    }
+    let mut ids = ids.enumerate();
     for ((wid, wc, wg), (nid, nc, ng)) in was.iter().zip(now) {
         if wid != nid || wg != ng {
             return true;
         }
         if wc != nc {
-            let Some(e) = elems[start(elems, i)..].iter().find(|e| e.id() == nid) else { return true };
-            let local = shift(region, Point::from((ng.loc.x.saturating_neg(), ng.loc.y.saturating_neg())));
-            if e.damage_since(sc, Some(*wc)).iter().any(|d| d.overlaps(local)) {
+            let Some((k, _)) = ids.by_ref().find(|(_, id)| *id == nid) else { return true };
+            if damaged(k, *wc, *ng) {
                 return true;
             }
         }
@@ -926,7 +1124,7 @@ fn opaque_of(inside: Option<&[Rect]>, seen: &[Rect], geo: Rect) -> Vec<Rect> {
     let mut out = Vec::new();
     for a in inside {
         for s in seen {
-            if let Some(o) = a.intersection(*s) {
+            if let Some(o) = clip(*a, *s) {
                 if out.len() == PIECES_MAX {
                     return Vec::new();
                 }
@@ -937,271 +1135,251 @@ fn opaque_of(inside: Option<&[Rect]>, seen: &[Rect], geo: Rect) -> Vec<Rect> {
     out
 }
 
-/// One material of the frame, as the prepass walks them.
-struct Mat {
-    i: usize,
-    key: ObjectId,
-    client: u32,
-}
-
-/// Gives every material of `elems` its picture (OpenGL ES), blurring again
-/// what changed. `out`: the pass's pixels.
-pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], scale: f64, out: Size<i32, Physical>, cache: &mut Cache<GlesTexture>) {
-    if !elems.iter().any(|e| matches!(e, OutElems::Material(_))) {
-        prepass(r, elems, scale, out, cache, false, 0, |_, _, _, _, _| Err("none".into()));
-        return;
-    }
-    if !programs(r) {
-        // Drawn without, and the clients told (state.rs, after the frame).
-        cache.failed = true;
-        return;
-    }
-    // The blur's taps read between texels.
-    let _ = r.upscale_filter(smithay::backend::renderer::TextureFilter::Linear);
-    let _ = r.downscale_filter(smithay::backend::renderer::TextureFilter::Linear);
-    let (n, _) = levels(sigma_px(scale));
-    let most = chain_bytes(out, n as usize + 1);
-    prepass(r, elems, scale, out, cache, false, most, |r, scratch, behind, job, reuse| blur_gles(r, behind, job, &mut scratch.gles_chain, reuse));
-}
-
-/// Gives every material of `elems` its picture (pixman), as `prepass_gles`.
-pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRenderer>], scale: f64, out: Size<i32, Physical>, cache: &mut Cache<PixmanTexture>) {
-    let most = picture_bytes(Rectangle::from_size(out));
-    prepass(r, elems, scale, out, cache, true, most, |r, scratch, behind, job, _| blur_pixman(r, behind, job, &mut scratch.pixman));
-}
-
-/// The prepass (the module's three steps). `masked`: the picture holds the
-/// coverage (pixman: reused only with the same mask, and the move rule);
-/// `scratch_most`: the most the passes' scratch pictures hold, kept aside
-/// from the pictures' bound.
-#[allow(clippy::too_many_arguments)]
-fn prepass<R, F>(r: &mut R, elems: &mut [OutElem<R>], scale: f64, out: Size<i32, Physical>, cache: &mut Cache<R::TextureId>, masked: bool, scratch_most: usize, mut blur: F)
-where
-    R: Renderer + smithay::backend::renderer::ImportAll + ImportMem + crate::render::RoundDraw + MaterialDraw,
-    R::TextureId: Clone + Texture + Send + 'static,
-    F: FnMut(&mut R, &mut Scratch, &[OutElem<R>], &Job<'_>, Option<R::TextureId>) -> Result<R::TextureId, String>,
-{
-    let t0 = Instant::now();
-    cache.frame_no += 1;
-    let frame = cache.frame_no;
-    cache.sweep();
-    // Front to back.
-    let mut mats: Vec<Mat> = Vec::new();
-    let mut clients: HashMap<Option<ClientId>, u32> = HashMap::new();
-    let mut cands: Vec<Candidate> = Vec::new();
-    let now = Instant::now();
-    for (i, e) in elems.iter_mut().enumerate() {
-        let OutElems::Material(m) = e else { continue };
-        // Its element as the last frame left it, so that what is in front of
-        // it sees it as it was.
-        let entry = cache.entries.entry(m.key.clone()).or_insert_with(|| Entry::new(m.surface.clone()));
-        entry.seen_at = now;
-        m.id = entry.id.clone();
-        m.damage = entry.bag.snapshot();
-        let next = clients.len() as u32;
-        let client = *clients.entry(m.client.clone()).or_insert(next);
-        cands.push(Candidate { client, planned: entry.planned });
-        mats.push(Mat { i, key: m.key.clone(), client });
-    }
-    cache.stats.materials = mats.len();
-    if mats.is_empty() {
-        // No material left: the passes' scratch pictures go too.
-        cache.scratch = Scratch::default();
-        cache.stats.planned = 0;
-        cache.stats.seen = 0;
-        cache.finish(t0);
-        return;
-    }
-    let out_rect = Rectangle::from_size(out);
-    // 1. The materials planned (schedule.rs, `select`), and their plans.
-    let chosen = select(&cands, PLANNED_MAX);
-    let over = chosen.iter().filter(|c| !**c).count();
-    if over > 0 {
-        cache.stats.over += over as u64;
-        if !cache.stats.told_over {
-            cache.stats.told_over = true;
-            tracing::warn!("material: more than {PLANNED_MAX} materials in a frame; the others are drawn without their blur, in turns");
+/// What a material draws but for its picture's content: its place, parts, outline and box
+/// (schedule.rs, `drawing`).
+fn look_of<T>(m: &MaterialElement<T>, at: Rect) -> u64 {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    hash_rect(&mut h, m.geo);
+    for part in m.parts.iter().chain(m.outline.iter()) {
+        hash_rect(&mut h, part.rect);
+        for r in part.radii {
+            r.to_bits().hash(&mut h);
         }
     }
-    let plans: Vec<Option<Plan>> = mats.iter().zip(&chosen).map(|(m, c)| if *c { plan(elems, m.i, out_rect, scale) } else { None }).collect();
-    // 2. What each needs, then the frame's decisions (schedule.rs, `decide`).
-    let mut items: Vec<Item> = Vec::new();
-    let mut item_of: Vec<Option<usize>> = vec![None; mats.len()];
-    let mut masks: Vec<Option<Mask>> = vec![None; mats.len()];
-    let (mut frozen_moves, mut live_moves) = (0u64, 0u64);
-    for (k, m) in mats.iter().enumerate() {
-        let (Some(p), OutElems::Material(el)) = (&plans[k], &elems[m.i]) else { continue };
-        let Some(entry) = cache.entries.get_mut(&m.key) else { continue };
-        let mask = masked.then(|| Mask::of(p.at, &el.parts, el.outline.as_ref(), &p.seen));
-        let same = entry.tex.is_some() && entry.scale == scale && entry.at.size == p.at.size && (!masked || entry.mask == mask);
-        let mut frozen = false;
-        if masked {
-            // The move rule: chosen once as the compositor's grab starts
-            // moving it (a new grab is a new move, even with no frame
-            // between the two), held while the grab holds.
-            if entry.choice.is_some() && (entry.choice_move != cache.move_no || !el.grabbed) {
-                entry.choice = None;
-            }
-            let moving = el.grabbed && same && entry.at.loc != p.at.loc;
-            if moving && entry.choice.is_none() {
-                entry.choice_move = cache.move_no;
-                let f = cache.freeze.unwrap_or_else(|| median(&entry.times) > FREEZE_OVER_MS);
-                entry.choice = Some(f);
-                if f {
-                    frozen_moves += 1;
-                } else {
-                    live_moves += 1;
-                }
-            }
-            frozen = !cache.again && same && el.grabbed && entry.choice == Some(true);
-        }
-        let stale = cache.again
-            || entry.tex.is_none()
-            || entry.frozen
-            || entry.scale != scale
-            || entry.at != p.at
-            || (masked && entry.mask != mask)
-            || changed(elems, m.i, &entry.behind, &p.behind, p.region, scale);
-        items.push(Item {
-            client: m.client,
-            area: i64::from(p.region.size.w) * i64::from(p.region.size.h),
-            bytes: picture_bytes(p.at),
-            stale,
-            owed: entry.owed,
-            pic: entry.bytes,
-            reusable: same,
-            frozen,
-            behind: Vec::new(),
-        });
-        item_of[k] = Some(items.len() - 1);
-        masks[k] = mask;
-    }
-    cache.stats.moves_frozen += frozen_moves;
-    cache.stats.moves_live += live_moves;
-    let item_by_id: HashMap<Id, usize> = mats.iter().zip(&item_of).filter_map(|(m, it)| it.map(|it| (elems[m.i].id().clone(), it))).collect();
-    for (k, it) in item_of.iter().enumerate() {
-        if let (Some(it), Some(p)) = (it, &plans[k]) {
-            items[*it].behind = p.behind.iter().filter_map(|(id, _, _)| item_by_id.get(id).copied()).filter(|b| b != it).collect();
-        }
-    }
-    let in_frame: HashSet<&ObjectId> = mats.iter().zip(&item_of).filter(|(_, it)| it.is_some()).map(|(m, _)| &m.key).collect();
-    let idle_keys: Vec<ObjectId> = cache.entries.iter().filter(|(k, e)| e.tex.is_some() && !in_frame.contains(k)).map(|(k, _)| k.clone()).collect();
-    let idle: Vec<Idle> = idle_keys.iter().filter_map(|k| cache.entries.get(k)).map(|e| Idle { bytes: e.bytes, used: e.used }).collect();
-    let area = i64::from(out.w.max(0)) * i64::from(out.h.max(0));
-    let caps = Caps { frame, budget: AREA_OUTPUTS * area, kept_max: (KEPT_OUTPUTS * picture_bytes(out_rect)).saturating_sub(scratch_most) };
-    let o = decide(&items, &idle, caps);
-    debug_assert!(o.held <= caps.kept_max && o.spent <= caps.budget);
-    for (k, _) in &o.evicted {
-        if let Some(e) = idle_keys.get(*k).and_then(|key| cache.entries.get_mut(key)) {
+    m.outline.is_some().hash(&mut h);
+    hash_rect(&mut h, at);
+    h.finish()
+}
+
+/// Drops the picture of every entry in `fits` whose picture is of another size or scale than the
+/// box it is admitted with: it would be blurred again anyway, and held until its turn it could
+/// pass, with the new pictures made before it, what admission summed.
+fn drop_unfit<K: Hash + Eq, T>(entries: &mut HashMap<K, Entry<T>>, fits: &HashMap<K, Rect>, scale: f64) {
+    for (k, e) in entries.iter_mut() {
+        if let Some(at) = fits.get(k)
+            && e.tex.is_some()
+            && (e.made.scale != scale || e.made.at.size != at.size)
+        {
             e.tex = None;
             e.bytes = 0;
         }
     }
-    // 3. The pictures made and the elements given them, back to front.
-    let Cache { entries, scratch, stats, .. } = cache;
-    let mut never_planned = false;
-    for k in (0..mats.len()).rev() {
-        let m = &mats[k];
-        let OutElems::Material(el) = &elems[m.i] else { continue };
-        let (parts, outline, geo) = (el.parts.clone(), el.outline, el.geo);
-        let ins = inside(&parts, outline.as_ref());
-        let Some(entry) = entries.get_mut(&m.key) else { continue };
-        if chosen[k] {
-            entry.planned = Some(frame);
-        } else if entry.planned.is_none() {
-            never_planned = true;
+}
+
+/// Gives every admitted material of `elems` its picture (OpenGL ES), blurring again
+/// what changed. `out`: the pass's pixels.
+pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], scale: f64, out: Size<i32, Physical>, cache: &mut Cache<GlesTexture>) {
+    let any = elems.iter().any(|e| matches!(e, OutElems::Material(_)));
+    if any && !cache.no_programs && !programs(r) {
+        // Drawn without, and the clients told (render.rs, after the frame).
+        cache.no_programs = true;
+    }
+    if any && !cache.no_programs {
+        // The blur's taps read between texels.
+        let _ = r.upscale_filter(smithay::backend::renderer::TextureFilter::Linear);
+        let _ = r.downscale_filter(smithay::backend::renderer::TextureFilter::Linear);
+    }
+    prepass(r, elems, scale, out, cache, false, |r, scratch, behind, job| blur_gles(r, behind, job, &mut scratch.gles_chain));
+}
+
+/// Gives every admitted material of `elems` its picture (pixman), as `prepass_gles`.
+pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRenderer>], scale: f64, out: Size<i32, Physical>, cache: &mut Cache<PixmanTexture>) {
+    prepass(r, elems, scale, out, cache, true, |r, scratch, behind, job| blur_pixman(r, behind, job, &mut scratch.pixman))
+}
+
+/// A material's own geometry, as the prepass reads it after `enter`.
+struct Own {
+    key: ObjectId,
+    parts: Vec<PxPart>,
+    outline: Option<PxPart>,
+    geo: Rect,
+    grabbed: bool,
+    look: u64,
+}
+
+/// The prepass: each material's geometry cut to the guarded output (`enter`), admission
+/// (schedule.rs, `admit`), the pictures of all others dropped, then each admitted material,
+/// back to front, kept or blurred (schedule.rs, `decide`). Back to front, a material sees the
+/// new pictures of those behind it in the same frame. `masked`: the picture holds the coverage
+/// (pixman: reused only with the same mask, and the move rule).
+fn prepass<R, F>(r: &mut R, elems: &mut [OutElem<R>], scale: f64, out: Size<i32, Physical>, cache: &mut Cache<R::TextureId>, masked: bool, mut blur: F)
+where
+    R: Renderer + smithay::backend::renderer::ImportAll + ImportMem + crate::render::RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+    F: FnMut(&mut R, &mut Scratch, &[OutElem<R>], &Job<'_>) -> Result<R::TextureId, String>,
+{
+    let t0 = Instant::now();
+    let out_rect = Rectangle::from_size(out);
+    let idx: Vec<usize> = elems.iter().enumerate().filter_map(|(i, e)| matches!(e, OutElems::Material(_)).then_some(i)).collect();
+    if cache.no_programs || cache.health.off() {
+        // Off: one blur tried again when its time comes, of a small picture of our own through
+        // the same passes, over nothing (so that no client's material, nor its content, is
+        // needed: a client told the blur is off may stop declaring one, or cover it whole);
+        // one that succeeds turns it on for the next frame (schedule.rs, `Health`). Nothing is placed
+        // or admitted while off, and this prepass is no frame of Health's (`finish`).
+        let now = Instant::now();
+        if !cache.no_programs && cache.health.due(now) {
+            let at = Rectangle::from_size((out.w.clamp(1, TRY_PX), out.h.clamp(1, TRY_PX)).into());
+            let parts = [PxPart::new(at, [0.0; 4])];
+            let (seen, inside) = ([at], [at]);
+            let job = Job { region: region_of(at, out_rect, scale), at, seen: &seen, parts: &parts, outline: None, inside: Some(&inside), scale };
+            let res = if cache.fail { Err("made to fail by the check".into()) } else { blur(r, &mut cache.scratch, &[], &job).map(|_| ()) };
+            cache.tried_again(now, res);
         }
-        let mut made = false;
-        match (item_of[k], &plans[k]) {
-            (Some(it), Some(p)) => {
-                entry.used = frame;
-                match o.decisions[it] {
-                    Decision::Blur => {
-                        let reuse = entry.tex.take().filter(|_| items[it].reusable);
-                        let job = Job { region: p.region, at: p.at, seen: &p.seen, parts: &parts, outline: outline.as_ref(), inside: ins.as_deref(), scale };
-                        let t = Instant::now();
-                        match blur(r, scratch, &elems[start(elems, m.i)..], &job, reuse) {
-                            Ok(tex) => {
-                                entry.bytes = picture_bytes(p.at);
-                                entry.tex = Some(tex);
-                                entry.at = p.at;
-                                entry.scale = scale;
-                                // As it is now: what behind was made again in
-                                // this frame is in this picture.
-                                entry.behind = behind_of(elems, m.i, p.region, scale);
-                                entry.mask = masks[k].clone();
-                                made = true;
-                                stats.blurs += 1;
-                                stats.last_blur_ms = t.elapsed().as_secs_f64() * 1000.0;
-                                entry.times.push(stats.last_blur_ms);
-                                if entry.times.len() > TIMES {
-                                    entry.times.remove(0);
-                                }
-                            }
-                            Err(e) => {
-                                tracing::warn!("material: the blur could not be drawn: {e}");
-                                entry.tex = None;
-                                entry.bytes = 0;
-                            }
-                        }
-                        entry.owed = None;
-                        entry.frozen = false;
+        for &i in &idx {
+            if let OutElems::Material(m) = &mut elems[i] {
+                m.take_no_part();
+            }
+        }
+        cache.entries.clear();
+        cache.scratch = Scratch::default();
+        cache.stats.materials = idx.len();
+        cache.stats.admitted = 0;
+        cache.finish(t0, None);
+        return;
+    }
+    let guard = grow(out_rect, out.w.max(out.h).max(margin(scale)));
+    for &i in &idx {
+        if let OutElems::Material(m) = &mut elems[i] {
+            m.enter(guard);
+        }
+    }
+    // 1. Admission (schedule.rs), and the pictures of all others dropped before anything is made.
+    let places: Vec<Option<(Vec<Rect>, Rect)>> = idx.iter().map(|&i| if let OutElems::Material(m) = &elems[i] { place(m, out_rect) } else { None }).collect();
+    let ranks: Vec<u8> = idx.iter().map(|&i| if let OutElems::Material(m) = &elems[i] { m.rank } else { 2 }).collect();
+    let kept_max = PICTURES_OUTPUTS.saturating_mul(picture_bytes(out_rect));
+    // Looked at and taking no part (wholly covered): not turned away by a cap.
+    let mut no_part = vec![false; idx.len()];
+    let admitted = admit(&ranks, ADMIT_MAX, kept_max, |k| {
+        let (_, at) = places[k].as_ref()?;
+        let b = (!covered(elems, idx[k], *at, scale)).then(|| charged(*at));
+        no_part[k] = b.is_none();
+        b
+    });
+    let keys: HashSet<ObjectId> =
+        idx.iter().zip(&admitted).filter(|(_, a)| **a).filter_map(|(&i, _)| if let OutElems::Material(m) = &elems[i] { Some(m.key.clone()) } else { None }).collect();
+    cache.entries.retain(|k, _| keys.contains(k));
+    // An admitted one's old picture that no longer fits (another size or scale) goes now, not at
+    // its turn: the pictures held never pass what admission summed.
+    let fits: HashMap<ObjectId, Rect> = (0..idx.len())
+        .filter(|&k| admitted[k])
+        .filter_map(|k| match (&elems[idx[k]], &places[k]) {
+            (OutElems::Material(m), Some((_, at))) => Some((m.key.clone(), *at)),
+            _ => None,
+        })
+        .collect();
+    drop_unfit(&mut cache.entries, &fits, scale);
+    let st = &mut cache.stats;
+    st.materials = idx.len();
+    st.admitted = keys.len();
+    let over = (0..idx.len()).filter(|&k| places[k].is_some() && !admitted[k] && !no_part[k]).count();
+    st.without = st.without.saturating_add(over as u64);
+    if over > 0 && !st.told_over {
+        st.told_over = true;
+        tracing::warn!("material: more materials than the caps take ({ADMIT_MAX}, or {PICTURES_OUTPUTS} outputs' worth of pictures); those past them are drawn without their blur");
+    }
+    let own = |elems: &[OutElem<R>], i: usize, at: Rect| -> Option<Own> {
+        let OutElems::Material(m) = &elems[i] else { return None };
+        Some(Own { key: m.key.clone(), parts: m.parts.clone(), outline: m.outline, geo: m.geo, grabbed: m.grabbed, look: look_of(m, at) })
+    };
+    if keys.is_empty() {
+        // None admitted: the passes' scratch pictures go too.
+        cache.scratch = Scratch::default();
+    }
+    // 2. Back to front: each kept or blurred, and its element given its picture.
+    let mut failed = false;
+    for k in (0..idx.len()).rev() {
+        let i = idx[k];
+        let (Some((seen, at)), Some(o)) = (places[k].clone().filter(|_| admitted[k]), places[k].as_ref().and_then(|(_, at)| own(elems, i, *at))) else {
+            if let OutElems::Material(m) = &mut elems[i] {
+                m.take_no_part();
+            }
+            continue;
+        };
+        let entry = cache.entries.entry(o.key.clone()).or_insert_with(Entry::new);
+        let region = region_of(at, out_rect, scale);
+        let now = behind_of(elems, i, region, scale);
+        let made = Made { scale, at, region, mask: masked.then(|| Mask::of(at, &o.parts, o.outline.as_ref(), &seen)) };
+        let reusable = entry.tex.is_some() && entry.made.fits(&made);
+        let moved = entry.made.at.loc != at.loc;
+        let stale = cache.again || !reusable || !entry.made.same(&made) || changed(elems, i, &entry.behind, &now, region, scale);
+        let slow = masked && cache.freeze.unwrap_or(median(&entry.times) > FREEZE_OVER_MS);
+        let (dec, frozen) = decide(Now { stale, reusable, moved, grabbed: o.grabbed && !cache.again, slow });
+        if frozen {
+            cache.stats.frozen = cache.stats.frozen.saturating_add(1);
+        }
+        let mut blurred = false;
+        if dec == Decision::Blur {
+            // The stale picture goes before the new one is made: a failure draws it without.
+            entry.tex = None;
+            entry.bytes = 0;
+            let ins = inside(&o.parts, o.outline.as_ref());
+            let job = Job { region, at, seen: &seen, parts: &o.parts, outline: o.outline.as_ref(), inside: ins.as_deref(), scale };
+            let tm = Instant::now();
+            let res = if cache.fail { Err("made to fail by the check".into()) } else { blur(r, &mut cache.scratch, &elems[start(elems, i)..], &job) };
+            let st = &mut cache.stats;
+            match res {
+                Ok(tex) => {
+                    blurred = true;
+                    entry.bytes = charged(at);
+                    entry.tex = Some(tex);
+                    entry.made = made;
+                    // As it is now: what behind was made again in this frame is in this picture.
+                    entry.behind = now;
+                    st.blurs = st.blurs.saturating_add(1);
+                    st.last_blur_ms = tm.elapsed().as_secs_f64() * 1000.0;
+                    st.least_blur_ms = if st.least_blur_ms > 0.0 { st.least_blur_ms.min(st.last_blur_ms) } else { st.last_blur_ms };
+                    entry.times.push(st.last_blur_ms);
+                    if entry.times.len() > TIMES {
+                        entry.times.remove(0);
                     }
-                    Decision::Keep if items[it].frozen => {
-                        entry.at = p.at;
-                        entry.frozen = true;
-                        entry.owed = None;
-                    }
-                    Decision::Keep => {
-                        // Nothing behind changed where it is read: what changed
-                        // elsewhere is taken as seen.
-                        entry.behind = p.behind.clone();
-                    }
-                    Decision::Defer => {
-                        if o.keeps[it] {
-                            entry.at = p.at;
-                        } else {
-                            entry.tex = None;
-                            entry.bytes = 0;
-                        }
-                        entry.owed.get_or_insert(frame);
-                        stats.deferred += 1;
-                    }
-                    Decision::Without => {
-                        entry.tex = None;
-                        entry.bytes = 0;
-                        entry.owed = None;
-                        stats.without += 1;
+                }
+                Err(e) => {
+                    failed = true;
+                    st.failed = st.failed.saturating_add(1);
+                    if !cache.fail_said {
+                        cache.fail_said = true;
+                        tracing::warn!("material: a blur could not be drawn ({e}); drawn without in this frame");
                     }
                 }
             }
-            // Not planned, or not seen: drawn without, and no longer owed.
-            _ => entry.owed = None,
+        } else if !frozen {
+            // Nothing behind changed where it is read: what changed elsewhere is taken as seen.
+            entry.behind = now;
         }
-        let drew = item_of[k].is_some() && entry.tex.is_some();
-        let seen = plans[k].as_ref().map(|p| p.seen.clone()).unwrap_or_default();
-        let now_drawn = Drawn { geo, parts: parts.clone(), outline, at: entry.at, seen, drew };
-        if made || entry.drawn.as_ref() != Some(&now_drawn) {
-            let was = entry.drawn.as_ref().map_or(geo, |d| d.geo);
-            entry.bag.add([was.merge(geo)]);
+        let drew = drawing(o.look, entry.tex.is_some());
+        if blurred || drew != entry.drawn {
+            // Where it was and where it is, each within the output: a material's place may
+            // lie past it (a window dragged partly off, a popup the client placed so).
+            let was = entry.geo.unwrap_or(o.geo);
+            if let Some(d) = [was, o.geo].into_iter().filter_map(|g| clip(g, out_rect)).reduce(merge) {
+                entry.bag.add([d]);
+            }
         }
-        let opaque = if drew { opaque_of(ins.as_deref(), &now_drawn.seen, geo) } else { Vec::new() };
-        let tex = if drew { entry.tex.clone().map(|t| (t, entry.at)) } else { None };
-        let snap = entry.bag.snapshot();
-        entry.drawn = Some(now_drawn);
-        let edges = edges(&parts, outline.as_ref(), ins.as_deref());
-        if let OutElems::Material(el) = &mut elems[m.i] {
+        entry.geo = Some(o.geo);
+        entry.drawn = drew;
+        let (tex, inside_px, edges_px, opaque) = match &entry.tex {
+            Some(tx) => {
+                let ins = inside(&o.parts, o.outline.as_ref());
+                let opaque = opaque_of(ins.as_deref(), &seen, o.geo);
+                let edges_px = edges(&o.parts, o.outline.as_ref(), ins.as_deref());
+                // Drawn where the material is now.
+                (Some((tx.clone(), at)), ins.unwrap_or_default(), edges_px, opaque)
+            }
+            None => (None, Vec::new(), Vec::new(), Vec::new()),
+        };
+        let (id, snap) = (entry.id.clone(), entry.bag.snapshot());
+        if let OutElems::Material(el) = &mut elems[i] {
+            // Its element as the last frame left it, with its damage.
+            el.id = id;
             el.damage = snap;
             el.tex = tex;
             el.opaque = opaque;
-            el.inside = ins.unwrap_or_default();
-            el.edges = edges;
+            el.inside = inside_px;
+            el.edges = edges_px;
         }
     }
-    stats.planned = chosen.iter().filter(|c| **c).count();
-    stats.seen = items.len();
-    cache.refresh |= o.again || never_planned;
-    cache.finish(t0);
+    cache.finish(t0, Some(failed));
 }
 
 /// The backdrop behind a material drawn into a picture of `region`.
@@ -1211,7 +1389,7 @@ where
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let sc = Scale::from(scale);
-    let moved: Vec<Moved<'_, OutElem<R>>> = behind.iter().filter(|e| e.geometry(sc).overlaps(region)).map(|e| Moved { inner: e, by: region.loc }).collect();
+    let moved: Vec<Moved<'_, OutElem<R>>> = behind.iter().filter(|e| meets(e.geometry(sc), region)).map(|e| Moved { inner: e, by: region.loc }).collect();
     let mut dt = OutputDamageTracker::new(region.size, scale, Transform::Normal);
     dt.render_output(r, target, 0, &moved, BG).map_err(|e| format!("{e:?}"))?;
     Ok(())
@@ -1319,13 +1497,14 @@ void main() {
     vec4 color = vec4(clamp(mix(vec3(l), c.rgb, sat), 0.0, 1.0), 1.0) * alpha;
 "#;
 
-/// The picture cut by the coverage rule (the module's): a part's share times
-/// the outline's (none when `orect`'s width is 0), each render.rs's
-/// continuous corner (`sd_continuous`) at its own radii.
+/// The picture cut by the coverage rule (the module's): o·(1 − Π(1 − cᵢ)) over the first
+/// `count` parts (each a rectangle and one radius), o the outline's (none when `orect`'s width
+/// is 0), each render.rs's continuous corner (`sd_continuous`).
 const CUT: &str = r#"
 uniform mat3 to_px;
-uniform vec4 rect;
-uniform vec4 radii;
+uniform vec4 rects[16];
+uniform vec4 rads[4];
+uniform float count;
 uniform vec4 orect;
 uniform vec4 oradii;
 
@@ -1360,11 +1539,19 @@ float cover(vec2 px, vec4 r, vec4 rad) {
 
 void main() {
     vec2 px = (to_px * vec3(gl_FragCoord.xy, 1.0)).xy;
-    float k = cover(px, rect, radii);
-    if (orect.z > 0.0) {
-        k *= cover(px, orect, oradii);
+    float miss = 1.0;
+    for (int k = 0; k < 16; k++) {
+        if (float(k) >= count) {
+            break;
+        }
+        vec4 rv = rads[k / 4];
+        int j = k - (k / 4) * 4;
+        float r = j == 0 ? rv.x : (j == 1 ? rv.y : (j == 2 ? rv.z : rv.w));
+        miss *= 1.0 - cover(px, rects[k], vec4(r));
     }
-    vec4 color = texture2D(tex, v_coords) * alpha * k;
+    float o = orect.z > 0.0 ? cover(px, orect, oradii) : 1.0;
+    float share = o * (1.0 - miss);
+    vec4 color = texture2D(tex, v_coords) * alpha * share;
 "#;
 
 /// Compile the blur's programs into the renderer's context, once; false if
@@ -1389,11 +1576,13 @@ fn programs(r: &mut GlesRenderer) -> bool {
                 shader(CUT),
                 &[
                     UniformName::new("to_px", UniformType::Matrix3x3),
-                    UniformName::new("rect", UniformType::_4f),
-                    UniformName::new("radii", UniformType::_4f),
                     UniformName::new("orect", UniformType::_4f),
                     UniformName::new("oradii", UniformType::_4f),
-                ],
+                    UniformName::new("count", UniformType::_1f),
+                ]
+                .into_iter()
+                .chain(RECT_NAMES.iter().chain(RAD_NAMES.iter()).map(|n| UniformName::new(*n, UniformType::_4f)))
+                .collect::<Vec<_>>(),
             )
             .map_err(|e| e.to_string())?;
         Ok(Programs { down, up, last, cut })
@@ -1441,7 +1630,6 @@ fn blur_gles(
     behind: &[OutElem<GlesRenderer>],
     job: &Job<'_>,
     chain: &mut Option<(Size<i32, Physical>, Vec<GlesTexture>)>,
-    reuse: Option<GlesTexture>,
 ) -> Result<GlesTexture, String> {
     let (region, at, scale) = (job.region, job.at, job.scale);
     let p = r.egl_context().user_data().get::<Programs>().cloned().ok_or("no programs")?;
@@ -1474,11 +1662,8 @@ fn blur_gles(
         pass(r, src, whole(src), &mut a[k], &p.up, vec![Uniform::new("off", off(src, o / 2.0))])?;
     }
     // The last doubling, from the first halving's texels of the box, into
-    // the box's own picture.
-    let mut out = match reuse {
-        Some(t) => t,
-        None => Offscreen::<GlesTexture>::create_buffer(r, Fourcc::Abgr8888, buffer(at.size)).map_err(|e| format!("{e:?}"))?,
-    };
+    // a new picture of the box (the stale one was dropped before: the prepass).
+    let mut out = Offscreen::<GlesTexture>::create_buffer(r, Fourcc::Abgr8888, buffer(at.size)).map_err(|e| format!("{e:?}"))?;
     let src = &levels[n.min(1) as usize];
     let k = (size.w as f64 / src.size().w as f64, size.h as f64 / src.size().h as f64);
     let from = Rectangle::<f64, BufferCoords>::new(
@@ -1517,14 +1702,13 @@ fn blur_pixman(
     let outline = job.outline.map(|o| o.shifted(back));
     let inside = job.inside.map(rel);
     let cover = cpu::Cover { parts: &parts, outline: outline.as_ref(), inside: inside.as_deref() };
-    let pic = cpu::blur(&px, size.w as usize, size.h as usize, sigma_px(job.scale), SATURATION, shift(at, back), &rel(job.seen), &cover);
+    let pic = cpu::blur(&px, size.w as usize, size.h as usize, sigma_px(job.scale), SATURATION, shift(at, back), &rel(job.seen), &cover)?;
     r.import_memory(&pic, Fourcc::Abgr8888, (at.size.w, at.size.h).into(), false).map_err(|e| format!("{e:?}"))
 }
 
 /// The blur on the CPU, for pixman: plain functions over RGBA8 rows.
 pub mod cpu {
     use super::{PxPart, Rect};
-    use smithay::utils::Rectangle;
 
     /// The shrink factor for a standard deviation: a power of two, about
     /// the deviation over 2.5, so that what is left to blur at the small
@@ -1625,7 +1809,7 @@ pub mod cpu {
     }
 
     impl Cover<'_> {
-        /// The share of the pixel centered at (x, y): 1 − Π(1 − cᵢ·o).
+        /// The share of the pixel centered at (x, y): o·(1 − Π(1 − cᵢ)).
         pub fn share(&self, x: f32, y: f32) -> f32 {
             let o = self.outline.map_or(1.0, |o| coverage(o, x, y));
             if o <= 0.0 {
@@ -1635,23 +1819,24 @@ pub mod cpu {
             for p in self.parts {
                 let c = coverage(p, x, y);
                 if c > 0.0 {
-                    miss *= 1.0 - c * o;
+                    miss *= 1.0 - c;
                 }
             }
-            1.0 - miss
+            o * (1.0 - miss)
         }
     }
 
     /// The blurred, saturated picture of `at` (inside the source's
     /// `w`×`h` RGBA8 rows), as premultiplied RGBA8 rows of `at`'s size: its
     /// share (`cover`) where it is seen, transparent elsewhere. All
-    /// rectangles in the source's pixels; `seen` disjoint.
+    /// rectangles in the source's pixels; `seen` disjoint. An error when the source is not
+    /// its `w`×`h` rows: a failed blur, never a transparent picture.
     #[allow(clippy::too_many_arguments)]
-    pub fn blur(src: &[u8], w: usize, h: usize, sigma: f64, sat: f32, at: Rect, seen: &[Rect], cover: &Cover<'_>) -> Vec<u8> {
+    pub fn blur(src: &[u8], w: usize, h: usize, sigma: f64, sat: f32, at: Rect, seen: &[Rect], cover: &Cover<'_>) -> Result<Vec<u8>, String> {
         let (aw, ah) = (at.size.w.max(0) as usize, at.size.h.max(0) as usize);
         let mut out = vec![0u8; aw * ah * 4];
-        if w == 0 || h == 0 || src.len() < w * h * 4 {
-            return out;
+        if w == 0 || h == 0 || src.len() < w.saturating_mul(h).saturating_mul(4) {
+            return Err(format!("the backdrop read back is {} bytes, not {w}x{h}", src.len()));
         }
         // Shrunk by box averages.
         let d = factor(sigma);
@@ -1708,7 +1893,10 @@ pub mod cpu {
             let Some(s) = s.intersection(at) else { continue };
             // Where the share is 1 at once; the rest (the corners) by the rule.
             let (whole, rest): (Vec<Rect>, Vec<Rect>) = match cover.inside {
-                Some(ins) => (ins.iter().filter_map(|i| i.intersection(s)).collect(), Rectangle::subtract_rects_many([s], ins.iter().copied())),
+                Some(ins) => match super::subtract_capped(vec![s], ins.iter().copied(), super::PIECES_MAX) {
+                    Some(rest) => (ins.iter().filter_map(|i| i.intersection(s)).collect(), rest),
+                    None => (Vec::new(), vec![s]),
+                },
                 None => (Vec::new(), vec![s]),
             };
             for r in whole {
@@ -1729,7 +1917,7 @@ pub mod cpu {
                 }
             }
         }
-        out
+        Ok(out)
     }
 
     #[cfg(test)]
@@ -1758,7 +1946,7 @@ pub mod cpu {
             let part = PxPart::new(at, [40.0; 4]);
             let parts = [part];
             let ins = super::super::inside(&parts, None);
-            let out = blur(&src, w, h, 16.0, 1.0, at, &[at], &Cover { parts: &parts, outline: None, inside: ins.as_deref() });
+            let out = blur(&src, w, h, 16.0, 1.0, at, &[at], &Cover { parts: &parts, outline: None, inside: ins.as_deref() }).unwrap();
             let px = |x: usize, y: usize| out[(y * w + x) * 4];
             assert!(px(128, 128) > 150, "the center stays bright: {}", px(128, 128));
             // One deviation outside the square's edge: lit, but less.
@@ -1773,11 +1961,13 @@ pub mod cpu {
             let src = vec![128u8; 64 * 64 * 4];
             let at = rect(0, 0, 64, 64);
             let parts = [PxPart::new(at, [0.0; 4])];
-            let out = blur(&src, 64, 64, 8.0, 2.4, at, &[at], &Cover { parts: &parts, outline: None, inside: None });
+            let out = blur(&src, 64, 64, 8.0, 2.4, at, &[at], &Cover { parts: &parts, outline: None, inside: None }).unwrap();
+            // A source shorter than its rows: an error, never a transparent picture.
+            assert!(blur(&src[..64], 64, 64, 8.0, 2.4, at, &[at], &Cover { parts: &parts, outline: None, inside: None }).is_err());
             assert!(out.chunks(4).all(|p| (p[0] as i32 - 128).abs() <= 1 && p[0] == p[1] && p[1] == p[2] && p[3] == 255));
         }
 
-        /// The coordinator's case: two parts side by side show no seam (the
+        /// Two parts side by side show no seam (the
         /// straight edges on whole pixels), rounded or not.
         #[test]
         fn side_by_side_parts_show_no_seam() {
@@ -1808,6 +1998,28 @@ pub mod cpu {
             assert_eq!(c1.share(11.5, 11.5), 1.0);
         }
 
+        /// Reader two's C1, the second time: sixteen copies of one part over the outline's
+        /// corner give the outline's share, not 1 − (1 − o)^16.
+        #[test]
+        fn overlapping_parts_never_pass_the_outline() {
+            let outline = PxPart::new(rect(0, 0, 100, 100), [20.0; 4]);
+            let one = [PxPart::new(rect(0, 0, 50, 50), [0.0; 4])];
+            let many = [one[0]; 16];
+            let (c1, c16) = (Cover { parts: &one, outline: Some(&outline), inside: None }, Cover { parts: &many, outline: Some(&outline), inside: None });
+            let mut band = 0;
+            for y in 0..30 {
+                for x in 0..30 {
+                    let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+                    let (a, b) = (c1.share(px, py), c16.share(px, py));
+                    assert!((a - b).abs() < 1e-5, "({x}, {y}): one part {a}, sixteen {b}");
+                    if a > 0.0 && a < 1.0 {
+                        band += 1;
+                    }
+                }
+            }
+            assert!(band > 10, "the corner's band was met: {band} pixels");
+        }
+
         /// Reader one's F2 (C1): a part near the outline's corner, not on it,
         /// is cut by the outline's curve.
         #[test]
@@ -1828,6 +2040,155 @@ pub mod cpu {
 mod tests {
     use super::*;
 
+    /// The ids looked at by `changed_in` with `n` elements behind, every one of them
+    /// committed since and none drawn where the material reads.
+    fn looked_at(n: usize) -> usize {
+        let ids: Vec<Id> = (0..n).map(|_| Id::new()).collect();
+        let g = Rect::new((0, 0).into(), (10, 10).into());
+        let was: Vec<Seen1> = ids.iter().map(|id| (id.clone(), CommitCounter::default(), g)).collect();
+        let mut later = CommitCounter::default();
+        later.increment();
+        let now: Vec<Seen1> = ids.iter().map(|id| (id.clone(), later, g)).collect();
+        let mut count = 0;
+        let changed = changed_in(ids.iter().inspect(|_| count += 1), &was, &now, |_, _, _| false);
+        assert!(!changed);
+        count
+    }
+
+    /// The damage's clip: a rectangle near the ends of i32, partly or wholly
+    /// past the output, is clipped with no overflow.
+    #[test]
+    fn a_rectangle_near_the_ends_of_i32_is_clipped() {
+        let out: Rect = Rectangle::from_size((1920, 1080).into());
+        let far: Rect = Rectangle::new((i32::MAX - 10, i32::MAX - 10).into(), (i32::MAX, i32::MAX).into());
+        assert_eq!(clip(far, out), None);
+        let wide: Rect = Rectangle::new((i32::MIN, -5).into(), (i32::MAX, i32::MAX).into());
+        assert_eq!(clip(wide, out), None, "ends at -1 across");
+        let all: Rect = Rectangle::new((-(i32::MAX - 10), -(i32::MAX - 10)).into(), (i32::MAX, i32::MAX).into());
+        assert_eq!(clip(all, out), Some(Rectangle::new((0, 0).into(), (10, 10).into())));
+        let over: Rect = Rectangle::new((1900, 1000).into(), (i32::MAX - 10, i32::MAX - 10).into());
+        assert_eq!(clip(over, out), Some(Rectangle::new((1900, 1000).into(), (20, 80).into())));
+        assert_eq!(clip(out, out), Some(out));
+    }
+
+    /// The prepass's end of frame and its try while off, as the prepass calls them: the frame
+    /// that turns the blur off asks for one more; the try's own prepass is no frame of Health's,
+    /// so the clients are told on only by a later one that drew its materials with none failing.
+    #[test]
+    fn the_try_is_not_the_clean_frame() {
+        let mut c = Cache::<()>::default();
+        c.set_retry_first(Duration::ZERO);
+        let t0 = Instant::now();
+        c.finish(t0, Some(true));
+        c.finish(t0, Some(true));
+        let _ = c.take_refresh();
+        c.finish(t0, Some(true));
+        assert!(c.told_off() && c.health.off());
+        assert!(c.take_refresh(), "the frame that turns it off asks for one more");
+        // The off prepass: a try drawn, then its own end, which is no frame.
+        assert!(c.health.due(Instant::now()));
+        c.tried_again(Instant::now(), Ok(()));
+        c.finish(t0, None);
+        assert!(!c.health.off() && c.told_off(), "on, but not told in the try's own prepass");
+        assert!(c.take_refresh());
+        c.finish(t0, Some(false));
+        assert!(!c.told_off(), "told after a prepass that drew its materials with none failing");
+        // A try that succeeds, then three failing frames before the clients are told: off
+        // again with nothing told, and still one more frame asked.
+        let mut d = Cache::<()>::default();
+        d.set_retry_first(Duration::ZERO);
+        for _ in 0..3 {
+            d.finish(t0, Some(true));
+        }
+        let later = Instant::now() + Duration::from_secs(400);
+        assert!(d.health.due(later));
+        d.tried_again(later, Ok(()));
+        d.finish(t0, None);
+        let _ = d.take_refresh();
+        d.finish(t0, Some(true));
+        d.finish(t0, Some(true));
+        let _ = d.take_refresh();
+        d.finish(t0, Some(true));
+        assert!(d.health.off() && d.told_off());
+        assert!(d.take_refresh(), "off again with nothing told: one more frame asked");
+    }
+
+    /// Admitted pictures of another size go before any blur: held never passes what admission
+    /// summed (front 0.9, middle 0.9, back 0.1 of an output becoming 0.9, 0.1, 0.9).
+    #[test]
+    fn unfit_pictures_go_first() {
+        const OUT: i32 = 1000;
+        let rect = |w: i32| Rectangle::<i32, Physical>::from_size((w, OUT).into());
+        let entry = |w: i32| {
+            let mut e = Entry::<()>::new();
+            e.tex = Some(());
+            e.made.scale = 1.0;
+            e.made.at = rect(w);
+            e.bytes = picture_bytes(rect(w));
+            e
+        };
+        let was = [900, 900, 100];
+        let now = [900, 100, 900];
+        let mut entries: HashMap<usize, Entry<()>> = (0..3).map(|k| (k, entry(was[k]))).collect();
+        let fits: HashMap<usize, Rect> = (0..3).map(|k| (k, rect(now[k]))).collect();
+        drop_unfit(&mut entries, &fits, 1.0);
+        let summed: usize = now.iter().map(|w| picture_bytes(rect(*w))).sum();
+        let held = |e: &HashMap<usize, Entry<()>>| e.values().map(|e| e.bytes).sum::<usize>();
+        let mut most = held(&entries);
+        // Back to front, each blurred to its new size.
+        for k in (0..3).rev() {
+            let e = entries.get_mut(&k).unwrap();
+            e.bytes = picture_bytes(rect(now[k]));
+            most = most.max(held(&entries));
+        }
+        assert!(most <= summed, "held at most {most}, admission summed {summed}");
+        assert!(entries[&0].tex.is_some(), "the one of the same size is kept");
+    }
+
+    /// A picture read from another region is stale, though it fits: an output of another size
+    /// cuts the blur's reach otherwise.
+    #[test]
+    fn another_region_is_stale() {
+        let at: Rect = Rectangle::new((10, 10).into(), (100, 80).into());
+        let was = Made { scale: 1.0, at, region: Rectangle::new((0, 0).into(), (200, 180).into()), mask: None };
+        let now = Made { region: Rectangle::new((0, 0).into(), (150, 180).into()), ..was.clone() };
+        assert!(was.fits(&now) && !was.same(&now));
+        assert!(was.same(&was.clone()));
+    }
+
+    /// The other helpers at i32's ends: an opaque region of i32::MAX on a surface at a positive
+    /// place, a part of that size, a window placed far out.
+    #[test]
+    fn the_rectangle_helpers_at_the_ends_of_i32() {
+        let at: Rect = Rectangle::new((100, 100).into(), (300, 200).into());
+        let huge: Rect = Rectangle::from_size((i32::MAX, i32::MAX).into());
+        // The opaque region in front, moved to its surface's place: saturated, still covering.
+        let placed = shift(huge, Point::from((50, 60)));
+        assert_eq!(placed.loc, Point::from((50, 60)));
+        assert!(covers(placed, at) && meets(placed, at));
+        assert!(!covers(shift(huge, Point::from((150, 60))), at), "starts inside: covers nothing");
+        // A part of that size, at a positive place, cut to the guarded output.
+        let out: Rect = Rectangle::from_size((1920, 1080).into());
+        let guard = grow(out, 1920);
+        let cut = clip(shift(huge, Point::from((10, 10))), guard).unwrap();
+        assert_eq!(cut, Rectangle::new((10, 10).into(), (3830, 2990).into()));
+        // A window placed far out: nothing of it meets the output, its box saturates.
+        let far: Rect = Rectangle::new((i32::MAX - 5, i32::MAX - 5).into(), (400, 300).into());
+        assert!(!meets(far, out) && clip(far, guard).is_none());
+        assert_eq!(merge(far, at), Rectangle::new((100, 100).into(), (i32::MAX, i32::MAX).into()), "its far end saturated");
+        assert_eq!(grow(far, 10).loc, Point::from((i32::MAX - 15, i32::MAX - 15)));
+        let neg: Rect = Rectangle::new((i32::MIN, i32::MIN).into(), (10, 10).into());
+        assert_eq!(shift(neg, Point::from((-5, -5))).loc, Point::from((i32::MIN, i32::MIN)));
+    }
+
+    #[test]
+    fn what_changed_behind_is_one_walk_of_the_elements() {
+        // Fifty committing surfaces behind one material, then five hundred: ten times the
+        // looks, not a hundred (one look each).
+        let (few, many) = (looked_at(50), looked_at(500));
+        assert_eq!((few, many), (50, 500));
+    }
+
     #[test]
     fn levels_follow_the_deviation() {
         assert_eq!(levels(31.0).0, 5);
@@ -1840,8 +2201,7 @@ mod tests {
         assert!(o > 1.5 && o < 2.0, "{o}");
     }
 
-    /// Reader one's F1 and reader two's C2 (the opaque region agrees with
-    /// what is drawn): over random parts and outlines, every pixel of `inside`
+    /// The opaque region agrees with what is drawn: over random parts and outlines, every pixel of `inside`
     /// has a share of 1, and every pixel of a part within the outline's
     /// rectangle is in `inside` or in one of the `edges` (the cut draws it).
     #[test]
@@ -1873,7 +2233,7 @@ mod tests {
                         assert_eq!(c.share(x as f32 + 0.5, y as f32 + 0.5), 1.0, "({x}, {y}) inside");
                     }
                     if in_part {
-                        assert!(inner || eds.iter().any(|e| has(e, x, y)), "({x}, {y}) drawn by nothing");
+                        assert!(inner || has(&eds, x, y), "({x}, {y}) drawn by nothing");
                     }
                 }
             }

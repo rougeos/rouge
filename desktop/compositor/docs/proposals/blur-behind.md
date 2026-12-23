@@ -209,55 +209,69 @@ slower CPU than the build machine's for pixman.
 
 ## 8. What a client can newly ask or learn (for the two outside readers)
 
-- **Cost.** Per surface at most 16 rectangles, each corner radius from 0 to 32 points. Only what
-  is seen is blurred (computed from the compositor's own stacking, 4); a hidden or covered surface
-  costs nothing. A client can make the compositor blur again every frame only by changing what is
-  behind its material, which it can do with its own other surfaces.
-- **The bounds** are per output's pass and over every client together. After the outside
-  readers' round they are one pure function, `src/schedule.rs`: every material of the frame is
-  planned first, then decided (kept, blurred, owed, drawn without), then drawn, back to front;
-  nothing is stamped during the walk, so every arrangement is a unit case.
-  - At most 64 materials planned a frame (`PLANNED_MAX`), chosen in turns across clients, the
-    longest unplanned first: with N materials each is planned within ceil(N / 64) frames. The
-    others are drawn without, one log line.
-  - At most 32 blurs done a frame (`BLURS_MAX`) and two outputs' worth of area read
-    (`AREA_OUTPUTS`). One region is cut to its output, so the oldest claim always fits.
-  - The owed go oldest first across clients, one client at a time in turn, and no client takes
-    more than half a frame's area while another is owed. An owed material is served, or drawn
-    without for memory, within as many frames as materials were planned when it became owed.
-  - At most four outputs' worth of pixels held, the kept pictures and the passes' scratch
-    together (`KEPT_OUTPUTS`, 64 MB at 2560x1600). An idle picture (of a material not drawn in
-    the frame) gives way only to a blur that is then done; otherwise a material is drawn without
-    and asks for no frame. The scratch goes when no material is left; pictures not used for a
-    second go.
-  - Another frame is asked only while a material is owed, when a picture behind a material
-    changed and that one did not blur after it, or for a material never planned. A static scene
-    asks none after a bounded number of frames (the unit tests state it).
+- **Cost.** Per surface at most 16 rectangles, each corner radius from 0 to 32 points. A
+  material not on the output, or wholly covered by one opaque rectangle in front, costs nothing.
+  A client can make the compositor blur again every frame only by changing what is behind its
+  material, which it can do with its own other surfaces.
+- **The caps** are per output's pass and over every client together. After the readers' fourth
+  look the decision is a pure function of the frame's scene (`src/schedule.rs`); across frames
+  only the admitted materials' pictures, with what each was made from, and the blur's health
+  are kept. Nothing is owed or put off.
+  - Admission (`admit`), each frame anew: the shell's first, then the focused window's and its
+    popups', then front to back; admitted while at most 32 (`ADMIT_MAX`) and their pictures
+    within two outputs' worth (`PICTURES_OUTPUTS`, each charged at least 16 KiB). From the first
+    that does not fit on, drawn without: no picture, no frame asked, one log line. At most 128
+    are looked at (`LOOKED_MAX`).
+  - Every admitted material whose picture is stale is blurred in the frame, so a frame makes at
+    most 32 blurs of pictures within two outputs' worth. A picture lives only while its material
+    is admitted; all others are dropped before anything is made, and a stale one before its new
+    one is made.
+  - The limit accepted: an app that puts 32 material surfaces, or two outputs' worth, in front
+    of another window denies that window its blur while they are in front, the shell's and the
+    focused window's excepted. A client changing its own size around the memory cap flips the
+    blur of the unfocused windows behind it in the order, and only those. No fairness by app.
+  - Memory at its peak, in outputs' worth: OpenGL ES about 3.4 (pictures 2, the chain of
+    halvings 4/3); pixman about 5 (pictures 2, the backdrop's picture 1, and while a blur runs
+    its read-back and its blurred pixels, 1 each). 2560x1600 is 16 MB an output.
+  - A material's place is its parts within its outline, cut to the output; nothing in front is
+    taken away, so dragging anything over a material blurs nothing again.
+  - Any failure of a blur's steps (drawing what is behind included: on pixman, other clients'
+    shm buffers are read then) draws that material without in that frame; a frame with any
+    failure counts once. Three in a row turn the blur off (one window alone too), and the
+    clients are told (state 0), once. Once off, one blur of a small picture of the compositor's own is tried
+    again after 10 s, the wait doubling at each failure up to 5 minutes; one that is drawn turns
+    the blur on, and the clients are told after a whole frame with none failing. A failing frame
+    asks for another only while the blur is on.
+  - Rectangles from a client or another element go through 64-bit helpers in one place; a
+    material's own parts are cut to the output grown by an output's size where they enter. What
+    is behind a material is recorded as its first 256 elements and a fingerprint of the rest.
+  - Binding the managers many times costs more than their count, as binding wl_compositor does
+    (task T582, the client's own object map); the check judges what this global adds.
   - Pixman's frozen pictures are only for a move by the compositor's own grab, set where the
-    scene is built: a client that moves its own rectangles is blurred again, within the bounds.
-    A frozen drag held still asks for no frame; the grab's end asks one.
+    scene is built, decided in each frame from it and the picture's own record (its last blurs'
+    times; its place moved, its size and mask the same). A client that moves its own rectangles
+    is blurred again. A frozen drag held still asks for no frame; the grab's end asks one.
   - So a hostile client costs at most about two full-output blurs a frame (on the build
     machine's software renderers at 2560x1600, extrapolated from section 7 by area: about 60 ms
-    with OpenGL ES on llvmpipe, about 100 ms on pixman; on a GPU, not measured) and 64 MB, however
-    many surfaces it makes. It slows other windows' material (their pictures may be some frames
-    old), never their correctness.
+    with OpenGL ES on llvmpipe, about 100 ms on pixman; on a GPU, not measured), however many
+    surfaces it makes. It can deny other windows behind it their blur, never their correctness.
 - **Coverage.** Where parts or the window's outline meet, each pixel is covered once: its share
-  is 1 − Π(1 − cᵢ·o), each part's coverage cut by the outline's, on both painters. Straight edges
+  is o·(1 − Π(1 − cᵢ)): the parts' coverages joined, then cut by the outline's, on both painters
+  (on OpenGL ES every part in one pass at the edges, at most 16). Straight edges
   sit on whole pixels (`frames::edge`), so parts side by side show no seam. Where the share is 1
   the material is drawn opaque and claims those pixels; the curves are drawn blended.
 - **What it learns.** Whether the compositor offers the blur (the state event), which also tells
   that the machine draws on a GPU or not, or that the desktop turned it off. Offered is not drawn
-  in every frame (past the bounds a part is the tint over what is behind, for a time). Nothing of
+  in every frame (past the caps a part is the tint over what is behind while they are full). Nothing of
   the pixels behind: nothing is read back to any client, and the passes have no branch on a
-  pixel's value. What remains is timing: when the backdrop changes the frame takes longer, and a
-  client timing its frame callbacks could see when things change behind it, and the others'
-  activity through the shared bounds (not what they show). It is larger on the cpu painter, where
-  a blur takes milliseconds, and limited by the per-client turn. Accepted, as every compositor
-  effect has it.
-- **Stacking.** A material in front of another blurs the other's picture of the frame before:
-  a frame late when the one behind changes, and that frame is asked for. A material in front does
-  not yet hide what is behind it from the one behind (its opaque part is known only once it is
-  decided): the one behind is blurred whole, a cost within the bounds.
+  pixel's value: no pixel and no color reaches it. What remains is timing: from its own frames'
+  timing a client can tell when something behind it changes, roughly where (which of its
+  materials are blurred again), and how much of it is covered by windows in front, and the
+  others' activity through the shared bounds (not what they show). It is larger on the cpu
+  painter, where a blur takes milliseconds. Accepted, as every compositor effect has it.
+- **Stacking.** Materials are decided back to front: one in front blurs the new picture of one
+  behind it in the same frame. A material in front does not hide what is behind it from the one
+  behind: the one behind is blurred whole, a cost within the caps.
 - **Numbers.** Coordinates are brought into ±65536 where they enter and sums are made wide, as
   for the shape; rectangles are clipped to the surface at use.
 - **Lifetime.** The state is the surface's and goes with it; a request after the surface is gone

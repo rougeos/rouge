@@ -18,7 +18,10 @@
 //! - **The state event**: whether the compositor draws the blur (`drawn`),
 //!   sent at bind and at every change (`set_drawn`).
 
-use std::{collections::HashMap, sync::Mutex};
+use std::{
+    collections::HashMap,
+    sync::atomic::{AtomicBool, Ordering},
+};
 
 use smithay::{
     reexports::wayland_server::{
@@ -115,7 +118,7 @@ impl Cacheable for MaterialCached {
 
 /// Whether a surface has a material object (one at a time).
 #[derive(Default)]
-struct HasObject(Mutex<bool>);
+struct HasObject(AtomicBool);
 
 /// The parts of a surface that are the material now (its committed state),
 /// or None.
@@ -130,11 +133,14 @@ pub struct MaterialGlobal {
     managers: HashMap<ObjectId, RougeMaterialManagerV1>,
     /// Whether the blur is drawn (the state event).
     pub drawn: bool,
+    /// It is not drawn because it failed (render.rs), not by the desktop's choice: drawn again
+    /// when the blur comes back.
+    pub off_for_failure: bool,
 }
 
 impl MaterialGlobal {
     pub fn new(dh: &DisplayHandle, drawn: bool) -> MaterialGlobal {
-        MaterialGlobal { _global: dh.create_global::<Comp, RougeMaterialManagerV1, _>(1, MaterialManagerGlobal), managers: HashMap::new(), drawn }
+        MaterialGlobal { _global: dh.create_global::<Comp, RougeMaterialManagerV1, _>(1, MaterialManagerGlobal), managers: HashMap::new(), drawn, off_for_failure: false }
     }
 
     /// The blur is drawn, or no longer: every manager is told (once a
@@ -189,8 +195,7 @@ impl Dispatch2<RougeMaterialManagerV1, Comp> for MaterialManagerData {
             mgr::Request::GetMaterial { id, surface } => {
                 let taken = with_states(&surface, |s| {
                     let has = s.data_map.get_or_insert_threadsafe(HasObject::default);
-                    let mut has = has.0.lock().unwrap();
-                    std::mem::replace(&mut *has, true)
+                    has.0.swap(true, Ordering::Relaxed)
                 });
                 if taken {
                     init.init(id, MaterialObject(None));
@@ -262,7 +267,7 @@ impl Dispatch2<RougeMaterialV1, Comp> for MaterialObject {
 fn forget(surface: &WlSurface) {
     with_states(surface, |s| {
         if let Some(has) = s.data_map.get::<HasObject>() {
-            *has.0.lock().unwrap() = false;
+            has.0.store(false, Ordering::Relaxed);
         }
         s.cached_state.get::<MaterialCached>().pending().parts = None;
     });

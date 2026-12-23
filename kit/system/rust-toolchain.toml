@@ -1,0 +1,4 @@
+# The same toolchain as kit's own (../rust-toolchain.toml), so that the workflow's image, which has
+# that one installed, builds this workspace with nothing more to fetch.
+[toolchain]
+channel = "1.99.1"

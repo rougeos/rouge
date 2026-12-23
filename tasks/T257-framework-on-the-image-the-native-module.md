@@ -5,7 +5,7 @@ status: done
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T19:09Z
+updated: 2026-12-23T01:07Z
 ---
 
 ## Goal
@@ -495,6 +495,10 @@ Lean: 1
 - 2026-12-22T18:53Z The image's agent has written nothing since about 18:06Z and reads no message; no command of its own is running. Nothing waits on it now: its pin's commit rides the OS coordinator's integration branch unchanged, and the resolver guard went to another agent. If the combined image run fails in something of the desktop's and it is still silent, the coordinator puts another agent on the branch.
 - 2026-12-22T19:09Z The resolver guard landed on main as ecfa615d with the apps side's fix: PASS image-resolver on both architectures in the combined run (about 0.2 s).
 - 2026-12-22T19:09Z The resolver guard landed on main as ecfa615d (the kit coordinator, from the combined run 51137026675). Nothing of the spell-check agent's part remains.
+- 2026-12-22T23:31Z The menu bar pin (cee5fa24) runs inside the OS coordinator's integration branch base/next; base/kit-menubar is not pushed.
+  - The Files pin goes to the OS coordinator's agent (base/files); none of mine.
+  - The resolver guard in kit's lock check went to another agent (kit/t257-resolver-guard): red on main's tree with apps/settings, green with the apps fix.
+- 2026-12-23T01:07Z The coordinator, 2026-12-23: the base system's combined image run on the desktop pin cee5fa24 (x86_64, software rendering) passed its desktop lines but two of 26 in one step: a misspelled word typed in Messages' draft was not marked. The coordinator's reading, sent to the OS coordinator: autocorrect landed between the two pins (T343), the draft is a text area and now corrects 'wrnog' to 'wrong' when the word ends, so no mark is left; the check's premise changed, not the keyboard's focus. To be confirmed by the next run, which prints the field's value and the focus. The other 24 pass, the bar's among them (its surface black to row 28, ready 1.1 s after start, all four shell processes in).
 
 ## Result
 

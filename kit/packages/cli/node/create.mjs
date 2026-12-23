@@ -1,7 +1,7 @@
 // `kit-react create`: a new app, copied from the template app (apps/template), with its own id,
 // name, component, files and canvas group (kit/docs/making-an-app.md).
 //
-//   kit-react create <folder> --id io.rouge.Notes --name "Notes"
+//   kit-react create <folder> --id com.rougeos.Notes --name "Notes"
 //
 // What changes in the copy, and nothing else:
 // - package.json: the package's name and description, and the declaration's `id` and `name`;

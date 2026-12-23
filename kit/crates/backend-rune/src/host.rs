@@ -29,6 +29,9 @@ pub struct Host {
     /// Our compositor draws a blur of what is behind the window behind its material
     /// (material.rs), for `translucent:`.
     pub translucent: bool,
+    /// The window has had the focus since it last lost it: only then does losing it close the
+    /// open overlays (`overlay::window_left`), never in a window that starts without it.
+    pub window_focused: bool,
     /// States and styles a review tool forces on elements (kit_core::overrides).
     pub overrides: kit_core::overrides::Overrides,
     /// The environment of the last view run, for the review requests.

@@ -6,11 +6,14 @@
 #
 # What runs is read from /usr only: node, the launcher (kit-react.mjs, the
 # framework's command line bundled into one file), the native module, the
-# fonts and the app's bundle. Nothing of the user's picks what code runs: the
-# environment's NODE_* and LD_* variables are cleared, the module and the
-# fonts are set here whatever the environment says, and the app's folder must
-# be one directly under /usr/lib/rouge/apps. Building and dev mode are not on
-# the image (kit's own checkout has them).
+# fonts, the helper for system values (kit-system, beside the module) and
+# the app's bundle. Nothing of the user's picks what code runs: the
+# environment's NODE_* and LD_* variables are cleared, and so are
+# KIT_SYSTEM_HELPER and KIT_SYSTEM_TOOLS, which in a checkout name another
+# helper and other sound tools for it (kit/system/README.md); the module and
+# the fonts are set here whatever the environment says, and the app's folder
+# must be one directly under /usr/lib/rouge/apps. Building and dev mode are
+# not on the image (kit's own checkout has them).
 set -euo pipefail
 
 KIT=/usr/lib/rouge/kit
@@ -19,9 +22,10 @@ APPS=/usr/lib/rouge/apps
 die() { echo "kit-react: $*" >&2; exit 2; }
 
 # First, before any other program runs: the caller's NODE_* and LD_*
-# variables reach neither node nor the tools this script uses.
+# variables reach neither node nor the tools this script uses, and the
+# helper for system values is the one beside the module (T571).
 for v in $(compgen -e); do
-  case "$v" in NODE_*|LD_*) unset "$v" ;; esac
+  case "$v" in NODE_*|LD_*|KIT_SYSTEM_HELPER|KIT_SYSTEM_TOOLS) unset "$v" ;; esac
 done
 
 [ "${1:-}" = start ] || die "only 'start --app $APPS/NAME' runs on the image (got '${1:-}')"

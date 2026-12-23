@@ -391,6 +391,10 @@ pub struct Props {
     /// fields inside it keep their presses, and a double press does what the platform does on a
     /// title bar.
     pub moves_window: bool,
+    /// In a shell surface whose pointer is by regions (`shell::Pointer::Regions`): this
+    /// element's box takes presses and hovering; elsewhere they go through to what is under the
+    /// surface. Elsewhere it does nothing (T555).
+    pub takes_pointer: bool,
     /// The window's own controls go here ([`WindowControls`]).
     pub window_controls: Option<WindowControls>,
     /// The window's corners are this round, in points, where the platform rounds and shades the

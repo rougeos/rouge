@@ -128,9 +128,16 @@ enum Request {
     /// Materials drawn or not; clients are told (material.rs).
     /// `freeze`: pixman's materials while they move, "auto" (the rule),
     /// "on" or "off" (blur.rs, `Cache::freeze`).
-    SetMaterial { on: bool, freeze: Option<String> },
+    /// `fail` (the check's): every blur fails, to show what a failing blur costs.
+    /// `retry_ms` (the check's): the first wait before a blur failing everywhere is tried
+    /// again (schedule.rs, `Health`; 10 s otherwise). Both only with test input on (a headless
+    /// compositor started for the check); like every request here, on the control socket
+    /// (mode 0600, off unless asked), never on the Wayland socket: no client reaches them.
+    SetMaterial { on: bool, freeze: Option<String>, fail: Option<bool>, retry_ms: Option<u64> },
     Windows,
-    Picture,
+    /// The output's last frame as a PNG; `rect` (x, y, width, height in pixels): only that part
+    /// of it, cut to the output (a check sampling frames quickly).
+    Picture { rect: Option<[i32; 4]> },
     Frames,
     /// Each output's scale, its default and why.
     Scale,
@@ -557,7 +564,7 @@ fn pump(conn: &Shared, state: &mut Comp) {
     };
     let line = String::from_utf8_lossy(&line);
     let (answer, payload) = match serde_json::from_str::<Request>(line.trim()) {
-        Ok(Request::Picture) if state.control_picture_busy => {
+        Ok(Request::Picture { .. }) if state.control_picture_busy => {
             (json!({"ok": false, "error": "busy: another picture is being sent"}), None)
         }
         Ok(req) => handle_request(state, req),
@@ -797,7 +804,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::DesktopCorners => json!({"ok": true, "desktop_corners": state.corners_report()}),
         Request::Feed => json!({"ok": true, "feed": state.feed_report()}),
         Request::Material => json!({"ok": true, "drawn": state.material_global.drawn, "stats": state.backend.material_stats()}),
-        Request::SetMaterial { on, freeze } => {
+        Request::SetMaterial { on, freeze, fail, retry_ms } => {
             let freeze = match freeze.as_deref() {
                 None => Ok(None),
                 Some("auto") => Ok(Some(None)),
@@ -805,12 +812,26 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 Some("off") => Ok(Some(Some(false))),
                 Some(_) => Err("freeze: auto, on or off"),
             };
+            // Failing every blur is the check's alone.
+            let freeze = if (fail.is_some() || retry_ms.is_some()) && !state.test_input { Err("fail, retry_ms: test input is off") } else { freeze };
             match freeze {
                 Err(e) => json!({"ok": false, "error": e}),
                 Ok(f) => {
-                    state.material_global.set_drawn(on);
+                    // The desktop's choice: not one the blur's return would undo. On, while
+                    // the blur is off for a failure, is left to its return (render.rs): the
+                    // clients are not told on and then off again.
+                    if !(on && state.material_global.off_for_failure) {
+                        state.material_global.off_for_failure = false;
+                        state.material_global.set_drawn(on);
+                    }
                     if let Some(f) = f {
                         state.backend.set_material_freeze(f);
+                    }
+                    if let Some(fail) = fail {
+                        state.backend.set_material_fail(fail);
+                    }
+                    if let Some(ms) = retry_ms {
+                        state.backend.set_material_retry(std::time::Duration::from_millis(ms.clamp(1, 600_000)));
                     }
                     state.backend.redraw_all();
                     state.schedule_redraw();
@@ -1108,9 +1129,21 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 None => json!({"ok": false, "error": "no such window"}),
             }
         }
-        Request::Picture if !state.backend.is_active() => json!({"ok": false, "error": "the session is paused"}),
-        Request::Picture => {
-            match state.picture().and_then(|(w, h, data)| Ok((w, h, crate::render::encode_png(w, h, &data)?))) {
+        Request::Picture { .. } if !state.backend.is_active() => json!({"ok": false, "error": "the session is paused"}),
+        Request::Picture { rect } => {
+            let cut = |(w, h, data): (u32, u32, Vec<u8>)| -> (u32, u32, Vec<u8>) {
+                let Some([x, y, cw, ch]) = rect else { return (w, h, data) };
+                let (x0, y0) = (x.clamp(0, w as i32) as usize, y.clamp(0, h as i32) as usize);
+                let (x1, y1) = (x.saturating_add(cw).clamp(0, w as i32) as usize, y.saturating_add(ch).clamp(0, h as i32) as usize);
+                let (cw, ch) = (x1.saturating_sub(x0), y1.saturating_sub(y0));
+                let mut out = Vec::with_capacity(cw * ch * 4);
+                for row in y0..y0 + ch {
+                    let at = (row * w as usize + x0) * 4;
+                    out.extend_from_slice(&data[at..at + cw * 4]);
+                }
+                (cw as u32, ch as u32, out)
+            };
+            match state.picture().map(cut).and_then(|(w, h, data)| Ok((w, h, crate::render::encode_png(w, h, &data)?))) {
                 Err(e) => json!({"ok": false, "error": e}),
                 Ok((w, h, png)) => {
                     return (json!({"ok": true, "width": w, "height": h, "bytes": png.len()}), Some(png));

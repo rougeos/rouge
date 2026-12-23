@@ -3,7 +3,7 @@
 `bootc status` (D189, task T214): base.yml's dev workflow, job dev start
 (aarch64). CI's other boot tests are all x86_64.
 
-  os/tests/dev-start.py DISK.raw OUTDIR --accel kvm|tcg --follow NAME --digest-file FILE [--timeout S]
+  os/tests/dev-start.py DISK.raw OUTDIR --accel kvm|tcg --follow NAME --digest-file FILE [--version V] [--timeout S]
 
 What it checks, each a failure when not so:
   1. the disk starts under QEMU (UEFI, edk2's aarch64 firmware, no TPM, no
@@ -12,7 +12,9 @@ What it checks, each a failure when not so:
   2. `bootc status` succeeds;
   3. the booted image is the name the disk follows (--follow) and its digest
      is the one pushed (the first line of --digest-file);
-  4. nothing is staged and there is no rollback (a fresh install).
+  4. nothing is staged and there is no rollback (a fresh install);
+  5. with --version, bootc's status shows that version for the booted image
+     (its label, D194, task T325).
 What it reports and does not judge: systemd's state of the system after
 the login (`systemctl is-system-running`) with its failed units, and the
 time each step took.
@@ -41,10 +43,13 @@ def booted_facts(status):
     return name, img.get("imageDigest"), st.get("staged"), st.get("rollback")
 
 
-def judge(status, follow, digest):
+def judge(status, follow, digest, version=None):
     """The faults of a `bootc status` document, [] when clean."""
     name, d, staged, rollback = booted_facts(status)
     faults = []
+    shown = (((status.get("status") or {}).get("booted") or {}).get("image") or {}).get("version")
+    if version and shown != version:
+        faults.append(f"the booted image's version is {shown!r}, not {version!r}")
     if name != follow:
         faults.append(f"the booted image follows {name!r}, not {follow!r}")
     if d != digest:
@@ -76,6 +81,14 @@ def self_test():
         got = len(judge(doc, "ghcr.io/rougeos/rouge-dev:latest", D))
         fails += got != want
         print(f"{'ok  ' if got == want else 'FAIL'} {name}: {got} faults (want {want})")
+    V = "1.20261222.2787"
+    versioned = json.loads(json.dumps(good))
+    versioned["status"]["booted"]["image"]["version"] = V
+    for name, doc, want in (("the version shown", versioned, 0), ("no version shown", good, 1),
+                            ("another version shown", json.loads(json.dumps(versioned).replace(V, "0.1")), 1)):
+        got = len(judge(doc, "ghcr.io/rougeos/rouge-dev:latest", D, V))
+        fails += got != want
+        print(f"{'ok  ' if got == want else 'FAIL'} {name}: {got} faults (want {want})")
     try:
         got = parse('{"a": {"b": 1}}$ ')
     except ValueError:
@@ -95,6 +108,7 @@ def main():
     ap.add_argument("--accel", default="kvm")
     ap.add_argument("--follow", required=True)
     ap.add_argument("--digest-file", required=True)
+    ap.add_argument("--version", default="")
     ap.add_argument("--timeout", type=int, default=900)
     a = ap.parse_args()
     digest = open(a.digest_file).read().split()[0]
@@ -127,12 +141,14 @@ def main():
             print(f"FAIL bootc status: not JSON: {out[:300]!r}")
             return 1
         name, d, _, _ = booted_facts(status)
-        print(f"booted: {name} @ {d}")
-        faults = judge(status, a.follow, digest)
+        print(f"booted: {name} @ {d}, version "
+              f"{(((status.get('status') or {}).get('booted') or {}).get('image') or {}).get('version')}")
+        faults = judge(status, a.follow, digest, a.version)
         for f in faults:
             print(f"FAIL bootc status: {f}")
         if not faults:
-            print("ok   bootc status: the image followed and pushed, nothing staged, no rollback")
+            print("ok   bootc status: the image followed and pushed, nothing staged, no rollback"
+                  + (f", version {a.version}" if a.version else ""))
         rc, state = vm.run("systemctl is-system-running --wait", timeout=300)
         _, failed = vm.run("systemctl --failed --no-legend --plain | cut -d' ' -f1")
         print(f"system state (reported, not judged): {state.strip()}; failed units: {' '.join(failed.split()) or 'none'}")

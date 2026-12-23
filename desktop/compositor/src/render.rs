@@ -123,6 +123,9 @@ pub struct SceneInput<'a> {
     /// The window the compositor's own grab moves or resizes (blur.rs, the
     /// move rule).
     pub grabbed: Option<&'a Window>,
+    /// The window with the keyboard's focus (its popups' included): its
+    /// materials take part before others' (schedule.rs, `taking_part`).
+    pub focused: Option<Window>,
 }
 
 /// A `SceneInput` from `Comp`'s fields, so that its backend (which holds
@@ -148,8 +151,11 @@ macro_rules! scene_input {
             corners: &$c.desktop_corners,
             corners_top: $c.corners_top(),
             grip_tints: &$c.grip_tints,
-            material: $c.material_global.drawn,
+            // Off for a failure, the materials stay in the scene, drawn as nothing, so that a
+            // blur can be tried again on one (schedule.rs, `Health`).
+            material: $c.material_global.drawn || $c.material_global.off_for_failure,
             grabbed: $c.grab_window.as_ref(),
+            focused: $c.seat.get_keyboard().and_then(|k| k.current_focus()).and_then(|f| $c.window_of(&f)),
         }
     }};
 }
@@ -1444,7 +1450,7 @@ where
         };
         match frame {
             None => out.extend(w.render_elements::<WaylandSurfaceRenderElement<R>>(r, render_loc, Scale::from(scale), 1.0).into_iter().map(OutElems::Surface)),
-            Some(f) => window_framed(r, &mut out, w, f, origin - out_geo.loc, out_geo.loc, scale, s.material, s.grabbed == Some(w)),
+            Some(f) => window_framed(r, &mut out, w, f, origin - out_geo.loc, out_geo.loc, scale, s.material, s.grabbed == Some(w), s.focused.as_ref() == Some(w)),
         }
     }
     if front_full {
@@ -1491,6 +1497,7 @@ fn window_framed<R>(
     scale: f64,
     material: bool,
     grabbed: bool,
+    focused: bool,
 ) where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
@@ -1514,6 +1521,9 @@ fn window_framed<R>(
         // window, another window or the desktop (blur.rs).
         if material && let Some(mut m) = crate::blur::MaterialElement::new(popup.wl_surface(), crate::blur::parts_px(popup.wl_surface(), at, scale), None) {
             m.grabbed = grabbed;
+            if focused {
+                m.rank = m.rank.min(1);
+            }
             out.push(OutElems::Material(m));
         }
     }
@@ -1534,6 +1544,9 @@ fn window_framed<R>(
         });
         let mut m = crate::blur::MaterialElement::new(surface, crate::blur::parts_px(surface, render_loc, scale), outline)?;
         m.grabbed = grabbed;
+        if focused {
+            m.rank = m.rank.min(1);
+        }
         Some(m)
     };
     let memory = |r: &mut R, out: &mut Vec<OutElem<R>>, slices: &[crate::frames::Slice]| {
@@ -1769,7 +1782,7 @@ impl Comp {
             self.render_after(wait);
             return;
         }
-        self.backend.set_material_held(self.grab_window.is_some(), self.grabs_started);
+        self.backend.set_material_held(self.grab_window.is_some());
         match &self.backend {
             crate::backend::Backend::Headless(_) => self.render_headless(),
             crate::backend::Backend::Udev(_) => self.render_udev(),
@@ -1780,9 +1793,20 @@ impl Comp {
             self.dirty = true;
             self.render_after(frame);
         }
-        // The blur's programs could not be made: the clients are told.
-        if self.material_global.drawn && self.backend.material_failed() {
+        // The blur's programs could not be made, or it failed: the clients are told; and told
+        // again a whole frame after a blur tried again is drawn (schedule.rs, `Health`), a
+        // frame being drawn at each try's time.
+        let failed = self.backend.material_failed();
+        if self.material_global.drawn && failed {
             self.material_global.set_drawn(false);
+            self.material_global.off_for_failure = true;
+        } else if self.material_global.off_for_failure && !failed {
+            self.material_global.off_for_failure = false;
+            self.material_global.set_drawn(true);
+        }
+        if let Some(wait) = self.backend.material_retry_in() {
+            self.dirty = true;
+            self.render_after(wait.max(frame));
         }
     }
 

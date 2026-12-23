@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:25Z
+updated: 2026-12-23T02:51Z
 ---
 
 ## Goal
@@ -164,3 +164,223 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - New checks: typeahead, focus-back, triangle, triangle-out, wider, follows.
   - Run 20261222-202513-bbef.
 - 2026-12-22T20:25Z The renderer pin with this task's patches (pin-2026-12-22m) is on main as 9fe20931, from run 51151275230 read by the coordinator: every job green on both architectures, the same counts as main, no failure, and its 808 pictures identical to main's byte for byte. Nothing on main uses the new calls yet.
+- 2026-12-22T20:26Z With the switch on, a popup menu's items are in no inspect or accessibility tree (they never were: the window's copy was inert), so a screen reader cannot read such a menu. Recorded by the coordinator as a condition of the default, with the safe triangle: the items come into the tree, once and in window points, before the switch can be on by default. The copy is gone on the switched-on path; new checks: type-ahead, focus back, the triangle and its opposite, a menu that widens, a menu that follows a resize.
+- 2026-12-22T21:33Z Run 20261222-202513-bbef (commit 7243e4eb, no copy in the window), on the GPU, the CPU painter and the part:
+  - Pass on both paths: typeahead, focus-back, keys, hover, press, escape, outside, closing.
+  - Fail on the popup path: longer (the popup no longer grows when rows are added), submenu, triangle, triangle-out and wider (the context menu's right-click does not open it), follows.
+  - Fail on the window path: wider (the in-window submenu grows 6 pt, the check wants 20).
+  - Part: exit 8 in 73 s.
+  - The merge of main with pin m is in progress, uncommitted. The feature default and the macOS step are staged in the index.
+- 2026-12-22T22:45Z The agent stalled a second time: 70 minutes with nothing written, no command running, and the coordinator's message unable to reach it. The coordinator stopped its turn and resumed it; nothing in its worktree was touched (a merge of main, resolved and not committed, with its own edits on top in 8 files).
+  - Its first step on resuming is a written note of where the work stands, so that another agent can take over if it stalls a third time.
+- 2026-12-22T22:45Z Where T535 stands (for anyone who picks it up):
+  - Built and pushed: 7243e4eb [skip ci]. With the switch on, the window keeps no copy of a popup's overlay. Points and rects go through popups::surface_to_window. New checks: typeahead, focus-back, triangle, triangle-out, wider, follows, tree.
+  - Last remote job, 20261222-202513-bbef: the part gave 28 of 36 PASS and exit 8 in 73 s.
+  - window path, PASS: opens, escape, inside, keys, typeahead, focus-back, hover, press, outside, longer, submenu, submenu-press, triangle, triangle-out, follows, closing.
+  - window path, FAIL: wider (the submenu grew 160 to 166 pt and the check wants more than 20: its labels are too short).
+  - surface path, PASS: bound, opens, escape, leaves, keys, typeahead, focus-back, hover, press, outside, desktop, closing.
+  - surface path, FAIL: longer (the popup stays 130 pt: the size from its own layout does not reach the reposition).
+  - surface path, FAIL: submenu, submenu-press, triangle, triangle-out, wider (the right-click on the window opens no context menu after a popup closed).
+  - surface path, FAIL: follows (the menu is not open after the resize).
+  - The tree check was not in that commit.
+  - The worktree is in a merge of origin/main 1c84921a8 (pin m, T560), not committed.
+  - Careful: the INDEX holds the merge plus my unfinished edits. In the WORKING TREE, 7 of these 8 files were set back to the branch's HEAD copy by a command of mine that went wrong; the README holds the merge's resolution. The edits are in the index only:
+  - kit/crates/backend-rune/Cargo.toml: overlay-surfaces in default features.
+  - .github/workflows/kit.yml: the macOS step os.mac, and the plan's macos list.
+  - kit/docs/ci.md: the macOS list and the os.mac paragraph.
+  - kit/docs/proposals/overlay-surfaces.md: section 16, what the default waits for (P2 sentence).
+  - kit/packages/components/test/overlay_surfaces.py: the os.surface.tree check, the P2 note.
+  - kit/packages/components/test/overlay_surfaces_mac.py: exit 1 on failures, 2 for UNJUDGED.
+  - kit/packages/components/test/parts/470-overlay-surfaces.sh: the P2 sentence in its header.
+  - kit/patches/rune/README.md: the conflict resolved, PIN m in the build lines, the feature bullet generalized.
+  - Remains: fix longer, the right-click and follows on the popup path, and wider's labels; then merge main, one remote job, then the default as its own commit.
+- 2026-12-22T22:46Z The merge of origin/main 1c84921a8 is committed alone: 9bd5ac97, [skip ci]. It brings pin m with the popup patches, and T560.
+  - Then 489d2a8f: the check's tree step, the design's section 16 (what the default waits for, P2 first), and the macOS check's exit codes.
+  - Both are pushed. Nothing under .github is pushed.
+  - Held, uncommitted, as a patch under the worktree's build/: the feature default (Cargo.toml), the macOS workflow step with the plan's list, and their ci.md lines. They wait for the popup path to pass whole and for the coordinator's answer on the step.
+- 2026-12-22T22:49Z Fix and merge, pushed:
+  - 5534366a: the window's loop is woken after a popup's new content (set_content) and after a follow that could not run. The cause of longer and of the late context menu: a popup lays new content out only at the window's next poll, so it waited for the next input.
+  - The same commit gives the submenu longer wide labels (wider), and traces why an open waits (no-anchor, no-parent, follow deferred).
+  - 144b96eb: a merge of origin/main. Conflict in view.rs's focus handler: T560's close on focus loss kept, with no close when the keyboard went to one of the window's own popups (popups::has_popups).
+  - Waiting from now on remote run 20261222-224936-4987, in the background. It also measures the native module with and without the feature, and removes its scratch at the end.
+- 2026-12-22T22:50Z The held macOS step now times npm ci and the bundle apart: the summary line gives npm ci's seconds on their own, and an npm ci failure prints FAIL os.mac: its app does not build. It stays held as a patch, uncommitted, with the feature default.
+- 2026-12-22T22:57Z Run 20261222-224936-4987 (5534366a and the merge): 31 of 36 PASS in the part.
+  - Now passing: longer and tree on the popup path.
+  - Still failing on the popup path: submenu, submenu-press, triangle, triangle-out, wider, follows. Still failing on the window path: wider.
+  - Cause found: a popup opened from inside the window's layout callback was asked for only when the next input came, about 3 s later. The display server then refused its grab (GrabRejected).
+  - The window path's wider is capped by the room the window leaves beside its menu (160 to 166 pt), so the check now allows that.
+  - Measures: the module is 38,340,736 bytes without the feature and 38,865,152 with it (+524,416 bytes, +1.4%).
+  - Popup against window, press to first frame: lavapipe 50.6 against 23.3 ms (+27.3); CPU painter 32.2 against 22.5 ms (+9.7). RSS with the menu open: +1.2 MB on lavapipe, +0.3 MB on the CPU painter.
+  - Fix f
+  - ollowing (anchors followed at the next poll): run 20261222-225721-5411, waiting in the background.
+- 2026-12-22T22:57Z Correction to the entry above: its last line reads "Fix following". Also seen in run 20261222-224936-4987: on lavapipe the press to the view takes 39.1 ms on the popup path against 19.0 in the window (P3's run had them about equal). To be explained once the checks pass.
+- 2026-12-22T22:58Z The agent's job on the popup path: 31 of 36 lines pass; the remaining five (submenu, the triangle, the wider menu) have one cause, a popup opened from inside the window's layout, asked for only at the next input and then refused its grab; a fix is under test. The module grows by 524 KB (1.4%).
+  - Measured, press to the menu's first frame, popup against in-window: 50.6 against 23.3 ms on the software GPU, 32.2 against 22.5 ms on the CPU painter. The coordinator asked for the cause before the default changes, and for a check that a window truly losing focus still closes its menu while the menu is a popup.
+- 2026-12-22T23:06Z Run 20261222-225721-5411: 32 of 36 in the part (exit 6 in 73 s).
+  - Window path: wider now passes; every window line passes.
+  - Popup path, still failing: submenu, submenu-press, triangle, triangle-out, wider, follows. The context menu's popup is asked for about 3 s after its anchor is known, even when followed at the next poll.
+  - Press to view, popup path against window: lavapipe 39.7 against 20.1 ms; CPU painter 19.4 against 19.7.
+  - Pushed since: has_popups documented, and the focus-away step (a second app window given the keyboard: the menu closes).
+  - The trace also prints the window's focus changes and when a popup is asked for. The check notes its first clicks' times.
+  - Waiting from now on remote run 20261222-230556-a9b1, in the background.
+- 2026-12-22T23:13Z Run 20261222-230556-a9b1 found the cause of the context menu's late open:
+  - The view reuses an unchanged subtree (its memo), so want() is not called again for an overlay inside it. A later view then dropped the context menu from the wanted list before its anchor was known. It opened only at the next view, after the next input, and the display server refused the grab.
+  - Fix: an overlay stays wanted while its node is in the tree with its overlay, and a node's popup owner is kept across views.
+  - The new focus-away line failed on the popup path: when the keyboard goes from a popup of ours to another app's window, the window gets no focus event. Fix: poll watches the popup losing the keyboard and closes what a press outside would (overlay::window_left).
+  - Waiting from now on remote run 20261222-231340-7e67, in the background.
+- 2026-12-22T23:19Z Where the press's extra 20 ms on lavapipe comes from (run 20261222-230556-a9b1, the app's focus trace against the check's click times):
+  - When the popup takes the keyboard, the window gets focus=false and is drawn whole in its inactive look.
+  - After Escape the keyboard does not come back to the window. Our compositor (Smithay's popup grab) gives it back only at the next input.
+  - So the next click first sets focus=true (0.1 ms after the click). The window is drawn whole again in its active look, about one lavapipe frame, before the press reaches the view: 34 to 41 ms against 19 to 21 in the window.
+  - On the CPU painter the restyle is cheap, so no gap shows there.
+  - Cure in the backend: while its popup holds the keyboard, the window keeps its active look, as on macOS. Committed, to run next.
+  - Open: the compositor's late return of the keyboard is a desktop/compositor matter; I have not touched it.
+- 2026-12-22T23:23Z Run 20261222-231340-7e67: 34 of 38 lines in the part (focus-away and tree included), exit 6 in 67 s.
+  - Now passing: the context menu opens with its press (the memo fix), and follows.
+  - Failing on the popup path: submenu, submenu-press, triangle, triangle-out, wider. The cause: the nested popup is refused with InvalidPlacement, because the submenu's overlap is a negative gap and the positioner takes none. Fix: the anchor is narrowed instead, with a unit test.
+  - Failing: focus-away on the popup path. The keyboard trace was added to see why.
+  - Waiting from now on run 20261222-232322-86a2, in the background.
+- 2026-12-22T23:29Z Run 20261222-232322-86a2 has been waiting for a remote slot for about 8 minutes (first in line). The wait is still running in the background.
+- 2026-12-22T23:42Z Run 20261222-232322-86a2: 38 of 40 lines in the part, exit 2 in 65 s. The unit tests pass (2 of 2).
+  - Now passing on the popup path: submenu, submenu-press, triangle, triangle-out, after the overlap fix.
+  - wider failed: the check's right-click had to be made again (3 s), and the labels had already grown. Wider now waits 4.5 s.
+  - focus-away failed: our compositor keeps the keyboard on a popup while its grab lasts, so moving the keyboard with test_focus does nothing. The step is now a press on another app's window.
+  - The press to view on lavapipe stayed 39.9 ms. The click's focus event still ran a view and a whole frame even with the look unchanged. With the switch on, a focus change that draws nothing new now runs no view.
+  - Waiting from now on run 20261222-234203-d08e, in the background.
+- 2026-12-22T23:46Z Run 20261222-234203-d08e was stopped while still queued, with no slot used. It was replaced by 20261222-234628-d494 at the new head, now waiting in the background. The new head carries the coordinator's rulings of #3321:
+  - A KNOWN line names T583 for right-clicks made again.
+  - A focus event draws only when the window's look changes, whatever the switch.
+  - The window inspect reports the look it was drawn with.
+  - New check: os.<path>.reactivated (the window, truly inactive after another app's window was pressed, is pressed and drawn active).
+- 2026-12-22T23:57Z Run 20261222-234628-d494: 38 PASS in the part, exit 4 in 81 s. Unit tests 2 of 2.
+  - wider now passes.
+  - focus-away and reactivated fail on both paths. The cause is the check's own: the other app's window, 640x480 and centered over ours, covered the trigger, so the menu never opened and the presses landed on it.
+  - The other window is now 900x100, so it shows past ours on both sides, and ours is pressed at a free spot.
+  - KNOWN on the popup path: the first right-click after a menu closed opened nothing 3 of 4 times (T583).
+  - Press to first frame, popup against window: lavapipe 52.4 against 24.6 ms (press to view 39.0 against 19.5); CPU painter 30.5 against 23.2 ms (19.1 against 20.1).
+  - Waiting from now on run 20261222-235736-909b, in the background.
+- 2026-12-22T23:58Z The coordinator, 2026-12-22: the popup path does not become the default before T583 is on main. Measured by the agent on the build machine: under our compositor the first right-click after a menu closed opened nothing 3 of 4 times on the popup path (the compositor's grab ends only at the next input, T583). The path behind its switch, its checks and the workflow step do not wait.
+  - Press to first frame, popup against menu in the window, after the focus cure: 52.4 against 24.6 ms on the software GPU path, 30.5 against 23.2 ms on the CPU painter. The cause of the rest is not found yet; the agent is tracing frames.
+- 2026-12-23T00:11Z Run 20261222-235736-909b: 41 PASS in the part, exit 1 in 59 s. focus-away passes on both paths.
+  - One line left, os.surface.reactivated.
+  - Cause found: another app's press ends our popup's grab, and the keyboard goes to the other app. But our window had already been told focused=false when its popup took the keyboard, so no event says it was left. It kept its active look.
+  - Cure: after the display server ends a popup's grab, the window is looked at again 120 ms later. If neither it nor a popup of ours holds the keyboard, it is left and drawn inactive.
+  - A press to first frame, popup against window: lavapipe 53.9 against 25.4 ms, CPU painter 30.5 against 23.9 ms.
+  - Merged origin/main (176eb272d). Waiting from now on run 20261223-001118-7fe0, in the background.
+- 2026-12-23T00:28Z Run 20261223-001118-7fe0: 41 PASS in the part, exit 1. Only os.surface.reactivated still fails, in two ways:
+  - lavapipe: the window was never drawn inactive. The popup was closed by a press outside it, a reason other than the grab's end, so the second look at the window did not run. It now runs after any close that is not the app's own.
+  - CPU painter and part: the window read inactive, but the first press on it brought no focus event within 3 s. That fits T583's grab that ends at the next input. The check now makes the press again, with a KNOWN line naming T583.
+  - The frame trace on lavapipe: after the click, focus=true at +0.3 ms, then window frames end at +1.5 and +21 ms, and the view comes at +38 ms. The menu's view seems to wait for the next frame tick after those frames. Each frame's timing and kind is now traced on both paths, to split it.
+  - Press to first frame: lavapipe 48.2 against 24.7 ms; CPU painter 31.7 against 23.8 ms.
+  - Waiting from now on run 20261223-002847-a187, in the background.
+- 2026-12-23T00:36Z Run 20261223-002847-a187: the part passes whole, 42 PASS, exit 0, 55.6 s. Unit tests 2 of 2.
+  - KNOWN on the popup path: the first right-click after a menu closed opened nothing, 3 of 4 times (T583).
+  - The lavapipe spike still fails os.surface.reactivated. Its trace shows the press on the other app's window never took the keyboard from ours (no focus=false came), so ours rightly kept its active look. The check now makes that press again, with a KNOWN line naming T583.
+  - The press split on lavapipe, popup path against window path:
+  - the window's frames after the click each take under 1 ms, so the drawing thread is not what waits;
+  - click to view is 39 against 24 ms, and that click is also the one that gives the window back its keyboard (focus=true at +0.3 ms);
+  - view to the popup's first frame is 8.7 against 5.2 ms.
+  - The spike now measures the press again with the window refocused first, to tell the two apart.
+  - Waiting from now on run 20261223-003630-0c11, in the background.
+- 2026-12-23T00:45Z Run 20261223-003630-0c11: no line fails anywhere. The popup path passes whole on lavapipe, on the CPU painter and in the part (42 PASS, exit 0, 56.5 s).
+  - KNOWN lines, all T583: the first right-click after a menu closed opened nothing, 3 of 4 times; and the press on another app's window that closed the menu did not give that window the keyboard.
+  - The job's script then ended on a broken pipe while printing traces (exit 141), before the unit tests (they passed 2 of 2 in the run before) and before its own cleanup. A short job 20261223-004536-554a removes the scratch. The script now cleans up on any exit.
+  - The press split, popup path against window path:
+  - CPU painter: press to view 19.7 against 20.3 ms; all of the +8.2 ms is after the view (the popup's creation, configure and first paint).
+  - lavapipe: press to view 39.0 against 20.6 ms, view to first frame 12.8 against 4.8 ms.
+  - With the window given the keyboard back first, the press to view is still 43.0 ms. So the window's refocus is not what costs the 18 ms; its cause is not found yet.
+- 2026-12-23T00:46Z The coordinator, 2026-12-23, on the agent's run on the build machine: the popup path passes whole (42 lines, no failure, both painters and the part).
+  - Press to first frame, popup against menu in the window, on the CPU painter: 32.0 against 23.8 ms. The press reaches the view at the same time on both; all of the gap comes after it: the new surface's creation, its configure round trip and its first paint. That is the popup path's price, to be written in the README.
+  - On the software GPU path the gap is larger (52.9 against 26.3 ms) with 18 ms before the view not found. The coordinator stopped the hunt there: nobody uses that path, and the figure that decides the default is a real GPU's, asked for at the laptop's trial.
+  - Ruling (D63): the press that dismisses a menu is consumed. It reaches no window and the keyboard goes back to the menu's own window; a second press on another app's window activates it. The check says this rule, and it is the compositor's to guarantee (T583).
+  - Not accepted as written: a look at the window's state made 120 ms after a popup closed. The agent is asked whether the active look can follow the toplevel's own activated state instead.
+  - The macOS workflow step goes in as its own commit; the coordinator starts and reads that run.
+- 2026-12-23T00:47Z The kit.yml macOS step (os.mac) is committed alone, after a merge of origin/main, and pushed with [skip ci] (ee1e84e2d). The coordinator starts its run (#3380).
+  - The coordinator's rulings, #3380:
+  - lavapipe's 18 ms before the view is written as not found, and left; the CPU painter's split goes in the README as the popup path's price.
+  - The window's look should follow the toplevel's activated state, not a timer.
+  - The press that dismisses a menu is consumed (D63): the focus-away check needs its two presses by design.
+- 2026-12-23T00:51Z Head 0a8927194, pushed with [skip ci], on a merge of origin/main. It applies the coordinator's rulings of #3389:
+  - The macOS job builds the module with the overlay-surfaces feature (and mac_flick with it, one backend build), its switch off except for os.mac's popup lines.
+  - The 120 ms timer is gone.
+  - The focus-away check follows the consumed-press rule (D63). Lines that need T583 print KNOWN while they fail, FIXED when they pass.
+  - docs/overlays.md describes the popup path, its price and its limits.
+  - Waiting from now on remote run 20261223-005142-a3e7, in the background.
+- 2026-12-23T00:54Z The cleanup job 20261223-004536-554a waited about 14 minutes in the remote line and ran only at 01:00 (0 s, passed). I had started run 20261223-005142-a3e7 at 00:51 thinking it had already run, so for nine minutes I had two jobs in the line, against the one-at-a-time rule. Run 32 now waits for a slot.
+- 2026-12-23T01:12Z Run 20261223-005142-a3e7: no FAIL anywhere. 43 PASS in the part, exit 0, 61.1 s; unit tests 2 of 2.
+  - KNOWN (T583): focus-away-consumed. Main's compositor delivers the press that closes the menu to the other app (its counter went 0 to 1). Also right-click, 3 of 4 made again.
+  - focus-away-second and reactivated pass with no second press.
+  - Press to first frame, popup against window: CPU painter 32.1 against 24.1 ms; lavapipe 48.1 against 26.1 ms.
+- 2026-12-23T01:13Z The coordinator, #3409:
+  - Nothing is pushed to kit/t535-overlay-surfaces until hosted run 51212582976 (on 0a892719) ends; it is the run the landing rests on.
+  - The design's section 16 change stays local, for a docs-only commit after the landing.
+  - The build default (feature compiled in, switch off) comes right after the landing, on its own branch kit/t535-built-in from main, with its own run and the sizes in its message. The switch's default waits for T583.
+  - Waiting from now on the coordinator's word about that run.
+- 2026-12-23T01:15Z The coordinator, 2026-12-23: hosted run 51212582976 on 0a892719 failed; read by the coordinator; nothing landed.
+  - The popup path was not judged there: the hosted Linux build has not the feature, and the part printed it as skipped. Every popup line passed so far passed on the build machine only.
+  - Three lines of the window path, today's default, failed on arm64: a menu did not open in five tries, and two that follow from it.
+  - One line of the Tasks app's part failed: its window records carry a new field.
+  - The new macOS step ended on a command the runner does not have.
+  - x86_64 did not run. Sent back to the agent with the order: the window path first.
+- 2026-12-23T01:16Z Hosted run 51212582976 on 0a892719 failed, and nothing landed (#3416). Four findings:
+  - The hosted Linux build has no overlay-surfaces feature, so os.surface was UNJUDGED there.
+  - The window path failed opens, escape and longer in behaviour-2 (arm64).
+  - tasks.title-bar-window-reported failed on the window inspect's new inactive field.
+  - The macOS step exited 127.
+  - Reading the run's logs now.
+- 2026-12-23T01:19Z Causes of hosted run 51212582976's failures, from its logs:
+  - The window path's three lines (opens, escape, longer): mine. The first-frame trace that every timing waits for is printed only by popups.rs, which is compiled only with the feature, and the hosted build did not have it. So no open was ever seen, and by the time one was, Longer's timer had fired.
+  - The popup path UNJUDGED: the same build.
+  - tasks.title-bar-window-reported: only the new inactive field; controls are [] as before.
+  - The macOS step's 127: timeout(1) does not exist on macOS. npm ci (3 s) and the bundle had passed. The step had never been run anywhere before it went in.
+  - Fixes, at ebc75f43a:
+  - suite.sh builds the checks' module with test-hooks and overlay-surfaces;
+  - the part says UNJUDGED on both paths without the feature;
+  - os.mac uses perl's alarm, and says why when it prints nothing;
+  - the title-bar check leaves the look to the focus checks.
+  - Waiting from now on remote run 20261223-011947-656e. It runs the part without the feature at 2 CPUs, then with it at 2 and 4 CPUs, then the tasks behaviour and the os.mac step's shell on Linux.
+- 2026-12-23T01:29Z Remote run 20261223-011947-656e:
+  - Without the feature, the part now says UNJUDGED on both paths, in 0.4 s.
+  - With the workflow's new build (test-hooks and overlay-surfaces), the window path still said UNJUDGED: the 'off' line was printed only from bind, which runs only when the switch is on. The popup path then failed its row lines, because the rows' offsets are learned on the window path. Fixed: the line is now printed from the window callback (d384b5e98).
+  - The tasks behaviour passes whole (118 PASS, 0 FAIL), title-bar-window-reported included.
+  - The os.mac step's shell ran on Linux (npm ci 3 s, the check SKIPPED off macOS, exit 0). perl's alarm cuts a 10 s sleep at 1 s, exit 142.
+  - Waiting from now on run 20261223-012921-1bef: the part at 2 and 4 CPUs on the workflow's build.
+- 2026-12-23T01:41Z Remote run 20261223-012921-1bef, the part on the workflow's own build (test-hooks and overlay-surfaces), pinned with taskset: 43 PASS, exit 0, at 2 CPUs (60.4 s) and at 4 CPUs (61.2 s).
+  - KNOWN (T583): focus-away-consumed and right-click.
+  - focus-away-second is now a plain check: it printed FIXED in every run since 32.
+  - Head 1bcb0cc88 pushed with [skip ci]. The coordinator starts the hosted run.
+- 2026-12-23T01:41Z The coordinator, 2026-12-23: the failed run's four causes, by the agent, from the run's logs: the checks' module was built without the popup feature (now built with it, its switch off but for the part's popup path); the three window-path failures were the part's own timing reading a trace line that only the popup code printed (the change's fault, not the runner's; fixed, and seen on the build machine at 2 and 4 processors: 43 PASS each, no retry and no longer wait added); the Tasks app's line was only the new field in a window's record; the macOS step used a command macOS has not. A new run with both architectures and macOS is started on 1bcb0cc8.
+- 2026-12-23T01:53Z Hosted run 51220799755 on 1bcb0cc88 is in progress; the coordinator started it and reads it. I wait for its word, not polling the run.
+- 2026-12-23T02:03Z The coordinator, 2026-12-23: hosted run 51220799755 on 1bcb0cc8 read. On arm64 the popup path is judged on a hosted runner for the first time: 23 popup lines and 20 window lines pass, 0 FAIL, the two lines marked for T583 as expected. Two failures, neither in the menus: the power check that counts the engine's threads (fixed on main since ed7230fc), which also kept x86_64 from starting; and the macOS step, whose script imports a picture library the macOS runner has not. Back to the agent for the macOS import and a merge of main; then one more run.
+- 2026-12-23T02:06Z Hosted run 51220799755 on 1bcb0cc88 (#3445): the popup path was judged on a hosted run for the first time.
+  - Linux arm64, behaviour-2: 587 PASS, 0 FAIL, 0 UNJUDGED. os.surface 23 PASS, os.window 20 PASS. KNOWN: focus-away-consumed and right-click, both T583's.
+  - unit-pictures failed only on the power check that main has since fixed (ed7230fc).
+  - macOS: the step ran and failed honestly. The check imports behaviour.py, which needs PIL, and the runner's python has none.
+  - Fix (23d9b43a1): both overlay checks take their verdicts from tests/conformance/verdicts.py, which needs no pictures; overlay_surfaces.py imports painter.py only off macOS.
+  - Waiting from now on remote run 20261223-020646-a589: the imports and a Linux run of the macOS check with PIL made unimportable, then the part at 2 CPUs.
+- 2026-12-23T02:16Z Remote run 20261223-020646-a589 passed the import test that matters: imported as on macOS with PIL made unimportable, every shared name was there. My second test then failed, and it was my test's fault: it ran the script as on Linux with PIL blocked, but on Linux overlay_surfaces.py needs painter.py, which needs PIL. That killed the job before the part.
+  - Waiting from now on run 20261223-021644-4db8. It runs the import test, the macOS check as the step runs it on Linux, then the part at 2 CPUs on main's compositor, then on the T583 branch's compositor (00b4854c, the T583 agent's request #3448) at 2 and 4 CPUs.
+- 2026-12-23T02:23Z Remote run 20261223-021644-4db8:
+  - The macOS check's imports pass as on macOS without PIL, and the check run on Linux as the step runs it says SKIPPED, exit 0.
+  - On main's compositor at 2 CPUs: 43 PASS, exit 0, 61.3 s. KNOWN (T583): focus-away-consumed and right-click.
+  - On the T583 branch's compositor (00b4854c): 45 PASS, exit 0, at 2 CPUs (29.8 s) and 4 CPUs (30.2 s). focus-away-consumed and right-click print FIXED, and reactivated needs no second press.
+  - Head 23d9b43a1 is pushed with [skip ci]; the coordinator starts the hosted run with both architectures and macOS.
+  - Job 20261223-022302-cab9 removes a file the T583 copy left staged in my remote slot.
+- 2026-12-23T02:23Z The coordinator, 2026-12-23: the macOS check no longer needs the picture library (its verdict helpers come from a module without pictures), tried on the build machine with the library made unimportable. A third hosted run, both architectures and macOS, is started on 23d9b43a.
+  - With the popup keyboard fix's compositor (T583, 00b4854c) the part's two marked lines print FIXED and the part takes 30 s instead of 61, at 2 and at 4 processors, by the agent: so once T583 lands the marks go with no change here.
+- 2026-12-23T02:25Z T583 is on main (ef3e554d), per the coordinator (#3463). The T583 marks and retries are dropped locally, waiting for the coordinator's word to merge main and push:
+  - focus-away-consumed becomes a plain check;
+  - the right-click's second press and its KNOWN line go;
+  - reactivated's second press goes.
+  - Nothing pushed while hosted run 51229xxx on 23d9b43a1 is read.
+- 2026-12-23T02:26Z Correction to the entry above: the hosted run on 23d9b43a1 is 51227565212 (in progress), not the placeholder written there.
+- 2026-12-23T02:46Z The coordinator, 2026-12-23: the third hosted run (51227565212, 23d9b43a) failed in the unit job, on a test that guards how the checks' module is built and that the branch's build line no longer matches; and the macOS step, run for the first time, judged the menu in the window (seven lines pass) but not the popup itself (one line unjudged: the window under the point has no owner for the check).
+  - The coordinator's miss: the same unit failure was in the run before and was not seen, because a failed stage prints no FAIL line; the stage table is now read with the lines.
+  - Both are with the agent, with the merge of main and the two known marks to drop now that the popup keyboard fix is on main.
+- 2026-12-23T02:51Z Hosted run 51227565212 on 23d9b43a1 failed on two things (#3479).
+  - unit-pictures: packages/cli's test-hooks guard wanted suite.sh's old KIT_ADDON_FEATURES line. It now accepts test-hooks first, then our own crates' features.
+  - macOS: the menu in the window was judged (opens 20 of 20, escape, inside, keys, hover, press, outside), then 'UNJUDGED os.mac.window: the window at 656,352 is not ours (pid none)'.
+  - That point is the trigger, pressed 26 times before in the same run, so it is not a matter of coordinates or scale. The helper's top found no window at layer 0 containing it, and printed nothing more. The app was alive then: its trace has a focus loss a second after the last menu.
+  - Fix: when a window is not ours, the check now says what was on screen (the helper's new windows command: every window front to back, and ours that are off screen), with the app's state, its frame, the frontmost app and the time. A helper that does not build is a FAIL with the compiler's words.
+  - Also: merged main (T583), dropped T583's KNOWN marks and second presses, and brought overlays.md and ci.md up to date.
+  - Head 462c0ac50, pushed with [skip ci]. Waiting from now on remote run 20261223-025107-b9a0: packages/cli's npm test, the imports, and the part on the merged tree at 2 and 4 CPUs.

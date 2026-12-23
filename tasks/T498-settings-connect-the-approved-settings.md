@@ -5,7 +5,7 @@ status: queued
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T19:15Z
+updated: 2026-12-22T23:59Z
 parent: T118
 ---
 
@@ -27,3 +27,11 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-22T19:15Z Read D228 and the T556 proposal. For the design, model a battery source that can be unknown, unavailable, absent or reporting values. Reconnection must restore the actual state. Missing times, health or cycles stay unknown.
   - For sound, distinguish a missing output from an unavailable service. Show the last confirmed volume and mute state and keep refusal feedback separate.
   - The owner requested design only in T372. The layout and ordering of apps are still open. T570 will provide the framework sources. No live Settings change yet.
+- 2026-12-22T22:25Z Verified Kit T570 on main at f18dc3d3. The Settings controller can read useSystemValue(power.battery) from @rouge-kit/system. The earlier study called this source power.displayDevice.
+  - A missing helper leaves the value unknown. An unreachable power service gives noService. Working service with no battery gives isPresent false. Keep unavailable individual readings undefined and preserve a real zero.
+  - OS T571 will add the helper to the image after Files. T379 tracks history. T372 is still a design round and T118 keeps the choice of the next app open.
+- 2026-12-22T23:39Z Verified sound.output and useSystemWrite on main at 32af5281e. Keep the confirmed volume and mute values visible while writes are pending. Distinguish a missing output from an unavailable service.
+  - The volume read can exceed 1 with amplification. Writes accept 0 through 1. OS T571 has started adding the helper to the image. The Settings design remains with Kit in T372.
+- 2026-12-22T23:57Z Reviewed the local OS T571 branch at 6a24ee9a6. The pinned Kit package finds the helper beside the native module. Battery and sound each distinguish a missing device from an unavailable service.
+  - Sent OS two cases where the image check accepts a value the Settings package cannot use, a boolean protocol number and a numeric mute flag. OS has yet to run the check on an image.
+- 2026-12-22T23:59Z Verified both corrections on the local OS branch at de01772e7. The image check requires protocol 1 as an integer and mute as a boolean or null. OS reports 13 sample lines checked. Image timing remains unmeasured.

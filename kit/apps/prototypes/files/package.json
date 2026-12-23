@@ -6,7 +6,7 @@
   "license": "MIT",
   "description": "The Files prototype as a window of its own, over its fixture disk: the canvas's Files entries' component, for an image without the canvas (T304)",
   "kit": {
-    "id": "io.rouge.prototypes.Files",
+    "id": "com.rougeos.prototypes.Files",
     "name": "Files (prototype)",
     "hasWindow": true,
     "minSize": [840, 420],

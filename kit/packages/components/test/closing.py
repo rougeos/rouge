@@ -14,8 +14,10 @@ held write 30 ms after the event and writes why to a file, one throws. Checked:
   the log. With the app on the drawing thread, a handler that never returns holds the thread that
   would end the process: it is ended HELD_MARGIN_MS after the bound
   (crates/backend-rune/src/closing.rs).
-- **second-signal**: a second SIGTERM while the first waits ends the process at once, by the
-  signal, as it would have without the framework.
+- **third-signal**: with a handler that never settles, a second SIGTERM while the first waits is
+  the closing already under way (T579: under the app's unit the manager's stop follows the
+  release of its name), and a third ends the process at once, by the signal, as a second would
+  have without the framework.
 - **ignored**: an app started with SIGHUP ignored (as under `nohup`) still ends at a hang-up,
   with the event and its write: the runtime sets the inherited disposition back to its default
   before the framework's code runs.
@@ -167,15 +169,18 @@ def on_sway(work):
                   {"status": code, "ms": ms, "written": w})
         finally:
             a.stop()
-    a, out = start(work, "sway-second-signal", mode="never")
+    a, out = start(work, "sway-third-signal", mode="never")
     try:
         t = time.monotonic()
         os.kill(a.p.pid, signal.SIGTERM)
         time.sleep(0.05)
         os.kill(a.p.pid, signal.SIGTERM)
+        time.sleep(0.05)
+        kept = a.p.poll() is None
+        os.kill(a.p.pid, signal.SIGTERM)
         code, ms = ended(a, t)
-        check("closing.sway.second-signal", code == -signal.SIGTERM and ms is not None and ms < BOUND_MS,
-              {"status": code, "ms": ms})
+        check("closing.sway.third-signal", kept and code == -signal.SIGTERM and ms is not None and ms < BOUND_MS,
+              {"alive_after_second": kept, "status": code, "ms": ms})
     finally:
         a.stop()
 

@@ -253,6 +253,8 @@ jobs:
         }
         macos() {
           case "$1" in
+            # The system helper's own workspace: no part of the native module (system/README.md).
+            kit/system/*) return 1 ;;
             kit/*.rs|kit/*Cargo.toml|kit/Cargo.lock|kit/rust-toolchain.toml|kit/.cargo/*|\
             kit/crates/node-host/build-addon.sh|kit/tests/ci/renderer.sh|.github/workflows/kit.yml) return 0 ;;
           esac

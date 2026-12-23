@@ -34,7 +34,7 @@ pub struct WindowSpec {
     pub platform: PlatformBehavior,
     /// Whether the window keeps the platform's title bar or the app draws its own bar there.
     pub title_bar: TitleBar,
-    /// The app's id (reverse-DNS, `io.rouge.Tasks`): what the display server knows the app's windows by, and the first
+    /// The app's id (reverse-DNS, `com.rougeos.Tasks`): what the display server knows the app's windows by, and the first
     /// part of its shell surfaces' names. None: the platform's default.
     pub app_id: Option<String>,
     /// The app has no window: its tree's top-level `shell_surface` elements are surfaces attached
@@ -61,6 +61,26 @@ pub enum Claim {
     /// The app's name is held by a process that was not handed the launch, or that did not take
     /// it: the start ends with this line and a failing status.
     Refused(String),
+    /// The same, for a start that is the app's own unit and finds its name held by a process
+    /// outside it (a development copy; T579, [`crate::launch::is_held_elsewhere`]): the start
+    /// ends with this line and status 0, so that the service manager does not start it again
+    /// until its start limit and lock the app out once that process has gone.
+    Yielded(String),
+    /// Started by the bus (`--from-bus`), its first call was refused, and answered: the start
+    /// ends, successfully, having shown nothing and run none of the app's code (T558).
+    Answered,
+}
+
+/// What a start brings to [`Backend::claim`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Start {
+    /// This start's own launch; none for a start with no window (`--windowless`).
+    Own(Option<crate::launch::Launch>),
+    /// Started by the session's bus for a call it holds (`--from-bus`, which the app's unit
+    /// passes; docs/proposals/opens.md, option C): that call is the start's launch. With no call
+    /// within the bound (a start by hand of the unit), `otherwise`: an activate for an app with a
+    /// window to open, none for one started with no window.
+    FromBus { otherwise: Option<crate::launch::Launch> },
 }
 
 /// The window's title bar (docs/protocol.md, "The window's title bar").
@@ -299,10 +319,10 @@ pub trait Backend: Sync {
     fn closing_done(&self) {}
 
     /// Before any of the app's code runs (docs/app-structure.md, "Launches"): with `is_single`,
-    /// the app becomes its id's one process, or hands `own` (this start's launch) to the one that
-    /// is; as the first, `own` is the app's first launch event. Without a backend of its own:
-    /// the first, and no launch.
-    fn claim(&self, _id: Option<&str>, _own: Option<crate::launch::Launch>, _is_single: bool) -> Claim {
+    /// the app becomes its id's one process, or hands its own launch ([`Start`]) to the one that
+    /// is; as the first, that launch is the app's first launch event. Without a backend of its
+    /// own: the first, and no launch.
+    fn claim(&self, _id: Option<&str>, _start: Start, _is_single: bool) -> Claim {
         Claim::First
     }
 

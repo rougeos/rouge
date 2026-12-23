@@ -21,8 +21,9 @@ import { SystemMenu } from "./systemMenu.tsx";
 // Constants.
 //
 
-/** The bar's height in points: the prototype's, and the thickness the surface declares (main.tsx),
- *  so the space it reserves at the top of the screen. The Band's `h-7` below is the same 28 pt,
+/** The bar's height in points: the prototype's, and the part of the surface's thickness it
+ *  reserves at the top of the screen (main.tsx). It takes the pointer, the part of the surface
+ *  under it does not (T555). The Band's `h-7` below is the same 28 pt,
  *  so that the canvas, which has no surface, draws the bar at its height. */
 export const BAR_HEIGHT = 28;
 
@@ -76,7 +77,7 @@ export const TopBar: FC<TopBarProps> = props => {
   const { status } = props;
 
   return (
-    <Band role="group" aria-label={t`Menu bar`} testID="menu-bar">
+    <Band role="group" aria-label={t`Menu bar`} testID="menu-bar" takesPointer>
       <Start role="none">
         <SystemMenu />
         <FocusedAppName />

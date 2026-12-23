@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:49Z
+updated: 2026-12-22T23:59Z
 ---
 
 ## Goal
@@ -79,3 +79,19 @@ Could you look at the enterprise's settings for Actions (the budget, and the hos
 - 2026-12-22T18:32Z Measured 2026-12-22T18:30Z: 19 jobs running at once for the whole repository (two kit runs and one base run), no job waiting inside them, and eight whole kit runs waiting behind them with no job started. So the limit in practice is about 20 jobs at once, up from 11 earlier in the day; one kit run with both architectures at once is about 21 jobs.
   - The coordinator's answer on its own side: four landings that each waited for a run (T444, T541's fix, T547, T257's guard with the apps' fix) are merged onto main in one branch and checked by one run (kit/train-1222a, 51137026675); their four runs and two runs nobody asked for are cancelled. A red train names the part that failed, and that change comes off it.
 - 2026-12-22T18:49Z Main's run on 8f26d575 (51134513936): created 18:20Z, waited behind main's previous run until about 18:34Z, ended 18:48Z. On x86_64 the canvas switching check was not judged in three runs in a row today (a runner 1.5 to 2 times slower than its reference); it is judged on arm64 each time.
+- 2026-12-22T22:43Z The run on main owed for the day's landings made without a run of their own: kit run 51184573474 at a2bb079e (the menu bar's landing and all before it) and desktop run 51184538993 at 91b544f6, both read by the coordinator.
+  - Kit: every job green on both architectures, no failure; arm64 3054 checks passed, 20 known; x86_64 the same counts but for the 26 lines not judged by design under our compositor. Desktop: 2543 passed, none failed, one frame-time line not judged (the runner was loaded).
+  - Landed since and not yet seen merged by a run on main: the system values' first part (f18dc3d3, its own branch run read) and a comment and docs change. One more run on main follows the next landings.
+- 2026-12-22T23:36Z The owner, 2026-12-22, to the coordinator: "Have we seen the parallel job count rise as much as expected?"
+  - Measured at 23:35Z from GitHub's job records (1,996 jobs of the 110 latest runs; a job counted while a runner held it, sampled every five minutes; 'waiting' is a job made and not yet given a runner):
+  - Jobs at once while five or more waited, which is the limit in force: 3 to 7 in the hour from 13:00Z (after the change), up to 12 by 14:50Z, 19 by 15:50Z, 21 at 16:15Z, 30 by 17:05Z, 34 by 18:30Z.
+  - So it rose by about six an hour for five hours, as first measured.
+  - From 19:00Z on, almost nothing has waited (at most 5 jobs, once, at 20:10Z with 33 running): we have not asked for more than 33 at once since, so the limit now is 33 or more and cannot be read from our side.
+  - If the rise went on at the same rate it would be near 60 now; that is an extrapolation, not a measurement. The number on the account's page is the only direct reading.
+  - A correction: the 18:30Z entry above said 19 jobs at once; the fuller count gives 34 then.
+- 2026-12-22T23:47Z Compositor run on main, 51199689024 at 32af5281 (the day's landings through sound), read by the coordinator: parts 1 to 4 with 711, 706, 451 and 645 passes, the touchpad 30, no failure, no traceback. One line not judged, the frame time under six windows (the runner waited 14% of the time).
+- 2026-12-22T23:59Z The run on main owed for the evening's landings: kit run 51199684448 at 32af5281 (the unit fix T579, the compositor check's cleanup T578, the id move T533 and sound T570, merged), read by the coordinator.
+  - Every job green on both architectures and macOS, no failure: conformance 252, unit-pictures 891, behaviour 416, 497 (329 on x86_64, with the 26 lines not judged by design), 596 and 457.
+  - The handover lines (10) and the sound lines (44) are in it on both architectures, and no old id appears in any log.
+  - The first pill's on-time line (T577) was fixed on arm64 and known on x86_64 this time, the reverse of the last run: on software rendering it goes either way with the runner, as logged there.
+  - Landed since and docs only: the plan and the bar's README (3728e4d4, 78966be5).
