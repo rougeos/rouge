@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T05:16Z
+updated: 2026-12-23T05:30Z
 ---
 
 ## Goal
@@ -457,3 +457,12 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - the part at 2 and 4 CPUs.
 - 2026-12-23T05:13Z Run 20261223-051006-82d3 is waiting for a slot: 4th of 4 in the remote machine's line at 05:13Z (two kit jobs at once).
 - 2026-12-23T05:16Z The coordinator started hosted run ci all on 9c49004dd as overflow for the remote queue (#3667). The queued remote job stays; I read the hosted run with kit/tests/tools/ci.
+- 2026-12-23T05:30Z Hosted run 51254386181 on 9c49004dd, macOS: both paths judged on a hosted runner, the popup path for the first time.
+  - Window path: all PASS.
+  - Surface path: all PASS (it leaves the window at the bottom and at the right) but os.surface.closing.
+  - Why closing fails: Command-W with the popup menu open did not close the window. The renderer's macOS popup keyboard consumes every key but Command-Q/H/M/` and Command-Tab (rune-shell popup/mac_keyboard.rs).
+  - Both desktop lines show the dismissing press reached the desktop, as the renderer intends (popup/macos/input.rs).
+  - Asked the coordinator to rule on Command-W while a popup holds the keyboard. Proposed KNOWN for that line meanwhile.
+- 2026-12-23T05:30Z First hosted macOS run that judges the popup path (51254386181 on 9c49004d): every line passes on both paths but one. With a popup menu open, Command-W does not close the window (the renderer's macOS popup keyboard swallows every key but a few). Medians, view to first frame: 1.0 ms in the window, 11.6 ms in a surface of its own (20 each).
+  - Ruling by the coordinator: the two paths behave alike; fixed with the dismissing press in T621, on the fork. Here the line prints KNOWN naming T621.
+  - The press that dismisses a menu reaches the desktop on both paths; on the in-window path that cannot be closed.

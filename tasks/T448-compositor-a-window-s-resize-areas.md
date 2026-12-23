@@ -5,7 +5,8 @@ status: in-progress
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T05:29Z
+updated: 2026-12-23T05:30Z
+waiting: the owner
 preview: canvas kit/t448-preview: Window resize areas: try and tune
 ---
 
@@ -38,6 +39,15 @@ To see exactly where a window resizes, ask the Mac coordinator to turn the tint 
 ## Answer
 
 - 2026-12-23T05:05Z wrote: Can you show it to me in a preview canvas so that I can validate instead?
+
+## Thread
+
+- 2026-12-23T05:30Z agent, iteration 1: The window resize areas, to try and tune, in the preview canvas.
+  - Turn on Show Areas: the edges are tinted blue and the corners orange, as the compositor tints them.
+  - Drag an edge, then a corner from just outside its curve: the cursor turns to the resize cursor there, and the window follows.
+  - Then move the sliders and drag again; Reset to the Defaults goes back.
+  - The pointer and cursors are the Mac's; a real trackpad on the laptop is not represented. The last box gives the values in the compositor's own form.
+  - Your turn: are the areas right as they are (the defaults are what the compositor ships today), or which values do you want?
 
 ## Done when
 
@@ -177,3 +187,4 @@ To see exactly where a window resizes, ask the Mac coordinator to turn the tint 
 - 2026-12-23T05:29Z preview: canvas kit/t448-preview: Window resize areas: try and tune
 - 2026-12-23T05:29Z The preview entry is built on kit/t448-preview (0621a516): 'Window resize areas: try and tune', the compositor's rule ported and replayed against every one of its unit cases, with the areas tinted and the five values on sliders. The coordinator looked at its pictures (the areas follow the curve) and set the preview; the iteration goes to the owner's thread.
   - Not verified: the cursor following the hover live, and a drag at the canvas's zoom (no input on the Mac).
+- 2026-12-23T05:30Z Preview iteration 1 posted in the thread (branch head 2b326ca7); waiting on the owner.
