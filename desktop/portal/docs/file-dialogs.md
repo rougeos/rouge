@@ -40,7 +40,9 @@ Read, unless it says otherwise. These shape the rest.
 
 ## 3. Who may ask
 
-**This service's `FileChooser` interface** answers one caller: the connection that owns `org.freedesktop.portal.Desktop` at that moment. Anyone else gets `AccessDenied`. The same holds for `Close` on a request, which is another interface at another path.
+**This service's `FileChooser` interface** answers one caller: the connection that owns `org.freedesktop.portal.Desktop` at that moment. Anyone else gets the error for an interface that is not there. The same holds for `Close` on a request, which is another interface at another path.
+
+- **This is decided where a message is read from the bus,** before it can wait in the dialogs' queue. The same holds for answers: only one that is waited for, from the connection that was asked or from the bus itself, comes in. So nobody else can fill that queue, and hold up the other interfaces with it.
 
 - A sandboxed app cannot send to this name at all: the permission ceiling keeps the `org.freedesktop.impl.portal` names from it.
 - The check keeps mistakes out. It does not hold against a program of the person's outside a sandbox, and nothing here can: such a program can read the person's files without asking. The rule is [os/docs/service.md](../../../os/docs/service.md)'s, "Who is calling".
@@ -71,7 +73,13 @@ Alive  () -> (a(su) requests)
   - The app's own code answers, not the framework's bus thread, and first once Files is ready to take requests. When that code breaks off, the framework's half answers with what it knows itself.
 - **The id** is text that is never used twice: a random part made when the service starts, and a number. Files compares it whole and reads nothing in it.
 
-**None of the three starts Files.** The service has the bus start it first and waits until it owns its name. Files is then one connection, the name's owner at that moment, and every message of the request goes to that connection, marked not to start anything. If the name gets another owner, that Files has ended. So a request that is closed while Files starts was never sent.
+**None of the three starts Files.** The service has the bus start it first and waits until it owns its name. So a request that is closed while Files starts was never sent. Files is then one connection, the name's owner at that moment, and every message of the request goes to that connection, marked not to start anything.
+
+**If the name gets another owner, or none, that Files has ended,** also when its connection stays:
+
+- What it has gets 2 seconds, for an answer that is on its way. Then it ends with an error, and that connection gets the `Close`.
+- Meanwhile only that connection counts for it. What the next Files answers to `Alive` says nothing about it.
+- A request whose dialog the person had is not handed on to the next Files.
 
 **All three go out on one connection, in order,** so Files never gets a `Close` before its request. For that to help, the framework's half records a request as it takes `Choose` off the bus, before it queues or passes on anything.
 
@@ -108,7 +116,10 @@ Alive  () -> (a(su) requests)
 - **Several names to save (`SaveFiles`) are not offered at first** (decided, the kit coordinator): the front end can lose which answer belongs to which name (section 2). The service ends such a request at once. When it comes, the folder that the app names in it is dropped, for every app.
 - **The whole place of a save is on the screen**, before the person confirms, when the app named the folder (decided, the kit coordinator). A name alone does not say that a file would go to a folder of settings.
 - **No key and no click confirms in the first 500 ms** (decided, the kit coordinator) after the dialog is shown, and again after it gets the keyboard without a press on it. A key that was already down does not count. Otherwise an app could wait for a Return in its own window, ask, and have the next Return confirm a dialog nobody has seen.
-- **The arguments of a message are at most 512 KB,** whatever the single limits add up to. This service keeps to that where a message is read from the bus, by the length in its first 16 bytes: a longer one is read past without being kept, and gets an error. Our bus library would hold up to 128 MB first (read), and it lets us put that reading in its place (read). The header has the same limit by itself; past it nobody can be answered, for the header says who asked. The framework's half refuses arguments past the limit too.
+- **The arguments of a message are at most 512 KB,** whatever the single limits add up to. Both halves refuse more.
+  - This service takes 511 KB from the front end, for what it adds itself (the id, and some words) must fit too.
+  - It measures a message where it is read from the bus, by the length in its first 16 bytes. A longer one is read past without being kept, and gets an error. Our bus library would hold up to 128 MB first (read), and it lets us put that reading in its place (read).
+  - The header has the same limit by itself. Past it nobody can be answered, for the header says who asked.
 - **The answer to the front end has no such limit.** It can be some 13 MB: 1,000 addresses, in which each byte of a path can be three.
 
 ### The answer
@@ -123,7 +134,7 @@ Alive  () -> (a(su) requests)
 
 - **The order** of the items is the order in which the app gets them.
 - **An empty name** is the folder itself. It is right only where folders were asked for.
-- **What is there:** 0, nothing yet; 1, the item that device and inode name; 2, an item on a file system whose numbers name nothing for long (FAT, exFAT, some network folders). For 0 and 2 the numbers are 0. The service takes a 2 only where the file system is not one of those with lasting numbers (btrfs, ext4, XFS, tmpfs).
+- **What is there:** 0, nothing yet; 1, the item that device and inode name; 2, an item on a file system whose numbers name nothing for long (FAT, exFAT, some network folders). For 0 and 2 the numbers are 0. The service takes a 2 only where the file system is not one of those with lasting numbers (btrfs, ext4, XFS, tmpfs). One that does not say what it is counts as one of those.
 - **At most 1,000 items.** The dialog has to say so before the person confirms.
 - **An answer that breaks one of these rules** ends the request with an error. A `filter` past the end of the list is only passed over.
 
@@ -179,6 +190,8 @@ The asking app is told the same for all that end it. The log says which one it w
 - The item is a plain file, or a folder where folders were asked for, with the device and inode that Files gave, if it gave any. For a new name: nothing is there.
 - The person can read it. For a save, the person can write the file that is replaced, or add a file to the folder if the name is new. This is asked through the open folder: this service's own view of the home folder is read-only. It gives the right answer there, also for a file the person may use only through a group (section 10); on the image it is **still to be seen**.
 - The number of items fits the request.
+
+**A folder that is moved in this moment** is still the folder the person chose, and the file belongs in it. So the app gets the place it has now, and that is no error (accepted; asked by an outside reader).
 
 If one of these fails, the whole request ends with an error. An answer is never given in part.
 
@@ -256,8 +269,8 @@ The service keeps one record for each request, in one place, changed by one task
 - **`Close` goes to the connection that has the request,** also when Files' name is another one's by now.
 - **`Close` can come right behind its request,** on another interface and another path. So both go through one place, in the order they arrive, and no object is made for a request. A request's path is free for the next one as soon as `Close` is answered.
 - **The front end's call is always answered,** also after `Close`, so that nothing waits there.
-- **At most** 8 requests for one app and 16 in all. All apps with no id share one app's part. One more ends at once.
-- **An app that asks too often is refused at once,** without Files: more than 4 requests at a stroke, then more than one a second. So one app cannot keep Files or this service busy with requests it closes again.
+- **At most** 8 requests for one app and 16 in all. All apps with no id share one app's part. One more ends at once. So two names that a program outside a sandbox makes up can fill all 16: accepted, for the person sees the dialogs.
+- **An app that asks too often is refused at once,** without Files: more than 4 requests at a stroke, then more than one a second. So one app cannot keep Files or this service busy with requests it closes again. 64 apps are counted at a time, each by itself. New names beyond that count as one app together, and those that were there keep their own count.
 - **When this service ends,** the front end tells the apps, and Files sees the name go and closes its dialogs. A request does not survive a restart of the service.
 - **Before the session is up,** or after it, there is nobody to choose: Files cannot start, and the request ends as a start that failed.
 - **A bus that takes nothing for 10 seconds** ends this program, and it is started again. Until then nothing of it could go on: no answer, no end, no question.
@@ -315,7 +328,7 @@ The service keeps one record for each request, in one place, changed by one task
 **Who can hold up whom:**
 
 - **All of it is read from one connection.** A flood of any kind slows down every caller, and stops none (measured, section 10).
-- **At most 32 messages** wait for the dialogs' task, and past them nothing more is read from the bus until it has caught up. It waits for nothing itself but the bus.
+- **At most 32 messages** wait for the dialogs' task, all of them the front end's, the bus's, or Files' answers (section 3). Past them nothing more is read from the bus until it has caught up. It waits for nothing itself but the bus.
 
 ## 10. Checks
 

@@ -11,7 +11,7 @@ mod request;
 use std::collections::HashMap;
 use std::hash::{BuildHasher, RandomState};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use tokio::sync::mpsc;
@@ -22,7 +22,7 @@ use zbus::{Connection, Message};
 
 use self::look::{Answer, Choice, Found, Progress};
 use self::request::{Kind, Request};
-use crate::bus::{BUS, Concerns, is_answer, is_from_bus};
+use crate::bus::{BUS, is_from_bus};
 use crate::{PATH, say};
 
 const CHOOSER: &str = "org.freedesktop.impl.portal.FileChooser";
@@ -72,6 +72,8 @@ const MAX_REQUESTS_OF_ONE: usize = 8;
 /// An app may ask this often: some at a stroke, and then one in this time.
 const AT_A_STROKE: u32 = 4;
 const ONE_IN: Duration = Duration::from_secs(1);
+/// So many apps are counted each by itself.
+const MAX_APPS: usize = 64;
 /// How many entries are read at the same time. Each holds a thread while its disk does not answer.
 const MAX_ENTRIES: usize = 4;
 /// The same trouble is said once in this time.
@@ -80,29 +82,89 @@ const SAID_ONCE_IN: Duration = Duration::from_secs(10);
 /// What the dialogs' task waits for.
 #[derive(Debug)]
 pub enum Event {
-    Bus(Message),
+    /// The front end calls.
+    Called(Message),
+    /// One of `FRONT_END` and `FILES` has changed hands.
+    Named(&'static str, Option<String>),
+    /// The answer to a call of the dialogs' own, by the call's number.
+    Answered(Call, u32, Message),
     /// A look has ended.
     Looked(u64, Result<Found, &'static str>),
     /// An app's entry has been read: whether it only shows files.
     Entry(u64, bool),
 }
 
-/// Whether a message is for the dialogs. Of what the bus itself answers, the library needs its part
-/// too.
-pub fn concerns(message: &Message) -> Concerns {
-    let header = message.header();
-    match message.message_type() {
-        Type::MethodCall if header.interface().is_some_and(|name| [CHOOSER, REQUEST].contains(&name.as_str())) => Concerns::Dialogs,
-        Type::Signal if is_from_bus(message) && header.member().is_some_and(|name| name == "NameOwnerChanged") => Concerns::Dialogs,
-        Type::MethodReturn | Type::Error if is_from_bus(message) => Concerns::Both,
-        Type::MethodReturn | Type::Error => Concerns::Dialogs,
-        _ => Concerns::Nobody,
+/// What decides, where a message is read, whether it comes to the dialogs. It knows who may ask and
+/// whose answers are waited for, as of the message before: so nobody else's comes into their queue.
+#[derive(Debug, Clone, Default)]
+pub struct Gate(Arc<Mutex<Expected>>);
+
+#[derive(Debug, Default)]
+struct Expected {
+    front_end: Option<String>,
+    /// What waits for an answer, by the call's number, and whose.
+    calls: HashMap<u32, (Call, String)>,
+}
+
+impl Gate {
+    /// None: it is for the bus library, which answers a call it knows nothing of with an error.
+    pub fn admit(&self, message: &Message) -> Option<Event> {
+        let header = message.header();
+        let sender = header.sender().map(|sender| sender.as_str());
+        let mut expected = self.lock();
+        match message.message_type() {
+            Type::MethodCall => {
+                let is_ours = [CHOOSER, REQUEST].contains(&header.interface()?.as_str());
+                (is_ours && sender.is_some() && sender == expected.front_end.as_deref()).then(|| Event::Called(message.clone()))
+            }
+            Type::Signal if is_from_bus(message) && header.member()? == "NameOwnerChanged" => {
+                let body = message.body();
+                let (name, _, owner) = body.deserialize::<(&str, &str, &str)>().ok()?;
+                let name = [FRONT_END, FILES].into_iter().find(|known| *known == name)?;
+                let owner = (!owner.is_empty()).then(|| owner.to_owned());
+                if name == FRONT_END {
+                    expected.front_end.clone_from(&owner);
+                }
+                Some(Event::Named(name, owner))
+            }
+            Type::MethodReturn | Type::Error => {
+                let serial = header.reply_serial()?.get();
+                // The bus answers for who is gone. Nobody else answers for another.
+                let (call, _) = expected.calls.get(&serial).filter(|(_, whose)| is_from_bus(message) || sender == Some(whose))?;
+                let call = *call;
+                expected.calls.remove(&serial);
+                if call == Call::OwnerOf(FRONT_END) {
+                    expected.front_end = owner(message);
+                }
+                Some(Event::Answered(call, serial, message.clone()))
+            }
+            Type::Signal => None,
+        }
     }
+
+    /// Said before the call is sent.
+    fn expect(&self, serial: u32, call: Call, whose: &str) {
+        self.lock().calls.insert(serial, (call, whose.into()));
+    }
+
+    /// Their answers are not waited for any more.
+    fn forget(&self, is_over: impl Fn(u32, Call) -> bool) {
+        self.lock().calls.retain(|serial, (call, _)| !is_over(*serial, *call));
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Expected> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Who has a name, by the bus's answer. An error says that nobody has.
+fn owner(answer: &Message) -> Option<String> {
+    (answer.message_type() == Type::MethodReturn).then(|| answer.body().deserialize().ok()).flatten()
 }
 
 /// What an answer is to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Call {
+pub enum Call {
     /// Following who holds a name.
     Follow,
     OwnerOf(&'static str),
@@ -226,8 +288,7 @@ pub struct Dialogs {
     last: u64,
     /// Makes an id one that no earlier run of this program has used.
     run: u64,
-    /// What waits for an answer, and whose.
-    calls: HashMap<u32, (Call, String)>,
+    gate: Gate,
     out: Vec<Message>,
     apps: Apps,
     /// By the request each is for.
@@ -241,7 +302,7 @@ type Failure = Box<dyn std::error::Error>;
 
 impl Dialogs {
     /// Ready to be asked: it knows who the front end is, and who Files.
-    pub async fn new(connection: Connection, events: mpsc::Receiver<Event>, tell: mpsc::Sender<Event>) -> Result<Self, Failure> {
+    pub async fn new(connection: Connection, gate: Gate, events: mpsc::Receiver<Event>, tell: mpsc::Sender<Event>) -> Result<Self, Failure> {
         let mut dialogs = Self {
             connection,
             events,
@@ -251,7 +312,7 @@ impl Dialogs {
             requests: HashMap::new(),
             last: 0,
             run: RandomState::new().hash_one(0),
-            calls: HashMap::new(),
+            gate,
             out: Vec::new(),
             apps: Apps::default(),
             looks: HashMap::new(),
@@ -265,9 +326,13 @@ impl Dialogs {
             dialogs.ask_bus(Call::Follow, "AddMatch", &rule)?;
             dialogs.ask_bus(Call::OwnerOf(name), "GetNameOwner", &name)?;
         }
-        while dialogs.calls.values().any(|(call, _)| matches!(call, Call::Follow | Call::OwnerOf(_))) {
+        let mut unknown = 4_u32;
+        while unknown > 0 {
             dialogs.send().await?;
             let Some(event) = dialogs.events.recv().await else { return Err("the bus says nothing any more".into()) };
+            if matches!(event, Event::Answered(Call::Follow | Call::OwnerOf(_), ..)) {
+                unknown = unknown.saturating_sub(1);
+            }
             dialogs.take(event, Instant::now())?;
         }
         Ok(dialogs)
@@ -309,9 +374,9 @@ impl Dialogs {
 
     fn take(&mut self, event: Event, now: Instant) -> Result<(), Failure> {
         match event {
-            Event::Bus(message) if is_answer(&message) => self.answered(&message, now)?,
-            Event::Bus(message) if message.message_type() == Type::Signal => self.owner_changed(&message, now)?,
-            Event::Bus(message) => self.called(&message, now)?,
+            Event::Called(message) => self.called(&message, now)?,
+            Event::Named(name, owner) => self.has_name(name, owner, now)?,
+            Event::Answered(call, serial, message) => self.answered(call, serial, &message, now)?,
             Event::Looked(id, found) => self.looked(id, found)?,
             Event::Entry(id, only_shows) => {
                 if let Some(open) = self.requests.get_mut(&id) {
@@ -326,10 +391,6 @@ impl Dialogs {
 
     fn called(&mut self, call: &Message, now: Instant) -> zbus::Result<()> {
         let header = call.header();
-        let sender = header.sender().map(|sender| sender.as_str());
-        if sender.is_none() || sender != self.front_end.as_deref() {
-            return self.refuse(call, "org.freedesktop.DBus.Error.AccessDenied", "Only the portal's front end is served");
-        }
         let path = header.path().map(|path| path.as_str()).unwrap_or_default();
         let member = header.member().map(|name| name.as_str()).unwrap_or_default();
         if header.interface().is_some_and(|name| name == REQUEST) {
@@ -396,23 +457,12 @@ impl Dialogs {
 
     // ---- What Files and the bus answer.
 
-    fn answered(&mut self, message: &Message, now: Instant) -> Result<(), Failure> {
-        let header = message.header();
-        let Some(serial) = header.reply_serial().map(|serial| serial.get()) else { return Ok(()) };
-        let Some((call, whose)) = self.calls.get(&serial).cloned() else { return Ok(()) };
-        // The bus answers for who is gone. Nobody else answers for another.
-        if !is_from_bus(message) && header.sender().is_none_or(|sender| sender.as_str() != whose) {
-            return Ok(());
-        }
-        self.calls.remove(&serial);
+    fn answered(&mut self, call: Call, serial: u32, message: &Message, now: Instant) -> Result<(), Failure> {
         let is_error = message.message_type() == Type::Error;
         match call {
             Call::Follow if is_error => return Err("the bus does not say who holds which name".into()),
             Call::Follow => {}
-            Call::OwnerOf(name) => {
-                let owner = if is_error { None } else { Some(message.body().deserialize::<String>()?) };
-                self.has_name(name, owner, now)?;
-            }
+            Call::OwnerOf(name) => self.has_name(name, owner(message), now)?,
             Call::Start => {
                 self.files.is_starting = false;
                 // Without an error its name comes, or has come.
@@ -427,13 +477,12 @@ impl Dialogs {
     }
 
     fn is_alive(&mut self, message: &Message, serial: u32, now: Instant) -> zbus::Result<()> {
-        // Whatever it was asked before that needs no answer any more.
-        let known = self.files.asked.iter().take_while(|(asked, _)| *asked != serial).count().saturating_add(1);
-        let later = self.files.asked.split_off(known.min(self.files.asked.len()));
-        for (older, _) in std::mem::replace(&mut self.files.asked, later) {
-            self.calls.remove(&older);
-        }
+        // An older question, whose answer came behind a newer one's, or one to an earlier Files.
+        let Some(place) = self.files.asked.iter().position(|(asked, _)| *asked == serial) else { return Ok(()) };
+        let known: Vec<u32> = self.files.asked.drain(..=place).map(|(asked, _)| asked).collect();
+        self.gate.forget(|serial, _| known.contains(&serial));
         self.files.answered = Some(now);
+        let owner = self.files.owner.clone().unwrap_or_default();
         let says_ending = message.header().error_name().is_some_and(|error| error == ENDING);
         let listed = match message.body().deserialize::<Vec<(String, u32)>>() {
             Ok(listed) => {
@@ -458,6 +507,10 @@ impl Dialogs {
         let mut lost = Vec::new();
         for (id, open) in &mut self.requests {
             let Stage::Asked(asked) = &mut open.stage else { continue };
+            // It says nothing of what an earlier Files has.
+            if asked.owner != owner {
+                continue;
+            }
             match listed.get(&name(self.run, *id)).map(|number| At::read(*number)) {
                 Some(at) => {
                     if at == At::HandingOver && asked.at != at {
@@ -473,10 +526,9 @@ impl Dialogs {
             self.fail(id, "Files has lost the request", now)?;
         }
         // A dialog that nobody waits for: its `Close` was lost, or came before the dialog.
-        let Some(owner) = &self.files.owner else { return Ok(()) };
         for other in listed.into_keys() {
             if !self.requests.iter().any(|(id, open)| matches!(open.stage, Stage::Asked(_)) && name(self.run, *id) == other) {
-                self.out.push(to_files(owner, "Close", true, &other)?);
+                self.out.push(to_files(&owner, "Close", true, &other)?);
             }
         }
         Ok(())
@@ -539,15 +591,6 @@ impl Dialogs {
 
     // ---- Who holds which name.
 
-    fn owner_changed(&mut self, message: &Message, now: Instant) -> zbus::Result<()> {
-        let body = message.body();
-        let Ok((name, _, owner)) = body.deserialize::<(&str, &str, &str)>() else { return Ok(()) };
-        match [FRONT_END, FILES].into_iter().find(|known| *known == name) {
-            Some(name) => self.has_name(name, (!owner.is_empty()).then(|| owner.into()), now),
-            None => Ok(()),
-        }
-    }
-
     fn has_name(&mut self, name: &str, owner: Option<String>, now: Instant) -> zbus::Result<()> {
         if name == FRONT_END {
             if self.front_end != owner {
@@ -563,7 +606,7 @@ impl Dialogs {
         }
         let is_starting = self.files.is_starting;
         let gone = std::mem::replace(&mut self.files, Files { owner, is_starting, ..Files::default() });
-        self.calls.retain(|_, (call, _)| *call != Call::Alive);
+        self.gate.forget(|_, call| call == Call::Alive);
         let Some(gone) = gone.owner else { return Ok(()) };
         let mut failed = Vec::new();
         for (id, open) in &mut self.requests {
@@ -633,7 +676,7 @@ impl Dialogs {
                 let message = to_files(&owner, "Choose", false, &(name(self.run, id), kind, details))?;
                 let until = after(open.started, UNTIL_SHOWN);
                 open.stage = Stage::Asked(Asked { owner: owner.clone(), listed: now, at: At::Preparing, until, is_last: false });
-                self.calls.insert(message.primary_header().serial_num().get(), (Call::Choose(id), owner.clone()));
+                self.gate.expect(message.primary_header().serial_num().get(), Call::Choose(id), &owner);
                 self.out.push(message);
             }
         }
@@ -647,7 +690,7 @@ impl Dialogs {
         let Some(owner) = self.files.owner.clone() else { return Ok(()) };
         let message = to_files(&owner, "Alive", false, &())?;
         let serial = message.primary_header().serial_num().get();
-        self.calls.insert(serial, (Call::Alive, owner));
+        self.gate.expect(serial, Call::Alive, &owner);
         self.out.push(message);
         self.files.asked.push((serial, now));
         Ok(())
@@ -758,7 +801,7 @@ impl Dialogs {
         if let Some(look) = self.looks.get(&id) {
             look.progress.stop();
         }
-        self.calls.retain(|_, (call, _)| *call != Call::Choose(id));
+        self.gate.forget(|_, call| call == Call::Choose(id));
         self.out.push(open.answer.build(&(response, results))?);
         Ok(())
     }
@@ -788,7 +831,7 @@ impl Dialogs {
 
     fn ask_bus(&mut self, call: Call, member: &'static str, body: &(impl serde::Serialize + DynamicType)) -> zbus::Result<()> {
         let message = Message::method_call("/org/freedesktop/DBus", member)?.destination(BUS)?.interface(BUS)?.build(body)?;
-        self.calls.insert(message.primary_header().serial_num().get(), (call, BUS.into()));
+        self.gate.expect(message.primary_header().serial_num().get(), call, BUS);
         self.out.push(message);
         Ok(())
     }
@@ -845,13 +888,30 @@ impl Apps {
     /// Each request moves an app's time on by one step. It may be some steps ahead, and no more.
     fn may_ask(&mut self, app: &str, now: Instant) -> bool {
         self.0.retain(|_, time| *time > now);
+        // Only a program outside a sandbox can make up ids. When it has made up this many, all new
+        // ones count as one, under what is no app's id, and those that were there keep their own.
+        let app = if self.0.contains_key(app) || self.0.len() < MAX_APPS { app } else { "/" };
         let time = self.0.get(app).copied().unwrap_or(now);
-        let most = after(now, ONE_IN.saturating_mul(AT_A_STROKE.saturating_sub(1)));
-        // Only a program outside a sandbox can make up ids, and then it holds up nobody for long.
-        if time > most || self.0.len() >= MAX_REQUESTS.saturating_mul(4) {
+        if time > after(now, ONE_IN.saturating_mul(AT_A_STROKE.saturating_sub(1))) {
             return false;
         }
         self.0.insert(app.into(), after(time, ONE_IN));
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn made_up_apps_do_not_keep_out_the_others() {
+        let (mut apps, now) = (Apps::default(), Instant::now());
+        assert!(apps.may_ask("org.example.Mail", now));
+        let served = (0..1000).filter(|number| apps.may_ask(&format!("made.up{number}"), now)).count();
+        assert_eq!(served, MAX_APPS - 1 + 4, "each new one by itself, and then all together as one");
+        assert!((0..3).all(|_| apps.may_ask("org.example.Mail", now)), "one that was there has its own count");
+        assert!(!apps.may_ask("org.example.Mail", now));
+        assert!(apps.may_ask("org.example.New", after(now, ONE_IN)));
     }
 }

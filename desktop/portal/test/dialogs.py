@@ -323,6 +323,21 @@ def tells(desk):
     first = dialog.id
     save, dialog = desk.show("SaveFile", options={"current_name": GLib.Variant("s", "Report.pdf"), "current_file": GLib.Variant("ay", b"/a/Old.pdf\0")}, app="", parent="x11:12", title="")
     check("a Save, with no app's name and no words", (dialog.kind, dialog.details) == ("save", {"app": "", "modal": True, "name": "Report.pdf", "file": list(b"/a/Old.pdf")}), dialog.details)
+    # The longest that is served: what is added to it for Files stays within Files' own limit.
+    def size(message):
+        return int.from_bytes(message.to_blob(Gio.DBusCapabilityFlags.NONE)[4:8], "little")
+    patterns = [(0, "p" * 255)] * 1981
+    for last in range(1, 256, 8):
+        options = {"filters": GLib.Variant("a(sa(us))", [("", patterns + [(0, "p" * last)])])}
+        message = Gio.DBusMessage.new_method_call(NAME, PATH, CHOOSER, "OpenFile")
+        message.set_body(GLib.Variant("(osssa{sv})", ("/a", "org.example.App999", "wayland:w1", "Attach", options)))
+        if size(message) > 511 * 1024 - 8:
+            break
+    long, dialog = desk.show(options=options, handle="/a", app="org.example.App999")
+    sent = size(dialog.invocation.get_message())
+    check("the longest request reaches Files, and is not too long for it", 511 * 1024 - 8 < size(message) <= 511 * 1024 < 512 * 1024 and sent <= 512 * 1024, (size(message), sent))
+    dialog.end("canceled")
+    desk.ended(long)
     desk.bus.stop()
     desk.until(lambda: asked.result and save.result)
     asked, dialog = desk.show()
@@ -338,8 +353,22 @@ def refuses(desk):
     for method, path, interface in (("OpenFile", PATH, CHOOSER), ("Close", asked.handle, REQUEST)):
         arguments = GLib.Variant("(osssa{sv})", ("/a", "", "", "", {})) if method == "OpenFile" else None
         seen = refused(lambda: stranger.call_sync(NAME, path, interface, method, arguments, None, 0, 5000, None))
-        check(f"{method} by who is not the front end: refused", seen is not None and seen[0].endswith("AccessDenied"), seen)
+        # As for anything that this program does not have: its dialogs hear nothing of it.
+        check(f"{method} by who is not the front end: refused", seen is not None and seen[0].endswith(("UnknownInterface", "UnknownObject", "UnknownMethod")), seen)
     check("and the request goes on", asked.result is None and dialog.is_open)
+    # Whoever knows a call's number can write an answer to it, but not as another connection.
+    unique, = desk.front.call_sync(*BUS, "GetNameOwner", GLib.Variant("(s)", (NAME,)), None, 0, 5000, None).unpack()
+    for number in range(1, 200):
+        for answer in (GLib.Variant("(sa{sv})", ("canceled", {})), GLib.Variant("(a(su))", ([],)), GLib.Variant("(s)", (stranger.get_unique_name(),))):
+            forged = Gio.DBusMessage()
+            forged.set_message_type(Gio.DBusMessageType.METHOD_RETURN)
+            forged.set_destination(unique)
+            forged.set_reply_serial(number)
+            forged.set_body(answer)
+            stranger.send_message(forged, Gio.DBusSendMessageFlags.NONE)
+    stranger.flush_sync(None)
+    desk.wait(0.5)
+    check("answers of who was not asked are passed over", asked.result is None and dialog.is_open, asked.result)
     again = Asked(desk, handle=asked.handle)
     check("the path of a request that is open, used for another: ended", desk.ended(again) == ENDED and asked.result is None, again.result)
     count = len(desk.files.dialogs)
@@ -348,6 +377,7 @@ def refuses(desk):
         ("several names to save", "SaveFiles", {}),
         ("257 filters", "OpenFile", {"filters": GLib.Variant("a(sa(us))", [("a", [])] * 257)}),
         ("a filter that is a number", "OpenFile", {"filters": GLib.Variant("u", 1)}),
+        ("a message of 512 KB", "OpenFile", {"note": GLib.Variant("s", "n" * 523_500)}),
         ("a message of 600 KB", "OpenFile", {"note": GLib.Variant("s", "n" * 600_000)}),
         ("a message of 60 MB", "SaveFile", {"note": GLib.Variant("s", "n" * 60_000_000)}),
     ):
@@ -594,6 +624,20 @@ def goes(desk):
             one.choose(desk.folder, "one.txt")
         check("and serves them", (desk.ended(asked), desk.ended(beside)) == (DONE, DONE), (asked.result, beside.result))
 
+    # It says so to the very first question, before it has got a request.
+    desk.files.end()
+    desk.wait(0.1)
+    desk.next = lambda: Files(desk, error=ERROR + "Ending")
+    asked = Asked(desk)
+    desk.until(lambda: desk.files.heard and not desk.files.connection.is_closed())
+    old, desk.next = desk.files, lambda: Files(desk)
+    desk.wait(0.5)
+    check("quitting before it was ready: the request waits", asked.result is None and old.heard == ["Alive"], (asked.result, old.heard))
+    old.end()
+    desk.until(lambda: desk.files is not old and desk.files.dialogs)
+    desk.files.dialogs[0].choose(desk.folder, "one.txt")
+    check("and the next one serves it", desk.ended(asked) == DONE, asked.result)
+
     # The answer and the loss of the name, the other way around.
     desk.files.shows = False
     asked, dialog = desk.show()
@@ -609,6 +653,29 @@ def goes(desk):
     desk.files.give_up_name()
     check("it gives up its name and says nothing more: an error soon", desk.ended(asked) == ENDED and 1 < asked.seconds < 4, f"{asked.seconds:.1f} s")
     check("and its dialog is closed", desk.until(lambda: not dialog.is_open, AT_ONCE), desk.files.closed)
+    # What it has is its own, whatever the next one says.
+    first = desk.files = Files(desk)
+    asked, dialog = desk.show()
+    desk.wait(0.3)
+    first.give_up_name()
+    second = desk.files = Files(desk)
+    second.dialogs.append(claimed := Dialog(second, GLib.Variant("(ssa{sv})", (dialog.id, "open", {})), None))
+    claimed.end = lambda *_: None
+    beside = Asked(desk)
+    check("the next Files says that it has the request: an error all the same", desk.ended(asked) == ENDED and 1 < asked.seconds < 4, asked.result)
+    second.dialogs[-1].end("canceled")
+    desk.ended(beside)
+    first.end()
+    second.end()
+    desk.wait(0.1)
+    first = desk.files = Files(desk)
+    asked, dialog = desk.show()
+    desk.wait(0.3)
+    first.give_up_name()
+    desk.wait(0.2)
+    dialog.fail("Ending")
+    check("the person had the dialog, and it says that it is ending without its name: an error, and no second dialog", desk.ended(asked) == ENDED and desk.files is first, asked.result)
+    first.end()
     old.end()
     desk.files.end()
 
@@ -748,11 +815,12 @@ def shows_nothing(desk):
 
 def stalls(desk):
     """A bus that takes nothing any more: this program can tell nobody anything, and starts anew."""
+    asked, dialog = desk.show()
+    desk.wait(0.3)
     pid, daemon = desk.bus.pid(), desk.bus.daemon.pid
     os.kill(pid, signal.SIGSTOP)
-    for _ in range(100):  # their answers are more than the bus can be sent at a time
+    for _ in range(170):  # their answers are more than the bus can be sent at a time
         desk.front.call(NAME, PATH, "org.freedesktop.DBus.Introspectable", "Introspect", None, None, 0, 60000, None, None)
-    asked = [Asked(desk, "SaveFiles") for _ in range(60)]
     desk.wait(1)
     os.kill(daemon, signal.SIGSTOP)
     os.kill(pid, signal.SIGCONT)
@@ -761,11 +829,13 @@ def stalls(desk):
     try:
         desk.until(lambda: not runs(), 20)
         seconds = time.monotonic() - start
-        check("the bus stands still: the program ends after 10 s", not runs() and 9 < seconds < 13, f"{seconds:.1f} s")
     finally:
         os.kill(daemon, signal.SIGCONT)
+    # The next thing it has to say is the question to Files, which is at most 5 s later.
+    check("the bus stands still with a request open: the program ends", not runs() and 9 < seconds < 17, f"{seconds:.1f} s")
     check("and says why", "takes nothing any more" in desk.log(), desk.log()[-300:])
-    check("nobody waits for an answer", desk.until(lambda: all(one.result for one in asked)), [one.result for one in asked][-3:])
+    check("the app does not wait on", desk.until(lambda: asked.result), asked.result)
+    dialog.end("canceled")
     asked, dialog = desk.show()
     dialog.choose(desk.folder, "one.txt")
     check("the bus goes on: the next request is served", desk.ended(asked) == DONE, asked.result)
@@ -819,6 +889,10 @@ def disks(desk):
         asked, dialog = desk.show("SaveFile")
         dialog.end("chosen", {"items": GLib.Variant("a(uayutt)", [(0, b"new", 0, 0, 0)])}, [opened[0]])
         check("and a new name beside them", desk.ended(asked) == DONE, asked.result)
+        places[0].is_nameless = True
+        asked, _ = choose(0, 1)
+        check("a disk that does not say what it is: its files have to be named by number", desk.ended(asked) == ENDED, asked.result)
+        places[0].is_nameless = False
         places[1].delay = 0.012
         asked, start = choose(1, 1000, several)
         check("a thousand files on a slow disk: all of them", desk.ended(asked, 35) == DONE and len(asked.result[1]["uris"]) == 1000 and time.monotonic() - start > 6, f"{time.monotonic() - start:.1f} s")

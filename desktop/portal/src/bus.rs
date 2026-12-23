@@ -3,9 +3,10 @@
 //! - **It is measured before it is kept.** The bus library holds up to 128 MB for one message. Here a
 //!   body past `LONGEST` is read past, and the library gets the message without it. So its sender is
 //!   refused like any other whose arguments do not fit.
-//! - **What concerns the file dialogs goes to them in one queue**, in the order the bus has it: calls,
-//!   answers, and who holds which name. So a `Close` right behind its request, or a name that changes
-//!   hands before an answer, is never seen the other way around.
+//! - **What the file dialogs wait for goes to them in one queue**, in the order the bus has it: the
+//!   front end's calls, answers, and who holds which name. So a `Close` right behind its request, or a
+//!   name that changes hands before an answer, is never seen the other way around. Nobody else's
+//!   message is in it (`Gate`), so nobody else can fill it: then nothing more would be read.
 use std::fmt::Display;
 use std::io;
 use std::os::fd::OwnedFd;
@@ -20,12 +21,12 @@ use zbus::connection::Builder;
 use zbus::connection::socket::{ReadHalf, Socket, Split};
 use zbus::export::async_trait::async_trait;
 use zbus::fdo::ConnectionCredentials;
-use zbus::message::Type;
 
-use crate::dialogs::{self, Event};
+use crate::dialogs::{Event, Gate};
 
-/// The longest message that is kept, its header not counted.
-const LONGEST: usize = 512 * 1024;
+/// The longest arguments that are kept. Files takes 512 KB, and asking it adds some words to an app's
+/// own: less than this leaves for them.
+const LONGEST: usize = 511 * 1024;
 /// How much of a message that is not kept is read at a time.
 const PASSED: usize = 64 * 1024;
 /// The part of a message that says how long the rest is.
@@ -34,13 +35,13 @@ const START: usize = 16;
 /// The bus's own name, as the sender of what it says itself.
 pub const BUS: &str = "org.freedesktop.DBus";
 
-/// A connection still to be built. What concerns the file dialogs goes to `dialogs`.
-pub async fn connect(dialogs: mpsc::Sender<Event>) -> Result<Builder<'static>, Box<dyn std::error::Error>> {
+/// A connection still to be built. What the gate admits goes to `dialogs`.
+pub async fn connect(gate: Gate, dialogs: mpsc::Sender<Event>) -> Result<Builder<'static>, Box<dyn std::error::Error>> {
     let address = Address::session()?;
     let Transport::Unix(unix) = address.transport() else { return Err(not_ours(&address)) };
     let UnixSocket::File(path) = unix.path() else { return Err(not_ours(&address)) };
     let (read, write) = UnixStream::connect(path).await?.into_split();
-    let read = Read { messages: Measured { socket: read, early: Vec::new(), early_files: Vec::new(), left: 0, passed: 0 }, dialogs };
+    let read = Read { messages: Measured { socket: read, early: Vec::new(), early_files: Vec::new(), left: 0, passed: 0 }, gate, dialogs };
     Ok(Builder::socket(Halves(read, write)))
 }
 
@@ -63,6 +64,7 @@ impl Socket for Halves {
 #[derive(Debug)]
 struct Read {
     messages: Measured,
+    gate: Gate,
     dialogs: mpsc::Sender<Event>,
 }
 
@@ -74,15 +76,9 @@ impl ReadHalf for Read {
         self.messages.early_files.append(early_files);
         loop {
             let message = self.messages.receive_message(number, &mut Vec::new(), &mut Vec::new()).await?;
-            match dialogs::concerns(&message) {
-                Concerns::Nobody => return Ok(message),
-                Concerns::Both => {
-                    let _ = self.dialogs.send(Event::Bus(message.clone())).await;
-                    return Ok(message);
-                }
-                // When the dialogs are gone the program is ending.
-                Concerns::Dialogs => drop(self.dialogs.send(Event::Bus(message)).await),
-            }
+            let Some(event) = self.gate.admit(&message) else { return Ok(message) };
+            // When the dialogs are gone the program is ending.
+            let _ = self.dialogs.send(event).await;
         }
     }
 
@@ -98,14 +94,6 @@ impl ReadHalf for Read {
     async fn peer_credentials(&mut self) -> io::Result<ConnectionCredentials> {
         self.messages.socket.peer_credentials().await
     }
-}
-
-/// Whom a message concerns, beside the bus library.
-#[derive(Debug, PartialEq, Eq)]
-pub enum Concerns {
-    Nobody,
-    Dialogs,
-    Both,
 }
 
 /// The socket, read a message at a time. The library puts the messages together, from what
@@ -209,11 +197,6 @@ impl Size {
 /// Whether the bus itself says this.
 pub fn is_from_bus(message: &Message) -> bool {
     message.header().sender().is_some_and(|sender| sender.as_str() == BUS)
-}
-
-/// Whether it answers a call.
-pub fn is_answer(message: &Message) -> bool {
-    matches!(message.message_type(), Type::MethodReturn | Type::Error)
 }
 
 #[cfg(test)]

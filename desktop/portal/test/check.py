@@ -72,13 +72,15 @@ class Bus:
             self.service(FRONT, f"XDG_DESKTOP_PORTAL_DIR={work}/portals exec {front_end}")
             (work / "portals/rouge.portal").write_text(f"[portal]\nDBusName={NAME}\nInterfaces={';'.join(interfaces)};\n")
             (work / "portals/rouge-portals.conf").write_text("[preferred]\ndefault=none\n" + "".join(f"{interface}=rouge\n" for interface in interfaces))
-        # The limits of a real session's bus: far above the daemon's own for a message's size.
+        # The limits of a real session's bus: far above the daemon's own for a message's size. Unlike
+        # one, it also carries an answer that nobody asked for.
         limits = "".join(re.findall(r"<limit .*?</limit>", Path("/usr/share/dbus-1/session.conf").read_text()))
         (work / "bus.conf").write_text(f"""<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
 <busconfig><type>session</type><listen>unix:path={work}/run/bus</listen><auth>EXTERNAL</auth>
 <servicedir>{work}/services</servicedir><policy context="default"><allow send_destination="*" eavesdrop="true"/>
-<allow eavesdrop="true"/><allow own="*"/></policy>{limits}</busconfig>""")
+<allow eavesdrop="true"/><allow own="*"/>
+<allow send_requested_reply="false"/><allow receive_requested_reply="false"/></policy>{limits}</busconfig>""")
         # The front end asks the system bus for services too, and waits for them as it starts: it is
         # given this bus, which has none, and never the machine's.
         environment = {"DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={work}/run/bus", "PATH": "/usr/bin:/bin", "HOME": str(work / "home"), "XDG_RUNTIME_DIR": str(work / "run"),

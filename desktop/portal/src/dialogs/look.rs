@@ -143,9 +143,9 @@ impl Choice {
 }
 
 /// btrfs, ext4, XFS and tmpfs, by the numbers the kernel gives file systems. On these Files can
-/// always say which item it means.
+/// always say which item it means, and it has to where the file system does not say which it is.
 fn has_lasting_numbers(item: &OwnedFd) -> bool {
-    rustix::fs::fstatfs(item).is_ok_and(|system| matches!(system.f_type, 0x9123_683E | 0xEF53 | 0x5846_5342 | 0x0102_1994))
+    rustix::fs::fstatfs(item).map_or(true, |system| matches!(system.f_type, 0x9123_683E | 0xEF53 | 0x5846_5342 | 0x0102_1994))
 }
 
 /// A path that leads to what is open, whatever has its name now.
@@ -353,7 +353,7 @@ mod tests {
         let progress = Progress::default();
         progress.stop();
         assert!(choice.look(&progress).is_err());
-        assert_eq!(progress.done(), 0);
+        assert_eq!(progress.done(), 1, "the folder, and no item");
     }
 
     #[test]

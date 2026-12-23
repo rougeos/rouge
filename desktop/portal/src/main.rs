@@ -25,7 +25,7 @@ use zbus::fdo::RequestNameFlags;
 use zbus::object_server::SignalEmitter;
 
 use crate::appearance::Appearance;
-use crate::dialogs::Dialogs;
+use crate::dialogs::{Dialogs, Gate};
 
 const NAME: &str = "org.freedesktop.impl.portal.desktop.rouge";
 const PATH: &str = "/org/freedesktop/portal/desktop";
@@ -83,9 +83,10 @@ async fn serve(mut file: watch::Receiver<Option<Appearance>>) -> Result<(), Box<
     }
     let (show, shown) = watch::channel(file.borrow().unwrap_or_default());
     let (tell, events) = mpsc::channel(EVENTS);
-    let connection = bus::connect(tell.clone()).await?.serve_at(PATH, settings::Settings { shown })?.build().await?;
+    let gate = Gate::default();
+    let connection = bus::connect(gate.clone(), tell.clone()).await?.serve_at(PATH, settings::Settings { shown })?.build().await?;
     // A task of its own, and at work before the name is asked for: what the bus answers goes past it.
-    let mut dialogs = tokio::spawn(Dialogs::new(connection.clone(), events, tell).await?.run());
+    let mut dialogs = tokio::spawn(Dialogs::new(connection.clone(), gate, events, tell).await?.run());
     connection.request_name_with_flags(NAME, RequestNameFlags::DoNotQueue.into()).await?;
     let emitter = SignalEmitter::new(&connection, PATH)?;
 

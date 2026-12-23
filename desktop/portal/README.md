@@ -73,7 +73,7 @@ Who can reach it: every program of the person, directly; every sandboxed app, th
 
 - **What it can do that its caller cannot:** nothing. It runs as the person, answers everyone the same and holds nothing private: how the desktop looks. It checks no caller because no answer depends on one.
 - **What a caller controls:** the list of namespaces of `ReadAll`, which the front end passes on uncut, and the two names of `Read`. The list is refused past 64 names or 255 bytes a name, and nothing of it is kept.
-- **A flood:** a message is measured by its first bytes. Past 512 KB it is read past and not kept, and its sender gets an error. (The bus library alone would hold up to 128 MB for one, and did: 259 MB at most in a flood of the largest.)
+- **A flood:** a message is measured by its first bytes. Past 511 KB of arguments it is read past and not kept, and its sender gets an error. (The bus library alone would hold up to 128 MB for one, and did: 259 MB at most in a flood of the largest.)
   - Now it holds 10 MB at most in a flood of messages just under that length, and less with longer ones. Other callers were answered after 3 ms in the median, and 57 ms at the longest.
   - Should it ever pass the unit's limit, the kernel ends it. The calls under way get an error, and the next call starts it again, however often that happens.
   - A program of the person's that never stops can keep the others waiting. It could as well end this program itself.

@@ -10,6 +10,7 @@ NO_ANSWER = (FORGET, INTERRUPT, BATCH_FORGET)
 class Disk:
     def __init__(self, path, names):
         self.path, self.names, self.delay, self.is_dead, self.waiting = path, [os.fsencode(name) for name in names], 0, False, []
+        self.is_nameless = False
         path.mkdir(parents=True, exist_ok=True)
         ours, theirs = socket.socketpair()
         subprocess.run(["fusermount3", "-o", "fsname=check,default_permissions", "--", str(path)], pass_fds=[theirs.fileno()],
@@ -53,6 +54,8 @@ class Disk:
                 return errno.ENOENT, b""
             node = self.names.index(name) + 2
             return 0, struct.pack("<QQQQII", node, 0, 0, 1, 0, 0) + self.attributes(node)
+        if kind == STATFS and self.is_nameless:
+            return errno.EIO, b""
         if kind == STATFS:
             return 0, struct.pack("<QQQQQIIII", 0, 0, 0, 0, 0, 4096, 255, 4096, 0) + bytes(24)
         if kind in (OPENDIR, ACCESS):
