@@ -48,7 +48,7 @@ use smithay::{
     desktop::Window,
     reexports::wayland_protocols::xdg::shell::server::xdg_toplevel,
     backend::renderer::element::solid::SolidColorBuffer,
-    utils::{Logical, Physical, Point, Rectangle, Transform},
+    utils::{Logical, Physical, Point, Rectangle, Size, Transform},
     wayland::shm::with_buffer_contents,
 };
 
@@ -280,9 +280,10 @@ pub struct WinFrame {
     shadow: Vec<(MemoryRenderBuffer, i32, i32)>,
     shadow_a: i32,
     shadow_b: i32,
-    /// The shadow made in code the slices hold (its radius and reach in
-    /// pixels, whether active, and whether dark), when there is no piece.
-    shadow_made: Option<(i32, i32, bool, bool)>,
+    /// The shadow made in code the slices hold, when there is no piece: all
+    /// that its pixels come from (its radius in points, the scale's bits,
+    /// whether active, and whether dark).
+    shadow_made: Option<(u32, u64, bool, bool)>,
     /// Which mask and which commit the corners were copied from.
     /// (And whether they were darkened: its app not answering.)
     /// (And the geometry they were cut at.)
@@ -532,15 +533,18 @@ impl Comp {
         let Some(loc) = self.space.element_location(w) else { return };
         let geo = crate::shape::geometry(w);
         let g = Rectangle::new(loc, geo.size);
-        let r = radius.min(RADIUS_MAX).min(g.size.w.max(0) as u32 / 2).min(g.size.h.max(0) as u32 / 2);
+        // The largest radius up to the one asked that a rectangle can have.
+        let fit = |s: Size<i32, Logical>| radius.min(RADIUS_MAX).min(s.w.max(0) as u32 / 2).min(s.h.max(0) as u32 / 2);
+        let px = |v: u32| (v as f64 * scale).round() as u32;
+
+        // The shadow: state is the radius, doubled, plus one when inactive.
+        // The radius by what the shadow goes around: a content one point high
+        // under our bar has no corners to cut, and still a shadow. In the
+        // window's own appearance: dark's is stronger (T812).
+        let r = fit(around.size);
         if r == 0 {
             return;
         }
-        let px = |v: u32| (v as f64 * scale).round() as u32;
-        frame.outline = Some((g, r, bottom_only));
-
-        // The shadow: state is the radius, doubled, plus one when inactive.
-        // In the window's own appearance: dark's is stronger (T812).
         let appearance = crate::shape::appearance(w);
         let key = shadow_key(r, active, scale, appearance);
         if let Some(key) = &key {
@@ -564,12 +568,13 @@ impl Comp {
                 }
                 // No piece (none yet, no painter, or refused): ours.
                 None => {
-                    let made = (px(r) as i32, px(MADE_SHADOW_REACH) as i32, active, appearance == Appearance::Dark);
+                    let made = (r, scale.to_bits(), active, appearance == Appearance::Dark);
                     if wf.shadow_made != Some(made) {
-                        let (rp, b, _, dark) = made;
+                        let b = px(MADE_SHADOW_REACH) as i32;
                         let a = px(MADE_SHADOW_REACH + corner_run(r)) as i32;
                         let n = 2 * a + 1;
-                        wf.shadow = nine_slices(&made_shadow(n, rp, b, made_look(active, dark), scale as f32), n, a);
+                        let look = made_look(active, appearance == Appearance::Dark);
+                        wf.shadow = nine_slices(&made_shadow(n, px(r) as i32, b, look, scale as f32), n, a);
                         wf.shadow_a = a;
                         wf.shadow_b = b;
                         wf.shadow_made = Some(made);
@@ -579,6 +584,12 @@ impl Comp {
             }
             frame.shadow = Some(Shadow { slices: wf.shadow.clone(), a: wf.shadow_a, b: wf.shadow_b, around });
         }
+
+        let r = fit(g.size);
+        if r == 0 {
+            return;
+        }
+        frame.outline = Some((g, r, bottom_only));
 
         // The corners: in a shader (OpenGL ES), cut as the surfaces are
         // drawn; nothing is copied and no mask is asked.

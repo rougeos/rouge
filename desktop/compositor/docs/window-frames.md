@@ -362,7 +362,8 @@ the check's `server_frames` step proves it on both renderers).
   corner cut through the corner mask when they are copied for the window, and the content's bottom
   corners are cut as in (ii). Maximized: square, no shadow.
 - **The fallback** is paler on an inactive window (bar f0 against d8, discs c0 against 80), so
-  that the window with the keyboard shows with no painter.
+  that the window with the keyboard shows with no painter. On a window that says it is dark it is
+  dark (T812): bar 38, inactive 26; discs 90, inactive 48.
 - **Not yet**: the hover look (the protocol has it), the title's appearance (light only, as the
   rest).
 

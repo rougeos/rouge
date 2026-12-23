@@ -4446,6 +4446,87 @@ def grip_band(renderer, target, work):
             stop(comp, log)
 
 
+def dark_fallback(renderer, target, work):
+    """T812, with no painter: the frame made in code follows the appearance a window says; a window
+    with our bar over one point of content keeps its shadow; and a shape object made at version 1,
+    asked what only version 2 has."""
+    rt = os.path.join(work, renderer + "-dark-fallback")
+    os.mkdir(rt, 0o700)
+    name, BACK = renderer, (40, 46, 58)
+    comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-dark-fallback")
+    probes = []
+
+    def pic():
+        return png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+
+    def new(w, h, *cmds):
+        p = Probe(target, cenv)
+        probes.append(p)
+        before = {x["id"] for x in ask(ctl, {"cmd": "windows"})["windows"]}
+        p(f"toplevel {w} {h} 3355aa")
+        for c in cmds:
+            p(c)
+        p("frame 500")
+        return p, next(x["id"] for x in ask(ctl, {"cmd": "windows"})["windows"] if x["id"] not in before)
+
+    def byid(i):
+        return next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == i)
+
+    def followed(p, i, place, light, dark):
+        """What is drawn at a place, and what is reported, as the window says light, dark, light."""
+        seen = []
+        for said, want in ((None, light), (1, dark), (0, light)):
+            if said is not None:
+                p(f"shape appearance {said}")
+                p("shape commit")
+            wait_for(lambda: close(pixel(pic(), *place), (want,) * 3), 3)
+            seen.append((pixel(pic(), *place), (byid(i).get("shape") or {}).get("dark")))
+        return seen, all(close(got, (want,) * 3) and told is (want == dark) for (got, told), want in zip(seen, (light, dark, light)))
+
+    try:
+        p1, i1 = new(300, 200, "decoration server")
+        fr = byid(i1)["frame"]
+        seen, ok = followed(p1, i1, (fr["x"] + fr["width"] - 14, fr["y"] + 14), 0xd8, 0x38)
+        check(ok, f"{name}: with no painter, our bar is dark on a window that says it is, and light again: {seen} (T812)")
+        p2, i2 = new(300, 200, "shape radius 10", "shape controls 10 20", "shape commit")
+        w = byid(i2)
+        seen, ok = followed(p2, i2, (w["x"] + 13, w["y"] + 20), 0x80, 0x90)
+        check(ok, f"{name}: and so are the buttons in a window that draws its own header: {seen} (T812)")
+        while probes:
+            probes.pop().close()
+        wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+
+        _, i3 = new(300, 1, "decoration server")
+        fr = byid(i3)["frame"]
+        rows = pic()
+        beside, away = pixel(rows, fr["x"] - 1, fr["y"] + 14), pixel(rows, fr["x"] - 60, fr["y"] + 14)
+        check(close(away, BACK) and sum(beside) < 0.9 * sum(BACK),
+              f"{name}: a window one point high under our bar has its shadow: {beside} beside {fr}, {away} away from it (T812)")
+
+        # The protocol's version 1 has no appearance: asked for on an object made at version 1,
+        # it ends that client, not reaching our code, and nobody else.
+        wire = Wire(os.path.join(rt, cenv["WAYLAND_DISPLAY"]))
+        try:
+            compositor, base, manager = (wire.bind(g) for g in ("wl_compositor", "xdg_wm_base", "rouge_window_shape_manager_v1"))
+            surface, xdg, toplevel, shape = (wire.new_id() for _ in range(4))
+            wire.send(compositor, 0, struct.pack("<I", surface))
+            wire.send(base, 2, struct.pack("<II", xdg, surface))
+            wire.send(xdg, 1, struct.pack("<I", toplevel))
+            wire.send(manager, 1, struct.pack("<II", shape, toplevel))
+            wire.send(shape, 1, struct.pack("<I", 10))
+            took = wire.sync()
+            wire.send(shape, 4, struct.pack("<I", 1))
+            refused = not wire.sync()
+            check(took and refused and wire.error is not None and wire.error[0] == 1 and byid(i3)["mapped"],
+                  f"{name}: an appearance on a shape object of version 1 is a protocol error, the version's own requests are not: {took}, {wire.error} (T812)")
+        finally:
+            wire.close()
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
+
+
 def shape_review(renderer, target, work):
     """T120 stage 4, the outside reviews' round on rouge_window_shape_v1.
     Each check names its point (1 to 7, the review's numbering)."""
@@ -14297,7 +14378,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:

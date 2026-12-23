@@ -267,6 +267,8 @@ impl Dispatch2<RougeWindowShapeV1, Comp> for ShapeObject {
                 d.pending.controls = Some(((x as i64).clamp(-SANE, SANE), (y as i64).clamp(-SANE, SANE)));
                 d.dirty = true;
             }),
+            // Since version 2: on an object of version 1 the library ends the
+            // client itself (`invalid_method`), and this is not reached.
             shape::Request::SetAppearance { appearance } => {
                 let dark = match appearance {
                     WEnum::Value(shape::Appearance::Light) => false,
@@ -443,6 +445,7 @@ impl Comp {
             });
             serde_json::json!({"radius": s.radius, "radius_drawn": radius_drawn, "drag": drag, "controls": controls, "dark": s.dark, "recomputes": recomputes})
         })
-        .unwrap_or_else(|| serde_json::json!({"recomputes": recomputes}))
+        // Under our own bar only the appearance applies.
+        .unwrap_or_else(|| serde_json::json!({"dark": appearance(w) == Appearance::Dark, "recomputes": recomputes}))
     }
 }

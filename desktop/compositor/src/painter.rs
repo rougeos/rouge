@@ -645,15 +645,18 @@ pub fn fallback_px(key: &Key) -> Option<Vec<u8>> {
         return None;
     }
     let (w, h) = (key.width as usize, key.height as usize);
-    // Inactive is paler, so that with no painter a person can still tell
-    // which window has the keyboard; a pressed button is darker.
-    let v: u8 = match (key.kind, key.state) {
-        (BUTTON, s) if s % 4 == 2 => 0x50,
-        (BUTTON, s) if s % 4 == 3 => 0xc0,
-        (BUTTON, _) => 0x80,
-        (_, 0) => 0xd8,
-        _ => 0xf0,
+    // Inactive is closer to the ground (paler in light, darker in dark), so
+    // that with no painter a person can still tell which window has the
+    // keyboard; a pressed button is darker. In the window's own appearance:
+    // a dark window never has a white bar or button (T812).
+    let (light, dark): (u8, u8) = match (key.kind, key.state) {
+        (BUTTON, s) if s % 4 == 2 => (0x50, 0x60),
+        (BUTTON, s) if s % 4 == 3 => (0xc0, 0x48),
+        (BUTTON, _) => (0x80, 0x90),
+        (_, 0) => (0xd8, 0x38),
+        _ => (0xf0, 0x26),
     };
+    let v = if key.appearance == Appearance::Dark { dark } else { light };
     let grey = [v, v, v, 0xff];
     let mut px = vec![0u8; w * h * 4];
     if key.kind == BUTTON {

@@ -616,7 +616,7 @@ shares no build with the renderer.
   client sees no press), the place of the compositor's own close, minimize and zoom buttons,
   drawn above the content and hit before it, and whether it is drawn light or dark (version 2,
   T812): the painter is asked for the window's shadow, line, buttons and bar in that appearance,
-  and the shadow made in code follows it. All apply at the toplevel's commit, relative to
+  and what is made in code in their place follows it. All apply at the toplevel's commit, relative to
   the window geometry's origin, and are taken against the geometry as it is when used (the drag
   region intersected with it, the controls' block, 54 by 14 points, clamped inside it, and none
   for a window smaller than the block). Coordinates beyond ±65536 are brought into that range where
