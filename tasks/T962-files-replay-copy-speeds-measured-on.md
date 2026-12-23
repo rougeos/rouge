@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:40Z
+updated: 2026-12-23T19:02Z
 blocked: Waiting for the results of Kit run 51407557066 and the landing. Check by 19:31 UTC.
 parent: T911
 ---
@@ -39,3 +39,4 @@ Check the rates someone would see while copying, including the first update, two
 - 2026-12-23T18:33Z Verified the replay patch in Kit’s joint branch at 265994482. The original reviewed change is 34780bb3e.
 - 2026-12-23T18:40Z Confirmed the reviewed change in Kit run 51407557066 on kit/joint-c2 at 3703f545c. The run began at 18:31 UTC. Check both Linux targets before closing.
 - 2026-12-23T18:40Z blocked: Waiting for the results of Kit run 51407557066 and the landing. Check by 19:31 UTC.
+- 2026-12-23T19:02Z Read the arm64 unit log of 51407557066 on 3703f545c. Files passed 368 checks. The missing-helper case skipped because the helper was available. The x86_64 build has started.

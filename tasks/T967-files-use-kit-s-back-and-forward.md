@@ -5,7 +5,7 @@ status: in-progress
 owner: Files commands agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:45Z
+updated: 2026-12-23T18:59Z
 blocked: Waiting for the joint workflow with the shared shortcuts. Test the physical mouse separately with the installed app.
 parent: T117
 ---
@@ -40,3 +40,4 @@ Adopt the shared commands from T548 in the existing Files browser. Keep the same
 - 2026-12-23T18:45Z blocked: Awaiting Kit joint checks and coordinator landing.
 - 2026-12-23T18:45Z Verified the signed commit 1703eb1df against the approved change. The two alternate arrow keys use Kit on Linux. The macOS bindings stay as before. Sent to Kit for the next joint run.
 - 2026-12-23T18:45Z blocked: Waiting for the joint workflow with the shared shortcuts. Test the physical mouse separately with the installed app.
+- 2026-12-23T18:59Z Verified that cb51f8ab5 in Kit's 3818613bc includes 1703eb1df with the same patch. The main shortcuts and their Linux alternatives are now together for the next run.

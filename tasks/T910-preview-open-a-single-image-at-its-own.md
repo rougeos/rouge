@@ -5,8 +5,7 @@ status: in-progress
 owner: t643-preview-window
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:04Z
-blocked: The measured decoder trial is complete. The real Preview window still needs the T865 renderer change with T668 and T912, then frame checks on Linux arm64 and x86_64. Installed opening also needs the read-only grant.
+updated: 2026-12-23T19:02Z
 parent: T643
 ---
 
@@ -77,3 +76,7 @@ Keep document registration out until D239 is enforced. T685 covers a second docu
 - 2026-12-23T17:20Z I read the paired runs. For all 24 matching-size opens the second approach kept one decoder request instead of two. Keep the opening read until measured dimensions call for more detail. With no early dimensions, a larger image can still cross the first-frame deadline. Real frame timing remains open.
 - 2026-12-23T17:20Z blocked: The measured decoder trial is complete. The real Preview window still needs the T865 renderer change with T668 and T912, then frame checks on Linux arm64 and x86_64. Installed opening also needs the read-only grant.
 - 2026-12-23T18:04Z The first part of T865 and the T912 picture facts are on main in 171946f81. Kit confirms the first frame at the measured size still waits for a later renderer pin. T920 adds the read-only declaration, with enforcement tracked separately.
+- 2026-12-23T19:00Z Kit has assembled the early layout change in 3818613bc. T865 reports a first arm64 hosted check of Kit at 797a9e7a8. Try the single-image window against this combined source with generated input. Keep the second-document and PDF choices, registration and installed launch separate.
+- 2026-12-23T19:01Z unblocked: Trying the reviewed single-image viewer on Kit 3818613bc. Preparing the first-frame recording with generated images while a native build is unavailable.
+- 2026-12-23T19:02Z The reviewed Preview and useDocument can now consume all three Kit interfaces on one revision. Keep measurement off the placeholder until the first sizing hint, and use settled measurements for enlargement.
+  - The hosted runner needs the matching native module and compositor. Its frame trial will use generated pixels. Running the real JPEG helper separately in the existing isolated fixture.

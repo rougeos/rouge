@@ -5,7 +5,8 @@ status: in-progress
 owner: Apps notes agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:58Z
+updated: 2026-12-23T18:59Z
+blocked: Waiting for T496 design and window integration before verification on both Linux targets and landing.
 parent: T496
 ---
 
@@ -17,8 +18,8 @@ T977 is separate. Add no new storage, closing action, visual change or registrat
 
 ## Done when
 
-- [ ] Check a same-turn Quit, cancellation, failed recovery, two readers and a successful final Retry against the real controller with a controlled host. Use only a localized count. A clean editor does not register anything.
-- [ ] Keep the pending decision current and avoid repeated prompts. Closing a clean reader must not clear a different draft. Recheck the original Notes cases, including double recovery and dead handlers.
+- [x] Check a same-turn Quit, cancellation, failed recovery, two readers and a successful final Retry against the real controller with a controlled host. Use only a localized count. A clean editor does not register anything.
+- [x] Keep the pending decision current and avoid repeated prompts. Closing a clean reader must not clear a different draft. Recheck the original Notes cases, including double recovery and dead handlers.
 - [ ] Review the controller and keep window integration with T496. Verify both targets and the landing after design review.
 
 ## Log
@@ -27,3 +28,12 @@ T977 is separate. Add no new storage, closing action, visual change or registrat
 - 2026-12-23T18:56Z The T970 base predates Kit setUnfinishedWork. Planning an optional process-level callback compatible with today’s Kit function, exercised under a controlled host with the current Kit source in scratch. No handler or unanswered Quit will be installed by the preview or app.
 - 2026-12-23T18:58Z The optional tracker passed all 15 controller checks on the original branch with a controlled host. Strict Notes types passed. Ran on macOS and through the shared Linux arm64 lock. Added a missed-notification case. An old work callback can repeat a failed clear without re-opening a question or changing the save.
   - Replaying against the actual Kit JS module from 9c2c9a3b8 separately. The pinned Notes base has no T858 export.
+- 2026-12-23T18:59Z Strict types and nine controlled reopens also passed with the actual Kit TypeScript at 9c2c9a3b8. The branch predates T858 c72c5580c. The opt-in tracker accepts the existing host function and a required question setter. The app and canvas supply neither.
+  - Close before commit and repeated Quit reused one decision until cancellation. The public count went 1, 2, 1, clear. Successful recovery sent no quit or window command. The later caller must keep a dirty editor mounted until resolved. System end and test child exit retained only already saved text.
+  - Unsigned two-file patch 0fdedf324fc105df4782ab425ce76e9b57b2ad684f97642f748cb9b8c56e9882 sent for review. No edits to UI, schema, preview or Kit.
+- 2026-12-23T18:59Z checked: Check a same-turn Quit, cancellation, failed recovery, two readers and a successful final Retry against the real controller with a controlled host. Use only a localized count. A clean editor does not register anything.
+- 2026-12-23T18:59Z checked: Keep the pending decision current and avoid repeated prompts. Closing a clean reader must not clear a different draft. Recheck the original Notes cases, including double recovery and dead handlers.
+- 2026-12-23T18:59Z blocked: Waiting for Apps review. Window integration, both-target verification and landing follow T496 design review.
+- 2026-12-23T18:59Z Signed a071969910428671bc5d5c8908e8f9a8c2d54474 locally on kit/t978-notes-quit after Apps review. Confirmed the signature header, parent 6dd77e8ca and exact committed patch 0fdedf324fc105df4782ab425ce76e9b57b2ad684f97642f748cb9b8c56e9882. No push.
+  - T496 must use one stable reporter, keep a dirty editor mounted, handle a missed registration and separately protect Close for a window that is not the last. The app and preview still have no active gate. Forced exit remains outside this protection.
+- 2026-12-23T18:59Z blocked: Waiting for T496 design and window integration before verification on both Linux targets and landing.

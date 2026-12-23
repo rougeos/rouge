@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:58Z
+updated: 2026-12-23T19:03Z
 parent: T659
 ---
 
@@ -50,3 +50,4 @@ Files currently knows that a row is a link. The row alone does not say what it p
 - 2026-12-23T18:57Z Kit assigned T976 to t641-rename. Agreed on a cancellable lookup of visible links inside Home, with a fresh single lookup on activation. Work on the request controller can proceed against a stand-in before the Kit operation is available.
 - 2026-12-23T18:58Z unblocked
 - 2026-12-23T18:58Z Starting the nonvisual chooser controller on 3818613bc with a supplied T976 lookup only. Existing general no-follow navigation and the live app will remain unchanged.
+- 2026-12-23T19:03Z First injected controller run passed 54 Linux arm64 request and navigation checks using real directory handles. It covered a transient destination failure then explicit retry with the selection unchanged, an empty path for Home, cancellation and stale choices. Production still has no link lookup. Extending the focused scratch checks to batch boundaries and byte keys.

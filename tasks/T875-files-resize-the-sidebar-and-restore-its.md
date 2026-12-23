@@ -5,7 +5,7 @@ status: in-progress
 owner: Files sidebar design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:23Z
+updated: 2026-12-23T19:03Z
 blocked: Waiting for the sidebar design review. After approval, check the keyboard, focus, cancelled drags and saved widths with Kit T822 on both Linux targets.
 waiting: the owner
 parent: T822
@@ -76,3 +76,4 @@ Use the shared split view from Kit T822. A person can drag the sidebar divider, 
 - 2026-12-23T16:54Z The sidebar state code landed in 4ce887d5f. The shared arm64 Files tests passed. The x86_64 check and interaction with the actual divider remain open. The design review is unchanged.
 - 2026-12-23T17:23Z Checked the two unit logs from 51380399829 at 2b074cd70 against the Apps files on main. The five app suites passed 326 checks per Linux target. Two checks for a missing decoder skipped because it was present.
   - The x86_64 job failed in the separate Kit app-name monitor. Kit confirmed the five-second delay is tracked in T937.
+- 2026-12-23T19:03Z The later x86_64 Files suite passed in 51398035679. The current divider and the design review still need separate checks.
