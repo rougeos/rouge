@@ -35,12 +35,10 @@ Each entry says what changed, and one of:
   Look's own). They now go on from the app's row, and so does a Shift extension.
 
 - **Note. A key event says whether the key is repeating** (T102). `repeat` is on the window's keys
-  and on `onKeyDown`, and a stroke's `doesRepeat` now counts.
-  - **A held chord acts once.** That was the documented default for a stroke with Mod, Ctrl or Meta,
-    and could not be honored: until now a held `Mod+Z` undid again at each repetition. A command
-    that should go on while its chord is held says so in the shortcut table:
-    `{ key: "Z", modifiers: ["mod"], doesRepeat: true }`.
-  - Arrows and other keys without such a modifier go on repeating. Space for Quick Look does not.
+  and on `onKeyDown`, and a stroke's `doesRepeat: false` now counts.
+  - No shortcut changes: a held key or chord acts at each repetition, as before (`Mod+Z` goes on
+    undoing). A command that should act once a press says so in the shortcut table:
+    `{ key: "Space", modifiers: [], doesRepeat: false }`, as Quick Look does.
 
 - **New. `QuickLook`: a file shown over the window it is chosen in** (T102;
   [proposals/quick-look.md](proposals/quick-look.md)). Render it while shown, with the item, and

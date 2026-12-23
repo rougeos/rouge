@@ -53,7 +53,7 @@ test("a character typed with Shift matches its stroke with or without Shift writ
 
 test("key up never matches, which our key events do not carry yet; a repetition acts again only where the stroke says so", () => {
   assert.ok(!matches({ key: "n", modifiers: [], on: "up" }, ev("n"), "mac"));
-  assert.ok(!matches(parseStroke("Mod+N"), { ...ev("n", { cmd: true }), repeat: true }, "mac"), "a chord does not repeat by default");
+  assert.ok(matches(parseStroke("Mod+Z"), { ...ev("z", { cmd: true }), repeat: true }, "mac"), "a chord repeats by default");
   assert.ok(matches(parseStroke("Down"), { ...ev("ArrowDown"), repeat: true }, "mac"), "an arrow repeats by default");
   assert.ok(!matches({ key: "ArrowDown", modifiers: [], doesRepeat: false }, { ...ev("ArrowDown"), repeat: true }, "mac"));
   // Meta is Command on macOS; elsewhere no event names the Super key yet.

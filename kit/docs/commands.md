@@ -121,9 +121,9 @@ Option, `Meta` is the Windows or Super key (it never matches outside macOS today
 named `A`–`Z`, digits, punctuation (`[`, `/`, `Mod++` for the plus key), `Up`, `Down`, `Left`,
 `Right`, `Enter`, `Escape`, `Tab`, `Backspace`, `Delete`, `Home`, `End`, `PageUp`, `PageDown`,
 `Space`, `F1`–`F24`. A stroke can also be written as an object, `{ key, modifiers, on, doesRepeat,
-isPhysical }`, read through the same parser. `doesRepeat` says whether the key, held,
-acts again each time it repeats; by default it does without Mod, Ctrl or Meta, and does not with one. A sequence (`Mod+K Mod+S`) is shown by `Shortcut` but
-cannot be bound (below, "Left out").
+isPhysical }`, read through the same parser. A key held down acts again each time it repeats, a
+chord too (`Mod+Z` goes on undoing), unless its stroke says `doesRepeat: false`. A sequence
+(`Mod+K Mod+S`) is shown by `Shortcut` but cannot be bound (below, "Left out").
 
 An entry's form decides its platforms: a string or a list is every platform; `{ default, mac }`
 splits them; `"none"` is no key, and it is still an entry, so a command is never forgotten.

@@ -31,11 +31,6 @@ export function strokeOf(spec: StrokeSpec): Stroke {
   return { ...spec, key: read.key, modifiers: read.modifiers };
 }
 
-/** Whether the stroke acts again while its key is held. */
-export function doesRepeat(s: Stroke): boolean {
-  return s.doesRepeat ?? !s.modifiers.some((m) => m === "mod" || m === "ctrl" || m === "meta");
-}
-
 /**
  * Whether a key event is this stroke, on this platform. The event's `cmd` is the platform's
  * shortcut modifier (Command on macOS, Control elsewhere, where `ctrl` is set too). What our key
@@ -47,7 +42,7 @@ export function matches(s: Stroke, e: KeyPress, platform: Platform): boolean {
   if (s.on === "up") {
     return false;
   }
-  if (e.repeat && !doesRepeat(s)) {
+  if (e.repeat && s.doesRepeat === false) {
     return false;
   }
   const has = (m: Modifier) => s.modifiers.includes(m);
