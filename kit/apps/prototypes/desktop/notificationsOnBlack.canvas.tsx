@@ -253,12 +253,14 @@ const ScreenContent = tiwi.view`
 // A banner in the area, at its top end (T203's A).
 // They come and go on the standard's Appear (the cards), and what one pushes follows on its Resize
 // (the owner, 2026-12-23: "The notifcation entrance on desktop is not the standard entrance/exit
-// animation.").
+// animation."). As wide as a banner even when it holds none: a width that grew from nothing would
+// carry the first banner in from the screen's edge.
 const AreaBanners = tiwi(Column)`
   absolute
   top-[36px]
   end-2
   gap-2
+  w-[360px]
 
   ${{
     moves: `
