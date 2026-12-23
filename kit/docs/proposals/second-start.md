@@ -1,6 +1,7 @@
 # A second start of an installed app that is open
 
-Status: a design for T661, accepted by the framework's coordinator on 2026-12-23. Nothing is built.
+Status: a design for T661, accepted by the framework's coordinator on 2026-12-23. The private `/tmp`
+change is built and accepted. The rule for sandboxes is not: "The code" below says how it will be.
 
 An installed app is a Flatpak. Each start of it is a sandbox of its own. Today, clicking the icon
 of one that is open does nothing: the second start finds the app's name taken, cannot tell who
@@ -227,10 +228,73 @@ Flatpak's scope is.
 - **What is not told apart:** such an app that was given the whole session bus, and so has no proxy. It
   can start any program outside its sandbox (spec 03).
 
-**It can land first and alone.** It touches `flatpak_info_of` and one fact read at the start, shares
+**Built, and accepted on 2026-12-23.** The callers it takes that other apps refuse are listed in
+[app-lifetime.md](app-lifetime.md), section 4.
+
+**It could land first and alone.** It touches `flatpak_info_of` and one fact read at the start, shares
 nothing with the rest, and lets the image turn `PrivateTmp` on. T657 does not wait for it: it gives each
 app a temporary folder of its own by `TMPDIR`. It changes how a caller is
 judged, so both outside readers read it.
+
+## The code
+
+One page, written before the code. Everything outside a sandbox stays as it is.
+
+**One fact, read once in `claim`:** where we run. Our own root holds `/.flatpak-info`, or it does not,
+or it could not be read. Only the first turns the new rule on. In the other two, today's rules hold,
+and they refuse whoever they cannot read.
+
+| | Outside | In a sandbox |
+| --- | --- | --- |
+| Before the name is asked for | nothing | our file is written |
+| Who is a caller? | user, control group and root, through the bus | is its unique name listed? |
+| Who is the owner? | the same, and the app's unit | is its unique name listed? |
+| Questions to the bus about them | one for each | **none** |
+| Key of the rate | the control group | one for all copies |
+
+**Where it goes:**
+
+- `kit/crates/core/src/launch.rs`, plain functions: the app's id in the text of `/.flatpak-info`;
+  whether a text is a unique name; two new kinds of `Read`, `Copy` and `NotListed`; the refusal
+  `NotACopy`, for a caller and for an owner.
+- `kit/crates/backend-rune/src/copies.rs`, new: the folder. It lists us, looks a name up, removes our
+  file, and removes old ones.
+- `bus.rs`: `claim` reads the fact and lists us; `Application::read` and `forward` ask the folder in a
+  sandbox, and `caller_of` outside; the serving thread's end removes the file.
+
+**What the design left open, and how it is settled:**
+
+1. **The path is fixed:** `/run/user/<uid>/app/<id>`, never from `XDG_RUNTIME_DIR`. It must be there
+   already. We make only `launch-1/<the bus's id>` under it, mode 700. A sub-sandbox has no such folder,
+   and one made by us would list nobody.
+2. **The look goes through the open folder** (`fstatat`, links not followed), and wants a plain file of
+   our user. A unique name is checked to be `:`, digits, `.`, digits before it is used as a file's name.
+   So no sender can name a path.
+3. **What is remembered:** `Copy` is, as allowed. `NotListed` is not, and is refused again for a second.
+   A look that failed for any other reason than "no such file" is `Unreadable`: refused as
+   `UnknownCaller`, and not remembered. Each look counts against `Questions`.
+4. **The second connection to the bus is not opened in a sandbox,** nor its process descriptors asked
+   for: nothing there uses them.
+5. **At the owner's end** the name is let go first, and the file removed after. The other way round, a
+   second copy would meet an owner that is not listed.
+6. **A second copy removes its file when its call is answered or given up.** An app that hung and comes
+   back later then refuses that call. It is the same today outside: the caller has gone, so it cannot
+   be read.
+7. **An owner that is not listed** is asked about again every 50 ms for 1 s, as one that is ending is.
+   Then the start ends with 1 and a line of its own.
+8. **Old files** are removed once, when the name is owned: at most 1,000, older than a minute, never our
+   own. A clock that jumps can cost one second start its launch, never the owner its file.
+9. **The launch goes to the unique name that was looked up.** `forward` holds it in one variable from
+   the look to the call; check 5 breaks that on purpose.
+
+**How the checks are seen to fail,** each time by one line changed:
+
+- the look answers "listed" for everyone: checks 3 and 4 fail;
+- the look answers "not listed" for everyone, which is how an installed app behaves today: 1 and 2 fail;
+- the launch is sent to the app's name: 5 fails;
+- old files are never removed: 7 fails;
+- a folder that cannot be written ends the start, or the id is not compared: 8 fails;
+- the new rule is on outside a sandbox too: 9 fails.
 
 ## Checks
 
@@ -240,8 +304,12 @@ are first run with the rule replaced by "take every caller".
 **In the unit tests:** the rule as a plain function, over where we run, whether the name is listed,
 and each side.
 
-**In the workflow:** two starts of the fixture through Flatpak's proxy, each in a sandbox with a
-shared folder, if the container allows it (to try first).
+**In the workflow:** two starts of the fixture, told by a hook of the checks' build that they are in a
+sandbox. The container lets no process make a user namespace (seen on 2026-12-23), so neither Flatpak
+nor a sandbox of our own can run there. The hook, `KIT_TEST_ROOT`, names a folder that stands for `/`
+in the two paths we read: `/.flatpak-info` and `/run/user/<uid>/app/<id>`. The rest is the real code on
+a real bus. What the hook cannot show is that other apps do not see the folder: that was measured with
+Flatpak, and the image's checks hold it.
 
 1. A second start: forwarded, status 0, one process. An open and an action too, with the token.
 2. Two starts at once, 20 times: one owner, one forwarded.
