@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T03:45Z
+updated: 2026-12-23T03:49Z
 waiting: the owner
 preview: canvas kit/t555-now-playing: Menu bar: now playing, real data; Menu bar: now playing; Menu bar: now playing panel; Menu bar: on the laptop's screen
 ---
@@ -245,3 +245,5 @@ What is not known yet and comes first, as a short written design: where each val
 - 2026-12-23T03:43Z preview: canvas kit/t555-now-playing: Menu bar: now playing, real data; Menu bar: now playing; Menu bar: now playing panel; Menu bar: on the laptop's screen
 - 2026-12-23T03:45Z Iteration 1 posted in T555's thread (head b599a176).
   - Changed before posting, at the coordinator's remark: a cut text takes its whole 16 pt end fade as soon as it is cut (scroll-fade-reveal-e-[1px], scroll-fade-[100%]); the default grows the fade over the last 96 pt still hidden, so a title a few points too long read as cut.
+- 2026-12-23T03:49Z T610's fields are on kit/t610-player-position (not landed): MediaPlayer.length, MediaPlayer.position {seconds, rate, at}, and mediaPositionAt(position, length, now).
+  - When T610 is on main, the bar drops its stand-in type in useNowPlaying.ts and uses mediaPositionAt in place of its own formula.

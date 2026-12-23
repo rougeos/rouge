@@ -5,7 +5,7 @@ status: in-progress
 owner: blur agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T03:43Z
+updated: 2026-12-23T03:52Z
 ---
 
 ## Goal
@@ -50,3 +50,9 @@ Not measured yet: a client that reconnects and repeats it, which would lose a fr
   - The plan: a thin wrapper over the frame's elements notes which one is being drawn; a failed draw leaves its id; the frame is drawn again at once without it, whole (age 0), since the failed attempt may have left part of the target drawn.
   - Job 20261223-034312-62c9 reads the library: where the damage tracker writes its state, the element traits' methods, and the screen path's errors.
 - 2026-12-23T03:43Z unblocked
+- 2026-12-23T03:52Z The new cure, 51ed2756d (pushed, [skip ci]), on main merged in:
+  - Each element of a frame is drawn through a thin wrapper that notes, while its own draw runs, that it is the one being drawn. When the pass fails there, that element leaves the frame and the pass runs again at once, once.
+  - Read in the library (jobs 20261223-034312-62c9, 20261223-034658-3443): a failed render drops the damage tracker's state, so the second pass draws the whole output; the screen's compositor resets its buffers on such an error.
+  - Both headless painters and both screen paths. The frame log counts these frames (spared); the log line is limited to the first three and each power of two.
+  - The first cure (drop the ended client's surfaces) is taken back.
+  - Job 20261223-035222-8a28: build, unit cases, clippy, and the unreadable, faults, painter, materials and cursor_pictures steps on both painters.

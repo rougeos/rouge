@@ -5,7 +5,7 @@ status: in-progress
 owner: t131-emoji
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T03:49Z
+updated: 2026-12-23T03:51Z
 ---
 
 ## Goal
@@ -32,3 +32,7 @@ Then the owner chooses: use one, or draw our own.
 - 2026-12-23T03:49Z The coordinator, 2026-12-22: started, on the owner's question ("Do we have an agent who works on finding a good emoji font?"). Its condition is met: the cursors reached their first version.
   - Handed to a review agent: the open sets with licence, coverage, formats and what can draw each here, and one self-contained comparison page with Apple's set drawn by the viewer's own system font, so that none of its artwork is copied.
   - No font is added to the repository and nothing is chosen: the page goes to the owner as a private page, then the choice.
+- 2026-12-23T03:51Z Started the review: reading what each open set publishes
+  - current Unicode list: Emoji 18.0 (3,963 fully-qualified emoji in its test file)
+  - candidates found so far: Noto Color Emoji (2D, and a new 3D style), Twemoji (artwork only upstream; fonts are community builds), OpenMoji, Fluent Emoji (artwork only; a community webfont), Blobmoji (archived 2024), Tossface
+  - fonts and pictures are kept outside the repository, in the gitignored build folder

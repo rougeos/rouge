@@ -5,7 +5,7 @@ status: in-progress
 owner: launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T03:45Z
+updated: 2026-12-23T03:53Z
 ---
 
 ## Goal
@@ -128,3 +128,13 @@ Also from that look: a message that is no launch at all (a ping, an introspectio
   - FAIL slow-open-activate: the check read the launches before the app had written the activate's; it now waits for it.
   - The deferred-at-closing (Ending 8 ms after quit), deferred-panic and deferred-early (Failed in 31 and 27 ms) and the from-bus slow first open pass.
   - Job 20261223-034546-1bc5 at c2ed52101 started.
+- 2026-12-23T03:51Z Remote job 20261223-034546-1bc5 at c2ed52101 passed: checks clean with --locked at the new pin, kit-core 97 of 97, module with hooks, typecheck, hooks test; launches 98 pass, 0 fail, 3 unjudged (the real-root lines), 85 s.
+  - slow-open-activate: activate answered in 2 ms while the open waited; the open answered at 1511 ms.
+  - second-slow-open-busy: Busy in 3 ms. busy-sent-again: the launcher's open taken after its retries, two judgings off the thread in all.
+  - deferred-at-closing: Ending 4 ms after quit. deferred-panic and deferred-early: Failed in 38 and 31 ms, the app still serving.
+  - The head is 5fb5b4a53 (the CI notes' time, docs only, [skip ci]); sent to the coordinator as stable for the outside readers.
+- 2026-12-23T03:53Z The coordinator, 2026-12-23, step 3 at the branch's head 5fb5b4a5 (the renderer pin at the fork's deferred-reply commit).
+  - The agent's remote job passed: the launches part 98 passes, 0 failures, 3 not judged (the real-root lines that machine cannot make), seven new checks among them.
+  - Two changes from the agreed design, both accepted: Busy is answered before any judging while one open is pending (a retry must cost no thread: the first job showed retries filling the stuck cap); and a call taken while a start's first open is deferred counts as that start's first launch.
+  - A limit the coordinator accepts and has asked to be written: a caller that keeps sending slow opens can hold the one slot most of the time, so that other callers' opens are answered Busy until the launcher gives up after 12 s. It is the same person's process.
+  - Both outside readers are reading the four serving files at that head, with the agent's list of bounds as the claims to check. Nothing lands before their findings are ruled on and a hosted run is read.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T03:48Z
+updated: 2026-12-23T03:52Z
 ---
 
 ## Goal
@@ -416,3 +416,4 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - the overlay-surfaces part 44 PASS at 2 CPUs (29.6 s) and at 4 CPUs (29.4 s);
   - packages/cli 41 of 41.
   - Reported the head to the coordinator, who starts the kit and desktop workflows on it.
+- 2026-12-23T03:52Z The coordinator started both workflows on c4c1ec81f: kit (both architectures and macOS) and desktop. I wait for its word and push nothing meanwhile.

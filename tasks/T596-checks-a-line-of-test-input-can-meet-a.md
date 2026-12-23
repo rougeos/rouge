@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T03:37Z
+updated: 2026-12-23T03:51Z
 ---
 
 ## Goal
@@ -32,3 +32,13 @@ The fix belongs in the tool or in the one sending function the scripts share, no
   - First reproduction on the build machine, at 2 CPUs: 0 of 18,000 sends failed, idle and with 3 busy loops, at 8 ms, 2 ms and no gap.
   - The window (between the tool reading its end of file and closing its end) is a few microseconds, so a plain loop rarely meets it.
   - Next: 200,000 sends in the held drag's pattern at 2 and 4 CPUs, and main's tool held 1 ms after each end of file to show the mechanism.
+- 2026-12-23T03:51Z Reproduction, part 2 (build machine, held drag's pattern: two sends back to back, then the gap).
+  - Main's tool, unaltered: 0 failures in about 560,000 sends, at 2 and 4 CPUs, idle and with 4 or 8 busy loops on the same CPUs.
+  - Main's tool with its old end kept open 1 ms after each end of file (the window made wider, nothing else changed): at 2 ms gaps, 8 of 5,000 sends raised BrokenPipeError (4 CPUs), and 117 to 251 of 5,000 lines were written without error but never read.
+  - So the reading holds, and the window hides a second fault: a line that is accepted and then thrown away with the closing end (an "up" lost, with no error).
+  - The branch's tool (cac103dee) reads its FIFO once, for reading and writing, and never sees an end of file: 0 failures and 0 lines lost in the same 560,000 sends.
+  - Shared sender (67430cba8): every Python script sends through kitapp.send_input.
+  - A send that fails prints FAIL session.input and the script goes on; the script then ends with a failing status.
+  - The FIFO is opened without waiting for a reader, so a gone tool fails at once instead of hanging.
+  - input.sh does the same in shell.
+  - Next: a starved reader (nice 19, one CPU with busy loops) for a natural rate on main's tool.
