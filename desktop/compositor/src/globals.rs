@@ -33,7 +33,6 @@ const TABLE: &[(&str, Rule)] = &[
     ("rouge_material_manager_v1", All),
     // Not ruled on for apps yet: as they were before there was a table.
     ("wl_data_device_manager", All),
-    ("zwp_primary_selection_device_manager_v1", All),
     ("zwp_pointer_gestures_v1", All),
     ("wp_presentation", All),
     ("wl_output", All),

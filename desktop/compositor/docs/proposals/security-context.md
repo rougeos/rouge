@@ -45,14 +45,14 @@ filter for.
 | `zwp_linux_dmabuf_v1` | to all | the owner, D190: the graphics card |
 | `rouge_material_manager_v1` | to all | the owner, T609 |
 | `zwlr_layer_shell_v1`, `rouge_painter_manager_v1` | to the shell | the coordinator: never to apps |
-| `wl_data_device_manager` (clipboard, drag and drop) | to all | **nobody** (1) |
-| `zwp_primary_selection_device_manager_v1` | to all | **nobody** (2) |
-| `zwp_pointer_gestures_v1` | to all | the coordinator (T449), **not the owner** (3) |
-| `wp_presentation` | to all | **nobody** (4) |
-| `wl_output`, `zxdg_output_manager_v1` | to all | **nobody** (5) |
-| `wp_fractional_scale_manager_v1`, `wp_viewporter`, `wp_cursor_shape_manager_v1` | to all | **nobody** (6) |
-| `zxdg_decoration_manager_v1`, `org_kde_kwin_server_decoration_manager` | to all | **nobody** (6) |
-| `rouge_window_shape_manager_v1` | to all | the coordinator, **not the owner** (6) |
+| `wl_data_device_manager` (clipboard, drag and drop) | to all | asked back by the owner: a task of its own (1) |
+| `zwp_primary_selection_device_manager_v1` | not made | the owner, T609: "No." (2) |
+| `zwp_pointer_gestures_v1` | to all | the owner, T609 (3) |
+| `wp_presentation` | to all | the owner, T609 (4) |
+| `wl_output`, `zxdg_output_manager_v1` | to all | the owner, T609 (5) |
+| `wp_fractional_scale_manager_v1`, `wp_viewporter`, `wp_cursor_shape_manager_v1` | to all | the owner, T609 (6) |
+| `zxdg_decoration_manager_v1`, `org_kde_kwin_server_decoration_manager` | to all | the owner, T609 (6) |
+| `rouge_window_shape_manager_v1` | to all | the owner, T609 (6) |
 | `wp_security_context_manager_v1` | to all but apps | the protocol |
 | Coming: `xdg_activation_v1` | | asked of the owner on T511 |
 
@@ -60,7 +60,7 @@ Nothing that reads the screen, injects input, manages outputs or locks the sessi
 person's yes" waits for the permission dialog (D143). A client gets the list once, so a yes would count from the
 app's next start.
 
-**Questions for the owner** (D184). May every app, with nobody told:
+**What the owner was asked** (D184), and answered on 2026-12-23. May every app, with nobody told:
 
 1. read what was last copied, while its window has the keyboard?
 2. read text that is only selected, never copied (the middle-click paste)?
@@ -68,6 +68,9 @@ app's next start.
 4. know exactly when its frames reached the screen (video players use it), under section 3?
 5. know the screen's size in millimeters, resolution, scale and connector? (The make and model say "Unknown".)
 6. choose its own window's cursor, frame and corner shape, and draw at the screen's exact scale?
+
+The answers: (1) asked back, how a paste works on Linux, and goes on as a task of its own; (2) no; (3), (4) and (5) yes;
+(6) yes, a cursor of an app's own as little as possible.
 
 ## 3. Frame times must not tell how long a blur took
 

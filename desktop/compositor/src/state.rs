@@ -60,7 +60,6 @@ use smithay::{
         selection::{
             SelectionHandler,
             data_device::{DataDeviceHandler, DataDeviceState, WaylandDndGrabHandler, set_data_device_focus},
-            primary_selection::{PrimarySelectionHandler, PrimarySelectionState, set_primary_focus},
         },
         shell::{
             wlr_layer::{
@@ -194,7 +193,6 @@ pub struct Comp {
     pub output_manager_state: OutputManagerState,
     pub seat_state: SeatState<Comp>,
     pub data_device_state: DataDeviceState,
-    pub primary_selection_state: PrimarySelectionState,
     pub fractional_scale_state: FractionalScaleManagerState,
     pub viewporter_state: ViewporterState,
     pub presentation_state: PresentationState,
@@ -395,7 +393,6 @@ impl Comp {
         let shm_state = ShmState::new::<Self>(&dh, vec![]);
         let output_manager_state = OutputManagerState::new_with_xdg_output::<Self>(&dh);
         let data_device_state = DataDeviceState::new::<Self>(&dh);
-        let primary_selection_state = PrimarySelectionState::new::<Self>(&dh);
         let fractional_scale_state = FractionalScaleManagerState::new::<Self>(&dh);
         let viewporter_state = ViewporterState::new::<Self>(&dh);
         // No `wp_single_pixel_buffer`: Smithay draws its buffers as solid
@@ -457,7 +454,6 @@ impl Comp {
             output_manager_state,
             seat_state,
             data_device_state,
-            primary_selection_state,
             fractional_scale_state,
             viewporter_state,
             presentation_state,
@@ -2631,8 +2627,7 @@ impl SeatHandler for Comp {
         // give a popup grab.
         let id = client.as_ref().map(|c| c.id());
         self.recent_input.retain(|(_, c)| Some(c) == id.as_ref());
-        set_data_device_focus(&self.dh, seat, client.clone());
-        set_primary_focus(&self.dh, seat, client);
+        set_data_device_focus(&self.dh, seat, client);
         self.feed_focus(focused);
     }
 }
@@ -2648,12 +2643,6 @@ impl SelectionHandler for Comp {
 impl DataDeviceHandler for Comp {
     fn data_device_state(&mut self) -> &mut DataDeviceState {
         &mut self.data_device_state
-    }
-}
-
-impl PrimarySelectionHandler for Comp {
-    fn primary_selection_state(&mut self) -> &mut PrimarySelectionState {
-        &mut self.primary_selection_state
     }
 }
 

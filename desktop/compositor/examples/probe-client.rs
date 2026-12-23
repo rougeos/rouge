@@ -194,6 +194,11 @@
 //!   cursor-hide                                  wl_pointer.set_cursor with no surface: "ok"
 //!   cursor-tree RGB HX HY [X Y]...               a 16x16 cursor surface with its hotspot at (HX, HY) and a
 //!                                                16x16 subsurface at each (X, Y), set as the pointer's: "ok"
+//!   clipboard                                    the seat's data device, as a toolkit makes at its start
+//!   copy TEXT                                    wl_data_device.set_selection with it (text/plain)
+//!   paste / pasted                               asks for what is copied: "asked", or "nothing" (none offered);
+//!                                                then what came: "text TEXT". The client that copied has to
+//!                                                read its events in between (any command with a wait)
 //!   drag-icon                                    wl_data_device.start_drag with an 8x8 icon, from the window,
 //!                                                with the last button serial: "ok"
 //!   paced N MS                                   N frames, each drawn when the last one's callback came, each
@@ -384,6 +389,12 @@ struct State {
     /// for a popup grab (GTK's implicit grab serial); `release_serial`, the
     /// last release's.
     input_serial: u32,
+    /// The clipboard: the seat's device, what this client copied, what is
+    /// offered to it, and the pipe it pastes from.
+    clipboard: Option<(WlDataDeviceManager, WlDataDevice)>,
+    copied: String,
+    selection: Option<wayland_client::protocol::wl_data_offer::WlDataOffer>,
+    pasting: Option<std::io::PipeReader>,
     release_serial: u32,
     keys: u32,
     kb_enters: u32,
@@ -1977,6 +1988,44 @@ fn main() {
                 drags.push((source, dev));
                 "ok".into()
             }
+            // The clipboard (T609): what is copied is given to it at each
+            // focus from now on, as to a toolkit.
+            ["clipboard"] => {
+                cx.clipboard();
+                "ok".into()
+            }
+            ["copy", words @ ..] => {
+                let (mgr, dev) = cx.clipboard();
+                let source: WlDataSource = mgr.create_data_source(&cx.qh, ());
+                source.offer("text/plain".into());
+                cx.state.copied = words.join(" ");
+                dev.set_selection(Some(&source), cx.state.input_serial);
+                cx.roundtrip();
+                "ok".into()
+            }
+            // Asks for what is copied; `pasted` reads it, once its owner had
+            // the time to send it.
+            ["paste"] => {
+                cx.roundtrip();
+                match &cx.state.selection {
+                    None => "nothing".into(),
+                    Some(offer) => {
+                        let (read, write) = std::io::pipe().expect("a pipe");
+                        offer.receive("text/plain".into(), write.as_fd());
+                        cx.state.pasting = Some(read);
+                        cx.roundtrip();
+                        "asked".into()
+                    }
+                }
+            }
+            ["pasted"] => match cx.state.pasting.take() {
+                None => "nothing".into(),
+                Some(mut read) => {
+                    let mut text = String::new();
+                    std::io::Read::read_to_string(&mut read, &mut text).expect("what is pasted");
+                    format!("text {text}")
+                }
+            },
             ["drag-cancelled"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("cancelled {}", cx.state.drag_cancelled)
@@ -2170,6 +2219,17 @@ fn main() {
 }
 
 impl Ctx {
+    /// The seat's data device, made once and kept.
+    fn clipboard(&mut self) -> (WlDataDeviceManager, WlDataDevice) {
+        if self.state.clipboard.is_none() {
+            let mgr: WlDataDeviceManager = self.globals.bind(&self.qh, 1..=3, ()).expect("wl_data_device_manager");
+            let dev = mgr.get_data_device(self.state.seat.as_ref().unwrap(), &self.qh, ());
+            self.state.clipboard = Some((mgr, dev));
+            self.roundtrip();
+        }
+        self.state.clipboard.clone().unwrap()
+    }
+
     fn roundtrip(&mut self) {
         self.queue.roundtrip(&mut self.state).expect("roundtrip");
     }
@@ -2454,7 +2514,11 @@ delegate_noop!(State: wayland_client::protocol::wl_data_device_manager::WlDataDe
 delegate_noop!(State: ignore wayland_client::protocol::wl_data_offer::WlDataOffer);
 
 impl Dispatch<wayland_client::protocol::wl_data_device::WlDataDevice, ()> for State {
-    fn event(_: &mut Self, _: &wayland_client::protocol::wl_data_device::WlDataDevice, _: wayland_client::protocol::wl_data_device::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+    fn event(st: &mut Self, _: &wayland_client::protocol::wl_data_device::WlDataDevice, ev: wayland_client::protocol::wl_data_device::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let wayland_client::protocol::wl_data_device::Event::Selection { id } = ev {
+            st.selection = id;
+        }
+    }
 
     wayland_client::event_created_child!(State, wayland_client::protocol::wl_data_device::WlDataDevice, [
         wayland_client::protocol::wl_data_device::EVT_DATA_OFFER_OPCODE => (wayland_client::protocol::wl_data_offer::WlDataOffer, ()),
@@ -2463,8 +2527,12 @@ impl Dispatch<wayland_client::protocol::wl_data_device::WlDataDevice, ()> for St
 
 impl Dispatch<wayland_client::protocol::wl_data_source::WlDataSource, ()> for State {
     fn event(st: &mut Self, _: &wayland_client::protocol::wl_data_source::WlDataSource, ev: wayland_client::protocol::wl_data_source::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        if let wayland_client::protocol::wl_data_source::Event::Cancelled = ev {
-            st.drag_cancelled += 1;
+        match ev {
+            wayland_client::protocol::wl_data_source::Event::Cancelled => st.drag_cancelled += 1,
+            wayland_client::protocol::wl_data_source::Event::Send { fd, .. } => {
+                std::io::Write::write_all(&mut std::fs::File::from(fd), st.copied.as_bytes()).expect("what is copied");
+            }
+            _ => {}
         }
     }
 }

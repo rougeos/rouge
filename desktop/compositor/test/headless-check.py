@@ -1147,8 +1147,7 @@ class Sandbox:
 # is added, or that goes to someone else, changes here as well.
 EVERYONE = {
     "wl_compositor", "wl_subcompositor", "wl_shm", "wl_seat", "xdg_wm_base", "rouge_material_manager_v1",
-    "wl_data_device_manager", "zwp_primary_selection_device_manager_v1", "zwp_pointer_gestures_v1", "wp_presentation",
-    "wl_output", "zxdg_output_manager_v1", "wp_fractional_scale_manager_v1", "wp_viewporter", "wp_cursor_shape_manager_v1",
+    "wl_data_device_manager", "zwp_pointer_gestures_v1", "wp_presentation", "wl_output", "zxdg_output_manager_v1", "wp_fractional_scale_manager_v1", "wp_viewporter", "wp_cursor_shape_manager_v1",
     "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1"}
 NOT_APPS = {"wp_security_context_manager_v1"}
 SHELLS = {"zwlr_layer_shell_v1", "rouge_painter_manager_v1"}
@@ -1215,6 +1214,27 @@ def sandboxed(renderer, target, work):
             got = set(pr("globals").split()) - {"zwp_linux_dmabuf_v1"}  # (on a graphics card only)
             check(got == want, f"{renderer}: {who} is offered what the table says: {len(got)} globals, "
                                f"besides {sorted(got - want)}, without {sorted(want - got)} (T609)")
+
+        # Copy and paste, both ways between a program of the person's and an
+        # app: what is copied. What is only selected is nobody's (no global
+        # of it in the table above), and nor is a way around the keyboard's
+        # focus (a data-control one).
+        for i, (who, a, b) in enumerate((("a program of the person's to an app", person, app), ("an app to a program of the person's", app, person))):
+            for pr in (a, b):
+                pr("clipboard")
+            a("extra 1 60 40 335533")  # (the newest window has the keyboard)
+            a(f"copy from {i}")
+            # (In the second round it holds the offer of its own copy.)
+            early = b("paste")
+            if early == "asked":
+                a("frame 200")
+                early = b("pasted")
+            check(f"from {i}" not in early, f"{renderer}: a client without the keyboard cannot read what is copied: {early!r} (T609)")
+            b("extra 1 60 40 553333")
+            asked = b("paste")
+            a("frame 200")
+            r = b("pasted") if asked == "asked" else asked
+            check(r == f"text from {i}", f"{renderer}: copy and paste from {who}: {r!r} (T609)")
 
         # A global it was not told of, by its number.
         numbers = wire(path).globals
