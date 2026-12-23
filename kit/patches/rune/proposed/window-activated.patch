@@ -11,31 +11,34 @@ since the keyboard was not on it.
 it: held keys, the caret, hover.
 
 A window maps before it is activated, so its first configure never has the state. Until a frame of
-the window has been shown (its first `wl_surface.frame` callback) nothing is sent for that: a
-window that opens in front hears `true` before then and never `false`, and one that opens behind
-hears `false` at that callback, once.
+the window has been shown (its first `wl_surface.frame` callback) nothing is sent for that. The
+callback alone does not settle it: a compositor may show the frame before it sends the configure
+that the map made it owe (sway did, once in a run). So a `wl_display.sync` is sent at the callback,
+and its answer comes after that configure. A window that opens in front hears `true` and never
+`false` before it; one that opens behind hears `false` at that answer, once.
 
 Other platforms and layer surfaces never send it. `docs/api-index.md` is not regenerated here: it
 was already out of date, and the diff would be mostly that.
 ---
  .../2026-12-23-wayland-window-activated.md         |  1 +
- crates/rune-host/src/app/hooks.rs                  | 11 +++++++++++
+ crates/rune-host/src/app/hooks.rs                  | 11 +++++
  .../src/app/shared_runtime/window_parts.rs         |  1 +
- crates/rune-host/src/window/driver_bridge.rs       |  4 ++++
- .../src/window/host/events/window/keys.rs          | 10 ++++++++++
+ crates/rune-host/src/window/driver_bridge.rs       |  4 ++
+ .../src/window/host/events/window/keys.rs          | 10 +++++
  .../rune-host/src/window/host/events/window/mod.rs |  1 +
- crates/rune-host/src/window/spec.rs                |  2 ++
- crates/rune-host/src/window/spec/shared.rs         |  5 ++++-
- crates/rune-runtime/src/runtime/api/config.rs      |  5 +++++
- crates/rune-runtime/src/runtime/driver.rs          | 14 +++++++++++++
- crates/rune-runtime/src/runtime/frame/wakes.rs     | 23 ++++++++++++++++++++++
- crates/rune-window/src/event.rs                    |  5 +++++
- crates/rune-window/src/unix/tests.rs               | 18 +++++++++++++++--
- crates/rune-window/src/unix/wayland/dispatch.rs    | 20 +++++++++++++------
+ crates/rune-host/src/window/spec.rs                |  2 +
+ crates/rune-host/src/window/spec/shared.rs         |  5 ++-
+ crates/rune-runtime/src/runtime/api/config.rs      |  5 +++
+ crates/rune-runtime/src/runtime/driver.rs          | 14 ++++++
+ crates/rune-runtime/src/runtime/frame/wakes.rs     | 23 ++++++++++
+ crates/rune-window/src/event.rs                    |  5 +++
+ crates/rune-window/src/unix/tests.rs               | 18 +++++++-
+ crates/rune-window/src/unix/wayland/dispatch.rs    | 50 ++++++++++++++++++----
  crates/rune-window/src/unix/wayland/event_loop.rs  |  1 +
- .../src/unix/wayland/window/configure.rs           | 10 ++++++++++
- .../rune-window/src/unix/wayland/window/state.rs   | 23 ++++++++++++++++++----
- 17 files changed, 141 insertions(+), 13 deletions(-)
+ .../src/unix/wayland/window/configure.rs           | 11 +++++
+ crates/rune-window/src/unix/wayland/window/mod.rs  |  2 +-
+ .../rune-window/src/unix/wayland/window/state.rs   | 29 +++++++++++--
+ 18 files changed, 176 insertions(+), 17 deletions(-)
 
 diff --git a/changelog/unreleased/2026-12-23-wayland-window-activated.md b/changelog/unreleased/2026-12-23-wayland-window-activated.md
 new file mode 100644
@@ -346,10 +349,27 @@ index cd17528e39bed0cecc2dc552213820a945c7ce61..c3d1a767cea207eb5133e6ab1c471377
      fn configure_evaluation_and_opaque_region_cutouts() {
          let prev = ConfirmedConfigure {
 diff --git a/crates/rune-window/src/unix/wayland/dispatch.rs b/crates/rune-window/src/unix/wayland/dispatch.rs
-index dac9064dc63725a919502dfa415eca2b7db53848..6ca3e5a309402273c1a0e0c44378f4f284d971ed 100644
+index dac9064dc63725a919502dfa415eca2b7db53848..f5c1e22f4f0d83bb2fe2c85c7942a3c8242830bc 100644
 --- a/crates/rune-window/src/unix/wayland/dispatch.rs
 +++ b/crates/rune-window/src/unix/wayland/dispatch.rs
-@@ -114,11 +114,15 @@ impl Dispatch<WlCallback, FrameCallbackData> for WaylandState {
+@@ -38,7 +38,7 @@ use crate::event::WindowEvent;
+ use crate::window::ActivationToken;
+ 
+ use super::state::{ActivationTokenData, WaylandState, WindowObjectData};
+-use super::window::FrameCallbackData;
++use super::window::{FirstFrameSyncData, FrameCallbackData};
+ use super::window::configure::{XdgDecorationMode, XdgWindowStates, parse_wm_capabilities};
+ use super::{logical_to_physical_rounded, make_window_id};
+ 
+@@ -108,17 +108,23 @@ impl Dispatch<WlCallback, FrameCallbackData> for WaylandState {
+         _proxy: &WlCallback,
+         event: wl_callback::Event,
+         data: &FrameCallbackData,
+-        _conn: &Connection,
+-        _qh: &QueueHandle<Self>,
++        conn: &Connection,
++        qh: &QueueHandle<Self>,
+     ) {
          let wl_callback::Event::Done { .. } = event else {
              return;
          };
@@ -357,19 +377,50 @@ index dac9064dc63725a919502dfa415eca2b7db53848..6ca3e5a309402273c1a0e0c44378f4f2
 -            win.lock()
 -                .unwrap_or_else(std::sync::PoisonError::into_inner)
 -                .frame_callback_received(data.callback_id)
-+        let (matched, activated) = state.windows.get(&data.window_id).map_or((false, None), |win| {
++        let (matched, untold) = state.windows.get(&data.window_id).map_or((false, false), |win| {
 +            let mut st = win.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 +            let matched = st.frame_callback_received(data.callback_id);
-+            (matched, if matched { st.take_activation(true) } else { None })
++            (matched, matched && st.told_activated.is_none())
          });
-+        if let Some(activated) = activated {
-+            state.events_sink.push_window_event(WindowEvent::Activated(activated), data.window_id);
-+            state.dispatched_events = true;
++        if untold {
++            // The compositor may show the frame before it sends the configure that the map made
++            // it owe, so its answer to a `sync` made now is waited for.
++            conn.display().sync(qh, FirstFrameSyncData { window_id: data.window_id });
++            conn.flush().ok();
 +        }
          if matched
              && state
                  .redraw_flags
-@@ -245,16 +249,20 @@ impl Dispatch<XdgSurface, WindowObjectData> for WaylandState {
+@@ -130,6 +136,28 @@ impl Dispatch<WlCallback, FrameCallbackData> for WaylandState {
+     }
+ }
+ 
++impl Dispatch<WlCallback, FirstFrameSyncData> for WaylandState {
++    fn event(
++        state: &mut Self,
++        _proxy: &WlCallback,
++        event: wl_callback::Event,
++        data: &FirstFrameSyncData,
++        _conn: &Connection,
++        _qh: &QueueHandle<Self>,
++    ) {
++        let wl_callback::Event::Done { .. } = event else {
++            return;
++        };
++        let activated = state.windows.get(&data.window_id).and_then(|win| {
++            win.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take_activation(true)
++        });
++        if let Some(activated) = activated {
++            state.events_sink.push_window_event(WindowEvent::Activated(activated), data.window_id);
++            state.dispatched_events = true;
++        }
++    }
++}
++
+ impl Dispatch<WlSurface, ()> for WaylandState {
+     fn event(
+         state: &mut Self,
+@@ -245,16 +273,20 @@ impl Dispatch<XdgSurface, WindowObjectData> for WaylandState {
          let Some(win) = state.windows.get(&window_id) else {
              return;
          };
@@ -405,18 +456,19 @@ index a50ecbbebe504af19ada82eba456998781fa65c4..c082db5039e349e3cb3ce2dc0413b712
              last_configure: None,
              configured_resize_size: (None, None),
 diff --git a/crates/rune-window/src/unix/wayland/window/configure.rs b/crates/rune-window/src/unix/wayland/window/configure.rs
-index 3055267ff2a4d2c34f4e0f58063a60a412125e98..c3a3b69d549e5db030c2438381e264f1e8a4f29f 100644
+index 3055267ff2a4d2c34f4e0f58063a60a412125e98..7e50c2554e49b3a98f5d48ef6daf21520f9ef16b 100644
 --- a/crates/rune-window/src/unix/wayland/window/configure.rs
 +++ b/crates/rune-window/src/unix/wayland/window/configure.rs
-@@ -393,6 +393,16 @@ pub(crate) fn suspended_occlusion_transition(
+@@ -393,6 +393,17 @@ pub(crate) fn suspended_occlusion_transition(
      (is_suspended != was_suspended).then_some(is_suspended)
  }
  
 +/// The `WindowEvent::Activated` owed to a window that was last told `told` (`None`: nothing yet)
 +/// and now has, or has not, `xdg_toplevel`'s `ACTIVATED`.
 +///
-+/// A window maps before it is activated, so one that has not shown a frame yet (`shown`) is not
-+/// told that it is inactive: it may be about to open in front.
++/// A window maps before it is activated, so one that has not shown a frame yet (`shown`), or whose
++/// configures of that time may still be on their way, is not told that it is inactive: it may be
++/// about to open in front.
 +#[inline]
 +pub(crate) fn activation_owed(told: Option<bool>, activated: bool, shown: bool) -> Option<bool> {
 +    (told != Some(activated) && (activated || shown || told.is_some())).then_some(activated)
@@ -425,8 +477,21 @@ index 3055267ff2a4d2c34f4e0f58063a60a412125e98..c3a3b69d549e5db030c2438381e264f1
  /// Evaluates whether a configure transition requires a resize event, occlusion event, and/or
  /// fixed-size constraint resynchronization.
  pub(crate) fn evaluate_configure(
+diff --git a/crates/rune-window/src/unix/wayland/window/mod.rs b/crates/rune-window/src/unix/wayland/window/mod.rs
+index 81d13e32423505602a0e5874cbdc50fdd291c945..b8f9676bb8d5600f2342ac02a4ad931edd8230d9 100644
+--- a/crates/rune-window/src/unix/wayland/window/mod.rs
++++ b/crates/rune-window/src/unix/wayland/window/mod.rs
+@@ -4,7 +4,7 @@ pub(crate) mod configure;
+ pub(crate) mod state;
+ 
+ pub(crate) use self::state::{
+-    FrameCallbackData, FrameCallbackState, WaylandWindowState, WindowPointerRef,
++    FirstFrameSyncData, FrameCallbackData, FrameCallbackState, WaylandWindowState, WindowPointerRef,
+ };
+ 
+ use std::ffi::c_void;
 diff --git a/crates/rune-window/src/unix/wayland/window/state.rs b/crates/rune-window/src/unix/wayland/window/state.rs
-index af0aa3ba3285891f4e71e8a6136cca9ba7f4b89f..a218fe7511a482e3f6df64ddc4d32e0cd3b7688f 100644
+index af0aa3ba3285891f4e71e8a6136cca9ba7f4b89f..eb8f527b919fba6c4d85dc9e47946eef59ea0489 100644
 --- a/crates/rune-window/src/unix/wayland/window/state.rs
 +++ b/crates/rune-window/src/unix/wayland/window/state.rs
 @@ -42,10 +42,10 @@ use super::super::state::WaylandState;
@@ -444,7 +509,20 @@ index af0aa3ba3285891f4e71e8a6136cca9ba7f4b89f..a218fe7511a482e3f6df64ddc4d32e0c
  };
  
  /// Snapshot of an entered pointer's identity, logical position, and latest serials.
-@@ -194,6 +194,8 @@ pub(crate) struct WaylandWindowState {
+@@ -131,6 +131,12 @@ impl FrameCallbackState {
+     }
+ }
+ 
++/// The `wl_display.sync` asked for at a window's first shown frame (`take_activation`).
++#[derive(Debug, Clone, Copy)]
++pub(crate) struct FirstFrameSyncData {
++    pub(crate) window_id: WindowId,
++}
++
+ /// User data attached to each per-window `wl_surface.frame` [`WlCallback`].
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+ pub(crate) struct FrameCallbackData {
+@@ -194,6 +200,8 @@ pub(crate) struct WaylandWindowState {
      pub(crate) pending_frame_callback: Option<(u64, WlCallback)>,
      pub(crate) pending_configure: PendingConfigure,
      pub(crate) last_configure: Option<ConfirmedConfigure>,
@@ -453,12 +531,12 @@ index af0aa3ba3285891f4e71e8a6136cca9ba7f4b89f..a218fe7511a482e3f6df64ddc4d32e0c
      pub(crate) configured_resize_size: (Option<u32>, Option<u32>),
  
      pub(crate) focused_seats: Vec<ObjectId>,
-@@ -251,6 +253,19 @@ impl WaylandWindowState {
+@@ -251,6 +259,19 @@ impl WaylandWindowState {
          }
      }
  
-+    /// The `WindowEvent::Activated` to send now, taken as sent: after a configure, or after a
-+    /// frame of the window was shown (`shown`).
++    /// The `WindowEvent::Activated` to send now, taken as sent: after a configure, or once a frame
++    /// of the window was shown and the configures owed by then have come (`shown`).
 +    pub(crate) fn take_activation(&mut self, shown: bool) -> Option<bool> {
 +        let states = self.last_configure?.states;
 +        let owed = activation_owed(
