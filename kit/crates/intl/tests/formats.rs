@@ -36,7 +36,7 @@ fn folder(name: &str, catalogs: &[(&str, &str)]) -> PathBuf {
 /// The texts of a program that is translated into every language here, an hour east of UTC.
 fn texts(language: &str) -> Texts {
     static FOLDER: OnceLock<PathBuf> = OnceLock::new();
-    let languages = ["ar", "da", "de", "en", "es", "fa", "fr", "he", "hi", "ja", "ru", "th", "zh-Hant"].map(|l| format!("app/{l}"));
+    let languages = ["ar", "cs", "da", "de", "en", "es", "fa", "fr", "he", "hi", "ja", "ru", "th", "zh-Hant"].map(|l| format!("app/{l}"));
     let folder = FOLDER.get_or_init(|| folder("every", &languages.each_ref().map(|l| (l.as_str(), "{}"))));
     Texts::new([language], folder).with_data(data()).with_clock(Clock::Fixed { now: at(0), minutes_east: 60 })
 }
@@ -74,6 +74,9 @@ fn each_language_writes_them_its_own_way() {
         ("es", Value::from(vec!["Ada", "Iris"]), ":kit:list", "Ada e Iris"),
         ("en", 3900.into(), ":kit:duration", "1 hr, 5 min"),
         ("en", 3900.into(), ":kit:duration style=long", "1 hour, 5 minutes"),
+        // The short units of some languages stand in another list than the long ones.
+        ("cs", 3900.into(), ":kit:duration", "1 h, 5 min"),
+        ("cs", 3900.into(), ":kit:duration style=long", "1 hodina a 5 minut"),
         ("ru", 183_725.into(), ":kit:duration style=long", "2 дня 3 часа"),
         ("en", Duration::from_millis(59_900).into(), ":kit:duration", "59 sec"),
         ("en", 0.into(), ":kit:duration", "0 sec"),

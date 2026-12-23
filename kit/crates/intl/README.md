@@ -156,8 +156,23 @@ Everything particular to a language comes from ICU4X, and only `src/language.rs`
 - The data of the first three comes with their crates and is compiled in: 17 KB of plural rules and
   number symbols, for every language. That of the rest is only in the file, which leaves those out.
   Nothing of Unicode's is in this repository.
-- A program that says something is 197 KB larger with this crate, one that shows it 262 KB; the
-  JSON reader is 66 KB of either (arm64, size-optimized, stripped).
+
+What it costs, size-optimized and stripped (2026-12-23):
+
+| | arm64 | x86_64 |
+| --- | --- | --- |
+| A program that says something is larger by | 197 KB | 214 KB |
+| One that shows it | 262 KB | 295 KB |
+| One that shows it with dates, lists and the rest | 459 KB | 479 KB |
+
+- The file is 927 KB with every language, 231 KB of it when compressed (zstd), and 180 KB with
+  sixteen. Nine formats out of it take 32 KB of a program's own memory; the rest is the file's,
+  shared.
+- A number takes 0.8 µs, a list 1.1 µs, a date 5 µs and a relative time 6 µs. So nothing is kept
+  from one to the next.
+
+What is whose:
+
 - Ours: MF2, ids, the catalogs, the order of languages, the rounding (half away from zero, to three
   digits after the point, as `Intl` does it), and which languages are written right to left. Also
   which units a duration and a relative time are told in, and the sizes of files, which are messages
@@ -167,7 +182,8 @@ Everything particular to a language comes from ICU4X, and only `src/language.rs`
   what the file holds (`data/src/lib.rs`).
 
 Licences: ICU4X's crates and their data are under Unicode-3.0, which asks for its notice in the
-product. `sha2`, for the ids, and what it needs are under MIT or Apache-2.0.
+product. `sha2`, for the ids, and what the others need are under MIT or Apache-2.0, but
+`calendrical_calculations`, under the calendars, which is under Apache-2.0 alone.
 
 ## The checks
 
@@ -175,6 +191,19 @@ product. `sha2`, for the ids, and what it needs are under MIT or Apache-2.0.
 canonical text, id, errors and texts in nine languages. `packages/intl/test/cases.test.mjs` runs the
 same file with the platform's `Intl`, so a rule changed on one side fails on the other: change the
 file first, then both.
+
+`tests/formats.rs` checks the formats, from a file that it makes. `tests/against-intl.sh` compares
+327 of them in fourteen languages with what the `Intl` of the Node at hand says, by hand, since
+another release of Unicode's data writes some another way. On 2026-12-23 (CLDR 48.0) 310 were the
+same. The others:
+
+- in twelve a space, a comma or a hyphen is another, or a word (`den` before a Danish date);
+- in one the order: a long date with its weekday in Persian is day, month, year here, and year, month,
+  day there;
+- **the percent sign in Arabic and Persian digits is `%`, where it should be `٪`**: a fault of
+  `icu_experimental`;
+- a short date in the Thai calendar has the whole year, and a currency in Swiss German its sign
+  (`€-1'234.50`) where `Intl` writes its code.
 
 `tests/conformance.sh` runs Unicode's own cases, by hand: it fetches them into `build/`, and no run
 of the checks does. On 2026-12-23, of the 133 messages that are not MF2 all were refused. Of the
