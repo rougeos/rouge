@@ -286,7 +286,11 @@ One sub-sandbox kept for many files would start each in under 1 ms. It was not c
   - a unit that forbids sandboxes gets an error and no pixels;
   - a decoder that never ends is stopped, and nothing of a request is left once its time, its reader or its caller has gone, with a pipe as the output and with a pair of sockets.
 - **The element's own tests** (`cargo test`, on both architectures): the system-call filter under the build machine's kernel, sizing and cropping, the kinds by their first bytes, the request, the answer's line.
-- **By hand**, on aarch64: 1,500 files of every kind, damaged at random, each gave a picture or one line of error. On aarch64 G11 runs by hand in the Mac's VM ([mac-vm.md](mac-vm.md)).
+- **By hand**, on aarch64, with the program as it is now:
+  - 1,000 files of every kind, damaged at random: each gave a picture or one line of error;
+  - 2,040 requests for PDF pages with fractional crop boxes, turned all four ways: each gave its page at the right size;
+  - files cut short while they were decoded: `damaged`, `failed`, or the whole picture when it had been read before the cut.
+- On aarch64 G11 itself runs by hand in the Mac's VM ([mac-vm.md](mac-vm.md)).
 
 ## Not in this version
 
