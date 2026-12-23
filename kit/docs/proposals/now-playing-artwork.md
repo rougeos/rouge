@@ -68,21 +68,23 @@ the decoder's process together, whatever either does:
 A request no longer wanted is canceled by closing the connection. The program watches for that the
 whole time and ends the web client and the decoder at once.
 
-**The unit confines little, so the program confines itself.** Two kinds of restriction cannot be
-used on the unit:
+**The unit confines little, so the program confines itself.** What stops the pictures, or may, stays
+out of the unit. The base tried each line alone on the image's own service manager, with a sandboxed
+app's picture inside its message and in its files (T882; aarch64, in a container, not yet in a booted
+machine).
 
-- `RestrictNamespaces` or a system-call filter: in such a unit the image's picture library was seen
-  to decode with no confinement and to say so only on its error output (T640). The decoding helper
-  asks for its sandbox by name and gives an error without it.
-- Anything that makes a mount namespace (`PrivateTmp`, `ProtectHome`, `ProtectSystem`): in an
-  account's service manager it puts the program in a user namespace of its own, from which it can
-  no longer read in `/proc` who the player is (met in T657).
-
-Each line was then tried alone on the image's own service manager (T882). A system-call filter,
-`RestrictNamespaces`, `ProtectHome=yes` and `ProtectKernelTunables` stopped every picture.
-`PrivateTmp`, `PrivateDevices`, `PrivateNetwork`, `ProtectSystem=strict`, `ProtectControlGroups` and
-`ProtectProc=invisible` did not. All of them stay out for now; `PrivateNetwork` for good, since this
-program opens the connection for a web address (step 2).
+- **Every picture stopped:** a system-call filter, `RestrictNamespaces`, `ProtectHome=yes` and
+  `ProtectKernelTunables`. With one of the first two the image's picture library was once seen to
+  decode with no confinement and to say so only on its error output (T640). The decoding helper asks
+  for its sandbox by name and gives an error without it.
+- **Both pictures still came:** `PrivateTmp`, `PrivateDevices`, `PrivateNetwork`, `PrivateUsers`,
+  `ProtectSystem=strict`, `ProtectHome=read-only`, `ProtectControlGroups` and `ProtectProc=invisible`.
+  - Most of them make a mount namespace, which in an account's service manager brings a user namespace
+    too. From there most of another process in `/proc` is closed (met in T657), but not its control
+    group, which is all that today's program reads of a player. A later step that reads more would not
+    survive it.
+  - They stay out until one is shown to be worth having. `PrivateNetwork` stays out for good: this
+    program opens the connection to a web address (step 2).
 
 ### Three processes in one run
 
