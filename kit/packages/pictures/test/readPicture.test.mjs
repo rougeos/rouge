@@ -522,6 +522,28 @@ for (const [when, how, why] of [
   });
 }
 
+test("in a Flatpak, twenty quick changes where a sandbox starts slowly: they do not pile up", async (t) => {
+  const slow = await script(t, WAIT);
+  const last = await script(t, line(), PIXELS);
+  const note = join(dir, "sandboxes");
+  writeFileSync(note, "");
+  const helper = inFlatpak({ wrong: [`slow=${note}`] });
+  const answers = [];
+  let showing = new AbortController();
+  for (let i = 0; i < 20; i++) {
+    answers.push(readWith(helper, ask(slow.file, { signal: showing.signal })));
+    await sleep(5);
+    showing.abort();
+    showing = new AbortController();
+  }
+  const shown = await readWith(helper, ask(last.file, { signal: showing.signal }));
+  assert.equal(shown.kind, "picture");
+  assert.ok((await Promise.all(answers)).every(({ kind }) => kind === "canceled"));
+  const starts = readFileSync(note, "utf8").trim().split("\n").length;
+  assert.equal(starts, 3, "two of the twenty, and the last");
+  shown.image.release();
+});
+
 test("in a Flatpak: canceled, and answered once the portal has ended the helper", async (t) => {
   const { file, runs } = await scriptOf(t, { facts: [WAIT], steps: [line(), ["bytes", 50], WAIT] });
   const showing = new AbortController();

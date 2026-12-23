@@ -236,9 +236,8 @@ for (let i = 0; i < 20; i++) {
   last.abort();
   last = new AbortController();
 }
-// In a Flatpak one that is ended goes once its sandbox has started, up to 80 ms later (T1016): a few
-// overlap there, and never more than those.
-const atMost = helper.isInFlatpak ? 4 : 1;
+// In a Flatpak one that is ended goes once its sandbox has started (T1016): two overlap, never more.
+const atMost = helper.isInFlatpak ? 2 : 1;
 seen = told(await read(files.small, { signal: last.signal }));
 const kinds = (await Promise.all(canceled)).map(({ kind }) => kind);
 check("twenty-quick-changes", isIn(seen, "png", [30, 20]) && kinds.every((kind) => kind === "canceled") && most <= atMost && children().length === 0, {
