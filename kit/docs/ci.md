@@ -239,6 +239,11 @@ workflow's own token, not the agents' shared budget). Its lists:
   with an empty cargo home (run 51118089540; where it failed at that pin, as it should, it
   stopped at 43 s, 1m27s a job, run 51070372088): beside the build, so no time to a verdict,
   about 2.3 runner-minutes a run.
+  After it, in the same job, **clippy** (T1089): every crate of the workspace with its tests and
+  tools, a warning as an error, 22 s more on the dependencies just checked (hosted job
+  51460858366). A finding is repaired, or gets an `allow` with its reason beside it. Two things it
+  does not see: `kit-web-cef` and `web-probe`, which would download the web engine and compile a
+  TLS library (330 s), and the code that only macOS compiles.
 
 If the comparison cannot be read, or lists 300 files or more, all of them run. The run's summary page
 says which reason applied to each.
