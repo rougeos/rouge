@@ -153,12 +153,16 @@ def on_the_disk(text, name):
     return {"these bytes": look(text), "this name": named, "speaks of the name": look(name)}
 
 
+def in_each_sandbox(app, command):
+    """What a command says in every sandbox of the app that has the person's home in it: gedit has some more, without one."""
+    said = [run("flatpak", "enter", line.split()[0], "sh", "-c", f"test -d ~/.var/app/{app}/data && echo entered && {command}")
+            for line in run("flatpak", "ps", "--columns=instance,application").splitlines() if line.split()[-1] == app]
+    return [one.split("\n", 1)[1].strip() for one in said if one.startswith("entered\n")]
+
+
 def inside(app, name, text):
     """The same in the running app's sandbox."""
-    instance = next((line.split()[0] for line in run("flatpak", "ps", "--columns=instance,application").splitlines() if app in line), None)
-    if not instance:
-        return "the app does not run"
-    return run("flatpak", "enter", instance, "sh", "-c", f"for f in $(find ~ -name '*{name}*' 2>/dev/null); do ls -l $f; cat $f; done; grep -rlF {text} ~ 2>/dev/null").strip() or "(nothing)"
+    return in_each_sandbox(app, f"{{ for f in $(find ~ -name '*{name}*' 2>/dev/null); do ls -l $f; cat $f; done; grep -rlF {text} ~ 2>/dev/null; true; }}") or "NO SANDBOX ENTERED"
 
 
 def endings(app):
@@ -184,16 +188,17 @@ def endings(app):
         click(1116, 47)
         print("its own dialog:", wait(10, lambda: len(windows()) == 2), windows())
         words(name)
-        press("Return")
-        wait(4)
+        wait(1)
+        click(1089, 22)  # its own Save button
+        wait(8, lambda: len(windows()) == 1)
+        wait(2)
         run("grim", str(out / f"{mode}-{number}-1-saved.png"))
         print("saved; its windows:", windows())
         print("while it is open, inside the app:", inside(app, name, token))
         print("while it is open, in the home folder:", on_the_disk(token, name))
         # The control for the search: a file in the app's own folder, which Flatpak keeps.
         control = f"control{secrets.token_hex(8)}"
-        instance = next((line.split()[0] for line in run("flatpak", "ps", "--columns=instance,application").splitlines() if app in line), "")
-        run("flatpak", "enter", instance, "sh", "-c", f"echo {control} > ~/.var/app/{app}/data/control")
+        in_each_sandbox(app, f"echo {control} > ~/.var/app/{app}/data/control")
         if ending == "clean exit":
             click(25, 47)  # the app's own button that closes its window
             is_over = wait(15, lambda: process.poll() is not None)
