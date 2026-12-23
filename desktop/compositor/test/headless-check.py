@@ -8132,10 +8132,11 @@ def scale_after(renderer, target, work):
 
     # Taken out of a mode at 2, and opened at 2: the same. One that opened
     # maximized has no size of its own to go back to: two thirds of the room,
-    # its smallest height, centered.
+    # its smallest height, centered. One opened at 2 keeps within the room it
+    # is told from its first frame, as our apps do: 8 points in on each side.
     for how, flags, want in (("maximized at the change, taken out after it", "", (0, 2 * BAR, 640, 400)),
                              ("always maximized until after it", " maximized", (107, 2 * BAR, 426, 400)),
-                             ("opened after it", "", (0, 2 * BAR, 640, 400))):
+                             ("opened after it", " bounds", (8, 2 * BAR, 624, 400))):
         opened = how.startswith("opened")
         comp, ctl, cenv, log, sh = with_bar("2" if opened else "1")
         probes = []
@@ -16261,7 +16262,7 @@ STEP_SECONDS = {
     "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (7, 8), "scales": (7, 7),
     "session_ready": (5, 6), "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (8, 9), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
-    "popup_grabs": (2, 2), "popup_parents": (1, 1), "control_file": (1, 2), "display_props": (1, 1), "faults": (1, 1), "scale_after": (6, 7),
+    "popup_grabs": (2, 2), "popup_parents": (1, 1), "control_file": (1, 2), "display_props": (1, 1), "faults": (1, 1), "scale_after": (12, 12),
     # T879: on a hosted arm64 runner (gh-51373118699).
     "bar_menus": (20, 20),
     # T563: 10.3 s pixman, 16.0 s gles on run 51350580473 (five compositors,
