@@ -29,6 +29,11 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. A list or a table sends only the rows that show something else** (T926;
+  [lists.md](lists.md), "A template list: rows the core builds"). `List` and `Table` took an item for
+  changed when it was another object, so an app that maps its rows at each render sent the whole list
+  at every change: 3,000 records for one edit in a library of 3,000 notes. They now compare what each
+  row shows. Nothing to change; keeping unchanged items the same objects still saves some of the work.
 - **New. A file's name that does not fit can be cut in its middle, so that its end stays**
   (T861; [packages/style/README.md](../packages/style/README.md), "Middle truncation"). "North coast
   survey 2026 rev 2.pdf" is drawn as "North coast surv…rev 2.pdf", not "North coast survey 20…".

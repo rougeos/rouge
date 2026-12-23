@@ -591,12 +591,15 @@ export const List: FC<ListProps> = props => {
         return old.rec;
       }
       // Rows are data the core draws: their text is made now (formatting in the core is a later stage).
-      const rec: Rec = {
+      const made: Rec = {
         key: it.id, title: String(it.title), name: it.badge && it.badgeLabel ? `${it.title}, ${it.badgeLabel}` : String(it.title), subtitle: String(it.subtitle ?? ""), hasSubtitle: !!it.subtitle, glyph: it.icon ?? null, hasIcon: !!it.icon,
         accessory: it.accessory != null ? String(it.accessory) : "", hasAccessory: it.accessory != null && it.accessory !== "",
         avatar: it.avatar ?? "", hasAvatar: !!it.avatar, badge: it.badge ? String(it.badge) : "", hasBadge: !!it.badge,
         isSelected: isOn, sel, band, isCursor, ink: isOn ? rowInk(family) : "none",
       };
+      // An app may make its items anew at each render, and a localized title is always a new object.
+      // The record holds the finished text: an equal one is the one the core has, and is not sent.
+      const rec = old && (Object.keys(made) as (keyof Rec)[]).every((k) => Object.is(old.rec[k], made[k])) ? old.rec : made;
       next.set(it.id, { item: it, sig, rec });
       return rec;
     });
