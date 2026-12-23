@@ -2,6 +2,8 @@
 
 use kit_core::backend::GlideLaunch;
 use kit_core::protocol::{Batch, Event, Kind, Op, Request, decode_batch, encode_batch};
+use kit_core::props::Glyph;
+use kit_core::system_menu::{MenuEntry, MenuItem, MenuPlace};
 use serde_json::{Value, json};
 
 #[test]
@@ -164,6 +166,8 @@ fn encodes_events_as_the_interface_reads_them() {
     assert_eq!(v(Event::Ping { seq: 5 }), json!({"t": "ping", "seq": 5}));
     assert_eq!(v(Event::Closed), json!({"t": "closed"}));
     assert_eq!(v(Event::WindowClosed), json!({"t": "windowclosed"}));
+    assert_eq!(v(Event::SystemMenuClosed { id: 3, value: Some("copy".into()) }), json!({"t": "system-menu-closed", "id": 3, "value": "copy"}));
+    assert_eq!(v(Event::SystemMenuClosed { id: 3, value: None }), json!({"t": "system-menu-closed", "id": 3, "value": null}));
     assert_eq!(v(Event::Launch(kit_core::launch::Launch::Activate)), json!({"t": "launch", "kind": "activate"}));
     assert_eq!(v(Event::ActivationToken { req: 3, token: Some("t".into()) }), json!({"t": "activationtoken", "req": 3, "token": "t"}));
     assert_eq!(v(Event::ActivationToken { req: 4, token: None }), json!({"t": "activationtoken", "req": 4}));
@@ -178,9 +182,14 @@ fn decodes_requests() {
     assert_eq!(Request::decode(r#"{"op":"value","name":"feed"}"#).unwrap(), Request::Value { name: "feed".into() });
     assert_eq!(Request::decode(r#"{"op":"appearance","dark":true}"#).unwrap(), Request::Appearance { dark: Some(true) });
     assert_eq!(Request::decode(r#"{"op":"appearance","dark":null}"#).unwrap(), Request::Appearance { dark: None });
-    assert_eq!(Request::decode(r#"{"op":"language","tag":"ja"}"#).unwrap(), Request::Language { tag: Some("ja".into()) });
-    assert_eq!(Request::decode(r#"{"op":"language","tag":null}"#).unwrap(), Request::Language { tag: None });
-    assert_eq!(Request::decode(r#"{"op":"language","tag":""}"#).unwrap(), Request::Language { tag: None });
+    let none = std::collections::HashMap::new;
+    assert_eq!(Request::decode(r#"{"op":"language","tag":"ja"}"#).unwrap(), Request::Language { tag: Some("ja".into()), words: none() });
+    assert_eq!(Request::decode(r#"{"op":"language","tag":null}"#).unwrap(), Request::Language { tag: None, words: none() });
+    assert_eq!(Request::decode(r#"{"op":"language","tag":""}"#).unwrap(), Request::Language { tag: None, words: none() });
+    assert_eq!(
+        Request::decode(r#"{"op":"language","tag":"fr","words":{"cut":"Couper","copy":3}}"#).unwrap(),
+        Request::Language { tag: Some("fr".into()), words: [("cut".into(), "Couper".into())].into() }
+    );
     assert_eq!(Request::decode(r#"{"op":"window","open":true}"#).unwrap(), Request::Window { open: true });
     assert_eq!(Request::decode(r#"{"op":"window","open":false}"#).unwrap(), Request::Window { open: false });
     assert!(Request::decode(r#"{"op":"window"}"#).is_err());
@@ -213,4 +222,56 @@ fn an_element_claims_only_the_chords_it_names() {
     // Type-ahead: a typed character, never a chord.
     assert!(claims_key(&list, "x", false, false, true));
     assert!(!claims_key(&list, "x", true, false, false));
+}
+
+#[test]
+fn decodes_a_menu_shown_by_the_system() {
+    let menu = |s: &str| match Request::decode(s) {
+        Ok(Request::SystemMenu { id, menu }) => Ok((id, menu)),
+        Ok(r) => panic!("{r:?}"),
+        Err(e) => Err(e),
+    };
+    assert_eq!(Request::decode(r#"{"op":"system-menus"}"#).unwrap(), Request::SystemMenus);
+    let (id, m) = menu(
+        r#"{"op":"system-menu","id":7,"anchor":"edit","selected":"copy","minWidth":160,"gap":2,"iconSize":14,"iconStroke":1.5,"entries":[
+            {"value":"copy","label":"Copy","icon":{"v":24,"o":"M4 12h16"},"shortcut":"Mod+C","isChecked":true},
+            {"separator":true},
+            {"group":"Change"},
+            {"label":"More","icon":{"v":24,"o":"M4 12h16"},"isDisabled":true,"entries":[{"value":"upper","label":"Upper","isDisabled":true,"isDestructive":true}]}]}"#,
+    )
+    .unwrap();
+    let item = |value: &str, label: &str| MenuItem { value: value.into(), label: label.into(), icon: None, shortcut: None, is_disabled: false, is_checked: false, is_destructive: false };
+    let line = Some(Glyph { v: 24, o: "M4 12h16".into(), f: None, faint: None });
+    assert_eq!(id, 7);
+    assert_eq!(m.place, MenuPlace::Element("edit".into()));
+    assert_eq!(m.selected.as_deref(), Some("copy"));
+    assert_eq!((m.min_width, m.gap, m.icon_size, m.icon_stroke), (160.0, 2.0, 14.0, 1.5));
+    assert_eq!(
+        m.entries,
+        vec![
+            MenuEntry::Item(MenuItem { icon: line.clone(), shortcut: Some("Mod+C".into()), is_checked: true, ..item("copy", "Copy") }),
+            MenuEntry::Separator,
+            MenuEntry::Group("Change".into()),
+            MenuEntry::Submenu {
+                label: "More".into(),
+                icon: line,
+                is_disabled: true,
+                entries: vec![MenuEntry::Item(MenuItem { is_disabled: true, is_destructive: true, ..item("upper", "Upper") })],
+            },
+        ]
+    );
+    assert_eq!(menu(r#"{"op":"system-menu","id":1,"at":[12,34.5],"entries":[]}"#).unwrap().1.place, MenuPlace::Point(12.0, 34.5));
+    // Where it opens, its number and its lines are all needed.
+    for bad in [
+        r#"{"op":"system-menu","id":1,"entries":[]}"#,
+        r#"{"op":"system-menu","id":1,"anchor":"a","at":[1,2],"entries":[]}"#,
+        r#"{"op":"system-menu","id":1,"at":[1],"entries":[]}"#,
+        r#"{"op":"system-menu","anchor":"a","entries":[]}"#,
+        r#"{"op":"system-menu","id":1,"anchor":"a"}"#,
+        r#"{"op":"system-menu","id":1,"anchor":"a","entries":[{"value":"x"}]}"#,
+        r#"{"op":"system-menu","id":1,"anchor":"a","entries":[{"label":"X"}]}"#,
+        r#"{"op":"system-menu","id":1,"anchor":"a","entries":[{"value":"x","label":"X","icon":{"v":24}}]}"#,
+    ] {
+        assert!(menu(bad).is_err(), "{bad}");
+    }
 }
