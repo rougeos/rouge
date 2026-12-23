@@ -61,7 +61,7 @@ use wayland_protocols_wlr::virtual_pointer::v1::client::{
     zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1, zwlr_virtual_pointer_v1::ZwlrVirtualPointerV1,
 };
 
-/// The input method's `done` events so far: its commits name the last.
+/// The present input method's `done` events so far: its commits name the last.
 #[derive(Default)]
 struct State {
     done: u32,
@@ -256,7 +256,12 @@ fn main() {
                     }
                 }
                 ["ime-start"] if im_mgr.is_some() => {
-                    im.get_or_insert_with(|| im_mgr.as_ref().unwrap().get_input_method(&seat, &qh, ()));
+                    im.get_or_insert_with(|| {
+                        // Each input method counts its own `done` events: with the count of the
+                        // one before it, the compositor ignores its commits (T908).
+                        state.done = 0;
+                        im_mgr.as_ref().unwrap().get_input_method(&seat, &qh, ())
+                    });
                 }
                 ["ime-stop"] => {
                     if let Some(m) = im.take() {

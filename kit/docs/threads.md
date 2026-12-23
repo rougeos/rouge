@@ -120,6 +120,18 @@ The thread that is stuck cannot draw, so who draws the loader depends on the mod
 
   The layer takes every pointer event. It stays until the app answers: its next batch, or a
   `pong`.
+- **Input at once** (T908). On Linux, in windows and shell surfaces. A key, committed text, and a
+  press or release go to the app when they arrive, not with the window's next frame. Drawing keeps
+  the display's pace, and motion and scrolling still go with the frames.
+  - Why: while anything in the window moves (a spinner, a scroll bar fading), the next frame is up
+    to a refresh away, and it leaves without the app's answer, which goes in the one after. With a
+    spinner, a key that the app answers was on the screen after 40 ms and a click after 55 (medians,
+    60 Hz); both are after 25. With nothing moving there is no difference on the CPU painter, 3 ms.
+    On the GPU painter a click then went from 39 ms to 23.
+  - It is the renderer's own setting (`platform.rs`, `INPUT_AT_ONCE`), off by default there. Not on
+    macOS yet, where it has not been measured, nor in a menu that has a surface of its own.
+  - `input-at-once` checks it against the same app with `RUNE_KEYBOARD_DISPATCH=batched` and
+    `RUNE_POINTER_DISPATCH=batched`, which turn it off.
 - **Input in order** (T444; [proposals/held-input.md](proposals/held-input.md)). On Linux only
   for now: on macOS the hold does nothing (below, "macOS, not held yet"). A discrete
   input (a pointer button, a key, input-method text, a touch's start or end) that comes while
