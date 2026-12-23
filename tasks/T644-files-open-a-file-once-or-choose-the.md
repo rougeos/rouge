@@ -5,7 +5,7 @@ status: queued
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T06:45Z
+updated: 2026-12-23T06:56Z
 parent: T572
 ---
 
@@ -28,3 +28,4 @@ Keep the current selection and folder on cancellation, failure or a missing app.
 - 2026-12-23T06:37Z Kit confirmed that T625 will accept exact filename bytes and distinguish delivery, cancellation, no app and refusal. The caller interface is still being written.
 - 2026-12-23T06:45Z For T576 the Apps coordinator requested Files as the image default for folders wherever it ships. Another installed handler alone should leave that default intact. The person’s explicit choice takes precedence.
   - OS will check the system list. The entry must be absent in images without Files. The scope of folders Files accepts is unchanged.
+- 2026-12-23T06:56Z Reviewed the three proposed Kit calls. They cover plain Open, Open With and listing available apps. Check a missing saved app with no alternative and with just one. Keep access refusal distinct from a missing answer and avoid retrying an uncertain delivery.

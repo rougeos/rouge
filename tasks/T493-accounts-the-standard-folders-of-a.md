@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T06:49Z
+updated: 2026-12-23T07:08Z
 ---
 
 ## Goal
@@ -64,3 +64,7 @@ One thing this does not change: Home itself is the folder named user on disk and
 - 2026-12-23T06:48Z Coordinator: the owner chose Documents, Downloads and Projects, capitalized. Recorded as D407; specs 03 and 04 follow. Next: the account service makes them at an account's creation and writes user-dirs.dirs
 - 2026-12-23T06:49Z started
 - 2026-12-23T06:49Z Coordinator: started with an agent, on one branch with T657 (base/person-folders)
+- 2026-12-23T07:06Z Written, being compiled: the three folders and user-dirs.dirs in the step that lays out a new account's folder, with a new check O30.
+  - Found in the sources at the image's versions: xdg-user-dirs 0.20 does have a projects entry (XDG_PROJECTS_DIR), GLib 2.88.3 does not read it. GLib takes a value of $HOME/user as an ordinary folder.
+  - Also: Flatpak gives user-dirs.dirs to an app only when the app keeps an xdg- or home permission, which our override removes, so by its source a sandboxed app is not told where Documents is. The accounts tests now record that.
+- 2026-12-23T07:08Z The Mac is overloaded: the cargo test already compiling is left to finish, and after it only targeted tests here. The full suite and the image go to the branch's Actions run.

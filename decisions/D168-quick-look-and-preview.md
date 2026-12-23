@@ -6,7 +6,7 @@ date: 2026-12-17
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D508]
 refines: []
 specs:
   - specs/00-vision.md
@@ -44,6 +44,8 @@ The owner confirmed the order in T118 after choosing Preview as the next standal
 > Quick look is more important than preview by the way. Even though they will probably share some code.
 
 [Files](../specs/16-files-app.md) is the first place to try Quick Look (T650, Kit T102). The [Apps plan](../specs/apps-plan.md) keeps the standalone viewer behind it. [D507](D507-files-thumbnail-storage.md) places thumbnails in Files’ own storage. The details of sharing code remain open.
+
+[D508](D508-files-quick-look-and-dialogs.md) settled delivery later that day. Files ships Quick Look and the native Open and Save dialogs. Other apps can use them through the desktop. The earlier suggestion that the shell itself draw the panel was a design assumption.
 
 ## Links
 

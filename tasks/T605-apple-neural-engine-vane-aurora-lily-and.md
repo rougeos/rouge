@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T03:24Z
+updated: 2026-12-23T07:01Z
 ---
 
 ## Goal
@@ -23,3 +23,6 @@ Track upstream Apple Neural Engine support (vane / aurora-lily) and aura bootloa
   - 'For the upstream aurora things we could benefit from: I don't want some of it, I want all of it. Everything that we can benefit from.'
   - 'And still priviledge our own solution. For things like the audio daemon, and auto brightness, we might want to just take inspiration rather than taking their code fully.'
   - 'But in many cases, it makes sense to just use their fixes/patches as is.'
+- 2026-12-23T07:01Z Logged os-coordinator #3979 ruling on Apple Neural Engine (CONFIG_DRM_ACCEL / CONFIG_DRM_ACCEL_ANE):
+  - Held out of the rouge-apple-7.4.0-rev2 batch because /dev/accel/accel* adds a session-accessible device surface requiring both outside security readings, an explicit access-control rule on who may open the device, and a named Rouge consumer (vane / aurora-lily / local inference).
+  - Keeping our focused ANE security audit (e4df85cbf) on main and will bring ANE as its own gated task once we name the consumer and device access policy.

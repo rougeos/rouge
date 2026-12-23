@@ -1,13 +1,11 @@
 ---
 id: T651
 title: Files — Ship Quick Look and the native Open and Save dialogs together?
-status: in-progress
+status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T06:43Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T06:55Z
 parent: T118
 ---
 
@@ -35,10 +33,14 @@ This keeps the experience together. It also means a Files regression could affec
 
 Lean: 1
 
+## Answer
+
+- 2026-12-23T06:49Z option 1: Ship Quick Look and Open and Save dialogs with Files
+
 ## Done when
 
-- [ ] Agree with Kit and OS on which parts ship with Files and which responsibilities remain with the desktop. Record the owner’s choice.
-- [ ] Define the checks for requests from Files and a sandboxed app, including startup with no Files window, cancellation, loss of the caller and a failed preview.
+- [x] Agree with Kit and OS on which parts ship with Files and which responsibilities remain with the desktop. Record the owner’s choice.
+- [x] Define the checks for requests from Files and a sandboxed app, including startup with no Files window, cancellation, loss of the caller and a failed preview.
 
 ## Log
 
@@ -52,3 +54,17 @@ Lean: 1
   - Check a cold start after memory pressure as well as an idle process. Use a test caller without broad Home access. Previewing and cancelling should leave the item and its sibling inaccessible. Confirming a single item should leave the sibling inaccessible.
 - 2026-12-23T06:43Z OS supports shipping these parts together and recommends a separate chooser process so an unresponsive Files window cannot block dialogs across the desktop. I recommend that separation too. Kit and OS will need to agree how to connect the chooser to the planned desktop portal service.
   - The packaging choice still belongs to the owner. The first sample of Quick Look is in T650.
+- 2026-12-23T06:49Z answered: option 1 (Ship Quick Look and Open and Save dialogs with Files)
+- 2026-12-23T06:49Z The owner, 2026-12-23 UTC
+  - “Ship Quick Look and Open and Save dialogs with Files”
+  - Sent the decision to Kit, OS and the Files and Quick Look agents. The package choice leaves process boundaries and the interface between those processes open.
+- 2026-12-23T06:49Z checked: Define the checks for requests from Files and a sandboxed app, including startup with no Files window, cancellation, loss of the caller and a failed preview.
+- 2026-12-23T06:51Z OS confirmed the split. It will wire the chooser into the image once the interface is agreed. T659 tracks the dialogs and T650 the first Quick Look design.
+- 2026-12-23T06:55Z Kit confirmed the caller interface and portal backend, and accepted the interface for account folders in T660. The implementation work is now in T650 and T659 with T102, T660 and T664 in Kit.
+- 2026-12-23T06:55Z checked: Agree with Kit and OS on which parts ship with Files and which responsibilities remain with the desktop. Record the owner’s choice.
+- 2026-12-23T06:55Z done
+
+## Result
+
+D508 landed on main in a7575df26. Files ships Quick Look and the native Open and Save dialogs. Kit confirmed its caller interface and portal work, and OS will wire the chooser into the image.
+T650 and T659 cover the working interfaces. The design of the processes and checks on the installed system remain open.
