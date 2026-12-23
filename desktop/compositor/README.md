@@ -689,8 +689,9 @@ shares no build with the renderer.
     covered by a window above it does not count; a maximized or fullscreen window gives no lines
     but covers. An output's edge where another output joins it is not a line.
   - No pull: a window is only stopped when a step would land on or cross a line, never moved
-    toward one. A drag that starts on a line does not hold there, nor does one that a fast drag
-    left exactly on it; a pointer that arrives slowly, stops on the line and goes on is held.
+    toward one. A drag that starts on a line does not hold there, and a window that a fast drag
+    left exactly on a line goes on freely; a pointer that arrives slowly, stops on the line and
+    goes on is held.
   - It lets go when the travel past the line goes over `hold`, when the pointer is faster than
     `pass_speed` (over its last 50 ms, the press counting as its first sample, two samples never closer than
     20 ms; a sample older than 100 ms is not used, so a jump at once after the press reads as fast,
