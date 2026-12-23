@@ -2,7 +2,7 @@
 
 Task T675. How a program on Rouge gets the pixels of a picture, or of one page of a PDF, that it has no reason to trust: Quick Look, Files' thumbnails, Preview, the artwork of what is playing.
 
-**Status: the interface is accepted by its users (2026-12-23). The program is not written.** A figure is given with where it was measured; what has not been tried says so.
+**Status: the interface is accepted by its users. The program is being written.** A figure is given with where it was measured; what has not been tried says so.
 
 Apps do not start it by themselves: the framework has one call for it (T681). This page is for whoever writes that call, and for a program outside the framework, like the artwork's (T677).
 
@@ -19,6 +19,7 @@ It is not a service: it has no socket and no name on a bus, and it holds no priv
 
 ```
 picture-helper (--fit WxH | --fill WxH | --facts) [--page N] [--kinds LIST] [--max-source SIDE] [--max-seconds S]
+               [--background] [--in-flatpak]
 ```
 
 | Argument | Meaning |
@@ -31,6 +32,8 @@ picture-helper (--fit WxH | --fill WxH | --facts) [--page N] [--kinds LIST] [--m
 | `--kinds LIST` | Take these kinds only, for instance `jpeg,png,webp,avif,gif`. Another kind is `unsupported`, judged from the file's first bytes before any decoder is started: a cover that is a PDF never starts Poppler. Without it, every kind below is taken. |
 | `--max-source SIDE` | Refuse a picture whose own width or height is over SIDE, before it is decoded. It can only lower the helper's own limit. |
 | `--max-seconds S` | A shorter time limit than the helper's own. |
+| `--background` | The helper lowers its own priority (nice 10) before it starts the decoder. For thumbnails, so that they do not slow the picture being looked at. |
+| `--in-flatpak` | Only for a helper started in a sub-sandbox of Flatpak's. See "Our own apps in a Flatpak". |
 
 W and H are pixels of the display, not points: multiply by the display's scale. Sizing and cropping are done inside the sandbox.
 
@@ -87,7 +90,7 @@ An error is the same one line, with nothing after it, and the exit status is 1:
    - exit status 0.
 2. **Cancel by ending the helper** (SIGTERM or SIGKILL), or by closing your end of its output. The sandbox and all in it go with it.
 3. **Keep your end of the output to yourself.** The helper takes its closing as your end, which is how it ends when you are killed. Node and Rust do not pass it to other children unless told to.
-4. **Start one for the picture being looked at without waiting** for thumbnails in progress.
+4. **Start one for the picture being looked at without waiting** for thumbnails in progress, and give the thumbnails `--background`.
 5. **Start it and read it on a thread of your own, not on JavaScript's,** where you can. See "Starting it from an app".
 6. **Do not start it from a unit that forbids sandboxes.** See "Units".
 
@@ -139,16 +142,16 @@ Quick Look's picture area is 520 × 325 points, so 1040 × 650 pixels on a displ
 
 | 24 megapixels, at 1040 × 650 | Time | |
 | --- | --- | --- |
-| **JPEG** | **92 ms** | Meets the bar |
+| **JPEG** | **85 ms** (80 to 91) | Meets the bar. Measured whole, from a running Node process |
 | The same through the picture library | 232 ms | Why the helper does not use it for a JPEG |
-| JPEG, progressive | 232 ms | Later than the bar, accepted |
+| JPEG, progressive | 226 ms | Later than the bar, accepted |
 | AVIF | 261 ms | Later than the bar, accepted |
 
 So a viewer shows the thumbnail until the picture comes.
 
 - **How a JPEG is made fast.** libjpeg-turbo, already in the image, decodes straight to 1/2, 1/4 or 1/8 of each side. The helper takes the smallest that still covers what was asked, then reduces it. It is C code on hostile data, inside the sandbox, with the strictest filter. A JPEG it does not take (CMYK, for one) goes through the library.
-- **Where the time goes:** 68 of the 92 ms are the decode. Most of that is reading the compressed data, which no reduced size avoids, so the time follows the file's size: this one is 10 MB, a heavy one.
-- **A larger panel, 2080 × 1300** (out at 1950 × 1300, 10.1 MB of pixels): see "The second measurement".
+- **Where the time goes:** 73 of the 85 ms are the decode. Most of that is reading the compressed data, which no reduced size avoids, so the time follows the file's size: this one is 10 MB, a heavy one.
+- **A larger panel, 2080 × 1300** (out at 1950 × 1300, 10.1 MB of pixels): 96 ms, and 75 ms for the same photo at 6 MB.
 
 ### Other requests
 
@@ -162,27 +165,22 @@ So a viewer shows the thumbnail until the picture comes.
 | 24-megapixel JPEG at full size | 125 ms |
 | 24-megapixel AVIF at full size | 241 ms |
 
-### The second measurement
-
-**These figures are from a trial with few repeats on another Linux system (aarch64, busy at times). The x86_64 test machine's replace them before the program is written.** The stand-in is a compiled program with the helper's own shape: its sandbox, its filter, its shared memory, started from a Node process of 260 MB.
-
-| Question | Trial |
-| --- | --- |
-| The large size, 1950 × 1300 | 91 ms, against 82 ms at 975 × 650 |
-| Decoding to 3/8 instead of 1/2 for it | No gain: 79 ms either way |
-| The reduction for it, from 6 million pixels | 6.3 ms on one thread, 2.4 ms on four |
-| 10.1 MB through the pipe | 5 to 8 ms in Node, in 156 pieces; 2 ms read by a native thread |
-| A pipe of 1 MiB instead of 64 KiB | 10 reads instead of 155, in the same time |
-| The start, as JavaScript's thread pays it | Held 2.0 ms by the call that starts the child |
-| Arrow keys held, 25 starts a second, each ended by the next | The ended one and its sandbox are gone in 0.5 ms. Nothing piles up |
-| A picture opened among 40 thumbnails | 79 ms alone, 82 with 2 at once, 131 with 4 (9 processors) |
-
 ## Starting it from an app
 
-- **Best from a native thread.** The framework's native module can start the helper and read the pixels into their final place on a thread of its own. JavaScript's thread then pays neither the start nor the 156 pieces, and the pixels are not copied through JavaScript.
-- **From JavaScript it works,** at 2 ms held for each start and 5 to 8 ms of reading for a large picture.
-- **The helper asks for a pipe of 1 MiB** when its output is a pipe. Node's own is a socket, where that does nothing.
+Measured on the same machine from a Node process of 255 MB, 20 times each.
+
+| | JPEG at 975 × 650 | at 1950 × 1300 |
+| --- | --- | --- |
+| The whole request | 85 ms | 96 ms |
+| JavaScript's thread held, in all | 3.8 ms | 7.2 ms |
+| Of it, by the call that starts the child | 1.0 ms | 1.0 ms |
+| The pixels arrive in | 39 pieces | 156 pieces |
+
+- **Best from a native thread.** The framework's native module can start the helper and read the pixels into their final place on a thread of its own. JavaScript's thread then pays neither the start nor the pieces. The large request takes 91 to 94 ms that way.
+- **The helper asks for a pipe of 1 MiB** when its output is a pipe: 11 reads instead of 156. Node's own is a socket, where that does nothing.
 - **A file in memory instead of the pipe is not offered.** It was no faster, and with it the helper could not see its caller go.
+- **Arrow keys held** (25 starts a second, each ended by the next): the ended one and its sandbox are gone in 0.6 ms, and nothing piles up.
+- **A picture opened while 4 thumbnails are made** takes no longer on 24 processors. On 4 processors it takes 101 ms instead of 74, and 84 ms when the thumbnails are at a lower priority: hence `--background`.
 
 ## The sandbox
 
@@ -221,22 +219,20 @@ The helper needs its caller's unit to allow a sandbox (T640, both architectures)
 
 ## Our own apps in a Flatpak
 
-Preview and Photos will be Flatpaks (D402). There `/usr` is the runtime's, so this program is not there, and a sandbox made inside Flatpak's own is refused.
+Preview and Photos will be Flatpaks (D402). There `/usr` is the runtime's, so the image's helper is not there, and `bwrap` cannot make a sandbox inside Flatpak's own.
 
-| Way | Start, in the trial | For and against |
-| --- | --- | --- |
-| **A. A sub-sandbox from Flatpak's portal, one for each file** | 37 ms | Nothing new in the system, and the ceiling allows it today. Too slow a start for thumbnails and held arrow keys |
-| **B. One such sub-sandbox kept while the app runs, with a process of its own for each file** | 33 ms once, then 0.6 ms a file | As A, and fast. Files share the outer walls: what keeps one decoder from another is its own process, its filter and its limits |
-| **C. The system offers the helper on a socket** | Not measured | One copy, a fresh sandbox for each file. But it needs a new line in the ceiling, and it is a program outside the sandbox that every app given it can reach: a service, with the review and the limits for each app that one needs |
+**So each file gets a sub-sandbox of Flatpak's.** The framework's extension carries the helper, built from the same source. The framework's one call asks Flatpak's portal (`org.freedesktop.portal.Flatpak`, `Spawn`) to start it, so an app is written the same in both places.
 
-**Recommended: B,** behind the framework's one call, so that an app is written the same in both places. The framework's extension carries the program that decodes, from the same source, and starts it in the sub-sandbox.
+- **What the call asks for:** a sandbox (flag 4), **no network (flag 8), which must be asked for explicitly: without it the sub-sandbox has the app's own network,** and its end when the app leaves the bus (flag 16).
+- **`--in-flatpak` tells the helper where it is.** It then starts no `bwrap`. Instead it puts its own Landlock rules, its system-call filter and its limits on the decoder. It refuses with `cannotConfine` when it is not in such a sub-sandbox, when there is a network, or when the kernel has no Landlock.
+- **It is never a fallback.** Without the option, a helper that cannot use `bwrap` refuses.
+- **To cancel,** close your end of the output, or use the portal's `SpawnSignal`. The process you would end is not your child there.
+- **The cost** (x86_64 test machine, a stand-in in a tiny runtime): 24 ms for the smallest picture, 100 ms for the 24-megapixel JPEG at 975 × 650. The full platform may start slower: not measured.
+- **What the sub-sandbox reached there:** no network but the loopback, no session bus, no file of the account.
 
-- **The trial** ran in a container on aarch64, with a tiny runtime. The sub-sandbox had no network but the loopback, no session bus, and could not read a file placed in the account. The full platform may start slower.
-- **No network has to be asked for.** The portal otherwise gives the sub-sandbox the app's own network. It is also asked to end the sub-sandbox when the app goes.
-- **To build and check:** the process that hands out files never reads one; each decoder has the strict filter; and the probe, in a decoder's place, reaches neither the one beside it nor the one above.
-- **PDF is open there.** The stock platform has the picture library and libjpeg-turbo and not Poppler's commands. Either the extension carries them (GPL programs, started and never linked), or a PDF in a Flatpak waits for C.
+One sub-sandbox kept for many files would start each in under 1 ms. It was not chosen: with one for each file nothing lives on after a file, a bad file can never reach the next, and there is no second protocol. It is a later question, if an app of ours shows many thumbnails from inside a Flatpak.
 
-C becomes the better way if apps that are not ours are to use the helper.
+**PDF there is a second step, after the image's helper.** The stock platform has the picture library and libjpeg-turbo, and not Poppler. Our extension then carries, besides the helper, Poppler's commands (started, never linked, on the same terms as in the image) and the libraries they need that the platform lacks. Until then a PDF is `unsupported` with `--in-flatpak`.
 
 ## Not in this version
 
