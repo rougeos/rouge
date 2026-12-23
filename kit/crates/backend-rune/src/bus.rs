@@ -70,7 +70,7 @@ const HANDOVER_WITHIN: Duration = Duration::from_secs(1);
 /// How long a start through the unit waits for the app to own its name.
 const UNIT_WITHIN: Duration = Duration::from_secs(10);
 /// How long a launch that a start by the bus gave the app waits for its answer while the app's code
-/// loads (T714), counted from the start's own beginning. Past it the launch is answered as taken,
+/// loads (T714), counted from the first that waits. Past it the launch is answered as taken,
 /// which it was: an app that hangs as it loads is the desktop's to show, not the caller's to wait for.
 const LOADED_WITHIN: Duration = Duration::from_secs(10);
 /// How long `closing` waits for the name to be let go.
@@ -387,8 +387,11 @@ enum Code {
 /// was told that all was well, and nothing opened.
 struct Loading {
     code: Code,
+    /// The start's beginning, for the trace.
     since: Instant,
     held: Vec<Reply>,
+    /// When the wait ends whatever the code does: LOADED_WITHIN after the first answer held.
+    until: Option<rune_core::time::Instant>,
 }
 
 /// One of [`Shared`]'s locks (or the record of what serves the name), poisoned or not: see
@@ -594,7 +597,7 @@ pub(crate) fn claim(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens:
         wakeup,
         released: (Mutex::new(false), Condvar::new()),
         first: (Mutex::new(first), Condvar::new()),
-        loading: Mutex::new(Loading { code: if from_bus.is_some() { Code::Loads } else { Code::Loaded }, since: Instant::now(), held: Vec::new() }),
+        loading: Mutex::new(Loading { code: if from_bus.is_some() { Code::Loads } else { Code::Loaded }, since: Instant::now(), held: Vec::new(), until: None }),
         gone: AtomicBool::new(false),
         refused: AtomicUsize::new(0),
         calls: AtomicUsize::new(0),
@@ -694,7 +697,6 @@ fn serve(conn: Connection, id: String, shared: Arc<Shared>) -> Claim {
             return;
         }
         let mut is_released = false;
-        let loading_until = rune_core::time::now() + loaded_within();
         // A call the bus held until the name was owned may have been read with its answer.
         let mut gone = conn.pump_incoming().is_err();
         while !gone {
@@ -715,11 +717,11 @@ fn serve(conn: Connection, id: String, shared: Arc<Shared>) -> Claim {
             let mut sources = [PollSource::read(conn.as_fd()), PollSource::read(ours.wakeup.as_fd())];
             // An interrupted wait is retried inside poll_until (rune-dbus, src/poll.rs): an error
             // here is the descriptors' own.
-            let is_loading = held(&ours.loading).code == Code::Loads;
-            if poll_until(&mut sources, is_loading.then_some(loading_until)).is_err() {
+            let until = held(&ours.loading).until;
+            if poll_until(&mut sources, until).is_err() {
                 break;
             }
-            if is_loading && rune_core::time::now() >= loading_until {
+            if until.is_some_and(|until| rune_core::time::now() >= until) {
                 code_settled(&ours, Code::Loaded, "bound");
             }
             if sources[1].is_readable() {
@@ -971,6 +973,7 @@ fn code_settled(shared: &Shared, code: Code, how: &str) {
         return;
     }
     loading.code = code;
+    loading.until = None;
     let (replies, ms) = (std::mem::take(&mut loading.held), loading.since.elapsed().as_secs_f64() * 1000.0);
     drop(loading);
     if std::env::var_os("KIT_TRACE_LAUNCH").is_some() {
@@ -995,6 +998,10 @@ fn answer_given(shared: &Shared, reply: Reply) {
     let code = loading.code;
     if code == Code::Loads {
         loading.held.push(reply);
+        loading.until.get_or_insert_with(|| rune_core::time::now() + loaded_within());
+        drop(loading);
+        // The serving thread waits no longer than that.
+        shared.wakeup.wake();
         return;
     }
     drop(loading);
@@ -1908,7 +1915,7 @@ mod tests {
     fn shared() -> Shared {
         Shared {
             id: "com.example.App".into(),
-            loading: Mutex::new(Loading { code: Code::Loaded, since: Instant::now(), held: Vec::new() }),
+            loading: Mutex::new(Loading { code: Code::Loaded, since: Instant::now(), held: Vec::new(), until: None }),
             serving: AtomicBool::new(true),
             ending: Mutex::new(Gate::default()),
             wakeup: Wakeup::new().expect("a wakeup descriptor"),
