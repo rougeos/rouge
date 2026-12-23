@@ -75,6 +75,14 @@ The owner approved **Browse Home**, iteration 4 of T484, for the first version o
 
 [Kit will provide the operation](../decisions/D505-rename-without-overwriting.md) for renaming a single entry without replacing an existing one (T638, T641). Files will report any conflict and keep the other item intact. A filesystem that cannot make that guarantee must refuse the rename.
 
+## Trash and restore under review
+
+**Open in T723 (Q515).** Should an app with general access to Home still see an item after a person moves it to Trash? The proposal is to keep discarded items and their original locations private. OS T724 checks what the image does today and whether a protected destination can share the original filesystem. [Q179](open-questions.md) separately covers an app’s ability to move a file it already has to Trash.
+
+T721 proposes starting in Home. Undo and Put Back would refer to one specific move, so two discarded files with the same name could be restored independently. Keep the original in place if a move cannot be completed safely. If the original folder has disappeared or a new file occupies the name, offer another destination. Cancelling would leave the item in Trash.
+
+The storage layout, permanent deletion, automatic cleanup and other volumes remain open.
+
 ## Next interactions under review
 
 The owner put Quick Look ahead of the Preview app on 2026-12-23 (T118). Files is the first place to try the shared Quick Look panel (Apps T650, Kit T102, [D168](../decisions/D168-quick-look-and-preview.md)).
