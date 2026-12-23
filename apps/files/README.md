@@ -2,8 +2,11 @@
 
 Files (`com.rougeos.Files`) ships directly in the OS image with Kit
 ([D203](../../decisions/D203-how-our-apps-are-built-and-delivered.md)).
-The [development play set](../../os/elements/kit/play.bst) currently puts
-the **prototype** in the same slot. Replace that input when adding this app.
+The [development play set](../../os/elements/kit/play.bst) uses the
+[Files element](../../os/elements/apps/files.bst) on the development
+and test images. Select **Files** on the development strip to browse
+Home (`~/user`). This read-only version opens folders and filters the
+current listing by name. It cannot open documents or modify files.
 
 ## Offline build
 

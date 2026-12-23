@@ -37,7 +37,8 @@ A new document goes under the heading of its kind (records in `records/`, propos
 
 Package and crate references live beside their code: `packages/style/README.md` (styling and the
 class compiler), `packages/components/README.md` (the component library),
-`packages/icons/README.md` (the icon set), `crates/kit-macros/README.md` (`tiwi!`),
+`packages/icons/README.md` (the icon set), `packages/fs/README.md` (a rename that never replaces),
+`crates/kit-macros/README.md` (`tiwi!`),
 `packages/style/vendor/README.md` (Tiwi, vendored), `patches/rune/README.md` (each patch we carry
 on the renderer, and how the fork is rebased).
 
@@ -85,8 +86,11 @@ reference; the parts dated in their text are records.
 | [proposals/app-lifetime.md](proposals/app-lifetime.md) | An app that outlives its last window, and a launch that reaches the running app: what an app declares, where its state lives (measured: a kept process against a helper, a reopen against a cold start), several windows, the freedesktop application interface on the session bus and who can call it, activation tokens, starting, stopping and failures, what it asks of the compositor and the base system, the smallest build and the owner's questions (T486, 2026-12-22) |
 | [proposals/opens.md](proposals/opens.md) | What an app opens (T558): `kit.opens` as MIME types, a path's kind by `stat` and the MIME database's globs, an open launch the app does not declare refused before any of its code runs (a start by the bus that waits for its first call), `MimeType=` in the desktop entry; what stays open (a refusal after the check, defaults by kind) |
 | [proposals/default-apps.md](proposals/default-apps.md) | Which app opens a kind of file, and how the person changes it (T558, part 2): the standard files (desktop entries' `MimeType=`, the MIME cache, the person's `mimeapps.list`), one way to open a file with named outcomes, the chooser, Settings, what must never be reachable, what it asks of the base system and the apps |
+| [proposals/open-file.md](proposals/open-file.md) | Opening a file from an app (T625, step 1): what an app calls (`openFile`, `openFileWith`, `appsForFile`), a path as text or exact bytes, each result by name, where the code lives |
+| [proposals/settings-links.md](proposals/settings-links.md) | An app invites the person to a page of Settings (T646): a link scheme or an action, the page names, sandboxed callers, what bounds repeated invitations. |
 | [proposals/hybrid-components.md](proposals/hybrid-components.md) | Hybrid apps: components written in Rust inside an app and used typed from TSX; what a developer writes, three places the component could run, four ways to produce its TypeScript types, loading and shipping its native part, the path to an all-Rust app, a prototype of the type generation; for the owner's choice (T395, 2026-12-22) |
 | [proposals/held-input.md](proposals/held-input.md) | Input in order: a press or a key that comes while the app is still answering the one before is held until the app has answered; what is held, what never waits, the bound, the cost and the checks (T444, 2026-12-22; the choices are the kit coordinator's) |
+| [proposals/quick-look.md](proposals/quick-look.md) | Quick Look: the interface an app calls (`<QuickLook>`), why it holds wherever the panel is drawn, the keyboard, what the framework lacks for it, and the bars proposed; for the kit coordinator to rule on (T102, 2026-12-23) |
 
 ## The design language
 

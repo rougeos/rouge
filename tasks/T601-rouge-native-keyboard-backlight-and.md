@@ -1,11 +1,11 @@
 ---
 id: T601
 title: Rouge-native keyboard backlight and ambient-light auto-brightness service (inspired by kbd-light)
-status: queued
+status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T05:44Z
+updated: 2026-12-23T06:52Z
 ---
 
 ## Goal
@@ -30,3 +30,12 @@ Drives keyboard backlight and optional display auto-brightness from the ambient 
   - /sys/class/leds/kbd_backlight (max_brightness=255) and /sys/class/backlight/apple-panel-bl (max_brightness=420) are present and writable by root; iio-sensor-proxy is already active in the base image (HasAmbientLight=true).
   - /sys/bus/iio/devices/iio:device0 (aop-sensors-als) currently returns ENODATA on all channels because apple/aop-als-cal.bin is not yet extracted by fwextract (driver retries cleanly on first read once staged).
   - Adding apple/aop-als-cal.bin to fwextract's allowlist (with os-coordinator review) will be part of T601 alongside the hardware-agnostic keyboard backlight & auto-brightness service design.
+- 2026-12-23T06:40Z started
+- 2026-12-23T06:42Z Aligned Settings/product shape with apps-coordinator (#3898):
+  - Per-user preferences (auto controls, keyboard idle timeout, manual level/offset) separated from machine-specific calibration/profiles.
+  - Expose availability and automatic-mode capability separately for keyboard and display, plus effective level separate from manual level/offset.
+  - Manual override vs lasting auto-curve bias stays an open product choice. Prototype in progress in build/worktrees/auto-brightness-t601.
+- 2026-12-23T06:52Z Landed session-owned auto-brightness state machine and J313 hardware curves on main (1e3568102e20149de2363526e6dcfab83f26fe92) under hardware/apple/auto-brightness/:
+  - Zero external crates, zero unsafe blocks, pure integer millilux/basis-point math, fail-closed bounded TOML parser, 13/13 tests pass with -D warnings.
+  - Follows os-coordinator #3909 (zero system daemon, zero UID, zero /dev/input; session calls logind SetBrightness + iio-sensor-proxy + compositor idle) and apps-coordinator #3898 / t372-settings #3900 (separate keyboard/display availability, auto capability, effective level vs manual level/offset, both TemporaryOverride and LastingBias modes).
+  - Remaining for T601: kit-coordinator session host placement, owner choice on manual override vs lasting bias, and os-coordinator ruling + outside readings for adding apple/aop-als-cal.bin to fwextract (after T600 speakers).
