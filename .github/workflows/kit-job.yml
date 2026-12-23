@@ -90,9 +90,11 @@ jobs:
         } >> "$GITHUB_STEP_SUMMARY"
 
     # The native module, the system helper, the virtual pointer and the scrolling tool that a run
-    # of kit.yml built, on this branch or on main, from the same sources: the files listed here are
-    # compared as git names them, so only a run whose every one is the same is taken. With them,
-    # when that run still has it and its sources are the same, our compositor.
+    # of kit.yml built from the same sources: on this branch, on main, or among the hundred newest
+    # builds of the repository's other branches (a landing on main often starts no run, and a branch
+    # that merged it has built the same). The files listed here are compared as git names them, so
+    # only a run whose every one is the same is taken, the workflow that built them included. With
+    # them, when that run still has it and its sources are the same, our compositor.
     - name: Find what a kit run built from the same sources
       id: built
       if: inputs.container == 'kit'
@@ -102,13 +104,18 @@ jobs:
         ARCH: ${{ runner.arch }}
       run: |
         sources=(kit/crates kit/system kit/design/theme.css kit/Cargo.toml kit/Cargo.lock kit/rust-toolchain.toml
-          kit/.cargo .cargo desktop/compositor/protocols kit/tests/ci/box-base kit/tests/ci/setup-fedora.sh)
+          kit/.cargo .cargo desktop/compositor/protocols kit/tests/ci/box-base kit/tests/ci/setup-fedora.sh
+          .github/workflows/kit.yml)
         key() { { git ls-tree -r "$1" -- "${@:2}" || echo "unreadable $1"; } | grep -v '\.md$' | sha256sum; }
         runs() { # the newest runs of kit.yml on branch $1, this repository's own: "id commit"
           gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/kit.yml/runs" -f branch="$1" -F per_page=20 \
             --jq '.workflow_runs[] | select(.head_repository.id == .repository.id) | "\(.id) \(.head_sha)"'
         }
-        list=$({ runs "$BRANCH"; runs main; } || true)
+        others() { # the newest builds of any branch of this repository, the same way
+          gh api -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name="kit-bin-$ARCH" -F per_page=100 \
+            --jq '.artifacts[] | select(.expired == false and .workflow_run.head_repository_id == .workflow_run.repository_id) | "\(.workflow_run.id) \(.workflow_run.head_sha)"'
+        }
+        list=$({ runs "$BRANCH"; runs main; others; } || true)
         shas=$(cut -d' ' -f2 <<<"$list" | sort -u)
         # Their trees only, no file: enough to compare.
         fetch() { git fetch -q --depth 1 --filter=blob:none origin "$@"; }
@@ -126,7 +133,7 @@ jobs:
           break
         done <<<"$list"
         echo "run=$run" >> "$GITHUB_OUTPUT"; echo "compositor=$compositor" >> "$GITHUB_OUTPUT"
-        if [ -n "$run" ]; then echo "built files: from run $run${compositor:+, our compositor too}"; else echo "built files: none, no kit run of $BRANCH or main has built these sources"; fi
+        if [ -n "$run" ]; then echo "built files: from run $run${compositor:+, our compositor too}"; else echo "built files: none, no kit run has built these sources"; fi
 
     # For a command that compiles the framework: the renderer as an earlier run compiled it, as in
     # kit.yml. Read only: a build made here is not kept.

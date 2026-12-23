@@ -729,9 +729,10 @@ def built_modules(branch, ref, arch):
             return None
         return [l for l in tree.splitlines() if not l.endswith(".md")], re.search(r"^build\).*?;;", suite, re.M | re.S)[0]
     want, name = key(ref), "kit-bin-" + ("X64" if arch == "x86_64" else "ARM64")
-    for b in (branch, "main"):
-        code, out, _ = gh("api", "-X", "GET", f"{API}/workflows/kit.yml/runs", "-f", f"branch={b}", "-F", "per_page=20",
-                          "--jq", '.workflow_runs[] | "\\(.id) \\(.head_sha)"')
+    runs = lambda b: (f"{API}/workflows/kit.yml/runs", "-f", f"branch={b}", "-F", "per_page=20", "--jq", '.workflow_runs[] | "\\(.id) \\(.head_sha)"')
+    others = (f"{API}/artifacts", "-f", f"name={name}", "-F", "per_page=100", "--jq", '.artifacts[].workflow_run | "\\(.id) \\(.head_sha)"')
+    for ask in (runs(branch), others, runs("main")):
+        code, out, _ = gh("api", "-X", "GET", *ask)
         if code:
             return None
         for rid, sha in (l.split() for l in out.splitlines()):
@@ -764,7 +765,7 @@ def hosted_start(branch, command, o):
     rust = bool(o.get("rust") or RUST.search(text))
     built = built_modules(branch, ref, o.get("arch", "arm64"))
     print("remote: built modules: " + (f"of kit run {built}, the same sources" if built else "not known (GitHub gave no answer); the job looks itself" if built is None
-          else f"none, no kit run of {branch} or main has built these sources: the command must build what it needs"
+          else "none, no kit run has built these sources: the command must build what it needs"
           + ("" if rust else " (--rust fetches the renderer's build for it)")), file=sys.stderr)
     mark = secrets.token_hex(4)
     inputs = {"command": command, "agent": agent, "task": task, "arch": o.get("arch", "arm64"), "rust": "true" if rust else "false", "id": mark}
