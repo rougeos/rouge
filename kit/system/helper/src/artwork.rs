@@ -17,6 +17,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use futures_lite::future;
+use kit_artwork::song::Digest;
 use serde_json::{Value as Json, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::UnixStream;
@@ -58,7 +59,7 @@ pub struct Song {
     /// The song's number, as `player.current` gives it.
     pub track: u64,
     /// What the player says the song is, as one number: the same again when it is played again.
-    pub identity: u64,
+    pub identity: Digest,
 }
 
 /// What a player names a picture by, kept as a number: it can be a megabyte of text.
@@ -77,7 +78,7 @@ impl Address {
 }
 
 /// What a picture was asked for by: the player, the song and the address.
-type Key = (String, u64, u64);
+type Key = (String, Digest, u64);
 
 /// What to do now.
 #[derive(Debug, PartialEq)]
@@ -266,8 +267,12 @@ fn base64(bytes: &[u8]) -> String {
 mod tests {
     use super::*;
 
+    fn digest(n: u64) -> Digest {
+        Digest::of(&n.to_string())
+    }
+
     fn song(player: u64, track: u64) -> Song {
-        Song { owner: format!(":1.{player}"), player, track, identity: track }
+        Song { owner: format!(":1.{player}"), player, track, identity: digest(track) }
     }
 
     fn file(hash: u64) -> Option<Address> {
@@ -411,7 +416,7 @@ mod tests {
         assert_eq!((pixels(&a), a.next(t + 20 * S)), (None, start(1)));
         // The same song and address of another player is another picture.
         a.ended(None, t + 20 * S);
-        a.want(Some((Song { identity: 3, ..song(2, 200) }, inside(3))), t + 20 * S);
+        a.want(Some((Song { identity: digest(3), ..song(2, 200) }, inside(3))), t + 20 * S);
         assert_eq!((pixels(&a), a.next(t + 20 * S)), (None, start(2)));
     }
 

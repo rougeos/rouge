@@ -17,6 +17,7 @@ mod bytes;
 mod decode;
 mod folder;
 mod player;
+pub mod song;
 
 use std::io::Write;
 use std::os::fd::AsFd;

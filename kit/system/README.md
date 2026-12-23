@@ -112,7 +112,7 @@ such a read leaves out is not there, a song included; what a change leaves out i
   until one starts playing; the bar's is the one that matters.
 - **The value.** `isPresent` (false with no player), `player` (a number the helper counts for each
   player, never a bus name), `track` (a number it counts for each song: another when the title, the
-  artist or the player's `mpris:trackid` changes), `name` (its `Identity`), `title` and `artist` (`xesam:title`, and
+  artist or the player's `mpris:trackid` changes, past what is shown of them too), `name` (its `Identity`), `title` and `artist` (`xesam:title`, and
   `xesam:artist` joined with ", "), `state` (`playing`, `paused`, `stopped`), and `canPlay`,
   `canPause`, `canGoNext`, `canGoPrevious` (all false when its `CanControl` is); `length` and
   `position` (below).

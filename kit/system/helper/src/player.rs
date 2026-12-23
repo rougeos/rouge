@@ -37,6 +37,7 @@ use std::ops::RangeInclusive;
 use std::time::Duration;
 
 use futures_lite::StreamExt;
+use kit_artwork::song::{Digest, song};
 use serde_json::{Value as Json, json};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot;
@@ -754,10 +755,10 @@ struct Player {
     started: Option<u64>,
     /// Its track's `mpris:trackid`, to tell a new track from a change of the same one.
     track: Option<String>,
-    /// The number the app is given for its song, and what the song is, as one number: another when
-    /// its id, title or artist changes. A length that comes later is the same song's.
+    /// The number the app is given for its song, and what the song is (kit_artwork::song), once it
+    /// is read.
     song: u64,
-    song_identity: u64,
+    song_identity: Option<Digest>,
     artwork: Option<Address>,
     /// Microseconds, as believed.
     length: Option<i64>,
@@ -952,8 +953,8 @@ impl Model {
                 Value::Str(s) => Some(s.as_str().chars().take(MAX_TEXT).collect()),
                 _ => None,
             });
-            let identity = counts.hasher.hash_one((&p.track, &p.title, &p.artist));
-            if identity != p.song_identity || p.song == 0 {
+            let identity = Some(song(&metadata));
+            if identity != p.song_identity {
                 counts.song += 1;
                 (p.song, p.song_identity) = (counts.song, identity);
             }
@@ -1032,8 +1033,9 @@ impl Model {
     /// The song shown, with its picture's address; none while what is shown is not known.
     fn song(&self) -> Option<(Song, Option<Address>)> {
         let (owner, p) = self.shown()?;
+        let identity = p.song_identity?;
         (!self.is_incomplete() || p.status == Status::Playing)
-            .then(|| (Song { owner: owner.to_string(), player: p.id, track: p.song, identity: p.song_identity }, p.artwork))
+            .then(|| (Song { owner: owner.to_string(), player: p.id, track: p.song, identity }, p.artwork))
     }
 
     /// Players there that the source has not read: past the cap, or not answering.
@@ -1295,6 +1297,31 @@ mod tests {
         // And its state.
         m.read(":1.a", &root("a"), &HashMap::new(), true, t0);
         assert_eq!(line(&m)["value"]["state"], Json::Null);
+    }
+
+    #[test]
+    fn a_song_is_told_from_another_by_all_that_is_said_of_it() {
+        let mut m = Model::default();
+        let long = "x".repeat(MAX_TEXT);
+        let song = |id: &str, title: &str| {
+            let metadata = HashMap::from([
+                ("mpris:trackid".to_string(), owned(Value::from(id.to_string()))),
+                ("xesam:title".to_string(), owned(Value::from(title.to_string()))),
+            ]);
+            HashMap::from([("Metadata".to_string(), owned(Value::from(metadata)))])
+        };
+        // The same text on the bar, and another song each time but the last.
+        let songs = [song(&format!("{long}1"), "A"), song(&format!("{long}2"), "A"), song("i", &format!("{long}1")), song("i", &format!("{long}2")), song("i", &format!("{long}2"))];
+        let mut tracks = Vec::new();
+        for (i, song) in songs.iter().enumerate() {
+            if i == 0 {
+                one(&mut m, song, Instant::now());
+            } else {
+                m.apply(":1.a", PLAYER_INTERFACE, song, Instant::now());
+            }
+            tracks.push(m.song().unwrap().0.track);
+        }
+        assert_eq!(tracks, [1, 2, 3, 4, 4]);
     }
 
     #[test]

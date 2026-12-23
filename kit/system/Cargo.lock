@@ -243,6 +243,7 @@ name = "kit-system"
 version = "0.0.1"
 dependencies = [
  "futures-lite",
+ "kit-artwork",
  "serde_json",
  "tokio",
  "zbus",
