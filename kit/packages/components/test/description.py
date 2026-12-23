@@ -31,6 +31,8 @@ WANT = {"No Reports Yet": SENTENCE, "Save": "Not saved yet", "Plain": None}
 # app/description.tsx's two long texts, 601 bytes each, as they are read for names.
 LONG_STATUS = "a" + "ä" * 199  # 399 bytes: one more letter would be 401
 LONG_BUTTON = "b" + "ö" * 300
+# A button's role as each reader gives it: AT-SPI's number for it, macOS's name.
+BUTTON = "AXButton" if IS_MAC else "43"
 
 
 class Refused(Exception):
@@ -102,9 +104,10 @@ def run(a):
     check("description.read", got == WANT, {"read": got, "names": sorted(k[:40] for k in seen)[:20]})
     # The status comes before the text inside it; a button is looked for by its role.
     status = next((name for _, name, _ in elements if name.startswith("aä")), "")
-    button = next((name for role, name, _ in elements if name.startswith("bö") and "button" in role.lower()), "")
+    button = next((name for role, name, _ in elements if role == BUTTON and name.startswith("bö")), "")
     check("description.long-name", (status, button) == (LONG_STATUS, LONG_BUTTON),
-          {"status bytes": len(status.encode()), "button bytes": len(button.encode())})
+          {"status bytes": len(status.encode()), "button bytes": len(button.encode()),
+           "roles": [[role, name[:2]] for role, name, _ in elements if name[:2] in ("aä", "bö")]})
     a.action("save")
     a.inspect.idle(5)
     after = described(until(read, lambda s: described(s).get("Save") == "Saved"))
