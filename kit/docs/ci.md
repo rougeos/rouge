@@ -393,6 +393,7 @@ seconds either way; x86_64 gives the same order):
 | `initial-selection` (a text field that opens with part of its text selected, typed into; T639, added after the measure) | 9 on the remote machine | 3 |
 | `given-selection` (the arrows in a list whose selection its app gives; T763, added after the measure) | 9 on the remote machine | 3 |
 | `field-caret` (where a field's caret is, told and asked, and a long text opened where it was; T791, added after the measure) | 10 | 3 |
+| `document-tab` (Tab typed in the text of a document, and the keys that leave it; T791, added after the measure) | 8 on a hosted runner | 3 |
 | `shorter-field` (a field that gets shorter keeps its caret's line in view, on both painters; T900, added after the measure) | 22 on a hosted runner | 3 |
 | `text-foot` (a press and a drag in the empty foot of a text area; T901, added after the measure) | 17 on a hosted runner | 3 |
 | `menu-ring` (no focus ring around a menu or a web view's surface after a key press, by pictures; T697, added after the measure) | about 25, by its waits | 3 |
@@ -700,6 +701,12 @@ A sixth, `window.min-prop` (T439; `packages/components/test/window_min_prop.py`)
 part's own script (`min-prop`): the smallest size a window gives itself holds a drag of its corner,
 posted through the system, and a size asked. The drags are UNJUDGED where the session takes no
 posted input.
+
+Another, `os.mac.document-tab` (T791; `packages/components/test/document_tab_mac.py`), asks whether a
+window hears Control-Tab, the key that leaves a document's text, or macOS keeps it for itself; and
+that Tab types there, Shift-Tab goes back, and Escape then Tab leaves too. Its keys are posted through
+the system. A line that fails with "the system keeps Control-Tab" means that the text's description
+is not true on a Mac. UNJUDGED, with why, where a press or a key did not reach the text.
 
 What it does not: no other window, no test but the one below, no snapshot; the canvas's macOS
 scripts, the JavaScript workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when

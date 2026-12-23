@@ -378,6 +378,9 @@ pub struct Props {
     /// A multi-line field where Return submits and Shift+Return or Option+Return starts a new
     /// line (a message's compose field), instead of Return starting a line.
     pub return_submits: bool,
+    /// A multi-line field where Tab types a tab and Control+Tab moves the focus on (Shift+Control+Tab
+    /// or Shift+Tab back), as in a document. Nothing in a one-line or a secure field.
+    pub inserts_tab: bool,
     /// What the input does with misspelled words, as asked. Read through
     /// [`Props::effective_spelling`], which keeps a secure input out whatever it is given.
     pub spelling: Spelling,
