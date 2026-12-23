@@ -2867,6 +2867,10 @@ done
 # first starts through the user's manager; then, for each app-*.service, a
 # line `unit|NAME|PrivateTmp|its main process's TMPDIR|that folder's mode,
 # owner and type`; then the two stopped, and what is left of their folders.
+# And what a start of the second one does besides its program, as
+# `start|Restart|ExecCondition, ExecStartPre and ExecStartPost`: nothing in
+# the image may add to it, or the document an app is opened with is opened
+# twice (kit T625, which starts apps under such names).
 G8_TMP = r"""T=$XDG_RUNTIME_DIR/app-tmp
 systemd-run --user --quiet --collect --slice=app.slice --unit='app-org.example.t\x2dmp@1.service' \
   sh -c 'systemd-run --user --quiet --collect --slice=app.slice --unit=app-org.example.kid@1.service sleep 120; exec sleep 120'
@@ -2876,6 +2880,9 @@ systemctl --user list-units --plain --no-legend --state=active 'app-*.service' |
   d=$(tr '\0' '\n' < "/proc/$p/environ" | sed -n 's/^TMPDIR=//p')
   printf 'unit|%s|%s|%s|%s\n' "$n" "$(systemctl --user show -P PrivateTmp "$n")" "$d" "$(stat -c '%a %U %F' "$d" 2>&1)"
 done
+k=app-org.example.kid@1.service
+printf 'start|%s|%s\n' "$(systemctl --user show -P Restart $k)" \
+  "$(systemctl --user show -P ExecCondition -P ExecStartPre -P ExecStartPost $k | tr -d '\n')"
 systemctl --user stop 'app-org.example.t\x2dmp@1.service' app-org.example.kid@1.service
 echo "left=$(ls -A "$T" | grep -c '^app-org[.]example[.]')"
 """
@@ -3702,6 +3709,17 @@ def t_play():
         ev.append(f"--- windows at the start: {ws}\n--- rouge-dev-apps.service: {ds}\n"
                   f"--- units: {unit_of('com.rougeos.Tasks')} {unit_of('com.rougeos.Demo')}")
 
+        # No virtual keyboard for a program of the person's (T838), in a
+        # session of theirs on the screen: the graphics card, which logind
+        # gives them by the same mark (uaccess), shows that it has done so.
+        _, o_k = v.run(f"{mgr} sh -c 'for d in /dev/uinput /dev/dri/card*; do test -w $d; echo \"$d=$?\"; done'; "
+                       "ls /run/udev/static_node-tags/uaccess")
+        checks["the signed-in person cannot make a virtual keyboard, and has the graphics card"] = (
+            re.search(r"^/dev/uinput=1$", o_k, re.M) is not None
+            and re.search(r"^/dev/dri/card\d+=0$", o_k, re.M) is not None
+            and re.search(r"^uinput$", o_k, re.M) is None)
+        ev.append(f"--- devices of the signed-in person\n{o_k}")
+
         # G8: Files started at sign-in by graphical-session.target, with no
         # window, owning its name on the session bus (D225, point 1; T518).
         # The wait ends on the name's owner being the unit's main process and
@@ -4371,6 +4389,8 @@ def t_play():
             and all(x == ["no", f"/run/user/{uid}/app-tmp/{n.removesuffix('.service')}", f"700 {u} directory"]
                     for n, x in tmp_units.items())
             and re.search(r"^left=0$", o_t, re.M) is not None)
+        checks8["the image adds no restart and no command to the start of an app"] = (
+            re.search(r"^start\|no\|$", o_t, re.M) is not None)
         ev8.append(f"--- temporary folders, in {round(time.time() - t_tmp, 1)} s\n{o_t}")
 
         # G8, its opens (apps T557, T576): Files declares inode/directory, and

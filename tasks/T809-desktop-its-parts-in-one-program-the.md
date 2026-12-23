@@ -5,7 +5,7 @@ status: in-progress
 owner: t430-menubar
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:01Z
+updated: 2026-12-23T15:06Z
 ---
 
 ## Goal
@@ -60,3 +60,14 @@ It is one unit of the session. If it crashes, the session starts it again and wi
 - 2026-12-23T14:01Z The remote run on 23e84c08f read: shell, lifetime and menubar all pass with the program; 99 checks pass, 2 fail.
   - Both failures were mistakes in the program's own check: it looked for an empty surface in the wrong way, and it took so long over each picture that it never saw the bar gone.
   - Fixed, and one case added: the program's JavaScript thread ends under our compositor, and the compositor starts it again. Second remote run started.
+- 2026-12-23T14:07Z The coordinator started hosted runs of the program's head 50c4cb575: kit 51351669049 and desktop 51351685650.
+  - They do all that my queued run on the build machine was for, so I stopped that one (it was 15th in line).
+- 2026-12-23T14:34Z Hosted runs on 50c4cb575 read. Kit (51351669049): every arm64 and macOS job passed; x86_64 is still building.
+  - All seven of the program's checks pass on arm64: killed, the bar is gone after 51 ms and back after 456 ms with neither window moved; its JavaScript thread ended, 53 ms and 460 ms.
+  - The second one is what the exit still lacked: our compositor starting a piece again after its thread ended.
+  - Desktop (51351685650): 1 line red, not of this task: calloop's warning about a source that is gone (T683's menu check). main already leaves that warning out.
+- 2026-12-23T14:49Z On it again after the stop of all sessions.
+- 2026-12-23T15:03Z x86_64 of the kit run 51351669049 read: green. The five of the program's checks that need no compositor pass there; the two under our compositor are not judged on x86_64 (it is built on arm64 only) and passed on arm64.
+  - The exit is on main (a3f1bf9bf). main is merged into the program's branch: head adc72d254, one kit run on it going (51363446730).
+  - No desktop run: with the exit landed, the branch changes nothing that workflow checks (its own list of files).
+- 2026-12-23T15:06Z The first half is on main as a3f1bf9bf: a piece whose thread has ended ends its process, and the compositor starts it again. The program itself is adc72d254, its run is going.

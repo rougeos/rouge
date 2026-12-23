@@ -5,7 +5,7 @@ status: in-progress
 owner: window edge agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:03Z
+updated: 2026-12-23T15:33Z
 ---
 
 ## Goal
@@ -55,3 +55,27 @@ It comes after T622's first part, which puts the light line on the real windows.
   - Not run: the protocol's refusals and the bar of a server-framed window (I named a step wrongly).
   - A fuller job is in line on the merged head, 7dd902857: those, both renderers, and pictures of a dark window over a dark and a light one.
 - 2026-12-23T14:03Z Correction to the last entry: the shape part passed 57 checks, not 53; 0 failed.
+- 2026-12-23T14:07Z The coordinator started the desktop workflow on 7dd902857 (run 51351679783): it compiles the compositor and runs all its checks, the refusals and the server-framed bar with them.
+  - My job on the build machine is replaced by a smaller one for what that run cannot give (20261223-140714-f2e0): pictures of a dark window over a dark and a light one, and the shape part.
+- 2026-12-23T14:17Z The desktop run on 7dd902857 is green: 51351679783, all four parts, 194 unit tests, lint with the test code.
+  - Its own checks passed on both renderers:
+  - a window that says it is dark has dark's shadow and buttons from its commit, and light's again when it says so;
+  - the bar of a server-framed window follows what the window says;
+  - any other value ends that client only (bad_appearance);
+  - with no painter, the line outside a dark window reads 2, where a light one's reads 23.
+  - The outside readers' prompt is made from this same commit and can be sent.
+  - Left: pictures of a dark window over a dark and a light one (job 20261223-140714-f2e0, in line), the two readings, the framework's full run.
+- 2026-12-23T14:26Z Both outside readings are in. One certain fault of this change: the bar the compositor draws without a painter stays light on a dark window. It is being repaired, with four smaller points and three older faults they named. Desktop run 51351679783 was green on both painters.
+- 2026-12-23T14:57Z The list from both readings is written and pushed (e04ed34de), with main and T867 in it; not yet compiled or run
+  - emergency bar and buttons dark on a dark window; the shadow kept over a content one point high; the emergency shadow made again at a change of scale; the appearance reported for windows with our bar; version 1 checked on the wire
+  - the framework tells the shape just before the frame is handed over, so the frame's own commit carries it
+  - a job on the build machine shows each new check failing on the code before, then passing; the hosted runs follow on the final head
+  - the dark pictures from the build machine are read: dark over dark and dark over light both have the dark line outside and the light one inside, at 1, 1.75 and 2
+- 2026-12-23T15:18Z Before and after on the build machine, for what both readings asked: with the old sources the three new checks fail on both renderers (the dark bar and buttons drawn with no painter, the shadow of a window one point high); with the new ones 71 of 71 pass on the software renderer.
+  - The job then stopped on a fault of its own script. The rest is queued: the same on OpenGL ES, and the framework's check that a window tells its shape before the frame it belongs to, first with that taken out.
+  - The head is now 4f2ccc9f1, with T867 and main in it.
+- 2026-12-23T15:20Z The coordinator takes 65227e59b into the joint tree, right after the renderer's new version; that tree's runs are its runs, and its kit run is the first compile of the framework's part.
+  - Still wanted before this is called done: the check of the order failing with the hook taken out. The build machine's job 20261223-151846-3780 shows it, and is waiting in the line.
+- 2026-12-23T15:31Z The coordinator asked me to join the three compositor pieces, T563, T867 and this one, on the tree with the renderer's new version. Branch kit/corners-and-dark; its runs are the runs of all three.
+- 2026-12-23T15:33Z The three are joined in kit/corners-and-dark, aefb5cc30: the renderer's new version, T867 and this one, and T563. Runs on it: kit 51369987559 with both architectures and macOS, desktop 51369995958.
+  - Two things met: main's new frame loop already does what T867 did on a real screen, so its order stays; and the corners are cut the same way on both renderers now, so nothing of the old path for them is left.

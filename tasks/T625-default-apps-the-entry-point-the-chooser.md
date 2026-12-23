@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:03Z
+updated: 2026-12-23T15:26Z
 ---
 
 ## Goal
@@ -224,3 +224,22 @@ Lean: 1
 - 2026-12-23T14:02Z The coordinator settled two points of the dialogs' interface: it lives in `@rouge-kit/apps`, and the extra menus an app may ask for inside a dialog are left out at first, answered with the values the app sent.
   - Waiting for Apps on two: whether the draft fits Files' module (T845), and whether the first version can save several files into one folder.
 - 2026-12-23T14:03Z Apps confirmed that the dialogs' interface fits Files' module (T845). Added to the design: a request that Files cannot draw yet fails and is never answered in part, at first the save of several files into one folder. Documents only; nothing of the dialogs is built.
+- 2026-12-23T14:06Z The coordinator read and accepted 3a5e68807; in the joint run it compiled, and all of mine passed but two tests that had not followed the change.
+  - Found a fault of mine in the older run (51340931841, unit-pictures on x86_64): with more than four files opened at the same moment, a healthy one can be answered as unreadable. The cap on reads stuck on a dead disk also counts healthy ones in progress. Being fixed; told the coordinator before the joint run decides.
+- 2026-12-23T14:09Z The fix is pushed (85f827ec8): files opened at one moment wait their turn to be read, and one is refused at once only when all four places are held by reads that do not answer. New tests: sixteen files at one moment on two processors, 64 looks, eight files to one app.
+  - The hosted run 51352112081, with x86_64, is on it, started at the coordinator's word. Opening several files in one call is T850, next after this step.
+- 2026-12-23T14:33Z The build machine's job on 3a5e68807 has ended: each of the sixteen repairs, taken out by itself, was caught by its test. The two tests that failed there are the ones the coordinator has since repaired.
+  - The real app entries come out as before: of 449 that declare a kind, 403 take a file, 39 have no place for one and 7 are refused.
+  - A short job repeats two of the sixteen and adds six for the latest fix. The machine refuses it for now: 14 GB free, 15 needed.
+- 2026-12-23T14:35Z The short job (two faults to repeat, six new) was refused by the build machine: 14 GB free, 15 needed. It waits for the coordinator's word; it may follow the landing.
+- 2026-12-23T14:51Z On it again after the night's restart. The short job is accepted by the build machine.
+  - Both hosted runs that hold the latest fix (85f827ec8) are still in the arm64 unit part after more than 25 minutes, where 13 are usual, and x86_64 has not begun in either. Taken for a hang in what that commit adds until shown otherwise; the coordinator is told not to land it as it is.
+- 2026-12-23T14:52Z The short job was taken back before it began: it had no time limit and could have held a slot. One with a limit on every step takes its place, to show which test hangs.
+- 2026-12-23T14:57Z The hang is found: a fault of ours, not only of the test.
+  - A process forked while another thread is forking has a lock of the C library's held for ever (glibc 2.41 and later), and waited for it before it could begin. Twelve of sixteen programs started at one moment did not start. It is met only where there is no user manager, so in test containers and not on the image.
+  - Repaired at 37e4510ab, with a second one from the same log: a user manager that ends just before it is asked is waited for, where the answer was that the start failed.
+  - Every test of the file has a limit now. Hosted run 51362248199 and a job on the build machine are to show it; neither has a result yet.
+- 2026-12-23T14:59Z Head 0a65f4799: one more fault, of the tests this time. A stand-in for the user manager that a test had ended was at times still on the bus when the next test called it absent (read by the apps coordinator in run 51351437019, x86_64). The tests now wait until it is gone.
+  - Hosted run 51362524548, with x86_64, and a job on the build machine replace the two sent a few minutes before.
+- 2026-12-23T15:26Z Head 0a65f4799 passed every arm64 part and macOS in hosted run 51362524548. Of this step's tests 26 passed and one was skipped (namespaces, which the hosted machine does not allow); the one that hung took 0.12 s.
+  - Still open: x86_64 in the same run, and the build machine's job that runs the tests three times and takes each repair out again.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:58Z
+updated: 2026-12-23T14:12Z
 ---
 
 ## Goal
@@ -152,3 +152,6 @@ Lean: 1
   - Clippy, 200 unit tests and the six steps the changes share pass on both renderers (arm64).
   - The whole check ran before T764 was in: all of pixman, and gles up to focus_after_menu. Eight lines failed on a busy machine: six frame times, the spinner's rate, and a painter restart given 0.3 s.
   - The hosted desktop run judges those and the rest of gles.
+- 2026-12-23T14:12Z Joined with T683 (its timer for the frame callbacks): kit/t609-callbacks is at 5920ca965, one comment away from 8ea98a42b.
+  - Desktop run 51350387350 on 8ea98a42b: 3,061 lines passed, none failed or unjudged, on both renderers. The eight lines that had failed on a busy machine pass there.
+  - T683's lines and the steps around them pass on the joined tree (arm64).

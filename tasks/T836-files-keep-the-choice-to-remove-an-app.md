@@ -1,12 +1,11 @@
 ---
 id: T836
 title: Files — Keep the choice to remove an app specific to one installation
-status: in-progress
+status: done
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:07Z
-blocked: Reviewed af74f7e0f and the failing then passing delayed selection check. The nine Files checks and two Kit examples pass locally. Waiting for the next shared check on both Linux targets. The current platform list cannot enable removal.
+updated: 2026-12-23T15:07Z
 parent: T771
 ---
 
@@ -19,7 +18,7 @@ Work with the T817 inventory information and the evidence agreed with OS in T770
 ## Done when
 
 - [x] Check both choices, Cancel, an unknown size, no installation record, an update, a reinstall, an image copy and a changed selection. Missing evidence or a lost reply must never authorize another removal.
-- [ ] Review the Files logic and check it on both Linux targets. Report which facts the platform must still supply before Files can offer real removal.
+- [x] Review the Files logic and check it on both Linux targets. Report which facts the platform must still supply before Files can offer real removal.
 
 ## Log
 
@@ -36,3 +35,14 @@ Work with the T817 inventory information and the evidence agreed with OS in T770
 - 2026-12-23T13:52Z blocked: Ready for Apps review and the two Linux checks. Generated Mac checks cover the independent logic only. Real removal remains unavailable until the platform supplies the evidence and operation.
 - 2026-12-23T13:56Z blocked: Reviewed af74f7e0f and the failing then passing delayed selection check. The nine Files checks and two Kit examples pass locally. Waiting for the next shared check on both Linux targets. The current platform list cannot enable removal.
 - 2026-12-23T14:07Z Verified inclusion in Kit run 51351437019 at 7660310d6. Check both Linux results by 15:16 UTC. This replaces the earlier deadline for this work.
+- 2026-12-23T14:18Z OS proposes Remove without data deletion, followed in a later stage by a separate operation for Files and Settings. Asked how it binds the erase to the same confirmed installation. Do not send an unguarded follow-up by app ID.
+- 2026-12-23T14:21Z OS confirmed in #6382 that Files and Settings will need the app ID, source and confirmed installation to erase data after removal. A new installation invalidates that choice. If erasing fails, say the app is removed and its data is kept. Keep the destructive action off the live path pending T770.
+- 2026-12-23T15:07Z Landed the independent controller in 028faeb6b. Both Linux targets in 51351437019 passed the selection, same-second reinstall, cancelled callback and lost reply cases. The unrelated T625 failure in Kit remains separate.
+  - Real removal needs the account source and installation evidence from T807 and an operation that compares the selected installation at delivery in T770. No data deletion is wired to this controller.
+- 2026-12-23T15:07Z checked: Review the Files logic and check it on both Linux targets. Report which facts the platform must still supply before Files can offer real removal.
+- 2026-12-23T15:07Z unblocked: Both Linux logs and the merged files have been reviewed.
+- 2026-12-23T15:07Z done
+
+## Result
+
+The controller in 028faeb6b binds the choice to the selected installation. A changed selection closes the question. A lost reply requires a fresh list. The real operation and its design stay with T770 and T771.

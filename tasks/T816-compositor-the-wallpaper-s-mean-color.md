@@ -1,11 +1,11 @@
 ---
 id: T816
 title: Compositor: it paints a window's chrome, tinted by the wallpaper
-status: in-progress
+status: done
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:03Z
+updated: 2026-12-23T14:33Z
 parent: T612
 ---
 
@@ -28,9 +28,9 @@ The plan is section 7 of `kit/docs/proposals/wallpaper-tint.md`, on T612's branc
 - [x] rouge_material_v1 version 2: one request, set_fill, a color with its opacity; no event is added, and a version 1 client is unchanged
 - [x] The fill is drawn whether the blur is or not: turned off, failed, past its limits, on the processor's painter, for a client that is stopped or dead. Never a hole
 - [x] The tones in light and dark against the note's numbers
-- [ ] The average is taken once, when the wallpaper changes, one per display; a window that moves costs nothing
-- [ ] Both outside readers have read it, and what they found is settled, before it merges
-- [ ] Green in the desktop workflow, read by the coordinator
+- [x] The average is taken once, when the wallpaper changes, one per display; a window that moves costs nothing
+- [x] Both outside readers have read it, and what they found is settled, before it merges
+- [x] Green in the desktop workflow, read by the coordinator
 
 ## Log
 
@@ -80,3 +80,24 @@ The plan is section 7 of `kit/docs/proposals/wallpaper-tint.md`, on T612's branc
 - 2026-12-23T14:03Z Run 51348570020 (c4094eb35), with the wallpaper joined: the step fills passes whole on both painters, 205 unit tests and clippy pass.
   - Two parts are red for a slip of mine in the new step fill_wallpaper, which stopped the check there, so the steps after it in those parts did not run. Fixed, and tried against stand-ins first.
   - T810's newer commits and main are merged in. The run on all of it is 51350985376 (8b4c90894).
+- 2026-12-23T14:19Z Joined with T810 (the wallpaper) and green in the desktop workflow: run 51350985376 on 8b4c90894, all four parts and the touchpad's.
+  - The fill takes its tint from the wallpaper's own color, on both painters, at scale 1 and 2, light and dark.
+  - Its pictures are in the run, light and dark, scale 1 and 2, each with and without the tint. The two painters' pictures differ by at most 3 levels of 255.
+  - Since then: main merged (T683), the largest list's cost in the README, and a check that moves a window with a fill and finds none of it made again. Run 51354132978 is on that head, a50e9f220.
+- 2026-12-23T14:30Z checked: The average is taken once, when the wallpaper changes, one per display; a window that moves costs nothing
+- 2026-12-23T14:30Z checked: Both outside readers have read it, and what they found is settled, before it merges
+- 2026-12-23T14:30Z Green on the head to land, a50e9f220 (T810 and main with T683 in it): desktop run 51354132978, all four parts and the touchpad's, 0 failed.
+  - A window dragged across 10 frames carries its fill with it and none of the fill is made again, on both painters.
+  - The wallpaper's average is taken once, as the compositor takes the wallpaper. It draws one display today, so there is one average.
+  - Not checked: x86_64, a real display, and real apps with the tint, which come with T815.
+- 2026-12-23T14:31Z Read by the coordinator: desktop run 51354132978 on a50e9f220, 3,492 lines, 0 failed, on both painters. It lands right after T810, whose six breaks on purpose are being run.
+- 2026-12-23T14:33Z checked: Green in the desktop workflow, read by the coordinator
+- 2026-12-23T14:33Z done
+
+## Result
+
+On main as 097c1d39. The compositor paints a window's chrome itself, with the wallpaper's tint, and no app learns the color.
+
+Desktop run 51354132978 was read whole: 3,492 lines on both painters, none failed, and the landed compositor is byte for byte the tested one. Both outside readers' findings are settled.
+
+Not seen yet: a real display, and real apps, which come with T815.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T13:30Z
+updated: 2026-12-23T15:28Z
 ---
 
 ## Goal
@@ -146,3 +146,26 @@ Lean: 1
   - The rule is written, and the note's section on it ("Started by another app").
   - Its build has been waiting for a free build slot on the Mac's Linux machines since 13:17Z; all three are taken by other jobs.
   - Next: every way a terminal starts a program, tried in a real terminal; then the framework's side.
+- 2026-12-23T14:04Z Step 2: a command typed in a terminal brings an open app forward, on the framework's Linux machine. Not pushed yet.
+  - Compositor: 204 unit tests pass, and the `activation` step passes on both renderers with the new cases.
+  - Framework: the new check `launch-token.command` passes. A start with no token of its own asks for one, and the open app comes in front with the keyboard.
+  - `launch-token.command-late` (the person clicks elsewhere while the command is on its way) failed at first. The fault was in the check: it clicked before the command had started, or within the same 10 ms.
+  - Shown over 44 rounds: the app came forward in all 7 where the start and the click fell in one 10 ms step of the kernel's clock, and in none of the others.
+  - Tried in a real terminal: what is typed counts, with `&`, from a script, with `gio open`, `gtk-launch`, and in a sandbox.
+  - What does not count: tmux, containers, `systemd-run --user`, `setsid -f`, and `cmd & exit`. The note says why, and what would help.
+  - `scale_ways` now reads the told scale until it is the one expected. It passes on both renderers on the busy machine.
+- 2026-12-23T14:50Z On it again after the stop. Step 2's last change (a token used before it is known who started its program is judged when the answer comes, so the compositor never waits) is written and not compiled yet. Next: main merged in, then one hosted run.
+- 2026-12-23T14:57Z Step 2 is pushed on today's `main`: b82ff3550 on kit/t511-launched, with one hosted run of each workflow going (desktop 51361203725, kit 51361210177).
+  - The compositor compiles. Part 1 failed at once: one unit test was not adapted to a new field. It is corrected locally and goes with whatever else the runs show.
+  - The other parts still judge the behaviour of this head.
+  - Waiting on the build machine: each condition of the new rule broken on purpose, one at a time, to see a check fail for it.
+- 2026-12-23T15:11Z Step 2: the outside reader has answered, with four findings. All four are mended, each with a test. Nothing of it is compiled yet.
+  - The moment of a press is recorded with the press. It was worked out later, so a program could look older than the press that started it when the main loop was held up in between.
+  - When every remembered token is a good one, a new good one takes the oldest one's place. It was refused.
+  - What a token is worth is judged from one reading of the answer on who started its program, not two.
+  - Two programs that ask for the same window before either is judged are both judged. The second took the first one's place.
+  - Next: the desktop run on this head, once the kit run of the head before has ended. On the build machine, each condition broken on purpose, these four included (waiting for its turn).
+- 2026-12-23T15:24Z Step 2, the head to land is 06442ad92 on kit/t511-launched: the four mended findings, on today's `main`. Its two runs are going: desktop 51368041960, kit 51368046947.
+  - The kit run of the head before (51361210177 on b82ff3550) is green: 3,751 PASS, no FAIL, 4 UNJUDGED in behaviour-2. The nine `launch-token` lines pass.
+  - A second kit run, as the merge met two conflicts under `kit/` (a list of modules and the test app; both sides kept).
+- 2026-12-23T15:28Z Desktop run 51368041960 on 06442ad92: the 232 unit tests pass, and clippy refuses one line of mine. It is corrected locally, with no change of what it does. Pushed when the kit run going on this branch has ended; the same code is checked before that by T830's desktop run, whose branch stands on it.

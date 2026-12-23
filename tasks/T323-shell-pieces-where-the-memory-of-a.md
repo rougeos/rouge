@@ -5,7 +5,8 @@ status: in-progress
 owner: memory agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T12:47Z
+updated: 2026-12-23T15:30Z
+blocked: its last item (what the second, third and fifth piece cost, and one process with several surfaces) is measured by T808, whose job is in the build machine's line
 ---
 
 ## Goal
@@ -205,3 +206,7 @@ Lean: 1
 - 2026-12-23T12:20Z answered: I would do one program for the desktop parts, and then have files be its own app (with file dialogs, copy dialogs, and quick look part of that process)
 - 2026-12-23T12:47Z checked: If the numbers call for it: the options for the shell's shape put to the owner, with the measurements
 - 2026-12-23T12:47Z The owner's answer is D236: one program for the desktop's parts, Files an app of its own. The work is T810, T808 and T809. The cost of several surfaces in one process, still open here, is the first step of T808.
+- 2026-12-23T14:28Z blocked: its last item (what the second, third and fifth piece cost, and one process with several surfaces) is measured by T808, whose job is in the build machine's line
+- 2026-12-23T15:30Z The last item's numbers are measured, in T808: five pieces in one program take 276 MB, against 826 MB as five programs (proportional set size, software drawing, build machine).
+  - The second, third and fifth: 246, 257 and 276 MB in one program; 384, 526 and 826 MB as programs of their own.
+  - The table and its limits: kit/docs/proposals/several-surfaces.md, section 1, on kit/t808-surfaces at 8d7475c22.

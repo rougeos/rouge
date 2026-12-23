@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:42Z
+updated: 2026-12-23T15:24Z
 ---
 
 ## Goal
@@ -60,3 +60,4 @@ The cure is a patch to our renderer fork: the Wayland window reports a change of
 - 2026-12-23T13:42Z Main merged in again: 697f1f718, [skip ci]. T511's first step had landed, and the branch no longer merged by itself (changes.md and the backend's lib.rs; both sides kept).
   - By T511's document a new window without a token still takes the keyboard, so what the check expects holds. Its second step will change that.
   - Not compiled since the merge; the shared pin's run would be the first.
+- 2026-12-23T15:24Z Nothing changed: it is done on its branch and waits for the shared renderer pin, which now has every part it waited for from my side (T624's head went to the coordinator).

@@ -5,7 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T14:03Z
+updated: 2026-12-23T15:29Z
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -318,6 +318,7 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-23T14:01Z owner: Much better. I think we're good for this iteration. Ship it.
 - 2026-12-23T14:01Z agent, state: seen
 - 2026-12-23T14:01Z agent, state: settled as iteration 32, thank you; the checks, the merge with main and the landing come next, through the coordinator
+- 2026-12-23T14:22Z agent: After the merge with main, the bar at the top right has the same material as every menu and bar, so it takes a little of the scene's color, and its Wi-Fi icon is the system's new drawing. Everything else on the resting screen is the same to the pixel; Open Preview shows it at once, with no build to wait for.
 
 ## Done when
 
@@ -491,3 +492,42 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - Next, phase 2: the crossing from gold to a wallpaper drawn again, the checks, the merge with main, one job on the build machine.
 - 2026-12-23T14:03Z The crossing from the gold to a wallpaper and back, drawn again since the veil moved: filmed off screen at its real 600 ms. In the middle both are there, blurred, and the time is whole. Right both ways.
   - Now merging main, 807 commits.
+- 2026-12-23T14:07Z Main merged (head 473e135a8, pushed with [skip ci]); the type check is clean, nothing built yet.
+  - The lock screen's bar and the dock now have main's material (T061) in place of the old frosted tokens; the coordinator is told, since the owner saw the old one.
+  - A part of its own, lock-screen, in shard 3: the bar, the clock's roll, and new, signing in and locking again in the live entry with the password field focused while the flakes glide. Not run yet.
+  - The settled design is written in design/lock-screen.md; CrossFade's 600 ms and the sizes to come from are in changes.md.
+- 2026-12-23T14:14Z The coordinator's answers: main's material stays (one material everywhere, D226), with a note and two pictures in the thread after the build; one native build on the Mac; the queued job on the build machine is stopped, and a hosted run of 473e135a8 takes its place, arm64 and macOS.
+  - The build and the run are started. Nothing is pushed while the run goes.
+- 2026-12-23T14:22Z The native build is done (431 s) and the merged entry is drawn from it, scale 2, light and dark.
+  - Against the approved picture, every pixel that differs is inside the bar at the top right: main's material, and main's new Wi-Fi icon (T676). The owner has a note in the thread, no question.
+  - The hosted run and the build machine's job with five faults put in on purpose are still going.
+- 2026-12-23T14:35Z The two moves on the merged head, off screen on the native module built from it, the machine at load 40 to 50. The merge also moved the renderer's pin.
+  - Drawn once still works there. Medians, two rounds in turn with the older way: signing in 34 ms a frame against 47, GPU 16 against 27; locking 37 against 48, GPU 21 against 25. Before the merge, on other rounds: 30 and 32 to 33.
+  - The password field has the focus 0.26 to 0.31 s after Lock again. The interface leaves 80 to 230 ms after sign-in is accepted (eight times), which is the one long frame that builds the desktop.
+  - Pictures of both moves slowed twelve times: locking read at four moments, clean at both ends. The middle of signing in was not caught, only its start and its end.
+  - The new renderer's off-screen host no longer reports encoded frames, so the recorder reads 0 frames there; the scene's own counter was used.
+  - The first-run flow's agent (T497) has a guide for using the gold.
+- 2026-12-23T14:50Z On it again after the stop. The hosted run of 473e135a8 is red: signing in never reaches the desktop in the new check, and about a hundred lines of the pictures job. Reading both.
+- 2026-12-23T14:56Z The hosted run 51353115212 was red in two places; both are read, and neither is the design.
+  - Signing in works: the check waited for the desktop's own box, which has no role and so is never in the tree. The desktop was there and had the keyboard. It now waits for the desktop's dock, and two lines that passed without testing anything (starts locked, desktop gone) test it too.
+  - The pictures: 50 lines, in three entries. Twenty were labels and rings in whole screens drawn at 30%: that entry's measurements are listed as not held, with why; no bound changed.
+  - The other thirty were real, and are fixed in the entries: the live entry's panel ran past its stage (its Background switch is now a menu, and the notes nobody could see are gone, their content being in kit/design/lock-screen.md), four crops are declared as crops, and the made-up wallpaper's blocks are no longer told to assistive technology.
+  - The settled screen is the same, pixel for pixel, in light and dark at scale 2.
+  - Faults put in on purpose, on the build machine (20261223-141436-564f): the field focused only after the glide, a digit's box too small, and a press that chooses nobody were each seen. Two more are run again with the repaired check.
+- 2026-12-23T14:59Z The repair is pushed at 4b6fcd2ae, with main merged in (45 commits, nothing native in them), and its one hosted run is going: 51362698803, arm64 only.
+  - The macOS job was green on the last head, and nothing it builds has changed since.
+  - Before starting it, each step of the repaired check was driven off screen: the background menu, signing in, the desktop there, locking, the field focused.
+  - The middle of signing in is caught now, slowed forty times: the desktop nearly at its size and blurred, the gold fading over it, clean at the end.
+- 2026-12-23T15:07Z The coordinator looked at both moves (they read well) and asked two things. Both are read in the code.
+  - After a lock the field is empty in the entry: the dots in the pictures came from my film, which puts the password in as the field appears. "Signed in" is the line the owner settled: this person has a session open.
+  - "Checking…" over an empty field is real: Return emptied the field at once. Being mended: the dots stay until the answer.
+  - The build machine's second job found one more, a real fault: "Lock again" pressed within about a second of signing in, before the move has ended, jumped to the locked screen and the password field never took the keyboard. Reproduced off screen. Being mended too, both with checks.
+  - So the run 51362698803 will be red on that check; it is read for the pictures, and the mended head needs its own run.
+- 2026-12-23T15:17Z For the owner to know, and to object to if they want: one thing changes from what they saw and approved.
+  - For the 0.7 s of "Checking…", the field now keeps its dots. Before, it emptied the moment Return was pressed and said "Password" again.
+  - Refused, it empties as before. Accepted, the password is dropped at once and as many dots stand in for it while the screen leaves. Asked for by the coordinator, who saw it in the pictures of the moves.
+  - Also mended: "Lock again" pressed while the sign-in still moves plays the locking move, with the field empty and focused, instead of jumping to the locked screen without the keyboard. "Signed in" under the field stays: it is the owner's settled line.
+- 2026-12-23T15:28Z Run 51362698803 on 4b6fcd2ae is read: everything green, macOS too, but five lines of the pictures job, which I caused. The made-up wallpaper's empty title had become a neighbor of the dock and of a window. An empty title is no longer drawn; every prototype that uses it was drawn again off screen, and none of the measured ones has a line left.
+  - Signing in and locking passed there: the runner is slower, so its lock came after the move had ended. The fault with a lock during the move is mended all the same.
+  - Main is merged again (52 commits, the React package among them). On the build machine now: the new checks as they are, and against four faults put in on purpose. Then one run with x86_64.
+- 2026-12-23T15:29Z Head 42e51cd57 has its run with x86_64: 51369085283. The build machine has room again: the job with four faults against the new checks is queued there (20261223-152947-cb74).

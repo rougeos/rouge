@@ -901,6 +901,96 @@ def ceiling(user):
     return res
 
 
+# --- F13: what an app would get, before it is installed (patch 0006; T782) -----
+
+LOOK_APPS = ([GREEDY] + [f"org.rouge.Test.Ceil.{k}" for k in ("None", "Wild", "Cond", "Every", "GetsAll", "GetsPart", "GetsNone")]
+             + ["org.freedesktop.portal.CeilOwn", "org.rouge.Test.Ask.PipeWire"])
+
+
+def would_get(user):
+    """flatpak remote-info for apps that are not installed, then flatpak info
+    for the same apps installed: under the TEST image's own ceiling, the
+    strict one, the strict one with a grant and with the person's override.
+    Then the questions that have no answer."""
+    home, share = f"/home/{user}", f"{WORK}/look-share"
+    every = "org.rouge.Test.Ceil.Every"
+    had = os.path.exists(CEIL_GRANTS)
+    res = {"answers": {}}
+    sh(f"rm -rf {share} && mkdir -p {share} && cp -a {CEIL_SHARE}/. {share}/")
+    with open(f"{share}/ceiling", "w") as f:
+        f.write(CEIL_STRICT)
+    os.chmod(f"{share}/ceiling", 0o644)
+
+    def ask_all(when, command):
+        # The permissions, what is refused, and how each ended.
+        script = "; ".join(f"echo @{a} {o}; {command} --show-{o} {a} 2>&1; echo @rc=$?"
+                           for a in LOOK_APPS for o in ("permissions", "refused"))
+        out = as_user(user, script)[1]
+        for part in re.split(r"^@(?!rc=)", out, flags=re.M)[1:]:
+            name, _, text = part.partition("\n")
+            app, option = name.split()
+            res["answers"].setdefault(state, {}).setdefault(app, {})[f"{when}_{option}"] = text
+
+    def files():
+        # Everything of the account but its cache, where Flatpak keeps the
+        # source's summary.
+        return sh(f"find {home} -path {home}/cache -prune -o -type f -printf '%p %s %T@\\n' | sort")[1]
+
+    res["installed_before"] = as_user(user, "flatpak list --user --app --columns=application")[1].split()
+    for when, command in (("before", "flatpak remote-info --user rouge-test"), ("after", "flatpak info --user")):
+        if when == "after":
+            res["install"] = as_user(user, f"flatpak install --user -y --noninteractive rouge-test {' '.join(LOOK_APPS)}", timeout=600)
+        else:
+            state = "asked"
+            script = "; ".join(f"echo @{a} metadata; {command} --show-metadata {a}" for a in LOOK_APPS)
+            for part in re.split(r"^@", as_user(user, script)[1], flags=re.M)[1:]:
+                name, _, text = part.partition("\n")
+                res["answers"].setdefault(state, {})[name.split()[0]] = text
+            seen = files()
+        state = "image"
+        t0 = time.time()
+        ask_all(when, command)
+        res[f"{when}_ms_each"] = round((time.time() - t0) * 1000 / len(LOOK_APPS) / 2)
+        res[f"{when}_mount"] = sh(f"mount --bind {share} {CEIL_SHARE}")[0]
+        state = "strict"
+        ask_all(when, command)
+        if when == "before":
+            res["wrote"] = seen != files()
+        state = "granted"
+        sh(f"mkdir -p {CEIL_GRANTS} && chmod 755 {CEIL_GRANTS}")
+        for a in (every, GREEDY, "org.rouge.Test.Ceil.GetsPart"):
+            with open(f"{CEIL_GRANTS}/{a}", "w") as f:
+                f.write("rouge-flatpak-grant 1\ndevice all\ntalk org.freedesktop.Notifications\nsocket cups\n")
+            os.chmod(f"{CEIL_GRANTS}/{a}", 0o644)
+        ask_all(when, command)
+        sh(f"rm -f {CEIL_GRANTS}/*")
+        state = "override"
+        as_user(user, f"flatpak override --user --unshare=network --nofilesystem=~/user {every}")
+        ask_all(when, command)
+        as_user(user, f"flatpak override --user --reset {every}")
+        sh(f"umount {CEIL_SHARE}")
+
+    # No answer: an error, and nothing on standard output.
+    as_user(user, "flatpak remote-add --user --no-gpg-verify look-down http://127.0.0.1:9/repo")
+    ask1 = "flatpak remote-info --user --show-permissions"
+    res["errors"] = {}
+    for name, cmd in (("unknown_app", f"{ask1} rouge-test org.rouge.Test.Nobody"),
+                      ("unknown_source", f"{ask1} look-nowhere {every}"),
+                      ("source_down", f"{ask1} look-down {every}"),
+                      ("cached", f"{ask1} --cached rouge-test {every}")):
+        t0 = time.time()
+        rc, out = as_user(user, f"{cmd} 2>{home}/user/fg-look; echo \"rc=$?\"; echo @; cat {home}/user/fg-look")
+        res["errors"][name] = {"out": out[-600:], "seconds": round(time.time() - t0, 1)}
+    # Installed already: the source's newest commit answers.
+    res["installed"] = as_user(user, f"{ask1} rouge-test {every}")
+    as_user(user, f"rm -f {home}/user/fg-look; flatpak remote-delete --user --force look-down; "
+                  f"flatpak uninstall --user -y --noninteractive --delete-data {' '.join(LOOK_APPS)}")
+    if not had:
+        sh(f"rmdir {CEIL_GRANTS} /var/lib/rouge/flatpak 2>/dev/null")
+    sh(f"rm -rf {share}")
+    return res
+
+
 # --- F11: no scope, no start ------------------------------------------------------
 
 # Spawn from inside an app, N at once: $1 the flags, $2 how many. Each copy
@@ -1388,6 +1478,8 @@ def main():
     # Signs the user out and in again.
     step("folders", lambda: folders(user, pw))
     step("delete_data", lambda: delete_data(user))
+    # The greedy app is gone by now: it is asked about before its install.
+    step("would_get", lambda: would_get(user))
     step("remove", lambda: remove(user))
     step("repair", lambda: repair(third, third_pw))
     print(json.dumps(OUT))
