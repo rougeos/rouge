@@ -78,6 +78,12 @@ impl Opened {
         }
     }
 
+    /// Whether what this view no longer has goes with no exit.
+    #[cfg(all(feature = "overlay-surfaces", target_os = "linux"))]
+    pub(crate) fn closes_at_once(&self) -> bool {
+        self.closes_at_once
+    }
+
     /// Where overlay `id` is drawn among the others; 0 (under them) for one made an overlay after
     /// it was created.
     pub(crate) fn place(&self, id: NodeId) -> i16 {

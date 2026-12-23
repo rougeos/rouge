@@ -74,6 +74,9 @@ struct Wanted {
     parent: Option<NodeId>,
     overlay: Overlay,
     content: El,
+    /// Its element has an exit: the compositor shows it leaving (popup_exit.rs).
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    leaves: bool,
 }
 
 /// An overlay shown in a popup.
@@ -268,7 +271,7 @@ pub(crate) fn want(id: NodeId, o: &Overlay, anchor: String, content: El, watch: 
             s.since.insert(id, Instant::now());
             eprintln!("kit: overlay-step id={id} view ms=0.00 wall={:.1}", crate::now_ms());
         }
-        s.wanted.insert(id, Wanted { anchor: anchor.clone(), parent, overlay: o.clone(), content });
+        s.wanted.insert(id, Wanted { anchor: anchor.clone(), parent, overlay: o.clone(), content, leaves: false });
     });
     let key = anchor;
     watch.inert().on_layout_any(move |_r, tx: &mut Tx| {
@@ -534,6 +537,10 @@ fn sync(s: &mut State, opening_only: bool) {
                     // nothing. When it did install it, this only wraps the same content in the
                     // shadow's inset.
                     let margin = host.effective_shadow_insets(handle.id());
+                    #[cfg(target_os = "linux")]
+                    if w.leaves {
+                        crate::popup_exit::tell(host, handle.id(), true);
+                    }
                     host.set_content(handle.id(), root(id, w.content.clone(), margin, None));
                     let size = [fitted.0, fitted.1];
                     let asked = placement(&w.overlay, anchor, size, room);
@@ -576,9 +583,19 @@ pub(crate) fn after_build(h: &Host, cx: &Cx<Host>, root_el: El) -> El {
         s.window = window;
         // Gone from the tree, or no longer an overlay for a popup: no longer wanted.
         s.wanted.retain(|id, _| still_wanted(h, *id));
+        for (id, w) in &mut s.wanted {
+            w.leaves = h.env.get().is_some_and(|env| h.overrides.effective_style(&h.tree, *id, &env).0.exit.is_some());
+        }
         let Some(host) = s.host.as_mut() else { return None };
         // Gone from the tree: closed.
         let gone: Vec<NodeId> = s.shown.keys().filter(|id| !s.wanted.contains_key(id)).copied().collect();
+        // As in the window (overlay.rs): a menu that another replaces, or that goes with its page.
+        #[cfg(target_os = "linux")]
+        if h.overlays.closes_at_once() {
+            for sh in gone.iter().filter_map(|id| s.shown.get(id)) {
+                crate::popup_exit::tell(host, sh.popup, false);
+            }
+        }
         for id in gone {
             if let Some(sh) = s.shown.remove(&id) {
                 host.dismiss(sh.popup, PopupDismissReason::Programmatic);

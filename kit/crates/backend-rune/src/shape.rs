@@ -291,6 +291,8 @@ pub(crate) fn window_released() {
     {
         wl::release();
         crate::material::window_released();
+        #[cfg(feature = "overlay-surfaces")]
+        crate::popup_exit::window_released();
     }
 }
 

@@ -5,7 +5,8 @@
 // For a person to try (T535's preview): a select at the bottom left, and a context menu with a
 // submenu over the space between, to open near the window's right and bottom edges. Its
 // submenu is its first item, so that the way to it crosses the rows below (the safe triangle);
-// Wider makes the submenu's labels longer a moment later, as Longer does the menu's rows.
+// Wider makes the submenu's labels longer a moment later, as Longer does the menu's rows. Cut takes
+// away the space the context menu is on, and so the menu with it.
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -126,11 +127,16 @@ const App: FC = () => {
   const [presses, setPresses] = useState(0);
   const [isLong, setIsLong] = useState(false);
   const [isWide, setIsWide] = useState(false);
+  const [isCut, setIsCut] = useState(false);
   const edit: MenuEntry[] = [
     { value: "transform", label: "Transformations", submenu: isWide ? TRANSFORM_WIDE : TRANSFORM },
     { separator: true },
     ...CLIPBOARD,
   ];
+  const onEdit = (value: string): void => {
+    setPicked(value);
+    setIsCut(value === "cut");
+  };
   return (
     <Page>
       <Top>
@@ -143,11 +149,13 @@ const App: FC = () => {
         <Out id="out-picked" v={picked} />
         <Out id="out-presses" v={presses} />
       </Top>
-      <ContextMenu label="Edit" entries={edit} onAction={setPicked} shouldFill testID="edge-context">
-        <Target>
-          <Hint>Right-click near an edge</Hint>
-        </Target>
-      </ContextMenu>
+      {!isCut && (
+        <ContextMenu label="Edit" entries={edit} onAction={onEdit} shouldFill testID="edge-context">
+          <Target>
+            <Hint>Right-click near an edge</Hint>
+          </Target>
+        </ContextMenu>
+      )}
       <Bottom>
         <Select label="Size" options={SIZES} defaultValue="medium" width={120} onChange={setPicked} testID="edge-select" />
         <Menu testID="edge" label="Edge" entries={isLong ? LONG : SHORT} onAction={setPicked} trigger={<Button>Edge</Button>} />

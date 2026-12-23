@@ -39,6 +39,8 @@ What it reports, for each path:
   window, only to the room the window leaves beside its menu);
 - `os.<path>.follows`: the window made larger with the menu open: the menu stays beside its
   trigger, which moved;
+- `os.surface.exit`: a menu closed with Escape is shown leaving by the compositor (T769: a picture
+  made, its `leaving`); one whose choice takes away what it is on goes at once (none made);
 - `os.<path>.closing`: the window closed with the menu open: the app ends cleanly;
 - `os.surface.tree`: with the menu open in its popup, none of its items is in the window's tree
   (neither twice nor with the popup's own points).
@@ -280,7 +282,7 @@ def context_open(a, ctl, w, surfaces, offsets, at):
     new = [i for i in opened_ids(a) if i not in before]
     menu = rect_of(a, w, surfaces, new[0] if new else None, CONTEXT)
     if not surfaces and menu:
-        learn(a, CONTEXT, ("transform", "copy"), offsets, "ctx")
+        learn(a, CONTEXT, ("transform", "cut", "copy"), offsets, "ctx")
     seen["menu"] = menu
     return menu, before, seen
 
@@ -740,8 +742,29 @@ def run(work, surfaces, offsets):
         check(f"os.{path}.follows", beside and is_open(a), {"menu": r, "trigger": trig, "open": is_open(a)})
         close_menu(a, ctl)
         w = resize(a, ctl, size0) or w
-        open_menu(a, ctl, w)
 
+        # How it goes (T769). Closed alone, the compositor shows it leaving; gone with what it is
+        # on, it goes at once, as in the window (overlay.rs).
+        if surfaces:
+            made = lambda: ((ask(ctl, {"cmd": "leaving"}).get("leaving") or {}).get("stats") or {}).get("made")  # noqa: E731
+            shows, at = [], (w["x"] + w["width"] / 2, w["y"] + w["height"] / 2)
+            for how in ("escape", "cut"):
+                menu, _, seen = context_open(a, ctl, w, surfaces, offsets, at)
+                m0 = made()
+                if how == "escape":
+                    key(ctl, ESC)
+                elif menu and "ctx-cut" in offsets:
+                    click(ctl, menu[0] + offsets["ctx-cut"][0], menu[1] + offsets["ctx-cut"][1])
+                closed = wait_for(lambda: not is_open(a, CONTEXT), 3)
+                settle(a)
+                time.sleep(0.4)
+                shows.append((how, bool(menu) and bool(closed), None if m0 is None else made() - m0))
+            if shows[0][2] is None:
+                print(f"UNJUDGED os.{path}.exit: the compositor has no exit for a popup", flush=True)
+            else:
+                check(f"os.{path}.exit", shows == [("escape", True, 1), ("cut", True, 0)] and readout(a, "out-picked") == "cut",
+                      {"closed, pictures made": shows, "picked": readout(a, "out-picked"), "compositor": ask(ctl, {"cmd": "leaving"}).get("leaving")})
+        open_menu(a, ctl, w)
 
         # The window closed with the menu open: the app ends, cleanly.
         t = time.monotonic()

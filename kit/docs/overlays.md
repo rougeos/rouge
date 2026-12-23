@@ -99,10 +99,13 @@ An overlay's motion is its own style, as any element's ([motion.md](motion.md)):
   itself changes, so it is there only while the list is open: the list fades where it was (the
   owner, 2026-12-23, T760: "let's not move the menu before it closes").
 - **Reduced motion:** the fade alone, in place.
-- **In a surface of its own** (below) an overlay goes at once: the popup holds the pointer and the
-  keyboard until it is destroyed, so keeping it to fade would swallow the next press.
+- **In a surface of its own** (below) the popup closes at once: it holds the pointer and the
+  keyboard until it is destroyed, so keeping it to fade would swallow the next press. Our compositor
+  shows its last picture leaving by the same exit (T769, `crates/backend-rune/src/popup_exit.rs`), by
+  the same rules: only an overlay with an exit, and not one that another replaces or that goes with
+  its page. On another compositor, and on macOS, it goes at once.
 
-Checked by `packages/components/test/menu_exit.py`.
+Checked by `packages/components/test/menu_exit.py`, and `os.surface.exit` for a surface of its own.
 
 ## How the components use them
 
