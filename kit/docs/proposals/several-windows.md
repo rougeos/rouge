@@ -234,6 +234,9 @@ smaller and safer the other way (2026-12-23):
   on the interface thread hangs from nothing that goes.
 - To an app all windows are alike. The two kinds differ in two places of the backend: who opens the window,
   and what its close does. The app's own is hidden, and the next window the app opens takes it.
+- **So nothing of the app may lean on the app's own window.** It may be the first to close while others stay.
+  Section 7 has a check for each thing that could: menus and commands, launches, a sign-out, unfinished work,
+  the app's end, a new window and a screen reader.
 
 What it costs did not decide it. In the renderer alone (arm64, software drawing, 15 starts each), an app
 whose own state draws nothing has its first frame after 32.6 ms and holds 80.5 MB, and one drawn by its
@@ -289,6 +292,9 @@ Under our compositor and on macOS, each seen to fail on today's code first:
 - two and three windows, opened and closed at run time in any order, the first one first; the last one
   ends the app, or not, by its declaration;
 - each at its first size, its smallest size and the size the person gave it;
+- **the app's own window closed first, others open**: menus and commands act on the window in front; a launch, a
+  sign-out and the question about unfinished work find the open ones; a screen reader still reads them and is
+  told of what changes; a new window opens; the app ends with its last window and not before;
 - a change in one draws no frame in the others, and an animation in one goes on while another opens;
 - a key, a shortcut, a menu and the mouse's back button reach the window they are for;
 - a close, a resize and a launch's answer that come late, for a window that is gone, change nothing in the
@@ -331,3 +337,5 @@ By the kit coordinator, 2026-12-23:
    not told there at all.
 5. `parent` stays with T664 and T935, on top of this.
 6. The test PC is read after step 2 (section 4).
+7. The app's own window keeps the app's own state (section 5), if nothing of the app leans on it when it closes
+   first. The checks for that come with step 2.

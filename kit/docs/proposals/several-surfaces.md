@@ -227,6 +227,15 @@ Built, and what the first readings said (hosted runner, arm64, sway, the painter
   and the lock screen's 153, and the bar waits as long: 655 and 162 ms between two of its frames,
   where two programs give 18 and 25. So on a machine that paints with its processor the aim is not
   met. With a graphics card it is to be read on the test PC, before a heavy part moves in (step 5).
+- **The longest of those waits are for drawing programs that the driver compiles the first time and keeps on
+  the disk** (gh-51434920010; the kept ones removed, then left in place, twice each). The launcher's first
+  frame takes 674 ms without them and 100 with them. The bar's longest wait at the first key in the launcher
+  is 438 and 425 ms without, 57 and 51 with; as the lock screen comes up, 227 and 170 without, 90 and 92 with.
+  They are in two folders under `XDG_CACHE_HOME`: `rune/pipeline-cache`, the renderer's (read in the code,
+  not yet seen there), and `mesa_shader_cache`, the driver's. On the image that is `~/config/cache`, and for an
+  installed app its own `cache/` (R, not looked at on a machine). So a person meets the long wait in a new
+  account's first session, and after an update that brings another driver or renderer. Compiling them ahead
+  is T1046.
 - **A surface that comes, goes or changes its size** makes sway ask every other one to draw again: one
   frame each, with no view run and nothing changed in it. That is sway's: it sends each a new
   configuration, though its size is the same. Under our compositor they draw no frame at all.
