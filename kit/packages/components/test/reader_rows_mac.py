@@ -14,7 +14,7 @@ For each of `list`, `table` and `sidebar`, under `os.mac.reader-rows`:
     KIT_ADDON=… python3 packages/components/test/reader_rows_mac.py   # after building the bundle
 
 Exit status: 1 with a failure, 2 when a check could not be judged, else 0."""
-import json, os, subprocess, sys, tempfile
+import json, os, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -43,7 +43,13 @@ def ask(w, verdict):
             return [tool, str(w.app.p.pid), what, name, *map(str, more)]
 
         def reader(*args):
-            r = subprocess.run(command(*args), capture_output=True, text=True, timeout=30)
+            # The app builds its tree when it is first asked for, so the first answer may lack the element.
+            end = time.time() + 10
+            while True:
+                r = subprocess.run(command(*args), capture_output=True, text=True, timeout=30)
+                if r.returncode != 4 or time.time() > end:
+                    break
+                time.sleep(0.2)
             if r.returncode == 3:
                 raise Stopped("the system does not let this check read other apps", {})
             if r.returncode != 0:
