@@ -15,6 +15,7 @@ const bundle = join(dir, "receive.mjs");
 await build({
   stdin: {
     contents: `export { useDefaultAppsInvitation } from "./useDefaultAppsInvitation.ts";
+      export { prepareDefaultAppsSearch } from "./defaultAppsSearch.ts";
       export { render } from "@rouge-kit/react";`,
     resolveDir: join(app, "src"),
   },
@@ -34,7 +35,7 @@ globalThis.__kitHost = {
   dropBytes() {},
 };
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-const { useDefaultAppsInvitation, render } = await import(pathToFileURL(bundle).href);
+const { useDefaultAppsInvitation, prepareDefaultAppsSearch, render } = await import(pathToFileURL(bundle).href);
 const link = uri => send(JSON.stringify({ t: "launch", kind: "link", uri }));
 const page = "rouge-settings:apps.defaults";
 const pdf = "application/pdf";
@@ -48,13 +49,14 @@ const row = {
 
 test("first and later invitations select only local choices and keep Files' reasons and defaults", async () => {
   const reads = [];
+  const search = prepareDefaultAppsSearch([], "en", () => "");
   let current;
   const Read = () => {
     current = useDefaultAppsInvitation(kind => {
       const pending = Promise.withResolvers();
       reads.push({ kind, ...pending });
       return pending.promise;
-    });
+    }, search, "").detail;
     return null;
   };
   await act(async () => {
@@ -133,4 +135,95 @@ test("first and later invitations select only local choices and keep Files' reas
   await act(async () => render(null));
   await act(async () => reads.at(-1).resolve(row));
   assert.deepEqual(current, { kind: "loading" });
+});
+
+test("only a missing invited detail needs a lookup, scoped to its selection and list", async () => {
+  const reads = [];
+  const lookup = kind => {
+    const pending = Promise.withResolvers();
+    reads.push({ kind, ...pending });
+    return pending.promise;
+  };
+  const { kind, ...listed } = row;
+  const browserRow = { ...listed, fileKind: browser, group: "web", name: undefined, extensions: [] };
+  const noViewer = { ...row, apps: [], reason: "noDefault" };
+  const installed = { ...listed, defaultId: appChoice.id, defaultFrom: "onlyApp", reason: undefined };
+  const prepare = rows => prepareDefaultAppsSearch(Object.freeze(rows), "en", () => "Browser");
+  let search = prepare([browserRow]);
+  let current;
+  const Read = ({ query }) => {
+    current = useDefaultAppsInvitation(lookup, search, query);
+    return null;
+  };
+  const show = (query = "") => act(async () => render(createElement(Read, { query })));
+  const invite = kind => act(async () => link(page + "?kind=" + kind));
+  const refresh = rows => {
+    search = prepare(rows);
+    return show();
+  };
+
+  await show();
+  await invite("application/x-pdf");
+  assert.equal(reads[0].kind, "application/x-pdf");
+  await act(async () => reads[0].resolve(noViewer));
+  assert.deepEqual(current.detail, noViewer);
+  assert.deepEqual(current.rows, [browserRow]);
+  for (const query of [".pdf", "pdf", "browser", ""]) {
+    await show(query);
+    assert.deepEqual(current.detail, noViewer);
+    assert.deepEqual(current.rows, query.includes("pdf") ? [] : [browserRow]);
+  }
+  assert.equal(reads.length, 1);
+
+  // Refresh the unlisted canonical type once. Installation wins even if
+  // that read is still in flight, and a filter never hides the detail.
+  await refresh([browserRow]);
+  assert.equal(reads[1].kind, pdf);
+  assert.equal(current.detail.kind, "loading");
+  await refresh([browserRow, installed]);
+  await act(async () => reads[1].resolve({ kind: "unavailable", reason: "timedOut" }));
+  await show("browser");
+  assert.deepEqual(current.detail, { kind, ...installed });
+  assert.deepEqual(current.rows, [browserRow]);
+  await invite(pdf);
+  assert.deepEqual(current.detail, { kind, ...installed });
+  assert.equal(reads.length, 2);
+
+  await refresh([browserRow]);
+  assert.equal(current.detail.kind, "loading");
+  await act(async () => current.select(browser));
+  await act(async () => reads[2].resolve(noViewer));
+  assert.deepEqual(current.detail, { kind, ...browserRow });
+
+  await invite(pdf);
+  await act(async () => current.select(undefined));
+  await act(async () => reads[3].resolve(noViewer));
+  assert.equal(current.detail, undefined);
+  await refresh([browserRow]);
+  assert.equal(reads.length, 4);
+
+  await invite(pdf);
+  await refresh([browserRow]);
+  await act(async () => reads[4].resolve(noViewer));
+  assert.equal(current.detail.kind, "loading");
+  await act(async () => reads[5].resolve({ kind: "unknownKind" }));
+  assert.deepEqual(current.detail, { kind: "unknownKind" });
+
+  await invite(pdf);
+  await invite(browser);
+  await act(async () => reads[6].reject(new Error("retired")));
+  assert.deepEqual(current.detail, { kind, ...browserRow });
+  assert.equal(reads.length, 7);
+
+  // A raw alias cannot choose a list row. Once Kit resolves it, the
+  // canonical row belongs to this list, even through a hidden selection.
+  await refresh([installed, browserRow]);
+  await show("browser");
+  await invite("application/x-pdf");
+  assert.equal(current.detail.kind, "loading");
+  await act(async () => reads[7].resolve(noViewer));
+  assert.deepEqual(current.detail, { kind, ...installed });
+  assert.deepEqual(current.rows, [browserRow]);
+  assert.equal(reads.length, 8);
+  await act(async () => render(null));
 });
