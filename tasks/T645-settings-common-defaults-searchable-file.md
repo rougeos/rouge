@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:34Z
+updated: 2026-12-23T21:04Z
 blocked: Waiting for the T372 design, Kit T999 with T1012 and the installed Settings launch to check the default across restarts.
 parent: T572
 ---
@@ -38,3 +38,4 @@ Keep the same values as Files. Coordinate with Kit T372 for the design and T625 
 - 2026-12-23T20:05Z T1009 showed why a failed read cannot stand in for an empty list. I repeated the recovery check through the two public Kit readers. Loading and failure now hide earlier results in the trial. T1012 connects the controller and keeps the current invitation through retry.
 - 2026-12-23T20:34Z The invitation, search and missing-viewer cases are in the combined Kit branch. T1012 awaits T999 there. A designer still needs the result in the T372 Settings window, and the installed default and reset need a real session.
 - 2026-12-23T20:34Z blocked: Waiting for the T372 design, Kit T999 with T1012 and the installed Settings launch to check the default across restarts.
+- 2026-12-23T21:04Z Kit T625 now proposes saveDefaultApp at 6a43907ff. T1043 connects the Settings controller to that call with generated responses. No new preference on opening a page or following an invitation. Reset remains with T575.

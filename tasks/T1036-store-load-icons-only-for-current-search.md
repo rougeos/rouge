@@ -5,7 +5,7 @@ status: in-progress
 owner: Store inventory agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:55Z
+updated: 2026-12-23T21:04Z
 blocked: Waiting for the combined Kit workflow on both Linux targets and Apps review before landing.
 parent: T508
 ---
@@ -33,3 +33,4 @@ Use only the local variants supplied by the current catalog. Keep the reader rep
 - 2026-12-23T20:55Z Signed local commit 1074dbeae1d18d920b72e9ca2b8820d2eac4991a on kit/t1036-store-icons. Verified the SSH signature against the previously verified T1028 key, parent ed937edfb and identical reviewed three-file diff 79dedd006043 before and after signing. Clean worktree, no push. Arm64 types, 35 Store tests, controller structure and direct PNG handoff passed on this patch.
 - 2026-12-23T20:55Z blocked: Waiting for the combined Kit workflow on both Linux targets and Apps review before landing.
 - 2026-12-23T20:55Z Reviewed the three files at 1074dbeae, checked the signature and reproduced the patch hash 79dedd006043 on ed937edfb. Confirmed the concurrency assertion runs outside the reader and the PNG trial released every image. Sent to Kit for combined verification.
+- 2026-12-23T21:04Z Combined at 294774f4b. Reapplied 1074dbeae and T1038 over the T663 tree in a private index and checked all app paths against 2307dd7cf. No differences. Both architecture results remain.
