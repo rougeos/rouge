@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:28Z
+updated: 2026-12-23T20:38Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -73,3 +73,71 @@ Lean: 1
   - A flood of messages: 10 MB at most instead of 259, for a message past 512 KB is no longer kept.
   - A page's rule was missing: a Files that said it is ending and stays is asked again after 5 s.
   - Under way: the deliberate breaks, and both checks on x86_64.
+- 2026-12-23T18:42Z The framework's half, on kit/t625-default-apps at cc8830531; its checks and 48 deliberate faults run now, on hosted arm64 machines.
+  - First full pass, at 83b310928: the core (314 tests), the bus's own and the real app's check passed. Three of the package's twelve new tests failed, all three by mistakes in the tests.
+  - The faults of that pass were all caught, but four of them only by tests that failed anyway. The script now refuses to begin unless everything passes whole.
+  - Repaired since: a normal end no longer aborts the request's signal (found by the apps side's trial, T966). pinChoice waits while the look gets on: 5 s with nothing done, 30 s in all, as the page has it now.
+  - Next: one trial of the real service against this real half, then both heads to the outside readers.
+- 2026-12-23T18:42Z Correction: the faults running at cc8830531 are 52, not 48 (36 in the core, 11 in the package, 5 on the bus).
+- 2026-12-23T18:56Z - The service's half passes with a stand-in for Files at a258e9cdf: 39 unit tests, 88 checks of the service, 175 of the dialogs; the disk step apart, in a Linux machine, also confined by the unit's own lines.
+  - A fault of the page and the code, found by the x86_64 run and repaired: two healthy choices at the same moment on one disk, and the second was refused. It now waits its turn, and ends only behind a disk on which nothing was done for 5 s.
+  - The deliberate breaks: each one is seen to fail. Three had gone unseen and got a check; two guards that made no difference are gone.
+  - Next: one trial with the framework's real half, on its author's word; then one full run, and the head goes to the coordinator.
+- 2026-12-23T18:58Z The framework's half is green on hosted arm64 at cc8830531 (gh-51409807486): core 319 of 319, the package's tests 132 passed, 0 failed, 1 skipped, three times over, and launches.from-bus.dialog.
+  - The trial of the real service against it can begin. Still going: its 52 deliberate faults (gh-51409826771). Not run: x86_64.
+- 2026-12-23T19:06Z Framework's half: the 52 deliberate faults on cc8830531 are read (gh-51409826771, arm64).
+  - 51 are caught. One was not: an app that fails to list its requests could have been answered with an empty list and no check would have seen it.
+  - The code was right, the check was weak: its 'nothing was answered' was measured against a refusal that always comes first. It now waits for the next question, which goes the same way behind the first.
+  - Head 2d983d02a, a change to that one test only. gh-51414651452 runs on it on x86_64, the first there for this half: all the checks, and the package's 11 faults again.
+- 2026-12-23T19:07Z - The first trial of both halves together, on hosted arm64: the service at a258e9cdf with the framework's real half at cc8830531. 15 of 17 lines pass.
+  - One fault, in the framework's half: where a folder has no lasting identity, a save under a new name is answered as changed at every try. Told to its author, with a proposal.
+  - The other line was the check's own mistake (it asked for something no overlay file system can tell). Repaired; the trial runs again on tmpfs and on overlayfs.
+- 2026-12-23T19:10Z The trial of both halves found a fault in the framework's half: in a folder on a disk that proves no file (a USB stick, a network folder, a container's own disk) no new name could be saved.
+  - There `identifyEntries` said 'cannot tell' for a name that is not there, and the choice then came back as changed at every try.
+  - Ruling of the kit coordinator: it answers 'missing' for such a name on every file system. The Files uses were read by the apps coordinator: nothing to change there.
+  - Written, not run yet. The same change closes a second case that nothing had shown: a file that takes a free name on such a disk before the person confirms is now said, not handed over.
+  - New checks: on the temporary folder's disk in the core and in the package, and on real FAT and exFAT volumes in the workflow's volumes step.
+- 2026-12-23T19:11Z For after the present head (kit coordinator, from T664's design): when Files' JavaScript stands still for 3 seconds, the framework takes the modal mark off its dialog, so that the window that asked is not held by it. Not begun, and not part of what the outside readers get.
+- 2026-12-23T19:13Z - The trial on tmpfs passes whole. On overlayfs the one fault stays until the framework's half has its repair; x86_64 shows the same as arm64.
+  - The trial asked for no change in the service. Its head 77361eedd has its full desktop run now (51415912973).
+  - Next: the same step on the framework half's next head, then both heads go to the coordinator together.
+- 2026-12-23T19:13Z Pushed: 625e180be, the framework's half with the repair. Its checks run as gh-51416022071 (arm64). The trial of both halves is run again on it by the owner of this task.
+- 2026-12-23T19:21Z The trial of both halves passes whole on 625e180be with the service at 77361eedd: 17 lines on tmpfs and on overlayfs, arm64 (gh-51416036403) and x86_64 (gh-51416058652), as its owner read them. The framework's own checks on that head are still running (gh-51416022071).
+- 2026-12-23T19:23Z The framework's half on x86_64, its first run there (gh-51414651452 on 2d983d02a, the head before the repair): green.
+  - Core 319 of 319, the package's tests 132 passed and 1 skipped in each of three runs, the launches 194 passed and 4 not judged (that machine makes no namespaces).
+  - All 11 faults of the package are caught, the one that had slipped through included. The other 41 were caught before, on arm64.
+  - Left for the framework's half: the checks of the repaired head 625e180be (gh-51416022071).
+- 2026-12-23T19:26Z - The service's half is one head for the outside readers: 77361eedd. Its full desktop run is green (51415912973), the dead and slow disks included.
+  - Both halves together pass whole, with the framework's half at 625e180be: tmpfs and overlayfs, arm64 and x86_64. The one fault is repaired.
+  - For the base system: the unit has no private /tmp any more, for no file there could be given; its memory limit is 128 MB, with 10 MB measured at most.
+  - Under way: the whole check of this head on x86_64. Then the outside readers, whom the coordinator starts. The image and the real Files come after.
+- 2026-12-23T19:29Z The framework's half is ready for the outside readers: 625e180be, green on arm64 (gh-51416022071), together with the service's 77361eedd.
+  - Core 321 of 321, the package's tests 134 passed and 1 skipped in each of three runs, @rouge-kit/fs 60 of 60, the launches 194 passed and 4 not judged (no namespaces there).
+  - The 16 faults run on this head are caught, the new one for a name that is not there included. With those run on earlier heads that makes 53, each caught.
+  - Not judged yet: FAT and exFAT, whose checks are in the kit workflow's volumes step, and the whole kit workflow on this head. On x86_64 this head ran only in the trial of both halves; the framework's own checks ran there one commit before.
+- 2026-12-23T19:33Z - x86_64 passes on the service's head 77361eedd (gh-51418619034), all but the step with dead and slow disks: that container has no FUSE. That step has run on arm64 only.
+  - The head waits for the outside readers now; nothing else is under way on the service's half.
+- 2026-12-23T19:39Z - Read by the first outside reader; repairs are under way. The second reader is still at work.
+- 2026-12-23T19:40Z Read by an outside reader, repairs under way in both halves.
+- 2026-12-23T19:54Z The framework's half: read by two outside readers, the repairs are written (f7eadf24c). A hosted job compiles and checks them now; the check that each one fails without its repair comes after it.
+- 2026-12-23T20:03Z - The second outside reader is done too. The service's repairs for both are written, each with a check; unit tests and all checks pass on arm64 at cc1a51595, also confined by the unit's lines.
+  - The question to Files (`Alive`) now answers with a number instead of yes or no: the dialog is prepared, the person has it, or the choice is being handed over. Agreed between both halves, and on the page.
+  - Under way: all deliberate breaks on this head. Then one trial with the framework's repaired half.
+- 2026-12-23T20:09Z The framework's half compiled and its checks passed on Linux arm64 at f7eadf24c (hosted job gh-51424170083): core 332 of 332, files 60 of 60, the apps package 139 with 1 skipped, three times over, launches 194 passed and 4 not judged there.
+  - The branch is at 23078596c now, one unused import less. On it run the faults put back one at a time (gh-51427114962, gh-51427137266, gh-51427157522) and the same checks on x86_64 (gh-51427175912).
+- 2026-12-23T20:20Z The branch holds the joint tree now (c81658a1d), so it no longer trails main. Two places were settled by hand: the list of changes, and the volumes' check, which keeps both sides.
+  - The new native functions are in the interface's list (shared.json).
+  - Of the faults, 27 of the 29 in the second job were caught. One had not compiled, a fault of the fault. One was missed: nothing noticed when a mount on the way was asked whether it is a link. The code was right, the check has the case now.
+  - Checks of the merged head and these two faults run next; the other faults and x86_64 of 23078596c still run.
+- 2026-12-23T20:26Z The framework's half at 23078596c, before the merge, is checked on both architectures.
+  - x86_64 (gh-51427175912): core 332 of 332, files 60 of 60, the apps package 139 with 1 skipped, three times over, launches 194 passed.
+  - Faults: the package's 17 and the bus's 7 are all caught (gh-51427157522). Of the core's 58, 56 are settled; the last two run as gh-51430550633.
+  - The merged head 0afdf5624 cannot be checked in full: the joint tree at c2c449a1d does not build by itself. The coordinator has the two places.
+- 2026-12-23T20:30Z The coordinator has read both halves' repairs line by line against the 28 points of the two outside readings and accepts them. What is left before the landing: both on one tree with the new renderer pin, and the joint trial on arm64 and x86_64.
+- 2026-12-23T20:31Z The framework's half is ready for the trial of both halves: 1171d6f14 on kit/t625-default-apps, merged with the joint tree at 57991db97.
+  - Before the merge every check passed on both architectures, and all 82 faults put back one at a time were noticed.
+  - The merged tree's own checks run as gh-51431133716.
+- 2026-12-23T20:38Z - The service's half after both outside readers: the coordinator has read the changes and accepts them.
+  - The full desktop workflow is green on abf151a0c (run 51430142667, all seven jobs; the portal's job: 88 and 231 checks). The same checks pass on x86_64, without the step for slow and dead disks, which needs a mount the container there does not allow (gh-51428496146).
+  - 58 deliberate breaks, each seen to fail a check.
+  - The branch now holds both halves: 0fd00d366, merged with the framework's 1171d6f14 on the joint tree. The trial of both together runs on arm64 (gh-51432776375) and x86_64 (gh-51432792145).

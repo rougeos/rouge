@@ -5,8 +5,8 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:58Z
-blocked: The nonvisual timing replay is complete. Live per-window checks need Kit T949 and T664, with the Save destination reviewed in T659.
+updated: 2026-12-23T20:47Z
+blocked: Live first presentation and close events depend on Kit T949 and T664. The actual destination review is in T659.
 parent: T659
 ---
 
@@ -33,3 +33,17 @@ Follow Kit T935. Only the first presented frame of this dialog starts its 500 ms
 - 2026-12-23T17:54Z checked: Check 499 and 500 ms with a controlled clock. Refuse a held key, a press begun too early and repeat input across refocus. Check the default button, double press and assistive action without delaying Escape or Cancel.
 - 2026-12-23T17:54Z blocked: The nonvisual timing replay is complete. Live per-window checks need Kit T949 and T664, with the Save destination reviewed in T659.
 - 2026-12-23T17:58Z Kit accepted the portal proposal in T935. Shared the replay results and requested input timing details in T949. Kit starts with a stand-in while Files checks Save destinations.
+- 2026-12-23T18:40Z Kit reports that the portal can cut off a long comparison after ten seconds and a final question. The T966 trial reports false as soon as confirmation starts. Rehearse a slow choice while the dialog and Cancel are still available, and set the waiting flag according to the actual dialog lifetime.
+- 2026-12-23T18:40Z unblocked
+- 2026-12-23T18:40Z Replaying slow Open and Save through the reviewed T966 inputs. Comparing early handoff against waiting until the dialog closes, with a separate request still active.
+- 2026-12-23T18:42Z The checked bridge reported false during both slow confirmations. With a prior waiting report and an Alive at confirmation, the modeled portal asked again at ten seconds and ended both at twelve. The 14.9 second replies arrived too late. Keeping the visible dialogs waiting delivered both. The synthetic progress model uses proposed 30 second total and 5 second idle limits. The original Kit revision has a flat 5 second pin limit.
+- 2026-12-23T18:44Z Replayed the reviewed and corrected bridge with Kit 83b310928 and cc8830531. Ten repeats matched the fresh comparison. Each corrected run checked 66 active lists across 13 dialogs. Six choices completed, six canceled and one intentionally stalled handoff timed out. No duplicate replies or held choices remained.
+  - Cancel worked during pin, refresh, matching and reload. The new Kit TypeScript no longer aborts normal completion. The controlled host modeled immediate superseded and the Rust 30 second total and 5 second idle bounds. A timeout allowed only an explicit retry.
+- 2026-12-23T18:44Z Kit forwards the IDs Files lists. Omitting an ID after close leaves the last state intact. After a true report this triggers the per-ID missing rule at 15 seconds, instead of the ten second handoff and final question. Keep closed requests listed false through choose settlement and omit lost callers immediately. Sent the comparison to Apps for review.
+- 2026-12-23T18:44Z blocked: Waiting for Apps review and real window events from Kit T949 and T664. Save destination review remains in T659.
+- 2026-12-23T18:45Z Reviewed both trials and compared ten repeat traces byte for byte. Kit cc8830531 removes the abort on a successful answer. The corrected trial listed a closing dialog until handoff and kept the waiting flag true during the visible choice, reload and matching.
+  - Keep this as a controlled result. The trial used a dialog in place of a presented window. T949 and T664 still need real window events.
+- 2026-12-23T18:45Z blocked: Live first presentation and close events depend on Kit T949 and T664. The actual destination review is in T659.
+- 2026-12-23T19:07Z Compared Kit 2d983d02a with cc8830531. The only change strengthens the test for a failed activity check. The previous ten replays cover the same implementation.
+- 2026-12-23T20:45Z Asked Kit T820 and T949 to keep the presentation and focus signals tied to the same chooser while a browser and another dialog remain open. A frame or delayed event from a sibling must never start the confirmation interval.
+- 2026-12-23T20:47Z Kit identified the per-window events in T820 and T949. A single batch can draw two windows. Each needs its own presented event. Focus needs a cause and a held gesture needs its original start time. The public interface is pending.

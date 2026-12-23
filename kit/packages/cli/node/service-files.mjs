@@ -12,7 +12,10 @@
 //   kinds it opens (`kit.opens`, T558) are its `MimeType=`, which every standard caller reads
 //   before it asks an app to open a file, and its Exec ends with `--files %F`, the paths a
 //   launcher that runs it opens; an app that opens nothing has neither. An app that only shows files
-//   (`kit.opensReadOnly`, D239) says so in a line of ours, `X-Rouge-OpensReadOnly=true`.
+//   (`kit.opensReadOnly`, D239) says so in a line of ours, `X-Rouge-OpensReadOnly=true`. The schemes
+//   of the links it takes (`kit.links`, T646) are in the same line as its kinds, as
+//   `x-scheme-handler/SCHEME`; a link comes by the bus alone, so one that runs the Exec starts the
+//   app without it.
 // - dbus-1/services/<id>.service: the bus starts the app through the user manager
 //   (`SystemdService=`), never by itself (`Exec=/bin/false`).
 // - systemd/user/app-<id>.service: the unit, named as spec 32 names an app's unit (the id escaped
@@ -40,9 +43,12 @@ export function oneLine(what, v) {
   return v;
 }
 
-/** The desktop entry's line of the kinds the app opens (`kit.opens`), none for an app that opens
- *  nothing. */
-export const mimeTypes = (decl) => (decl.opens?.length ? [`MimeType=${decl.opens.map((k) => oneLine("kit.opens", k)).join(";")};`] : []);
+/** The desktop entry's line of the kinds the app opens (`kit.opens`) and the links it takes
+ *  (`kit.links`), none for an app with neither. */
+export function mimeTypes(decl) {
+  const kinds = [...(decl.opens ?? []), ...(decl.links ?? []).map((scheme) => `x-scheme-handler/${scheme}`)];
+  return kinds.length ? [`MimeType=${kinds.map((k) => oneLine("MimeType", k)).join(";")};`] : [];
+}
 
 /** The desktop entry's line of an app that only shows files (`kit.opensReadOnly`, D239), none for any
  *  other. Who gives such an app a file reads it there, and gives it for reading alone. The base

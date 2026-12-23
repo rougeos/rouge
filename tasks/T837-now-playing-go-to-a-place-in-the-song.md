@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays, after T719
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:30Z
+updated: 2026-12-23T19:34Z
 ---
 
 ## Goal
@@ -20,11 +20,11 @@ It goes on top of T719, which changes the same files.
 
 ## Done when
 
-- [ ] player.current says whether the player can go to a place in its track (canSeek), false for a stream or a player that does not say its length
-- [ ] The package has a write that asks for a place in seconds, for the player and the song it was pressed on: a press on a song that has gone moves nothing
+- [x] player.current says whether the player can go to a place in its track (canSeek), false for a stream or a player that does not say its length
+- [x] The package has a write that asks for a place in seconds, for the player and the song it was pressed on: a press on a song that has gone moves nothing
 - [ ] The bar's line takes a press and a drag where canSeek is true, and only shows the position where it is false
-- [ ] Checks with the stand-in player: a seek, one past the end, one on a song that has changed, a player that refuses or does not answer
-- [ ] The package's README, the helper's README and changes.md say it
+- [x] Checks with the stand-in player: a seek, one past the end, one on a song that has changed, a player that refuses or does not answer
+- [x] The package's README, the helper's README and changes.md say it
 
 ## Log
 
@@ -55,3 +55,8 @@ It goes on top of T719, which changes the same files.
 - 2026-12-23T18:22Z The full run is green on arm64 (b8e61b08e, run 51399491324), with the 104 player checks in it. x86_64 and macOS did not run.
   - Given to the coordinator to read. It lands after T825.
 - 2026-12-23T18:30Z The coordinator has read it and it is in the joint tree whose full run comes next, with the player reader and the picture program.
+- 2026-12-23T19:34Z checked: player.current says whether the player can go to a place in its track (canSeek), false for a stream or a player that does not say its length
+- 2026-12-23T19:34Z checked: The package has a write that asks for a place in seconds, for the player and the song it was pressed on: a press on a song that has gone moves nothing
+- 2026-12-23T19:34Z checked: Checks with the stand-in player: a seek, one past the end, one on a song that has changed, a player that refuses or does not answer
+- 2026-12-23T19:34Z checked: The package's README, the helper's README and changes.md say it
+- 2026-12-23T19:34Z On main in a4427ec7c: canSeek and the seek write. Left: the bar's own line, with the owner's answer on T555.

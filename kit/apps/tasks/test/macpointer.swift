@@ -17,6 +17,9 @@
 //   macpointer click X Y [COUNT]    COUNT presses in a row (2: a double press)
 //   macpointer rclick X Y           a secondary press (right-click) at X Y
 //   macpointer drag X0 Y0 X1 Y1     press, move in steps, release
+//   macpointer down N X Y           button N goes down at X Y and stays down (0 the left one, 3
+//                                   back, 4 forward); `up N X Y` lets it go
+//   macpointer dragto X Y           the pointer to X Y with the left button held (after `down 0`)
 //   macpointer type TEXT            types TEXT
 //   macpointer typeat GAP TEXT      types TEXT a character every GAP ms, printing when each key
 //                                   went down (wall-clock ms) on a line of its own (key_delay_mac.py)
@@ -132,6 +135,18 @@ case "rclick":
     usleep(30_000)
     mouse(.rightMouseUp, p, button: .right)
     usleep(60_000)
+case "down", "up":
+    let n = Int64(a[1])!, isDown = a[0] == "down"
+    let type: CGEventType = n == 0 ? (isDown ? .leftMouseDown : .leftMouseUp) : (isDown ? .otherMouseDown : .otherMouseUp)
+    let e = CGEvent(mouseEventSource: src, mouseType: type, mouseCursorPosition: CGPoint(x: num(2), y: num(3)), mouseButton: n == 0 ? .left : .center)
+    e?.setIntegerValueField(.mouseEventButtonNumber, value: n)
+    e?.setIntegerValueField(.mouseEventClickState, value: 1)
+    e?.flags = []
+    post(e)
+    usleep(30_000)
+case "dragto":
+    mouse(.leftMouseDragged, CGPoint(x: num(1), y: num(2)))
+    usleep(16_000)
 case "drag":
     let p0 = CGPoint(x: num(1), y: num(2)), p1 = CGPoint(x: num(3), y: num(4))
     mouse(.mouseMoved, p0)

@@ -52,7 +52,7 @@ export const Launcher: FC<LauncherProps> = props => {
 
 | Prop | Values | What it does |
 |---|---|---|
-| `name` | a string, unique in the app | What the surface is (`background`, `menu-bar`): for the compositor's rules, the inspect interface and the tests. The display server knows it as the app's id and this name (`com.rougeos.Dock.dock`). |
+| `name` | a string, unique in the app | What the surface is (`background`, `menu-bar`), and what it is known by (below, "Several surfaces"): for the compositor's rules, the inspect interface and the tests. The display server knows it as the app's id and this name (`com.rougeos.Dock.dock`). |
 | `level` | `background`, `belowWindows`, `aboveWindows`, `aboveAll` | What it sits between: under everything; above the background and under the windows; above the windows and under a full-screen window; above everything. |
 | `edge` | `top`, `bottom`, `left`, `right`; none | The edge it is attached to. None: it fills the display. |
 | `align` | `stretch` (default), `start`, `center`, `end` | Along its edge: the edge's whole length, or its content's length at the start, center or end. |
@@ -62,8 +62,8 @@ export const Launcher: FC<LauncherProps> = props => {
 | `reservedThickness` | points; none | With `isSpaceReserved`: the part of the thickness, from the edge, windows are kept out of, when less than the whole (a bar 28 points tall in a surface taller than it, for what grows out of it; T555). More than the thickness, or not more than 0: the surface is not shown, with a line. None: the whole thickness. |
 | `keyboard` | `never` (default), `onPress`, `whileShown` | When it has the keyboard: never (presses on it leave the keyboard where it was); when pressed, as a window; or the whole time it is shown, no other app getting keys meanwhile. |
 | `pointer` | `all` (default), `none`, `regions` | Whether presses stop at it, go through to what is under it, or stop only at the elements inside it marked `takesPointer` (each its box) and go through elsewhere (T555). |
-| `display` | a display's name; none | The display it is on; none: the main display. |
-| `onClose` | a function | The display server closed a surface that was shown (its display went away). |
+| `display` | a display's name (its connector's, `HDMI-A-1`); none | The display it is on; none: the main display. One that is not there gives the main display too, with a line, until it is. |
+| `onClose` | a function | The display server took away a surface that was shown (its display went away), told once. The surface is hidden and its element stays: another `display`, or mounting it anew (another `key`), shows it again. |
 
 A `ShellSurface` takes `className`, `style` and `testID` too, and lays its children out as a view.
 
@@ -85,7 +85,7 @@ with the same fields.
   display's axes, and at least its thickness across its edge, so `w-full` and percentages inside
   it work as in a window.
 - **Content thicker than declared** is clipped at the thickness, and one line on standard error
-  says so, once per process: `kit: shell surface menu-bar: its content is 30 points across its
+  says so, once a surface: `kit: shell surface menu-bar: its content is 30 points across its
   edge, more than its thickness of 24; it is clipped`.
 - **Reserved space** is the declared thickness (or the `reservedThickness`, when less) plus the
   offset, in whole points rounded up. It is
@@ -102,8 +102,26 @@ with the same fields.
   was worked out from the laid-out size, and reached the compositor only with the surface's first
   drawn frame: on a slow machine (about a second of CPU on the image's virtual machine) the
   session's first windows were placed on the whole screen and moved when the space came.
-- **Mounted means shown.** Unmounting hides the surface (and gives back the keyboard and the
-  reserved space); mounting it again shows it.
+- **Mounted means shown.** Unmounting closes the surface, and gives back the keyboard and the reserved
+  space. Mounting it again makes another, as quickly as the first (T808). The program keeps most of the
+  memory a closed one used, for the next.
+- **Several surfaces** (T808; [proposals/several-surfaces.md](proposals/several-surfaces.md)). An app
+  mounts as many as it wants, each with its own level, size, pointer, keyboard and display. A change
+  in one draws nothing in the others.
+  - **A surface is known by its `name`.** One removed and mounted again in the same update, by
+    another component too, never leaves the screen. Of two with one name, the second is not shown,
+    and one line says so.
+  - **A new `name`, or a `keyboard` changed to or from `onPress`, replaces the surface at once**: it
+    is closed and another made, in one update. What is in it stays as it is: its components' state,
+    and what was typed.
+  - **Those of one level** are stacked in the order they were shown. One that must be above
+    another has a higher level.
+  - **`useDisplayScale`** gives a component the scale of the display its own surface is on. A
+    listener for keys that nothing else used (`addKeyListener`) hears those of every surface; given
+    the surface (`useContext(SurfaceContext)`), only those typed while that one has the keyboard.
+  - One update that changes two surfaces may reach the screen a frame apart. Two things that must
+    move together belong in one surface.
+  - They are all drawn on one thread: one that takes long to draw holds up the others.
 - **The desktop's parts share one program** (D236, T809;
   [proposals/desktop-program.md](proposals/desktop-program.md)): `apps/shell`, whose `src/main.tsx`
   has one line a part, the menu bar first. A part is a component of a package of its own that
@@ -145,23 +163,26 @@ A `Menu`, a `MenuBar` or a `ContextMenu` in a `<ShellSurface>` is written as in 
 - **It opens out of the surface**, in a surface of its own: under a bar 28 points tall there is room
   for nothing. It does so whatever the switch for ordinary windows says (`KIT_OVERLAY_SURFACES`,
   [proposals/overlay-surfaces.md](proposals/overlay-surfaces.md)), and stays on the screen.
+- **Out of a surface at the bottom of the display it opens above its title**, where there is no room
+  under it.
 - **It has the keyboard while it is open**, also from a surface that never takes it
   (`keyboard="never"`, the default): arrows, Return, Escape and letters go to the menu. The window that
   was active stays active, and has the keyboard again once the menu closes.
-- **A press anywhere else closes it**, and does nothing more: not in a window, on the desktop or on
-  the bar. A press on the open menu's own title closes it too.
+- **A press anywhere else closes it**, and does nothing more: not in a window, on the desktop, on the
+  bar or on another surface of the program. A press on the open menu's own title closes it too.
 - **A `MenuBar` moves from title to title** while a menu is open, by the pointer over another title and
   by Left and Right, as in a window.
 - **It goes with its surface**: when the surface is removed, made again or closed by the display
   server with a menu open, the menu closes first and the keyboard goes back to the window.
+- **A screen reader reads it** (T535): its items, the row the arrows are on, and it can press one. In the
+  inspect tree its items are under the title they opened from, in the surface's points, and `act`
+  presses one by its id.
 - **With no window active** (after a press on the desktop), a menu opened and closed leaves it so.
 
 Limits of this first version:
 
-- A screen reader does not read such a menu yet: its items are in no accessibility or inspect tree
-  (T535, the next step).
-- Its material is not blurred, and not quite opaque: about 5% of what lies under the menu shows
-  through, sharp, a window's text included. The compositor's blur does not cover popups yet (T530).
+- Its material is opaque, in the material's own tone: the compositor's blur does not cover popups
+  yet (T530).
 - A tooltip, and a dialog placed against nothing, still draw inside the surface, clipped to it.
 - No key opens a menu of the bar yet: a popup takes the keyboard on a press only.
 
@@ -216,15 +237,15 @@ would not wait for it at all, and the first windows could be placed before the p
 
 `feed = yes` is written from the declaration, not from a flag: an app that declares
 `"readsShellFeed": true` (with `hasWindow` false) gets the compositor's feed to the shell's
-pieces, below. The development strip, the background and the painter do not declare it, and so
-never have it.
+pieces, below. The background and the painter do not declare it, and so never have it.
 
 ## The compositor's feed
 
 The compositor tells the pieces that ask for it (`feed = yes`) what they cannot learn otherwise:
-today, which window has the focus (its app id and title; the format, its limits and who may read
-it are in desktop/compositor/README.md and T431). It hands the piece one end of a socket, named in
-`ROUGE_SHELL_FEED`, and writes JSON lines to it. An app reads it from the framework:
+today, which window has the focus (its app id and title) and which apps ask for attention. The
+format, its limits and who may read it are in desktop/compositor/README.md and T431. It hands the
+piece one end of a socket, named in `ROUGE_SHELL_FEED`, and writes JSON lines to it. An app reads
+it from the framework:
 
 ```tsx
 import { shellFeed } from "@rouge-kit/react";
@@ -236,6 +257,12 @@ Read it once in a controller, open it once (`new Socket({ fd, readable: true, wr
 from `node:net`) and keep it for the life of the process. What it says is the compositor's, but an
 app id and a title in it are the focused app's own claim: draw them as text that cannot change
 its neighbours' direction, and never act on them.
+
+While windows ask for attention (T511), the same line names their apps:
+`"attention":[{"app_id":"com.rougeos.Tasks"}]`. Such a window opened, or asked to come forward,
+without the person having asked for it, and may be covered whole. Each line with a `focus` is the
+whole state: with no `attention` in it, none asks. The development strip reads it in
+`apps/dev-strip/src/useAskingApps.ts`.
 
 The one piece that also declares `takesSystemKeys` (the menu bar; `keys = system` in its piece
 file, T555) gets more on the same feed: its state line says `"capsLock"` (true while Caps Lock is
@@ -319,13 +346,15 @@ Declared once, in the `kit` section of the app's `package.json`:
   opened. Kit always states a minimum, so no renderer's own default decides it. A person's resize
   is the compositor's, held to that minimum; a compositor's own command (sway's `resize set`) is
   not held by any window's minimum, and an app has no call to resize its own window. It is a fact
-  about the app's layout, so it is declared here once, never on a command line.
-  - **On Linux a window is never smaller than the minimum it states** (since 2026-12-22, T410):
-    a size asked below it (the inspect interface's `resize`, which the agent canvas fits its
-    window with) is given the minimum on that axis. The renderer holds to it because xdg-shell
-    lets a compositor treat a smaller window as a protocol error. The `resize` answer is the size
-    the window was given, and the app's log says it once: `kit: the window was asked to be
-    528x288 points and was given 528x400, its minimum size 420x400`.
+  about the app's layout, so it is declared here, never on a command line.
+  - **A window can give a minimum of its own**, over this one: `<Window minSize={{ width, height }}>`
+    (T439; [app-structure.md](app-structure.md), "The smallest a window may be"). It may change while
+    the window is open.
+  - **A size the app asks is held to the minimum too**, on Linux and on macOS: one asked below it
+    (the inspect interface's `resize`, which the agent canvas fits its window with) is given the
+    minimum on that axis. The `resize` answer is the size the window was given, and the app's log
+    says it: `kit: the window was asked to be 528x288 points and was given 528x400, its minimum
+    size 420x400`.
 - **`size`**: for an app with a window, the size its window first opens at, `[width, height]` in
   points, two whole numbers from 1 to 10000, at least `minSize` on each side (`"size": [980,
   600]`; T561). It is the window's first size, not a fixed one: the person resizes the window, and
@@ -339,12 +368,6 @@ Declared once, in the `kit` section of the app's `package.json`:
   the unit and the desktop entry the image ships (which carry no window flag), a start by the
   session bus, and a window a kept app opens again (docs/app-structure.md, "An app that runs
   without a window").
-  - A launcher whose window is not an app's states its own minimum with `launch({ minSize })`
-    (`packages/cli/node/launch.mjs`): the agent canvas, whose stage may be any size, states 1 by 1.
-  - On macOS a size asked is given as asked, below the minimum too (AppKit holds only a person's
-    resize to it): seen on the macOS test VM on 2026-12-22, 248x148 asked of a window whose
-    minimum is 420x400, and given.
-  - A window cannot change its minimum while it is open: there is no window prop for it.
 - **`readsShellFeed`**: with `hasWindow` false, `true` for a piece that reads the compositor's
   feed ("The compositor's feed", above). The default is `false`.
 - **`takesSystemKeys`**: with `readsShellFeed`, `true` for the one piece told of the system keys
@@ -362,13 +385,6 @@ Each is a present limit of what is built, not a principle:
 
 - **An app with a window cannot open shell surfaces.** On our desktop such an app would not be
   offered them anyway (only the shell's processes are), and no piece of the desktop needs both yet.
-- **One surface per process.** A second `ShellSurface` at the top of the tree is warned of on
-  standard error and not shown. Several would need either one renderer overlay per surface sharing
-  the tree (a renderer change) or one tree per surface.
-- **Fixed at the first mount**: the surface's `name`, and whether its `keyboard` is `onPress` (a
-  change to or from `onPress` takes effect when the process starts again; one between `never` and
-  `whileShown` takes effect at once). A warning says so.
-- **`display`** names no display yet: the main display is used, with a warning.
 - **The surface is drawn on the GPU** on Linux, as the renderer draws its surfaces; where the GPU
   is a software one it is Vulkan on llvmpipe, not the renderer's CPU painter. Measured with the
   desktop's background (`apps/shell-background`) on our image in a virtual machine (aarch64,
@@ -390,7 +406,18 @@ Each is a present limit of what is built, not a principle:
   tree's refusal of a surface below the top (`cargo test -p kit-core`).
 - `packages/components/test/session_start.py`, the behaviour part `session-start` (second shard,
   against our compositor): the development strip's first commit, with no buffer, holds its zone,
-  and the usable area shrank before its first frame was presented.
+  and the usable area shrank before its first frame was presented. Then an app opens a window by
+  itself, and the strip names it until the window is gone (T511).
+- `packages/components/test/several_surfaces.py`, the behaviour part `several-surfaces` (second
+  shard), under headless sway: a background, a bar, a dock, a panel and an overlay of one program,
+  each at its place with its own pointer and keyboard; one that goes and another that comes while
+  nothing of the rest is built again; a bar replaced by one of its name that never leaves the
+  screen; two of one name; a new name and a changed keyboard; a second display, named before it is
+  there, with a scale of its own, and gone again; and the longest wait between two frames of one
+  surface while another is updated. Two and five of them under our compositor too, by its own
+  picture, where the rest draw no frame either.
+- `packages/react/test/surfaces.test.mjs`: the scale and the keys of one surface reach the components
+  in it only.
 - `packages/cli/test/declaration.test.mjs`: the id's rules, the namespace, what the launcher sets.
 - `packages/components/test/shell_feed.py`, the behaviour part `shell-feed`, under headless sway:
   a piece started as the compositor starts it, with an inheritable display connection and feed,

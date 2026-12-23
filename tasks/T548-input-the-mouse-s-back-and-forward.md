@@ -1,11 +1,11 @@
 ---
 id: T548
 title: Input: the mouse's back and forward buttons, and a sideways swipe, as the Back and Forward commands
-status: in-progress
+status: done
 owner: t369-scroll
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T18:26Z
+updated: 2026-12-23T20:08Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ The swipe is decided with the touchpad work (T271, T479): which gesture, and how
 
 ## Done when
 
-- [ ] The mouse's back and forward buttons run the app's Back and Forward commands, with a check on Linux and macOS
+- [x] The mouse's back and forward buttons run the app's Back and Forward commands, with a check on Linux and macOS
 - [x] kit/docs/changes.md says what an app's author gets
 
 ## Log
@@ -44,3 +44,18 @@ The swipe is decided with the touchpad work (T271, T479): which gesture, and how
   - The neighboring checks had no failure: commands, focus-dismiss, dialogs, quick-look, prototypes.
   - Not run: macOS. The step is in the kit workflow and needs a full run. x86_64 has not run either.
 - 2026-12-23T18:26Z checked: kit/docs/changes.md says what an app's author gets
+- 2026-12-23T18:32Z Second keys outside macOS, as the coordinator asked: Alt+Left and Alt+Right run Back and Forward. On kit/t548-alt-arrows (931768323), a small commit on top of the buttons, to land after them.
+  - They are in STANDARD_ALTERNATES. A field that has the focus keeps them, to move by a word.
+  - The unit tests pass (41) and the types are clean. A hosted run of the check in a window is going (51407744257).
+  - Apps move Files to the standard commands in T967, after this.
+- 2026-12-23T18:43Z The second keys pass in a window: 14 of 14 lines on Linux (hosted run 51407744257, arm64, 931768323).
+  - With a button focused, Alt+Left goes back and Alt+Right forward. In a field that has the focus they go nowhere, empty or with the caret at its start.
+  - With Alt+Left taken out of the table on purpose, the check failed as it should. The neighbors, commands and prototypes, had no failure.
+  - The branch now has tree D's base (1b68b3563). On that joined tree only the unit tests and the types have run.
+- 2026-12-23T19:34Z checked: The mouse's back and forward buttons run the app's Back and Forward commands, with a check on Linux and macOS
+- 2026-12-23T19:34Z done
+- 2026-12-23T20:08Z Alt+Left and Alt+Right run Back and Forward outside macOS, on main in edda5da46. A focused text keeps them. The sideways swipe is T973.
+
+## Result
+
+The buttons are on main in 0dba7ca6d, proven on Linux and macOS; kit run 51407557066 and desktop run 51407565533, read job by job (Linux arm64 and macOS). Alt+Left and Alt+Right follow with the next tree; the sideways swipe is T973.

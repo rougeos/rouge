@@ -11,21 +11,39 @@ opens in a surface of its own.
 - `shell-menus.outside`: a press on the window closes it and is not the window's; the window has the
   keyboard;
 - `shell-menus.title`: a press on the open menu's title closes it; `shell-menus.bar`: so does one on
-  the bar where nothing is;
+  the bar where nothing is; `shell-menus.desktop`: and one on the desktop;
 - `shell-menus.slide`: with a menu open, the pointer on the next title opens that one's menu in its
   place, with no press, and the keyboard is in it (Down, Return);
 - `shell-menus.side`: Right goes to the next title's menu, its first row highlighted (Return);
 - `shell-menus.alone`: a menu that is not a menu bar's opens, picks and closes the same way;
+- `shell-menus.second`: a menu out of the program's other surface, at the bottom of the screen, opens
+  above it, as far from its title as one under the bar, and picks by a press and by keys;
+- `shell-menus.across`: a press on the one surface, on its menu's title, closes the menu open out of
+  the other and does nothing more; both ways, and the next press opens that surface's menu;
+- `shell-menus.dock-gone`: the other surface taken away with its menu open: the menu goes with it,
+  the window has the keyboard, and the next press on the bar opens its menu and is not lost;
 - `shell-menus.scale`: the display's scale changed with a menu open: it closes, the window has the
   keyboard, and the next one opens;
+- `shell-menus.opaque`: nothing shows through the menu's material, light and dark: a pixel of it is
+  the same over the dark desktop as over the white window;
+- `shell-menus.height`: the first menu opened after a change of scale has the height of the second;
 - `shell-menus.hidden`: the bar taken away with a menu open: the menu goes with it, the window has the
   keyboard; brought back, its menu opens and picks. ROUNDS times;
+- `shell-menus.tree`: the menu's items are in the bar's inspect tree once, inside the menu's place, and
+  one pressed by its id is picked;
+- `shell-menus.tree-of-the-second`: the same of a menu out of the program's other surface: its items
+  are under its title in that surface and in no other, and `act` finds one there only;
+- `shell-menus.reader`: what an assistive client has of a bar's menu through the accessibility bus
+  (T535): `items`, its three items while it is open; `focus`, on the item Down moves to; `press`, an
+  item pressed from the bus is picked and the menu closes; `gone`, then nothing of the menu is
+  left, and a press on an item of it is refused; `bar-gone`, the bar taken away with the menu open:
+  nothing of the menu is left, and brought back, its menu is read again; `idle`, before a client
+  came, the renderer had done nothing for one for any popup, counted from its log;
 - `shell-menus.alive`: through all of it the app was started once, and nothing logged a protocol
   error.
 
 Whether a menu is open is read from the backend's trace, and its place from the compositor's
-answer to it (KIT_OVERLAY_TRACE), as in overlay_surfaces.py: a popup's items are in no tree yet
-(T535, P2).
+answer to it (KIT_OVERLAY_TRACE), as in overlay_surfaces.py.
 
 The compositor's binary as for the painter's check (painter.py): KIT_COMPOSITOR, or
 target/compositor/rouge-compositor; without one an UNJUDGED line, except on arm64 in the workflow,
@@ -39,9 +57,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+from atspi import Client  # noqa: E402
 from behaviour import check, failures  # noqa: E402
 from kitapp import App, CLI, Inspect, NODE, PAINTER_ENV, find, inspect_path  # noqa: E402
-from overlay_surfaces import DOWN, ENTER, ESC, RIGHT, fields, glide  # noqa: E402
+from overlay_surfaces import DOWN, ENTER, ESC, RIGHT, assistive, fields, glide, press_row, rows_focused, rows_read, walk  # noqa: E402
 from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
 
 BAR_APP = os.path.join(HERE, "app", "dist", "shell_menus.mjs")
@@ -51,6 +70,52 @@ NAME = "kit-shell-menus"
 BAR_HEIGHT, BAR = 28, (0xC0, 0x20, 0x40)
 KEY_A = 30
 ROUNDS = 3
+# The program's other surface: 200 points wide and 28 tall, centered at the bottom of the screen.
+DOCK_AT = (500, 772)
+# Between a menu and its title, on the screen (menu.tsx).
+GAP = 2
+
+
+def reader(pid, opened, closed, picked, key, show):
+    """The bar's menu on the accessibility bus: its items while it is open, the focus as Down moves
+    it, an item pressed from the bus, and nothing of it once it is closed or its bar is gone."""
+    NAMES = ["One", "Two", "Three"]
+    assistive(True)
+    try:
+        opened()
+        client = Client(pid)
+        rows = rows_read(client, NAMES)
+        check("shell-menus.reader.items", [n["name"] for n in rows] == NAMES and len({n["role"] for n in rows}) == 1,
+              {"items": [(n["role"], n["name"]) for n in rows], "tree": [] if len(rows) == 3 else client.tree()[:40]})
+        moves = []
+        for name in NAMES[:2]:
+            key(DOWN)
+            moves.append((name, bool(wait_for(lambda: rows_focused(client, rows) == [name], 3)), rows_focused(client, rows)))
+        check("shell-menus.reader.focus", bool(rows) and all(ok for _, ok, _ in moves), {"moves": moves})
+        two = next((n for n in rows if n["name"] == "Two"), None)
+        said = picked(lambda: two and press_row(client, two))
+        check("shell-menus.reader.press", said == ["file-two"] and closed(), {"picked": said})
+        now = lambda: [n["name"] for n in rows_read(client, NAMES, 0)]
+        left = [] if wait_for(lambda: not now(), 3) else now()
+        # A call the bus refuses reads as "": the item is gone, and nobody runs the press.
+        answers = []
+        late = picked(lambda: answers.append(two and press_row(client, two)))
+        check("shell-menus.reader.gone", bool(two) and not left and not late and answers == [""], {"left": left, "answered": answers, "picked": late})
+
+        opened()
+        rows = rows_read(client, NAMES)
+        away, shut = show(False), closed()
+        answer = lambda: [n["name"] for n in rows if client.prop(n["path"], "Accessible", "Name")]
+        silent = bool(wait_for(lambda: not answer(), 3))
+        back = show(True) and opened()
+        again = rows_read(Client(pid), NAMES)
+        key(ESC)
+        check("shell-menus.reader.bar-gone", len(rows) == 3 and away and shut and silent and back and [n["name"] for n in again] == NAMES and closed(),
+              {"read": len(rows), "bar gone": away, "closed": shut, "still answer": answer(), "read again": [n["name"] for n in again]})
+    except (LookupError, RuntimeError) as e:
+        check("shell-menus.reader.run", False, {"error": str(e)})
+    finally:
+        assistive(False)
 
 
 def main():
@@ -66,7 +131,7 @@ def main():
     os.mkdir(rt, 0o700)
     state = os.path.join(work, "state.json")
     bar_inspect = Inspect(inspect_path(os.path.join(rt, "bar.sock")))
-    env = dict(os.environ, **PAINTER_ENV["cpu"], XDG_RUNTIME_DIR=rt, ROUGE_COMPOSITOR_TEST_INPUT="1", KIT_SHELL="1", KIT_OVERLAY_TRACE="1",
+    env = dict(os.environ, **PAINTER_ENV["cpu"], XDG_RUNTIME_DIR=rt, ROUGE_COMPOSITOR_TEST_INPUT="1", KIT_SHELL="1", KIT_OVERLAY_TRACE="1", RUNE_A11Y_LOG="1",
                KIT_INSPECT=bar_inspect.path, SHELL_TEST_STATE=state, DO_NOT_TRACK="1")
     for k in ("WAYLAND_DISPLAY", "NOTIFY_SOCKET", "KIT_OVERLAY_SURFACES"):
         env.pop(k, None)
@@ -105,9 +170,13 @@ def main():
             w, b = win(), find(window.tree(), node)["bounds"]
             return w["x"] + b[0] + b[2] / 2, w["y"] + b[1] + b[3] / 2
 
+        def surface_at(node):
+            """Where the surface that holds `node` is on the screen."""
+            return DOCK_AT if node == "dock" else (0, 0)
+
         def title(node):
-            b = find(bar_inspect.tree(), node)["bounds"]
-            return b[0] + b[2] / 2, b[1] + b[3] / 2
+            (x, y), b = surface_at(node), find(bar_inspect.tree(), node)["bounds"]
+            return x + b[0] + b[2] / 2, y + b[1] + b[3] / 2
 
         def menus():
             """The ids of the popups open now, oldest first."""
@@ -120,12 +189,16 @@ def main():
                     open_ = [i for i in open_ if i != (m.group(2) or m.group(3))]
             return open_
 
-        def place():
-            """Where the one open menu is on the screen, once the compositor has said so."""
+        def place(at=(0, 0)):
+            """Where the one open menu is on the screen, once the compositor has said so; `at`: where
+            its surface is."""
             def last():
                 ids = menus()
                 got = [fields(ln) for ln in said("overlay-placed") if ids and f"id={ids[-1]} " in ln]
-                return [float(got[-1][k]) for k in ("x", "y", "w", "h")] if len(ids) == 1 and got else None
+                if len(ids) != 1 or not got:
+                    return None
+                x, y, w, h = (float(got[-1][k]) for k in ("x", "y", "w", "h"))
+                return [at[0] + x, at[1] + y, w, h]
             return wait_for(last, 5, 0.02)
 
         def row(p, i, rows=3):
@@ -136,7 +209,7 @@ def main():
             """A press on a title; where its menu then is, or None."""
             wait_for(lambda: not menus(), 3)
             click(title(node))
-            return place()
+            return place(surface_at(node))
 
         def closed():
             return bool(wait_for(lambda: not menus(), 3, 0.02))
@@ -147,6 +220,12 @@ def main():
             do()
             got = wait_for(lambda: said("shell-menus: picked=")[n:], 3, 0.02) or []
             return [ln.split("picked=", 1)[1] for ln in got]
+
+        def show(is_shown):
+            """The bar taken away or brought back; whether the screen says so."""
+            with open(state, "w") as f:
+                f.write(json.dumps({"isShown": is_shown}))
+            return bool(wait_for(lambda: bool(shown()) == is_shown, 10 if is_shown else 5))
 
         def keyboard():
             """Whether the window has the keyboard, waited for a moment."""
@@ -197,7 +276,9 @@ def main():
         time.sleep(0.3)
         check("shell-menus.outside", p and shut and back and pressed() == n == "pressed 0", {"place": p, "closed": shut, "keyboard": back, "button": pressed()})
 
-        for name, at in (("title", title("bar-file")), ("bar", (1000, 14))):
+        w = win()
+        desktop = (w["x"] - 40, w["y"] + w["height"] / 2)  # beside the window, far below the menu
+        for name, at in (("title", title("bar-file")), ("bar", (1000, 14)), ("desktop", desktop)):
             p = opened()
             click(at)
             shut, back = closed(), keyboard()
@@ -228,6 +309,42 @@ def main():
         shut, back = closed(), keyboard()
         check("shell-menus.alone", p and got == ["status-three"] and shut and back, {"place": p, "picked": got, "closed": shut, "keyboard": back})
 
+        p = opened("dock")
+        got = picked(lambda: click(row(p, 1))) if p else None
+        shut, back = closed(), keyboard()
+        p2 = opened("dock")
+        got2 = picked(down_return)
+        shut2, back2 = closed(), keyboard()
+        check("shell-menus.second", p and p[1] + p[3] == DOCK_AT[1] - GAP and p[1] > 400 and got == ["dock-two"] and shut and back and p2 == p
+              and got2 == ["dock-one"] and shut2 and back2,
+              {"place": p, "picked": [got, got2], "closed": [shut, shut2], "keyboard": [back, back2], "again": p2})
+
+        crossed = []
+        for here, there in (("bar-file", "dock"), ("dock", "bar-file")):
+            r = {"open out of": here, "place": opened(here)}
+            click(title(there))
+            r.update(closed=closed(), keyboard=keyboard())
+            time.sleep(0.3)
+            r.update(nothing_more=not menus())
+            r.update(then=opened(there), picked=picked(down_return))
+            crossed.append(r)
+        first_of = {"dock": ["dock-one"], "bar-file": ["file-one"]}
+        check("shell-menus.across", all(r["place"] and r["closed"] and r["keyboard"] and r["nothing_more"] and r["then"] for r in crossed)
+              and [r["picked"] for r in crossed] == [first_of["dock"], first_of["bar-file"]], crossed)
+
+        p = opened("dock")
+        with open(state, "w") as f:
+            f.write(json.dumps({"isDockShown": False}))
+        shut, back = closed(), keyboard()
+        p2 = opened()
+        got = picked(down_return)
+        with open(state, "w") as f:
+            f.write(json.dumps({}))
+        p3 = wait_for(lambda: find(bar_inspect.tree(), "dock"), 5) and opened("dock")
+        got3 = picked(down_return)
+        check("shell-menus.dock-gone", p and shut and back and p2 and got == ["file-one"] and p3 and got3 == ["dock-one"],
+              {"place": p, "closed": shut, "keyboard": back, "the bar's": p2, "picked": [got, got3], "brought back": p3})
+
         p = opened()
         ask(ctl, {"cmd": "set_scale", "scale": 1.5})
         shut, back = closed(), keyboard()
@@ -238,20 +355,82 @@ def main():
         wait_for(shown, 10)
         check("shell-menus.scale", p and shut and back and p2 and got == ["file-one"], {"place": p, "closed": shut, "keyboard": back, "then": p2, "picked": got})
 
+        # At scale 2 the menu lies over the window, at 1 over the desktop: its material is one color.
+        tones, heights = [], []
+        for scale in (1, 2):
+            ask(ctl, {"cmd": "set_scale", "scale": scale})
+            time.sleep(1)  # the bar, made again at the new scale
+            wait_for(shown, 10)
+            for look in ("light", "dark"):
+                bar_inspect.call("appearance", dark=look == "dark")
+                time.sleep(0.5)
+                bare = picture()
+                p = opened()
+                time.sleep(0.6)  # the menu's fade
+                at = [round(v * scale) for v in (p[0] + p[2] - 10, p[1] + p[3] / 2)]
+                heights.append((scale, look, p[3]))
+                tones.append((look, scale, tuple(pixel(bare, *at)), tuple(pixel(picture(), *at))))
+                key(ESC)
+                closed()
+        bar_inspect.call("appearance", dark=False)
+        ask(ctl, {"cmd": "set_scale", "scale": 1})
+        wait_for(shown, 10)
+        apart = lambda a, b: max(abs(x - y) for x, y in zip(a, b))
+        pairs = [(a, b) for a in tones[:2] for b in tones[2:] if a[0] == b[0]]
+        check("shell-menus.opaque", all(apart(a[2], b[2]) > 100 and a[3] == b[3] for a, b in pairs), {"look, scale, under it, the menu": tones})
+        # The first menu after a change of scale is as tall as the next (a hairline is one pixel).
+        check("shell-menus.height", all(a[2] == b[2] for a, b in zip(heights[::2], heights[1::2])), {"scale, look, height": heights})
+
         rounds = []
         for _ in range(ROUNDS):
             r = {"place": opened()}
-            with open(state, "w") as f:
-                f.write(json.dumps({"isShown": False}))
-            gone = lambda: not near(pixel(picture(), 1000, 14), BAR)
-            r.update(gone=bool(wait_for(gone, 5)), closed=closed(), keyboard=keyboard())
-            with open(state, "w") as f:
-                f.write(json.dumps({"isShown": True}))
-            r.update(again=bool(wait_for(shown, 10)))
+            r.update(gone=show(False), closed=closed(), keyboard=keyboard())
+            r.update(again=show(True))
             r.update(then=opened(), picked=picked(down_return))
             rounds.append(r)
         check("shell-menus.hidden", all(r["place"] and r["gone"] and r["closed"] and r["keyboard"] and r["again"] and r["then"] and r["picked"] == ["file-one"] for r in rounds),
               rounds)
+
+        # The menu's items in the bar's inspect tree, and one pressed by its id.
+        p = opened()
+        told = [n for n in walk(bar_inspect.tree()) if n.get("role") == "menuitem" and n.get("label") in ("One", "Two", "Three")]
+        within = p and all(p[0] <= b[0] and p[1] <= b[1] and b[0] + b[2] <= p[0] + p[2] + 1 and b[1] + b[3] <= p[1] + p[3] + 1 for b in (n["bounds"] for n in told))
+        got = picked(lambda: bar_inspect.act(told[1]["id"], surface="menus-bar")) if len(told) == 3 else []
+        check("shell-menus.tree", len(told) == 3 and bool(within) and got == ["file-two"] and closed(),
+              {"place": p, "items": [(n.get("id"), n["bounds"]) for n in told], "picked": got})
+
+        # The other surface's, under its own title and in its own points, and none of them in the bar.
+        # Pressed by its id in the bar, where it is not, an item is not picked, and the menu stays.
+        p = opened("dock")
+        surfaces = {n["id"]: n for n in bar_inspect.tree()["children"]}
+        labels = ("One of Dock", "Two of Dock", "Three of Dock")
+        items_in = lambda n: [i for i in walk(n) if i.get("role") == "menuitem" and i.get("label") in labels] if n else []
+        told, others = items_in(find(surfaces["menus-dock"], "dock")), items_in(surfaces["menus-bar"])
+        x, y = DOCK_AT
+        within = p and all(p[0] <= x + b[0] and p[1] <= y + b[1] and x + b[0] + b[2] <= p[0] + p[2] + 1 and y + b[1] + b[3] <= p[1] + p[3] + 1
+                           for b in (n["bounds"] for n in told))
+        answer, astray, still, got = "", [], 0, []
+        if len(told) == 3:
+            before = len(said("shell-menus: picked="))
+            try:
+                bar_inspect.act(told[1]["id"], surface="menus-bar")
+            except Exception as e:
+                answer = str(e)
+            time.sleep(0.3)
+            astray, still = said("shell-menus: picked=")[before:], len(menus())
+            got = picked(lambda: bar_inspect.act(told[1]["id"], surface="menus-dock"))
+        check("shell-menus.tree-of-the-second", len(told) == 3 and not others and bool(within) and not astray and still == 1 and got == ["dock-two"] and closed(),
+              {"place": p, "items": [(n.get("id"), n["bounds"]) for n in told], "in the bar": len(others), "pressed in the bar": [astray, still, answer[:200]], "picked": got})
+
+        # What an assistive client reads of the bar's menu, through the accessibility bus (T535).
+        # The renderer logs each thing it does for a client (a tree built, an update sent): nothing in
+        # all of the above, with no client there; something once one is.
+        worked = lambda: len(said("rune: a11y "))
+        alone, menus_before = worked(), len(said(" opened "))
+        reader(int(re.search(r"\(pid (\d+)", said("` started (pid ")[-1]).group(1)), opened, closed, picked, key, show)
+
+        check("shell-menus.reader.idle", alone == 0 and menus_before > 10 and worked() > 0,
+              {"menus opened with no client": menus_before, "work for them": alone, "with a client": worked()})
 
         # The compositor says each start of the bar's process, and starts one again that ends.
         started, errors = said("` started (pid "), [ln for ln in said("rror") if re.search(r"protocol error|panicked|wl_display", ln)]

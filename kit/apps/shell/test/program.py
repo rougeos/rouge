@@ -160,7 +160,9 @@ def back_on_ours(ends, bundle):
                 ask(ctl, {"cmd": "test_click", "x": x + wide // 2, "y": at})
             if wait_for(lambda: places()[id][4], 1.5):
                 break
-        opened.append(window(ours))
+        # The second as the person opens one, with a token for a press (T511): in front of the first,
+        # which else covers it whole, and a covered window draws no first frame.
+        opened.append(window({**ours, "XDG_ACTIVATION_TOKEN": ask(ctl, {"cmd": "test_token"})["token"]}))
         wait_for(lambda: len(places()) == 2, 10)
         time.sleep(0.5)
         before = places()

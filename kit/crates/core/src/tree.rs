@@ -94,6 +94,28 @@ pub enum Effect {
     Value(String, f32),
 }
 
+/// Where an effect is carried out in a program that draws several roots.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    /// By the state that draws this root: its focus, its scrolling and its editors are its own.
+    Root(NodeId),
+    /// By the state of every root.
+    EveryRoot,
+    /// Once, by any state: what it changes is the program's.
+    Program,
+}
+
+/// What an effect is about, from which its [`Place`] is told once the whole batch is applied.
+#[derive(Clone, Copy, Debug)]
+enum About {
+    /// A node, in the root it is in by then.
+    Node(NodeId),
+    /// What was in this root, and is gone.
+    WasIn(Option<NodeId>),
+    EveryRoot,
+    Program,
+}
+
 #[derive(Default)]
 pub struct Tree {
     /// Each node boxed: the map's slots, with their slack and the room a removal leaves, are 16
@@ -105,7 +127,10 @@ pub struct Tree {
     pub inputs: HashMap<NodeId, InputState>,
     /// Bumped on every change.
     pub rev: u64,
-    effects: Vec<Effect>,
+    effects: Vec<(About, Effect)>,
+    /// The roots whose content changed since [`Tree::take_touched`], and [`ROOT`] for what is at
+    /// the top in no root.
+    touched: Vec<NodeId>,
     /// Per virtual list: (its version, row index -> child id).
     rows: RefCell<HashMap<NodeId, (u64, HashMap<usize, NodeId>)>>,
     /// Problems found while applying ops (bad props), for the backend to report.
@@ -143,12 +168,34 @@ impl Tree {
     fn bump(&mut self, mut id: NodeId) {
         self.rev += 1;
         let rev = self.rev;
+        let mut top = ROOT;
         while id != ROOT {
             let Some(n) = self.nodes.get_mut(&id) else { break };
             n.ver = rev;
+            top = id;
             id = n.parent;
         }
         self.root_ver = rev;
+        if top != ROOT {
+            self.touch(top);
+        }
+    }
+
+    /// Something in `top`, a node at the top, changed. One that is not in the tree yet is noted
+    /// when it is put there.
+    fn touch(&mut self, top: NodeId) {
+        let is_root = self.nodes.get(&top).is_some_and(|n| n.kind.is_root());
+        if !is_root && !self.root.contains(&top) {
+            return;
+        }
+        let root = if is_root { top } else { ROOT };
+        if !self.touched.contains(&root) {
+            self.touched.push(root);
+        }
+    }
+
+    fn ask(&mut self, id: NodeId, effect: Effect) {
+        self.effects.push((About::Node(id), effect));
     }
 
     fn add_inputs(&mut self, mut id: NodeId, delta: i64) {
@@ -163,6 +210,7 @@ impl Tree {
         let Some(n) = self.nodes.get(&child) else { return };
         let (parent, inputs) = (n.parent, n.inputs_below);
         if parent == ROOT {
+            self.touch(child);
             self.root.retain(|c| *c != child);
             self.bump(ROOT);
         } else {
@@ -177,17 +225,18 @@ impl Tree {
         }
     }
 
-    fn delete(&mut self, id: NodeId, gone: &mut Vec<NodeId>) {
+    /// `root`: the one it was in, if it was in the tree.
+    fn delete(&mut self, id: NodeId, root: Option<NodeId>, gone: &mut Vec<NodeId>) {
         if let Some(n) = self.nodes.remove(&id) {
             gone.push(id);
             if self.inputs.remove(&id).is_some() {
-                self.effects.push(Effect::InputRemoved(id));
+                self.effects.push((About::WasIn(root), Effect::InputRemoved(id)));
             }
             self.rows.borrow_mut().remove(&id);
             self.lists.remove(&id);
             self.arrangements.remove(&id);
             for c in n.children {
-                self.delete(c, gone)
+                self.delete(c, root, gone)
             }
         }
     }
@@ -219,9 +268,9 @@ impl Tree {
                 if kind == Kind::Input {
                     let state = InputState { value: String::new(), seq: 0, secure: props.secure, multiline: props.multiline };
                     self.inputs.insert(id, state);
-                    self.effects.push(Effect::InputCreated(id));
+                    self.ask(id, Effect::InputCreated(id));
                 } else if props.autofocus {
-                    self.effects.push(Effect::AutoFocusCreated(id));
+                    self.ask(id, Effect::AutoFocusCreated(id));
                 }
                 if kind == Kind::TList {
                     self.set_template(id, &raw);
@@ -235,15 +284,15 @@ impl Tree {
                     self.warnings.push(p);
                 }
                 if props.draggable.is_some() {
-                    self.effects.push(Effect::Draggable(id));
+                    self.effects.push((About::Program, Effect::Draggable(id)));
                 }
                 if kind == Kind::Image {
                     self.warnings.extend(crate::image::warnings(id, &props));
                 }
                 if let Some(place) = props.scroll_start.clone() {
-                    self.effects.push(Effect::Show(key.clone(), id, place));
+                    self.ask(id, Effect::Show(key.clone(), id, place));
                 } else if props.follow_end {
-                    self.effects.push(Effect::Show(key.clone(), id, crate::props::ScrollPlace::End));
+                    self.ask(id, Effect::Show(key.clone(), id, crate::props::ScrollPlace::End));
                 }
                 self.rev += 1;
                 let inputs_below = (kind == Kind::Input) as u32;
@@ -275,10 +324,10 @@ impl Tree {
                 {
                     i.secure = props.secure;
                     i.multiline = props.multiline;
-                    self.effects.push(Effect::InputConfigured(id));
+                    self.effects.push((About::Node(id), Effect::InputConfigured(id)));
                 }
                 if n.props.draggable != props.draggable {
-                    self.effects.push(Effect::Draggable(id));
+                    self.effects.push((About::Program, Effect::Draggable(id)));
                 }
                 n.props = props;
                 if n.kind == Kind::TList && template_changed {
@@ -295,7 +344,7 @@ impl Tree {
                 self.lists.entry(id).or_default().splice(start, delete, records, &drawings);
                 self.bump(id);
                 if let Some(n) = self.nodes.get(&id).filter(|n| n.props.follow_end) {
-                    self.effects.push(Effect::Follow(n.key.clone(), id));
+                    self.effects.push((About::Node(id), Effect::Follow(n.key.clone(), id)));
                 }
                 Ok(true)
             }
@@ -313,7 +362,7 @@ impl Tree {
                     return Ok(false);
                 }
                 i.value = value;
-                self.effects.push(Effect::InputReplaced(id));
+                self.ask(id, Effect::InputReplaced(id));
                 self.bump(id);
                 Ok(true)
             }
@@ -339,16 +388,19 @@ impl Tree {
                 self.nodes.get_mut(&child).expect("checked above").parent = parent;
                 if parent != ROOT {
                     self.add_inputs(parent, inputs as i64)
+                } else {
+                    self.touch(child)
                 }
                 self.bump(parent);
                 Ok(true)
             }
             Op::Remove { parent: _, child } => {
+                let root = self.root_of(child);
                 self.detach(child);
                 let mut gone = Vec::new();
-                self.delete(child, &mut gone);
+                self.delete(child, root, &mut gone);
                 if !gone.is_empty() {
-                    self.effects.push(Effect::Deleted(gone));
+                    self.effects.push((About::Program, Effect::Deleted(gone)));
                 }
                 // A map keeps its room after its entries go: room for the largest tree ever
                 // shown. With no node left, as when an app kept with no window has closed it, the
@@ -360,17 +412,17 @@ impl Tree {
             }
             Op::Focus { id } => {
                 if let Some(n) = self.nodes.get(&id) {
-                    self.effects.push(Effect::Focus(n.key.clone()))
+                    self.effects.push((About::Node(id), Effect::Focus(n.key.clone())))
                 }
                 Ok(false)
             }
             Op::Blur => {
-                self.effects.push(Effect::Blur);
+                self.effects.push((About::EveryRoot, Effect::Blur));
                 Ok(false)
             }
             Op::ScrollTo { id, x, y } => {
                 if let Some(n) = self.nodes.get(&id) {
-                    self.effects.push(Effect::ScrollTo(n.key.clone(), id, x, y))
+                    self.effects.push((About::Node(id), Effect::ScrollTo(n.key.clone(), id, x, y)))
                 }
                 Ok(false)
             }
@@ -378,33 +430,36 @@ impl Tree {
                 // The editor's text changes, and the app may answer nothing: drawn again for it.
                 let takes = self.takes_insert(id);
                 if takes {
-                    self.effects.push(Effect::InsertText(id, text))
+                    self.ask(id, Effect::InsertText(id, text));
+                    if let Some(top) = self.top_of(id) {
+                        self.touch(top);
+                    }
                 }
                 Ok(takes)
             }
             Op::Show { id, place } => {
                 if let Some(n) = self.nodes.get(&id) {
-                    self.effects.push(Effect::Show(n.key.clone(), id, place))
+                    self.effects.push((About::Node(id), Effect::Show(n.key.clone(), id, place)))
                 }
                 Ok(false)
             }
             Op::Reveal { id } => {
                 if let Some(n) = self.nodes.get(&id) {
-                    self.effects.push(Effect::Reveal(n.key.clone()))
+                    self.effects.push((About::Node(id), Effect::Reveal(n.key.clone())))
                 }
                 Ok(false)
             }
             // A node that is gone is answered too: the app waits for it.
             Op::FocusFirst { id, ask } => {
-                self.effects.push(Effect::FocusFirst(id, ask));
+                self.ask(id, Effect::FocusFirst(id, ask));
                 Ok(false)
             }
             Op::FocusPlace { id, ask } => {
-                self.effects.push(Effect::FocusPlace(id, ask));
+                self.ask(id, Effect::FocusPlace(id, ask));
                 Ok(false)
             }
             Op::SetValue { name, value } => {
-                self.effects.push(Effect::Value(name, value));
+                self.effects.push((About::Program, Effect::Value(name, value)));
                 Ok(false)
             }
             Op::Commands { doc } => {
@@ -444,9 +499,70 @@ impl Tree {
         self.bump(id);
     }
 
-    /// The effects queued since the last call, in order.
+    /// The effects queued since the last call, in order, for a program that draws one root.
     pub fn take_effects(&mut self) -> Vec<Effect> {
-        std::mem::take(&mut self.effects)
+        std::mem::take(&mut self.effects).into_iter().map(|(_, effect)| effect).collect()
+    }
+
+    /// The effects queued since the last call, in order, each with where it is carried out. One
+    /// about a node that is not in the tree yet waits until it is. Of those about a node that is
+    /// gone, only the one that is answered is left.
+    pub fn take_effects_by_root(&mut self) -> Vec<(Place, Effect)> {
+        let mut taken = Vec::with_capacity(self.effects.len());
+        for (about, effect) in std::mem::take(&mut self.effects) {
+            let place = match about {
+                About::EveryRoot => Place::EveryRoot,
+                About::Program => Place::Program,
+                About::WasIn(root) => root.map_or(Place::Program, Place::Root),
+                About::Node(id) => match self.root_of(id) {
+                    Some(root) => Place::Root(root),
+                    None if self.nodes.contains_key(&id) => {
+                        self.effects.push((about, effect));
+                        continue;
+                    }
+                    None if matches!(effect, Effect::FocusFirst(..) | Effect::FocusPlace(..)) => Place::Program,
+                    None => continue,
+                },
+            };
+            taken.push((place, effect));
+        }
+        taken
+    }
+
+    /// The roots whose content changed since the last call. One that is gone may be among them.
+    pub fn take_touched(&mut self) -> Vec<NodeId> {
+        let mut touched = std::mem::take(&mut self.touched);
+        if let Some(i) = touched.iter().position(|t| *t == ROOT) {
+            touched.remove(i);
+            let root = self.root_of_loose();
+            if !touched.contains(&root) {
+                touched.push(root);
+            }
+        }
+        touched
+    }
+
+    /// The node at the top that holds `id`, or is it; None when it is not in the tree.
+    fn top_of(&self, mut id: NodeId) -> Option<NodeId> {
+        loop {
+            let parent = self.nodes.get(&id)?.parent;
+            if parent == ROOT {
+                return self.root.contains(&id).then_some(id);
+            }
+            id = parent;
+        }
+    }
+
+    /// The root `id` is drawn in ([`Tree::drawn_in`]); None when it is not in the tree. In an app
+    /// whose window has no node, [`ROOT`].
+    pub fn root_of(&self, id: NodeId) -> Option<NodeId> {
+        let top = self.top_of(id)?;
+        Some(if self.nodes[&top].kind.is_root() { top } else { self.root_of_loose() })
+    }
+
+    /// The root that draws what is at the top in no root: the first.
+    fn root_of_loose(&self) -> NodeId {
+        self.roots().next().map_or(ROOT, |(id, _)| id)
     }
 
     /// The roots, in order: the nodes at the top that are drawn on their own, each in its surface
@@ -455,10 +571,12 @@ impl Tree {
         self.root.iter().filter_map(move |id| Some((*id, &**self.nodes.get(id)?))).filter(|(_, n)| n.kind.is_root())
     }
 
-    /// What is drawn for `root`, in order: its own node, and with it what is at the top in no
-    /// root. For [`ROOT`], the one window of an app that has no node for it: all of the top.
+    /// What is drawn for `root`, in order: its own node, and with the first root's what is at the
+    /// top in no root. For [`ROOT`], the one window of an app that has no node for it: all of the
+    /// top.
     pub fn drawn_in(&self, root: NodeId) -> impl Iterator<Item = NodeId> {
-        self.root.iter().copied().filter(move |id| root == ROOT || *id == root || self.nodes.get(id).is_some_and(|n| !n.kind.is_root()))
+        let holds_loose = root == self.root_of_loose();
+        self.root.iter().copied().filter(move |id| root == ROOT || *id == root || (holds_loose && self.nodes.get(id).is_some_and(|n| !n.kind.is_root())))
     }
 
     /// The shell surfaces at the top of the tree, in order, with their place on the display

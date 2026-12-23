@@ -5,7 +5,7 @@ status: done
 owner: t251-fonts
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:31Z
+updated: 2026-12-23T18:49Z
 ---
 
 ## Goal
@@ -59,6 +59,7 @@ Found in T616, `kit/docs/proposals/emoji-picker.md`, section 8.
 - 2026-12-23T18:31Z checked: A press that becomes a scroll or leaves the cell calls neither
 - 2026-12-23T18:31Z checked: A behaviour check covers the three cases, and kit/docs/lists.md and kit/docs/changes.md say so
 - 2026-12-23T18:31Z done
+- 2026-12-23T18:49Z x86_64 of tree B's run (51398035679, behaviour-1): all eight `long-press` checks passed there too, and T874's eight `list-top` checks.
 
 ## Result
 

@@ -34,21 +34,14 @@ pub(crate) fn align(a: Align) -> rune::Align {
     }
 }
 
-/// The window stopped being the focused one, having been it (T560): every open overlay that a
-/// press outside closes (a menu, a popover, a select, a context menu) is asked to close, as on
-/// the Mac, whatever took the focus: a press on the desktop, another window, a shell piece, a
-/// key. A dialog (Escape only), a tooltip (passive) and an overlay without a dismissal (a held
-/// menu, a submenu: its menu's own goes) are left. A window that never had the focus (the
-/// pictures, an off-screen snapshot) never gets here.
+/// The window, or the surface, stopped being the focused one, having been it (T560): every open
+/// overlay in it that a press outside closes (a menu, a popover, a select, a context menu) is asked
+/// to close, as on the Mac, whatever took the focus: a press on the desktop, another window, a
+/// shell piece, a key. A dialog (Escape only), a tooltip (passive) and an overlay without a
+/// dismissal (a held menu, a submenu: its menu's own goes) are left. A window that never had the
+/// focus (the pictures, an off-screen snapshot) never gets here.
 pub(crate) fn window_left(h: &crate::Host) {
-    let mut ids: Vec<NodeId> = h
-        .tree()
-        .nodes
-        .iter()
-        .filter(|(_, n)| n.props.overlay.as_ref().is_some_and(|o| o.modal && o.outside && !o.passive))
-        .filter(|(id, _)| attached(h, **id))
-        .map(|(id, _)| *id)
-        .collect();
+    let mut ids: Vec<NodeId> = closed_outside(h).into_iter().filter(|(_, root)| *root == h.root).map(|(id, _)| id).collect();
     // In the tree's order of creation, so that the events come the same way each time.
     ids.sort_unstable();
     for id in ids {
@@ -56,19 +49,17 @@ pub(crate) fn window_left(h: &crate::Host) {
     }
 }
 
-/// Whether a node is in the window's tree: its parents lead to the root.
-pub(crate) fn attached(h: &crate::Host, mut id: NodeId) -> bool {
+/// The open overlays that a press outside closes, in no order, each with the root that draws it.
+fn closed_outside(h: &crate::Host) -> Vec<(NodeId, NodeId)> {
     let tree = h.tree();
-    for _ in 0..tree.nodes.len() + 1 {
-        if tree.root.contains(&id) {
-            return true;
-        }
-        match tree.nodes.get(&id) {
-            Some(n) => id = n.parent,
-            None => return false,
-        }
-    }
-    false
+    let overlays = tree.nodes.iter().filter(|(_, n)| n.props.overlay.as_ref().is_some_and(|o| o.modal && o.outside && !o.passive));
+    overlays.filter_map(|(id, _)| Some((*id, tree.root_of(*id)?))).collect()
+}
+
+/// Whether an overlay that a press outside closes is open (a menu, a popover), in the window or in
+/// any shell surface.
+pub(crate) fn closes_outside(h: &crate::Host) -> bool {
+    !closed_outside(h).is_empty()
 }
 
 /// Attaches `content`, the overlay node `id` built as usual, to `owner` (its parent in the tree)
@@ -114,6 +105,10 @@ pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId) ->
             emit(Event::Dismiss { id });
             tx.live_only();
         });
+        // A dialog can have a Back of its own; the root hears no press made in a modal.
+        if !o.outside {
+            content = crate::pointer::back_and_forward(content);
+        }
     }
     match anchor {
         Some(key) => {

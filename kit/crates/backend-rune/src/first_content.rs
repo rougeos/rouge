@@ -10,7 +10,12 @@
 //!
 //! A window whose app gave the size of its content (`<Window initialContentSize>`, T668) takes it
 //! between its release and its first frame: the last size given before that frame counts, and a
-//! later one does nothing (content_size.rs works out the window's).
+//! later one does nothing (content_size.rs works out the window's). So does one whose minimum is larger than
+//! the size it would open at (min_size.rs).
+//!
+//! A loading window whose app follows the size of an element (`useViewSize`, T865) is laid out
+//! while it is held, at the size it opens at, after each batch that changed something: the app is
+//! told the size, and its display's scale, in time to draw for them before the first frame.
 //!
 //! A window with no content is never shown, however long (the owner's answer, 2026-12-23). After
 //! 1 s the app's log says that it is still held, naming the app. Nor is one of an app whose end was
@@ -35,6 +40,8 @@ struct State {
     waiting: bool,
     /// The size the open `<Window>` gives its content, as last told.
     content_size: Option<ContentSize>,
+    /// The size the open `<Window>` is to be shown at itself, as last told: it goes over that one.
+    first_size: Option<(f32, f32)>,
     /// The window's first size is settled: a content size given now does nothing.
     sized: bool,
     /// A content size that came too late was said in the app's log for this window.
@@ -43,8 +50,9 @@ struct State {
     tells: bool,
     /// A size chosen while the layout still changed was said in that log for this window.
     said_unsettled: bool,
-    /// A window of this process took its size from its content, and the renderer would give it to
-    /// the next one made: that one is given the size the app's windows open at.
+    /// A window of this process was given a size (its content's, or a minimum it grew to), and the
+    /// renderer would give it to the next one made: that one is given the size the app's windows
+    /// open at.
     left_size: bool,
 }
 
@@ -54,6 +62,7 @@ static STATE: Mutex<State> = Mutex::new(State {
     loading: false,
     waiting: false,
     content_size: None,
+    first_size: None,
     sized: true,
     said_late: false,
     tells: false,
@@ -122,13 +131,18 @@ pub(crate) fn window_made() {
 
 /// A batch was applied (or a window opened on what was applied before): `has_content` when the
 /// tree has something in it, `loading` when the batch says the window's loading state changed,
-/// `content_size` when it says the size of its content did (`tells_late`: one that comes too late
-/// is said in the log, for the app's developer).
-pub(crate) fn applied(has_content: bool, loading: Option<bool>, content_size: Option<Option<ContentSize>>, tells_late: bool) {
+/// `first_size` when it says the window's first size did, `content_size` its content's (`tells_late`:
+/// one of these that comes too late is said in the log, for the app's developer; not a first size,
+/// which an app gives again as the person resizes the window). Whether the window has content and
+/// stays held, loading.
+pub(crate) fn applied(has_content: bool, loading: Option<bool>, first_size: Option<Option<(f32, f32)>>, content_size: Option<Option<ContentSize>>, tells_late: bool) -> bool {
     let window = {
         let mut s = state();
         if let Some(l) = loading {
             s.loading = l;
+        }
+        if let Some(size) = first_size {
+            s.first_size = size;
         }
         if let Some(size) = content_size {
             s.content_size = size;
@@ -144,11 +158,11 @@ pub(crate) fn applied(has_content: bool, loading: Option<bool>, content_size: Op
             }
         }
         if s.released || !has_content || !crate::closing::WINDOW_OPEN.load(std::sync::atomic::Ordering::Relaxed) {
-            return;
+            return false;
         }
         if s.loading {
             if s.waiting {
-                return;
+                return true;
             }
             s.waiting = true;
             let window = s.window;
@@ -156,11 +170,69 @@ pub(crate) fn applied(has_content: bool, loading: Option<bool>, content_size: Op
                 std::thread::sleep(LOADING_WAIT);
                 release(window);
             });
-            return;
+            return true;
         }
         s.window
     };
     release(window);
+    false
+}
+
+/// The held window is laid out, drawing nothing, at the size it would open at now, and what is
+/// followed in it is told to the app. It stays held.
+pub(crate) fn lay_out_held() {
+    let Some(h) = crate::HANDLE.get() else { return };
+    let window = state().window;
+    let choosing = crate::view_size::choosing();
+    h.app.fit_held_present(move |size, room, _is_settled| {
+        let _ = &choosing;
+        held_size(window, size, room)
+    });
+}
+
+/// The size the held window numbered `window` takes for now, as `first_size` would choose it. Its
+/// release chooses again: what the app gives until then still counts.
+fn held_size(window: u64, size: (f32, f32), room: Option<(f32, f32)>) -> Option<(f32, f32)> {
+    let (first, content) = {
+        let mut s = state();
+        if s.window != window || s.released {
+            return None;
+        }
+        if s.first_size.is_none() && s.content_size.is_none() && !s.left_size && opening_size() == OPENING_SIZE.get().copied() {
+            return None;
+        }
+        // Should the app take the size back before the release, the window has to leave it.
+        s.left_size = true;
+        (s.first_size, s.content_size)
+    };
+    chosen(first, content, size, room)
+}
+
+/// The size a window laid out at `size` opens at: the one the app kept (`first`), else its content's,
+/// else the app's or its own minimum.
+fn chosen(first: Option<(f32, f32)>, content: Option<ContentSize>, size: (f32, f32), room: Option<(f32, f32)>) -> Option<(f32, f32)> {
+    match (first, content) {
+        (Some(first), _) => Some(crate::content_size::held_size(first, room)),
+        (None, Some(content)) => Some(crate::content_size::window_size(content, size, room)),
+        (None, None) => opening_size(),
+    }
+}
+
+/// Whether the open window has its first size: from then on, another is asked of the renderer.
+pub(crate) fn is_shown() -> bool {
+    let s = state();
+    s.released && s.sized && crate::closing::WINDOW_OPEN.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The open window is given a size that the next one is not to open at.
+pub(crate) fn leaves_a_size() {
+    state().left_size = true;
+}
+
+/// The size a window opens at when its content gives none: the app's, or the window's own minimum
+/// where that is larger.
+fn opening_size() -> Option<(f32, f32)> {
+    OPENING_SIZE.get().map(|size| crate::min_size::at_least(*size))
 }
 
 /// The open window's hold, for the trace lines: "held" (no content yet), "loading" (content, its
@@ -173,6 +245,16 @@ pub(crate) fn hold() -> &'static str {
         (_, false, true) => "loading",
         (_, false, false) => "held",
     }
+}
+
+/// Whether no window of the app is on screen: none is open, or the open one still waits for its
+/// content. An app whose code has failed then is one that nobody sees and nobody can close (T306).
+pub(crate) fn is_unseen() -> bool {
+    if !crate::closing::WINDOW_OPEN.load(std::sync::atomic::Ordering::Relaxed) {
+        return true;
+    }
+    let s = state();
+    s.window != 0 && !s.released
 }
 
 /// The window numbered `window` shows: its next frame is drawn and presented. But not in an app
@@ -188,7 +270,8 @@ fn release(window: u64) {
             return;
         }
         s.released = true;
-        let is_fitted = s.content_size.is_some() || s.left_size;
+        let grows = opening_size() != OPENING_SIZE.get().copied();
+        let is_fitted = s.first_size.is_some() || s.content_size.is_some() || s.left_size || grows;
         s.sized = !is_fitted;
         is_fitted
     };
@@ -210,24 +293,21 @@ fn release(window: u64) {
 /// `is_settled` is false when the layout still changed after the last round the renderer gives it:
 /// the size is then worked out from what is known, and in development a line says so.
 fn first_size(window: u64, size: (f32, f32), room: Option<(f32, f32)>, is_settled: bool) -> Option<(f32, f32)> {
-    let content = {
+    let (first, content) = {
         let mut s = state();
         if s.window != window {
             return None;
         }
         s.sized = true;
-        s.left_size = s.content_size.is_some();
-        if let Some(content) = s.content_size.filter(|_| !is_settled && s.tells && !s.said_unsettled) {
+        s.left_size = s.first_size.is_some() || s.content_size.is_some() || opening_size() != OPENING_SIZE.get().copied();
+        if let Some(content) = s.content_size.filter(|_| s.first_size.is_none() && !is_settled && s.tells && !s.said_unsettled) {
             s.said_unsettled = true;
             eprintln!(
                 "kit: initialContentSize {}x{}: the window's layout was still changing when its first size was chosen, which may be off",
                 content.width, content.height
             );
         }
-        s.content_size
+        (s.first_size, s.content_size)
     };
-    match content {
-        Some(content) => Some(crate::content_size::window_size(content, size, room)),
-        None => OPENING_SIZE.get().copied(),
-    }
+    chosen(first, content, size, room)
 }

@@ -1,11 +1,11 @@
 ---
 id: T664
 title: Kit — A file dialog parented to another app with Quick Look inside
-status: queued
-owner: coordinator
+status: in-progress
+owner: t530-blur (the compositor's half); the wide content by a kit agent later
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:38Z
+updated: 2026-12-23T20:37Z
 parent: T659
 ---
 
@@ -32,3 +32,20 @@ Please advise how Kit can present wide content attached to the requesting window
   - The dialog holds its parent window while the request is alive, as on the classic Mac (D63). The hold ends with the request, so a file dialog that hangs holds a window for 15 seconds at most.
 - 2026-12-23T07:38Z The coordinator's rule, simpler than the one before: the hold on the parent window belongs to the dialog on the screen.
   - It begins when the dialog is shown and ends when the dialog closes or its app stops answering, which the compositor already notices after 3 seconds. So a hung file dialog never locks another app's window.
+- 2026-12-23T19:06Z assigned: t530-blur (the compositor's half); the wide content by a kit agent later
+- 2026-12-23T19:06Z On it: the compositor's half, on kit/t664-foreign-dialogs from the joint tree 3818613bc. A design page first; no code until the coordinator has answered it.
+- 2026-12-23T19:11Z started
+- 2026-12-23T19:11Z The compositor's design page is pushed: desktop/compositor/docs/proposals/foreign-dialogs.md on kit/t664-foreign-dialogs, 5396b2e47. No code yet; it waits for the coordinator's answer.
+  - Proposed: both protocols for every app; a hold worked out from the screen and never stored; an app in a sandbox gets only the place above, no hold and no keyboard.
+  - Three picks to confirm: any program outside a sandbox may hold; the close button of a held window brings the dialog forward; a person who is typing keeps the keyboard as the dialog opens.
+- 2026-12-23T19:12Z The page is accepted by the coordinator, with changes; the code starts.
+  - The importer goes only to programs outside a sandbox, so a sandboxed app cannot place a window above another app's at all.
+  - A held window's close button brings the dialog forward; Quit in the menu bar and the dock is never held.
+  - Added: what was begun before the hold gets its end; a dialog carried off the screen comes back when the move ends; the lock screen and system prompts are above it all; the cost with 1,000 windows is measured on pointer motion too.
+- 2026-12-23T20:19Z The code and its checks are on the branch (6cf400834, no run): the step `dialogs` is green with both painters.
+  - 52 deliberate breaks, one at a time: 46 were noticed at once. Six were not: one was a line that did nothing (removed), five were checks too weak (sharpened).
+  - Cost with 1,000 windows is in the page: the hold adds nothing that shows to a pointer motion.
+  - Next: the sharpened checks against their breaks, real toolkits, the hosted run.
+- 2026-12-23T20:37Z Real programs tried with the new protocols, all on the branch's page, section 8: GTK 4 and Qt 6 hold their windows by them; GTK 3 and Firefox are as before; Chromium's file dialog is now above its window. In a sandbox, with the importer missing, GTK, Qt and Firefox do the same.
+  - All 51 deliberate breaks are noticed by the step.
+  - kit/joint-e0 is merged in; the desktop workflow is started by hand on that head.

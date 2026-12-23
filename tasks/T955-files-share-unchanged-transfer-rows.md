@@ -1,12 +1,11 @@
 ---
 id: T955
 title: Files — Share unchanged transfer rows across views
-status: in-progress
+status: done
 owner: Files transfer agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:21Z
-blocked: The change is on kit/joint-c1. Waiting for native checks on both Linux targets.
+updated: 2026-12-23T19:35Z
 parent: T797
 ---
 
@@ -20,7 +19,7 @@ Compare reusing stable rows with sharing a single read for one update. Keep the 
 
 - [x] Replay T953 with the same counts, progress and readers. Separate the gain over one reader from that over four. A read when the clock advances must still show a stalled writer.
 - [x] Test an action taken inside a notification, including cancellation, conflict, stale actions, Quit and a result removed while other views remain open. Previous rows stay unchanged. Keep public results separate from private file identities.
-- [ ] Review the change, recheck the queue, speeds and producers, and wait for both Linux targets before landing.
+- [x] Review the change, recheck the queue, speeds and producers, and wait for both Linux targets before landing.
 
 ## Log
 
@@ -38,3 +37,18 @@ Compare reusing stable rows with sharing a single read for one update. Keep the 
 - 2026-12-23T18:13Z blocked: Waiting for Kit to confirm the shared run and for native checks on both Linux targets.
 - 2026-12-23T18:21Z Compared bec22272c with d2f1246fc on kit/joint-c1. The patch matches. Waiting for the combined run.
 - 2026-12-23T18:21Z blocked: The change is on kit/joint-c1. Waiting for native checks on both Linux targets.
+- 2026-12-23T18:40Z Confirmed the reviewed change in Kit run 51407557066 on kit/joint-c2 at 3703f545c. The run began at 18:31 UTC. Check both Linux targets before closing.
+- 2026-12-23T18:40Z blocked: Waiting for the results of Kit run 51407557066 and the landing. Check by 19:31 UTC.
+- 2026-12-23T19:02Z Read the arm64 unit log of 51407557066 on 3703f545c. Files passed 368 checks. The missing-helper case skipped because the helper was available. The x86_64 build has started.
+- 2026-12-23T19:33Z unblocked
+- 2026-12-23T19:33Z Read both unit logs from 51407557066 at 3703f545c. On each Linux target Files passed 368 checks and skipped the one for a missing picture helper. All five app suites passed 427 checks per target. Sent Kit the approval to land. Compare the Files tree on main before closing.
+- 2026-12-23T19:33Z checked: Review the change, recheck the queue, speeds and producers, and wait for both Linux targets before landing.
+- 2026-12-23T19:33Z blocked: Waiting for Kit to land the approved joint tree on main.
+- 2026-12-23T19:35Z unblocked
+- 2026-12-23T19:35Z done
+
+## Result
+
+Transfer views reuse unchanged rows while the underlying queue continues to update actions and speeds. T797 covers presentation.
+
+Landed in f079f19aa. The Files tree at 4412a5210 matches run 51407557066 on both Linux targets.

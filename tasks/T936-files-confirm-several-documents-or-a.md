@@ -1,12 +1,11 @@
 ---
 id: T936
 title: Files — Confirm several documents or a folder in a chooser
-status: in-progress
+status: done
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:32Z
-blocked: Verified the reviewed patch in Kit run 51398035679 at d6579deaa. Waiting for arm64 and x86_64 results by 18:52 UTC.
+updated: 2026-12-23T18:50Z
 parent: T659
 ---
 
@@ -48,3 +47,12 @@ Start with an isolated trial. A confirmed row is still a selection inside Files.
 - 2026-12-23T18:14Z Read arm64 job 158816070024 in run 51398035679 on d6579deaa. A changed selection during confirmation kept the chooser open. Cancellation withheld all names.
   - Store passed 18 tests and Files passed 327. The check for a missing image helper skipped because the helper was present. The x86_64 result is outstanding.
 - 2026-12-23T18:32Z Kit landed 14ab8a0dc. Compared every file in apps/ at ccb7327f2 on main against d6579deaa from run 51398035679. The trees match. Still checking x86_64.
+- 2026-12-23T18:50Z Read x86_64 job 158838993452 and arm64 job 158816070024 from 51398035679. Each passed 386 Apps checks with two missing-helper cases skipped. Five separate Kit system checks failed on x86_64 and are tracked in T937.
+  - The entire apps tree matches main. Kit landed the changes before we received both results. Asked Kit to preserve the order in future joint runs.
+- 2026-12-23T18:50Z done
+
+## Result
+
+The chooser checks ordered documents or one folder and rejects a changed selection. Landed at 14ab8a0dc. Window design, portal grants and parenting remain in T659, T935 and T664.
+
+Both Linux app suites passed. The timing item remains unchecked because verification finished after landing.

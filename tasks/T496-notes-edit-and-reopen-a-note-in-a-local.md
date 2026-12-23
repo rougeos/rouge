@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t496
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T18:15Z
+updated: 2026-12-23T19:45Z
 blocked: Waiting for owner review of iteration 2. Kit T791 separately covers the editable title and short-note layout.
 waiting: the owner
 parent: T118
@@ -80,3 +80,11 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-23T17:12Z Read the T926 proposal and confirmed the Notes item mapping. The Kit trial found that one changed title sent 3,000 records, 1.27 MB. Comparing fields sent one record and reduced the median from about 9.5 to 4 ms before native drawing. Recommended that change first and a real window measurement before choosing a range. A failed save must keep the draft selected.
 - 2026-12-23T18:15Z Kit T926 measured a title edit in an actual arm64 window. Sending only changed rows took the median for 3,000 notes from 26.2 to 11.7 ms. At 20,000 notes it still took 60.8 ms.
   - Use the changed-row improvement first. Hold range loading until the larger library needs it. The measurements used the Kit trial. The full Notes editor and draft still need their own check.
+- 2026-12-23T18:40Z T969 found a recovery failure with two mounted readers sharing one library. A write was rejected in one reader, then the other selected a different note. The first reader still showed the draft but could no longer save it.
+  - Testing a separate SQLite connection and the single-reader case. The current design preview opens only one reader.
+- 2026-12-23T18:43Z A single Notes reader kept editing after a real SQLite lock cleared. With two readers sharing a connection, a selection change could leave the first draft stuck. A separate connection reached Save a Copy as intended. T970 covers recovery while the preview stays unchanged.
+- 2026-12-23T18:48Z T970 is reviewed and signed separately as 6dd77e8ca on 8874f63db. Include it when integrating Notes after the design round. The preview still points to the original branch.
+  - Both readers retained their text after recovery into a copy. The controller ignores repeated recovery and events from a closed editor. Unsaved text is lost on quit if the database still rejects writes.
+- 2026-12-23T19:00Z I reviewed and verified the T978 controller at a07196991 on top of T970. Keep one reporter and the dirty reader mounted while asking. In the nine controlled cases Kit received counts only. A failed registration can still leave a gap, and a non-last window needs separate Close handling.
+  - The preview stays unchanged. T977 asks about a separate recovery copy after a failed save.
+- 2026-12-23T19:45Z T997 follow-up for empty and failed saves. Use the title as the accessible name and keep the explanation in the description as in T544.

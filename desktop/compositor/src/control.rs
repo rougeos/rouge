@@ -291,6 +291,10 @@ enum Request {
     /// The keyboard put on a window's surface, mapped or not (the feed's
     /// check, T431): what no request of a client can do.
     TestFocus { id: u64 },
+    /// An activation token for a press made here, as the person's own start
+    /// of an app gives one (activation.rs). Headless only, with or without
+    /// the test input: the check's clients open their windows with it.
+    TestToken,
     /// The keyboard held by something that is no menu, its focus left where
     /// it is (`on`), or let go: no request of a client does it (T890).
     TestKeysHeld { on: bool },
@@ -1243,6 +1247,8 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             Ok(ms) => json!({"ok": true, "ms": ms}),
             Err(e) => json!({"ok": false, "error": e}),
         },
+        Request::TestToken if matches!(state.backend, crate::backend::Backend::Headless(_)) => json!({"ok": true, "token": state.activation.press_token()}),
+        Request::TestToken => json!({"ok": false, "error": "headless only"}),
         Request::TestTokens => json!({"ok": true, "tokens": state.activation.tokens()}),
         Request::TestLaunchedHold { hold } => {
             crate::launched::HOLD.store(hold, std::sync::atomic::Ordering::Relaxed);

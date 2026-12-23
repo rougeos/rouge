@@ -1,12 +1,11 @@
 ---
 id: T963
 title: Files — Check one Save name before asking to replace a file
-status: in-progress
+status: done
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:31Z
-blocked: Waiting for Kit verification on both Linux targets.
+updated: 2026-12-23T19:35Z
 parent: T659
 ---
 
@@ -20,7 +19,7 @@ Preserve the public Open selection rules and the no-check trial. Leave the real 
 
 - [x] Observe a suggestion once its location is ready. For a typed name coalesce edits or flush the current name on the first Save action before Replace. Reject an invalid name. Keep the caller’s exact folder, name and typed result separate from display labels.
 - [x] Test a changed parent, a newly occupied name, a hidden file, a lost caller and two requests. A late reply or a new listing must never authorize a stale Replace. Only missing can confirm an absent destination. Do not give out an identity or hold a directory while waiting.
-- [ ] Review against the Kit handoff and run the relevant tests on both Linux targets before landing. Include cancellation, concurrent Open requests and retained window selections.
+- [x] Review against the Kit handoff and run the relevant tests on both Linux targets before landing. Include cancellation, concurrent Open requests and retained window selections.
 
 ## Log
 
@@ -43,3 +42,20 @@ Preserve the public Open selection rules and the no-check trial. Leave the real 
 - 2026-12-23T18:30Z Signed 765bb517a6f3fa9cf96396273eeab4a29a822ff3 locally after Apps review. Verified parent ea6b8ffc4 and the approved patch byte for byte. Waiting for native Kit checks on both targets.
 - 2026-12-23T18:30Z blocked: Waiting for Kit verification on both Linux targets.
 - 2026-12-23T18:31Z The caller can now distinguish a checked request for Replace from an invalid, interrupted or stale decision. Verified the signature, parent ea6b8ffc4 and reviewed four-file patch in 765bb517a. Sent to Kit for joint verification. T966 rehearses the handoff separately.
+- 2026-12-23T18:33Z The reviewed patch matches 3703f545c on Kit’s joint branch. The new observer is optional and carries no permission. The trial registration remains separate.
+- 2026-12-23T18:40Z Confirmed the reviewed change in Kit run 51407557066 on kit/joint-c2 at 3703f545c. The run began at 18:31 UTC. Check both Linux targets before closing.
+- 2026-12-23T18:40Z blocked: Waiting for the results of Kit run 51407557066 and the landing. Check by 19:31 UTC.
+- 2026-12-23T19:02Z Read the arm64 unit log of 51407557066 on 3703f545c. Files passed 368 checks. The missing-helper case skipped because the helper was available. The x86_64 build has started.
+- 2026-12-23T19:08Z Kit T935 now distinguishes a name known to be missing from one whose identity cannot be read, even on a volume without stable identities. I checked the Files paths in 3818613bc. A new name requires missing. A listed file that disappeared cannot become a new Save or reach Replace. Kit still checks the final choice.
+- 2026-12-23T19:33Z unblocked
+- 2026-12-23T19:33Z Read both unit logs from 51407557066 at 3703f545c. On each Linux target Files passed 368 checks and skipped the one for a missing picture helper. All five app suites passed 427 checks per target. Sent Kit the approval to land. Compare the Files tree on main before closing.
+- 2026-12-23T19:33Z checked: Review against the Kit handoff and run the relevant tests on both Linux targets before landing. Include cancellation, concurrent Open requests and retained window selections.
+- 2026-12-23T19:33Z blocked: Waiting for Kit to land the approved joint tree on main.
+- 2026-12-23T19:35Z unblocked
+- 2026-12-23T19:35Z done
+
+## Result
+
+Save keeps the original folder and file observation through Replace. It checks a new name against the complete listing.
+
+Landed in 4412a5210. The Files tree at 4412a5210 matches run 51407557066 on both Linux targets.

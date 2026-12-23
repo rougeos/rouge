@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:08Z
+updated: 2026-12-23T20:00Z
 blocked: Waits for the entry point for files to land (T625): the same agent builds it next, on that code. The owner has answered; nothing is asked of them.
 parent: T572
 ---
@@ -53,7 +53,7 @@ Lean: 1
 ## Done when
 
 - [ ] Cover cold and running Settings, unavailable choices and callers in a sandbox. Keep navigation separate from the action that changes a preference.
-- [ ] Agree on the invitation contract with Apps and OS before implementation.
+- [x] Agree on the invitation contract with Apps and OS before implementation.
 
 ## Log
 
@@ -100,3 +100,7 @@ Lean: 1
   - Checks (gh-51400260314) passed: core 288 of 288, package and cli tests 119 with 1 skipped, launches 193 PASS, 0 FAIL, 4 UNJUDGED (that machine makes no namespace).
   - Faults (gh-51400278079) passed: 13 rules of the core and 2 of the bus taken out one by one, each caught by a check.
   - Not checked: x86_64, the tree merged with main, the image. No Settings app exists yet, so openSettings answers unconfirmed.
+- 2026-12-23T19:11Z arm64 read in the joint tree (run 51407557066, 3703f545c): the links' checks in the core, the packages and Settings pass. x86_64 is still running.
+- 2026-12-23T20:00Z checked: Agree on the invitation contract with Apps and OS before implementation.
+- 2026-12-23T20:00Z x86_64 read in the joint tree (kit run 51407557066): the links' checks pass there too, in the package, the command line and the launches part. The 4 checks that need namespaces of their own are not judged on those runners.
+  - Item 1 stays open: no Settings app is on main, so no invitation has reached a real one, cold or running.

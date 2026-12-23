@@ -1,11 +1,11 @@
 ---
 id: T544
 title: Accessibility: an element can have a description beside its name
-status: in-progress
+status: done
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T17:54Z
+updated: 2026-12-23T19:34Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ The library has no empty-state control today: the apps draw their own. Whether i
 
 ## Done when
 
-- [ ] A description in the interface (TSX and Rust), reaching the assistive tree on Linux and macOS, with a check on each
+- [x] A description in the interface (TSX and Rust), reaching the assistive tree on Linux and macOS, with a check on each
 - [x] The docs say when to label with the title alone and when to describe; the 400-byte stop on a name taken from content is written down
 - [x] A decision on an empty-state control in the library, with the apps coordinator
 
@@ -49,3 +49,9 @@ The library has no empty-state control today: the apps draw their own. Whether i
 - 2026-12-23T17:54Z Linux is proved (gh-51398814339, 75c712675, arm64): the four checks of the part pass three times. A long status is named by 399 bytes of its text, a long button by all 601.
   - Ready for a joint tree. macOS and x86_64 have not run. The macOS check is a step of the workflow's macOS job, and says UNJUDGED if that machine does not let it read other apps.
 - 2026-12-23T17:54Z checked: The docs say when to label with the title alone and when to describe; the 400-byte stop on a name taken from content is written down
+- 2026-12-23T19:34Z checked: A description in the interface (TSX and Rust), reaching the assistive tree on Linux and macOS, with a check on each
+- 2026-12-23T19:34Z done
+
+## Result
+
+On main in 328cbc054. The description is read from outside the app on Linux (AT-SPI) and on macOS (the system's accessibility interface); kit run 51407557066 and desktop run 51407565533, read job by job (Linux arm64 and macOS).

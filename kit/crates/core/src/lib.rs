@@ -17,8 +17,10 @@ pub mod copies;
 pub mod describe;
 pub mod drag;
 pub mod entries;
+pub mod filters;
 #[cfg(unix)]
 pub mod fs;
+pub mod globs;
 pub mod image;
 pub mod inspect;
 pub mod launch;

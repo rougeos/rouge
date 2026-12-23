@@ -1,11 +1,11 @@
 ---
 id: T542
 title: CI: the backend crate's own unit tests are run by no job
-status: in-progress
+status: done
 owner: t656-app-package
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T18:32Z
+updated: 2026-12-23T19:34Z
 ---
 
 ## Goal
@@ -21,7 +21,7 @@ Also list the other crates of kit's workspace whose tests no job runs, with a li
 ## Done when
 
 - [x] The list of the workspace's crates with tests, and which job runs each
-- [ ] kit-backend-rune's tests in the workflow on both architectures, with the measured time added
+- [x] kit-backend-rune's tests in the workflow on both architectures, with the measured time added
 - [x] Any test that fails when first run is named and fixed or made a task, never skipped silently
 
 ## Log
@@ -41,3 +41,13 @@ Also list the other crates of kit's workspace whose tests no job runs, with a li
 - 2026-12-23T18:11Z The stage is proven by its own command (gh-51402272755, Linux arm64): 42 of 42 in 18 s, the files the build job hands over are the same bytes after it, and a test made to fail fails it.
   - Ready to land from kit/t542-unit-tests. The second item stays open until the workflow itself has run the stage on both architectures.
 - 2026-12-23T18:32Z In the joint tree C (3703f545c). Kit run 51407557066 is the first of the workflow with the stage; its lines are read when it ends.
+- 2026-12-23T19:02Z Tree C's run (51407557066, arm64) ran the stage in the workflow for the first time: backend-tests passed, 44 of 44 tests, 12 s in all.
+  - Its conformance passed too: 260 passes, no failure, one known. x86_64 is still building.
+- 2026-12-23T19:33Z checked: kit-backend-rune's tests in the workflow on both architectures, with the measured time added
+- 2026-12-23T19:33Z The workflow has run the stage on both architectures (run 51407557066, tree C): 44 of 44 tests, 12 s on arm64 and 26 s on x86_64.
+  - Nothing is left here for me: it is done once tree C is on main.
+- 2026-12-23T19:34Z done
+
+## Result
+
+On main in 34845fe51: the backend's own 44 tests run in every build, 12 s on arm64 and 26 s on x86_64 (kit run 51407557066).

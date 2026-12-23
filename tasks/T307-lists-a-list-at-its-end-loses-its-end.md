@@ -1,11 +1,11 @@
 ---
 id: T307
 title: Lists: a list at its end loses its end when width and height change in one step
-status: queued
-owner: unassigned
+status: in-progress
+owner: t674-canvas-zoom
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T06:25Z
+updated: 2026-12-23T20:41Z
 ---
 
 ## Goal
@@ -20,3 +20,23 @@ A list that is at its end stays at its end through any change of its size, in on
 
 - [ ] A check that resizes both ways in one step, seen failing first
 - [ ] Landed on main on a run the coordinator has read
+
+## Log
+
+- 2026-12-23T19:12Z assigned: t674-canvas-zoom
+- 2026-12-23T19:13Z started
+- 2026-12-23T19:14Z First answer under way: is it still there on kit/base-d3 (3818613bc)? A hosted job (gh-51416240199) at scale 1 and 2: the Messages thread at its end through nine changes of the window's size, and the Tasks app started under sway and our compositor, resized as it opens and changed in scale.
+- 2026-12-23T19:35Z The coordinator's word (#7897): make the renderer patch, with a check that fails without it (both painters, scale 1 and 2), and the neighbor case: a list not at its end must not jump to it.
+- 2026-12-23T19:37Z On kit/t307-list-ends at 043eb8e77: the check (part list-ends, both painters, scale 1 and 2) and the proposed renderer patch, kept-end-before-layout-shift.patch, against ebdc7cf0.
+  - The rule reads where the list was before the layout moved its offset with the rows.
+  - The neighbor case is a fault of the same rule: a list short of its end by exactly what the layout moves it by was taken to the end. Read in the code; the trial says whether it shows.
+  - frame_keep_y, which I first thought would do, is reset only by the developer tools.
+  - A hosted trial runs (gh-51420880155): without the patch first, then with it.
+- 2026-12-23T20:03Z First trial (gh-51420880155): with the patch, prototypes, lists, list-top, scroll-place, table-in-view and template pass, 0 failures.
+  - The new check proved nothing: its rows did not wrap in the narrow window, so it passed without the patch too. Mended; it now fails by itself when no row changes height. Second trial, with the Messages prototype beside it: gh-51425912507.
+- 2026-12-23T20:39Z The check proves the fault now (hosted, gh-51428484673, both painters, scale 1 and 2).
+  - Without the patch 16 of its cases fail: both ways smaller, narrower and taller, a height made smaller, many steps.
+  - With the patch 12 of those pass, and the case of a list short of its end passes. Left: both ways smaller ends at its end, but its first frame does not draw the last row. Looking for the reason in the order of the layout and the rule.
+  - lists, list-top, scroll-place, table-in-view and template pass with the patch.
+- 2026-12-23T20:41Z Second form of the patch, on kit/t307-on-main a22a38164 (from today's main): the rows at the end are built in the frame that takes the list there. Not compiled before its trial, gh-51433394590.
+  - The case of a list short of its end proved nothing so far: it passes without the patch too. The check now tries 30 distances.

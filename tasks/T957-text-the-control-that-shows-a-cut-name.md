@@ -1,11 +1,11 @@
 ---
 id: T957
 title: Text: the control that shows a cut name whole collapses a panel sized by its content
-status: in-progress
+status: done
 owner: t131-emoji
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:28Z
+updated: 2026-12-23T20:09Z
 ---
 
 ## Goal
@@ -16,8 +16,8 @@ Found in the dock's folder panel (T780): the panel was 426 by 100 points in plac
 
 ## Done when
 
-- [ ] In a parent that takes its height or its width from its content, a text with the control around it lays out as the same text without it; a check compares the two
-- [ ] Table's and List's cut names look as before
+- [x] In a parent that takes its height or its width from its content, a text with the control around it lays out as the same text without it; a check compares the two
+- [x] Table's and List's cut names look as before
 
 ## Log
 
@@ -37,3 +37,21 @@ Found in the dock's folder panel (T780): the panel was 426 by 100 points in plac
   - The cause, read in the renderer's source and in line with every measurement: a popover is measured against the window, and is then as high as its children's starting sizes. The control's element started at zero (grow, with no minimum).
   - A row counts its width the same way, so a name in a row had no width. A plain box asks its content for its height, so it was never affected. This corrects the cause logged first.
   - That trial still ended as failed, by the check itself: a popover is modal, so the check sees only the one opened last. It now shows them one at a time, in one place; the next trial is running (gh-51406996944).
+- 2026-12-23T18:37Z The hosted trial (gh-51408042647, arm64 Linux) passed: the check fails on the old control and passes on the new one.
+  - Old control: a popover of names in a list is 43 points high in place of 168, one in a grid 43 in place of 135, and the names are drawn over the page below it. A name beside a size in a row is gone.
+  - New control: all nine layouts are the same picture as without it, 0 pixels differ, and the tooltip shows in the popover too.
+  - Table's and List's cut names, and the window with their tooltips: 16 of 16 pictures are the same, byte for byte, before and after. The parts truncate-middle and table-in-view pass.
+  - The trial before it (gh-51406996944) failed by the check: its press outside the popover fell outside the window. No fault of the popover.
+  - Not covered: x86_64, macOS, and the dock's own panel, which can now lose its fixed heights.
+  - Branch kit/t957-cut-tooltip-layout, on kit/joint-k2.
+- 2026-12-23T18:37Z checked: In a parent that takes its height or its width from its content, a text with the control around it lays out as the same text without it; a check compares the two
+- 2026-12-23T18:37Z checked: Table's and List's cut names look as before
+- 2026-12-23T19:34Z The change and its check are in the base of the next joint tree (kit/base-d).
+  - No work is left on my side. What remains is that tree's full run, where I read the lines of cut-text-layout, truncate-middle and table-in-view, and its landing by the coordinator.
+- 2026-12-23T20:08Z done
+- 2026-12-23T20:09Z In the joint tree's full run (51420238207, arm64) the check cut-text-layout passes: 11 of 11 lines, 8 seconds, the two popovers and the row among them.
+  - truncate-middle (29 of 29) and table-in-view (28 of 28) pass too.
+
+## Result
+
+On main in 6cec5d9df: the control that shows a cut name changes nothing in the layout around it; kit run 51420238207 and desktop run 51420244117, read job by job (Linux arm64 and macOS).

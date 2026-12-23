@@ -13,7 +13,8 @@
 //!   maximize                                     set_maximized; answers "configures N"
 //!   decoration                                   set_mode(client_side); answers "configures N decorations M"
 //!   decoration server                            the same, set_mode(server_side)
-//!   shape radius R | drag X Y W H [X Y W H ...] | drag-many N | drag-none | controls X Y | appearance N
+//!   shape radius R | drag X Y W H [X Y W H ...] | drag-many N | drag-none | controls X Y | appearance N |
+//!     disable N                                  (its raw bits: 1 close, 2 minimize)
 //!                                                rouge_window_shape_v1 (the object made on first use;
 //!                                                nothing is committed); answers "ok", or "dead ..." when
 //!                                                the compositor closed the connection
@@ -25,11 +26,15 @@
 //!   cursor RGB                                   a 16x16 cursor of that color, set at each pointer enter
 //!   toplevel ... fullscreen                      set_fullscreen before the first commit
 //!   toplevel ... server                          ask for a server frame before the first commit
-//!   extra N W H RRGGBB [newbind]                 N more windows on this connection, mapped (newbind:
-//!                                                on a second xdg_wm_base); answers "extras N"
+//!   extra N W H RRGGBB [newbind] [child]         N more windows on this connection, mapped (newbind:
+//!                                                on a second xdg_wm_base; child: the window is their
+//!                                                parent); answers "extras N"
 //!   toplevel ... bounds                          its first size within the configure's bounds, if no size
 //!   toplevel ... within                          at each `frame` with no size configured, shrunk into the
 //!                                                last bounds (as a toolkit that keeps within them)
+//!   toplevel ... min=WxH                         set_min_size before the first commit; a size of its own
+//!                                                choice (`bounds`, `within`) is never below it, one it is
+//!                                                asked for is taken as it is (as our apps do)
 //!   popup-at X Y W H RRGGBB [grab SERIAL]        `popup` moved by (X, Y) (xdg_positioner.set_offset)
 //!   popup-up W H RRGGBB                          a popup above the window's point (10, 0), growing up,
 //!                                                that may only slide to stay in view (a menu over a
@@ -268,6 +273,11 @@
 //!   start PATH [left|apart]                      another of these, driven through the socket at PATH, as a
 //!                                                terminal starts a program: "started PID"
 //!   tokens N                                     N tokens asked with no serial: "tokens FIRST LAST"
+//!                                                (With PROBE_CONTROL, a compositor's control socket, each
+//!                                                window opens as one the person asked for: with a token of
+//!                                                its `test_token`. What `start` starts does not have it.)
+//!   extra-gone                                   the last of them goes; answers "extras N"
+//!   asked off|on                                 its windows from now on open without that token, or with it
 //!   activate TEXT                                xdg_activation_v1.activate on the window's surface: "ok"
 //!   still N                                      N commits with nothing new (no buffer, no damage): "ok"
 //!   quit
@@ -279,6 +289,8 @@ use std::{
 
 use std::io::Write as _;
 
+/// `asked off`: windows open without the token of PROBE_CONTROL.
+static UNASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// The last pool file `buffer` made, for `pool-cut`.
 static LAST_POOL: std::sync::Mutex<Option<std::fs::File>> = std::sync::Mutex::new(None);
 
@@ -536,6 +548,8 @@ struct State {
     /// Kept within the bounds at each `frame` (`toplevel ... within`), as a
     /// toolkit that shrinks its window into the room it is told it has.
     within: bool,
+    /// The smallest size it said it takes (`toplevel ... min=WxH`; 0: none).
+    min: (i32, i32),
     /// The order of the events that tell an app about a press and its
     /// window's activation (`order`): kenter, kleave, press, release,
     /// active, inactive (the toplevel's activated state changing). At most
@@ -773,6 +787,13 @@ fn main() {
                 let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None, child: None, many: Vec::new(), draw, fractional };
                 cx.state.use_bounds = flags.contains(&"bounds");
                 cx.state.within = flags.contains(&"within");
+                cx.state.min = flags
+                    .iter()
+                    .find_map(|f| f.strip_prefix("min=")?.split_once('x'))
+                    .map_or((0, 0), |(w, h)| (w.parse().unwrap(), h.parse().unwrap()));
+                if cx.state.min != (0, 0) {
+                    wn.toplevel.set_min_size(cx.state.min.0, cx.state.min.1);
+                }
                 cx.state.bounds = None;
                 // A server frame asked for before the first commit.
                 if flags.contains(&"server") {
@@ -782,6 +803,7 @@ fn main() {
                     wn.decoration = Some(d);
                 }
                 if flags.contains(&"nobuffer") {
+                    cx.asked_for(&wn.surface);
                     cx.state.configured = false;
                     wn.surface.commit();
                     while !cx.state.configured {
@@ -802,6 +824,9 @@ fn main() {
                     let xdg = wm.get_xdg_surface(&surface, &cx.qh, ());
                     let toplevel = xdg.get_toplevel(&cx.qh, ());
                     toplevel.set_title("probe extra".into());
+                    if more.contains(&"child") {
+                        toplevel.set_parent(win.as_ref().map(|w| &w.toplevel));
+                    }
                     let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None, child: None, many: Vec::new(), draw: Draw::One, fractional: None };
                     cx.map(&mut wn, false);
                     extras.push(wn);
@@ -1484,7 +1509,7 @@ fn main() {
             }
             ["shape", rest @ ..] => {
                 let wn = win.as_mut().unwrap();
-                let mgr: RougeWindowShapeManagerV1 = cx.globals.bind(&cx.qh, 1..=2, ()).expect("shape manager");
+                let mgr: RougeWindowShapeManagerV1 = cx.globals.bind(&cx.qh, 1..=3, ()).expect("shape manager");
                 if wn.shape.is_none() && !matches!(rest, ["commit"] | ["destroy"] | ["destroy-toplevel"]) {
                     wn.shape = Some(mgr.get_window_shape(&wn.toplevel, &cx.qh, ()));
                 }
@@ -1536,6 +1561,7 @@ fn main() {
                         };
                         let _ = sh.send_request(request);
                     }
+                    ["disable", n] => sh.unwrap().set_disabled_controls(n.parse().unwrap()),
                     ["commit"] => wn.surface.commit(),
                     ["second"] => {
                         mgr.get_window_shape(&wn.toplevel, &cx.qh, ());
@@ -1939,7 +1965,7 @@ fn main() {
                 let to = if cw > 0 && ch > 0 {
                     Some((cw, ch))
                 } else if cx.state.within {
-                    cx.state.bounds.filter(|(w, h)| *w > 0 && *h > 0).map(|(bw, bh)| (wn.w.min(bw), wn.h.min(bh)))
+                    cx.state.bounds.filter(|(w, h)| *w > 0 && *h > 0).map(|(bw, bh)| (wn.w.min(bw).max(cx.state.min.0), wn.h.min(bh).max(cx.state.min.1)))
                 } else {
                     None
                 };
@@ -2359,7 +2385,7 @@ fn main() {
                     _ => "exec \"$0\" --connect \"$1\"",
                 };
                 let mut c = std::process::Command::new("setsid");
-                c.args(["sh", "-c", script]).arg(me).arg(path).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null());
+                c.args(["sh", "-c", script]).arg(me).arg(path).env_remove("PROBE_CONTROL").stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null());
                 format!("started {}", c.spawn().unwrap().id())
             }
             ["tokens", n] => {
@@ -2375,6 +2401,19 @@ fn main() {
                 cx.roundtrip();
                 let all = std::mem::take(&mut cx.state.tokens);
                 format!("tokens {} {}", all.first().unwrap(), all.last().unwrap())
+            }
+            ["extra-gone"] => {
+                if let Some(wn) = extras.pop() {
+                    wn.toplevel.destroy();
+                    wn.xdg.destroy();
+                    wn.surface.destroy();
+                    cx.roundtrip();
+                }
+                format!("extras {}", extras.len())
+            }
+            ["asked", how] => {
+                UNASKED.store(*how == "off", std::sync::atomic::Ordering::Relaxed);
+                "ok".into()
             }
             ["activate", text] => {
                 let act: XdgActivationV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("xdg_activation_v1");
@@ -3065,6 +3104,25 @@ impl Ctx {
         pool.create_buffer(0, w, h, stride, wl_shm::Format::Xrgb8888, &self.qh, ())
     }
 
+    /// The window about to appear is one the person asked for, if the check
+    /// says so (PROBE_CONTROL): it has the token of a press.
+    fn asked_for(&mut self, surface: &WlSurface) {
+        let Some(path) = std::env::var_os("PROBE_CONTROL").filter(|_| !UNASKED.load(std::sync::atomic::Ordering::Relaxed)) else { return };
+        let token = || {
+            let mut s = std::os::unix::net::UnixStream::connect(path).ok()?;
+            s.write_all(b"{\"cmd\":\"test_token\"}\n").ok()?;
+            let mut line = String::new();
+            std::io::BufRead::read_line(&mut std::io::BufReader::new(s), &mut line).ok()?;
+            let answer: serde_json::Value = serde_json::from_str(&line).ok()?;
+            Some(answer["token"].as_str()?.to_string())
+        };
+        // No answer: the compositor is gone, or takes no more connections.
+        let Some(token) = token() else { return };
+        let act: XdgActivationV1 = self.globals.bind(&self.qh, 1..=1, ()).expect("xdg_activation_v1");
+        act.activate(token, surface);
+        act.destroy();
+    }
+
     /// The initial commit, its configure, then a buffer of the configured
     /// size (or the window's own).
     fn map(&mut self, wn: &mut Win, feedback: bool) {
@@ -3083,9 +3141,11 @@ impl Ctx {
             && let Some((bw, bh)) = self.state.bounds.filter(|(w, h)| *w > 0 && *h > 0)
         {
             // As a toolkit does: its own size, within the bounds.
-            (wn.w, wn.h) = (wn.w.min(bw), wn.h.min(bh));
+            let min = self.state.min;
+            (wn.w, wn.h) = (wn.w.min(bw).max(min.0), wn.h.min(bh).max(min.1));
         }
         self.draw(wn);
+        self.asked_for(&wn.surface);
         if feedback {
             let p: WpPresentation = self.globals.bind(&self.qh, 1..=1, ()).expect("wp_presentation");
             p.feedback(&wn.surface, &self.qh, ());

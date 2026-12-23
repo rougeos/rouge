@@ -5,7 +5,8 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:28Z
+updated: 2026-12-23T19:08Z
+blocked: Ready; it lands with T251, which waits for the owner's answer on the Thai letters.
 ---
 
 ## Goal
@@ -42,3 +43,4 @@ Find which step opens the font, and open it only when a character needs it.
 - 2026-12-23T15:48Z checked: The first Korean line reads our file alone, or the reason why it cannot is written down
 - 2026-12-23T15:48Z checked: Memory of an app with Korean on screen, measured on Linux before and after
 - 2026-12-23T17:28Z Coordinator: ready since 15:48Z at 8497f89e3. It lands with T251, which waits for the owner's answer on the Thai letters. Nothing to do here until then.
+- 2026-12-23T19:08Z blocked: Ready; it lands with T251, which waits for the owner's answer on the Thai letters.

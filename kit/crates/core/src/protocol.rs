@@ -179,6 +179,14 @@ pub struct Batch {
     /// sent when it changes; `Some(None)`: it gives none. The last one before the window is shown
     /// counts (docs/proposals/window-content-size.md).
     pub content_size: Option<Option<crate::backend::ContentSize>>,
+    /// The smallest the app's open window may be made (`<Window minSize>`), in points, sent when it
+    /// changes; `Some(None)`: the app gives none, and the one it declares counts
+    /// ([`crate::backend::window_min_size`]).
+    pub min_size: Option<Option<(f32, f32)>>,
+    /// The size the app's open window is to be first shown at (`<Window initialSize>`), in points,
+    /// sent when it changes; `Some(None)`: the app gives none. It goes over `content_size`, and the
+    /// last one before the window is shown counts.
+    pub first_size: Option<Option<(f32, f32)>>,
     /// The interface runs in development: a `content_size` that comes too late to be used, or one
     /// used while the window's layout was still changing, is said in the app's log.
     pub tells_late_size: bool,
@@ -194,13 +202,19 @@ pub struct WindowControls {
     pub minimizable: bool,
 }
 
+/// `{"width": W, "height": H}`, both finite and above zero.
+fn size(v: &Value) -> Option<(f32, f32)> {
+    let side = |k: &str| v.get(k).and_then(Value::as_f64).map(|s| s as f32).filter(|s| s.is_finite() && *s > 0.0);
+    Some((side("width")?, side("height")?))
+}
+
 /// `{"width": W, "height": H, "is_proportional": bool}`, the last left out when false; anything
 /// that is not a size counts as none (the interface has said so already).
 fn content_size(v: &Value) -> Option<crate::backend::ContentSize> {
-    let side = |k: &str| v.get(k).and_then(Value::as_f64).map(|s| s as f32).filter(|s| s.is_finite() && *s > 0.0);
+    let (width, height) = size(v)?;
     Some(crate::backend::ContentSize {
-        width: side("width")?,
-        height: side("height")?,
+        width,
+        height,
         is_proportional: v.get("is_proportional").and_then(Value::as_bool).unwrap_or(false),
     })
 }
@@ -299,6 +313,8 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
     let loading = v.get("loading").and_then(Value::as_bool);
     let controls = v.get("controls").map(|c| serde_json::from_value(c.clone())).transpose().map_err(|e| format!("controls: {e}"))?;
     let content_size = v.get("content_size").map(content_size);
+    let min_size = v.get("min_size").map(size);
+    let first_size = v.get("first_size").map(size);
     let tells_late_size = v.get("tells_late_size").and_then(Value::as_bool).unwrap_or(false);
     let trace = v.get("trace").filter(|t| !t.is_null()).cloned();
     let input = v.get("input").and_then(|i| {
@@ -362,7 +378,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
         });
     }
     let pixels = crate::image::named_in(&ops);
-    Ok(Batch { seq, notify, animate, ops, answers, trace, input, loading, controls, content_size, tells_late_size, pixels })
+    Ok(Batch { seq, notify, animate, ops, answers, trace, input, loading, controls, content_size, min_size, first_size, tells_late_size, pixels })
 }
 
 /// Encodes a batch in the wire format. The React renderer builds this JSON itself; the Rust
@@ -412,6 +428,13 @@ pub fn encode_batch(b: &Batch) -> String {
             Some(s) => json!({"width": s.width, "height": s.height}),
             None => Value::Null,
         };
+    }
+    let size = |size: Option<(f32, f32)>| size.map_or(Value::Null, |(width, height)| json!({"width": width, "height": height}));
+    if let Some(s) = b.min_size {
+        v["min_size"] = size(s);
+    }
+    if let Some(s) = b.first_size {
+        v["first_size"] = size(s);
     }
     if b.tells_late_size {
         v["tells_late_size"] = json!(true);
@@ -466,6 +489,9 @@ pub enum Event {
         #[serde(flatten)]
         mods: PressMods,
     },
+    /// Assistive technology asked for the node's action at place `n` of `Props::actions`.
+    #[serde(rename = "action")]
+    Action { id: NodeId, n: usize },
     /// The user edited a text input. `seq` counts the user's edits of this field.
     #[serde(rename = "input")]
     Input { id: NodeId, v: String, seq: u64 },
@@ -547,8 +573,23 @@ pub enum Event {
     /// `ArrowDown`, `ArrowLeft`, `ArrowRight`, `Enter`, `Escape`, `Tab`, `Backspace`, `Delete`,
     /// `Home`, `End`, `PageUp`, `PageDown`. `cmd` is the platform's shortcut modifier (Command
     /// on macOS, Control elsewhere). `repeat`: the key was held down and came again by itself.
+    /// `root`: the surface that had the keyboard, by its node, as for [`Event::DisplayScale`].
     #[serde(rename = "key")]
-    Key { key: String, shift: bool, cmd: bool, alt: bool, ctrl: bool, repeat: bool },
+    Key {
+        key: String,
+        shift: bool,
+        cmd: bool,
+        alt: bool,
+        ctrl: bool,
+        repeat: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        root: Option<NodeId>,
+    },
+    /// The person asked for the place before (`back`) or after (`forward`) with something other
+    /// than a key: a mouse's back or forward button, as it goes down. Not sent while another
+    /// button's press is held, nor while a menu or a popover is open.
+    #[serde(rename = "navigate")]
+    Navigate { to: &'static str },
     /// A key named in a node's `keys` prop, pressed while that node or a descendant had focus.
     /// The key does nothing else (the node handles it). Names as for [`Event::Key`].
     #[serde(rename = "keydown")]
@@ -604,9 +645,19 @@ pub enum Event {
     Closing { reason: ClosingReason },
     /// The scale of the display the app's window (or its shell surface) is on, in pixels a point,
     /// 1.5 included: sent when it changes, and as the app connects when it is known already and
-    /// not 1, which is what an app takes it to be until told.
+    /// not 1, which is what an app takes it to be until told. `root`: the surface it is of, by its
+    /// node; none for the one window of an app that has no node for it.
     #[serde(rename = "displayscale")]
-    DisplayScale { scale: f64 },
+    DisplayScale {
+        scale: f64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        root: Option<NodeId>,
+    },
+    /// The person resized the window by an edge or a corner, and has let go: its size now, in
+    /// points. Never for a size the app, the framework or the display server chose, nor for a
+    /// window that is maximized, tiled or full screen.
+    #[serde(rename = "windowresized")]
+    WindowResized { width: f32, height: f32 },
     /// The laid-out size of a node with the `follows_size` prop, in points: after its first layout,
     /// then when it changes. A move is no change, nor is hiding it.
     #[serde(rename = "size")]

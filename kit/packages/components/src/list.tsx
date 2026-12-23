@@ -183,6 +183,13 @@ const Empty = tiwi.text`
   text-tertiary
 `;
 
+// Around the rows, whose scroll view fills the room.
+const CutNames = tiwi(CutTextTooltip)`
+  grow
+  min-h-0
+  w-full
+`;
+
 // The rows start 3 pt in from the list's ends (a content inset, py-[3px]), and the scroll bar's
 // knob at rest is level with the first row and the last (the bar follows a list's content inset;
 // T128). In a sidebar the rows fade toward both ends, as the Sidebar's do (T691).
@@ -651,7 +658,7 @@ export const List: FC<ListProps> = props => {
         {items.length === 0 ? (
           <EmptyLayout role="none"><Empty testID={`${testID}-empty`}>{emptyText}</Empty></EmptyLayout>
         ) : (
-          <CutTextTooltip isEnabled={titleCut === "middle"} testID={testID}>
+          <CutNames isEnabled={titleCut === "middle"} testID={testID}>
             <Scroller
               items={records}
               keyField="key"
@@ -672,6 +679,8 @@ export const List: FC<ListProps> = props => {
                         testID={`${testID}-${r.key}`}
                         aria-label={r.name}
                         aria-selected={r.isSelected}
+                        aria-disabled={r.sel.eq("off")}
+                        pressSelects
                         focusable={false}
                         onPress={(e: { shift?: boolean; cmd?: boolean; alt?: boolean }) =>
                           s.live.current(String(r.key), { shift: !!e?.shift, cmd: !!e?.cmd, alt: !!e?.alt })}
@@ -708,7 +717,7 @@ export const List: FC<ListProps> = props => {
                 </RowFrame>
               )}
             />
-          </CutTextTooltip>
+          </CutNames>
         )}
       </Body>
     </Rows>

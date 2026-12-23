@@ -315,6 +315,8 @@ pub struct Props {
     pub role: Option<Role>,
     /// The accessible name.
     pub label: Option<String>,
+    /// The accessible description: a longer text that assistive technology offers after the name.
+    pub description: Option<String>,
     pub checked: Option<bool>,
     /// Neither on nor off (a checkbox for some of a group); `checked` is then true for styles.
     pub mixed: bool,
@@ -332,6 +334,16 @@ pub struct Props {
     pub sort: Option<SortDirection>,
     /// Several of the options or rows inside may be selected at once (a list or a table).
     pub multiselectable: bool,
+    /// What assistive technology can do with the node beside pressing it, by name, in the order of
+    /// the interface's list ([`crate::protocol::Event::Action`] carries the place in it). Neither
+    /// the pointer nor a key reaches them. None while the node is disabled.
+    #[serde(default)]
+    pub actions: Vec<String>,
+    /// A press selects the node and does nothing else (a list's row). It is then reported as
+    /// selected or not selected, and assistive technology is offered the press only while it is not:
+    /// the platforms ask to take a node out of the selection by pressing it.
+    #[serde(default)]
+    pub press_selects: bool,
     /// Where a list, a scroll area or a multi-line input shows from when it is built, applied
     /// before its first frame is drawn (a thread opening at its end, a table showing the row the
     /// user came back to, a document where it was left). Read when the node is created; later, the
@@ -464,6 +476,9 @@ pub struct Props {
     /// The kind of popup this element opens (`menu`, `listbox`, `dialog`), for assistive
     /// technology; with `expanded`, whether it is open.
     pub popup: Option<String>,
+    /// The key of the element inside that is the active one while this one has the focus (a menu's
+    /// highlighted row), for assistive technology: ARIA's `activedescendant`.
+    pub active_descendant: Option<String>,
     /// Interaction states painted regardless of input (`press`, `focus`), for previews.
     pub force: Option<Vec<String>>,
     /// Drawn in the window's overlay layer, placed against an anchor (`crate::overlay`).

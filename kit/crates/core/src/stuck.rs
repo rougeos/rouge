@@ -314,7 +314,7 @@ mod tests {
         let holders: Vec<_> = (0..MAX_STUCK)
             .map(|_| {
                 let (stuck, held) = (stuck.clone(), Arc::clone(&held));
-                std::thread::spawn(move || stuck.run("t", Duration::from_secs(2), move || drop(held.lock().unwrap().recv())))
+                std::thread::spawn(move || stuck.run("t", Duration::from_secs(2), move || held.lock().unwrap().recv().is_ok()))
             })
             .collect();
         while stuck.count() < MAX_STUCK {

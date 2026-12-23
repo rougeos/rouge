@@ -497,6 +497,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some(l) = &p.label {
         e = e.label(l.clone())
     }
+    if let Some(d) = &p.description {
+        e = e.description(d.clone())
+    }
     if p.mixed {
         e = e.checked_mixed()
     } else if let Some(c) = p.checked {
@@ -519,6 +522,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         // Collapsed is reported as such; an element that does not expand reports neither.
         e = e.expanded(x)
     }
+    if let Some(key) = &p.active_descendant {
+        e = e.active_descendant(key.as_str())
+    }
     if p.invalid {
         e = e.invalid(true)
     }
@@ -530,8 +536,21 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     // A list box's chosen option, a selected tab or toolbar button (the selectable roles).
     // An option reports selected or not (Rune otherwise reads an option it cannot focus as a group).
-    if p.selected || p.role == Some(kit_core::role::Role::Option) {
+    // So does what a press only selects, a table's row.
+    if p.selected || p.press_selects || p.role == Some(kit_core::role::Role::Option) {
         e = e.a11y_selected(p.selected)
+    }
+    // The renderer turns a client's request to take an element out of the selection into a press,
+    // which here would select it alone. With no press offered the request is refused. The pointer's
+    // press stays, and so do the named actions.
+    if p.press_selects && p.selected {
+        e = e.a11y_actions(&[])
+    }
+    for (n, name) in p.actions.iter().enumerate() {
+        e = e.a11y_action(n.to_string(), name.clone(), move |_h: &mut Host, tx: &mut Tx| {
+            emit(Event::Action { id, n });
+            tx.live_only();
+        });
     }
     if p.default_action {
         e = e.default_button()
@@ -821,10 +840,13 @@ fn content(h: &Host, mut parent: El, env: Env) -> El {
 
 pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     // Before the time of the view is counted: the app may answer here (docs/threads.md).
-    crate::display_scale::seen(cx.env().scale);
+    crate::display_scale::seen(h.root, cx.env().scale);
     let t0 = Instant::now();
     h.built.set(0);
     let (width, height) = cx.window_size();
+    if !crate::shell::active() {
+        crate::resized::seen(cx, (width, height));
+    }
     let mut env = Env {
         dark: h.program.dark_override.get().unwrap_or_else(|| cx.system_dark()),
         inactive: h.window_inactive,
@@ -841,9 +863,10 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     // Read here, so the view runs again when it changes (rare: a client connects or leaves).
     crate::ASSISTIVE.store(cx.a11y_active(), std::sync::atomic::Ordering::Relaxed);
     h.env.set(Some(env));
+    h.program.last_env.set(Some(env));
     crate::window::before_build(cx);
     #[cfg(feature = "overlay-surfaces")]
-    crate::popups::before_build();
+    crate::popups::before_build(h);
     // The window's background lands at once when the appearance changes (motion.rs).
     let mut root = if crate::shell::active() {
         // A shell surface: transparent, and as large as the surface's element on the axes the
@@ -867,7 +890,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
         // The window's activation: `inactive:` styles follow it, with no JavaScript render; and
         // leaving the window closes what a press outside would close (activation.rs, T560).
         .on_window_focus(crate::activation::keyboard);
-    root = content(h, root, env);
+    root = content(h, crate::pointer::back_and_forward(root), env);
     // The window's edge, over the content and under what opens over it (shape.rs).
     crate::shape::drawn_in(env.dark);
     if let Some(rim) = crate::shape::rim(cx, env.dark) {
@@ -892,6 +915,8 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     s.built += h.built.get();
     s.last_view_us = us;
     s.last_built = h.built.get();
+    drop(s);
+    crate::rows::note_view(h.root, us, h.built.get());
     root
 }
 

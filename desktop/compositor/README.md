@@ -260,16 +260,21 @@ shares no build with the renderer.
     the output's far edges); the output drawn again in full. A client's last buffer is shown at
     its own scale until it draws a new one, so nothing goes blank. The cascade keeps each window
     inside the usable area while it fits, at a fresh start too.
-  - **Windows after a change** (T361). A window's *home* is the place and size it had before a
+  - **Windows after a change** (T361, T956). A window's *home* is the place and size it had before a
     change first fitted it, with the usable area it was in; a maximized or fullscreen window's
     home is its saved place, not the output. At each change a window is fitted from its home, not
     from what the last change left: each side keeps the home's length if that fits the place
-    area, else it is the area's less 8 points at each end (a new window's rule, T299), and the
+    area, else it is the area's less 8 points at each end, but never less than the smallest size
+    its client said it takes (a new window's rule, T299, T956), and the
     compositor asks the window for that size when it is not the one it has (in the change's one
-    configure, with the bounds). It is placed where a fresh start would place a window of the
+    configure, with the bounds, which are then never less than that size: told less, an app that
+    keeps within its bounds would shrink at the next configure that asks for no size). It is placed where a fresh start would place a window of the
     home's size if nobody has moved or resized it since it was placed (its step in the cascade is
     kept while it does not fit, so that it goes back to it); else at the home's place, at the same
-    fraction of the room around it (a window that overhung an edge keeps its offset). So a window
+    fraction of the room around it. Then it lies whole in the usable area, its bar included, or,
+    on a side whose smallest length is longer than the area, starts at the area's start, so that its
+    title bar is in reach (T956); a window the person had hung over an edge is brought inside too,
+    and is back over it when the area it was in is back. So a window
     fitted at 1.5 is back at its place and size at 1, and of a window of which only one side
     fits, that side is back. A window taken out of a mode goes to its home fitted the same way.
     The home goes when the person moves or resizes the window (where they put it is its place from
@@ -533,7 +538,7 @@ shares no build with the renderer.
   first size does not fit is never held back: it is shown at once at the area's top left (8 points
   in where its fitted size leaves room) and sent one configure for the fitted size, each side on
   its own (a side that fits is kept; one that does not is the area's less 8 points at each end, the
-  bar counted); it shrinks if it obeys and stays as placed if not. The fitted size stays pending
+  bar counted, but never less than the smallest size the client said it takes, T956); it shrinks if it obeys and stays as placed if not. The fitted size stays pending
   until the client acknowledges a configure carrying it, so a configure sent or held back meanwhile
   carries it too; later configures do not repeat it (T299). When the area is shorter than a bar and a point, the output is used
   instead. Its first configure tells it that area's size less 8 points at each end as its bounds, less
@@ -1077,7 +1082,8 @@ shares no build with the renderer.
   `test/toolkits/`, docs/toolkits.md), `test_hold`, `test_focus` (the keyboard on a window by its id, mapped or not) and
   `test_idle` (how often the timer for an unused machine woke, how many requests there are) and
   `test_units` (which unit programs are in and where apps are looked up, for `src/awake.rs`) answer only on
-  the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`.
+  the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`. `test_token` (an activation
+  token for a press made there, so that a check's window opens in front) answers on every headless one.
 
   | Request | Answer |
   | --- | --- |
@@ -1195,6 +1201,8 @@ What a client can and cannot do today:
     to be a layer surface (a piece's own, or its popup) changes nothing; anything else the
     keyboard is on (a window not mapped, a surface of no known role) is no focus, and a window
     unmapped or gone is no longer the focus. A reader ignores keys it does not know.
+  - While windows ask for attention (T511), the state line names their apps:
+    `"attention":[{"app_id":…}]`, each app once, 32 at most. With no such key none asks.
   - The app id and the title are what a client claims, not an identity: any client can call
     itself any app. Control characters (C0 and C1), U+2028 and U+2029 and the explicit
     bidirectional controls (U+202A to U+202E, U+2066 to U+2069) are taken out, then a title is cut
@@ -1310,11 +1318,21 @@ What a client can and cannot do today:
     piece without `keys = system` has no `capsLock` and no key lines.
   - A piece hands the feed's descriptor to nothing it starts: kit's launcher closes it before the
     piece's code runs. A piece not built on the toolkit must do the same.
-- Any client can take the keyboard, and with it the clipboard, by opening a window: a new window
-  is focused when it maps, so that a window the user just opened comes to the front. The rule for
-  a window nobody asked for is the second part of `docs/activation.md`, not built yet. A window is
-  not focused when it maps while a menu or a move holds the input, and a maximize does not raise
-  or activate a window in the background.
+- A client cannot take the keyboard, and with it the clipboard, by opening a window
+  (`src/activation.rs`; `docs/activation.md`). Six new windows still get it:
+  1. one with a good token (below);
+  2. the first of a program that the person's last press started;
+  3. one of the app that press went to, once; not for a press that was typing;
+  4. one of the app that has the keyboard;
+  5. one of an app whose window went with the keyboard, once, within 10 s of the last that went and
+     with nothing pressed since (a splash screen, then the app's window);
+  6. any, when nothing has the keyboard.
+
+  Any other opens directly under the window that has the keyboard, or a dialog directly over its
+  parent, and is marked as asking for attention. A window is not focused when it maps while a menu
+  or a move holds the input, and a maximize does not raise or activate a window in the background.
+  - What stays open: when nothing has the keyboard (after a press on the desktop, or once the last
+    window is closed), any client's new window takes it.
 - An open window comes forward by itself only with an activation token (xdg-activation,
   `src/activation.rs`; the rule and its reasons are in `docs/activation.md`). A token stands for
   the person's last press, a click or a key: it is good once, for at most 10 s, and only while
@@ -1322,18 +1340,16 @@ What a client can and cannot do today:
   same and opens nothing; a window that uses one keeps its place and is marked as asking for
   attention (`attention` in the control socket's `windows`) until it has the keyboard. At most 16
   tokens are kept for a process, whatever its connections, or for an app in a sandbox with all its
-  processes, and 1,024 in all, a minute at most;
-  one that was made for no press goes with its client. No line of the log holds a token.
-- A surface's parents are walked by the compositor, at most 32 of them (`new_subsurface`, state.rs;
-  `surface_parents`).
-- A popup's parents are walked by the compositor, at most 32 of them, and none may repeat
-  (`popup_refused`, state.rs; `popup_parents`).
   processes, and never more than 1,024 in all (a good one then takes the place of one that opens
   nothing), a minute at most; one that was made for no press goes with its client. No line of the
   log holds a token.
   - A program that the app with the last press started after that press asks as that app would: a
     command typed in a terminal (`src/launched.rs`; "Started by another app" in the same note). Who
     started whom is read from `/proc` by a thread of its own, once, when the program connects.
+- A surface's parents are walked by the compositor, at most 32 of them (`new_subsurface`, state.rs;
+  `surface_parents`).
+- A popup's parents are walked by the compositor, at most 32 of them, and none may repeat
+  (`popup_refused`, state.rs; `popup_parents`).
 - A popup's grab (the keyboard and pointer for a menu) needs recent input: the serial of a key or
   button event that this client was sent, among the last 16 and since the keyboard last came to
   it (a client's serials are forgotten when the keyboard focus moves to another client), and the
@@ -2273,6 +2289,10 @@ one, another client's, an enter's, a second use, a later press or key anywhere, 
 client that is not answering) leaves the keyboard and the order as they were and marks the window;
 a token whose window goes, or is shown, before it is used; the mark's end; the limits, and what a
 client that goes leaves behind; and a log at its most detailed that holds none of the tokens given.
+A new window with no token opens under the one with the keyboard, marked, and the feed names its
+app, but for the exceptions, each a case. In every other step the check's windows open as ones the
+person asked for: with `PROBE_CONTROL`, the client gets a press's token from the control socket
+(`test_token`, headless only).
 
 Then the shell's pieces from folders (task T253), in two folders of the check's own
 (`--shell-folders`): the pieces start in their order; the later folder's file replaces the
@@ -2351,7 +2371,11 @@ resized by its client while fitted keeps that size and is not put back; 900x700 
 width and fits its height, fits at 1.5, is as it was at 1.25 again, and is home at 1; a maximized
 or fullscreen window taken out at 1.5 is fitted and is home at 1, and one taken out at 1 is home;
 a reserving piece added at 1.5 and gone leaves the home, and one that stays gives the window its
-size back in the room left. Then
+size back in the room left. Then where a window lies at 2 under a bar of the shell (T956), after the
+change, once its client has chosen its size again (a configure that asks for none) and back at 1:
+one whose smallest height is more than the room, not moved and moved, and one whose smallest width
+is; one as wide as the room, and one a little narrower; one the person hung over a corner; one taken out of maximized, with a size of
+its own and without; one opened at 2. Then
 `scale_cost` prints, without judging it,
 the time of a whole frame at 2560x1600 and 3840x2160, 1.5 nudged, each way (MEASURE lines).
 

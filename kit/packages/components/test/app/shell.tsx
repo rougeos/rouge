@@ -19,8 +19,8 @@
 //               under it that draws but does not (sr-free, #2040c0); the rest is transparent
 //   inspect     a top bar 40 high (#c02040) whose content the inspect interface reads (T543): a text
 //               (si-clock, "12:34"), a button that counts presses (si-press, its label "pressed N"),
-//               and from the first press a square that fades in over 3 s (si-fader), mounted
-//               again at each press
+//               and from the first press a square that fades in over 3 s (si-fader) and one with
+//               no motion (si-plain-N), both mounted again at each press
 //   launcher    a top bar 40 high that never takes the keyboard and starts a program (T511), the
 //               one SHELL_TEST_START gives as JSON (`file`, `args`, `cwd`, `env`): a button that
 //               passes on what lets it come forward for the press (sl-open, 80 wide from 16), and
@@ -137,6 +137,12 @@ const Fader = tiwi.view`
   ease-linear
 `;
 
+// No motion asked for: there at once, and gone at once.
+const Plain = tiwi.view`
+  size-6
+  bg-white
+`;
+
 //
 // Component.
 //
@@ -198,6 +204,7 @@ const InspectBar: FC = () => {
         <Clock testID="si-clock">12:34</Clock>
         <SmallButton testID="si-press" role="button" aria-label={`pressed ${count}`} onPress={() => setCount(c => c + 1)} />
         {count > 0 && <Fader key={count} testID="si-fader" />}
+        {count > 0 && <Plain key={`plain-${count}`} testID={`si-plain-${count}`} />}
       </InspectRow>
     </ShellSurface>
   );

@@ -5,7 +5,7 @@ status: queued
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:27Z
+updated: 2026-12-23T20:41Z
 ---
 
 ## Goal
@@ -18,10 +18,10 @@ What must hold: a script error in one surface leaves the others standing, a surf
 
 ## Done when
 
-- [ ] Two and five surfaces in one process, opened and closed at run time, each with its own layer, size and input, checked under our compositor
-- [ ] An error thrown in one surface's tree takes down that surface only, and it comes back
+- [x] Two and five surfaces in one process, opened and closed at run time, each with its own layer, size and input, checked under our compositor
+- [x] An error thrown in one surface's tree takes down that surface only, and it comes back
 - [ ] The memory of one, two, three and five surfaces in one process measured beside one process each, on the software path and, by the base system's coordinator, on the test PC's GPU
-- [ ] kit/docs/shell-surfaces.md says it, and changes.md has its entry
+- [x] kit/docs/shell-surfaces.md says it, and changes.md has its entry
 
 ## Log
 
@@ -113,3 +113,36 @@ What must hold: a script error in one surface leaves the others standing, a surf
 - 2026-12-23T18:27Z Step 2 is merged with the joint tree k2 (f955ab236, not pushed yet: two hosted jobs of the head before are still going).
   - Menus out of a shell surface (T879) were kept once for the program; each surface has its own now.
   - Found on the way: with a menu open out of the bar, a press on another surface of the same program goes to that surface and leaves the menu open, since the display server ends a menu only for another program's press. Every surface now catches that press. shell-menus has a second surface and three more cases for it.
+- 2026-12-23T18:36Z Step 2 before the merge with k2 (74bb82dc3) is green on arm64: 561 PASS, 0 FAIL, 0 UNJUDGED under our compositor (gh-51405107778), 152 PASS, 0 FAIL on sway (gh-51404980722).
+  - The four frames of the surfaces that stay are sway's: it sends each a new configuration at the same size. Under our compositor they draw none.
+  - A surface that is unmounted is closed now, not hidden: it comes back as fast (a panel 37 ms against 40, a dock 36 against 40).
+  - The merged head a2cc33a06 is pushed; three hosted jobs run on it: gh-51408632911 (the crates' tests, sway), gh-51408649568 (our compositor, with menus out of two surfaces), gh-51408667065 (memory).
+- 2026-12-23T18:51Z The merged head a2cc33a06 under our compositor (gh-51408649568, arm64): every part green but one new check, shell-menus.second.
+  - Menus out of a second surface open, pick and close, and a press on either surface closes a menu open out of the other. What failed is a distance: out of a surface at the bottom of the screen the menu covered its title by 2 points instead of standing 2 off it. The gap goes to the display server as an offset where the title fills its surface, and an offset is not turned round when the menu is turned to open above. Such a menu now asks to open above from the start.
+  - The work is one commit on tree D's base now, branch kit/d-surfaces, not pushed until the job on sway (gh-51408632911) is read.
+- 2026-12-23T18:55Z The merged head a2cc33a06 on sway is green (gh-51408632911, arm64): 423 PASS, 0 FAIL, 3 UNJUDGED that need our compositor; 276 of the core's tests and 45 of the backend's.
+  - Step 2 is pushed as one commit on tree D's base: kit/d-surfaces, 602255a1e. Its one hosted job runs: gh-51412303931 (compiled, the crates' tests, our compositor and the surfaces' parts).
+- 2026-12-23T19:12Z kit/d-surfaces (602255a1e, on base-d2) is green on arm64, gh-51412303931: 323 PASS, 0 FAIL, 0 UNJUDGED, under our compositor and sway, with the crates' tests. The menu above a dock stands 2 points off its title now.
+  - On tree D's newer base it is kit/d-surfaces-2, d65f13097, one commit on base-d3. New there: a menu's items are in the inspect tree under its title in the surface they opened from, and an action on one looks only in the surface it names (T535's readers with several surfaces); a frame asked of a program with no surface is answered at once.
+  - Its one hosted job runs: gh-51415877020.
+- 2026-12-23T19:26Z Step 2 is ready to merge: `kit/d-surfaces-2` at db2a35e17, on `kit/base-d3`.
+  - Job gh-51415877020 ran on d65f13097 (arm64, sway and our compositor): 199 PASS, 0 FAIL, 0 UNJUDGED in shell-menus, several-surfaces, overlay-surfaces, first-size and kept-size; the core's and the backend's tests passed.
+  - The commit after it changes one sentence of the design and was not run.
+  - Memory of 80 surfaces that came and went: 248.3 MB before, 250.6 after 40, 249.4 after 80, so a cost paid once and not a leak.
+  - Not run: x86_64 and macOS (the joint tree's full run). Still open: step 5, the memory and the bar's waits on a graphics card.
+- 2026-12-23T20:09Z The second step is on main in f788a470b: several surfaces in one program, each with its own layer, size, keyboard and menus. Left: the bar and the launcher in one program only after a measure on the test PC's card.
+- 2026-12-23T20:14Z The launcher's own check (T972, gh-51424549417, one run, arm64, drawn by the processor) answers when its first drawing falls: at the start of the session, no more than 5 ms from the bar's own first appearance.
+  - So the 661 ms the bar waited as the launcher first opened is no longer met at a key press in that design: from the key to the screen is 26 ms at the median, 31 at the most, of 20.
+  - Still to be read in one program, on the test PC's card (step 5): the launcher's first drawing now falls where the bar appears.
+- 2026-12-23T20:40Z checked: Two and five surfaces in one process, opened and closed at run time, each with its own layer, size and input, checked under our compositor
+- 2026-12-23T20:40Z checked: An error thrown in one surface's tree takes down that surface only, and it comes back
+- 2026-12-23T20:40Z checked: kit/docs/shell-surfaces.md says it, and changes.md has its entry
+- 2026-12-23T20:40Z The joint tree's run read on both architectures (51420238207 at 87ea5bb0b): 0 FAIL in every part of this task, and the desktop's run 51420244117 is green.
+  - Items 1, 2 and 4 ticked by it. Under our compositor on arm64: several.ours (two, five, two again; a change in one draws nothing in the others), shell-menus (27 lines: a menu, a press and the keyboard of a bar and a dock), program (a part that throws is left out while the bar stays; the bar comes back). x86_64 has no compositor in the workflow, so there the same runs on sway: 18 and 5 lines, 0 FAIL.
+  - Memory, x86_64 on the software path: two surfaces 185 MB, five 195, two again 185; after 40 and 80 more had come and gone 189 and 190.
+  - Item 3 stays open for its second half, the test PC's card, with the bar's waits.
+  - One reading is worse than before: a key in the stand-in launcher held the bar once for 424 ms on arm64 and 332 on x86_64. The five earlier readings said 87 to 128, all on trees from before the renderer moved (907790f88). Nearly all of it is the launcher's painting by the processor. It is read again alone next.
+- 2026-12-23T20:40Z Correction to the last entry: the five earlier readings of a key in the launcher (87 to 128 ms) were not all from before the renderer moved. The fifth, 121 ms in gh-51412303931 at 602255a1e, already had the renderer of today.
+  - So the renderer's move does not explain the 424 and 332 ms. What differs is that these two were read in a full run, after 20 other parts, and the five each in a job of their own. The cause is not known.
+- 2026-12-23T20:41Z Second correction, counted this time: the full run had 17 parts before this one, and the five earlier jobs had 6 to 17, so 'in a job of their own' was wrong and the order explains nothing either.
+  - What is left as a difference is the code between 602255a1e and 87ea5bb0b, or how the full run's machines are set up. The same check runs next at today's main in a hosted job: a reading near 120 ms there points at the machine, one over 300 at the code.

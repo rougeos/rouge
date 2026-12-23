@@ -96,6 +96,30 @@ fn a_windows_content_size_is_given_taken_back_or_left_alone() {
 }
 
 #[test]
+fn a_windows_first_size_is_given_taken_back_or_left_alone() {
+    let size = |s: &str| decode_batch(&format!(r#"{{"seq": 1, "ops": []{s}}}"#)).unwrap().first_size;
+    assert_eq!(size(""), None, "nothing said");
+    assert_eq!(size(r#", "first_size": null"#), Some(None), "none any more");
+    for first_size in [Some(None), Some(Some((740.0, 520.0)))] {
+        let b = Batch { seq: 2, first_size, ..Default::default() };
+        assert_eq!(decode_batch(&encode_batch(&b)).unwrap(), b);
+    }
+}
+
+#[test]
+fn a_windows_smallest_size_is_given_taken_back_or_left_alone() {
+    let size = |s: &str| decode_batch(&format!(r#"{{"seq": 1, "ops": []{s}}}"#)).unwrap().min_size;
+    assert_eq!(size(""), None, "nothing said");
+    assert_eq!(size(r#", "min_size": null"#), Some(None), "none any more");
+    assert_eq!(size(r#", "min_size": {"width": 700, "height": 500}"#), Some(Some((700.0, 500.0))));
+    assert_eq!(size(r#", "min_size": {"width": 0, "height": 500}"#), Some(None), "not a size");
+    for min_size in [Some(None), Some(Some((700.0, 500.0)))] {
+        let b = Batch { seq: 2, min_size, ..Default::default() };
+        assert_eq!(decode_batch(&encode_batch(&b)).unwrap(), b);
+    }
+}
+
+#[test]
 fn a_shared_value_set_by_the_interface_reaches_the_backend() {
     let mut t = kit_core::tree::Tree::default();
     let b = decode_batch(r#"{"seq": 1, "ops": [["sv", "table-1:size", 40]]}"#).unwrap();
@@ -148,8 +172,9 @@ fn rejects_bad_batches() {
 fn encodes_events_as_the_interface_reads_them() {
     let v = |e: Event| serde_json::from_str::<Value>(&e.encode()).unwrap();
     assert_eq!(v(Event::Press { id: 4, mods: Default::default() }), json!({"t": "press", "id": 4}));
-    let held = Event::Key { key: " ".into(), shift: false, cmd: false, alt: false, ctrl: false, repeat: true };
+    let held = Event::Key { key: " ".into(), shift: false, cmd: false, alt: false, ctrl: false, repeat: true, root: None };
     assert_eq!(v(held), json!({"t": "key", "key": " ", "shift": false, "cmd": false, "alt": false, "ctrl": false, "repeat": true}));
+    assert_eq!(v(Event::Navigate { to: "back" }), json!({"t": "navigate", "to": "back"}));
     let mods = kit_core::protocol::PressMods { shift: true, cmd: true, alt: false, count: 1 };
     assert_eq!(v(Event::Press { id: 4, mods }), json!({"t": "press", "id": 4, "shift": true, "cmd": true}));
     assert_eq!(v(Event::Row { id: 2, key: "k".into(), action: 1, mods }), json!({"t": "row", "id": 2, "key": "k", "action": 1, "shift": true, "cmd": true}));
@@ -159,6 +184,7 @@ fn encodes_events_as_the_interface_reads_them() {
     assert_eq!(v(Event::Row { id: 2, key: "k".into(), action: 0, mods: twice }), json!({"t": "row", "id": 2, "key": "k", "action": 0, "count": 2}));
     assert_eq!(v(Event::DoublePress { id: 4 }), json!({"t": "dpress", "id": 4}));
     assert_eq!(v(Event::LongPress { id: 4, mods }), json!({"t": "longpress", "id": 4, "shift": true, "cmd": true}));
+    assert_eq!(v(Event::Action { id: 4, n: 1 }), json!({"t": "action", "id": 4, "n": 1}));
     assert_eq!(v(Event::Input { id: 2, v: "ab".into(), seq: 7 }), json!({"t": "input", "id": 2, "v": "ab", "seq": 7}));
     assert_eq!(v(Event::Submit { id: 2, v: "ab".into(), seq: 7 }), json!({"t": "submit", "id": 2, "v": "ab", "seq": 7}));
     assert_eq!(v(Event::Focus { id: 2, on: true }), json!({"t": "focus", "id": 2, "on": true}));
@@ -194,6 +220,7 @@ fn encodes_events_as_the_interface_reads_them() {
     );
     assert_eq!(v(Event::CutText { req: 6, text: None, rect: None }), json!({"t": "cuttext", "req": 6}));
     assert_eq!(v(Event::Launch(kit_core::launch::Launch::Open { paths: vec!["/a".into()] })), json!({"t": "launch", "kind": "open", "paths": ["/a"]}));
+    assert_eq!(v(Event::Launch(kit_core::launch::Launch::Link { uri: "one:a?b=c".into() })), json!({"t": "launch", "kind": "link", "uri": "one:a?b=c"}));
 }
 
 #[test]

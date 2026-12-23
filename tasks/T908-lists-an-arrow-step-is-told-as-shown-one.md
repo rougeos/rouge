@@ -1,11 +1,11 @@
 ---
 id: T908
 title: Lists: an arrow step is told as shown one to two frames later once the list scrolls
-status: in-progress
+status: done
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:31Z
+updated: 2026-12-23T19:34Z
 ---
 
 ## Goal
@@ -106,3 +106,20 @@ Not known: whether the frame itself is late on the screen, or only the report of
   - input-at-once passes there in all six lines, in behaviour-3, 28 s.
   - x86_64 did not run: nothing in the change depends on the processor.
   - It waits for the landing.
+- 2026-12-23T18:33Z main moved during the full run: it now has the renderer at f17fb003, with new patches in the input path. 51401646096 ran on 432b3e09 and did not see them.
+  - The change is in the joint tree C (3703f545c), unaltered, on the new pin. That tree's full run, 51407557066, is the one that decides.
+  - A hosted job repeats the input parts and the new long-press part on the branch merged with main, e8c1fd7ec (gh-51407843309).
+- 2026-12-23T18:48Z On the renderer main has now (f17fb003), the input parts pass: 173 lines, none fails (gh-51407843309, e8c1fd7ec, arm64).
+  - Press and hold fires after 0.51 s, in four rounds with the change and one without it: the same.
+  - input-at-once passes in the parts' run, and no line of it failed in three more turns.
+  - Two lines are not judged, focus-dismiss and shell-menus: they need our compositor. The joint tree C's run has it (51407557066).
+- 2026-12-23T19:03Z The joint tree C (3703f545c) passes on arm64 and macOS (51407557066); its x86_64 part still runs. I read the logs of the two behaviour jobs that hold my parts, 1,877 lines passed and none failed.
+  - input-at-once: six of six. Keys reach the app 8 ms sooner, clicks 24.
+  - With our compositor: shell-menus 14 and focus 10, all pass. My own job could not judge those two parts.
+  - Four lines are not judged, all of launches, for rights the runner does not give.
+  - What is left is the landing.
+- 2026-12-23T19:34Z done
+
+## Result
+
+On main in f18e71d70: with something moving, a key is answered on the screen after 25 ms where it took 40, a click after 25 where it took 55; kit run 51407557066 and desktop run 51407565533, read job by job (Linux arm64 and macOS).

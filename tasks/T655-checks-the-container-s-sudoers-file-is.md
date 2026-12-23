@@ -1,11 +1,11 @@
 ---
 id: T655
 title: Checks: the container's sudoers file is writable by anyone, so sudo refuses it
-status: queued
+status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T06:37Z
+updated: 2026-12-23T20:41Z
 ---
 
 ## Goal
@@ -17,3 +17,7 @@ No check depends on it today: the ones that wanted root were written around it.
 ## Done when
 
 - [ ] The setup script sets the file's mode, or the line is removed because nothing needs it; which of the two is argued from what the jobs use
+
+## Log
+
+- 2026-12-23T20:41Z started

@@ -67,6 +67,21 @@ fn a_node_for_a_record() {
 }
 
 #[test]
+fn a_row_with_named_actions_that_a_record_disables() {
+    let t = TNode::decode(&json!({
+        "kind": "view", "props": {"role": "row", "actions": ["Open", "Remove"], "press_selects": true},
+        "bind": {"disabled": {"eq": [{"f": "sel"}, {"lit": "off"}]}, "selected": {"f": "isSelected"}},
+        "on": {"press": 0, "actions": [1, 2]}
+    }))
+    .unwrap();
+    assert_eq!(t.on_actions, [1, 2]);
+    let of = |sel: &str| t.props_for(&json!({"sel": sel, "isSelected": false}), 0.0).unwrap();
+    assert!(of("off").disabled && !of("rest").disabled);
+    assert_eq!(of("rest").actions, ["Open", "Remove"]);
+    assert!(of("rest").press_selects && !of("rest").selected);
+}
+
+#[test]
 fn an_image_draws_the_pixels_a_field_names() {
     let image = |fit: &str| {
         TNode::decode(&json!({"kind": "image", "props": {"tw": {"w": 16, "h": 16, "radius": 3}, "image": {"source": {"pixels": 0}, "fit": fit}},
