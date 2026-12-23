@@ -92,6 +92,10 @@ depends:
 # The font preferences (T373): Noto for each script, the Han variant by the
 # text's language (os/docs/fonts.md).
 - rouge/fonts.bst
+# The kinds of file that no app opens by a click: the refusing entry, its
+# program, and the image's list of defaults, derived from the MIME database
+# when the image is composed (T576, os/docs/desktop-entries.md).
+- rouge/not-opened.bst
 # The one update command (rouge-update, T262).
 - rouge/update.bst
 

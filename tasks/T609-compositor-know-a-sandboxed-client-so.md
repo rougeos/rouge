@@ -1,11 +1,11 @@
 ---
 id: T609
 title: Compositor: know a sandboxed client, so that a protocol can be kept from it
-status: queued
-owner: coordinator
+status: in-progress
+owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T06:55Z
+updated: 2026-12-23T09:03Z
 ---
 
 ## Goal
@@ -82,3 +82,8 @@ Lean: 1
   - So the material needs no rule of its own in the table, and this task no longer holds anything back for it. The task stays for the other globals.
   - Added to the design: the time a blur takes must not show in the frame times an app is told (the lesson of Android's Pixnapping, CVE-2025-48561, where a limit on the number of blurs was got around).
   - Sources: thehackernews.com and theregister.com, October 2025; Microsoft's pages on Mica and on system backdrops.
+- 2026-12-23T09:03Z assigned: t369-scroll
+- 2026-12-23T09:03Z started
+- 2026-12-23T09:03Z Started with its design, 2026-12-23. No code before the coordinator has read a page.
+  - The owner has answered: every app may use the blur. So the table's first use is another one: what the session's own pieces may ask that an app may not.
+  - One condition from the owner's question on other systems: the time a blur takes must not show in the frame times an app is told.

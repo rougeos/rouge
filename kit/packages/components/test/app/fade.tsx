@@ -1,6 +1,6 @@
 // The scroll fade (test/fade.py; packages/style/README.md, "Scroll fade"): scrollers of solid
-// black content on white, so that a picture of each reads the fade's length at each end, and a
-// sidebar with the fade for the keyboard's reveal.
+// black content on white, so that a picture of each reads the fade's length at each end, and the
+// Sidebar, which always has the fade.
 //   fd-tall     400 pt tall, 2000 pt of content: the full fade is the cap, 40.
 //   fd-short    250 pt tall: the full fade is 12% of it, 30.
 //   fd-fits     content as tall as the scroller: nothing to scroll, the two minimums.
@@ -9,11 +9,11 @@
 //   fd-inset    its end fade ends 16 pt before the edge (scroll-fade-inset-e-4): clear below.
 //   fd-plain    no fade: hard edges.
 //   fd-x        horizontal, 300 pt wide, 1500 pt of content.
-//   fd-sidebar  a sidebar with the fade, 420 pt tall; fd-flat the same without (the cost
-//               measurement, tests/bench/scroll_fade.py).
-//   fd-win      a unified window, 260 by 300, with a faded sidebar beside the content panel
-//               (fd-win-panel fills the panel); fd-win-flat the same window without the fade,
-//               its pane padded 4 points at the top as an app's is today (T167).
+//   fd-sidebar  a sidebar outside a window, 420 pt tall.
+//   fd-win      a unified window, 260 by 300, with a sidebar beside the content panel
+//               (fd-win-panel fills the panel); fd-win-level the same window, its sidebar with
+//               7 points above its first row, as the Tasks app's (T150, T539).
+// fd-tall and fd-plain are also the cost measurement's (tests/bench/scroll_fade.py).
 import type { FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -33,7 +33,7 @@ const SECTIONS: SidebarSection[] = Array.from({ length: 6 }, (_, s) => ({
 //
 
 interface WinProps {
-  readonly hasFade: boolean;
+  readonly topInset?: number;
   readonly testID: string;
 }
 
@@ -55,7 +55,6 @@ const SidebarPane = tiwi.view`
   w-[150px]
   shrink-0
   h-full
-  ${{ padded: "pt-1" }}
 `;
 
 const Panel = tiwi.view`
@@ -180,12 +179,12 @@ const SidebarBox = tiwi.view`
 //
 
 const Win: FC<WinProps> = props => {
-  const { hasFade, testID } = props;
+  const { topInset, testID } = props;
   return (
     <WindowFrame title="Window" layout="unified" width={260} height={300} testID={testID}>
       <WinBody role="none">
-        <SidebarPane role="none" $padded={!hasFade}>
-          <Sidebar label="Window" sections={SECTIONS} scrollFade={hasFade} testID={`${testID}-sidebar`} />
+        <SidebarPane role="none">
+          <Sidebar label="Window" sections={SECTIONS} topInset={topInset} testID={`${testID}-sidebar`} />
         </SidebarPane>
         <WindowContent><Panel role="group" testID={`${testID}-panel`} /></WindowContent>
       </WinBody>
@@ -212,20 +211,13 @@ const App: FC = () => {
         <InsetFade testID="fd-inset"><TallContent /></InsetFade>
       </Stack>
       <Stack>
+        <Sideways testID="fd-x" horizontal><WideContent /></Sideways>
+        <SidebarBox>
+          <Sidebar label="Fade" sections={SECTIONS} defaultSelected="r0-2" testID="fd-sidebar" />
+        </SidebarBox>
         <Line>
-          <Stack>
-            <Sideways testID="fd-x" horizontal><WideContent /></Sideways>
-            <SidebarBox>
-              <Sidebar label="Fade" sections={SECTIONS} defaultSelected="r0-2" scrollFade testID="fd-sidebar" />
-            </SidebarBox>
-          </Stack>
-          <SidebarBox>
-            <Sidebar label="Flat" sections={SECTIONS} defaultSelected="r0-2" testID="fd-flat" />
-          </SidebarBox>
-        </Line>
-        <Line>
-          <Win hasFade testID="fd-win" />
-          <Win hasFade={false} testID="fd-win-flat" />
+          <Win testID="fd-win" />
+          <Win topInset={7} testID="fd-win-level" />
         </Line>
       </Stack>
     </Page>

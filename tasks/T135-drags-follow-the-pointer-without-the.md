@@ -5,7 +5,7 @@ status: in-progress
 owner: t135-draggable
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T08:30Z
+updated: 2026-12-23T08:43Z
 parent: T115
 ---
 
@@ -376,3 +376,12 @@ Lean: 1
 - 2026-12-23T08:30Z Step 1 is on main (f7017465), and main is merged into step 2's branch: kit/t135-draggable at 6b232d446. Conflicts only where both sides had added lines; main's step 1 was the same bytes as the branch's.
   - On the merged branch the type check is clean and the 13 Node tests pass.
   - The first compile and the second-press check (20261223-081821-77e1, on the commit before the merge) are third in the line.
+- 2026-12-23T08:40Z Step 2 compiles, and its checks pass (remote run 20261223-081821-77e1, Linux arm64, 5a989e90e): kit-core's tests, 103 Node tests, every materials.*, slider.* and follow-slider.* check, the new press-on-track among them, and the screen corners.
+  - Two looks.* checks failed, on main's code as well: my second-press check left the Messages window over the Files rows that they press. It puts the window back now.
+  - The second-press check passed on main's code, where I expected it to fail. So the fault I read in the old code is not shown by a run yet. The check now judges every frame against every input of both presses, and runs again on both.
+  - Next run: 20261223-084044-6fba, with main merged: the full set, the drags pinned at 2 and at 4 processors twice each, the old code with the new check, and pictures of the slider, the window frame and the Materials entries old against new.
+- 2026-12-23T08:43Z Step 3 is written on kit/t135-adopt (5783c37b7), on top of step 2's branch, not compiled or run yet.
+  - The table's column resizing uses Draggable. What is dragged is an element that draws nothing: its place along the header is the column's width, and its handle is the separator's grab zone.
+  - The handles stay in the header cells. An element that stands for the width made moving them out unnecessary, so the header's elements and look are untouched.
+  - Two new checks: the columns at the pointer with an app 40 ms late (header and rows together, no frame behind or going back), and Escape giving the width back.
+  - It runs after step 2's job, one job at a time.
