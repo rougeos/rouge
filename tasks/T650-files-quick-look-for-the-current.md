@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T07:43Z
+updated: 2026-12-23T07:51Z
 waiting: the owner
 parent: T102
 preview: canvas kit/t650-files-quick-look: Quick Look
@@ -126,3 +126,15 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
 - 2026-12-23T07:38Z Kit created T681 for the shared call with a file handle, page, target, cancellation and decoded pixels. Use 1040 × 650 physical pixels at 2× for the current Files and dialog samples. A 2080 × 1300 measurement is a separate larger case.
 - 2026-12-23T07:43Z T675 measured a 24-megapixel JPEG at 975 × 650 on an idle x86_64 machine. Reduced decoding took 92 ms including sandbox startup, compared with 232 ms through the general library. Progressive JPEG took 232 ms and AVIF 261 ms.
   - That leaves only 8 ms of the 100 ms goal for the rest of the ordinary JPEG path. Still needed are the call from JS, concurrent thumbnails, delivery and the first displayed frame. Show the matching thumbnail or a file icon until the right picture arrives.
+- 2026-12-23T07:45Z Kit’s Linux run 20261223-072033-6dc2 on 534e88374 passed pointer, keyboard, held Space, focus and picture changes, including rejecting a late picture. The separate Waiting for the Picture canvas remained blank in light and dark even though the snapshot tool reported success. Kit is investigating.
+  - Stage the shared panel with generated pictures separately. Preserve the current interactive sample until the behavior, appearance and picture changes can be reviewed together. No real file decoding yet.
+- 2026-12-23T07:45Z Preparing the Files sample against T102 at 534e88374 in a separate worktree. The live preview stays on iteration 5. Kit reports that the waiting thumbnail still fails in its own canvas entry.
+  - The staged sample will use generated pictures only. Check the native stamp before any offscreen draw.
+- 2026-12-23T07:46Z Staged the actual Kit QuickLook panel on 534e88374 with generated pictures and a fake picture controller. The shared Space shortcut suppresses repeats. Typecheck passed. No local Mac module matched any of the 38 stamps, so the staged sample was not drawn or activated.
+  - Sent Kit the differences. The current shared panel sits off center, has extra navigation and Open buttons, and lacks the window close light and the 75% Appear motion. Existing previews are unchanged.
+- 2026-12-23T07:47Z Kit agreed to try the Files design directly in its shared Quick Look component on a separate branch. Keep the previous design live. The trial will center the panel, fit smaller windows, retain the normal close control and apply the 75% opening motion only when the panel opens.
+  - The sample omits separate stepping and Open buttons. The final actions and the API are still under review with Kit. The current motion standard otherwise starts at 96%.
+- 2026-12-23T07:50Z The local kit/t650-shared-panel trial passed the focused Files typecheck and git diff --check against T102 at 534e88374. Shared Quick Look centers in the window, shrinks within 16 pt margins and uses the labeled standard close button. The panel starts at 75% for this trial with Appear motion. The sample omits Open and step buttons, retaining their API.
+  - No matching Mac module was available among 38 cached candidates. This is a source check only. Fit, focus, pointer routing, motion and live picture changes await the matching module. The registered preview remains unchanged.
+- 2026-12-23T07:51Z Reviewed the proposed shared component and the Files call site. The header is 44 pt, with 325 pt available for the picture in a full panel. The temporary actions are hidden in this design only.
+  - Requested one matching offscreen build after the cache check. T673 targets main. A hosted T102 run is waiting on the blank thumbnail. Check the window at two sizes and successive pictures without changing the existing previews.

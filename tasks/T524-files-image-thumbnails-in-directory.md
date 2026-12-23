@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T07:43Z
+updated: 2026-12-23T07:44Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t524-files-thumbnails: Image thumbnails
@@ -119,3 +119,5 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
   - No disk cache, owner sample edits, push or workflow.
 - 2026-12-23T07:43Z Reviewed ce101448a. The in-memory queue shares two slots between listings. In the cancellation example a dialog must wait for a closed window’s request to finish. In the one-slot example the busy listing still gets its queued turn, then both newcomers run before its next turn.
   - The seven queue checks used generated inputs. Quick Look will call T681 directly. The 100 ms target with real images and thumbnails competing still needs measurement.
+- 2026-12-23T07:44Z Read the T642 candidate at 6d58b100a against the sample’s ffe7ac33c. Table’s picture column, visible row keys, decodedImage and stable DecodedImage object contract are unchanged. The only Table change is for the optional outline.
+  - The sample keeps its plain edge and matching native host. An outline comparison would require the newer Kit host that draws borders over pictures. No build or sample change.

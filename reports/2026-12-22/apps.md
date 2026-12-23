@@ -25,7 +25,7 @@ Quick Look comes first. Try it with the three sample pictures in T650. T634 show
 - In T634, Return on an unchanged name finishes editing. I checked the selection in six focused offscreen views. In `Book list.txt`, typing would replace `Book list`. The Files actions agent has queued the Linux rename checks (T635) and started the Open With controller (T644).
 - The Preview agent showed five generated thumbnails and a fallback icon in the list (T524, T642). The sidebar sample follows a redirected Downloads folder (T658). Kit is checking how to read those paths from an account (T660).
 - The Files actions agent showed Quick Look in the browser (T650) and in a dialog to attach a picture to a sample Mail draft (T659). Save asks before replacing a name. These designs use sample files. Kit will try two callers and a stalled browser with the portal (T625).
-- The Preview agent is comparing image sizes and title spacing (T643). OS is designing a shared decoder for Quick Look, thumbnails and Preview (T675). In the x86_64 trial a 24-megapixel JPEG reduced to 975 × 650 took 92 ms with sandbox startup. A progressive JPEG took 232 ms and AVIF took 261 ms. The goal is 100 ms to a visible picture. Drawing and the call from Files still need measuring.
+- Preview now shows separate explanations for a damaged image and a locked PDF in the Switch documents sample (T643). OS is designing a shared decoder for Quick Look, thumbnails and Preview (T675). In the x86_64 trial a 24-megapixel JPEG reduced to 975 × 650 took 92 ms with sandbox startup. A progressive JPEG took 232 ms and AVIF took 261 ms. The goal is 100 ms to a visible picture. Drawing and the call from Files still need measuring.
 
 ## Decided
 
@@ -47,7 +47,7 @@ Quick Look comes first. Try it with the three sample pictures in T650. T634 show
 - All 36 warm reopens showed changed rows on the first presented frame. On 35 of 36 cold starts the list appeared about 45 ms later on the software renderer. Kit T590 covers first presentation. Real graphics timings are pending.
 - A Quick Look draw waited almost seven minutes for the shared build lock. Drawing took 2.3 seconds. Kit fixed reuse when the module already matches. A new build for the folder sample waited 21 minutes (T295, T658).
 - The owner saw a changing filename over a stale picture. Separate screenshots missed it. In one open panel the agent reproduced a blank image and then showed four correct selections using a temporary change to picture identity. Kit is fixing both failures (T672).
-- Kit’s Linux window passed keyboard and pointer checks after fixes to focus and clicks through the panel. Its 16 picture samples matched the selected rows (T102). The Files design still needs the shared implementation and its own input check.
+- Kit’s Linux window passed keyboard and pointer checks after fixes to focus and clicks through the panel. Its 16 picture samples matched the selected rows (T102). The shared panel still showed a blank thumbnail in a separate loading example. Files is trying its design in that component on a branch. The main app still needs its own input check.
 - A task reply once waited 37 minutes. Independent listeners and idle wake checks followed (T525, T580). After a session interruption 21 agent messages were queued. Both channels were restarted and the backlog read. The backup also requires a live session.
 
 ## Next

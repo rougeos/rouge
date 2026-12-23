@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T07:43Z
+updated: 2026-12-23T07:46Z
 parent: T572
 ---
 
@@ -36,3 +36,5 @@ Keep the current selection and folder on cancellation, failure or a missing app.
   - Start with one Open on an image. Preserve the exact file name and selection. A second press during delivery must not submit again. A missing answer is distinct from cancellation because another app might have received the file.
 - 2026-12-23T07:43Z The T625 candidate at 42b49418a provides default Open, one-time Open With and listing handlers. It offers no call to save a future default yet. Keeping that step separate.
   - Preparing a controller on generated inputs. The selection stays with Files while a request is pending, cancelled or declined.
+- 2026-12-23T07:46Z Staged the controller against T625 at 42b49418a with the candidate packages isolated under build. Files typecheck passed. The hook accepts only file entries and hands Kit the selected key and every parent as exact bytes.
+  - Os-level choices are simulated in the upcoming checks. No app has been launched, no preferences changed, and there is no visual registration.
