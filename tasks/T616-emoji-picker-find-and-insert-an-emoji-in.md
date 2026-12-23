@@ -5,7 +5,7 @@ status: in-progress
 owner: emoji picker agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T05:12Z
+updated: 2026-12-23T05:16Z
 ---
 
 ## Goal
@@ -38,3 +38,8 @@ Design first, with the owner, in the canvas (design rounds): research, a written
   - The pictures draw stand-ins (a letter and a tone number), never emoji artwork; real glyphs only live, or locally on request.
   - Search measured at 3,813 emoji with made-up names: about 0.24 ms median, 0.46 ms at the 95th percentile, per keystroke.
   - Next: the written study and proposal.
+- 2026-12-23T05:16Z Study, proposal and prototype committed and pushed to kit/t616-emoji-picker (b4fde0568, signed, [skip ci]).
+  - The written study and proposal: kit/docs/proposals/emoji-picker.md.
+  - Ten canvas entries under Prototypes/Emoji picker, all pictured off-screen and looked at.
+  - Checks run: the prototypes' Node tests (48 pass), the components' tests (61 pass), the type check (clean).
+  - Reported to the coordinator; the thread waits for their look at the pictures.

@@ -5,7 +5,9 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T05:14Z
+updated: 2026-12-23T05:18Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -15,6 +17,16 @@ An app's window is presented once with nothing in it before its first content. M
 The owner's rule for Files is that it opens instantly, and a flash of an empty window reads as slower than a window that appears with its content.
 
 To design first, short: what 'has content' means for the framework (the first commit after the launch was delivered and its effects ran, or a sign the app gives), the longest the window is held back before it is shown anyway, and that a close or a second launch during the hold is still served.
+
+## Choice
+
+A window of our apps is first shown with its content, never blank: that is being built (T590), and your rule of 2026-12-22 is its rule. One edge is yours to settle: an app whose start hangs or crashes before it has drawn anything. In a normal start the first content comes about 20 ms after the app begins, so this is only the failure case. The design I had accepted showed the empty window after 1 second, so that the person sees something opened and can close it. That is a blank window, which you said you never want. What should happen then?
+
+1. Nothing is shown until there is content, however long. A start that hangs is then invisible until the dock and the bar show an app that is starting or not responding, which is not built yet (my lean: it is your rule, kept whole)
+2. After 1 second, show the window's frame with its material and its close button, drawn by the framework itself, with no app content: not white, and it can be closed. More to build
+3. After 1 second, show the window as it is, empty, as today: the one case where a blank window is allowed
+
+Lean: 1
 
 ## Done when
 
@@ -73,3 +85,11 @@ To design first, short: what 'has content' means for the framework (the first co
   - no unit cases in the renderer that nobody may run: the proof is our own checks.
   - It lands after T584 step 3, on top of that pin.
 - 2026-12-23T05:14Z The coordinator accepted gate a's design with five additions, written in at 3eadbcde0: what is not held and its checks, release-to-presented measured on its own (16 ms gate), the 1 s bound's cost and the Files cold figure to read, one compositor tried, no renderer unit cases.
+- 2026-12-23T05:16Z For the 1 s bound: the OS coordinator measured Files on real hardware (x86_64, a running session): from the unit's start to its bus name owned, 80 to 84 ms cold (page cache dropped) and 36 ms warm. Nothing yet times the first commit or the first presented frame on the image, so two trace lines are added on our side for the image test to read.
+- 2026-12-23T05:18Z The owner, 2026-12-22, to the coordinator: "One thing for the compositor and our own app framework: I never want to have a window open blank. We need to have UI painted from the first frame. Of course, for 3rd party apps that slightly out of our control. Though Electron on Mac can decide to keep a window hidden until the content is ready. I hope the same thing will be possible for Electron apps on rouge."
+  - This is the rule this task builds, now in the owner's words: every window of our framework is first shown with its content.
+  - It changes one thing the coordinator had accepted an hour before: at the 1 s bound the design showed the window empty. That is a blank window; the edge is put to the owner as a question.
+  - A decision record (D230) is owed with the answer.
+  - Other toolkits' apps are a task of their own (T620).
+- 2026-12-23T05:18Z The first-commit and first-frame trace lines (KIT_TRACE_LAUNCH, shipped build), asked by the coordinator for the image test's cold figure: kit/t590-first-traces at 072ba44af [skip ci], from main. Its remote check waits for my queued T584 job.
+- 2026-12-23T05:18Z asked: A window of our apps is first shown with its content, never blank: that is being built (T590), and your rule of 2026-12-22 is its rule. One edge is yours to settle: an app whose start hangs or crashes before it has drawn anything. In a normal start the first content comes about 20 ms after the app begins, so this is only the failure case. The design I had accepted showed the empty window after 1 second, so that the person sees something opened and can close it. That is a blank window, which you said you never want. What should happen then? (1: Nothing is shown until there is content, however long. A start that hangs is then invisible until the dock and the bar show an app that is starting or not responding, which is not built yet (my lean: it is your rule, kept whole); 2: After 1 second, show the window's frame with its material and its close button, drawn by the framework itself, with no app content: not white, and it can be closed. More to build; 3: After 1 second, show the window as it is, empty, as today: the one case where a blank window is allowed)

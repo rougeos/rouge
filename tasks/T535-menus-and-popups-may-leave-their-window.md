@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T05:13Z
+updated: 2026-12-23T05:16Z
 ---
 
 ## Goal
@@ -456,3 +456,4 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - the compositor's steps;
   - the part at 2 and 4 CPUs.
 - 2026-12-23T05:13Z Run 20261223-051006-82d3 is waiting for a slot: 4th of 4 in the remote machine's line at 05:13Z (two kit jobs at once).
+- 2026-12-23T05:16Z The coordinator started hosted run ci all on 9c49004dd as overflow for the remote queue (#3667). The queued remote job stays; I read the hosted run with kit/tests/tools/ci.
