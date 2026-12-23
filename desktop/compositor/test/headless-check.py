@@ -653,8 +653,9 @@ def unreadable(renderer, target, work):
     and fails the draw: the frame must still be drawn for everyone else, at
     once, without that client's window. A hundred rounds, a new client each
     (a client that reconnects and repeats): no frame lost, frames drawn after
-    each. On OpenGL ES the buffer was uploaded at commit and is not read
-    again: nothing to lose, the client lives on."""
+    each, each failed draw drawn again at once (the frame log's `spared`).
+    On OpenGL ES the buffer was uploaded at commit and is not read again:
+    nothing to lose, the client lives on."""
     rt = os.path.join(work, renderer + "-unreadable")
     os.mkdir(rt, 0o700)
     name = "wayland-unreadable"
@@ -664,7 +665,7 @@ def unreadable(renderer, target, work):
         return sum(words in l for l in open(os.path.join(rt, name + ".log"), errors="replace"))
     try:
         wait_for(lambda: ask(ctl, {"cmd": "frames"})["frames"]["drawn"] >= 1, 2.0)
-        lost0, again0 = count("frame not drawn"), count("drawn again at once without its surfaces")
+        lost0, again0 = count("frame not drawn"), ask(ctl, {"cmd": "frames"})["frames"]["spared"]
         rounds, ended, after = 100, 0, []
         t0 = time.monotonic()
         for k in range(rounds):
@@ -689,7 +690,7 @@ def unreadable(renderer, target, work):
             finally:
                 a.close()
         took = time.monotonic() - t0
-        lost, again = count("frame not drawn") - lost0, count("drawn again at once without its surfaces") - again0
+        lost, again = count("frame not drawn") - lost0, ask(ctl, {"cmd": "frames"})["frames"]["spared"] - again0
         alive = comp.poll() is None
         print(f"    NOTE {renderer}: {rounds} rounds in {took:.1f} s: frames not drawn {lost}, drawn again at once {again}, "
               f"clients ended {ended}, a frame drawn after the cut {sum(after)} of {rounds}", flush=True)

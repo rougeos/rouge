@@ -315,16 +315,6 @@ fn pixman_gfx(size: Size<i32, Physical>) -> Result<HeadlessGfx, String> {
     Ok(HeadlessGfx::Pixman { renderer, fb })
 }
 
-impl Backend {
-    /// The next frame is not held back by the refresh's pacing (headless):
-    /// a failed frame drawn again at once (`Comp::frame_failed`).
-    pub fn draw_at_once(&mut self) {
-        if let Backend::Headless(h) = self {
-            h.last_frame = None;
-        }
-    }
-}
-
 impl Comp {
     pub fn render_headless(&mut self) {
         let frame = self.frame_duration();
@@ -346,17 +336,19 @@ impl Comp {
         let age = h.age;
         let injected = h.fail_renders > 0;
         h.fail_renders = h.fail_renders.saturating_sub(1);
-        let mut failed = None;
+        let (mut failed, mut spared) = (None, None);
         let result = if injected { Err("injected failure (test)".to_string()) } else { match &mut h.gfx {
             HeadlessGfx::Gles { renderer, fb } => {
                 let mut c = compose_gles(renderer, &input, &mut h.shrink, true);
                 failed = c.failed.take();
                 let inner = c.inner.take();
                 let age = if c.whole { 0 } else { age };
-                let mut target = renderer.bind(fb).map_err(|e| e.to_string());
-                target.as_mut().map_err(|e| e.clone()).and_then(|target| {
-                    h.damage.render_output(renderer, target, age, &c.elems, BG).map(|r| (damaged(r.damage), r.states)).map_err(|e| format!("{e:?}"))
-                }).map(|(d, st)| (d, crate::render::merged(st, inner)))
+                let res;
+                (res, spared) = crate::render::draw_sparing(&mut c.elems, |elems| {
+                    let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
+                    h.damage.render_output(renderer, &mut target, age, elems, BG).map(|r| (damaged(r.damage), r.states)).map_err(|e| format!("{e:?}"))
+                });
+                res.map(|(d, st)| (d, crate::render::merged(st, inner)))
             }
             HeadlessGfx::Pixman { renderer, fb } => {
                 // SAFETY: `c` lives only in this arm: its elements go to this
@@ -367,10 +359,12 @@ impl Comp {
                 failed = c.failed.take();
                 let inner = c.inner.take();
                 let age = if c.whole { 0 } else { age };
-                let mut target = renderer.bind(fb).map_err(|e| e.to_string());
-                target.as_mut().map_err(|e| e.clone()).and_then(|target| {
-                    h.damage.render_output(renderer, target, age, &c.elems, BG).map(|r| (damaged(r.damage), r.states)).map_err(|e| format!("{e:?}"))
-                }).map(|(d, st)| (d, crate::render::merged(st, inner)))
+                let res;
+                (res, spared) = crate::render::draw_sparing(&mut c.elems, |elems| {
+                    let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
+                    h.damage.render_output(renderer, &mut target, age, elems, BG).map(|r| (damaged(r.damage), r.states)).map_err(|e| format!("{e:?}"))
+                });
+                res.map(|(d, st)| (d, crate::render::merged(st, inner)))
             }
         } };
         // A failed pass leaves the buffer as it was: the next is drawn whole.
@@ -383,6 +377,9 @@ impl Comp {
         }
         let result = result.map(|(d, st)| (d.is_some(), st));
         let seq = h.seq;
+        if let Some(why) = spared {
+            self.frame_spared(&why);
+        }
         if let Some(why) = failed {
             self.shrink_failed(why);
             // The next frame, at the exact scale; a failed frame's own retry

@@ -232,9 +232,6 @@ pub struct Comp {
     pub render_queued: bool,
     /// Renders that failed in a row: the retry waits longer each time.
     pub render_failures: u32,
-    /// A failed frame is being drawn again at once, without the surfaces of a client that
-    /// ended while it was drawn (`frame_failed`): at most once a turn.
-    pub redrawing: bool,
     /// When the last pass that drew nothing ran (a flood of commits
     /// without damage gets one pass a refresh interval).
     pub last_empty_pass: Option<Instant>,
@@ -471,7 +468,6 @@ impl Comp {
             dirty: true,
             render_queued: false,
             render_failures: 0,
-            redrawing: false,
             last_empty_pass: None,
             callbacks_timer: None,
             overdue_timer: None,
