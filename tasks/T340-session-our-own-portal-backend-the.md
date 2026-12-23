@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T16:53Z
+updated: 2026-12-23T17:05Z
 ---
 
 ## Goal
@@ -91,3 +91,7 @@ Placed behind the session's bar, dock and Settings app.
   - The unit's check passes: ended twelve times in a row, started again twelve times. An earlier run on the shared machine was red for a cause outside the program; the coordinators have it.
   - The scratch in the Linux machine is removed. Nothing is open on the first step.
 - 2026-12-23T16:53Z The first step is on main (07545ae3e), with the later repair of the unit test that hung (7117d8b4f). The branch kit/t340-portal holds nothing more. The next steps (file chooser, Inhibit) start when they are given.
+- 2026-12-23T17:05Z The font's name was wrong, found on the image's side: apps were told Inter 9.75, and no font of ours has that family. The files call it Inter Variable, so an app that followed the portal got a fallback font.
+  - Repaired in 87d298f5c on kit/t340-portal, for the next landing: Inter Variable 9.75 for the interface and for documents. Fira Code was right.
+  - Held against our files with fontconfig: Inter finds none, Inter Variable both, Fira Code its own. Unit tests, clippy and the check without the front end pass (hosted trial gh-51388687699).
+  - From the same finding: on the image, in a real session, a sandboxed app read dark through the front end and this service.

@@ -5,8 +5,8 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:42Z
-blocked: Waiting for T858 and T820, design approval in T797 and both Linux results in 51380399829 by 17:28 UTC. Apply the notification ordering change with the host connection.
+updated: 2026-12-23T18:04Z
+blocked: The queue checks passed. Waiting for T858 and T820, the T797 design review and the actual last-window handoff. Apply the notification ordering change with the host connection.
 parent: T797
 ---
 
@@ -72,3 +72,8 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
 - 2026-12-23T16:33Z The injected notification failure requires a mismatched native module in practice. No retry loop. Match Kit’s updated ordering when connecting the host. Window presentation and exit behavior remain separate.
 - 2026-12-23T16:33Z blocked: Waiting for T858 and T820, design approval in T797 and both Linux results in 51380399829 by 17:28 UTC. Apply the notification ordering change with the host connection.
 - 2026-12-23T16:42Z The shared API budget was exhausted at about 16:40 UTC. Apps received a refusal at 16:41. Kit will report the current run after the 16:49:33 reset so that we avoid duplicate polling. The final results remain unknown.
+- 2026-12-23T16:54Z Queue quit handling landed in dc456757c. The arm64 Files suite in 51380399829 passed 279 tests and skipped the no-helper check. The x86_64 run started. T917 will close queue admission on session end. Native transfer windows still require T820 and T858.
+- 2026-12-23T17:23Z Checked the two unit logs from 51380399829 at 2b074cd70 against the Apps files on main. The five app suites passed 326 checks per Linux target. Two checks for a missing decoder skipped because it was present.
+  - The x86_64 job failed in the separate Kit app-name monitor. Kit confirmed the five-second delay is tracked in T937.
+- 2026-12-23T17:23Z blocked: The queue checks passed. Waiting for T858 and T820, the T797 design review and the actual last-window handoff. Apply the notification ordering change with the host connection.
+- 2026-12-23T18:04Z Kit’s T858 application API is on main in 171946f81. A summary must contain no names. T820 still gates real separate windows and the compositor sign-out change has its own review.

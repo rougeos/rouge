@@ -1,12 +1,11 @@
 ---
 id: T713
 title: Files — Open the selected document once through Kit
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:30Z
-blocked: Kit 51375569159 passed the Apps suites on arm64. A Quick Look failure in Kit prevented x86_64. Waiting for both targets in 51380399829 at 2b074cd70 with the T102 fix. Check by 17:28 UTC.
+updated: 2026-12-23T17:23Z
 parent: T644
 ---
 
@@ -20,7 +19,7 @@ Work on opening once and listing compatible apps only. Changing a default, chang
 
 - [x] Use the Kit API to request the default app, list choices and open once with a chosen app. Only the current request can change the result.
 - [x] Exercise duplicate clicks, selection changes, a renamed or replaced row, a missing app, unreadable preferences and cancellation before and after delivery. Do not automatically retry when delivery is uncertain.
-- [ ] Check against the real Kit package. Land after the relevant Kit support and verified checks. Keep any visible interaction in T644.
+- [x] Check against the real Kit package. Land after the relevant Kit support and verified checks. Keep any visible interaction in T644.
 
 ## Log
 
@@ -88,3 +87,17 @@ Work on opening once and listing compatible apps only. Changing a default, chang
 - 2026-12-23T15:48Z Read both unit logs from 51362524548 at 0a65f4799. The previously failing Kit user manager case now passes on both architectures. All 19 executed jobs passed. The baseline Files suite had 137 passes and one skip on each target. The combined Apps change still awaits 51369992705 and Kit landing.
 - 2026-12-23T16:01Z blocked: Awaiting Kit 51375569159 at 1fb2b3752 on both Linux targets. Check by 17:06 UTC. The previous run passed the app suites on arm64 but failed in Kit Quick Look before the x86_64 checks.
 - 2026-12-23T16:30Z blocked: Kit 51375569159 passed the Apps suites on arm64. A Quick Look failure in Kit prevented x86_64. Waiting for both targets in 51380399829 at 2b074cd70 with the T102 fix. Check by 17:28 UTC.
+- 2026-12-23T16:51Z T921 follows the new T850 candidate for opening a group of documents through a single request. T713 still covers only the original one-document command.
+- 2026-12-23T16:54Z The original one-item command and tests landed in 362f804ce. The next Kit interface T850 changed the native test host to arrays. Five existing cases failed with that package in isolation. T921 is preparing the compatibility change separately for Kit.
+- 2026-12-23T16:54Z blocked: On main in 362f804ce. Verified the Apps sources match 2b074cd70 in run 51380399829. The arm64 app suites passed. Waiting for the x86_64 result by 17:28 UTC before closing this check.
+- 2026-12-23T17:23Z unblocked: Checked the two unit logs from 51380399829 at 2b074cd70 against the Apps files on main.
+  - The five app suites passed 326 checks per Linux target. Two checks for a missing decoder skipped because it was present.
+  - The x86_64 job failed in the separate Kit app-name monitor. Kit confirmed the five-second delay is tracked in T937.
+- 2026-12-23T17:23Z checked: Check against the real Kit package. Land after the relevant Kit support and verified checks. Keep any visible interaction in T644.
+- 2026-12-23T17:23Z done
+
+## Result
+
+Files uses the Kit package to open the selected item once at 362f804ce. Failed starts and uncertain delivery do not trigger an automatic retry.
+
+The recipient was controlled. T644 covers the visible interaction.

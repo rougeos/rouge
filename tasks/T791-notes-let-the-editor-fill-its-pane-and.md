@@ -5,7 +5,7 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:53Z
+updated: 2026-12-23T17:03Z
 waiting: the owner
 parent: T496
 preview: canvas kit/t791-document-text: Components/Document/Document title and text (compare)
@@ -111,3 +111,5 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 Ã
   - That new case was not seen to fail without its repair: the fault was read in the code.
   - The coordinator wants one head for this step and T873: T873's branch takes 9ce552ef7, and nothing more is pushed to `kit/t791-caret`. macOS, x86_64 and the other parts are for the joint tree's full run.
 - 2026-12-23T16:53Z The second step goes into the coordinator's joint tree A, inside T873's head. T873's agent runs one more trial of their own insert before that tree's run starts.
+- 2026-12-23T17:03Z The second step's final head for the joint tree is T873's b45fdbc0b, with main 829a6291c merged. I checked that this step is in it whole.
+  - Their trial passed on the head before that last merge (gh-51387046233). The merge itself, macOS and x86_64 are for the joint tree's full run.

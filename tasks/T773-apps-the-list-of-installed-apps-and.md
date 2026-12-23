@@ -5,7 +5,7 @@ status: queued
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:42Z
+updated: 2026-12-23T17:13Z
 ---
 
 ## Goal
@@ -57,3 +57,7 @@ T625's package (@rouge-kit/apps) already reads the entries to open a file, so th
 - 2026-12-23T16:33Z A start that was asked for and then given up, or that nobody answers for, is now `noAnswer` and no longer `canceled` or `startFailed`: the app may still open (an outside reader's finding). In the branch at 7bc25454e, being compiled.
 - 2026-12-23T16:42Z A check under our compositor is written (launch-token.app, launch-token.app-first): a press in the shell starts an app by its id, and its window is in front with the keyboard, running or not. The lines hold the time from the press.
   - It has not run yet; the full run 51384468087 is its first.
+- 2026-12-23T17:13Z The two red checks of run 51384468087 (launch-token.app, app-first) were the check's own fault, not the code's.
+  - The same head, twice in one hosted job on arm64 (gh-51389948972). With the line written by console.error the whole part passes: answers activated in 9 ms and started, its window after 86 ms.
+  - With process.stderr.write put back, those two fail with no answer, as in the run, and nothing else does.
+  - Why: the check's piece of the shell runs in a worker, whose process.stderr waits for a main thread that is busy drawing. The app's answer was there all along.
