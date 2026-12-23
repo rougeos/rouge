@@ -18,7 +18,8 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App, Others, bar_grab, blurred, find, centre, pointer, window_rect, send_input  # noqa: E402
 from checks import check, not_judged, failures  # noqa: E402
-from behaviour import key, typed, click, node, walk, focused, modclick, chord, in_view, bounds, item_rows, MENU_ROW, wait_for, out  # noqa: E402
+from driving import key, typed, click, modclick, chord, wait_for  # noqa: E402
+from behaviour import node, walk, focused, in_view, bounds, item_rows, MENU_ROW, out  # noqa: E402
 import rings  # noqa: E402
 
 

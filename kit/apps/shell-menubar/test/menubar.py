@@ -61,7 +61,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, COMPONENTS_TEST)
 from kitapp import CLI, NODE, App, centre, find, pointer  # noqa: E402
 from checks import check, failures  # noqa: E402
-from behaviour import typed  # noqa: E402
+from driving import typed  # noqa: E402
 from shell import colour_at, log_tail, near, output_size, pixels, shown_surface, sway, window, window_y_once_moved  # noqa: E402
 
 PROGRAM = os.path.join(KIT, "apps", "shell")

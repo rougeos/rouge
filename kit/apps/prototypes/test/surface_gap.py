@@ -26,7 +26,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App, loadavg  # noqa: E402
 from checks import check, failures, not_judged  # noqa: E402
-from behaviour import typed  # noqa: E402
+from driving import typed  # noqa: E402
 from several_surfaces import shown  # noqa: E402
 from shell import log_tail, output_size  # noqa: E402
 

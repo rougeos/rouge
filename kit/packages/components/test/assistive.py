@@ -39,7 +39,8 @@ sys.path.insert(0, HERE)
 from atspi import Client  # noqa: E402
 from kitapp import App, RUN  # noqa: E402
 from checks import check, failures  # noqa: E402
-from behaviour import click, key, out, typed, wait_for  # noqa: E402
+from driving import click, key, typed, wait_for  # noqa: E402
+from behaviour import out  # noqa: E402
 
 DATA = os.path.join(KIT, "tests", "data", "a11y")
 RESULTS = os.path.join(KIT, "tests", "results")

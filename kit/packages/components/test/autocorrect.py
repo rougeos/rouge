@@ -33,7 +33,8 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import App, find  # noqa: E402
 from checks import check, failures  # noqa: E402
-from behaviour import click, key, typed, walk  # noqa: E402
+from driving import click, key, typed  # noqa: E402
+from behaviour import walk  # noqa: E402
 
 ENV = {
     "DICPATH": os.path.join(HERE, "fixtures", "hunspell"),

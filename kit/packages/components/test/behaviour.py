@@ -14,6 +14,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from kitapp import App, find, centre, pointer, window_rect, send_input  # noqa: E402
 from checks import failures, check, not_judged  # noqa: E402,F401
+from driving import key, typed, click, wait_for, modclick, chord  # noqa: E402,F401
 import interrupted  # noqa: E402
 import rings  # noqa: E402
 import focusring  # noqa: E402
@@ -21,39 +22,11 @@ import chevron  # noqa: E402
 import spacepress  # noqa: E402
 import toolbar_title  # noqa: E402
 
-def key(*names):
-    subprocess.run([os.path.join(KIT, "tests", "lib", "input.sh"), "key", *names], check=True, timeout=10)
-    time.sleep(0.25)
-
-
-def typed(text):
-    subprocess.run([os.path.join(KIT, "tests", "lib", "input.sh"), "type", text], check=True, timeout=10)
-    time.sleep(0.3)
-
-
 def out(a, name):
     # The output's name is "out-<name>=<value>" (never empty, so it does not fall back to its text).
     n = find(a.tree(), f"out-{name}")
     label = n and n.get("label")
     return label[len(f"out-{name}="):] if label and label.startswith(f"out-{name}=") else label
-
-
-def click(a, id):
-    x, y = centre(a, id)
-    pointer("move", int(x), int(y))
-    pointer("click")
-    time.sleep(0.25)
-
-
-def wait_for(pred, tries=12):
-    """`pred()` once it holds, trying for about two seconds (the app's state arrives in a later
-    frame than the input that changed it); its last value otherwise."""
-    for _ in range(tries):
-        v = pred()
-        if v:
-            return v
-        time.sleep(0.15)
-    return pred()
 
 
 def node(a, id):
@@ -864,22 +837,6 @@ def joined_separator_checks(a):
     a.inspect.call("appearance", dark=False)
     time.sleep(0.3)
     print(f"  (joined separator pictures: {d})")
-
-
-def modclick(a, id, mod):
-    """A click with a modifier held (`shift`, `ctrl`: Control is the shortcut modifier on Linux)."""
-    x, y = centre(a, id)
-    pointer("move", int(x), int(y))
-    held = subprocess.Popen(["wtype", "-M", mod, "-s", "700", "-m", mod])
-    time.sleep(0.3)
-    pointer("click")
-    held.wait(timeout=5)
-    time.sleep(0.25)
-
-
-def chord(mod, k):
-    subprocess.run(["wtype", "-M", mod, "-k", k, "-m", mod], check=True, timeout=10)
-    time.sleep(0.25)
 
 
 def in_view(a, list_id, row_id):

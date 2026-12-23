@@ -17,7 +17,8 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App, centre, find, pointer  # noqa: E402
 from checks import check, failures  # noqa: E402
-from behaviour import key, typed, click, node, walk, focused  # noqa: E402
+from driving import key, typed, click  # noqa: E402
+from behaviour import node, walk, focused  # noqa: E402
 
 APP = os.path.join(HERE, "..")
 BUNDLE = os.path.join(APP, "dist", "app.mjs")

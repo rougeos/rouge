@@ -32,7 +32,8 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App, blurred  # noqa: E402
 from checks import check, failures  # noqa: E402
-from behaviour import click, focused, key, node, wait_for, walk  # noqa: E402
+from driving import click, key, wait_for  # noqa: E402
+from behaviour import focused, node, walk  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "panelCommands.mjs")
 DRAFTS = ["d1", "d2", "d3", "d4"]

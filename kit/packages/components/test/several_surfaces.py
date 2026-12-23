@@ -41,7 +41,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import App, CLI, Inspect, NODE, centre, find, pointer, window_rect  # noqa: E402
 from checks import check, failures, not_judged  # noqa: E402
-from behaviour import key, typed  # noqa: E402
+from driving import key, typed  # noqa: E402
 import painter  # noqa: E402
 from painter import COMPOSITOR, ask, pixel, png_rows, wait_for  # noqa: E402
 from shell import colour_at, log_tail, near, output_size, sway, window, window_y_once_moved  # noqa: E402

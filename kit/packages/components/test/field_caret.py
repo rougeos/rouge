@@ -26,7 +26,8 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
-from behaviour import click, key, node, out, typed, wait_for  # noqa: E402
+from driving import click, key, typed, wait_for  # noqa: E402
+from behaviour import node, out  # noqa: E402
 from kitapp import App, centre, pointer, send_input  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "fieldCaret.mjs")

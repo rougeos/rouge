@@ -30,7 +30,8 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import App, find, centre, pointer, window_rect  # noqa: E402
 from checks import check, failures  # noqa: E402
-from behaviour import bounds, click, focused, key, out, wait_for  # noqa: E402
+from driving import click, key, wait_for  # noqa: E402
+from behaviour import bounds, focused, out  # noqa: E402
 
 RED, BLUE, GREEN = (0xc0, 0x30, 0x30), (0x30, 0x50, 0xc0), (0x30, 0xa0, 0x40)
 
