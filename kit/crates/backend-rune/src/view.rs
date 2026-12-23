@@ -57,7 +57,7 @@ fn own_curve(n: &kit_core::tree::Node) -> Option<Curve> {
 /// them out on its way down to it.
 pub(crate) fn way_down(h: &Host, id: NodeId, mut env: Env) -> (Env, Option<Curve>) {
     let tree = h.tree();
-    let follow = |plan: &kit_core::motion::Plan, children: &[NodeId]| kit_core::motion::flow(plan, children.iter().map(|c| tree.nodes.get(c).and_then(own_curve)));
+    let follow = |plan: &kit_core::motion::Plan, children: &[NodeId]| kit_core::motion::flow(plan, children.iter().map(|c| tree.nodes.get(c).and_then(|n| own_curve(n))));
     let (mut above, mut at) = (Vec::new(), id);
     while let Some(n) = tree.nodes.get(&at) {
         above.push((at, n));
@@ -124,7 +124,7 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
         if follows_neighbours(n)
             && let Some(parent) = tree.nodes.get(&n.parent)
         {
-            for s in crate::group_press::neighbours(&parent.children, id, |s| tree.nodes.get(&s).is_some_and(is_group)) {
+            for s in crate::group_press::neighbours(&parent.children, id, |s| tree.nodes.get(&s).is_some_and(|n| is_group(n))) {
                 ver = mix(ver, tree.nodes[&s].props.forced().press as u64 + 1);
             }
         }
@@ -722,7 +722,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         if (fill.is_some() || border.is_some())
             && let Some(parent) = tree.nodes.get(&n.parent)
         {
-            let groups: Vec<_> = crate::group_press::neighbours(&parent.children, id, |s| tree.nodes.get(&s).is_some_and(is_group))
+            let groups: Vec<_> = crate::group_press::neighbours(&parent.children, id, |s| tree.nodes.get(&s).is_some_and(|n| is_group(n)))
                 .into_iter()
                 .map(|s| (s, tree.nodes[&s].props.forced().press))
                 .collect();
@@ -743,7 +743,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = crate::group_press::group(e, id);
     }
     if matches!(n.kind, Kind::View | Kind::Scroll | Kind::ShellSurface | Kind::Window | Kind::Image) {
-        let flow = kit_core::motion::flow(&plan, n.children.iter().map(|c| tree.nodes.get(c).and_then(own_curve)));
+        let flow = kit_core::motion::flow(&plan, n.children.iter().map(|c| tree.nodes.get(c).and_then(|n| own_curve(n))));
         if group {
             crate::group_press::enter(id, p.forced().press);
             crate::group_focus::enter(&n.key, p.forced().focus, p.focusable == Some(true), p.selected);
@@ -834,7 +834,7 @@ fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Optio
 fn content(h: &Host, mut parent: El, env: Env) -> El {
     let tree = h.tree();
     let inh = Inherited::default();
-    let flow = kit_core::motion::flow(&Default::default(), tree.drawn_in(h.root).map(|c| tree.nodes.get(&c).and_then(own_curve)));
+    let flow = kit_core::motion::flow(&Default::default(), tree.drawn_in(h.root).map(|c| tree.nodes.get(&c).and_then(|n| own_curve(n))));
     for c in tree.drawn_in(h.root) {
         parent = child(h, parent, c, &inh, env, flow)
     }

@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T20:05Z
+updated: 2026-12-23T20:52Z
 ---
 
 ## Goal
@@ -70,3 +70,13 @@ It waits on a measurement, the coordinator's condition: conformance timings and 
   - The rule said "clearly more", which three against one does not settle. The runs spread by a quarter to a half of the value, too much for five runs a side.
   - No frame showed an empty row, on any side.
   - Fourth round, started, lists alone, twelve rounds. The rule, set before the figures: one number, the frames' work over four list runs, boxed over main. Slower if over twice the error and over 2 %, at either count. If the error is over 4 %, nothing is decided.
+- 2026-12-23T20:48Z Fourth round, the lists alone, twelve rounds (20261223-200538-13e6). The frames' work over four list runs, boxed over main, by the rule set before it:
+  - At 2 processors: not slower. +1.0 %, error 0.8 %. The control, main over main: +1.2 %, error 1.2 %.
+  - At 4 processors: nothing decided. +4.1 %, error 4.1 %, and the rule allowed an error of 4 %. The control: -1.7 %, error 3.9 %.
+  - Why it does not settle at 4: the same work takes about 0.7 ms in one run and 1.6 in another, on main's module as on the boxed one, as if the processor had two speeds. More runs of the same kind do not mend that.
+  - In size, 4 % of that work is about 0.05 ms a frame.
+  - The condition was the coordinator's, so the decision goes there, with these figures.
+- 2026-12-23T20:52Z The coordinator decided (#8141): it lands with the joint tree now being made, and the undecided figure is written down as undecided.
+  - The figures are in kit/docs/lists.md, "Measuring and checking it".
+  - The lifetime check's notes said it sees the node map kept after a window closes. With small slots it no longer does: such a map is about 0.1 MB by its size, worked out and not measured. Both notes say so now.
+  - The head goes to the coordinator once the merged code is green in its hosted job (gh-51434677902). The full run is the joint tree's.

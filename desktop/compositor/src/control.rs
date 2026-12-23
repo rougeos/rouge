@@ -225,6 +225,9 @@ enum Request {
     /// The focused window's feed (feed.rs): the state lines built so far and
     /// the pieces that have one. Never a line's text.
     Feed,
+    /// The launcher's panel (launcher.rs): how it stands, and how long its last
+    /// openings took, from the key to the screen.
+    Launcher,
     /// Test input, refused unless the check turned it on (headless only).
     /// `slow_frame_ms`: the loop then held that long (at most 5000) after
     /// the click, in the same turn, before anything the click made is sent,
@@ -930,6 +933,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }})
         }
         Request::Feed => json!({"ok": true, "feed": state.feed_report()}),
+        Request::Launcher => json!({"ok": true, "launcher": state.launcher_report()}),
         Request::Material => json!({
             "ok": true, "drawn": state.material_global.drawn, "stats": state.backend.material_stats(),
             "fill": state.backend.material_fills(), "tint": state.tint.by.map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")),

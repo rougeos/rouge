@@ -427,6 +427,10 @@ fn each_surface(c: &Comp, mut f: impl FnMut(&WlSurface, &SurfaceData, f64)) {
     for l in layer_map_for_output(&c.output).layers() {
         l.with_surfaces(|s, d| f(s, d, drawn));
     }
+    // The launcher's, while it is kept off the screen (launcher.rs).
+    if let Some(l) = c.launcher.kept() {
+        l.with_surfaces(|s, d| f(s, d, drawn));
+    }
     if let CursorImageStatus::Surface(s) = &c.cursor_status {
         let own = c.scale();
         crate::render::each_in_cursor_tree(s, |s, d| f(s, d, own));
@@ -635,6 +639,7 @@ impl Comp {
         // new size); every toplevel's bounds; then the usable area, and
         // maximized and fullscreen windows fitted to it (one configure each,
         // bounds included).
+        self.launcher_lay();
         layer_map_for_output(&self.output).arrange();
         let windows: Vec<Window> = self.space.elements().chain(self.unmapped.iter()).cloned().collect();
         for w in &windows {

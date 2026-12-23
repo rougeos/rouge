@@ -29,6 +29,16 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. Saving the app that a person chose for a kind: `saveDefaultApp(kind, appId)`** of `@rouge-kit/apps`
+  (T625; [packages/apps/README.md](../packages/apps/README.md), "Saving the person's choice"). For Settings'
+  Default Apps and "Always open with…".
+  - `saved` was read back. The next file that is opened goes by it.
+  - `choicesUnreadable`: the person's list is damaged. Nothing is written, so that no other choice is lost.
+  - `https` saves the browser for http too.
+  - Two apps that save at the same moment wait for each other, and both choices are kept (T1051).
+    `didOthersChange` says that a program of another maker changed other choices meanwhile.
+  - No reset yet (T575). Build the native module again.
+
 - **Act, in an app that opens files. `launch.paths` holds strings and Buffers: a file whose name is not
   text can be opened** (T663; [app-structure.md](app-structure.md), "Launches").
   - A path that is text is the string it always was. Linux allows names that are not UTF-8: such a path
@@ -68,7 +78,7 @@ Each entry says what changed, and one of:
   Default Apps.
   - The apps, the default and the reason are what `appsForFile` says for a file of that kind.
   - Each kind has a name in the session's language and its endings. The web and mail are in groups of their own.
-  - They only read. Nothing saves a choice yet.
+  - They only read. `saveDefaultApp`, above, saves a choice.
   - Build the native module again.
 - **New. A pinch on the touchpad reaches `onZoom` on our desktop** (T1025). It did on macOS already.
   - Nothing changes in an app that has `onZoom`: a pinch comes as `begin`, `change`s whose `scale`
@@ -76,6 +86,10 @@ Each entry says what changed, and one of:
   - Two fingers only: three and more are the desktop's own gestures, and no app gets them.
   - A pinch stays with the element it began on. It gets its `end` too when the pointer leaves the
     window in the middle of it.
+- **New. A soft hyphen in a text draws a hyphen where a line ends at it** (T958;
+  [component-style.md](component-style.md), "Text"). For a long word of a translation, in text that
+  wraps: `"Wiederherstellungs\u00adpunkte"` breaks as "Wiederherstellungs-" and "punkte". Nothing to
+  change in an app.
 - **New. Which links lead to a folder inside the person's home: `linkedFolders` in `@rouge-kit/fs`**
   (T976; [packages/fs/README.md](../packages/fs/README.md)). `linkedFolders(directory, names,
   { within, signal })` answers for up to 256 links of an open folder. Linux only: on macOS every answer

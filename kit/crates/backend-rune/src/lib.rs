@@ -13,6 +13,11 @@
 // default limit of 128.
 #![recursion_limit = "256"]
 
+/// A line goes to the log in one write (kit_core::lines).
+macro_rules! eprintln {
+    ($($part:tt)*) => { ::kit_core::lines::say(::std::format_args!($($part)*)) };
+}
+
 mod activation;
 mod autocorrect;
 #[cfg(target_os = "linux")]
