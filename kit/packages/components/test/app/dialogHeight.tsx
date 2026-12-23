@@ -1,7 +1,8 @@
 // Dialogs in a window too low for them (test/dialog_height.py, T860): real ones, over the window. A
 // button opens each. Two fit; three ask which app opens a file, with six choices, nine, and nine in
-// long German words; one has its field below a long description, and one is only a long text; two hold a red block, one that fits
-// and one that does not, for the pictures. A list that scrolls is behind them all, at the bottom left.
+// long German words; one has a field that asks for the focus below a long description, one a checkbox
+// there that does not ask, and one is only a long text; two hold a red block, one that fits and one
+// that does not, for the pictures. A list that scrolls is behind them all, at the bottom left.
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -18,7 +19,7 @@ const GERMAN = [
   "Donaudampfschifffahrtsgesellschaftskapitänsmützenverwaltungsprogramm",
   "Bildbearbeitung", "Dateiverwaltung", "Webbrowser", "Terminal", "Notizen", "Kalender",
 ];
-const KINDS = ["bare", "short", "six", "nine", "german", "field", "text", "block", "blockFits"] as const;
+const KINDS = ["bare", "short", "six", "nine", "german", "field", "agree", "text", "block", "blockFits"] as const;
 const LONG_DESCRIPTION = Array.from({ length: 14 }, () => "This sentence is one of many, and all of them have to be read.").join(" ");
 
 type Kind = (typeof KINDS)[number];
@@ -104,6 +105,13 @@ const One: FC<OneProps> = props => {
     return <OpenWith names={GERMAN} remember="Diese Anwendung künftig für alle Textdokumente dieser Art verwenden" onClose={onClose} />;
   }
   if (kind === "bare") return <Dialog title="Empty the Trash?" onConfirm={onClose} onCancel={onClose} testID="dialog" />;
+  if (kind === "agree") {
+    return (
+      <Dialog title="Terms" description={LONG_DESCRIPTION} onConfirm={onClose} onCancel={onClose} testID="dialog">
+        <Checkbox testID="first">I have read this</Checkbox>
+      </Dialog>
+    );
+  }
   if (kind === "text") return <Dialog title="Terms" description={LONG_DESCRIPTION} onConfirm={onClose} onCancel={onClose} testID="dialog" />;
   if (kind === "short" || kind === "field") {
     return (

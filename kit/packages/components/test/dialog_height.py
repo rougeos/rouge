@@ -15,7 +15,8 @@ between them scrolls.
   whether the dialog scrolls, fits, or is a title alone.
 - `.text.keys`: a dialog that is only a long text, the focus on Cancel: Down goes a line, Page Down a
   page, End to the end, and Up, Page Up and Home back; Space presses the button.
-- `.field-at-open`: a field that asks for the focus, below a long description, is in view.
+- `.focus-at-open.*`: below a long description, a field that asks for the focus and a checkbox that is
+  the dialog's first control are in view as the dialog opens.
 - `.fade.*`: a red block that does not fit fades at the end where there is more, and not at the end
   it rests at; one that fits is red to both its edges.
 - `.bar`: the scroll bar shows at the panel's edge once the wheel has moved the content.
@@ -75,11 +76,12 @@ def places(a):
 
 def in_view(a, id):
     """Whether the element is wholly in view: in the middle's box if it is in the middle, else in
-    the panel's."""
+    the panel's; and in the window."""
     tree = a.tree()
     area = "dialog-middle" if find(find(tree, "dialog-middle"), id) else "dialog"
-    b, room = find(tree, id)["bounds"], find(tree, area)["bounds"]
-    return b[1] >= room[1] - NEAR and end(b) <= end(room) + NEAR, [round(b[1] - room[1], 1), round(end(room) - end(b), 1)]
+    b, room, window = find(tree, id)["bounds"], find(tree, area)["bounds"], tree["bounds"]
+    top, bottom = max(room[1], window[1]), min(end(room), end(window))
+    return b[1] >= top - NEAR and end(b) <= bottom + NEAR, [round(b[1] - top, 1), round(bottom - end(b), 1)]
 
 
 def framed(p):
@@ -112,7 +114,7 @@ def fits(a):
 def low(a, kind):
     p = opened(a, kind)
     ok, seen = framed(p)
-    hidden = end(p["last"]) - end(p["dialog-middle"])
+    hidden = end(p["last"]) - end(p.get("dialog-middle", p["window"]))
     check(f"dialog-height.{kind}.in-window", ok and hidden > 20, {**seen, "below_the_fold": round(hidden, 1)})
 
     n = CHOICES[kind]
@@ -143,11 +145,17 @@ def cancel_focused(a, kind):
     return focused(a) == ["dialog-cancel"]
 
 
-def scrolled(a, area, content=None):
-    """How far the area's content is from where it is at rest at the start."""
-    n = find(a.tree(), area)
-    c = find(n, content) if content else n["children"][0]
-    return n["bounds"][1] - c["bounds"][1]
+def scrolled(a):
+    """How far the middle's content is above the middle's top."""
+    n = find(a.tree(), "dialog-middle")
+    return n["bounds"][1] - n["children"][0]["bounds"][1]
+
+
+def scrolled_behind(a):
+    """The same of the list behind the dialog, as drawn: while a dialog is open the tree leaves out
+    what is behind it."""
+    d = a.inspect.call("drawn", ids=["behind", "behind-content"])
+    return d["behind"]["bounds"][1] - d["behind-content"]["bounds"][1]
 
 
 def behind(a):
@@ -155,22 +163,22 @@ def behind(a):
     pointer("move", int(o["x"] + o["width"] - 5), int(o["y"] + 5))
     seen = {}
     for kind in ("text", "short", "bare"):
-        on_cancel, was = cancel_focused(a, kind), scrolled(a, "behind", "behind-content")
+        on_cancel, was = cancel_focused(a, kind), scrolled_behind(a)
         key("Page_Down")
         time.sleep(0.2)
-        seen[kind] = [on_cancel, round(scrolled(a, "behind", "behind-content") - was, 1)]
+        seen[kind] = [on_cancel, round(scrolled_behind(a) - was, 1)]
     check("dialog-height.behind", all(on and near(moved, 0) for on, moved in seen.values()), {"on_cancel_and_moved": seen})
 
 
 def text_keys(a):
     p = opened(a, "text")
-    page, start = p["dialog-middle"][3] * 0.9, scrolled(a, "dialog-middle")
+    page, start = p["dialog-middle"][3] * 0.9, scrolled(a)
     most = p["description"][3] + 8 + 16 - p["dialog-middle"][3]
     at_open, wrong = focused(a), []
     for name, want in (("Down", 40), ("Down", 80), ("Page_Down", min(80 + page, most)), ("End", most), ("Page_Down", most), ("Up", most - 40),
                        ("Page_Up", max(most - 40 - page, 0)), ("Home", 0), ("Up", 0)):
         key(name)
-        now = scrolled(a, "dialog-middle") - start
+        now = scrolled(a) - start
         if abs(now - want) > 1:
             wrong.append([name, round(want, 1), round(now, 1)])
     key("space")
@@ -180,11 +188,12 @@ def text_keys(a):
           {"focus_at_opening": at_open, "room": round(most, 1), "wrong": wrong, "space_closed_it": closed})
 
 
-def field(a):
-    opened(a, "field")
-    wait_for(lambda: focused(a) == ["first"])
-    seen, room = in_view(a, "first")
-    check("dialog-height.field-at-open", focused(a) == ["first"] and seen, {"focused": focused(a), "room": room})
+def at_open(a):
+    for kind in ("field", "agree"):
+        opened(a, kind)
+        wait_for(lambda: focused(a) == ["first"])
+        seen, room = in_view(a, "first")
+        check(f"dialog-height.focus-at-open.{kind}", focused(a) == ["first"] and seen, {"focused": focused(a), "room": room})
 
 
 def picture(a):
@@ -255,10 +264,10 @@ def main():
         a.inspect.call("appearance", dark=False)
         behind(a)
         fits(a)
-        text_keys(a)
         for kind in CHOICES:
             low(a, kind)
-        field(a)
+        at_open(a)
+        text_keys(a)
         pictures(a)
     finally:
         a.stop()

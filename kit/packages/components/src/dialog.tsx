@@ -201,9 +201,9 @@ export const Dialog: FC<DialogProps> = props => {
         <OnMaterial.Provider value={false}>
           <ControlSizeContext.Provider value={DIALOG_SIZE}>
             <Title>{title}</Title>
-            {/* onScroll: an area says how far it is scrolled (native.scroll) only if it is listened to. */}
+            {/* onScroll, measure: without them native.scroll and native.rect have no answer for it. */}
             {hasMiddle ? (
-              <Middle ref={middle} $first={description ? "description" : "body"} onScroll={() => {}} testID={testID && `${testID}-middle`}>
+              <Middle ref={middle} $first={description ? "description" : "body"} measure onScroll={() => {}} testID={testID && `${testID}-middle`}>
                 {description ? <Description>{description}</Description> : undefined}
                 {children ? <Body>{children}</Body> : undefined}
               </Middle>

@@ -31,9 +31,10 @@ def near(a, b):
     return abs(a - b) <= NEAR
 
 
-def row(t, id, mark="box"):
+def row(a, t, id, mark="box"):
     n = find(t, id)
-    b, m = n["bounds"], find(t, f"{id}-{mark}")["bounds"]
+    # The mark is part of its row, so it is not in the tree: its place is asked as drawn.
+    b, m = n["bounds"], a.inspect.drawn(f"{id}-{mark}")["bounds"]
     # The row's height, and where its box's middle is below its top.
     return n, b, round(b[3], 2), round(m[1] + m[3] / 2 - b[1], 2)
 
@@ -47,21 +48,21 @@ def main():
         a.inspect.call("appearance", dark=False)
         t = a.tree()
         for size, (height, _) in SIZES.items():
-            _, _, h, middle = row(t, f"one-{size}")
-            _, _, h2, middle2 = row(t, f"switch-one-{size}", "track")
+            _, _, h, middle = row(a, t, f"one-{size}")
+            _, _, h2, middle2 = row(a, t, f"switch-one-{size}", "track")
             check(f"checkbox-label.one-line.{size}", near(h, height) and near(middle, height / 2) and near(h2, height) and near(middle2, height / 2),
                   {"height": [h, h2], "mark_middle": [middle, middle2], "want": [height, height / 2]})
         heights = {f"{size}-{i}": round(find(t, f"hug-{size}-{i}")["bounds"][3], 2) for size in SIZES for i in range(15)}
         tall = {k: v for k, v in heights.items() if not near(v, SIZES[k.split("-")[0]][0])}
         check("checkbox-label.sized-to-content", not tall, {"rows": len(heights), "taller": tall})
 
-        column = find(t, "column")["bounds"]
+        column = a.inspect.drawn("column")["bounds"]
         right = column[0] + column[2]
         long = [("agree", "large", "box"), ("english-large", "large", "box"), ("word", "large", "box"),
                 ("switch", "large", "track"), ("switch-word", "large", "track"), ("radio-long", "large", "circle"), ("radio-word", "large", "circle")]
         for id, size, mark in long:
             height, line = SIZES[size]
-            n, b, h, middle = row(t, id, mark)
+            n, b, h, middle = row(a, t, id, mark)
             lines = (h - height) / line
             check(f"checkbox-label.wraps.{id}", lines > 0.9 and near(lines * line, round(lines) * line) and near(middle, height / 2)
                   and b[0] + b[2] <= right + NEAR and len(n.get("label") or "") > 55,

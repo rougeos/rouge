@@ -582,8 +582,22 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             }
         });
     }
-    if p.listens(listen::FOCUS_WITHIN) {
-        e = e.on_focus_within_change(move |_h: &mut Host, on: bool, _tx: &mut Tx| emit(Event::FocusWithin { id, on }));
+    // What a dialog gives the focus as it opens may be out of sight in an area that scrolls: the
+    // renderer brings what Tab reaches into view, but not what a modal opens on (T860).
+    let is_dialog = p.overlay.as_ref().is_some_and(|o| o.modal && o.anchor.is_none() && o.at.is_none());
+    let listens_within = p.listens(listen::FOCUS_WITHIN);
+    if listens_within || is_dialog {
+        e = e.on_focus_within_change(move |_h: &mut Host, on: bool, tx: &mut Tx| {
+            if on
+                && is_dialog
+                && let Some(key) = tx.focused().map(str::to_string)
+            {
+                tx.scroll_into_view(key);
+            }
+            if listens_within {
+                emit(Event::FocusWithin { id, on })
+            }
+        });
     }
     if p.listens(listen::HOVER) {
         e = e.on_hover_change(move |_h: &mut Host, on: bool, tx: &mut Tx| {
