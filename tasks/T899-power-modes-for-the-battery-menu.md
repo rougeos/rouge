@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T15:45Z
+updated: 2026-12-23T16:14Z
 parent: T197
 ---
 
@@ -17,3 +17,8 @@ The battery menu's power modes: a service of the image that sets the processor's
 
 - [ ] The chosen mode reaches the processor on the lab machine
 - [ ] A person in the background is refused
+
+## Log
+
+- 2026-12-23T16:14Z OS coordinator: comes before T897 now, because it needs no answer of the owner's. The same agent takes it as soon as T896 only waits.
+  - The mode is not remembered over a restart for now: whether it should be is one of the later questions of T197.

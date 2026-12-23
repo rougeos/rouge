@@ -132,9 +132,13 @@ What the menu bar's status items and Settings need from the base (T197, designed
 
 The folders of the image's own apps, the second half of T756 (since 2026-12-23): Files and our other apps get `data`, `cache` and `tmp` of their own from the launcher that starts them, as Flatpaks have since that day. Files waits for it (T891). It lands after the desktop's pin (T704), whose opener gives an opened app the person's own folders back.
 
-The picture of the song that plays (T882): the desktop's small program that reads an app's picture file safely needs a socket and a unit of ours, and both outside readings. After the portal service (T341).
+The picture of the song that plays (T882): the desktop's small program that reads an app's picture file safely needs a socket and a unit of ours, and both outside readings. Being prepared since 2026-12-23 on a branch from the desktop's next pin; it lands after the portal service (T341).
 
-A stalled download no longer costs a run (T877, since 2026-12-23): on that day one stopped download cost a run on `main` its result after 100 minutes. It goes beside the bricks, because every landing waits on these downloads.
+The kernels' options, each batch in one build, since a change of the kernel compiles it whole. The Mac variant's (T840, with T601 and T604): a third fewer modules, the Touch Bar's panel, the built-in wired network of several Macs, the fast protocol for USB drives. It is read and lands after T602's firmware reader. The same USB protocol, off on every image until now, and two common wired network chips on aarch64 go into the generic kernels with their next change (T905).
+
+A photo saved as progressive takes 240 ms in Quick Look where a usual one takes 91 (T907): the passes that are not shown can be left out. Small, and it only makes a brick better, so it waits for a free hour.
+
+A stalled download no longer costs a run: on `main` since 2026-12-23 (T877), after one stopped download had cost a run its result after 100 minutes. The test image now takes 21 seconds to fetch and not over two minutes. After it, by the same agent: the check that two builds are the same, which has not finished since 2026-12-19 (T264).
 
 Task Manager ships with the desktop, in the image (the owner, T787, 2026-12-23). It needs no service: it reads its own account's running apps from the kernel's groups. It goes in with the desktop's pin that first has the app (T853).
 

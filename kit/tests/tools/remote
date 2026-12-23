@@ -2,11 +2,11 @@
 """An agent's own jobs, from a worktree: on the remote build machine, or with --hosted on one of
 GitHub's hosted runners (kit/docs/remote.md, "Which place").
 
-    kit/tests/tools/remote run BRANCH -- COMMAND...    runs COMMAND in kit/ of BRANCH (as pushed to
+    kit/tests/tools/remote run BRANCH -- 'COMMAND'     runs COMMAND in kit/ of BRANCH (as pushed to
                                                        origin), in the workflow's Fedora container on
                                                        the machine; prints its output as it comes and
                                                        exits with its status
-    kit/tests/tools/remote start BRANCH -- COMMAND...  the same, but returns at once with a run id
+    kit/tests/tools/remote start BRANCH -- 'COMMAND'   the same, but returns at once with a run id
     kit/tests/tools/remote suite BRANCH JOB            runs what the workflow's job JOB runs (unit,
                                                        behaviour, pictures, conformance), after its
                                                        build job; waits like `run`
@@ -40,6 +40,8 @@ $KIT_JOB_FILES come back with it, in build/hosted-jobs/ID/files.
                                        in the branch's name and its owner on the board
 
 Waiting runs take a slot in the order they were started, a landing's proof first (T540).
+
+COMMAND is a bash command as one quoted string, with no `bash -c` in front; several words are refused.
 
 A started run lives on the machine: it goes on when this computer sleeps or this command is killed,
 and its output and status stay readable (`wait`, `log`) for 14 days.
@@ -956,8 +958,13 @@ def main():
             rest = []
     if cmd in ("run", "start"):
         if len(rest) < 3 or rest[1] != "--" or (o and not o.get("hosted")) or (proof and o):
-            print(f"usage: remote {cmd} [--proof | --hosted [--rust] [--x86_64] [--as NAME] [--task ID]] BRANCH -- COMMAND...", file=sys.stderr); return 2
-        command = " ".join(rest[2:]) if len(rest) > 3 else rest[2]
+            print(f"usage: remote {cmd} [--proof | --hosted [--rust] [--x86_64] [--as NAME] [--task ID]] BRANCH -- 'COMMAND'", file=sys.stderr); return 2
+        # Several words would reach the shell without their quotes: `bash -c SCRIPT` ran only the script's
+        # first word (T886: a lone `set` printed the container's variables in a public log, 2026-12-23).
+        if len(rest) > 3:
+            print(f"remote: not started: {len(rest) - 2} words after `--`, whose quotes would be lost: give the command as one "
+                  "quoted string, with no `bash -c` in front", file=sys.stderr); return 2
+        command = rest[2]
         if o:
             rid = hosted_start(rest[0], command, o)
             if not rid:

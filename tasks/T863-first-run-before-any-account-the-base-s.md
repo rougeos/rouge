@@ -5,7 +5,7 @@ status: in-progress
 owner: first-run agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T15:40Z
+updated: 2026-12-23T15:49Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -89,3 +89,4 @@ The building starts the same way for both answers.
 - 2026-12-23T15:40Z The second container trial passes. Four answers given in a burst are seen, listed and applied in 326 ms by one run; a single change in 332 ms.
   - Bad files (empty, a link, 200 MB) are moved aside and named. With no area, a new language, zone or name is refused.
   - Pushed to base/computer-answers for its first run: the TEST image and the test CA1 only.
+- 2026-12-23T15:49Z For the size review: the image carries 24 MB of languages in old character sets (174 entries that are not UTF-8), which nothing of ours uses. Left as they are.
