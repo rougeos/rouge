@@ -31,7 +31,7 @@ The framework's files are the image's own, copied from the same artifacts and co
 
 ### When they are built
 
-In the image job of a base run, after the image. The repository is kept in the cache of our elements, so a run that changes neither the framework's pin nor these files does not build them again.
+In the image job of a base run, with the image. When all three are built they take 33 s of build time on x86_64 and 21 s on aarch64 (base run 51271050809), and checking the repository out and packing it takes 3 to 4 s in every run. The repository is kept in the cache of our elements, so a run that changes neither the framework's pin nor these files does not build them again.
 
 ## The source in an account
 
@@ -105,6 +105,8 @@ DL1 to DL3, in the integrity group `memory` (`os/tests/integrity.py`, `os/tests/
 
 The platform in these tests is a **stand-in** made from the machine's own libraries, under the stock platform's name. It proves the delivery, not that the stock platform has everything an app needs.
 
+Tried once by hand on the stock Platform 26.08 from Flathub (aarch64, 2026-12-23, in a VM): the TEST app starts and draws its window, Node and the module load from the extension, and libcares from its `lib` folder.
+
 ## What a real app's element changes
 
 `test-app.bst` with these differences:
@@ -113,6 +115,10 @@ The platform in these tests is a **stand-in** made from the machine's own librar
 - its id is `com.rougeos.<Name>`;
 - the framework's packaging command replaces `os/files/delivery/app-files.mjs`, a stand-in for it;
 - any permission beyond a window and the graphics card is declared by the app and has to pass the ceiling ([flatpak-ceiling.md](flatpak-ceiling.md)).
+
+## Known
+
+- **A second start of an open app does nothing a person can see** (T661). It exits 1 with one line, `… is held on the session bus by a process that could not be read: nothing was sent to it`. No second window opens, and the open one does not come forward.
 
 ## Not built
 
