@@ -605,25 +605,30 @@ def many():
 
 
 def without_end():
-    """A full folder, written to without end: the helper follows, at a tenth of a core at most."""
+    """A full folder, written to without end: the helper follows, and its thread keeps to its share, an
+    eighth of a tenth of a core with this many folders."""
     root = fresh()
     usr, site, persons, flatpak = folders_of(root)
     text = translated("Large")
     for i in range(1900):
         put(f"{persons}/large-{i}.desktop", text)
     h = Helper(root)
-    got, _, _ = h.names_once(lambda n: len(n) == 1000)
+    is_read, _, _ = h.names_once(lambda n: len(n) == 1000)
     writer = Writer(lambda i: put(f"{persons}/churn.desktop", entry(f"Churn {i}")))
     time.sleep(1)
-    cpu, t, followed = h.cpu(), time.monotonic(), []
-    while time.monotonic() - t < 20:
-        names = h.names(0.5)
-        followed += [int(names["churn"].split()[1])] if names else []
+    # Followed by a file beside it: one put in place again and again may be missed by every listing,
+    # as each time it goes to another place in the folder.
+    cpu, t, told = h.cpu(), time.monotonic(), []
+    while time.monotonic() - t < 15 and None not in told:
+        put(f"{persons}/beside.desktop", entry(f"Beside {len(told)}"))
+        got, took, _ = h.names_once(lambda n: n.get("beside") == f"Beside {len(told)}", 20)
+        told.append(took if got else None)
     share = (h.cpu() - cpu) / (time.monotonic() - t)
     writer.stop()
     last, took, _ = h.names_once(lambda n: n.get("churn") == f"Churn {writer.count - 1}", 20)
-    report(got and share < 0.12 and len(followed) >= 2 and followed == sorted(set(followed)) and last, "written-to-without-end",
-           f"{share:.1%} of a core, {len(followed)} lines in 20 s, the last of {writer.count} files named {took:.1f} s after it")
+    report(is_read and share < 0.03 and None not in told and last, "written-to-without-end",
+           f"{share:.1%} of a core, {len(told)} changes beside it told in {max((x or 20 for x in told)):.1f} s at most, "
+           f"the last of {writer.count} files named {took:.1f} s after it")
     h.end()
 
 
