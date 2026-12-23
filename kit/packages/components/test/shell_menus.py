@@ -18,6 +18,8 @@ opens in a surface of its own.
 - `shell-menus.alone`: a menu that is not a menu bar's opens, picks and closes the same way;
 - `shell-menus.scale`: the display's scale changed with a menu open: it closes, the window has the
   keyboard, and the next one opens;
+- `shell-menus.opaque`: nothing shows through the menu's material, light and dark: a pixel of it is
+  the same over the dark desktop as over the white window;
 - `shell-menus.hidden`: the bar taken away with a menu open: the menu goes with it, the window has the
   keyboard; brought back, its menu opens and picks. ROUNDS times;
 - `shell-menus.alive`: through all of it the app was started once, and nothing logged a protocol
@@ -237,6 +239,29 @@ def main():
         ask(ctl, {"cmd": "set_scale", "scale": 1})
         wait_for(shown, 10)
         check("shell-menus.scale", p and shut and back and p2 and got == ["file-one"], {"place": p, "closed": shut, "keyboard": back, "then": p2, "picked": got})
+
+        # At scale 2 the menu lies over the window, at 1 over the desktop: its material is one color.
+        tones = []
+        for scale in (1, 2):
+            ask(ctl, {"cmd": "set_scale", "scale": scale})
+            time.sleep(1)  # the bar, made again at the new scale
+            wait_for(shown, 10)
+            for look in ("light", "dark"):
+                bar_inspect.call("appearance", dark=look == "dark")
+                time.sleep(0.5)
+                bare = picture()
+                p = opened()
+                time.sleep(0.6)  # the menu's fade
+                at = [round(v * scale) for v in (p[0] + p[2] - 10, p[1] + p[3] / 2)]
+                tones.append((look, scale, tuple(pixel(bare, *at)), tuple(pixel(picture(), *at))))
+                key(ESC)
+                closed()
+        bar_inspect.call("appearance", dark=False)
+        ask(ctl, {"cmd": "set_scale", "scale": 1})
+        wait_for(shown, 10)
+        apart = lambda a, b: max(abs(x - y) for x, y in zip(a, b))
+        pairs = [(a, b) for a in tones[:2] for b in tones[2:] if a[0] == b[0]]
+        check("shell-menus.opaque", all(apart(a[2], b[2]) > 100 and a[3] == b[3] for a, b in pairs), {"look, scale, under it, the menu": tones})
 
         rounds = []
         for _ in range(ROUNDS):
