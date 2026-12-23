@@ -11831,7 +11831,9 @@ STEP_SECONDS = {
     "popup_keyboard": (19, 19),
     # T448: measured on run 51007547152 (16.5 s pixman, 16.7 s gles).
     "corner_grips": (17, 17),
-    "window_align": (24, 0),
+    # T451: 22.3 s pixman on run 51265318314; the rule draws nothing, so it
+    # returns at once with gles.
+    "window_align": (23, 0),
     # T448, second round: 47.9 s pixman, 48.6 s gles on run 51032730457; the
     # tint's three pictures a scale since, about a second in all.
     "grip_band": (50, 50),
