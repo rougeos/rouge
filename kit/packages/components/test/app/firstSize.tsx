@@ -6,6 +6,8 @@
 // FIRST_SIZE_DOCUMENT: the document's own size (`864x540`), given to the window
 //   (`initialContentSize`, smaller in proportion where the screen has no room). None: the window
 //   opens at the app's first size.
+// FIRST_SIZE_KNOWN_MS: the document's size is known only that long after the first render, as when it
+//   is read from the file (default 0). The box is there from then on.
 // FIRST_SIZE_MAKE_MS: how long a picture takes to make (default 20).
 // FIRST_SIZE_OUT: a JSON line for each render and each picture.
 import { appendFileSync } from "node:fs";
@@ -20,6 +22,7 @@ import { tiwi } from "@rouge-kit/style";
 
 const [WIDTH, HEIGHT] = (process.env.FIRST_SIZE_DOCUMENT ?? "").split("x").map(Number);
 const DOCUMENT: ContentSize | undefined = WIDTH && HEIGHT ? { width: WIDTH, height: HEIGHT, isProportional: true } : undefined;
+const KNOWN_MS = Number(process.env.FIRST_SIZE_KNOWN_MS ?? 0);
 const MAKE_MS = Number(process.env.FIRST_SIZE_MAKE_MS ?? 20);
 const OUT = process.env.FIRST_SIZE_OUT ?? "";
 
@@ -58,8 +61,15 @@ const Viewer: FC = () => {
   const box = useRef<HostNode>(null);
   const size = useViewSize(box, { when: "settled" });
   const scale = useDisplayScale();
+  const [isKnown, setIsKnown] = useState(KNOWN_MS === 0);
   const [picture, setPicture] = useState<ViewSize>();
   note("render", size, scale);
+
+  useEffect(() => {
+    if (isKnown) return;
+    const reading = setTimeout(() => setIsKnown(true), KNOWN_MS);
+    return () => clearTimeout(reading);
+  }, [isKnown]);
 
   useEffect(() => {
     if (!size) return;
@@ -71,20 +81,22 @@ const Viewer: FC = () => {
   }, [size, scale]);
 
   return (
-    <Window initialContentSize={DOCUMENT} isLoading={!picture} onClose={() => process.exit(0)}>
+    <Window initialContentSize={isKnown ? DOCUMENT : undefined} isLoading={!picture} onClose={() => process.exit(0)}>
       <WindowFrame title="Document" isAppWindow layout="unified" toolbar={<Row />}>
         <WindowContent isAlone>
-          <Box ref={box} testID="fs-box">
-            {picture ? (
-              <Picture testID="fs-picture" style={{ w: picture.width, h: picture.height }}>
-                <Tall />
-              </Picture>
-            ) : (
-              <Loading testID="fs-loading">
-                <Tall />
-              </Loading>
-            )}
-          </Box>
+          {isKnown && (
+            <Box ref={box} testID="fs-box">
+              {picture ? (
+                <Picture testID="fs-picture" style={{ w: picture.width, h: picture.height }}>
+                  <Tall />
+                </Picture>
+              ) : (
+                <Loading testID="fs-loading">
+                  <Tall />
+                </Loading>
+              )}
+            </Box>
+          )}
         </WindowContent>
       </WindowFrame>
     </Window>

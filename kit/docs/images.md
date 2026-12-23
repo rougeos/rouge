@@ -206,7 +206,9 @@ size that is then replaced.
 
 For a window that opens on such a picture, give `<Window isLoading={!picture}>`. The window then waits
 for it, 150 ms at most, and the size and the scale are known meanwhile: a picture made in that time is
-in the first frame. With `initialContentSize` the size is the one the window opens at.
+in the first frame. With `initialContentSize` the size is the one the window opens at. When that is read
+from the file, mount the box in the render that gives it: one there before is told its size in the
+window as it was, and a picture is asked for that nobody sees.
  An `Image` given a file or bytes does all of this by itself.
 
 ## Formats

@@ -2,7 +2,8 @@
 """The first frame of a window that makes its picture at the size it is shown (`useViewSize` in a
 `<Window isLoading>`, T865). The app (app/firstSize.tsx) follows the size of its box and makes a
 picture of that size, which takes 20 ms; it is loading until then. For a window at the app's first
-size (`fill`), at its document's (`document`) and at what the screen has room for (`big`):
+size (`fill`), at its document's (`document`) and at what the screen has room for (`big`; `late`: the
+same, the document's size read 40 ms after the first render and the box there from then on):
 
 - `first-size.first.*`: the first frame drawn holds the picture, not the loading state. FAIL where
   the app is told its size only once the window is drawn.
@@ -28,7 +29,8 @@ from kitapp import App, find  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "firstSize.mjs")
 KIT_SECTION = {"id": "com.rougeos.test.FirstSize", "size": [920, 620], "minSize": [500, 320], "titleBar": "hidden"}
-DOCUMENTS = {"fill": "", "document": "864x540", "big": "6000x4000"}
+DOCUMENTS = {"fill": "", "document": "864x540", "big": "6000x4000", "late": "6000x4000"}
+KNOWN_MS = {"late": "40"}
 NEAR = 0.05
 
 
@@ -62,7 +64,7 @@ def run(work, case, painter, where, env, scale, windows=None):
         json.dump({"name": "first-size", "private": True, "kit": KIT_SECTION}, f)
     out, rec = os.path.join(folder, "out.jsonl"), os.path.join(folder, "frames.jsonl")
     a = App(bundle=BUNDLE, size=None, painter=painter, cwd=folder,
-            env={"FIRST_SIZE_OUT": out, "FIRST_SIZE_DOCUMENT": DOCUMENTS[case], "KIT_SCROLL_RECORD": rec,
+            env={"FIRST_SIZE_OUT": out, "FIRST_SIZE_DOCUMENT": DOCUMENTS[case], "FIRST_SIZE_KNOWN_MS": KNOWN_MS.get(case, "0"), "KIT_SCROLL_RECORD": rec,
                  "KIT_SCROLL_RECORD_KEYS": "fs-loading,fs-picture", "KIT_NEW_INSTANCE": "test", "KIT_TRACE_LAUNCH": "1",
                  **({"WAYLAND_DEBUG": "client"} if windows else {}), **env})
     try:
