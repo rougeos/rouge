@@ -51,6 +51,7 @@ import { addonPath } from "@rouge-kit/react/addon";
 import { FONT_FILES, fontsOf, warnMissingFonts } from "./fonts.mjs";
 import { readDeclaration, applyDeclaration, windowOf } from "./declaration.mjs";
 import { giveDevFolders } from "./dev-folders.mjs";
+import { bundleProblem } from "./interface-line.mjs";
 import { failStart, unreadable } from "./start-failure.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -280,6 +281,9 @@ export async function launch({ bundle, dev, css, size, single = false, thread, t
   const file = resolve(dev ?? bundle);
   const why = unreadable(file);
   if (why) throw new Error(`cannot read the app's ${dev ? "entry" : "bundle"} ${file}: ${why}`);
+  // Before the app's name is taken, a window, and any of its code (docs/interface-number.md).
+  const mismatch = dev ? undefined : bundleProblem(file);
+  if (mismatch) throw new Error(`cannot start the app's bundle ${file}: ${mismatch}`);
   // The start's time survives the one new start below (keptArenas).
   const launchedAt = Number(process.env.KIT_KEPT_AT) || Date.now();
   delete process.env.KIT_KEPT_AT;
