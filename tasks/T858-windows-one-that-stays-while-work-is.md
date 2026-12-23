@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T19:34Z
+updated: 2026-12-23T20:09Z
 ---
 
 ## Goal
@@ -27,9 +27,9 @@ It needs no second window at once (T820): the transfer window opens as the last 
 ## Done when
 
 - [x] The interface is agreed with the apps coordinator (Files) and the OS coordinator (the session's end) before any code
-- [ ] A window that cannot be closed looks and behaves so on Linux and on a Mac; it can again as soon as the app says so
+- [x] A window that cannot be closed looks and behaves so on Linux and on a Mac; it can again as soon as the app says so
 - [ ] The app is asked before it quits, on every way out but a forced one, and an app that does not answer in time is named to the person
-- [ ] The checks see each way to close and to quit, and each is seen to fail once
+- [x] The checks see each way to close and to quit, and each is seen to fail once
 
 ## Log
 
@@ -166,3 +166,17 @@ It needs no second window at once (T820): the transfer window opens as the last 
   - A hosted x86_64 job at 0beed95aa builds the compositor itself and runs the step shapes, lifetime and shape.
 - 2026-12-23T19:34Z On x86_64 all of step 3's checks pass (hosted job gh-51417653519). One other line is red there, seen once: lifetime.sway.memory, 61.4 MB of private memory for an app kept without a window; the bound is 48.
   - Main had 30.0 MB on x86_64 at ccb7327f2. So it came with tree D's base or with step 3, or it is rare. Next: the figure several times on both, on the same machine.
+- 2026-12-23T19:49Z The memory line on x86_64 (hosted job gh-51420374047): 12 readings with step 3 and 12 without its Rust, on one machine, all between 29.9 and 30.0 MB. Neither step 3 nor tree D's base doubles it.
+  - The single 61.4 MB is still open. Suspected: the check counted the native module's own file, linked seconds before and not yet written to the disk. A second job tests exactly that: gh-51423298938.
+- 2026-12-23T20:00Z The 61.4 MB on x86_64 is explained: the check misread, the app did not grow (hosted job gh-51423298938).
+  - The kernel counts a mapped file as private until it is on the disk, and the native module had been linked seconds before.
+  - A new copy not yet on the disk reads 61.4 to 61.6 MB, six times of six, 32 MB of it the module's file. The same copy written to the disk first reads 29.9 to 30.1 MB, six of six.
+  - Proposed to the coordinator: one line in the script that starts the checks, so that a check right after a build is not fooled.
+- 2026-12-23T20:09Z Step 3 is on main in 4b1e0e6f8: the compositor draws a close or a minimize that cannot be used as such (rouge_window_shape_v1, version 3). Read by both outside readers. Next is the sign-out dialog (T933).
+- 2026-12-23T20:09Z checked: A window that cannot be closed looks and behaves so on Linux and on a Mac; it can again as soon as the app says so
+- 2026-12-23T20:09Z checked: The checks see each way to close and to quit, and each is seen to fail once
+- 2026-12-23T20:09Z Step 3 is on main (tree D, 8297f3d5e), whole: every line of it is there.
+  - Read in tree D's runs on arm64: lifetime 90 and shape 61 pass, none fails (kit 51420238207); the compositor's step shapes passes on both painters (desktop 51420244117). A kept app holds 31.1 MB.
+  - Items 2 and 4 are ticked. Item 2: Linux by these runs, the Mac by the checks of steps 1 and 2. Item 4: each rule of steps 1 to 4 was taken out once and failed its check; one repair, the frame asked for after busy came and went, has no check and is a precaution.
+  - Item 3 stays open for its second half: an app that does not answer is not yet named to the person (T662).
+  - The x86_64 half of tree D's run is still going; it has no compositor, so of these it can only show lifetime on sway.

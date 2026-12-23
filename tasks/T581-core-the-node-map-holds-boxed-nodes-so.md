@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T19:09Z
+updated: 2026-12-23T20:05Z
 ---
 
 ## Goal
@@ -50,3 +50,23 @@ It waits on a measurement, the coordinator's condition: conformance timings and 
   - At 8,000 nodes: 361 and 385 MB on main, 319 and 312 boxed. Past 6,000 single steps of 40 MB come and go on both sides, so the second doubling cannot be read from these runs.
   - Second round, started: six runs a side at 4 and at 2 processors, with a second copy of main's module as a control.
   - The rule, set before the figures: boxed is slower if its time to the screen is over main's by more than twice the error, and by more than the control's difference, at either count of processors.
+- 2026-12-23T19:39Z Second round, six runs a side of 114 switches each, with a control (20261223-190929-7e1b). By the rule set before it, boxed nodes are not slower.
+  - To the screen, mean of a run, main against boxed: 26.17 ms and +0.30, error 0.31, at 4 processors; 28.56 ms and -0.48, error 0.66, at 2.
+  - The control, main's module against itself: -0.73 ms, error 0.85, and -0.47, error 0.50.
+  - The backend's apply: 1.45 ms and -0.16, error 0.02, at 4; 1.41 ms and -0.19, error 0.04, at 2. That gain is real.
+  - The view: +0.03 and +0.02 ms, within the error. The 36 % of the first round did not come back.
+  - What this cannot exclude: a loss of up to about 1 ms in 26, since six runs do not see less than that.
+  - Still to do: the other conformance timings, and the memory at the second doubling.
+- 2026-12-23T19:40Z Third round, started (20261223-193954-a541).
+  - Conformance's own list runs, both kinds of list, with the wheel, a fling and a jump: each frame's work and the waits for rows. Five runs a side at 4 and at 2 processors, with the control again.
+  - The memory of the growing window, six runs a side, to read the second doubling.
+  - How it is read, set before the figures: this gives 48 comparisons, so a few pass twice the error by chance. Boxed is slower if clearly more of them do on its side than on the control's, or if one does at both counts of processors.
+- 2026-12-23T20:05Z Third round read (20261223-193954-a541).
+  - Memory, six runs a side, medians. The doublings are clear now:
+  - To 4,000 nodes main grows by 31.7 MB, the boxed map by 11.3. To 7,500 nodes, 36.1 and 5.8.
+  - At 8,000 nodes: 382 MB on main, 332 boxed.
+  - Lists: not decided.
+  - 28 comparisons came out, not 48. Boxed is slower by over twice the error in three and faster in one; the control, main against itself, is slower in one. None repeats at both counts of processors.
+  - The rule said "clearly more", which three against one does not settle. The runs spread by a quarter to a half of the value, too much for five runs a side.
+  - No frame showed an empty row, on any side.
+  - Fourth round, started, lists alone, twelve rounds. The rule, set before the figures: one number, the frames' work over four list runs, boxed over main. Slower if over twice the error and over 2 %, at either count. If the error is over 4 %, nothing is decided.

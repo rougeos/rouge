@@ -9,7 +9,8 @@
 //!   on the Mac), or inside an element marked `inactive` (a preview of an inactive window);
 //! - `sm` .. `xxl` merge by window width (Tailwind's breakpoints);
 //! - the component states `open`, `checked`, `selected`, `highlighted` and `invalid`, then
-//!   `disabled`, merge when the element is in that state ([`States`]);
+//!   `disabled`, merge when the element is in that state ([`States`]), and a state's part inside
+//!   another's (`selected.open`) when it is in both;
 //! - lengths relative to the window (`{"vw": 0.9}`) become points for the window's size.
 //!
 //! Interaction states (`hover`, `press`, `focus`, `focus_visible`) are not merged: a backend
@@ -317,26 +318,34 @@ impl Style {
             dark inactive translucent sm md lg xl xxl);
     }
 
+    /// Merges the parts of `from` for the component states the element is in, in their fixed order,
+    /// each with the parts inside it right after it: `selected.open` lies over `selected` and under
+    /// `highlighted`, as the class `open:selected:` does in Tailwind's CSS.
+    fn merge_states(&mut self, from: &Style, states: States) {
+        for (on, part) in [
+            (states.open, &from.open),
+            (states.checked, &from.checked),
+            (states.selected, &from.selected),
+            (states.highlighted, &from.highlighted),
+            (states.invalid, &from.invalid),
+            (states.disabled, &from.disabled),
+        ] {
+            if on && let Some(p) = part {
+                self.merge(p);
+                self.merge_states(p, states);
+            }
+        }
+    }
+
     /// The style in effect now, in the order Tailwind's CSS applies variants: base, then the
     /// component states in a fixed order (open, checked, selected, highlighted, invalid,
-    /// disabled), then the breakpoints up to the window width, then translucent, then inactive,
+    /// disabled; two that hold together over each alone), then the breakpoints up to the window width, then translucent, then inactive,
     /// then dark (each of
     /// these resolved in turn, so `dark:checked:` applies in dark when checked). Window-relative
     /// lengths become points. Interaction states stay as nested parts for the backend to paint.
     pub fn resolve(&self, env: &Env, states: States) -> Style {
         let mut s = self.clone();
-        for (on, part) in [
-            (states.open, &self.open),
-            (states.checked, &self.checked),
-            (states.selected, &self.selected),
-            (states.highlighted, &self.highlighted),
-            (states.invalid, &self.invalid),
-            (states.disabled, &self.disabled),
-        ] {
-            if on && let Some(p) = part {
-                s.merge(p)
-            }
-        }
+        s.merge_states(self, states);
         for (min, part) in BREAKPOINTS.iter().zip([&self.sm, &self.md, &self.lg, &self.xl, &self.xxl]) {
             if env.width >= *min && let Some(p) = part {
                 s.merge(&p.resolve(env, states))

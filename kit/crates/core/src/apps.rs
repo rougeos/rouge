@@ -1120,6 +1120,14 @@ pub fn open_settings(link: &str, places: &Places, disks: &Disks, deliver: &dyn D
     outcome
 }
 
+/// How the installed app `id` is called in the session's language. None when there is none, or when that was
+/// not known within `within`.
+pub fn name_of(id: &str, within: Duration, places: &Arc<Places>, disks: &Disks) -> Option<String> {
+    let (id, places) = (id.to_string(), Arc::clone(places));
+    let named = disks.system.run("kit-open-look", within, move || Apps::entries(&[], Some(&id), &places).into_iter().next());
+    named.ok()?.map(|entry| entry.name)
+}
+
 /// Starts the app `id`, or has the one that runs come forward. `request` is for one. The answer is one of
 /// `Activated`, `Started`, `Canceled`, `AppMissing`, `Refused` (by the app, or in a sandbox), `NoAnswer`
 /// and `StartFailed`.

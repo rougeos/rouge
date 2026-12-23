@@ -17,6 +17,7 @@ pub mod copies;
 pub mod describe;
 pub mod drag;
 pub mod entries;
+pub mod file_requests;
 pub mod filters;
 #[cfg(unix)]
 pub mod fs;
@@ -47,6 +48,7 @@ pub mod system_menu;
 pub mod template;
 pub mod theme;
 pub mod tree;
+pub mod unread;
 
 /// A node's id, chosen by the client that creates it and never reused. `0` is the root.
 pub type NodeId = u32;

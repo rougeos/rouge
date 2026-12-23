@@ -5,7 +5,7 @@ status: in-progress
 owner: t251-fonts
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T19:32Z
+updated: 2026-12-23T20:07Z
 ---
 
 ## Goal
@@ -37,3 +37,11 @@ The first step is a page on what exists, with no code: which dictionaries there 
   - If patterns are taken later: hypher (MIT or Apache-2.0, 48 languages, 1.1 MiB in all), with a license for each language.
   - Still open: the decision on patterns and languages, which follows Q153.
 - 2026-12-23T19:32Z checked: A page says which hyphenation dictionaries exist, for which languages, with their licenses and sizes, and what each way would cost.
+- 2026-12-23T19:35Z The coordinator's word (#7900): yes to the first step, as a proposed patch against the renderer's present pin (ebdc7cf0), for the pin after tree D's. The hyphen is drawn and counted in the width, no font is searched for the mark, selection, caret and copy stay as before, and a screen reader hears the word whole. No patterns until a second language; a button's label stays on one line. Started.
+- 2026-12-23T19:50Z The renderer's change is written against ebdc7cf0 and building in a hosted job (gh-51423359043), with a new behaviour part, soft-hyphens.
+  - A line that ends at a mark draws the hyphen of its own font, and the hyphen has its room in the line.
+  - No font is looked up for the mark, and a screen reader is given the word without it.
+- 2026-12-23T20:07Z The change compiles and works on arm64 (gh-51423359043): the marked words are drawn as they must be, pixel for pixel, set to the start, the center and the end.
+  - With no room for the hyphen the word is cut without one. Copied text keeps its marks, the accessible name has none, and no font file is opened (84 before).
+  - Two of the 13 checks failed on lines I had written down wrong, not on the renderer: corrected.
+  - Added: a change of width, and a text cut at its third line. The caret's checks and x86_64 have not run yet; they are in the next job.

@@ -363,11 +363,23 @@ fn leak(s: String) -> &'static str {
     Box::leak(s.into_boxed_str())
 }
 
+/// A font file's bytes, read into the one allocation the renderer then keeps for as long as the app
+/// runs. A `Vec` would be copied into it, and macOS 27 goes on counting the freed copy as the app's
+/// (measured; macOS 15 does not, T653).
+fn font_bytes(path: &str) -> std::io::Result<std::sync::Arc<[u8]>> {
+    use std::io::Read;
+    let mut file = std::fs::File::open(path)?;
+    let size = usize::try_from(file.metadata()?.len()).map_err(std::io::Error::other)?;
+    let mut bytes: std::sync::Arc<[u8]> = std::iter::repeat_n(0, size).collect();
+    file.read_exact(std::sync::Arc::get_mut(&mut bytes).expect("no other holder yet"))?;
+    Ok(bytes)
+}
+
 /// Registers the font files of one role and returns the first family they declare.
 fn register_fonts(role: &str, files: &[String]) -> Option<String> {
     let mut first = None;
     for f in files {
-        match std::fs::read(f) {
+        match font_bytes(f) {
             Ok(bytes) => {
                 let families = rune::text::add_font(bytes);
                 if families.is_empty() {
@@ -391,6 +403,10 @@ fn run_loop(w: WindowSpec) {
     if let Some(id) = &w.app_id {
         rune::set_app_id(id.clone());
     }
+    // The application's own name for a screen reader, which else is the program file's: node, for
+    // every app of ours (T981).
+    #[cfg(target_os = "linux")]
+    rune::rune_a11y::linux::set_app_name(w.title.clone());
     let title: &'static str = Box::leak(w.title.clone().into_boxed_str());
     let mut spec = AppSpec::<Host> { poll: Some(view::poll), on_key: Some(view::on_key), ..AppSpec::new(title, (w.width, w.height), Host::default, view::view) };
     // The smallest the window may be made: always kit's (min_size.rs), never the renderer's own

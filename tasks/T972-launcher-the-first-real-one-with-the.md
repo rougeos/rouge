@@ -5,7 +5,7 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T19:19Z
+updated: 2026-12-23T20:04Z
 ---
 
 ## Goal
@@ -51,3 +51,10 @@ The key is Command-Space for now, as on a Mac (D63). The owner has not chosen it
   - The shell busy for 1.5 s: 1,463 ms against 17 ms.
   - Always drawn, the panel is ready 369 to 434 ms after the program's start. A key before that is remembered.
   - Not measured yet: a real screen, and the real panel with its icons.
+- 2026-12-23T19:41Z Step 1, the compositor, is ready for both outside readers: branch kit/t972-compositor, 0a4aabc46.
+  - Green on hosted run gh-51419695775 before the merge of kit/base-d3: build, 280 unit tests, clippy, 12 steps of the headless check with both renderers.
+  - From the key to the screen: 17.2 and 17.3 ms at the median of 7, without a graphics card.
+  - Not run: the other steps, x86_64, a real screen. The merge itself is in a run now, with T455's first landing on top.
+- 2026-12-23T19:56Z The launcher's part had its first run (gh-51421731741): the compositor, the native module and the program built; the panel was never there, because the check's own data folder hid the graphics driver's files. Repaired in the check; the second run is going.
+  - It now holds the panel that comes back for an app that did not open, and a script for the times with 40 and 500 apps.
+- 2026-12-23T20:04Z Both outside readings of step 1 are in, with the coordinator's rulings on them: eleven repairs, a check for most of them, then one run of every step on both renderers. Started.
