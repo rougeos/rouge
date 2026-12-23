@@ -1,11 +1,11 @@
 ---
 id: T638
 title: Files — Where should safe rename support live?
-status: in-progress
+status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T06:13Z
+updated: 2026-12-23T06:14Z
 parent: T635
 ---
 
@@ -47,3 +47,10 @@ Lean: 1
   - OS verified atomic no-replace renames relative to an open directory on the lab image. File and folder conflicts left the target untouched and byte names worked.
   - Kit T641 owns the reusable operation. Files T635 consumes it. No new OS service is needed.
 - 2026-12-23T06:13Z checked: Record where to expose the native operation, confirm the delivery path and assign the implementation.
+- 2026-12-23T06:14Z done
+
+## Result
+
+D505 is on main in 6d036add0. Kit T641 provides the operation and Files T635 integrates it.
+
+OS verified that the existing Home filesystem can reject a rename collision atomically. The Kit operation is pending.

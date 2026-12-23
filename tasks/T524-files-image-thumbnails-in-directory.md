@@ -2,10 +2,10 @@
 id: T524
 title: Files image thumbnails in directory listings
 status: in-progress
-owner: apps coordinator
+owner: t524-files-thumbnails
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T06:13Z
+updated: 2026-12-23T06:15Z
 parent: T117
 ---
 
@@ -32,3 +32,10 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
 - 2026-12-23T06:11Z T636 asks the owner about shared, private or memory-only caching. Work on the first listing and the preview can proceed without writing thumbnails to disk.
 - 2026-12-23T06:13Z The image ships image loaders. OS T640 checks whether they run in confinement inside an app. Its standalone thumbnail command expects the caller to confine it.
   - Use sample data for the design until the decoder path is verified. No thumbnails are being written to disk.
+- 2026-12-23T06:14Z assigned: t524-files-thumbnails
+- 2026-12-23T06:14Z Inspecting the Table name cell, how it reports rows on screen and what it can draw from sample data.
+- 2026-12-23T06:15Z Kit Table only accepts glyphs and does not tell Files which rows are in view. Sent the two missing capabilities to the Apps coordinator.
+  - A sample preview needs a decorative image in the existing first-column icon slot, with the ordinary icon while loading and on error.
+- 2026-12-23T06:15Z A replacement with the same name and kind reuses both the old entry and snapshot. No listener hears about the replacement.
+  - Testing whether the existing watch event can invalidate that row without reading file metadata or changing the first listing. Kit T642 covers the table.
+- 2026-12-23T06:15Z Kit T642 requests a thumbnail in the existing icon slot and a way to limit work to visible rows. The OS decoder check is separate in T640.

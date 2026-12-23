@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T06:13Z
+updated: 2026-12-23T06:15Z
 parent: T117
 ---
 
@@ -32,3 +32,4 @@ The design preview must work with sample items only. The actual operations are a
 - 2026-12-23T06:12Z Kit T639 covers initial text selection for a filename. The design can proceed with the existing input while Kit reviews that case.
 - 2026-12-23T06:13Z The interactive sample is wired to Files commands, selection and folder history. The draft checks names against all siblings, even under search.
   - Kit typecheck passed. No real directory action is connected.
+- 2026-12-23T06:15Z The native module rebuild has passed four minutes. The offscreen draws are queued for the toolbar and both dialog states, including a duplicate folder name.
