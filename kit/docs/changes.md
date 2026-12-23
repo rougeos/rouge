@@ -39,6 +39,13 @@ Each entry says what changed, and one of:
     `didOthersChange` says that a program of another maker changed other choices meanwhile.
   - No reset yet (T575). Build the native module again.
 
+- **Note. On macOS a select's list that we draw is a menu to a screen reader** (T1058), as the system's
+  own is. VoiceOver's press now chooses the row it has just said.
+  - The inspect tree on a Mac says the same: `menu`, `menuitem`, and `checked` on the chosen row. A check
+    there that looks for `listbox`, `option` or `selected` in a select's list has to follow. On Linux
+    nothing changes.
+  - Only an app started with `KIT_SYSTEM_MENUS=0` draws that list itself on a Mac.
+
 - **Act, in an app that opens files. `launch.paths` holds strings and Buffers: a file whose name is not
   text can be opened** (T663; [app-structure.md](app-structure.md), "Launches").
   - A path that is text is the string it always was. Linux allows names that are not UTF-8: such a path
