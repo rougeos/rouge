@@ -40,6 +40,9 @@ pub enum Kind {
     /// ([`crate::shell::ShellSurface`]) says where. Only at the top of the tree; laid out as a
     /// view inside it (`docs/shell-surfaces.md`).
     ShellSurface,
+    /// A window of the app, with what it shows inside: only at the top of the tree. An app that
+    /// sends none has one window all the same, which draws what is at the top.
+    Window,
     /// A picture from a file or from bytes, fitted to its box: its `image` prop
     /// ([`crate::image::Image`]). Laid out as a view; its children are drawn over the picture
     /// (`docs/images.md`).
@@ -60,6 +63,7 @@ impl Kind {
             "scene" => Kind::Scene,
             "icon" => Kind::Icon,
             "shell_surface" => Kind::ShellSurface,
+            "window" => Kind::Window,
             "image" => Kind::Image,
             _ => return None,
         })
@@ -78,8 +82,15 @@ impl Kind {
             Kind::Scene => "scene",
             Kind::Icon => "icon",
             Kind::ShellSurface => "shell_surface",
+            Kind::Window => "window",
             Kind::Image => "image",
         }
+    }
+
+    /// Whether a node of this kind is a root: at the top of the tree only, and drawn on its own,
+    /// in a surface or a window ([`crate::tree::Tree::roots`]).
+    pub fn is_root(self) -> bool {
+        matches!(self, Kind::ShellSurface | Kind::Window)
     }
 }
 
@@ -119,6 +130,9 @@ pub enum Op {
     /// it, and answered by [`Event::FocusedFirst`] with the same `ask`. When nothing can take the
     /// focus, neither the focus nor any scroll moves.
     FocusFirst { id: NodeId, ask: u64 },
+    /// Ask where what has the keyboard's focus inside a node is, in the frame now on screen,
+    /// answered by [`Event::FocusPlace`] with the same `ask`.
+    FocusPlace { id: NodeId, ask: u64 },
     /// Replace `delete` records of a template list from `start` with `records` (a splice), which
     /// name their icons among `drawings` ([`StyleTable::expand_records`]).
     Records { id: NodeId, start: usize, delete: usize, records: Vec<Value>, drawings: Vec<Arc<Drawing>> },
@@ -239,6 +253,8 @@ pub mod listen {
     pub const FOCUS_WITHIN: u32 = 131072;
     /// The caret or the selection of a text input ([`super::Event::Selection`]).
     pub const SELECTION: u32 = 262144;
+    /// A press of the pointer held still on the node ([`super::Event::LongPress`]).
+    pub const LONG_PRESS: u32 = 524288;
 }
 
 fn id_at(a: &[Value], i: usize) -> Result<NodeId, String> {
@@ -330,6 +346,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
             "it" => Op::InsertText { id: id_at(a, 1)?, text: a.get(2).and_then(Value::as_str).ok_or("it: no text")?.to_string() },
             "rv" => Op::Reveal { id: id_at(a, 1)? },
             "ff" => Op::FocusFirst { id: id_at(a, 1)?, ask: u64_at(a, 2) },
+            "fp" => Op::FocusPlace { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "rd" => {
                 // Taken, not copied: a folder's records are nearly all of its batch.
                 let mut records = match a.get_mut(4).map(Value::take) {
@@ -370,6 +387,7 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::InsertText { id, text } => json!(["it", id, text]),
             Op::Reveal { id } => json!(["rv", id]),
             Op::FocusFirst { id, ask } => json!(["ff", id, ask]),
+            Op::FocusPlace { id, ask } => json!(["fp", id, ask]),
             Op::Records { id, start, delete, records, .. } => json!(["rd", id, start, delete, records]),
             Op::SetValue { name, value } => json!(["sv", name, value]),
             Op::Commands { doc } => json!(["cm", doc]),
@@ -439,6 +457,15 @@ pub enum Event {
     },
     #[serde(rename = "dpress")]
     DoublePress { id: NodeId },
+    /// The pointer held still on the node for half a second, sent while it is still down. The
+    /// press ends with it: no `press` follows when it lifts. Never from a key or assistive
+    /// technology ([`listen::LONG_PRESS`]).
+    #[serde(rename = "longpress")]
+    LongPress {
+        id: NodeId,
+        #[serde(flatten)]
+        mods: PressMods,
+    },
     /// The user edited a text input. `seq` counts the user's edits of this field.
     #[serde(rename = "input")]
     Input { id: NodeId, v: String, seq: u64 },
@@ -493,6 +520,17 @@ pub enum Event {
     /// and so was given it.
     #[serde(rename = "focusedfirst")]
     FocusedFirst { ask: u64, found: bool },
+    /// The answer to [`Op::FocusPlace`] `ask`: `x`, `y`, width and height of what has the focus,
+    /// in window points, whole (`rect`) and what the areas around it leave of it in view
+    /// (`visible`); both absent when nothing in the node has the focus.
+    #[serde(rename = "focusplace")]
+    FocusPlace {
+        ask: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        rect: Option<[f32; 4]>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        visible: Option<[f32; 4]>,
+    },
     /// The frame containing batch `seq` is on screen; `ms` is wall-clock milliseconds.
     #[serde(rename = "presented")]
     Presented { seq: u64, ms: f64 },

@@ -1,8 +1,9 @@
-// What a request to open a file came to, and what the native module's answer says of it.
+// What a request to open files or to start an app came to, and what the native module's answer says of it.
 import { getSystemErrorName } from "node:util";
 import type { AppsAnswer } from "@rouge-kit/react/platform";
 
-export interface InstalledApp {
+/** The app that a request is about: one a file can be opened in, or the one that was reached. */
+export interface TargetApp {
   /** Its desktop entry's file name without ".desktop". */
   readonly id: string;
   /** Its name in the session's language, cleaned and cut: safe to show. */
@@ -35,39 +36,61 @@ export type FileFailure =
    *  this app runs in a sandbox, where files are not opened this way yet. */
   | { readonly kind: "refused"; readonly reason: "temporaryFolder" | "sandboxed" };
 
-/** What became of a request. Only `delivered` handed the file over, and `noAnswer` may have. */
+/** What became of a file. Only `delivered` handed the file over, and `noAnswer` may have. */
 export type OpenResult =
   /** The running app took the file, or the app was started with it. It may still decline it. */
-  | { readonly kind: "delivered"; readonly app: InstalledApp }
-  /** Given up before anything was handed over: no app has the file, or will. One that was being started
+  | { readonly kind: "delivered"; readonly app: TargetApp }
+  /** Given up before it was handed over: no app has the file, or will. One that was being started
    *  for it may open all the same, without it. */
   | { readonly kind: "canceled" }
   /** Several apps could, and none is the default; or the default is gone, or the file's name gives it two
    *  kinds whose defaults differ. `apps` may then hold only one. */
-  | { readonly kind: "needsChoice"; readonly fileKind: string; readonly apps: readonly InstalledApp[]; readonly reason: ChoiceReason }
+  | { readonly kind: "needsChoice"; readonly fileKind: string; readonly apps: readonly TargetApp[]; readonly reason: ChoiceReason }
   /** No installed app declares this kind. */
   | { readonly kind: "noApp"; readonly fileKind: string; readonly reason: ChoiceReason }
-  /** `openFileWith`: that app is not installed any more, or is disabled. */
+  /** `openFileWith`, `openFilesWith`: that app is not installed any more, or is disabled. */
   | { readonly kind: "appMissing" }
   /** The app does not open this kind: it does not declare it, or says so itself. */
-  | { readonly kind: "kindNotOpened"; readonly app: InstalledApp; readonly fileKind: string }
+  | { readonly kind: "kindNotOpened"; readonly app: TargetApp; readonly fileKind: string }
   /** This app cannot be given this name: it is not text, or is too long. */
-  | { readonly kind: "nameNotCarried"; readonly app: InstalledApp }
+  | { readonly kind: "nameNotCarried"; readonly app: TargetApp }
   /** The app refused the request: it opens only what is in Home and the file is not (`notInHome`), or
    *  for another reason of its own. */
-  | { readonly kind: "refused"; readonly reason: "notInHome" | "byApp"; readonly app: InstalledApp }
+  | { readonly kind: "refused"; readonly reason: "notInHome" | "byApp"; readonly app: TargetApp }
+  /** `openFiles`: more than `MAX_FILES`, and none of them was opened; or this file's app takes one at a
+   *  time, and would have been started too often in one call. */
+  | { readonly kind: "refused"; readonly reason: "tooMany" }
   /** The app was asked and gave no answer in time. It may have the file: never sent again. */
-  | { readonly kind: "noAnswer"; readonly app: InstalledApp }
+  | { readonly kind: "noAnswer"; readonly app: TargetApp }
   /** The app could not be started, or needs a terminal. */
-  | { readonly kind: "startFailed"; readonly app: InstalledApp }
+  | { readonly kind: "startFailed"; readonly app: TargetApp }
   | FileFailure;
+
+export type StartResult =
+  /** It ran, and was asked to come forward. */
+  | { readonly kind: "activated"; readonly app: TargetApp }
+  /** It did not run, or only its command line reaches it, and it has been started. */
+  | { readonly kind: "started"; readonly app: TargetApp }
+  /** Given up through the `signal` before it was asked anything. */
+  | { readonly kind: "canceled" }
+  /** It is not installed any more, or is disabled. */
+  | { readonly kind: "appMissing" }
+  /** This process runs in a sandbox, where no app can be started this way. */
+  | { readonly kind: "refused"; readonly reason: "sandboxed" }
+  | { readonly kind: "refused"; readonly reason: "byApp"; readonly app: TargetApp }
+  /** It was asked, or was being started, and nothing came of it in time, or before the `signal`. It may
+   *  still open. */
+  | { readonly kind: "noAnswer"; readonly app: TargetApp }
+  /** It could not be started, or needs a terminal. Its name is its id where its entry could not be read
+   *  in time. */
+  | { readonly kind: "startFailed"; readonly app: TargetApp };
 
 export type AppsResult =
   | {
       readonly kind: "apps";
       readonly fileKind: string;
       /** The apps that declare the file's kind, by name. */
-      readonly apps: readonly InstalledApp[];
+      readonly apps: readonly TargetApp[];
       /** The default's id. None: opening asks. */
       readonly defaultId: string | undefined;
       /** None with no default. */
@@ -77,8 +100,45 @@ export type AppsResult =
     }
   | FileFailure;
 
-/** The native module's answer as one of the results: only the fields its kind has. */
-export function resultOf(answer: AppsAnswer): OpenResult | AppsResult {
+/** The apps for a selection. */
+export type SelectionAppsResult =
+  | {
+      readonly kind: "files";
+      /** What `appsForFile` says of each, in the order of the paths. */
+      readonly files: readonly AppsResult[];
+      /** The apps that every file has, by name. Empty: they have none in common. None: a file has no list
+       *  of apps, being missing or not readable. */
+      readonly common: readonly TargetApp[] | undefined;
+    }
+  /** More than `MAX_FILES`. */
+  | { readonly kind: "tooMany" };
+
+/** The apps that every one of `files` has, or none when one of them has no list. */
+export function commonApps(files: readonly AppsResult[]): readonly TargetApp[] | undefined {
+  const lists = files.map((file) => (file.kind === "apps" ? file.apps : undefined));
+  if (lists.includes(undefined)) return undefined;
+  const [first = [], ...others] = lists as (readonly TargetApp[])[];
+  const ids = others.map((apps) => new Set(apps.map((app) => app.id)));
+  return first.filter((app) => ids.every((has) => has.has(app.id)));
+}
+
+/** The native module's answer for a file that was to be opened. */
+export function openResult(answer: AppsAnswer): OpenResult {
+  return resultOf(answer) as OpenResult;
+}
+
+/** The native module's answer for an app that was to be started. */
+export function startResult(answer: AppsAnswer): StartResult {
+  return resultOf(answer) as StartResult;
+}
+
+/** The native module's answer for a file whose apps were asked for. */
+export function appsResult(answer: AppsAnswer): AppsResult {
+  return resultOf(answer) as AppsResult;
+}
+
+/** The answer as one of the results: only the fields its kind has. */
+function resultOf(answer: AppsAnswer): OpenResult | AppsResult | StartResult {
   const { kind } = answer;
   const app = answer.app!;
   const fileKind = answer.fileKind!;
@@ -93,13 +153,15 @@ export function resultOf(answer: AppsAnswer): OpenResult | AppsResult {
       return { kind, fileKind, reason };
     case "kindNotOpened":
       return { kind, app, fileKind };
+    case "activated":
+    case "started":
     case "delivered":
     case "nameNotCarried":
     case "noAnswer":
     case "startFailed":
       return { kind, app };
     case "refused":
-      if (answer.reason === "sandboxed" || answer.reason === "temporaryFolder") return { kind, reason: answer.reason };
+      if (answer.reason === "sandboxed" || answer.reason === "temporaryFolder" || answer.reason === "tooMany") return { kind, reason: answer.reason };
       return { kind, reason: answer.reason === "notInHome" ? "notInHome" : "byApp", app };
     case "fileUnreadable":
       return { kind, code: answer.isTimedOut ? "ETIMEDOUT" : answer.errno ? getSystemErrorName(-answer.errno) : undefined };

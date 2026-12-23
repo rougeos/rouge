@@ -79,8 +79,10 @@ beside the first, with `--facts`. It answers in 4 to 8 ms and costs the picture 
 directly; through a Flatpak's portal a start takes 20 to 37 ms more. An early line
 from the one helper was considered, and would have gained nothing that a window can use.
 
-**Later, only if asked:** `readPixels`, the same request with the checked bytes in place of a
-`DecodedImage`, for a thumbnail store (T758).
+**The pixels themselves: `readPixels(request)`** (T768), the same request and the same answers with the
+checked pixels in place of a `DecodedImage`, for a store of thumbnails (T758): one decoding gives the
+picture to show and the bytes to keep. They are the caller's alone. `readPicture` is this and
+`decodedImage`, for callers that need no bytes.
 
 ## 2. What an app cannot do yet: know its window's scale
 

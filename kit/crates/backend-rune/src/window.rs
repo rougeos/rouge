@@ -195,7 +195,7 @@ pub(crate) fn after_build(h: &Host, cx: &mut Cx<Host>) {
     if !frameless() {
         return;
     }
-    let asked = ASKED.with(Cell::get).and_then(|id| h.tree.nodes.get(&id)).and_then(|n| n.props.window_controls);
+    let asked = ASKED.with(Cell::get).and_then(|id| h.tree().nodes.get(&id)?.props.window_controls);
     let Some(c) = asked else {
         ASKED.with(|a| a.set(None));
         return;

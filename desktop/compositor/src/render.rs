@@ -283,6 +283,7 @@ where
 /// refused it.
 fn filters<R: Renderer>(r: &mut R, sharp: bool) -> bool {
     let up = if sharp { TextureFilter::Nearest } else { TextureFilter::Linear };
+    SHARP.set(sharp);
     match r.upscale_filter(up).and_then(|_| r.downscale_filter(TextureFilter::Linear)) {
         Ok(()) => true,
         Err(e) => {
@@ -866,8 +867,23 @@ impl<R: RoundDraw, E: RenderElement<R>> RenderElement<R> for Rounded<E> {
     }
 }
 
-/// How a renderer draws an element cut to a rounded rectangle.
+/// How a renderer draws a client's element: cut to a rounded rectangle, and
+/// out to its outermost pixels when it is enlarged.
 pub trait RoundDraw: Renderer + Sized {
+    /// `e` drawn as it is, each of its outermost pixels wholly the
+    /// picture's own (T904).
+    fn draw_to_ends<E: RenderElement<Self>>(
+        e: &E,
+        frame: &mut Self::Frame<'_, '_>,
+        src: Rectangle<f64, BufferCoords>,
+        dst: Rectangle<i32, Physical>,
+        damage: &[Rectangle<i32, Physical>],
+        opaque_regions: &[Rectangle<i32, Physical>],
+        cache: Option<&smithay::utils::user_data::UserDataMap>,
+    ) -> Result<(), Self::Error> {
+        e.draw(frame, src, dst, damage, opaque_regions, cache)
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn draw_round<E: RenderElement<Self>>(
         e: &E,
@@ -896,6 +912,18 @@ fn split_damage(damage: &[Rectangle<i32, Physical>], squares: &[Rectangle<i32, P
     (inside, outside)
 }
 
+/// What of an element of `size` drawn from `from` pixels of its buffer is
+/// further in than its ends: where a pixel, smoothed, is read half a buffer's
+/// pixel or more inside the picture on every side. All of it when it is not
+/// enlarged.
+fn inside_ends(from: Size<i32, BufferCoords>, size: Size<i32, Physical>) -> Rectangle<i32, Physical> {
+    // How many of the output's pixels are read nearer than that to one end.
+    let end = |from: i32, to: i32| if from <= 0 || to <= from { 0 } else { (f64::from(to) / f64::from(from) / 2.0) as i32 + 1 };
+    let (x, y) = (end(from.w, size.w), end(from.h, size.h));
+    let left = |to: i32, n: i32| to.saturating_sub(n.saturating_mul(2)).max(0);
+    Rectangle::new((x, y).into(), (left(size.w, x), left(size.h, y)).into())
+}
+
 /// How many corners' coverages are kept (`corner_mask`): one a radius in
 /// pixels, and a few more while a window smaller than its corners need is
 /// resized.
@@ -906,6 +934,10 @@ const CORNER_MASKS_MAX: usize = 8;
 type CornerKey = (u64, u64, i32);
 
 thread_local! {
+    /// Whether the pass enlarges by repeating pixels (`filters`): a frame
+    /// does not say which filter its renderer has.
+    static SHARP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+
     /// The coverages last computed, the oldest first.
     static CORNER_MASKS: std::cell::RefCell<Vec<(CornerKey, std::rc::Rc<[u8]>)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
@@ -1041,6 +1073,35 @@ fn draw_corners<F: Frame>(
 /// pixman has no program to cut with, and Smithay's frame takes no mask but
 /// an opacity: each corner is cut on its own small picture (`draw_corners`).
 impl RoundDraw for PixmanRenderer {
+    /// Smithay's pixman reads clear outside a buffer, so the outermost pixels
+    /// of an enlarged one, read partly there, came out too dark. They are
+    /// drawn apart, from the nearest of the buffer's.
+    fn draw_to_ends<E: RenderElement<Self>>(
+        e: &E,
+        frame: &mut Self::Frame<'_, '_>,
+        src: Rectangle<f64, BufferCoords>,
+        dst: Rectangle<i32, Physical>,
+        damage: &[Rectangle<i32, Physical>],
+        opaque_regions: &[Rectangle<i32, Physical>],
+        cache: Option<&smithay::utils::user_data::UserDataMap>,
+    ) -> Result<(), Self::Error> {
+        let inside = inside_ends(e.transform().transform_size(src.to_i32_up::<i32>().size), dst.size);
+        if SHARP.get() || inside.size == dst.size {
+            return e.draw(frame, src, dst, damage, opaque_regions, cache);
+        }
+        let (inside, ends) = split_damage(damage, &[inside], Vec::new());
+        if !inside.is_empty() {
+            e.draw(frame, src, dst, &inside, opaque_regions, cache)?;
+        }
+        if ends.is_empty() {
+            return Ok(());
+        }
+        frame.renderer().as_mut().upscale_filter(TextureFilter::Nearest)?;
+        let drawn = e.draw(frame, src, dst, &ends, opaque_regions, cache);
+        frame.renderer().as_mut().upscale_filter(TextureFilter::Linear)?;
+        drawn
+    }
+
     fn draw_round<E: RenderElement<Self>>(
         e: &E,
         frame: &mut Self::Frame<'_, '_>,
@@ -2433,6 +2494,28 @@ pub fn encode_png(w: u32, h: u32, data: &[u8]) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Further in than an element's ends, no pixel is read nearer than half
+    /// a buffer's pixel to one, and the ends are no wider than they need
+    /// be; nothing is apart when it is not enlarged (T904).
+    #[test]
+    fn the_ends_of_an_enlarged_element() {
+        for (from, to) in [(301, 376), (301, 452), (301, 527), (100, 200), (100, 290), (100, 300), (7, 100), (1, 40), (1000, 1001)] {
+            let r = inside_ends((from, from).into(), (to, to).into());
+            assert_eq!((r.loc.x, r.size.w), (r.loc.y, r.size.h));
+            let read = |x: i32| (f64::from(x) + 0.5) * f64::from(from) / f64::from(to);
+            if !r.is_empty() {
+                assert!(read(r.loc.x) > 0.5 && read(r.loc.x + r.size.w - 1) < f64::from(from) - 0.5, "{from} to {to}: {r:?}");
+            }
+            assert!(read(r.loc.x - 1) < 1.0, "{from} to {to}: the nearest pixel is not the outermost: {r:?}");
+        }
+        let whole = |w: i32, h: i32| Rectangle::from_size((w, h).into());
+        assert_eq!(inside_ends((300, 200).into(), (300, 200).into()), whole(300, 200), "one for one");
+        assert_eq!(inside_ends((300, 200).into(), (150, 199).into()), whole(150, 199), "shrunk");
+        assert_eq!(inside_ends((300, 100).into(), (300, 150).into()), Rectangle::new((0, 1).into(), (300, 148).into()), "enlarged one way");
+        assert_eq!(inside_ends((0, 0).into(), (9, 9).into()), whole(9, 9), "nothing to read");
+        assert!(inside_ends((1, 1).into(), (i32::MAX, i32::MAX).into()).size.w <= 1);
+    }
 
     /// A clip at the far ends of the coordinates (`place` saturates there):
     /// its squares are computed without overflow, and stay inside it.

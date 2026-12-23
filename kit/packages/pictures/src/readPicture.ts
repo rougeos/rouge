@@ -2,10 +2,10 @@
 // decodes it in a sandbox made for that one file (os/docs/picture-helper.md); nothing is decoded in
 // the app's process, and there is no way to decode without the helper.
 import type { OpenFile } from "@rouge-kit/fs";
-import { decodedImage, type DecodedImage } from "@rouge-kit/react";
+import { decodedImage, type DecodedImage, type DecodedPixels } from "@rouge-kit/react";
 import { log } from "@rouge-kit/react/platform";
 import { existsSync } from "node:fs";
-import { askedOf, readPixels } from "./helper.ts";
+import { askedOf, askHelper } from "./helper.ts";
 
 /** What a file can be, told by its bytes and not by its name. */
 export type PictureFormat = "jpeg" | "png" | "webp" | "avif" | "gif" | "jxl" | "tiff" | "bmp" | "svg" | "pdf";
@@ -60,6 +60,17 @@ export type PictureResult =
   /** `failed` says nothing sure about the file: no sandbox, or an answer that does not check out. */
   | { readonly kind: "unsupported" | "damaged" | "locked" | "tooLarge" | "outOfTime" | "failed" | "canceled" };
 
+/** As `PictureResult`, with the pixels in place of the picture. `noRoom` is not among them, since no
+ *  picture is held: `decodedImage` says it, as `tooLarge`. */
+export type PixelsResult =
+  | (PictureFacts & {
+      readonly kind: "pixels";
+      /** The caller's alone, as `decodedImage` takes them. Nothing here keeps them, and `rgba` has a
+       *  buffer of its own, which can be transferred to a worker. */
+      readonly pixels: DecodedPixels;
+    })
+  | Exclude<PictureResult, { readonly kind: "picture" | "noRoom" }>;
+
 const HELPER = "/usr/libexec/rouge/picture-helper";
 
 /**
@@ -69,22 +80,40 @@ const HELPER = "/usr/libexec/rouge/picture-helper";
  * caller's: look at the signal before showing it, and release what is not shown.
  */
 export async function readPicture(request: PictureRequest): Promise<PictureResult> {
+  return readWith(helperPath(), request);
+}
+
+/**
+ * Reads one picture as `readPicture` does, and gives its checked pixels instead: for a caller that
+ * keeps them and shows them too, with one decoding. `decodedImage` makes the picture to show, and
+ * copies them for it. An answer that came just before `signal` fired still has its pixels: look at
+ * the signal before storing them. Each answer is width × height × 4 bytes until it is let go of.
+ */
+export async function readPixels(request: PictureRequest): Promise<PixelsResult> {
+  return readPixelsWith(helperPath(), request);
+}
+
+function helperPath(): string | undefined {
   // There is no helper outside Linux, and in a Flatpak it is reached another way, which is not
   // written yet (docs/proposals/pictures.md, section 5).
-  return readWith(process.platform === "linux" && !existsSync("/.flatpak-info") ? HELPER : undefined, request);
+  return process.platform === "linux" && !existsSync("/.flatpak-info") ? HELPER : undefined;
 }
 
 /** Reads with the helper at `path`; with none, there is no decoder on this system. The path is a
  *  parameter for the tests alone, which put a program of theirs there: nothing outside this package
  *  chooses which program decodes. So is `givenUpMs`, after which a helper that hangs is given up. */
-export async function readWith(path: string | undefined, request: PictureRequest, givenUpMs?: number): Promise<PictureResult> {
-  const { signal } = request;
+export async function readPixelsWith(path: string | undefined, request: PictureRequest, givenUpMs?: number): Promise<PixelsResult> {
   if (path === undefined) {
     // A mistake in the request is told on every system.
     askedOf(request);
-    return { kind: signal.aborted ? "canceled" : "unsupported" };
+    return { kind: request.signal.aborted ? "canceled" : "unsupported" };
   }
-  const result = await readPixels(path, request, sayWhy, givenUpMs);
+  return askHelper(path, request, sayWhy, givenUpMs);
+}
+
+/** `readPicture` with the helper at `path`, for the tests alone too. */
+export async function readWith(path: string | undefined, request: PictureRequest, givenUpMs?: number): Promise<PictureResult> {
+  const result = await readPixelsWith(path, request, givenUpMs);
   if (result.kind !== "pixels") {
     return result;
   }

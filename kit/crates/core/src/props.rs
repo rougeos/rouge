@@ -245,7 +245,8 @@ pub struct Forced {
 /// brought into view by the smallest move, none if it is already fully visible
 /// (`{"visible": "<key>"}`: the keyboard moving a selection), or that row as the first in view
 /// (`{"top": {"key": "<key>", "inset": 8}}`: a section's header), or so many points from its start
-/// (`{"offset": 240}`: a document shown where the person left it). `inset` is how far below the
+/// (`{"offset": 240}` or `{"offset": {"x": 0, "y": 240}}`, [`ScrollOffset`]: a document shown
+/// where the person left it). `inset` is how far below the
 /// list's edge the row's top lands, in points; without one it lands clear of the list's whole
 /// `scroll-fade` there. `"start"` and `"end"` on the wire.
 #[derive(Deserialize, serde::Serialize, Clone, Debug, PartialEq)]
@@ -255,8 +256,19 @@ pub enum ScrollPlace {
     End,
     Row(String),
     Visible(String),
-    Offset(f32),
+    Offset(ScrollOffset),
     Top { key: String, inset: Option<f32> },
+}
+
+/// How many points from its start a scroll area shows.
+#[derive(Deserialize, serde::Serialize, Clone, Copy, Debug, PartialEq)]
+#[serde(untagged)]
+pub enum ScrollOffset {
+    /// Along the way it scrolls: down, or sideways for one that scrolls sideways only. One that
+    /// scrolls both ways stays where it is sideways.
+    Along(f32),
+    /// Both ways, as the `scroll` event tells it. A way it does not scroll is left out.
+    Both { x: f32, y: f32 },
 }
 
 /// When an element is shown, against the row (the nearest `group`) around it: a control a row

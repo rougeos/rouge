@@ -17,7 +17,7 @@ pub(crate) fn ask(req: u64, id: NodeId, at: [f32; 2]) {
     let Some(h) = crate::HANDLE.get() else { return nothing() };
     h.update_if(move |h: &mut Host, tx: &mut Tx| {
         // An element's path is its ancestors' keys and its own, joined by slashes.
-        let Some(within) = h.tree.nodes.get(&id).map(|n| format!("/{}/", n.key)) else {
+        let Some(within) = h.tree().nodes.get(&id).map(|n| format!("/{}/", n.key)) else {
             nothing();
             return false;
         };

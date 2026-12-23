@@ -185,7 +185,7 @@ fn a_text_is_inserted_in_an_input_that_takes_typing() {
 
 #[test]
 fn a_list_is_built_at_its_place_and_shown_by_op() {
-    use kit_core::props::ScrollPlace;
+    use kit_core::props::{ScrollOffset, ScrollPlace};
     let mut t = Tree::default();
     // `scroll_start` is read at creation: the backend shows the place before the first frame.
     apply(&mut t, r#"[["c",1,"scroll",{"id":"thread","scroll_start":"end"}],["c",2,"scroll",{"scroll_start":{"row":"k7"}}],["c",3,"scroll",{}]]"#);
@@ -194,7 +194,10 @@ fn a_list_is_built_at_its_place_and_shown_by_op() {
     assert_eq!(t.take_effects(), vec![Effect::Show("thread".into(), 1, ScrollPlace::End), Effect::Show(k2, 2, ScrollPlace::Row("k7".into()))]);
     // A multi-line input opens where the person left it, so many points from its start.
     apply(&mut t, r#"[["c",4,"input",{"id":"body","multiline":true,"scroll_start":{"offset":240.5}}]]"#);
-    assert!(t.take_effects().contains(&Effect::Show("body".into(), 4, ScrollPlace::Offset(240.5))));
+    assert!(t.take_effects().contains(&Effect::Show("body".into(), 4, ScrollPlace::Offset(ScrollOffset::Along(240.5)))));
+    // An area that scrolls both ways takes back what its `scroll` event told.
+    apply(&mut t, r#"[["c",5,"scroll",{"id":"map","horizontal":true,"vertical":true,"scroll_start":{"offset":{"x":12,"y":240.5}}}]]"#);
+    assert_eq!(t.take_effects(), vec![Effect::Show("map".into(), 5, ScrollPlace::Offset(ScrollOffset::Both { x: 12.0, y: 240.5 }))]);
     // The `sh` op moves it later, in the batch that carries it; a missing node is ignored.
     apply(&mut t, r#"[["sh",1,"start"],["sh",9,"end"]]"#);
     assert_eq!(t.take_effects(), vec![Effect::Show("thread".into(), 1, ScrollPlace::Start)]);
@@ -211,6 +214,15 @@ fn a_node_is_brought_into_view_by_op() {
     // With the change that adds it: the op names a node of the same batch.
     apply(&mut t, r#"[["c",1,"scroll",{"horizontal":true}],["c",2,"view",{"id":"column"}],["a",1,2,0],["rv",2],["rv",9]]"#);
     assert_eq!(t.take_effects(), vec![Effect::Reveal("column".into())]);
+}
+
+#[test]
+fn the_focus_is_asked_for_inside_a_node() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"view",{}],["c",2,"view",{}],["c",3,"view",{}],["a",0,1,0],["a",1,2,0],["a",0,3,0],["fp",1,7],["fp",9,8]]"#);
+    // Answered whatever the node, also one that is gone.
+    assert_eq!(t.take_effects(), vec![Effect::FocusPlace(1, 7), Effect::FocusPlace(9, 8)]);
+    assert_eq!([t.is_inside(1, 1), t.is_inside(2, 1), t.is_inside(1, 2), t.is_inside(3, 1), t.is_inside(2, 9)], [true, true, false, false, false]);
 }
 
 #[test]
@@ -286,6 +298,33 @@ fn shell_surfaces_are_at_the_top_of_the_tree_with_their_place() {
     apply(&mut t, r#"[["u",8,{"shell":{"name":"strip","level":"aboveWindows","edge":"bottom","reserves":true,"thickness":33}}]]"#);
     assert!(t.take_warnings().is_empty());
     assert_eq!(t.shell_surfaces().iter().map(|(id, s)| (*id, s.reserved())).collect::<Vec<_>>(), vec![(3, None), (8, Some(33))]);
+}
+
+#[test]
+fn a_root_is_drawn_with_what_is_at_the_top_in_no_root() {
+    let roots = |t: &Tree| t.roots().map(|(id, _)| id).collect::<Vec<_>>();
+    let drawn = |t: &Tree, root| t.drawn_in(root).collect::<Vec<_>>();
+    // An app whose window has no node: no root, and the window draws all of the top.
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"view",{}],["a",0,1,0],["c",2,"view",{}],["a",0,2,0]]"#);
+    assert!(roots(&t).is_empty());
+    assert_eq!(drawn(&t, kit_core::ROOT), vec![1, 2]);
+    // Two windows with a node each: one tree, and neither draws the other's.
+    apply(&mut t, r#"[["c",3,"window",{}],["c",4,"text",{}],["a",3,4,0],["a",0,3,2],["c",5,"window",{}],["a",0,5,0]]"#);
+    assert_eq!(roots(&t), vec![3, 5]);
+    assert_eq!(drawn(&t, 3), vec![1, 3, 2]);
+    assert_eq!(drawn(&t, 5), vec![1, 2, 5]);
+    // A surface is a root as a window is.
+    apply(&mut t, r#"[["c",6,"shell_surface",{"shell":{"name":"bar","level":"aboveWindows"}}],["a",0,6,0],["d",0,1],["d",0,2]]"#);
+    assert_eq!(roots(&t), vec![3, 5, 6]);
+    assert_eq!(drawn(&t, 6), vec![6]);
+    // Only at the top.
+    apply(&mut t, r#"[["c",7,"window",{}]]"#);
+    assert!(t.apply(Op::Insert { parent: 3, child: 7, before: 0 }).unwrap_err().contains("a window is only at the top"));
+    // A removed one is a root no more, and what it held is gone with it.
+    apply(&mut t, r#"[["d",0,3]]"#);
+    assert_eq!(roots(&t), vec![5, 6]);
+    assert!(!t.nodes.contains_key(&4));
 }
 
 #[test]
