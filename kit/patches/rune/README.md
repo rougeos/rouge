@@ -2206,7 +2206,7 @@ size.
   is: over the selection, at every caret, undone with the typing around it. Ctrl+Tab and
   Ctrl+Shift+Tab move the focus as Tab and Shift+Tab do elsewhere, and show it as they do. Shift+Tab
   still moves the focus back. Off by default: a field that does not ask is as before. The file is
-  `proposed/tab-types-in-a-text.patch`, about 60 lines, most of them in `rune-runtime`'s
+  `proposed/tab-types-in-a-text.patch`, about 65 lines, most of them in `rune-runtime`'s
   `input/keys.rs`.
 - **What it leaves alone**: a read-only or disabled field, a one-line field and a secure one keep Tab
   for the focus. In a rich list item or code block, `indent_with_tab` comes first. A window's keymap
@@ -2217,7 +2217,12 @@ size.
   (WCAG 2.1.2).
 - **Used by**: `insertsTab` on `<input multiline>`, which `DocumentText` sets.
 - **Tests**: none in the renderer. Behaviour `document-tab`
-  (`packages/components/test/document_tab.py`). @RESULT@
+  (`packages/components/test/document_tab.py`): 11 of 11 with the patch (Linux arm64, 2026-12-23, on
+  `f17fb003`). Eight of them fail when the field does not ask for Tab, and `.shows-the-focus` alone
+  when the renderer's Tab move shows no ring. What our own fields cannot show was tried once with a
+  small headless program, 19 cases: a read-only field, two carets, a rich list and paragraph, a
+  one-line and a secure field, a field that does not ask. The part lands with the pin that carries the
+  patch: without it the backend does not compile. Not tried on macOS or x86_64.
 - **To drop it**: `insertsTab` needs another way, or Tab leaves a document's text again.
 - **Upstream**: general; worth offering.
 - **Rebase**: the point in `route_key_after_keymap_with_commands` where Tab in a rich list is taken,
