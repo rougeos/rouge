@@ -646,6 +646,7 @@ impl Comp {
                     if let Some(line) = u.flip.queued(Instant::now()) {
                         tracing::info!("{line}");
                     }
+                    self.launcher.queued();
                     // Armed now, not at the next frame asked for: on an idle
                     // screen there may be none, and a completion that never
                     // comes would leave the screen as it is, without a word.
@@ -696,6 +697,7 @@ impl Comp {
         if let Some(line) = u.flip.completed(Instant::now()) {
             tracing::info!("{line}");
         }
+        self.launcher.on_screen(time.into());
         if let Some(t) = u.flip_watchdog.take() {
             self.handle.remove(t);
         }

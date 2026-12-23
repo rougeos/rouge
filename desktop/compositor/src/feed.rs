@@ -114,6 +114,14 @@
 //!   No app keeps the screen on either until the piece has read its first
 //!   state, nor once something sent has waited `TAKEN_WITHIN` for it to read,
 //!   until it has read all: what it shows is not what is.
+//! - **The launcher** (T972, launcher.rs): the piece whose file gives a
+//!   `launcher` is told `{"launcher":"closed"}` as it starts: this compositor
+//!   shows the panel at its key, and keeps it off the screen till then. After
+//!   that it is told what became of the panel, each once done:
+//!   `{"launcher":"opened"}`, `{"launcher":"closed"}`, and
+//!   `{"launcher":"wanted"}` when its key was pressed and no panel was ready.
+//!   They are events, sent at once and in order with the key lines, under the
+//!   same bound. No other piece is told.
 //! - **Its limit**: a piece runs as the person's user, so another process of
 //!   the same user that can inspect it (ptrace, its descriptors under /proc)
 //!   could read the feed through it, as it could the piece's display
@@ -549,6 +557,11 @@ impl Comp {
         let queue = Queue::new(self.feed_line(keys, awake));
         let conn = Conn { stream, queue, watch: None, generation, keys, awake, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None };
         self.feed.conns.insert(i, conn);
+        // Its panel is kept off the screen here, wherever another compositor
+        // would show it: said first, so that the piece makes it only then.
+        if self.shell[i].launcher.is_some() {
+            self.feed_launcher("closed");
+        }
         if awake {
             self.feed_listen(i);
         }
@@ -742,6 +755,22 @@ impl Comp {
             queued |= self.feed.conns.contains_key(&i);
         }
         queued
+    }
+
+    /// What became of the launcher's panel (launcher.rs): a line to the piece
+    /// that has it, at once and in order, as a key's.
+    pub fn feed_launcher(&mut self, what: &str) {
+        let line = serde_json::json!({"launcher": what}).to_string();
+        let ids: Vec<usize> = self.feed.conns.keys().copied().filter(|&i| self.shell[i].launcher.is_some()).collect();
+        for i in ids {
+            let Some(c) = self.feed.conns.get_mut(&i) else { continue };
+            if c.queue.push_event(line.clone()) {
+                tracing::warn!("shell process `{}`: it does not read its feed: past {EVENTS_MAX} lines not yet sent, the oldest are dropped", self.shell[i].name());
+            }
+            if c.watch.is_none() {
+                self.feed_flush(i);
+            }
+        }
     }
 
     /// Caps Lock as the keyboard holds it now: a state line, to the pieces

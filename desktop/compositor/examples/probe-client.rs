@@ -153,6 +153,10 @@
 //!                                                all: "done D presented P discarded X after A B" (A, B: ms
 //!                                                from the last layer commit to the last of each, or -1)
 //!   layer-zone NAME N                            its exclusive zone set to N, committed
+//!   layer-keyboard NAME none|ondemand|exclusive  which keyboard it asks for, committed
+//!   layer-draw NAME W H RRGGBB                   a new picture, and that size asked for with it; a frame callback
+//!   layer-frames NAME MS                         committed again with a frame callback each time the last one is
+//!                                                done, for MS ms: "done N"
 //!   layer-destroy NAME [menu]                    destroy it (menu: the open popup first, in one batch)
 //!   keys                                         "keys K enter E releases R": key presses, keyboard enters and key releases seen
 //!   pings                                        "pings N closes C": pings and close requests seen
@@ -2600,6 +2604,44 @@ fn main() {
                 s.commit();
                 cx.roundtrip();
                 "ok".into()
+            }
+            ["layer-keyboard", name, k] => {
+                use zwlr_layer_surface_v1::KeyboardInteractivity as K;
+                let (s, l) = &layers[*name];
+                l.set_keyboard_interactivity(match *k {
+                    "exclusive" => K::Exclusive,
+                    "ondemand" => K::OnDemand,
+                    _ => K::None,
+                });
+                s.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["layer-draw", name, w, h, rgb] => {
+                let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
+                let buf = cx.buffer(w, h, rgb);
+                let (s, l) = &layers[*name];
+                l.set_size(w as u32, h as u32);
+                s.attach(Some(&buf), 0, 0);
+                s.damage_buffer(0, 0, w, h);
+                s.frame(&cx.qh, ());
+                s.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["layer-frames", name, ms] => {
+                let s = layers[*name].0.clone();
+                let (end, start) = (Instant::now() + Duration::from_millis(ms.parse().unwrap()), cx.state.done);
+                while Instant::now() < end {
+                    let before = cx.state.done;
+                    s.frame(&cx.qh, ());
+                    s.damage_buffer(0, 0, 1, 1);
+                    s.commit();
+                    while cx.state.done == before && Instant::now() < end {
+                        cx.dispatch_for(Duration::from_millis(5));
+                    }
+                }
+                format!("done {}", cx.state.done - start)
             }
             ["layer-destroy", name, menu @ ..] => {
                 if let (["menu"], Some(p)) = (menu, popup.take_if(|_| !menu.is_empty())) {
