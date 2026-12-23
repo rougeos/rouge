@@ -306,11 +306,11 @@ jobs:
         fi
         if [[ " $NEEDS " == *" apprepo "* ]]; then
           # The apps' repository and the publishing script on a disk of their
-          # own (read-only in the machine), for DL1 to DL3.
+          # own, with room for what the tests write (never kept: snapshot).
           sudo rm -rf /var/tmp/apprepo && sudo mkdir -p /var/tmp/apprepo
           zstd -d -c apprepo/app-repo-x86_64.tar.zst | sudo tar -C /var/tmp/apprepo -xf -
           sudo cp os/tools/app-publish os/tests/app-delivery-guest.py /var/tmp/apprepo/
-          sudo mkfs.ext4 -q -L apprepo -d /var/tmp/apprepo out/apprepo.raw 1G
+          sudo mkfs.ext4 -q -L apprepo -d /var/tmp/apprepo out/apprepo.raw 4G
           sudo rm -rf /var/tmp/apprepo apprepo
         fi
         if [[ " $NEEDS " == *" imageold "* ]]; then

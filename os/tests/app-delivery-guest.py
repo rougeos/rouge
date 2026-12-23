@@ -12,7 +12,8 @@ REPO is the repository os/elements/delivery/repo.bst makes, PUBLISH is
 os/tools/app-publish. The last line of each is JSON: {"checks": {name: bool},
 "evidence": text}. Nothing is written to the image: the folder of trusted keys
 and the folder of our sources, both empty in it, are stood in for with bind
-mounts. The two keys are made here and end with the machine.
+mounts. The two keys are made here and end with the machine. The disk
+is mounted at /run/apprepo, writable, and what is written to it is thrown away.
 """
 import json
 import os
@@ -23,7 +24,7 @@ import subprocess
 import sys
 import time
 
-WORK = "/var/tmp/app-delivery"
+WORK = "/run/apprepo/work"  # the disk's own room: /var is in memory, and small
 NAME = "rougetest"
 PORT = 8011
 URL = f"http://127.0.0.1:{PORT}/"
@@ -71,7 +72,9 @@ class User:
         return self.direct("systemd-run", "--user", "--quiet", "--collect", f"--unit={unit}", "--", "bash", "-c", cmd)
 
     def sign_in_unit(self):
-        """The unit that runs at sign-in, run again and waited for."""
+        """The unit that runs at sign-in, run again and waited for (its count of
+        starts put back: one sign-in never starts it six times in ten seconds)."""
+        self.direct("systemctl", "--user", "reset-failed", UNIT)
         self.direct("systemctl", "--user", "start", UNIT)
         return self.settle()
 
@@ -171,20 +174,27 @@ def platform():
     return f"{WORK}/built-platform"
 
 
+# No graphics driver is copied: the framework then draws on the processor.
 PLATFORM = r"""set -eu
-rt=@RT@/files; mkdir -p $rt/bin $rt/lib $rt/etc $rt/share @RT@/files/var
+rt=@RT@/files
+mkdir -p $rt/bin $rt/lib $rt/etc $rt/share
 for ld in /lib64/ld-linux-x86-64.so.2 /lib/ld-linux-aarch64.so.1; do [ -e "$ld" ] && break; done
 libdir=$(dirname "$(ls /usr/lib/*/libwayland-client.so.0)")
-take() { for p in "$1" "$(readlink -f "$1")"; do mkdir -p "$rt$(dirname "${p#/usr}")"; [ -e "$rt${p#/usr}" ] || cp -a "$p" "$rt${p#/usr}"; done; }
-with() { take "$1"; "$ld" --list "$1" 2>/dev/null | grep -o '/[^ ]*' | while read -r l; do take "$l"; done; }
-for b in bash sh env cat ls sleep dirname readlink; do with "$(command -v $b)"; done
-for l in EGL GL GLESv2 vulkan wayland-client wayland-egl wayland-cursor xkbcommon fontconfig freetype gbm drm EGL_mesa vulkan_lvp gallium; do
-  for f in $libdir/lib$l.so* $libdir/lib$l-*.so $libdir/dri/*swrast* $libdir/gbm/*; do [ -e "$f" ] && with "$f"; done
+# A file or folder at its own path below /usr, and what its link leads to.
+take() { for p in "$1" "$(readlink -f "$1")"; do r=$rt${p#/usr}; [ -e "$r" ] || [ -L "$r" ] || { mkdir -p "$(dirname "$r")"; cp -a "$p" "$r"; }; done; }
+with() { take "$1"; { "$ld" --list "$1" 2>/dev/null || true; } | { grep -o '/[^ ]*' || true; } | while read -r l; do case "$l" in *libcares*) ;; *) take "$l" ;; esac; done; }
+for b in bash sh env cat dirname readlink ldconfig; do with "/usr/bin/$b"; done
+for l in wayland-client wayland-cursor wayland-egl xkbcommon fontconfig vulkan EGL GLESv2 gio-2.0; do
+  for f in $libdir/lib$l.so.*; do [ ! -e "$f" ] || with "$f"; done
 done
-for f in @KIT@/bin/node @KIT@/kit/kit_node_host.node; do "$ld" --list "$f" | grep -o '/usr[^ ]*' | grep -v libcares | while read -r l; do with "$l"; done; done
-for d in /usr/share/vulkan/icd.d /usr/share/glvnd /usr/share/X11/xkb /usr/share/fontconfig /usr/share/drirc.d; do [ ! -d $d ] || { mkdir -p "$rt$(dirname ${d#/usr})"; cp -a $d "$rt${d#/usr}"; }; done
+for f in @KIT@/bin/node @KIT@/kit/kit_node_host.node; do
+  "$ld" --list "$f" | grep -o '/usr[^ ]*' | grep -v libcares | while read -r l; do with "$l"; done
+done
+for d in /usr/share/X11/xkb /usr/share/fontconfig; do [ ! -e $d ] || take $d; done
 cp -aL /etc/fonts $rt/etc/fonts
 take "$ld"
+# As the stock Platform's: what Flatpak writes for the app's extensions.
+printf 'include /run/flatpak/ld.so.conf.d/app-*.conf\ninclude /app/etc/ld.so.conf\n/app/lib\ninclude /run/flatpak/ld.so.conf.d/runtime-*.conf\n' > $rt/etc/ld.so.conf
 """
 
 
@@ -220,9 +230,8 @@ def setup(repo, tool):
     t = time.time()
     note("published, signed with key A", publish(p, "a", new=True) + "\n" + publish(f"{WORK}/built", "a") + f"\n{time.time() - t:.0f} s")
     sh(f"systemd-run --quiet --unit=app-delivery-server -- python3 -m http.server -b 127.0.0.1 -d {SERVED} {PORT}", check=True)
-    code, out = sh(f"for i in 1 2 3 4 5 6 7 8 9 10; do python3 -c 'import urllib.request as u; print(len(u.urlopen(\"{URL}summary.idx\").read()))' && break; sleep 0.5; done")
+    code, out = sh(f"for i in $(seq 20); do sleep 0.5; [ \"$(python3 -c 'import urllib.request as u; print(u.urlopen(\"{URL}summary.idx\").status)' 2>/dev/null)\" = 200 ] && exit 0; done; exit 1")
     checks["the repository is served"] = code == 0
-    note("served", out)
 
 
 def install(user):
@@ -291,6 +300,11 @@ def update(user):
     note("rolled back: version 1 published again", publish(f"{WORK}/built", "a", "b"))
     checks["a rollback, the older build published again, is taken"] = tried("rollback", True)
     checks["and gives version 1's files"] = u(f'test ! -e "$(flatpak info --user --show-location {APP})/files/lib/app/version"')[0] == 0
+    publish(f"{WORK}/built", "a", "b")
+    _, n = sh(f"for r in $(ostree --repo={STATE} refs); do echo $r $(ostree --repo={STATE} show --gpg-homedir={WORK}/gnupg $r | sed -n 's/^Found \\([0-9]*\\) signature.*/\\1/p'); done")
+    note("signatures of each newest commit, after the same was published twice", n)
+    counts = [line.split()[-1] for line in n.splitlines() if re.match(r"(app|runtime|appstream2?)/", line)]
+    checks["each newest commit has its two signatures, once each"] = len(counts) >= 4 and set(counts) == {"2"}
     w = f"{WORK}/app-publish"
     rc, out = sh(f"exec 8> {STATE}.lock; flock -n 8; {w} sign {WORK}/built {STATE} --key {key('a')} --key {key('b')} 8>&-")
     checks["a second publication at the same time is refused"] = rc == 1 and "another publication holds" in out

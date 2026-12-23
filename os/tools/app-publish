@@ -39,7 +39,7 @@ usage() { sed -n '5,7s/^# *//p' "$0" >&2; exit 2; }
 
 cmd=${1:-}; [ $# -ge 3 ] || usage
 from=$2; to=$3; shift 3
-keys=(); homedir=; new=0; one=0
+keys=(); homedir=${GNUPGHOME:-$HOME/.gnupg}; new=0; one=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --key) keys+=("${2:?--key FPR}"); shift 2 ;;
@@ -59,7 +59,20 @@ flock -n 9 || die "another publication holds ${state%/}.lock"
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
 refs() { ostree --repo="$1" refs | grep -E "$2" | sort || true; }
-gpghome() { gpg ${homedir:+--homedir="$homedir"} --batch "$@"; }
+gpghome() { gpg --homedir="$homedir" --batch "$@"; }
+# add_signature REF KEY: unless its newest commit has it. Looked for here,
+# because ostree does not find a signature of a key that is only in GnuPG's own
+# store (pubring.kbx), and would add the same one again at each publication.
+add_signature() {
+  local c=$tmp/signed-$2 commit
+  commit=$(ostree --repo="$state" rev-parse "$1")
+  if [ ! -e "$c" ]; then
+    ostree --repo="$c" init --mode=archive
+    ostree --repo="$c" remote add --gpg-import="$tmp/$2.gpg" --set=gpg-verify=true state "file://$(realpath "$state")" >/dev/null
+  fi
+  ostree --repo="$c" pull --commit-metadata-only state "$commit" >/dev/null 2>&1 ||
+    ostree --repo="$state" gpg-sign --gpg-homedir="$homedir" "$commit" "$2" >/dev/null
+}
 
 # read_as KEYFILE: STATE as a machine that trusts KEYFILE and nothing else
 # reads it: the list of contents through Flatpak, and each commit's signature.
@@ -81,9 +94,11 @@ sign)
   [ "${#keys[@]}" -ge 2 ] || { [ "${#keys[@]}" = 1 ] && [ "$one" = 1 ]; } || die "two different --key are needed (or one and --one-key)"
   [ "$(printf '%s\n' "${keys[@]}" | sort -u | wc -l)" = "${#keys[@]}" ] || die "the same --key twice"
   for k in "${keys[@]}"; do [[ $k =~ ^[0-9A-F]{40}$ ]] || die "$k is not a whole fingerprint"; done
+  for k in "${keys[@]}"; do
+    gpghome --export "$k" > "$tmp/$k.gpg"; [ -s "$tmp/$k.gpg" ] || die "$homedir does not hold $k"
+  done
   built=$(refs "$from" '^(app|runtime)/'); [ -n "$built" ] || die "$from holds no app and no extension"
-  sign=(); for k in "${keys[@]}"; do sign+=("--gpg-sign=$k"); done
-  [ -z "$homedir" ] || sign+=("--gpg-homedir=$homedir")
+  sign=("--gpg-homedir=$homedir"); for k in "${keys[@]}"; do sign+=("--gpg-sign=$k"); done
 
   if [ "$new" = 1 ]; then
     [ ! -e "$state/config" ] || die "$state exists already: --new is for the first publication only"
@@ -102,14 +117,11 @@ sign)
   done
   flatpak build-update-repo --no-update-summary --generate-static-deltas "${sign[@]}" "$state"
   for r in $(refs "$state" '^(app|runtime|appstream2?)/'); do
-    for k in "${keys[@]}"; do
-      ostree --repo="$state" gpg-sign ${homedir:+--gpg-homedir="$homedir"} "$(ostree --repo="$state" rev-parse "$r")" "$k" >/dev/null
-    done
+    for k in "${keys[@]}"; do add_signature "$r" "$k"; done
   done
   flatpak build-update-repo --no-update-appstream --prune --prune-depth="$DEPTH" "${sign[@]}" "$state"
 
   for k in "${keys[@]}"; do
-    gpghome --export "$k" > "$tmp/$k.gpg"
     read_as "$tmp/$k.gpg" || die "$state cannot be read with $k alone"
   done
   echo "signed with ${#keys[@]} key(s), not uploaded:"

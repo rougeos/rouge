@@ -5402,7 +5402,7 @@ def t_delivery():
     an app of ours, built with the framework as one shared Flatpak extension
     (os/elements/delivery/), from a signed repository whose key is in the
     image's folder of trusted keys only. The machine's side is
-    os/tests/app-delivery-guest.py, on the same read-only disk as the
+    os/tests/app-delivery-guest.py, on the same disk as the
     repository; the keys are TEST keys it makes in the machine."""
     import random
     crits = {
@@ -5426,8 +5426,9 @@ def t_delivery():
     }
     user, pw = "dl", f"dl-{random.getrandbits(32):08x}"
     qsock = os.path.join(tempfile.mkdtemp(prefix="dl-"), "qmp.sock")
-    v = vm(overlay("DL1"), "DL1", extra_drives=[A.app_repo_disk],
-           extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-qmp", f"unix:{qsock},server=on,wait=off"])
+    # Written to by the test, for the room: QEMU throws the changes away.
+    v = vm(overlay("DL1"), "DL1", extra_args=["-drive", f"file={A.app_repo_disk},format=raw,if=virtio,snapshot=on",
+                       "-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-qmp", f"unix:{qsock},server=on,wait=off"])
     guest = "python3 -I /run/apprepo/app-delivery-guest.py"
     done = set()
 
@@ -5451,7 +5452,7 @@ def t_delivery():
     try:
         v.start()
         v.login(300)
-        v.run("mkdir -p /run/apprepo && mount -o ro LABEL=apprepo /run/apprepo", check=True)
+        v.run("mkdir -p /run/apprepo && mount LABEL=apprepo /run/apprepo", check=True)
         checks, ev = phase("setup /run/apprepo/repo /run/apprepo/app-publish", 600)
         for title, cmd in (("the user is made", f"NEWPASSWORD='{pw}' rouge-accounts create {user} --size 3G"),
                            ("and signed in", f"PASSWORD='{pw}' rouge-accounts signin {user}"),
