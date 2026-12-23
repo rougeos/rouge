@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T06:23Z
+updated: 2026-12-23T07:26Z
 ---
 
 ## Goal
@@ -47,3 +47,13 @@ The owner's rule (D86): a single app should never be able to crash the desktop; 
 - 2026-12-23T06:22Z checked: The cause named (which object is destroyed after the disconnect, ours or the renderer's) and fixed where it is; if in the renderer, as a patch on the fork
 - 2026-12-23T06:22Z checked: A check: the compositor ends under an app, the app ends with a clean status and no core, 20 of 20
 - 2026-12-23T06:23Z The coordinator has read the counts. The hosted run waits until the train of four lands on main. Then I merge origin/main into kit/t623-compositor-gone and say whether shape.rs or the shard list conflicted.
+- 2026-12-23T06:55Z main is merged into the branch (7b8db662, no conflicts). The merge brought a second place with the same pattern: material.rs (T530) keeps our objects on the renderer's display in a thread-local whose drop uses the display, and a thread of ours reads that display.
+  - Read in the code, not run yet. Next: the counts on the merged head before and after a fix there.
+- 2026-12-23T06:56Z The same change for the material is on the branch (461ede7f): its objects are forgotten at the thread's end, as the shape's are, and its reading thread forgets its queue when the connection is lost.
+  - The check now makes sure in each round that the shaped window has told both its shape and its material.
+  - A remote job counts the merged head without and with the change.
+- 2026-12-23T07:07Z Counted on the merged head, with the shape's fix but not the material's: the shaped window ends with SIGSEGV in 80 of 80 rounds, the plain one with status 1 in 80 of 80. So the second place is real.
+  - The count with the fix did not build (461ede7f missed an import; 9735ba1e has it) and is running again.
+- 2026-12-23T07:26Z With both places changed (9735ba1e), on the merged head: the shaped window ends with status 1 and the renderer's line in 80 of 80 rounds, and in 400 of 400 in a longer count. The plain one: 80 of 80. The shape and material parts pass.
+  - Left open: a narrow race between the material's reading thread and the renderer closing its display, read in the code and not seen in any round. An open popup in a surface of its own (off by default) was not tried.
+  - Reported to the coordinator, who starts the hosted run.

@@ -5,9 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T03:43Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T06:55Z
 ---
 
 ## Goal
@@ -40,6 +38,22 @@ A correction, 2026-12-23: the first wording of this question said 'sandboxed app
 
 Lean: 1
 
+## Answer
+
+- 2026-12-23T06:48Z option 2: Yes, every app may use it; the timing limit is accepted; I want every app to be able to support blurring. How do other OSes handle this risk?
+
+## Thread
+
+- 2026-12-23T06:55Z agent: How other systems handle it. In short: they let every app blur, and none gives the app the pixels. That is what we do too.
+  - macOS: any app can ask for a blur of what is behind its window. The system's own window server draws it.
+  - Windows: two materials. Acrylic blurs the live content behind the window. Mica samples only the wallpaper, once, so it cannot tell an app anything about another window. Microsoft gives performance as the reason, not privacy.
+  - Android had a real attack, called Pixnapping (October 2025, CVE-2025-48561). A hostile app opened a victim app, stacked blurs over chosen pixels, and read those pixels from how long each frame took. Google limited how many blurs an app can ask for; the researchers got around that, and a second fix was announced for December 2025. I did not find whether it closed the hole.
+  - What this means for us, in my reading:
+  - The Android attack needs an app to place its own window over a chosen point of another app's. On our desktop an app cannot place its window or know where it is.
+  - What is left is what you accepted: an app can tell when something behind it changes.
+  - I add one condition to the design: the time a blur takes must not show in the frame times an app is told. Limiting the number of blurs alone did not hold on Android.
+  - Nothing for you to do.
+
 ## Done when
 
 - [ ] A short design read by the coordinator: the protocol, the table of globals with each one's rule, and what the base system's sandbox must do
@@ -63,3 +77,8 @@ Lean: 1
   - So the compositor trusts the id only once that half is in, and builds no second mark of its own.
   - A client with no context is 'unsandboxed', not 'ours': a program of the image, but also anything a person runs from a terminal or a container that reaches the socket. The table says so.
   - The coordinator's rule from this: a rule 'ours only' on any global is not switched on before T527's half is in the image, so that none of our own Flatpak apps loses the blur in between.
+- 2026-12-23T06:48Z answered: option 2 (Yes, every app may use it; the timing limit is accepted); I want every app to be able to support blurring. How do other OSes handle this risk?
+- 2026-12-23T06:55Z The owner's answer, 2026-12-23: every app may use the blur, the timing limit is accepted, and "I want every app to be able to support blurring."
+  - So the material needs no rule of its own in the table, and this task no longer holds anything back for it. The task stays for the other globals.
+  - Added to the design: the time a blur takes must not show in the frame times an app is told (the lesson of Android's Pixnapping, CVE-2025-48561, where a limit on the number of blurs was got around).
+  - Sources: thehackernews.com and theregister.com, October 2025; Microsoft's pages on Mica and on system backdrops.

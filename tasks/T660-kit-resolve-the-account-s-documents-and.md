@@ -1,11 +1,11 @@
 ---
 id: T660
 title: Kit — Resolve the account’s Documents and Downloads folders for Files
-status: queued
-owner: coordinator
+status: in-progress
+owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T06:55Z
+updated: 2026-12-23T07:09Z
 parent: T658
 ---
 
@@ -25,3 +25,17 @@ Projects has no standard entry in the current design. Files recognizes it separa
 ## Log
 
 - 2026-12-23T06:55Z assigned: coordinator
+- 2026-12-23T07:03Z assigned: t194-overlays
+- 2026-12-23T07:04Z started
+- 2026-12-23T07:04Z Started, branch kit/t660-folders from main. First the types, sent to the Files agent and the apps coordinator, agreed before the source is built (the coordinator's order).
+- 2026-12-23T07:05Z The types sent to the Files agent and the apps coordinator, to agree before the build: one source, folders.standard, its value { documents, downloads }.
+  - Each is the folder's path from Home as it is on disk, or undefined for none (no file, no line, missing, Home itself, outside Home); not read yet is the source's own unknown state.
+  - Links are followed to the real folder; a name that is not UTF-8 comes as bytes, never as a string that names another folder.
+  - Answered the coordinator: read in the app's process with node's fs, no helper; the author's side of D228 is unchanged, its line on one helper per family needs a sentence from the coordinator.
+- 2026-12-23T07:05Z The Files agent (T658, T659) agreed to the types as sent: string or bytes, links resolved to real folders strictly inside Home, unknown distinct from none, both paths in one value, updated while observed.
+  - Waiting for the apps coordinator's answer before building.
+- 2026-12-23T07:07Z The apps coordinator agreed too, for T658 and T659. Building the source now.
+- 2026-12-23T07:09Z The source is written: folders.standard in kit/packages/system (src/standardFolders.ts), on kit/t660-folders at ef500617 [skip ci]. Read in the app's process with node's fs, one operation at a time.
+  - Each path is followed from the root name by name, links included, and each directory on the way is watched for the one name taken from it, so a folder above renamed or a link turned elsewhere is seen.
+  - 18 tests over made-up accounts: the coordinator's seven cases, and hostile things in the file's place (a pipe, a folder, 5 MB), changes, a burst, rest, the end.
+  - Queued on the build machine (7 runs ahead); not run yet.
