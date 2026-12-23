@@ -4,8 +4,8 @@ keyboard, read from drawn frames of test/app/menuExit.tsx (the backend's frame r
 KIT_WATCH_DRAWN, read through the inspect request `lists`).
 
 - `menu-exit.fades.<what>`: a menu closed by a choice, by Escape, by a press outside and by the
-  window losing the focus, a select and a context menu closed by a choice, and a menu with its
-  submenu: whole in the first frame that draws it; once closed, gone from the tree at once while
+  window losing the focus, a select and a context menu closed by a choice, a menu with its submenu,
+  and a menu whose choice opens a dialog: whole in the first frame that draws it; once closed, gone from the tree at once while
   frames still draw it leaving, less and less opaque, shrinking toward 96%; then not drawn.
   Printed: how long after its first leaving frame it is at half strength, and gone.
 - `menu-exit.joined`: a menu and its submenu that leave together overlap in every frame.
@@ -20,6 +20,8 @@ KIT_WATCH_DRAWN, read through the inspect request `lists`).
 - `menu-exit.under.same-batch`, `.next-batch`: an overlay that leaves is drawn under the one that
   opens in its batch, or in a later one, and goes on fading beside it (a picture of two plain
   overlays, the first with a slow fade).
+- `menu-exit.with-its-page`: an overlay removed with the element it is in goes at once, where the
+  same one removed by itself fades.
 - `menu-exit.popover`: a popover fades in as it grows from 96%, about the same middle from its
   first frame to its last, and leaves as a menu does.
 - `menu-exit.reduced`: with reduced motion a menu fades where it is, at its size.
@@ -38,7 +40,7 @@ from kitapp import App, blurred, find, pointer, window_rect  # noqa: E402
 
 OUT = os.path.join(KIT, "tests", "results", "menu-exit")
 MENU, SUBMENU = "menu-menu", "menu-menu-more-menu"
-WATCH = [MENU, SUBMENU, "ctx-menu", "sel-list", "pop", "bar-file-menu", "bar-edit-menu"]
+WATCH = [MENU, SUBMENU, "ctx-menu", "sel-list", "pop", "bar-file-menu", "bar-edit-menu", "ask-menu", "plain-red", "plain-paged"]
 # Seen at all: drawn at more than this share of its strength.
 SEEN = 0.02
 failures = []
@@ -71,7 +73,7 @@ class Window:
     def __init__(self, a):
         self.a = a
         tree = a.tree()
-        self.places = {id: find(tree, id)["bounds"] for id in ("menu", "sel", "pop-trigger", "count", "ctx-target", "name", "bar-file", "bar-edit", "plain-at")}
+        self.places = {id: find(tree, id)["bounds"] for id in ("menu", "ask", "sel", "pop-trigger", "count", "ctx-target", "name", "bar-file", "bar-edit", "plain-at")}
 
     def has(self, id):
         return find(self.a.tree(), id) is not None
@@ -218,6 +220,18 @@ def submenu(w):
     check("menu-exit.joined", bool(lap) and min(lap) > 0, lap)
 
 
+def dialog(w):
+    w.settle()
+    opened, _ = w.record(lambda: w.click("ask"), 0.3)
+    closed, in_tree = close(w, ["ask-menu"], lambda: w.click("ask-menu-one"))
+    if not w.has("dlg"):
+        check("menu-exit.fades.dialog", False, "the choice opened no dialog")
+        return
+    judge("menu-exit.fades.dialog", ["ask-menu"], opened, closed, in_tree)
+    w.key("-k", "Escape")
+    wait(lambda: not w.has("dlg"))
+
+
 def seen_at(frames, id, at):
     """How strongly `id` is drawn leaving in the last frame before `at` or the first after it."""
     near = [n["opacity"] for t, n in drawn(frames, id) if n["exiting"] and abs(t - at) <= 40]
@@ -325,7 +339,21 @@ def under(w):
         # The blue one whole where it lies over the red one, which is still seen beside it.
         check(f"menu-exit.under.{name}", over[2] > 240 and over[0] < 15 and beside[0] - beside[2] > 40, {"over": over, "beside": beside})
         w.a.action("plain-none")
-        time.sleep(6)
+        time.sleep(3)
+
+
+def with_its_page(w):
+    going = {}
+    for name, opener in (("plain-red", "plain-old"), ("plain-paged", "plain-page")):
+        w.settle()
+        w.a.action(opener)
+        wait(lambda: w.has(name))
+        time.sleep(0.2)
+        frames, _ = w.record(lambda: w.a.action("plain-none"), 0.4)
+        going[name] = len([1 for _, n in drawn(frames, name) if n["exiting"]])
+        time.sleep(3)
+    # The one closed by itself is seen leaving: the recorder would have seen the other too.
+    check("menu-exit.with-its-page", going["plain-red"] > 0 and going["plain-paged"] == 0, {"frames of each leaving": going})
 
 
 def popover(w):
@@ -378,7 +406,7 @@ def main():
         a.inspect.idle(5)
         time.sleep(0.4)
         w = Window(a)
-        for part in (fades, submenu, behind, replaced, under, popover, reduced, settled):
+        for part in (fades, submenu, dialog, behind, replaced, under, with_its_page, popover, reduced, settled):
             part(w)
     finally:
         a.stop()

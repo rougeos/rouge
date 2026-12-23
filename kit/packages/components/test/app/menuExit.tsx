@@ -2,7 +2,8 @@
 // button that counts its presses, a select, a popover, a context menu over an area with a text
 // field beside it, and a menu whose choice opens a dialog. Below them, the layer's own rule with
 // plain overlays whose fade is slow enough to take a picture of: a red one that leaves as a blue
-// one opens over part of it, in the same batch or in the one after.
+// one opens over part of it, in the same batch or in the one after, and one that goes with the line
+// it is in.
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -22,8 +23,8 @@ const MENUS = [
   { title: "File", entries: ENTRIES },
   { title: "Edit", entries: ENTRIES },
 ];
-/** A fade of about 4 seconds, for a picture in the middle of it. */
-const SLOW = { motion: { d: 4, b: 0 } };
+/** A fade slow enough for a picture in the middle of it. */
+const SLOW = { motion: { d: 2, b: 0 } };
 const SIZES = [{ value: "small", label: "Small" }, { value: "medium", label: "Medium" }, { value: "large", label: "Large" }];
 
 //
@@ -126,6 +127,7 @@ const App: FC = () => {
         <Button testID="pop-trigger" onPress={() => setIsPopoverOpen(true)}>Details</Button>
         <Button testID="plain-old" onPress={() => setPlain("old")}>Old</Button>
         <Button testID="plain-new" onPress={() => setPlain("new")}>New</Button>
+        <Button testID="plain-page" onPress={() => setPlain("page")}>Page</Button>
         <Button testID="plain-none" onPress={() => setPlain("")}>None</Button>
       </Line>
       <Menu testID="menu" label="Actions" entries={ENTRIES} onAction={setPicked} trigger={<Button>Actions</Button>} />
@@ -144,6 +146,11 @@ const App: FC = () => {
       {isAsking ? <Dialog title="Rename" onConfirm={() => setIsAsking(false)} onCancel={() => setIsAsking(false)} testID="dlg" /> : undefined}
       <Anchor testID="plain-at" />
       {plain === "old" ? <Leaving testID="plain-red" role="group" aria-label="Old" style={SLOW} overlay={{ anchor: "plain-at", side: "bottom", align: "start", gap: 0 }} /> : undefined}
+      {plain === "page" ? (
+        <Line testID="plain-line">
+          <Leaving testID="plain-paged" role="group" aria-label="Paged" style={SLOW} overlay={{ anchor: "plain-at", side: "bottom", align: "start", gap: 0 }} />
+        </Line>
+      ) : undefined}
       {plain === "new" ? <Opening testID="plain-blue" role="group" aria-label="New" overlay={{}} /> : undefined}
       <Out id="out-picked" v={picked} />
       <Out id="out-size" v={size} />

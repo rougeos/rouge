@@ -90,6 +90,8 @@ An overlay's motion is its own style, as any element's ([motion.md](motion.md)):
 - **A menu that takes another's place.** In a commit that opens a menu or a list box, whatever that
   commit closes goes at once: along a menu bar, or between submenus, two menus are never drawn
   together. A dialog that a choice opens does not cut the menu's fade.
+- **A page that goes takes its overlays with it, at once.** As with any element, an exit plays only
+  when the overlay itself is what is removed. A submenu that goes with its menu fades with it.
 - **What is drawn over what.** Overlays are drawn in the order they opened, so a menu that fades is
   under the dialog, or the second context menu, that opened after it.
 - **Reduced motion:** the fade alone, in place.
@@ -175,7 +177,8 @@ zero-size stub at the point used as the anchor; `modal` to `modal_tx` (focus tra
 background, Escape and, with `outside`, an outside press send `dismiss`);
 `restore` to `focus_return(anchor)`; `passive` to `inert`; `context` to `on_secondary_press`.
 Each overlay takes a number as it opens, its `paint_order`, which a leaving element keeps; in a
-commit that opens a menu the layer sets `child_exit_motion` to no time.
+commit that opens a menu, or removes a page with an overlay in it, the layer sets
+`child_exit_motion` to no time.
 
 ## In a surface of its own (T535, behind a switch)
 

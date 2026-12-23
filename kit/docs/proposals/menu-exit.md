@@ -1,7 +1,10 @@
 # Menus that leave with the standard exit (T760)
 
-**Status: a proposal, 2026-12-23; nothing of it is built.** What a closed menu does while it fades,
-who hears the pointer and the keys meanwhile, and what is checked. Sources: **(R)** read in our
+**Status: built, 2026-12-23, but for the owner's answer on two cases** (the select, and a submenu
+that closes with its menu: "To look at", 1 and 2), where what is built is what is proposed here. How
+it works now is in [overlays.md](../overlays.md), "Leaving"; this page keeps the reasons. What a
+closed menu does while it fades, who hears the pointer and the keys meanwhile, and what is checked.
+Sources: **(R)** read in our
 files, **(N)** read in the renderer at its pin, **(M)** measured off-screen on a Mac through the
 inspect interface, on a small app with one modal overlay.
 
@@ -49,13 +52,25 @@ layer (`overlay.rs`), and nothing in the components:
 
 - How: in that commit the layer sets its children's exit to no time (`child_exit_motion`). It wins
   over the leaving element's own curve, and it does not touch one that is already leaving (N). The
-  layer knows which overlays are new by comparing with those it drew last. Not tried yet: that a
-  menu, which reaches the layer as a portal, counts as the layer's own child here. It is the first
-  thing to try; if it does not, the leaving panel's own exit has to be set instead.
+  layer is told of each node a batch creates and removes. A menu reaches the layer as a portal, and
+  counts as its own child here (tried: `menu-exit.replaced`).
 - "A menu" is an overlay whose role is a menu or a list box. A choice that opens a dialog, or a
   tooltip that comes up, therefore does not cut the fade.
 - A second right-click elsewhere: the press outside closes the first menu in one commit, the
   second menu opens in a later one, so the first goes on fading where it was.
+
+## A page that goes with its menu
+
+Found by the first run: in the canvas, a page with an open menu that gives way to another left its
+menu fading over the new page. An ordinary element plays its exit only when what it is in stays (N).
+The renderer sees an overlay as the layer's child, and the layer always stays. So:
+
+> An overlay removed with the element it is in goes at once.
+
+- How: a removal names the node at its top and every node in it. When the top is not an overlay and
+  one is among the rest, the layer's children go with no exit in that commit, as above.
+- A submenu goes with its menu, which is an overlay, so both fade.
+- An app that wraps a popover in an element it removes with it gets no fade, as for any exit.
 
 ## What is drawn over what
 
@@ -66,7 +81,7 @@ next (N): over a dialog that its choice opened (M), and over a second context me
 > The layer draws overlays in the order they were opened, the leaving ones too.
 
 - How: each overlay takes a number when it opens, and the layer gives it as the element's drawing
-  order (`paint_order`), which a leaving element keeps (N). Not tried yet.
+  order (`paint_order`), which a leaving element keeps (tried: `menu-exit.under`).
 - A select or a tooltip opened inside a dialog comes later than the dialog, so it stays above it.
 
 ## To look at when it is built
@@ -91,33 +106,23 @@ real components, the exit slowed 8 to 12 times where a picture was needed.
 
 ## Checks
 
-With the real pointer and keyboard in our compositor (as `focus_dismiss.py` does), each seen to fail
-once without the change or with the fault put in:
+`packages/components/test/menu_exit.py`, with the real pointer and keyboard in the headless session:
 
 - `menu-exit.fades`: closed by Escape, by a choice, by a press outside and by the window losing the
   focus, a menu opens whole in its first frame, then fades for 0.2 s. The same for a context menu, a
-  submenu and a select.
+  submenu and a select, and for a menu whose choice opens a dialog.
 - `menu-exit.press-behind`: a press on a button behind, in the first frame after the close, reaches it.
 - `menu-exit.keys-at-once`: a letter typed at once after Escape goes to the field that had the focus.
 - `menu-exit.second-right-click`: a second context menu opens during the fade of the first.
 - `menu-exit.replaced`: along a menu bar and between submenus, no frame draws two menus.
-- `menu-exit.under`: a menu whose choice opens a dialog fades under the dialog's scrim; a context menu
-  opened over one that is leaving is drawn above it.
+- `menu-exit.under`: an overlay that leaves is drawn under one that opens in its commit or in a later
+  one (two plain overlays, with a fade slow enough to take a picture of).
+- `menu-exit.with-its-page`: an overlay removed with the element it is in goes at once.
 - `menu-exit.popover`: a popover fades and grows in, and leaves with the standard exit.
 - `menu-exit.reduced`: with reduced motion, a fade in place with no change of size.
 - `menu-exit.settled`: 0.5 s after a close, the picture is the one from before the menu opened.
 
-Existing checks that take a picture right after a close would see a menu that is fading: those wait
-for the window to be idle first, and keep their bounds.
-
-## Pages it changes
-
-`docs/overlays.md` ("No motion", and the menus' and popover's lines), `docs/proposals/overlay-surfaces.md`
-section 9 (keeping the surface to fade would swallow the next press: the popup holds the pointer and
-the keyboard until it is destroyed), `docs/motion.md`'s table, `docs/changes.md`.
-
-## Order
-
-1. The panel's exit and the layer's rule, with the first five checks, on Linux.
-2. The five things to look at, as pictures and in the canvas; the select and the submenu go to the owner.
-3. The popover, reduced motion, the pages, and a full run.
+Existing checks held the old rule. `settled.py` now lets the closing menu fade and holds that nothing
+else moves or is drawn in between. In `first_frame.py` the two canvas pages that show a popover open
+declare it as moving; its check of a popover closing and opening is gone, because it pressed Escape on
+a popover that a preview does not make modal, so nothing closed and it could not fail.

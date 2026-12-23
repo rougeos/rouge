@@ -3,9 +3,10 @@
 //! overlay is complete and in place in the first frame it is drawn (D70).
 //!
 //! An overlay that fades out (a menu) is gone from the window's input and from assistive tools in
-//! the frame that removes it, as every leaving element is. The layer adds two rules, for what is
-//! still seen of it (`Opened`): overlays are drawn in the order they opened, and a menu that opens
-//! takes the place of the ones its batch closes at once.
+//! the frame that removes it, as every leaving element is. The layer adds three rules, for what is
+//! still seen of it (`Opened`): overlays are drawn in the order they opened; a menu that opens
+//! takes the place of the ones its batch closes at once; and an overlay that goes with the page it
+//! was in goes at once.
 use std::cell::Cell;
 use std::collections::HashMap;
 
@@ -30,7 +31,7 @@ pub(crate) fn layer() -> El {
 pub(crate) fn window_layer(o: &Opened) -> El {
     o.is_drawn.set(true);
     // Over whatever exit the closed menu has of its own; one that was already leaving goes on.
-    if o.opens_menu { layer().child_exit_motion(Anim::INSTANT) } else { layer() }
+    if o.closes_at_once { layer().child_exit_motion(Anim::INSTANT) } else { layer() }
 }
 
 /// The window's overlays, by when they opened.
@@ -41,9 +42,11 @@ pub struct Opened {
     /// a menu would fade over the dialog that its choice opened.
     order: HashMap<NodeId, i16>,
     last: i16,
-    /// The batches since the view last ran opened a menu or a select's list. What they closed goes
-    /// at once then: along a menu bar, two menus would be seen together otherwise.
-    opens_menu: bool,
+    /// What the batches since the view last ran closed goes with no exit. They opened a menu or a
+    /// select's list: along a menu bar, two menus would be seen together otherwise. Or they removed
+    /// what an overlay was in, a page: an element plays its exit only when it is itself what is
+    /// removed, and the renderer sees an overlay as the layer's child, which stays.
+    closes_at_once: bool,
     is_drawn: Cell<bool>,
 }
 
@@ -51,7 +54,7 @@ impl Opened {
     /// A batch is about to be applied.
     pub(crate) fn batch(&mut self) {
         if self.is_drawn.take() {
-            self.opens_menu = false;
+            self.closes_at_once = false;
         }
     }
 
@@ -63,13 +66,15 @@ impl Opened {
         // Back to the start with nothing open, long before the numbers run out.
         self.last = if self.order.is_empty() && self.last > i16::MAX / 2 { 1 } else { self.last.saturating_add(1) };
         self.order.insert(id, self.last);
-        self.opens_menu |= matches!(p.role, Some(Role::Menu | Role::ListBox));
+        self.closes_at_once |= matches!(p.role, Some(Role::Menu | Role::ListBox));
     }
 
-    /// The batch deleted these nodes.
+    /// The batch removed a node, the first of `gone`, with every node in it. A submenu goes with
+    /// its menu, an overlay itself, and keeps its exit.
     pub(crate) fn deleted(&mut self, gone: &[NodeId]) {
+        let is_overlay = gone.first().is_some_and(|id| self.order.contains_key(id));
         for id in gone {
-            self.order.remove(id);
+            self.closes_at_once |= self.order.remove(id).is_some() && !is_overlay;
         }
     }
 
@@ -224,12 +229,27 @@ mod tests {
         o.created(1, &overlay(Role::Menu));
         // A second batch before the view has run: the first one's menu is not forgotten.
         o.batch();
-        assert!(o.opens_menu);
+        assert!(o.closes_at_once);
         let _ = window_layer(&o);
         o.batch();
-        assert!(!o.opens_menu);
+        assert!(!o.closes_at_once);
         // A dialog that opens leaves the menu it closes its fade.
         o.created(2, &overlay(Role::Dialog));
-        assert!(!o.opens_menu);
+        assert!(!o.closes_at_once);
+    }
+
+    #[test]
+    fn an_overlay_that_goes_with_its_page_goes_at_once() {
+        let mut o = Opened::default();
+        // A dialog (1) with another in it (2), and a third (3) in a page (9).
+        for id in 1..=3 {
+            o.created(id, &overlay(Role::Dialog));
+        }
+        o.deleted(&[1, 5, 2]);
+        assert!(!o.closes_at_once, "removed itself, and what was in it leaves with it");
+        o.deleted(&[8, 7]);
+        assert!(!o.closes_at_once, "a page with no overlay in it");
+        o.deleted(&[9, 3]);
+        assert!(o.closes_at_once);
     }
 }
