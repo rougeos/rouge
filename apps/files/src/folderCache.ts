@@ -210,8 +210,10 @@ export class FolderCache {
       if (await this.currentStamp(path, parent) !== stamp || this.folders.get(path) !== folder
         || folder.isStale || folder.snapshot !== listing) throw staleEntry();
 
+      // Kit compares this identity before the no-replace move. The
+      // comparison and the move are separate system calls in both directions.
       const result = await trash.fs.moveToTrash(
-        { directory: parent, name: bytes }, trash.directory, { path: original, deletedAt: new Date() },
+        { directory: parent, name: bytes }, trash.directory, { path: original, deletedAt: new Date() }, { item: item.identity },
       );
       if (result.kind !== "trashed") return result;
       const key = nameKey(Buffer.from(result.name));

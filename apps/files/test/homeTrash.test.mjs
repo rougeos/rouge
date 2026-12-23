@@ -57,7 +57,8 @@ test("Undo uses the numbered name and exact original after reopening, even witho
   const metadata = join(root, info, "note 2.trashinfo");
   await Promise.all([cache.preload(files), cache.preload(info)]);
   let source;
-  trash.fs.moveToTrash = async (from, handle, location) => {
+  trash.fs.moveToTrash = async (from, handle, location, options) => {
+    assert.deepEqual(options, { item });
     source = from.directory;
     assert.equal(handle, trash.directory);
     assert.deepEqual(from.name, Buffer.from("note"));
@@ -163,9 +164,15 @@ test("reused Trash name, changed directory and conflicts never replace a file", 
 
 test("refused, changed or unproven sources stay in place", async t => {
   const { cache, trash, listing, root, note } = await fixture(t);
-  for (const kind of ["unsupported", "noTrash", "otherVolume", "missing"]) {
-    trash.fs.moveToTrash = async () => ({ kind });
+  for (const kind of ["unsupported", "noTrash", "otherVolume", "missing", "otherItem"]) {
+    let calls = 0;
+    trash.fs.moveToTrash = async (_, handle, location, options) => {
+      calls++;
+      assert.deepEqual(options, { item });
+      return { kind };
+    };
     assert.equal((await cache.moveToTrash(trash, "Work", listing, "note")).kind, kind);
+    assert.equal(calls, 1);
   }
   trash.fs.moveToTrash = assert.fail;
   const identify = trash.fs.identifyEntries;
@@ -349,6 +356,23 @@ test("Kit moves and restores in a disposable Home", { skip }, async t => {
     assert.equal((await reopened.putBack(trash, moved.undo)).kind, "restored");
     assert.equal(await readFile(raw, "utf8"), "raw");
     assert.equal(await readFile(literal, "utf8"), "literal");
+
+    // Replace the source after Files has captured its proof but before
+    // the native comparison. The later comparison-to-move gap is separate.
+    await writeFile(note, "selected", { flag: "wx" });
+    await reopened.preload("Work");
+    const before = await readdir(join(root, info));
+    const saved = join(root, "earlier");
+    const swapped = { ...trash, fs: { ...kit, moveToTrash: async (...args) => {
+      await rename(note, saved);
+      await writeFile(note, "unselected", { flag: "wx" });
+      return kit.moveToTrash(...args);
+    } } };
+    const refused = await reopened.moveToTrash(swapped, "Work", reopened.get("Work"), "note");
+    assert.equal(refused.kind, "otherItem");
+    assert.equal(await readFile(note, "utf8"), "unselected");
+    assert.equal(await readFile(saved, "utf8"), "selected");
+    assert.deepEqual(await readdir(join(root, info)), before);
   };
 
   await t.test("Files test volume", t => exercise(t, build));
