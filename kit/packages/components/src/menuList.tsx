@@ -511,10 +511,9 @@ export const MenuList: FC<MenuListProps> = props => {
       onKeyDown={keysTo ? undefined : onKey}
       style={minWidth ? { min_w: minWidth } : undefined}
     >
-      {/* On macOS a menu's rows sit in the menu itself, or VoiceOver's press does not reach them.
-          A list box's sit in a group: directly in a list, VoiceOver selects the row that the arrows
-          come to, and that chooses it (T535). */}
-      <Rows role={role === "listbox" ? "group" : "none"}>
+      {/* The rows sit in the menu itself: with a group between, VoiceOver's press does not reach
+          them (T535). */}
+      <Rows role="none">
         <IconContext.Provider value={{ size: m.icon, stroke: ICON_STROKE }}>
           {entries.map((e, k) => {
             if ("separator" in e) return <Separator key={`s${k}`} role="separator" />;
