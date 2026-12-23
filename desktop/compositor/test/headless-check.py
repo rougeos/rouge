@@ -16010,10 +16010,11 @@ def pointer_lookup(renderer, target, work):
             for k in (CTRL, LOGO):
                 self.do("test_key", code=k, state=state)
 
-        def drag(self, which, dx, dy, then=lambda: None):
-            """A window moved from its middle, with the modifiers; `then` with the button still down."""
+        def drag(self, which, dx, dy, then=lambda: None, corner=False):
+            """A window moved with the modifiers, from its middle, or from near its bottom left, which a
+            dialog over its middle leaves free; `then` with the button still down."""
             x, y, w, h = self.at(which)
-            x, y = x + w // 2, y + h // 2
+            x, y = (x + 14, y + h - 14) if corner else (x + w // 2, y + h // 2)
             self.keys("press")
             self.do("test_button", x=x, y=y, state="press")
             self.do("test_motion", x=x + dx // 2, y=y + dy // 2)
@@ -16055,21 +16056,25 @@ def pointer_lookup(renderer, target, work):
         k.moved(ic, lambda: k.drag(ic, -190, 0), "one carried partly off the output")
         k.moved(ic, lambda: k.drag(ic, 260, -120), "and back over the others")
 
-        def pull(p, i, of, dx, dy):
-            x, y, w, h = k.at(i)
-            fx, fy = of
-            fx, fy = (x - 2 if fx < 0 else x + w + 1, y - (30 if i == ia else 2) if fy < 0 else y + h + 1)
-            k.do("test_drag", x=fx, y=fy, to_x=fx + dx, to_y=fy + dy)
+        def pull(p, x, y, dx, dy):
+            k.do("test_drag", x=x, y=y, to_x=x + dx, to_y=y + dy)
             p("frame 500")
-        k.moved(ia, lambda: pull(a, ia, (-1, -1), -40, -20), "resized from its top left")
-        k.moved(ib, lambda: pull(b, ib, (1, 1), -50, 40), "resized from its bottom right")
+        x, y, w, h = k.at(ia)
+        k.moved(ia, lambda: pull(a, x - 2, y + h // 2, -40, 0), "resized from its left")
+        x, y, w, h = k.at(ia)
+        k.moved(ia, lambda: pull(a, x + w // 2, y - 30, 0, -20), "resized from its top")
+        x, y, w, h = k.at(ib)
+        k.moved(ib, lambda: pull(b, x + w - 4, y + h - 4, 30, 40), "resized from its bottom right")
         # Its popups, outside it, and none again.
         b("popup-at -90 180 80 120 22aa22")
         k.same("a popup outside its window")
         k.moved(ib, lambda: k.drag(ib, -60, 30), "the window moved with its popup")
         b("popup-destroy")
         k.same("the popup gone")
-        # Its mode.
+        # Its mode. (A press first: a window that the person took out of
+        # fullscreen lately may not cover the screen by itself.)
+        k.do("test_quiet_over")
+        k.do("test_click", x=k.at(ib)[0] + 100, y=k.at(ib)[1] + 90)
         for p, i, on, off, what in ((a, ia, "maximize", "unmaximize", "maximized"), (b, ib, "fullscreen on", "fullscreen off", "fullscreen"),
                                     (b, ib, "maximize", "unmaximize", "with a shape, maximized")):
             def turn(line):
@@ -16077,9 +16082,13 @@ def pointer_lookup(renderer, target, work):
                 p("frame 500")
             k.moved(i, lambda: turn(on), what)
             k.moved(i, lambda: turn(off), f"{what}, and back")
-        # A smaller buffer than its mode asks, and one on its way back.
+        # A smaller buffer than its mode asks, and one on its way back; the
+        # frame that covers it put aside first.
+        x, y, _, _ = k.at(ia)
+        k.moved(ia, lambda: k.drag(ia, 40 - x, 60 - y), "the first one put aside")
+        k.do("test_click", x=k.at(ic)[0] + 60, y=k.at(ic)[1] + 80)
         c("fullscreen on")
-        k.same("fullscreen with its old small buffer", MODE)
+        k.same("fullscreen with its old small buffer", ok=k.win(ic)["mode"]["mode"] == "fullscreen")
         c("fullscreen off")
         k.same("back from it")
         # The output's scale.
@@ -16094,7 +16103,7 @@ def pointer_lookup(renderer, target, work):
         a("d open ask 140 90 aa5533 modal over=main")
         k.same("a window held by its dialog", ok=k.win(ia)["dialog"]["held_by"] is not None)
         was = k.at("ask")
-        k.moved(ia, lambda: k.drag(ia, -70, 60, lambda: k.same("as it is dragged with its dialog")), "a held window moved")
+        k.moved(ia, lambda: k.drag(ia, 70, 60, lambda: k.same("as it is dragged with its dialog"), corner=True), "a held window moved")
         k.same("its dialog carried along", ok=k.at("ask") != was)
         k.moved("ask", lambda: k.drag("ask", 90, 40), "the dialog moved")
         a("d close ask")
