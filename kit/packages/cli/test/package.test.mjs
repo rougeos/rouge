@@ -174,6 +174,48 @@ test("an id of another author's may have more than three parts", async () => {
   }
 });
 
+test("a trial build takes another id, every name of the app follows it, and its name says that it is a trial", async () => {
+  const id = "org.example.SampleTrial";
+  const out = fresh("out");
+  assert.equal(await packageApp({ dir: SAMPLE, out, framework: FRAMEWORK, arch: "x86_64", id }), id);
+  // What the start reads its bus name, its window's id and title, and its folders from: the declaration.
+  const [own, trial] = [SAMPLE, join(out, "files/lib/app")].map((dir) => JSON.parse(readFileSync(join(dir, "package.json"), "utf8")));
+  assert.deepEqual(trial, { ...own, kit: { ...own.kit, id, name: "Sample (Trial)" } });
+  assert.equal(readDeclaration(join(out, "files/lib/app")).id, id);
+  assert.match(read(out, `export/share/applications/${id}.desktop`), /^Name=Sample \(Trial\)$/m);
+  assert.match(read(out, `export/share/metainfo/${id}.metainfo.xml`), /<name>Sample \(Trial\)<\/name>/);
+  // The same package but for the id and that word: in the paths and in the text, nowhere the app's own id.
+  const swap = (s) => s.replaceAll("com.rougeos.Sample", id);
+  const [a, b] = [contents(PACKAGE), contents(out)];
+  assert.deepEqual(Object.keys(b).sort(), Object.keys(a).map(swap).sort());
+  for (const path of Object.keys(a)) {
+    if (!lstatSync(join(PACKAGE, path)).isFile() || path === "files/lib/app/package.json") continue;
+    assert.equal(read(out, swap(path)).replace(" (Trial)", ""), swap(read(PACKAGE, path)), path);
+  }
+  for (const path of Object.keys(b)) if (lstatSync(join(out, path)).isFile()) assert.ok(!read(out, path).includes("com.rougeos.Sample"), path);
+  // The app's own folder is as it was, and the check knows which id it looks for.
+  assert.equal(readDeclaration(SAMPLE).id, "com.rougeos.Sample");
+  const framework = readFramework(FRAMEWORK);
+  assert.throws(() => checkPackage({ dir: SAMPLE, out, framework, arch: "x86_64" }), /names the app org\.example\.SampleTrial, not com\.rougeos\.Sample/);
+});
+
+test("a trial build under an id of ours, or one that is no id, is refused, and nothing is written", async () => {
+  for (const [id, why] of [["com.rougeos.SampleTrial", /outside com\.rougeos/], ["com.rougeos.Sample.Devel", /outside com\.rougeos/], ["Sample", /fewer than three/], ["", /not a string/]]) {
+    const out = fresh("out");
+    await assert.rejects(packageApp({ dir: SAMPLE, out, framework: FRAMEWORK, arch: "x86_64", id }), why);
+    assert.ok(!existsSync(out), id);
+  }
+  // `--id` with nothing after it is a mistake, never the app's own id.
+  const cut = fresh("out");
+  const ran = spawnSync(process.execPath, [join(KIT, "packages/cli/node/cli.mjs"), "package", "--framework", FRAMEWORK, "--arch", "x86_64", "--out", cut, "--id"], { cwd: SAMPLE, encoding: "utf8" });
+  assert.equal(ran.status, 1);
+  assert.match(ran.stderr, /kit-react package: --id /);
+  assert.ok(!existsSync(cut));
+  // Only the namespace itself is ours, not every id that begins with the same letters.
+  const out = fresh("out");
+  assert.equal(await packageApp({ dir: SAMPLE, out, framework: FRAMEWORK, arch: "x86_64", id: "com.rougeostrial.Sample" }), "com.rougeostrial.Sample");
+});
+
 test("the command's own arguments are refused, each with its reason", async () => {
   const give = (args) => packageApp({ dir: SAMPLE, out: fresh("out"), framework: FRAMEWORK, arch: "x86_64", ...args });
   await assert.rejects(give({ arch: undefined }), /--arch : name one of x86_64, aarch64/);
