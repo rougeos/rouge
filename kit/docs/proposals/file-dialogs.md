@@ -64,7 +64,6 @@ started it.
     when the app hangs.
 - **The id is the service's own**, never used twice, and not the portal's path for the
   request. The asking app chooses the end of that path and can use it again (tried), so a late answer to
-request. The asking app chooses the end of that path and can use it again (tried), so a late answer to
   one request could be taken for the next.
 - **A request that is canceled before Files holds its name is never sent to it** (the kit coordinator,
   2026-12-23). Files may then start and find nothing to show, and it opens no window for that.
