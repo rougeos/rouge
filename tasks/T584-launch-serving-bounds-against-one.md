@@ -5,7 +5,7 @@ status: in-progress
 owner: launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T03:54Z
+updated: 2026-12-23T04:00Z
 ---
 
 ## Goal
@@ -145,3 +145,10 @@ Also from that look: a message that is no launch at all (a ping, an introspectio
   - What it confirmed in the code: the verdict tables' caps, the shared question rate, the body's bound before decoding, the inline wait, the stuck count's pairing of count and uncount under one lock.
   - Three faults of the text, to verify: the design still says somewhere that a start's quiet time runs from the last refused call (the code keeps the first); it describes a start by hand that ends as an activate (the code's not-kept branch waits as a refused start does); and the panic checks cover the answering thread, while a panicking judging thread is answered Stalled, not Failed.
   - The second outside reader is still reading. For the part the first declined, a fresh reviewer of ours reads the same four files with the same questions.
+- 2026-12-23T04:00Z The second outside reader's answer, read by the coordinator, 2026-12-23: merge after named fixes. Two of its findings checked in the code by the coordinator and real.
+  - A launch delivered, answered Ok and then dropped: a valid call that arrives while a start's first open is judged is not counted as the start's first launch if that open is then refused, and the start ends after its quiet time.
+  - A window nobody asked for: an app that is not kept, started by the bus, whose connection is lost in the first quarter second, opens a window; later than that it ends cleanly.
+  - Also to fix: a call can revive a start whose quiet time is over; two locks are held across a send on the connection; a Busy open's paths are decoded before the Busy answer, and an open's count and lengths are checked only inside the judging thread.
+  - Faults of the text: two stale bullets, three comments, the stuck count's wording.
+  - Accepted as limits: the stuck cap filled by callers whose own root hangs, and the slot held by slow opens.
+  - Sent to the agent as five fixes, each with a check. A fresh reviewer of ours is still reading the part the first reader declined.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T03:47Z
+updated: 2026-12-23T03:58Z
 ---
 
 ## Goal
@@ -21,8 +21,8 @@ A player with no length (a stream) or that does not answer for its position give
 ## Done when
 
 - [x] A short design read by the coordinator before it is built: the fields and their states, what is read and when (a track change, a state change, a seek), and the bounds
-- [ ] The helper gives length and position so; the stand-in player can seek, stream and lie; checks for each, 0 wakeups at rest kept
-- [ ] The package's source and README have the fields, with an example that advances the position in the app
+- [x] The helper gives length and position so; the stand-in player can seek, stream and lie; checks for each, 0 wakeups at rest kept
+- [x] The package's source and README have the fields, with an example that advances the position in the app
 - [ ] changes.md has its entry, and the apps' coordinator is told
 
 ## Log
@@ -50,3 +50,16 @@ A player with no length (a stream) or that does not answer for its position give
   - package: length, position {seconds, rate, at}, at stamped once as the line comes; mediaPositionAt.
   - checks: 12 new cases in player.py, 5 unit tests in the helper, 2 package tests. The package's tests pass locally under Node.
   - One remote job started: build, unit tests, five rounds of player.py, the typecheck.
+- 2026-12-23T03:58Z Remote job on ef11424a passed:
+  - run.sh whole: build, cargo test, power, sound, player and licences, exit 0;
+  - player.py 39 PASS in each of 5 rounds;
+  - typecheck (tsc -p kit) clean; the package's 19 tests pass.
+  - Measured in the container:
+  - a pause lands at 31.429 s against 31.430 s advanced by the app;
+  - 1000 seeks gave 31 lines (at most 33), the last 1.999 s;
+  - a Position not answered gives null in 2.0 s, the rest standing;
+  - at rest with a player playing, 0 wakeups.
+  - The docs (both READMEs and changes.md) are committed as 4a5b451d. The stand-in's storm is now 1000 a second on average (c0f3b6e0); three more rounds are on the remote.
+- 2026-12-23T03:58Z checked: The helper gives length and position so; the stand-in player can seek, stream and lie; checks for each, 0 wakeups at rest kept
+- 2026-12-23T03:58Z checked: The package's source and README have the fields, with an example that advances the position in the app
+- 2026-12-23T03:58Z checked: A short design read by the coordinator before it is built: the fields and their states, what is read and when (a track change, a state change, a seek), and the bounds
