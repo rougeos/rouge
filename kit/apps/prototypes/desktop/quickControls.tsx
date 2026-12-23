@@ -37,7 +37,7 @@ import { Column, Icon, Menu, Pressable, Row, type MenuEntry } from "@rouge-kit/c
 import { LevelBar, type LevelBarLook } from "./levelBar.tsx";
 import { QuickTile, type QuickTileShape, type QuickTileState } from "./quickTile.tsx";
 import { strings } from "./strings.ts";
-import { batteryGlyph, WIFI_FAN } from "./barGlyphs.ts";
+import { batteryGlyph } from "./batteryGlyph.ts";
 
 //
 // Types.
@@ -306,7 +306,7 @@ export const QuickControls: FC<QuickControlsProps> = props => {
     [wifi, network, bluetooth, devices, aids, power, output],
   );
   const tiles: Record<QuickTileId, Tile> = {
-    wifi: { label: S.wifi, status: wifiStatus, icon: wifiIcon, filledIcon: WIFI_FAN, state: wifiState, detail: "wifi", onToggle: () => turn(setWifi, wifi === "off") },
+    wifi: { label: S.wifi, status: wifiStatus, icon: wifiIcon, state: wifiState, detail: "wifi", onToggle: () => turn(setWifi, wifi === "off") },
     bluetooth: { label: S.bluetooth, status: btStatus, icon: bluetoothIcon, state: btState, detail: "bluetooth", onToggle: () => turn(setBluetooth, bluetooth === "off") },
     focus: { label: S.doNotDisturb, status: onOff(isDoNotDisturb), icon: moon, state: isDoNotDisturb ? "on" : "off", onToggle: () => onDoNotDisturb(!isDoNotDisturb) },
     night: { label: S.nightLight, status: onOff(isNightLight, S.untilMorning), icon: sunset, state: isNightLight ? "on" : "off", onToggle: () => setIsNightLight(!isNightLight) },

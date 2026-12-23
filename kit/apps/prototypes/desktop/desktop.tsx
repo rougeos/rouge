@@ -28,7 +28,7 @@ import { Files } from "../files/files.tsx";
 import { Messages } from "../messages/messages.tsx";
 import { MENUS, type AppId, type AppMenu } from "./menus.ts";
 import { strings } from "./strings.ts";
-import { batteryGlyph, WIFI_FAN } from "./barGlyphs.ts";
+import { batteryGlyph } from "./batteryGlyph.ts";
 import type { BarFrame } from "./screen-corners.ts";
 
 //
@@ -231,14 +231,13 @@ const AreaContent = tiwi.view`
 // the standard motion."), as the edge beside it does: the edge on Move, the panel on Appear, growing
 // from 96% from its top, under the bar, with a blur fade (the owner, 2026-12-21, T193: "let's try
 // using a blur-fade on the content instead of just fade"). It starts 40 ms after the edge (the
-// owner, 2026-12-23: "Let's move the delay to 40ms."). It leaves on Appear's 0.25 s too, not on its
-// 0.2 s out: an element has one spring for its entrance and its exit.
+// owner, 2026-12-23: "Let's move the delay to 40ms."). It names no motion of its own: Appear, 0.25 s
+// in and 0.2 s out, is what an entrance and an exit play by default.
 const CropPanel = tiwi.view`
   absolute
 
   ${{
     moves: `
-      motion-appear
       enter-scale
       exit-scale
       enter-delay-40
@@ -583,13 +582,13 @@ const Status: FC<StatusProps> = props => {
         // The black bar's icons are the menu bar's (T430): Wi-Fi as its fan, sound filled, the
         // battery drawn to its level (82%, the bar's own canvas's).
         <>
-          <view role="image" aria-label={strings.wifi}><Icon icon={WIFI_FAN} isFilled size={16} /></view>
+          <view role="image" aria-label={strings.wifi}><Icon icon={wifi} size={16} /></view>
           <view role="image" aria-label={strings.volume}><Icon icon={volume2} isFilled size={16} /></view>
           <view role="image" aria-label={strings.battery}><Icon icon={batteryGlyph(82, false, 1.75)} isFilled size={16} /></view>
         </>
       ) : (
         <>
-          <view role="image" aria-label={strings.wifi}><Icon icon={wifi} size={16} stroke={1.75} /></view>
+          <view role="image" aria-label={strings.wifi}><Icon icon={wifi} size={16} /></view>
           <view role="image" aria-label={strings.volume}><Icon icon={volume2} size={16} stroke={1.75} /></view>
           <view role="image" aria-label={strings.battery}><Icon icon={batteryFull} size={16} stroke={1.75} /></view>
         </>
