@@ -1,11 +1,11 @@
 ---
 id: T906
 title: Files — Measure how soon Quick Look requests a picture after selection
-status: in-progress
+status: done
 owner: t643-preview-window
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:22Z
+updated: 2026-12-23T16:23Z
 parent: T650
 ---
 
@@ -39,3 +39,8 @@ Measure the Files controller separately from drawing, scrolling and decoding. Ki
   - At 12,000 entries the median was 0.265 ms steady and 0.308–0.310 ms at the edge. The 95th percentile at the edge was 0.335–0.354 ms. Native file access and SQLite ran. The harness moved a 20-key range by one, without scrolling a real table, drawing or decoding.
 - 2026-12-23T16:22Z checked: Exercise the actual selection and picture request code for 1, 100 and 12,000 entries. Record normal changes and boundary steps where possible. Describe any simulated parts and how to repeat the measurement.
 - 2026-12-23T16:22Z checked: Report the measured contributions and any gaps to T102 and T389. Route a demonstrated delay to the layer that can fix it.
+- 2026-12-23T16:23Z done
+
+## Result
+
+Measured and recorded on main in 9a84ce79f. Of 1,800 native Linux selections, all reached the Quick Look picture request within 2.108 ms. T389 has the separate scrolling and presentation evidence. The trial ends before decoding or drawing.
