@@ -184,6 +184,9 @@ Its limits today:
 - Our compositor, since T583: the press that closes a menu reaches no window, and the keyboard
   stays on the menu's window (D63). A second press on another window moves the press and the
   keyboard there. The checks hold both, with no second press.
+- macOS, until T621: the press that dismisses a menu reaches what is under it (the desktop, another
+  window), and Command-W with a popup menu open does not reach the window. Drawn in its window,
+  a menu can never take a press outside it, which is one more reason for the surface path.
 - Another compositor: a popup dismissed because another app took over can leave the window
   drawn active until its next keyboard event. The window's look follows the keyboard's enter
   and leave, which the renderer reports, and not the toplevel's activated state, which it does

@@ -29,7 +29,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.append(os.path.join(KIT, "tests", "conformance"))
 # No pictures here: the macOS runner's python has no PIL, which behaviour.py imports.
-from verdicts import check, failures  # noqa: E402
+from verdicts import check, failures, known_or_check  # noqa: E402
 from kitapp import find, line_call  # noqa: E402
 from overlay_surfaces import BUNDLE, CONTEXT, MENU, TRIES, fields, lines, opened_ids, placed, readout  # noqa: E402
 
@@ -319,8 +319,10 @@ def run(work, pointer, surfaces, offsets):
             # front). Said in the line, and the window brought back before the next step.
             moved = a.frame()
             aside = moved != {k: w[k] for k in ("x", "y", "width", "height")}
-            check(f"os.{path}.desktop", not is_open(a), {"open": is_open(a), "at": desk, "front": a.run("front").stdout.strip(),
-                                                         "window moved aside": aside, "frame": moved})
+            seen = {"open": is_open(a), "at": desk, "front": a.run("front").stdout.strip(), "window moved aside": aside, "frame": moved}
+            if aside:
+                seen = {"note": "(the press also reached the desktop: T621)", **seen}
+            check(f"os.{path}.desktop", not is_open(a), seen)
             if aside:
                 back(a, w, desk)
         close_menu(a)
@@ -384,7 +386,10 @@ def run(work, pointer, surfaces, offsets):
         a.run("cmdkey", W)
         gone = wait_for(lambda: a.p.poll() is not None or a.frame() is None, 5, 0.1)
         bad = [l for l in open(a.err_path, errors="replace") if "panicked" in l]
-        check(f"os.{path}.closing", gone and not bad, {"gone": gone, "status": a.p.poll(), "log": bad[:2]})
+        # In a panel, the renderer gives every key but Command-Q, -H, -M, -` and -Tab to the menu,
+        # so Command-W does not reach the window yet (T621).
+        known_or_check(f"os.{path}.closing", gone and not bad, {"gone": gone, "status": a.p.poll(), "log": bad[:2]},
+                       "T621: Command-W with a popup menu open does not reach the window" if surfaces else None)
     finally:
         a.stop()
 
