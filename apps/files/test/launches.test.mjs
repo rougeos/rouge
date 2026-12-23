@@ -604,6 +604,57 @@ test("dialog-only requests share Home without claiming the next activation or cl
   assert.deepEqual(windows.keys(), []);
 });
 
+test("only ending the Files session stops transfers and closes admission before teardown", async t => {
+  const { session, windows } = await windowlessSession(t);
+  const queue = session.cache.transfers;
+  const events = [];
+  const calls = [];
+  // Keep the session's own queue. Hold its producer at the publication boundary.
+  t.mock.method(queue, "produce", ({ name }, { signal }) => {
+    const { promise, resolve } = Promise.withResolvers();
+    signal.addEventListener("abort", () => events.push(name));
+    calls.push(resolve);
+    return promise;
+  });
+  const add = name => queue.enqueue({ operation: "copy", source: "", destination: "Work", name }, {
+    sourceParent: Uint8Array.of(1), destinationParent: Uint8Array.of(2), item: Uint8Array.of(3),
+  });
+  const rows = () => queue.snapshot().transfers;
+  await act(() => session.open());
+  assert.equal(windows.keys().length, 1);
+  for (const name of ["conflict", "published", "copying", "queued"]) add(name);
+  calls[0]({ kind: "exists" });
+  await Promise.resolve();
+  await act(() => host.close());
+  assert.deepEqual(windows.keys(), []);
+  assert.deepEqual(events, []);
+  assert.equal(queue.snapshot().quit, undefined);
+  assert.equal(rows()[0].phase, "conflict");
+  assert.equal(rows()[3].isQueued, true);
+  assert.equal(calls.length, 3);
+
+  const dialog = session.requestDialog({ kind: "open" }, new AbortController().signal);
+  dialog.subscribe(() => {
+    if (!dialog.get()) events.push(add("during disposal") ?? "closed to work");
+  });
+  const close = session.cache.close.bind(session.cache);
+  t.mock.method(session.cache, "close", () => { events.push("cache"); close(); });
+  const pending = Promise.resolve().then(() => add("late admission"));
+  host.finish("ended");
+  host.finish("quit");
+  assert.deepEqual(events, ["published", "copying", "closed to work", "cache"]);
+  assert.equal(await pending, undefined);
+  assert.equal(queue.snapshot().quit.phase, "ended");
+  assert.deepEqual(rows().map(row => row.isCanceling), [false, true, true, false]);
+
+  calls[1]({ kind: "copied", isShared: false, completedBytes: 40 });
+  calls[2]({ kind: "exists" });
+  await Promise.resolve();
+  assert.deepEqual(rows().map(row => row.phase), ["canceled", "completed", "canceled", "canceled"]);
+  assert.equal(rows()[1].completedBytes, 40);
+  assert.equal(calls.length, 3);
+});
+
 test("ending the session fails a pending read and confirmation once and keeps settled results", async t => {
   const { session, windows } = await windowlessSession(t);
   const caller = new AbortController();

@@ -163,25 +163,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 (true, false) => row().scroll_x(),
                 _ => col().scroll(ScrollSpec::default()),
             };
-            let mut s = s.min_h(0.0);
-            if p.scroll_value.is_some() || p.listens(listen::SCROLL) {
-                let name = p.scroll_value.clone();
-                let report = p.listens(listen::SCROLL);
-                // Answers the `scroll` request with the top before the first scroll.
-                shared().scrolls.entry(id).or_insert([0.0, 0.0]);
-                s = s.on_scroll_offset(move |pos| {
-                    let mut sh = shared();
-                    sh.scrolls.insert(id, pos.offset);
-                    if let Some(name) = &name {
-                        sh.set_value(name, pos.offset[1], true)
-                    }
-                    drop(sh);
-                    if report {
-                        emit(Event::Scroll { id, x: pos.offset[0], y: pos.offset[1] })
-                    }
-                });
-            }
-            s
+            reports_scroll(s.min_h(0.0), id, p)
         }
         Kind::VList => {
             let count = p.count.unwrap_or(0);
@@ -478,6 +460,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         let live = shared().rects.entry(id).or_insert_with(|| Live::new([0.0; 4])).clone();
         e = e.drawn_rect_into(&live);
     }
+    if p.follows_size {
+        e = crate::view_size::followed(e, n, id);
+    }
     // Semantics and events
     if let Some(r) = p.role {
         e = e.role(role(r))
@@ -604,8 +589,23 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             }
         });
     }
-    if p.listens(listen::FOCUS_WITHIN) {
-        e = e.on_focus_within_change(move |_h: &mut Host, on: bool, _tx: &mut Tx| emit(Event::FocusWithin { id, on }));
+    // A field that asks for the focus may be out of sight in a dialog that scrolls: the renderer
+    // brings what Tab reaches into view, but not what a modal opens on (T860).
+    let is_dialog = p.overlay.as_ref().is_some_and(|o| o.modal && o.anchor.is_none() && o.at.is_none());
+    let listens_within = p.listens(listen::FOCUS_WITHIN);
+    if listens_within || is_dialog {
+        e = e.on_focus_within_change(move |h: &mut Host, on: bool, tx: &mut Tx| {
+            if on
+                && is_dialog
+                && let Some(key) = tx.focused().map(str::to_string)
+                && h.tree.find_key(&key).is_some_and(|id| h.tree.nodes[&id].props.autofocus)
+            {
+                tx.scroll_into_view(key);
+            }
+            if listens_within {
+                emit(Event::FocusWithin { id, on })
+            }
+        });
     }
     if p.listens(listen::HOVER) {
         e = e.on_hover_change(move |_h: &mut Host, on: bool, tx: &mut Tx| {
@@ -720,11 +720,34 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = motion::presence_timing(e, &plan)
     }
     if let Some((outer, _)) = boxed {
-        e = multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark)
+        e = reports_scroll(multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark), id, p)
     }
     e
 }
 
+
+/// A scrolling element whose offset the app follows: told as it scrolls (`onScroll`), published as
+/// a shared value (`scroll_value`), and kept for the `scroll` request.
+fn reports_scroll(e: El, id: NodeId, p: &kit_core::props::Props) -> El {
+    let report = p.listens(listen::SCROLL);
+    if p.scroll_value.is_none() && !report {
+        return e;
+    }
+    let name = p.scroll_value.clone();
+    // Answers the `scroll` request with the top before the first scroll.
+    shared().scrolls.entry(id).or_insert([0.0, 0.0]);
+    e.on_scroll_offset(move |pos| {
+        let mut sh = shared();
+        sh.scrolls.insert(id, pos.offset);
+        if let Some(name) = &name {
+            sh.set_value(name, pos.offset[1], true)
+        }
+        drop(sh);
+        if report {
+            emit(Event::Scroll { id, x: pos.offset[0], y: pos.offset[1] })
+        }
+    })
+}
 
 /// Adds node `c` to `parent`: in place, or as an overlay in the window's overlay layer.
 fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Option<Curve>) -> El {
@@ -810,6 +833,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
         root = crate::popups::after_build(h, cx, root);
     }
     crate::image::prune(h);
+    crate::caret::tell(h);
     let us = t0.elapsed().as_secs_f64() * 1e6;
     let mut s = STATS.lock().unwrap();
     s.views += 1;

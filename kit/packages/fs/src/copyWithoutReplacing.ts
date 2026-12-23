@@ -10,6 +10,7 @@ import type { Entry } from "./moveWithoutReplacing.ts";
 export interface CopyProgress {
   /** `finalizing`: all is written, and the disk is waited for. The file has no name yet. */
   readonly phase: "copying" | "finalizing";
+  /** What reached the disk; on macOS, and in a container's own layers, what was written. */
   readonly completedBytes: number;
   /** The size of the file when it was opened. */
   readonly totalBytes: number;

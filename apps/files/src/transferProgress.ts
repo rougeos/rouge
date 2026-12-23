@@ -35,6 +35,7 @@ interface Transfer {
 
 const WINDOW_MS = 2_000;
 const SAMPLE_MS = 100;
+const MIN_RATE_MS = 1_000;
 
 function record(samples: Sample[], at: number, completedBytes: number) {
   // Keep the baseline at or just before the window and the latest reading
@@ -43,7 +44,11 @@ function record(samples: Sample[], at: number, completedBytes: number) {
     samples.shift();
   }
   const last = samples.at(-1);
-  if (samples.length > 1 && last && Math.floor(at / SAMPLE_MS) === Math.floor(last.at / SAMPLE_MS)) {
+  // Kit can give zero and the current count in the same poll. Start
+  // measuring at that count, without charging those bytes to the next poll.
+  if (samples.length === 1 && last?.completedBytes === 0 && completedBytes > 0 && at - last.at < SAMPLE_MS) {
+    samples.pop();
+  } else if (samples.length > 1 && last && Math.floor(at / SAMPLE_MS) === Math.floor(last.at / SAMPLE_MS)) {
     samples.pop();
   }
   samples.push({ at, completedBytes });
@@ -58,11 +63,14 @@ function recentRate(samples: readonly Sample[], now: number): number | undefined
   if (last.at <= cutoff) {
     return 0;
   }
+  // Wait for a second of measurements, even if a view keeps reading.
+  const first = samples[0];
+  if (last.at - first.at < MIN_RATE_MS) {
+    return undefined;
+  }
   const index = samples.findLastIndex(sample => sample.at <= cutoff);
   if (index < 0) {
-    // While filling the window, require both elapsed time and actual progress.
-    const first = samples[0];
-    if (now === first.at || last.completedBytes === first.completedBytes) {
+    if (last.completedBytes === first.completedBytes) {
       return undefined;
     }
     const rate = (last.completedBytes - first.completedBytes) * 1_000 / (now - first.at);
