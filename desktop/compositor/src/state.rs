@@ -171,6 +171,8 @@ pub struct Comp {
     pub loop_signal: LoopSignal,
     /// Who has connections, and how many there may be (clients.rs).
     pub peers: crate::clients::Peers,
+    /// The sandboxes whose apps may connect (sandbox.rs).
+    pub contexts: crate::sandbox::Contexts,
 
     pub space: Space<Window>,
     pub popups: PopupManager,
@@ -381,9 +383,9 @@ impl Comp {
         let clock = Clock::<Monotonic>::new();
         let compositor_state = CompositorState::new_v6::<Self>(&dh);
         let xdg_shell_state = XdgShellState::new::<Self>(&dh);
-        // Layer-shell lets a client cover the screen and take the keyboard
-        // for itself: offered to the shell's own processes only.
-        let layer_shell_state = WlrLayerShellState::new_with_filter::<Self, _>(&dh, crate::shell::is_shell);
+        // Who is offered each global is in one list (globals.rs), asked in
+        // `can_view` below: none is filtered here.
+        let layer_shell_state = WlrLayerShellState::new::<Self>(&dh);
         let xdg_decoration_state = XdgDecorationState::new::<Self>(&dh);
         let kde_decoration_state = smithay::wayland::shell::kde::decoration::KdeDecorationState::new::<Self>(
             &dh,
@@ -401,10 +403,11 @@ impl Comp {
         let presentation_state = PresentationState::new::<Self>(&dh, clock.id() as u32);
         let cursor_shape_state = CursorShapeManagerState::new::<Self>(&dh);
         let pointer_gestures_state = smithay::wayland::pointer_gestures::PointerGesturesState::new::<Self>(&dh);
-        // The painter's protocol: the shell's processes only (painter.rs).
+        // The painter's protocol (painter.rs).
         let painter = crate::painter::Painter::new(&dh);
         let shape_global = crate::shape::ShapeGlobal::new(&dh);
         let material_global = crate::material::MaterialGlobal::new(&dh, true);
+        let contexts = crate::sandbox::Contexts::new(&dh);
 
         let mut seat_state = SeatState::new();
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "seat0");
@@ -437,6 +440,7 @@ impl Comp {
             loop_signal,
             // Room for nobody until main says the limit.
             peers: crate::clients::Peers::new(0),
+            contexts,
             space,
             popups: PopupManager::default(),
             output,
@@ -1785,9 +1789,11 @@ pub struct ClientState {
     /// connection the compositor made and handed to a process it started
     /// (shell.rs).
     pub shell: Option<usize>,
-    /// The process it came from, for a connection taken from the socket
-    /// (clients.rs).
+    /// The process or the app it is of, for a connection taken from a
+    /// socket (clients.rs).
     pub peer: Option<Arc<crate::clients::Peer>>,
+    /// The app it is, for one from a sandbox's socket (sandbox.rs).
+    pub app: Option<Arc<crate::sandbox::App>>,
     /// Set when the client is disconnected, before its objects are
     /// destroyed: a layer surface destroyed then went with its process.
     pub gone: Arc<AtomicBool>,
@@ -2210,7 +2216,9 @@ fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
 }
 
 impl BufferHandler for Comp {
-    fn buffer_destroyed(&mut self, _buffer: &WlBuffer) {}
+    fn buffer_destroyed(&mut self, buffer: &WlBuffer) {
+        crate::clients::buffer_destroyed(buffer);
+    }
 }
 
 impl ShmHandler for Comp {
@@ -2715,7 +2723,7 @@ impl<I: Resource, U: GlobalDispatch2<I, Comp>> GlobalDispatch<I, U> for Comp {
     }
 
     fn can_view(client: Client, data: &U) -> bool {
-        data.can_view(&client)
+        crate::globals::offered(I::interface().name, &client) && data.can_view(&client)
     }
 }
 
