@@ -702,9 +702,11 @@ shares no build with the renderer.
   next, the client is gone. A failure outside any element's draw, or a second one, is dropped as
   above. A frame with nothing wrong pays for a list of the elements as they are drawn and for
   noting which one is being drawn: not measurable (whole frames of eight windows, medians of
-  200, as they are and watched: 0.094 and 0.093 ms on the CPU painter, 1.208 and 1.206 ms on
-  OpenGL ES, the check's `unreadable` step). The frame log counts these frames (`spared`), and the log says
-  so at first and then at each power of two. A frame with nothing to draw is paced at the output's
+  200, as they are and watched, the check's `unreadable` step: on the remote build machine
+  0.094 and 0.093 ms on the CPU painter, 1.208 and 1.206 ms on OpenGL ES; on a hosted arm64
+  runner 0.225 and 0.226 ms, 1.880 and 1.891 ms). The screen's draw paths take the same cure;
+  they are compiled, but no check draws them until a real screen runs it. The frame log counts
+  these frames (`spared`), and the log says so at first and then at each power of two. A frame with nothing to draw is paced at the output's
   rate, so a client that commits without damage cannot make the compositor spin. A surface shown
   nowhere (covered) gets its frame callbacks once a second, also on an idle screen. A surface's
   presentation feedback is `presented` in the frame that first shows its commit, `discarded` when a
