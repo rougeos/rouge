@@ -261,7 +261,8 @@ pub fn templates() -> Vec<Value> {
         json!({
             "kind": "view",
             "props": {"role": "listitem"},
-            "bind": {"id": f("id"), "label": f("a.b"), "checked": f("c"), "selected": f("s"), "expanded": f("e"), "shown": {"not": f("h")}, "disabled": f("d")},
+            "bind": {"id": f("id"), "label": f("a.b"), "checked": f("c"), "selected": f("s"), "expanded": f("e"), "shown": {"not": f("h")}, "disabled": f("d"),
+                "actionsDisabled": [f("x"), null]},
             "styles": [{"by": {"eq": [f("s"), {"lit": true}]}, "cases": {"true": {"gap": 8.0}}}],
             "on": {"press": 3, "longPress": 4, "actions": [5]},
             "children": [
