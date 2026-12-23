@@ -2035,6 +2035,105 @@ pub mod cpu {
         }
     }
 
+    /// The backdrop shrunk by `d`: three channels from 0 to 1, `w`×`h` texels.
+    struct Small {
+        px: Vec<[f32; 3]>,
+        w: usize,
+        h: usize,
+        d: usize,
+    }
+
+    impl Small {
+        /// Each texel the average of its `d`×`d` pixels, of fewer at the right and the bottom.
+        fn of(src: &[u8], w: usize, h: usize, d: usize) -> Small {
+            let (sw, sh) = (w.div_ceil(d), h.div_ceil(d));
+            let mut px = vec![[0f32; 3]; sw * sh];
+            let mut sums = vec![[0u32; 3]; sw];
+            for (sy, line) in px.chunks_exact_mut(sw).enumerate() {
+                let (y0, y1) = (sy * d, ((sy + 1) * d).min(h));
+                sums.fill([0; 3]);
+                for y in y0..y1 {
+                    for (s, cell) in sums.iter_mut().zip(src[y * w * 4..(y + 1) * w * 4].chunks(d * 4)) {
+                        for p in cell.chunks_exact(4) {
+                            s[0] += p[0] as u32;
+                            s[1] += p[1] as u32;
+                            s[2] += p[2] as u32;
+                        }
+                    }
+                }
+                for (sx, (o, s)) in line.iter_mut().zip(&sums).enumerate() {
+                    let n = ((y1 - y0) * (((sx + 1) * d).min(w) - sx * d)) as f32 * 255.0;
+                    *o = [s[0] as f32 / n, s[1] as f32 / n, s[2] as f32 / n];
+                }
+            }
+            Small { px, w: sw, h: sh, d }
+        }
+
+        /// The two texels, of `n` in a line, that the pixel `at` lies between, and how far from
+        /// the first.
+        fn between(&self, at: i32, n: usize) -> (usize, usize, f32) {
+            let u = ((at as f32 + 0.5) / self.d as f32 - 0.5).clamp(0.0, (n - 1) as f32);
+            let first = u.floor() as usize;
+            (first, (first + 1).min(n - 1), u - first as f32)
+        }
+
+        /// The row `y` stretched to the pixels of `cols`, a plane a channel.
+        fn stretched(&self, y: usize, cols: &[(usize, usize, f32)], out: &mut [Vec<f32>; 3]) {
+            let row = &self.px[y * self.w..(y + 1) * self.w];
+            for (k, plane) in out.iter_mut().enumerate() {
+                for (o, &(a, b, t)) in plane.iter_mut().zip(cols) {
+                    *o = row[a][k] * (1.0 - t) + row[b][k] * t;
+                }
+            }
+        }
+
+        /// Enlarged again (bilinear), saturated and given its share over `r`, into `out`, the
+        /// rows of `at`. `cover` is none where the share is 1.
+        ///
+        /// A row at a time, a plane a channel, which the compiler makes vector code of: a pixel at
+        /// a time this was three quarters of a blur (T1061).
+        fn enlarged(&self, r: Rect, sat: f32, cover: Option<&Cover<'_>>, at: Rect, out: &mut [u8]) {
+            let (x0, y0) = (r.loc.x, r.loc.y);
+            let (n, aw) = (r.size.w.max(0) as usize, at.size.w.max(0) as usize);
+            let cols: Vec<_> = (x0..x0 + r.size.w).map(|x| self.between(x, self.w)).collect();
+            let planes = || [vec![0f32; n], vec![0f32; n], vec![0f32; n]];
+            // The small rows above and below the one drawn, and the mix of the two.
+            let (mut above, mut below, mut mix) = (planes(), planes(), planes());
+            let mut held = None;
+            let mut share = vec![1f32; n];
+            for y in y0..y0 + r.size.h {
+                let (a, b, t) = self.between(y, self.h);
+                if held != Some((a, b)) {
+                    if held.is_some_and(|(_, was)| was == a) {
+                        std::mem::swap(&mut above, &mut below);
+                    } else {
+                        self.stretched(a, &cols, &mut above);
+                    }
+                    self.stretched(b, &cols, &mut below);
+                    held = Some((a, b));
+                }
+                for ((m, a), b) in mix.iter_mut().zip(&above).zip(&below) {
+                    for ((m, a), b) in m.iter_mut().zip(a).zip(b) {
+                        *m = a * (1.0 - t) + b * t;
+                    }
+                }
+                if let Some(c) = cover {
+                    for (s, x) in share.iter_mut().zip(x0..) {
+                        *s = c.share(x as f32 + 0.5, y as f32 + 0.5);
+                    }
+                }
+                let i = ((y - at.loc.y) as usize * aw + (x0 - at.loc.x) as usize) * 4;
+                let [red, green, blue] = &mix;
+                let line = out[i..i + n * 4].chunks_exact_mut(4);
+                for ((((o, &r), &g), &b), &s) in line.zip(red).zip(green).zip(blue).zip(&share) {
+                    let l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                    let one = |c: f32| ((l + (c - l) * sat).clamp(0.0, 1.0) * s * 255.0 + 0.5) as u8;
+                    o.copy_from_slice(&[one(r), one(g), one(b), (s * 255.0 + 0.5) as u8]);
+                }
+            }
+        }
+    }
+
     /// The coverage rule (the module's): the parts, the outline, and where
     /// the share is 1 (`super::inside`).
     pub struct Cover<'a> {
@@ -2073,57 +2172,13 @@ pub mod cpu {
         if w == 0 || h == 0 || src.len() < w.saturating_mul(h).saturating_mul(4) {
             return Err(format!("the backdrop read back is {} bytes, not {w}x{h}", src.len()));
         }
-        // Shrunk by box averages.
         let d = factor(sigma);
-        let (sw, sh) = (w.div_ceil(d), h.div_ceil(d));
-        let mut small = vec![[0f32; 3]; sw * sh];
-        let mut count = vec![0f32; sw * sh];
-        for y in 0..h {
-            let row = &src[y * w * 4..(y + 1) * w * 4];
-            let sy = y / d;
-            for x in 0..w {
-                let i = sy * sw + x / d;
-                let p = &row[x * 4..x * 4 + 4];
-                small[i][0] += p[0] as f32;
-                small[i][1] += p[1] as f32;
-                small[i][2] += p[2] as f32;
-                count[i] += 1.0;
-            }
-        }
-        for (s, c) in small.iter_mut().zip(&count) {
-            let c = c.max(1.0) * 255.0;
-            *s = [s[0] / c, s[1] / c, s[2] / c];
-        }
+        let mut small = Small::of(src, w, h, d);
         // What is left to blur, once the averaging (a box of d) and the
         // bilinear enlargement (a tent of d) have taken their share.
         let df = d as f64;
         let rest = (sigma * sigma - (df * df - 1.0) / 12.0 - df * df / 6.0).max(0.0).sqrt() / df;
-        gauss(&mut small, sw, sh, rest);
-        // Enlarged, saturated and given its share, where seen.
-        let sample = |fx: f32, fy: f32| -> [f32; 3] {
-            let u = (fx / d as f32 - 0.5).clamp(0.0, (sw - 1) as f32);
-            let v = (fy / d as f32 - 0.5).clamp(0.0, (sh - 1) as f32);
-            let (x0, y0) = (u.floor() as usize, v.floor() as usize);
-            let (x1, y1) = ((x0 + 1).min(sw - 1), (y0 + 1).min(sh - 1));
-            let (tx, ty) = (u - x0 as f32, v - y0 as f32);
-            let g = |x: usize, y: usize| small[y * sw + x];
-            let (a, b, c, e) = (g(x0, y0), g(x1, y0), g(x0, y1), g(x1, y1));
-            let mut o = [0f32; 3];
-            for k in 0..3 {
-                o[k] = (a[k] * (1.0 - tx) + b[k] * tx) * (1.0 - ty) + (c[k] * (1.0 - tx) + e[k] * tx) * ty;
-            }
-            o
-        };
-        let mut paint = |x: i32, y: i32, cov: f32| {
-            let c = sample(x as f32 + 0.5, y as f32 + 0.5);
-            let l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-            let i = (((y - at.loc.y) as usize) * aw + (x - at.loc.x) as usize) * 4;
-            for k in 0..3 {
-                let v = (l + (c[k] - l) * sat).clamp(0.0, 1.0);
-                out[i + k] = (v * cov * 255.0 + 0.5) as u8;
-            }
-            out[i + 3] = (cov * 255.0 + 0.5) as u8;
-        };
+        gauss(&mut small.px, small.w, small.h, rest);
         for s in seen {
             let Some(s) = s.intersection(at) else { continue };
             // Where the share is 1 at once; the rest (the corners) by the rule.
@@ -2135,21 +2190,10 @@ pub mod cpu {
                 None => (Vec::new(), vec![s]),
             };
             for r in whole {
-                for y in r.loc.y..r.loc.y + r.size.h {
-                    for x in r.loc.x..r.loc.x + r.size.w {
-                        paint(x, y, 1.0);
-                    }
-                }
+                small.enlarged(r, sat, None, at, &mut out);
             }
             for r in rest {
-                for y in r.loc.y..r.loc.y + r.size.h {
-                    for x in r.loc.x..r.loc.x + r.size.w {
-                        let cov = cover.share(x as f32 + 0.5, y as f32 + 0.5);
-                        if cov > 0.0 {
-                            paint(x, y, cov);
-                        }
-                    }
-                }
+                small.enlarged(r, sat, Some(cover), at, &mut out);
             }
         }
         Ok(out)
@@ -2189,6 +2233,73 @@ pub mod cpu {
             // The corner, cut.
             assert_eq!(out[3], 0);
             assert_eq!(out[(128 * w + 128) * 4 + 3], 255);
+        }
+
+        /// The blur, a pixel at a time: what the rows must give, to the byte.
+        #[allow(clippy::too_many_arguments)]
+        fn plain(src: &[u8], w: usize, h: usize, sigma: f64, sat: f32, at: Rect, seen: &[Rect], cover: &Cover<'_>) -> Vec<u8> {
+            let d = factor(sigma);
+            let (sw, sh) = (w.div_ceil(d), h.div_ceil(d));
+            let mut small = vec![[0f32; 3]; sw * sh];
+            for (i, s) in small.iter_mut().enumerate() {
+                let (xs, ys) = ((i % sw * d)..((i % sw + 1) * d).min(w), (i / sw * d)..((i / sw + 1) * d).min(h));
+                let n = (xs.len() * ys.len()) as f32 * 255.0;
+                *s = [0, 1, 2].map(|k| ys.clone().flat_map(|y| xs.clone().map(move |x| src[(y * w + x) * 4 + k] as f32)).sum::<f32>() / n);
+            }
+            let df = d as f64;
+            gauss(&mut small, sw, sh, (sigma * sigma - (df * df - 1.0) / 12.0 - df * df / 6.0).max(0.0).sqrt() / df);
+            let aw = at.size.w as usize;
+            let mut out = vec![0u8; aw * at.size.h as usize * 4];
+            for s in seen {
+                for (x, y) in (s.loc.y..s.loc.y + s.size.h).flat_map(|y| (s.loc.x..s.loc.x + s.size.w).map(move |x| (x, y))) {
+                    let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
+                    let share = cover.share(fx, fy);
+                    let u = (fx / d as f32 - 0.5).clamp(0.0, (sw - 1) as f32);
+                    let v = (fy / d as f32 - 0.5).clamp(0.0, (sh - 1) as f32);
+                    let (x0, y0) = (u as usize, v as usize);
+                    let (x1, y1) = ((x0 + 1).min(sw - 1), (y0 + 1).min(sh - 1));
+                    let (tx, ty) = (u - x0 as f32, v - y0 as f32);
+                    let c = [0, 1, 2].map(|k| {
+                        let g = |x: usize, y: usize| small[y * sw + x][k];
+                        (g(x0, y0) * (1.0 - tx) + g(x1, y0) * tx) * (1.0 - ty) + (g(x0, y1) * (1.0 - tx) + g(x1, y1) * tx) * ty
+                    });
+                    let l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+                    let i = ((y - at.loc.y) as usize * aw + (x - at.loc.x) as usize) * 4;
+                    for k in 0..3 {
+                        out[i + k] = ((l + (c[k] - l) * sat).clamp(0.0, 1.0) * share * 255.0 + 0.5) as u8;
+                    }
+                    out[i + 3] = (share * 255.0 + 0.5) as u8;
+                }
+            }
+            out
+        }
+
+        /// Made by rows, the picture is the one made a pixel at a time, to the byte: sizes the
+        /// shrinking does not divide, one texel wide too, a box off the corner, a seen part in two
+        /// pieces with a hole between, rounded corners and an outline.
+        #[test]
+        fn by_rows_it_is_the_same_picture() {
+            for (w, h, sigma) in [(301usize, 203usize, 30.0), (256, 128, 30.0), (333, 190, 60.0), (97, 61, 8.0), (7, 90, 30.0), (90, 5, 60.0)] {
+                // Blocks of 23x17 pixels, each of a color of its own.
+                let block = |x: usize, y: usize, k: usize| ((x / 23 * 31 + y / 17 * 57 + k * 13) * 2_654_435_761 >> 13) as u8;
+                let src: Vec<u8> = (0..w * h * 4).map(|i| block(i / 4 % w, i / 4 / w, i % 4)).collect();
+                let (w1, h1) = (w as i32, h as i32);
+                let at = rect(w1 / 9, h1 / 9, w1 - w1 / 5, h1 - h1 / 5);
+                let (x, y, aw, ah) = (at.loc.x, at.loc.y, at.size.w, at.size.h);
+                let seen = [rect(x, y, aw, ah / 2), rect(x, y + ah / 2 + 1, aw / 2, ah - ah / 2 - 1)];
+                let r = (aw.min(ah) as f32 / 4.0).min(24.0);
+                let parts = [PxPart::new(at, [r; 4]), PxPart::new(rect(x, y, aw / 2, ah / 2), [0.0; 4])];
+                for outline in [None, Some(PxPart::new(at, [r / 2.0; 4]))] {
+                    let ins = super::super::inside(&parts, outline.as_ref());
+                    for inside in [None, ins.as_deref()] {
+                        let c = Cover { parts: &parts, outline: outline.as_ref(), inside };
+                        let rows = blur(&src, w, h, sigma, 2.4, at, &seen, &c).unwrap();
+                        let one = plain(&src, w, h, sigma, 2.4, at, &seen, &c);
+                        let apart = rows.iter().zip(&one).filter(|(a, b)| a != b).count();
+                        assert_eq!((rows.len(), apart), (one.len(), 0), "{w}x{h}, deviation {sigma}, outline {}, inside {}", outline.is_some(), inside.is_some());
+                    }
+                }
+            }
         }
 
         #[test]
