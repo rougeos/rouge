@@ -1,6 +1,7 @@
 # @rouge-kit/apps
 
-Opening files in other apps, the apps that open them, starting an app, and opening Settings at a page. It runs in the calling app, with that
+Opening files in other apps, the apps that open them, starting an app, opening Settings at a page, and matching
+names against the filters of a file dialog. It runs in the calling app, with that
 app's permissions; there is no service behind it. How a default is found, and why, is in
 [docs/proposals/default-apps.md](../../docs/proposals/default-apps.md); how it is built is in
 [docs/proposals/open-file.md](../../docs/proposals/open-file.md).
@@ -41,6 +42,7 @@ export const useOpenItem = controller(function useOpenItem(): OpenItemController
 | `openSettings({ page, kind? })` | Opens Settings at a page, for the person to change something there. The section "A page of Settings" has the rest. |
 | `appsForFile(path)` | The apps that declare the file's kind, by name. The default's id and whose choice it is (`defaultFrom`: `person`, `system`, or `onlyApp`), or the `reason` there is none. It starts nothing. |
 | `appsForFiles(paths)` | For the Open With menu of a selection: `files`, what `appsForFile` says of each, and `common`, the apps that every file has. Empty, they have none in common; `undefined`, a file has no list, being missing or not readable. |
+| `matchFilters(names, filters, options?)` | Which names of a folder each filter of a file dialog lets through. The section "Filters of a file dialog" has the rest. |
 
 - **`path`** is absolute. A string is passed as UTF-8. A `Uint8Array` is read byte for byte, for a Linux
   name that is not text: its kind and its apps are found, and most apps answer `nameNotCarried`. No
@@ -128,6 +130,38 @@ Settings gets the link as a launch (`{ kind: "link", uri }`) and reads it with `
 and the kind, or `undefined` for a page that is not on the list. It never shows the link's text, and does not say
 who asked, since it cannot know. In Default Apps it leaves the kind `x-scheme-handler/rouge-settings` out.
 
+## Filters of a file dialog
+
+An app that asks for an Open or Save dialog can send filters: "Images" for `image/*`, "Text" for `*.txt`.
+`matchFilters` says which names of a folder each of them lets through. It is for the app that shows the dialog.
+
+```ts
+const result = await matchFilters(names, filters, { signal });
+if (result.kind === "matched") {
+  const isShown = result.matches.fits(row, filter);
+}
+```
+
+- **Pass all the filters in one call.** When the person chooses another one, the answer is already there.
+- **`names`** are those of the folder's files, as text or as bytes. Leave folders out and show them always.
+  Answers go by the index in your list, so your own bytes stay as they are.
+- **No file is looked at.** A name is matched by its text alone, so nothing is read and no access is needed.
+- **A kind** (`text/plain`, `image/*`) lets through every file of that kind, and of the kinds that belong to it:
+  `text/plain` shows `x.py` too. The case of the name does not count.
+- **A pattern** (`*.png`) keeps its case: `*.png` does not show `A.PNG`, and `*.[pP][nN][gG]` does.
+- **A file that fits any kind or pattern of a filter is let through.** `*/*`, `application/octet-stream` and the
+  pattern `*` let through every file. A filter with neither kinds nor patterns lets through none.
+- **`isUnknown(row)`** is true for a name that the image's MIME database has no kind for. A filter by kind then
+  cannot tell, and does not let the name through: give the person a way to choose such a file all the same.
+  When no filter of the call needed the database, it is false for every name.
+- **A name that is not text** is matched with a stand-in character for what is not text, so `*.png` still finds
+  it. That is for the match alone and can differ from the label you show: pass the name's own bytes, and tell
+  two files apart by those.
+- **At most `MAX_NAMES` (65,536) names in one call,** 256 filters, and 2,048 kinds and patterns in all, each of at
+  most 1,024 bytes. Past one of these it rejects. Pass a longer folder in several calls.
+- **It runs on a thread of its own.** `signal` gives it up at once (`canceled`): use it when the person leaves
+  the folder. Filters come from another app and can be made to take long, so show the folder without waiting.
+
 ## What a request came to
 
 For a file. Only `delivered` handed the file over, and `noAnswer` may have. No second app is ever tried.
@@ -176,4 +210,5 @@ For a file. Only `delivered` handed the file over, and `noAnswer` may have. No s
 
 `npm test` in this folder. The rules and hostile entries are checked in Rust
 (`crates/core/src/apps.rs`, `crates/core/tests/entries_hostile.rs`). `test/openFile.test.mjs` opens
-files and starts apps in real processes, on Linux, with the native module built with the checks' hooks.
+files and starts apps in real processes, on Linux, with the native module built with the checks' hooks. What a
+filter lets through is checked in `crates/core/src/filters.rs`, and the call in `test/matchFilters.test.mjs`.

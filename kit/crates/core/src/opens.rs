@@ -41,12 +41,14 @@
 //! The check is a gate on what the app is asked to do, not a guarantee about the file: the path
 //! may be replaced between the check and the app's own open, and the app handles what it finds.
 
+use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+use crate::globs::{Glob, WILDCARDS};
 use crate::launch::{self, Refusal};
 use crate::stuck::{Late, Stuck};
 
@@ -97,14 +99,49 @@ pub fn parse_opens(s: &str) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
-/// One glob of the database.
-struct Glob {
-    weight: u32,
+/// One glob of the database: how it ranks among those that match a name (its weight, whether it is a
+/// whole name, its length, whether it keeps case), and the kind it gives.
+struct Rule {
+    rank: (u32, bool, usize, bool),
     /// An index into [`MimeDb::kinds`].
     kind: u32,
-    /// Lowercased unless `is_case_sensitive`.
-    pattern: Box<str>,
-    is_case_sensitive: bool,
+    /// Its place in the database.
+    order: u32,
+}
+
+/// Rules by what finds them, so that a name is not tried against every one of them.
+#[derive(Default)]
+struct Rules {
+    /// Those for one name (`makefile`).
+    whole: HashMap<Box<str>, Vec<Rule>>,
+    /// Those for an ending with a dot (`.tar.gz`, of `*.tar.gz`): nearly all.
+    endings: HashMap<Box<str>, Vec<Rule>>,
+    /// The rest (`*~`, `readme*`, `*.[0-9]mod`), each tried.
+    others: Vec<(Glob, Rule)>,
+}
+
+impl Rules {
+    fn add(&mut self, pattern: &str, rule: Rule) {
+        if !pattern.contains(WILDCARDS) {
+            return self.whole.entry(pattern.into()).or_default().push(rule);
+        }
+        match pattern.strip_prefix('*').filter(|end| end.starts_with('.') && !end.contains(WILDCARDS)) {
+            Some(end) => self.endings.entry(end.into()).or_default().push(rule),
+            None => self.others.push((Glob::new(pattern), rule)),
+        }
+    }
+
+    /// Gives `offer` each rule that matches `name`.
+    fn each<'a>(&'a self, name: &str, offer: &mut impl FnMut(&'a Rule)) {
+        self.whole.get(name).into_iter().flatten().for_each(&mut *offer);
+        for (at, _) in name.match_indices('.') {
+            self.endings.get(&name[at..]).into_iter().flatten().for_each(&mut *offer);
+        }
+        if !self.others.is_empty() {
+            let chars: Vec<char> = name.chars().collect();
+            self.others.iter().filter(|(glob, _)| glob.matches(&chars)).for_each(|(_, rule)| offer(rule));
+        }
+    }
 }
 
 /// The parts of the MIME database the check reads: globs, subclasses and aliases (the
@@ -112,7 +149,10 @@ struct Glob {
 #[derive(Default)]
 pub struct MimeDb {
     kinds: Vec<Box<str>>,
-    globs: Vec<Glob>,
+    /// The globs that keep case, for a name as it is.
+    as_written: Rules,
+    /// The others, lowercased, for a name lowercased.
+    any_case: Rules,
     parents: HashMap<Box<str>, Vec<Box<str>>>,
     aliases: HashMap<Box<str>, Box<str>>,
 }
@@ -124,7 +164,7 @@ impl MimeDb {
     pub fn parse(globs2: &[u8], subclasses: &[u8], aliases: &[u8]) -> MimeDb {
         let mut db = MimeDb::default();
         let mut index: HashMap<String, u32> = HashMap::new();
-        for line in text_lines(globs2) {
+        for (order, line) in text_lines(globs2).enumerate() {
             // weight:kind:glob[:flags], the glob holding no colon in practice; flags after it.
             let mut parts = line.splitn(4, ':');
             let (Some(weight), Some(kind), Some(pattern)) = (parts.next(), parts.next(), parts.next()) else { continue };
@@ -140,8 +180,9 @@ impl MimeDb {
                 db.kinds.push(kind.into());
                 next
             });
-            let pattern = if is_case_sensitive { pattern.into() } else { pattern.to_lowercase().into() };
-            db.globs.push(Glob { weight, kind: i, pattern, is_case_sensitive });
+            let (rules, pattern) = if is_case_sensitive { (&mut db.as_written, pattern.to_string()) } else { (&mut db.any_case, pattern.to_lowercase()) };
+            let rank = (weight, !pattern.contains(WILDCARDS), pattern.chars().count(), is_case_sensitive);
+            rules.add(&pattern, Rule { rank, kind: i, order: order as u32 });
         }
         for line in text_lines(subclasses) {
             if let Some((child, parent)) = line.split_once(' ') {
@@ -168,28 +209,37 @@ impl MimeDb {
     /// longest pattern, then, at the same weight and length, one that keeps case (`main.C` is C++,
     /// not C). None when no glob matches.
     pub fn kinds_of_name(&self, name: &str) -> Vec<String> {
-        let lower = name.to_lowercase();
-        let mut best: Option<(u32, bool, usize, bool)> = None;
-        let mut found: Vec<u32> = Vec::new();
-        for g in &self.globs {
-            if !glob_matches(&g.pattern, if g.is_case_sensitive { name } else { &lower }) {
-                continue;
+        self.kind_indexes(name).into_iter().map(|i| self.kinds[i as usize].to_string()).collect()
+    }
+
+    /// [`kinds_of_name`](Self::kinds_of_name), each as a number of this database's own, for
+    /// [`lineage`](Self::lineage).
+    pub fn kind_indexes<'a>(&'a self, name: &str) -> Vec<u32> {
+        let mut best: Vec<&'a Rule> = Vec::new();
+        let mut offer = |rule: &'a Rule| {
+            match best.first().map_or(Ordering::Greater, |b| rule.rank.cmp(&b.rank)) {
+                Ordering::Less => return,
+                Ordering::Equal => {}
+                Ordering::Greater => best.clear(),
             }
-            let rank = (g.weight, !g.pattern.contains(['*', '?', '[']), g.pattern.chars().count(), g.is_case_sensitive);
-            match best {
-                Some(b) if rank < b => {}
-                Some(b) if rank == b => {
-                    if !found.contains(&g.kind) {
-                        found.push(g.kind);
-                    }
-                }
-                _ => {
-                    best = Some(rank);
-                    found = vec![g.kind];
-                }
+            best.push(rule);
+        };
+        self.any_case.each(&name.to_lowercase(), &mut offer);
+        self.as_written.each(name, &mut offer);
+        best.sort_by_key(|rule| rule.order);
+        let mut found: Vec<u32> = Vec::with_capacity(best.len());
+        for rule in best {
+            if !found.contains(&rule.kind) {
+                found.push(rule.kind);
             }
         }
-        found.into_iter().map(|i| self.kinds[i as usize].to_string()).collect()
+        found
+    }
+
+    /// The kind that [`kind_indexes`](Self::kind_indexes) gave as `index`, past aliases, then every kind it is a
+    /// subclass of.
+    pub fn lineage(&self, index: u32) -> Vec<String> {
+        self.with_parents(self.canonical(&self.kinds[index as usize]))
     }
 
     /// The database in the folder `dir`: its globs are needed, the rest may be missing.
@@ -217,30 +267,29 @@ impl MimeDb {
         out
     }
 
-    /// Whether `kind` (canonical, lowercased) is, or is a subclass of, one that `declared`
-    /// (lowercased; `type/*` allowed) matches: the chain followed to [`MAX_DEPTH`] steps.
-    pub fn is_declared(&self, kind: &str, declared: &[String]) -> bool {
-        let declared: Vec<String> = declared.iter().map(|d| if d.ends_with("/*") { d.clone() } else { self.canonical(d) }).collect();
+    /// `kind` (canonical, lowercased), then every kind it is a subclass of: the chain followed to
+    /// [`MAX_DEPTH`] steps.
+    fn with_parents(&self, kind: String) -> Vec<String> {
         let mut seen: Vec<String> = Vec::new();
-        let mut step = vec![kind.to_string()];
+        let mut step = vec![kind];
         for _ in 0..=MAX_DEPTH {
             let mut next = Vec::new();
             for k in step {
-                if seen.contains(&k) {
-                    continue;
+                if !seen.contains(&k) {
+                    next.extend(self.parents_of(&k));
+                    seen.push(k);
                 }
-                if declared.iter().any(|d| kind_matches(d, &k)) {
-                    return true;
-                }
-                next.extend(self.parents_of(&k));
-                seen.push(k);
-            }
-            if next.is_empty() {
-                return false;
             }
             step = next;
         }
-        false
+        seen
+    }
+
+    /// Whether `kind` (canonical, lowercased) is, or is a subclass of, one that `declared`
+    /// (lowercased; `type/*` allowed) matches.
+    pub fn is_declared(&self, kind: &str, declared: &[String]) -> bool {
+        let declared: Vec<String> = declared.iter().map(|d| if d.ends_with("/*") { d.clone() } else { self.canonical(d) }).collect();
+        self.with_parents(kind.to_string()).iter().any(|k| declared.iter().any(|d| kind_matches(d, k)))
     }
 }
 
@@ -258,92 +307,6 @@ fn kind_matches(d: &str, kind: &str) -> bool {
         Some(t) => kind.split_once('/').is_some_and(|(kt, _)| kt == t),
         None => d == kind,
     }
-}
-
-/// A shell glob as the MIME database writes them: `*`, `?` and `[...]` (with `!` or `^` first
-/// for the classes not listed, and ranges), every other character itself. Matched against a name,
-/// never a path, so `*` matches `/` too.
-pub fn glob_matches(pattern: &str, name: &str) -> bool {
-    let p: Vec<char> = pattern.chars().collect();
-    let n: Vec<char> = name.chars().collect();
-    // The last `*` met, and where in the name it was tried from: one star backtracked is enough.
-    let (mut pi, mut ni) = (0, 0);
-    let mut star: Option<(usize, usize)> = None;
-    while ni < n.len() {
-        if pi < p.len() {
-            match p[pi] {
-                '*' => {
-                    star = Some((pi, ni));
-                    pi += 1;
-                    continue;
-                }
-                '?' => {
-                    pi += 1;
-                    ni += 1;
-                    continue;
-                }
-                '[' => {
-                    if let Some((is_in, end)) = class_matches(&p, pi, n[ni]) {
-                        if is_in {
-                            pi = end;
-                            ni += 1;
-                            continue;
-                        }
-                    } else if n[ni] == '[' {
-                        // No closing `]`: a `[` is itself.
-                        pi += 1;
-                        ni += 1;
-                        continue;
-                    }
-                }
-                c if c == n[ni] => {
-                    pi += 1;
-                    ni += 1;
-                    continue;
-                }
-                _ => {}
-            }
-        }
-        match star {
-            Some((sp, sn)) => {
-                pi = sp + 1;
-                ni = sn + 1;
-                star = Some((sp, sn + 1));
-            }
-            None => return false,
-        }
-    }
-    p[pi..].iter().all(|&c| c == '*')
-}
-
-/// A `[...]` class at `p[start]` against `c`: whether `c` is in it, and where the pattern goes on
-/// after it; None when it has no closing `]`.
-fn class_matches(p: &[char], start: usize, c: char) -> Option<(bool, usize)> {
-    let mut i = start + 1;
-    let is_negated = matches!(p.get(i), Some('!' | '^'));
-    if is_negated {
-        i += 1;
-    }
-    let mut is_in = false;
-    let mut is_first = true;
-    while i < p.len() {
-        if p[i] == ']' && !is_first {
-            return Some((is_in != is_negated, i + 1));
-        }
-        if i + 2 < p.len() && p[i + 1] == '-' && p[i + 2] != ']' {
-            if p[i] <= c && c <= p[i + 2] {
-                is_in = true;
-            }
-            i += 3;
-        } else {
-            if p[i] == c {
-                is_in = true;
-            }
-            i += 1;
-        }
-        is_first = false;
-    }
-    None
 }
 
 /// What a path is, as the check reads it.
@@ -837,28 +800,6 @@ mod tests {
     }
 
     #[test]
-    fn globs_match_as_a_shell_does() {
-        assert!(glob_matches("*.txt", "notes.txt"));
-        assert!(glob_matches("*.txt", ".txt"));
-        assert!(!glob_matches("*.txt", "notes.txt.bak"));
-        assert!(glob_matches("*.tar.gz", "a.b.tar.gz"));
-        assert!(glob_matches("readme*", "readme"));
-        assert!(glob_matches("a?c", "abc"));
-        assert!(!glob_matches("a?c", "ac"));
-        assert!(glob_matches("*.[0-9]mod", "song.4mod"));
-        assert!(!glob_matches("*.[0-9]mod", "song.xmod"));
-        assert!(glob_matches("*.[!0-9]x", "a.bx"));
-        assert!(!glob_matches("*.[!0-9]x", "a.1x"));
-        assert!(glob_matches("[]]", "]"));
-        assert!(glob_matches("a[b", "a[b"));
-        assert!(glob_matches("*", ""));
-        assert!(!glob_matches("?", ""));
-        assert!(glob_matches("*a*b*c", "xxaxxbxxc"));
-        assert!(!glob_matches("*a*b*c", "xxaxxbxx"));
-        assert!(glob_matches("*.été", "x.été"));
-    }
-
-    #[test]
     fn a_name_is_told_by_the_weightiest_then_longest_glob() {
         let db = db();
         assert_eq!(db.kinds_of_name("notes.txt"), ["text/plain"]);
@@ -904,6 +845,46 @@ mod tests {
         // At the same weight and length, the one that keeps case.
         assert_eq!(db.kinds_of_name("main.C"), ["text/x-c++src"]);
         assert_eq!(db.kinds_of_name("main.c"), ["text/x-csrc"]);
+    }
+
+    #[test]
+    fn the_index_finds_what_trying_every_glob_finds() {
+        use crate::globs::tests::{Numbers, plainly};
+        let mut numbers = Numbers(943);
+        let mut several = 0;
+        for _ in 0..100 {
+            // Weights, patterns and kinds from few, so that rules meet at one rank.
+            let rules: Vec<(u32, String, String, bool)> = (0..40)
+                .map(|_| {
+                    let pattern = numbers.text(&["a", "B", ".", ".a", "*", "*.", "?", "[ab]"], 4);
+                    (50 + numbers.below(2) as u32, format!("x/k{}", numbers.below(12)), pattern, numbers.below(3) == 0)
+                })
+                .filter(|(_, _, pattern, _)| !pattern.is_empty())
+                .collect();
+            let lines: String = rules.iter().map(|(w, k, p, cs)| format!("{w}:{k}:{p}{}\n", if *cs { ":cs" } else { "" })).collect();
+            let db = MimeDb::parse(lines.as_bytes(), b"", b"");
+            for _ in 0..100 {
+                let name = numbers.text(&["a", "A", "b", "B", ".", ".a"], 5);
+                let mut matching: Vec<((u32, bool, usize, bool), &String)> = Vec::new();
+                for (weight, kind, pattern, is_cs) in &rules {
+                    let (p, n) = if *is_cs { (pattern.clone(), name.clone()) } else { (pattern.to_lowercase(), name.to_lowercase()) };
+                    let p: Vec<char> = p.chars().collect();
+                    if plainly(&p, &n.chars().collect::<Vec<_>>()) {
+                        matching.push(((*weight, !pattern.contains(['*', '?', '[']), p.len(), *is_cs), kind));
+                    }
+                }
+                let best = matching.iter().map(|(rank, _)| *rank).max();
+                let mut expected: Vec<&String> = Vec::new();
+                for (_, kind) in matching.iter().filter(|(rank, _)| Some(*rank) == best) {
+                    if !expected.contains(kind) {
+                        expected.push(kind);
+                    }
+                }
+                several += usize::from(expected.len() > 1);
+                assert_eq!(db.kinds_of_name(&name).iter().collect::<Vec<_>>(), expected, "{name:?} with\n{lines}");
+            }
+        }
+        assert!(several > 30, "only {several} names had more than one kind");
     }
 
     #[test]

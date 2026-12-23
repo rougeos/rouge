@@ -29,6 +29,12 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. Which files a dialog's filters let through: `matchFilters(names, filters, { signal })`** of
+  `@rouge-kit/apps` (T942; [packages/apps/README.md](../packages/apps/README.md), "Filters of a file dialog").
+  - For the app that shows Open and Save dialogs. It goes by the names alone and reads no file.
+  - One call for all the filters. The answer has `fits(name, filter)` and `isUnknown(name)`, by index.
+  - To use it: build the native module again.
+
 - **New. An app can open Settings at a page: `openSettings({ page: "apps.defaults", kind: "application/pdf" })`**
   of `@rouge-kit/apps` (T646, D234; [packages/apps/README.md](../packages/apps/README.md), "A page of Settings").
   - Only for a press by the person. It changes nothing, and answers only `delivered` or `unconfirmed`.
