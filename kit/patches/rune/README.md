@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the name of a Linux application for assistive clients (`linux-app-name.patch`; its note is below), a password field's dots for assistive clients (`password-dots.patch`; its note is below), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the name of a Linux application for assistive clients (`linux-app-name.patch`; its note is below), a password field's dots for assistive clients (`password-dots.patch`; its note is below), the hyphen a line draws where it ends at a soft hyphen (`soft-hyphen-drawn.patch`; its note is below), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
 
 ## Building with a proposed patch
 
@@ -382,6 +382,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A view reads whether the person is resizing its window (`window-being-resized.patch`, `d5a9ccbb`, in the pin from `ebdc7cf0`): `Cx::is_being_resized` | behaviour `kept-size` | T565 |
 | Tab types a tab in a field that asks (`tab-types-in-a-text.patch`, `10292ab3`, in the pin from `ebdc7cf0`): `El::tab_inserts`, with Ctrl+Tab as the way out | none on `main` yet: behaviour `document-tab` lands with the document text | T791 |
 | Assistive clients read native popups on Linux (`popup-accessibility.patch`, `ebdc7cf0`, tag `pin-2026-12-23f`): an adapter for each popup, and `PopupHost::accessibility_json`, `press_element` and `focus_element` for tools | behaviour `shell-menus` and `assistive` | T535 |
+| A line that ends at a soft hyphen draws a hyphen (`proposed/soft-hyphen-drawn.patch`, not in a pin yet) | behaviour `soft-hyphens` | T958 |
 
 ## Worth offering upstream
 
@@ -2324,6 +2325,25 @@ size.
   field shows its letters. What the platform side hides on its own is not relied on.
 - **Tests**: none in the renderer. Behaviour `description` (`description.password`, and
   `description.password-typed` with real keys) and `lock-screen` (`lock-told`).
+- **Upstream**: a candidate.
+
+### Text: a line that ends at a soft hyphen draws a hyphen (T958)
+
+- **What**: `proposed/soft-hyphen-drawn.patch`, against `d81113d7`. A soft hyphen (U+00AD) was a place
+  where a line could end, and nothing was drawn there. The line now shows the hyphen of its text's font
+  (U+2010, else "-"), which has its room in the line's width. Where it has no room, that place is not
+  taken. The text and its offsets stay as they are.
+- **Also**: no fallback font is looked up for U+00AD, and names and spoken text are without it. A
+  field's text keeps it, because its offsets are counted in it.
+- **Why**: a long word of a translation is broken where the translator says, and reads as one word
+  (`docs/proposals/hyphens.md`).
+- **Cost**: a text with a mark is broken anew as a whole when it changes, where another is broken from
+  the change on; a text with a line that ends at a mark is kept twice in its shaped form.
+- **Not covered**: a justified paragraph breaks at its spaces only, as before; a text on one line,
+  and a line cut with an ellipsis, draw no hyphen.
+- **Tests**: none in the renderer. Behaviour `soft-hyphens`. Two changed places have no check, because
+  the framework does not offer them: balanced text (`pretty.rs`) and the least width of a text
+  (`min_content.rs`).
 - **Upstream**: a candidate.
 
 ## Open
