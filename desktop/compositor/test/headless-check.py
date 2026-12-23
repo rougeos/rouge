@@ -9715,7 +9715,7 @@ def popup_keyboard(renderer, target, work):
                 ask(ctl, {"cmd": "test_key", "code": code, "state": "release"})
             return by_id(i)
 
-        def free(at_, owner, what):
+        def clear_at(at_, owner, what):
             """`at_` on `owner`'s window (None: on no window), 24 points
             clear of every other: else a FAIL line with the windows'
             rectangles, and the step goes no further."""
@@ -9743,7 +9743,7 @@ def popup_keyboard(renderer, target, work):
         on_menu = (wa["x"] + 5, wa["y"] + 5)
         on_b = (wb["x"] + 250, wb["y"] + 150)
         on_nothing = (600, 100)
-        if not (free(pt, wa, "A's point") and free(on_b, wb, "B's point") and free(on_nothing, None, "a point on nothing")):
+        if not (clear_at(pt, wa, "A's point") and clear_at(on_b, wb, "B's point") and clear_at(on_nothing, None, "a point on nothing")):
             return
         for p_ in (a, b):  # the keys of the drags read and dropped
             p_("keys-on")
@@ -9937,7 +9937,7 @@ def popup_keyboard(renderer, target, work):
         probes.append(a2)
         a2("toplevel 300 200 3355aa")
         w2 = place(mapped()[-1]["id"], 40, 60)
-        if not (free(pt, w2, "the new app's point") and free(on_b, by_id(wb["id"]), "B's point")):
+        if not (clear_at(pt, w2, "the new app's point") and clear_at(on_b, by_id(wb["id"]), "B's point")):
             return
         ask(ctl, {"cmd": "test_click", "x": pt[0], "y": pt[1]})
         r = a2("popup 100 60 22aa22 grab last")
