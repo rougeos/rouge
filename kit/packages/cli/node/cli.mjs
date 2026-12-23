@@ -19,6 +19,8 @@
 //                   the folder this app's Flatpak is made from (node/package.mjs), built,
 //                   checked against its declaration and written in the new folder DIR
 //
+//   did-not-start   run by an app's unit as it stops, never by hand (did-not-start.mjs)
+//
 // The app's JavaScript runs in a worker thread by default (D76); --interface runs it on the
 // interface thread instead, an option that works on Linux (launch.mjs, docs/threads.md). --single (Linux only): one JavaScript context; needs the native module built against the
 // patched renderer (patches/rune/README.md). Backend flags after `--` are passed through
@@ -119,6 +121,10 @@ switch (cmd) {
       process.stderr.write(`kit-react service-files: ${e.message}\n`);
       process.exit(1);
     }
+    break;
+  }
+  case "did-not-start": {
+    (await import("./did-not-start.mjs")).didNotStart(argv[0]);
     break;
   }
   case "package": {

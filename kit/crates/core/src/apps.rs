@@ -250,7 +250,8 @@ pub enum Reply {
     NotText,
     /// Asked, and no answer in time, or its connection ended before one.
     NoAnswer,
-    /// It could not be started or reached. Nothing was sent.
+    /// It could not be started or reached, or it was and says that it did not start
+    /// ([`crate::launch::DID_NOT_START`]). Nothing opened.
     NotStarted,
 }
 

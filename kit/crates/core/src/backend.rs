@@ -379,6 +379,20 @@ pub trait Backend: Sync {
         Claim::First
     }
 
+    /// The app's code has loaded, or failed to, the process then ending at once (T714): the launches
+    /// that a start by the bus gave the app meanwhile are answered now, as taken or with
+    /// [`crate::launch::DID_NOT_START`].
+    fn app_loaded(&self, _is_loaded: bool) {}
+
+    /// Run by an app's own unit as it stops (`kit-react did-not-start`, T714), in a process that is
+    /// not the app and shows nothing: if the unit's last run was not seen to start, every call the
+    /// session's bus holds for the app is answered [`crate::launch::DID_NOT_START`]. The name may
+    /// then be this process's until it ends, which it must do at once. An error, why it could not be
+    /// done: the name is then not held.
+    fn did_not_start(&self, _id: &str) -> Result<(), String> {
+        Ok(())
+    }
+
     /// Renders a tree off screen, with no window (`crate::picture`, `docs/pictures.md`):
     /// `batch` holds the whole tree's operations, its top-level elements appended to the root.
     /// Returns at once: pictures render one at a time on a thread of the backend's own, and
