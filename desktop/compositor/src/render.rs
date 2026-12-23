@@ -1782,7 +1782,7 @@ impl Comp {
             self.render_after(wait);
             return;
         }
-        self.backend.set_material_held(self.grab_window.is_some(), self.grabs_started);
+        self.backend.set_material_held(self.grab_window.is_some());
         match &self.backend {
             crate::backend::Backend::Headless(_) => self.render_headless(),
             crate::backend::Backend::Udev(_) => self.render_udev(),

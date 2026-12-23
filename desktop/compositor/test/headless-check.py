@@ -10461,7 +10461,7 @@ def materials(renderer, target, work):
             for pr in (pf, pb):
                 pr.close()
                 probes.remove(pr)
-            # Reader one's F2: a part near the window's corner, not on it, is
+            # A part near the window's corner, not on it, is
             # cut by the window's outline; none of the blur past the corner.
             p, wid = new(f"toplevel 240 160 {DARK}")
             for c in ("shape radius 18", "shape commit", "material win rects 1 0 120 120 0", "material win commit"):
@@ -10473,7 +10473,7 @@ def materials(renderer, target, work):
             check(blue <= BG[2] + 6, f"{name}: a part one point from the window's corner is cut by its outline: the corner's bluest {blue}, the background's {BG[2]} (outline)")
             p.close()
             probes.remove(p)
-            # Reader two's S6: sixteen copies of one rectangle cost about one.
+            # Sixteen copies of one rectangle cost about one.
             # Like with like (one of radius 32 against sixteen copies of it),
             # each the least blur of the bench's frames: load only adds.
             p, wid = new(f"toplevel 240 160 {LIGHT}")
@@ -10494,7 +10494,7 @@ def materials(renderer, target, work):
                 print(f"    NOTE {seen}, recorded", flush=True)
             p.close()
             probes.remove(p)
-            # Reader two's S5: many managers bound by one client cost each the
+            # Many managers bound by one client cost each the
             # same. Binding any global many times grows faster than its count
             # (T582, the whole compositor's), so what is judged is what this
             # global adds over binding wl_compositor as many times in the same
@@ -10524,7 +10524,7 @@ def materials(renderer, target, work):
                   f"wl_compositor 5000 {figs[('compositor', 5000)]}, 20000 {figs[('compositor', 20000)]}; what the material adds: "
                   f"{add_few} at 5000, {add_many} at 20000 (at most 8 x + 50); the client gone, the compositor answered in {gone:.2f} s (managers)")
             if renderer == "pixman":
-                # Reader two's S3: a client moving its own rectangle by a
+                # A client moving its own rectangle by a
                 # point a frame is not a move: never frozen, blurred live.
                 p, wid = new(f"toplevel 240 160 {LIGHT}")
                 p("material win rects 0 0 200 160 0")
@@ -10540,8 +10540,8 @@ def materials(renderer, target, work):
                 time.sleep(0.2)
                 s1 = stats()
                 ask(ctl, {"cmd": "set_material", "on": True, "freeze": "auto"})
-                check(s1["moves_frozen"] == s0["moves_frozen"] and s1["blurs"] > s0["blurs"],
-                      f"{name}: a client moving its own rectangle: {s1['moves_frozen'] - s0['moves_frozen']} frozen moves, {s1['blurs'] - s0['blurs']} blurs (client move)")
+                check(s1["frozen"] == s0["frozen"] and s1["blurs"] > s0["blurs"],
+                      f"{name}: a client moving its own rectangle: {s1['frozen'] - s0['frozen']} frozen pictures drawn, {s1['blurs'] - s0['blurs']} blurs (client move)")
                 p.close()
                 probes.remove(p)
             if renderer == "pixman":
@@ -10578,7 +10578,7 @@ def materials(renderer, target, work):
                 moves(4, 10)
                 s1 = stats()
                 moved = byid(wid)["x"] - w["x"]
-                # Reader one's F3 and reader two's C2: the client changes its
+                # The client changes its
                 # parts, its box the same size, while frozen: the old picture's
                 # mask is not the new one, so it is blurred again, not reused.
                 s2 = stats()
@@ -10587,7 +10587,7 @@ def materials(renderer, target, work):
                 p("material win commit")
                 wait_for(lambda: frames(ctl) > f, 2)
                 reshaped = wait_for(lambda: stats()["blurs"] > s2["blurs"], 2)
-                # Frozen again by the next moves; then reader two's C4: held
+                # Frozen again by the next moves; then held
                 # still, the frozen drag asks for no frame.
                 moves(2, 10)
                 time.sleep(0.2)
@@ -10599,9 +10599,9 @@ def materials(renderer, target, work):
                 # Let go: the picture made again in the frame the release asks for.
                 remade = wait_for(lambda: stats()["blurs"] > s3["blurs"], 2)
                 ask(ctl, {"cmd": "set_material", "on": True, "freeze": "auto"})
-                check(s1["moves_frozen"] - s0["moves_frozen"] == 1 and s1["blurs"] - s0["blurs"] == 0 and moved == 10,
-                      f"{name}: a move let go and taken again within a frame: the second chose frozen "
-                      f"({s1['moves_frozen'] - s0['moves_frozen']} frozen moves, {s1['blurs'] - s0['blurs']} blurs, moved {moved}) (move)")
+                check(s1["frozen"] - s0["frozen"] >= 1 and s1["blurs"] - s0["blurs"] == 0 and moved == 10,
+                      f"{name}: a move let go and taken again within a frame, the rule now freezing: frozen from its first frame "
+                      f"({s1['frozen'] - s0['frozen']} frozen pictures drawn, {s1['blurs'] - s0['blurs']} blurs, moved {moved}) (move)")
                 check(bool(reshaped), f"{name}: frozen, the parts changed within the same box: blurred again: {bool(reshaped)} (mask)")
                 check(still == 0 and remade,
                       f"{name}: a frozen drag held still: {still} frames in a second; let go, made again: {bool(remade)} (held)")
@@ -10638,11 +10638,9 @@ def materials(renderer, target, work):
             check(ok, f"{name}: a popup's material: {got} ({r}) (popup)")
             p.close()
             probes.remove(p)
-            # One window alone whose blur fails every frame (reader two's F1):
-            # three failures in a row with none drawn between turn the blur
-            # off, the clients told (state 0) and the log saying it once; none
-            # is given up by itself (that is for one failing while others are
-            # drawn, a unit case of schedule.rs). It comes back by itself: one
+            # One window alone whose blur fails every frame: three failing
+            # frames in a row turn the blur off, the clients told (state 0)
+            # and the log saying it once. It comes back by itself: one
             # blur tried again after a wait (10 s, shortened here to 0.3 s by
             # the check's `retry_ms`), doubling at each failure; the check's
             # switch is turned off, the try is drawn, and the clients are told
@@ -10652,7 +10650,7 @@ def materials(renderer, target, work):
             p("material win commit")
             wait_for(lambda: stats()["kept"] >= 1, 3)
             in_log = lambda what: sum(what in l for l in open(logname, errors="replace"))
-            told, tried, again, told_on = (lambda: in_log("failed in a row and none was drawn between"),
+            told, tried, again, told_on = (lambda: in_log("frames in a row had a blur failing"),
                                            lambda: in_log("a blur tried again failed"), lambda: in_log("a blur tried again was drawn"),
                                            lambda: in_log("the clients are told the blur is drawn again"))
             s0, t0, r0, a0, o0 = stats(), told(), tried(), again(), told_on()
@@ -10665,20 +10663,19 @@ def materials(renderer, target, work):
             # Blurs made to fail no more: that alone does not end it; the next try does.
             ask(ctl, {"cmd": "set_material", "on": True, "fail": False})
             back = wait_for(lambda: ask(ctl, {"cmd": "material"})["drawn"] and stats()["kept"] >= 1, 5)
-            check(bool(off) and t1 - t0 == 1 and s1["failed"] - s0["failed"] == 3 and s1["given_up"] == s0["given_up"]
+            check(bool(off) and t1 - t0 == 1 and s1["failed"] - s0["failed"] == 3
                   and bool(failed_try) and bool(back) and again() - a0 == 1 and told_on() - o0 == 1,
                   f"{name}: one window whose blur fails every frame: off {bool(off)} after {s1['failed'] - s0['failed']} failures, "
-                  f"said {t1 - t0} times, {s1['given_up'] - s0['given_up']} given up; a try that failed {bool(failed_try)}; "
+                  f"said {t1 - t0} times; a try that failed {bool(failed_try)}; "
                   f"back by itself {bool(back)}, the try said {again() - a0} times, the clients told {told_on() - o0} times (failing)")
             p.close()
             probes.remove(p)
-            # The coordinator's ruling on 4cc861c23: a client's buffer that
-            # imported cleanly is made unreadable (its pool's file cut under
-            # it) while a material sits over it. What happens to the main
-            # frame, to that client and to the blur is printed; judged: the
-            # compositor lives on, and the blur is neither turned off nor
-            # given up for it (drawing what is behind is not the blur's
-            # failure, blur.rs `Fail`).
+            # A client's buffer that imported cleanly is made unreadable (its
+            # pool's file cut under it) while a material sits over it. What
+            # happens to the main frame, to that client and to the blur is
+            # printed; judged: the compositor lives on, and the blur is still
+            # drawn (a failing frame counts once toward its health, and three
+            # in a row would be needed to turn it off).
             pa, wa = new("toplevel 360 260 01336699")
             pf, wf = new(f"toplevel 120 80 {LIGHT}")
             for c in ("shape drag 0 0 120 40", "shape commit"):
@@ -10690,7 +10687,7 @@ def materials(renderer, target, work):
             pf("material win commit")
             wait_for(lambda: stats()["kept"] >= 1, 3)
             count = lambda what: sum(what in l for l in open(logname, errors="replace"))
-            s0, nd0, bd0 = stats(), count("frame not drawn"), count("what is behind a material could not be drawn")
+            s0, nd0 = stats(), count("frame not drawn")
             cut = pa("pool-cut")
             # A frame of the output (the pointer moved over the back window),
             # then frames where the material is blurred again.
@@ -10707,12 +10704,10 @@ def materials(renderer, target, work):
             print(f"    NOTE {name}: a buffer made unreadable under a material: pool-cut {cut!r}; frames not drawn "
                   f"{count('frame not drawn') - nd0}; bench {'ok' if bench.get('ok') else bench.get('error')}; a picture "
                   f"{'ok' if pic.get('ok') else pic.get('error')}; its client then answers {a_said!r}; the blur: "
-                  f"{s1['blurs'] - s0['blurs']} made, {s1['behind_failed'] - s0['behind_failed']} not made for what is behind "
-                  f"(said {count('what is behind a material could not be drawn') - bd0} times), {s1['failed'] - s0['failed']} own failures, "
-                  f"{s1['given_up'] - s0['given_up']} given up, drawn {drawn} (unreadable)", flush=True)
-            check(comp.poll() is None and drawn and s1["failed"] == s0["failed"] and s1["given_up"] == s0["given_up"],
+                  f"{s1['blurs'] - s0['blurs']} made, {s1['failed'] - s0['failed']} failed, drawn {drawn} (unreadable)", flush=True)
+            check(comp.poll() is None and drawn and s1["failed"] - s0["failed"] <= 2,
                   f"{name}: a buffer made unreadable under a material: the compositor lives on {comp.poll() is None}, the blur "
-                  f"drawn {drawn}, own failures {s1['failed'] - s0['failed']}, given up {s1['given_up'] - s0['given_up']} (unreadable)")
+                  f"drawn {drawn}, {s1['failed'] - s0['failed']} blurs failed (at most 2) (unreadable)")
             for pr in (pf, pa):
                 try:
                     pr.close()
@@ -10736,10 +10731,10 @@ def materials(renderer, target, work):
             for pr in probes:
                 pr.close()
             probes.clear()
-            # Many materials, each about the output's size: a frame blurs at
-            # most AREA_OUTPUTS outputs' worth, the kept pictures hold at most
-            # KEPT_OUTPUTS (plus the passes' own), and at rest they ask for
-            # no frame.
+            # Many materials, each about the output's size: admitted while
+            # their pictures hold at most PICTURES_OUTPUTS (2) outputs' worth,
+            # so at most 2 blurs a frame; held with the passes' own at most 4;
+            # the others drawn without; at rest they ask for no frame.
             n = 8
             for k in range(n):
                 pr, _ = new(f"toplevel {SIZE[0] - 40} {SIZE[1] - 40} {LIGHT}")
@@ -10751,9 +10746,10 @@ def materials(renderer, target, work):
             s1, f1 = stats(), frames(ctl)
             out_bytes = SIZE[0] * SIZE[1] * 4
             blurs, drawn = s1["blurs"] - s0["blurs"], 10 + (f1 - f0)
-            check(s1["materials"] == n and blurs <= 2 * drawn and s1["deferred"] > s0["deferred"] and s1["bytes"] <= 4 * out_bytes,
+            check(s1["materials"] == n and blurs <= 2 * drawn and s1["admitted"] == 2 and s1["without"] > s0["without"]
+                  and s1["bytes"] <= 4 * out_bytes,
                   f"{name}: {n} materials of about an output each: {blurs} blurs in {drawn} frames (at most 2 a frame), "
-                  f"{s1['deferred'] - s0['deferred']} put off, {s1['without'] - s0['without']} drawn without, "
+                  f"{s1['admitted']} admitted (2), {s1['without'] - s0['without']} drawn without, "
                   f"{s1['bytes'] / out_bytes:.2f} outputs held, pictures and the passes' together (at most 4) (bound)")
             quiet = wait_for(lambda: (lambda a: (time.sleep(1.0), frames(ctl) == a)[1])(frames(ctl)), 6, 0)
             check(quiet, f"{name}: those {n} materials at rest: a second with no frame (bound)")

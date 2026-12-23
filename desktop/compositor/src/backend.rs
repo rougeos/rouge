@@ -151,12 +151,12 @@ impl Backend {
     }
 
     /// A move or resize by the pointer is under way (blur.rs, `Cache::held`).
-    pub fn set_material_held(&mut self, held: bool, move_no: u64) {
+    pub fn set_material_held(&mut self, held: bool) {
         let shrink = match self {
             Backend::Headless(h) => &mut h.shrink,
             Backend::Udev(u) => &mut u.shrink,
         };
-        shrink.blur_pixman.set_held(held, move_no);
+        shrink.blur_pixman.set_held(held);
     }
 
     /// Whether the clients are told the blur is not drawn: its programs could not be made, or
