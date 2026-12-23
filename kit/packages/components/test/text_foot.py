@@ -23,7 +23,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from behaviour import check, failures, node, out, typed, wait_for  # noqa: E402
 from caret_height import line_boxes  # noqa: E402
-from kitapp import App, pointer  # noqa: E402
+from kitapp import App, pointer, window_rect  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "textFoot.mjs")
 LINES = {"two": 6, "blank": 6, "rtl": 6, "full": 2}
@@ -42,12 +42,13 @@ def main():
         a.wait_sockets()
 
         def place(id, along, row):
-            """A point of area `id`: `along` its width (0 to 1, kept inside its padding's edge), on
+            """A point of area `id`, on the display: `along` its width (0 to 1, kept inside its padding's edge), on
             line `row`, or under its lines in the padding (`foot`)."""
             x, y, w, h = node(a, id)["bounds"]
+            window = window_rect(a.p.pid)
             top, bottom = line_boxes("regular", LINES[id], False, h, 1)[row if row != "foot" else -1]
             at = y + (top + bottom) / 2 if row != "foot" else y + (bottom + h) / 2
-            return round(x + 5 + along * (w - 10)), round(at)
+            return round(window["x"] + x + 5 + along * (w - 10)), round(window["y"] + at)
 
         def case(name, id, want, *steps):
             a.inspect.act("do-reset")
