@@ -100,6 +100,7 @@ def run(scale, work):
         return last
 
     try:
+        wait_for(lambda: os.path.exists(ctl))
         bare = wait_for(lambda: (lambda c: c if near(c[0], RED) and near(c[4], BLUE) else None)(seen()), 40)
         if not bare:
             check(f"{tag}.background", False, {"seen": seen(), "log": text()[-1500:]})
