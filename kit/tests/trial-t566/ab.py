@@ -3,7 +3,7 @@
     ab.py BEFORE.node AFTER.node OUT.json [--rounds N] [--mem N]"""
 import argparse, json, os, re, shutil, statistics, subprocess, sys, tempfile, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
-from kitapp import App, CLI, NODE, RUN, find
+from kitapp import App, InspectError, CLI, NODE, RUN, find
 
 KIT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 REPO = os.path.dirname(KIT)
@@ -48,7 +48,10 @@ def recorded(a, do, rest=0.35):
     at = time.time() * 1000
     do()
     time.sleep(rest)
-    a.inspect.idle(3)
+    try:
+        a.inspect.idle(3)
+    except InspectError:  # a glide's last points
+        pass
     rec = a.inspect.call("lists", record=False)
     work = [f["update"] + (f["encode"] or 0) for f in rec["frames"] if f.get("update") is not None]
     applied = [b["applied"] - b["submitted"] for b in rec["batches"] if b.get("applied")]
