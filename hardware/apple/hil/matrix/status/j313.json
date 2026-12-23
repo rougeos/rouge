@@ -13,6 +13,18 @@
       "evidence": "no Apple Neural Engine accel/platform device found",
       "task": "T605"
     },
+    "auto-brightness": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending bare-metal M1 sweep.",
+      "task": "T601"
+    },
+    "awdl": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending bare-metal M1 sweep.",
+      "task": "T597"
+    },
     "battery": {
       "state": "pass",
       "pin": "7.4.0-rouge-apple (cee5fa24)",
@@ -92,10 +104,10 @@
       "task": null
     },
     "deep-sleep": {
-      "state": "pass",
+      "state": "partial",
       "pin": "7.4.0-rouge-apple (cee5fa24)",
-      "evidence": "mem_sleep=s2idle [deep], suspend_success=0",
-      "task": null
+      "evidence": "mem_sleep=s2idle [deep], suspend_success=0 — advertised in mem_sleep, no verified wake cycle on this boot",
+      "task": "T597"
     },
     "device-security": {
       "state": "pass",
@@ -109,11 +121,23 @@
       "evidence": "card1-eDP-1 2560x1600, backlight=apple-panel-bl (max=420)",
       "task": null
     },
+    "display-p3": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending bare-metal M1 sweep.",
+      "task": "T598"
+    },
     "ext-display": {
       "state": "untested",
       "pin": "7.4.0-rouge-apple (cee5fa24)",
       "evidence": "2 external DRM connector(s) present, none currently connected",
       "task": null
+    },
+    "flatpak-gpu": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending manual Flatpak hardware GPU acceleration check.",
+      "task": "T599"
     },
     "gpu": {
       "state": "pass",
@@ -121,11 +145,29 @@
       "evidence": "render=renderD128, driver=aurora",
       "task": null
     },
+    "haptics-palm": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending bare-metal M1 sweep.",
+      "task": "T478"
+    },
     "headphones": {
       "state": "pass",
       "pin": "7.4.0-rouge-apple (cee5fa24)",
       "evidence": "card=1 [AppleJ313      ]: macaudio - MacBook Air J313, jack_input=MacBook Air J313 Headphone Jack",
       "task": null
+    },
+    "hibernation": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending bare-metal M1 sweep.",
+      "task": "T597"
+    },
+    "idle-power": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending bare-metal M1 sweep.",
+      "task": "T597"
     },
     "input": {
       "state": "pass",
@@ -193,11 +235,17 @@
       "evidence": "Clean macsmc-reboot verified on bare-metal M1 (cee5fa24, 7.4.0-rouge-apple)",
       "task": null
     },
+    "rouge-only-install": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending manual standalone Rouge-only install and firmware update check.",
+      "task": "T474"
+    },
     "s2idle": {
-      "state": "pass",
+      "state": "partial",
       "pin": "7.4.0-rouge-apple (cee5fa24)",
-      "evidence": "mem_sleep=s2idle [deep], suspend_success=0",
-      "task": null
+      "evidence": "mem_sleep=s2idle [deep], suspend_success=0 — advertised in mem_sleep, no verified wake cycle on this boot",
+      "task": "T597"
     },
     "scaler": {
       "state": "pass",
@@ -212,10 +260,10 @@
       "task": null
     },
     "sensors-aop": {
-      "state": "pass",
+      "state": "partial",
       "pin": "7.4.0-rouge-apple (cee5fa24)",
-      "evidence": "iio sensors (1): aop-sensors-als",
-      "task": null
+      "evidence": "iio device present (aop-sensors-als) but channels unreadable/ENODATA — calibration missing",
+      "task": "T601"
     },
     "sep": {
       "state": "pass",
@@ -228,6 +276,12 @@
       "pin": "7.4.0-rouge-apple (cee5fa24)",
       "evidence": "smc=macsmc_battery, thermal=28.1C",
       "task": null
+    },
+    "speaker-dsp-tuning": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending bare-metal M1 sweep.",
+      "task": "T600"
     },
     "speakers": {
       "state": "partial",
@@ -283,11 +337,23 @@
       "evidence": "video10: apple-ave",
       "task": null
     },
+    "webcam-pipeline": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending bare-metal M1 sweep.",
+      "task": "T602"
+    },
     "wifi": {
       "state": "pass",
       "pin": "7.4.0-rouge-apple (cee5fa24)",
       "evidence": "wifi=wld0(brcmfmac)",
       "task": null
+    },
+    "x86-compat": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending bare-metal M1 sweep.",
+      "task": "T604"
     }
   }
 }
