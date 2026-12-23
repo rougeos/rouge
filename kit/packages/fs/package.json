@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "description": "Changes to a person's files that Node's own calls cannot make safely: a rename that never replaces another item (D505)",
+  "description": "What Node's own calls cannot do safely with a person's files: a rename that never replaces another item (D505), an open that takes only a regular file",
   "exports": {
     ".": "./src/index.ts"
   },

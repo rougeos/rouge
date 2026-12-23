@@ -39,6 +39,20 @@ Each entry says what changed, and one of:
   - It is `unknown` until read, and follows changes while watched
     ([packages/system/README.md](../packages/system/README.md), "`folders.standard`").
 
+- **New. Opening an item only if it is a regular file: `openRegularFile` in `@rouge-kit/fs`** (T690;
+  [packages/fs/README.md](../packages/fs/README.md)). For an app that opens what a folder lists, to
+  show it: a thumbnail, a preview.
+  - `openRegularFile(directory, name)` gives a `kind`: `opened`, `notRegular` (a link, a folder, a
+    pipe, a socket, a device), `missing`, `invalidName` or `failed` (with the system's `code`).
+  - `opened` has `file`, an `OpenFile { fd, close }`, and `facts`: `dev`, `ino`, `size`, `mtimeNs`
+    and `ctimeNs` as it was opened, to compare with `fstat` once the file has been read.
+  - The app closes `file`, also after a failure or when it no longer wants it, and keeps the object
+    for as long as it uses the `fd`.
+  - On Linux a pipe or a device is never opened. A Mac cannot promise that: use it there on made-up
+    files only.
+  - The native module must be built again.
+  - A Rust app has the same operation as `kit_core::fs::open_regular_file`.
+
 - **New. A rename that never replaces another item: `@rouge-kit/fs`** (T641, D505;
   [packages/fs/README.md](../packages/fs/README.md)).
   `renameWithoutReplacing(directory, from, to)` renames an entry of an open directory only if the
