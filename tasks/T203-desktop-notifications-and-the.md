@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T04:59Z
+updated: 2026-12-23T05:06Z
 waiting: the owner
 preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a menu open (compare)
 ---
@@ -104,6 +104,12 @@ Lean: 1
   - The clock is the time only, with no Control Center icon. A Clock switch brings the icon back to compare.
   - On the latest main: this needs a fresh build of the renderer on the Mac, which this round does not allow, so I have asked the coordinator. This iteration is still on the earlier base; the bar's new design is not in it yet.
   - Your turn: are the corners right, and does a group read better without its header?
+- 2026-12-23T05:06Z agent, iteration 6: Sixth iteration, in the same two entries, now on the latest main.
+  - The bar is the menu bar that was validated, matched side by side with its own canvas entry: the asterisk at the left, Wi-Fi as its fan, sound filled, the battery drawn to its level, the time 12 pt after the battery and 16 pt from the screen's edge. On top of it, this round's own: the app's menus, the clock that opens the column, and the Do Not Disturb glyph when it is on.
+  - Which parts are the real bar's: the shapes of its glyphs, copied from it, and its sizes and spacing. The rest is the prototype's own bar, made to match. The real bar's components could not be drawn here, because its clock is not a button yet; I have raised that with the coordinator.
+  - The standard springs: the Motion switch has a third choice, "The standard motion". The edge moves on Move (0.4 s in, 0.3 s back), the content's zoom and blur fade on Appear (0.25 s in, 0.2 s out), with no bounce. The current motion stays the default, with the fade now 40 ms behind the edge.
+  - I am still measuring how long each motion takes to come to rest. The numbers follow here.
+  - Your turn: does the bar now read as the one you validated, and which motion feels better, the current one or the standard?
 
 ## Done when
 
@@ -311,3 +317,4 @@ Lean: 1
   - The black bar matched to the menu bar of T430 by eye, side by side with its own canvas entry: the system menu's asterisk, Wi-Fi as the bar's fan, sound filled, the battery drawn to its level, the time 12 pt after the battery and 16 pt from the screen's end. The glyphs are copied into apps/prototypes/desktop/barGlyphs.ts: the bar's components cannot be imported (an app on an app, and the clock in the bar is not a control).
   - The standard springs as a third Motion choice, with T291's own values (Move 0.4/0.3 s, Appear 0.25/0.2 s, no bounce); the proposed slide stays the default.
   - Commit 1051aafb pushed to kit/t203-round3 with [skip ci]; the motion is being measured frame by frame on the remote machine (run 20261223-045920-3edf).
+- 2026-12-23T05:06Z Waiting on the remote machine: the motion measurement (run 20261223-045920-3edf) has been queued for a slot since 04:59Z (two kit jobs at once, both taken). Iteration 6 is posted without it; its numbers follow in the thread.

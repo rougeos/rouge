@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T04:53Z
+updated: 2026-12-23T05:06Z
 ---
 
 ## Goal
@@ -444,3 +444,8 @@ It meets blur behind windows (T530): outside its window a menu's material has on
 - 2026-12-23T04:53Z The coordinator started the hosted run on kit/t535-built-in at 8de40def6 (#3635) and accepted the plan change. The feature goes in node-host's default too; the image stays out.
   - Module size (remote run 20261223-045126-44ec, Linux arm64): 38,406,400 bytes before, 38,996,352 after (+589,952, +1.5%).
   - Two commits held locally until the coordinator has read the run: 946232ebc (the design's section 16) and c056e5598 (the built-in default, with overlays.md's line on the image).
+- 2026-12-23T05:06Z Hosted run 51250785762, macOS job:
+  - os.window.outside passes for the right reason (the press clear of the buttons, consumed), and os.window.desktop passes.
+  - Then UNJUDGED: the desktop press revealed the desktop (macOS moved every window aside; ours to y -204, Finder in front).
+  - Fix 9c49004dd (local): the line records it, and the check brings the window back (a second press on the wallpaper, then the app activated) or stops UNJUDGED with what it saw.
+  - Reported the behavior finding: on macOS the press that dismisses our menu reaches the desktop.
