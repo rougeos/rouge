@@ -5,7 +5,7 @@ status: done
 owner: Files lifetime agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T19:49Z
+updated: 2026-12-22T20:51Z
 parent: T117
 ---
 
@@ -61,6 +61,30 @@ Check with the image team before the first Files pin. Update the app’s runtime
 - 2026-12-22T19:48Z checked: Verify the change on main and notify Kit T299 and OS T519 of the revision and any remaining prerequisites.
 - 2026-12-22T19:48Z done
 - 2026-12-22T19:49Z OS started Files image integration in T519. Sent the locations of the old prototype installation and transient unit checks. The retained session service uses app-com.rougeos.Files.service in app.slice. The OS test must follow that owner across repeated launches.
+- 2026-12-22T19:58Z Rechecked 2bff8452 with the original early-close probe. Five of five real launches reopened correctly after the 350 ms delay, with unchanged session owners and no orphaned keys. The four tests with a simulated host and a handler registered in an effect also passed.
+  - Files registers its launch handler at process scope and can do so before the window is mounted. Checking a second launch held across this case separately.
+- 2026-12-22T20:01Z On 2bff8452 both registration timings lost the second activation in the full Files component with a simulated host. SQLite had no surviving key and no window was requested. A delayed activation did reopen.
+  - Kit confirmed the ordering bug and changed the hold to start with the close itself. Repeating both checks on c3e25ba1.
+- 2026-12-22T20:01Z Accepted Kit candidate c3e25ba1 for workflow testing. Eight Kit tests passed. The same Files probe passed four sequences with both the full component and a minimal view. On a simulated host both early timings retired the old SQLite key before requesting one new window.
+  - The original Linux compositor probe passed all five early closes and delayed reopens with the same bus owner per pair, one new key and no orphan. Kit owns the workflow and landing. Notified OS T519.
+- 2026-12-22T20:02Z Kit requested further checks for unmounting, Strict Mode and shared state before running its workflow. The passing evidence applies to c3e25ba1. Repeat against the revised candidate before acceptance.
+- 2026-12-22T20:05Z Kit sent 52a06db3 for verification. Its React change from c3e25ba1 is documentation only. Asked Kit to reconcile the three remaining framework checks before landing. Running the same Files checks against this revision.
+- 2026-12-22T20:06Z 52a06db3 passed the Files checks. The rebuilt Linux compositor handled all five early closes and delayed relaunches. Every pair kept its bus owner, old session keys and one new window key. No orphaned keys.
+  - The two immediate launch timings passed with the full Files component and minimal view on a simulated host. Eight Kit unit cases passed. Sent results to Kit, which still owns its additional checks and workflow.
+- 2026-12-22T20:08Z Kit addressed its three review points in 09184387. Only the React reconciler and its test changed. Repeating both Files probes and checking that the revision chosen for the workflow has the same sources.
+- 2026-12-22T20:09Z 09184387 passed all five real delayed reopens. Four sequences passed in both versions of the simulated-host test. All 26 React tests passed, including 14 early-close cases covering Strict Mode and removal before the callback.
+  - Sent the evidence to Kit. Compare the workflow revision with these sources before landing.
+- 2026-12-22T20:13Z OS T519 now builds the real Files app in place of the prototype on its work branch. It uses the generated entries and starts the service without a window at sign-in. No booted image test yet.
+  - Reviewed the installation and activation checks. Asked OS to distinguish an unavailable compositor query from a successful empty window list. The image run awaits the T569 merge and the x86_64 build cache.
+- 2026-12-22T20:13Z OS confirmed the false pass in its Files test and assigned a fix. The two checks for no Files window will require a successful reading that also shows a known session window.
+- 2026-12-22T20:14Z The workflow for T569 uses 9517a7ef. Compared the sources with 09184387. Only a comment changed in the reconciler. Repeating the two probes on the exact workflow revision.
+- 2026-12-22T20:16Z Accepted 9517a7ef for the Files portion of T569. Same JS as 09184387. Verified 26 React tests and both sets of four Files registration cases. Five of five real reopens mapped with the correct keys.
+  - The original probe stops on mapping and logged only four first frames. Repeated with an explicit frame wait. All five drew a focused 980 by 600 window without a system title bar.
+  - Reviewed OS 433a19d1. Failed reads now fail the window checks. This was source review, with no booted image.
+- 2026-12-22T20:46Z Kit landed T569 on main at 2eaf47ee. Verified that the framework, Files and compositor sources match the merged branch e9643a19 and sent the pin to OS. Rechecking the real launch against the newer native code and renderer pin from main.
+- 2026-12-22T20:47Z All eight Files activation traces matched 9517a7ef on the merge and 26 React tests passed. A fresh native build uses the exact newer renderer commit found in the project’s existing cache.
+- 2026-12-22T20:51Z Verified the merged sources with the native module rebuilt offline in 3 minutes 24 seconds against the pinned renderer. All five delayed reopens kept their process and added one key. The previous sessions stayed intact.
+  - The original probe terminates on mapping and logged four first frames. A separate wait for rendering saw five focused windows at 980 by 600 with no system title bar. Kit and OS have the results. The booted image is still T519.
 
 ## Result
 

@@ -6,7 +6,7 @@
   "license": "MIT",
   "description": "The task board (specs/14-task-board.md): watches a folder of task files and shows them grouped by status, with the selected task's details",
   "kit": {
-    "id": "io.rouge.Tasks",
+    "id": "com.rougeos.Tasks",
     "name": "Tasks",
     "hasWindow": true,
     "size": [

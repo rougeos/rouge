@@ -24,6 +24,7 @@ Usage (from desktop/compositor, after `cargo build --profile checked --bins --ex
 Exits 0 when every step passes; prints PASS or FAIL lines as it goes.
 """
 import argparse
+import gc
 import select
 import json
 import math
@@ -61,6 +62,27 @@ def check(ok, what):
     if not ok:
         failures.append(what)
     return ok
+
+
+def watch_unseen():
+    """A traceback that Python prints without raising, from a finalizer
+    (`sys.unraisablehook`) or from a thread (`threading.excepthook`), is
+    printed whole and counted as a failure of the step that is running
+    (T578): it would otherwise go by with every check passing. A step that
+    raises stops the check already."""
+    import threading
+    import traceback
+
+    def seen(kind, exc_type, exc_value, exc_tb, where):
+        text = "".join(traceback.format_exception(exc_type, exc_value, exc_tb))
+        print(f"{kind}{where}:\n{text}", end="", flush=True)
+        last = (text.strip().splitlines() or ["?"])[-1]
+        check(False, f"a traceback the check did not raise ({kind}{where}): {last[:200]} (T578)")
+
+    sys.unraisablehook = lambda u: seen("in a finalizer", u.exc_type, u.exc_value, u.exc_traceback,
+                                        f", {u.err_msg or ''} {u.object!r}"[:200] if u.object is not None else "")
+    threading.excepthook = lambda e: seen("in a thread", e.exc_type, e.exc_value, e.exc_traceback,
+                                          f" {e.thread.name}" if e.thread else "")
 
 
 def recv_exact(s, n):
@@ -334,17 +356,32 @@ class Probe:
         try:
             self.p.stdin.write(line + "\n")
             self.p.stdin.flush()
-        except OSError:
+        except (OSError, ValueError):  # gone, or closed already
             return "(probe gone)"
         r, _, _ = select.select([self.p.stdout], [], [], timeout)
         return self.p.stdout.readline().strip() if r else "(no answer)"
 
     def close(self):
+        """Asks the client to quit, then closes both pipes before it ends,
+        whatever state they are in (T578): a line left in the input pipe's
+        buffer by a write to a client that had already gone was flushed
+        again when Python finalized the file, and printed a broken pipe's
+        traceback that no check counted. A second close (a step's own,
+        then its run's) only waits."""
+        if not self.p.stdin.closed:
+            try:
+                self.p.stdin.write("quit\n")
+                self.p.stdin.flush()
+            except OSError:
+                pass
+        for f in (self.p.stdin, self.p.stdout):
+            try:
+                f.close()
+            except OSError:
+                pass  # closed all the same: its buffer is dropped
         try:
-            self.p.stdin.write("quit\n")
-            self.p.stdin.flush()
             self.p.wait(5)
-        except Exception:
+        except subprocess.TimeoutExpired:
             self.p.kill()
             self.p.wait()
 
@@ -2169,6 +2206,8 @@ def server_frames(renderer, target, work):
         check((w1b["x"] - w1["x"], w1b["y"] - w1["y"]) == (40, 30) and b1 == b0,
               f"{name}: a drag on the bar moves the window by (40,30): {(w1b['x'] - w1['x'], w1b['y'] - w1['y'])}, {b1 - b0} button events to the app (move)")
         w1 = w1b
+        ok = wait_for(lambda: close(at(pic(ctl), scale, *points(w1)["end"]), ACTIVE), 3)
+        check(ok, f"{name}: and its frame stays active (move, T560)")
 
         # An edge outside the content resizes from it.
         ask(ctl, {"cmd": "test_drag", "x": w1["x"] + w1["width"] + 3, "y": w1["y"] + 100, "to_x": w1["x"] + w1["width"] + 43, "to_y": w1["y"] + 100})
@@ -2182,10 +2221,17 @@ def server_frames(renderer, target, work):
         check((r2["height"], r2["y"]) == (r["height"] + 20, r["y"] - 20), f"{name}: a drag on the bar's top edge resizes from the top: {r2['height']} at {r2['y']} (resize)")
         w1 = r2
 
-        # Double press on the bar: zoom, and back.
+        # Double press on the bar: zoom, and back. Its first press comes
+        # within half a second of the bar drag above, and is still a first
+        # press: a press that became a move is none (T560: it was, the first
+        # press zoomed, and the second fell on the desktop where the bar had
+        # been, which made the window inactive).
         sx, sy = points(w1)["middle"]
-        for _ in range(2):
-            ask(ctl, {"cmd": "test_click", "x": sx, "y": sy})
+        ask(ctl, {"cmd": "test_click", "x": sx, "y": sy})
+        first = byid(ctl, id1)
+        ask(ctl, {"cmd": "test_click", "x": sx, "y": sy})
+        check(not first.get("maximized") and first.get("focused"),
+              f"{name}: the first press of a double press soon after a drag on the bar does not zoom, and the window keeps the focus: maximized {first.get('maximized')}, focused {first.get('focused')} (double press, T560)")
         p1("frame 500")
         time.sleep(0.2)
         m = byid(ctl, id1)
@@ -9626,6 +9672,429 @@ def focus_after_menu(renderer, target, work):
         listener.close()
 
 
+def popup_keyboard(renderer, target, work):
+    """T583: when a popup that holds the keyboard (a menu's grab) goes, the
+    keyboard goes in the same turn to what is under it, the menu below it or
+    its window, with no input needed, and the pointer's grab ends with it:
+    a key and a click right after a menu closes reach the window. Smithay's
+    grabs look only at their next event, so the window stayed without the
+    keyboard until then (an app showed itself inactive), and a pointer that
+    had been over the menu lost its next click. Then the app gone with its
+    menu open: the keyboard is on no dead surface."""
+    rt = os.path.join(work, renderer + "-popup-keyboard")
+    os.mkdir(rt, 0o700)
+    sock = os.path.join(rt, "shell.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    shell = os.path.join(target, "examples", "probe-client")
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-popup-keyboard",
+                                 {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_LOG": "warn,rouge_compositor=info,rouge_compositor::popup_grab=debug"},
+                                 ("--shell", f"{shell} --connect {sock}"))
+    probes, sh = [], None
+    grabs = lambda: ask(ctl, {"cmd": "info"}).get("grabs")  # noqa: E731
+    mapped = lambda: [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]]  # noqa: E731
+    focused = lambda: [w["id"] for w in mapped() if w["focused"]]  # noqa: E731
+    free = {"pointer": False, "keyboard": False}
+    try:
+        # A bar, a shell piece that never takes the keyboard: another
+        # client's surface for a press outside a menu.
+        sh = ShellProbe(listener)
+        sh("layer bar top 0 28 222222 anchor=tlr exclusive=28 keyboard=none")
+        inside = lambda w, x, y, m=0: w["x"] - m <= x < w["x"] + w["width"] + m and w["y"] - m <= y < w["y"] + w["height"] + m  # noqa: E731
+        by_id = lambda i: next((w for w in mapped() if w["id"] == i), {})  # noqa: E731
+        top = lambda: mapped()[-1]["id"]  # noqa: E731
+
+        def place(i, x, y):
+            """Window `i` moved to (x, y) by the compositor's own drag (the
+            Control and Command keys held), wherever it was placed."""
+            w = by_id(i)
+            for code in (29, 125):
+                ask(ctl, {"cmd": "test_key", "code": code, "state": "press"})
+            ask(ctl, {"cmd": "test_drag", "x": w["x"] + 20, "y": w["y"] + 20, "to_x": x + 20, "to_y": y + 20})
+            for code in (125, 29):
+                ask(ctl, {"cmd": "test_key", "code": code, "state": "release"})
+            return by_id(i)
+
+        def clear_at(at_, owner, what):
+            """`at_` on `owner`'s window (None: on no window), 24 points
+            clear of every other: else a FAIL line with the windows'
+            rectangles, and the step goes no further."""
+            others = [w for w in mapped() if not owner or w["id"] != owner["id"]]
+            ok = (not owner or inside(owner, *at_)) and not any(inside(w, *at_, 24) for w in others)
+            if not ok:
+                rects = [(w["id"], w["x"], w["y"], w["width"], w["height"]) for w in mapped()]
+                check(False, f"{renderer}: {what} at {at_} is clear of the other windows: windows (id, x, y, w, h) {rects} (T583)")
+            return ok
+
+        # Two apps placed by the check, apart: B (500x300) at the bottom
+        # right, A (300x200) at the top left, under a bar 28 points tall.
+        b = Probe(target, cenv)
+        probes.append(b)
+        b("toplevel 500 300 aa5533")
+        wb = place(mapped()[-1]["id"], 280, 280)
+        a = Probe(target, cenv)
+        probes.append(a)
+        a("toplevel 300 200 3355aa")
+        wa = place(mapped()[-1]["id"], 40, 60)
+        # A point of A's away from its menu (100x60, centred on the window's
+        # point 10, 10, as the probe's positioner asks; or slid inside it)
+        # and the submenu; one on the menu wherever it is slid.
+        pt = (wa["x"] + 250, wa["y"] + 150)
+        on_menu = (wa["x"] + 5, wa["y"] + 5)
+        on_b = (wb["x"] + 250, wb["y"] + 150)
+        on_nothing = (600, 100)
+        if not (clear_at(pt, wa, "A's point") and clear_at(on_b, wb, "B's point") and clear_at(on_nothing, None, "a point on nothing")):
+            return
+        for p_ in (a, b):  # the keys of the drags read and dropped
+            p_("keys-on")
+            p_("kevents")
+
+        def opened(sub=None):
+            """A focused by a click, its menu open with a grab, and with
+            `sub` its submenu grabbing with the click's serial ("hover", as a
+            submenu opened by hovering has) or a key's ("key"); what A was
+            told so far read and dropped. With a submenu: the answers and the
+            keyboard's enters and leaves as the submenu opened."""
+            ask(ctl, {"cmd": "test_click", "x": pt[0], "y": pt[1]})
+            r = a("popup 100 60 22aa22 grab last")
+            ev = None
+            if sub:
+                if sub == "key":
+                    ask(ctl, {"cmd": "test_key", "code": 30})
+                a("kevents")
+                r = (r, a("submenu 30 30 00ff00 grab last"))
+                ev = a("kevents")
+            a("order")
+            a("keys-on")
+            a("kevents")
+            return (r, ev) if sub else r
+
+        # 1. The menu destroyed by its app, no input after it.
+        r = opened()
+        g0, kf0 = grabs(), a("kfocus")
+        a("popup-destroy")
+        kf1, g1, o = a("kfocus"), grabs(), a("order")
+        check(r == "ok done 0" and kf0 == "kfocus popup" and g0 == {"pointer": True, "keyboard": True}
+              and kf1 == "kfocus main" and "kenter" in o.split() and g1 == free,
+              f"{renderer}: a menu destroyed by its app, no input after it: the keyboard back on the window at once "
+              f"({r}; {kf0}, grabs {g0}; then {kf1}, {o}, grabs {g1}) (T583)")
+
+        # 2. Escape to the menu, the app closes it, then a letter: no pointer
+        # event between.
+        r = opened()
+        ask(ctl, {"cmd": "test_key", "code": 1})
+        a("popup-destroy")
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        k = a("keys-on")
+        check(r == "ok done 0" and k == "keys-on other,main",
+              f"{renderer}: Escape closes a menu, then a letter with no pointer event between: Escape on the menu (gone since), "
+              f"the letter on the window: {k} (T583)")
+
+        # 3. The pointer over the menu, Escape, then one right click where
+        # the pointer stands, nothing between (no motion): the window gets
+        # the press and the release once, and its keyboard enter came before
+        # them, with no leave after it (an app's focus true, then no false).
+        r = opened()
+        ask(ctl, {"cmd": "test_motion", "x": on_menu[0], "y": on_menu[1]})
+        ask(ctl, {"cmd": "test_key", "code": 1})
+        a("popup-destroy")
+        n0 = a("pointer").split()
+        a("order")
+        for st in ("press", "release"):
+            ask(ctl, {"cmd": "test_button", "x": 0, "y": 0, "state": st, "button": 0x111, "still": True})
+        n1, o = a("pointer").split(), a("order")
+        got = int(n1[3]) - int(n0[3]) if len(n0) > 3 and len(n1) > 3 else None
+        check(r == "ok done 0" and got == 2 and o == "order press release" and grabs() == free,
+              f"{renderer}: the pointer over a menu closed with Escape, then one right click where it stands: the window gets "
+              f"{got} button events of 2 ({' '.join(n0)} -> {' '.join(n1)}), and after the menu went: {o} (T583)")
+
+        # 4. Nested, the submenu grabbing with its menu's serial (hover) and
+        # with a key's: the keyboard goes from the menu to the submenu with
+        # no leave or enter of the window, and the grab holds (a key reaches
+        # the submenu); Escape in the submenu, the keyboard on the menu at
+        # once; Escape in the menu, the window.
+        for sub in ("hover", "key"):
+            log_at = os.path.getsize(log.name)
+            r, ev = opened(sub)
+            kf0, g0 = a("kfocus"), grabs()
+            ask(ctl, {"cmd": "test_key", "code": 30})
+            k0 = a("keys-on")
+            check(r == ("ok done 0", "ok done 0") and ev == "kevents leave:popup,enter:submenu" and kf0 == "kfocus submenu"
+                  and g0 == {"pointer": True, "keyboard": True} and k0 == "keys-on submenu",
+                  f"{renderer}: a submenu grabbing with {'its menu' if sub == 'hover' else 'a key'}'s serial: the keyboard from the menu to it "
+                  f"with nothing told to the window ({r}; {ev}), {kf0}, grabs {g0}, a key on it: {k0} (T583)")
+            if kf0 != "kfocus submenu":
+                log.flush()
+                with open(log.name, errors="replace") as f:
+                    f.seek(log_at)
+                    print("    the compositor's log as the menu and its submenu opened:\n      " + "\n      ".join(f.read().splitlines()[-30:]), flush=True)
+            ask(ctl, {"cmd": "test_key", "code": 1})
+            a("submenu-destroy")
+            kf1, g1 = a("kfocus"), grabs()
+            ask(ctl, {"cmd": "test_key", "code": 30})
+            k1 = a("keys-on")
+            check(kf1 == "kfocus popup" and g1 == {"pointer": True, "keyboard": True} and k1 == "keys-on other,popup",
+                  f"{renderer}: ({sub}) Escape in the submenu, which its app closes: the keyboard on the menu at once ({kf1}), "
+                  f"the grab held ({g1}), the next letter on the menu: {k1} (T583)")
+            ask(ctl, {"cmd": "test_key", "code": 1})
+            a("popup-destroy")
+            kf2, g2 = a("kfocus"), grabs()
+            ask(ctl, {"cmd": "test_key", "code": 30})
+            k2 = a("keys-on")
+            check(kf2 == "kfocus main" and g2 == free and k2 == "keys-on other,main",
+                  f"{renderer}: ({sub}) then Escape in the menu: the keyboard on the window at once ({kf2}, grabs {g2}), "
+                  f"the next letter there: {k2} (T583)")
+
+        # 5. A press outside the menus while the submenu is open (D63, the
+        # classic rule), on another app's window, on the bar (a shell piece:
+        # another client) or on nothing: it dismisses the whole chain and is
+        # consumed. No client gets it or its release; it activates and
+        # raises nothing; the keyboard is on the menus' window at the press,
+        # which stays the active one and on top. The app then destroys its
+        # menus, as on popup_done; the first click on its window after that
+        # is its window's, and the window keeps the keyboard.
+        on_bar = (SIZE[0] - 20, 10)
+        for where, at_, other in (("another app's window", on_b, b), ("the bar", on_bar, sh), ("nothing", on_nothing, None)):
+            r, ev = opened("hover")
+            o0 = other("pointer").split() if other else []
+            if other:
+                other("kevents")
+            d0 = int(a("popup-done").split()[1])
+            ask(ctl, {"cmd": "test_button", "x": at_[0], "y": at_[1], "state": "press"})
+            g, kf, d1 = grabs(), a("kfocus"), int(a("popup-done").split()[1])
+            ask(ctl, {"cmd": "test_button", "x": at_[0], "y": at_[1], "state": "release"})
+            o1, kb = (other("pointer").split(), other("kevents")) if other else ([], "kevents -")
+            f, t = focused(), top()
+            a("popup-destroy")
+            got = int(o1[3]) - int(o0[3]) if len(o0) > 3 and len(o1) > 3 else (0 if not other else None)
+            check(at_ is not None and r == ("ok done 0", "ok done 0") and g == free and kf == "kfocus main" and d1 - d0 == 2,
+                  f"{renderer}: a press on {where} {at_} with a submenu open: at the press, the whole chain dismissed ({d1 - d0} of 2), "
+                  f"the grabs {g}, A's keyboard {kf} (T583)")
+            check(got == 0 and kb == "kevents -",
+                  f"{renderer}: ({where}) the press and its release consumed: {where}'s client got {got} button events and no keyboard ({kb}) (T583)")
+            check(f == [wa["id"]] and t == wa["id"],
+                  f"{renderer}: ({where}) nothing activated or raised: focused {f}, on top {t} (A is {wa['id']}) (T583)")
+            o0 = a("order")
+            ask(ctl, {"cmd": "test_click", "x": pt[0], "y": pt[1]})
+            kfa, f2, o = a("kfocus"), focused(), a("order")
+            check(kfa == "kfocus main" and f2 == [wa["id"]] and "kleave" not in o.split(),
+                  f"{renderer}: ({where}) then the first click on A's window: A's keyboard {kfa}, focused {f2}, A told since the menus went "
+                  f"{o0}, at the click {o} (T583)")
+
+        # A press on the menus' own app, on its window outside the menus,
+        # goes through the grab as before: to the window, and the menus stay
+        # (the app decides).
+        r, ev = opened("hover")
+        p0, d0 = a("pointer").split(), int(a("popup-done").split()[1])
+        ask(ctl, {"cmd": "test_button", "x": pt[0], "y": pt[1], "state": "press"})
+        ask(ctl, {"cmd": "test_button", "x": pt[0], "y": pt[1], "state": "release"})
+        p1, d1, g = a("pointer").split(), int(a("popup-done").split()[1]), grabs()
+        a("popup-destroy")
+        n = int(p1[3]) - int(p0[3]) if len(p0) > 3 and len(p1) > 3 else None
+        check(n == 2 and d1 == d0 and g == {"pointer": True, "keyboard": True},
+              f"{renderer}: a press on the menus' own window outside them goes to it through the grab ({n} of 2 button events), "
+              f"the menus stay ({d1 - d0} dismissed, grabs {g}) (T583)")
+
+        # A wheel turn over another app's window with a menu open (as it is,
+        # README): the grab gives it to no client there, and the menus stay.
+        r, ev = opened("hover")
+        s0 = b("scrolled")
+        ask(ctl, {"cmd": "test_motion", "x": on_b[0], "y": on_b[1]})
+        ask(ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120})
+        s1, g = b("scrolled"), grabs()
+        a("popup-destroy")
+        check(s1 == s0 and g == {"pointer": True, "keyboard": True},
+              f"{renderer}: a wheel turn over another app's window with a menu open reaches no client ({s0} -> {s1}) and the menus stay "
+              f"(grabs {g}) (T583)")
+        ask(ctl, {"cmd": "test_click", "x": pt[0], "y": pt[1]})
+
+        # 6. The app gone with its menu open (no destroy request: the
+        # connection closed): no input needed for the keyboard to leave its
+        # dead surfaces for the window left on top.
+        r = opened()
+        a.p.kill()
+        a.p.wait()
+        probes.remove(a)
+        for f in (a.p.stdin, a.p.stdout):
+            try:
+                f.close()
+            except OSError:
+                pass
+        gone = wait_for(lambda: len(mapped()) == 1, 3)
+        kf, g, f = b("kfocus"), grabs(), focused()
+        check(r == "ok done 0" and gone and kf == "kfocus main" and g == free and f == [wb["id"]],
+              f"{renderer}: the app gone with its menu open: the keyboard on the window left ({kf}, focused {f}), "
+              f"the grabs {g}, no input needed (T583)")
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        k = b("keys-on")
+        check(k == "keys-on main", f"{renderer}: then a letter reaches that window: {k} (T583)")
+
+        # 7. After a consumed press the pointer is simply over the other
+        # app's window; the next press there is any first press on it: the
+        # press goes to it, and its window comes forward at the release
+        # (D213). A new app on top, with a menu open; B under it.
+        a2 = Probe(target, cenv)
+        probes.append(a2)
+        a2("toplevel 300 200 3355aa")
+        w2 = place(mapped()[-1]["id"], 40, 60)
+        if not (clear_at(pt, w2, "the new app's point") and clear_at(on_b, by_id(wb["id"]), "B's point")):
+            return
+        ask(ctl, {"cmd": "test_click", "x": pt[0], "y": pt[1]})
+        r = a2("popup 100 60 22aa22 grab last")
+        ask(ctl, {"cmd": "test_button", "x": on_b[0], "y": on_b[1], "state": "press"})
+        ask(ctl, {"cmd": "test_button", "x": on_b[0], "y": on_b[1], "state": "release"})
+        a2("popup-destroy")
+        f0, p0 = focused(), b("pointer").split()
+        ask(ctl, {"cmd": "test_button", "x": on_b[0], "y": on_b[1], "state": "press", "still": True})
+        p1, f1 = b("pointer").split(), focused()
+        ask(ctl, {"cmd": "test_button", "x": on_b[0], "y": on_b[1], "state": "release", "still": True})
+        p2, f2, t2, kb = b("pointer").split(), focused(), top(), b("kfocus")
+        n1 = int(p1[3]) - int(p0[3]) if len(p0) > 3 and len(p1) > 3 else None
+        n2 = int(p2[3]) - int(p0[3]) if len(p0) > 3 and len(p2) > 3 else None
+        check(r == "ok done 0" and f0 == [w2["id"]] and n1 == 1 and f1 == [w2["id"]] and n2 == 2 and f2 == [wb["id"]] and t2 == wb["id"]
+              and kb == "kfocus main",
+              f"{renderer}: the next press on the other app's window, after the consumed one ({r}; focused {f0}), is a first press: the press "
+              f"to it ({n1} of 1) with the menu's app still focused ({f1}), then at the release {n2} of 2, focused {f2}, on top {t2}, "
+              f"its keyboard {kb} (B is {wb['id']}) (T583)")
+    finally:
+        for pr in probes:
+            pr.close()
+        if sh:
+            sh.close()
+        stop(comp, log)
+        listener.close()
+
+
+def desktop_press(renderer, target, work):
+    """T560: a press on the desktop, where no window, frame or shell piece
+    is, or on the background piece, takes the keyboard from the windows and
+    shows them inactive, as a click on the desktop does on the Mac: the
+    focused window's app gets a keyboard leave and a configure without
+    `activated`, the feed says no focus (a bar shows no app's name), and
+    nothing is raised. A press on a shell piece that never takes the
+    keyboard (a bar) leaves the focus where it is. From no focus, a press on
+    a window gives it back by the first click (D213), and the compositor's
+    own modifier press still moves a window, which it activates."""
+    rt = os.path.join(work, renderer + "-desktop-press")
+    os.mkdir(rt, 0o700)
+    folder = os.path.join(rt, "shell.d")
+    os.mkdir(folder)
+    sock = os.path.join(rt, "bar.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    with open(os.path.join(folder, "bar.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {sock}\norder = 10\nfeed = yes\n")
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-desktop-press", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, ("--shell-folders", folder))
+    probes = []
+    APP = "org.rouge.CompositorProbe"
+
+    def stack():
+        """The mapped windows, bottom to top."""
+        return [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]]
+
+    def byid(i):
+        return next((w for w in stack() if w["id"] == i), {})
+
+    def click(x, y):
+        ask(ctl, {"cmd": "test_click", "x": x, "y": y})
+        time.sleep(0.2)
+
+    def last(bar):
+        r = bar("feed")
+        lines = json.loads(r)["lines"] if r.startswith("{") else []
+        return json.loads(lines[-1]) if lines else None
+
+    def focus(title):
+        return {"focus": {"app_id": APP, "title": title}}
+
+    def covered(x, y):
+        return any(w["x"] <= x < w["x"] + w["width"] and w["y"] <= y < w["y"] + w["height"] for w in stack())
+
+    try:
+        try:
+            bar = ShellProbe(listener)
+        except OSError as e:
+            check(False, f"{renderer}: the bar piece started and connected: {e!r} (T560)")
+            return
+        r = bar("layer bar top 0 28 222222 anchor=tlr exclusive=28 keyboard=none")
+        ids = []
+        for rgb, title in (("3355aa", "a"), ("aa5533", "b")):
+            pr = Probe(target, cenv)
+            probes.append(pr)
+            before = {w["id"] for w in stack()}
+            pr(f"toplevel 300 200 {rgb}")
+            pr(f"title {title}")
+            pr("frame 300")
+            ids.append(next(w["id"] for w in stack() if w["id"] not in before))
+        pa, pb = probes
+        ia, ib = ids
+        a = byid(ia)
+        at_a = (a["x"] + 10, a["y"] + 10)
+        desk = (SIZE[0] - 10, SIZE[1] - 10)
+        check(r.startswith("configured") and byid(ib).get("focused") and not covered(*desk) and wait_for(lambda: last(bar) == focus("b"), 3),
+              f"{renderer}: two windows, the second focused, a bar along the top, the screen's bottom right corner bare (set-up: {r}, feed {last(bar)}) (T560)")
+        pa("order")
+        pb("order")
+        order = [w["id"] for w in stack()]
+
+        # A press on the desktop.
+        click(*desk)
+        ob, oa = pb("order"), pa("order")
+        kb = pb("kfocus")
+        check(kb == "kfocus none" and ob == "order kleave inactive",
+              f"{renderer}: a press on the desktop: the focused window's app has a keyboard leave and is no longer activated ({kb}; {ob}) (T560)")
+        check(oa == "order -" and not any(w["focused"] for w in stack()) and [w["id"] for w in stack()] == order,
+              f"{renderer}: no window has the focus, the other got nothing ({oa}) and nothing was raised ({[w['id'] for w in stack()]}, before {order}) (T560)")
+        check(wait_for(lambda: last(bar) == {"focus": None}, 3), f"{renderer}: the feed says no focus: {last(bar)} (T560)")
+
+        # From no focus, a press on a window gives it back (the first click).
+        click(*at_a)
+        oa = pa("order")
+        check(oa == "order press release kenter active" and byid(ia).get("focused") and stack()[-1]["id"] == ia and wait_for(lambda: last(bar) == focus("a"), 3),
+              f"{renderer}: then a press on a window: its app has the press, then the keyboard and the activation, and it comes forward: {oa}, feed {last(bar)} (T560)")
+
+        # A press on a shell piece that never takes the keyboard leaves it.
+        pb("order")
+        click(SIZE[0] // 2, 10)
+        oa, ob = pa("order"), pb("order")
+        check(oa == "order -" and ob == "order -" and byid(ia).get("focused") and last(bar) == focus("a"),
+              f"{renderer}: a press on the bar leaves the focus where it is: {oa}, the other {ob}, feed {last(bar)} (T560)")
+
+        # The background piece is the desktop.
+        r = bar("layer desk background 0 0 334455 anchor=tblr keyboard=none")
+        click(*desk)
+        oa, kb = pa("order"), pa("kfocus")
+        check(r.startswith("configured") and oa == "order kleave inactive" and kb == "kfocus none" and wait_for(lambda: last(bar) == {"focus": None}, 3),
+              f"{renderer}: a press on the background piece is a press on the desktop: {oa}, {kb}, feed {last(bar)} (T560)")
+
+        # From no focus, the compositor's own modifier press moves a window
+        # and activates it.
+        b = byid(ib)
+        pb("order")
+        ask(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
+        ask(ctl, {"cmd": "test_key", "code": 125, "state": "press"})
+        # A point of the window behind that the one in front does not cover.
+        a = byid(ia)
+        px, py = b["x"] + b["width"] - 10, b["y"] + b["height"] - 10
+        bare = not (a["x"] <= px < a["x"] + a["width"] and a["y"] <= py < a["y"] + a["height"])
+        ask(ctl, {"cmd": "test_drag", "x": px, "y": py, "to_x": px + 20, "to_y": py + 10})
+        ask(ctl, {"cmd": "test_key", "code": 125, "state": "release"})
+        ask(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+        pb("frame 300")
+        b2 = byid(ib)
+        ob = pb("order")
+        check(bare and (b2.get("x"), b2.get("y")) == (b["x"] + 20, b["y"] + 10) and b2.get("focused") and "kenter" in ob and "active" in ob.split(),
+              f"{renderer}: from no focus, Ctrl and the logo key held and a drag move a window and activate it: {(b['x'], b['y'])} to {(b2.get('x'), b2.get('y'))}, {ob} (T560)")
+    finally:
+        for pr in probes:
+            pr.close()
+        listener.close()
+        stop(comp, log)
+
+
 def focus_feed(renderer, target, work):
     """T431: the focused window, for the shell's pieces that ask for it only
     (feed.rs). A piece whose file says `feed = yes` gets an inherited
@@ -10914,10 +11383,15 @@ STEP_SECONDS = {
     # T431: not yet measured on a runner.
     "desktop_corners": (8, 10),
     "focus_feed": (8, 8),
+    # T560: 2.1 s pixman, 2.1 s gles on run 51150798927.
+    "desktop_press": (3, 3),
     # T555: 14.6 s pixman, 14.7 s gles on the remote build machine with the
     # readings' checks (6.5 s of it fixed waits); not yet measured on a runner.
     "system_keys": (15, 15),
     "focus_after_menu": (8, 8),
+    # T583: 17.7 s pixman, 17.8 s gles on the remote build machine, the
+    # same at 2 and at 4 CPUs; not yet measured on a runner.
+    "popup_keyboard": (19, 19),
     # T448: measured on run 51007547152 (16.5 s pixman, 16.7 s gles).
     "corner_grips": (17, 17),
     # T448, second round: 47.9 s pixman, 48.6 s gles on run 51032730457; the
@@ -11009,6 +11483,7 @@ def shard_of(units, spec):
 
 
 def main():
+    watch_unseen()
     ap = argparse.ArgumentParser()
     ap.add_argument("--renderer", default="all", choices=["pixman", "gles", "all"])
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
@@ -11016,7 +11491,7 @@ def main():
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, system_keys, focus_after_menu, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, desktop_press, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.only:
@@ -11055,6 +11530,9 @@ def main():
             DECODED.update(n=0, s=0.0)
             n0, t0 = len(failures), time.monotonic()
             step(r, a.target, work) if r else step(a.target)
+            # What the step left is finalized now, so that a traceback from
+            # it is counted in this step (watch_unseen).
+            gc.collect()
             shutil.rmtree(cache, ignore_errors=True)
             t = (time.monotonic() - t0, r or "any", step.__name__, SLEPT["fixed"], SLEPT["poll"], DECODED["n"], DECODED["s"])
             times.append(t)

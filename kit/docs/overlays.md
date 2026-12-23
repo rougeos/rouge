@@ -13,6 +13,10 @@ Rune, `docs/backend.md`). What is not built is listed at the end.
   alignment, a gap, kept a margin away from the window's edges, flipped or shifted when it does
   not fit, and at most as long as the room left.
 - Dismissal: a press outside or Escape asks the owner to close; an overlay never closes itself.
+  So does the window's losing the focus, for an overlay that a press outside closes (T560): a
+  menu, a popover, a select, a context menu. Only when a window that had the focus loses it,
+  never in one that never had it (a picture, an off-screen snapshot); a dialog stays. The case of
+  a window chosen by a switching key, from no focus, is unchecked until our compositor has that key.
 - Focus moved into a popup or dialog when it opens, kept inside a modal one (Tab cycles), and
   given back to where it was when it closes.
 - Frame-perfect (D70): an overlay appears complete and placed in the first frame it is drawn,
@@ -54,8 +58,10 @@ The overlays are drawn in the order they were added, above the content.
 ### The `dismiss` and `context` events
 
 - `dismiss` (bit 1024): `{"t": "dismiss", "id"}` when a modal overlay should close: Escape
-  while focus is inside, or (with `outside`) a press outside it. The press is not passed to what is
-  below it. The client closes the overlay by removing it.
+  while focus is inside, or (with `outside`) a press outside it, or (with `outside`, not
+  `passive`) its window losing the focus it had (`overlay::window_left`, one event for each such
+  overlay open, in the order of their ids). The press is not passed to what is below it. The
+  client closes the overlay by removing it.
 - `context` (bit 2048): `{"t": "context", "id", "x", "y"}` on a secondary press (right-click, or
   Control-click on a Mac) on the node; `x` and `y` are the pointer in window points. A context
   menu opens there.

@@ -8,8 +8,16 @@
 //! comes first; a late app is named in one line of its log.
 //!
 //! A termination, hang-up or interrupt signal (the session ending, an update restarting the app,
-//! a terminal closed, Ctrl-C) asks the renderer to quit the same way, reason `ended`. Each signal
-//! is caught once: a second one ends the process at once, as it would have without us.
+//! a terminal closed, Ctrl-C) asks the renderer to quit the same way, reason `ended`. The first
+//! signal that comes once `closing` has begun, whichever number it is, is that closing, already
+//! under way: the service manager sends it the moment the app lets its name go (its unit is
+//! Type=dbus, T579), which is the closing's first act, and that holds when the closing was itself
+//! begun by a signal (a person's or a tool's SIGTERM, then the manager's). It starts no second
+//! closing, cuts no handler short, and leaves the exit status 0. One after it ends the process at
+//! once, as it would have without us, and so does a second signal before `closing` has begun. So
+//! a person's second Ctrl-C from a terminal still ends the app at once, but for one case, where it
+//! takes one press more than before T579: the closing was begun by a signal and another came
+//! during it.
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -21,6 +29,13 @@ use rune::{CloseResponse, QuitCleanup, Tx};
 
 use crate::host::Host;
 
+/// How long a `closing` waits for an app's thread that has not connected yet (its window closed
+/// before its first render; T569), before its own bound starts: past it, the process ends
+/// without telling the app, said in one line. The window is hidden meanwhile.
+const CONNECT_BOUND: std::time::Duration = std::time::Duration::from_secs(2);
+/// The renderer's own wait for the quit-cleanup hook's token, a backstop behind ours: the
+/// longest ours may take, and a margin.
+pub(crate) const CLEANUP_WITHIN: std::time::Duration = CONNECT_BOUND.saturating_add(CLOSING_BOUND).saturating_add(std::time::Duration::from_millis(100));
 /// How long past the bound the process may still take to end before it is ended from the bound's
 /// thread: the renderer's own last steps, about 190 ms on macOS (measured on the test machine,
 /// T432) and a few milliseconds on Linux.
@@ -32,6 +47,11 @@ static PENDING: Mutex<Option<(QuitCleanup, Instant)>> = Mutex::new(None);
 static CLOSE_ASKED: AtomicBool = AtomicBool::new(false);
 /// A signal asked the app to end.
 static ENDED: AtomicBool = AtomicBool::new(false);
+/// `closing` has begun ([`cleanup`]): the first signal from now on is the ending already under
+/// way, and one after it ends the process at once.
+static CLOSING: AtomicBool = AtomicBool::new(false);
+/// A signal has come since `closing` began.
+static SIGNALLED_IN_CLOSING: AtomicBool = AtomicBool::new(false);
 
 /// The app runs without a window (`kit.runsWithoutWindow`; [`kit_core::backend::WindowSpec`]):
 /// set once, before the drawing loop starts.
@@ -56,7 +76,9 @@ pub(crate) static WINDOW_OPEN: AtomicBool = AtomicBool::new(false);
 pub(crate) fn close_requested(_: &mut Host, tx: &mut Tx) -> CloseResponse {
     if RUNS_WITHOUT_WINDOW.load(Ordering::Relaxed) {
         WINDOW_OPEN.store(false, Ordering::Relaxed);
-        crate::emit(Event::WindowClosed);
+        crate::trace_window("closed-by-person", &format!(r#""connected":{}"#, crate::connected()));
+        // Held until the app's thread connects, when it has not yet (launches.rs).
+        crate::launches::send_or_hold(Event::WindowClosed);
         return CloseResponse::Close;
     }
     CLOSE_ASKED.store(true, Ordering::Relaxed);
@@ -94,8 +116,14 @@ pub(crate) fn tree_emptied() {
 
 /// The renderer's quit-cleanup hook: the process is about to end.
 pub(crate) fn cleanup(_: &mut Host, token: QuitCleanup, _: &mut Tx) {
-    // The name first: a launch from now on starts the app again rather than reaching a process
-    // that is ending (bus.rs).
+    CLOSING.store(true, Ordering::SeqCst);
+    // A signal that began this closing has put its kind back to its default action: caught
+    // again, before the name goes, so that the manager's stop that follows is caught too.
+    #[cfg(unix)]
+    catch_again();
+    // The name first: a launch from now on is held by the bus for the app's next process rather
+    // than reaching one that is ending (bus.rs). Under the unit, the manager stops this process
+    // as the name goes: that signal is this closing (catch_signals).
     #[cfg(target_os = "linux")]
     crate::bus::release();
     let reason = if ENDED.load(Ordering::Relaxed) {
@@ -105,8 +133,8 @@ pub(crate) fn cleanup(_: &mut Host, token: QuitCleanup, _: &mut Tx) {
     } else {
         ClosingReason::Quit
     };
-    if !crate::connected() {
-        // No app thread to answer (it has not connected, or it has ended): nothing to wait for.
+    if crate::busy::gone() {
+        // The app's thread has ended: nothing to wait for.
         drop(token);
         return;
     }
@@ -116,9 +144,25 @@ pub(crate) fn cleanup(_: &mut Host, token: QuitCleanup, _: &mut Tx) {
     // the bound, which ends the wait, and the app's lateness is said once. With the app on the
     // interface thread, a handler that never returns holds the very thread that would end the
     // process: so a moment later, if the process is still here, it is ended from this one (with
-    // `_exit`, as the renderer's own fast exit does).
+    // `_exit`, as the renderer's own fast exit does). An app whose thread has not connected yet
+    // (its window closed before its first render) is told as it connects, waited for at most
+    // CONNECT_BOUND; its own bound starts then.
     let _ = std::thread::Builder::new().name("kit-closing".into()).spawn(|| {
-        std::thread::sleep(CLOSING_BOUND);
+        let asked = Instant::now();
+        while !crate::connected() && !crate::busy::gone() && asked.elapsed() < CONNECT_BOUND {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        if !crate::connected() {
+            if let Some((token, _)) = PENDING.lock().unwrap().take() {
+                eprintln!(
+                    "kit: the app had not rendered {} ms after its window was closed, so the process ends without its onClosing",
+                    asked.elapsed().as_millis()
+                );
+                drop(token);
+            }
+        } else {
+            std::thread::sleep(CLOSING_BOUND);
+        }
         if let Some((token, sent)) = PENDING.lock().unwrap().take() {
             eprintln!(
                 "kit: the app did not finish closing within {} ms (its onClosing handlers had not settled {} ms after `closing`), so the process ends now",
@@ -133,8 +177,19 @@ pub(crate) fn cleanup(_: &mut Host, token: QuitCleanup, _: &mut Tx) {
         unsafe { libc::_exit(0) }
     });
     // After the bound's thread is started: on the interface thread the app's handlers run inside
-    // this call.
-    crate::emit(Event::Closing { reason });
+    // this call. Held until the app's thread connects, when it has not yet (launches.rs).
+    crate::launches::send_or_hold(Event::Closing { reason });
+}
+
+/// A start that ends with none of the app's code run and no window (a start by the bus whose
+/// calls were all refused; bus.rs, `first_call`): from now on the first termination, hang-up or
+/// interrupt signal is that ending, under way, as in a closing (the manager's stop follows the
+/// release of the name), and the one after it ends the process at once.
+pub(crate) fn ending_unseen() {
+    CLOSING.store(true, Ordering::SeqCst);
+    catch_signals();
+    #[cfg(unix)]
+    catch_again();
 }
 
 /// The app has finished closing: the wait ends, and with it the process.
@@ -146,7 +201,8 @@ pub(crate) fn done() {
 
 /// Catches the termination, hang-up and interrupt signals once each, for the life of the
 /// process, and turns them into a quit (reason `ended`); one the process was started with
-/// ignored is left ignored. Called once, when the drawing loop starts.
+/// ignored is left ignored. Called when the drawing loop starts, and by [`ending_unseen`] in a
+/// start by the bus that ends with no drawing loop; what it sets up is set up once.
 #[cfg(unix)]
 pub(crate) fn catch_signals() {
     use std::sync::Once;
@@ -165,7 +221,11 @@ pub(crate) fn catch_signals() {
             loop {
                 // SAFETY: reads at most one byte into `sig`.
                 let n = unsafe { libc::read(read, sig.as_mut_ptr().cast(), 1) };
-                if n == 1 {
+                if n == 1 && CLOSING.load(Ordering::SeqCst) {
+                    // The ending already under way: nothing more to do (on_signal ends the
+                    // process at the next).
+                    crate::trace_window("signal-in-closing", &format!(r#""signal":{}"#, sig[0]));
+                } else if n == 1 {
                     ENDED.store(true, Ordering::Relaxed);
                     match crate::HANDLE.get() {
                         Some(h) => h.quit(),
@@ -182,7 +242,7 @@ pub(crate) fn catch_signals() {
                 }
             }
         });
-        for sig in [libc::SIGTERM, libc::SIGHUP, libc::SIGINT] {
+        for (i, sig) in SIGNALS.into_iter().enumerate() {
             // SAFETY: the first call only reads the current action into `old`; `on_signal` only
             // calls functions that are safe in a signal handler.
             unsafe {
@@ -195,14 +255,46 @@ pub(crate) fn catch_signals() {
                 if libc::sigaction(sig, std::ptr::null(), &mut old) == 0 && old.sa_sigaction == libc::SIG_IGN {
                     continue;
                 }
-                let mut action: libc::sigaction = std::mem::zeroed();
-                action.sa_sigaction = on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t;
-                action.sa_flags = libc::SA_RESTART;
-                libc::sigemptyset(&mut action.sa_mask);
-                libc::sigaction(sig, &action, std::ptr::null_mut());
+                catch(sig);
+                CAUGHT.fetch_or(1 << i, Ordering::SeqCst);
             }
         }
     });
+}
+
+/// The signals caught: termination, hang-up, interrupt.
+#[cfg(unix)]
+const SIGNALS: [libc::c_int; 3] = [libc::SIGTERM, libc::SIGHUP, libc::SIGINT];
+/// Which of [`SIGNALS`] are caught (not those the process was started with ignored), a bit each.
+#[cfg(unix)]
+static CAUGHT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// `on_signal` for `sig`.
+///
+/// # Safety
+/// `on_signal` only calls functions that are safe in a signal handler.
+#[cfg(unix)]
+unsafe fn catch(sig: libc::c_int) {
+    // SAFETY: a zeroed sigaction with our handler, an empty mask and SA_RESTART.
+    unsafe {
+        let mut action: libc::sigaction = std::mem::zeroed();
+        action.sa_sigaction = on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t;
+        action.sa_flags = libc::SA_RESTART;
+        libc::sigemptyset(&mut action.sa_mask);
+        libc::sigaction(sig, &action, std::ptr::null_mut());
+    }
+}
+
+/// Catches again, as `closing` begins, the signals caught at the start.
+#[cfg(unix)]
+fn catch_again() {
+    let caught = CAUGHT.load(Ordering::SeqCst);
+    for (i, sig) in SIGNALS.into_iter().enumerate() {
+        if caught & (1 << i) != 0 {
+            // SAFETY: as in catch_signals.
+            unsafe { catch(sig) };
+        }
+    }
 }
 
 #[cfg(not(unix))]
@@ -213,13 +305,25 @@ pub(crate) fn catch_signals() {}
 static SIGNAL_PIPE: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
 
 /// The signal handler: the signal's number to the pipe, and the next one of its kind gets the
-/// default action (it ends the process at once).
+/// default action (it ends the process at once). Once `closing` has begun, the first signal of any
+/// kind is only told to the pipe, and one after it is given its default action at once: put back,
+/// and raised again, which ends the process as the handler returns.
 #[cfg(unix)]
 extern "C" fn on_signal(sig: libc::c_int) {
-    // SAFETY: `write` and `signal` are async-signal-safe; one byte from a live local.
+    // SAFETY: `write`, `signal` and `raise` are async-signal-safe, and so are atomic loads and
+    // swaps; one byte from a live local.
     unsafe {
-        libc::signal(sig, libc::SIG_DFL);
         let b = sig as u8;
+        if CLOSING.load(Ordering::SeqCst) {
+            if SIGNALLED_IN_CLOSING.swap(true, Ordering::SeqCst) {
+                libc::signal(sig, libc::SIG_DFL);
+                libc::raise(sig);
+                return;
+            }
+            libc::write(SIGNAL_PIPE.load(Ordering::Relaxed), (&b as *const u8).cast(), 1);
+            return;
+        }
+        libc::signal(sig, libc::SIG_DFL);
         libc::write(SIGNAL_PIPE.load(Ordering::Relaxed), (&b as *const u8).cast(), 1);
     }
 }

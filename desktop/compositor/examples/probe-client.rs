@@ -32,7 +32,11 @@
 //!                                                last bounds (as a toolkit that keeps within them)
 //!   popup-at X Y W H RRGGBB [grab SERIAL]        `popup` moved by (X, Y) (xdg_positioner.set_offset)
 //!   move-serial N                                xdg_toplevel.move with that serial
-//!   kfocus                                       where the keyboard is: "kfocus main|other|none"
+//!   kfocus                                       where the keyboard is: "kfocus main|popup|submenu|other|none"
+//!   keys-on                                      where each key pressed since the last `keys-on` came:
+//!                                                "keys-on main,popup,..." (`kfocus`'s names; "-": none)
+//!   kevents                                      the keyboard's enters and leaves since the last `kevents`:
+//!                                                "kevents leave:popup,enter:submenu" (`kfocus`'s names)
 //!   decoration-toggle N                          N decoration set_mode requests, server and client in
 //!                                                turn, no commit: "configures C"
 //!   drag                                         wl_data_device.start_drag from the window with the
@@ -64,6 +68,7 @@
 //!   popup-told                                   "fractional F": the fractional scale (120ths) last
 //!                                                told to the popup (0: none, or no such object)
 //!   popup-destroy                                destroy it
+//!   submenu-destroy                              destroy only its submenu (Escape in a submenu)
 //!   submenu W H RRGGBB grab SERIAL               a popup of the popup, with a grab: "ok done D"
 //!   popup-done                                   "done D configures C": popup_done and the popup's
 //!                                                configures seen since the start
@@ -370,6 +375,11 @@ struct State {
     drag_cancelled: u32,
     /// The surface the keyboard is on (its last enter, none after a leave).
     kb_on: Option<wayland_client::backend::ObjectId>,
+    /// Where each key press came (`kb_on` then), until `keys-on` reads them.
+    keys_on: Vec<Option<wayland_client::backend::ObjectId>>,
+    /// The keyboard's enters (true) and leaves, with their surfaces, until
+    /// `kevents` reads them.
+    kb_events: Vec<(bool, Option<wayland_client::backend::ObjectId>)>,
     /// The last layer surface configure's size.
     layer_size: Option<(u32, u32)>,
     /// The last wl_surface.preferred_buffer_scale and fractional scale
@@ -1372,6 +1382,15 @@ fn main() {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("done {} configures {}", cx.state.popup_done, cx.state.popup_configures)
             }
+            ["submenu-destroy"] => {
+                if let Some(p) = submenu.take() {
+                    p.popup.destroy();
+                    p.xdg.destroy();
+                    p.surface.destroy();
+                }
+                cx.roundtrip();
+                "ok".into()
+            }
             ["popup-destroy"] => {
                 // Its material object outlives it, inert (material.rs); a new
                 // popup gets a new one.
@@ -1811,14 +1830,28 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
-            ["kfocus"] => {
-                // Where the keyboard is: the window, another surface, none.
+            ["kfocus" | "keys-on" | "kevents"] => {
+                // Where the keyboard is (or each key came): the window, its
+                // popup, the popup's submenu, another surface, none.
                 cx.dispatch_for(Duration::from_millis(100));
-                let main = win.as_ref().map(|wn| wayland_client::Proxy::id(&wn.surface));
-                match &cx.state.kb_on {
-                    None => "kfocus none".into(),
-                    Some(id) if Some(id) == main.as_ref() => "kfocus main".into(),
-                    Some(_) => "kfocus other".into(),
+                let id = |s: Option<&WlSurface>| s.map(wayland_client::Proxy::id);
+                let (main, menu, sub) = (id(win.as_ref().map(|w| &w.surface)), id(popup.as_ref().map(|p| &p.surface)), id(submenu.as_ref().map(|p| &p.surface)));
+                let name = |on: &Option<wayland_client::backend::ObjectId>| match on {
+                    None => "none",
+                    Some(_) if *on == main => "main",
+                    Some(_) if *on == menu => "popup",
+                    Some(_) if *on == sub => "submenu",
+                    Some(_) => "other",
+                };
+                if a[0] == "kfocus" {
+                    format!("kfocus {}", name(&cx.state.kb_on))
+                } else if a[0] == "kevents" {
+                    let on: Vec<String> =
+                        std::mem::take(&mut cx.state.kb_events).iter().map(|(enter, s)| format!("{}:{}", if *enter { "enter" } else { "leave" }, name(s))).collect();
+                    format!("kevents {}", if on.is_empty() { "-".to_string() } else { on.join(",") })
+                } else {
+                    let on: Vec<&str> = std::mem::take(&mut cx.state.keys_on).iter().map(name).collect();
+                    format!("keys-on {}", if on.is_empty() { "-".to_string() } else { on.join(",") })
                 }
             }
             ["drag"] => {
@@ -2357,6 +2390,8 @@ impl Dispatch<WlKeyboard, ()> for State {
             wl_keyboard::Event::Key { serial, state, .. } => {
                 if state == WEnum::Value(wl_keyboard::KeyState::Pressed) {
                     st.keys += 1;
+                    let on = st.kb_on.clone();
+                    st.keys_on.push(on);
                     st.input_serial = serial;
                 } else {
                     st.key_releases += 1;
@@ -2369,8 +2404,10 @@ impl Dispatch<WlKeyboard, ()> for State {
                 st.enter_held = keys.as_chunks::<4>().0.iter().map(|c| u32::from_ne_bytes(*c)).collect();
                 st.note("kenter");
                 st.kb_on = Some(wayland_client::Proxy::id(&surface));
+                st.kb_events.push((true, st.kb_on.clone()));
             }
-            wl_keyboard::Event::Leave { .. } => {
+            wl_keyboard::Event::Leave { surface, .. } => {
+                st.kb_events.push((false, Some(wayland_client::Proxy::id(&surface))));
                 st.kb_on = None;
                 st.note("kleave");
             }

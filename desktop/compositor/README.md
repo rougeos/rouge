@@ -453,7 +453,16 @@ shares no build with the renderer.
   own surface is sent to its app first, while the window is still inactive, and the window comes
   forward at that button's release; at once if the app answers the press with a popup grab, a move
   or a resize, and never if it starts a drag with it (the first click, D213, T275's C1). Our bar,
-  the app's drag region and the Control-Command chord raise at the press. A null buffer unmaps it until
+  the app's drag region and the Control-Command chord raise at the press. A press on the desktop,
+  where no window, frame or shell piece is, or on the background piece, takes the keyboard from
+  the windows and shows them inactive, raising nothing, as a click on the desktop does on the Mac
+  (T560; `desktop_press`): their apps close their open menus. Nothing then has the keyboard until
+  a window is pressed (the first click) or opens. Smithay, at the pin in `Cargo.toml`, calls
+  `focus_changed` when the keyboard's focus is set and never when it is unset, so `desktop_press`
+  calls it itself: without that the feed kept the last window's name and the selections and popup
+  serials kept its client (T560). Read this again at each move of the pin. A press on a shell piece that never takes the
+  keyboard (the bar) leaves the focus where it is, as the Mac's menu bar does; one that takes it
+  takes it, as before. A null buffer unmaps it until
   its next first buffer. A window moves and resizes by its own requests (xdg_toplevel's move and
   resize, from a press on its own title bar or edge). Maximize fills that area, without raising
   or activating a window in the background.
@@ -968,7 +977,22 @@ What a client can and cannot do today:
   it (a client's serials are forgotten when the keyboard focus moves to another client), and the
   client must have the keyboard or the pointer at that moment. The popup's root must be shown,
   and neither the keyboard nor the pointer grabbed by anything else (a nested menu of the client
-  holding the grab is allowed). A refused grab dismisses the popup.
+  holding the grab is allowed). A refused grab dismisses the popup. When a grabbing popup goes
+  (its app closed it, Escape in a menu, or the app went), the keyboard goes in the same turn to
+  what is under it, the menu below it or its window, and once no grabbing popup is left the
+  pointer's grab ends too. A key and a click right after a menu closes then reach the window.
+  Smithay's popup grabs, at the pin in `Cargo.toml`, look only at their next key or pointer event,
+  so `popup_gone` (state.rs) moves them at the popup's destruction (T583; `popup_keyboard`). A
+  submenu keeps the keyboard's grab whatever serial it grabs with, and the window is told no
+  leave or enter as it opens (the order of the grabs in the `grab` handler; docs/upstream.md).
+  A press outside a menu chain, on another app's window, on a shell piece (the bar) or on
+  nothing, dismisses the whole chain and is consumed, as in the classic interface (D63): no client
+  gets it or its release, nothing is activated or raised, and the keyboard is on the menus' own
+  window, which stays the active one. The next press there is a first press like any other. A
+  press on the menus' own app goes through the grab to it, and the app decides. A wheel turn
+  outside the menus' app while a menu is open reaches no client (the grab gives the pointer's
+  focus to no surface outside its client) and leaves the menu open; that is kept as it is. Touch
+  has no path in the compositor yet, so none of this applies to it (T583; `popup_keyboard`).
 - The keyboard goes to the focused window only, and the pointer to the surface under it. A click
   focuses the window the hit surface belongs to. A client sees another's windows only through
   what the data device carries (the clipboard and drag and drop, which any client can read once
@@ -1292,7 +1316,14 @@ python3 -I test/headless-check.py --target target/checked   # both renderers; --
 pairs, shared out by each step's measured time (`STEP_SECONDS` in the script; every pair is in
 exactly one part). Each step prints its time, with its fixed sleeps, its polling pauses and the
 pictures it decoded, and the check ends with the steps sorted by time and the steps a failure came
-from.
+from. A traceback that Python prints without raising (from a finalizer or a thread) is printed
+whole and fails the step it came in, so a real one cannot pass unseen beside every check passing
+(T578); a test client's pipes are closed before it ends, so the clean-up prints none.
+
+What the compositor works around in its libraries (Smithay's popup grabs, so far) is listed in
+[docs/upstream.md](docs/upstream.md), each row with the checks that say whether the workaround
+still holds: read it again at each move of a pin. Reporting any of it upstream is the owner's
+call each time.
 
 `checked` is the release profile with overflow checks on, so that arithmetic that would wrap in
 the product panics in the check instead.

@@ -2,9 +2,13 @@
 """Move the lab's moving tag, ghcr.io/rougeos/rouge-lab:lab, to the image
 that this run of main pushed and tested, or say why not (task T214).
 
-  os/tools/lab-tag move SHA DIGEST    move, hold, or stop (reads GITHUB_EVENT_NAME,
-                                      GITHUB_REF and NEEDS, the jobs' results as JSON)
-  os/tools/lab-tag check SHA DIGEST   anywhere: print the decision, change nothing
+  os/tools/lab-tag move SHA DIGEST [VERSION]
+                                      move, hold, or stop (reads GITHUB_EVENT_NAME,
+                                      GITHUB_REF and NEEDS, the jobs' results as JSON);
+                                      with VERSION, also the version tag (below)
+  os/tools/lab-tag check SHA DIGEST [VERSION]
+                                      anywhere: print the decisions and what
+                                      would be pushed, change nothing
   os/tools/lab-tag self-test          the decisions on each case, no registry
   os/tools/lab-tag --profile dev move|check SHA DIGEST
                                       the same for the dev image's tag,
@@ -41,6 +45,19 @@ pushed as rouge-dev:SHA. It needs every job above and base.yml's jobs
 dev-x86_64 and dev-aarch64 (dev.yml: both installer disks, the arm64 start
 and its Release file); the move copies the whole index. The rule is the same.
 
+The version tag (D194, task T325). With VERSION (1.<UTC date>.<N> of the
+run's commit, from base.yml's plan job), the image is also tagged
+REF:VERSION, before the moving tag moves (artifacts first, the moving name
+last), when this run may move the tag at all (the rule above: main, every
+job passed) and its decision is not a stop, whether or not the moving tag
+then moves: a run that a newer commit's run overtook is still a published
+build, and gets its version. First the image at DIGEST is read: its
+version label (org.opencontainers.image.version, written by
+os/tools/seal-image; for the dev index, the label of each architecture's
+image) must be VERSION, or the job stops and moves nothing. A version tag
+is never changed: when it already names another image (another run of the
+same commit), it is kept, said, and nothing else is affected.
+
 What it does not cover: a push to the commit's own tag happens in lab.yml
 before the tests (that tag names a commit, not a verdict); and the job can
 fail after the copy (its check that the tag holds the digest), which leaves
@@ -54,6 +71,9 @@ import os
 import re
 import subprocess
 import sys
+
+# A version (D194, task T325): os/files/update/rouge_version.py has the rules.
+VERSION_FORM = re.compile(r"1\.\d{8}\.[1-9]\d{0,9}")
 
 LAB_REQUIRED = ("image-x86_64", "image-products-x86_64", "image-aarch64", "lint-x86_64", "lint-aarch64",
                 "integrity", "integrity-product", "updates", "accounts", "lab")
@@ -162,6 +182,30 @@ def decide(*, digest, on_main, lab, holders):
     return "move", "every commit holding the tag is older: " + ", ".join(sorted(holders))
 
 
+def decide_version(*, go, verdict, version, labels, held):
+    """The version tag: ('write' | 'keep' | 'none' | 'stop', reason).
+
+    go       whether this run may move the tag at all ('go' or 'hold')
+    verdict  the moving tag's decision ('move', 'hold' or 'stop')
+    version  the version given ('' for none)
+    labels   the version label of the image (each image of an index), as read
+    held     the digest the version tag holds now, None if absent, and
+             'same' when it holds this run's digest"""
+    if not version:
+        return "none", "no version given"
+    if go != "go":
+        return "none", "this run may not publish"
+    if verdict == "stop":
+        return "none", "the decision stopped"
+    if not labels or any(l != version for l in labels):
+        return "stop", f"the image's version label is {', '.join(str(l) for l in labels) or 'not there'}, not {version}"
+    if held == "same":
+        return "keep", "the version tag already names this image"
+    if held is not None:
+        return "keep", f"the version tag already names another image ({held}): a version is never changed"
+    return "write", "a published build of main"
+
+
 # -- facts ---------------------------------------------------------------------
 
 def run(*cmd, inp=None):
@@ -229,21 +273,42 @@ def facts(sha, digest, main="FETCH_HEAD"):
     return dict(digest=digest, on_main=on_main, lab=lab, holders=holders)
 
 
-def copy_args(profile, ref, digest):
-    """The skopeo copy that points the moving tag at DIGEST."""
+def image_versions(digest):
+    """The version label of the image at REF@DIGEST, or of each image of the
+    index it is: a list (None for an image without one)."""
+    import json
+    r = subprocess.run(["skopeo", "inspect", "--raw", "--retry-times", "3", *tls(), f"docker://{REF}@{digest}"],
+                       capture_output=True)
+    if r.returncode:
+        raise Unknown(f"reading {REF}@{digest}: {r.stderr.decode('utf-8', 'replace').strip()[-300:]}")
+    top = json.loads(r.stdout)
+    kids = [m["digest"] for m in top.get("manifests", [])] if "manifests" in top else [digest]
+    out = []
+    for d in kids:
+        c = run("skopeo", "inspect", "--raw", "--config", "--retry-times", "3", *tls(), f"docker://{REF}@{d}")
+        if c.returncode:
+            raise Unknown(f"reading the config of {REF}@{d}: {c.stderr.strip()[-300:]}")
+        out.append(((json.loads(c.stdout).get("config") or {}).get("Labels") or {}).get("org.opencontainers.image.version"))
+    return out
+
+
+def copy_args(profile, ref, digest, tag=None):
+    """The skopeo copy that points the moving tag (or TAG) at DIGEST."""
     return ["skopeo", "copy", "--retry-times", "3", "--preserve-digests", *(["--all"] if profile.copy_all else []),
             *[f"--{side}-{o[2:]}" for o in tls(ref) for side in ("src", "dest")],
-            f"docker://{ref}@{digest}", f"docker://{ref}:{profile.tag}"]
+            f"docker://{ref}@{digest}", f"docker://{ref}:{tag or profile.tag}"]
 
 
-def move(digest):
+def move(digest, tag=None):
+    """Point the moving tag (or TAG) at DIGEST, and read it back."""
+    tag = tag or TAG
     if rehearsal_ref(REF):
-        r = run(*copy_args(PROFILE, REF, digest))
+        r = run(*copy_args(PROFILE, REF, digest, tag))
         if r.returncode:
             raise Unknown(f"copy: {r.stderr.strip()[-300:]}")
-        now = manifest_digest(TAG)
+        now = manifest_digest(tag)
         if now != digest:
-            raise Unknown(f"after the copy the tag holds {now}, not {digest}")
+            raise Unknown(f"after the copy {tag} holds {now}, not {digest}")
         return
     token = os.environ.get("GH_TOKEN")
     if not token:
@@ -253,14 +318,14 @@ def move(digest):
     if r.returncode:
         raise Unknown(f"login: {r.stderr.strip()}")
     try:
-        r = run(*copy_args(PROFILE, REF, digest))
+        r = run(*copy_args(PROFILE, REF, digest, tag))
         if r.returncode:
             raise Unknown(f"copy: {r.stderr.strip()[-300:]}")
     finally:
         run("skopeo", "logout", "ghcr.io")
-    now = manifest_digest(TAG)
+    now = manifest_digest(tag)
     if now != digest:
-        raise Unknown(f"after the copy the tag holds {now}, not {digest}")
+        raise Unknown(f"after the copy {tag} holds {now}, not {digest}")
 
 
 def rehearsal_ref(ref):
@@ -410,6 +475,29 @@ def self_test():
         got = absent(err)
         fails += got != want
         print(f"{'ok  ' if got == want else 'FAIL'} registry error {err[:50]!r}: {'absent' if got else 'unknown, stops'}")
+    # The version tag (T325).
+    V = "1.20261222.2787"
+    dv = lambda **k: decide_version(**dict(dict(go="go", verdict="move", version=V, labels=[V], held=None), **k))  # noqa: E731
+    for name, got, want in (
+            ("version: a published build gets its version tag", dv(), "write"),
+            ("version: also when a newer commit holds the moving tag", dv(verdict="hold"), "write"),
+            ("version: none for a run that may not publish (a branch, a failed job)", dv(go="hold"), "none"),
+            ("version: none when the decision stopped", dv(verdict="stop"), "none"),
+            ("version: none without a version", dv(version=""), "none"),
+            ("version: an image labelled otherwise stops", dv(labels=["0.1"]), "stop"),
+            ("version: an index with one image labelled otherwise stops", dv(labels=[V, "1.20261222.2786"]), "stop"),
+            ("version: an image without the label stops", dv(labels=[None]), "stop"),
+            ("version: no image read stops", dv(labels=[]), "stop"),
+            ("version: already on this image: kept", dv(held="same"), "keep"),
+            ("version: on another image: kept, never changed", dv(held=D(9)), "keep")):
+        expect(name, got, want)
+    for v, want in (("1.20261222.2787", True), ("0.1", False), ("1.20261222.0", False), ("1.2026122.5", False)):
+        got = bool(VERSION_FORM.fullmatch(v))
+        fails += got != want
+        print(f"{'ok  ' if got == want else 'FAIL'} version form: {v} {'accepted' if got else 'refused'}")
+    got = copy_args(lab, lab.ref, D(1), V)[-1]
+    fails += got != f"docker://{lab.ref}:{V}"
+    print(f"{'ok  ' if got == f'docker://{lab.ref}:{V}' else 'FAIL'} copy: the version tag {got}")
     print(f"{fails} failed")
     return 1 if fails else 0
 
@@ -421,11 +509,15 @@ def main():
     name = "lab"
     if args[:1] == ["--profile"] and len(args) > 1 and args[1] in PROFILES:
         name, args = args[1], args[2:]
-    if len(args) != 3 or args[0] not in ("move", "check", "rehearse"):
+    if len(args) not in (3, 4) or args[0] not in ("move", "check", "rehearse"):
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
     use_profile(name)
-    mode, sha, digest = args
+    mode, sha, digest = args[:3]
+    version = args[3] if len(args) == 4 else ""
+    if version and not VERSION_FORM.fullmatch(version):
+        print(f"not a version: {version}", file=sys.stderr)
+        return 2
     if mode == "rehearse" and not rehearsal_ref(REF):
         print(f"rehearse writes only to a registry on this machine (LAB_TAG_REF), not {REF}", file=sys.stderr)
         return 2
@@ -457,12 +549,35 @@ def main():
             verdict = "hold"
         else:
             why = why2
+        # The version tag (T325): its facts are read only when it may be
+        # written, so a run that may not publish reads nothing more.
+        labels, held = [], None
+        if version and go == "go" and verdict != "stop":
+            labels, held = image_versions(digest), manifest_digest(version)
+        vdo, vwhy = decide_version(go=go, verdict=verdict, version=version, labels=labels,
+                                   held="same" if held == digest else held)
+        if version:
+            print(f"version tag {REF}:{version}: {vdo} ({vwhy})")
+        if vdo == "stop":
+            verdict, why = "stop", vwhy
     except Unknown as e:
         verdict, why = "stop", str(e)
+        vdo = "none"
     print(f"decision: {verdict} ({why})")
     if verdict == "stop":
         print(f"::error title={tag}::{why}")
         return 1
+    if vdo == "write" and mode in ("move", "rehearse"):
+        try:
+            move(digest, version)
+        except Unknown as e:
+            print(f"::error title={tag}::version tag: {e}")
+            return 1
+        print(f"version_tag=written {REF}:{version} ({digest})")
+    elif vdo == "write":
+        print(f"version_tag=would write {REF}:{version} ({digest})")
+    elif version:
+        print(f"version_tag=not written ({vwhy})")
     if mode in ("move", "rehearse") and verdict == "move":
         try:
             move(digest)

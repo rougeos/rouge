@@ -1,0 +1,98 @@
+---
+id: T584
+title: Launch serving: bounds against one misbehaving local client
+status: in-progress
+owner: launch agent
+area: kit
+created: 2026-12-22
+updated: 2026-12-23T02:42Z
+---
+
+## Goal
+
+From the second outside reader's second look at the launch work (T558): four ways one local process of the same user, not sandboxed, can keep an app's launches from being served. None gives it anything it could not do by killing the app, so they did not hold T558; each is a bound the code's comments claim and does not have.
+
+- Reading a caller looks for a file under the caller's own root with no time limit: a caller whose root never answers holds the serving thread for as long as it lives.
+- The limit on questions about callers is one for all callers, and only refused callers are remembered: a flood of calls from one connection uses it up for everyone.
+- An open is judged on the serving thread for up to ten seconds, and an activate behind it waits past its own two.
+- A start with no window that finds its name held by a process that runs none of the app's code (a start whose calls were refused, waiting its quiet time) is told all is well and ends; the app is then not running.
+
+Also from that look: a message that is no launch at all (a ping, an introspection) to a stopped app's name starts it as a start by hand does, with its window.
+
+## Done when
+
+- [ ] The caller's read is bounded off the serving thread; a caller that was allowed is remembered by its unique name and costs no question again; a check for each
+- [ ] A slow open does not hold an activate past its bound: the design chosen and written first (judging off the serving thread, or one open in flight with the rest refused at once)
+- [ ] A start with no window reaches a process that holds the name without the app's code, and is sent again when that process is ending: the call it uses named with its licence to exist, since it is a new thing a client can ask
+- [ ] A message that is no launch: decided with a measurement of what the bus library lets us see, either noted as a refusal for a start by the bus or written as a limit with its reason
+- [ ] Both outside readers on the serving file as landed, before merging
+
+## Log
+
+- 2026-12-22T23:28Z Read only (the kit coordinator's question, from T558's second review): the bus library gives a connection no way to see a method call that no served object takes.
+  - rune-dbus at the pinned commit 03710ffd, server.rs, dispatch_method_call and invoke_method: Peer and Introspectable are answered inside the library, Properties too, and a call to a path or interface nobody serves is answered UnknownObject or UnknownInterface there; there is no fallback handler, message filter or count. A call with no interface header does reach every interface served at its path.
+  - So seeing a no-launch message would take a patch to our fork (a hook, or a count of calls answered without a handler), or serving an object at the root path.
+- 2026-12-23T00:22Z assigned: launch agent
+- 2026-12-23T00:22Z started
+- 2026-12-23T00:27Z Design sent to the kit coordinator (read from main a26397bb and rune-dbus 03710ffd); no code yet.
+  - 1: a caller in our mount namespace with root / is read from /proc only; any other caller's root is read on a worker within 200 ms, at most 4 stuck.
+  - 2: allowed callers remembered by unique name (bounded map, no watch); at most one question a second per unique name.
+  - 3: the library cannot answer a call later (server.rs). Recommended: a small fork patch for deferred replies; an open judged past 20 ms is deferred, one at a time, a second answered Busy and retried by the launcher.
+  - 4: a new call, com.rougeos.Launch.KeepRunning(), for kept apps only; same reach as a by-hand start of the unit.
+  - 5: the library cannot show a ping. Proposed: an app that is not kept, started by the bus with no call, waits its quiet time unseen instead of opening a window.
+  - Steps S1 (1, 2), S2 (4, 5), S3 (3), each with its checks.
+- 2026-12-23T00:28Z The coordinator, 2026-12-23: the launch agent's design read and agreed, with one change. In three steps, each landing alone.
+  - Step 1, nothing new for a client: a caller in our own root is recognized from /proc alone, with no read under the caller's root; any other caller's root is read on a bounded worker (200 ms), with a cap on reads stuck in the kernel, and the same cap for the judge's threads. Allowed callers are remembered by their unique bus name in a bounded map, with no watch on the bus; a caller refused without being remembered is asked about at most once a second.
+  - Step 2: an app that is not kept, started by the bus with no call in 250 ms, serves its name for its quiet time with none of its code run, then ends; a late real launch is still taken. So a ping or an introspection no longer opens a window. A kept app's stub, at the end of its quiet time, goes on as a windowless start instead of ending.
+  - Step 3: a reply answered later, as a small patch on our fork's bus library, so that an open judged slowly no longer holds an activate; one such open at a time, a second answered busy and retried by our launcher. Both outside readers read the serving file at this step's head before it lands.
+  - The coordinator's change: the agent proposed a new call for a start with no window that meets a stub. Ruled out: it is one more thing any local process can ask, where the kept stub going on at its quiet time's end cures the same case with nothing added.
+  - Kept as a written limit: the shared rate of 100 questions a second to the bus.
+- 2026-12-23T00:28Z Design read by the kit coordinator (#3356): 1, 2, 3 (as the last step, a fork patch) and 5 as proposed; 4 changed: no new call; a kept app's stub goes on windowless at the end of its quiet time, counted from the first refused call.
+  - Read: today the quiet time IS pushed back by each refused call (Shared::decided sets Refused(now)); S2 fixes it.
+  - Branch kit/t584-serving-bounds from main; S1 begins.
+- 2026-12-23T00:35Z S1 committed on kit/t584-serving-bounds (0a5b35dc5, [skip ci]); remote job 20261223-003500-057a started.
+  - A caller in our mount namespace with root / is read from /proc alone; any other caller's root is looked under on a thread within 200 ms (ROOT_READ_WITHIN), refused com.rougeos.Launch.Stalled past it.
+  - One count of stuck reads for the app (new kit_core::stuck): the judging of opens and the reads of roots together, cap 4.
+  - Verdicts keep allowed callers (with their group), refused ones, and ones refused unread for 1 s; 256 each, the oldest forgotten; forgetting never allows.
+  - Checks: launches.serving.* (ours-from-proc, not-dumpable, one-connection-flood, chroot, own-namespace, root-stalls, stuck-cap, stuck-come-back); kit-core unit cases.
+- 2026-12-23T00:38Z S1 job 20261223-003500-057a at 0a5b35dc5: launches 82 PASS / 4 FAIL, kit-core 93/94.
+  - Passed: serving.ours-from-proc, not-dumpable (UnknownCaller, in words), one-connection-flood (2 questions for 300 calls in 1.5 s; another caller's activate taken meanwhile), stuck-come-back.
+  - Failed: chroot, own-namespace, root-stalls, stuck-cap: this container allows no user namespace (unshare EPERM), so the check's caller could not make a root of its own. One unit case used a file where a folder was meant.
+  - Fixes (f1fd7ed6d): the decision is kit_core::launch::is_our_root, with its unit case; the check chroots as the container allows and reports a root the machine cannot make as UNJUDGED; a chroot holding /.flatpak-info is refused Sandboxed.
+  - Job 20261223-003850-f038 started, with a probe of the container's user and rights.
+- 2026-12-23T00:39Z The coordinator, 2026-12-23, from the agent's status on step 1: on the build machine 82 checks passed; the four that need a caller with a root of its own could not be made there (the container refuses a user namespace), so they are being reshaped and will print unjudged where the machine cannot make such a caller. The coordinator's rule: they are judged on at least one architecture of the hosted run before step 1 lands.
+  - Confirmed by the agent in the code on main: each refused call pushed the quiet time back, so one client could keep a kept app's start waiting for good. Step 2 counts it from the first refused call.
+- 2026-12-23T00:40Z Coordinator (#3373): the lines needing a caller with a root of its own must be judged on at least one hosted architecture before step 1 lands.
+  - Done (87e85c65b): root-stalls, stuck-cap and stuck-come-back now use a checks' hook, KIT_TEST_FOREIGN_COMM (test-hooks only): a caller of that process name has its real root looked under as if not ours, so the bound and the stuck count are judged on any machine.
+  - chroot, chroot-sandbox and own-namespace still need a real root; where the machine refuses, they are UNJUDGED and print what it lets a process make (uid, chroot, user and mount namespaces).
+  - Stopped my queued job 20261223-003850-f038 (superseded by this commit); job 20261223-004018-a564 started.
+- 2026-12-23T00:41Z Coordinator (#3375): chroot and chroot-sandbox must be judged on the hosted run; own-namespace may stay unjudged there, its real case to be judged in the image's test (the coordinator asks the base system's coordinator), and T584 stays open until it is.
+  - opens.md says so as it stands today (eec17e652).
+- 2026-12-23T00:53Z S1 job 20261223-004018-a564 at 87e85c65b: passed. kit-core 95/95; addon and typecheck OK; launches 84 PASS / 0 FAIL in 56 s.
+  - serving.root-stalls (refused Stalled at 209–211 ms), stuck-cap (the fifth refused at once, and an open refused naming the earlier reads), stuck-come-back: PASS through the hook.
+  - chroot, chroot-sandbox, own-namespace: UNJUDGED; this container runs as uid 501 with no capabilities (no chroot, no user or mount namespace).
+  - Docs since: eec17e652 (what is checked where), 52fdaf642 (Files declares, present tense). Branch head 52fdaf642.
+- 2026-12-23T01:21Z Real-root lines judged once in an OrbStack machine (rouge-de-ts, arm64, kernel 7.2.12), as the coordinator ruled (#3417, #3419): the hosted run's own test-hooks module (kit-bin-ARM64, run 51212780034), no hook set, the app as the person, callers given roots of their own through a root helper under sudo and dropped back.
+  - chroot: root link the folder, looked under, taken. chroot-sandbox: looked under, Sandboxed.
+  - own-namespace: ns link differs, root reads /, looked under, taken.
+  - own-namespace-sandbox (pivot_root to a tmpfs whose /.flatpak-info only that namespace sees): root reads /, looked under, Sandboxed.
+  - Removed afterwards: the 69 MB module, node_modules (164 MB), the bundle; the scripts' text sent to the coordinator (#3421).
+- 2026-12-23T01:21Z The coordinator, 2026-12-23: step 1's hosted run 51212780034 (52fdaf642) read: green on arm64 and macOS, 0 FAIL; the serving lines pass (a stalled root refused at 201 ms each, the fifth stuck read refused at once, one connection's flood costing 2 questions). Its x86_64 half was started after.
+  - No hosted runner can make a caller with a root of its own (no chroot, no namespace there), so the three lines that need one were unjudged on it, as on the build machine.
+  - They were judged once on a real kernel instead, in a Linux machine with root on the development Mac (arm64), with the hosted run's own module and no test hook: a caller in a chroot is looked under and taken; a chroot holding the sandbox's file is refused Sandboxed; a caller in a mount namespace of its own, whose root reads '/', is looked under and taken; and the same with the sandbox's file visible in its namespace only (the case the two-link rule exists for) is refused Sandboxed. Four of four, the app's own trace saying 'looked' for each.
+  - The real Flatpak case stays the image's (T591).
+- 2026-12-23T01:36Z The coordinator, 2026-12-23: step 1's second hosted run (51216665544, for the x86_64 half) failed on arm64 before x86_64 started, on two lines of the power check that count wakeups in an app at rest: 2 wakeups each, both in the JavaScript engine's own threads. Not this branch's: the same check failed the sound follow-up's run earlier tonight, and its fix is on that branch. Order now: the sound follow-up lands first, main is merged into this branch, one run with both architectures.
+- 2026-12-23T01:55Z Main (ed7230fc, with the power check's fix) merged into the branch: head 327376c4b, [skip ci]; the coordinator starts the run on both architectures.
+- 2026-12-23T02:36Z The coordinator, 2026-12-23: step 1 landed on main as aaa818af (one signed commit, 9 files), on hosted run 51222974688 read by the coordinator: both architectures and macOS green, 0 FAIL, the serving lines passing (ours-from-proc, not-dumpable, one-connection-flood, root-stalls at 201 ms, stuck-cap, stuck-come-back).
+  - The three lines that need a caller with a root of its own stay unjudged on hosted runners, which let no process make one; they were judged once in a Linux machine with root on the development Mac, four of four.
+  - Step 2 goes on; the OS and apps coordinators are told.
+- 2026-12-23T02:37Z S2 committed (d6a16047c, after merging main with step 1 landed as aaa818af): the quiet time from the first refused call; a kept app's waiting start goes on windowless at its end; a start with no call for an app that is not kept opens nothing and waits the same; changes.md and opens.md say it, with the step 1 New line.
+  - Checks: from-bus.no-call-opens-nothing, no-call-then-taken, no-launch.{by-hand,ping,introspect,properties}, quiet-from-first, kept-stub-goes-on.
+  - Remote job 20261223-023744-36b0 started.
+- 2026-12-23T02:40Z S2 job 20261223-023744-36b0 at d6a16047c: 88 PASS / 3 FAIL, kit-core 95/95; all three failures the checks' own.
+  - no-call-opens-nothing read an evaluated note of an earlier start of the same app.
+  - from-bus.refused and quiet-end read the starts and statuses that the new no-launch checks had left on the same app.
+  - The new behaviour passed: no-launch by hand, ping, introspect, properties (NoCall, status 0 at about 2.3 s); quiet-from-first (2045 ms with two refused); kept-stub-goes-on; no-call-then-taken.
+  - Fixed (ac1a9cd7c): an app of their own for the no-launch checks; only new notes counted. Job 20261223-024038-fbce started.
+- 2026-12-23T02:42Z S2 job 20261223-024038-fbce at ac1a9cd7c: passed. kit-core 95/95; addon and typecheck OK; launches 91 PASS / 0 FAIL / 3 UNJUDGED (the real-root lines, as agreed) in 71 s.
+  - ci.md's launches time updated (41baf51b3, docs only). Head 41baf51b3, ready for the hosted run.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T20:15Z
+updated: 2026-12-23T02:26Z
 ---
 
 ## Goal
@@ -22,8 +22,8 @@ It waits for the framework's launch step; the desktop's coordinator says when th
 
 ## Done when
 
-- [ ] The three files installed for Files from its declaration
-- [ ] The list of system apps in the image, with Files alone
+- [x] The three files installed for Files from its declaration
+- [x] The list of system apps in the image, with Files alone
 - [ ] The image test passes on both architectures
 
 ## Log
@@ -69,3 +69,29 @@ It waits for the framework's launch step; the desktop's coordinator says when th
 - 2026-12-22T20:14Z Commit 5 of the review fix (signed, not pushed): G8's window readings come from windows.py's new 'checked' form ({ok, error, windows}); a failed reading fails the check, and each 'no Files window' needs another session window in the same reading. G7's windows() is unchanged: no G7 assertion passes on a failed reading (its empty-list cases fail or get stricter). Python parse, test_harness (40) and the stand-in run of G8's static script pass; windows.py run against stand-in sockets: no socket, a good reply and a refusal give ok false, true, false, and the plain form still prints the list or [].
 - 2026-12-22T20:14Z The review fix above is commit 433a19d1 on base/files (the previous entry's 'Commit 5' should read that).
 - 2026-12-22T20:15Z Coordinator: read the fix commit 433a19d1 (the test file only, +66 -25, signed): G8's window readings go through a checked reading that is true only when the compositor answered ok with its list; the two no-window assertions also need another window of the session in the same reading; the comparisons after the launches need good readings and exactly one Files window. I checked the one thing that could make it always fail: the compositor at the pinned commit does answer the windows command with ok true (control.rs). G7 did not have the hole, by the agent's reading
+- 2026-12-22T20:46Z Coordinator: the desktop's early-close fix is on main as 2eaf47ee (kit T569, read by the desktop coordinator in its run 51158887700). The agent moves the branch's pin to it, one commit on top. After that the branch waits only for main's x86_64 cache entries (main's run 51089909796, attempt 2, in its build step since about 20:15Z)
+- 2026-12-22T23:26Z Stalled about 2.5 hours after the pin commit 8b2ef15d (20:51Z), with the ExecStart check's change in apps/files.bst uncommitted and nothing logged; stopped and resumed by the coordinator. Now: the tolerant checks, then the pin to dda277c7.
+- 2026-12-22T23:26Z Coordinator: the agent stalled at 20:51Z, eleven seconds after its pin commit (8b2ef15d), with a change to the Files element uncommitted and nothing logged; nothing of its was running in the build machine. Found at 23:25Z, when I checked on it instead of waiting for its report: two and a half hours lost, and my watch's limit for this task (180 minutes) was too long to catch it. Stopped and resumed with its context. Its remaining work: the tolerant checks, and the pin once more to dda277c7, the desktop's launch-unit fix (kit T579: the generated unit is a bus service with its bus name), on main since 23:25Z
+- 2026-12-22T23:28Z Commit 52e0451a (signed): Files' element reads the unit's ExecStart by its parts (start, --app, --bundle, --windowless as a word; other arguments are the generator's), asks for no Type=, and requires a BusName= line, if any, to be com.rougeos.Files.
+  - Checked on the generated unit and 11 altered copies: as generated, --from-bus appended, and Type=dbus with BusName=com.rougeos.Files pass; a wrong or doubled BusName, no --windowless, --windowless=yes, two or no ExecStart, an app elsewhere and another program fail.
+  - G8's wait after sign-in now ends on owner == MainPID and active/running. Parse and test_harness (40) pass.
+  - Next: the pin to dda277c7.
+- 2026-12-22T23:29Z Pin to dda277c7: git refs of the six elements moved; now the Cargo sources' digests through bst source fetch in the OrbStack machine, under the shared lock (a few minutes expected).
+- 2026-12-22T23:32Z Commit 0627cc9f (signed): the six elements pinned to dda277c7.
+  - Cargo digests unchanged (no lock changed in the range; fetch and a fresh vendoring through track gave the same values; git refs set back).
+  - By-hand build at dda277c7 passes every step; the desktop entry and the bus file are byte-identical to before; the unit now says Type=dbus and BusName=com.rougeos.Files, and the element's new check accepts it.
+  - The menu bar's piece file now carries 'keys = system' (T555); launcher.bst checks it. The bar's surface is 126 pt with 28 reserved and clear below: G7's reading of the bar (first non-black row in the middle column, windows' tops under it) is unchanged by that.
+  - Self-tests pass (test_harness 40, own-elements 54, ci-plan, service-check-test 110/2 skipped, test_node_modules, lab-tag); bst show of the new elements resolves on aarch64 and x86_64.
+- 2026-12-22T23:32Z Coordinator: read the two last commits on base/files (52e0451a the checks made tolerant of the generator's unit, 0627cc9f the six elements pinned to dda277c7; both signed, not pushed). The branch is complete as far as it can be without a run:
+  - Files' unit at this pin is a bus service with its bus name (the generated unit quoted in the agent's report); the element accepts any unit type and checks the bus name when present; G8 waits for the name's owner to be the unit's main process with the unit active and running.
+  - The menu bar's piece gains 'keys = system' at this pin (the bar takes the system keys); the launcher element checks that line.
+  - A finding about our crate source, for later: 'bst source fetch' does not recompute a crate digest when the vendored crates are already cached, so a stale digest can pass; the pin move used 'bst source track' and set the refs back.
+  - Waits for main's x86_64 cache entries; then one full run. For that run to show: G8 under the new unit type (running at sign-in, a launch reaching the same process, nothing left after the session stops), and G7's reading of the bar unchanged
+- 2026-12-22T23:37Z Commit 8a537aa6 (signed): G7 reads the menu bar's bottom at a quarter of the screen's width (x 320 of 1280), clear of the bar's pill under its middle 368 points (T555); criterion and evidence say so.
+  - Safe at that column: the bar's text is its start (menu and app name, short for Tasks and the demo) and its end; nothing under its 28 points there; below it, the background's gradient (no wallpaper on the image; darkest #3d4a5c) or a window's light top; the strip is at the bottom.
+  - Parse and test_harness (40) pass.
+- 2026-12-22T23:38Z Coordinator: read 8a537aa6 (G7 reads the bar's bottom at a quarter of the screen's width, clear of the bar's pill; signed, not pushed). Accepted. The branch's head for its run is 8a537aa6
+- 2026-12-23T02:22Z Coordinator: the combined branch's full run 51215608652 (base/next 44ab366e) is green on every job: both images, the product images, lint on both architectures, the five account jobs, the five update jobs, the six integrity jobs and the two product ones; read job by job, and the graphics job's log for G7, G8 and G9. G8 passed all its checks: the generated files are the installed ones (root's, 644), the unit is of type dbus under BusName=com.rougeos.Files, Files runs at sign-in in its unit in app.slice with no window and owns its name, an Activate opens one window in the same process, a second Activate reaches the same process and the one window, a folder outside its Home is declined with no window, a folder of its Home opens one window and one saved row. G7 passed with the menu bar read at a quarter of the width. Merged to main as its own merge; spec 32 says where the list of system apps is
+- 2026-12-23T02:26Z checked: The three files installed for Files from its declaration
+- 2026-12-23T02:26Z checked: The list of system apps in the image, with Files alone
+- 2026-12-23T02:26Z Coordinator: items 1 and 2 ticked from G8's evidence. Item 3 stays open: G8 ran on x86_64 only (no integrity job runs on aarch64); on aarch64 the image and lint are green and the element's own build checks passed. To close it: the same checks by hand on the aarch64 dev image in a VM on the Mac, with the next dev image
