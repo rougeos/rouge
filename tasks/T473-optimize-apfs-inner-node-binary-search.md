@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-23T12:54Z
+updated: 2026-12-23T14:51Z
 ---
 
 ## Goal
@@ -25,3 +25,5 @@ Follow up on two non-blocking DoS worst-case items accepted during T462 outside 
   - Tightened DEFAULT_MAX_BLOCK_CACHE_BYTES from 16 MiB to 4 MiB with FIFO eviction, pre-allocated exact bytearray(usize) and freed rsrc before bytes(out) in decompress_decmpfs(), and freed camera daemon buffer immediately after scan.
   - Verified 63/63 fwextract unit tests PASS (including inner-node entry-call sublinear regression test, cache eviction test, and 4 MiB zlib-rsrc tracemalloc peak < 24 MiB test).
   - Verified live on bare-metal M1: full Wi-Fi+BT+ISP+Touch ID dry-run extracted 37 files in 628.52 ms with 45.62 MiB peak RSS (nearly 3x under 128M MemoryMax).
+- 2026-12-23T14:51Z OS coordinator: read. The search and the smaller cache are right as written.
+  - One test is asked: the new search gives the same results as the old walk over random trees, the first and last keys included.

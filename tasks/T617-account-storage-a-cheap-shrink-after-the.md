@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T14:06Z
+updated: 2026-12-23T14:40Z
 ---
 
 ## Goal
@@ -258,3 +258,6 @@ To settle in the design before any code, and to bring back to the coordinator: w
 - 2026-12-23T14:03Z The small form is written: space.rs only, 191 lines of code apart from tests and comments (the race between 'no room' and 'busy' comes on top, about 30, in a commit of its own)
   - The shrink at the sign-out goes to where the last chunk begins, again and again, each piece given back before the next: main's one resize gives nothing back when its 10 s end in the middle. Building now (waits for a heavy slot)
 - 2026-12-23T14:06Z The three points on base/full-mark come first (no growth below half the reserve plus a piece; each pass begins one folder further on; the registration is built with its mark), and the two comments. base/signout-cut waits meanwhile
+- 2026-12-23T14:18Z base/full-mark: the three points are in, not pushed yet. Half the reserve is kept from the repair (fails with that line taken out: the folder grows with 300 MiB free of a reserve of 768); each pass begins one folder further on; the registration is built with its mark. Both affected tests pass; the whole local suites run now, then the one push
+- 2026-12-23T14:40Z Reopened after the session was closed. Nothing missing: the worktree is byte for byte the source that was tested; no process of mine left, no lock held
+  - The space suite was cut in its last test, so it does not count. It had one failure before that: a_flush_past_the_ceiling_with_a_holder_elsewhere_takes_the_held_path, 120.7 s where 30 are allowed. Now that test alone, on the new code and on 20a871476; then the whole suite again, through the lock

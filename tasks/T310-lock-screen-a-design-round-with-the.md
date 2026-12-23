@@ -5,7 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T14:03Z
+updated: 2026-12-23T14:22Z
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -318,6 +318,7 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-23T14:01Z owner: Much better. I think we're good for this iteration. Ship it.
 - 2026-12-23T14:01Z agent, state: seen
 - 2026-12-23T14:01Z agent, state: settled as iteration 32, thank you; the checks, the merge with main and the landing come next, through the coordinator
+- 2026-12-23T14:22Z agent: After the merge with main, the bar at the top right has the same material as every menu and bar, so it takes a little of the scene's color, and its Wi-Fi icon is the system's new drawing. Everything else on the resting screen is the same to the pixel; Open Preview shows it at once, with no build to wait for.
 
 ## Done when
 
@@ -491,3 +492,12 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - Next, phase 2: the crossing from gold to a wallpaper drawn again, the checks, the merge with main, one job on the build machine.
 - 2026-12-23T14:03Z The crossing from the gold to a wallpaper and back, drawn again since the veil moved: filmed off screen at its real 600 ms. In the middle both are there, blurred, and the time is whole. Right both ways.
   - Now merging main, 807 commits.
+- 2026-12-23T14:07Z Main merged (head 473e135a8, pushed with [skip ci]); the type check is clean, nothing built yet.
+  - The lock screen's bar and the dock now have main's material (T061) in place of the old frosted tokens; the coordinator is told, since the owner saw the old one.
+  - A part of its own, lock-screen, in shard 3: the bar, the clock's roll, and new, signing in and locking again in the live entry with the password field focused while the flakes glide. Not run yet.
+  - The settled design is written in design/lock-screen.md; CrossFade's 600 ms and the sizes to come from are in changes.md.
+- 2026-12-23T14:14Z The coordinator's answers: main's material stays (one material everywhere, D226), with a note and two pictures in the thread after the build; one native build on the Mac; the queued job on the build machine is stopped, and a hosted run of 473e135a8 takes its place, arm64 and macOS.
+  - The build and the run are started. Nothing is pushed while the run goes.
+- 2026-12-23T14:22Z The native build is done (431 s) and the merged entry is drawn from it, scale 2, light and dark.
+  - Against the approved picture, every pixel that differs is inside the bar at the top right: main's material, and main's new Wi-Fi icon (T676). The owner has a note in the thread, no question.
+  - The hosted run and the build machine's job with five faults put in on purpose are still going.

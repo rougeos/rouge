@@ -1,70 +1,51 @@
 # SPDX-License-Identifier: MIT
 # /usr/lib/systemd/system/rouge-apple-biometrics.service
 #
-# Non-root system service exposing Apple Silicon Touch ID over D-Bus as
-# `io.rouge.Biometrics` (/io/rouge/Biometrics), speaking directly to Linux
-# 7.4.0's `/dev/sep-bio` v5 ioctl interface.
-#
-# Activated on demand via `/usr/share/dbus-1/system-services/io.rouge.Biometrics.service`
-# (with `ConditionPathExists=/dev/sep-bio`), so there is no `[Install]` section
-# or `multi-user.target.wants` symlink.
-
+# Root-only Apple Silicon Touch ID Varlink service (com.rougeos.Biometrics),
+# modeled directly on os/services/example/units/rouge-example.service
+# (os/docs/service.md). Socket-activated by rouge-apple-biometrics.socket;
+# stopped before suspend so no pre-sleep capture or cache survives sleep.
 [Unit]
-Description=Rouge Apple Silicon Biometrics Service (io.rouge.Biometrics)
-# Order after dbus, udev, and Apple firmware extraction.
-After=dbus.service systemd-udevd.service rouge-apple-fwextract.service
-Requires=dbus.service
-ConditionPathExists=/dev/sep-bio
+Description=Rouge Apple Silicon Biometrics Service (com.rougeos.Biometrics)
+Requires=rouge-apple-biometrics.socket
+After=rouge-apple-fwextract.service rouge-apple-biometrics.socket
+Conflicts=sleep.target
+Before=sleep.target
 
 [Service]
-Type=dbus
-BusName=io.rouge.Biometrics
 ExecStart=/usr/libexec/rouge/variants/apple/biometrics
-Restart=on-failure
-RestartSec=2s
-# Bound stop latency until proper interruptible shutdown wake-up is implemented (follow-up T477).
-TimeoutStopSec=5s
-
-# Runs as dedicated non-root system user `rouge-apple-biometrics` (UID/GID 851)
-# with zero Linux capabilities:
-# - udev sets root:rouge-apple-biometrics (0660 on /dev/sep-bio, 0440 on /dev/sep-bio-rearm)
-# - rouge-apple-7.4.0-rev2 (T470) relies on /dev/sep-bio device permissions for
-#   enroll/delete ioctls while keeping /dev/sep-bio-rearm and key ops CAP_SYS_ADMIN-only.
+# Dedicated system user with fixed UID/GID 851 (os/files/services/users).
 User=rouge-apple-biometrics
 Group=rouge-apple-biometrics
+UMask=0077
+# Zero Linux capabilities (paired with rouge-apple-7.4.0-rev2 / T470).
 CapabilityBoundingSet=
 AmbientCapabilities=
 NoNewPrivileges=yes
-UMask=0077
-
-# Strict device allowlist: /dev/null (required by systemd for StandardInput=null
-# under DevicePolicy=strict), /dev/sep-bio (rw), and /dev/sep-bio-rearm (r).
-# Nonces use getrandom(2) directly; no /dev/urandom access is granted.
-DevicePolicy=strict
-DeviceAllow=/dev/null rw
-DeviceAllow=/dev/sep-bio rw
-DeviceAllow=/dev/sep-bio-rearm r
-
-# Filesystem & kernel sandboxing (modeled on os/docs/service.md).
-# Caller identity uses dbus-daemon's ProcessFD + PIDFD_GET_INFO + cgroupfs inode
-# walk with zero /proc/<pid> reads, so ProtectProc=invisible works cleanly.
+# Read-only filesystem, no home directories, private /tmp.
+# PrivateDevices=yes is omitted because this service accesses /dev/sep-bio;
+# DevicePolicy=closed restricts device access strictly to /dev/sep-bio.
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
+DevicePolicy=closed
+DeviceAllow=/dev/sep-bio rw
+# No network, no other IPC, no keyrings of others.
 PrivateNetwork=yes
 IPAddressDeny=any
 RestrictAddressFamilies=AF_UNIX
 PrivateIPC=yes
 RemoveIPC=yes
-InaccessiblePaths=-/dev/shm -/dev/mqueue
 KeyringMode=private
+# Kernel knobs, modules, logs, control groups, clock, host name.
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
 ProtectControlGroups=yes
 ProtectClock=yes
 ProtectHostname=yes
-ProtectProc=invisible
+# Only processes in /proc. Not ProtectProc=invisible: rouge-peer reads the
+# caller's /proc/PID/cgroup, which ProtectProc=invisible hides.
 ProcSubset=pid
 RestrictNamespaces=yes
 RestrictRealtime=yes
@@ -72,12 +53,13 @@ LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
-SystemCallFilter=~@mount @swap @reboot @module @raw-io @debug @privileged @resources @keyring @ipc @chown @setuid userfaultfd
+SystemCallFilter=~@privileged @resources
 SystemCallErrorNumber=EPERM
-
-# Disable core dumps.
 LimitCORE=0
-
-# Resource bounds: main D-Bus thread + at most 1 capture worker thread.
-MemoryMax=32M
-TasksMax=8
+# Bounds: 1 accept thread + 1 signal watcher + 1 capture worker + 16 serving
+# threads (Slots::new(8, 8)) = 19 threads.
+MemoryMax=64M
+TasksMax=24
+TimeoutStopSec=12s
+Restart=on-failure
+RestartSec=1

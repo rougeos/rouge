@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T13:53Z
+updated: 2026-12-23T14:22Z
 ---
 
 ## Goal
@@ -27,3 +27,4 @@ Measured in Mac performance review T835: cold variant=apple kernel misses cost 8
   - The cold runs come from GitHub's rule that a branch restores only its own entries and main's, and main had none. Today no variant kernel is saved anywhere.
   - What changes: the name covers only what the kernel is built from, and a run of the variant's job alone has its own queue, so it can run on main without pushing out another run. After each merge that changes the kernel I start that run on main once.
   - Checked: no other entry's name moves; three non-kernel files leave the name alone, five kernel inputs move it.
+- 2026-12-23T14:22Z Coordinator: landed on main (90595aa35). The first run that keeps the kernel for every branch is 51354791917.

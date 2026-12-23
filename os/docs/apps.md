@@ -63,6 +63,16 @@ A unit does not set `PrivateTmp=`. In a user's manager that puts the app, and al
 
 The refusal is right: the ceiling cannot tell root's files from anyone's there. So no app has it, Files included, though Files starts nothing yet: it is the app that will open files in others. It can come back once the desktop's opener starts apps through the person's service manager, outside the app's namespace.
 
+## Work that should finish before the session ends
+
+An app that copies, exports or uploads tells the login service so, for as long as the work runs (T859). Then the desktop can ask the person before a sign-out, a restart or a shutdown: finish first, or end now.
+
+- When the work begins: `Inhibit("shutdown", name, text, "block-weak")` on `org.freedesktop.login1`. The text says what is running, in the person's language: "Copying 214 photos". Any program of any account can read it, so it never holds the name of a file, a folder, a disk or a person.
+- When it ends: close the file descriptor that the call returned. If the app crashes, the line goes with it.
+- One line for all the work of an app, not one for each file. No line while nothing runs.
+
+It is a question and not a guarantee. When the person chooses to end, the app gets SIGTERM and then its unit's limit (5 s for an app on our framework, 90 s by default for others), and a power cut asks nobody: the work must be safe to stop at any moment. An app on our framework does this through the framework once it offers it (T858) and does not call the login service itself. The rules of the desktop's side are in [specs/34-session.md](../../specs/34-session.md), section 5.
+
 ## The folders of an installed app
 
 A Flatpak's files are in `~/apps/<id>/` (T756; `FLATPAK_APP_DATA_DIR=~/apps/{id}` and patch `os/patches/flatpak/0005`). An app of the image does not have these yet: only `data/`, which Files makes itself, and the temporary folder above.
