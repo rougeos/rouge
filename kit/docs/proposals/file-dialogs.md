@@ -71,8 +71,8 @@ request. The asking app chooses the end of that path and can use it again (tried
 ### What Files gets in its code
 
 Decided by the kit coordinator on 2026-12-23: one `AbortSignal` for each request, each request delivered
-once, and an answer after a cancellation dropped by the service. **The types below are proposed,** for the
-kit and apps coordinators to agree on before they are built (T845, T659).
+once, and an answer after a cancellation dropped by the service. The types below fit Files' own module, as the
+apps coordinator said the same day (T845, T659). **Nothing of them is built.**
 
 ```ts
 /** Files registers this once, before its first render, as `onLaunch`. Returns what removes it. */
@@ -147,13 +147,19 @@ export type FileAnswer =
   promises: a dialog that Files lost would then be listed for ever.
 - **Requests that come before Files has registered** wait for it, as launches do. A request opens no ordinary
   window and is no launch, so `onLaunch` hears nothing.
-- **`FilePath`** is that of `@rouge-kit/apps`: text, or bytes for a name that is not text.
+- **A request that Files cannot draw yet fails:** `choose` rejects, and the asking app gets response 2. Files
+  never answers it in part or as another kind. At first that is `saveSeveral`, until Files can show the
+  folder, the names, those that are taken and every new name before the person confirms.
+- **An Open that allows several** may be answered with one file, which is all that Files' first version picks.
+- **`FilePath`** is that of `@rouge-kit/apps`: text, or bytes for a name that is not text. The service passes
+  `folder`, `file` and `names` byte for byte. `filter` is an index in the request's own list, both ways.
 - **`paths`** holds one path for a save, and for `saveSeveral` one for each name, in the same order. Files may
   have changed a name, when the folder has a file called that already.
 - **Which rights the app gets** is the service's to say (section 10), so the request does not carry it.
-- **Left out for now:** the extra menus an app may ask for in the dialog (the portal's `choices`, such as an
-  encoding). The service answers them with the values they came with. Open With is a request of its own,
-  with step 2.
+- **It lives in `@rouge-kit/apps`,** though Files alone uses it (the kit coordinator, 2026-12-23).
+- **Left out at first** (the same): the extra menus an app may ask for in the dialog (the portal's `choices`,
+  such as an encoding). The service answers them with the values the app sent. The package's README says so
+  when this is built. Open With is a request of its own, with step 2.
 
 ## 4. Telling a hung Files from a slow person
 
@@ -210,8 +216,8 @@ The numbers are a first guess, to be set by a measurement of Files under load.
   bounded, cleaned before it is shown, and shown as the app's words. A suggested name is one name, never
   a path.
 - **How many:** 4 waiting requests for one app and 16 in all; one more ends at once.
-- **What Files answers** is checked before it goes back: one file unless several were asked for, and only
-  `file:` addresses. For Open With, only an app that the portal offered.
+- **What Files answers** is checked before it goes back: one file unless several were asked for, for
+  `saveSeveral` as many as there are names, and only `file:` addresses. For Open With, only an app that the portal offered.
 
 ## 7. The dialog above the asking window (T664)
 
