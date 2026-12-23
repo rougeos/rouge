@@ -263,9 +263,9 @@ enum Request {
     /// something keeps the screen on; `keepers`, the surfaces that ask and are
     /// counted; `stops`, the apps the person stopped (awake.rs).
     TestIdle,
-    /// Where units and apps are looked up from now on (awake.rs, `Places`), and
-    /// the control group each program that connects is taken to be in.
-    TestUnits { groups: std::path::PathBuf, entries: std::path::PathBuf, group: Option<String> },
+    /// Where apps are looked up from now on (awake.rs, `Places`), and the
+    /// control group each program that connects is taken to be in.
+    TestUnits { entries: std::path::PathBuf, group: Option<String> },
     Close { id: u64 },
     /// `frames` frames of the whole scene drawn in full, each waited for:
     /// their times (headless only); `reblur`: every material blurred again
@@ -1037,8 +1037,8 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             let (keepers, stops) = state.awake.report();
             json!({"ok": true, "wakes": wakes, "asked": asked, "awake": awake, "keepers": keepers, "stops": stops})
         }
-        Request::TestUnits { groups, entries, group } => {
-            state.awake.places = crate::awake::Places { groups, entries, group };
+        Request::TestUnits { entries, group } => {
+            state.awake.places = crate::awake::Places { entries, group };
             json!({"ok": true})
         }
         Request::TestQuietOver => {

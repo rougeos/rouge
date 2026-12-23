@@ -980,11 +980,11 @@ shares no build with the renderer.
   - The piece says back, one line each, `{"awake":"stop","id":"…"}` or `{"awake":"allow","id":"…"}`. There is
     no answer but the next state line. A stop for an app that asks for nothing now does nothing. An app
     that is stopped can be allowed at any time.
-  - A stop is for the app, not for a window: it holds for all of its windows and connections, and for
-    what it starts while it runs, until the person allows the app again or the app has quit: none of its
-    programs is connected, no sandbox of its is open, and nothing runs in the units it was seen in (16
-    of them are remembered). A unit whose control group the kernel says is empty has ended, also while
-    the group is still there, as a slice's may be. A stop outlives a restart of the piece.
+  - A stop is for the app, not for a window: it holds for all of its windows and connections, until the
+    person allows the app again or the last connection of the app to the desktop has gone. Nothing else
+    is looked at: an app that closes everything and comes back has quit, for the person, and if it asks
+    again it is in the list again. A new connection that is taken before the end of the old one is seen
+    keeps the stop, one taken after it does not. A stop outlives a restart of the piece.
   - One app has 64 surfaces that ask, at most; one more is not counted.
   - It is about the screen only. A closed lid and the person's own Sleep win, whatever an app asked.
 - **The control socket** is a development and test tool, off unless `--control` is given. It is
@@ -1004,7 +1004,7 @@ shares no build with the renderer.
   `test_scroll`, `test_axis` (one axis frame sent as given, past the feel: the toolkit check's,
   `test/toolkits/`, docs/toolkits.md), `test_hold`, `test_focus` (the keyboard on a window by its id, mapped or not) and
   `test_idle` (how often the timer for an unused machine woke, how many requests there are) and
-  `test_units` (where units and apps are looked up, for `src/awake.rs`) answer only on
+  `test_units` (which unit programs are in and where apps are looked up, for `src/awake.rs`) answer only on
   the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`.
 
   | Request | Answer |

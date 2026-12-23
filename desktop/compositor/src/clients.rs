@@ -411,11 +411,8 @@ fn take<S: Listening>(socket: &S, app: Option<&Arc<App>>, state: &mut Comp) -> i
             },
         };
         let Some(peer) = state.peers.one_more(key) else { continue };
-        let unit = process.and_then(|pid| awake::unit_of(&stream, pid, &state.awake.places));
-        if let Some(unit) = &unit {
-            state.awake_connects(unit);
-        }
-        let data = ClientState { peer: Some(peer), app: app.cloned(), unit, ..ClientState::default() };
+        let app_by_unit = process.and_then(|pid| awake::app_by_unit(&stream, pid, &state.awake.places));
+        let data = ClientState { peer: Some(peer), app: app.cloned(), app_by_unit, ..ClientState::default() };
         if let Err(e) = state.dh.insert_client(stream, Arc::new(data)) {
             tracing::warn!("client: {e}");
         }

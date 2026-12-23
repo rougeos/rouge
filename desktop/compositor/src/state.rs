@@ -1922,9 +1922,9 @@ pub struct ClientState {
     pub peer: Option<Arc<crate::clients::Peer>>,
     /// The app it is, for one from a sandbox's socket (sandbox.rs).
     pub app: Option<Arc<crate::sandbox::App>>,
-    /// The unit it ran in when it connected, for a program of the person's
-    /// whose unit is named after an app of the image (awake.rs).
-    pub unit: Option<Arc<crate::awake::Unit>>,
+    /// The app of the image that the unit it ran in when it connected is named
+    /// after, for a program of the person's (awake.rs).
+    pub app_by_unit: Option<String>,
     /// The log says that a request of its to keep the screen on is not
     /// counted (awake.rs).
     pub not_counted: AtomicBool,
