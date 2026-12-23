@@ -277,6 +277,10 @@ export async function launch({ bundle, dev, css, size, single = false, thread, t
   // The first size and the title bar: a flag, then the declaration (kit.size, kit.titleBar).
   const win = windowOf(decl, { size, titleBar }, process.env.KIT_TITLE_BAR);
   const [w, h] = win.size;
+  // A size asked of this start wins over the one the app gives its window's content
+  // (`<Window initialContentSize>`, packages/react/src/reconciler.ts).
+  if (size !== undefined) process.env.KIT_SIZE_ASKED = "1";
+  else delete process.env.KIT_SIZE_ASKED;
   if (decl.runsWithoutWindow) {
     // The interface thread runs Node's loop through the window's state, which such an app gives
     // up while it has no window (docs/threads.md).

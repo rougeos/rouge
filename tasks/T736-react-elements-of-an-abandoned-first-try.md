@@ -1,11 +1,11 @@
 ---
 id: T736
 title: React: elements of an abandoned first try are never given back
-status: in-progress
+status: done
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:06Z
+updated: 2026-12-23T15:00Z
 ---
 
 ## Goal
@@ -49,3 +49,8 @@ Not known yet: whether other abandoned renders (an interrupted transition, an er
 - 2026-12-23T14:06Z Waiting for joint run 1223r, not on main yet. Nothing is left for me to do here unless the run is red.
   - I read the joint tree's reconciler.ts and it is right: 2,400 random updates, no element that was never sent reached the release of bytes, and no count fell below what is held.
   - A correction to my last entry: an off-screen picture is not left blank by an early drop. Off-screen pictures do not draw image elements yet (docs/pictures.md, Not yet). The bytes kept after the last window closes are T811.
+- 2026-12-23T15:00Z done
+
+## Result
+
+On main as 93f8d278a, with T811. Run 51347768497, green on arm64, x86_64 and macOS, read by the coordinator; main equals the tested tree.

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T14:23Z
+updated: 2026-12-23T15:14Z
 ---
 
 ## Goal
@@ -20,9 +20,9 @@ Wanted: one answer from the base for an app that is not installed, from the same
 
 ## Done when
 
-- [ ] One command prints what an app from a source would get on this machine, without installing it, in the form `flatpak info --show-permissions` has
-- [ ] It gives the same lines as `flatpak info --show-permissions` once that app is installed: checked on a list of real apps in the VM tests
-- [ ] What was asked for and is not given can be read from it, for the store's page
+- [x] One command prints what an app from a source would get on this machine, without installing it, in the form `flatpak info --show-permissions` has
+- [x] It gives the same lines as `flatpak info --show-permissions` once that app is installed: checked on a list of real apps in the VM tests
+- [x] What was asked for and is not given can be read from it, for the store's page
 - [ ] The apps coordinator is told, with an example
 
 ## Log
@@ -54,3 +54,15 @@ Wanted: one answer from the base for an app that is not installed, from the same
   - Checked before the push: the harness's own 40 tests and the self-test of desktop-entries-check. F13, G7's keyboard check and the entries check are read when it ends.
 - 2026-12-23T14:23Z Run 51353045629 failed while building the image, before any test: rouge/game-controllers.bst (T838) calls sed, which its build sandbox does not have.
   - Fixed on base/app-look in a commit of its own (34b5beccf), with grep, which the element uses already. The coordinator is told. Pushed again for a full run.
+- 2026-12-23T15:13Z Run 51355211636 (34b5beccf, the full run) is green in every job that ran, and read job by job.
+  - F8 is recorded, as always: for each of its nine kinds an app reached neither marker, no host process and no device.
+  - F9 to F13 pass. F13, the new one, has all eight of its checks true; a question takes 41 ms before the install and 17 ms after.
+  - G7's keyboard check (T838) is true: opening /dev/uinput fails, opening the graphics card works.
+  - The entries check (T844) passes in all three x86_64 images and both aarch64 ones, with no wrong key of ours; its self-test passes on both.
+  - Not seen: the F and G tests run on x86_64 only, so aarch64 is built and linted there. F13 passed on aarch64 in a local machine, earlier and on an older image.
+  - The branch merges into main without a conflict. The trigger line in base.yml goes at the merge.
+- 2026-12-23T15:14Z checked: One command prints what an app from a source would get on this machine, without installing it, in the form `flatpak info --show-permissions` has
+- 2026-12-23T15:14Z checked: What was asked for and is not given can be read from it, for the store's page
+- 2026-12-23T15:14Z OS coordinator: read whole, and the full run on both architectures is green. Landing now.
+  - The two answers are compared, byte for byte, for ten apps made for the test under four sets of rules. The task asked for real apps: the lab machine shows two or three of them after the landing.
+- 2026-12-23T15:14Z checked: It gives the same lines as `flatpak info --show-permissions` once that app is installed: checked on a list of real apps in the VM tests

@@ -185,6 +185,39 @@ fn a_list_is_built_at_its_place_and_shown_by_op() {
 }
 
 #[test]
+fn a_node_is_brought_into_view_by_op() {
+    let mut t = Tree::default();
+    // With the change that adds it: the op names a node of the same batch.
+    apply(&mut t, r#"[["c",1,"scroll",{"horizontal":true}],["c",2,"view",{"id":"column"}],["a",1,2,0],["rv",2],["rv",9]]"#);
+    assert_eq!(t.take_effects(), vec![Effect::Reveal("column".into())]);
+}
+
+#[test]
+fn the_first_focusable_in_a_node() {
+    let none_hidden = |_| false;
+    let mut t = Tree::default();
+    // The op is answered whatever the node, also one that is gone.
+    apply(&mut t, r#"[["ff",9,4]]"#);
+    assert_eq!(t.take_effects(), vec![Effect::FocusFirst(9, 4)]);
+    assert_eq!(t.first_focusable(9, &none_hidden), None);
+    // A title, then a button that says it takes none, a disabled one, and a focusable list
+    // holding a button: the list, in document order (`ev` 1 is a press).
+    apply(&mut t, r#"[["c",1,"view",{}],["c",2,"text",{}],["c",3,"view",{"ev":1,"focusable":false}],["c",4,"view",{"disabled":true}],
+        ["c",5,"view",{"ev":1}],["c",6,"view",{"focusable":true}],["c",7,"view",{"ev":1}],
+        ["a",0,1,0],["a",1,2,0],["a",1,3,0],["a",1,4,0],["a",4,5,0],["a",1,6,0],["a",6,7,0]]"#);
+    assert_eq!(t.first_focusable(1, &none_hidden), Some(6));
+    assert_eq!(t.first_focusable(7, &none_hidden), Some(7));
+    assert_eq!(t.first_focusable(2, &none_hidden), None);
+    // Nothing inside an element that is disabled or hidden, asked of it or from within it.
+    assert_eq!(t.first_focusable(5, &none_hidden), None);
+    assert_eq!(t.first_focusable(1, &|id| id == 6), None);
+    assert_eq!(t.first_focusable(7, &|id| id == 6), None);
+    // A field and a range control (`ev` 4096) take it with nothing said.
+    apply(&mut t, r#"[["c",8,"input",{}],["c",10,"view",{"ev":4096}],["a",0,8,0],["a",0,10,0]]"#);
+    assert_eq!((t.first_focusable(8, &none_hidden), t.first_focusable(10, &none_hidden)), (Some(8), Some(10)));
+}
+
+#[test]
 fn a_list_that_follows_its_end_opens_there_and_reports_new_records() {
     use kit_core::props::ScrollPlace;
     let mut t = Tree::default();
