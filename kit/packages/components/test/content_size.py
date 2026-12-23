@@ -23,6 +23,8 @@ points of room (1456 by 836 less 8 at each end), at scale 1 and 2, on both paint
 - `content-size.again.*`: another size given to a window that is shown: nothing moves.
 - `content-size.one-after-another.*`: windows of one process, one after another: each at its own
   document's size, and one with none at the app's first size, not the window's before it.
+- `content-size.released.*`: in that case, what the app told our compositor for a window goes
+  before the window does (shape.py, `outlived`).
 - `content-size.windowless.*`: the same in an app that runs with no window and then opens one.
 - `content-size.flag.*`: `--size` wins.
 - `content-size.slow-compositor.*`: a compositor whose first answer to the window comes 2 s late,
@@ -42,7 +44,7 @@ where a missing one is a FAIL. Linux:
     python3 packages/components/test/content_size.py     # after building test/app/contentSize.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, re, shutil, signal, struct, subprocess, sys, tempfile, threading, time
+import contextlib, json, os, re, shutil, signal, struct, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -51,7 +53,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from behaviour import check, failures  # noqa: E402
 from kitapp import App  # noqa: E402
 from painter import COMPOSITOR, ask, wait_for  # noqa: E402
-from shape import Proxy  # noqa: E402
+from shape import OBJECT, REQUEST, Proxy, outlived  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "contentSize.mjs")
 FIRST, MIN = (920, 620), (500, 320)
@@ -90,10 +92,6 @@ SIZE_FLAG = {"flag": "1000x700"}
 # How long after the first frame the last thing the fixture does has happened.
 LASTS_S = {"late-long": 2.2, "again": 0.8, "one-after-another": 3 * 1.2 + 0.6}
 FEW = ("normal", "small", "big-camera", "late-short", "one-after-another")
-
-# A request as either of the libraries' own tracing writes it: `wl_surface#23.commit()`, `wl_surface@23.commit()`.
-REQUEST = re.compile(r"->\s+(\w+)[@#](\d+)\.(\w+)\s*\(([^\n]*)\)")
-OBJECT = re.compile(r"(\w+)[@#](\d+)")
 
 
 def windows(log):
@@ -246,25 +244,24 @@ def drawing_thread_s(pid):
 
 def slow_compositor(folder, painter, where, session):
     proxy = LateProxy(os.path.join(session.rt, f"late-{painter}"), os.path.join(session.rt, session.name), KIT_SECTION["id"], ANSWERS_LATE_S)
-    a = start(folder, painter, {**session.env, "WAYLAND_DISPLAY": f"late-{painter}", "CONTENT_SIZES": "864x540", "WAYLAND_DEBUG": "client"})
     try:
-        named = proxy.named.wait(60)
-        time.sleep(0.6)
-        before = drawing_thread_s(a.p.pid)
-        time.sleep(1.0)
-        used = drawing_thread_s(a.p.pid) - before
-        # The drawing thread answers this one itself: it is free, and not stopped somewhere.
-        at = time.monotonic()
-        a.inspect.call("drawn", ids=["cs-content"])
-        answers_s = time.monotonic() - at
-        shown_early, waited = any(windows(a.err_path)), bool(proxy.held) and not proxy.answered.is_set()
-        shown = wait_for(lambda: any(windows(a.err_path)) or a.p.poll() is not None, 30, 0.05) and a.p.poll() is None
-        time.sleep(SETTLE_S)
-        seen = [sorted(set(w), key=w.index) for w in windows(a.err_path)]
-        check(f"content-size.slow-compositor.{where}", named and waited and not shown_early and bool(shown) and seen == [[(880, 592)]] and used < RESTS_WITHIN_S and answers_s < FREE_WITHIN_S,
-              {"frames": seen, "shown_before_the_answer": shown_early, "drawing_thread_s_of_1": round(used, 2), "drawing_thread_answers_in_s": round(answers_s, 3), "still_waiting_after_it": waited})
+        with started(f"content-size.slow-compositor.{where}", folder, painter, {**session.env, "WAYLAND_DISPLAY": f"late-{painter}", "CONTENT_SIZES": "864x540", "WAYLAND_DEBUG": "client"}) as a:
+            named = proxy.named.wait(60)
+            time.sleep(0.6)
+            before = drawing_thread_s(a.p.pid)
+            time.sleep(1.0)
+            used = drawing_thread_s(a.p.pid) - before
+            # The drawing thread answers this one itself: it is free, and not stopped somewhere.
+            at = time.monotonic()
+            a.inspect.call("drawn", ids=["cs-content"])
+            answers_s = time.monotonic() - at
+            shown_early, waited = any(windows(a.err_path)), bool(proxy.held) and not proxy.answered.is_set()
+            shown = wait_for(lambda: any(windows(a.err_path)) or a.p.poll() is not None, 30, 0.05) and a.p.poll() is None
+            time.sleep(SETTLE_S)
+            seen = [sorted(set(w), key=w.index) for w in windows(a.err_path)]
+            check(f"content-size.slow-compositor.{where}", named and waited and not shown_early and bool(shown) and seen == [[(880, 592)]] and used < RESTS_WITHIN_S and answers_s < FREE_WITHIN_S,
+                  {"frames": seen, "shown_before_the_answer": shown_early, "drawing_thread_s_of_1": round(used, 2), "drawing_thread_answers_in_s": round(answers_s, 3), "still_waiting_after_it": waited})
     finally:
-        a.stop()
         proxy.close()
 
 
@@ -272,12 +269,39 @@ def start(folder, painter, env, size=None, args=()):
     return App(bundle=BUNDLE, size=size, n=0, painter=painter, cwd=folder, args=args, env={"KIT_NEW_INSTANCE": "test", **env})
 
 
+def said(a):
+    """The last the app wrote, the libraries' own tracing of the display's protocol aside."""
+    lines = [l.strip()[:300] for l in open(a.err_path, errors="replace")]
+    return [l for l in lines if l and not re.search(r"\b(wl|xdg|wp|zwp|zxdg|rouge)_\w+[@#]\d+", l)][-10:]
+
+
+def ended(a, within=5.0):
+    """How the app ended (its status; below 0, the signal that ended it), or that it did not."""
+    try:
+        return {"status": a.p.wait(within)}
+    except subprocess.TimeoutExpired:
+        return "no: it is still running"
+
+
+@contextlib.contextmanager
+def started(name, folder, painter, env, size=None, args=()):
+    """The app, stopped at the end. One that is gone when it is asked something (its socket refuses,
+    its process is not there) is a FAIL of `name` that says how it ended, and the next case runs."""
+    a = start(folder, painter, env, size, args)
+    try:
+        yield a
+    except (OSError, ValueError) as e:  # no answer, or half of one
+        check(name, False, {"error": f"{type(e).__name__}: {e}", "ended": ended(a), "stderr": said(a),
+                            "frames": [sorted(set(w), key=w.index) for w in windows(a.err_path)]})
+    finally:
+        a.stop()
+
+
 def run(folder, case, painter, where, env, session=None):
     """One case: the sizes of every frame of every window, and at the end the window's place and
     its content's size."""
     given, want, content = CASES[case]
-    a = start(folder, painter, {**env, **given, "WAYLAND_DEBUG": "client"}, SIZE_FLAG.get(case), ARGS.get(case, ()))
-    try:
+    with started(f"content-size.{case}.{where}", folder, painter, {**env, **given, "WAYLAND_DEBUG": "client"}, SIZE_FLAG.get(case), ARGS.get(case, ())) as a:
         shown = wait_for(lambda: any(windows(a.err_path)) or a.p.poll() is not None, 60, 0.05) and a.p.poll() is None
         time.sleep(LASTS_S.get(case, 0) + SETTLE_S)
         seen = [sorted(set(w), key=w.index) for w in windows(a.err_path)]
@@ -300,9 +324,10 @@ def run(folder, case, painter, where, env, session=None):
             ok = ok and inside and (w, h) == seen[-1][0]
         check(f"content-size.{case}.{where}", ok, {
             "document": given["CONTENT_SIZES"], "frames": seen, "wanted": want, "content": drawn, "content_wanted": content, "placed": placed,
-            **({} if ok else {"stderr": [l.strip()[:200] for l in open(a.err_path, errors="replace") if "wl_" not in l and "xdg_" not in l and "wp_" not in l][-6:]})})
-    finally:
-        a.stop()
+            **({} if ok else {"ended": ended(a, 0), "stderr": said(a)})})
+        if session and len(seen) > 1:
+            asked = outlived(a.err_path)
+            check(f"content-size.released.{where}", min(asked["made"].values()) >= len(seen) and not asked["kept"] and not asked["late"], {"windows": len(seen), **asked})
 
 
 def release_to_first_frame(folder, painter, env, sizes):
