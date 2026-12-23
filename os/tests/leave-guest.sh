@@ -49,6 +49,7 @@ restart)
 after)
     PASSWORD=$pw rouge-accounts signin $u >/dev/null; echo "signin $?"
     echo "asked $(journalctl -b -1 -o cat --no-pager -t lv1 | awk '/^asked/{t=$2} END{print t}')"
+    echo "told $(head -1 $f/stubborn.told)"
     echo "stubborn $(tail -1 $f/stubborn)"
     echo "stubborn-lines $(awk 'NF != 2 || $1 != NR {bad++} END {print NR, bad + 0}' $f/stubborn)"
     echo "saved $(seq 1 200000 | cmp - $f/saved >/dev/null 2>&1 && echo whole || ls $f/saved* 2>&1 | tr '\n' ' ')"
