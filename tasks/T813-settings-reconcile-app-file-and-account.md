@@ -5,8 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T13:26Z
-blocked: Generated List and Settings boundary review is complete. Waiting for coordinated x86_64 results, with live account measurements separate in T803.
+updated: 2026-12-23T13:37Z
 parent: T802
 ---
 
@@ -51,3 +50,5 @@ Keep programs, shared runtimes, account data and cache savings distinct. A missi
 - 2026-12-23T13:25Z blocked: Generated List and Settings boundary review is complete. Waiting for coordinated x86_64 results, with live account measurements separate in T803.
 - 2026-12-23T13:26Z OS confirmed T803 will report complete, partial or unmeasured coverage with reasons for programs, app data, caches, retained data and shared runtimes. Settings can total each complete part. It must keep unmatched bytes separate.
   - An account program and its image copy can coexist. Show their locations and which copy starts. The T813 calculation accepts reconciled input. The service fields and live conversion will follow the T803 proposal.
+- 2026-12-23T13:36Z blocked: Held edd4e9393 after the OS clarification. It adds installed estimates to allocated data. The example 10 GB plus 64 GB cannot be presented as a single amount of disk usage. Commissioned the T831 correction and new tests. The current shared run covers only the earlier calculation.
+- 2026-12-23T13:37Z unblocked: Correcting the independent calculation with the T803 clarification and T831 generated cases on a new, isolated branch. The earlier hosted results cover only the old arithmetic.

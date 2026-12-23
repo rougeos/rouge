@@ -145,6 +145,15 @@
 //!                                                "ok K", K the titles set
 //!   exit N REASON                                REASON on standard error, then exit with status N
 //!   has GLOBAL                                   "yes" or "no": whether the global is offered
+//!   number GLOBAL                                the global's number, 0 when it is not offered
+//!   idle-ask NAME MS [input]                     ext_idle_notify_v1 (T764): a notice after MS with nobody at
+//!                                                the machine (input: counting input alone); the manager is
+//!                                                destroyed at once, the notice outlives it
+//!   idle-told NAME                               what it was told, with the ms since it was asked for:
+//!                                                "idled 412 resumed 640 ..." ("-": nothing)
+//!   idle-drop NAME                               the notice destroyed
+//!   keep-awake on|off                            zwp_idle_inhibit_manager_v1 on the window's surface: one
+//!                                                more object; every one destroyed
 //!   material state                               rouge_material_v1's manager bound (once): "drawn D", the
 //!                                                last state told (or "drawn none")
 //!   material win|popup rects X Y W H R [...]     set_rects on the surface's material object (made on first
@@ -290,6 +299,11 @@ use wayland_client::{
     },
 };
 use wayland_protocols::{
+    ext::idle_notify::v1::client::{
+        ext_idle_notification_v1::{self, ExtIdleNotificationV1},
+        ext_idle_notifier_v1::ExtIdleNotifierV1,
+    },
+    wp::idle_inhibit::zv1::client::{zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1, zwp_idle_inhibitor_v1::ZwpIdleInhibitorV1},
     wp::pointer_gestures::zv1::client::{
         zwp_pointer_gesture_hold_v1::{self, ZwpPointerGestureHoldV1},
         zwp_pointer_gestures_v1::ZwpPointerGesturesV1,
@@ -462,6 +476,8 @@ struct State {
     /// 64 kept.
     order: Vec<&'static str>,
     activated: bool,
+    /// Each notice (`idle-ask`): when it was asked for, and what it was told.
+    idle: std::collections::HashMap<wayland_client::backend::ObjectId, (Instant, Vec<String>)>,
 }
 
 /// A pointer frame's axis events, gathered for one line of the probe log.
@@ -619,6 +635,8 @@ fn main() {
     // Drags started (`drag`): their sources and devices, kept alive.
     let mut drags = Vec::new();
     let mut layers: std::collections::HashMap<String, (WlSurface, ZwlrLayerSurfaceV1)> = Default::default();
+    let mut notices: std::collections::HashMap<String, ExtIdleNotificationV1> = Default::default();
+    let mut keepers: Vec<ZwpIdleInhibitorV1> = Vec::new();
     let args: Vec<String> = std::env::args().collect();
     let (input_fd, mut output): (OwnedFd, Box<dyn std::io::Write>) = match args.get(1).map(String::as_str) {
         Some("--connect") => {
@@ -1872,6 +1890,42 @@ fn main() {
                 let found = cx.globals.contents().with_list(|l| l.iter().any(|g| g.interface == *name));
                 (if found { "yes" } else { "no" }).to_string()
             }
+            ["number", name] => {
+                cx.globals.contents().with_list(|l| l.iter().find(|g| g.interface == *name).map_or(0, |g| g.name)).to_string()
+            }
+            ["idle-ask", name, ms, input @ ..] => {
+                let m: ExtIdleNotifierV1 = cx.globals.bind(&cx.qh, 2..=2, ()).expect("ext_idle_notifier_v1");
+                let (seat, ms) = (cx.state.seat.clone().unwrap(), ms.parse().unwrap());
+                let asked = Instant::now();
+                let n = if input == ["input"] { m.get_input_idle_notification(ms, &seat, &cx.qh, ()) } else { m.get_idle_notification(ms, &seat, &cx.qh, ()) };
+                m.destroy();
+                cx.state.idle.insert(n.id(), (asked, Vec::new()));
+                notices.insert(name.to_string(), n);
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["idle-told", name] => {
+                cx.roundtrip();
+                let told = &cx.state.idle[&notices[*name].id()].1;
+                if told.is_empty() { "-".into() } else { told.join(" ") }
+            }
+            ["idle-drop", name] => {
+                notices.remove(*name).unwrap().destroy();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["keep-awake", "on"] => {
+                let m: ZwpIdleInhibitManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("zwp_idle_inhibit_manager_v1");
+                keepers.push(m.create_inhibitor(&win.as_ref().unwrap().surface, &cx.qh, ()));
+                m.destroy();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["keep-awake", "off"] => {
+                keepers.drain(..).for_each(|k| k.destroy());
+                cx.roundtrip();
+                "ok".into()
+            }
             ["layer", name, layer, w, h, rgb, opts @ ..] => {
                 use zwlr_layer_shell_v1::Layer as L;
                 use zwlr_layer_surface_v1::{Anchor, KeyboardInteractivity as K};
@@ -2608,6 +2662,22 @@ impl Dispatch<wayland_client::protocol::wl_data_source::WlDataSource, ()> for St
 delegate_noop!(State: ignore WpPresentation);
 delegate_noop!(State: ZxdgDecorationManagerV1);
 delegate_noop!(State: ZwlrLayerShellV1);
+delegate_noop!(State: ExtIdleNotifierV1);
+delegate_noop!(State: ZwpIdleInhibitManagerV1);
+delegate_noop!(State: ZwpIdleInhibitorV1);
+
+impl Dispatch<ExtIdleNotificationV1, ()> for State {
+    fn event(st: &mut Self, n: &ExtIdleNotificationV1, ev: ext_idle_notification_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        let word = match ev {
+            ext_idle_notification_v1::Event::Idled => "idled",
+            ext_idle_notification_v1::Event::Resumed => "resumed",
+            _ => return,
+        };
+        if let Some((asked, told)) = st.idle.get_mut(&n.id()) {
+            told.push(format!("{word} {}", asked.elapsed().as_millis()));
+        }
+    }
+}
 
 impl Dispatch<ZwlrLayerSurfaceV1, ()> for State {
     fn event(st: &mut Self, ls: &ZwlrLayerSurfaceV1, ev: zwlr_layer_surface_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {

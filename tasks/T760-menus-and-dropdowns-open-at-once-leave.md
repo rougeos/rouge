@@ -5,7 +5,9 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:45Z
+updated: 2026-12-23T13:37Z
+waiting: the owner
+preview: canvas kit/t760-round: Menus: how they leave (compare)
 ---
 
 ## Goal
@@ -18,12 +20,23 @@ A menu whose place is taken by another one goes at once, as when moving along a 
 
 Popovers appear and leave with the spring, as the preview the owner said yes to showed. Tooltips and dialogs stay as they are.
 
+## Thread
+
+- 2026-12-23T13:18Z agent, iteration 1: The preview is ready: menus that leave with the standard exit. Press Open Preview on this task.
+  - Two cases, each with the real menus: what we recommend on the left, the other way on the right.
+  - 1. A select: open it and choose another size. The old list fades while the button already shows the new word, so the two overlap for about a tenth of a second. We recommend the fade, the same as every menu; on the right it goes at once.
+  - 2. A submenu: open Arrange, rest on Align, choose an edge. The menu and its submenu leave together. We recommend that both shrink a little as they fade, as a menu alone does; on the right they fade in place.
+  - The switch at the top makes the leaving 8 times slower.
+  - What I could not judge: how it feels at the real speed. I have seen it only in still pictures and in numbers.
+  - Not in it yet: a menu bar, where one menu takes another's place. There the old one will go at once.
+  - your turn: for each of the two, left or right?
+
 ## Done when
 
 - [ ] Menus, submenus, dropdowns and selects open at once and leave with the standard exit, drawn inside the window and as their own surface (T535)
 - [ ] A press, a key or a second right-click during the exit acts as if the menu were gone; assistive tools no longer see it
 - [ ] A menu replaced by another one (menu bar, submenu) goes at once
-- [ ] Reduce Motion: no exit
+- [ ] Reduce Motion: the standard's short fade in place, with no change of size
 - [ ] Checks that fail without it, a run read, changes.md, landed
 
 ## Log
@@ -44,3 +57,32 @@ Popovers appear and leave with the spring, as the preview the owner said yes to 
   - Checks, with the real pointer and keyboard: a press on what is behind at the first moment after the close; typing at once after it; a second right-click elsewhere during the fade; the menu bar and submenus replaced at once; Reduce Motion.
   - To look at: the menu's blurred material while it fades.
   - Pages: overlays.md (it says removal is immediate), overlay-surfaces.md section 9, motion.md, changes.md.
+- 2026-12-23T13:03Z The design is written: kit/docs/proposals/menu-exit.md (b84c208d0, on a local branch, not pushed). With the coordinator to read.
+  - A closed menu is gone at once for the pointer, the keys and assistive tools; only its picture fades. The renderer does this already.
+  - A menu that takes another's place goes at once: one rule in the overlay layer, for an opening menu or select only.
+  - To show the owner first: a select's old list fading over its trigger's new label, and a menu closing with its submenu open.
+  - No code until the coordinator says that the adoption is on main.
+- 2026-12-23T13:12Z The coordinator read the design's questions (13:12Z).
+  - When a choice opens a dialog, the menu still fades. Only another menu or select opening makes it go at once.
+  - The owner sees two cases in a preview entry before the checks are written, each with what we recommend: a select's old list over its new label, and a submenu closing with its parent.
+- 2026-12-23T13:17Z preview: canvas kit/t760-round: Menus: how they leave (compare)
+- 2026-12-23T13:18Z The preview is up: kit/t760-round (d83e23b80, local, from main, no Rust changed), entry "Menus: how they leave (compare)". Iteration 1 is in the thread.
+  - Measured off-screen on the real components: opens whole in its first frame; after a choice it fades over about 0.24 s to 96%; opened again while it fades, it is whole at once.
+  - A menu and its submenu do not come apart as they shrink, which the design feared: their overlap goes from 4.6 to 1.5 points, with no gap. The submenu follows the menu's row.
+  - The select: the new word shows through once the old list is at about half strength, 50 ms after the choice, and the old word is gone 90 ms later.
+  - The panel's material fades with it: nothing of it stays behind or drops at the end.
+  - The menus' rule for one that takes another's place is not in this branch: it needs Rust, and waits for the adoption.
+- 2026-12-23T13:19Z The material, measured: the menu's blur fades with the panel. Sharp stripes behind an empty part of it come back evenly (contrast 0 open, 8 at half strength, 25 when gone and just before), with no jump at the end. In the design (kit/docs/proposals/menu-exit.md), with the select's and the submenu's numbers.
+- 2026-12-23T13:21Z Found while looking at a choice that opens a dialog: the fading menu is drawn over the dialog, its scrim and its words (off-screen, slowed 12 times).
+  - The cause, read in the renderer: a leaving element keeps its place by the sibling after it, and the menu that just closed has none, so it is drawn last. A second context menu would open under the first one's fade in the same way; that case is read, not tried.
+  - The design takes a second rule for the overlay layer: overlays are drawn in the order they were opened, the leaving ones too. A few lines of Rust, with the first rule, and a check of its own (menu-exit.under).
+  - A context menu stays where it was drawn while it leaves. All five things to look at are now looked at.
+  - The owner's preview does not show this fault: nothing in it opens over a leaving menu.
+- 2026-12-23T13:36Z The layer's two rules and the exits are written, on kit/t760-layer (fa10db321, pushed, no hosted run yet), from main with the adoption in it. A first run is on the build machine.
+  - Overlays take a number as they open, and the leaving ones keep theirs: each is drawn over the ones that opened before it.
+  - In a batch that opens a menu or a select's list, what it closes goes at once.
+  - The menus' panel leaves with the standard exit; the popover appears and leaves with it.
+  - A check with the real pointer and keyboard, menu-exit, for every line of the task but the owner's two cases, whose answer it does not presume: it holds what we recommend, and changes with the answer.
+  - The owner's preview stays on its own branch, kit/t760-round, with no Rust, so opening it needs no build.
+- 2026-12-23T13:36Z The build machine has 13 jobs before mine, so the first run is a hosted one instead, started by hand on fa10db321 (arm64). It also tells which existing checks meet a menu that is still fading.
+- 2026-12-23T13:37Z The pages are written, in local commits on kit/t760-layer (head 35146c508): overlays.md (Leaving), motion.md, overlay-surfaces.md section 9 (a popup closes at once; why), components.md and an entry in changes.md. They are pushed after run 51345539468 has been read, so that the run stays on the head it checks.
