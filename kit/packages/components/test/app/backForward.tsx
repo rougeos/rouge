@@ -1,7 +1,8 @@
 // The mouse's back and forward buttons (test/back_forward.py, T548): a window with six places,
 // starting at the third, whose Back and Forward are the standard commands; a pad that is dragged,
-// a field, a popover, and a dialog with pages and a Back of its own.
-import { useState, type FC } from "react";
+// a field, a popover, and a dialog with pages and a Back of its own. Its state goes to its log at
+// each change: the inspect tree leaves out what is under an open popover or dialog.
+import { useEffect, useState, type FC } from "react";
 import { Back, CommandScope, CommandWindow, defineShortcuts, Forward, STANDARD_SHORTCUTS, useCommandHandler, useCommandRegistry } from "@rouge-kit/commands";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -20,11 +21,6 @@ const KEYMAP = defineShortcuts([Back, Forward], {
 //
 // Props.
 //
-
-interface OutProps {
-  readonly id: string;
-  readonly v: number;
-}
 
 interface PlacesProps {
   readonly place: number;
@@ -55,18 +51,13 @@ const Field = tiwi.input`
   bg-fill-2
 `;
 
-const Readout = tiwi.text`
+const Details = tiwi.text`
   text-xs
 `;
 
 //
 // Component.
 //
-
-const Out: FC<OutProps> = props => {
-  const { id, v } = props;
-  return <Readout testID={id} role="status" aria-label={`${id}=${v}`}>{`${id}=${v}`}</Readout>;
-};
 
 const Places: FC<PlacesProps> = props => {
   const { place, onGo } = props;
@@ -82,6 +73,9 @@ const App: FC = () => {
   const [drags, setDrags] = useState(0);
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  useEffect(() => {
+    console.error(JSON.stringify({ event: "state", place, page, drags, popover: isPopoverOpen, dialog: isDialogOpen }));
+  }, [place, page, drags, isPopoverOpen, isDialogOpen]);
   return (
     <CommandWindow registry={registry}>
       <Places place={place} onGo={setPlace} />
@@ -92,13 +86,10 @@ const App: FC = () => {
           <Button testID="pop-open" onPress={() => setIsPopoverOpen(true)}>Details</Button>
           <Button testID="dialog-open" onPress={() => setIsDialogOpen(true)}>Dialog</Button>
         </Row>
-        <Out id="out-place" v={place} />
-        <Out id="out-page" v={page} />
-        <Out id="out-drags" v={drags} />
       </Page>
       {isPopoverOpen ? (
         <Popover anchor="pop-open" label="Details" onClose={() => setIsPopoverOpen(false)} testID="pop">
-          <Readout>Details</Readout>
+          <Details>Details</Details>
         </Popover>
       ) : undefined}
       {isDialogOpen ? (

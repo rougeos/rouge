@@ -21,7 +21,7 @@ none.
 
 Exit status: the number of failures; on macOS 1 with a failure, 2 when a check could not be judged,
 else 0."""
-import os, shutil, signal, subprocess, sys, tempfile, time
+import json, os, shutil, signal, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -73,19 +73,20 @@ class Window:
     def node(self, id):
         return find(self.inspect.tree(), id)
 
-    def number(self, id):
-        n = self.node(id)
-        return int(n["label"].split("=", 1)[1]) if n else None
+    def state(self, name):
+        """What the app last said of itself (its log: the tree lacks what is under a popover)."""
+        said = [l for l in self.log().split("\n")[:-1] if l.startswith('{"event":"state"')]
+        return json.loads(said[-1])[name] if said else None
 
-    def becomes(self, id, want):
-        wait_for(lambda: self.number(id) == want, 3)
-        return self.number(id)
+    def becomes(self, name, want):
+        wait_for(lambda: self.state(name) == want, 3)
+        return self.state(name)
 
-    def stays(self, id):
-        """The readout some time after a press that must do nothing."""
+    def stays(self, name):
+        """The state some time after a press that must do nothing."""
         time.sleep(STAYS_S)
         self.inspect.idle(5)
-        return self.number(id)
+        return self.state(name)
 
     def middle(self, id):
         x, y, w, h = self.node(id)["bounds"]
@@ -159,73 +160,80 @@ def click(hand, name):
 
 def judge(a, hand, path):
     said = lambda name, ok, seen: check(f"back-forward.{path}.{name}", ok, seen)
-    hand.move(*a.middle("out-drags"))
+    # Read before anything is open over them.
+    at = {id: a.middle(id) for id in ("pad", "field", "pop-open", "dialog-open")}
+    x, y, _, h = a.node("page")["bounds"]
+    bare = (x + 20, y + h - 20)
+
+    hand.move(*bare)
     seen = {}
     for name, want in (("back", 1), ("forward", 2)):
         hand.down(name)
-        seen[name] = [a.becomes("out-place", want)]
+        seen[name] = [a.becomes("place", want)]
         hand.up(name)
-        seen[name].append(a.stays("out-place"))
+        seen[name].append(a.stays("place"))
     if IS_MAC and seen == {"back": [2, 2], "forward": [2, 2]}:
-        hand.move(*a.middle("pop-open"))
+        hand.move(*at["pop-open"])
         click(hand, "left")
-        if not wait_for(lambda: a.node("pop"), 3):
+        if not a.becomes("popover", True):
             not_judged(f"back-forward.{path}", "no press reached the window", seen)
             return
-        said("buttons", False, seen)
-        return
     said("buttons", seen == {"back": [1, 1], "forward": [2, 2]}, seen)
+    if seen["back"][0] != 1:
+        return
 
-    hand.move(*a.middle("dialog-open"))
+    hand.move(*at["dialog-open"])
     click(hand, "back")
-    seen = {"button": a.becomes("out-place", 1)}
-    hand.move(*a.middle("field"))
+    seen = {"button": a.becomes("place", 1)}
+    hand.move(*at["field"])
     click(hand, "left")
-    seen["focused"] = bool(wait_for(lambda: a.node("field").get("focused"), 3))
+    seen["focused"] = bool(wait_for(lambda: "focused" in a.node("field")["states"], 3))
     click(hand, "back")
-    seen["field"] = a.becomes("out-place", 0)
+    seen["field"] = a.becomes("place", 0)
     said("over", seen == {"button": 1, "focused": True, "field": 0}, seen)
 
     click(hand, "back")
-    seen = {"first": a.stays("out-place")}
+    seen = {"first": a.stays("place")}
     click(hand, "forward")
-    seen["then forward"] = a.becomes("out-place", 1)
+    seen["then forward"] = a.becomes("place", 1)
     said("ends", seen == {"first": 0, "then forward": 1}, seen)
 
-    x, y = a.middle("pad")
+    x, y = at["pad"]
     hand.move(x, y)
     hand.down("left")
     for i in range(1, 6):
         hand.move(x + 4 * i, y)
-    seen = {"moves": bool(wait_for(lambda: a.number("out-drags"), 3))}
+    seen = {"moves": bool(wait_for(lambda: a.state("drags"), 3))}
     click(hand, "back")
-    seen["held"] = a.stays("out-place")
+    seen["held"] = a.stays("place")
     hand.up("left")
-    seen["released"] = a.stays("out-place")
+    seen["released"] = a.stays("place")
     click(hand, "forward")
-    seen["after"] = a.becomes("out-place", 2)
+    seen["after"] = a.becomes("place", 2)
     said("drag", seen == {"moves": True, "held": 1, "released": 1, "after": 2}, seen)
 
-    hand.move(*a.middle("pop-open"))
+    hand.move(*at["pop-open"])
     click(hand, "left")
-    seen = {"open": bool(wait_for(lambda: a.node("pop"), 3))}
+    seen = {"open": a.becomes("popover", True)}
+    a.inspect.idle(5)
     time.sleep(0.3)
-    hand.move(*a.middle("out-drags"))
+    hand.move(*bare)
     click(hand, "back")
-    seen["place"] = a.stays("out-place")
+    seen["place"] = a.stays("place")
     said("popover", seen == {"open": True, "place": 2}, seen)
-    if a.node("pop"):
+    if a.state("popover"):
         click(hand, "left")
-        wait_for(lambda: not a.node("pop"), 3)
+        a.becomes("popover", False)
+        a.inspect.idle(5)
 
-    hand.move(*a.middle("dialog-open"))
+    hand.move(*at["dialog-open"])
     click(hand, "left")
-    seen = {"open": bool(wait_for(lambda: a.node("dlg"), 3))}
+    seen = {"open": a.becomes("dialog", True)}
     a.inspect.idle(5)
     hand.move(*a.middle("dlg"))
     click(hand, "back")
-    seen["page"] = a.becomes("out-page", 1)
-    seen["place"] = a.stays("out-place")
+    seen["page"] = a.becomes("page", 1)
+    seen["place"] = a.stays("place")
     said("dialog", seen == {"open": True, "page": 1, "place": 2}, seen)
 
 
