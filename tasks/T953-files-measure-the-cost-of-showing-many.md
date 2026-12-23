@@ -1,7 +1,7 @@
 ---
 id: T953
 title: Files — Measure the cost of showing many transfers at once
-status: in-progress
+status: done
 owner: Files transfer agent
 area: apps
 created: 2026-12-23
@@ -34,3 +34,9 @@ Measure the queue with and without readers. Separate preparing the selection, do
 - 2026-12-23T18:06Z checked: Rank any measured delays and propose the smallest change that preserves synchronous updates, speeds, identity, per-job actions and Quit. Track an actual fix separately.
 - 2026-12-23T18:07Z Reviewed the timing table and the event loop probe. With four readers and 1,000 jobs, 4,004 full reads built 4,004,000 rows. The 506 ms is cumulative work, with 1.44 ms as the median largest gap when producers yielded.
   - T955 will compare sharing one update across views with reusing rows. Keep the two active jobs’ rate calculations independent of the retained outcomes.
+- 2026-12-23T18:07Z done
+
+## Result
+
+The measurement and follow-up are on main in 899fa72fb. Sharing one queue read across four views reduced the median total for 1,000 simulated transfers from 526 to 152 ms on Linux arm64.
+T955 will compare implementations. These measurements exclude actual disk copying and window rendering.
