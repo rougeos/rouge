@@ -68,6 +68,13 @@ Each entry says what changed, and one of:
   - `passKey(e)` of `@rouge-kit/react` is the call behind it, for an app's own element that takes a
     key only at times.
 
+- **Note. Another picture in the same place is drawn** (T672). An `Image` whose `source` changed
+  while its box kept its size went on showing the old picture; one replaced by a new `Image` with
+  the same `testID` and the same box stayed empty. Both now draw the new picture, from a file and
+  from bytes.
+  - An app that gave each picture a `testID` of its own to get around it may go back to one.
+  - An `Image` that mounts with a picture another one already shows now loads too (`onLoad`).
+
 - **Note. An open on a slow disk no longer holds the app's other launches** (T584, step 3;
   [proposals/opens.md](proposals/opens.md), "A running app"). An open whose paths are not read
   within 20 ms is answered later, when they are (within 10 s as before), and the app takes other

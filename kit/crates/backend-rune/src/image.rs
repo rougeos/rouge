@@ -17,10 +17,15 @@
 //! A box that keeps changing size (a window being resized) is decoded for again once it has been
 //! still for [`ki::RESIZE_SETTLE_MS`]: one timer at most is pending for all pictures ([`arm`]).
 //!
+//! The renderer tells an element its box under the element's key (its test id, in its place), and
+//! again only when the box moves. A node that takes the key and the box of one that has left is told
+//! nothing, so the box last told is kept by key ([`BOXES`]): a new element asks for its picture at
+//! once, for that box, and asks again if the layout then gives it another (T672).
+//!
 //! The pictures, their cache and the elements' entries live on the thread that builds the view.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -34,12 +39,18 @@ use rune::{Align, El, SurfaceFit, Tx, el};
 use crate::HANDLE;
 use crate::view::Host;
 
+/// A box as laid out, in points, and the display's scale.
+type Laid = ([f32; 2], f32);
+
 struct Entry {
     spec: ki::Image,
     key: String,
     listens: u32,
-    /// The box as last laid out, in points, and the display's scale.
-    laid: Option<([f32; 2], f32)>,
+    /// The box as last laid out.
+    laid: Option<Laid>,
+    /// The picture was asked for while the view was built, for the box of the layout before it: a
+    /// box that this layout changes is decoded for at once, not once it has been still.
+    is_early: bool,
     /// When the box last took a size other than the one held.
     moved: Option<Instant>,
     /// The size asked for, in device pixels, and the picture.
@@ -56,6 +67,8 @@ struct Entry {
 
 thread_local! {
     static ENTRIES: RefCell<HashMap<NodeId, Entry>> = RefCell::default();
+    /// The box the renderer last told under each key an image element has.
+    static BOXES: RefCell<HashMap<String, Laid>> = RefCell::default();
     static CACHE: ImageCache = ImageCache::new(Arc::new(wake));
 }
 
@@ -157,11 +170,13 @@ pub fn element(id: NodeId, key: &str, spec: Option<&ki::Image>, listens: u32, ro
     let Some(spec) = spec else { return e };
     let drawn = ENTRIES.with(|m| {
         let mut m = m.borrow_mut();
+        let is_new = !m.contains_key(&id);
         let entry = m.entry(id).or_insert_with(|| Entry {
             spec: spec.clone(),
             key: key.to_string(),
             listens,
-            laid: None,
+            laid: BOXES.with(|b| b.borrow().get(key).copied()),
+            is_early: false,
             moved: None,
             held: None,
             picture: None,
@@ -172,7 +187,7 @@ pub fn element(id: NodeId, key: &str, spec: Option<&ki::Image>, listens: u32, ro
         });
         entry.listens = listens;
         entry.key = key.to_string();
-        let is_other = entry.spec.source != spec.source || entry.spec.fit != spec.fit;
+        let is_other = is_new || entry.spec.source != spec.source || entry.spec.fit != spec.fit;
         // Before the request below, which reads it: a box that keeps its size is not laid out
         // again, so nothing would ask for the new picture later.
         entry.spec = spec.clone();
@@ -184,6 +199,7 @@ pub fn element(id: NodeId, key: &str, spec: Option<&ki::Image>, listens: u32, ro
             entry.reported = false;
             if entry.laid.is_some() {
                 request(entry);
+                entry.is_early = true;
             }
         }
         publish(entry);
@@ -204,19 +220,23 @@ pub fn element(id: NodeId, key: &str, spec: Option<&ki::Image>, listens: u32, ro
     e.pixels_fit(&pixels, renderer_fit(spec.fit)).surface_anchor(h, v)
 }
 
-/// The box of image node `id` was laid out: decode for it now if nothing is held, or once it has
-/// been still for [`ki::RESIZE_SETTLE_MS`] if it has moved past what is held.
+/// The box of image node `id` was laid out: decode for it now if nothing is held or what is held was
+/// asked for before this layout, or once it has been still for [`ki::RESIZE_SETTLE_MS`] if it has
+/// moved past what is held.
 fn laid_out(id: NodeId, size: [f32; 2], scale: f32) {
     ENTRIES.with(|m| {
         let mut m = m.borrow_mut();
         let Some(entry) = m.get_mut(&id) else { return };
+        BOXES.with(|b| b.borrow_mut().insert(entry.key.clone(), (size, scale)));
+        let is_early = std::mem::take(&mut entry.is_early);
         if entry.laid == Some((size, scale)) {
             return;
         }
         entry.laid = Some((size, scale));
-        if entry.held.is_none() && entry.picture.is_none() {
+        let is_outgrown = entry.spec.fit != Fit::None && ki::target(size, scale, entry.held).is_some();
+        if (entry.held.is_none() && entry.picture.is_none()) || (is_early && is_outgrown) {
             request(entry);
-        } else if entry.spec.fit != Fit::None && ki::target(size, scale, entry.held).is_some() {
+        } else if is_outgrown {
             entry.moved = Some(Instant::now());
             arm(Duration::from_millis(ki::RESIZE_SETTLE_MS + 10));
         }
@@ -247,6 +267,10 @@ fn request(entry: &mut Entry) {
     }
     match picture {
         Some(p) => {
+            // One that another element shows is ready now, and its cache wakes nobody for it.
+            if p.is_ready() || p.error().is_some() {
+                wake();
+            }
             entry.state = State::Loading;
             entry.picture = Some(p);
         }
@@ -268,45 +292,46 @@ fn publish(entry: &Entry) {
     }
 }
 
+fn is_alive(h: &Host, id: NodeId) -> bool {
+    h.tree.nodes.get(&id).is_some_and(|n| n.kind == kit_core::protocol::Kind::Image)
+}
+
 /// After each view build: forgets the entries of image nodes that are gone, so their pictures'
 /// handles drop at once and the renderer's decoder skips or stops a decode nobody wants (it holds
 /// a picture weakly), instead of finishing it during the next entry's first frames (T252,
-/// canvas.switch).
+/// canvas.switch). What is kept by key goes with the last element that has the key: a new node may
+/// have taken it in this build. Nothing else forgets an entry, or a node about to be built would
+/// not find the box of the one it replaces.
 pub fn prune(h: &Host) {
     ENTRIES.with(|m| {
         let mut m = m.borrow_mut();
-        if m.is_empty() {
-            return;
-        }
-        m.retain(|id, e| {
-            let alive = h.tree.nodes.get(id).is_some_and(|n| n.kind == kit_core::protocol::Kind::Image);
-            if !alive {
-                if trace() {
-                    eprintln!("kit: image gone {} at {:.1}", e.key, crate::now_ms());
-                }
-                published().lock().unwrap().remove(&e.key);
+        let had = m.len();
+        m.retain(|&id, e| {
+            let alive = is_alive(h, id);
+            if !alive && trace() {
+                eprintln!("kit: image gone {} at {:.1}", e.key, crate::now_ms());
             }
             alive
         });
+        if m.len() == had {
+            return;
+        }
+        let keys: HashSet<&str> = m.values().map(|e| e.key.as_str()).collect();
+        published().lock().unwrap().retain(|k, _| keys.contains(k.as_str()));
+        BOXES.with(|b| b.borrow_mut().retain(|k, _| keys.contains(k.as_str())));
     });
 }
 
-/// The view's thread: settles what the renderer has finished (each element's state, its event),
-/// asks again for boxes that have been still long enough, and forgets nodes that are gone.
+/// The view's thread: settles what the renderer has finished (each element's state, its event)
+/// and asks again for boxes that have been still long enough. A node that has left is passed over;
+/// [`prune`] forgets it.
 /// Whether the view should run again.
 pub fn settle(h: &Host) -> bool {
     let mut changed = false;
     ENTRIES.with(|m| {
         let mut m = m.borrow_mut();
-        m.retain(|id, e| {
-            let alive = h.tree.nodes.get(id).is_some_and(|n| n.kind == kit_core::protocol::Kind::Image);
-            if !alive {
-                published().lock().unwrap().remove(&e.key);
-            }
-            alive
-        });
         for (id, asked, kind) in std::mem::take(&mut *CLASSIFIED.lock().unwrap()) {
-            let Some(e) = m.get_mut(&id).filter(|e| e.asked == asked && e.classifying) else { continue };
+            let Some(e) = m.get_mut(&id).filter(|e| is_alive(h, id) && e.asked == asked && e.classifying) else { continue };
             e.classifying = false;
             let detail = e.picture.as_ref().and_then(|p| p.error()).map(|err| err.to_string()).unwrap_or_default();
             e.state = State::Failed { kind, detail };
@@ -316,7 +341,7 @@ pub fn settle(h: &Host) -> bool {
         }
         let settle_after = Duration::from_millis(ki::RESIZE_SETTLE_MS);
         let mut next: Option<Duration> = None;
-        for (&id, e) in m.iter_mut() {
+        for (&id, e) in m.iter_mut().filter(|(id, _)| is_alive(h, **id)) {
             if let (Some(at), Some((size, scale))) = (e.moved, e.laid) {
                 if at.elapsed() >= settle_after {
                     if ki::target(size, scale, e.held).is_some() {

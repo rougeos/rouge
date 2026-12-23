@@ -5,7 +5,9 @@
 // as "image-error: ID KIND DETAIL", a load as "image-load: ID W H", one line each in the file
 // IMAGES_EVENTS (not on standard error, where a write of the backend's could split one). `im-grow` (a button of no size)
 // widens `im-resize` by 4 points a press, for the check that a box resized many times is decoded
-// for again once, after it stops.
+// for again once, after it stops. `im-swap` (the same) puts the tall picture, gray in its middle, in
+// the card's place in the row of `im-swap-*`: as the same element's new source, and as a new element
+// with the same testID; and mounts `im-late`, which shows what `im-cover` already does.
 import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { useState, type FC } from "react";
@@ -19,6 +21,8 @@ import { tiwi } from "@rouge-kit/style";
 const PICTURES = process.env.IMAGES_DIR ?? "";
 const CARD = { path: join(PICTURES, "card.png") };
 const CARD_BYTES = { bytes: new Uint8Array(readFileSync(join(PICTURES, "card.png"))) };
+const TALL = { path: join(PICTURES, "tall.png") };
+const TALL_BYTES = { bytes: new Uint8Array(readFileSync(join(PICTURES, "tall.png"))) };
 const NOT_A_PICTURE = { bytes: new Uint8Array([1, 2, 3, 4]) };
 const HUGE = { bytes: pngHeader(9000, 9000) };
 
@@ -85,6 +89,10 @@ const failed = (id: string, e: { readonly kind: string; readonly detail: string 
 
 const App: FC = () => {
   const [steps, setSteps] = useState(0);
+  const [isSwapped, setIsSwapped] = useState(false);
+  const file = isSwapped ? TALL : CARD;
+  const bytes = isSwapped ? TALL_BYTES : CARD_BYTES;
+  const mount = isSwapped ? "second" : "first";
   return (
     <Page>
       <Box testID="im-cover" source={CARD} fit="cover" label="cover" onLoad={s => loaded("im-cover", s)} onError={e => failed("im-cover", e)} />
@@ -98,7 +106,14 @@ const App: FC = () => {
       <Box testID="im-folder" source={{ path: PICTURES }} label="a folder" onLoad={s => loaded("im-folder", s)} onError={e => failed("im-folder", e)} />
       <Box testID="im-huge" source={HUGE} label="huge" onLoad={s => loaded("im-huge", s)} onError={e => failed("im-huge", e)} />
       <Box testID="im-resize" source={CARD} fit="cover" label="resized" style={{ w: 60 + steps * 4, h: 60 }} onLoad={s => loaded("im-resize", s)} onError={e => failed("im-resize", e)} />
+      <Box testID="im-swap-file" source={file} fit="cover" label="another file" />
+      <Box testID="im-swap-bytes" source={bytes} fit="cover" label="other bytes" />
+      <Box key={`file-${mount}`} testID="im-swap-new-file" source={file} fit="cover" label="a new element, from a file" />
+      <Box key={`bytes-${mount}`} testID="im-swap-new-bytes" source={bytes} fit="cover" label="a new element, from bytes" />
+      <Box key={`size-${mount}`} testID="im-swap-new-size" source={file} fit="cover" label="a new, larger element" style={{ w: isSwapped ? 140 : 70, h: isSwapped ? 140 : 70 }} />
+      {isSwapped ? <Box testID="im-late" source={CARD} fit="cover" label="shown elsewhere already" onLoad={s => loaded("im-late", s)} /> : undefined}
       <Grow role="button" aria-label="Grow" testID="im-grow" onPress={() => setSteps(n => n + 1)} />
+      <Grow role="button" aria-label="Swap" testID="im-swap" onPress={() => setIsSwapped(true)} />
     </Page>
   );
 };
