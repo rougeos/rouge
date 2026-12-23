@@ -13,6 +13,7 @@
     "kit/packages/intl",
     "kit/packages/system",
     "kit/packages/apps",
+    "kit/packages/fs",
     "kit/packages/inspect",
     "kit/apps/demo",
     "kit/packages/icons",

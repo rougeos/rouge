@@ -2,7 +2,7 @@
 //! appearance and activation, the review overrides), and how a batch is applied to it.
 
 use std::cell::Cell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 use kit_core::NodeId;
@@ -19,6 +19,10 @@ pub struct Host {
     pub tree: Tree,
     /// Rune's editor for each text input: the text, caret, selection and composition.
     pub editors: HashMap<NodeId, TextEdit>,
+    /// The inputs whose initial selection (`initial_selection`, T639) is not spent: set on the
+    /// editor when it is made, and again when the app replaces the text, until the input first
+    /// takes the focus (view.rs).
+    pub initial_selections: HashSet<NodeId>,
     pub(crate) built: Cell<u64>,
     /// Test stand-in for the desktop's colour-scheme signal (request `appearance`).
     pub dark_override: Option<bool>,
@@ -26,9 +30,6 @@ pub struct Host {
     pub reduced_motion_override: Option<bool>,
     /// The window is not the active one (the platform's window activation), for `inactive:`.
     pub window_inactive: bool,
-    /// Our compositor draws a blur of what is behind the window behind its material
-    /// (material.rs), for `translucent:`.
-    pub translucent: bool,
     /// The window has had the focus since it last lost it: only then does losing it close the
     /// open overlays (`overlay::window_left`), never in a window that starts without it.
     pub window_focused: bool,
@@ -39,6 +40,20 @@ pub struct Host {
 }
 
 impl Host {
+    /// An input's initial selection set on its editor, while it is not spent (T639): the range
+    /// the app gave, as a byte range of the text the editor holds now (kit_core's
+    /// `InitialSelection::byte_range`: clamped, whole graphemes).
+    fn select_initially(&mut self, id: NodeId) {
+        if !self.initial_selections.contains(&id) {
+            return;
+        }
+        let Some(sel) = self.tree.nodes.get(&id).and_then(|n| n.props.initial_selection) else { return };
+        if let Some(e) = self.editors.get_mut(&id) {
+            let (start, end) = sel.byte_range(&e.text);
+            e.set_selection(start, end);
+        }
+    }
+
     /// The backend's tables kept by node id let go of the nodes an op deleted: a template list's
     /// scratch tree and row actions, a list's scroll state and range, a scroll view's offset, a
     /// node's bindings. Without it, each window of a kept app left about 1.9 MB behind for its two
@@ -121,6 +136,8 @@ impl Host {
         }
         // A cold start's first content, and the frame that shows it (KIT_TRACE_LAUNCH).
         crate::launches::first_content(tx, !self.tree.nodes.is_empty());
+        // The window's first present waits for content (first_content.rs, T590).
+        crate::first_content::applied(!self.tree.nodes.is_empty(), b.loading);
         if b.notify {
             let seq = b.seq;
             // A shell app's tree has no window to present it until a surface shows it: then the
@@ -191,12 +208,17 @@ impl Host {
                     edit.set_single_line(!i.multiline);
                     edit.set_secure(i.secure);
                     self.editors.insert(id, edit);
+                    if self.tree.nodes.get(&id).is_some_and(|n| n.props.initial_selection.is_some()) {
+                        self.initial_selections.insert(id);
+                    }
+                    self.select_initially(id);
                 }
             }
             Effect::InputReplaced(id) => {
                 if let (Some(i), Some(e)) = (self.tree.inputs.get(&id), self.editors.get_mut(&id)) {
                     e.replace_text(&i.value);
                 }
+                self.select_initially(id);
             }
             Effect::InputConfigured(id) => {
                 if let (Some(i), Some(e)) = (self.tree.inputs.get(&id), self.editors.get_mut(&id)) {
@@ -205,6 +227,7 @@ impl Host {
                 }
             }
             Effect::InputRemoved(id) => {
+                self.initial_selections.remove(&id);
                 if let Some(e) = self.editors.remove(&id) {
                     crate::autocorrect::set_correcting(e.model_id(), false);
                 }

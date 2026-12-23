@@ -506,6 +506,9 @@ pub(crate) fn claim(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens:
     let shipped = shipped_unit(id);
     let shipped = shipped.as_deref();
     let own_cgroup = std::fs::read_to_string("/proc/self/cgroup").ok().and_then(|t| launch::cgroup_of(&t));
+    // Read here, once, and kept: read at the first call, a moment with no free descriptor would
+    // have every launch refused until the app ends.
+    is_in_own_user_namespace();
     match launch::route(own_cgroup.as_deref(), own_uid(), shipped) {
         Route::ThroughUnit => return through_unit(&conn, id, &unit, own),
         Route::Unknown => {
@@ -1671,7 +1674,8 @@ fn token(platform_data: &VarDict) -> Option<String> {
 }
 
 /// The process behind a unique name, read through the process descriptor the bus gives
-/// (`ProcessFD`): its user, its control group, and whether its root holds `/.flatpak-info`.
+/// (`ProcessFD`): its user, its control group, and whether it is a
+/// sandbox's (by its root, or by its name where we may not look under a root).
 /// `stuck`: the count a look under a root that does not answer is left to.
 fn caller_of(conn: &Connection, unique: &str, own_uid: u32, stuck: &Stuck, within: Duration) -> Read {
     match read_caller(conn, unique, own_uid, stuck, within) {
@@ -1703,7 +1707,15 @@ fn read_caller(conn: &Connection, unique: &str, own_uid: u32, stuck: &Stuck, wit
     }
     let cgroup = std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok().and_then(|t| launch::cgroup_of(&t)).ok_or(Read::Unreadable)?;
     // A group that says it is a sandbox's is enough: the root is not read.
-    let has_flatpak_info = if launch::is_sandboxed(&cgroup) { false } else { flatpak_info_of(pid, stuck)? };
+    let has_flatpak_info = if launch::is_sandboxed(&cgroup) {
+        false
+    } else if is_in_own_user_namespace() {
+        let comm = std::fs::read_to_string(format!("/proc/{pid}/comm")).map_err(|_| Read::Unreadable)?;
+        trace_root(pid, "name");
+        launch::is_bus_proxy(&comm)
+    } else {
+        flatpak_info_of(pid, stuck)?
+    };
     if pid_of(pidfd) != Some(pid) {
         return Err(Read::Unreadable);
     }
@@ -1720,11 +1732,7 @@ fn read_caller(conn: &Connection, unique: &str, own_uid: u32, stuck: &Stuck, wit
 fn flatpak_info_of(pid: i32, stuck: &Stuck) -> Result<bool, Read> {
     let ns = std::fs::read_link(format!("/proc/{pid}/ns/mnt")).map_err(|_| Read::Unreadable)?;
     let root = std::fs::read_link(format!("/proc/{pid}/root")).map_err(|_| Read::Unreadable)?;
-    let trace = |how: &str| {
-        if std::env::var_os("KIT_TRACE_LAUNCH").is_some() {
-            eprintln!(r#"{{"event":"trace-launch","what":"root","pid":{pid},"how":"{how}"}}"#);
-        }
-    };
+    let trace = |how: &str| trace_root(pid, how);
     if let Some((our_ns, ours)) = our_root() {
         if launch::is_our_root(&ns, &root, Some(our_ns)) && !is_made_foreign(pid) {
             trace("ours");
@@ -1749,6 +1757,30 @@ fn flatpak_info_of(pid: i32, stuck: &Stuck) -> Result<bool, Read> {
         Err(kit_core::stuck::Late::Ended) => Err(Read::Unreadable),
         Err(_) => Err(Read::Stalled),
     }
+}
+
+/// How a caller was told from a sandbox's, a line for the checks (KIT_TRACE_LAUNCH).
+fn trace_root(pid: i32, how: &str) {
+    if std::env::var_os("KIT_TRACE_LAUNCH").is_some() {
+        eprintln!(r#"{{"event":"trace-launch","what":"root","pid":{pid},"how":"{how}"}}"#);
+    }
+}
+
+/// Whether this process is in a user namespace of its own and in no Flatpak's sandbox
+/// (kit_core::launch), read once, as the start claims its name. When its map or its own root
+/// cannot be read it is not: callers' roots are looked under, and refused where that is refused.
+/// In the behaviour checks' build KIT_TEST_OWN_USERNS is the map read, for machines that let no
+/// process make one.
+fn is_in_own_user_namespace() -> bool {
+    static IS: OnceLock<bool> = OnceLock::new();
+    *IS.get_or_init(|| {
+        let is_in_flatpak = our_root().is_none_or(|(_, has_info)| *has_info);
+        #[cfg(feature = "test-hooks")]
+        if let Ok(map) = std::env::var("KIT_TEST_OWN_USERNS") {
+            return launch::is_in_own_user_namespace(&map, own_uid(), is_in_flatpak);
+        }
+        std::fs::read_to_string("/proc/self/uid_map").is_ok_and(|map| launch::is_in_own_user_namespace(&map, own_uid(), is_in_flatpak))
+    })
 }
 
 /// Our own mount namespace, and whether our root holds `/.flatpak-info`, read once. None when

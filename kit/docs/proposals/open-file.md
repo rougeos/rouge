@@ -227,6 +227,11 @@ unit as the caller.
   coordinator, T701). Reading alone is possible: this code would give the document itself, with that right
   only, and start the app with the path it got. Which apps get which right is the owner's question on T625,
   the same as for an Open dialog. Until it is answered, no app may say that it cannot change the file.
+- **A program started by an app with a private `/tmp` stays in that app's namespaces.** An `Exec` line is
+  run by a process forked from the caller. An app of the image whose unit says `PrivateTmp=yes` is in a
+  user namespace of its own (T657), and what it starts would be too: it would see the caller's `/tmp`, and
+  `sudo` fails there. No app of the image has it today. Before Files gets it, such programs need another
+  way to start. An app reached on the bus is not concerned.
 - **An app that answers with the bus's own errors** is asked again until the 10 seconds end. The errors
   "nobody has this name" and "disconnected" mean that the app was ending, and they do not say who sent
   them. An app outside a sandbox can send them itself; it only delays its own opening.

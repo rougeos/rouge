@@ -37,10 +37,14 @@ export const START_LIMIT_BURST = 3;
 export const START_LIMIT_INTERVAL_S = 60;
 
 /** A line of a desktop entry or a unit: no line break, which would start another key. */
-function oneLine(what, v) {
+export function oneLine(what, v) {
   if (/[\r\n]/.test(v)) throw new Error(`${what} holds a line break`);
   return v;
 }
+
+/** The desktop entry's line of the kinds the app opens (`kit.opens`), none for an app that opens
+ *  nothing. */
+export const mimeTypes = (decl) => (decl.opens?.length ? [`MimeType=${decl.opens.map((k) => oneLine("kit.opens", k)).join(";")};`] : []);
 
 /**
  * The three files for the app whose declaration is `decl` (readDeclaration), as
@@ -72,7 +76,7 @@ export function serviceFiles(decl, { installed, bundle = "dist/app.mjs", launche
       // A launcher that does not call the bus runs this, with the paths it opens for %F (none
       // for a plain start), so that an open reaches the app as one: never a plain start.
       `Exec=${start}${decl.opens?.length ? " --files %F" : ""}`,
-      ...(decl.opens?.length ? [`MimeType=${decl.opens.map((k) => oneLine("kit.opens", k)).join(";")};`] : []),
+      ...mimeTypes(decl),
       "DBusActivatable=true",
       "",
     ].join("\n"),
