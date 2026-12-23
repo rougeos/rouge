@@ -17,7 +17,7 @@
 //! it is never written to a log.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Instant;
 
 use kit_core::launch::{Launch, WaitingToken};
@@ -81,10 +81,17 @@ pub(crate) fn window_opened() {
     CONTENT_TRACED.store(false, Ordering::Relaxed);
 }
 
+/// What waits, taken whatever became of the last thread that held it: the process's closing goes
+/// through here on its way to let the app's name go, and must not end on another's panic. Each
+/// holder leaves whole events in it.
+fn waiting() -> MutexGuard<'static, Vec<Event>> {
+    PENDING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// A launch for the app: sent now, or held until its thread connects.
 pub(crate) fn deliver(launch: Launch) {
     // Held while it is sent, so that one cannot pass those still waiting.
-    let mut pending = PENDING.lock().unwrap();
+    let mut pending = waiting();
     if !crate::connected() {
         crate::trace_window("held", &format!(r#""item":"launch:{}""#, kind(&launch)));
         pending.push(Event::Launch(launch));
@@ -97,7 +104,7 @@ pub(crate) fn deliver(launch: Launch) {
 /// The person's close of a kept app's window (`windowclosed`), or the process's `closing`: sent
 /// now, or held, in its place, until the app's thread connects.
 pub(crate) fn send_or_hold(event: Event) {
-    let mut pending = PENDING.lock().unwrap();
+    let mut pending = waiting();
     if !crate::connected() {
         crate::trace_window("held", &format!(r#""item":"{}""#, name(&event)));
         pending.push(event);
@@ -127,7 +134,7 @@ fn name(event: &Event) -> String {
 /// The app's thread connects (`connect` sets where events go): what waited goes out, in order,
 /// before any launch or close that comes after.
 pub(crate) fn connected(connect: impl FnOnce()) {
-    let mut pending = PENDING.lock().unwrap();
+    let mut pending = waiting();
     connect();
     let held: Vec<String> = pending.iter().map(name).collect();
     crate::trace_window("connected", &format!(r#""window_open":{},"sent":{:?}"#, crate::closing::WINDOW_OPEN.load(Ordering::Relaxed), held));
@@ -140,6 +147,19 @@ pub(crate) fn connected(connect: impl FnOnce()) {
     if TOKEN.lock().unwrap().is_some() {
         bring_forward();
     }
+}
+
+/// The launches that wait for the app's thread to connect are taken back: the process ends, and their
+/// callers are told to send them again (bus.rs, `release`). False once the thread has connected: the
+/// app was handed them, and may have acted on them. A close or a `closing` that waits stays.
+#[cfg(target_os = "linux")]
+pub(crate) fn take_back() -> bool {
+    let mut pending = waiting();
+    if crate::connected() {
+        return false;
+    }
+    pending.retain(|event| !matches!(event, Event::Launch(_)));
+    true
 }
 
 /// Keeps a launch's activation token for the next window shown; none keeps the earlier one.
@@ -205,5 +225,25 @@ fn bring_forward() {
     }
     if let Some(h) = crate::HANDLE.get() {
         show(&h.app);
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    /// The closing takes them back before it lets the app's name go: it must not end on that.
+    #[test]
+    fn launches_are_taken_back_after_a_panic_with_them_in_hand() {
+        let panicked = std::thread::spawn(|| {
+            let mut pending = waiting();
+            pending.push(Event::Launch(Launch::Activate));
+            pending.push(Event::WindowClosed);
+            panic!("the launches in hand");
+        });
+        assert!(panicked.join().is_err() && PENDING.is_poisoned());
+        assert!(take_back());
+        let left: Vec<String> = waiting().drain(..).map(|e| name(&e)).collect();
+        assert_eq!(left, ["windowclosed"]);
     }
 }

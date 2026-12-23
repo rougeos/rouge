@@ -7,5 +7,7 @@ import { loadHost } from "@rouge-kit/react/platform";
 
 const [id, fromBus] = process.argv.slice(2);
 const how = loadHost().claimInstance(id, [], true, true, fromBus === "--from-bus");
+// It has no code to load: a launch that started it is answered from here on.
+loadHost().appLoaded?.(true);
 process.stdout.write(`${how}\n`);
 setInterval(() => {}, 1000);
