@@ -1,9 +1,9 @@
 # Opening a file from an app: the caller's interface, and where the code lives
 
-A proposal (T625, step 1), nothing built. It is the caller's side of "One way to open a file" in
-[default-apps.md](default-apps.md), written for Files (T644) and for any app of ours that opens a
-file in another. What it says of our own code was read there; what it says of an app being started
-is a design, not tried.
+The design of T625's step 1, being built on `kit/t625-default-apps`. It is the caller's side of
+"One way to open a file" in [default-apps.md](default-apps.md), written for Files (T644) and for any
+app of ours that opens a file in another. How to use it is in the package's
+[README](../../packages/apps/README.md).
 
 ## What an app calls
 
@@ -20,14 +20,24 @@ export interface InstalledApp {
   readonly name: string;
 }
 
+export interface OpenOptions {
+  /** Gives the request up: the promise settles at once. */
+  readonly signal?: AbortSignal;
+}
+
 /** Opens a file in the app that is the default for its kind: a double click, Open. */
-export function openFile(path: FilePath): Promise<OpenResult>;
+export function openFile(path: FilePath, options?: OpenOptions): Promise<OpenResult>;
 
 /** Opens a file in this app, once. Changes no default: a line of the Open With menu. */
-export function openFileWith(path: FilePath, appId: string): Promise<OpenResult>;
+export function openFileWith(path: FilePath, appId: string, options?: OpenOptions): Promise<OpenResult>;
 
 /** The apps that declare the file's kind, for the Open With menu. Starts nothing. */
 export function appsForFile(path: FilePath): Promise<AppsResult>;
+
+/** Why no app is used without asking. */
+export type ChoiceReason = "noDefault" | "savedAppUnavailable" | "choicesUnreadable";
+/** Whose choice the default is. */
+export type DefaultFrom = "person" | "system" | "onlyApp";
 
 export type AppsResult =
   | {
@@ -36,9 +46,14 @@ export type AppsResult =
       readonly apps: readonly InstalledApp[];
       /** The default's id. None: opening asks. */
       readonly defaultId: string | undefined;
+      /** None with no default. */
+      readonly defaultFrom: DefaultFrom | undefined;
+      /** Why there is no default. None with one. */
+      readonly reason: ChoiceReason | undefined;
     }
   | { readonly kind: "fileMissing" }
-  | { readonly kind: "fileUnreadable"; readonly code: string };
+  | { readonly kind: "fileUnreadable"; readonly code: string | undefined }
+  | { readonly kind: "refused"; readonly reason: "temporaryFolder" | "sandboxed" };
 ```
 
 - **A name that is not text** is passed as bytes: Files already builds that `Buffer` from its row's
@@ -59,34 +74,49 @@ export type AppsResult =
 | `kind` | With | What happened |
 | --- | --- | --- |
 | `delivered` | `app` | The running app took the file, or the app was started with it. Never "opened": the app may still decline it. |
-| `cancelled` | | The person dismissed the chooser. Not given before step 2, in the type from the start. |
-| `needsChoice` | `fileKind`, `apps`, `reason` | No default, several apps. `reason` is `noDefault`, or `savedAppUnavailable`: the app the person chose is gone, or no longer opens this kind. There `apps` may hold only one. |
-| `noApp` | `fileKind` | No installed app declares this kind. |
+| `canceled` | | The caller gave the request up before anything was handed over; from step 2, also the person who dismissed the chooser. |
+| `needsChoice` | `fileKind`, `apps`, `reason` | No default, several apps. `reason` is `noDefault`; `savedAppUnavailable`, the app the person chose is gone or no longer opens this kind; or `choicesUnreadable`, the list of their choices cannot be read. In all three `apps` may hold only one. |
+| `noApp` | `fileKind`, `reason` | No installed app declares this kind. |
 | `fileMissing` | | Nothing has this path. |
 | `fileUnreadable` | `code` | The person may not read it (`EACCES`), or its disk or network folder failed or did not answer. Found before any app starts. |
 | `appMissing` | | `openFileWith` only: that app is no longer installed, or is disabled. |
 | `kindNotOpened` | `app`, `fileKind` | `openFileWith`: the app does not declare this kind. Either call: the running app refused it for that. |
 | `nameNotCarried` | `app` | This app cannot be given this name, because it is not text or is too long. |
-| `refused` | `app` | The app refused the request for another reason: a folder outside what it shows (T630), too many calls. |
+| `refused` | `reason`, `app` | `notInHome`: the app opens only what is in Home, and the file is not (T630). `byApp`: the app refused for another reason, such as too many calls. With no `app`, from `appsForFile` too: `temporaryFolder`, the file is in `/tmp` or `/var/tmp`; `sandboxed`, the caller runs in a sandbox. |
 | `noAnswer` | `app` | The app was asked and did not answer in time. It may have the file: nothing is sent again. |
-| `startFailed` | `app` | The app could not be started. |
+| `startFailed` | `app` | The app could not be started, or needs a terminal. |
 
 - **Access refused is two results:** `fileUnreadable` with `EACCES` is about the file, `refused` is
   about the app.
 - **No second app is ever tried,** whatever the result. Files keeps its folder and selection.
 - **No result holds words to show** but an app's name. The sentences are Files', and localized.
+- **Whose choice the default is** (`defaultFrom`): "Always" is worth offering for the only app too. Once
+  saved, it is the person's, and installing a second app changes nothing.
+- **`savedAppUnavailable` is repaired by choosing again, `choicesUnreadable` is not:** nothing is written
+  over a list that cannot be read, so "Always" is not offered there. The file can still be opened once,
+  in any app that takes it.
 - **`needsChoice` is this step's stand-in for the chooser.** Files can show `apps` and call
   `openFileWith`. From step 2, `openFile` shows the chooser itself and gives `delivered` or
-  `cancelled` in its place; `needsChoice` then leaves the type, with an entry in `changes.md`.
-- **A call can take seconds**: up to 10 for a disk that wakes slowly, 10 for the app's unit to start
-  and 12 for the app's answer. The caller shows that it waits, and does not send the same open twice.
+  `canceled` in its place; `needsChoice` then leaves the type, with an entry in `changes.md`.
+- **A call can take about 35 seconds**: 10 for a disk that wakes slowly, 10 for the app's unit to
+  start and 12 for the app's answer. The caller shows that it waits, and does not send the same open
+  twice. Its `signal` gives the request up: `canceled` when nothing was handed over, which then never
+  is, and `noAnswer` when the file was already on its way. An app that was being started for it may still
+  open, without the file.
+- **A file in a temporary folder is given to no app.** A unit can have a `/tmp` and a `/var/tmp` of its own,
+  so the same path can be another file for the app that opens it, on the bus or started. Whether the two
+  have the same folder cannot be asked: from a private one the system does not let us look at another
+  process's. So every file there is refused, before anything starts, and one that a link leads to through
+  such a folder. Files says so, and that a copy elsewhere opens.
+- **A sandboxed caller gets `refused`** until the way through the portal is ruled on. Nothing is read
+  or started for it: what it could read is its sandbox's, not the system's.
 - **`fileKind` is a MIME type, for code and never to show.** A few names match two kinds equally:
   then `apps` holds those that declare either, and `fileKind` is the first.
 - **On a Mac, in development,** there are no desktop entries: every file gives `noApp`.
 
 **Our own apps cannot be given a name that is not text today**: `onLaunch` gives paths as strings, so
 the app refuses (`NotText`) and Files gets `nameNotCarried`. An app started by its `Exec` line gets
-the exact bytes. Changing `onLaunch` is question 4.
+the exact bytes. Changing `onLaunch` is T663.
 
 ## Where the code lives
 
@@ -94,9 +124,11 @@ It runs in the calling app, with that app's permissions. No service, bus name or
 
 | Part | Where |
 | --- | --- |
-| Reading desktop entries and the default lists, the effective default, the `Exec` line made into arguments | `kit_core::apps`, new: plain functions over bytes, each file and folder read within a bound |
+| Reading desktop entries and the default lists, the `Exec` line made into arguments | `kit_core::entries`, new: plain functions over bytes, each file and folder read within a bound. This is the shared reader |
+| The effective default, the apps for a file, the results | `kit_core::apps`, new |
 | The file's kind | `kit_core::opens`, as today, taking a path's bytes too. Only the matching of a name to a kind reads it as text; the file is handed by its bytes |
 | `Open` on the bus, the check of who holds the app's name, starting its unit | `backend-rune/src/bus.rs`, where every use of the bus is, beside the forwarding of a second start, whose checks it shares |
+| Starting a program: asking the user manager; without one, from this process | `backend-rune/src/bus.rs`; `backend-rune/src/start.rs`, new |
 | The calls for JavaScript | `node-host`, on threads of their own: never the interface thread or Node's pool. Reads stuck on a dead disk are counted and capped (`kit_core::stuck`) |
 | The package | `kit/packages/apps` |
 
@@ -104,12 +136,30 @@ It runs in the calling app, with that app's permissions. No service, bus name or
 one we have, and GIO is not linked or run: this step writes no default.
 
 **How an app is started:**
-- **On the bus**, when the entry says `DBusActivatable` and is not a Flatpak's: all of ours.
+- **On the bus**, when the entry says `DBusActivatable` and is not a Flatpak's: all of ours. An entry of
+  the image's with no unit of the image's is not used: nothing would tell who holds its name.
 - **By its `Exec` line** otherwise. A Flatpak always goes this way, with its file forwarding: on the
   bus it would get a path that its sandbox cannot see.
-- **Never as part of the caller.** An app started from Files would sit in Files' own unit, and end
-  when Files does. So it gets a scope of its own in `app.slice` (spec 32), asked of the user manager
-  before it runs. It keeps none of the caller's open files or of the framework's variables.
+- **Never as part of the caller.** An app started from Files would sit in Files' own unit, end when Files
+  does, and have what is Files' alone: its folders, its private `/tmp` if it has one, its open files. So the
+  person's service manager starts it, as a service of its own in `app.slice` named
+  `app-<id>@<number>.service` (spec 32):
+  - It begins with the session's variables, as an app that the launcher starts, and with none of the
+    caller's. What it prints goes to the journal under its own unit.
+  - The manager says when the program has begun, or that it could not. The unit stays until its last
+    process ends, so a program that hands over to another of its own is not cut short, and it is never
+    run a second time (`Restart=no`).
+  - `startFailed` is said only for an answer that proves that the program never ran. A job that was
+    canceled or ran out of time, and an error that can come once there is a job, are `noAnswer`.
+  - Its arguments go as they are: the manager is told not to put variables in them.
+- **On a system that has no user managers** (a test's, one that systemd did not start) the caller starts the program
+  itself, out of its own session and with none of its open files, of the framework's variables or of what
+  the caller's unit gave it alone (`TMPDIR` among them). A bus that is there and does not answer is a
+  failure, and nothing starts. On a system that has them, a manager that is not on the bus for a moment is
+  waited for, 10 seconds at most, and the caller never starts the program in its place.
+- **The person's folders, when the caller has its own.** An app with a data and a cache folder of its own
+  (T756) has the session's beside them, as `HOST_XDG_DATA_HOME` and the like. The person's entries and
+  choices are read there, and a program that the caller starts itself gets those.
 - **An id that the image names is the image's entry**, as for names in the menu bar
   ([app-names.md](app-names.md), 5.2): no file in the person's folder can stand in for our Files.
 
@@ -129,23 +179,127 @@ portal. `appsForFile` cannot: the portal does not list apps. That is open.
 - The effective default: saved, the image's, an only app, none, a saved app removed and installed
   again, a second app installed after the first, an entry that stopped declaring the kind.
 - An entry that reaches a kind only through `sub-class-of` or an alias is neither offered nor
-  opened, and the refusing entry is never offered or started.
-- A name that is not text reaches an `Exec` app byte for byte, and gives `nameNotCarried` for ours.
-- Every result in the table but `cancelled`, each by a case that causes it.
+  opened, and the refusing entry is never offered or started. An editor of plain text is offered for the
+  kinds of the image's list, and for no other.
+- Whose choice the default is, and an open once in a chosen app while the choices cannot be read.
+- A name that is not text gives `nameNotCarried`, also where its address would be text; without a user
+  manager it reaches an `Exec` app byte for byte.
+- A file in a temporary folder, or reached through one by a link, is refused and starts nothing.
+- Every result in the table but `canceled`, each by a case that causes it.
 - An app started by its `Exec` line goes on after the caller ends.
 - Hostile entries and lists, with app-names.md's cases and bounds (section 9).
 
-## For the kit coordinator to decide
+**Run on Linux** (the build machine, arm64, 2026-12-23): the reader's tests and the package's 12, with
+real programs and a real session bus, all pass. A program started for a file had its two outputs closed
+at first, because Node marks its own so; its first files would have received what it printed. A test
+holds that now.
 
-1. **In the calling app, or in the helper?** Lean: in the app, the reader shared through `kit_core`.
-2. **The package's name**, `@rouge-kit/apps`. Lean: yes.
-3. **Text files.** By the exact rule, an editor that declares only `text/plain` is not offered for
-   a `.py` or `.toml` file, though the app itself would accept it (opens.md). The image's own
-   database says they are text, and no installed app can change that database. Lean: build the exact
-   rule now; then let `text/plain` editors be offered for the image's text kinds, as a choice of its
-   own. The interface does not change.
-4. **Names that are not text, in our own apps.** Lean: a task of its own, for `onLaunch` to give
-   bytes when a name is not text. Until then such a picture does not open in Preview.
-5. **Outside readers.** The entries are files that any program of the person can write. Lean: the
-   condition set for app-names.md holds here, both readers before the merge, once for the shared
-   reader.
+**What reading costs**, all folders together, optimized build:
+
+| | Time | Held at most |
+| --- | --- | --- |
+| 500 ordinary entries | under 3 ms | 0.2 MB |
+| 8,192 entries, the most that are read | 24 ms | 3.6 MB |
+| files up to the bound on all bytes | 72 ms | 2.1 MB |
+| the worst single file at its bound (512 KB) | 4 ms | 12 MB |
+
+**Real entries,** 2,117 of them from about 1,370 Fedora packages, read on 2026-12-23. 449 declare a kind:
+
+| | |
+| --- | --- |
+| 403 | have a place for a file that the rule takes |
+| 39 | have no place for one |
+| 7 | are refused by the rule |
+
+- **None of the 7 is a loss for files.** Four are VLC's, for discs (`dvd://%f`); VLC's own entry is taken.
+  Two are old ones with a quoted `%c`. One hands an address to a shell (`sh -c "… %u; …"`), which is what
+  the rule is for.
+- **The 39 with no place** are opened by GIO and KDE, which add the file at the end. Ours leaves them out.
+  An app installed as a Flatpak would gain nothing by it: with no place, Flatpak passes no file on, and
+  the app would get a path that its sandbox cannot see.
+- The image's own three entries are all taken or have no kind (read by the OS coordinator).
+
+**Read on the image** (x86_64, 2026-12-23, by the OS coordinator, in a person's session): a caller with
+`PrivateTmp=yes` asked the user manager for exactly what our code asks. The started program had the mount
+and user namespaces of an ordinary service, not the caller's; it saw nothing of the caller's `/tmp` and had
+none of its variables. It ran as `app-<id>@<number>.service` in `app.slice`, and left no unit behind.
+
+**Not run yet:** our own code against a real user manager. The build machine and the hosted runner have none
+and let no process make a namespace, so there a stand-in takes the manager's part, and the check of the
+namespaces is skipped. Nor a real Flatpak, nor Files as the caller: both are read once this is in an image.
+
+## What the reader decides beyond the specification
+
+- An entry with no place for a file in its `Exec` line, or one that needs a terminal, is not offered:
+  the file would be lost, and there is no terminal of ours to open.
+- **A place for a file stands alone, or ends an option** that has no quotes in it (`%f`, `--file=%f`,
+  `-o%f`; `%F` and `%U`, which stand for several files, only alone). Anywhere else, or with a percent sign inside quotes, the line is unusable: in `sh -c 'view
+  '%f` a shell would read the file's name as a command.
+- **Nor may the name be the very thing that a shell runs:** in a line that names a shell, what follows a
+  `-c` (`sh -c %f`, also behind `env` or as a Flatpak's `--command=sh`). A name that a shell only passes on
+  is an argument as any other: `sh -c 'view "$1"' sh %f` is taken.
+- **The person's choice is the first app of its line.** If that one is gone, the person is asked and the
+  next is not taken.
+- **A file whose name gives it two kinds:** each kind is answered by itself, by the person's line for it or
+  else the image's, and two answers that differ ask. An app that is not there is an answer still, and a kind
+  that the image refuses asks. A kind that no line names has no answer, and leaves the other's.
+- **`text/plain` counts for the image's text kinds,** and for no other: scripts, JSON and the like, 37 today,
+  in `/usr/share/rouge/default-apps/text-kinds.list` (T576). An editor that declares only `text/plain` is
+  offered for them, as the image's own tools do. Without the list, only a kind declared by name counts.
+- **A list that is there and cannot be read,** or is too long, is not taken for an empty one. The
+  person's: every open asks. The image's: only the person's own choices are used.
+- `type/*` in `MimeType=` counts for nothing. An app names its kinds.
+- `Hidden=true` removes an app from every folder after it, but never one that the image names.
+- `[Removed Associations]` and the lists under `/etc/xdg` are not read: only the person's list and the
+  image's are.
+
+## Known limits
+
+- **A sandboxed app can change the file it is opened with.** Flatpak's file forwarding always asks for
+  reading and writing, and nothing in the app or its entry changes that (tried on the image by the OS
+  coordinator, T701). Reading alone is possible: this code would give the document itself, with that right
+  only, and start the app with the path it got. Which apps get which right is the owner's question on T625,
+  the same as for an Open dialog. Until it is answered, no app may say that it cannot change the file.
+- **A name that is not text goes to no app where there is a user manager:** the bus carries only text. The
+  answer is `nameNotCarried`, and nothing starts. An app that takes an address (`%u`) could be given one,
+  since an address is always plain letters; it is held to the same rule, so that the answer for a file does
+  not hang on how an app's entry is written.
+- **A display that the service manager does not know** is not passed on: in a session run inside another
+  one, in development, an app started by its `Exec` line shows in the outer one.
+- **An app that answers with the bus's own errors** is asked again until the 10 seconds end. The errors
+  "nobody has this name" and "disconnected" mean that the app was ending, and they do not say who sent
+  them. An app outside a sandbox can send them itself; it only delays its own opening.
+- **A pipe or a device put in a file's place** between the look and the opening is opened, without
+  waiting, and then left out. In the same way a folder can be changed for a link and entered. A pinned
+  opening (T690) replaces this.
+- **Only shells are known by name.** An entry that gives the file's name to another program as its code
+  (`python -c %f`) is taken: its own author asked for that, and could as well run anything else.
+
+## The chooser, and Files drawing it (step 2, not built)
+
+The owner's answer of 2026-12-23 (T651) is that Files draws the chooser, in its own process. What
+that changes here:
+
+- **`openFile` still can ask by itself**, but over the bus: the calling app sends the question to
+  Files and waits for the choice. That name is the one of the file dialogs and the portal's backend,
+  so this waits for its review. The person may take any time, so the 35 seconds do not hold while a
+  chooser is open.
+- **`needsChoice` stays in the type.** It is the answer when no chooser can be shown, and the one
+  Files itself uses: it draws the chooser in its own window, with no call to itself.
+- **What `needsChoice` holds is enough to draw it** but for one thing: the kind's name in words
+  ("PNG image"), for "Always open this kind with…". Step 2 adds it to the answer.
+- **Setting a new default stays reachable in Files when a valid one exists**: its Open With menu
+  opens the chooser itself, from `appsForFile`. Opening once with another app never changes the
+  default.
+
+## Decided
+
+By the kit coordinator, 2026-12-23:
+
+1. It runs in the calling app. The reader is `kit_core`'s, and the system helper uses the same one.
+2. The package is `@rouge-kit/apps`.
+3. The exact rule, but for text: an editor that declares only `text/plain` is offered for the kinds of the
+   image's own list (scripts, JSON). At first it was not; the image's rule of the same day decided it
+   (T576).
+4. Names that are not text, in our own apps: a task of its own (T663).
+5. Both outside readers read the shared reader before it merges.
