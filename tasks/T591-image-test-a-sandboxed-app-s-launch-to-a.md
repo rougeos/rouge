@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T03:33Z
+updated: 2026-12-23T03:58Z
 ---
 
 ## Goal
@@ -56,3 +56,13 @@ It rides with the image pin that holds the first step of T584.
 - 2026-12-23T03:29Z Pin agent: base run 51231885539 is still in its x86_64 image job after 40 min, building the desktop's elements at the new pin; the products job is waiting on it. Lint and the graphics group come after.
 - 2026-12-23T03:32Z Coordinator: a fourth note for the pin after this one, from the desktop coordinator: at 3cc024bd (T530) the compositor offers every client one more protocol global, the material (blur behind a window), with bounds each frame and a self-turn-off after three failing frames; one accepted limit, an app with a material can tell from frame timing when something behind it changes. Asked of the desktop coordinator: whether a sandboxed client is offered it before the owner has ruled (D184). To check at that pin: the global in what a sandboxed client sees, and the bounds in the graphics test
 - 2026-12-23T03:33Z Coordinator: the desktop coordinator's answer on the material: the question for sandboxed apps is in the owner's inbox on its task T609, and the compositor cannot tell a sandboxed client apart today (no security-context protocol), so until T609 every global is offered to every client. T609 builds that; its base side is expected to be a test only (Flatpak asks the compositor for the app's own socket by itself when the global is there; not yet seen against ours). Asked of the desktop coordinator: the list of every global offered today with its rule. The pin is not held and the blur stays on
+- 2026-12-23T03:36Z Pin agent: run 51231885539: the x86_64 image job passed; integrity graphics and the products job are running.
+- 2026-12-23T03:45Z Pin agent: run 51231885539: the products job passed; integrity graphics and the x86_64 lint are running.
+- 2026-12-23T03:54Z Pin agent: run 51231885539: the x86_64 lint passed; integrity graphics is still running.
+- 2026-12-23T03:58Z Pin agent: run 51231885539 (65 min) passed image, products, x86_64 lint, and G1 to G9. G10 passed every check but one.
+  - Files running: the sandboxed Activate got exactly 'Error: GDBus.Error:com.rougeos.Launch.Sandboxed: a sandboxed app cannot launch another app this way; it opens files through the portal' (gdbus exit 1). No window for 10 s. Same MainPID 3867, NRestarts 0.
+  - Files stopped: the same error. The bus started the unit (new MainPID 5589, owning the name). No window for 10 s.
+  - That start was still active and running at 15 s after the refusal, and inactive (dead, Result=success) at 75 s.
+  - Files' journal shows two refusal lines. Each caller is the proxy in app.slice/app-flatpak-com.rougeos.test.Wayland-<n>.scope.
+  - The session's Activate: busctl exit 0 and one window (MainPID 6078). The failed check was my parse of the empty reply (rcrun prints rc=0 with no line after).
+  - Fixed in bb744800 (test code only, with G10's measured 100 s in os/docs/ci.md), pushed with [integrity:graphics].

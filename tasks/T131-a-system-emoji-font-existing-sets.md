@@ -1,11 +1,14 @@
 ---
 id: T131
 title: A system emoji font: existing sets compared beside Apple's, then use one or redraw
-status: queued
-owner: kit coordinator
+status: in-progress
+owner: t131-emoji
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T02:07Z
+updated: 2026-12-23T04:23Z
+blocked: waiting for the owner's answer
+waiting: the owner
+preview: page Emoji sets compared
 ---
 
 ## Goal
@@ -20,7 +23,77 @@ First a review like the cursor one (T093):
 
 Then the owner chooses: use one, or draw our own.
 
+## Choice
+
+The emoji font: which set do we start from? Press Open Preview for the comparison: nine open sets beside Apple's (drawn by your own Mac's font), 130 emoji, at 64 px and at text sizes, light and dark.
+
+What the review found:
+
+(a) Only Noto Color Emoji has all 3,963 emoji of the current list, and it follows each Unicode release within days. It comes as a 5 MB vector font that our renderer, GTK, Qt and the web view all draw. License: OFL 1.1.
+
+(b) Noto 3D is the open set closest to Apple's look, and just as complete. It exists only as bitmap fonts of 36 to 229 MB.
+
+(c) Twemoji is the most legible at text sizes. It trails Unicode by two to eight months, lives in one person's repository, and has no font: we would build it. License: CC BY 4.0 (visible credit).
+
+(d) Fluent (Microsoft's artwork) is close to Apple's in spirit and is MIT, as our repository. It stopped in 2023 and has no country flags, no families or couples, no mixed skin tones: about one emoji in five is missing.
+
+(e) OpenMoji is share-alike and its own font draws a quarter of its sequences wrongly in the web view.
+
+(f) Drawing our own is 1,923 drawings before skin tones, and up to 160 more each year.
+
+My lean is Noto Color Emoji now, as the system's emoji font, so that nothing a person types is missing; a set of our own, or a redraw of the faces and hands on top of it, is a later decision once the system is in use. What I give up: Noto's look is flat and familiar from Android, not the depth of Apple's.
+
+Any set but Fluent is data under another license than our MIT, which is your call each time; so is adding a font file.
+
+Not checked yet: an actual render of the chosen font by our own renderer (read from its sources only). I have that done before anything lands.
+
+1. Noto Color Emoji now (the coordinator's lean); our own set is a later decision
+2. Noto 3D: I want to see it rendered in our apps and its size in the image first
+3. Start our own set now, with Noto filling what is not drawn yet
+4. Something else: I say which set, or what else I need to see
+
+Lean: 1
+
 ## Done when
 
 - [ ] A private review page comparing the open sets beside Apple's, with licence, coverage, format and rendering at text sizes
 - [ ] The owner's choice recorded as a decision; if a set is used, its licence checked against the project's (Q71)
+
+## Log
+
+- 2026-12-23T03:49Z started
+- 2026-12-23T03:49Z assigned: t131-emoji
+- 2026-12-23T03:49Z The coordinator, 2026-12-22: started, on the owner's question ("Do we have an agent who works on finding a good emoji font?"). Its condition is met: the cursors reached their first version.
+  - Handed to a review agent: the open sets with licence, coverage, formats and what can draw each here, and one self-contained comparison page with Apple's set drawn by the viewer's own system font, so that none of its artwork is copied.
+  - No font is added to the repository and nothing is chosen: the page goes to the owner as a private page, then the choice.
+- 2026-12-23T03:51Z Started the review: reading what each open set publishes
+  - current Unicode list: Emoji 18.0 (3,963 fully-qualified emoji in its test file)
+  - candidates found so far: Noto Color Emoji (2D, and a new 3D style), Twemoji (artwork only upstream; fonts are community builds), OpenMoji, Fluent Emoji (artwork only; a community webfont), Blobmoji (archived 2024), Tossface
+  - fonts and pictures are kept outside the repository, in the gitignored build folder
+- 2026-12-23T04:07Z Coverage measured from each set's own files against the Emoji 18.0 test list (3,963 emoji)
+  - Noto Color Emoji 2.057 (bitmap and vector builds) and Noto 3D 3.054: 3,963, all of 18.0
+  - OpenMoji 17.0 and Twemoji 17.0.3: 3,944, everything up to 17.0, none of 18.0's 19
+  - Blobmoji (archived): 3,788; Tossface 1.6.1: 3,664
+  - Fluent (Microsoft's artwork, community font build): 3,145; no country flags, no families, no mixed skin tones
+  - method: shaped every sequence with HarfBuzz, counted it when it gives one glyph that has color data
+  - sample subsets made for the page (about 130 emoji), and the renderer's color table support read from its sources
+- 2026-12-23T04:20Z Comparison page made, for the coordinator to publish as a private page (4.2 MB, one self-contained file, kept untracked in the worktree's build folder)
+  - columns: Apple (the viewer's own system font, no artwork copied), Noto Color Emoji, Noto 3D, Twemoji, OpenMoji, Fluent Color, Flat, High Contrast and 3D, Blobmoji; 130 sample emoji at 64 px and at 16, 20 and 28 px, light and dark
+  - checked in headless Chromium 159: no network request, every glyph cell drawn by its own set's font, a set's missing emoji shown as a mark (never another font's glyph)
+  - found: OpenMoji's own font draws 973 of its 3,944 sequences wrongly in Chromium (parts side by side, empty keycaps); Noto, Fluent, Blobmoji and Tossface draw as HarfBuzz predicts
+  - renderer at the pinned commit (from its sources): draws COLR v0 and v1, CBDT and sbix; not SVG-in-OpenType
+  - licences: Noto OFL 1.1; Twemoji CC BY 4.0; OpenMoji CC BY-SA 4.0; Fluent MIT; Blobmoji OFL and Apache 2.0; Tossface its own (no modified versions)
+  - not shown: Tossface (its licence forbids modified versions, a subset is one)
+  - full downloads removed; nothing tracked was changed; done on my side, the choice is the owner's
+- 2026-12-23T04:23Z preview: page Emoji sets compared
+- 2026-12-23T04:23Z The review is done and its page read by the coordinator, 2026-12-23 (its text and script whole, with the embedded fonts and pictures cut out for the reading; one of the agent's browser pictures looked at; the page makes no outside request and holds no artwork of Apple's: that column is drawn by the viewer's own system font).
+  - Sets on the page: Noto Color Emoji, Noto 3D, Twemoji, OpenMoji, Fluent (Color, Flat, High Contrast, 3D), Blobmoji; 130 emoji at 64 px and at 16, 20 and 28 px, light and dark.
+  - Coverage of Emoji 18.0 (3,963), measured by shaping every sequence: Noto 3,963 (both styles); Twemoji and OpenMoji 3,944; Blobmoji 3,788 (stopped); Fluent 3,145, with no country flags, no families or couples and no mixed skin tones.
+  - Following Unicode: Noto within days to three weeks of each release; Twemoji two to eight months, in one person's repository, no font of its own; OpenMoji seven to fifteen months; Fluent nothing since 15.1.
+  - Formats: CBDT bitmaps and COLR v1 vectors are drawn by our renderer (read from its sources, not rendered), current GTK, Qt 6.9 and the web view; SVG-in-OpenType by none of ours. Noto's vector build is 5.0 MB, its bitmap build 10.7 MB; Noto 3D exists only as bitmaps of 36 to 229 MB.
+  - Licences, as facts: Noto OFL 1.1; Twemoji's artwork CC BY 4.0; OpenMoji CC BY-SA 4.0; Fluent MIT. Any set but Fluent would be data under another licence than the repository's: the owner's decision.
+  - A finding: OpenMoji's own published font draws 973 of its 3,944 sequences wrongly in Chromium 159.
+  - Drawing our own: 1,923 drawings without skin tones (1,400 single characters, 249 joined sequences, 270 flags, 13 keycaps), and 8 to about 160 more each year.
+  - Not established: a real render by our renderer (and whether it treats the 19 emoji of 18.0 as emoji: its Unicode data is at 17.0); sbix in Qt and the web view; the page in Safari.
+  - The reviewer's own ranking: Noto Color Emoji, Twemoji, Fluent Color, Noto 3D, OpenMoji.
+- 2026-12-23T04:23Z asked: The emoji font: which set do we start from? Press Open Preview for the comparison: nine open sets beside Apple's (drawn by your own Mac's font), 130 emoji, at 64 px and at text sizes, light and dark. What the review found: (a) Only Noto Color Emoji has all 3,963 emoji of the current list, and it follows each Unicode release within days. It comes as a 5 MB vector font that our renderer, GTK, Qt and the web view all draw. License: OFL 1.1. (b) Noto 3D is the open set closest to Apple's look, and just as complete. It exists only as bitmap fonts of 36 to 229 MB. (c) Twemoji is the most legible at text sizes. It trails Unicode by two to eight months, lives in one person's repository, and has no font: we would build it. License: CC BY 4.0 (visible credit). (d) Fluent (Microsoft's artwork) is close to Apple's in spirit and is MIT, as our repository. It stopped in 2023 and has no country flags, no families or couples, no mixed skin tones: about one emoji in five is missing. (e) OpenMoji is share-alike and its own font draws a quarter of its sequences wrongly in the web view. (f) Drawing our own is 1,923 drawings before skin tones, and up to 160 more each year. My lean is Noto Color Emoji now, as the system's emoji font, so that nothing a person types is missing; a set of our own, or a redraw of the faces and hands on top of it, is a later decision once the system is in use. What I give up: Noto's look is flat and familiar from Android, not the depth of Apple's. Any set but Fluent is data under another license than our MIT, which is your call each time; so is adding a font file. Not checked yet: an actual render of the chosen font by our own renderer (read from its sources only). I have that done before anything lands. (1: Noto Color Emoji now (the coordinator's lean); our own set is a later decision; 2: Noto 3D: I want to see it rendered in our apps and its size in the image first; 3: Start our own set now, with Noto filling what is not drawn yet; 4: Something else: I say which set, or what else I need to see)

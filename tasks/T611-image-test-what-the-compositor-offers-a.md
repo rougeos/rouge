@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T03:34Z
+updated: 2026-12-23T03:43Z
 ---
 
 ## Goal
@@ -24,3 +24,7 @@ It goes with the next compositor pin, which is also T609's before: the material 
 - [ ] The layer shell and the painter protocol are not in what the sandboxed client finds
 - [ ] The list says, for each global, who ruled that a sandboxed app may have it; the material is marked as waiting on the owner (T609)
 - [ ] os/docs/apps.md says what a sandboxed app is offered by the compositor and where the list is
+
+## Log
+
+- 2026-12-23T03:43Z Coordinator: the list has two columns from the start, per global: the rule for a client with no security context (a program of the image, or anything unsandboxed of the person's) and the rule for a sandboxed one; a third value, 'ours only', when T527's start-time half exists

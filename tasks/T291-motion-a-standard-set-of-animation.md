@@ -5,8 +5,7 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T11:10Z
-waiting: the owner
+updated: 2026-12-23T04:24Z
 preview: canvas kit/t291-round: Motion: the standard set (compare); Motion: the curves, plotted (compare)
 ---
 
@@ -71,6 +70,10 @@ Lean: 1
   - In 'the curves, plotted', A+ is the brown curve and the slider there moves it too; the magnified end shows the bump.
   - I could not feel it myself: only pictured off-screen.
   - your turn: how much bounce feels right (read the number off the slider), and should it be on every motion or only some (say, the panel and the card but not the popover or the toggle)?
+- 2026-12-23T04:07Z owner: Let's go for option A for now (springs no bounce). We'll see after some use if a little bounce can be useful. Don't update the current switch animation, I like it as-is. Let's explore that parts of the system could benefits from these curves today. I'm thinking probably the notification center worker for example.
+- 2026-12-23T04:07Z agent, state: seen
+- 2026-12-23T04:07Z agent: Noted: set A, no bounce, the switch left exactly as it is; A+ stays in the canvas to try again later.
+  - Finding where the set helps first (the notification center first) is the next stage; I've passed it to the coordinator, who starts it.
 
 ## Done when
 
@@ -146,3 +149,26 @@ Lean: 1
   - Commit 2128bbe8; type check clean; both entries pictured off-screen.
 - 2026-12-22T09:51Z Paused at the coordinator's relay of the owner's request to free the Mac (09:51Z): nothing of this round was running; no snapshot or type check until resume. Iteration 2 (set A+, bounce slider) still waits for the owner.
 - 2026-12-22T11:10Z Resumed at 11:10Z (the coordinator relayed the owner's word). Iteration 2 (set A+, bounce slider) still waits for the owner; nothing to rerun.
+- 2026-12-23T04:07Z Owner, 2026-12-23T04:07Z: 'Let's go for option A for now (springs no bounce). We'll see after some use if a little bounce can be useful. Don't update the current switch animation, I like it as-is. Let's explore that parts of the system could benefits from these curves today. I'm thinking probably the notification center worker for example.'
+  - Settled: set A, springs with bounce 0 everywhere; tempo as proposed (the owner named no other); the switch keeps today's thumb (ease-overshoot (0.34, 1.4, 0.64, 1), 250 ms, played exactly) and track color (250 ms) unchanged.
+  - A's values: Appear 0.25 s in / 0.2 s out; Move 0.4 s in / 0.3 s out; Resize 0.3 s both ways; State 0.2 s both ways (the switch excepted); Follow 0.3 s from the finger's speed; Dismiss 0.4 s in / 0.25 s out; all bounce 0.
+  - A+ (a little bounce, slider) stays in the canvas to try later, as the owner said; not proposed.
+  - Entry as it stands: Foundations/Motion, 'Motion: the standard set (compare)' and 'Motion: the curves, plotted (compare)', branch kit/t291-round at 2128bbe8 (local, not pushed).
+  - Open, not asked in this round: the blur fade's radius.
+  - Next (which parts of the system use the set first, the notification center named) is phase 2: passed to the coordinator; nothing started.
+- 2026-12-23T04:08Z The coordinator, 2026-12-23: the owner's answer read in the thread (set A, springs with no bounce; the switch left as it is; an exploration of where the set helps today, the notification center named).
+  - Next stage given to the agent in two parts: the set as the library's standard with its page, its checks and a draft decision record, no component's motion changed; then an inventory of every animation with a compare, today beside set A, for the places where the difference is largest, the notification center first.
+  - Rounds the owner settled are left as they are and listed as such.
+- 2026-12-23T04:13Z Coordinator's word (04:08Z), part 1 of the next stage, the set as the standard; no component changes its motion:
+  - merged main into kit/t291-round (it was 1165 commits behind); pushed.
+  - tokens --motion-appear 250ms (-out 200), --motion-move 400 (-out 300), --motion-resize 300, --motion-state 200, --motion-follow 300, --motion-dismiss 400 (-out 250) in design/theme.css; classes motion-* of the same names in packages/style/utilities.css (both resolvers read that file, so TSX and Rust's tiwi! share them); the switch untouched.
+  - kit/docs/motion.md (the standard), its row in docs/README.md, an entry in docs/changes.md (New), a line in component-style.md and tokens.md; draft decision record decisions/D229-motion-standard.md for the coordinator.
+  - tests: resolve.test.mjs holds the classes = tokens = the owner's values and the switch's values; motion-set.test.mjs holds canvas set A = the tokens, and the standard (not every candidate) never bounces. Style 27/27, canvas 16/16 locally; typecheck clean.
+  - the canvas opens on A again (the owner's choice); A+ and its slider kept.
+  - commit 1a657deab [skip ci]; remote run 20261223-041346-1fc3 (build, unit, pictures, motion-set behaviour) going.
+  - Part 2 (inventory of every animation and compare entries) started in parallel.
+- 2026-12-23T04:24Z Part 2 (exploration, not adoption):
+  - inventory of every motion in the library, the shell and the prototypes, with the purpose each would take, in kit/docs/motion.md's appendix; places settled by the owner listed as left.
+  - found: 'transition' beside a spring class wins over it in both resolvers, whatever the order ('transition motion-move' moves on 0.15 s; the notch's title pill writes 'transition spring-smooth' and so moves on 0.15 s, not 0.5). Noted in the doc; not fixed.
+  - compare entries: the notification column, a Motion switch 'The standard motion' in 'Desktop: notifications and controls on black (compare)' (edge Move 0.4/0.3, content Appear 0.25/0.2; default unchanged); and three in Foundations/Motion: appearing and leaving (the core's 150/120 ms curves vs Appear), a drag's return (0.5 s bounce 0.35 vs Follow 0.3), changes of size (spring-settle vs Resize).
+  - pictured off-screen, light and dark; type check clean. Commit c7e8406a2 [skip ci]; remote probe 20261223-042418-9a10 samples the new entries' motion.

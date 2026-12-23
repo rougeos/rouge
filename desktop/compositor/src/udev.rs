@@ -565,7 +565,7 @@ impl Comp {
         }
         self.dirty = false;
         let t = Instant::now();
-        let mut failed = None;
+        let (mut failed, mut spared) = (None, None);
         let result = match (&mut u.renderer, &mut u.screen) {
             (ScreenRenderer::Gles(r), Screen::Gbm { output, .. }) => {
                 let mut c = compose_gles(r, &input, &mut u.shrink, true);
@@ -574,20 +574,24 @@ impl Comp {
                 if c.whole {
                     output.reset_buffers();
                 }
-                output
-                    .render_frame(r, &c.elems, BG, FrameFlags::DEFAULT)
-                    .map(|f| {
-                        // Without usable fences, the frame must be finished
-                        // before it is queued for scan-out.
-                        if f.needs_sync()
-                            && let PrimaryPlaneElement::Swapchain(e) = &f.primary_element
-                            && e.sync.wait().is_err()
-                        {
-                            tracing::warn!("waiting for the frame's rendering was interrupted");
-                        }
-                        (!f.is_empty, crate::render::merged(f.states, inner))
-                    })
-                    .map_err(|e| format!("{e:?}"))
+                let res;
+                (res, spared) = crate::render::draw_sparing(&mut c.elems, |elems| {
+                    output
+                        .render_frame(r, elems, BG, FrameFlags::DEFAULT)
+                        .map(|f| {
+                            // Without usable fences, the frame must be finished
+                            // before it is queued for scan-out.
+                            if f.needs_sync()
+                                && let PrimaryPlaneElement::Swapchain(e) = &f.primary_element
+                                && e.sync.wait().is_err()
+                            {
+                                tracing::warn!("waiting for the frame's rendering was interrupted");
+                            }
+                            (!f.is_empty, f.states)
+                        })
+                        .map_err(|e| format!("{e:?}"))
+                });
+                res.map(|(d, st)| (d, crate::render::merged(st, inner)))
             }
             (ScreenRenderer::Pixman(r), Screen::Dumb { output, .. }) => {
                 // SAFETY: `c` lives only in this arm: its elements go to this
@@ -601,14 +605,18 @@ impl Comp {
                 if c.whole {
                     output.reset_buffers();
                 }
-                output
-                    .render_frame(r, &c.elems, BG, FrameFlags::DEFAULT)
-                    .map(|f| (!f.is_empty, crate::render::merged(f.states, inner)))
-                    .map_err(|e| format!("{e:?}"))
+                let res;
+                (res, spared) = crate::render::draw_sparing(&mut c.elems, |elems| {
+                    output.render_frame(r, elems, BG, FrameFlags::DEFAULT).map(|f| (!f.is_empty, f.states)).map_err(|e| format!("{e:?}"))
+                });
+                res.map(|(d, st)| (d, crate::render::merged(st, inner)))
             }
             _ => Err("renderer and screen do not match".to_string()),
         };
         self.frames.sharp = u.shrink.sharp_seen();
+        if let Some(why) = spared {
+            self.frame_spared(&why);
+        }
         if let Some(why) = failed {
             self.shrink_failed(why);
             // The next frame, at the exact scale; a failed frame's own retry

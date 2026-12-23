@@ -5,7 +5,7 @@ status: in-progress
 owner: launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T03:39Z
+updated: 2026-12-23T04:19Z
 ---
 
 ## Goal
@@ -114,3 +114,53 @@ Also from that look: a message that is no launch at all (a ping, an introspectio
   - The agent's check-only job first showed it compiles against the fork with the backend (43 s, everything it wrote removed).
   - The unit case was taken out of the patch: the renderer's own suite is never compiled or run by us, so the proof is on our side (a deferred open answered at closing, a judging thread that panics or ends early answering Failed).
   - Next: the branch's pin moves to it, the kit side is pushed and checked on the build machine; the serving file at that head goes to both outside readers before it lands.
+- 2026-12-23T03:40Z The coordinator read the patch and pushed it to the fork: c1ac1d45 (pin-2026-12-23b), on b6b84cf9.
+  - The branch's pin is moved there (kit/Cargo.toml, kit/Cargo.lock), the patch out of proposed/ with its rows in the patches' README.
+  - The kit side is pushed, d925eca51 ([skip ci]): an open judged inline for 20 ms at most, then its reply deferred to a thread of its own; one at a time, a second slow one answered Busy, which kit-react start sends again every 100 ms within 12 s; closing answers a pending open Ending; a dropped reply answered Failed.
+  - Found and fixed: in a start by the bus whose first call is a slow open, a call taken meanwhile is now the start's first launch.
+  - 7 new checks (launches.serving.slow-open-activate, second-slow-open-busy, busy-sent-again, deferred-at-closing, deferred-panic, deferred-early; launches.from-bus.slow-first-open-then-activate), 2 hooks (KIT_TEST_SLOW_STAT_MS, KIT_TEST_DEFERRED_ENDS).
+  - Remote job 20261223-034027-e77d started.
+- 2026-12-23T03:42Z A fault in my first kit side, found by reading it before its job ended: a Busy answer let a judging go, counted among the stuck, so a launcher sending its open again every 100 ms would fill the cap of 4 with its own retries within half a second, and its open would then be refused Stalled.
+  - Changed (not pushed yet): while an open is judged off the serving thread, another open is answered Busy before any judging begins, so a retry costs no thread; the launcher sends again every 250 ms (4 a second, under the per-caller rate of 10).
+  - The cost, written in opens.md: while one open waits on a slow folder, another open waits too, even one on a disk that answers, for up to 10 s.
+- 2026-12-23T03:45Z Remote job 20261223-034027-e77d at d925eca51 (the new pin, --locked): checks clean, kit-core 97 of 97, module built with the hooks, typecheck and the hooks test pass; launches 94 pass, 2 fail, 3 unjudged (the real-root lines), 88 s.
+  - FAIL busy-sent-again: the fault logged above, seen as predicted (4 retries, then Stalled); fixed in c2ed52101.
+  - FAIL slow-open-activate: the check read the launches before the app had written the activate's; it now waits for it.
+  - The deferred-at-closing (Ending 8 ms after quit), deferred-panic and deferred-early (Failed in 31 and 27 ms) and the from-bus slow first open pass.
+  - Job 20261223-034546-1bc5 at c2ed52101 started.
+- 2026-12-23T03:51Z Remote job 20261223-034546-1bc5 at c2ed52101 passed: checks clean with --locked at the new pin, kit-core 97 of 97, module with hooks, typecheck, hooks test; launches 98 pass, 0 fail, 3 unjudged (the real-root lines), 85 s.
+  - slow-open-activate: activate answered in 2 ms while the open waited; the open answered at 1511 ms.
+  - second-slow-open-busy: Busy in 3 ms. busy-sent-again: the launcher's open taken after its retries, two judgings off the thread in all.
+  - deferred-at-closing: Ending 4 ms after quit. deferred-panic and deferred-early: Failed in 38 and 31 ms, the app still serving.
+  - The head is 5fb5b4a53 (the CI notes' time, docs only, [skip ci]); sent to the coordinator as stable for the outside readers.
+- 2026-12-23T03:53Z The coordinator, 2026-12-23, step 3 at the branch's head 5fb5b4a5 (the renderer pin at the fork's deferred-reply commit).
+  - The agent's remote job passed: the launches part 98 passes, 0 failures, 3 not judged (the real-root lines that machine cannot make), seven new checks among them.
+  - Two changes from the agreed design, both accepted: Busy is answered before any judging while one open is pending (a retry must cost no thread: the first job showed retries filling the stuck cap); and a call taken while a start's first open is deferred counts as that start's first launch.
+  - A limit the coordinator accepts and has asked to be written: a caller that keeps sending slow opens can hold the one slot most of the time, so that other callers' opens are answered Busy until the launcher gives up after 12 s. It is the same person's process.
+  - Both outside readers are reading the four serving files at that head, with the agent's list of bounds as the claims to check. Nothing lands before their findings are ruled on and a hosted run is read.
+- 2026-12-23T03:53Z Coordinator (#3556): both changes accepted (Busy before any judging while an open is pending; a call taken during a deferred first open is the start's first launch). Both outside readers are reading the serving files at 5fb5b4a5.
+  - The limit the coordinator asked to be written (a caller that keeps sending slow opens can hold the one slot, others get Busy until the launcher's 12 s run out) is in opens.md, committed locally as 2f951358e and not pushed: nothing is pushed until the readers' findings and the coordinator's ruling.
+- 2026-12-23T03:54Z The first outside reader's answer, read by the coordinator, 2026-12-23.
+  - It declined the part of the reading about what a caller can make the app hold, and gave a correctness reading only. It is not asked again in other words.
+  - What it confirmed in the code: the verdict tables' caps, the shared question rate, the body's bound before decoding, the inline wait, the stuck count's pairing of count and uncount under one lock.
+  - Three faults of the text, to verify: the design still says somewhere that a start's quiet time runs from the last refused call (the code keeps the first); it describes a start by hand that ends as an activate (the code's not-kept branch waits as a refused start does); and the panic checks cover the answering thread, while a panicking judging thread is answered Stalled, not Failed.
+  - The second outside reader is still reading. For the part the first declined, a fresh reviewer of ours reads the same four files with the same questions.
+- 2026-12-23T04:00Z The second outside reader's answer, read by the coordinator, 2026-12-23: merge after named fixes. Two of its findings checked in the code by the coordinator and real.
+  - A launch delivered, answered Ok and then dropped: a valid call that arrives while a start's first open is judged is not counted as the start's first launch if that open is then refused, and the start ends after its quiet time.
+  - A window nobody asked for: an app that is not kept, started by the bus, whose connection is lost in the first quarter second, opens a window; later than that it ends cleanly.
+  - Also to fix: a call can revive a start whose quiet time is over; two locks are held across a send on the connection; a Busy open's paths are decoded before the Busy answer, and an open's count and lengths are checked only inside the judging thread.
+  - Faults of the text: two stale bullets, three comments, the stuck count's wording.
+  - Accepted as limits: the stuck cap filled by callers whose own root hangs, and the slot held by slow opens.
+  - Sent to the agent as five fixes, each with a check. A fresh reviewer of ours is still reading the part the first reader declined.
+- 2026-12-23T04:02Z Step 3: the readers' findings and the coordinator's ruling received (#3558).
+  - Five MUST FIX items (the first-call machine, a window nobody asked for, an expired quiet time revived, locks across a send, a Busy open read), three small, six of text.
+  - Fixing them now, each with a check that fails before and passes after.
+- 2026-12-23T04:02Z A fresh reviewer of ours read the same four files, 2026-12-23: merge after named fixes. It found the lost launch independently, in two forms, and the same lock held across a send; no fault beyond the second outside reader's.
+  - Added to the agent's list: the stuck count can pass 4 by one (a place reserved at the start would make the number true), a panicking judging thread is answered Stalled with a false text, and five places where the text does not match the code.
+- 2026-12-23T04:16Z Step 3, the review's fixes written and pushed (#3558, #3559).
+  - 1c979754b: the checks and the checks' hooks alone, on the code as it was, to show each check failing before.
+  - 1506b6c6d: the fixes. A launch given under the gate is the start's first whatever the order: the gate carries a mark, read under first then the gate as the end is decided, and a launch taken moves a refused state to taken.
+  - No start of an app that is not kept opens a window without a call; a call once the quiet time is over is answered Ending; no reply is sent or dropped under a lock.
+  - Busy before decoding, an open's bounds before its judging; each read holds a place in the count from its beginning, so it never passes four; a judging that panics is answered Failed.
+  - One remote job runs both: the new checks on 1c979754b, then all of the launches part on 1506b6c6d at 2 and 4 processors.
+- 2026-12-23T04:19Z Waiting: the review job (20261223-041608-a460) is queued behind other kit jobs on the remote build machine.
