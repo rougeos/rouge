@@ -1,6 +1,9 @@
 # The interface toward an installed app, and its number
 
-A proposal (T427). Nothing of it is built. Installed apps share one framework
+**Nobody chooses the number: a tool works it out from the code.**
+
+A proposal (T427), agreed by the framework's coordinator; what is built is said where it is described.
+Installed apps share one framework
 ([app delivery](../../../os/docs/app-delivery.md), D203), and the extension's branch is to be named by
 the number described here.
 
@@ -103,10 +106,27 @@ It covers what it does and no more: a changed meaning it does not touch goes uns
 - So the ordinary way is to keep the old form working. One framework that serves two numbers is
   possible later; nothing here prevents it, and it is not proposed now.
 
+## An app's update brings the framework's
+
+An app that was updated must never end with "update the framework". The line at start is the last
+net, not the ordinary answer.
+
+Read in Flatpak's source by the Flatpak coordinator, not run yet:
+
+- An app's update also updates the extension it declares, in the same transaction and **before** the
+  app. That holds for `flatpak update APP`, for a full update and through the library.
+- So a cut half way leaves the old app on the old or the new framework. Both work.
+- **An extension that fails to update does not stop the app.** No key in the app's metadata changes
+  that. The service that runs the transaction must (the base system's apps service, T807): it
+  checks that the framework's update is among the operations when an app needs a later step, and
+  stops the whole transaction when that one fails.
+- The extension is looked for in the app's own source only. Both must come from one source.
+
 ## Open
 
-1. **For the base system:** can an app's update bring its framework's update with it, when only the
-   step moved? If not, the start's line is what a person's app ends with.
-2. **For the base system:** how long an old number is kept and repaired.
-3. Whether a prop that cannot be decoded should cost only itself, not the element's others. It
-   makes every mismatch milder, and is a small change on the failing path only.
+1. **For the base system:** how long an old number is kept and repaired.
+2. A plain `flatpak update` in a terminal goes on past a failed extension. There the line at start is
+   what remains.
+
+A prop that cannot be decoded is to cost only itself, not the element's others. That is a task of
+its own, after this one.
