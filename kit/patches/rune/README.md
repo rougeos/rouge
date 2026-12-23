@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves), and what keeps a leaving element in its place (`leaving-keeps-its-place.patch`, T338; its note is the last under "The patches").
 
 ## Building with a proposed patch
 
@@ -373,6 +373,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A view reads whether the person is resizing its window (`window-being-resized.patch`, `d5a9ccbb`, in the pin from `ebdc7cf0`): `Cx::is_being_resized` | behaviour `kept-size` | T565 |
 | Tab types a tab in a field that asks (`tab-types-in-a-text.patch`, `10292ab3`, in the pin from `ebdc7cf0`): `El::tab_inserts`, with Ctrl+Tab as the way out | none on `main` yet: behaviour `document-tab` lands with the document text | T791 |
 | Assistive clients read native popups on Linux (`popup-accessibility.patch`, `ebdc7cf0`, tag `pin-2026-12-23f`): an adapter for each popup, and `PopupHost::accessibility_json`, `press_element` and `focus_element` for tools | behaviour `shell-menus` and `assistive` | T535 |
+| What leaves stays where it was drawn when what is around it is centered again (`leaving-keeps-its-place.patch`, proposed, against `ebdc7cf0`) | behaviour `leaving-place`: `.row`, `.only`, `.nested`, `.tall`, `.again`, `.box` and `.line` fail without it | T338 |
 
 ## Worth offering upstream
 
@@ -441,6 +442,7 @@ This is the renderer's part of the running list of patches that their own projec
 | A view reads whether the person is resizing its window (`window-being-resized.patch`, `d5a9ccbb`) | yes | the state is read from the compositor and dropped today |
 | Tab types a tab in a field that asks (`tab-types-in-a-text.patch`, `10292ab3`) | yes | off by default; any document editor needs it |
 | Assistive clients read native popups on Linux (`popup-accessibility.patch`, `ebdc7cf0`) | yes | a popup is in no tree a client can reach today |
+| What leaves stays where it was drawn when what is around it is centered again (`leaving-keeps-its-place.patch`) | yes | a plain fault: a fade that jumps sideways in its first frame |
 
 ## The patches
 
@@ -2272,6 +2274,24 @@ size.
 - **Tests**: none in the renderer. Behaviour `shell-menus` and `assistive`.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-23: `ebdc7cf0` (tag `pin-2026-12-23f`), on `10292ab3`.
+
+### Motion: what leaves stays where it was drawn (T338)
+
+- **What**: `leaving-keeps-its-place.patch`, proposed, against `ebdc7cf0`. A commit notes each element
+  that takes a new size at once, and how far its start is from where it was drawn. What leaves from
+  inside it, in that commit or while it fades in a later one, is moved back by as much
+  (`Scene::shift_frame`: the frame, an animation of it and a screen path together).
+- **Why**: a leaving element is drawn at its parent's start plus its own last place in it. A row as
+  wide as its content, centered, shrinks as it loses a child and starts further along, and the child
+  jumped sideways with it as its fade began.
+- **What still carries what leaves it**: an element that moves without changing size on that axis (a
+  card pushed down by a line above it), and one that moves on a curve of its own.
+- **Not covered**: the height of what is inside a row of a virtual or growing list, where the list
+  owns the vertical places; and an overlay that is centered again on its anchor.
+- **Cost**: nothing in a commit where nothing leaves. In one where something does, one read and two
+  comparisons for each element laid out again.
+- **Tests**: none in the renderer. Behaviour `leaving-place`.
+- **Upstream**: a candidate.
 
 ## Open
 

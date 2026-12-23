@@ -138,6 +138,10 @@ decided per batch. The rule is in `crates/core/src/motion.rs` (`plan`), with uni
   `enter_delay` (`enter-delay-40`; seconds on the wire) holds the entrance that long after the
   element is added, on the backend's clock: it is laid out at once and not drawn while it waits.
   Without an `enter` it means nothing, and under reduced motion it stays.
+- **Where it leaves.** An element that leaves is out of the layout at once and is drawn where it
+  stood on the screen, also when the element it is in takes a new size without it and is centered
+  again (T338). Two things carry it with them: an element around it that moves whole, such as a card
+  under a line that got taller, and one that moves on a motion of its own (`motion-resize`).
 - **From and to a size.** `scale-N`, N any whole number from 50 to 110 (`enter-scale-95`,
   `exit-scale-104`; `style={{ exit: "scale-104" }}`): the element comes from, or leaves to, N percent of
   its size about its center, and fades. `zoom-N` (`enter-zoom-95`) comes in the same way but whole,

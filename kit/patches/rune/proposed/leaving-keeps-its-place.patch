@@ -1,0 +1,210 @@
+diff --git a/crates/rune-motion/src/scene/trailing.rs b/crates/rune-motion/src/scene/trailing.rs
+index eba7920cd..2dcf3ad1b 100644
+--- a/crates/rune-motion/src/scene/trailing.rs
++++ b/crates/rune-motion/src/scene/trailing.rs
+@@ -98,6 +98,28 @@ impl Scene {
+         }
+     }
+ 
++    /// Moves `id`'s place in its parent by `by` and leaves its motion as it is: the frame, an
++    /// animation of it and the end of a screen path shift together. A leaving node whose parent
++    /// jumped the other way stays where it was drawn, whatever it was doing.
++    pub fn shift_frame(&mut self, id: NodeId, by: Vec2) {
++        if (by.x == 0.0 && by.y == 0.0) || !by.x.is_finite() || !by.y.is_finite() {
++            return;
++        }
++        let Some(i) = self.active_or_promote(id) else { return };
++        let frame_track = self.sync_node_track(i, prop::FRAME);
++        self.nodes[i].frame.x += by.x;
++        self.nodes[i].frame.y += by.y;
++        self.bump_frame_land_gen();
++        if let Some(path) = self.node_path_mut(i) {
++            path.end_local.x += by.x;
++            path.end_local.y += by.y;
++        }
++        if let Some(t) = frame_track {
++            self.store.translate(t.index_usize(), &[by.x, by.y, by.x, by.y]);
++        }
++        self.mark_dirty(i);
++    }
++
+     /// Node `i`'s height target changed by `dh`. Its children that ride a vertical edge are
+     /// drawn `(drawn height − target height) * ride_vertical` below the top origin, so the change
+     /// would move them; their local y (target, value and anything scheduled) moves by
+diff --git a/crates/rune-runtime/src/runtime/commit/apply/exits/hold.rs b/crates/rune-runtime/src/runtime/commit/apply/exits/hold.rs
+new file mode 100644
+index 000000000..2ac507d9b
+--- /dev/null
++++ b/crates/rune-runtime/src/runtime/commit/apply/exits/hold.rs
+@@ -0,0 +1,47 @@
++//! What leaves stays where it was drawn when the elements it is in are laid out somewhere else: a
++//! row as wide as its content and centred shrinks as it loses a child, and starts further along.
++
++use super::*;
++use rune_motion::Vec2;
++
++/// Notes how far node `i` starts from where it was drawn, on each axis it takes a new size on at
++/// once. One that only moves (a card under a line that grew) carries what leaves it, and so does
++/// one that moves on a curve of its own. In a growing or virtual row (`row_like`) the row's stack
++/// owns the vertical places.
++#[doc(hidden)] pub fn note_jump(
++    scene: &Scene, jumped: &mut Vec<(usize, Vec2)>, (i, id): (usize, NodeId), to: MRect, anim: &LayoutAnim, reduced_motion: bool,
++    row_like: bool,
++) {
++    let Some(drawn) = scene.get(id, prop::FRAME) else { return };
++    let at_once = |a: Anim| reduced_motion || (anim.lead.is_none() && a.is_instant());
++    let by = Vec2::new(
++        if drawn.w != to.w && at_once(anim.x) { to.x - drawn.x } else { 0.0 },
++        if drawn.h != to.h && !row_like && at_once(anim.y) { to.y - drawn.y } else { 0.0 },
++    );
++    if by.x != 0.0 || by.y != 0.0 {
++        jumped.push((i, by));
++    }
++}
++
++/// Moves `old`, which is leaving, back by what the elements around it jumped in this commit.
++#[cold] #[inline(never)]
++pub(super) fn hold_in_place_cold(
++    scene: &mut Scene, nodes: &[Node], jumped: &[(usize, Vec2)], old: &Node, old_box: &mut rune_layout::BoxLayout,
++) {
++    let mut by = Vec2::ZERO;
++    let mut at = old.parent();
++    while let Some(i) = at {
++        if let Ok(k) = jumped.binary_search_by_key(&i, |j| j.0) {
++            by.x -= jumped[k].1.x;
++            by.y -= jumped[k].1.y;
++        }
++        // An overlay is drawn at its anchor, wherever the elements it was written in are.
++        if nodes[i].above.is_some() {
++            break;
++        }
++        at = nodes[i].parent();
++    }
++    scene.shift_frame(old.id, by);
++    old_box.x += by.x;
++    old_box.y += by.y;
++}
+diff --git a/crates/rune-runtime/src/runtime/commit/apply/exits/retire.rs b/crates/rune-runtime/src/runtime/commit/apply/exits/retire.rs
+index 402b8d954..3502504b9 100644
+--- a/crates/rune-runtime/src/runtime/commit/apply/exits/retire.rs
++++ b/crates/rune-runtime/src/runtime/commit/apply/exits/retire.rs
+@@ -315,6 +315,7 @@ fn lay_out_retiring_text_cold(text: &mut TextSystem, old: &mut Node, tables: &ty
+     instant: bool,
+     drew_nothing: &[bool],
+     exit_parents: &HashSet<NodeId>,
++    jumped: &[(usize, rune_motion::Vec2)],
+     scratch: &mut apply_scratch::ApplyScratch,
+     retreating_shadows: &mut HashMap<NodeId, Vec<crate::runtime::motion::tracks::RetreatingShadow>>,
+     hover_within: &[String],
+@@ -450,11 +451,14 @@ fn lay_out_retiring_text_cold(text: &mut TextSystem, old: &mut Node, tables: &ty
+         {
+             strip_retired_rare_cold(rare);
+         }
+-        let old_box = if old.geom_flags.is_exiting() {
++        let mut old_box = if old.geom_flags.is_exiting() {
+             exiting_boxes.get(&old.id).copied().unwrap_or(rune_layout::BoxLayout::ZERO)
+         } else {
+             retiring_boxes.remove(&old.id).unwrap_or(rune_layout::BoxLayout::ZERO)
+         };
++        if !jumped.is_empty() && parent_remained_present && collapse.is_none() && old.above.is_none() && !flying.contains(old.id) {
++            hold::hold_in_place_cold(scene, nodes, jumped, &old, &mut old_box);
++        }
+         if old.cold.get().and_then(|c| c.rare.get()).is_some_and(|r| r.input.is_some())
+             || old.text().is_some_and(|t| t.redacted && t.cold.secure_revealed)
+         {
+diff --git a/crates/rune-runtime/src/runtime/commit/apply/exits.rs b/crates/rune-runtime/src/runtime/commit/apply/exits.rs
+index b5495448c..3c927d0a2 100644
+--- a/crates/rune-runtime/src/runtime/commit/apply/exits.rs
++++ b/crates/rune-runtime/src/runtime/commit/apply/exits.rs
+@@ -10,9 +10,11 @@ use crate::runtime::commit::measure::scratch::{
+ use crate::runtime::rest::shrink_clear;
+ 
+ #[doc(hidden)] pub mod handoff;
++#[doc(hidden)] pub mod hold;
+ #[doc(hidden)] pub mod retire;
+ 
+ #[doc(hidden)] pub use handoff::{cancel_origin_springs, carry_live_bindings, sync_transition_motion};
++#[doc(hidden)] pub use hold::note_jump;
+ #[doc(hidden)] pub use retire::retire_removed_nodes;
+ 
+ #[derive(Clone, Copy)]
+diff --git a/crates/rune-runtime/src/runtime/commit/apply/finalize/cold.rs b/crates/rune-runtime/src/runtime/commit/apply/finalize/cold.rs
+index 936db4bcc..0f43b8162 100644
+--- a/crates/rune-runtime/src/runtime/commit/apply/finalize/cold.rs
++++ b/crates/rune-runtime/src/runtime/commit/apply/finalize/cold.rs
+@@ -24,6 +24,7 @@ pub(super) struct RetireCtx<'a> {
+     pub(super) taffy: &'a LayoutEngine, pub(super) flying_idx: &'a flying::FlyingIndex,
+     pub(super) scratch: &'a mut apply_scratch::ApplyScratch,
+     pub(super) drew_nothing: &'a [bool], pub(super) exit_parents: &'a HashSet<NodeId>,
++    pub(super) jumped: &'a [(usize, rune_motion::Vec2)],
+     pub(super) old_present_len: usize, pub(super) present_len: usize,
+     pub(super) has_sticky_next: bool, pub(super) instant: bool, pub(super) tracing: bool,
+ }
+@@ -106,7 +107,7 @@ impl RuntimeCore {
+             &mut self.scene, ctx.taffy, &self.commit.virtuals, ctx.flying_idx, &mut self.text,
+             self.env.scale, self.reduced_motion, has_sticky, ctx.nodes, &mut ctx.old_nodes,
+             ctx.old_present_len, ctx.present_len, tx, ctx.instant, ctx.drew_nothing,
+-            ctx.exit_parents, ctx.scratch, &mut self.motion.retreating_shadows,
++            ctx.exit_parents, ctx.jumped, ctx.scratch, &mut self.motion.retreating_shadows,
+             &self.pointer.hover_within, &self.pointer.hover_delays,
+             self.pointer.link_hover.as_deref().map(|h| h.node_id),
+             self.pointer.text_hover.active_node_id(), &mut pruned,
+diff --git a/crates/rune-runtime/src/runtime/commit/apply/finalize.rs b/crates/rune-runtime/src/runtime/commit/apply/finalize.rs
+index 930f5faf5..88c7d6c49 100644
+--- a/crates/rune-runtime/src/runtime/commit/apply/finalize.rs
++++ b/crates/rune-runtime/src/runtime/commit/apply/finalize.rs
+@@ -34,6 +34,7 @@ mod cold;
+     #[doc(hidden)] pub any_gone: bool,
+     #[doc(hidden)] pub drew_nothing: Vec<bool>,
+     #[doc(hidden)] pub exit_parents: HashSet<NodeId>,
++    #[doc(hidden)] pub jumped: Vec<(usize, rune_motion::Vec2)>,
+     #[doc(hidden)] pub time_scaled: bool,
+     #[doc(hidden)] pub time_scales: Vec<f32>,
+     #[doc(hidden)] pub skip_spans: Vec<memo_reuse::CleanApplySpan>,
+@@ -67,7 +68,7 @@ impl RuntimeCore {
+             carried_non_reused, retained_rebuilt, retained_region_reads, eager_scroll_culls,
+             #[cfg(debug_assertions)] retained_snapshots,
+             rebound_press, mut scratch, mut next_summary, first, instant, tracing,
+-            prev_summary_valid, any_gone, mut drew_nothing, mut exit_parents, time_scaled,
++            prev_summary_valid, any_gone, mut drew_nothing, mut exit_parents, jumped, time_scaled,
+             mut time_scales, mut skip_spans, landed, flying_idx, in_place,
+         } = fin;
+ 
+@@ -208,7 +209,7 @@ impl RuntimeCore {
+                 cold::RetireCtx {
+                     nodes: &mut nodes, old_nodes, next_origins: &mut next_origins,
+                     next_overrides: &next_overrides, taffy: &taffy, flying_idx: &flying_idx,
+-                    scratch: &mut scratch, drew_nothing: &drew_nothing, exit_parents: &exit_parents,
++                    scratch: &mut scratch, drew_nothing: &drew_nothing, exit_parents: &exit_parents, jumped: &jumped,
+                     old_present_len, present_len, has_sticky_next: next_summary.flags.has_sticky(),
+                     instant, tracing,
+                 },
+diff --git a/crates/rune-runtime/src/runtime/commit/apply.rs b/crates/rune-runtime/src/runtime/commit/apply.rs
+index 01c2e7147..3b0094d3f 100644
+--- a/crates/rune-runtime/src/runtime/commit/apply.rs
++++ b/crates/rune-runtime/src/runtime/commit/apply.rs
+@@ -274,6 +274,8 @@ impl RuntimeCore {
+         let mut landed = false;
+         // Nodes this commit slid from where they were drawn, or under an ancestor that slid.
+         let mut slid = apply_scratch::take_cleared(&mut scratch.slid);
++        // Where nodes that took a new size at once start now, less where they were drawn.
++        let mut jumped = Vec::new();
+         // How far the top of each node's contents moved down in its growth row (drawn less new).
+         let mut top_moved = apply_scratch::take_cleared(&mut scratch.top_moved);
+         let has_virtuals = !self.commit.virtuals.is_empty();
+@@ -604,6 +606,7 @@ impl RuntimeCore {
+                         parent_dh[i] = scene_rect.h - prev.h;
+                     }
+                     if tracing && !first && (out_of_sight || nodes[i].instant_changes()) { self.note_landed_frame(id, scene_rect, frame_anim); }
++                    if any_gone && nodes[i].above.is_none() { exits::note_jump(&self.scene, &mut jumped, (i, id), scene_rect, &frame_anim, self.reduced_motion, row_like); }
+                     // A growth row lays out new changes instantly. That isn't a request to
+                     // stop an earlier reflow still heading to the same edges.
+                     let reflowing = self.scene.store().is_reflowing(id, prop::FRAME);
+@@ -735,6 +738,7 @@ impl RuntimeCore {
+                 any_gone,
+                 drew_nothing,
+                 exit_parents,
++                jumped,
+                 time_scaled,
+                 time_scales,
+                 skip_spans,

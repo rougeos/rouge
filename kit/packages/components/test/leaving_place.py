@@ -66,7 +66,8 @@ def leave(a, name, gone, box):
            for f in frames if gone in f and f[gone]["exiting"]]
     was = before[box]["rect"]
     moved = [max((round(f[box]["rect"][k] - was[k], 2) for f in frames), key=abs, default=0) for k in (0, 1)]
-    print(f"MEASURE leaving-place.{name}: its box moved {moved}; leaving, [across, down, opacity] a frame: {json.dumps(way)}", flush=True)
+    places = [w for n, w in enumerate(way) if n == 0 or w[:2] != way[n - 1][:2]]
+    print(f"MEASURE leaving-place.{name}: its box moved {moved}; it leaves in {len(way)} frames, a new place in {len(places)} of them, as [across, down, opacity]: {json.dumps(places[:10])}", flush=True)
     return before, frames, way, moved
 
 
