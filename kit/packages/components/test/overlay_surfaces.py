@@ -408,6 +408,25 @@ def run(work, surfaces, offsets):
             names = [k for k in ("press", "window-frame", "sized", "anchored", "opened", "first-frame") if any(k in p for p in parts)]
             medians = {k: statistics.median([p[k] for p in parts if k in p]) for k in names}
             print(f"MEASURE os.{path}.steps (medians, ms; press from the check's click, the others from the view): " + ", ".join(f"{k} {v:.1f}" for k, v in medians.items()), flush=True)
+        if not PART:
+            # The same press with the window given the keyboard back first, by a press where it
+            # has no control: what the press costs once the display server returns the keyboard
+            # as a popup's grab ends (T583), and not at the next press.
+            free = (w["x"] + w["width"] / 2, w["y"] + w["height"] - 12)
+            again = []
+            for _ in range(8):
+                click(ctl, *free)
+                time.sleep(0.15)
+                settle(a)
+                ms, f = open_menu(a, ctl, w)
+                if ms is not None:
+                    again.append((ms, steps(a, f).get("press", -1)))
+                key(ctl, ESC)
+                wait_for(lambda: not is_open(a), 3)
+                settle(a)
+            if again:
+                print(f"MEASURE os.{path}.refocused-first: press-to-first-frame median {statistics.median(m for m, _ in again):.1f} ms, "
+                      f"press to view {statistics.median(p for _, p in again):.1f} ms, n {len(again)}", flush=True)
         check(f"os.{path}.opens", len(times) == TRIES, {"opened": len(times), "tries": TRIES, "log": lines(a, "kit: overlay")[-3:]})
         check(f"os.{path}.escape", escapes == len(times) and escapes > 0, {"closed": escapes, "of": len(times)})
 
@@ -540,6 +559,15 @@ def run(work, surfaces, offsets):
                 wait_for(lambda: not is_open(a), 3)
                 settle(a)
                 check(f"os.{path}.focus-away", opened and not is_open(a), {"opened": opened, "at": spot, "open": is_open(a)})
+                # The display server gives the other app's window the keyboard for that press;
+                # when it did not (T583: a popup's keyboard grab ends only at the next input), the
+                # press is made again, and said.
+                theirs = lambda: any(x["id"] == ow["id"] and x.get("focused") for x in ask(ctl, {"cmd": "windows"}).get("windows", []))
+                if not wait_for(theirs, 1):
+                    print(f"KNOWN os.{path}.focus-away: the press on another app's window that closed the menu did not "
+                          f"give that window the keyboard, and was made again (T583)", flush=True)
+                    click(ctl, *spot)
+                    wait_for(theirs, 2)
                 # Its window, now truly inactive (the other app's has the keyboard), clicked: it is
                 # drawn active again (a focus event draws when the look changes).
                 was = wait_for(lambda: a.inspect.call("window").get("inactive") is True, 3)
