@@ -21,7 +21,7 @@ interface Rec {
 
 const RECORDS: readonly Rec[] = Array.from({ length: 200 }, (_, i) => ({
   key: `k${i}`,
-  text: `${i + 1000}: a line of the conversation, long enough to wrap when narrow`,
+  text: `${i + 1000}: a line of the conversation that is long enough to be cut in two when the window is narrow`,
 }));
 
 //
