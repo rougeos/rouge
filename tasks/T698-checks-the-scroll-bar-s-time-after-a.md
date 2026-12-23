@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:11Z
+updated: 2026-12-23T09:18Z
 ---
 
 ## Goal
@@ -39,3 +39,4 @@ By reading: the check asks for a strip of the window and for the offset in turn.
   - Read for the same lean and corrected: shown-at-first-event, holds-then-fades, fades-after-pointer-leaves and holds-from-lift. Each could count a slow picture against the bar.
   - Read and left: shrinks-past-an-end and bounce.always need several pictures within about half a second, so a very slow machine could fail them; that is no lean.
   - The proof job goes in line when T691's has ended: one job at a time.
+- 2026-12-23T09:18Z A second reading for the record, 2026-12-23: the rerun of the failed job passed at 0.549 s, still far under the 0.7 s it asks for. It agrees with the cause found: the check times the bar after a spring-back, not after a glide.

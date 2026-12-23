@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:10Z
+updated: 2026-12-23T09:15Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -97,3 +97,6 @@ Lean: 1
   - Frame times: today the frame callback goes out after the draw, so with the CPU painter it tells the whole length of a blur. The design sends it before the draw.
   - Flatpak 1.18.6 passes the app's id by itself when the protocol is offered. Without it, it silently gives the app the ordinary socket. Read in its public source, not seen in the image; the task's text for area os is in the page.
 - 2026-12-23T09:10Z asked: What may every app have by default, sandboxed or not? Six small things it gets today that nobody has ruled on. Your answer on the blur is settled and being built. While writing down everything the desktop offers an app, the agent found six more that every app already gets and that you have not ruled on (D184: one permission at a time). (a) Read what was last copied, while its own window has the keyboard. This is how paste works. It also means an app can look at the clipboard without a paste, for example a password you just copied. (b) Read text that is only selected in another app, never copied. It is what makes a middle click paste, an old Linux habit that the Mac does not have. (c) Know that fingers rest on the touchpad while the pointer is over its window. It is what lets a finger stop a glide. (d) Know exactly when its picture reached the screen. Video players use it to keep sound and picture together. (e) Know the screen's size, resolution and scale. The maker and model are not told. (f) Choose its own window's cursor, frame and corners. My pick is to keep all but (b) for every app. With (b), any app can read what you select in another one, and nobody coming from a Mac expects it. For (a), a small notice when an app reads the clipboard and you did not paste could come later, as a task of its own. (1: All but (b): no reading of text that is only selected. A clipboard notice comes later; 2: All six, as they are today; 3: All but (b), and design the clipboard notice first)
+- 2026-12-23T09:15Z The coordinator has read the design. Its rulings on the frame times are written into the page (branch kit/t609-security-context).
+  - Now, on a branch of its own (kit/t609-listener): the compositor's own source for its Wayland socket, with a limit on descriptors, a reserve for the desktop's pieces and a share of connections for each process. The security contexts' sockets will use the same source.
+  - Then the protocol, then the table of globals.

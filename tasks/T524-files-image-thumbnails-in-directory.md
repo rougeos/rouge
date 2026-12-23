@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T08:50Z
+updated: 2026-12-23T09:20Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t524-files-thumbnails: Image thumbnails
@@ -173,3 +173,15 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
   - Used the shared lock, existing Node 24.22.3 and a private Linux tmpfs under build. The staged patch is unchanged.
 - 2026-12-23T08:50Z Reviewed the combined cache and source checks on 3f9f9dc01. One directory identity now covers the preview and rename paths in staging. Linux arm64 passed all 56 non-native cases, including the six Linux-only creation and injected rename cases. Three cases require the native Kit module and were skipped.
   - The separate folder replacement check rejected the old PDF before and after watch delivery. The Kit workflow covers T635 on its own. The combined local trial still uses stand-ins for opening and decoding.
+- 2026-12-23T09:10Z Checking T650’s one-shot Quick Look opener separately from thumbnail retries. Using generated files, the combined T635 reader and Kit T102 at fe73340d3 to trace late events, replacement and dismissal.
+- 2026-12-23T09:11Z Reproduced the unreadable result in all three one-shot opens. The selected image was unchanged. An unrelated rename preceded the notification, a listing finished during open, or an in-flight refresh kept the same snapshot.
+  - Trying one retry within the original open. No new folder scan or change to Kit.
+- 2026-12-23T09:15Z A one-shot wait passed the 12 initial cases but cost two seconds on a missed watch event. The revised Quick Look trial does not wait or rescan. It compares the selected file once more only when opening across a refresh or changed parent timestamp. Thumbnail revalidation remains strict.
+  - Local arm64 Linux passed 74 non-native cases, including 18 for Quick Look. Three native rename cases were skipped. The trial used Kit T102’s controller from fe73340d3 with stand-ins for React and Kit’s file opener. The PDF case tests identity only.
+  - In 101 warm requests per case on private tmpfs the median and 95th percentile to handoff were 0.073 and 0.168 ms normally, 0.370 and 1.037 ms during a pending refresh, and 0.391 and 0.515 ms with the rename event absent. This excludes decode and drawing.
+  - An unseen replacement before the first open is indistinguishable from the current source. There are no file facts at listing time. The first pinned open gives the baseline. A later named notification supplies a fresh id.
+- 2026-12-23T09:18Z The first opener stand-in used the fixture root directly. A focused Linux rerun now opens through the supplied directory descriptor and changes the parent or file between opens. It has waited about two minutes for the shared test lock.
+  - The same patch typechecks against Kit’s signal-taking QuickLookItem.open at 880076193.
+- 2026-12-23T09:20Z The focused arm64 Linux rerun started after just over three minutes waiting. All 10 cases passed in 487 ms. The stand-in opened each entry through the supplied parent descriptor.
+  - Without watch delivery, replacing the parent between opens stopped the second file open. Replacing the file under the same name closed both handles and returned no picture. A replacement before the first open remains indistinguishable until an event supplies a new id.
+  - The reviewed patch is byte-identical. This exercised generated inputs with the injected opener. Native Kit opening and actual decoding remain separate.
