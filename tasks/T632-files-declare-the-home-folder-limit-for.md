@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T10:47Z
+updated: 2026-12-23T11:22Z
 blocked: Submitted signed a532a16f6 to Kit for joint checks with T630 at d698c97a8. The three Files paths match the reviewed change. Waiting for the caller refusals and the valid open on both Linux architectures.
 parent: T594
 ---
@@ -54,3 +54,4 @@ A person using Show in Files outside Home should get feedback from the requestin
 - 2026-12-23T10:45Z blocked: Awaiting joint T630 Linux files-home checks on both architectures, including the live session bus refusal.
 - 2026-12-23T10:45Z blocked: Submitted signed a532a16f6 to Kit for joint checks with T630 at d698c97a8. The three Files paths match the reviewed change. Waiting for the caller refusals and the valid open on both Linux architectures.
 - 2026-12-23T10:47Z Verified that Kit joint run 51313029983 on b70730b6f includes a532a16f6 and has the same Files tree. Kit lands T630 first. Check back at 11:32 UTC if no result.
+- 2026-12-23T11:22Z At 11:21 UTC, workflow 51313029983 still matched b70730b6f. The arm64 jobs and macOS passed. The x86_64 build had started. The caller refusals still need both detailed results.

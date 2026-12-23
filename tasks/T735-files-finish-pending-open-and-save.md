@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T10:57Z
-blocked: Reviewed the Linux log. Both new session checks passed within 69 passes, with four native skips. The local queue took 442 seconds for 6.9 seconds of checks. Combined verification and Kit T102 remain before landing.
+updated: 2026-12-23T11:19Z
+blocked: Kit and Files are running together in 51318282845 on 7dd7e526d. The Files tree matches the reviewed branch. Awaiting the results for both Linux architectures and Kit T102 on main.
 parent: T707
 ---
 
@@ -36,3 +36,4 @@ Keep the dialog separate from browser windows. Let a session with no browser ser
 - 2026-12-23T10:52Z Still waiting after three minutes in the shared Linux queue, submitted 10:49:10 UTC. No duplicate. Bounded check at 11:00. Also confirmed that the T732 selection work a7bce818f merges cleanly.
 - 2026-12-23T10:56Z Linux arm64 passed 69 checks, four native skips, including both new session cases. Shared queue and setup took 442s and Node checks 6.90s. The combined branch check remains with the Preview agent. No duplicate.
 - 2026-12-23T10:57Z blocked: Reviewed the Linux log. Both new session checks passed within 69 passes, with four native skips. The local queue took 442 seconds for 6.9 seconds of checks. Combined verification and Kit T102 remain before landing.
+- 2026-12-23T11:19Z blocked: Kit and Files are running together in 51318282845 on 7dd7e526d. The Files tree matches the reviewed branch. Awaiting the results for both Linux architectures and Kit T102 on main.

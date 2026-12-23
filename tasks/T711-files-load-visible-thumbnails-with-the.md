@@ -5,8 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T10:24Z
-blocked: Waiting for Kit T681’s real readPicture call and combined checks on both Linux architectures. The signed nonvisual work and controlled checks are ready for review.
+updated: 2026-12-23T11:21Z
 parent: T524
 ---
 
@@ -38,3 +37,8 @@ Use generated content and a controlled Kit call until T681 exists. Keep thumbnai
 - 2026-12-23T10:18Z blocked: Waiting for Kit T681’s real readPicture call and combined checks on both Linux architectures. The signed nonvisual work and controlled checks are ready for review.
 - 2026-12-23T10:19Z Kit confirmed that this will join the first T681 workflow. Keep it local until the shared picture reader is available.
 - 2026-12-23T10:24Z At integration with T681, use Kit’s actual result types in Files and Preview. T718 confirmed the two temporary declarations differ on whether a successful response must contain an image. Keep their separate ownership and queue rules.
+- 2026-12-23T11:19Z unblocked: Checking the combined foreground controller, dialog cancellation and occupied thumbnail slots on the current Files views. Only generated data and controlled picture calls.
+- 2026-12-23T11:20Z Existing tests cover two busy thumbnail slots plus one direct foreground open, and cancellation across browser and dialog controllers with no real queue. Neither combines a session, the current selection hook and the two occupied slots across rapid changes. Building just that case under the isolated combined tree 87ccea9e3.
+- 2026-12-23T11:21Z Combined test on macOS arm64 passed with the actual startFiles session, browser state, Open and Save requests, selected-item hook, source and shared visiblePictures queues. Browser and Open document slots were held for 181 ms. All 24 browser steps and two Save document reads finished before either slot was released. Median foreground open 0.60 ms, slowest 18.10 ms.
+  - At step 12, cancelling Open during an unfinished read left Save’s item, saved draft and selection intact. The 24 superseded browser opens and cancelled Open yielded AbortError. All 55 handles closed once, two late results released once each, and only the newest browser and Save requests entered next.
+  - One controlled Linux run entered the shared queue at 11:21:23 UTC with a 640s bound. No UI, native decoder, persistent cache or workflow.

@@ -5,8 +5,8 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T10:53Z
-blocked: Local review passed. Waiting for the combined Kit run on both architectures. Keep this commit independent of the T732 panel change.
+updated: 2026-12-23T11:18Z
+blocked: Kit and Files are running together in 51318282845 on 7dd7e526d. The Files tree matches the reviewed branch. Awaiting the results for both Linux architectures and Kit T102 on main.
 parent: T729
 ---
 
@@ -43,3 +43,4 @@ Keep the current rendering and locale rules. Retain no snapshot after the cache 
 - 2026-12-23T10:53Z Independently checked the 128 Linux observations. Across 64 matched pairs, sorts fell from 96 to 32. Two dialogs on 12,000 entries took a median 48.29 ms before and 32.04 ms after on cold use. Warm reuse took 34.99 ms before and 1.47 ms after. The large listing retained about 0.55 MiB extra while cached.
   - The shared warm group included a 102 ms outlier. These are controller timings under load, before rendering.
 - 2026-12-23T10:53Z blocked: Local review passed. Waiting for the combined Kit run on both architectures. Keep this commit independent of the T732 panel change.
+- 2026-12-23T11:18Z blocked: Kit and Files are running together in 51318282845 on 7dd7e526d. The Files tree matches the reviewed branch. Awaiting the results for both Linux architectures and Kit T102 on main.

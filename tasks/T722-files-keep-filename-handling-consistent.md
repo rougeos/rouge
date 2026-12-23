@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:17Z
+updated: 2026-12-23T11:18Z
 blocked: Local SQLite verification passed. Awaiting the T727 landing and hosted checks on both Linux architectures.
 parent: T718
 ---
@@ -50,3 +50,4 @@ Start from T718’s comparison of restore, create, rename, Save and opening once
   - The window suite passed 21 of 22. Only the rename requiring Kit’s native module was skipped. The exact production Files tree can be reproduced by applying the two-path T727 delta and then 961ae7d65 to b809c65b1. Checked that sequence in a separate copy.
 - 2026-12-23T11:16Z blocked: Local SQLite verification passed. Awaiting the T727 landing and hosted checks on both Linux architectures.
 - 2026-12-23T11:17Z Reviewed the five changed files and generated SQLite results. A non-UTF-8 name, an actual replacement character and the literal escape stay distinct. Invalid saves leave both valid and unreadable rows intact. The arm64 run passed 21 checks, skipping native rename.
+- 2026-12-23T11:18Z Prepared local kit/t722-files-move-names at 8c4ef6ee417293cd997c67bb2364296cc5d9879d with T727 and main. The Files tree matches the reviewed 961ae7d65. Checking whether this can share a hosted run with T727.
