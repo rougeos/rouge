@@ -5,7 +5,8 @@ status: in-progress
 owner: Preview package agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:32Z
+updated: 2026-12-23T20:34Z
+blocked: Awaiting Apps review of the controlled package evidence. Installed checks remain with T844, T1016 and T1017.
 parent: T103
 ---
 
@@ -17,10 +18,19 @@ Use generated data and an isolated test host. Separate what the app does from wh
 
 ## Done when
 
-- [ ] Check the actual generated viewer with the new reader, including early dimensions, pixel delivery, refusal and closing during a pending read. Verify the document and decoded image are released. State exactly which parts were controlled.
-- [ ] Compare with T1014. Identify remaining gaps for T844, T1016 and T1017. Keep any additional-document policy, design and registration separate.
+- [x] Check the actual generated viewer with the new reader, including early dimensions, pixel delivery, refusal and closing during a pending read. Verify the document and decoded image are released. State exactly which parts were controlled.
+- [x] Compare with T1014. Identify remaining gaps for T844, T1016 and T1017. Keep any additional-document policy, design and registration separate.
 
 ## Log
 
 - 2026-12-23T20:31Z started
 - 2026-12-23T20:32Z Kit 91b50aa73 starts two sandboxed helpers for size and pixels, using a read-only descriptor. Testing the unchanged T1014 viewer entry in a freshly generated bundle. The existing T1010 assets can separately exercise a real JPEG helper outside Flatpak. No installed portal or grant test.
+- 2026-12-23T20:33Z Generated the T1014 PNG package and a separate JPEG declaration with Kit 91b50aa73. Both have the same application bundle. In the controlled Flatpak path the real reader accepted early dimensions then pixels and refused a missing helper or portal. Closing before either answer or between them signaled unfinished starts and discarded delayed replies.
+  - A separate direct Linux run decoded a generated JPEG with the existing T1010 helper. Repeating with native pixel registration and actual helper termination during a read.
+- 2026-12-23T20:34Z Eight Linux arm64 cases passed with the generated entry and native file and pixel operations. Every document closed. Three registered images released exactly once, including one closed after registration before publication. Two image operations reached the controlled host.
+  - With Flatpak presence and spawn simulated, the real Kit reader applied 320 × 200 dimensions while loading. It sent SIGTERM to pending starts on close and ignored late success. Unlike T1014 the reader itself was never replaced.
+  - Separately the existing confined Linux helper decoded a generated 1200 × 900 JPEG outside Flatpak. One run reported dimensions at 31.2 ms and a 720 × 540 image operation at 38.8 ms from bundle import. Interrupting a direct read ended both helpers and closed the file. No actual window or grant.
+  - T844 still needs installed grant and sibling checks. T1016 covers actual Flatpak delivery and cancellation. T1017 must supply the extension binaries. No new design, registration or additional document behavior.
+- 2026-12-23T20:34Z checked: Check the actual generated viewer with the new reader, including early dimensions, pixel delivery, refusal and closing during a pending read. Verify the document and decoded image are released. State exactly which parts were controlled.
+- 2026-12-23T20:34Z checked: Compare with T1014. Identify remaining gaps for T844, T1016 and T1017. Keep any additional-document policy, design and registration separate.
+- 2026-12-23T20:34Z blocked: Awaiting Apps review of the controlled package evidence. Installed checks remain with T844, T1016 and T1017.

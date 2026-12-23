@@ -1,11 +1,11 @@
 ---
 id: T1027
 title: Files — Keep the same proposed destination across transfer windows
-status: queued
-owner: Files transfer agent
+status: in-progress
+owner: t1027-shared-proposal
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:31Z
+updated: 2026-12-23T20:33Z
 parent: T797
 ---
 
@@ -19,3 +19,8 @@ Use the shared queue and transfer readings. Leave the choice of how to suggest a
 
 - [ ] Two views see one current proposal. Accept it at most once using the exact name shown. An answer to a withdrawn proposal or earlier conflict cannot dispatch a job. An occupied destination asks again without silently changing names.
 - [ ] Exercise both operations, a non-text name and its literal lookalike, changing a proposal, moving between views, cancellation, stale answers and cleanup. Keep attempts and source names intact and review both Linux results before landing.
+
+## Log
+
+- 2026-12-23T20:33Z started
+- 2026-12-23T20:33Z assigned: t1027-shared-proposal

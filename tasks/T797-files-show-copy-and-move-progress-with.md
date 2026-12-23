@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:30Z
+updated: 2026-12-23T20:33Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t797-files-transfers-design: Apps/Files/Copy and move
@@ -78,3 +78,4 @@ Compare a compact summary, a window with all transfers and a separate window for
 - 2026-12-23T19:45Z T997 confirmed the design still uses the T804 progress bar candidate. Keep the exact source and destination details in conflict rows when shortening ordinary filenames.
 - 2026-12-23T20:18Z T1018 found two calculations in the design branch that must stay out of production. Keep the T962 meter on main. Use the queue total across all jobs and combinedRate for just the rows shown together, excluding separate windows. A zero-byte copy must neither hide another job’s speed nor show Measuring on its own. The canvas still uses sample jobs.
 - 2026-12-23T20:30Z The T1024 trial exercised the real copy and move operations. When the proposed alternative was already taken, the queue returned a fresh conflict. Keep the source name separate from targetName when showing the attempted and completed destination. The sample changes the original name.
+- 2026-12-23T20:33Z In T1024 the exact byte name and the escaped text both named legal, different files. The same question could also offer two names before a queue retry. T1027 will share one current proposal across windows and ignore answers withdrawn before a retry.
