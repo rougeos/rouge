@@ -278,10 +278,17 @@ in `kit/patches/rune/README.md`, as the other patches' are.
 - The hold is a setting of the app, `App::hold_first_present(bound)`, beside
   `release_gpu_when_closed`, not a window option: our app's window is the app's, and the setting
   then reaches every window it makes, a kept app's reopened one included.
-- macOS is not done. Nothing may compile or run there in this task, so the option does nothing on
-  macOS and Windows; the window shows as today. On X11 a window is mapped at its making, so a held
-  one shows the display's background there until released.
-- 15 files, 128 lines added and 9 removed.
+- macOS lands second, in the same patch (ruled: part of this task). The window is made ordered
+  out (`window_plan`) and ordered front at the release with its first frame in the same Core
+  Animation transaction (`Host::order_in_released`), as designed. A reveal while held (a launch's
+  activate) does not order it in. It is compiled and checked only by the workflow's macOS job:
+  `os.mac.first-content.first-shown-holds-content` (`test/first_content_mac.py`) starts the
+  fixture with its first render kept back 1.5 s, watches the window server's list every 2 ms
+  (`macpointer watch`), and requires the window to come on screen no earlier than its first
+  frame's presentation, give or take 100 ms.
+- Windows does nothing yet. On X11 a window is mapped at its making, so a held one shows the
+  display's background there until released.
+- 18 files, 188 lines added and 12 removed.
 
 ### Ours
 

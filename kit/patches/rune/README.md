@@ -1866,17 +1866,20 @@ makes each native window present nothing until `AppHandle::release_first_present
 bound when one is given. Each held frame is skipped at the two frame gates (GPU
 `window/host/draw/frame.rs`, CPU `window/cpu_first/frame_host.rs`) with a new reason,
 `FrameSkip::Held`, and runs as a covered window's does. On Wayland the surface has no buffer, so
-the compositor maps nothing until the release. A release with no window there is for the next one
-made.
+the compositor maps nothing until the release. On macOS the window is made ordered out and is
+ordered front at the release with its first frame in the same Core Animation transaction, as a
+window's launch frame is (a launcher and a nonactivating panel are never held). A release with no
+window there is for the next one made.
 
 - Why: the owner's rule that a window never opens blank (docs/proposals/first-content.md). Our
   backend holds every window but a shell piece's, and releases it at its first content
   (`crates/backend-rune/src/first_content.rs`).
-- Limits: honoured on Linux only. On X11 a window is mapped when made, so a held one shows the
-  display's background there. On macOS and Windows the option does nothing yet. Tried under our
-  compositor and the checks' compositor (sway) only.
-- Its proof: the behaviour part `first-content` (`first-content.*`). No unit case of the
-  renderer's is written, as its suite is never run here.
+- Limits: on X11 a window is mapped when made, so a held one shows the display's background
+  there. On Windows the option does nothing yet. Tried under our compositor and the checks'
+  compositor (sway) only; on macOS through the hosted runner's check only.
+- Its proof: the behaviour part `first-content` (`first-content.*`) on Linux, and
+  `os.mac.first-content.first-shown-holds-content` in the workflow's macOS job. No unit case of
+  the renderer's is written, as its suite is never run here.
 
 ## Open
 
