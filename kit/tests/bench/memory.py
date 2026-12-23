@@ -31,7 +31,8 @@ REPO = os.path.dirname(KIT)
 POOL = 64 << 20  # the C library's further pools start at a multiple of this
 PAGE = os.sysconf("SC_PAGE_SIZE")
 SETTLE_S = 6
-# Each program: its folder, its entry and its style sheet, and whether it opens a window.
+# Each program: its folder, its entry and its style sheet, and whether it opens a window (a piece of the
+# desktop has surfaces, and says no first frame).
 APPS = {
     "demo": (f"{KIT}/apps/demo", "src/main.tsx", "src/app.css", True),
     "tasks": (f"{KIT}/apps/tasks", "src/main.tsx", "src/app.css", True),
@@ -262,7 +263,7 @@ def start(name, painter, work, heap, more):
             f.write(open(f"{folder}/dist/app.mjs").read() + "\n" + open(os.path.join(HERE, "memory", "v8.mjs")).read())
     a = App(bundle=bundle, cwd=folder, size="1000x700" if APPS[name][3] else None, painter=painter, env=env | more)
     try:
-        if name != "shell":  # which says no first frame: its surfaces are not windows
+        if APPS[name][3]:
             a.wait_first_frame(60)
         a.wait_sockets(30)
         end = time.time() + 30
@@ -294,7 +295,7 @@ def main():
     names, painters = args.apps.split(","), args.painter.split(",")
     for name in names:
         if args.installed:
-            APPS[name] = (os.path.join(args.installed, name), None, None, APPS[name][3] if name in APPS else True)
+            APPS[name] = (os.path.join(args.installed, name), None, None, name not in ("shell", "menu-bar"))
             continue
         folder, entry, css, _ = APPS[name]
         subprocess.run([kitapp.NODE, kitapp.CLI, "build", "--entry", entry, "--css", css, "--out", "dist/app.mjs"], cwd=folder, check=True, stdout=subprocess.DEVNULL, timeout=120)
