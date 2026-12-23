@@ -66,26 +66,33 @@ class Calls:
             call = bytearray(80)
             try:
                 fcntl.ioctl(fds[0], RECEIVE, call)
-                ident, pid, _, number, _, _, _, path, flags = struct.unpack_from("=QIIiIQQQQ", call)
-                path = self.real(pid, self.text(pid, path))
-                self.seen.append((CALLS[number], path, flags))
-                if self.holds(path):
-                    self.held.append(path)
-                    continue
+            except OSError:
+                continue  # its thread ended meanwhile
+            ident, pid, _, number, _, _, _, path, flags = struct.unpack_from("=QIIiIQQQQ", call)
+            path = self.real(pid, self.text(pid, path))
+            self.seen.append((CALLS[number], path, flags))
+            if self.holds(path):
+                self.held.append(path)
+                continue
+            try:
                 fcntl.ioctl(fds[0], SEND, struct.pack("=QqiI", ident, 0, 0, 1))
             except OSError:
-                pass  # it ended meanwhile
+                pass  # the same
 
     def text(self, pid, at):
-        """The text at an address of the program."""
+        """The text at an address of the program; none where there is no memory: Rust's library tries
+        `statx` with no path at all, to learn whether the kernel has it."""
         out = b""
-        with open(f"/proc/{pid}/mem", "rb", buffering=0) as memory:
-            memory.seek(at)
-            while b"\0" not in out and len(out) < 4096:
-                more = memory.read(min(256, 4096 - (at + len(out)) % 4096))
-                if not more:
-                    break
-                out += more
+        try:
+            with open(f"/proc/{pid}/mem", "rb", buffering=0) as memory:
+                memory.seek(at)
+                while b"\0" not in out and len(out) < 4096:
+                    more = memory.read(min(256, 4096 - (at + len(out)) % 4096))
+                    if not more:
+                        break
+                    out += more
+        except OSError:
+            pass
         return out.split(b"\0")[0].decode("utf-8", "surrogateescape")
 
     def real(self, pid, path):

@@ -326,11 +326,16 @@ def by_the_clock():
     want = {"player": "Player 2", "linked": "Linked, The Other", "above": "Above, Another", "late": "Late"}
     is_read, took, _ = h.names_once(lambda n: n == want, 6)
     report(got and is_read, "what-no-watch-sees", f"a link's end, a link to a folder, a folder above and one that nothing led to, {took:.2f} s")
+    writer.stop()
+    # Two files in turn: the kernel makes one event of two that are the same.
+    put(f"{persons}/other.txt", "")
+    time.sleep(0.5)
+    writer = Writer(lambda i: os.utime(f"{persons}/{'notes' if i % 2 else 'other'}.txt"))
     cpu, t = h.cpu(), time.monotonic()
     is_quiet = h.is_quiet(5)
     share = (h.cpu() - cpu) / (time.monotonic() - t)
     writer.stop()
-    report(is_quiet and share < 0.12 and writer.count > 5000, "written-to-with-no-news", f"{share:.1%} of a core, {writer.count} files written")
+    report(is_quiet and share < 0.12 and writer.count > 50_000, "written-to-with-no-news", f"{share:.1%} of a core, {writer.count} events")
     h.end()
 
 

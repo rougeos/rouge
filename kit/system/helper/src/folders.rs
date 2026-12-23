@@ -206,11 +206,11 @@ impl Folders {
             share.count();
             loop {
                 watches.sleep(due);
-                // Looked at whatever comes: news that is none cannot put the time off.
-                let is_time = watches.is_news() || Instant::now() >= due;
-                // What changes meanwhile is in the next pass, which sets its watches before it reads.
+                // All that comes meanwhile is looked at together, and read in the pass that follows,
+                // which sets its watches before it reads.
                 share.rest();
-                if is_time {
+                // The time is looked at whatever comes: news that is none cannot put it off.
+                if watches.is_news() || Instant::now() >= due {
                     break;
                 }
             }
