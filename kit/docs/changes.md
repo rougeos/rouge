@@ -29,6 +29,12 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. `CutTextTooltip` changes nothing in the layout around it** (T957). It took a share of its
+  parent's room, so a panel sized by its content had no height left for the names in it. It now has
+  its content's size, in height and in width.
+  - A fixed height or width given to its parent only for this can go.
+  - Around content that fills its room and scrolls, let it fill too: `className="grow min-h-0"`.
+    `Table` and `List` do it by themselves.
 - **Note. A list or a table sends only the rows that show something else** (T926;
   [lists.md](lists.md), "A template list: rows the core builds"). `List` and `Table` took an item for
   changed when it was another object, so an app that maps its rows at each render sent the whole list
