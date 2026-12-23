@@ -41,7 +41,7 @@ The Notes error sample always failed, including after Retry. The new sample in T
 | Quick Look · T650 | The picture and title read clearly. A 500 × 350 parent leaves fragments of the browser toolbar behind the panel. Check filled frames during motion, repeated Space, Escape, rapid selection and focus return on the actual overlay before changing timing. |
 | Browse Home and Redirected Downloads · T658 | Downloads (Incoming) does not explain that Incoming is inside Work while the original Downloads still exists. Show both paths in the special example. |
 | Attach a Picture and Save a Picture · T659 | Start both examples with ordinary Downloads. Keep the typed Save name distinct from selection. Check Quick Look dismissal, Cancel on replacement and the result of a refused write. |
-| Apps · T771 | The confirmation names the app and data size and makes Cancel the default. The alternatives both begin with Remove App. Lead with the data consequence. Account for removal succeeding while data deletion fails. Keep destructive actions unavailable without a matching installation (T836, T770). |
+| Apps · T771 | The fourth preview leads with Keep or Delete, makes Cancel the default and distinguishes an unknown size from no saved data. A simulated Mail removal leaves 286 MB after deletion fails. The row remains selected and a separate confirmation is required to delete the retained data. Changing the selection or replacing the installation dismisses the earlier question. Check these cases against the real inventory before enabling removal (T836, T770). |
 
 ## What was working at the review point
 
