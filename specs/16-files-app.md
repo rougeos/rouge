@@ -95,11 +95,13 @@ The owner approved **Browse Home**, iteration 4 of T484, for the first version o
 
 **Design round.** Try one window with all transfers, a compact summary and an individual transfer in its own window. Let a person move between them without starting a second operation. Keep the speed visible in the compact summary. Preserve the source, destination, progress and any question that needs an answer.
 
-T798 measures the rate from completed bytes over elapsed time. Count each transfer once. Distinguish measuring, stalled and finished. A full byte count can precede finalization. Keep the total unknown while Files is still discovering items. Kit T804 covers the progress bar.
+T798 measures the rate from completed bytes over elapsed time. Count each transfer once. Distinguish measuring, stalled and finished. A full byte count can precede finalization. While the destination is finishing, show indeterminate progress and omit the rate and time remaining. Other active copies still contribute to the combined rate. Keep the total unknown while Files is still discovering items. Kit T804 covers the progress bar.
 
 Kit T800 starts with cancellable copies of a regular file between open folders. A name conflict leaves the existing item alone. Keeping both tries a new name. If the source changes during the copy, discard the incomplete result and let the person retry. Show success only when the destination exists under its final name.
 
-T726 and T727 cover a move on one volume without replacing an existing file. Cross-volume source removal, recovery and the lifetime of unfinished work (T799) remain open.
+T726 and T727 cover a move on one volume without replacing an existing file. T848 binds the transfer to the selection and the two displayed folders. T846 checks again before moving. Another writer can change a name between the last check and the rename. After a successful rename, check for the selected item at the destination. If it differs or cannot be confirmed, say where Files checked and what it found. Do not guess when it changed, reverse the move automatically or retry it.
+
+Cross-volume source removal, recovery and the lifetime of unfinished work (T799) remain open.
 
 ## Restoring a selection
 

@@ -36,6 +36,14 @@ Across the apps:
 - **Other platforms.** "Some of these we'll release for other platforms too. Including the browser and Mail/Calendar clients."
 - **The list adds to what was said before** (owner: "in addition to others I've mentioned before, like the backup service integrated in settings"): Quick Look and Preview (D168), dictation (D146), the emoji picker (D147), screenshots and screen capture (D161), the agent manager, and the Tasks app that exists today.
 
+## Image size in Preview
+
+At Actual Size (100%), [one image pixel occupies one screen point](../decisions/D522-preview-image-scale.md). On a 2× display, an 864 × 540 image therefore occupies 864 × 540 points. The display scale affects the pixels needed to draw the image. It does not halve the layout.
+
+Size a new image window around the picture where it fits. Center a small picture without stretching it at the window minimum. Fit an oversized picture in proportion within the available space. Keep the zoom command available independently of the initial fit.
+
+The second document and initial PDF window remain open in Q512. A restored window uses its saved placement under D501.
+
 ## Storage in Settings
 
 **Decided in [D519](../decisions/D519-settings-storage.md) (T802).** Show where space goes by app, file and user.

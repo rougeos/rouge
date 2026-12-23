@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T13:56Z
+updated: 2026-12-23T14:07Z
 blocked: Verified the corrected calculation from bf60189f5 in 51347768497 on 496e61942. Both Linux architectures requested. Check by 14:48 UTC.
 parent: T802
 ---
@@ -62,3 +62,4 @@ Keep programs, shared runtimes, account data and cache savings distinct. A missi
 - 2026-12-23T13:44Z blocked: Reviewed bf60189f5 and requested both Linux targets in the next shared check. The 14 generated cases passed locally. Account usage now excludes installation estimates and counts private data once. The older hosted results cannot qualify this revision.
 - 2026-12-23T13:51Z blocked: Verified the corrected calculation from bf60189f5 in 51347768497 on 496e61942. Both Linux architectures requested. Check by 14:48 UTC.
 - 2026-12-23T13:56Z Kit combined the matching revisions in run 51348775704 at 5f027db1a. Verified the commits in that run. Check the two Linux results by 15:03 UTC. This replaces the separate deadlines.
+- 2026-12-23T14:07Z Verified inclusion in Kit run 51351437019 at 7660310d6. Check both Linux results by 15:16 UTC. This replaces the earlier deadline for this work.
