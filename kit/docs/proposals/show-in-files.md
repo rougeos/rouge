@@ -16,7 +16,9 @@ const result = await showInFiles({ folder, name, was: { folder: folderIdentity, 
 ```
 
 - `folder` is the path from Home and `name` the entry's name, both as exact bytes, never made from a label.
-  A `folder` with `.`, `..` or an empty part is a mistake in the code, and rejects.
+  For an item directly in Home, `folder` is zero bytes. Any other `folder` with an empty part, `.` or `..`, and a
+  `name` that is not one entry's name (empty, `.`, `..`, with a `/` or a zero byte), is a mistake in the code, and
+  rejects.
 - `was` is what [`identifyEntries`](../../packages/fs/README.md#identifyentriesdirectory-names) said of the folder
   and of the item when they were measured. Both are needed: a hard link to the same file in a folder
   that was replaced passes a check of the item alone (T1040). An item measured without them cannot be
@@ -69,8 +71,10 @@ The match holds for that moment only: the file can be replaced just after. Nothi
 on the strength of it. A new size is no `changed`: a file edited in place stays the same item.
 
 **Files looks once** (T1042). It saves the identity it matched in the same write as the selection. A second look
-after the visit could take a replacement of the same size for the item. Before it says `shown`, it checks that
-the visit and the listing in that frame are still the ones it matched.
+after the visit could take a replacement of the same size for the item (seen with that look held back on purpose, not
+in an ordinary run). Before it says `shown`, it checks that
+the visit and the listing in that frame are still the ones it matched. If the person or another launch has gone
+elsewhere meanwhile, the visit is over: it does not come forward any more, and the answer is `noAnswer`.
 
 **To build:** in Kit, the two calls above, one method on the bus and `comeForward`. In Files, the visit (tried in
 T1042). A reply sent later, a start without a window, the check of the caller, the rule for Home and the word
@@ -90,7 +94,8 @@ that a frame is on screen are there already (read in the code, not run).
 
 Each on generated files, with Files not running and with a window open that has a filter, a selection and a history:
 
-1. The item is selected and in view, also when a filter hid it and when its folder is open already.
+1. The item is selected and in view, also when a filter hid it, when its folder is open already and when it is
+   directly in Home.
 2. Two items with the same label, one of them not text: the right one each time.
 3. The item is missing; replaced under the same name and size; a hard link to it in a replaced folder:
    `changed`. Edited in place: `shown`.
@@ -99,7 +104,8 @@ Each on generated files, with Files not running and with a window open that has 
    windows are as before. With Files not running, no window opened.
 5. A folder that is a link out of Home, a caller in a sandbox, and a second request meanwhile: `refused`.
 6. A file system without identities: `noProof`. Files stopped before its answer, and a handler that never answers:
-   `noAnswer` in time, and a late `comeForward()` moves nothing.
+   `noAnswer` in time, and a late `comeForward()` moves nothing. Another choice after the visit and before its
+   frame: `noAnswer`, and the window does not come forward for the old visit.
 7. No path, name or identity in any answer, error or log line, for every case above.
 8. `openFile` on a folder: its own tests pass unchanged.
 
