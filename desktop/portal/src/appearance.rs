@@ -21,9 +21,10 @@ pub const NAMESPACES: [&str; 3] = [APPEARANCE, INTERFACE, WINDOWS];
 /// all of its settings from the portal, and what is missing there is a value of GTK's own (another
 /// font, a size larger, no smoothing, a close button alone).
 const FIXED: [Setting; 9] = [
-    // 13 and 12 px, in the points of 96 to the inch that GTK counts in.
-    fixed(INTERFACE, "font-name", Value::Text("Inter 9.75")),
-    fixed(INTERFACE, "document-font-name", Value::Text("Inter 9.75")),
+    // 13 and 12 px, in the points of 96 to the inch that GTK counts in. A family is named as its
+    // font's file names it: an app in a sandbox has its runtime's aliases, not ours.
+    fixed(INTERFACE, "font-name", Value::Text("Inter Variable 9.75")),
+    fixed(INTERFACE, "document-font-name", Value::Text("Inter Variable 9.75")),
     fixed(INTERFACE, "monospace-font-name", Value::Text("Fira Code 9")),
     fixed(INTERFACE, "text-scaling-factor", Value::Fraction(1.0)),
     fixed(INTERFACE, "font-antialiasing", Value::Text("grayscale")),

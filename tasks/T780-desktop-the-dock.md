@@ -1,11 +1,13 @@
 ---
 id: T780
 title: Desktop: the dock
-status: queued
-owner: unassigned
+status: in-progress
+owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:58Z
+updated: 2026-12-23T18:09Z
+waiting: the owner
+preview: canvas kit/t780-dock: Dock: choose; Dock: what an icon can say
 ---
 
 ## Goal
@@ -23,9 +25,51 @@ What already leans on it:
 
 The canvas has a prototype of it, whose sizes, colors and behavior were its agent's choices and not the owner's.
 
+## Thread
+
+- 2026-12-23T18:09Z agent, iteration 1: The dock, on a whole screen that works. In "Dock: choose", press icons, minimize and zoom a window, open Downloads, and right-click anything. Press Photos too: it never opens.
+  - Seven choices, one switch each above the screen, my pick first:
+  - Size: 48 pt, or 40.
+  - The dock is always there, or hides until the pointer reaches the bottom edge. Always there costs a zoomed window 82 pt of height.
+  - A press on the app in front does nothing, or minimizes it.
+  - A running app has a dot, or a dot that is longer for the app in front.
+  - A minimized window becomes its own small picture, or goes into its app's icon. In the icon, only the menu tells you it is there.
+  - A pinned folder opens as a grid, or as a list.
+  - The dock takes the wallpaper's tint as windows do, or not. The difference is small.
+  - "Dock: what an icon can say" shows every state: starting, stuck, quit by a fault, asking for you, a download under way.
+  - Downloads follows wherever Downloads is set to be. Invoices is an ordinary folder.
+  - The app icons are the unsettled ones of T224. The two folders and the small window picture are stand-ins. None of them is judged here.
+  - Some menu items and the Apps button do nothing yet. There is no Trash.
+  - Your turn: which of the seven would you change, and is anything missing?
+
 ## Done when
 
 - [ ] A design round with the owner from the prototype: size, material, what a press and a second press do, the mark of a running app, whether it hides, where a minimized window goes
 - [ ] Built as a piece of the shell on our own compositor, with the space it reserves declared, seen in the image
 - [ ] A window can be minimized to it and brought back; the frame's minimize button is live
 - [ ] Which app has which windows comes from the compositor's list, given to the shell only
+
+## Log
+
+- 2026-12-23T17:18Z assigned: t061-frost
+- 2026-12-23T17:18Z started
+- 2026-12-23T17:19Z Started: the design round first, in the canvas, on kit/t780-dock. No code of the real dock.
+  - Taken in: a pinned folder (T774), and the look of an app that is starting or does not respond (T662).
+  - From the apps coordinator: a pinned Downloads follows where Downloads is set to be (T658, T716); an ordinary pinned folder keeps its place. The sample shows both.
+  - No app icon is on main yet but a placeholder: the drawn set waits for the owner's answer in T224. Asked the coordinator whether the round may show it.
+- 2026-12-23T17:34Z The prototype is written on kit/t780-dock (d528e5630), group Prototypes/Dock.
+  - A live screen with a switch for each question: size, always there or hides, the press on the app in front, the running mark, where a minimized window goes, a folder as grid or list, the tint. A second entry shows every state of an icon (T662).
+  - Looked at off-screen in light and dark, with the tint and without. Now a hosted trial presses, minimizes and hides, to see it move before anyone else does.
+- 2026-12-23T17:47Z Iteration 1 is ready and waits for the coordinator's look; the owner has not been asked yet (0c50c38ad).
+  - A hosted trial with a real pointer went through it: minimize and back, start, late, Force Quit, a folder, hiding. All as meant.
+  - It found two faults that still pictures could not show, both fixed: the window turned see-through on its way to the dock, and its picture hung outside the dock until the bar had grown.
+  - Not driven yet: the second options for the press and for where a window goes, dragging, and the motion in dark.
+  - The preview waits for the joint tree to be on main: until then opening it would compile on the owner's machine.
+- 2026-12-23T18:03Z Rule for the real piece, from the coordinator: a stuck app's spinner turns for 10 seconds, then stays as a still sign, so that a stuck app never keeps the dock drawing.
+  - The prototype does it already. Measured in a hosted trial: 16 frames in a second while it turns, none in the 2 seconds after it has stopped.
+- 2026-12-23T18:03Z The coordinator looked at iteration 1; its changes are in.
+  - An app's menu lists its windows by their own names (Documents), with a mark on the one in front.
+  - Names of files are cut in the middle (T861), and the pointer resting on one shows it whole.
+  - Main is merged in. The second options, a drag and the zoom button were driven with a real pointer: a window followed a drag late just after it had moved, and that is fixed.
+  - Next: the pictures again on main's module when its workflow has made it, then the preview and iteration 1.
+- 2026-12-23T18:09Z preview: canvas kit/t780-dock: Dock: choose; Dock: what an icon can say

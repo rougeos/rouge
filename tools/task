@@ -1224,6 +1224,102 @@ def format_entry(e):
     return "\n".join([f"{stamp} {label}: {text[0]}"] + [f"  {l}" for l in text[1:]])
 
 
+CANVAS_APP = "kit/apps/canvas/"
+CANVAS_SRC = CANVAS_APP + "src"
+
+
+def canvas_behind(root, branch):
+    """What main's canvas has that a round's preview would run without (T823): the preview runs the
+    round's branch, canvas and all, so a repair on main does not reach the owner's window by itself.
+    Returns ["<commit> <subject>", ...] twice, oldest first: the commits that can be taken as a patch,
+    and those that only a merge of main brings, since they changed the framework with the canvas
+    (2026-12-23: one imported a name that no open round's branch had yet).
+    Compared by content, since a round takes main's canvas as a patch, not a merge. The branch is
+    its worktree's files, committed or not, as the preview is. Nothing is fetched."""
+    def git(*args, ok=(0,)):
+        r = subprocess.run(["git", "-C", root, *args], capture_output=True)
+        return r.stdout if r.returncode in ok else None
+
+    def named(ref, path):
+        return git("cat-file", "blob", f"{ref}:{path}")
+
+    # main, or what was last fetched of it when that is not already in main.
+    refs = [r for r in ("main", "origin/main") if git("rev-parse", "-q", "--verify", r + "^{commit}")]
+    if not refs:
+        return [], []
+    main = refs[0] if len(refs) == 1 or git("merge-base", "--is-ancestor", refs[1], refs[0]) is not None else refs[1]
+    base = git("merge-base", "refs/heads/" + branch, main)
+    if base is None:
+        raise TaskError(f"no branch {branch} here to compare its canvas with main's; set the preview's branch again")
+    base = base.decode().strip()
+    tree, at = None, None
+    for line in (git("worktree", "list", "--porcelain") or b"").decode().splitlines():
+        if line.startswith("worktree "):
+            at = line[len("worktree "):]
+        elif line == "branch refs/heads/" + branch:
+            tree = at
+
+    def ours(path):
+        if tree is None or not os.path.isdir(tree):
+            return named("refs/heads/" + branch, path)
+        try:
+            with open(os.path.join(tree, path), "rb") as f:
+                return f.read()
+        except FileNotFoundError:
+            return None
+
+    def has(path, before, after):
+        """Whether the branch's file has what changed in it from one commit to the other."""
+        mine, was, new = ours(path), named(before, path), named(after, path)
+        if mine == new or was == new:
+            return True
+        if mine is None or new is None or mine == was:
+            return False
+        # The round has changed the file too: the change is in it when merging it changes nothing.
+        with tempfile.TemporaryDirectory() as d:
+            files = [os.path.join(d, n) for n in ("ours", "before", "after")]
+            for f, content in zip(files, (mine, was or b"", new)):
+                with open(f, "wb") as out:
+                    out.write(content)
+            return subprocess.run(["git", "merge-file", "-p", *files], capture_output=True).stdout == mine
+
+    def paths(*args):
+        return [p for p in (git(*args) or b"").decode().split("\0") if p]
+
+    def stands_alone(commit):
+        """It changed no code of kit/ but the canvas's own: tests and documents do not count."""
+        return all(p.startswith(CANVAS_APP) or p.endswith(".md") or "/test/" in p or "/tests/" in p
+                   for p in paths("diff-tree", "-r", "--root", "--no-commit-id", "--name-only", "--no-renames", "-z", commit, "--", "kit"))
+
+    changed = paths("diff", "--name-only", "--no-renames", "-z", base, main, "--", CANVAS_SRC)
+    behind = [p for p in changed if not has(p, base, main)]
+    alone, bundled = [], []
+    if behind:
+        for line in (git("log", "--no-merges", "--reverse", "--format=%h %s", f"{base}..{main}", "--", *behind) or b"").decode().splitlines():
+            commit = line.split(" ", 1)[0]
+            if not all(has(p, commit + "^", commit) for p in behind):
+                (alone if stands_alone(commit) else bundled).append(line)
+    return alone, bundled
+
+
+def check_canvas(folder, raw_id, is_older_fine):
+    """Before an iteration is posted: refuses one whose canvas lacks a change of main's that it can
+    take as it is. Returns the line that says so in the thread when the agent posts it all the same."""
+    parts = preview_parts(read_task(find_task(folder, raw_id)).get("preview"))
+    if parts[0] != "canvas":
+        return ""
+    alone, bundled = canvas_behind(os.path.dirname(os.path.abspath(folder)), parts[1])
+    if alone and is_older_fine:
+        return "\nthe canvas around it is older than main's"
+    if alone:
+        take = " && ".join(f"git diff {c}^ {c} -- {CANVAS_SRC} | git apply --3way --index" for c in (line.split(" ", 1)[0] for line in alone))
+        raise TaskError(f"not posted: the canvas of {parts[1]} is older than main's. It lacks: {'; '.join(alone)}. In its worktree: {take}  "
+                        "(then look at the window again, and post; --older-canvas posts it as it is, and says so in the thread)")
+    if bundled:
+        print(f"task: note: main's canvas has changes that only a merge of main brings to {parts[1]}: {'; '.join(bundled)}", file=sys.stderr)
+    return ""
+
+
 def thread_append(folder, raw_id, who, kind, text, fyi=False):
     body = entry_lines(text, "the text")
 
@@ -1255,7 +1351,8 @@ def cmd_thread(folder, args):
     if args.action in ("say", "state", "iteration", "owner"):
         who = "owner" if args.action == "owner" else "agent"
         kind = {"say": "message", "owner": "message"}.get(args.action, args.action)
-        t = thread_append(folder, args.id, who, kind, args.text, fyi=getattr(args, "fyi", False))
+        note = check_canvas(folder, args.id, args.older_canvas) if kind == "iteration" else ""
+        t = thread_append(folder, args.id, who, kind, args.text + note, fyi=getattr(args, "fyi", False))
         e = thread_entries(t)[-1]
         print(f"{t.get('id')} {e[1]}" + (f" iteration {e[3]}" if e[3] else ""))
         return 0
@@ -2407,7 +2504,11 @@ A design round's back and forth with the owner, kept in the task's '## Thread' s
                                  no answer)
   thread state ID "text"         a short state: "working on it", "needs a rebuild, about two minutes"
   thread iteration ID "text"     something new is on screen: what changed, what to look at, what you
-                                 wait for. Numbered for you; puts the task in the owner's inbox
+                                 wait for. Numbered for you; puts the task in the owner's inbox.
+                                 Refused while the canvas of the preview's branch lacks a commit of
+                                 main's that it can take as a patch: it names the commit and gives the
+                                 command. One that needs a merge of main is only told.
+                                 --older-canvas posts it all the same, and the thread says so
   thread show ID                 the thread as it stands
   thread owner ID "text"         the owner's message: written by the Tasks app and the focused canvas,
                                  never by an agent
@@ -2535,6 +2636,7 @@ def main(argv=None):
     s.add_argument("text", nargs="?")
     s.add_argument("--timeout", type=int, metavar="SECONDS", help="wait: give up after this long (exit 3); default: wait as long as it takes")
     s.add_argument("--no-ack", action="store_true", help="wait: do not post the state 'seen' after printing the owner's messages")
+    s.add_argument("--older-canvas", action="store_true", help="iteration: post it though the branch's canvas is older than main's")
     s.add_argument("--fyi", action="store_true", help="say: a message that needs no answer; it does not put the task in the owner's inbox")
 
     s = sub.add_parser("assign", help="give a task to someone (the owner field), a log line")

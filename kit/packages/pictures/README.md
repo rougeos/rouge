@@ -35,6 +35,21 @@ It is called from a controller, so that a canvas entry and a test put pictures o
 - **`signal`** ends the decoding. The answer is `canceled`, once nothing of it runs any more. An
   answer can come just before the signal: look at the signal before showing it, and `release()` a
   picture that is not shown.
+- **`onFacts`**, for a window that takes its size from the picture. It is told the format, the
+  file's own size, upright, and its pages, once, while the picture is still being decoded.
+  - It is told before every `picture`, also one that is there at once, so an app needs only this one
+    path. The picture can still fail after it.
+  - It is not told when nothing is known of the file, nor once `signal` has fired: a document that was
+    replaced sizes nothing.
+  - Start no decoding and no request from inside it.
+  - It costs a second, short run of the helper beside the first: 4 to 8 ms to the facts for photos of
+    12 and 48 megapixels, whose pictures take 41 to 325 ms, and 1 to 3 ms more for the picture
+    (measured on the lab's machine, idle, the files in memory). Leave it out where nothing waits for
+    the size.
+  - Those times are the helper's own, started directly. They are not those of an app installed as a
+    Flatpak: there the call has no decoder yet, and a start through the portal adds 20 to 37 ms.
+  - Its size is a hint for the window. It can be a second read of the file, so where the picture's own
+    size differs, the picture's is right. A window that is already shown keeps its size.
 - **How many at once** is the caller's to keep, for each process: one for each picture being looked
   at, started at once, and two thumbnails with `isBackground`.
 

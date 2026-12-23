@@ -1,0 +1,360 @@
+//! Which toolkit draws a client's windows, and how far that toolkit scrolls
+//! (T755, D222; measured in docs/toolkits.md).
+//!
+//! No protocol says it. The one place that does is what the client's
+//! process has mapped: its toolkit's library, or for Chromium and Electron,
+//! whose engine is part of the program, the engine's own data file. The mark
+//! is the file's name, never its folder (a sandbox has it elsewhere), and
+//! never the app's name.
+//!
+//! - **When.** Read once for a client, at its first window. That window's
+//!   first configure waits for the answer, `WAIT` at most, so that whatever
+//!   depends on the toolkit is right from the first configure on. An answer
+//!   that comes later is not used: unknown, for as long as the client lives.
+//! - **Where.** On a thread of its own. The kernel gives a process's list
+//!   under that process's own memory lock, so the read can wait for as long
+//!   as the process likes: an app in a sandbox must not hold the desktop by
+//!   it. At most `READS` are in progress, `READS_EACH` of them for one app;
+//!   one more is not started, and its client is unknown.
+//! - **What a client gains by a false mark.** It can only lie about itself,
+//!   and only how far its own content scrolls changes.
+//! - **Unknown** is everything else, our own apps too: they get what the
+//!   protocol says, unchanged.
+
+use std::{
+    collections::HashMap,
+    io::Read,
+    sync::Mutex,
+    time::{Duration, Instant},
+};
+
+use smithay::reexports::{
+    calloop::{
+        channel::{self, Sender},
+        timer::{TimeoutAction, Timer},
+    },
+    wayland_server::{Client, Resource, protocol::wl_surface::WlSurface},
+};
+
+use crate::{
+    clients::Key,
+    launched::Process,
+    state::{ClientState, Comp},
+};
+
+/// How long a window's first configure waits for the answer.
+const WAIT: Duration = Duration::from_millis(100);
+/// Reads in progress at most, of everyone and of one app.
+const READS: usize = 32;
+const READS_EACH: usize = 4;
+/// No more of a process's list than this is read (the largest measured, a
+/// browser's, is 173 KB).
+const LIST_MAX: u64 = 4 << 20;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Toolkit {
+    #[default]
+    Unknown,
+    Gtk4,
+    Gtk3,
+    QtWidgets,
+    QtQuick,
+    Firefox,
+    /// And Electron, which is Chromium's engine.
+    Chromium,
+}
+
+impl Toolkit {
+    pub fn name(self) -> &'static str {
+        match self {
+            Toolkit::Unknown => "unknown",
+            Toolkit::Gtk4 => "gtk4",
+            Toolkit::Gtk3 => "gtk3",
+            Toolkit::QtWidgets => "qt-widgets",
+            Toolkit::QtQuick => "qt-quick",
+            Toolkit::Firefox => "firefox",
+            Toolkit::Chromium => "chromium",
+        }
+    }
+
+    /// How many points its content moves for one point of a finger's scroll,
+    /// in a window this tall (in the client's own points). A finger's scroll
+    /// is divided by it, so that the same stroke moves every app's content
+    /// as far.
+    pub fn points(self, height: f64) -> f64 {
+        match self {
+            Toolkit::Unknown | Toolkit::QtQuick => 1.0,
+            Toolkit::Gtk4 => 2.5,
+            // Its step follows the size of what scrolls, which only the app
+            // knows: the window's height is close where the page fills it.
+            // Never outside what was measured (windows of 200 to 700).
+            Toolkit::Gtk3 => (height.max(0.0).powf(2.0 / 3.0) / 10.0).clamp(3.4, 7.9),
+            Toolkit::QtWidgets => 6.0,
+            Toolkit::Firefox => 4.0,
+            Toolkit::Chromium => 12.0,
+        }
+    }
+}
+
+/// The marks found in a process's list.
+#[derive(Default)]
+struct Marks {
+    gtk4: bool,
+    gtk3: bool,
+    widgets: bool,
+    quick: bool,
+    firefox: bool,
+    chromium: bool,
+    embedded: bool,
+}
+
+impl Marks {
+    /// One line of the list (proc_pid_maps(5)): the file is what follows the
+    /// five columns.
+    fn line(&mut self, line: &str) {
+        let Some(slash) = line.find('/') else { return };
+        let name = line[slash..].rsplit('/').next().unwrap_or("");
+        match name {
+            n if n.starts_with("libgtk-4.so") => self.gtk4 = true,
+            n if n.starts_with("libgtk-3.so") => self.gtk3 = true,
+            n if n.starts_with("libQt6Widgets.so") => self.widgets = true,
+            n if n.starts_with("libQt6Quick.so") => self.quick = true,
+            n if n.starts_with("libxul.so") => self.firefox = true,
+            n if n.starts_with("chrome_100_percent.pak") => self.chromium = true,
+            n if n.starts_with("libcef.so") => self.embedded = true,
+            _ => {}
+        }
+    }
+
+    fn toolkit(&self) -> Toolkit {
+        // Chromium's engine inside another program (our own web view): that
+        // program takes the scroll, not the engine's window.
+        if self.embedded {
+            return Toolkit::Unknown;
+        }
+        // Both browsers map GTK 3 for their dialogs, and Qt does for GTK's
+        // look, so GTK 3 is the last asked.
+        if self.firefox {
+            return Toolkit::Firefox;
+        }
+        if self.chromium {
+            return Toolkit::Chromium;
+        }
+        match (self.widgets, self.quick) {
+            // Which of the two draws what is under the pointer cannot be
+            // told, and a wrong division makes a page six times too slow.
+            (true, true) => return Toolkit::Unknown,
+            (true, false) => return Toolkit::QtWidgets,
+            (false, true) => return Toolkit::QtQuick,
+            (false, false) => {}
+        }
+        if self.gtk4 {
+            return Toolkit::Gtk4;
+        }
+        if self.gtk3 { Toolkit::Gtk3 } else { Toolkit::Unknown }
+    }
+}
+
+fn of_list(list: &str) -> Toolkit {
+    let mut marks = Marks::default();
+    list.lines().for_each(|l| marks.line(l));
+    marks.toolkit()
+}
+
+/// Reads a process's list. A process that does not let itself be read is
+/// unknown, as one that has gone.
+fn read(pid: libc::pid_t) -> Toolkit {
+    let mut list = Vec::new();
+    match std::fs::File::open(format!("/proc/{pid}/maps")).and_then(|f| f.take(LIST_MAX).read_to_end(&mut list)) {
+        Ok(_) => of_list(&String::from_utf8_lossy(&list)),
+        Err(_) => Toolkit::Unknown,
+    }
+}
+
+/// What is known of a client's toolkit (in its `ClientState`).
+#[derive(Debug, Default)]
+pub enum Known {
+    #[default]
+    NotAsked,
+    /// Being read: the windows whose first configure waits for it.
+    Asked(Vec<WlSurface>),
+    Is(Toolkit),
+}
+
+/// An answer: of which read, and how long it took.
+type Answer = (u64, Toolkit, Duration);
+
+/// The reads in progress, and where their answers come in.
+pub struct Reads {
+    answers: Option<Sender<Answer>>,
+    /// Whose each is.
+    of: HashMap<u64, (Client, Option<Key>)>,
+    last: u64,
+    /// Test only (`ROUGE_COMPOSITOR_TEST_TOOLKIT_MS`): each read takes this
+    /// much longer, as one a process holds would.
+    pub slow: Duration,
+}
+
+impl Reads {
+    pub fn new(handle: &smithay::reexports::calloop::LoopHandle<'static, Comp>) -> Reads {
+        let (tx, rx) = channel::channel();
+        let answers = match handle.insert_source(rx, |event, _, state: &mut Comp| {
+            if let channel::Event::Msg((n, toolkit, took)) = event
+                && let Some((client, _)) = state.toolkits.of.remove(&n)
+            {
+                state.toolkit_is(&client, toolkit, Some(took));
+            }
+        }) {
+            Ok(_) => Some(tx),
+            Err(e) => {
+                tracing::error!("toolkits: every client's stays unknown: {e}");
+                None
+            }
+        };
+        Reads { answers, of: HashMap::new(), last: 0, slow: Duration::ZERO }
+    }
+
+    /// Starts reading a client's process; false if it is not.
+    fn start(&mut self, client: &Client, key: Option<Key>, pid: libc::pid_t) -> bool {
+        let room = self.of.len() < READS && self.of.values().filter(|(_, k)| *k == key).count() < READS_EACH;
+        let Some(answers) = self.answers.clone().filter(|_| room) else { return false };
+        self.last += 1;
+        let (n, slow) = (self.last, self.slow);
+        let started = std::thread::Builder::new().name("toolkit".into()).stack_size(64 << 10).spawn(move || {
+            let t = Instant::now();
+            std::thread::sleep(slow);
+            let toolkit = read(pid);
+            let _ = answers.send((n, toolkit, t.elapsed()));
+        });
+        if let Err(e) = &started {
+            tracing::warn!("toolkits: a client's process is not read: {e}");
+            return false;
+        }
+        self.of.insert(n, (client.clone(), key));
+        true
+    }
+}
+
+/// The toolkit of a surface's client. Known from before its first window's
+/// first configure; unknown before.
+pub fn of(surface: &WlSurface) -> Toolkit {
+    surface.client().map_or(Toolkit::Unknown, |c| of_client(&c))
+}
+
+pub fn of_client(client: &Client) -> Toolkit {
+    client.get_data::<ClientState>().map_or(Toolkit::Unknown, |d| match *known(&d.toolkit) {
+        Known::Is(t) => t,
+        _ => Toolkit::Unknown,
+    })
+}
+
+fn known(of: &Mutex<Known>) -> std::sync::MutexGuard<'_, Known> {
+    of.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+impl Comp {
+    /// A window asks for its first configure: whether its client's toolkit is
+    /// known by now. If not, it is asked for, and the configure is sent when
+    /// the answer is in (`toolkit_is`).
+    pub fn toolkit_first(&mut self, surface: &WlSurface) -> bool {
+        let Some(client) = surface.client() else { return true };
+        let Some(data) = client.get_data::<ClientState>() else { return true };
+        let mut now = known(&data.toolkit);
+        match &mut *now {
+            Known::Is(_) => return true,
+            Known::Asked(waiting) => {
+                if !waiting.contains(surface) {
+                    waiting.push(surface.clone());
+                }
+                return false;
+            }
+            Known::NotAsked => {}
+        }
+        // The shell's pieces are ours. (Their connections have no process.)
+        let started = data.process.and_then(Process::pid).is_some_and(|pid| self.toolkits.start(&client, crate::clients::key_of(data), pid));
+        if !started {
+            *now = Known::Is(Toolkit::Unknown);
+            return true;
+        }
+        *now = Known::Asked(vec![surface.clone()]);
+        drop(now);
+        let its = client.clone();
+        let timer = self.handle.insert_source(Timer::from_duration(WAIT), move |_, _, state| {
+            state.toolkit_is(&its, Toolkit::Unknown, None);
+            TimeoutAction::Drop
+        });
+        if let Err(e) = timer {
+            tracing::error!("toolkits: nothing ends the wait for one: {e}");
+            self.toolkit_is(&client, Toolkit::Unknown, None);
+        }
+        false
+    }
+
+    /// The answer for a client, or the end of the wait for it (`took` None):
+    /// the first of the two counts, and its windows get their first
+    /// configure.
+    fn toolkit_is(&mut self, client: &Client, toolkit: Toolkit, took: Option<Duration>) {
+        let Some(data) = client.get_data::<ClientState>() else { return };
+        let mut now = known(&data.toolkit);
+        let Known::Asked(waiting) = &mut *now else { return };
+        let waiting = std::mem::take(waiting);
+        *now = Known::Is(toolkit);
+        drop(now);
+        match took {
+            Some(t) => tracing::debug!("toolkit: {} for {:?}, read in {:.2} ms", toolkit.name(), data.process.and_then(Process::pid), t.as_secs_f64() * 1000.0),
+            None => tracing::info!("toolkit: {:?} not read within {} ms: unknown", data.process.and_then(Process::pid), WAIT.as_millis()),
+        }
+        for surface in waiting.iter().filter(|s| s.is_alive()) {
+            crate::state::ensure_initial_configure(self, surface);
+        }
+        let _ = self.dh.flush_clients();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn list(files: &[&str]) -> String {
+        files.iter().map(|f| format!("ffff8000-ffff9000 r-xp 00000000 00:2a 1234                       {f}\n")).collect()
+    }
+
+    #[test]
+    fn a_library_is_a_mark_wherever_it_is() {
+        assert_eq!(of_list(&list(&["/usr/lib64/libgtk-4.so.1.2200.5"])), Toolkit::Gtk4);
+        assert_eq!(of_list(&list(&["/newroot/app/lib/libgtk-4.so.1 (deleted)"])), Toolkit::Gtk4);
+        assert_eq!(of_list(&list(&["/home/a b/libgtk-4.so.1/libc.so.6"])), Toolkit::Unknown);
+        assert_eq!(of_list(&list(&["/usr/lib64/libQt6Widgets.so.6"])), Toolkit::QtWidgets);
+        assert_eq!(of_list(&list(&["/usr/lib64/libQt6Quick.so.6", "/usr/lib64/libQt6QuickControls2.so.6"])), Toolkit::QtQuick);
+    }
+
+    #[test]
+    fn a_browser_wins_over_the_gtk_it_maps() {
+        assert_eq!(of_list(&list(&["/usr/lib64/libgtk-3.so.0", "/usr/lib64/firefox/libxul.so"])), Toolkit::Firefox);
+        assert_eq!(of_list(&list(&["/usr/lib64/libgtk-3.so.0", "/opt/any name/chrome_100_percent.pak"])), Toolkit::Chromium);
+        assert_eq!(of_list(&list(&["/usr/lib64/libgtk-3.so.0", "/usr/lib64/libQt6Widgets.so.6"])), Toolkit::QtWidgets);
+    }
+
+    #[test]
+    fn what_cannot_be_told_is_unknown() {
+        assert_eq!(of_list(&list(&["/usr/lib64/libQt6Widgets.so.6", "/usr/lib64/libQt6Quick.so.6"])), Toolkit::Unknown);
+        assert_eq!(of_list(&list(&["/app/chrome_100_percent.pak", "/app/libcef.so"])), Toolkit::Unknown);
+        assert_eq!(of_list("ffff8000-ffff9000 rw-p 00000000 00:00 0                          [stack]\n"), Toolkit::Unknown);
+        assert_eq!(of_list(""), Toolkit::Unknown);
+    }
+
+    #[test]
+    fn gtk3_follows_the_windows_height_within_what_was_measured() {
+        for (height, points) in [(200.0, 3.42), (350.0, 4.966), (500.0, 6.3), (700.0, 7.884)] {
+            assert!((Toolkit::Gtk3.points(height) - points).abs() < 0.01, "{height}: {}", Toolkit::Gtk3.points(height));
+        }
+        assert_eq!(Toolkit::Gtk3.points(0.0), 3.4);
+        assert_eq!(Toolkit::Gtk3.points(4000.0), 7.9);
+    }
+
+    #[test]
+    fn our_own_process_is_unknown_and_one_that_is_not_there_too() {
+        assert_eq!(read(std::process::id() as libc::pid_t), Toolkit::Unknown);
+        assert_eq!(read(libc::pid_t::MAX), Toolkit::Unknown);
+    }
+}

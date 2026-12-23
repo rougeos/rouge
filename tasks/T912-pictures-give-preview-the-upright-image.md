@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:53Z
+updated: 2026-12-23T18:08Z
 parent: T668
 ---
 
@@ -53,3 +53,6 @@ Can Kit provide upright dimensions early from the same read-only file, without a
   - The size is known after 6.1 to 9.4 ms, and the second request starts 0.3 to 0.6 ms later. So a public read of the facts alone would gain next to nothing, and none is proposed
   - Not in it: the window's layout and frame, a Flatpak's start, arm64
 - 2026-12-23T16:53Z Main merged with no conflict, for the joint tree: 1c55566b4. Types clean, 336 Node tests pass and 58 are skipped, on macOS
+- 2026-12-23T17:21Z From the Apps side (T910), arm64, a real sandboxed JPEG of 12 megapixels, with a simulated layout and no native frame: when the box is larger than first guessed, the right picture after 95 ms with early facts, 150 without (medians, scale 2)
+  - Nothing more is asked of this call. The time in Preview's own window is still not measured
+- 2026-12-23T18:08Z Landed on main in 171946f81's train. What the open items name is left.

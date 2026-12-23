@@ -16,8 +16,8 @@ test("discovery and unknown sizes allow no percentage, but a copy can still have
   meter.observe({ id: "a", phase: "discovering", completedBytes: 0 }, 0);
   assert.equal(meter.snapshot(9_000).transfers[0].fraction, undefined);
   assert.equal(meter.snapshot(9_000).bytesPerSecond, undefined);
-  assert.equal(copy(meter, 10_000, 20).bytesPerSecond, undefined);
-  const unknown = copy(meter, 10_500, 40);
+  assert.equal(copy(meter, 9_500, 20).bytesPerSecond, undefined);
+  const unknown = copy(meter, 10_500, 60);
   assert.equal(unknown.fraction, undefined);
   assert.equal(unknown.bytesPerSecond, 40);
   assert.equal(copy(meter, 11_000, 60, 100).fraction, 0.6);
@@ -32,28 +32,28 @@ test("discovery and unknown sizes allow no percentage, but a copy can still have
 test("one entry per ID across views and one total only when every copy has a measurement", () => {
   const meter = new TransferMeter();
   copy(meter, 0, 0, 1_000);
-  copy(meter, 500, 100, 1_000);
-  copy(meter, 500, 100, 1_000);
-  copy(meter, 500, 0, undefined, "b");
-  const first = meter.snapshot(500);
+  copy(meter, 1_000, 100, 1_000);
+  copy(meter, 1_000, 100, 1_000);
+  copy(meter, 1_000, 0, undefined, "b");
+  const first = meter.snapshot(1_000);
   assert.equal(first.transfers.length, 2);
-  assert.equal(first.transfers[0].bytesPerSecond, 200);
+  assert.equal(first.transfers[0].bytesPerSecond, 100);
   assert.equal(first.bytesPerSecond, undefined);
-  copy(meter, 1_000, 200, 1_000);
-  copy(meter, 1_000, 40, undefined, "b");
-  const all = meter.snapshot(1_000);
-  assert.deepEqual(all.transfers.map(row => row.bytesPerSecond), [200, 80]);
-  assert.equal(all.bytesPerSecond, 280);
-  assert.deepEqual(meter.snapshot(1_000), all);
+  copy(meter, 2_000, 200, 1_000);
+  copy(meter, 2_000, 40, undefined, "b");
+  const all = meter.snapshot(2_000);
+  assert.deepEqual(all.transfers.map(row => row.bytesPerSecond), [100, 40]);
+  assert.equal(all.bytesPerSecond, 140);
+  assert.deepEqual(meter.snapshot(2_000), all);
   assert.equal(first.transfers[0].completedBytes, 100);
-  meter.observe({ id: "b", phase: "conflict", completedBytes: 40 }, 1_000);
-  assert.equal(meter.snapshot(1_000).bytesPerSecond, 200);
-  assert.equal(copy(meter, 1_500, 40, 80, "b").bytesPerSecond, undefined);
-  assert.equal(copy(meter, 2_000, 60, 80, "b").bytesPerSecond, 40);
+  meter.observe({ id: "b", phase: "conflict", completedBytes: 40 }, 2_000);
+  assert.equal(meter.snapshot(2_000).bytesPerSecond, 100);
+  assert.equal(copy(meter, 3_000, 40, 80, "b").bytesPerSecond, undefined);
+  assert.equal(copy(meter, 4_000, 60, 80, "b").bytesPerSecond, 20);
   meter.remove("a");
-  assert.equal(meter.snapshot(2_000).bytesPerSecond, 40);
+  assert.equal(meter.snapshot(4_000).bytesPerSecond, 20);
   meter.remove("b");
-  assert.deepEqual(meter.snapshot(2_000), { transfers: [], bytesPerSecond: undefined });
+  assert.deepEqual(meter.snapshot(4_000), { transfers: [], bytesPerSecond: undefined });
 });
 
 test("a burst drains from the recent rate, even when no more events arrive", () => {
@@ -95,29 +95,41 @@ test("equal, invalid or backward timestamps and regressing counts cannot invent 
   for (const now of [99, NaN, Infinity]) {
     assert.equal(meter.snapshot(now).bytesPerSecond, undefined);
   }
-  assert.equal(meter.snapshot(600).bytesPerSecond, 200);
-  assert.equal(copy(meter, 1_100, 250).bytesPerSecond, 250);
+  assert.equal(meter.snapshot(600).bytesPerSecond, undefined);
+  assert.equal(copy(meter, 1_100, 250).bytesPerSecond, 150);
+});
+
+test("a view cannot turn two closely spaced samples into a rate", () => {
+  const meter = new TransferMeter();
+  const step = 16 << 20;
+  copy(meter, 99.99, 0);
+  copy(meter, 100.01, step);
+  assert.equal(copy(meter, 103, 2 * step).bytesPerSecond, undefined);
+  assert.equal(copy(meter, 600, 3 * step).bytesPerSecond, undefined);
+  assert.equal(meter.snapshot(2_200).bytesPerSecond, undefined);
+  assert.equal(meter.snapshot(2_600).bytesPerSecond, 0);
+  assert.equal(copy(meter, 4_600, 4 * step).bytesPerSecond, step / 4);
 });
 
 test("the last write is distinct from finalizing, successful completion and failure", () => {
   for (const phase of ["completed", "failed", "canceled"]) {
     const meter = new TransferMeter();
     copy(meter, 0, 0, 100);
-    const last = copy(meter, 500, 100, 100);
+    const last = copy(meter, 1_000, 100, 100);
     assert.equal(last.phase, "copying");
     assert.equal(last.fraction, 1);
-    assert.equal(last.bytesPerSecond, 200);
-    meter.observe({ ...last, phase: "finalizing" }, 500);
-    const finishing = copy(meter, 550, 100, 100);
+    assert.equal(last.bytesPerSecond, 100);
+    meter.observe({ ...last, phase: "finalizing" }, 1_000);
+    const finishing = copy(meter, 1_050, 100, 100);
     assert.equal(finishing.phase, "finalizing");
     assert.equal(finishing.bytesPerSecond, undefined);
     assert.equal(finishing.fraction, undefined);
-    meter.observe({ ...last, phase }, 600);
-    const result = copy(meter, 650, 100, 100);
+    meter.observe({ ...last, phase }, 1_100);
+    const result = copy(meter, 1_150, 100, 100);
     assert.equal(result.phase, phase);
     assert.equal(result.fraction, phase === "completed" ? 1 : undefined);
     assert.equal(result.bytesPerSecond, undefined);
-    assert.equal(meter.snapshot(650).bytesPerSecond, undefined);
+    assert.equal(meter.snapshot(1_150).bytesPerSecond, undefined);
   }
 });
 
@@ -151,7 +163,7 @@ for (const scenario of ["success", "cancel", "existing target", "missing source"
     const { source, target, data } = await fixture(t);
     const meter = new TransferMeter();
     const id = "copy";
-    meter.observe({ id, phase: "discovering", completedBytes: 0 });
+    meter.observe({ id, phase: "discovering", completedBytes: 0 }, 0);
     const { size: totalBytes } = await stat(source);
     if (scenario === "existing target") {
       await writeFile(target, "keep");
@@ -164,8 +176,11 @@ for (const scenario of ["success", "cancel", "existing target", "missing source"
     const reader = createReadStream(source, { highWaterMark: 64 * 1024 });
     // Force backpressure after each chunk. Sample only successful writes.
     const writer = createWriteStream(target, { flags: "wx", highWaterMark: 1 });
+    // Real writes can finish before a rate exists. Space the samples
+    // on a controlled clock so even fast disks exercise the calculation.
+    let at = 0;
     function observe(phase) {
-      const at = performance.now();
+      at += 200;
       meter.observe({ id, phase, completedBytes: writer.bytesWritten, totalBytes }, at);
       return meter.snapshot(at).transfers[0];
     }
@@ -207,7 +222,7 @@ for (const scenario of ["success", "cancel", "existing target", "missing source"
       assert.deepEqual(await readFile(target), data);
       assert.equal(lastWrite.completedBytes, data.length);
       assert.ok(lastWrite.bytesPerSecond > 0 && Number.isFinite(lastWrite.bytesPerSecond));
-      t.diagnostic(`${data.length} bytes reported at ${Math.round(lastWrite.bytesPerSecond)} B/s before finalizing`);
+      t.diagnostic(`${data.length} bytes reported at ${Math.round(lastWrite.bytesPerSecond)} B/s on the controlled clock before finalizing`);
     } else if (scenario === "cancel") {
       assert.equal(result.phase, "canceled");
       assert.ok(result.completedBytes > 0 && result.completedBytes < data.length);

@@ -914,6 +914,83 @@ class TaskToolTest(unittest.TestCase):
         r = self.ok("thread", "show", "T001")
         self.assertEqual(r.stdout.splitlines()[:2], ["2026-12-01T10:00Z agent, iteration 1: a", "  b"])
 
+    def test_an_iteration_with_an_older_canvas_than_mains_is_not_posted(self):
+        src = "kit/apps/canvas/src/"
+
+        def git(*args, cwd=self.dir):
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", *args],
+                           cwd=cwd, check=True, capture_output=True)
+
+        def write(path, text, cwd=self.dir):
+            os.makedirs(os.path.dirname(os.path.join(cwd, path)), exist_ok=True)
+            with open(os.path.join(cwd, path), "w") as f:
+                f.write(text)
+
+        def commit(message, cwd=self.dir):
+            git("add", "-A", "kit", cwd=cwd)
+            git("commit", "-q", "-m", message, cwd=cwd)
+
+        lines = [f"line {i}\n" for i in range(20)]
+        git("init", "-q", "-b", "main")
+        write(src + "zoom.ts", "".join(lines))
+        commit("the canvas")
+        tree = os.path.join(self.dir, "round")
+        git("worktree", "add", "-q", "-b", "kit/round", tree)
+        # The round changes the canvas too, away from what main will change.
+        write(src + "zoom.ts", "".join(lines[:-1]) + "the round's line\n", cwd=tree)
+        commit("the round", cwd=tree)
+        tid, path = self.new()
+        path = os.path.join(self.tasks, os.path.basename(path))
+        # No canvas preview, then one that has all of main: posted.
+        self.ok("thread", "iteration", tid, "one")
+        self.ok("preview", tid, "--branch", "kit/round", "--entry", "X")
+        self.ok("thread", "iteration", tid, "two")
+        # main moves elsewhere: nothing the preview lacks.
+        write("kit/other.ts", "x\n")
+        commit("not the canvas")
+        self.ok("thread", "iteration", tid, "three")
+        write(src + "zoom.ts", "main's line\n" + "".join(lines[1:]))
+        write(src + "pan.ts", "pan\n")
+        write("kit/packages/components/test/zoom.sh", "a check\n")
+        commit("Canvas: the zoom is right")
+        before = self.read(path)
+        r = self.fails("thread", "iteration", tid, "four")
+        self.assertIn("Canvas: the zoom is right", r.stderr)
+        self.assertNotIn("not the canvas", r.stderr)
+        self.assertEqual(self.read(path), before)
+        # A message is not held up; an iteration is posted when asked for, and says it.
+        self.ok("thread", "say", tid, "a word")
+        self.ok("thread", "iteration", tid, "four", "--older-canvas")
+        self.assertIn("iteration 4: four\n  - the canvas around it is older than main's\n", self.read(path))
+        # The command that the refusal gives is the one that repairs it, with no commit needed.
+        command = re.search(r"git diff .* --index", r.stderr).group(0)
+        # A change of the canvas made with the framework is not asked for: as a patch, it would import
+        # what the branch does not have. It is told, and the command does not bring it.
+        write(src + "host.ts", "import { New } from the framework\n")
+        write("kit/packages/react/src/index.ts", "export New\n")
+        commit("Framework: New, and the canvas on it")
+        r = self.fails("thread", "iteration", tid, "five")
+        self.assertIn("Canvas: the zoom is right", r.stderr)
+        self.assertNotIn("Framework: New", r.stderr)
+        self.assertEqual(re.search(r"git diff .* --index", r.stderr).group(0), command)
+        subprocess.run(command, shell=True, cwd=tree, check=True, capture_output=True)
+        with open(os.path.join(tree, src + "zoom.ts")) as f:
+            self.assertEqual(f.read(), "main's line\n" + "".join(lines[1:-1]) + "the round's line\n")
+        self.assertFalse(os.path.exists(os.path.join(tree, src + "host.ts")))
+        r = self.ok("thread", "iteration", tid, "five")
+        self.assertRegex(r.stderr, r"only a merge of main brings to kit/round: \w+ Framework: New, and the canvas on it\n$")
+        self.assertNotIn("five\n  - the canvas around", self.read(path))
+        # Committed, and with no worktree: the branch itself is read.
+        commit("main's canvas", cwd=tree)
+        git("worktree", "remove", "--force", tree)
+        self.ok("thread", "iteration", tid, "six")
+        # main takes a file away.
+        os.remove(os.path.join(self.dir, src + "pan.ts"))
+        commit("Canvas: no pan")
+        git("branch", "-f", "kit/late", "main~1")
+        self.ok("preview", tid, "--branch", "kit/late", "--entry", "X")
+        self.assertIn("Canvas: no pan", self.fails("thread", "iteration", tid, "seven").stderr)
+
     def test_thread_iterations_and_the_inbox(self):
         tid, path = self.new()
         self.ok("start", tid)

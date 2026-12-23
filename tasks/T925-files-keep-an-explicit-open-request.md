@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:16Z
-blocked: Kit assigned both Files changes to the second shared run after T850. The first run at 17:06 UTC excludes them. Waiting for the combined revision and Linux checks.
+updated: 2026-12-23T18:14Z
+blocked: Verified the reviewed patch in Kit run 51398035679 at d6579deaa. Waiting for arm64 and x86_64 results by 18:52 UTC.
 parent: T644
 ---
 
@@ -41,3 +41,6 @@ Exercise the T713 and T921 controllers without launching a real viewer or changi
 - 2026-12-23T17:04Z Reviewed the three files and confirmed 9416bde09 matches the approved change. Sent to Kit to follow T921 in the shared run. Kit confirmed it hands off a path. A replacement at that path is a separate issue for both teams.
 - 2026-12-23T17:07Z blocked: Kit assigned both Files changes to the second shared run after T850. The first run at 17:06 UTC excludes them. Waiting for the combined revision and Linux checks.
 - 2026-12-23T17:16Z Verified the two Files changes on Kit T625 at 4347faa88 against the signed originals. The 31 controlled open cases also pass on the combined branch. Both native checks and the installed handoff are still separate.
+- 2026-12-23T17:47Z blocked: Verified the reviewed patch in Kit run 51398035679 at d6579deaa. Waiting for arm64 and x86_64 results by 18:52 UTC.
+- 2026-12-23T18:14Z Read arm64 job 158816070024 in run 51398035679 on d6579deaa. Explicit Open reached a slow viewer after navigation, a changed selection or a new listing.
+  - Store passed 18 tests and Files passed 327. The check for a missing image helper skipped because the helper was present. The x86_64 result is outstanding.

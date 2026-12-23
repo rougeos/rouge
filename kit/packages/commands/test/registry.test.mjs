@@ -5,7 +5,7 @@ import { command, input } from "../src/command.ts";
 import { defineShortcuts } from "../src/shortcuts.ts";
 import { CommandRegistry } from "../src/registry.ts";
 import { item, role, separator, submenu } from "../src/menu.ts";
-import { Copy, STANDARD_COMMANDS, STANDARD_SHORTCUTS } from "../src/standard.ts";
+import { CloseWindow, Copy, Quit, STANDARD_COMMANDS, STANDARD_SHORTCUTS } from "../src/standard.ts";
 
 const NewFile = command("file.new", { title: "New" });
 const Back = command("go.back", { title: "Back" });
@@ -414,4 +414,33 @@ test("focus scopes with disabled and modal scopes, nested panels, and a panel th
   r.detach(left);
   r.key(cmd("c"));
   assert.deepEqual(ran.at(-1), "inner2");
+});
+
+test("Quit and Close Window: the platform's own action where the app has no handler", () => {
+  const ran = [];
+  const menus = [{ title: "File", items: [submenu("More", [role("close")])] }];
+  const r = new CommandRegistry({ keymap: KEYMAP, platform: "mac", menus, onError: (e) => assert.fail(e.message) });
+  const quit = { key: "q", cmd: true, shift: false, alt: false, ctrl: false };
+  const close = { ...quit, key: "w" };
+  assert.equal(r.stateOf(CloseWindow).isEnabled, false, "none until the window gives them");
+  r.setWindowActions({ quit: () => ran.push("quit"), close: () => ran.push("close") });
+  // From outside, only what the menu bar has: an app with no Quit has no key for it either.
+  assert.deepEqual([r.key(close), r.key(quit)], [true, false]);
+  assert.deepEqual([r.stateOf(CloseWindow).isEnabled, r.stateOf(Quit).isEnabled], [true, false]);
+  assert.equal(r.resolveMenu(menus[0].items)[0].items[0].isEnabled, true);
+  // From a control, which names what it draws.
+  assert.equal(r.invokeMenuItem([role("quit")], "app.quit", r.root), true);
+  assert.deepEqual(ran, ["close", "quit"]);
+  // The app's own handler, a disabled one included, or one behind a modal scope.
+  const own = r.register(r.root, CloseWindow, () => ran.push("own"), { isEnabled: false });
+  assert.equal(r.key(close), false);
+  own.update(() => ran.push("own"), { isEnabled: true });
+  assert.equal(r.key(close), true);
+  const dialog = r.createScope(r.root, "dialog");
+  r.updateScope(dialog, { isDisabled: false, isModal: true });
+  assert.equal(r.key(close), false);
+  assert.deepEqual(ran, ["close", "quit", "own"]);
+  own.remove();
+  r.setWindowActions(undefined);
+  assert.equal(r.stateOf(CloseWindow, r.root).isEnabled, false);
 });

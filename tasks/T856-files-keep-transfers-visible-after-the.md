@@ -5,8 +5,7 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:23Z
-blocked: The queue checks passed. Waiting for T858 and T820, the T797 design review and the actual last-window handoff. Apply the notification ordering change with the host connection.
+updated: 2026-12-23T18:13Z
 parent: T797
 ---
 
@@ -76,3 +75,8 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
 - 2026-12-23T17:23Z Checked the two unit logs from 51380399829 at 2b074cd70 against the Apps files on main. The five app suites passed 326 checks per Linux target. Two checks for a missing decoder skipped because it was present.
   - The x86_64 job failed in the separate Kit app-name monitor. Kit confirmed the five-second delay is tracked in T937.
 - 2026-12-23T17:23Z blocked: The queue checks passed. Waiting for T858 and T820, the T797 design review and the actual last-window handoff. Apply the notification ordering change with the host connection.
+- 2026-12-23T18:04Z Kit’s T858 application API is on main in 171946f81. A summary must contain no names. T820 still gates real separate windows and the compositor sign-out change has its own review.
+- 2026-12-23T18:11Z unblocked
+- 2026-12-23T18:11Z Check how the new session teardown and batch admission work together with the landed Kit API. Exercise the real Files entry point and a recording backend. Keep the window design and the eventual host connection separate.
+- 2026-12-23T18:12Z started
+- 2026-12-23T18:13Z Using d6579deaa in fresh scratch. The closing, launch and unfinished-work JavaScript sources match 171946f81. Files still creates a hostless queue and remembers a summary before sending it. Comparing the original, a connected host and the same connection with successful-send ordering.
