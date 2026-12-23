@@ -1911,7 +1911,7 @@ window there is for the next one made.
 - **Needs**: the backend's fix of T668 (on `main` since 2026-12-23), which releases a window's shape
   and material objects before the window is destroyed. Without a fix, 14 of 24 processes of an app
   that runs without a window died as their see-through window was closed on the painter: the
-  backend sent a request to the closed window's freed surface.
+  backend sent a request to the closed window's freed surface. With it, 0 of 72.
 - **Tests**: none in the renderer (its suite is never compiled). In the framework, behaviour
   `see-through-start.on-cpu` and `see-through-start.no-later`, which fail without the patch.
 - **To drop it**: `see-through-start` fails, and app windows open later by what the GPU takes.
