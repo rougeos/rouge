@@ -9522,7 +9522,7 @@ def crowds(renderer, target, work):
       5 ms (not judged on a loaded machine)."""
     rt = os.path.join(work, renderer + "-crowds")
     os.mkdir(rt, 0o700)
-    for what, windows, each in (("300 surfaces of a window", 1, 300), ("3 surfaces of each of 100 windows", 100, 3)):
+    for what, windows, each in (("300 surfaces of a window", 1, 300), ("10 surfaces of each of 100 windows", 100, 10)):
         name = f"{renderer}: {what}"
         comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-crowd{windows}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, ("--no-shell-folders",))
         pr = Probe(target, cenv)
@@ -9530,7 +9530,7 @@ def crowds(renderer, target, work):
             pr("toplevel 760 560 3355aa")
             if windows > 1:
                 pr(f"extra {windows - 1} 300 200 aa5533", timeout=60)
-            made = pr(f"crowd {each} 128 {20 if windows == 1 else 60}", timeout=60)
+            made = pr(f"crowd {each} 128 {20 if windows == 1 else 30}", timeout=60)
             pics, said = [], []
             for damages, opaque, color in ((1, 0, "336699"), (64, 64, "996633"), (1, 0, "996633"), (64, 64, "336699")):
                 said.append(pr(f"crowd-frame {damages} {opaque} {color} 3", timeout=60))
