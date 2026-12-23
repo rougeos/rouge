@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T08:05Z
+updated: 2026-12-23T08:17Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t524-files-thumbnails: Image thumbnails
@@ -130,3 +130,18 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
 - 2026-12-23T07:57Z Kit will mark each listing request as background in T681. OS reported 84 ms for the 24 MP JPEG to 975 × 650 pixels during four background decodes on the lab PC. With four processors the background flag kept the foreground read at 84 ms versus 101 ms without it.
   - This was a trial from a running Node program through the last byte. The time from pressing Space to seeing a picture remains unmeasured. Keep two slots for the trial.
 - 2026-12-23T08:05Z The shared file operation is with T650. Agreed on a handle for the exact listed row, checked again for current identity and read access before publishing. T524 will hold it through the T681 request, close it on every exit and reject a late result if the listing has moved. Awaiting the shared handle and picture interfaces.
+- 2026-12-23T08:09Z T690 proposes OpenFile with a descriptor and an explicit close. Tried the T524 side in isolation with generated rows, a fake handle and the existing queue. All 11 cases passed.
+  - A successful request opened, read, checked the current source and closed before publishing. Cancellation during open, read, recheck or close never published. The next listing retained its turn until cleanup settled. Every acquired handle closed once.
+  - No real file or decoder was used. The check covered the proposed caller only. T650, T690 and T681 integration remains open.
+- 2026-12-23T08:11Z An unrelated rename can refresh the listing during decoding. The final check correctly discards that result, but the queue can keep the same row marked as attempted. Its icon could remain until the next visit.
+  - Asked for a reproduction and one bounded retry for a stale request when a newer complete listing still shows that row. Keep unreadable files on their ordinary icon. Measure the cost of finding a row in a large listing before changing it.
+- 2026-12-23T08:11Z The shared handle trial can reject a thumbnail after an unrelated rename while the next listing keeps the same row. Reproducing this with the real queue and generated inputs. Try a single retry tied to a newer completed listing. Measure the entry lookup without I/O first.
+- 2026-12-23T08:15Z Reproduced the stranded icon on 69872a3cf. A generated unrelated rename kept the same image entry. Whether the next listing arrived before or after the refused request, there was one request and no thumbnail.
+  - Timed only entries.includes on the final 24 rows, roughly a windowful, with Node 26.15.1 on arm64. Median of 31 warmed batches at 1,000, 20,000 and 100,000 entries was 0.0055, 0.123 and 0.600 ms per window. The 95th percentiles were 0.020, 0.159 and 0.682 ms. No file reads or index change.
+- 2026-12-23T08:15Z Staged a single retry for a stale listing. The exact row must remain visible. A newer completed snapshot qualifies in either order. If the cache reuses its snapshot, an already pending refresh can report the same listing is current. Waiting holds no decode slot and requires no extra directory read or subscription.
+  - The retry goes behind waiting listings. Both triggers share one attempt, even across continuous changes. Failures and unreadable files retain the icon. A new row with the same name starts separately.
+  - All 15 queue checks, the focused visible-keys controller check and type checks passed. The shared reader’s stale signal is simulated pending integration. No visual changes or native build.
+- 2026-12-23T08:16Z Signed local commit 4cc790eef matches the reviewed nonvisual patch. The design and Kit trial remain separate. No push or workflow.
+  - For the T690 binding, close the file in finally and return the stale result without awaiting sameListing. The queue releases the slot while the existing refresh settles and retries only a still-visible request. Never force a new listing to retry.
+- 2026-12-23T08:17Z Reviewed local commit 4cc790eef and the six new cases. The queue retries a stale result once after a refresh when the exact row is still visible. It releases the decoder slot while waiting and yields to other listings. No retry on denied access.
+  - The signal from the reader was simulated. Keep the current row lookup. Checking 24 late rows among 20,000 took a median 0.123 ms without disk access.
