@@ -29,6 +29,14 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. A curve or a duration of its own in an app fails the checks** (T291; [motion.md](motion.md)).
+  No app has one today. Name a purpose instead: `motion-resize` for a change of size, `motion-state`
+  for a color, `enter-scale exit-scale` for something that appears and leaves.
+  - Found: `transition`, `duration-*`, `ease-*`, `spring-*`, `delay-*` and `enter-delay-*` in a style,
+    a `spring` given as a prop, and curves in an app's own style sheet.
+  - One that the owner has settled is listed with its reason in
+    `packages/components/test/motion-one-offs.test.mjs`.
+
 - **Note. The compositor draws the wallpaper itself, a gradient** (T810;
   [desktop/compositor/README.md](../../desktop/compositor/README.md)). A check that starts our compositor
   and reads one plain color beside or behind its windows gives it `--wallpaper none`; every check in
