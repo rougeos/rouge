@@ -10,6 +10,10 @@ variable in the right group here in the same change, and never name the renderer
 `RUNE_*` group at the end is the renderer's own, set by some of our scripts; a framework name for
 them is proposed under T123, not decided).
 
+A variable that an app's bundle reads (the code under `packages/*/src`) is part of the interface toward
+installed apps, or says why it is not: it also goes in one of the two tables of
+`packages/cli/interface/shared.mjs` ([interface-number.md](interface-number.md)).
+
 ## An app at run time
 
 Read by the launcher (`packages/cli`), the native module (`crates/node-host`), the core or
