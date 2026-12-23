@@ -1336,7 +1336,7 @@ SV_TITLES = {
             "~/config/xdg/state/rouge-example and its secret and reply, 0700 and 0600, the user's; the reply whole, both "
             "MACs recomputed and equal; the folder's root unchanged; the unit has LimitCORE=0, no privileged or resource "
             "call allowed, no After= on the system socket"),
-    "SV6": ("A restart and a kill keep the state and the secret", "each command succeeds, each gives a new main PID, the "
+    "SV6": ("A restart and six kills in a row keep the state and the secret", "each command succeeds, the main PID is a new one after the restart and after the kills, the "
             "count goes on by one each time, the secret's SHA-256 is the same"),
     "SV7": ("Stopped, it leaves nothing", "stop succeeds; inactive; no control group, no credentials folder, no process of "
             "user 850; the socket's folder holds exactly the socket, which stays active and starts it again"),
@@ -2152,7 +2152,7 @@ def part_fp():
            "image's own ceiling and a strict one, before the install and after it, with a grant too, and the examples of "
            "os/tests/flatpak-would-get word for word; an app that asks for too much, and a computer whose rules cannot be read, are "
            "each told as such; the unit that reads the rules is hardened, cannot open the person's other files and refuses who the "
-           "service refuses, and the same program shut in like the service cannot read them; killed in a refresh, it leaves no process and the old catalogue whole; root, an app's scope with no sandbox, a sandbox with no scope and a real app given "
+           "service refuses, and the same program shut in like the service cannot read them; killed in a refresh, it leaves no process and the old catalogue whole; killed six times in a row, both units answer the next call; root, an app's scope with no sandbox, a sandbox with no scope and a real app given "
            "the socket's folder are refused, each with its line in the journal; an app sees neither the sockets nor which apps are "
            "installed, and the same look outside a sandbox finds each (os/docs/apps-service.md, T807)",
            not bad and len(s["checks"]) == APPS_CHECKS, f"{len(s['checks'])} checks; failed: {bad}\n{s['evidence']}")
