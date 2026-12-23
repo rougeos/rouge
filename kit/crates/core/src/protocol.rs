@@ -231,7 +231,7 @@ pub fn decode_batch(s: &str) -> Result<Batch, String> {
 /// `gl` ops define them there, and the `tws` and `gls` ids of its elements are replaced by what
 /// they name ([`crate::styles`]).
 pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, String> {
-    let v: Value = serde_json::from_str(s).map_err(|e| e.to_string())?;
+    let mut v: Value = serde_json::from_str(s).map_err(|e| e.to_string())?;
     let seq = v.get("seq").and_then(Value::as_u64).unwrap_or(0);
     let notify = v.get("notify").and_then(Value::as_bool).unwrap_or(false);
     let animate = v.get("animate").and_then(Value::as_bool).unwrap_or(false);
@@ -242,10 +242,10 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
         let f = |k: &str| i.get(k).and_then(Value::as_f64).unwrap_or(0.0);
         Some(InputAnswer { n: i.get("n")?.as_u64()?, received: f("received"), handled: f("handled"), committing: f("committing"), sent: f("sent") })
     });
-    let Some(list) = v.get("ops").and_then(Value::as_array) else { return Err("no ops".into()) };
+    let Some(list) = v.get_mut("ops").and_then(Value::as_array_mut) else { return Err("no ops".into()) };
     let mut ops = Vec::with_capacity(list.len());
     for op in list {
-        let a = op.as_array().ok_or("op is not an array")?;
+        let a = op.as_array_mut().ok_or("op is not an array")?;
         let tag = a.first().and_then(Value::as_str).ok_or("op without tag")?;
         ops.push(match tag {
             "st" => {
@@ -281,8 +281,9 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
                 place: serde_json::from_value(a.get(2).cloned().unwrap_or(Value::Null)).map_err(|e| format!("show: {e}"))?,
             },
             "rd" => {
-                let mut records = match a.get(4) {
-                    Some(Value::Array(r)) => r.clone(),
+                // Taken, not copied: a folder's records are nearly all of its batch.
+                let mut records = match a.get_mut(4).map(Value::take) {
+                    Some(Value::Array(r)) => r,
                     _ => return Err("rd: records must be an array".into()),
                 };
                 let drawings = styles.expand_records(&mut records);
