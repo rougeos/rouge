@@ -99,6 +99,11 @@ Each entry says what changed, and one of:
   - The answer is for the look of a row. When the person goes through the link, ask again for that one
     name and open the `path` of that answer, following no link.
   - A disk that does not answer delays a call by two seconds once, and later calls not at all.
+- **Act, if you start work that a quit would cut short. `setUnfinishedWork` answers whether you may
+  start** (T1055; [app-structure.md](app-structure.md), "Work under way"). Call it before each piece of
+  work, and start nothing on `false`: the app is quitting, perhaps before `onClosing` has said so.
+  - It is a plain `boolean`, there when the call returns. `undefined` always gives `true`.
+  - Before, work begun just after an accepted Quit was cut short.
 - **New. One program can show several shell surfaces** (T808; [shell-surfaces.md](shell-surfaces.md),
   "Several surfaces"). For the desktop's own parts; an app with a window sees no difference.
   - Mount as many `<ShellSurface>` as you want, each with its own name, level, size, pointer, keyboard,
