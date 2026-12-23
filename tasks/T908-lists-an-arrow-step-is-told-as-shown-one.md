@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:03Z
+updated: 2026-12-23T18:31Z
 ---
 
 ## Goal
@@ -26,7 +26,7 @@ Not known: whether the frame itself is late on the screen, or only the report of
 
 - [x] Known from the frames themselves: whether the frame with the new row is late, or only its report
 - [x] The cause is named, with a run that shows it
-- [ ] Mended, or the reason not to is written; a check fails without the change
+- [x] Mended, or the reason not to is written; a check fails without the change
 
 ## Log
 
@@ -100,3 +100,9 @@ Not known: whether the frame itself is late on the screen, or only the report of
   - With the change off, two turns: the two timing lines fail, the four about order pass.
   - The branch is merged with main (171946f81) and pushed, 84de94555. Its one full run is 51401646096.
   - Not covered: macOS, which keeps the old way, and a menu in a surface of its own.
+- 2026-12-23T18:31Z checked: Mended, or the reason not to is written; a check fails without the change
+- 2026-12-23T18:31Z The one full run is green: 51401646096 on 84de94555, arm64 and macOS. 4,674 lines pass, none fails, 8 are not judged.
+  - None of the 8 is about input: four of launches need rights the runner does not give, two of the display's scale need another display, and the Mac flick with reduced motion could not be judged (two lines).
+  - input-at-once passes there in all six lines, in behaviour-3, 28 s.
+  - x86_64 did not run: nothing in the change depends on the processor.
+  - It waits for the landing.

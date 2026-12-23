@@ -5,7 +5,7 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:03Z
+updated: 2026-12-23T18:13Z
 waiting: the owner
 preview: canvas kit/t760-round: Menus: how they leave (compare)
 ---
@@ -145,3 +145,4 @@ Popovers appear and leave with the spring, as the preview the owner said yes to 
 - 2026-12-23T17:20Z The full run passes on arm64, x86_64 and macOS, nothing failed (51380741531, 597cdc8c6); the menus' 22 checks pass on both Linux sides. The parts that need our own compositor are judged on arm64 only, since it is not built for x86_64 there.
   - All that is left is the owner's word on iteration 2. The branch takes main once more before it lands.
 - 2026-12-23T18:03Z Main with tonight's tree A (171946f81) is merged in and pushed: 0f02a75a7. The types are clean. A check of it together with T769's framework half runs (gh-51401734372). It waits for the owner's word on iteration 2.
+- 2026-12-23T18:13Z Checked again on tonight's main, with T769's framework half on top (gh-51401734372, arm64): no plain test fails and the menus' 22 checks pass. Ready to land on the owner's word on iteration 2.

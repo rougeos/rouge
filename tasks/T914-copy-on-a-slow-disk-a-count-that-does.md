@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:02Z
+updated: 2026-12-23T18:22Z
 parent: T847
 ---
 
@@ -21,10 +21,10 @@ It comes on top of T847, which lands as it is (kit coordinator, 2026-12-23).
 
 ## Done when
 
-- [ ] Measured at 5 and at 20 MB/s, on exFAT and on ext4, and on fast btrfs and ext4: the time against a plain copy, the longest time the count stands still, and when each count arrives
-- [ ] On a disk that is writing at 5 MB/s or more, the count never stands still for more than about half a second, and the copy takes at most about 5% longer than a plain one
-- [ ] Apps have the series of counts, to replay in the checks of the speed meter of Files
-- [ ] README, changes.md and the checks say how the count moves on a slow disk
+- [x] Measured at 5 and at 20 MB/s, on exFAT and on ext4, and on fast btrfs and ext4: the time against a plain copy, the longest time the count stands still, and when each count arrives
+- [x] On a disk that is writing at 5 MB/s or more, the count never stands still for more than about half a second, and the copy takes at most about 5% longer than a plain one
+- [x] Apps have the series of counts, to replay in the checks of the speed meter of Files
+- [x] README, changes.md and the checks say how the count moves on a slow disk
 
 ## Log
 
@@ -55,3 +55,20 @@ It comes on top of T847, which lands as it is (kit coordinator, 2026-12-23).
   - What it did show: the two disks at 5 MB/s were made and mounted without a hang, so the smaller writes were the right repair.
   - The fourth goes. Three of the four runs lost their answer to a mistake in my measuring script, about 25 minutes each.
 - 2026-12-23T18:02Z T847 is on main, f8ba2233b, and main is merged in here, locally: only copy.rs differs from main, and it is the one that was compiled. The apps coordinator is told that T847 landed.
+- 2026-12-23T18:19Z Read hosted run 51399789469, the fourth measurement: the aim is met on all six slow disks. The longest time the count stood still, with steps of 16 MiB and then with steps by speed (medians of two rounds):
+  - exFAT with a stick's queue: at 5 MB/s 5.1 s, now 0.41 s; at 20 MB/s 1.70 s, now 0.22 s.
+  - exFAT with a queue of 64: at 5 MB/s 4.95 s, now 0.27 s; at 20 MB/s 1.66 s, now 0.22 s.
+  - ext4: at 5 MB/s 1.61 s, now 0.40 s; at 20 MB/s 0.43 s, now 0.41 s.
+  - The time of a copy: from 6% less to the same as a plain one. On fast disks from 16% less to 3% more (run 51389875054).
+  - The count was ahead of the disk by at most 0.1% of the file.
+  - Not measured: a real stick, and a disk slower than 5 MB/s, where the pause is longer, since a step is never under 1 MiB.
+  - README, changes.md and the code say it, 0fd31ee75. The apps coordinator has the series. The branch's own run, with macOS and x86_64, is 51404924786.
+- 2026-12-23T18:19Z checked: Measured at 5 and at 20 MB/s, on exFAT and on ext4, and on fast btrfs and ext4: the time against a plain copy, the longest time the count stands still, and when each count arrives
+- 2026-12-23T18:19Z checked: On a disk that is writing at 5 MB/s or more, the count never stands still for more than about half a second, and the copy takes at most about 5% longer than a plain one
+- 2026-12-23T18:19Z checked: Apps have the series of counts, to replay in the checks of the speed meter of Files
+- 2026-12-23T18:19Z checked: README, changes.md and the checks say how the count moves on a slow disk
+- 2026-12-23T18:22Z The apps coordinator replayed the series through the real speed meter and queue of Files (T962):
+  - As main is today, on the stick at 5 MB/s: the speed read zero at all 31 frames from 2.1 to 5.1 s, while the copy went well.
+  - With the new steps no series read zero while copying. The first speed came after 1.1 or 1.2 s.
+  - A pause put in on purpose still reads zero after two seconds, as it should.
+  - Still to come: the end of the branch's own run, 51404924786.

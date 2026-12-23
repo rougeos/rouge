@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T17:54Z
+updated: 2026-12-23T18:26Z
 ---
 
 ## Goal
@@ -202,3 +202,8 @@ Lean: 1
   - On dbb3d03e5 (gh-51395155442, gh-51395169296): the activation step passes on both renderers, 151 PASS each; clippy clean, 249 unit tests. 37 of 38 ways to break the rule are caught; the last changes nothing that can be seen, as each turn of the loop ends with the same step.
   - The strip's picture is seen on both renderers: 'Asking for attention' and the app's id, in plain text at its right end.
   - Two of the framework's checks failed with this compositor and are mended, not yet run: one opened its app through a proxy, one pressed a window where it is now covered. All 24 parts that use the compositor are running.
+- 2026-12-23T18:26Z Landing 2 is green on 056579f77, with main 29b8895f1 in it, and handed to the coordinator.
+  - gh-51403060654: clippy, 274 unit tests, the activation step (152 PASS a renderer) and nine other steps on both renderers, 0 FAIL.
+  - gh-51403073374: the 25 framework parts that use the compositor, 628 PASS, 0 FAIL.
+  - Not run on this head: the compositor's other steps, which passed under the rule before the last repairs. The joint run has them.
+  - 38 of 39 ways to break the rule are caught; the last changes nothing that can be seen.

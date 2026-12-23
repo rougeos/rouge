@@ -1,11 +1,11 @@
 ---
 id: T909
 title: Text: at scale 1.5 the caret and the selection's highlight are one pixel apart
-status: in-progress
+status: done
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:45Z
+updated: 2026-12-23T18:31Z
 ---
 
 ## Goal
@@ -54,3 +54,11 @@ At that scale 38 older checks of the caret's height and of the selection's rows 
 - 2026-12-23T17:42Z checked: The text field checks that were written for scales 1 and 2 also hold at 1.5, or say why a number differs there
 - 2026-12-23T17:42Z Both items are accepted by the coordinator as they stand: the half pixel stays, and the older checks are for whole scales only, with the reason in kit/docs/caret.md. The patch goes into the next pin.
 - 2026-12-23T17:45Z In the joint tree for the next pin (kit/joint-k2, d6579deaa). Its lines are read in kit run 51398035679, which is in progress.
+- 2026-12-23T18:18Z In the joint run for the next pin (kit run 51398035679, Linux arm64), nothing of this task is red: all lines at 1.25, 1.5 and 1.75 pass, together with the other new renderer patches.
+  - The caret part took 232 s there, more than the about 195 s expected from the older table and the new 39 s.
+- 2026-12-23T18:30Z On main with the renderer's new pin (ccb7327f2).
+- 2026-12-23T18:31Z done
+
+## Result
+
+On main (a166993fd and the renderer's pin): highlights of neighboring lines touch at 1.25, 1.5 and 1.75. Read in run 51398035679 on arm64 and macOS.

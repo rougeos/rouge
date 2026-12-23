@@ -5,7 +5,7 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:02Z
+updated: 2026-12-23T18:17Z
 waiting: the owner
 parent: T496
 preview: canvas kit/t791-document-text: Components/Document/Document title and text (compare)
@@ -134,3 +134,12 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 Ã
   - With my line that turns the focus ring on taken out, all still pass: the renderer's own Tab move already shows the ring. The line is gone from the patch (149faaf70), which is smaller for it.
   - A third trial builds the final patch, then takes the ring out of that move, to see that the ring's check can fail.
 - 2026-12-23T18:02Z The second step's part in the framework is on main (171946f81): a field tells where its caret and its scrolling are, and takes both back when it is built. DocumentText does not pass them on yet: that joins once the owner has answered on the look.
+- 2026-12-23T18:10Z Tab in the text of a document is done in its branch and waits for a renderer version that carries its patch: kit/t791-tab, 6fcedcd89.
+  - The third trial (gh-51400670493, Linux arm64, 149faaf70, renderer f17fb003 with the final patch): document-tab 11 of 11 in 8 s, the program 19 of 19.
+  - With the ring taken out of the renderer's Tab move, the ring's check fails and no other does. So both ways of breaking the change are seen.
+  - Not tried: macOS (whether the system hands Control-Tab to the window) and x86_64. On macOS nobody is stuck meanwhile: Shift-Tab goes back, and Escape then Tab leaves the text.
+  - The owner sees it in the round once their preview can be built with it. The preview's branch is unchanged.
+- 2026-12-23T18:17Z A check for macOS is written (54511b259): os.mac.document-tab asks whether a window hears Control-Tab, or the system keeps it.
+  - It posts real keys. It fails with "the system keeps Control-Tab" if the text hears Control with another key and not with Tab. It is UNJUDGED, with why, where no press or key arrives.
+  - Its verdicts were tried against a stand-in for the app, nine cases. The script itself and the new command of the input helper have never run on a Mac: nothing is compiled on the owner's.
+  - The coordinator puts its step into the workflow with the renderer version that carries the patch.

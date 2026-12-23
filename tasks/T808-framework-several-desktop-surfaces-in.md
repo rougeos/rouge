@@ -5,7 +5,7 @@ status: queued
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:02Z
+updated: 2026-12-23T18:27Z
 ---
 
 ## Goal
@@ -105,3 +105,11 @@ What must hold: a script error in one surface leaves the others standing, a surf
   - First readings of the bar's longest wait on the software path, in one program and in two: 23 and 18 ms as the launcher opens, 111 and 26 ms as a key changes its rows, 155 and 26 ms as the lock screen comes up. So the aim (no missed frame) is not met there.
   - A surface hidden and shown again is on the screen after 40 ms, one closed and made again after 33 ms.
   - The fade of a surface's elements is on a branch of its own, kit/t808-surface-motion (d75be8fdd), being checked.
+- 2026-12-23T18:18Z The fade of a surface's elements: kit/t808-surface-motion at be836864f, checked with the line and without it (gh-51402709961, arm64); told to the coordinator for its next tree.
+- 2026-12-23T18:19Z Step 2 at 322ef903d (gh-51401595997, arm64): 13 parts, 326 PASS, 0 FAIL, 5 UNJUDGED (they need our compositor); the backend crate's tests pass.
+  - The frames of the surfaces that stay are explained: sway tells every surface its size again when one comes, goes or changes size, and each answers with a frame, one for one. Nothing of them is built again, and a change that keeps a surface's size draws in that surface alone. Under our compositor the check asks for no frame at all; that has not run yet.
+  - The bar's wait while the launcher or the lock screen draws is the painting by the processor (up to 641, 119 and 153 ms of encoding). What they do on the thread before that is 1.0, 1.4 and 6.1 ms at most, so the check holds that under one frame; the waits with a graphics card are for the test PC.
+  - Next, 74bb82dc3: a surface that is unmounted is closed, as the design asks when that is as quick (33 ms against 40). Its checks, its come-back time and the memory are in a run (gh-51404980722).
+- 2026-12-23T18:27Z Step 2 is merged with the joint tree k2 (f955ab236, not pushed yet: two hosted jobs of the head before are still going).
+  - Menus out of a shell surface (T879) were kept once for the program; each surface has its own now.
+  - Found on the way: with a menu open out of the bar, a press on another surface of the same program goes to that surface and leaves the menu open, since the display server ends a menu only for another program's press. Every surface now catches that press. shell-menus has a second surface and three more cases for it.

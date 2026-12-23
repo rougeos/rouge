@@ -5,7 +5,9 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:05Z
+updated: 2026-12-23T18:10Z
+waiting: the owner
+preview: canvas kit/t951-empty-state: Empty state (compare); Empty state: narrow, long words (compare); Empty state: while loading
 ---
 
 ## Goal
@@ -15,6 +17,14 @@ A pane with nothing in it says so in one standard way: a title, one sentence, an
 The owner said yes to such a control (D201); T282 lists it among the missing controls. Notes, Files and Messages each need it, and none should draw its own.
 
 A design round comes first.
+
+## Thread
+
+- 2026-12-23T18:10Z agent, iteration 1: what a pane shows when it has nothing in it, in two looks: 1. Quiet, with a small title and icon; 2. Titled, with a large title and icon
+  - used for: an empty folder in Files, no notes yet in Notes, no conversation chosen in Messages
+  - my pick is Quiet: it says enough, and it still has room around it in a narrow pane, where Titled fills the pane
+  - three entries: wide panes, narrow ones with long German words, and a pane while it loads
+  - your turn: Quiet or Titled, and what to change in it
 
 ## Done when
 
@@ -36,3 +46,7 @@ A design round comes first.
   - Loading, measured in a small app (gh-51401634763, three times each): an answer after 0.2 s shows no sign; after 1.5 s the sign starts at 0.3 s, is fully there at 0.5 s, and the empty state takes its place at once.
   - Seen in the pictures: a word longer than the line breaks with no hyphen. No hyphenation was found in the renderer's source, so it is any text in a narrow pane.
   - Left for the second phase: a pane lower than its content; a pane that loads in a window's first frame, where an entrance has no delay; the sentence as the accessible description, once T544 is on main.
+- 2026-12-23T18:10Z preview: canvas kit/t951-empty-state: Empty state (compare); Empty state: narrow, long words (compare); Empty state: while loading
+- 2026-12-23T18:10Z Iteration 1 is in the owner's inbox: a80ee4b16 on kit/t951-empty-state, with main merged in. The coordinator saw the pictures first and sent both looks on as they are.
+  - The Mac module that main's workflow keeps fits this branch, so opening the preview should need no build. The window itself has not been opened on a Mac: the pictures were drawn on Linux.
+  - A word longer than its line, cut with no hyphen, is a task of its own now (T958).

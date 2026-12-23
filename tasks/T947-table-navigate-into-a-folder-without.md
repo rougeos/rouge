@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:02Z
+updated: 2026-12-23T18:24Z
 parent: T935
 ---
 
@@ -53,3 +53,10 @@ A Table with report.txt, a folder link to Projects and an unavailable file link 
   - Types clean; plain tests of the components (159) and of the React package (137) pass.
 - 2026-12-23T18:02Z The kit coordinator accepted it as written: a request to deselect is refused, never a press, and goes into the docs as a known limit with no renderer change; Open as a selected row's only action is right.
   - One full run with the Mac follows once the hosted job is green.
+- 2026-12-23T18:16Z Hosted job gh-51401291053 on e07bc2bab (arm64) is green: the native module builds, the core's template and protocol tests pass (21), and 11 behavior parts give 293 pass, 0 fail, among them all of table-open.
+  - The stored tree of the tables changed and was read line by line: enabled rows of a table can be selected; the disabled rows, one in a table and one in a list, read as disabled and offer nothing. The other two trees are the same.
+  - Head is d5a37a796, with the tree and the known limit in the docs. One full run with the Mac is started on it.
+  - A second hosted job takes out the line that keeps a deselect from acting as a press, to see the check fail.
+- 2026-12-23T18:24Z The check of a refused deselect was seen failing (hosted job gh-51404456735, Linux arm64).
+  - With the line taken out that keeps a selected row from offering its press, 12 checks pass and 2 fail: client-deselect-is-no-press and client-actions. As written, all 14 pass.
+  - The full run with the Mac on d5a37a796 is still going.

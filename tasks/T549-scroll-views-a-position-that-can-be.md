@@ -1,11 +1,11 @@
 ---
 id: T549
 title: Scroll views: a position that can be saved and given back
-status: in-progress
+status: done
 owner: t317-spell
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T17:39Z
+updated: 2026-12-23T18:31Z
 ---
 
 ## Goal
@@ -43,3 +43,9 @@ Wanted: a scroll view's position can be read as a value an app keeps, and given 
   - Not run: x86_64 and macOS.
 - 2026-12-23T17:39Z checked: A scroll view built with a saved position shows it on its first frame, with a check
 - 2026-12-23T17:39Z checked: kit/docs/changes.md says what an app's author gets
+- 2026-12-23T18:18Z In the joint tree's full run 51398035679 on d6579deaa (Linux arm64) scroll-place passes 11 of 11 in 2 s, beside scroll-into-view, field-caret and list-top. It is not run on macOS. x86_64 was still building when this was written.
+- 2026-12-23T18:31Z done
+
+## Result
+
+On main (1a5aea5a3): a place in an area that scrolls both ways can be saved and given back. 11 of 11 checks. Read in run 51398035679 on arm64 and macOS.

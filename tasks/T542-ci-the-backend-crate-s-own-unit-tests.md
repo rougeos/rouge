@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T18:05Z
+updated: 2026-12-23T18:32Z
 ---
 
 ## Goal
@@ -20,9 +20,9 @@ Also list the other crates of kit's workspace whose tests no job runs, with a li
 
 ## Done when
 
-- [ ] The list of the workspace's crates with tests, and which job runs each
+- [x] The list of the workspace's crates with tests, and which job runs each
 - [ ] kit-backend-rune's tests in the workflow on both architectures, with the measured time added
-- [ ] Any test that fails when first run is named and fixed or made a task, never skipped silently
+- [x] Any test that fails when first run is named and fixed or made a task, never skipped silently
 
 ## Log
 
@@ -36,3 +36,8 @@ Also list the other crates of kit's workspace whose tests no job runs, with a li
 - 2026-12-23T18:05Z On both architectures all 42 tests pass, and the link takes 17 s (arm64) and 19 s (x86_64) with this crate not optimized, against 77 and 86 s (gh-51400203052, gh-51400214190).
   - They are a stage of the build job, backend-tests, on kit/t542-unit-tests. The list of crates and jobs is in kit/docs/ci.md.
   - A last job proves the stage's own command, and that a broken test fails it (gh-51402272755).
+- 2026-12-23T18:11Z checked: The list of the workspace's crates with tests, and which job runs each
+- 2026-12-23T18:11Z checked: Any test that fails when first run is named and fixed or made a task, never skipped silently
+- 2026-12-23T18:11Z The stage is proven by its own command (gh-51402272755, Linux arm64): 42 of 42 in 18 s, the files the build job hands over are the same bytes after it, and a test made to fail fails it.
+  - Ready to land from kit/t542-unit-tests. The second item stays open until the workflow itself has run the stage on both architectures.
+- 2026-12-23T18:32Z In the joint tree C (3703f545c). Kit run 51407557066 is the first of the workflow with the stage; its lines are read when it ends.

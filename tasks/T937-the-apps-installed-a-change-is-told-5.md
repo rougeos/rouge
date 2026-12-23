@@ -5,7 +5,7 @@ status: in-progress
 owner: t251-fonts
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:08Z
+updated: 2026-12-23T18:19Z
 ---
 
 ## Goal
@@ -19,8 +19,8 @@ Either a change is lost when it comes at a certain moment, which a person would 
 ## Done when
 
 - [x] The cause is named, seen in a trace and not only argued
-- [ ] Repaired in the product if a change can be lost, with a check that fails without it; in the check if not
-- [ ] 50 repeats on x86_64 with a loaded machine, none failed
+- [x] Repaired in the product if a change can be lost, with a check that fails without it; in the check if not
+- [x] 50 repeats on x86_64 with a loaded machine, none failed
 
 ## Log
 
@@ -62,3 +62,10 @@ Either a change is lost when it comes at a certain moment, which a person would 
   - So nothing is repaired in the helper: the repair is the check's.
   - What stays as it was, by the helper's own description: a folder above the watched one renamed is only seen at the reading every five minutes.
 - 2026-12-23T18:08Z checked: The cause is named, seen in a trace and not only argued
+- 2026-12-23T18:19Z 50 repeats of the whole check on x86_64 with 8 busy loops, two at a time, none failed: 2,100 lines passed on five runners with four kinds of processor (gh-51402460105, gh-51402476172, gh-51402499526, gh-51402514759, gh-51402534783).
+  - One of the five was as slow as the runner that failed 25 of 25 (AMD EPYC 7763): 23 ms of a core, the 500 apps' change told after 1.10 to 1.14 s. The old limit of 1 s would have failed all ten there.
+  - The limits against helpers changed on purpose (gh-51402442007). A helper built without optimization, slower but right: 1.8 s, failed by the old limit, passed by the new. A helper that rests four times too long: failed by both, by the new one in `500-apps-and-one-more` only.
+  - What the new limits no longer notice: a change in the folder of 19,000 files told after 5 to 20 s. That line asks whether it is told.
+  - Ready to land: kit/t937-apps-check at 90ce850c1, main merged, two files under kit/system/tests. Not run since the merge, nor on arm64 since the limits changed (arm64 passed three times on b6c9543a2).
+- 2026-12-23T18:19Z checked: Repaired in the product if a change can be lost, with a check that fails without it; in the check if not
+- 2026-12-23T18:19Z checked: 50 repeats on x86_64 with a loaded machine, none failed

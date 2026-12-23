@@ -1,11 +1,11 @@
 ---
 id: T768
 title: Kit — Return checked pixels for a reusable Files thumbnail
-status: in-progress
+status: done
 owner: t102-quick-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:28Z
+updated: 2026-12-23T18:31Z
 parent: T524
 ---
 
@@ -44,3 +44,8 @@ Use the T681 helper and its existing checks. Consider the proposed readPixels(re
   - Not run on macOS or x86_64, nor in an app with a window of its own; the joint tree's run has the first two
 - 2026-12-23T17:28Z checked: Demonstrate one decode can supply both a thumbnail and a reusable set of pixels. Check invalid output and cancellation. Verify the existing picture path remains compatible and tell Apps the tested revision.
 - 2026-12-23T17:28Z Correction: the part decoded-pixels runs on Linux only, so the joint tree's run adds x86_64 and not macOS. On macOS the given-away buffer is checked with a stand-in for the native module; the copy itself is the same shared Rust code
+- 2026-12-23T18:31Z done
+
+## Result
+
+On main (35dcfc101): an app reads a picture's checked pixels, for a thumbnail that is used again. Read in run 51398035679 on arm64 and macOS.

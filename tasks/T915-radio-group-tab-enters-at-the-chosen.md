@@ -1,11 +1,11 @@
 ---
 id: T915
 title: Radio group: Tab enters at the chosen option, not at the first
-status: in-progress
+status: done
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:27Z
+updated: 2026-12-23T18:31Z
 ---
 
 ## Goal
@@ -63,3 +63,8 @@ SegmentedControl is built the same way and was not measured.
   - On the dialog as T860 has it, exactly the two new cases fail. One of them does not need T915 at all: below a long text of the app's own, the focus opened 540 points out of view. T860 had written that down as left to the app.
   - The larger parts (main, menus, desktop, tables, prototypes) passed on the commit before this one and were not run again. x86_64 and macOS have not run.
   - Ready for the coordinator's next tree, after T860.
+- 2026-12-23T18:31Z done
+
+## Result
+
+On main (7aafd8d91): Tab enters a group of options at the chosen one. Read in run 51398035679 on arm64 and macOS.

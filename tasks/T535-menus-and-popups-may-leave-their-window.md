@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T17:42Z
+updated: 2026-12-23T18:31Z
 ---
 
 ## Goal
@@ -548,3 +548,12 @@ It meets blur behind windows (T530): outside its window a menu's material has on
 - 2026-12-23T17:42Z The design for screen readers is accepted, steps 1 and 2 first. The switch may become the default on Linux before macOS reads menus; the blur and the laptop's frame time still hold it.
   - Two additions from the coordinator: a press on its way to a popup that closes is answered as gone and not run; the cost with no reader is counted in work done, not in time.
   - Step 1, the renderer's patch for Linux, is written and not compiled.
+- 2026-12-23T18:12Z Screen readers, step 1 works on Linux at its first compile (hosted job gh-51401666317, 8c5 of the branch kit/t535-screen-readers): a client on the accessibility bus finds the bar's open menu and its three items, presses one and the app picks it; once the menu is closed nothing of it is left and a late press is refused.
+  - The focus was missing. The cause is not the popup: a menu's highlighted row was told to no reader, in an ordinary window either. The menu now names it as its active row.
+  - Step 2, the items in the inspect tree and pressed by id, is written. Both are in hosted job gh-51403730716.
+- 2026-12-23T18:12Z Correction of the entry before: job gh-51401666317 ran on commit e90060b30 (it says 8c5, which is no commit). The second job, gh-51403730716, runs on 44423762d.
+- 2026-12-23T18:31Z Screen readers, steps 1 and 2 work on Linux: hosted job gh-51404826743, head d71a13635 of kit/t535-screen-readers.
+  - A client on the accessibility bus reads the bar's open menu, hears the focus move with the arrows and presses an item; the items are in the inspect tree once, in place.
+  - With no client there, 25 menus were opened and the renderer did no accessibility work at all.
+  - Not verified: a real screen reader, a submenu, a menu of an ordinary window read from the bus, and all of macOS.
+  - It lands only with a renderer pin that holds popup-accessibility.patch.

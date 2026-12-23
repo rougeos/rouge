@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:08Z
+updated: 2026-12-23T18:24Z
 ---
 
 ## Goal
@@ -142,3 +142,8 @@ It needs no second window at once (T820): the transfer window opens as the last 
   - Three smaller ones: a new app thread's word, a window that opens after one whose shape could not be told, and what is kept as told for an older compositor.
   - Each gets its check first, seen to fail, then the repair. Main, with steps 1, 2 and 4 on it, is merged.
 - 2026-12-23T18:08Z Landed on main in 171946f81's train. What the open items name is left.
+- 2026-12-23T18:24Z Both outside readings of step 3 are handled, in code; the full run and the job that takes each repair out are going (c9fa47edb).
+  - Seven repairs in the framework, each with a check that forces its order. Two of them are commits of their own, as they are of every app today: an answer that comes as the wait is judged too long, and a pong that answers some events (it begins the wait anew for the others; docs/threads.md says so).
+  - The second reading's own finding: a window that turned busy and back around one frame could keep a live button for good. A change of busy now asks for a frame that is drawn even with nothing changed.
+  - The compositor's run passed, with two checks more: the button's look after the client answers again, and a window that goes from the compositor's frame to its own title bar with the shape still there (the page says what it gets).
+  - The first head of these did not compile (one line of mine); nothing was taken from it.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:56Z
+updated: 2026-12-23T18:22Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -39,8 +39,8 @@ Lean: 1
 
 ## Done when
 
-- [ ] The rule written and held by a test in both resolvers
-- [ ] Every place that writes the pair listed with its motion before and after; nothing the owner judged changes unseen
+- [x] The rule written and held by a test in both resolvers
+- [x] Every place that writes the pair listed with its motion before and after; nothing the owner judged changes unseen
 - [ ] Landed on main; the apps coordinator told
 
 ## Log
@@ -55,3 +55,5 @@ Lean: 1
   - They keep their 0.15 s: spring-smooth is taken out of the three, and their compiled motion is the same as before. What they take is the owner's to say.
 - 2026-12-23T17:50Z The three places are with the coordinator as a question for the owner: 0.3 s (the standard Resize, recommended), 0.15 s as today, or 0.5 s as it was written. Nothing waits for it: they keep 0.15 s until then.
 - 2026-12-23T17:56Z asked: In the now playing prototype around the notch, the title of a new song opens out of the black for a moment. How fast should the black grow? Today it takes 0.15 s. It was written to take 0.5 s, and a fault in our styles hid that. The fault is repaired, and I kept 0.15 s so that nothing you have seen changes unasked. I recommend 0.3 s: it is our standard motion for a change of size, and the panel beside it opens in the same time. (1: 0.3 s, the standard motion for a change of size; 2: 0.15 s, as today; 3: 0.5 s, as it was first written; 4: Show me the three side by side first)
+- 2026-12-23T18:22Z checked: The rule written and held by a test in both resolvers
+- 2026-12-23T18:22Z checked: Every place that writes the pair listed with its motion before and after; nothing the owner judged changes unseen

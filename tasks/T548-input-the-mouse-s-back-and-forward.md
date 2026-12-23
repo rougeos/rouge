@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T18:04Z
+updated: 2026-12-23T18:26Z
 ---
 
 ## Goal
@@ -21,7 +21,7 @@ The swipe is decided with the touchpad work (T271, T479): which gesture, and how
 ## Done when
 
 - [ ] The mouse's back and forward buttons run the app's Back and Forward commands, with a check on Linux and macOS
-- [ ] kit/docs/changes.md says what an app's author gets
+- [x] kit/docs/changes.md says what an app's author gets
 
 ## Log
 
@@ -39,3 +39,8 @@ The swipe is decided with the touchpad work (T271, T479): which gesture, and how
   - The branch now has the evening's joint tree (kit/joint-k2), with the renderer's newer version. Second run started, with the two faults.
 - 2026-12-23T18:04Z The sideways swipe is a design only, as asked: kit/docs/proposals/back-swipe.md on the branch.
   - It says when a sideways scroll becomes Back, with first values for the distance, and shows three looks for the page under the fingers. Three questions in it are the owner's.
+- 2026-12-23T18:26Z The buttons pass on Linux: 12 of 12 lines, on hosted run 51402086290 (arm64, branch head 5a08af370, on kit/joint-k2). Six cases, each with popovers drawn in the window and in surfaces of their own.
+  - Two faults put in on purpose were caught. Without the question about open popovers, Back moved the window behind one in a surface of its own. Without the buttons on dialogs, Back in a dialog did nothing.
+  - The neighboring checks had no failure: commands, focus-dismiss, dialogs, quick-look, prototypes.
+  - Not run: macOS. The step is in the kit workflow and needs a full run. x86_64 has not run either.
+- 2026-12-23T18:26Z checked: kit/docs/changes.md says what an app's author gets

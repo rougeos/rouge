@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays, after T719
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:52Z
+updated: 2026-12-23T18:30Z
 ---
 
 ## Goal
@@ -52,3 +52,6 @@ It goes on top of T719, which changes the same files.
   - Four repairs taken out in turn are each seen by a check: a place in another song, a place not read back, one past the end, and every place asked for instead of the last.
   - Next: the reader's last test merged in, a full run, then the coordinator's reading.
 - 2026-12-23T17:52Z The reader's last test is merged in (b8e61b08e) and the full run of the branch has started.
+- 2026-12-23T18:22Z The full run is green on arm64 (b8e61b08e, run 51399491324), with the 104 player checks in it. x86_64 and macOS did not run.
+  - Given to the coordinator to read. It lands after T825.
+- 2026-12-23T18:30Z The coordinator has read it and it is in the joint tree whose full run comes next, with the player reader and the picture program.

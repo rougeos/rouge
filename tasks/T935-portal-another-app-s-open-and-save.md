@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:56Z
+updated: 2026-12-23T18:28Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -64,3 +64,12 @@ Lean: 1
   - Waits for the kit coordinator and Apps to accept the page. Then the service's half, with a stand-in for Files.
 - 2026-12-23T17:49Z Apps has accepted the page for the service's half with a stand-in for Files. One point of theirs is in: before a deadline ends a request, the service asks once more (725cc802a). Waits for the kit coordinator's word to start.
 - 2026-12-23T17:56Z The kit coordinator accepted the page too (725cc802a). Started: the service's half in desktop/portal, with a stand-in for Files.
+- 2026-12-23T18:12Z The service's half is written and in its first hosted run:
+  - desktop/portal/src/bus.rs, dialogs.rs and dialogs/: the measured reading from the bus, the requests' life, the look at the disk.
+  - desktop/portal/test/dialogs.py: a stand-in for Files, 13 steps side by side. Still to write: dead disks.
+- 2026-12-23T18:20Z The framework's half (serveFileRequests, pinChoice) is written on kit/t625-default-apps and compiles for the first time in a hosted job. Next: its checks on a bus of the test's own, faults put in, the README.
+- 2026-12-23T18:28Z The service's half passes its checks with a stand-in for Files:
+  - 38 unit tests; 14 steps side by side in 135 s, the real front end (1.22.2) and disks that stop answering among them.
+  - A flood of messages: 10 MB at most instead of 259, for a message past 512 KB is no longer kept.
+  - A page's rule was missing: a Files that said it is ending and stays is asked again after 5 s.
+  - Under way: the deliberate breaks, and both checks on x86_64.

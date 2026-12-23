@@ -5,7 +5,7 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:09Z
+updated: 2026-12-23T18:10Z
 waiting: the owner
 preview: canvas kit/t780-dock: Dock: choose; Dock: what an icon can say
 ---
@@ -73,3 +73,6 @@ The canvas has a prototype of it, whose sizes, colors and behavior were its agen
   - Main is merged in. The second options, a drag and the zoom button were driven with a real pointer: a window followed a drag late just after it had moved, and that is fixed.
   - Next: the pictures again on main's module when its workflow has made it, then the preview and iteration 1.
 - 2026-12-23T18:09Z preview: canvas kit/t780-dock: Dock: choose; Dock: what an icon can say
+- 2026-12-23T18:10Z Iteration 1 is posted and waits for the owner (e97a9e8cf, main merged in).
+  - The last hosted trial with a real pointer is as meant, both second options, a drag and the zoom included.
+  - Not seen: the motion at full speed or in dark, and combinations of the second options.

@@ -1,11 +1,11 @@
 ---
 id: T652
 title: Renderer: the Unicode data one version behind, so new emoji draw as boxes
-status: in-progress
+status: done
 owner: t131-emoji
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:39Z
+updated: 2026-12-23T18:31Z
 ---
 
 ## Goal
@@ -16,7 +16,7 @@ It goes with the next move of the renderer's pin (T385), unless a patch of its o
 
 ## Done when
 
-- [ ] A single character new in Emoji 18.0 draws from a font that has it, in a check that fails before the change
+- [x] A single character new in Emoji 18.0 draws from a font that has it, in a check that fails before the change
 
 ## Log
 
@@ -40,3 +40,11 @@ It goes with the next move of the renderer's pin (T385), unless a patch of its o
   - With: 0 pixels differ for each of the nine. The parts truncate-middle, initial-selection and inline-text pass too.
   - Not covered: x86_64, macOS (the check is for Linux only), and the case the patch adds to the renderer's own tests, which we never run.
   - The branch kit/t652-emoji18 is at f5593082f. Its new part fails until the renderer's pin has the patch, so the two land together. The Done when item stays open until then.
+- 2026-12-23T18:12Z In the joint tree's full run (51398035679, arm64), with the renderer's pin that has the patch, the check new-emoji passes: 10 of 10 lines, 1 second.
+  - No x86_64 in that run. The Done when item is ticked when the tree is on main.
+- 2026-12-23T18:31Z checked: A single character new in Emoji 18.0 draws from a font that has it, in a check that fails before the change
+- 2026-12-23T18:31Z done
+
+## Result
+
+On main (7d0452643 and the renderer's pin): the nine new emoji of Unicode 18 draw from the emoji font. 10 of 10 checks, seen to fail before. Read in run 51398035679 on arm64 and macOS.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:50Z
+updated: 2026-12-23T18:22Z
 ---
 
 ## Goal
@@ -16,7 +16,7 @@ A class that does nothing must be an error, as every other class the library doe
 
 ## Done when
 
-- [ ] A dark: ring color alone takes the width of the light ring, or is refused with a message that says why; a test for each
+- [x] A dark: ring color alone takes the width of the light ring, or is refused with a message that says why; a test for each
 
 ## Log
 
@@ -37,3 +37,7 @@ A class that does nothing must be an error, as every other class the library doe
 - 2026-12-23T17:50Z Head 41b949df4. Faults put in one at a time, on both sides, are each found by a test: 20 in TypeScript, 19 in Rust (gh-51397397700, gh-51398343535). The first round in Rust let three through; two tests were tightened and one case added for them.
   - Fixed with it: an error on what a state cannot draw named the last class of the string and not the one at fault (hover:border hover:bg-black named hover:bg-black).
   - The full kit run 51398923653 is going.
+- 2026-12-23T18:17Z The full kit run 51398923653 on 41b949df4 is read: every part passes but one line, first-size.ours, in shard 1 (610 lines pass there). It is not this change's: that check (T865) needs our compositor and ran in a shard without it; main has moved it to shard 2 since (6cfa6e08e).
+  - main is merged in: 8d224d29b is main and exactly this change (27 files). The style package's tests pass on it, and a full run on it is started, so that the landing has a green one.
+- 2026-12-23T18:18Z The coordinator has 41b949df4 in the next joint tree, so the run on the merged head 8d224d29b is cancelled at its word; the joint tree's full run is the one that counts for the landing.
+- 2026-12-23T18:22Z checked: A dark: ring color alone takes the width of the light ring, or is refused with a message that says why; a test for each
