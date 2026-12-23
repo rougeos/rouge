@@ -2,6 +2,7 @@
 // nothing folded.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { VALUE_OPTIONS, checkAppFolder, openPaths, readArgs, splitStart } from "../node/open-paths.mjs";
 
@@ -38,7 +39,33 @@ test("--files: every argument after it is a path, none included, after the --ope
   assert.throws(() => openPaths([], "/w", ["/ok", "/a/caf\uFFFD"]), /--files: the path holds U\+FFFD/);
 });
 
-test("from a folder whose name holds U+FFFD, a relative path or --app folder is refused, an absolute one taken", () => {
+test("a path that is not UTF-8 is its bytes, and one with a real U+FFFD text, where the start's bytes can be read (T663)", () => {
+  const odd = Buffer.from([...Buffer.from("/a/caf"), 0xe9]);
+  const real = Buffer.from("/a/caf\uFFFD");
+  const from = (cwd, ...args) => () => ({ args: args.map((arg) => Buffer.from(arg)), cwd: Buffer.from(cwd) });
+  const text = "/a/caf\uFFFD";
+  assert.deepEqual(openPaths(["--open", text, "--open", "/b"], "/w", [], from("/w", "--open", odd, "--open", "/b")), [odd, "/b"]);
+  assert.deepEqual(openPaths(["--open", text], "/w", [], from("/w", "--open", real)), [text]);
+  // After --files, beside an --open; the others are not read again.
+  assert.deepEqual(openPaths(["--open", "x"], "/w", ["y", text], from("/other", "--open", "x", "--files", "y", odd)), ["/w/x", "/w/y", odd]);
+  // Relative, from a folder whose name is not UTF-8.
+  const folder = Buffer.from([...Buffer.from("/w/a"), 0xff]);
+  assert.deepEqual(openPaths(["--open", "Item"], "/w/a\uFFFD", [], from(folder, "--open", "Item")), [Buffer.concat([folder, Buffer.from("/Item")])]);
+  assert.deepEqual(openPaths(["--open", "caf\uFFFD"], "/", [], from("/", "--open", odd.subarray(3))), [Buffer.concat([Buffer.from("/"), odd.subarray(3)])]);
+  // Text alone never asks for the bytes.
+  assert.deepEqual(openPaths(["--open", "/a"], "/w/a\uFFFD", [], () => assert.fail("asked")), ["/a"]);
+});
+
+test("the start's own bytes are read back from the system, on Linux", () => {
+  const read = `import(${JSON.stringify(new URL("../node/open-paths.mjs", import.meta.url).href)}).then(({ startBytes }) => {
+    const [args, cwd] = [process.argv.slice(1), startBytes(process.argv.slice(1))];
+    console.log(JSON.stringify([cwd?.args.map(String), cwd?.cwd.toString(), startBytes(["other"])]), args.length);
+  })`;
+  const said = spawnSync(process.execPath, ["-e", read, "--", "start", "--open", "/a b", ""], { cwd: "/", encoding: "utf8" });
+  assert.equal(said.stdout, process.platform === "linux" ? '[["start","--open","/a b",""],"/",null] 4\n' : "[null,null,null] 4\n", said.stderr);
+});
+
+test("where its bytes cannot be read, from a folder whose name holds U+FFFD, a relative path or --app folder is refused, an absolute one taken", () => {
   assert.throws(() => openPaths(["--open", "Item"], "/w/a\uFFFD"), /--open Item: the name of the folder this start was made in may not be text/);
   assert.throws(() => openPaths([], "/w/a\uFFFD", ["Item"]), /--files Item: the name of the folder this start was made in may not be text/);
   assert.deepEqual(openPaths(["--open", "/w/b/Item"], "/w/a\uFFFD", ["/c"]), ["/w/b/Item", "/c"]);

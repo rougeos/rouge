@@ -224,7 +224,7 @@ function claimInstance(host, decl, { open, windowless, isNewInstance, fromBus })
   }
   let claim;
   try {
-    claim = host.claimInstance(process.env.KIT_APP_ID, open, windowless, isSingle, fromBus);
+    claim = host.claimInstance(process.env.KIT_APP_ID, open.map((path) => Buffer.from(path)), windowless, isSingle, fromBus);
   } catch (e) {
     process.stderr.write(`kit-react start: ${e.message}\n`);
     process.exit(1);

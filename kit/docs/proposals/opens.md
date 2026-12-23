@@ -74,7 +74,7 @@ package file, before the app's bundle is evaluated.
 - A path that cannot be `stat`ed is refused, with its own name.
 - An open of several paths is refused whole if any one is not of a declared kind: the error names
   the first path refused, and the app is given nothing (the coordinator, 2026-12-22).
-- An open is judged path by path, in the order given: each path its name (`BadPath`, `NotText`)
+- An open is judged path by path, in the order given: each path its name (`BadPath`)
   and then its kind. The refusal is the first path's that fails, so a kind refused at the first
   path is reported before a name refused at the second.
 - `OpensNothing` names no path, on purpose: it is about the app, not the path, and it is answered
@@ -485,8 +485,8 @@ same path as given. So, in this build:
 - A relative one is the start's folder, a `/`, and the path as written, with nothing folded.
 - An empty `--open ""`, and an `--open` with no value, are refused with a line saying so.
 - One table of the options that take a value (`VALUE_OPTIONS`, `open-paths.mjs`) is read by every
-  reader of the command line: the split at `--files` and `--`, the paths, the start again's
-  rewrite, and `cli.mjs`'s own. A value is never read as an option: `--app --open` is the folder
+  reader of the command line: the split at `--files` and `--`, the paths, and `cli.mjs`'s
+  own. A value is never read as an option: `--app --open` is the folder
   `--open`, `--app --files /dir` the folder `--files`, and `--bundle --new-instance` a bundle,
   with no instance of its own. A test checks that every option `cli.mjs` reads a value of is in
   the table.
@@ -494,19 +494,14 @@ same path as given. So, in this build:
   value is refused as a flag taken for a path.
 - `--app`'s folder follows the rules a path does: holding U+FFFD, or relative from a folder whose
   name does, it is refused.
-- A name that is not valid UTF-8 is refused on every route, the bus included. The bus carries a
-  `file:` URI of any bytes, but what an app is given (`onLaunch`'s paths) is text, so such a name
-  is refused there with its own error, `com.rougeos.Launch.NotText`, and a line in the app's log;
-  a call that holds one opens nothing, none of its other paths either. A name that holds a real
-  U+FFFD is valid UTF-8, and the bus delivers it exactly (the kit coordinator, 2026-12-22).
-- On the command line, Node decodes the arguments and puts U+FFFD where a byte does not decode,
-  so a name that is not UTF-8 cannot reach the launcher intact. A path holding U+FFFD is refused
-  by name, and the line tells the person to open it from Files or by a `file:` URI. On this route
-  that refuses the rare real U+FFFD too, the cost of never opening a mangled path; the bus
-  delivers it. The bytes are not read back from `/proc/self/cmdline` (the coordinator,
-  2026-12-22).
-- Giving an app a name's bytes, not text, would be a change to what `onLaunch` gives, and is not
-  built now.
+- A name that is not valid UTF-8 is given to the app as its bytes, a `Buffer` among `onLaunch`'s paths,
+  on every route (T663, the kit coordinator, 2026-12-23). Before, it was refused on every route
+  (`NotText`), and so was all that came with it. A name that holds a real U+FFFD is valid UTF-8, and
+  is given as text.
+- On the command line, Node decodes the arguments and puts U+FFFD where a byte does not decode. A
+  path that holds one, or a relative one from a folder whose name does, is read again as bytes from
+  `/proc/self/cmdline` and `/proc/self/cwd` (this replaces the coordinator's word of 2026-12-22). Where
+  they cannot be read it is refused by name, so that a mangled path is never opened.
 - A check opens the same folder through a link by both routes, and the kind is read from the same
   path text on both. The rules are written once, in Rust (`kit_core::launch`). The launcher reaches them
 through the native module, which it loads before it claims the name anyway; loading it starts
@@ -571,9 +566,9 @@ nothing.
    - one that declares folders takes a folder and refuses a file;
    - a folder reached through a link and `..` (`/a/link/../x`), by the command line and by the
      bus, names the same path to the app, before its kind is read;
-   - an empty `--open`, one with no value, and a name holding U+FFFD are refused by name;
-   - on the bus, a name that is not UTF-8 (`%FF`) is refused as `NotText`, with nothing else of
-     the call opened, and a real U+FFFD (`%EF%BF%BD`) is delivered to the folder of that name;
+   - an empty `--open` and one with no value are refused by name;
+   - a name that is not UTF-8 is given as its bytes, by the command line and on the bus (`%FF`), with
+     the other paths of the call as text, and a real U+FFFD (`%EF%BF%BD`) is delivered to the folder of that name;
    - the app started by its desktop entry's Exec line, as a launcher that does not use the bus
      runs it, with no path, one and two: an activate, then an open of each path given; and with a
      kind it does not declare: the refusal, no plain window;

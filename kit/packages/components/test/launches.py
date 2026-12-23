@@ -22,11 +22,15 @@ process of the session may make them. Checked:
   with `--open` ends with 1 and starts nothing; one that opens folders refuses a file from the
   command line; a folder reached through a link and `..` (`link/../x`) names the same path, as
   written, by the command line and by the bus, and the file system's folder, not the text's; an
-  empty `--open`, one with no path, and a name that is not UTF-8 are each refused with their
-  line; a refused open leaves the focused window as it was (with an accepted open's, beside it). On
-  the bus, a name that is not UTF-8 is refused (`NotText`) with nothing of the call opened, and
-  a real U+FFFD reaches the app as it is. With no file-kind database (the checks' hook), an app
+  empty `--open` and one with no path are each refused with their line; a refused open leaves the
+  focused window as it was (with an accepted open's, beside it). A name that is not UTF-8 reaches
+  the app as its bytes, and the ones beside it as text, by the bus and by the command line, also
+  relative to a folder of such a name; a real U+FFFD reaches it as text; one that is not there is
+  refused with its odd bytes escaped. With no file-kind database (the checks' hook), an app
   that opens text refuses a text file and says why once.
+- **odd** (T663): an app that runs without a window opens a file whose name is not UTF-8, as its
+  first launch (the start begins again with the allocator's pools, which takes text alone) and
+  while it runs, and finds that file by the bytes it is given.
 - **within** (T630): an app that opens only what is in Home (`kit.opensWithin`), its account's
   folder reached through a link (made here: `linked`, a link to `account`, given as HOME). A folder
   outside, one that is not there, the account's own folder, a link in Home that leads out, a
@@ -676,6 +680,44 @@ def kept(work):
         s.stop()
 
 
+def as_given(path):
+    """A path as the app writes it down: text, or a Buffer when it is not UTF-8 (T663)."""
+    try:
+        return path.decode()
+    except UnicodeDecodeError:
+        return {"type": "Buffer", "data": list(path)}
+
+
+def odd_names(work):
+    """T663: an app of ours opens a file whose name is not text, not running and running."""
+    base = os.path.join(work, "odd").encode()
+    os.makedirs(base)
+    files = [os.path.join(base, name) for name in (b"caf\xe9.bin", b"\xff\xfe %41.bin")]
+    for f in files:
+        with open(f, "wb") as out:
+            out.write(b"x")
+    wait_for(lambda: owner_pid() is None, 10, 0.05)
+    s = Started(work, "odd-names", {**KEPT, "opens": ["application/octet-stream"]}, args=("--open", files[0]))
+    try:
+        wait_for(lambda: owner_pid() == s.p.pid, 30, 0.05)
+        s.wait_launches(1)
+        number = lambda f: os.stat(f).st_ino
+        first = wait_for(lambda: s.events("odd"), 5, 0.02)
+        check("launches.odd.first", s.launches() == [{"kind": "open", "paths": [as_given(files[0])]}] and bool(first) and first[0]["files"] == [number(files[0])],
+              {"launches": s.launches(), "found": first, "want": number(files[0]), "stderr": s.stderr()[-300:]})
+        code1, said1 = s.again("--files", files[1], files[0])
+        s.wait_launches(2)
+        escaped = "".join(chr(b) if chr(b).isalnum() and b < 128 or chr(b) in "/-._~" else f"%{b:02X}" for b in files[1])
+        code2, said2 = gdbus("Open", f"['file://{escaped}']", "{}")
+        wait_for(lambda: len(s.events("odd")) >= 3, 5, 0.02)
+        check("launches.odd.running", code1 == 0 and code2 == 0
+              and s.launches()[1:] == [{"kind": "open", "paths": [as_given(files[1]), as_given(files[0])]}, {"kind": "open", "paths": [as_given(files[1])]}]
+              and [e["files"] for e in s.events("odd")[1:]] == [[number(files[1]), number(files[0])], [number(files[1])]],
+              {"line": [code1, said1[-200:]], "bus": [code2, said2[-200:]], "launches": s.launches()[1:], "found": s.events("odd")})
+    finally:
+        s.stop()
+
+
 def focused_pid():
     """The process of the window sway has focused."""
     tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree", "-r"], capture_output=True, text=True, timeout=5).stdout)
@@ -753,46 +795,48 @@ def opens(work):
               and os.path.samefile(by_line, by_bus) and os.path.samefile(by_bus, os.path.join(base, "real", "x"))
               and not os.path.exists(os.path.normpath(by_bus)),
               {"line": [code1, said1[-200:]], "bus": [code2, said2[-200:]], "launches": got, "want": [by_line, by_bus]})
-        # What names no path.
+        # What names no path, or none that is there.
         for label, args, words in [("empty", ["--open", ""], "an empty path names nothing"), ("no-path", ["--open"], "--open needs a path after it"),
-                                   ("not-utf8", [b"--open", base.encode() + b"/caf\xff"], "U+FFFD"), ("a-flag", ["--open", "--windowless"], "a flag, not a path")]:
+                                   ("not-utf8-missing", [b"--open", base.encode() + b"/caf\xff"], "/caf\\xFF could not be read"), ("a-flag", ["--open", "--windowless"], "a flag, not a path")]:
             code, said = start_once(s.dir, *args)
             check(f"launches.opens.refused.{label}", code == 1 and words in said and len(said.splitlines()) == 1, {"status": code, "said": said[-300:]})
         # Two sibling folders whose names Node reads alike: one ends in a byte that is not UTF-8,
-        # the other in a real U+FFFD, each holding Item. From either, a relative path is refused
-        # (the folder cannot be told from the other); an absolute one is taken.
+        # the other in a real U+FFFD, each holding Item. A relative path names the one in the folder
+        # the start was made in, as bytes or as text (T663); an absolute one is taken as it is.
         # The app is named by its folder in full (`--app`): from a folder whose name is not text,
         # Node cannot read a declaration in it either.
         for label, name in (("byte", b"cwd\xff"), ("char", "cwd\ufffd".encode())):
             odd = os.path.join(s.dir.encode(), name)
             os.makedirs(os.path.join(odd, b"Item"))
+            before = len(s.launches())
             code, said = start_once(odd, "--app", s.dir, "--open", "Item")
-            check(f"launches.opens.refused.cwd-not-utf8.{label}", code == 1 and "may not be text" in said and len(said.splitlines()) == 1,
-                  {"status": code, "said": said[-300:]})
+            s.wait_launches(before + 1)
+            check(f"launches.opens.cwd-not-utf8.{label}.relative", code == 0 and s.launches()[before:] == [{"kind": "open", "paths": [as_given(os.path.join(odd, b"Item"))]}],
+                  {"status": code, "said": said[-300:], "launches": s.launches()[before:]})
             before = len(s.launches())
             code, said = start_once(odd, "--app", s.dir, "--open", f"{base}/real")
             s.wait_launches(before + 1)
             check(f"launches.opens.cwd-not-utf8.{label}.absolute", code == 0 and s.launches()[before:] == [{"kind": "open", "paths": [f"{base}/real"]}],
                   {"status": code, "said": said[-300:], "launches": s.launches()[before:]})
-        check("launches.opens.refused.none-reached", len(s.launches()) == 5, {"launches": s.launches()[3:]})
+        check("launches.opens.refused.none-reached", len(s.launches()) == 7, {"launches": s.launches()[3:]})
         pause()
 
-        # Names on the bus: one that is not UTF-8 is not text, refused by its name with nothing
-        # else of the call opened; a real U+FFFD is text, delivered to the folder of that name.
+        # Names on the bus: one that is not UTF-8 is given as its bytes, and the ones beside it as
+        # text, in their order; a real U+FFFD is text, delivered to the folder of that name.
         os.makedirs(os.path.join(base, "\ufffd"))
+        odd = base.encode() + b"/\xff"
+        os.makedirs(odd)
         known = len(s.launches())
-        code1, said1 = gdbus("Open", f"['file://{base}/real', 'file://{base}/%FF']", "{}")
+        code1, said1 = gdbus("Open", f"['file://{base}/real', 'file://{base}/%FF', 'file://{base}/link']", "{}")
         code2, said2 = gdbus("Open", f"['file://{base}/%EF%BF%BD']", "{}")
-        s.wait_launches(known + 1)
+        s.wait_launches(known + 2)
         got = s.launches()[known:]
-        time.sleep(0.3)
-        got = s.launches()[known:]
-        # Of the two calls, only the second reached the app, and nothing else did.
-        check("launches.opens.name.not-text", code1 != 0 and "com.rougeos.Launch.NotText" in said1 and "not text" in s.stderr()
-              and got == [{"kind": "open", "paths": [base + "/\ufffd"]}],
-              {"status": code1, "said": said1[-200:], "launches": got})
-        check("launches.opens.name.replacement-char", code2 == 0 and got == [{"kind": "open", "paths": [base + "/\ufffd"]}]
-              and os.path.isdir(got[0]["paths"][0]),
+        found = [e["files"] for e in s.events("odd")][-1:]
+        check("launches.opens.name.not-text", code1 == 0 and got[:1] == [{"kind": "open", "paths": [f"{base}/real", as_given(odd), f"{base}/link"]}]
+              and found == [[os.stat(odd).st_ino]],
+              {"status": code1, "said": said1[-200:], "launches": got, "found": found, "want": os.stat(odd).st_ino})
+        check("launches.opens.name.replacement-char", code2 == 0 and got[1:] == [{"kind": "open", "paths": [base + "/\ufffd"]}]
+              and os.path.isdir(got[1]["paths"][0]),
               {"status": code2, "said": said2[-200:], "launches": got})
         pause()
 
@@ -3571,7 +3615,7 @@ def main():
         print(f"FAIL launches.bundle {BUNDLE} is missing: behaviour.sh builds it")
         return 1
     with tempfile.TemporaryDirectory(prefix="launches-") as work:
-        parts = (plain, handoff, together, kept, kept_release, opens, within, first_launches, exec_line, activated, from_bus, not_started, loading, private_tmp, copies, serving)
+        parts = (plain, handoff, together, kept, kept_release, opens, odd_names, within, first_launches, exec_line, activated, from_bus, not_started, loading, private_tmp, copies, serving)
         only = [p for p in os.environ.get("LAUNCHES_PARTS", "").split(",") if p]
         for part in parts:
             if only and part.__name__ not in only:
