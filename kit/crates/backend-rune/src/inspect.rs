@@ -305,13 +305,8 @@ impl Inspector for RuneInspector {
     }
 
     fn appearance(&self, dark: Option<bool>) -> Result<(), String> {
-        // The same override as the `appearance` request: the view runs again with it.
-        let h = crate::HANDLE.get().ok_or("not running")?;
-        h.update_if(move |s: &mut crate::view::Host, tx: &mut rune::Tx| {
-            s.dark_override = dark;
-            tx.instant();
-            true
-        });
+        // As the `appearance` request does.
+        crate::HANDLE.get().ok_or("not running")?.set_look(dark);
         Ok(())
     }
 

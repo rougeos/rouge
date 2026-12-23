@@ -99,6 +99,29 @@ impl Handle {
         });
     }
 
+    /// The look the app asked for in place of the system's (`None`: the system's again). Only the
+    /// view runs again: dark variants and light-dark tokens resolve there.
+    pub fn set_look(&self, dark: Option<bool>) {
+        let scheme = match dark {
+            Some(true) => rune::ColorScheme::Dark,
+            Some(false) => rune::ColorScheme::Light,
+            None => rune::ColorScheme::System,
+        };
+        // The menus macOS shows (system_menus.rs) take the application's look, not the window's.
+        if cfg!(target_os = "macos") {
+            self.app.set_color_scheme(scheme);
+        }
+        self.update_if(move |s, tx| {
+            s.dark_override = dark;
+            // The window's own frame (the title bar on macOS) follows too.
+            tx.set_color_scheme(scheme);
+            // Lands at once, colours included, even if an animated batch is drawn
+            // in the same frame (docs/protocol.md, "Motion").
+            tx.instant();
+            true
+        });
+    }
+
     pub fn quit(&self) {
         self.app.quit()
     }
@@ -588,21 +611,8 @@ impl Backend for RuneBackend {
                 Value::Null
             }
             Request::Appearance { dark } => {
-                // Re-runs the view only: dark variants and light-dark tokens resolve there.
                 if let Some(h) = HANDLE.get() {
-                    h.update_if(move |s: &mut Host, tx: &mut Tx| {
-                        s.dark_override = dark;
-                        // The window's own frame (the title bar on macOS) follows too.
-                        tx.set_color_scheme(match dark {
-                            Some(true) => rune::ColorScheme::Dark,
-                            Some(false) => rune::ColorScheme::Light,
-                            None => rune::ColorScheme::System,
-                        });
-                        // Lands at once, colours included, even if an animated batch is drawn
-                        // in the same frame (docs/protocol.md, "Motion").
-                        tx.instant();
-                        true
-                    })
+                    h.set_look(dark);
                 }
                 json!(true)
             }

@@ -599,14 +599,16 @@ about 25 s of check).
 A second check runs the menus of T535 there: `os.mac`
 (`packages/components/test/overlay_surfaces_mac.py`), the app of
 `packages/components/test/app/overlaySurfaces.tsx` in a 360 by 240 window without its title bar,
-with the module above: its menus in the window, then in child panels of their own
-(`KIT_OVERLAY_SURFACES=1`), then as the system's own (`KIT_SYSTEM_MENUS=1`, T624), input posted through the system (`apps/tasks/test/macpointer.swift`,
+with the module above: its menus in the window (`KIT_SYSTEM_MENUS=0`), then in child panels of
+their own (`KIT_OVERLAY_SURFACES=1` as well), then the system's own, as an app shows them with
+neither set (T624), input posted through the system (`apps/tasks/test/macpointer.swift`,
 compiled by the check with the runner's Xcode). The step runs the workspace's `npm ci` with the
 runner's own Node, installs nothing else, and builds the app's bundle. It presses no point of
 the window's own buttons, which lie over the content's top left. Each group of lines runs in an
 app of its own, and one that is UNJUDGED does not stop the others; the press on the desktop comes
 last, since macOS may answer it by moving every window aside. Pictures of the three looks, of our
-own app's windows only, go into the job's logs (`overlay-mac/*.png`). UNJUDGED (exit 2) is a warning
+own app's windows only, go into the job's logs (`overlay-mac/*.png`); `os.system.look` judges from
+two of them that the system's menu is dark in a dark app and light in a light one. UNJUDGED (exit 2) is a warning
 with its reason, as for the flick. Its time, with the window's path alone (run 51227565212):
 34 s, of which `npm ci` 5 s and the bundle under 1 s.
 

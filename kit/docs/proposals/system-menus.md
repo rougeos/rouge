@@ -1,14 +1,15 @@
-# The system's own menus on macOS (a trial, T624)
+# The system's own menus on macOS (T624)
 
-Status: a trial behind a switch. The kit coordinator accepted its shape on 2026-12-23. Whether
-macOS takes it by default is the owner's call, after the pictures.
+Status: decided. Asked on 2026-12-23 with pictures of the three looks, the owner chose "The Mac's
+own menus, on a Mac". The app's side is on by default on macOS; it needs
+`patches/rune/proposed/popup-menu-items.patch` in the renderer.
 
 The owner, 2026-12-22, on the faults of our own popup menus on macOS (T621):
 
 > If macOS support is so annoying, could we use native menus on mac? They're close enough that
 > they should be compatible no?
 
-## The verdict so far
+## What was weighed
 
 Gains, the strongest first:
 
@@ -22,14 +23,11 @@ Gains, the strongest first:
 - Keys, type-ahead, Escape, a press held and released on an item: the system's own.
 
 Losses that small changes of ours fix. The width and the gap are in one patch of the renderer with
-the icons and the red below (`patches/rune/proposed/popup-menu-items.patch`), and work in our app
-on macOS 15 (hosted run 51327238859, 2026-12-23). The look is not written: it goes in only if macOS
-takes the system's menus.
+the icons and the red below, and work in our app on macOS 15 (hosted run 51327238859, 2026-12-23).
 
-- **The look**, about 15 lines in our backend, none in the renderer: the whole application is
-  given the look, not only its window (`NSApplication.appearance`, macOS 10.14). Today the menu
-  follows the system's light or dark, not the app's. Nobody meets this: only our tests and the
-  canvas can give an app a look of its own. Nothing should stay lost after it.
+- **The look.** The backend gives an app's look to the whole application, not only to its window:
+  the renderer's application handle has a call for it. Without it the menu follows the system's
+  light or dark, not the app's.
 - **The width.** Without the patch a button's menu is as wide as its text or its button. With it, a
   menu and its submenus are 160 points or more, as ours are. A select's list is as wide as its
   button either way.
@@ -37,7 +35,7 @@ takes the system's menus.
   ours leaves 2: AppKit puts the menu's content, not its edge, at the place it is given. The patch
   reads that space from AppKit: half the height of a menu with no items, 5 points on macOS 27.0.1.
 
-Losses of the trial, not of macOS. The first version of this note, and the question put to the
+Losses of the first trial, not of macOS. The first version of this note, and the question put to the
 owner, gave the first two as things a Mac menu cannot do. That was wrong: AppKit's public
 interface has both. The same patch has them.
 
@@ -59,13 +57,13 @@ and the first two limits below.
 
 ## What it is
 
-On macOS, with `KIT_SYSTEM_MENUS=1`, a menu, a context menu and a select's list open as the
-system's own menu instead of a menu we draw.
+On macOS, a menu, a context menu and a select's list open as the system's own menu instead of a
+menu we draw.
 
 - Menu, ContextMenu and Select keep their props and their code. An app changes nothing.
 - Linux keeps our drawn menus, which are the product's.
-- The canvas on the Mac keeps them too, since that is where the owner judges their design. It
-  never sets the switch.
+- The canvas on the Mac keeps them too, since that is where the owner judges their design: its
+  command (`packages/canvas/node/cli.mjs`) sets `KIT_SYSTEM_MENUS=0`, unless the variable is set.
 - Popovers, tooltips and anything with custom content stay our own surfaces.
 
 ## A menu entry, natively
@@ -88,7 +86,7 @@ a shortcut shown beside the title, placed at a point or over an item as a pop-up
 
 ## Each kind of menu
 
-- **Menu.** Opens below its trigger, at its start: the trial has start alignment only. A press
+- **Menu.** Opens below its trigger, at its start: there is start alignment only. A press
   held on the trigger, dragged and released on an item, is the system's own tracking.
 - **ContextMenu.** Opens at the press.
 - **Select.** The chosen item is checked and placed over the trigger, as a pop-up button does;
@@ -97,17 +95,16 @@ a shortcut shown beside the title, placed at a point or over an item as a pop-up
 - **Menu bar menus** (`menuBar.tsx`) are our desktop's bar and are not on this path. On macOS an
   app's menu bar is the system's main menu, another piece.
 - **Previews** (`isInitiallyOpen`, `defaultSubmenu`, `defaultAt`) never open natively.
-- **A text field's own menu** (right-click in a field) becomes the system's as well while the
-  switch is on. Today it is dismissed, on every platform. The renderer has one setting for every
-  menu of a window, so ours cannot be the system's while the field's is not.
+- **A text field's own menu** (right-click in a field) is the system's as well. Elsewhere it is
+  dismissed. The renderer has one setting for every menu of a window, so ours cannot be the
+  system's while the field's is not. Its names (Cut, Copy, Paste) are the renderer's English until
+  the interface gives the app's own: the renderer has a hook for them.
 
-Three limits come with the renderer's interface:
+Two limits come with the renderer's interface:
 
 - The menu shows the entries as they were when it opened. Ours follows a change.
 - An app cannot close it. If the app removes the menu's component meanwhile, the menu stays up
   until the person closes it, and what they choose then is dropped.
-- The menu has the system's look, light or dark, not the app's. They differ only where an app has
-  a look of its own, which only our tests and the canvas can ask for.
 
 What comes with it on macOS: the system's material, keyboard navigation, type-ahead, Escape and
 VoiceOver. On this path, that answers the blur (T530) and the screen reader question (P2) for
@@ -121,7 +118,8 @@ Nothing of the renderer or of AppKit appears in what a developer writes.
   label, isDisabled, isChecked, shortcut, submenu, separator, group); where it opens (an
   element's key, or a point in window points); a select's chosen value.
 - **Backend.** One file, `crates/backend-rune/src/system_menus.rs`, the only place that names
-  the renderer's menu. (`platform.rs` asks it whether to leave the renderer's menus on.) It reads `KIT_SYSTEM_MENUS=1` once, on macOS only. Two request ops:
+  the renderer's menu. (`platform.rs` asks it whether to leave the renderer's menus on.) On macOS
+  it is on unless `KIT_SYSTEM_MENUS=0`, read once; elsewhere it is off. Two request ops:
   `system-menus` (on or off) and `system-menu` (open one). One event, `system-menu-closed`
   (the picked value, or none).
 - **Components.** `menuList.tsx`, which Menu, ContextMenu and Select share. It asks once; when
@@ -145,8 +143,8 @@ AppKit tracks a menu in a loop of its own on the main thread, until the menu clo
 
 ## The check
 
-`packages/components/test/overlay_surfaces_mac.py` gets a third path, `system`, in the same
-app with `KIT_SYSTEM_MENUS=1`:
+`packages/components/test/overlay_surfaces_mac.py` has a third path, `system`, in the same
+app started with no switch:
 
 - opens, leaves the window, chooses by the keys, by typing and by the pointer, a press held on the
   trigger and released on an item, a submenu, a select and a context menu;
@@ -154,7 +152,8 @@ app with `KIT_SYSTEM_MENUS=1`:
   stay where they are);
 - Command-W with the menu open; and what a shortcut of an open menu's item does, told and not
   judged;
-- the window's frames and a timer of the app's while it is open, against a second with it closed.
+- the window's frames and a timer of the app's while it is open, against a second with it closed;
+- the look: the menu is light in the light app and dark in the dark one, read from its pictures.
 
 What Menu, ContextMenu and Select ask for, and what an answer does, is
 `packages/components/test/systemMenu.test.mjs`, against a fake host, on any machine.
@@ -187,13 +186,14 @@ posted through the system. The second judged everything: 37 PASS, 0 FAIL, 0 UNJU
   its icon, white on the blue row, and a disabled Delete All gray as the system's own.
 - Our app has not been run on macOS 27, whose menus look different and hide images by default; only
   the script's menu was seen there.
-- The dark pictures show a light menu on our dark app: `-AppleInterfaceStyle Dark` given to the
-  app's process does not change AppKit's menus.
-- Not measured: dark menus on a dark system, VoiceOver, and a text field's own menu.
+- In that run the dark pictures show a light menu on our dark app: the look was not yet given to
+  the application, and `-AppleInterfaceStyle Dark` given to its process does not change AppKit's
+  menus.
+- Not measured: VoiceOver, and a text field's own menu.
 
-## What a real version would want from the renderer
+## What it still wants from the renderer
 
-None of these is in the trial. The icons, the red, the least width and the gap were on this list;
+None of these is built. The icons, the red, the least width and the gap were on this list;
 they are in `patches/rune/proposed/popup-menu-items.patch`.
 
 - A call that closes an open menu, for an app that takes its menu away: not sized.

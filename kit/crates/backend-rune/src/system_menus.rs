@@ -1,10 +1,9 @@
 //! Menus the system shows on macOS (docs/protocol.md, "A menu shown by the system";
 //! docs/proposals/system-menus.md, T624): the only file that names the renderer's native menu.
 //!
-//! A trial, behind `KIT_SYSTEM_MENUS=1`, read once. Everywhere else `enabled` is false, the
-//! interface draws its menus, and the renderer's own menus are dismissed as before (platform.rs).
-//! With it on, the renderer's own menus are the system's too (a text field's): it has one setting
-//! for every menu of the window.
+//! On macOS, unless `KIT_SYSTEM_MENUS=0`, read once. Where `enabled` is false the interface draws
+//! its menus, and the renderer's own menus are dismissed (platform.rs). Where it is true those are
+//! the system's too (a text field's): the renderer has one setting for every menu of the window.
 //!
 //! The renderer opens the menu once its anchor is laid out, from the main thread's run loop, and
 //! ends the press that asked for it; the menu then has the pointer and the keys until it closes.
@@ -23,7 +22,7 @@ use crate::view::Host;
 
 pub(crate) fn enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| cfg!(target_os = "macos") && std::env::var("KIT_SYSTEM_MENUS").is_ok_and(|v| v == "1"))
+    *ON.get_or_init(|| cfg!(target_os = "macos") && std::env::var("KIT_SYSTEM_MENUS").map_or(true, |v| v != "0"))
 }
 
 /// Opens `menu`, numbered `id` by the interface, which is told once when it is gone.

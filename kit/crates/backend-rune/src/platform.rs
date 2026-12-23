@@ -18,7 +18,7 @@
 //!   (`FontSmoothing::WindfoilChromium`), not its reproduction of CoreText's smoothing;
 //! - menus: menus the renderer would open by itself (a text field's context menu) are routed to
 //!   a hook that dismisses them, as on Linux, where the renderer opens none; not where the system
-//!   shows our own menus (system_menus.rs, a trial).
+//!   shows our own menus (system_menus.rs).
 //!
 //! The window's frame (an ordinary titled window, or one without its title bar that the app asked
 //! for) is window.rs's.

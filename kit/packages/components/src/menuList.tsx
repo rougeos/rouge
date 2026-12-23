@@ -55,7 +55,7 @@
 // with checkmark + shorcuts doesn't look good. I don't think we should support both for now."):
 // its key still works, being its command's.
 //
-// Where the system shows the app's menus (macOS, a trial: docs/proposals/system-menus.md), the
+// Where the system shows the app's menus (macOS: docs/proposals/system-menus.md), the
 // list draws nothing: it asks for the system's menu once, as its entries are then, and that
 // menu's answer is its onPick or onClose. Not in a preview, nor for a menu bar's menus.
 import { formatShortcut } from "@rouge-kit/commands";

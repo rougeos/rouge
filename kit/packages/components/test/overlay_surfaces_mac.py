@@ -3,9 +3,10 @@
 
 The app of test/app/overlaySurfaces.tsx in a real 360x240 window without its title bar, with
 input posted through the system (CGEvent, apps/tasks/test/macpointer.swift). Run on three paths:
-- `window`: the menus drawn in the window, the default;
-- `surface`: in child panels of their own (KIT_OVERLAY_SURFACES=1);
-- `system`: the system's own menus (KIT_SYSTEM_MENUS=1, a trial: docs/proposals/system-menus.md).
+- `window`: the menus drawn in the window (KIT_SYSTEM_MENUS=0);
+- `surface`: in child panels of their own (KIT_SYSTEM_MENUS=0, KIT_OVERLAY_SURFACES=1);
+- `system`: the system's own menus, as an app started with neither shows them
+  (docs/proposals/system-menus.md).
 
 The first two take the same steps as the Linux check, under the same names (`os.<path>.…`):
 opens, escape, leaves (the panel leaves the window at its bottom edge), keys, hover, press,
@@ -21,7 +22,8 @@ context menu once a key has been pressed (menu_ring.py on Linux).
 Then, each in an app of its own so that none can take another's lines with it:
 - pictures (with OS_MAC_KEEP, in that folder), light and dark: the menu, the select, the context
   menu with its submenu, and the same with its destructive item highlighted, on every path, for a
-  person to compare; our own app's windows only (macpicture.swift);
+  person to compare; our own app's windows only (macpicture.swift). One line on `system` is
+  judged from them, look: its menu is light in the light app and dark in the dark one;
 - last, desktop: a press on the desktop beside the window. It can reach the desktop, and macOS
   then moves every window aside.
 
@@ -67,7 +69,7 @@ class NoInput(Unjudged):
 class MacApp:
     """The app in a window of its own; the inspect interface on a socket beside it."""
 
-    def __init__(self, work, pointer, path, group="steps", args=()):
+    def __init__(self, work, pointer, path, group="steps"):
         self.pointer = pointer
         self.path = path
         self.surfaces = path == "surface"
@@ -75,8 +77,10 @@ class MacApp:
         self.sock = inspect_path(os.path.relpath(os.path.join(work, f"{path}-{group}.sock"), KIT))
         self.err_path = os.path.join(work, f"app-{path}-{group}.err")
         env = dict(os.environ, KIT_INSPECT=self.sock, RUNE_CPU_FIRST="off", KIT_OVERLAY_TRACE="1",
-                   KIT_OVERLAY_SURFACES="1" if self.surfaces else "0", KIT_SYSTEM_MENUS="1" if path == "system" else "0")
-        self.p = subprocess.Popen([NODE, CLI, "start", "--bundle", BUNDLE, "--size", WINDOW, "--title-bar", "hidden", *args],
+                   KIT_OVERLAY_SURFACES="1" if self.surfaces else "0", KIT_SYSTEM_MENUS="0")
+        if path == "system":
+            del env["KIT_SYSTEM_MENUS"]
+        self.p = subprocess.Popen([NODE, CLI, "start", "--bundle", BUNDLE, "--size", WINDOW, "--title-bar", "hidden"],
                                   cwd=KIT, env=env, stdout=subprocess.DEVNULL, stderr=open(self.err_path, "w"))
         end = time.time() + 30
         while time.time() < end and not ('"first-frame"' in open(self.err_path).read() and os.path.exists(os.path.join(KIT, self.sock))):
@@ -586,10 +590,11 @@ def system(work, pointer):
         a.stop()
 
 
-def picture_of(a, shooter, file):
-    """Our own windows as they are on screen, into `file`: the picture's size."""
+def picture_of(a, shooter, file, rect=()):
+    """Our own windows as they are on screen, into `file`: the picture's size, and with a rect of
+    the screen how light it is there, from 0 to 1."""
     try:
-        r = subprocess.run([shooter, str(a.p.pid), file], capture_output=True, text=True, timeout=30)
+        r = subprocess.run([shooter, str(a.p.pid), file, *map(str, rect)], capture_output=True, text=True, timeout=30)
         why = "" if r.returncode == 0 else r.stderr.strip()[-600:] or f"exit {r.returncode}"
     except subprocess.TimeoutExpired:
         why = "the capture did not answer in 30 s"
@@ -613,12 +618,11 @@ def open_submenu(a, w, before):
 
 
 def pictures(work, pointer, path, shooter, out):
-    """The menu, the select, and the context menu with its submenu, light and dark. Dark is asked
-    of the app and, by an argument AppKit reads for this process alone, of the system's own menus,
-    which follow the system's look and not the app's; no setting is changed."""
-    taken, without = [], []
+    """The menu, the select, and the context menu with its submenu, light and dark. The look is
+    asked of the app, whose menus of the system's must follow it; no setting is changed."""
+    taken, without, light = [], [], {}
     for look in ("light", "dark"):
-        a = MacApp(work, pointer, path, f"pictures-{look}", ("-AppleInterfaceStyle", "Dark") if look == "dark" else ())
+        a = MacApp(work, pointer, path, f"pictures-{look}")
         try:
             w = frame_of(a)
             a.call("appearance", dark=look == "dark")
@@ -639,7 +643,11 @@ def pictures(work, pointer, path, shooter, out):
                     without.append(look)
                 time.sleep(0.6)
                 file = os.path.join(out, f"{name}-{look}-{path}.png")
-                taken.append(f"{os.path.basename(file)} {picture_of(a, shooter, file)}")
+                if path == "system" and name == "menu":
+                    size, light[look] = picture_of(a, shooter, file, menus(a)[-1]).split()
+                else:
+                    size = picture_of(a, shooter, file)
+                taken.append(f"{os.path.basename(file)} {size}")
                 if name == "context":
                     # The pointer onto Delete, the last row but one: how red reads when highlighted.
                     new = [i for i in opened_ids(a) if i not in before]
@@ -659,6 +667,8 @@ def pictures(work, pointer, path, shooter, out):
         finally:
             a.stop()
     print(f"MEASURE os.{path}.pictures: {', '.join(taken)}", flush=True)
+    if light:
+        check(f"os.{path}.look", float(light["light"]) > 0.6 and float(light["dark"]) < 0.4, {"lightness": light})
     if without:
         raise Unjudged(f"the context menu's picture has no submenu: {', '.join(without)}")
 

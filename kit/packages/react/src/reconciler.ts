@@ -1424,7 +1424,7 @@ export const native = {
    *  batch is sent, and what it returns goes with it unless it is what was sent last. The
    *  inspect interface reports it (`{"op":"commands"}`). */
   publishCommands: (read: () => unknown) => { commandsSource = read; scheduleFlush(); },
-  /** Whether the system shows this app's menus, for the life of the process: a trial on macOS
+  /** Whether the system shows this app's menus, for the life of the process: on macOS it does
    *  (docs/proposals/system-menus.md). Asked while a component renders, so a tree with no
    *  window behind it (a test's renderer) is answered no, and loads nothing. */
   hasSystemMenus: () => thread.connected && (hasSystemMenus ??= !!request<boolean>({ op: "system-menus" })),

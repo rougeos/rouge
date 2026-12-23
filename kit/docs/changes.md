@@ -29,10 +29,15 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
-- **Note. The system's own menus on macOS, a trial** (T624;
-  [proposals/system-menus.md](proposals/system-menus.md)). With `KIT_SYSTEM_MENUS=1` in its
-  environment, an app on macOS shows Menu, ContextMenu and Select as the system's menus. Off by
-  default, nothing on Linux, no prop changes. Whether it becomes macOS's default is not decided.
+- **Note. On a Mac, an app's menus are the Mac's own** (T624;
+  [proposals/system-menus.md](proposals/system-menus.md)). Menu, ContextMenu and Select open as the
+  system's menus, with their icons, checks, shortcuts, submenus and red for a destructive item.
+  - No prop changes, and Linux draws our menus as before. So does the canvas on a Mac.
+  - A menu shows its entries as they were when it opened, and the app cannot close it. It always
+    starts at its button's start edge.
+  - The inspect interface does not see such a menu. A check that opens one on a Mac starts the app
+    with `KIT_SYSTEM_MENUS=0`.
+  - A right-click in a text field opens the system's menu there too, for now with English names.
 
 - **Note. An app that closes a window and opens another no longer ends by itself, on our
   compositor** (T668, T766). An app that runs without a window could end as its window closed, or

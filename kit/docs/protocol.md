@@ -484,9 +484,9 @@ The host does not merge: a client in another language receives every event.
 
 ### A menu shown by the system
 
-Where the system can show an app's menus and is asked to (macOS, a trial behind
-`KIT_SYSTEM_MENUS=1`: [proposals/system-menus.md](proposals/system-menus.md)), `system-menus` is
-true, and the client sends a menu as data instead of drawing it as an overlay:
+Where the system shows an app's menus (macOS, unless `KIT_SYSTEM_MENUS=0`:
+[proposals/system-menus.md](proposals/system-menus.md)), `system-menus` is true, and the client
+sends a menu as data instead of drawing it as an overlay:
 
 ```json
 {"op": "system-menu", "id": 7, "anchor": "edit", "minWidth": 160, "gap": 2, "iconSize": 14, "entries": [
