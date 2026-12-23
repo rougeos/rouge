@@ -57,6 +57,17 @@ fn decodes_rolls_and_how_removed_children_leave() {
 }
 
 #[test]
+fn decodes_a_size_to_come_from_and_refuses_one_out_of_range() {
+    let s = style(json!({"enter": "zoom-94", "exit": "scale-110"}));
+    assert_eq!((s.enter, s.exit), (Some(Transition::Zoom(94)), Some(Transition::ScaleBy(110))));
+    assert_eq!(style(json!({"enter": "scale"})).enter, Some(Transition::Scale));
+    assert_eq!(style(json!({"exit": "scale-50"})).exit, Some(Transition::ScaleBy(50)));
+    for bad in ["zoom-49", "scale-111", "zoom-", "scale-95.5", "zoom", "slide-95"] {
+        assert_eq!(style(json!({"enter": bad})).enter, Some(Transition::Unknown), "{bad}");
+    }
+}
+
+#[test]
 fn decodes_a_turn_with_perspective_and_merges_it() {
     // An inline style's 3D turn (T146): degrees, the perspective distance in points, the origin
     // as CSS's transform-origin.

@@ -29,6 +29,22 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. An element can appear from, and leave to, a size you choose** (T310; docs/protocol.md,
+  "From and to a size").
+  - `enter-scale-94` and `exit-scale-106`: any whole number from 50 to 110, in percent, with the
+    fade of `enter-scale` and `exit-scale`.
+  - `enter-zoom-94`: the same way in, whole, with no fade. It is for a screen that something over
+    it uncovers. There is no `exit-zoom`: what leaves fades.
+  - For a large part of a window or a whole screen, add a blur (`blur-fade-8`) and take every
+    frosted panel in it out for the length of the move (no `backdrop-blur-*` while it moves). The
+    renderer then draws it once and moves that drawing. With one frosted panel in it, or no blur,
+    it is drawn again at every size.
+  - What it costs: the drawing's memory while it moves, about 20 MB for a whole screen of 1440 by
+    900 at scale 2. For a small thing (a menu, a popover) `enter-scale` is enough.
+
+- **New. A `CrossFade` can take 600 ms: `duration={600}`** (T310), beside 200, 250 and 300. It is for
+  a whole screen's background going into another. The default is still 250.
+
 - **Note. A curve or a duration of its own in an app fails the checks** (T291; [motion.md](motion.md)).
   No app has one today. Name a purpose instead: `motion-resize` for a change of size, `motion-state`
   for a color, `enter-scale exit-scale` for something that appears and leaves.
