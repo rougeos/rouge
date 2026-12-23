@@ -83,7 +83,7 @@ use smithay::{
             Bind, Color32F, Frame, ImportMem, Offscreen, Renderer, Texture,
             damage::OutputDamageTracker,
             element::{Element, Id, Kind, RenderElement, UnderlyingStorage},
-            gles::{GlesError, GlesFrame, GlesRenderer, GlesTexProgram, GlesTexture, Uniform, UniformName, UniformType},
+            gles::{GlesFrame, GlesRenderer, GlesTexProgram, GlesTexture, Uniform, UniformName, UniformType},
             pixman::{PixmanRenderer, PixmanTexture},
             utils::{CommitCounter, DamageBag, DamageSet, DamageSnapshot, OpaqueRegions},
         },

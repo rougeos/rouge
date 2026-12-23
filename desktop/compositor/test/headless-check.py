@@ -13155,13 +13155,16 @@ def fills(renderer, target, work):
                 p("material win commit")
                 s = byid(wid)
                 far = (s["x"] + w1 - 1 / scale, s["y"] + h1 - 1 / scale)
+                # (The far pixel had this color before: the near one says when it is drawn.)
+                cut = wait_for(lambda: not close(px(s["x"], s["y"]), want, 24), 3, 0.1)
                 ok, got = becomes(*far, want)
                 near = px(s["x"], s["y"])
-                check(ok and not close(near, want, 24), f"{name}: {cmd}, a buffer past the screen: the fill to the screen's corner, {got}, want {want}, and cut at its own, {near} (clip)")
+                check(ok and cut, f"{name}: {cmd}, a buffer past the screen: the fill to the screen's corner, {got}, want {want}, and cut at its own, {near} (clip)")
                 if cmd == "maximize":
                     p("material win fill ffffff00")
                     p("material win commit")
-                    ok, got = becomes(*far, tuple(round(v) for v in sat), tol=4)
+                    # (At 1.5 pixman fades the ground's own picture at the display's edge, by 6.)
+                    ok, got = becomes(*far, tuple(round(v) for v in sat), tol=8)
                     near = px(s["x"], s["y"])
                     check(ok and not close(near, sat, 24), f"{name}: {cmd}, the same with the blur alone: {got}, want {sat}, and {near} (clip)")
                     p("material win fill ffffffcc")
@@ -13205,8 +13208,11 @@ def fills(renderer, target, work):
                 tint(None)
                 # An opaque window over all of them: none keeps pictures (pixman), and they come back.
                 big, wid = new("toplevel 780 560 405060")
-                b, under = byid(wid), [w for w in windows() if w["id"] != wid]
-                hidden = all(b["x"] <= w["x"] and b["y"] <= w["y"] and w["x"] + 160 <= b["x"] + 780 and w["y"] + 120 <= b["y"] + 560 for w in under)
+                big("maximize")
+                full = tuple(int(v) for v in big("states").split()[-2:])
+                big("buffer %d %d" % full)
+                b = byid(wid)
+                hidden = (b["x"], b["y"], *full) == (0, 0, *size0)
                 left_ = 0 if renderer == "pixman" else 8
                 ok = wait_for(lambda: told()["fill"]["smooth"] == left_, 3)
                 st = told()["fill"]
@@ -13304,7 +13310,9 @@ def fills(renderer, target, work):
             # The same in a window with a curve: nothing outside it, however its parts are drawn.
             p, wid = new(f"toplevel 200 200 {CLEAR}", *shaped, "material win rects " + " ".join(str(v) for m in many for v in m), "material win fill ffffff80", "material win commit")
             w = byid(wid)
-            ok, got = becomes(w["x"] + 9, w["y"] + 9, want)
+            # (With the blur off the window's own shadow shows through its fill, as through a color
+            # the client paints: a few levels at a corner.)
+            ok, got = becomes(w["x"] + 9, w["y"] + 9, want, tol=8)
             outside = [px(w["x"] + d, w["y"] + e) for d, e in ((0, 0), (1, 1), (3, 0), (0, 3), (2, 2))]
             check(ok and all(close(c, BG, 24) for c in outside), f"{name}: the same in a window with round corners: {got} within its curve, want {want}, and outside it {outside} (curve)")
             ask(ctl, {"cmd": "set_material", "on": True})
@@ -13729,8 +13737,8 @@ STEP_SECONDS = {
     # T530: 14.3 s pixman, 14.8 s gles on the remote build machine (three
     # compositors, 20 pictures), one and a half times that for a runner.
     "materials": (25, 23),
-    # T816: 21.5 s pixman, 23.4 s gles on a runner (three compositors).
-    "fills": (22, 23),
+    # T816: 39.1 s pixman, 35.0 s gles on a runner (three compositors).
+    "fills": (39, 35),
     # T816 with T810: not yet measured on a runner (three compositors, two windows each).
     "fill_wallpaper": (12, 14),
     # T369, T449: not yet measured on a runner; 2.4 s on an arm64 build machine, both renderers.
