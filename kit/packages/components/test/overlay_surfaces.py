@@ -882,14 +882,15 @@ def read(work, surfaces):
         key(ctl, DOWN)
         moved = bool(wait_for(lambda: rows_focused(client, rows) == ["Large"], 3))
         settle(a)
-        still = readout(a, "out-picked")
+        # Choosing closes it. (The window's readouts are not in its tree while a list is open in it.)
+        still = is_open(a, "edge-select-list")
         larger = next((n for n in rows if n["name"] == "Larger"), None)
         answer = press_row(client, larger) if larger else None
         shut = bool(wait_for(lambda: not is_open(a, "edge-select-list"), 3))
         settle(a)
-        check(f"os.{path}.reader.select", [n["name"] for n in rows] == names and held == [("98", "Size")] and moved and still == "charlie"
+        check(f"os.{path}.reader.select", [n["name"] for n in rows] == names and held == [("98", "Size")] and moved and still
               and readout(a, "out-picked") == "larger" and shut,
-              {"rows": [(n["role"], n["name"]) for n in rows], "held by": held, "moved": moved, "picked": [still, readout(a, "out-picked")], "answered": answer, "closed": shut})
+              {"rows": [(n["role"], n["name"]) for n in rows], "held by": held, "moved": moved, "open after Down": still, "picked": readout(a, "out-picked"), "answered": answer, "closed": shut})
         close_all(a, ctl)
 
         # A submenu, opened with the keys: Down to its item, the first, then Right.

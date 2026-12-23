@@ -535,8 +535,8 @@ Told as a list, it goes wrong on a Mac either way:
 - With the rows directly in the list, VoiceOver selects each row the arrows come to. The renderer
   answers that with a click, and the first arrow chose a value and closed the list.
 
-As a menu, the press chose the row just said 6 of 6 times, three in a panel and three inside a window,
-and the arrows only moved.
+As a menu, the press chose the row just said 10 of 10 times, seven in a panel and three inside a window.
+The arrows only moved, and each opening said the chosen row.
 
 The rule is `Tree::mac_role` in the core: a list box that is an overlay. A list box of the page's own
 stays a list. The inspect tree says what a reader is told, so on a Mac it has `menu` and `menuitem` for
