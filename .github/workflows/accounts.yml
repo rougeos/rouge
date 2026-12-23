@@ -72,7 +72,7 @@ jobs:
     - name: Harness rules
       # The harness's own rules for reading replies and counting
       # interruptions (spec 26 section 12), checked before any machine runs.
-      run: cd os/tests && python3 -m unittest test_harness
+      run: cd os/tests && python3 -m unittest test_harness test_request_times
     - name: Prepare runner
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"

@@ -18,6 +18,7 @@ one command at a time:
     ag.py crashscan SINCE             service crashes in this boot's journal
     ag.py homed-ran                   whether systemd-homed or its helpers ran this boot
     ag.py empty-records               Part F: empty the machine area's account records
+    ag.py requests FROM               the service's own times of the requests since byte FROM of its log
 
 The test state (passwords, recovery keys, the files written and their
 hashes, recent requests per user) lives in /run/ag/state.json; the
@@ -28,6 +29,7 @@ last line.
 Every request goes through the account service's client (rouge-accounts).
 The checks read the kernel's view (mounts, device-mapper).
 """
+import contextlib
 import errno
 import hashlib
 import json
@@ -212,6 +214,60 @@ def inflight(text, op, user, t_start):
         elif e.get("event") == "end":
             ended.add(e.get("started"))
     return any(t not in ended for t in started)
+
+
+# What a test did to requests, for os/tests/request_times.py, which judges the
+# time of each one (T1117). A line a time: {"t0", "t1": ns; "op", "user": the
+# request it held or killed, "what"} or {"t0", "t1", "condition"}.
+NOTES = f"{AG}/request-notes"
+
+
+def note(t0, **kw):
+    """From `t0` (time.time_ns()) until now, this test did `kw`."""
+    with LOCK, open(NOTES, "a") as f:
+        f.write(json.dumps({"t0": t0, "t1": time.time_ns(), **kw}) + "\n")
+
+
+@contextlib.contextmanager
+def condition(name):
+    """The requests made meanwhile have the limits of this condition."""
+    t0 = time.time_ns()
+    try:
+        yield
+    finally:
+        note(t0, condition=name)
+
+
+def cmd_requests(start):
+    """The service's log of requests from byte `start` on: the ends, as
+    [started, op, user, ok, seconds, error], and the starts with no end yet,
+    as [started, op, user]. The host judges the times: the log is in memory
+    and goes with the machine."""
+    try:
+        with open(OPS_LOG, "rb") as f:
+            f.seek(start)
+            text = f.read()
+    except FileNotFoundError:
+        text = b""
+    text = text[:text.rfind(b"\n") + 1]  # a line still being written is for the next time
+    ends, begun = [], {}
+    for line in text.splitlines():
+        try:
+            e = json.loads(line)
+        except ValueError:
+            ends.append([0, "a line that cannot be read", "", False, 0, line[:100].decode("utf-8", "replace")])
+            continue
+        if e.get("event") == "start":
+            begun[e["t"]] = [int(e["t"]), e["op"], e["user"]]
+        elif e.get("event") == "end":
+            begun.pop(e["started"], None)
+            ends.append([int(e["started"]), e["op"], e["user"], e["ok"], round(e["seconds"], 3), (e.get("error") or "")[:80]])
+    try:
+        with open(NOTES) as f:
+            notes = [json.loads(line) for line in f]
+    except FileNotFoundError:
+        notes = []
+    return {"next": start + len(text), "ends": ends, "begun": list(begun.values()), "notes": notes}
 
 
 def frozen(cgroup, timeout=2.0):
@@ -770,6 +826,8 @@ def cmd_op(opid, kind, user, newpw=None, interrupt=None, after=None):
             if fe("ping", timeout=30)[0]:
                 break
             time.sleep(0.2)
+    if step or interrupt in ("kill", "frontend"):
+        note(t_start, op=kind, user=user, what=f"held at step {step}" if step else "killed")
     if kind == "signout" and ok:
         check_closed(user, f"op-{opid}")
     save()
@@ -1213,7 +1271,8 @@ def cmd_rereview():
             stuck_size = str(e)
         prop["stuck_writing"] = prop["stuck_ready"] == "writing" and stuck.poll() is None and stuck_size == 0
         t1 = time.time()
-        ok, reply, _ = fe("signout", "u12", timeout=300)
+        with condition("a write that never ends"):
+            ok, reply, _ = fe("signout", "u12", timeout=300)
         prop["signout2"] = [ok, reply.get("error")]
         prop["signout2_seconds"] = round(time.time() - t1, 1)
         prop["signout2_reply"] = {k: reply.get(k) for k in KEYS}
@@ -1486,6 +1545,7 @@ def cmd_needsrepair():
     with open(PAUSE, "w") as f:
         f.write(f"passwd {u} 2\n")
     out = {}
+    t0 = time.time_ns()
     th = threading.Thread(target=lambda: out.update(r=fe("passwd", u, env={"PASSWORD": pw, "NEWPASSWORD": new})))
     th.start()
     for _ in range(3000):
@@ -1503,6 +1563,7 @@ def cmd_needsrepair():
     res["killslot"] = [k.returncode, k.stderr[-300:]]
     subprocess.run(["systemctl", "kill", "-s", "KILL", "rouge-accounts.service"], check=False)
     th.join()
+    note(t0, op="passwd", user=u, what="held at step 2, then killed")
     for p in (PAUSE, PAUSED):
         if os.path.exists(p):
             os.unlink(p)
@@ -3062,7 +3123,8 @@ def part_e(n):
                 stats["running_at_signout"][k] += 1
         if i < 3:
             stats.setdefault("first_starts", []).append({"started": started, "seen": seen})
-        ok, reply, secs = signout(user)
+        with condition("programs that do not end when asked"):
+            ok, reply, secs = signout(user)
         stats["signouts"] += 1
         if not ok:
             stats["failed"] += 1
@@ -3207,6 +3269,8 @@ def main():
         res = cmd_crashscan(args[0])
     elif cmd == "empty-records":
         res = cmd_empty_records()
+    elif cmd == "requests":
+        res = cmd_requests(int(args[0]))
     elif cmd == "space":
         res = space()
     elif cmd == "probe-report":
