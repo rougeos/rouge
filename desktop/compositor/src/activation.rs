@@ -409,7 +409,7 @@ impl Comp {
         let ready: Vec<_> = unanswered.extract_if(.., |u| u.answer.get().is_some() || presses.stands(u.press, now, *life).is_err()).collect();
         for u in ready {
             // No answer: the press no longer stands, and that is the reason.
-            self.activation_use(Some(u.press).filter(|_| u.answer.get() != Some(false)), u.surface);
+            self.activation_use((u.answer.get() != Some(false)).then_some(u.press), u.surface);
         }
     }
 
