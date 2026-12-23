@@ -11,7 +11,7 @@ kit=$(cd "$here/../../.." && pwd)
 module=$(realpath "$1") commit=$2 out=$(realpath -m "$3")
 # The JavaScript and the module speak one protocol. Where the native code of the two is not the same,
 # the table names the files, for a reader to say whether they matter.
-differ=$(git -C "$kit" diff --name-only "$commit" -- crates patches Cargo.lock | xargs -n1 basename 2>/dev/null | sort -u | paste -sd' ' -)
+differ=$(git -C "$kit" diff --name-only "$commit" -- crates patches Cargo.lock | sed 's,.*/,,' | sort -u | paste -sd' ' -)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 to=$work/quick-look
