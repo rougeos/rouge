@@ -12,7 +12,8 @@ machine area's key comes from it).
     os/tests/accounts.py --disk test.raw --out OUTDIR --parts O,A,B-power,...
         [--keys KEYDIR] [--short] [--arch aarch64 --accel hvf --code F --vars-template F]
 
-Parts: O (the ordinary path), FP (Flatpak: F1 to F3 and F5 to F7, os/tests/flatpak-guest.py), SV (the
+Parts: O (the ordinary path), FP (Flatpak: F1 to F3 and F5 to F12, os/tests/flatpak-guest.py and
+apps-service-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV12, os/tests/service-guest.py), CT (containers: CT1 to CT9,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
 os/tests/audio-dsp-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
@@ -1572,6 +1573,8 @@ def part_ct():
 
 FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
+APPSG = os.path.join(HERE, "apps-service-guest.py")
+APPS_CHECKS = 23  # so that one that is not reached fails
 
 
 def part_fp():
@@ -1897,14 +1900,16 @@ def part_fp():
               "granted": in_scope("granted", app, "granted=yes")}
     stops = {"hidden": no_start("hidden", app, "No systemd user session available"),
              "hidden_runtime": no_start("hidden_runtime", runtime, "No systemd user session available"),
-             "job_fails": no_start("job_fails", app, "asked for app-flatpak-")}
+             "job_fails": no_start("job_fails", app, "asked for app-flatpak-"),
+             "long": (sc.get("long_install") or [1])[0] == 0 and no_start("long", f"{app}.Ceil.Long" + "-" * 60, "")}
     portal = {k: v.get("seen") == v.get("asked") and v.get("outside") == [] for k, v in (sc.get("portal") or {}).items()}
     scope_ok = (all(starts.values()) and all(stops.values()) and len(portal) == 4 and all(portal.values())
                 and (sc.get("limit_off") or [1, ""])[1] == "max")
     record("F11", "An app that gets no scope of its own does not start",
            "with the user's service manager's private socket hidden, an app and a runtime started by itself do not "
            "start, and the line says why; nor does an app whose scope's job fails after the manager has answered (no "
-           "more control groups allowed below it: seen by the process's own control group). In a scope named after "
+           "more control groups allowed below it: seen by the process's own control group), nor an app whose id is so "
+           "long that no unit can have its scope's name. In a scope named after "
            "them, read from the control group: a normal start, a runtime by itself, a start with a grant file, and "
            "sub-sandboxes asked of the Flatpak portal with flags 1, 4 and 12, and twenty of them at once",
            scope_ok, f"start {starts}; do not start {stops}; portal {portal}\n" + json.dumps(sc, indent=1)[:9000])
@@ -1963,6 +1968,26 @@ def part_fp():
            "file and a good one, the good remote is added and the script exits non-zero; the unit is Type=exec and "
            "the session's default.target is reached before its first run ends (it waits on the network offline)",
            remotes_ok, f"remotes {remotes_ok}\n" + json.dumps(rs, indent=1)[:4000])
+
+    # F12: the App Store's service (T807), as the second user, who has none
+    # of the repository's apps.
+    b.push(APPSG, "/run/ag/apps-service-guest.py")
+    rc, out = b.run("python3 /run/ag/apps-service-guest.py u2 2>/run/ag/apps.err", timeout=900)
+    try:
+        s = last_json(out)
+    except ValueError:
+        _, err = b.run("tail -c 3000 /run/ag/apps.err", timeout=60)
+        s = {"checks": {}, "evidence": out[-3000:] + "\n" + err}
+    bad = [k for k, v in s["checks"].items() if not v]
+    record("F12", "The App Store's service tells a person's own programs about apps, and nobody else",
+           f"each of {APPS_CHECKS} checks held: the socket is the person's alone, starts the service, and is left out of a "
+           "manager with no person's folder; the service runs hardened and can write in Flatpak's folder only; List, "
+           "Look, Access and Refresh with its steps answer for a small signed source made in the machine; an unknown "
+           "app, an unknown source, a source that does not answer and no network are each their own error, within "
+           "the time promised; root, an app's scope with no sandbox, a sandbox with no scope and a real app given "
+           "the socket's folder are refused, each with its line in the journal; an app does not see the socket by "
+           "default (os/docs/apps-service.md, T807)",
+           not bad and len(s["checks"]) == APPS_CHECKS, f"{len(s['checks'])} checks; failed: {bad}\n{s['evidence']}")
     b.crashscan("0")
     b.poweroff()
 

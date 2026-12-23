@@ -1,0 +1,9 @@
+# Where the elements of the service rouge-apps may install files, checked by
+# os/tools/service-check within its own outer bound. One pattern a line: `*`
+# any run of characters but `/`, `**` any run at all.
+usr/libexec/rouge-apps/rouge-apps
+usr/libexec/rouge-apps/rouge-apps-names
+usr/lib/systemd/user/rouge-apps.service
+usr/lib/systemd/user/rouge-apps.socket
+usr/lib/systemd/user/default.target.wants/rouge-apps.socket
+usr/share/licenses/rouge-apps/**

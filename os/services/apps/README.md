@@ -1,0 +1,43 @@
+# rouge-apps
+
+The App Store's service: what is installed, what an app of a source is, and a source's catalogue. How to call it is in [os/docs/apps-service.md](../../docs/apps-service.md); the names and types are in [io.rouge.Apps.varlink](io.rouge.Apps.varlink). Task T807.
+
+It runs as the person, in their own service manager, and starts at the first call on `$XDG_RUNTIME_DIR/rouge-apps/apps`. In this half nothing it does changes an app.
+
+## How it is made
+
+| File | What is in it |
+| --- | --- |
+| `src/main.rs` | the socket, who may call, and the answers to a `Refresh` |
+| `src/worker.rs` | the process of its own that answers each call, and its time limits |
+| `src/wire.rs` | the calls and answers, held to the interface file by a test |
+| `src/apps.rs` | List, Look, Access and Refresh |
+| `src/flatpak.rs` | the thirty or so functions of Flatpak's library it uses, and all the `unsafe` code that goes with them |
+| `src/sources.rs` | the sources the image names, and whether the account still checks them |
+| `src/refresh.rs` | one refresh at a time, shared by its callers |
+| `src/failure.rs` | what a failure of the library's means to the caller |
+| `src/names.rs`, `src/bin/names.rs` | an app's name out of a source's catalogue, read in a process of its own |
+
+**Each call is answered in a process of its own**: the same program, started for one call and ended after it. Flatpak's library looks at a request to stop only when bytes come, so a call to a silent source cannot be stopped from inside: it tries six times, a minute each (`common/flatpak-utils-http.c`). A process can be ended on time. The service itself only checks callers, reads calls and sends answers.
+
+Flatpak's functions are declared by hand. The published bindings (`libflatpak` 0.7.0, MIT) bring about 44 crates and stop at Flatpak 1.11, so they lack a call of ours that this service will need (T782).
+
+## Threat list
+
+- **Who can reach the socket.** The person's own programs: the folder is 0700 and the socket 0600. A Flatpak app does not see it. One that was given the folder is refused by `rouge-peer`'s check, before anything it sent is read.
+- **What it can do that its caller cannot.** Nothing. It runs as the person, and any unsandboxed program of theirs can write the same Flatpak folder and ask the same sources. That is why only those programs may call. A sandboxed App Store gets its own line later, with its own reading (T516).
+- **What a caller controls.** One message of at most 4,096 bytes, parsed straight into its type. An app's id and a source's name are held to Flatpak's own rules before they are used, and a source must be one the image names. No address, path or option can be given.
+- **What a source controls.**
+  - Its list and its catalogue. Both are signed, and Flatpak's library checks them. The service asks only a source whose checks are still on in the account; for one of ours, only at the image's address and with the image's keys (D406).
+  - What Flatpak's library reads before a signature is checked: the answers of its server, over HTTPS.
+  - The catalogue's texts, which strangers wrote. They are read by `rouge-apps-names`, a separate process that can only read its input, write its output and take 256 MB (seccomp). Its answer is one line of at most 200 characters without control characters. The App Store still shows it as text and nothing else.
+  - An app's own file of what it asks for. The service reads one line of it, the runtime's name.
+- **Time.** A call's process is ended after 28 seconds. A refresh's is ended after two minutes without a byte from the source, and after an hour in all. The caller then gets `Offline` or `SourceDown`.
+- **A fault in the library**, on what a source sent, ends that one call's process. The service and the other calls go on.
+- **What others on the machine see.** Nothing of what is asked: a call goes to its process on standard input, never as an argument, which every account can read.
+- **Limits.** Eight connections at once. A refresh is shared by its callers, so many callers do not start many. The unit bounds memory and tasks.
+- **When it cannot tell.** A caller it cannot place is refused. A source whose settings cannot be read is `BadSignature` and is not asked. A field it cannot fill is left out, with a word that says why.
+- **What is written.** The account's Flatpak folder only, by Flatpak's library: a source's list and its catalogue. Both are replaced whole, so a crash leaves the old one. The unit hides everything else of the person's: their files, and their session's sockets. So a fault in what reads a source's bytes finds neither.
+- **The journal.** One line for each failure, with the library's words on one line. Refusals and calls that are not calls are logged once in a hundred.
+
+Not covered: another unsandboxed program of the same person can change the account's Flatpak folder at any time, also between the check of a source and its use. It could do the same without this service.

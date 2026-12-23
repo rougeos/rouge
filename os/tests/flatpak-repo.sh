@@ -179,6 +179,9 @@ printf '[Application]\nname=org.freedesktop.portal.CeilOwn\nruntime=org.rouge.Te
   "$arch" "$arch" > "$d/metadata"
 flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$d" stable >/dev/null
 rm -rf "$d"
+# An app whose id is allowed and whose scope's name would be longer than a
+# unit's may be (255 bytes: each `-` is written as four there). F11.
+ceil "$(printf 'Long%060d' 0 | tr 0 -)" ''
 ceil Wild '[Context]\nshared=network;\n\n[Session Bus Policy]\norg.freedesktop.*=talk\norg.freedesktop.portal.CeilFake=own\norg.mpris.MediaPlayer2.CeilTest=own\norg.mpris.MediaPlayer2.ceilmany.*=own\norg.rouge.Test.CeilWild.Name=own\n'
 if [ "$with_wayland" = wayland ]; then
   wl="$dir/wayland"

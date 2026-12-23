@@ -38,6 +38,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | [apps.md](docs/apps.md) | How an app of ours gets into the image: its element, the three session files the framework writes, the list of system apps, the start at sign-in, and the checks (T519). |
 | [app-delivery.md](docs/app-delivery.md) | How our apps reach a machine apart from the image: the framework's extension, the source in an account, publishing, keys, rolling back, and what is not built (T245). |
 | [another-kernel.md](docs/another-kernel.md) | `os/tools/swap-kernel`: putting a kernel that is not ours into one of our images, and making a disk you can start. |
+| [apps-service.md](docs/apps-service.md) | The App Store's service, `rouge-apps`: its calls, answers and errors (T807). |
 | [cargo-source.md](docs/cargo-source.md) | The `cargo-vendor` source: how an element gets the crates of a Cargo workspace. |
 | [ci.md](docs/ci.md) | How to get, wait for and read a run of the OS workflows, and what GitHub's cache holds. |
 | [desktop-entries.md](docs/desktop-entries.md) | The desktop entries' MIME cache: where `update-desktop-database` comes from, where the cache is built, and how it is checked (T564); the image's list of defaults, with the kinds no app opens by a click (T576). |
@@ -147,7 +148,7 @@ The physical test machine and its remote tools. [lab/README.md](../lab/README.md
 | Suite | Letters |
 | --- | --- |
 | `integrity.py` | `B` baseline (the untouched disk); `T` tamper, numbered as in spec 21 section 9.1, with lettered sub-results such as `T4a`; `E` state kept or lost across a reboot (`E1` is spec 21's T9); `V` the fs-verity reproduction; `S` start-up; `SL` sleep; `P` product image (`P0`, `P1`, `P2`; `PN` for `rouge-nvidia`; `PD`, and `PC` with `PA` and `PE`, what the product image refuses); `U` update and factory reset; `MS` the machine's secret; `G` graphics; `M` memory; `D` the development door and the dev image without a TPM; `N` Node; `F` fonts. |
-| `accounts.py` | `O1` to `O29` the ordinary path; `F1` to `F11` Flatpak; `SV1` to `SV12` the service skeleton; stress parts `A`, `B-*`, `CDE`, `F`, `P-power`, `P-kill` (P is password changes, not product), each part's stress result recorded as `S-<part>`. |
+| `accounts.py` | `O1` to `O29` the ordinary path; `F1` to `F11` Flatpak, `F12` the App Store's service; `SV1` to `SV12` the service skeleton; stress parts `A`, `B-*`, `CDE`, `F`, `P-power`, `P-kill` (P is password changes, not product), each part's stress result recorded as `S-<part>`. |
 | `updates.py` | `M-<tag>` measurement, `F-<tag>` failure path, `S-<name>` updates in sequence, `R` room for an update, `I` the install command, `P-<a, b or c>` power cuts. |
 
 Spec 22's promises are also called P1 to P10; they are not test IDs.

@@ -961,6 +961,12 @@ def scope(user):
     group = f"/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service"
     res["job_fails"] = start(f"echo 0 > {group}/cgroup.max.descendants", *app)
     res["limit_off"] = sh(f"echo max > {group}/cgroup.max.descendants; cat {group}/cgroup.max.descendants")
+    # An id so long that no unit can have the scope's name: the manager
+    # refuses it at every start.
+    long = f"{APP}.Ceil.Long" + "-" * 60
+    res["long_install"] = as_user(user, f"flatpak install --user -y --noninteractive rouge-test {long}")
+    res["long"] = start(":", "flatpak", "run", "--command=bash", long, "-c", script)
+    res["long_removed"] = as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {long}")
     # What still starts: a runtime by itself, one with a grant, the portal's.
     res["runtime"] = start(":", "flatpak", "run", "--command=bash", f"{RUNTIME}//1", "-c", script)
     had = os.path.exists(CEIL_GRANTS)
