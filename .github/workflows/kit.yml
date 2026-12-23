@@ -859,9 +859,10 @@ jobs:
       run: |
         t=$(date +%s); code=0
         test=$PWD/kit/packages/fs/test/renameWithoutReplacing.test.mjs
-        # A Node that does not load TypeScript is given the test compiled.
+        # A Node that does not load TypeScript is given the test compiled (bun:*: the modules of
+        # another runtime, which the package's platform file names and Node never loads).
         if ! node -e 'process.exit(process.features.typescript ? 0 : 1)'; then
-          npx --no-install esbuild "$test" --bundle --platform=node --format=esm --outfile="$RUNNER_TEMP/rename.test.mjs" || code=$?
+          npx --no-install esbuild "$test" --bundle --platform=node --format=esm '--external:bun:*' --outfile="$RUNNER_TEMP/rename.test.mjs" || code=$?
           test=$RUNNER_TEMP/rename.test.mjs
         fi
         [ "$code" != 0 ] || CI=1 KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
