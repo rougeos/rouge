@@ -26,10 +26,10 @@ export interface GridRecord {
   /** The header's words, or the section's for an emoji row. */
   readonly title: string;
   /** The emoji row's cells, as drawn (with their tone) and as named; "" for no cell. */
-  readonly c0: string; readonly c1: string; readonly c2: string; readonly c3: string; readonly c4: string;
-  readonly c5: string; readonly c6: string; readonly c7: string; readonly c8: string; readonly c9: string;
-  readonly n0: string; readonly n1: string; readonly n2: string; readonly n3: string; readonly n4: string;
-  readonly n5: string; readonly n6: string; readonly n7: string; readonly n8: string; readonly n9: string;
+  readonly c0: string; readonly c1: string; readonly c2: string; readonly c3: string;
+  readonly c4: string; readonly c5: string; readonly c6: string; readonly c7: string;
+  readonly n0: string; readonly n1: string; readonly n2: string; readonly n3: string;
+  readonly n4: string; readonly n5: string; readonly n6: string; readonly n7: string;
   /** The selected cell's column in this row, -1 for none. */
   readonly sel: number;
 }
@@ -66,10 +66,11 @@ export type Move = "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown" | "PageU
 // Constants.
 //
 
-/** The most cells a row has: the template has a field for each. */
-export const MAX_COLUMNS = 10;
+/** The cells of a row (the owner, 2026-12-23: "Density: 8 a row, 40 pt."). The template has a
+ *  field for each. */
+export const COLUMNS = 8;
 
-const EMPTY_CELLS = { c0: "", c1: "", c2: "", c3: "", c4: "", c5: "", c6: "", c7: "", c8: "", c9: "", n0: "", n1: "", n2: "", n3: "", n4: "", n5: "", n6: "", n7: "", n8: "", n9: "" };
+const EMPTY_CELLS = { c0: "", c1: "", c2: "", c3: "", c4: "", c5: "", c6: "", c7: "", n0: "", n1: "", n2: "", n3: "", n4: "", n5: "", n6: "", n7: "" };
 
 //
 // Helpers.

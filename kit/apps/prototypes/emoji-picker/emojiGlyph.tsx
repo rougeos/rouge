@@ -4,7 +4,7 @@
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Row } from "@rouge-kit/components";
-import { standIn } from "./emoji.ts";
+import { standIn, type Drawing } from "./emoji.ts";
 
 //
 // Props.
@@ -15,27 +15,23 @@ interface EmojiGlyphProps {
   readonly text: string;
   /** Its name, whose first letter the stand-in shows. */
   readonly name: string;
-  readonly size: "small" | "large";
-  readonly shouldDrawGlyphs: boolean;
+  readonly drawing: Drawing;
 }
 
 //
 // Style.
 //
 
+// The grid's size: every emoji of the picker is drawn at one.
 const Glyph = tiwi.text`
   text-center
+  text-[28px]
+  leading-[34px]
 
   ${{
-    size: {
-      small: `
-        text-[20px]
-        leading-[24px]
-      `,
-      large: `
-        text-[24px]
-        leading-[29px]
-      `,
+    drawing: {
+      system: ``,
+      trial: `font-mono`,
     },
   }}
 `;
@@ -43,21 +39,10 @@ const Glyph = tiwi.text`
 const Stand = tiwi(Row)`
   items-center
   justify-center
+  w-7
+  h-7
   rounded-full
   bg-fill-3
-
-  ${{
-    size: {
-      small: `
-        w-5
-        h-5
-      `,
-      large: `
-        w-6
-        h-6
-      `,
-    },
-  }}
 `;
 
 const StandText = tiwi.text`
@@ -71,14 +56,14 @@ const StandText = tiwi.text`
 //
 
 export const EmojiGlyph: FC<EmojiGlyphProps> = props => {
-  const { text, name, size, shouldDrawGlyphs } = props;
+  const { text, name, drawing } = props;
 
-  if (shouldDrawGlyphs) {
-    return <Glyph role="none" $size={size}>{text}</Glyph>;
+  if (drawing === "standIn") {
+    return (
+      <Stand role="none">
+        <StandText>{standIn(name, text)}</StandText>
+      </Stand>
+    );
   }
-  return (
-    <Stand role="none" $size={size}>
-      <StandText>{standIn(name, text)}</StandText>
-    </Stand>
-  );
+  return <Glyph role="none" $drawing={drawing}>{text}</Glyph>;
 };

@@ -10,14 +10,13 @@
 import { performance } from "node:perf_hooks";
 import { CATEGORIES } from "../emoji-picker/emoji.ts";
 import { buildIndex, search } from "../emoji-picker/search.ts";
-import { gridOf } from "../emoji-picker/rows.ts";
+import { COLUMNS, gridOf } from "../emoji-picker/rows.ts";
 import { fullCatalog, seeded } from "../emoji-picker/fullCatalog.ts";
 
 const rounds = Number(process.argv[2] ?? 5);
 const catalog = fullCatalog();
 const text = { title: (id) => id, glyph: (e) => e.text, label: (e) => e.name };
 const uses = new Map(catalog.slice(0, 40).map((e, i) => [e.text, 40 - i]));
-const COLUMNS = 9;
 
 const t0 = performance.now();
 const index = buildIndex(catalog);

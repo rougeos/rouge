@@ -26,6 +26,11 @@ export interface Emoji {
   readonly hasTones: boolean;
 }
 
+/** What draws the emoji: the platform's own emoji font; the font tried beside it (the entry that
+ *  compares them, emojiPicker.canvas.tsx); or none, a stand-in (below, `standIn`), for a picture
+ *  that must hold no maker's emoji artwork. */
+export type Drawing = "system" | "trial" | "standIn";
+
 //
 // Constants.
 //

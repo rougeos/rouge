@@ -21,8 +21,8 @@ draws text, and the font draws the emoji.
   of whatever text field has the keyboard. It is not a control inside each app.
 - **How it opens.** Control-Command-Space (on our keyboards Ctrl+Super+Space), as on the Mac,
   and an Edit menu item, Emoji & Symbols. The compositor owns the key.
-- **What it looks like.** A panel of 340 by 372 points under the caret's line: search at the
-  top, a grid of 9 emoji a row, the selected emoji's name at the foot, the categories at the
+- **What it looks like.** A panel of 337 by 412 points under the caret's line: search at the
+  top, a grid of 8 emoji a row, the selected emoji's name at the foot, the categories at the
   very bottom.
 - **Search.** The search field has the keyboard as soon as the panel opens. Each keystroke
   searches names and keywords, in the person's languages, in under half a millisecond at the
@@ -157,21 +157,29 @@ The prototype shows each choice. Its entries' titles are in section 7.
 
 ### 2.1 Layout and size
 
-- **A panel of 340 by 372 points**, with rounded corners and the menu's shadow, in the menu's
+- **A panel of 337 by 412 points**, with rounded corners and the menu's shadow, in the menu's
   material. It is a transient panel, like a menu, not a window: it has no title bar.
 - **From the top:** the search field; the grid; a foot line with the selected emoji, its name
   and a default-tone button; the category bar.
-- **The grid: 9 emoji a row in 36-point cells**, the emoji drawn at 25 points. A compare entry
-  shows 8 at 40 points and 10 at 32 (an owner question).
-  - Why 9: it shows about 45 emoji at once without a hunt for small targets. 36 points is the
-    library's size for a toolbar's control at the default scale, an easy target.
+- **The grid: 8 emoji a row in 40-point cells**, the emoji drawn at 28 points. Settled by the
+  owner, 2026-12-23, from a comparison of 8, 9 and 10: "Density: 8 a row, 40 pt."
+- **One size of box.** The owner, 2026-12-23: "There's a scale of controls problem. At least the
+  emojis and their boxes and the categories should be the same size I think." So every box of the
+  panel is a cell of the grid, 40 points with 28-point content, under the grid's columns: the
+  emoji, the category buttons, the selected emoji at the foot, the default-tone button and the
+  six tones.
+  - The category buttons are the picker's own: the library's largest icon button is 28 points.
+- **The search field is a little smaller**, 32 points high, and its sides are those of the grid's
+  outer cells. The owner, the same day: "The input can remain a little smaller, but I'd like to
+  try with its sides aligned with the selected emoji bounding boxes."
 - **The foot line names the selection.** This is how a person learns what an emoji is called,
   and the word to search for next time. A screen reader gets the same name from the cell.
 - **Section headers** ("Frequently Used", "Smileys and Feelings") in the grid's own scroll, not
   fixed. Search results have no header.
-- **The grid fades toward its two ends** as it scrolls (the library's `scroll-fade`). The owner,
-  2026-12-23: "Should scrollfade the list." A selection moved by the arrows stops clear of the
-  fade.
+- **The grid fades toward its top only**, as it scrolls (the library's `scroll-fade`); at the
+  bottom its rows are cut by the foot's line. The owner, 2026-12-23: "Should scrollfade the
+  list.", then: "Let's have the scrollfade only at the top." A selection moved by the arrows stops
+  clear of the fade.
 
 ### 2.2 Search
 
@@ -212,12 +220,16 @@ The owner's standing wish, elsewhere: "great, fast search".
 - **Nine categories plus Frequently Used:** Smileys and Feelings; People and Gestures; Animals
   and Nature; Food and Drink; Activities; Travel and Places; Objects; Symbols; Flags. The names
   are ours; the grouping will follow the chosen data set.
-- **A bar of icon buttons**, one per category, with their names as labels: icons of 16 points in
-  28-point buttons. The first version had 12 in 20; the owner, 2026-12-23: "Category icons are too
-  small."
+- **A bar of eight buttons**, as many as the grid has columns, each a cell of the grid with a
+  28-point icon, their names as labels. At 40 points, ten do not fit the grid's width, so two
+  buttons stand for two categories that follow each other: Smileys and People, Symbols and Flags.
+  The grid keeps its nine titles.
+  - The other ways to fit ten would be smaller boxes than the emoji's, or a wider panel of 10
+    columns.
 - **Pressing one** clears the search and scrolls the grid so that its header is at the top, just
-  under the fade. The category in view is checked as the grid scrolls (not in the prototype: the
-  list does not yet report its scroll, see section 2.12).
+  under the fade. The button marked is the selected emoji's category. Following the category in
+  view as the grid scrolls is not in the prototype: the list does not yet report its scroll
+  (section 8).
 - **Where the bar sits** is an owner question. A compare entry shows the foot, as on the Mac and
   the phone, or under the search. I propose the foot: it keeps the search next to the grid it
   filters, and it is where the Mac puts it.
@@ -242,11 +254,16 @@ Two mechanisms; a compare entry shows each alone and both together.
 
 ### 2.5 Recents ("Frequently Used")
 
-- **Two rows of the grid**, the 18 emoji most used, ranked by frecency: how often, with each use
+- **Two rows of the grid**, the 16 emoji most used, by frecency: how often, with each use
   counting half as much after 14 days.
+- **Each keeps its place.** The owner, 2026-12-23: "The order of frequently used should not change
+  as we select emojis."
+  - While the picker is open, an insert moves nothing.
+  - At the next opening, an emoji still among the 16 is where it was. One that came in takes the
+    place of one that fell out. So the order is not a ranking, and the hand can learn it.
 - **Kept in the picker's own database** (D501), so the panel comes back as the person left it.
-  Three tables: uses (each emoji's count and last use), tones (the tone chosen for each emoji)
-  and settings (the default tone).
+  Four tables: uses (each emoji's count and last use), places (where each frequently used one
+  is), tones (the tone chosen for each emoji) and settings (the default tone).
 - **One list for the person,** whatever app they insert into. The picker is the system's; an app
   never reads it.
 - **A command to clear it**, in the picker's settings. Left out of the prototype.
@@ -301,9 +318,8 @@ The focus goes back to the field when the panel closes, whichever way it closed.
 - **With reduced motion:** neither. The panel appears and disappears at once.
 - **Scrolling** to a category is immediate with reduced motion, and a short glide otherwise (the
   prototype jumps).
-- **The foot:** a new selection cross-fades with a blur, the emoji and its name each in the
-  library's `CrossFade`. The owner, 2026-12-23: "Should crossblurfade the select emoji on the bar
-  at the bottom." With reduced motion, a short fade with no blur.
+- **The foot:** a new selection shows at once. A cross-fade with a blur was tried at the owner's
+  request; the owner, 2026-12-23: "The crossfadeblur is distracting. Let's go back to instant."
 
 ### 2.10 Accessibility
 
@@ -313,8 +329,8 @@ The focus goes back to the field when the panel closes, whichever way it closed.
   grid cell named after its emoji ("Thumbs up"), and the selected one is marked selected.
 - **The selection** moves as the arrows move it, and a screen reader follows it while the search
   field keeps the keyboard.
-- **Each category button** is named after its category and marked checked when it is the one in
-  view.
+- **Each category button** is named after its category, or its two, and marked pressed when the
+  selected emoji is in it.
 - **The tones row** is a radio group named "Tone", each choice named after its tone ("Medium",
   "Dark").
 - **Contrast.** No colour carries meaning alone: the selected cell is a filled square behind the
@@ -338,13 +354,14 @@ The focus goes back to the field when the panel closes, whichever way it closed.
 kinds).
 
 - Neither kind draws a grid, so each row of the grid is one record of the list, carrying its
-  cells (up to 10), and a header is a record of its own.
+  cells (8), and a header is a record of its own.
 - Why a template list:
   - it scrolls on its own thread whatever the app's JavaScript is doing;
   - a new search replaces its records at once;
-  - its rows are drawn from one template, so 440 rows cost little more than 40.
+  - only the rows near the view are built, from one template, while drawing. The other emoji are
+    plain data (a character and a name), so 486 rows cost little more than 40.
 - What it costs: a row cannot hold a component of its own, so a cell's look comes from fields of
-  its record. A change of density remounts the list, which only the compare entry does.
+  its record.
 
 **What the library lacks**, found while building the prototype. Section 8 states each with its
 smallest example; each becomes a task of area `kit` when the design is right.
@@ -379,6 +396,8 @@ smallest example; each becomes a task of area `kit` when the design is right.
 - **Search and the grid's rows together, per keystroke:** median 0.24 ms, 95th percentile
   0.46 ms, worst 2.7 ms.
 - **First open:** the index in 3.7 ms, every row of the full grid in 2.0 ms.
+- These were measured with 9 emoji a row. At 8 a row (486 rows) they have not been measured on a
+  quiet machine; the search itself is unchanged.
 - The full count's entry repeats the measure inside the canvas and prints it under the panel.
 
 ### 3.3 The emoji drawn, and pictures
@@ -395,6 +414,10 @@ smallest example; each becomes a task of area `kit` when the design is right.
   - The first-frame check renders the prototypes live and uploads a frame that fails with the
     logs. The stand-ins also cover it, through the runner's CI variable (not yet seen on a
     runner).
+- **Two fonts side by side.** An entry draws the picker with the Mac's font and with Noto 3D, the
+  candidate for the system's emoji font (T131). The emoji font is one for the whole process, so
+  the candidate comes in the code font's role, from a file outside the repository's tracked files
+  that the preview's script reads on this branch only. That hook does not land.
 - **With real glyphs.** `KIT_EMOJI_GLYPHS=font` draws the real emoji in a picture of one's own,
   kept under the gitignored build folder.
 
@@ -561,7 +584,7 @@ question is theirs too.
 1. **The key.** Control-Command-Space (the Mac's), with Super-period as well (Windows')?
 2. **After an insert:** close (the Mac's compact panel) or stay open (Windows, the phone)?
    I propose close, with a press with Shift to keep it open.
-3. **Density:** 8, 9 or 10 emoji a row? I propose 9.
+3. **Density:** settled by the owner, 2026-12-23: "Density: 8 a row, 40 pt."
 4. **Skin tones:** one default tone, a tone for each emoji, or both? I propose both.
 5. **Where the categories sit:** at the foot, or under the search? I propose the foot.
 6. **No text field focused:** should the key open the picker to copy an emoji, or do nothing?
@@ -579,7 +602,7 @@ Under Prototypes/Emoji picker:
 - Emoji picker: nothing found
 - Emoji picker: at the caret in a message field
 - Emoji picker: at a caret near the window's foot
-- Emoji picker: grid density (compare)
+- Emoji picker: the Mac's emoji and ours, side by side
 - Emoji picker: skin tones (compare)
 - Emoji picker: where the categories sit (compare)
 - Emoji picker: after an insert (compare)

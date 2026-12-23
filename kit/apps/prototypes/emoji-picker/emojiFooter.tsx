@@ -3,14 +3,13 @@
 // Option-press on it), or the default tone's, the foot shows the six choices in their place:
 // the arrows move among them, Return or a press takes one, Escape goes back.
 //
-// A new selection cross-fades with a blur (the owner, 2026-12-23: "Should crossblurfade the select
-// emoji on the bar at the bottom"): the emoji and its name each in the library's CrossFade, so that
-// a change of tone alone leaves the name still.
+// Its boxes are the grid's cells, one under each column: the selected emoji under the first, the
+// default tone under the last, the six tones under the last six. A new selection shows at once.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { CrossFade, Pressable, Row, Tooltip } from "@rouge-kit/components";
+import { Pressable, Row, Tooltip } from "@rouge-kit/components";
 import { Tr, t, select } from "@rouge-kit/intl";
-import { TONES, withTone, type Emoji, type Tone } from "./emoji.ts";
+import { TONES, withTone, type Drawing, type Emoji, type Tone } from "./emoji.ts";
 import { EmojiGlyph } from "./emojiGlyph.tsx";
 
 //
@@ -46,7 +45,7 @@ interface EmojiFooterProps {
   readonly defaultTone: Tone;
   /** Offers the default tone (the comparison's "one default tone" and "both"). */
   readonly hasDefaultTone: boolean;
-  readonly shouldDrawGlyphs: boolean;
+  readonly drawing: Drawing;
   readonly testID: string;
   readonly onPressTone: (tone: Tone) => void;
   readonly onOpenDefaultTone: () => void;
@@ -59,28 +58,24 @@ interface EmojiFooterProps {
 const Layout = tiwi(Row)`
   items-center
   shrink-0
-  h-10
-  gap-2
-  px-3
+  h-12
+  px-2
   border-t
   border-line-1
 `;
 
-// One width for every emoji, so that the name beside it stays put; under the grid's first column.
-const Shown = tiwi(CrossFade)`
+const Shown = tiwi(Row)`
+  items-center
+  justify-center
   shrink-0
-  w-8
-  -ms-0.5
-`;
-
-// The place the name or the hint crosses in: the room left beside the emoji, whatever the words.
-const Words = tiwi(CrossFade)`
-  grow
-  min-w-0
+  w-10
+  h-10
 `;
 
 const Name = tiwi.text`
+  grow
   min-w-0
+  px-1
   text-sm
   text-primary
   truncate
@@ -89,6 +84,7 @@ const Name = tiwi.text`
 const Hint = tiwi.text`
   grow
   min-w-0
+  px-1
   text-xs
   text-secondary
   truncate
@@ -101,8 +97,8 @@ const ToneButton = tiwi(Pressable)`
   items-center
   justify-center
   shrink-0
-  w-7
-  h-7
+  w-10
+  h-10
   rounded-md
   corner-continuous
   active:bg-fill-3
@@ -115,8 +111,8 @@ const Choice = tiwi(Pressable)`
   items-center
   justify-center
   shrink-0
-  w-7
-  h-7
+  w-10
+  h-10
   rounded-md
   corner-continuous
   active:bg-fill-4
@@ -131,12 +127,12 @@ const Choice = tiwi(Pressable)`
 //
 
 export const EmojiFooter: FC<EmojiFooterProps> = props => {
-  const { selected, tones, defaultTone, hasDefaultTone, shouldDrawGlyphs, testID, onPressTone, onOpenDefaultTone } = props;
+  const { selected, tones, defaultTone, hasDefaultTone, drawing, testID, onPressTone, onOpenDefaultTone } = props;
 
   if (tones) {
     return (
       <Layout role="radiogroup" aria-label={tones.purpose === "default" ? t`Default Skin Tone` : t`Skin Tones of ${tones.emoji.name}`} testID={`${testID}-tones`}>
-        <Hint>{tones.purpose === "default" ? <Tr>Default tone</Tr> : <Tr>Tone</Tr>}</Hint>
+        <Hint>{tones.purpose === "default" ? <Tr>Default</Tr> : <Tr>Tone</Tr>}</Hint>
         {TONES.map((tone) => {
           const level = LEVELS[tone];
           return (
@@ -156,7 +152,7 @@ export const EmojiFooter: FC<EmojiFooterProps> = props => {
               $selected={tone === tones.tone}
               onPress={() => onPressTone(tone)}
             >
-              <EmojiGlyph text={withTone(tones.emoji.text, tone)} name={tones.emoji.name} size="small" shouldDrawGlyphs={shouldDrawGlyphs} />
+              <EmojiGlyph text={withTone(tones.emoji.text, tone)} name={tones.emoji.name} drawing={drawing} />
             </Choice>
           );
         })}
@@ -167,17 +163,19 @@ export const EmojiFooter: FC<EmojiFooterProps> = props => {
   return (
     <Layout role="status" testID={testID}>
       {selected ? (
-        <Shown contentKey={selected.text} align="center" resize="instant" testID={`${testID}-emoji`}>
-          <EmojiGlyph text={selected.text} name={selected.emoji.name} size="large" shouldDrawGlyphs={shouldDrawGlyphs} />
-        </Shown>
-      ) : null}
-      <Words contentKey={selected?.emoji.text ?? "none"} resize="instant" testID={`${testID}-name`}>
-        {selected ? <Name>{selected.emoji.name}</Name> : <Hint><Tr>Try another word</Tr></Hint>}
-      </Words>
+        <>
+          <Shown role="none">
+            <EmojiGlyph text={selected.text} name={selected.emoji.name} drawing={drawing} />
+          </Shown>
+          <Name>{selected.emoji.name}</Name>
+        </>
+      ) : (
+        <Hint><Tr>Try another word</Tr></Hint>
+      )}
       {hasDefaultTone ? (
         <Tooltip label={t`Default Skin Tone`} side="top">
           <ToneButton label={t`Default Skin Tone`} popup="dialog" testID={`${testID}-default-tone`} onPress={onOpenDefaultTone}>
-            <EmojiGlyph text={withTone(TONE_SAMPLE.text, defaultTone)} name={TONE_SAMPLE.name} size="small" shouldDrawGlyphs={shouldDrawGlyphs} />
+            <EmojiGlyph text={withTone(TONE_SAMPLE.text, defaultTone)} name={TONE_SAMPLE.name} drawing={drawing} />
           </ToneButton>
         </Tooltip>
       ) : null}

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { CATEGORIES, withTone } from "../emoji-picker/emoji.ts";
 import { SAMPLE } from "../emoji-picker/sample.ts";
 import { buildIndex, fold, search } from "../emoji-picker/search.ts";
+import { keepPlaces } from "../emoji-picker/places.ts";
 import { gridOf, move } from "../emoji-picker/rows.ts";
 import { fullCatalog } from "../emoji-picker/fullCatalog.ts";
 
@@ -95,9 +96,17 @@ test("the grid: rows of a fixed width under headers, and the arrows between them
 });
 
 test("search results stand alone, with no header", () => {
-  const grid = gridOf([{ id: "results", emoji: SAMPLE.slice(0, 3) }], 9, undefined, text);
+  const grid = gridOf([{ id: "results", emoji: SAMPLE.slice(0, 3) }], 8, undefined, text);
   assert.equal(grid.records.length, 1);
   assert.equal(grid.headers.size, 0);
+});
+
+test("frequently used: each keeps its place, and a newcomer takes the place of one that fell out", () => {
+  assert.deepEqual(keepPlaces([], ["a", "b", "c", "d"], 3), ["a", "b", "c"], "the first time: by use");
+  assert.deepEqual(keepPlaces(["a", "b", "c"], ["c", "b", "a", "d"], 3), ["a", "b", "c"], "a change of rank moves none");
+  assert.deepEqual(keepPlaces(["a", "b", "c"], ["d", "c", "a", "b"], 3), ["a", "d", "c"]);
+  assert.deepEqual(keepPlaces(["a"], ["b", "a"], 3), ["a", "b"], "room left: added at the end");
+  assert.deepEqual(keepPlaces(["a", "b", "c"], ["c", "a"], 3), ["a", "c"], "one forgotten leaves no hole");
 });
 
 test("the full count: the runtime's emoji with made-up words", () => {

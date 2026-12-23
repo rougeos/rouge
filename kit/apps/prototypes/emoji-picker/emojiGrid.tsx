@@ -8,27 +8,26 @@ import { tiwi } from "@rouge-kit/style";
 import { TemplateList, when, type HostNode, type PressEvent } from "@rouge-kit/react";
 import { Row } from "@rouge-kit/components";
 import type { Text } from "@rouge-kit/intl";
-import type { GridRecord } from "./rows.ts";
+import type { Drawing } from "./emoji.ts";
+import { COLUMNS, type GridRecord } from "./rows.ts";
 
 //
 // Types.
 //
 
-/** How many emoji a row holds: 8, 9 or 10, at 40, 36 or 32 pt a cell. */
-export type Density = "roomy" | "regular" | "dense";
-
-type Column = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+type Column = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 //
 // Constants.
 //
 
-export const COLUMNS: Record<Density, number> = { roomy: 8, regular: 9, dense: 10 };
-
-export const CELL: Record<Density, number> = { roomy: 40, regular: 36, dense: 32 };
+/** A cell's side (h-10), which every box of the picker has. */
+export const CELL = 40;
 
 /** A section header's height (h-7). */
 export const HEADER = 28;
+
+const CELLS = Array.from({ length: COLUMNS }, (_, i) => i as Column);
 
 //
 // Props.
@@ -37,11 +36,7 @@ export const HEADER = 28;
 interface EmojiGridProps {
   readonly label: Text;
   readonly records: readonly GridRecord[];
-  readonly density: Density;
-  /** Draws each emoji with the font; otherwise a stand-in (the first letter of its name and its
-   *  tone's number, in a circle: emoji.ts, `standIn`), for pictures that must hold no maker's
-   *  emoji artwork. */
-  readonly shouldDrawGlyphs: boolean;
+  readonly drawing: Drawing;
   readonly listRef: Ref<HostNode>;
   readonly testID: string;
   readonly onPressCell: (record: string, column: number, isAlternate: boolean) => void;
@@ -59,8 +54,9 @@ const Frame = tiwi.view`
   w-full
 `;
 
-// Its content fades toward each end (the owner, 2026-12-23: "Should scrollfade the list"); the
-// arrows' selection stops clear of the fade.
+// Its content fades toward its top as it scrolls (the owner, 2026-12-23: "Should scrollfade the
+// list", then "Let's have the scrollfade only at the top"), and not at rest, where it would cut the
+// selection's box in a search's first row; the arrows' selection stops clear of the fade.
 const List = tiwi(TemplateList<GridRecord>)`
   grow
   min-h-0
@@ -68,6 +64,9 @@ const List = tiwi(TemplateList<GridRecord>)`
   px-2
   pb-1
   scroll-fade
+  scroll-fade-min-s-0
+  scroll-fade-e-0
+  scroll-fade-min-e-0
 `;
 
 const RowFrame = tiwi.view`
@@ -96,45 +95,26 @@ const Cell = tiwi(Row)`
   items-center
   justify-center
   shrink-0
+  w-10
+  h-10
   rounded-md
   corner-continuous
 
   ${{
-    density: {
-      roomy: `
-        w-10
-        h-10
-      `,
-      regular: `
-        w-9
-        h-9
-      `,
-      dense: `
-        w-8
-        h-8
-      `,
-    },
     selected: `bg-fill-3`,
   }}
 `;
 
+// The font tried is given in the code font's role (emojiPicker.canvas.tsx).
 const Glyph = tiwi.text`
   text-center
+  text-[28px]
+  leading-[34px]
 
   ${{
-    density: {
-      roomy: `
-        text-[28px]
-        leading-[34px]
-      `,
-      regular: `
-        text-[25px]
-        leading-[30px]
-      `,
-      dense: `
-        text-[22px]
-        leading-[27px]
-      `,
+    drawing: {
+      system: ``,
+      trial: `font-mono`,
     },
   }}
 `;
@@ -144,24 +124,9 @@ const Stand = tiwi(Row)`
   items-center
   justify-center
   rounded-full
+  w-7
+  h-7
   bg-fill-3
-
-  ${{
-    density: {
-      roomy: `
-        w-7
-        h-7
-      `,
-      regular: `
-        w-6
-        h-6
-      `,
-      dense: `
-        w-5
-        h-5
-      `,
-    },
-  }}
 `;
 
 const StandText = tiwi.text`
@@ -175,18 +140,16 @@ const StandText = tiwi.text`
 //
 
 export const EmojiGrid: FC<EmojiGridProps> = props => {
-  const { label, records, density, shouldDrawGlyphs, listRef, testID, onPressCell } = props;
-  const columns = Array.from({ length: COLUMNS[density] }, (_, i) => i as Column);
+  const { label, records, drawing, listRef, testID, onPressCell } = props;
 
   return (
     <Frame role="grid" aria-label={label}>
       <List
-        // The template is made at the list's first render: a change of width or of drawing
-        // makes another.
-        key={`${density}-${shouldDrawGlyphs}`}
+        // The template is made at the list's first render: a change of drawing makes another.
+        key={drawing}
         items={records}
         keyField="key"
-        rowHeight={CELL[density]}
+        rowHeight={CELL}
         listRef={listRef}
         initialScroll="start"
         testID={testID}
@@ -199,23 +162,22 @@ export const EmojiGrid: FC<EmojiGridProps> = props => {
             ))}
             {when(r.isHeader.not(), (
               <Cells role="row">
-                {columns.map((column) => when(r[`c${column}`], (
+                {CELLS.map((column) => when(r[`c${column}`], (
                   <Cell
                     key={column}
                     role="gridcell"
                     aria-label={r[`n${column}`]}
                     aria-selected={r.sel.eq(column)}
                     testID={`${testID}-${r.key}-${column}`}
-                    $density={density}
                     $selected={r.sel.eq(column)}
                     onPress={(e: PressEvent) => onPressCell(r.key, column, e.alt)}
                   >
-                    {shouldDrawGlyphs ? (
-                      <Glyph $density={density}>{r[`c${column}`]}</Glyph>
-                    ) : (
-                      <Stand role="none" $density={density}>
+                    {drawing === "standIn" ? (
+                      <Stand role="none">
                         <StandText>{r[`c${column}`]}</StandText>
                       </Stand>
+                    ) : (
+                      <Glyph $drawing={drawing}>{r[`c${column}`]}</Glyph>
                     )}
                   </Cell>
                 )))}

@@ -3,10 +3,12 @@
 // database, so that it comes back as it was (D501): every use (how often, how lately), the
 // default skin tone and the tone chosen for each emoji. Where the emoji goes is the writer the
 // root gives (`onInsert`): in the system, the compositor's insert into the focused field.
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { getDb, useLiveQuery } from "@rouge-kit/live-query";
 import { controller } from "@rouge-kit/react";
 import type { Emoji, Tone } from "./emoji.ts";
+import { keepPlaces } from "./places.ts";
+import { COLUMNS } from "./rows.ts";
 import { SAMPLE } from "./sample.ts";
 
 //
@@ -16,9 +18,11 @@ import { SAMPLE } from "./sample.ts";
 export interface EmojiPickerController {
   /** Every emoji, in the catalog's order. */
   readonly catalog: readonly Emoji[];
-  /** The emoji used before, the most used first (recent uses count for more). */
+  /** The emoji used most (recent uses count for more), each in the place it had (places.ts). As
+   *  the picker opened: an insert moves nothing while it is open. */
   readonly frequent: readonly Emoji[];
-  /** How much each emoji has been used, by its text, as the search orders equals. */
+  /** How much each emoji has been used, by its text, as the search orders equals; as the picker
+   *  opened too, so that an insert does not reorder the results under the pointer. */
   readonly uses: ReadonlyMap<string, number>;
   readonly defaultTone: Tone;
   /** The tone last chosen for an emoji, by its text, where one was. */
@@ -35,6 +39,12 @@ interface UseRow {
   readonly lastUsed: number;
 }
 
+/** What the picker opened with. */
+interface Opened {
+  readonly frequent: readonly Emoji[];
+  readonly uses: ReadonlyMap<string, number>;
+}
+
 //
 // Constants.
 //
@@ -42,8 +52,12 @@ interface UseRow {
 /** The tables the picker keeps. Its own, in its folder; nothing else reads them. */
 export const SCHEMA = `
   CREATE TABLE IF NOT EXISTS emoji_uses (text TEXT PRIMARY KEY, count INTEGER NOT NULL, last_used INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS emoji_places (place INTEGER PRIMARY KEY, text TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS emoji_tones (text TEXT PRIMARY KEY, tone INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS emoji_settings (id INTEGER PRIMARY KEY CHECK (id = 1), default_tone INTEGER NOT NULL);`;
+
+/** The frequently used emoji shown: two rows. */
+const FREQUENT = 2 * COLUMNS;
 
 /** A use counts half as much after two weeks. */
 const HALF_LIFE_MS = 14 * 24 * 3600 * 1000;
@@ -57,18 +71,30 @@ export const useEmojiPicker = controller(function useEmojiPicker(onInsert: (text
   const toneRows = useLiveQuery<{ text: string; tone: Tone }>("SELECT text, tone FROM emoji_tones", [], ["emoji_tones"]);
   const [settings] = useLiveQuery<{ defaultTone: Tone }>("SELECT default_tone AS defaultTone FROM emoji_settings WHERE id = 1", [], ["emoji_settings"]);
 
-  // The weight of a use falls with its age, measured from the latest use, so that a picker
-  // left alone for a month opens on the same favorites.
-  const { frequent, uses } = useMemo(() => {
+  const placeRows = useLiveQuery<{ text: string }>("SELECT text FROM emoji_places ORDER BY place", [], ["emoji_places"]);
+
+  // Worked out once, as the picker opens. The weight of a use falls with its age, measured from
+  // the latest use, so that a picker left alone for a month opens on the same favorites.
+  const [opened] = useState<Opened>(() => {
     const latest = Math.max(0, ...useRows.map((r) => r.lastUsed));
-    const scored = useRows.map((r) => ({ text: r.text, score: r.count * 0.5 ** ((latest - r.lastUsed) / HALF_LIFE_MS) }));
-    scored.sort((a, b) => b.score - a.score);
     const byText = new Map(SAMPLE.map((e) => [e.text, e]));
+    const scored = useRows
+      .filter((r) => byText.has(r.text))
+      .map((r) => ({ text: r.text, score: r.count * 0.5 ** ((latest - r.lastUsed) / HALF_LIFE_MS) }))
+      .sort((a, b) => b.score - a.score);
+    const places = keepPlaces(placeRows.map((r) => r.text), scored.map((s) => s.text), FREQUENT);
     return {
-      frequent: scored.map((s) => byText.get(s.text)).filter((e): e is Emoji => e !== undefined),
+      frequent: places.map((text) => byText.get(text)).filter((e): e is Emoji => e !== undefined),
       uses: new Map(scored.map((s) => [s.text, s.score])),
     };
-  }, [useRows]);
+  });
+  useEffect(() => {
+    const db = getDb();
+    db.transaction(() => {
+      db.run("DELETE FROM emoji_places", [], ["emoji_places"]);
+      opened.frequent.forEach((e, place) => db.run("INSERT INTO emoji_places (place, text) VALUES (?, ?)", [place, e.text], ["emoji_places"]));
+    });
+  }, []);
   const tones = useMemo(() => new Map(toneRows.map((r) => [r.text, r.tone])), [toneRows]);
 
   const insert = (emoji: Emoji, text: string, chosenTone: Tone | undefined) => {
@@ -87,5 +113,5 @@ export const useEmojiPicker = controller(function useEmojiPicker(onInsert: (text
     getDb().run("INSERT INTO emoji_settings (id, default_tone) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET default_tone = excluded.default_tone", [tone], ["emoji_settings"]);
   };
 
-  return { catalog: SAMPLE, frequent, uses, defaultTone: settings?.defaultTone ?? 0, tones, insert, setDefaultTone };
+  return { catalog: SAMPLE, ...opened, defaultTone: settings?.defaultTone ?? 0, tones, insert, setDefaultTone };
 });

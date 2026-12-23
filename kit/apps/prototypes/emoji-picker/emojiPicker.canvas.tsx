@@ -14,8 +14,8 @@ import { entry, isSnapshot } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
 import { Column, Row, SegmentedControl } from "@rouge-kit/components";
+import type { Drawing } from "./emoji.ts";
 import { EmojiPicker, type ToneChoice } from "./emojiPicker.tsx";
-import type { Density } from "./emojiGrid.tsx";
 import { MessageComposer } from "./messageComposer.tsx";
 import { SCHEMA, useEmojiPicker } from "./useEmojiPicker.ts";
 import { fullCatalog, seeded } from "./fullCatalog.ts";
@@ -42,12 +42,6 @@ const DAY = 24 * 3600 * 1000;
 const LATEST = Date.parse("2026-01-15T09:30:00Z");
 const FIXTURE = `${SCHEMA}
   ${USED.map((text, i) => `INSERT INTO emoji_uses (text, count, last_used) VALUES ('${text}', ${40 - 2 * i}, ${LATEST - i * 2 * DAY});`).join("\n  ")}`;
-
-const DENSITIES: readonly Option<Density>[] = [
-  { value: "roomy", label: "8 a row, 40 pt" },
-  { value: "regular", label: "9 a row, 36 pt" },
-  { value: "dense", label: "10 a row, 32 pt" },
-];
 
 const TONE_CHOICES: readonly Option<ToneChoice>[] = [
   { value: "default", label: "One default tone" },
@@ -96,10 +90,11 @@ interface CompareProps<V extends string> {
 
 interface PickerProps {
   readonly query?: string;
-  readonly density?: Density;
   readonly toneChoice?: ToneChoice;
   readonly categoryPlace?: "top" | "bottom";
   readonly isShowingTones?: boolean;
+  /** Drawn with the font tried, beside the platform's (the entry that compares them). */
+  readonly isTrialFont?: boolean;
   readonly onInsert?: (text: string) => void;
 }
 
@@ -160,7 +155,10 @@ const Inserted = tiwi.text`
 /** Draws the emoji, but in a picture and on a CI runner, whose first-frame check keeps a live
  *  frame when it fails (see the file's head). `KIT_EMOJI_GLYPHS=font` draws them anyway, for a
  *  picture kept under the gitignored build folder only. */
-const drawsGlyphs = (): boolean => process.env.KIT_EMOJI_GLYPHS === "font" || (!isSnapshot() && !process.env.CI);
+const drawing = (): Drawing => (process.env.KIT_EMOJI_GLYPHS === "font" || (!isSnapshot() && !process.env.CI) ? "system" : "standIn");
+
+/** The canvas was started with the font tried (KIT_FONT_CODE; see the entry that compares). */
+const hasTrialFont = (): boolean => (process.env.KIT_FONT_CODE ?? "").includes("Noto-3D");
 
 /** A choice for the owner: a switch over one picker on the canvas; every option side by side in
  *  a picture, so that one picture shows the whole question. */
@@ -189,15 +187,14 @@ function Compare<V extends string>(props: CompareProps<V>) {
 }
 
 const Picker: FC<PickerProps> = props => {
-  const { query, density = "regular", toneChoice = "both", categoryPlace = "bottom", isShowingTones, onInsert = () => {} } = props;
+  const { query, toneChoice = "both", categoryPlace = "bottom", isShowingTones, isTrialFont, onInsert = () => {} } = props;
   return (
     <EmojiPicker
       defaultQuery={query}
-      density={density}
       toneChoice={toneChoice}
       categoryPlace={categoryPlace}
       afterInsert="stay"
-      shouldDrawGlyphs={drawsGlyphs()}
+      drawing={isTrialFont && drawing() === "system" ? "trial" : drawing()}
       isInitiallyShowingTones={isShowingTones}
       anchor={undefined}
       testID="emoji-picker"
@@ -215,13 +212,13 @@ export const Alone = entry("Emoji picker", () => {
       <Inserted>{last === "" ? "Return or a press inserts; the line says what was inserted." : `Inserted: ${last}`}</Inserted>
     </Stage>
   );
-}, { group: GROUP, size: [420, 460], db: FIXTURE, keywords: ["emoji", "character viewer"] });
+}, { group: GROUP, size: [420, 500], db: FIXTURE, keywords: ["emoji", "character viewer"] });
 
 export const Searching = entry("Emoji picker: a search, \"heart\"", () => <Picker query="heart" />,
-  { group: GROUP, size: [420, 460], db: FIXTURE, keywords: ["emoji"] });
+  { group: GROUP, size: [420, 500], db: FIXTURE, keywords: ["emoji"] });
 
 export const NothingFound = entry("Emoji picker: nothing found", () => <Picker query="zebra crossing" />,
-  { group: GROUP, size: [420, 460], db: FIXTURE, keywords: ["emoji"] });
+  { group: GROUP, size: [420, 500], db: FIXTURE, keywords: ["emoji"] });
 
 export const AtTheCaret = entry("Emoji picker: at the caret in a message field", () => {
   const [place, setPlace] = useState<"top" | "bottom">("top");
@@ -231,7 +228,7 @@ export const AtTheCaret = entry("Emoji picker: at the caret in a message field",
         <SegmentedControl label="Where the field is" options={FIELD_PLACES.map((o) => ({ value: o.value, label: o.label }))} value={place} onChange={setPlace} />
       )}
       <Window role="none" $place={place}>
-        <MessageComposer key={place} defaultText="See you at the station at six " density="regular" toneChoice="both" afterInsert="close" shouldDrawGlyphs={drawsGlyphs()} isInitiallyOpen={isSnapshot()} isModal={!isSnapshot()} pickerSide={place === "top" ? "bottom" : "top"} testID="composer" />
+        <MessageComposer key={place} defaultText="See you at the station at six " toneChoice="both" afterInsert="close" drawing={drawing()} isInitiallyOpen={isSnapshot()} isModal={!isSnapshot()} pickerSide={place === "top" ? "bottom" : "top"} testID="composer" />
       </Window>
     </Stage>
   );
@@ -239,26 +236,40 @@ export const AtTheCaret = entry("Emoji picker: at the caret in a message field",
 
 export const NearTheBottom = entry("Emoji picker: at a caret near the window's foot", () => (
   <Window role="none" $place="bottom">
-    <MessageComposer defaultText="On my way " density="regular" toneChoice="both" afterInsert="close" shouldDrawGlyphs={drawsGlyphs()} isInitiallyOpen={isSnapshot()} isModal={!isSnapshot()} pickerSide="top" testID="composer-foot" />
+    <MessageComposer defaultText="On my way " toneChoice="both" afterInsert="close" drawing={drawing()} isInitiallyOpen={isSnapshot()} isModal={!isSnapshot()} pickerSide="top" testID="composer-foot" />
   </Window>
 ), { group: GROUP, size: [640, 580], db: FIXTURE, keywords: ["emoji"] });
 
-export const Density_ = entry("Emoji picker: grid density (compare)", () => (
-  <Compare label="Grid density" options={DENSITIES} render={(density) => <Picker density={density} />} />
-), { group: GROUP, size: [1140, 480], padding: 24, db: FIXTURE, keywords: ["emoji"] });
+// The font tried is Noto 3D (T131, SIL Open Font License 1.1), a build with its 48 and 96 px
+// images: the candidate for the system's emoji font, not artwork of ours. The emoji font is one
+// for the whole process, so the font tried comes in the code font's role: the window is started
+// with KIT_FONT_CODE naming its file (build/preview.env, read by dev/focus-mac on this branch
+// only). The file is never tracked.
+export const Fonts = entry("Emoji picker: the Mac's emoji and ours, side by side", () => (
+  <Side role="none">
+    <Labeled role="none">
+      <Caption>The Mac's emoji</Caption>
+      <Picker />
+    </Labeled>
+    <Labeled role="none">
+      <Caption>Noto 3D, the candidate for ours</Caption>
+      {hasTrialFont() || drawing() === "standIn" ? <Picker isTrialFont /> : <Inserted>Close this window and open the preview again: it was started without the font.</Inserted>}
+    </Labeled>
+  </Side>
+), { group: GROUP, size: [780, 520], padding: 24, db: FIXTURE, keywords: ["emoji", "noto"] });
 
 export const Tones = entry("Emoji picker: skin tones (compare)", () => (
   <Compare label="Skin tones" options={TONE_CHOICES} render={(toneChoice) => <Picker key={toneChoice} toneChoice={toneChoice} isShowingTones={isSnapshot()} />} />
-), { group: GROUP, size: [1140, 480], padding: 24, db: `${FIXTURE}\n  INSERT INTO emoji_settings (id, default_tone) VALUES (1, 3);\n  INSERT INTO emoji_tones (text, tone) VALUES ('👋', 5);`, keywords: ["emoji"] });
+), { group: GROUP, size: [1140, 520], padding: 24, db: `${FIXTURE}\n  INSERT INTO emoji_settings (id, default_tone) VALUES (1, 3);\n  INSERT INTO emoji_tones (text, tone) VALUES ('👋', 5);`, keywords: ["emoji"] });
 
 export const Categories = entry("Emoji picker: where the categories sit (compare)", () => (
   <Compare label="Categories" options={PLACES} render={(place) => <Picker categoryPlace={place} />} />
-), { group: GROUP, size: [780, 480], db: FIXTURE, keywords: ["emoji"] });
+), { group: GROUP, size: [780, 520], db: FIXTURE, keywords: ["emoji"] });
 
 export const AfterInsert = entry("Emoji picker: after an insert (compare)", () => (
   <Compare label="After an insert" options={AFTER} render={(after) => (
     <Window role="none" $place="top">
-      <MessageComposer key={after} defaultText="Lunch? " density="regular" toneChoice="both" afterInsert={after} shouldDrawGlyphs={drawsGlyphs()} isInitiallyOpen={isSnapshot()} isModal={!isSnapshot()} testID={`composer-${after}`} />
+      <MessageComposer key={after} defaultText="Lunch? " toneChoice="both" afterInsert={after} drawing={drawing()} isInitiallyOpen={isSnapshot()} isModal={!isSnapshot()} testID={`composer-${after}`} />
     </Window>
   )} />
 ), { group: GROUP, size: [1200, 620], padding: 24, db: FIXTURE, keywords: ["emoji"] });
@@ -285,8 +296,9 @@ export const Full = entry("Emoji picker: every emoji, made-up names", () => {
     <Fakes fakes={FULL_FAKES}>
       <Stage role="none">
         <Picker />
-        <Inserted>{`${FULL.length} emoji, the tones as emoji of their own. A keystroke's search, measured here: median ${measured.median} ms, 95th percentile ${measured.p95} ms.`}</Inserted>
+        <Inserted>{`${FULL.length} emoji, the tones as emoji of their own.`}</Inserted>
+        <Inserted>{`A keystroke's search here: median ${measured.median} ms, 95th percentile ${measured.p95} ms.`}</Inserted>
       </Stage>
     </Fakes>
   );
-}, { group: GROUP, size: [460, 480], keywords: ["emoji"] });
+}, { group: GROUP, size: [460, 540], keywords: ["emoji"] });

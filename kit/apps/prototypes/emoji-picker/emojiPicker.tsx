@@ -12,11 +12,11 @@ import { tiwi } from "@rouge-kit/style";
 import { native, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { Column } from "@rouge-kit/components";
 import { Tr, t, select, useLocale } from "@rouge-kit/intl";
-import { CATEGORIES, standIn, withTone, type Emoji, type Tone } from "./emoji.ts";
+import { CATEGORIES, standIn, withTone, type Drawing, type Emoji, type Tone } from "./emoji.ts";
 import { buildIndex, search } from "./search.ts";
-import { cellKey, gridOf, move, selectionIn, type CellKey, type Move, type Section, type SectionId } from "./rows.ts";
+import { COLUMNS, cellKey, gridOf, move, selectionIn, type CellKey, type Move, type Section, type SectionId } from "./rows.ts";
 import { EmojiSearchField } from "./emojiSearchField.tsx";
-import { CELL, COLUMNS, EmojiGrid, HEADER, type Density } from "./emojiGrid.tsx";
+import { CELL, EmojiGrid, HEADER } from "./emojiGrid.tsx";
 import { EmojiCategoryBar } from "./emojiCategoryBar.tsx";
 import { EmojiFooter, TONE_SAMPLE, type OpenTones } from "./emojiFooter.tsx";
 import { useEmojiPicker } from "./useEmojiPicker.ts";
@@ -33,9 +33,6 @@ export type ToneChoice = "default" | "emoji" | "both";
 // Constants.
 //
 
-/** The frequently used emoji shown: two rows. */
-const FREQUENT_ROWS = 2;
-
 /** How far under the list's top a category's header lands, its text clear of the fade there. */
 const FADE_CLEARANCE = 20;
 
@@ -49,13 +46,11 @@ const PAGE_ROWS = 6;
 interface EmojiPickerProps {
   /** The search it opens with (a picture of a search); none. */
   readonly defaultQuery?: string;
-  readonly density: Density;
   readonly toneChoice: ToneChoice;
   readonly categoryPlace: "top" | "bottom";
   /** After an insert: the panel closes, or stays for another. */
   readonly afterInsert: "close" | "stay";
-  /** Draws the emoji with the font; otherwise stand-ins (emojiGrid.tsx). */
-  readonly shouldDrawGlyphs: boolean;
+  readonly drawing: Drawing;
   /** Its search field takes the keyboard as it appears (not in a canvas picture). */
   readonly shouldAutoFocus?: boolean;
   /** Opens with the tones shown: the selected emoji's, or the default's where there are no
@@ -79,8 +74,10 @@ interface EmojiPickerProps {
 // Style.
 //
 
+// Its width: the grid's eight cells, 8 points either side, and its hairline border.
 const Surface = tiwi(Column)`
-  h-[372px]
+  w-[337px]
+  h-[412px]
   rounded-xl
   corner-continuous
   bg-surface-1
@@ -90,21 +87,15 @@ const Surface = tiwi(Column)`
   dark:border-line-2
   shadow-menu
   overflow-hidden
-
-  ${{
-    density: {
-      roomy: `w-[336px]`,
-      regular: `w-[340px]`,
-      dense: `w-[336px]`,
-    },
-  }}
 `;
 
+// The search's sides are those of the grid's outer cells (the owner, 2026-12-23: "I'd like to try
+// with its sides aligned with the selected emoji bounding boxes").
 const SearchArea = tiwi.view`
   shrink-0
-  px-2.5
-  pt-2.5
-  pb-1.5
+  px-2
+  pt-2
+  pb-1
 `;
 
 const Empty = tiwi(Column)`
@@ -124,7 +115,7 @@ const EmptyText = tiwi.text`
 //
 
 export const EmojiPicker: FC<EmojiPickerProps> = props => {
-  const { defaultQuery, density, toneChoice, categoryPlace, afterInsert, shouldDrawGlyphs, shouldAutoFocus, isInitiallyShowingTones, anchor, side = "bottom", isModal, testID, onInsert, onClose } = props;
+  const { defaultQuery, toneChoice, categoryPlace, afterInsert, drawing, shouldAutoFocus, isInitiallyShowingTones, anchor, side = "bottom", isModal, testID, onInsert, onClose } = props;
   const { catalog, frequent, uses, defaultTone, tones: chosenTones, insert, setDefaultTone } = useEmojiPicker(onInsert);
   const { direction } = useLocale();
   const [query, setQuery] = useState(defaultQuery ?? "");
@@ -142,7 +133,6 @@ export const EmojiPicker: FC<EmojiPickerProps> = props => {
   // Where the list must show once the change that moves it is drawn.
   const toShow = useRef<"start" | { header: string } | { visible: string } | undefined>(undefined);
 
-  const columns = COLUMNS[density];
   const index = useMemo(() => buildIndex(catalog), [catalog]);
   const toneOf = (emoji: Emoji): Tone => {
     if (!emoji.hasTones) {
@@ -154,12 +144,12 @@ export const EmojiPicker: FC<EmojiPickerProps> = props => {
   const sections: Section[] = query.trim() !== ""
     ? [{ id: "results", emoji: search(index, query, uses) }]
     : [
-      { id: "recent", emoji: frequent.slice(0, columns * FREQUENT_ROWS) },
+      { id: "recent", emoji: frequent },
       ...CATEGORIES.map((id) => ({ id, emoji: catalog.filter((e) => e.category === id) })),
     ];
   // The selection is a cell; when the grid no longer holds it (a new search), its first cell is.
   const selection = selectionIn(sections, selected);
-  const grid = gridOf(sections, columns, selection, {
+  const grid = gridOf(sections, COLUMNS, selection, {
     title: (id) => t.string`${select(id, {
       recent: "Frequently Used",
       smileys: "Smileys and Feelings",
@@ -173,7 +163,7 @@ export const EmojiPicker: FC<EmojiPickerProps> = props => {
       flags: "Flags",
       other: "",
     })}`,
-    glyph: (emoji) => (shouldDrawGlyphs ? withTone(emoji.text, toneOf(emoji)) : standIn(emoji.name, withTone(emoji.text, toneOf(emoji)))),
+    glyph: (emoji) => (drawing === "standIn" ? standIn(emoji.name, withTone(emoji.text, toneOf(emoji))) : withTone(emoji.text, toneOf(emoji))),
     label: (emoji) => emoji.name,
   });
   const current = selection !== undefined ? grid.places.get(selection)?.cell : undefined;
@@ -187,7 +177,7 @@ export const EmojiPicker: FC<EmojiPickerProps> = props => {
     if (typeof place === "object" && "header" in place) {
       // A list can center a row or bring it into view, not put it at its top: from the heights.
       const above = grid.records.slice(0, grid.records.findIndex((r) => r.key === place.header));
-      const y = above.reduce((sum, r) => sum + (r.isHeader ? HEADER : CELL[density]), 0);
+      const y = above.reduce((sum, r) => sum + (r.isHeader ? HEADER : CELL), 0);
       native.scrollTo(list.current, 0, Math.max(0, y - FADE_CLEARANCE));
     } else {
       native.show(list.current, place);
@@ -284,8 +274,8 @@ export const EmojiPicker: FC<EmojiPickerProps> = props => {
   const bar = (
     <EmojiCategoryBar
       label={t`Categories`}
-      sections={frequent.length > 0 ? ["recent", ...CATEGORIES] : CATEGORIES}
-      current={current && current.section !== "results" ? current.section : undefined}
+      hasRecent={frequent.length > 0}
+      current={current?.section}
       place={categoryPlace}
       testID={`${testID}-categories`}
       onSelect={onSelectSection}
@@ -298,7 +288,6 @@ export const EmojiPicker: FC<EmojiPickerProps> = props => {
       role="dialog"
       aria-label={t`Emoji`}
       testID={testID}
-      $density={density}
       onDismiss={onClose}
     >
       <SearchArea role="none">
@@ -306,7 +295,7 @@ export const EmojiPicker: FC<EmojiPickerProps> = props => {
       </SearchArea>
       {categoryPlace === "top" ? bar : null}
       {grid.records.length > 0 ? (
-        <EmojiGrid label={t`Emoji`} records={grid.records} density={density} shouldDrawGlyphs={shouldDrawGlyphs} listRef={list} testID={`${testID}-grid`} onPressCell={onPressCell} />
+        <EmojiGrid label={t`Emoji`} records={grid.records} drawing={drawing} listRef={list} testID={`${testID}-grid`} onPressCell={onPressCell} />
       ) : (
         <Empty role="status">
           <EmptyText><Tr>No Emoji Found</Tr></EmptyText>
@@ -317,7 +306,7 @@ export const EmojiPicker: FC<EmojiPickerProps> = props => {
         tones={openTones}
         defaultTone={defaultTone}
         hasDefaultTone={toneChoice !== "emoji"}
-        shouldDrawGlyphs={shouldDrawGlyphs}
+        drawing={drawing}
         testID={`${testID}-foot`}
         onPressTone={chooseTone}
         onOpenDefaultTone={() => setOpenTones({ emoji: TONE_SAMPLE, purpose: "default", tone: defaultTone })}

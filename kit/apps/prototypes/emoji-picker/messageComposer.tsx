@@ -11,8 +11,8 @@ import { native, type HostNode } from "@rouge-kit/react";
 import { faceSlightlySmiling } from "@rouge-kit/icons";
 import { Column, IconButton, Row } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
+import type { Drawing } from "./emoji.ts";
 import { EmojiPicker, type ToneChoice } from "./emojiPicker.tsx";
-import type { Density } from "./emojiGrid.tsx";
 
 //
 // Constants.
@@ -27,10 +27,9 @@ const OPEN_KEYS = ["Ctrl+Mod+Space"];
 
 interface MessageComposerProps {
   readonly defaultText: string;
-  readonly density: Density;
   readonly toneChoice: ToneChoice;
   readonly afterInsert: "close" | "stay";
-  readonly shouldDrawGlyphs: boolean;
+  readonly drawing: Drawing;
   /** Opens with the picker shown (a picture of it). */
   readonly isInitiallyOpen?: boolean;
   /** The picker holds the keyboard while open (not in a picture: emojiPicker.tsx). */
@@ -106,7 +105,7 @@ const Wrap = tiwi(Column)`
 //
 
 export const MessageComposer: FC<MessageComposerProps> = props => {
-  const { defaultText, density, toneChoice, afterInsert, shouldDrawGlyphs, isInitiallyOpen, isModal, pickerSide, testID } = props;
+  const { defaultText, toneChoice, afterInsert, drawing, isInitiallyOpen, isModal, pickerSide, testID } = props;
   const [text, setText] = useState(defaultText);
   const [isOpen, setOpen] = useState(isInitiallyOpen ?? false);
   const input = useRef<HostNode>(null);
@@ -145,11 +144,10 @@ export const MessageComposer: FC<MessageComposerProps> = props => {
       </Layout>
       {isOpen ? (
         <EmojiPicker
-          density={density}
           toneChoice={toneChoice}
           categoryPlace="bottom"
           afterInsert={afterInsert}
-          shouldDrawGlyphs={shouldDrawGlyphs}
+          drawing={drawing}
           shouldAutoFocus
           anchor={caret}
           side={pickerSide}

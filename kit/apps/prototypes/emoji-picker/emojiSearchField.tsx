@@ -39,8 +39,8 @@ interface EmojiSearchFieldProps {
 const Layout = tiwi(Row)`
   items-center
   shrink-0
-  h-7
-  gap-1.5
+  h-8
+  gap-2
   px-2
   rounded-md
   corner-continuous
@@ -75,7 +75,7 @@ export const EmojiSearchField: FC<EmojiSearchFieldProps> = props => {
 
   return (
     <Layout role="none">
-      <Icon icon={search} size={14} stroke={1.75} />
+      <Icon icon={search} size={16} stroke={1.75} />
       <Input
         ref={input}
         role="textbox"
