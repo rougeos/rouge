@@ -373,7 +373,7 @@ pub(crate) fn report() -> Value {
         // The wait for the frame that handled the input, and the part of its update before.
         st.insert("input-frame".into(), spread(ms.iter().filter_map(|m| Some(m.frame? - input_at(m))).collect()));
         st.insert("frame-ui".into(), spread(ms.iter().filter_map(|m| Some(m.ui - m.frame?)).collect()));
-        // The interface thread's own frame, for inputs whose followers it moved (`follow`).
+        // The interface thread's own frame, for inputs whose dragged element it moved (draggable.rs).
         st.insert("input-followed".into(), spread(ms.iter().filter_map(|m| Some(m.followed? - input_at(m))).collect()));
         json!({
             "inputs": ms.len(),
