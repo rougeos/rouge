@@ -3,7 +3,8 @@
     python3 tests/player.py TARGET_DIR
 
 TARGET_DIR holds kit-system and kit-system-fake-player (cargo's release folder). Prints one PASS or
-FAIL line a case, and exits non-zero on any FAIL. The cases: no bus, the bus found with no address
+FAIL line a case, and exits non-zero on any FAIL. The cases: no bus, one that cannot be followed,
+the bus found with no address
 given, no player, one, two (the last to start playing shown), the shown one ending, the writes
 (done, pressed on another player, refused in the player's words, one the player cannot do, in order
 behind a slow one), a player that never answers (a read and a write, each bounded), text of any
@@ -186,6 +187,29 @@ try:
     line = out.json()
     report(line == {"source": SOURCE, "write": 1, "result": "unavailable"}, "no-bus-write", json.dumps(line))
     helper.stdin.close(); helper.wait(2)
+
+    # A bus that lets nobody follow it: nothing is known, and a watch of the artwork and a write are
+    # answered as with no bus.
+    config = os.path.join(state, "deaf.conf")
+    with open(config, "w") as f:
+        f.write(f"""<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig><type>session</type><listen>unix:path={state}/deaf</listen><policy context="default">
+<allow send_destination="*"/><allow own="*"/>
+<deny send_destination="org.freedesktop.DBus" send_interface="org.freedesktop.DBus" send_member="AddMatch"/>
+</policy></busconfig>""")
+    deaf = subprocess.run(["dbus-daemon", f"--config-file={config}", "--fork", "--print-address=1", "--print-pid=1"],
+                          capture_output=True, text=True, check=True)
+    helper, out = start_helper({"DBUS_SESSION_BUS_ADDRESS": f"unix:path={state}/deaf"})
+    first, line = out.json(), out.json()
+    send(helper, {"watch": ["player.artwork"]})
+    send(helper, {"watch": []})
+    send(helper, {"write": SOURCE, "id": 1, "value": {"action": "play", "player": 1}})
+    lines = [line, out.json(), out.json()]
+    report(lines == [{"source": SOURCE, "state": "unknown"}, {"source": "player.artwork", "state": "noService"},
+                     {"source": SOURCE, "write": 1, "result": "unavailable"}], "no-subscription", json.dumps(lines))
+    helper.stdin.close(); helper.wait(2)
+    os.kill(int(deaf.stdout.split()[1]), signal.SIGTERM)
 
     # No address given: the bus in the session's runtime folder, as zbus finds it.
     helper, out = start_helper({"XDG_RUNTIME_DIR": state}, drop=("DBUS_SESSION_BUS_ADDRESS",))

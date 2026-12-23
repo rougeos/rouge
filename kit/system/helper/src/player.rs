@@ -39,7 +39,7 @@ use std::time::Duration;
 use futures_lite::StreamExt;
 use kit_artwork::song::{Digest, song};
 use serde_json::{Value as Json, json};
-use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot;
 use tokio::time::Instant;
 use zbus::message::Type as MessageType;
@@ -102,7 +102,7 @@ enum Event {
 
 /// Writes the source's state, and again at each change, until the input ends or the bus goes.
 pub async fn run() {
-    let (tx, mut rx) = unbounded_channel::<Event>();
+    let (tx, rx) = unbounded_channel::<Event>();
     crate::input::spawn(
         {
             let tx = tx.clone();
@@ -121,34 +121,16 @@ pub async fn run() {
         Err(e) => {
             eprintln!("kit-system: player: no session bus: {e}");
             lines::send(&json!({ "source": SOURCE, "state": "noService" }));
-            // Nothing to write to: each write is unavailable, until the input ends.
-            while let Some(event) = rx.recv().await {
-                match event {
-                    Event::Input(line) if artwork::is_watched(&line).is_some() => {
-                        lines::send(&json!({ "source": artwork::SOURCE, "state": "noService" }));
-                    }
-                    Event::Input(line) => {
-                        let id = serde_json::from_slice::<Json>(&line).ok().and_then(|o| o["id"].as_u64());
-                        lines::send(&answer(id, json!({ "result": "unavailable" })));
-                    }
-                    Event::InputEnded => return,
-                    _ => {}
-                }
-            }
-            return;
+            return with_no_players(rx).await;
         }
     };
     if let Err(e) = subscribe(&conn, &tx).await {
         eprintln!("kit-system: player: cannot subscribe: {e}");
         lines::send(&json!({ "source": SOURCE, "state": "unknown" }));
-        while let Some(event) = rx.recv().await {
-            if let Event::InputEnded = event {
-                return;
-            }
-        }
-        return;
+        return with_no_players(rx).await;
     }
 
+    let mut rx = rx;
     let mut model = Model::default();
     // The players being read, and those of them that said something meanwhile: a read's answer and
     // a change can reach this loop in another order than the player sent them, so such a player is
@@ -307,6 +289,25 @@ pub async fn run() {
                 }
                 None => writes.take(&line, &model),
             },
+        }
+    }
+}
+
+/// With no player to be known, until the input ends: a watch of the artwork is told that there is
+/// no service, and each write is unavailable.
+async fn with_no_players(mut rx: UnboundedReceiver<Event>) {
+    while let Some(event) = rx.recv().await {
+        match event {
+            Event::Input(line) => match artwork::is_watched(&line) {
+                Some(true) => lines::send(&json!({ "source": artwork::SOURCE, "state": "noService" })),
+                Some(false) => {}
+                None => {
+                    let id = serde_json::from_slice::<Json>(&line).ok().and_then(|o| o["id"].as_u64());
+                    lines::send(&answer(id, json!({ "result": "unavailable" })));
+                }
+            },
+            Event::InputEnded => return,
+            _ => {}
         }
     }
 }
