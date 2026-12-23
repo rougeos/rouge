@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T07:27Z
+updated: 2026-12-23T08:12Z
 ---
 
 ## Goal
@@ -37,9 +37,9 @@ The canvas's own list and the Messages prototype do not use the Sidebar; a fade 
 
 ## Done when
 
-- [ ] The fade is the Sidebar's behaviour; the prop is gone; a caller's own top padding is taken over by the Sidebar
-- [ ] The Tasks app's first-row alignment (T150) holds, shown by its check
-- [ ] A design round with the owner on the Tasks app and the Files prototype with the fade, before the checks
+- [x] The fade is the Sidebar's behaviour; the prop is gone; a caller's own top padding is taken over by the Sidebar
+- [x] The Tasks app's first-row alignment (T150) holds, shown by its check
+- [x] A design round with the owner on the Tasks app and the Files prototype with the fade, before the checks
 - [ ] Pictures and the behaviour checks that read sidebar positions brought to the new values, each argued; changes.md; the apps coordinator told
 
 ## Log
@@ -79,3 +79,25 @@ The canvas's own list and the Messages prototype do not use the Sidebar; a fade 
   - The proof waiting in line is of the commit before it; its id is 20261223-072153-ab7a (the entry above has it wrapped in a stray word).
 - 2026-12-23T07:27Z The apps coordinator agrees to the Files change on this branch and asks that the sidebar's alignment be checked. Files' own check (files-home) now reads it on the real app, in a commit of its own: the sidebar's list against the content card's top line.
   - Not run yet: it needs Linux, and the first run to have it is the workflow run.
+- 2026-12-23T07:35Z On the coordinator's word (07:35Z), T649's fix to one test file rides on this branch's workflow run. After the remote proof is read: merge main, then kit/t649-hold-home (0ec1be09), push, and hand over that head.
+  - Waiting on the remote proof, in line since 07:21Z.
+- 2026-12-23T08:08Z The remote proof (20261223-072153-ab7a, on 9ecb1198) is read.
+  - This change's checks pass at scale 1 and 2: 40 of 40 in the fade part each time. The Tasks app's checks pass, 118 of 118, with its first row level with the list's (51 and 51). The pictures suite passes, 726.
+  - With the old values put back they fail as they should: 7 in the fade part at each scale, and the Tasks app's first-row check (44 against 51).
+  - Two failures, neither from this branch: the Files app's unit test and files-home both stop where they make file names that are not valid text, which that machine's shared folder does not keep (kit/docs/remote.md). My job did not set FILES_TEST_ROOT. The files-home checks after that point did not run.
+  - scroll-points and window-size.ours were UNJUDGED: no compositor there. The workflow judges them.
+  - Main and kit/t649-hold-home are merged; one conflict, in changes.md, both sides kept. Type checks of kit and Files pass on the merged head, 5f9ec02a, pushed.
+  - Still to do: the workflow run on that head, then a look at its pictures.
+- 2026-12-23T08:08Z checked: The fade is the Sidebar's behaviour; the prop is gone; a caller's own top padding is taken over by the Sidebar
+- 2026-12-23T08:08Z checked: The Tasks app's first-row alignment (T150) holds, shown by its check
+- 2026-12-23T08:08Z checked: A design round with the owner on the Tasks app and the Files prototype with the fade, before the checks
+- 2026-12-23T08:10Z The fade's cost while scrolling, read from the remote proof (scroll_fade.py, scale 1, software painter, 2 rounds, on a loaded machine). Processor time per frame, all threads added up, so not the time a frame takes:
+  - With the fade 18.31 ms (148 frames), without 14.37 ms (151 frames): 3.94 ms more, 27%. Of that, 3.04 ms is the painter's threads and 0.90 ms the main thread.
+  - It does not settle what a sidebar pays. It compares two plain scrollers of solid black, since no sidebar without the fade is left to compare with; 2 rounds are few; scale 2 was not run; and the GPU painter has never been measured.
+  - Both sides are about ten times what T149 measured on a sidebar on 2026-12-18 (1.74 against 1.55 ms at scale 1, 2.38 against 1.40 ms at scale 2). Why is not known: the scroller, the page around it, the machine's load and the renderer have all changed since.
+  - The workflow run of 5f9ec02a (51283217446) was started by the coordinator and is queued; nothing is pushed until it is read.
+- 2026-12-23T08:12Z On the coordinator's word: one remote job measures what the fade costs a real sidebar (20261223-081143-6f3d, on 5f9ec02a, eleventh in line).
+  - Three equal sidebars in windows, one with the fade and two without; the second one without shows the noise. 12 alternating rounds each, at scale 1 and 2.
+  - It gives each frame's own time (update and encode) and the processor time over all threads. The change that takes the fade out is in the job's copy only.
+  - The GPU painter is left out: a figure in ms needs Rust that is not on main, so a compile on the Mac. What needs none is the whole machine's GPU use, too coarse for a difference this small.
+  - It does not hold the landing (the coordinator).

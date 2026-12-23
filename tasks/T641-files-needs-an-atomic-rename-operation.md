@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename (kit agent)
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:26Z
+updated: 2026-12-23T07:42Z
 parent: T638
 ---
 
@@ -68,3 +68,10 @@ OS confirmed renameat2 with RENAME_NOREPLACE in a real account. Preserve Linux f
   - macOS: the same name given twice. The Mac's call succeeds there and changes nothing, where Linux answers that the name exists; the operation now answers exists on both. A second hard link of one file answers exists on both already (one allowed call on this Mac, on files made for it and removed).
   - The compiler's message: the suspect is a variant called From in the operation's own enum. It is renamed, the expected text is untouched, and the job runs the check with and without such a variant to prove it.
 - 2026-12-23T07:26Z The Files work (T635) asked for a Linux native module of this branch: none is kept from the jobs. It will be told when the Linux job of 4c0823d3c has passed; that job is waiting in the remote machine's line (place 7 of 11).
+- 2026-12-23T07:41Z Both failures of run 51269757563 are explained and fixed; the head for the next hosted run is 4c0823d3c. Remote job 20261223-071843-1151 passed (arm64).
+  - The compiler's message: a variant called From in the operation's enum caused it. With it the check fails 3 of 3, without it it passes 3 of 3, and one unused enum with such a variant brings the failure back. The expected text is untouched.
+  - The same job: the workflow's four crates 230 passed, 0 failed, 10 ignored; the package's tests 12 of 12.
+  - Still open: the Mac's answer for the same name twice is fixed but has not run on a Mac; the hosted run shows it.
+- 2026-12-23T07:42Z The head is now db282428f, not 4c0823d3c: main had moved and conflicted in two files, merged with both sides kept. The operation's code is unchanged. Remote job 20261223-074206-71e8 checks the new head: the four crates, the package, and the whole workspace's npm test.
+- 2026-12-23T07:42Z Both failures of the first hosted run are explained and fixed (db282428f, on the newest main). Its full run is going: both processors and macOS.
+- 2026-12-23T07:42Z The kit coordinator started the full hosted run on db282428f (both processors and macOS). The queued remote job 20261223-074206-71e8 is stopped at their word: it would show less, later. Nothing is pushed until the run is read.

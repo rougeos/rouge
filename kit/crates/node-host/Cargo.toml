@@ -11,7 +11,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 kit-core.workspace = true
-# The autocorrect rule's dev setting (src/lib.rs, `dev_autocorrect_variant`; T343).
+# The autocorrect rule's dev setting (src/lib.rs, `dev_autocorrect_stand_in`; T343).
 kit-autocorrect.workspace = true
 # The one line that chooses the renderer backend.
 kit-backend-rune.workspace = true

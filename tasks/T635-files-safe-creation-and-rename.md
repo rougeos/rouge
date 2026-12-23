@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T07:43Z
+updated: 2026-12-23T08:10Z
 parent: T117
 ---
 
@@ -73,3 +73,9 @@ Use generated fixtures only. Keep the visible interaction in its own design roun
 - 2026-12-23T07:43Z Integrated T641 db282428f on the Files operations branch in signed commit 736028b32. Its difference from the Kit candidate is limited to the Files cache, tests and package declaration. The focused typecheck and whitespace checks passed.
   - The pushed branch matched the signed head. Remote job 20261223-074305-4b8f started at 07:43:05 UTC to exercise the three real operations with disposable Linux fixtures. No hosted workflow was requested.
 - 2026-12-23T07:43Z The first status read at 07:43 UTC put this run seventh of seven in the queue. The remote job uses the container’s temporary storage to preserve non-UTF-8 names, with cleanup on exit.
+- 2026-12-23T07:48Z The Linux run is still queued five minutes after submission. It moved from seventh to sixth at 07:48 UTC. Continuing the Files controller and panel staging meanwhile.
+- 2026-12-23T07:55Z At 07:55:07 UTC the Linux operation checks had waited twelve minutes, still sixth in a queue of ten. The run has not started. Asked the Apps coordinator once at the bounded check and left the existing job in place.
+- 2026-12-23T07:56Z The Apps coordinator confirmed one more check at 08:10 UTC. Keeping the same remote job. The queue is the current bottleneck.
+- 2026-12-23T08:10Z The 08:10:01 UTC check found the same Linux job first of nine, still waiting after 26 minutes 55 seconds. No result yet. Sent the Apps coordinator the queue status and left the job in place.
+- 2026-12-23T08:10Z One check of the current job at 08:23 UTC. It has moved from sixth in the queue to first. While it waits the agent is staging the shared panel for T659.
+- 2026-12-23T08:10Z The coordinator requested the next status read at 08:23 UTC. One read is scheduled on the existing job while work continues on the chooser.

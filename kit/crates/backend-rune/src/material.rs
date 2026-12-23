@@ -250,7 +250,6 @@ pub(crate) fn report() -> serde_json::Value {
 
 #[cfg(target_os = "linux")]
 mod wl {
-    use std::cell::RefCell;
     use std::ptr::NonNull;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
@@ -259,6 +258,8 @@ mod wl {
     use wayland_client::globals::{GlobalListContents, registry_queue_init};
     use wayland_client::protocol::{wl_compositor::WlCompositor, wl_region::WlRegion, wl_registry, wl_surface::WlSurface};
     use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, delegate_noop};
+
+    use crate::shape::Held;
 
     #[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
     mod proto {
@@ -330,7 +331,7 @@ mod wl {
     }
 
     thread_local! {
-        static MARKED: RefCell<Option<Marked>> = const { RefCell::new(None) };
+        static MARKED: Held<Marked> = const { Held::new() };
         /// Made once: none when the window's connection could not give us the objects.
         static GAVE_UP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     }
@@ -369,7 +370,10 @@ mod wl {
                 .spawn(move || {
                     while !stopped.load(Ordering::Acquire) {
                         if queue.blocking_dispatch(&mut answer).is_err() {
-                            break;
+                            // The connection is lost, and the renderer closes its display about
+                            // now: the queue is not destroyed on it (shape.rs, `Held`).
+                            std::mem::forget(queue);
+                            return;
                         }
                     }
                 })
