@@ -29,6 +29,10 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. `kit-react package` refuses an id of ours that has not exactly three parts** (T656, T661):
+  `com.rougeos.<Name>`. Another installed app could take the bus name of a longer one. Starting such
+  an app is as before, and so is packaging another author's app.
+
 - **New. `kit-react package`: the folder an app's Flatpak is made from** (T656, D402, D406;
   [making-an-app.md](making-an-app.md#packaging-it)). It builds the app, writes the folder from the
   app's `package.json` and checks it. It installs and signs nothing.

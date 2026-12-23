@@ -18,7 +18,7 @@
 // with the declaration; a folder that fails is removed.
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
-import { DECLARED_FIELDS, readDeclaration } from "./declaration.mjs";
+import { APP_ID_NAMESPACE, DECLARED_FIELDS, readDeclaration } from "./declaration.mjs";
 import { mimeTypes, oneLine } from "./service-files.mjs";
 
 /** The architectures an app is packaged for, as Flatpak names them. */
@@ -75,6 +75,12 @@ function readApp(dir) {
   const pkg = JSON.parse(readFileSync(file, "utf8"));
   const decl = readDeclaration(dir);
   if (!decl.id) throw new Error(`${file}: kit.id is missing`);
+  // Flatpak lets an installed app take any name on the bus that begins with its own id and a dot
+  // (seen with 1.18.6, T661), and refuses an id of fewer than three parts. So no app can take the
+  // name of one whose id has exactly three. Another author's longer id is the store's to judge.
+  if (decl.id.startsWith(`${APP_ID_NAMESPACE}.`) && decl.id.split(".").length !== 3) {
+    throw new Error(`${file}: kit.id ${decl.id}: an id of ours has exactly three parts, ${APP_ID_NAMESPACE}.<Name>: another installed app could take the name of a longer one`);
+  }
   if (pkg.kit.permissions !== undefined) throw new Error(`${file}: kit.permissions: no permission can be declared yet; an app gets its window and the graphics card (D184)`);
   for (const key of Object.keys(pkg.kit)) {
     if (!DECLARED_FIELDS.includes(key)) throw new Error(`${file}: kit.${key} is not a field of the declaration (${DECLARED_FIELDS.join(", ")})`);
