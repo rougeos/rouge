@@ -5,7 +5,7 @@ status: queued
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:59Z
+updated: 2026-12-23T15:31Z
 ---
 
 ## Goal
@@ -42,3 +42,22 @@ What must hold: a script error in one surface leaves the others standing, a surf
 - 2026-12-23T12:55Z The memory job is written, not sent: 1, 2, 3 and 5 surfaces in one process, beside one process each, on both painters; then five with four removed.
   - It uses a trial of several surfaces that has never been compiled. It goes after T668's and T762's jobs.
 - 2026-12-23T13:59Z The memory job is in the line (20261223-135909-1a90).
+- 2026-12-23T14:51Z On it again. The memory job has passed (20261223-135909-1a90), but its figures are not reported yet: it does not show that every surface was on the screen.
+  - Its two painter columns are one and the same: on Linux a desktop surface is always drawn by the GPU path, which is software in that container.
+  - A second, shorter job looks at the display itself, and runs the parts as separate programs at the same time.
+- 2026-12-23T15:04Z The design is written while the memory job waits, and nothing is built: one tree with several roots, and what a window will need that a surface does not. It is committed on the task's branch, not pushed: section 1, the memory, is still empty.
+  - The second memory job failed at its first reading, a fault of the script. It is corrected and sent again: 20261223-150114-a036, 13th in the line at 15:06Z.
+- 2026-12-23T15:05Z The coordinator's rulings (#6581):
+  - A changed `name`, or a `keyboard` going to or from `onPress`, replaces the surface right away: closed and made again in one commit, its content kept in the tree. It goes into the docs and gets a check.
+  - `useDisplayScale` for each surface belongs to this task.
+  - Both are in the design. The coordinator reads it once the memory numbers are in.
+- 2026-12-23T15:30Z The memory is measured (job 20261223-150114-a036, passed), and the design has it: kit/t808-surfaces at 8d7475c22, section 1.
+  - Five surfaces in one program take 276 MB; as five programs, 826 MB (proportional set size, median of 3 runs).
+  - One, two, three and five surfaces: 245, 246, 257 and 276 MB in one program; 243, 384, 526 and 826 MB as programs of their own.
+  - A further surface costs about 8 MB in the same program, about 146 MB as its own.
+  - Four taken away give back 4 MB hidden and 7 MB closed, of the 31 MB they had added.
+  - Measured on the build machine with software drawing and small surfaces, each surface seen on the display before each reading. The graphics card on the test PC is still to be measured.
+  - Nothing is built. Waiting for the kit coordinator to read the design before step 1.
+- 2026-12-23T15:31Z The coordinator has read the design and approved it at 8d7475c22 (#6764). Step 1 starts: the tree shared, with one surface as today, on top of the renderer pin's branch (c6e9280d2).
+  - An unmounted surface stays hidden under its name, as today; step 2 measures it and may change it.
+  - Two additions to the design: a window's node is a root of the shared tree from the start, and step 2 measures how long one part's update holds up another's animation.

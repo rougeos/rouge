@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-23T14:16Z
+updated: 2026-12-23T15:24Z
 ---
 
 ## Goal
@@ -245,3 +245,20 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
   - Node tests of the panel and the helper's call: 62 of 62, three times; types clean; all window checks of Quick Look pass; every canvas snapshot was drawn with no failure
   - The seven pictures of the panel were looked at in light and dark, at scale 1: right
   - In these checks a stand-in gives the pictures; the real helper in a running app comes with the measure
+- 2026-12-23T14:51Z On it again for the night
+  - The trial of the measure failed before the app started: its packing ran esbuild through Node, and on Linux that file is a program. Not the space, not the panel
+  - Mended (e5bc632ac) and in the build machine's line again (20261223-145122-537f), 4th of 4
+  - The trial now also covers a window that loses the keyboard, with a stand-in for the compositor's answers, and a run with no keys
+- 2026-12-23T15:01Z The second trial packed the bundle well and stopped at its own photos: the container has no numpy. The app has not started yet
+  - The photos are now made with Pillow alone; third trial in the line (20261223-150055-1966)
+  - The watch on the keyboard was tried alone against a stand-in for the compositor's answers: it tells the loss at the right second
+- 2026-12-23T15:13Z Main is merged with the display's scale on it: 88b08fe2e, given to the coordinator for the next joint run
+  - Two conflicts, both additions side by side; 296 Node tests pass on the merged tree, types clean for the framework and Files
+  - The x86_64 module for the lab comes from the joint run 51351437019; it also holds T625's native code, not on main: the table says so
+  - The trial now runs at the merged head (20261223-151039-2174) and also gives the bundle's JavaScript
+- 2026-12-23T15:17Z Found by T650's agent in off-screen pictures: the panel shown again while the last one still leaves draws both for a moment
+  - The framework has nothing for it: a removed element is drawn until its exit ends, and the new one knows nothing of it (read, not run)
+  - On main there is no exit yet, so no fault today. It becomes a third real-window check, with its mend inside the panel, once the owner says the motion is right
+- 2026-12-23T15:24Z The fourth trial of the measure stopped in its packing after 47 s: my own new line failed where no native code differs. Mended (0f69ad8f5), tried with and without a difference
+  - The build machine has no room for the next one now (14 GB free, 15 needed): it is started as soon as there is
+  - The app has not started in any trial yet, so the measure is not proven and the lab has no bundle
