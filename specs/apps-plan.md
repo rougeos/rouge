@@ -66,7 +66,7 @@ These are candidate first versions. Quick Look in Files comes before the standal
 - App Store (T508) starts with a catalog entry and its permissions. Try the installed list, app details, current access and catalog refresh from OS T807. Kit T817 covers reading service replies and progress for the Store and Settings. Coordinate the source and installation boundary with OS (T516). T782 compares requests with the access the system would grant.
 - Task Manager (T506) starts with running apps and their resource use. T787 asks how it ships. Kit T788 covers read-only readings. Review actions separately.
 - Notes (T496) starts with editing in a local library, synchronous updates and reopening after restart. Kit T791 covers a resizable editor and caret restoration.
-- Settings storage (T802) shows what uses space by app, file and user, with OS accounting in T803. T813 reconciles those readings for the account breakdown, largest apps and largest files, including when some readings are missing. Coordinate the Storage pane with Kit T372.
+- Settings storage (T802) shows what uses space by app, file and user, with OS accounting in T803. T813 calculates the account breakdown and ranks apps and files. T831 checks which categories have complete readings and distinguishes an account installation from the copy in the system image. Keep shared runtimes and unmatched usage separate. Coordinate the Storage pane with Kit T372.
 - Settings (T498) connects battery and power status to the layout Kit is designing in T372. T793 covers a subscription race when the pane reopens.
 - Onboarding (T497) derives the next question from saved answers and explicit skips. Coordinate the sign-in boundary with OS.
 
