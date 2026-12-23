@@ -232,6 +232,28 @@ shares no build with the renderer.
     A window the person moved stays where they put it, even behind the strip (whether it should
     move too is the owner's question), and a window still inside gets nothing. Nothing moves back
     when a zone shrinks or goes.
+- **An app drawn smaller, a trial** (T761, decision D235; `src/app_scale.rs`). Off: nothing is scaled
+  unless `--trial-app-scale APPID=F` names an app (F from 0.5 to 1; the decision's is 0.75).
+  - The app keeps its own points: it opens at the size it wants and is told a scale of F times the
+    screen's. Its window is that many times smaller in ours. A buffer drawn at the scale told covers
+    its pixels one for one, so an app that draws at any scale (GTK 4) is as sharp as by itself. One
+    that knows whole scales only (GTK 3) is shrunk, smoothed.
+  - F is moved to the nearest the protocol can say, in 120ths of a scale: at 1.25, 0.75 is told and
+    drawn as 113/150.
+  - All of it is converted at the window's edge: sizes asked and answered, the least and largest
+    size, bounds, the geometry, popups' places and the area they are kept in, the pointer, scroll
+    distances (a wheel's steps are left as they are) and gestures. Inside the compositor a window is
+    in our points as any other. Smithay's client scale (`set_client_scale`) is not used: it leaves
+    out xdg-shell and the fractional scale, and rounds a surface to whole points of ours.
+  - The factor belongs to the client: every window and popup of a named app's connection has it. It is
+    taken when the app id is set, before the first configure.
+  - Filling windows (maximized, fullscreen) are asked for a size rounded up; what is over, less
+    than a point, is cut at the area's edge.
+  - `windows` on the control socket gives `factor`, and `own`: the size in the app's points.
+  - Not done: a touch screen and text input (the compositor has neither yet; each needs its places
+    converted with the factor, at the same edge), pointer constraints (not offered), the corners of
+    a scaled window with a server frame on the software renderer (left square), and which apps are
+    to be scaled (a rule shared with T755).
 - **The hand-over from the start-up picture** ([spec 35](../../specs/35-early-picture.md)
   section 3). The DRM device is opened without resetting its connectors
   (`DrmDevice::new(fd, false)`). The connector keeps the CRTC already driving it. Nothing is
@@ -870,7 +892,7 @@ shares no build with the renderer.
   | Request | Answer |
   | --- | --- |
   | `{"cmd":"info"}` | pid, Wayland socket, backend and renderer, output (name, size, refresh, scale), whether dmabuf is offered, `grabs` (whether the pointer and the keyboard are grabbed) |
-  | `{"cmd":"windows"}` | each window: id, title, app id, mapped, x, y, width, height, focused, `untouched` (nobody has moved or resized it since it was placed: a change of scale places it again) |
+  | `{"cmd":"windows"}` | each window: id, title, app id, mapped, x, y, width, height, focused, `factor` and `own` (an app drawn smaller, above: its factor, 1 for any other, and its size in its own points), `untouched` (nobody has moved or resized it since it was placed: a change of scale places it again) |
   | `{"cmd":"picture"}` | a header line `{"ok":true,"width":W,"height":H,"bytes":N}`, then the output as a PNG of N bytes; the client writes it where it wants |
   | `{"cmd":"display_properties"}` | Read only (T537; `src/display_props.rs`): `connectors`, each with its `name` (as `Interface-N`), `id`, `state`, `size_mm`, `properties` (each `name`, `kind`: boolean, range, signed range, enum, bitmask, blob or an object's kind; its `value`; the `range` of a range, the `choices` of an enum; a blob by its `size` only; `mutable` and `atomic`), `edid` (decoded below; null without one) and `crtc` (the CRTC driving it, null when none: `id`, `ours` when the compositor drives it, its `properties`, and its `primary_plane` with `id`, `ours` and `properties`); and `active` (whether the session holds the screen now). No probe is forced and nothing is set. `edid`: `size`, `version`, `checksum_ok`, `input` (`digital`; from EDID 1.4 `bits_per_color` and `interface`), `srgb_default`, `chromaticity` (`red`, `green`, `blue`, `white` as CIE 1931 x and y, to 1/1024), and `extensions`: a CTA-861 one with its `blocks` (`colorimetry`: the wide colour spaces it takes, among BT2020RGB, BT2020YCC, DCI-P3, opRGB and the YCC ones; `hdr static metadata`: its `eotf` list, SDR, PQ or HLG, and `max_luminance_cd_m2`, `max_frame_average_cd_m2`, `min_luminance_cd_m2` when stated; `hdmi vendor`: `deep_color_bits_per_pixel`), any other by its `tag` only (DisplayID is not decoded); `error` for what a short or broken blob does not hold. Headless: `connectors` empty and `why` |
   | `{"cmd":"scale"}` | `outputs`: for each output its name, `scale`, `scale_120`, `way` (`exact` or `shrink`), `drawn_at` (the scale composed at and told to clients), `whole` (what whole-number clients are told), `way_note` (why the way in force is not the one asked, when it is not), `size` in pixels, `logical` size in points, `usable` (the area windows are placed in, the reserving pieces left out: x, y, width, height in points), `pointer` (where it is, in points), `steps` (each 25% step from 1 to 3 and the scale offered for it on this screen), the `default` and `why`, `physical_mm` and `internal` |
