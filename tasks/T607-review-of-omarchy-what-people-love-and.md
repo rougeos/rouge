@@ -5,7 +5,7 @@ status: in-progress
 owner: research agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T03:34Z
+updated: 2026-12-23T03:36Z
 ---
 
 ## Goal
@@ -97,3 +97,7 @@ No feature and no code comes out of this task. Its result is a question in the o
   - Reviews and articles: https://www.ssp.sh/blog/linux-omarchy-the-good-bad-and-fixable/ ; https://www.ssp.sh/blog/macbook-to-arch-linux-omarchy/ ; https://techaeris.com/2026/08/25/omarchy-quattro-review-year-linux-desktop/ ; https://techaeris.com/2026/12/15/omarchy-linux-theming/ ; https://jaspermacleod.bearblog.dev/omarchy-quattro-review/ ; https://world.hey.com/zwilke/one-week-on-omarcy-quattro-728a477d ; https://world.hey.com/merovex/omarchy-is-history-it-is-not-yet-a-paradigm-shift-0a434ae8 ; https://dev.to/fstrube/is-omarchy-any-good-3069 ; https://dev.to/guilherme44/why-i-traded-my-custom-opinionated-linux-for-omarchy-5i ; https://dev.to/vikkio88/omarcacca-2g8p ; https://vkhangpham.github.io/the-omarchy-experience/ ; https://scottspence.com/posts/switching-to-endeavouros-from-omarchy ; https://blog-hero.pages.dev/posts/2025-11-01-migrating-manjaro-kde-to-omarchy/ ; https://archbang.org/2025/09/27/omarchy-review-arch-linux-hyprland-iso/ ; https://akitaonrails.com/en/2025/08/29/new-omarchy-2-0-install/ ; https://www.layer3labs.io/guides/omarchy-explained ; https://tedium.co/2025/10/13/omarchy-linux-distro-commentary ; https://mjtsai.com/blog/2026/08/26/omarchy-and-omacom-foundation/ ; https://itsfoss.com/news/omarchy ; https://itsfoss.com/news/omarchy-ai-agent-focus.md ; https://cloudzy.com/de/blog/why-omarchy-is-hyped-and-hated/ ; https://www.starryhope.com/linux/omarchy-first-keys/ ; https://www.starryhope.com/linux/omarchy-floating-windows-dock/ ; https://0xcc.io/posts/omarchy-root-creds/
   - Threads: https://news.ycombinator.com/item?id=45001434 ; https://news.ycombinator.com/item?id=49499854 ; https://news.ycombinator.com/item?id=50671007 ; https://news.ycombinator.com/item?id=49900381 ; https://community.frame.work/t/omarchy-is-not-a-secure-distribution-and-should-be-taken-off-the-linux-installation-options/77363 ; https://discourse.nixos.org/t/omarchy-and-nixos/69851 ; https://forum.endeavouros.com/t/omarchy-and-updates-package-installs/82432 ; https://tildes.net/~tech/1we2 ; https://lemmy.world/comment/25786255 ; https://alternativeto.net/news/2026/11/omarchy-4-5-adds-floating-desktop-mode-apple-silicon-support-and-major-ai-agent-upgrades ; https://lunduke.substack.com/p/omarchy-20-released-arch-hyprland/comments
   - The research agent has finished; nothing was built and no file outside the board was changed. The question to the owner is the coordinator's to put.
+- 2026-12-23T03:36Z The coordinator, 2026-12-22: the review is in, as the six entries above; read by the coordinator, and the decisions and questions it cites checked against the index.
+  - One correction from the agent: the date it gave for version 4.0 in its first entry came from a search summary, not a page it read; it is unconfirmed.
+  - About 60 pages read, the project's own and independent ones; several sites refused automated reading and were not worked around, and no video was watched. Every figure about Omarchy is as those pages gave it.
+  - Nothing was built. The question is put to the owner.
