@@ -210,10 +210,6 @@ fn the_list_is_the_code() {
     lines(&new, 0, &mut text);
     text.push('\n');
     assert_eq!(serde_json::from_str::<Value>(&text).unwrap(), new);
-    // A job on another machine hands the list back this way.
-    if let Some(files) = std::env::var_os("KIT_JOB_FILES") {
-        std::fs::write(PathBuf::from(files).join("core.json"), &text).unwrap();
-    }
     let path = folder().join("core.json");
     let old = std::fs::read_to_string(&path).unwrap_or_default();
     let mode = std::env::var("KIT_INTERFACE").unwrap_or_default();
@@ -221,6 +217,11 @@ fn the_list_is_the_code() {
         let was: Value = serde_json::from_str(&old).unwrap_or_default();
         let fewer: Vec<_> = new["counts"].as_object().unwrap().iter().filter(|(k, n)| was["counts"][k.as_str()].as_u64() > n.as_u64()).map(|(k, n)| format!("{k}: {n}, {} before", was["counts"][k.as_str()])).collect();
         assert!(mode == "fewer" || fewer.is_empty(), "the list became shorter ({}): KIT_INTERFACE=fewer if that is meant", fewer.join("; "));
+        // A job on another machine hands the list back this way: only one that was asked for, and is not
+        // short, so that a run with a fault put in leaves none to commit.
+        if let Some(files) = std::env::var_os("KIT_JOB_FILES") {
+            std::fs::write(PathBuf::from(files).join("core.json"), &text).unwrap();
+        }
         std::fs::write(&path, text).unwrap();
         return;
     }
