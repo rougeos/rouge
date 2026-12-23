@@ -183,6 +183,7 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D521](D521-file-dialog-portal.md) | The shared desktop portal service handles Open and Save requests | decided | 2026-12-23 |
 | [D522](D522-preview-image-scale.md) | Preview uses one screen point per image pixel at 100% | decided | 2026-12-23 |
 | [D523](D523-task-manager-delivery.md) | Ship Task Manager with the desktop | decided | 2026-12-23 |
+| [D524](D524-files-transfer-lifetime.md) | Keep unfinished transfers visible in Files | decided | 2026-12-23 |
 
 ### Agents and safety
 
