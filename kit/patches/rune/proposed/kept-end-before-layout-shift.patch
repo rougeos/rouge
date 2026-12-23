@@ -1,0 +1,63 @@
+diff --git a/crates/rune-runtime/src/runtime/motion/tracks/scrolling.rs b/crates/rune-runtime/src/runtime/motion/tracks/scrolling.rs
+index 0542f706..8e7e87e9 100644
+--- a/crates/rune-runtime/src/runtime/motion/tracks/scrolling.rs
++++ b/crates/rune-runtime/src/runtime/motion/tracks/scrolling.rs
+@@ -287,6 +287,7 @@ impl RuntimeCore {
+             }
+             let id = self.tree.node(i).id;
+             let axes = self.tree.node(i).scroll_axes;
++            let laid_y = self.scroll.scrolls.get_mut(&id).and_then(|st| st.laid_y.take());
+             let shared_t_stop = self
+                 .scroll
+                 .scrolls
+@@ -377,15 +378,19 @@ impl RuntimeCore {
+                     let prev_max = st.max;
+                     st.max = overflow.max(0.0);
+                     // `El::keep_end_in_view`: at rest at its end, it stays at its end through a
+-                    // change of its extent, in this frame.
++                    // change of its extent, in this frame. Where it was is read before the layout
++                    // moved the offset with the rows (they wrap anew at another width): moved, a
++                    // list at its end reads as past it or short of it, and one short of its end
++                    // by as much as at it.
++                    let was_at = laid_y.filter(|&(_, to)| to == st.offset).map_or(st.offset, |(from, _)| from);
+                     if keep_end
+                         && !was_direct
+                         && matches!(st.mode, ScrollMode::Rest(_))
+                         && !st.coast_elastic[1]
+                         && prev_max.is_finite()
+                         && (st.max - prev_max).abs() > 1e-6
+-                        && st.offset >= prev_max - 1.0
+-                        && st.offset <= prev_max + 1e-6
++                        && was_at >= prev_max - 1.0
++                        && was_at <= prev_max + 1e-6
+                     {
+                         st.offset = st.max;
+                         st.note_source(crate::ScrollSource::Programmatic);
+diff --git a/crates/rune-runtime/src/runtime/scroll/offset.rs b/crates/rune-runtime/src/runtime/scroll/offset.rs
+index 4a24d7d2..6a9896f4 100644
+--- a/crates/rune-runtime/src/runtime/scroll/offset.rs
++++ b/crates/rune-runtime/src/runtime/scroll/offset.rs
+@@ -547,6 +547,8 @@ impl ScrollState {
+         self.offset = next;
+         let actual = self.offset - before;
+         if actual.abs() > 1e-6 {
++            let from = self.laid_y.filter(|&(_, to)| to == before).map_or(before, |(from, _)| from);
++            self.laid_y = Some((from, next));
+             self.note_anchor_shift(actual);
+             self.note_source(crate::ScrollSource::Programmatic);
+         }
+diff --git a/crates/rune-runtime/src/runtime/types.rs b/crates/rune-runtime/src/runtime/types.rs
+index 742a1ebd..e8a7f619 100644
+--- a/crates/rune-runtime/src/runtime/types.rs
++++ b/crates/rune-runtime/src/runtime/types.rs
+@@ -243,6 +243,10 @@ impl GlideTo {
+     #[doc(hidden)] pub user_scrolling: bool,
+     /// Net keep/anchor/fold-hold vertical scroll shift (points) committed during the current frame.
+     #[doc(hidden)] pub frame_keep_y: f64,
++    /// The vertical offset before and after the layout moved it with a virtual list's rows
++    /// ([`ScrollState::shift_anchor`]), since the last `step_scroll`. Holds only while the offset
++    /// is still the second: anything else that moved it since has the last word.
++    #[doc(hidden)] pub laid_y: Option<(f64, f64)>,
+     /// Whether any hand, wheel, glide, momentum, or touch scroll moved this viewport on the frame.
+     #[doc(hidden)] pub frame_scroll_motion: bool,
+     /// Whether an in-flight `Tx::fling` momentum or elastic edge return owns `[x, y]` with
