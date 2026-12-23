@@ -173,7 +173,10 @@ With the translucent window, the rest is the frame's own cost: about 42 ms to en
 - **The Materials desktop example** (`apps/prototypes/materials/materialsDesktop.tsx`). A window's
   handle is its title bar, which the window frame gives by ref (`WindowChromeContext`'s `barRef`); it
   stays below the menu bar.
-- **Next:** the table's column resizing (T135, step 3).
+- **The table's column resizing** (`packages/components/src/table.tsx`). What is dragged draws nothing:
+  its place along the header is the column's width, its handle is the separator's grab zone, and it
+  drives the value every cell of the column binds its width to. The separator is not dragged itself,
+  since the column that grows moves it already.
 
 ## What the inspect interface shows
 
@@ -201,6 +204,9 @@ With the translucent window, the rest is the frame's own cost: about 42 ms to en
 - **`packages/components/test/behaviour.py`** (part `desktop`), a slider with the same late answers:
   `follow-slider.first-frame`, `knob-and-fill`, `release`, `cancel`, and `press-on-track` (a press
   beside the knob has the knob and the fill at the pointer before the app has answered).
+- **`packages/components/test/table_columns.py`** (part `table-columns`):
+  `table.resize.at-the-pointer-with-a-late-app` (header and rows together, no frame behind or going
+  back) and `table.resize.escape-restores`.
 
 ## What it does not cover
 

@@ -38,6 +38,10 @@ Each entry says what changed, and one of:
   - Use it in place of `onTrack` for an element that moves. `onTrack` stays, for a press that moves
     nothing.
 
+- **Note. A table's columns stay at the pointer while they are resized** (T135), the header and every
+  row together, however busy the app is. `onColumnResize`, `isResizable` and the limits are as they
+  were.
+
 - **Act. The `follow` prop is gone**, with the slider's `shouldFollowPointer` (T135). Use
   `Draggable`. No app on `main` used either.
 
