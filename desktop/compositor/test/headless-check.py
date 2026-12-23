@@ -8069,6 +8069,94 @@ def scale_after(renderer, target, work):
         finally:
             finish(comp, log, probes, sh)
 
+    # 7. T956: after a change every window lies whole in the usable part of
+    # the screen, or as much of it as its smallest size allows with its title
+    # bar in reach, and stays so once its client chooses its size again: a
+    # configure that asks for no size (the keyboard went to another window)
+    # makes one of our apps keep within its bounds, its smallest size first.
+    # A bar of 28 points at the top; at 2 the room is 640x372, a window's own
+    # bar included. Seen first as an app's window of 600x400 that ended at 584x400,
+    # 64 points of it below the screen.
+    BAR = 28
+    MIN = "min=420x400"
+
+    def whole(r, area):
+        """Its bar and its content inside the area."""
+        return bool(r) and inside((r[0], r[1] - BAR, r[2], r[3] + BAR), area)
+
+    def with_bar(scale="1"):
+        comp, ctl, cenv, log, sh = comp_at(("--scale", scale), shell=True)
+        sh(f"layer bar top 0 {BAR} cc0000 anchor=tlr exclusive={BAR}")
+        wait_for(lambda: usable(ctl)[1] == BAR, 5)
+        return comp, ctl, cenv, log, sh
+
+    def chosen_again(ctl, cenv, probes, pr, w):
+        """The window's size and place once its client has chosen again, and
+        the configure that made it."""
+        open_probe(ctl, cenv, probes, "toplevel 100 60 33aa55")
+        pr("frame 500")
+        said = pr("states")
+        return rect(byid(ctl, w["id"]) if w else None), said
+
+    # The window, how it was placed, and what is right at 2 (None: any place
+    # where it is whole, at its own size).
+    for what, size, flags, at, want in (
+            ("too tall for its smallest height", (640, 400), f" {MIN}", None, (0, 2 * BAR, 640, 400)),
+            ("too tall for its smallest height, moved by the person", (640, 400), f" {MIN}", (500, 300), (0, 2 * BAR, 640, 400)),
+            ("as wide as the room, moved by the person", (640, 300), "", (500, 300), None),
+            ("a little narrower than the screen", (636, 300), "", None, None),
+            ("hung over the screen's corner by the person", (500, 300), "", (1000, 600), None)):
+        comp, ctl, cenv, log, sh = with_bar()
+        probes = []
+        try:
+            pr, w = open_probe(ctl, cenv, probes, f"toplevel {size[0]} {size[1]} 3355aa server within{flags}")
+            pr("frame 500")
+            if at:
+                moved_to(ctl, w, *at)
+            r0 = rect(byid(ctl, w["id"]) if w else None)
+            scale_to(ctl, [pr], 2)
+            r1, area = rect(byid(ctl, w["id"]) if w else None), usable(ctl)
+            r2, said = chosen_again(ctl, cenv, probes, pr, w)
+            scale_to(ctl, [pr], 1)
+            r3 = rect(byid(ctl, w["id"]) if w else None)
+
+            def right(r):
+                return r == want if want else whole(r, area) and r[2:] == size
+            check(r0 and r0[2:] == size and (not at or r0[:2] == at) and right(r1),
+                  f"{name}: a window {what}, {r0} at 1, is at 2 {r1}, {want or 'whole, at its size'} is right, in {area} (T956 fitted)")
+            check(right(r2) and said.endswith("size 0 0"),
+                  f"{name}: the same window once its client has chosen its size again ({said}): {r2}, {want or 'whole, at its size'} is right, in {area} (T956 chosen again)")
+            check(r0 and r3 == r0, f"{name}: the same window back at 1: {r3}, was {r0} (T956 back)")
+        finally:
+            finish(comp, log, probes, sh)
+
+    # Taken out of a mode at 2, and opened at 2: the same.
+    for how in ("maximized at the change, taken out after it", "opened after it"):
+        opened = how.startswith("opened")
+        comp, ctl, cenv, log, sh = with_bar("2" if opened else "1")
+        probes = []
+        try:
+            pr, w = open_probe(ctl, cenv, probes, f"toplevel 640 400 3355aa server within {MIN}")
+            pr("frame 500")
+            r0 = rect(byid(ctl, w["id"]) if w else None)
+            if not opened:
+                pr("maximize")
+                pr("frame 500")
+                scale_to(ctl, [pr], 2)
+                pr("unmaximize")
+                pr("frame 500")
+            r1, area = rect(byid(ctl, w["id"]) if w else None), usable(ctl)
+            r2, said = chosen_again(ctl, cenv, probes, pr, w)
+            want = (0, 2 * BAR, 640, 400)
+            check(r1 == want and r2 == want,
+                  f"{name}: a window too tall for its smallest height, {how}: {r1}, and {r2} once its client has chosen its size again ({said}); {want} is right, in {area} (T956 {how.split()[0]})")
+            if not opened:
+                scale_to(ctl, [pr], 1)
+                r3 = rect(byid(ctl, w["id"]) if w else None)
+                check(r0 and r3 == r0, f"{name}: the same window back at 1: {r3}, was {r0} (T956 maximized, back)")
+        finally:
+            finish(comp, log, probes, sh)
+
 
 def scale_cost(renderer, target, work):
     """T292 stage 2: what the shrink way costs, measured and not judged
