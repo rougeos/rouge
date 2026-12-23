@@ -1451,7 +1451,7 @@ What a client can and cannot do today:
   pictures it may recognize (`recognize.rs`, `read`). A window's corners are cut from what the
   renderer itself draws, on both renderers (T563), not from the client's memory. A pool the
   client makes smaller under us raises SIGBUS; Smithay's handler maps zeroes over it and marks the thread-local
-  `SIGBUS_GUARD`, which `Pool::with_data` (src/wayland/shm/pool.rs at our pin, 82b88fd40dfe) reads
+  `SIGBUS_GUARD`, which `Pool::with_data` (src/wayland/shm/pool.rs at our pin, ffdc374943c7) reads
   after our closure returns, and then reports the pool as bad (and posts `wl_shm.invalid_fd` to
   the client). The guard is a plain cell, and the compiler knows nothing of the handler: it may
   move the guard's setting or reading across our copy, or reuse the value it stored (seen once,
@@ -1923,6 +1923,11 @@ material, an opaque one with its corner over that material, and one shown while 
 Seen to fail before T563: on pixman every window through a viewport was square, and a plain one was
 soft at the fractional scales. `corners_review` has the subsurfaces, the window that stopped
 answering, the changes of geometry, their damage, and a window with no painter, on both.
+
+Then a window whose next buffer, the same size and through shared memory, has transparency where the
+last had none, or the reverse (task T796, step `buffer_format`), on both renderers, plain and rounded:
+a point in its body and one inside its corner's square are as its new buffer says. What a see-through
+window looks like is read from one that is see-through from its first buffer.
 
 Then server frames (task T120, stage 3), by picture and by `windows`, with the test painter's
 styled pieces (each kind and state its own color, `--styled`): a probe that asks server side gets
