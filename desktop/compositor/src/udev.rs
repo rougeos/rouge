@@ -41,7 +41,7 @@ use smithay::{
         egl::{EGLContext, EGLDevice, EGLDisplay},
         input::{
             AbsolutePositionEvent, Axis, Event, GestureBeginEvent, GestureEndEvent, InputEvent, KeyboardKeyEvent, PointerAxisEvent,
-            PointerButtonEvent, PointerMotionEvent,
+            PointerButtonEvent, PointerMotionEvent, SwitchToggleEvent,
         },
         libinput::{LibinputInputBackend, LibinputSessionInterface},
         renderer::{ImportDma, gles::GlesRenderer, pixman::PixmanRenderer},
@@ -126,6 +126,19 @@ pub struct Udev {
     pub active: bool,
     /// The shrink way's picture (render.rs).
     pub shrink: ShrinkCache,
+}
+
+impl Udev {
+    /// Every connector's display properties, with the CRTC and plane we
+    /// drive named (display_props.rs). Queries only.
+    pub fn display_properties(&self) -> serde_json::Value {
+        on_screen!(&self.screen, |m, o| {
+            let ours = (o.crtc(), o.with_compositor(|c| c.plane()));
+            let mut v = crate::display_props::report(m.device(), Some(ours));
+            v["active"] = serde_json::json!(self.active);
+            v
+        })
+    }
 }
 
 /// How long a queued frame's page flip may take before it is given up.
@@ -552,7 +565,7 @@ impl Comp {
         }
         self.dirty = false;
         let t = Instant::now();
-        let mut failed = None;
+        let (mut failed, mut spared) = (None, None);
         let result = match (&mut u.renderer, &mut u.screen) {
             (ScreenRenderer::Gles(r), Screen::Gbm { output, .. }) => {
                 let mut c = compose_gles(r, &input, &mut u.shrink, true);
@@ -561,20 +574,24 @@ impl Comp {
                 if c.whole {
                     output.reset_buffers();
                 }
-                output
-                    .render_frame(r, &c.elems, BG, FrameFlags::DEFAULT)
-                    .map(|f| {
-                        // Without usable fences, the frame must be finished
-                        // before it is queued for scan-out.
-                        if f.needs_sync()
-                            && let PrimaryPlaneElement::Swapchain(e) = &f.primary_element
-                            && e.sync.wait().is_err()
-                        {
-                            tracing::warn!("waiting for the frame's rendering was interrupted");
-                        }
-                        (!f.is_empty, crate::render::merged(f.states, inner))
-                    })
-                    .map_err(|e| format!("{e:?}"))
+                let res;
+                (res, spared) = crate::render::draw_sparing(&mut c.elems, |elems| {
+                    output
+                        .render_frame(r, elems, BG, FrameFlags::DEFAULT)
+                        .map(|f| {
+                            // Without usable fences, the frame must be finished
+                            // before it is queued for scan-out.
+                            if f.needs_sync()
+                                && let PrimaryPlaneElement::Swapchain(e) = &f.primary_element
+                                && e.sync.wait().is_err()
+                            {
+                                tracing::warn!("waiting for the frame's rendering was interrupted");
+                            }
+                            (!f.is_empty, f.states)
+                        })
+                        .map_err(|e| format!("{e:?}"))
+                });
+                res.map(|(d, st)| (d, crate::render::merged(st, inner)))
             }
             (ScreenRenderer::Pixman(r), Screen::Dumb { output, .. }) => {
                 // SAFETY: `c` lives only in this arm: its elements go to this
@@ -588,14 +605,18 @@ impl Comp {
                 if c.whole {
                     output.reset_buffers();
                 }
-                output
-                    .render_frame(r, &c.elems, BG, FrameFlags::DEFAULT)
-                    .map(|f| (!f.is_empty, crate::render::merged(f.states, inner)))
-                    .map_err(|e| format!("{e:?}"))
+                let res;
+                (res, spared) = crate::render::draw_sparing(&mut c.elems, |elems| {
+                    output.render_frame(r, elems, BG, FrameFlags::DEFAULT).map(|f| (!f.is_empty, f.states)).map_err(|e| format!("{e:?}"))
+                });
+                res.map(|(d, st)| (d, crate::render::merged(st, inner)))
             }
             _ => Err("renderer and screen do not match".to_string()),
         };
         self.frames.sharp = u.shrink.sharp_seen();
+        if let Some(why) = spared {
+            self.frame_spared(&why);
+        }
         if let Some(why) = failed {
             self.shrink_failed(why);
             // The next frame, at the exact scale; a failed frame's own retry
@@ -712,11 +733,18 @@ impl Comp {
                 let kb = self.seat.get_keyboard().unwrap();
                 for code in kb.pressed_keys() {
                     let serial = SERIAL_COUNTER.next_serial();
-                    kb.input::<(), _>(self, code, smithay::backend::input::KeyState::Released, serial, time, |_, _, _| {
-                        FilterResult::Forward
+                    // Each release goes where its press went, as in
+                    // `key_input`: a key kept (a VT key, a system key) was
+                    // never the client's, and its release is not either.
+                    kb.input::<(), _>(self, code, smithay::backend::input::KeyState::Released, serial, time, |data, _, keysym| {
+                        if data.release_is_kept(keysym.raw_code()) { FilterResult::Intercept(()) } else { FilterResult::Forward }
                     });
                 }
-                self.vt_keys.clear();
+                self.key_fates.clear();
+                self.key_repeat_stop();
+                // Caps Lock as the keyboard holds it after those releases.
+                let caps = kb.modifier_state().caps_lock;
+                self.feed_caps_lock(caps);
                 kb.unset_grab(self);
                 let pointer = self.seat.get_pointer().unwrap();
                 pointer.unset_grab(self, SERIAL_COUNTER.next_serial(), time);
@@ -746,6 +774,7 @@ impl Comp {
                     frame_in_flight_dropped = in_ours || in_smithay,
                     "session paused: the screen and input are given back"
                 );
+                self.keep_awake_look();
             }
             SessionEvent::ActivateSession => {
                 tracing::info!("session active again");
@@ -800,6 +829,8 @@ impl Comp {
                 self.handle.remove(t);
             }
             self.schedule_redraw();
+            // Not the person's input (idle.rs): a service can bring this
+            // console back, at a wake for one. The first device event is.
             return;
         }
         u.resume_tries = u.resume_tries.saturating_add(1);
@@ -816,6 +847,9 @@ impl Comp {
     }
 
     fn on_input(&mut self, event: InputEvent<LibinputInputBackend>) {
+        if of_the_person(&event) {
+            self.person_input();
+        }
         match event {
             InputEvent::Keyboard { event } => {
                 // Several keyboards share the seat: a key goes on with its
@@ -872,6 +906,11 @@ impl Comp {
                 }
             }
             InputEvent::DeviceRemoved { device } => {
+                // A key held on it never sends its release: a system key's
+                // repeat ends now (state.rs, `key_repeat_start`).
+                if device.has_capability(smithay::reexports::input::DeviceCapability::Keyboard) {
+                    self.key_repeat_stop();
+                }
                 self.hold_device_removed(device.sysname());
                 self.touchpads.remove(&device);
             }
@@ -879,6 +918,44 @@ impl Comp {
         }
     }
 
+}
+
+/// Whether an event is the person's doing (idle.rs), what we do nothing with
+/// included. No `_` here: a kind the library adds is decided on first. (The
+/// input library drops the kernel's repeats of a held key, and our own
+/// repeat of a system key comes from no device.)
+fn of_the_person(event: &InputEvent<LibinputInputBackend>) -> bool {
+    use InputEvent as E;
+    match event {
+        E::DeviceAdded { .. } | E::DeviceRemoved { .. } | E::Special(_) => false,
+        // (The input library's own type has a `switch` too.)
+        E::SwitchToggle { event } => crate::idle::switch_counts(SwitchToggleEvent::switch(event), SwitchToggleEvent::state(event)),
+        E::Keyboard { .. }
+        | E::PointerMotion { .. }
+        | E::PointerMotionAbsolute { .. }
+        | E::PointerButton { .. }
+        | E::PointerAxis { .. }
+        | E::GestureSwipeBegin { .. }
+        | E::GestureSwipeUpdate { .. }
+        | E::GestureSwipeEnd { .. }
+        | E::GesturePinchBegin { .. }
+        | E::GesturePinchUpdate { .. }
+        | E::GesturePinchEnd { .. }
+        | E::GestureHoldBegin { .. }
+        | E::GestureHoldEnd { .. }
+        | E::TouchDown { .. }
+        | E::TouchMotion { .. }
+        | E::TouchUp { .. }
+        | E::TouchCancel { .. }
+        | E::TouchFrame { .. }
+        | E::TabletToolAxis { .. }
+        | E::TabletToolProximity { .. }
+        | E::TabletToolTip { .. }
+        | E::TabletToolButton { .. }
+        | E::TabletPadButton { .. }
+        | E::TabletPadRing { .. }
+        | E::TabletPadStrip { .. } => true,
+    }
 }
 
 impl Comp {

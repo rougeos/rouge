@@ -20,14 +20,25 @@
   --color-surface-2: light-dark(#fafafa, #262626);
   --color-surface-3: light-dark(#f5f5f5, #2b2b2b);
   /* The unified window's chrome: one tone behind its toolbar and sidebar, round the content card
-     (surface-1). In light, near the gray of macOS's sidebars and unified toolbars, so the white
-     card reads against it; in dark, surface-2's value. */
-  --color-chrome: light-dark(#ececec, #262626);
+     (window-content). It is the material (below) made opaque over the content's colour, as the
+     window has nothing behind it to blur until the compositor blurs behind windows (T530):
+     #1e1e1e at 76% over #040404 in dark (the owner, 2026-12-22, T061: "The material, opaque.");
+     in light a gray instead of white, so that the white buttons on it (material-control, T185)
+     stand out (the owner, 2026-12-22, T185: "changing the solid shade of the window background
+     so that we can keep on using white buttons", then "Let's go for e5e5e5"). For now only: it
+     is judged again when the compositor blurs behind windows. */
+  --color-chrome: light-dark(#e5e5e5, #181818);
 
-  /* Translucent planes laid over blurred content: 1 for bars that content scrolls under,
-     2 for popups. Equal in light; in dark, popups lift onto surface-2. */
-  --color-frosted-1: light-dark(rgb(255 255 255 / 0.8), rgb(18 18 18 / 0.8));
-  --color-frosted-2: light-dark(rgb(255 255 255 / 0.8), rgb(38 38 38 / 0.8));
+  /* The window's content area (WindowContent): white in light, near black in dark, so that the
+     material round it stands apart (the owner, 2026-12-22, T061: "#040404 for content"). Only
+     the content area uses it; surface-1 stays the plane of cards and panels. */
+  --color-window-content: light-dark(#ffffff, #040404);
+
+  /* The material: one translucent plane over a blur of what is behind it, for menus and popups,
+     bars, sidebars, the window's chrome where something of the window is behind it, and the
+     shell's menu bar and dock (the owner's choice, 2026-12-22, T061: G, with #1e1e1e as its
+     dark tone). Always with `backdrop-material`, its blur and saturation, below. */
+  --color-material: light-dark(rgb(255 255 255 / 0.8), rgb(30 30 30 / 0.76));
 
   /* ------------------------------------------------------------------ fills
      Translucent tints in four steps, for rest and the stronger pressed and selected states.
@@ -39,6 +50,18 @@
   --color-fill-3: light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.17));
   --color-fill-4: light-dark(rgb(0 0 0 / 0.15), rgb(255 255 255 / 0.22));
   --color-fill-5: light-dark(rgb(0 0 0 / 0.22), rgb(255 255 255 / 0.3));  /* a pressed fill-4 (the switch track) */
+
+  /* Controls on a window's material (T185; material-context.ts): buttons, icon buttons and
+     joined buttons on the unified window's chrome, and the dark segmented control's track. In
+     light opaque, white and one rung darker (fill-3, then fill-4, over white), as AppKit's
+     control surface is opaque white; in dark translucent white that brightens when pressed, as
+     AppKit's is white at about 25% in dark. Pressed, open and on take -pressed; on and pressed
+     -on-pressed. The selected segment on the material: white in light, white 20% over the
+     track in dark. */
+  --color-material-control: light-dark(#ffffff, rgb(255 255 255 / 0.25));
+  --color-material-control-pressed: light-dark(#e6e6e6, rgb(255 255 255 / 0.35));
+  --color-material-control-on-pressed: light-dark(#d9d9d9, rgb(255 255 255 / 0.45));
+  --color-material-segment: light-dark(#ffffff, rgb(255 255 255 / 0.2));
 
   /* ------------------------------------------------------------------ lines
      0: 1 px separators and field borders. 1: hairlines (0.5 px) and 2 px rules.
@@ -260,6 +283,10 @@
   --shadow-md: 0 4px 6px -1px light-dark(rgb(0 0 0 / 0.1), transparent), 0 2px 4px -2px light-dark(rgb(0 0 0 / 0.1), transparent), 0 0 0 1px light-dark(transparent, rgb(0 0 0 / 0.6)), 0 3px 6px -1px light-dark(transparent, rgb(0 0 0 / 0.4)), 0 1px 3px -1px light-dark(transparent, rgb(0 0 0 / 0.3));
   --shadow-lg: 0 10px 15px -3px light-dark(rgb(0 0 0 / 0.1), transparent), 0 4px 6px -4px light-dark(rgb(0 0 0 / 0.1), transparent), 0 0 0 1px light-dark(transparent, rgb(0 0 0 / 0.7)), 0 6px 12px -2px light-dark(transparent, rgb(0 0 0 / 0.45)), 0 2px 4px -1px light-dark(transparent, rgb(0 0 0 / 0.35));
   --shadow-xl: 0 20px 25px -5px light-dark(rgb(0 0 0 / 0.1), transparent), 0 8px 10px -6px light-dark(rgb(0 0 0 / 0.1), transparent), 0 0 0 1px light-dark(transparent, rgb(0 0 0 / 0.7)), 0 12px 20px -4px light-dark(transparent, rgb(0 0 0 / 0.5)), 0 4px 8px -3px light-dark(transparent, rgb(0 0 0 / 0.35));
+  /* A control on a window's material (T185): a short soft shadow in both appearances, and in
+     dark a faint light top edge inside; no dark outline (shadow-xs's ring was what the owner
+     disliked: "the strong black outline around it"). */
+  --shadow-material-control: inset 0 0.5px 0 light-dark(transparent, rgb(255 255 255 / 0.15)), 0 0.5px 1px light-dark(rgb(0 0 0 / 0.25), rgb(0 0 0 / 0.25));
   /* Menus, selects' lists and popovers: a soft short lift (in light, the Shadows entry's
      candidate C); in dark a near-black outline does most of the work, as on a native menu. */
   --shadow-menu: 0 4px 12px light-dark(rgb(0 0 0 / 0.12), transparent), 0 1px 3px light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.3)), 0 0 0 1px light-dark(transparent, rgb(0 0 0 / 0.85)), 0 3px 10px light-dark(transparent, rgb(0 0 0 / 0.4));
@@ -275,10 +302,8 @@
   --shadow-window-inactive: 0 0 0 1px light-dark(transparent, rgb(0 0 0 / 0.85)), 0 7px 17px light-dark(rgb(0 0 0 / 0.24), rgb(0 0 0 / 0.49));
 
   /* ------------------------------------------------------------------ blur and materials
-     Popup material: frosted-2 over a heavy blur of what is behind (about 30 px standard
-     deviation, alpha boosted 1.8 times at the edges in the reference). Overlay panels on
-     content (the drop target) use 12 px. */
-  --blur-popup: 30px;
+     The material's blur is `backdrop-material` (below), not a size of its own. Overlay panels
+     on content (the drop target) use 12 px. */
   --blur-md: 12px;
 
   /* ------------------------------------------------------------------ opacity */
@@ -324,6 +349,21 @@
      settle: damping 0.85, overshoots under 1%, reaches 90% in 180 ms; for collapsing. */
   --spring-expand: 0.35 0.25;
   --spring-settle: 0.35 0.15;
+
+  /* The standard motion (D229, T291; docs/motion.md): one spring with no bounce per purpose,
+     given by its duration; the classes of the same names (utilities.css, motion-*, the same in
+     TSX and in Rust's tiwi!) hold the same values. -out is the way away (leaving, closing,
+     sliding shut); a purpose without one is the same both ways.
+     The switch keeps its own motion (--motion-toggle, --ease-overshoot). */
+  --motion-appear: 250ms;         /* a popover, menu, tooltip or banner appearing in place */
+  --motion-appear-out: 200ms;     /* and leaving */
+  --motion-move: 400ms;           /* a panel, sheet or column travelling across the screen */
+  --motion-move-out: 300ms;       /* and going back */
+  --motion-resize: 300ms;         /* a change of size or place in a layout, and what it pushes */
+  --motion-state: 200ms;          /* a change in place: a color, a check, a selection */
+  --motion-follow: 300ms;         /* the release of something under the finger, from its speed */
+  --motion-dismiss: 400ms;        /* something dismissed, brought back */
+  --motion-dismiss-out: 250ms;    /* something leaving for good */
 }
 
 /* Tokens that are not colours and still differ in dark. Both style compilers read this block:
@@ -332,4 +372,12 @@
   :root {
     --opacity-disabled: 65%;
   }
+}
+
+/* The material's backdrop (T061): a 30 pt blur of what is behind, its colours raised 2.4 times,
+   so that a busy backdrop shows through as colour and not as gray. One utility, so that no
+   caller sets the blur and the saturation apart; it goes with `bg-material`. Both style
+   compilers read it. */
+@utility backdrop-material {
+  backdrop-filter: blur(30px) saturate(2.4);
 }

@@ -160,6 +160,10 @@ pub struct ShellProc {
     /// It is handed the focused window's feed (`feed = yes` in its piece
     /// file; a `--shell` command never is): feed.rs.
     pub feed: bool,
+    /// It is told of the system keys the compositor keeps and of Caps
+    /// Lock, on its feed (`keys = system` in its piece file, which needs
+    /// `feed = yes`; a `--shell` command never is): feed.rs, T555.
+    pub keys: bool,
     /// It keeps space from windows (`reserves = yes` in its piece file,
     /// `--shell-reserving`): READY=1 waits until one of its layer surfaces
     /// holds a non-zero exclusive zone in the layout, not for its first
@@ -171,12 +175,17 @@ impl ShellProc {
     /// A `--shell` (or `--shell-reserving`) command line, run by
     /// `/bin/sh -c 'exec ...'`.
     pub fn new(cmd: String, reserves: bool) -> Self {
-        Self::with(cmd.clone(), Launch::Sh(cmd), reserves, false)
+        Self::with(cmd.clone(), Launch::Sh(cmd), reserves, false, false)
     }
 
     /// A piece from a folder: a program and its arguments, run with no shell.
-    pub fn piece(name: String, argv: Vec<String>, reserves: bool, feed: bool) -> Self {
-        Self::with(name, Launch::Argv(argv), reserves, feed)
+    pub fn piece(name: String, argv: Vec<String>, reserves: bool, feed: bool, keys: bool) -> Self {
+        Self::with(name, Launch::Argv(argv), reserves, feed, keys)
+    }
+
+    /// Its process runs now (not between two starts, not stopped).
+    pub fn is_running(&self) -> bool {
+        self.child.is_some()
     }
 
     /// Its name in the logs.
@@ -184,12 +193,13 @@ impl ShellProc {
         &self.name
     }
 
-    fn with(name: String, launch: Launch, reserves: bool, feed: bool) -> Self {
+    fn with(name: String, launch: Launch, reserves: bool, feed: bool, keys: bool) -> Self {
         Self {
             name,
             launch,
             reserves,
             feed,
+            keys,
             child: None,
             generation: 0,
             watch: None,
@@ -264,6 +274,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     };
     cmd.stderr(Stdio::piped());
     crate::session::unblock_signals_in_child(&mut cmd);
+    crate::clients::limit_in_child(&mut cmd);
     // SAFETY: only async-signal-safe calls between fork and exec.
     unsafe {
         cmd.pre_exec(move || {
@@ -439,6 +450,7 @@ fn died(state: &mut Comp, i: usize, status: Option<std::process::ExitStatus>) {
     if status.and_then(|s| s.code()) == Some(EXIT_DO_NOT_RESTART) {
         p.stopped = true;
         tracing::warn!("shell process `{}` ended ({how}), asking not to be started again: {}", p.name, p.last_line);
+        keys_given_back(state, i);
         state.release_held_zones(i);
         ready_in(state, i, "it is left stopped");
         return;
@@ -457,6 +469,7 @@ fn died(state: &mut Comp, i: usize, status: Option<std::process::ExitStatus>) {
             WINDOW.as_secs(),
             p.last_line
         );
+        keys_given_back(state, i);
         state.release_held_zones(i);
         ready_in(state, i, "it is left stopped");
         return;
@@ -480,8 +493,19 @@ fn died(state: &mut Comp, i: usize, status: Option<std::process::ExitStatus>) {
         let p = &mut state.shell[i];
         p.stopped = true;
         tracing::warn!("shell process `{}`: the restart timer could not be registered ({e}): left stopped", p.name);
+        keys_given_back(state, i);
         state.release_held_zones(i);
         ready_in(state, i, "it is left stopped");
+    }
+}
+
+/// A piece that took the system keys is left stopped: they are the focused
+/// client's again (state.rs, `system_keys_kept`), said in one line. A key
+/// held now stays kept until its release, and its repeat has ended with the
+/// piece's feed.
+fn keys_given_back(state: &mut Comp, i: usize) {
+    if state.shell[i].keys {
+        tracing::warn!("shell process `{}` is left stopped: the system keys go to the focused window again", state.shell[i].name);
     }
 }
 

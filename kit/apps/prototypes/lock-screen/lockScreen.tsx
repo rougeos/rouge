@@ -240,13 +240,13 @@ const Done = tiwi(Column)`
   py-6
   rounded-3xl
   corner-continuous
-  bg-frosted-2
+  bg-material
   border-hairline
   border-line-1
   shadow-floating
 
   ${{
-    frosted: "backdrop-blur-popup",
+    frosted: "backdrop-material",
   }}
 `;
 

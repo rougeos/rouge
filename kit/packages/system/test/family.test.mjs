@@ -1,0 +1,194 @@
+// The helper's processes as the package runs them (src/family.ts), with a stand-in helper
+// (fakeHelper.mjs): the first line's protocol, values and their identity, a helper that ends (its
+// values unknown, then started again), a helper of another protocol (refused, not started again),
+// and the last watch's end (the helper's input closed, nothing started again). Run with Node's
+// type stripping.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { setTimeout as sleep } from "node:timers/promises";
+
+const dir = mkdtempSync(join(tmpdir(), "kit-system-test-"));
+const planFile = join(dir, "plan.json");
+const logFile = join(dir, "log.txt");
+writeFileSync(logFile, "");
+process.env.KIT_SYSTEM_HELPER = join(dirname(fileURLToPath(import.meta.url)), "fakeHelper.mjs");
+process.env.FAKE_HELPER_PLAN = planFile;
+process.env.FAKE_HELPER_LOG = logFile;
+
+const value = (family, state, v) => ({ source: `${family}.thing`, state, ...(v === undefined ? {} : { value: v }) });
+const first = (family, protocol = 1) => ({ protocol, family });
+writeFileSync(planFile, JSON.stringify({
+  steady: { lines: [first("steady"), value("steady", "value", { n: 1 }), value("other", "value", { n: 9 })], then: "wait" },
+  gone: { lines: [first("gone"), value("gone", "noService")], then: "wait" },
+  crash: { lines: [first("crash"), value("crash", "value", { n: 2 })], then: "exit" },
+  old: { lines: [first("old", 0), value("old", "value", { n: 3 })], then: "wait" },
+  junk: { lines: ["not json", first("junk"), value("junk", "value", { n: 4 })], then: "wait" },
+  writable: { lines: [first("writable"), value("writable", "value", { n: 5 })], then: "wait" },
+  refusing: { lines: [first("refusing"), value("refusing", "value", { n: 6 })], then: "wait",
+    answer: { result: "refused", detail: "Object '29' not found" } },
+  silent: { lines: [first("silent"), value("silent", "value", { n: 7 })], then: "wait",
+    answer: { result: "unavailable", detail: "the session manager's tool did not answer in 2 s" } },
+  demand: { lines: [first("demand"), value("demand", "value", { n: 8 }), { source: "demand.extra", state: "value", value: { n: 80 } }], then: "wait" },
+  player: { lines: [first("player"), { source: "player.current", state: "value",
+    value: { isPresent: true, player: 1, state: "playing", length: 200, position: { seconds: 30, rate: 1 } } }], then: "wait" },
+}));
+
+const { watch, current, write, player } = await import("../src/index.ts");
+const source = (family) => ({ family, name: `${family}.thing`, read: (json) => ({ n: json?.n }), write: (v) => v });
+const starts = (family) => readFileSync(logFile, "utf8").split("\n").filter((l) => l === `${family} started`).length;
+const ended = (family) => readFileSync(logFile, "utf8").split("\n").includes(`${family} ended`);
+
+async function until(predicate, what, ms = 5000) {
+  const end = Date.now() + ms;
+  while (!predicate()) {
+    if (Date.now() > end) assert.fail(`timed out waiting for ${what}`);
+    await sleep(10);
+  }
+}
+
+test("a value, the same object until it changes; the last watch's end closes the helper", async () => {
+  const s = source("steady");
+  assert.deepEqual(current(s), { kind: "unknown" });
+  let changes = 0;
+  const stop = watch(s, () => changes++);
+  await until(() => current(s).kind === "value", "a value");
+  assert.deepEqual(current(s), { kind: "value", value: { n: 1 } });
+  assert.equal(current(s), current(s));
+  assert.equal(changes, 1, "a line for another source is not this one's change");
+  stop();
+  assert.deepEqual(current(s), { kind: "unknown" });
+  await until(() => ended("steady"), "the helper to end");
+  await sleep(1200);
+  assert.equal(starts("steady"), 1, "not started again after the last watch");
+});
+
+test("no service is its own state, not unknown", async () => {
+  const s = source("gone");
+  const stop = watch(s, () => {});
+  await until(() => current(s).kind !== "unknown", "a state");
+  assert.deepEqual(current(s), { kind: "noService" });
+  stop();
+});
+
+test("a helper that ends: its values unknown, then it starts again after a pause", async () => {
+  const s = source("crash");
+  const seen = [];
+  const stop = watch(s, () => seen.push(current(s).kind));
+  await until(() => starts("crash") >= 2, "a second start", 4000);
+  await until(() => seen.filter((k) => k === "value").length >= 2, "the value again");
+  assert.deepEqual(seen.slice(0, 3), ["value", "unknown", "value"]);
+  stop();
+});
+
+test("a helper of another protocol is refused and not started again", async () => {
+  const s = source("old");
+  const stop = watch(s, () => {});
+  await until(() => ended("old"), "the refused helper to be ended");
+  await sleep(1200);
+  assert.deepEqual(current(s), { kind: "unknown" });
+  assert.equal(starts("old"), 1);
+  stop();
+});
+
+test("a first line that is not the protocol's is refused too", async () => {
+  const s = source("junk");
+  const stop = watch(s, () => {});
+  await until(() => ended("junk"), "the refused helper to be ended");
+  assert.deepEqual(current(s), { kind: "unknown" });
+  stop();
+});
+
+test("a write: its answer, then the value read back", async () => {
+  const s = source("writable");
+  const stop = watch(s, () => {});
+  await until(() => current(s).kind === "value", "a value");
+  assert.deepEqual(await write(s, { n: 7 }), { kind: "done" });
+  await until(() => current(s).kind === "value" && current(s).value.n === 7, "the value read back");
+  assert.match(readFileSync(logFile, "utf8"), /writable write \{"n":7\}/);
+  stop();
+  assert.deepEqual(await write(s, { n: 8 }), { kind: "unavailable" }, "no helper: unavailable at once");
+});
+
+test("a refusal, in the service's words, and the value unchanged", async () => {
+  const s = source("refusing");
+  const stop = watch(s, () => {});
+  await until(() => current(s).kind === "value", "a value");
+  assert.deepEqual(await write(s, { n: 9 }), { kind: "refused", detail: "Object '29' not found" });
+  assert.deepEqual(current(s), { kind: "value", value: { n: 6 } });
+  stop();
+});
+
+test("a tool that did not answer: unavailable, with the helper's words", async () => {
+  const s = source("silent");
+  const stop = watch(s, () => {});
+  await until(() => current(s).kind === "value", "a value");
+  assert.deepEqual(await write(s, { n: 1 }), { kind: "unavailable", detail: "the session manager's tool did not answer in 2 s" });
+  stop();
+});
+
+test("where the helper is looked for: the variable, beside the native module, kit/system's build", async () => {
+  const { helperCandidates } = await import("../src/family.ts");
+  const kit = join(dirname(fileURLToPath(import.meta.url)), "../../..");
+  const build = join(kit, "system/target/release/kit-system");
+  assert.deepEqual(helperCandidates({ KIT_SYSTEM_HELPER: "/a/kit-system", KIT_ADDON: "/b/addon/kit_node_host.node" }),
+    ["/a/kit-system", "/b/addon/kit-system", build]);
+  assert.deepEqual(helperCandidates({}), [build]);
+  // The last is the helper's own workspace's build: its manifest is two folders up.
+  assert.ok(existsSync(join(build, "../../../Cargo.toml")) && readFileSync(join(build, "../../../Cargo.toml"), "utf8").includes("helper"));
+});
+
+test("writes in flight when the helper ends are unavailable", async () => {
+  const s = source("crash");
+  const stop = watch(s, () => {});
+  const answer = write(s, { n: 1 });
+  assert.deepEqual(await answer, { kind: "unavailable" });
+  stop();
+});
+
+test("a position's time is stamped once, as its line comes, and kept for a watch that comes later", async () => {
+  const before = performance.now();
+  const stop = watch(player.current, () => {});
+  await until(() => current(player.current).kind === "value", "the player");
+  const arrived = performance.now();
+  const first = current(player.current);
+  const at = first.value.position.at;
+  assert.ok(before <= at && at <= arrived, `stamped between the watch (${before}) and the value seen (${arrived}): ${at}`);
+  await sleep(50);
+  const stopLater = watch(player.current, () => {});
+  assert.equal(current(player.current), first, "the same value for a later watch");
+  assert.equal(current(player.current).value.position.at, at, "its own time, not the later watch's");
+  stopLater();
+  stop();
+});
+
+test("a source served on demand: the helper is told when it is watched, and when it no longer is", async () => {
+  const told = () => readFileSync(logFile, "utf8").split("\n").filter((l) => l.startsWith("demand watch ")).map((l) => JSON.parse(l.slice("demand watch ".length)));
+  const plain = source("demand");
+  const extra = { ...plain, name: "demand.extra", isOnDemand: true };
+  const stopPlain = watch(plain, () => {});
+  await until(() => current(plain).kind === "value", "the plain source");
+  assert.deepEqual(told(), [], "nothing is said for a plain source");
+  const stopFirst = watch(extra, () => {});
+  const stopSecond = watch(extra, () => {});
+  await until(() => told().length > 0, "the helper to be told");
+  stopFirst();
+  stopFirst();
+  await sleep(100);
+  assert.deepEqual(told(), [["demand.extra"]], "once, however many watch it, and until the last has gone");
+  stopSecond();
+  assert.deepEqual(current(extra), { kind: "unknown" }, "not kept from when it was served");
+  assert.deepEqual(current(plain), { kind: "value", value: { n: 8 } });
+  await until(() => told().length === 2, "the helper to be told again");
+  assert.deepEqual(told()[1], []);
+  stopPlain();
+  await until(() => ended("demand"), "the helper to end");
+  // Watched from the start: told as soon as the helper is started.
+  const stop = watch(extra, () => {});
+  await until(() => told().length === 3 && current(extra).kind === "value", "the second helper");
+  assert.deepEqual(told()[2], ["demand.extra"]);
+  stop();
+});

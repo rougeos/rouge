@@ -3,9 +3,16 @@
 //   launch({ bundle })              the production bundle
 //   launch({ dev, css })            dev mode: Vite and React Fast Refresh (dev-worker.mjs)
 //   launch({ bundle, thread })      thread: "worker" (the default), "interface" or "single"
-//   launch({ ..., titleBar })       titleBar: "shown" (the default) or "hidden": the window without
-//                                   its title bar, the app drawing its own bar (docs/protocol.md,
-//                                   "The window's title bar"; KIT_TITLE_BAR says the same)
+//   launch({ ..., size, titleBar }) the window's first size ("WIDTHxHEIGHT") and its title bar
+//                                   ("shown" or "hidden": without it, the app drawing its own bar,
+//                                   docs/protocol.md, "The window's title bar"), over the app's
+//                                   own kit.size and kit.titleBar (declaration.mjs, windowOf)
+//   launch({ ..., windowless })     an app that runs without a window (kit.runsWithoutWindow)
+//                                   started with none (KIT_WINDOWLESS; docs/app-structure.md, "An
+//                                   app that runs without a window")
+//   launch({ ..., fromBus })        started by the session's bus for a call it holds (its unit's
+//                                   start, `--from-bus`): that call is the launch, and one refused
+//                                   ends the start with 0 before any of the app's code runs (T558)
 //
 // Where the app's JavaScript runs (docs/threads.md):
 //
@@ -31,7 +38,8 @@
 // is open, from whichever thread loaded it.
 //
 // Environment: KIT_TITLE sets the window title; KIT_TITLE_BAR, `shown` or `hidden`, the title bar
-// (the `titleBar` option sets it); KIT_INSPECT serves the inspect interface;
+// when neither the `titleBar` option nor kit.titleBar says (it is then set from them, for the
+// native module); KIT_INSPECT serves the inspect interface;
 // other variables pass through to the backend.
 import { closeSync, existsSync, fstatSync, writeSync } from "node:fs";
 import { Worker } from "node:worker_threads";
@@ -40,7 +48,7 @@ import { resolve, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { addonPath } from "@rouge-kit/react/addon";
 import { FONT_FILES, fontsOf, warnMissingFonts } from "./fonts.mjs";
-import { readDeclaration, applyDeclaration } from "./declaration.mjs";
+import { readDeclaration, applyDeclaration, windowOf } from "./declaration.mjs";
 import { failStart, unreadable } from "./start-failure.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -163,29 +171,125 @@ function takeShellDescriptors(host, decl, addon) {
   return { feed };
 }
 
+/**
+ * An app that runs without a window lives long with little to do, and the C library's allocator
+ * would keep a pool of memory for each of its threads (eight times the processors, at most): in
+ * the workflow's container that was 78 MB of a kept process's 88 MB private, which
+ * `malloc_trim` did not give back; with two pools, 36 MB, and its frames as quick (T486,
+ * docs/proposals/app-lifetime.md, section 2). The allocator reads its limit as the process
+ * starts, before any of this runs, so on Linux the launcher starts itself again once, in the
+ * same process (`execve`), with MALLOC_ARENA_MAX=2, unless the environment already sets it (a
+ * unit file may, and saves that start). Nothing has been started by then: the command line, the
+ * imports and the bundle's read (`unreadable`, a file opened and closed) are all that ran.
+ *
+ * A program the app starts inherits MALLOC_ARENA_MAX=2, as it inherits the KIT_ variables
+ * (KIT_APP_ID, KIT_RUNS_WITHOUT_WINDOW, KIT_WINDOWLESS and the rest): an app that starts others'
+ * programs clears from their environment what it does not mean to pass.
+ */
+function keptArenas(launchedAt) {
+  if (process.platform !== "linux" || process.env.MALLOC_ARENA_MAX !== undefined) return;
+  if (typeof process.execve !== "function") {
+    process.stderr.write("kit: this Node has no process.execve: the app runs with the allocator's default pools (MALLOC_ARENA_MAX unset)\n");
+    return;
+  }
+  process.execve(process.execPath, [process.execPath, ...process.execArgv, ...process.argv.slice(1)], { ...process.env, MALLOC_ARENA_MAX: "2", KIT_KEPT_AT: String(launchedAt) });
+}
+
+/**
+ * Whether this start is a second instance of its app, for tests and development only
+ * (--new-instance, or KIT_NEW_INSTANCE): it owns no name and serves nothing, and two instances
+ * share the app's database (D501). Refused for an app that runs without a window, unless it is a
+ * development start (dev mode, a `.Devel` id) or the test harness says so (KIT_NEW_INSTANCE=test):
+ * such an app's one process is what keeps its state.
+ */
+function newInstanceAllowed(decl, { dev, newInstance }) {
+  const env = process.env.KIT_NEW_INSTANCE;
+  delete process.env.KIT_NEW_INSTANCE; // not handed to a program the app starts
+  if (env !== undefined && env !== "1" && env !== "test") throw new Error(`KIT_NEW_INSTANCE is 1 or test, not ${JSON.stringify(env)}`);
+  if (!newInstance && env === undefined) return false;
+  if (decl.runsWithoutWindow && !dev && env !== "test") {
+    throw new Error("--new-instance is refused for an app that runs without a window (kit.runsWithoutWindow): its one process keeps its state; use dev mode, or the test harness");
+  }
+  return true;
+}
+
+/**
+ * Before any of the app's code runs (docs/app-structure.md, "Launches"; Linux): an app with an id
+ * and a window is its id's one process. If it runs already, this start hands it its launch (show
+ * the app, or open `open`) and ends with 0; if the name is held by a process that is not the
+ * app's, or that does not answer, it says so and ends with 1, having sent nothing. A piece of the
+ * desktop, an app without an id, a second instance for tests and macOS (not yet) own nothing.
+ */
+function claimInstance(host, decl, { open, windowless, isNewInstance, fromBus }) {
+  if (decl.actions) process.env.KIT_ACTIONS = decl.actions.map((a) => (a.input === "text" ? `${a.name}:text` : a.name)).join(",");
+  else delete process.env.KIT_ACTIONS;
+  const isSingle = process.platform === "linux" && !!process.env.KIT_APP_ID && decl.hasWindow !== false && !isNewInstance;
+  if (typeof host.claimInstance !== "function") {
+    if (isSingle || open.length > 0) process.stderr.write("kit: the native module has no claimInstance: it is older than this launcher; this start owns nothing\n");
+    return;
+  }
+  let claim;
+  try {
+    claim = host.claimInstance(process.env.KIT_APP_ID, open, windowless, isSingle, fromBus);
+  } catch (e) {
+    process.stderr.write(`kit-react start: ${e.message}\n`);
+    process.exit(1);
+  }
+  // Forwarded: the running app has the launch. Answered: started by the bus for a call that was
+  // refused, and answered; nothing was shown and none of the app's code ran (T558). Yielded: the
+  // app's own unit found its name held by another process, said in one line; ends with 0 so that
+  // the service manager does not start it again until its limit (T579).
+  if (claim === "forwarded" || claim === "answered" || claim === "yielded") process.exit(0);
+  // The native module has read the activation token this start came with, for the app's first
+  // window (launches.rs, T511): gone from here on, so that no program the app starts is handed it.
+  delete process.env.XDG_ACTIVATION_TOKEN;
+}
+
 /** The environment the app's worker starts with: the process's, without the variables that name
  *  the shell's descriptors, so that a child the app starts names none of them. */
 function workerEnv() {
-  return Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== "WAYLAND_SOCKET" && k !== "ROUGE_SHELL_FEED"));
+  return Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== "WAYLAND_SOCKET" && k !== "ROUGE_SHELL_FEED" && k !== TEST_SHOWS));
 }
+
+/** Our checks' variable for a window shown before its content (docs/environment.md): read by the
+ *  native module as it makes the window, then taken from this process's environment, so that
+ *  neither the app's code nor a program it starts (another app's launch among them) has it. */
+const TEST_SHOWS = "KIT_TEST_SHOW_BEFORE_CONTENT";
 
 /** `devOptions` pass through to dev mode (dev-worker.mjs: refreshDirs, bubble, plugins, watch).
  *  `minSize` ([width, height] in points) is a launcher's own statement of the smallest its window
  *  may be, for a window that is not an app's declared one (the agent canvas's stage, which may be
  *  any size); an app states its own in its declaration (`kit.minSize`). */
-export async function launch({ bundle, dev, css, size = "1000x760", single = false, thread, titleBar, minSize, backendArgs = [], devOptions = {} }) {
+export async function launch({ bundle, dev, css, size, single = false, thread, titleBar, windowless = false, fromBus = false, open = [], newInstance = false, minSize, backendArgs = [], devOptions = {} }) {
   // KIT_THREAD chooses for production bundles; dev mode runs in a worker.
   thread ??= single ? "single" : dev ? "worker" : process.env.KIT_THREAD || "worker";
   const file = resolve(dev ?? bundle);
   const why = unreadable(file);
   if (why) throw new Error(`cannot read the app's ${dev ? "entry" : "bundle"} ${file}: ${why}`);
-  const [w, h] = size.split("x").map(Number);
-  const launchedAt = Date.now();
+  // The start's time survives the one new start below (keptArenas).
+  const launchedAt = Number(process.env.KIT_KEPT_AT) || Date.now();
+  delete process.env.KIT_KEPT_AT;
   process.env.KIT_LAUNCHED_AT = String(launchedAt);
   // First: what the shell handed this process, before anything that could start a program. Only
   // a file is read before it (the declaration, for readsShellFeed and hasSurfaces) and the native
   // module loaded, which starts nothing.
   const decl = readDeclaration();
+  // The first size and the title bar: a flag, then the declaration (kit.size, kit.titleBar).
+  const win = windowOf(decl, { size, titleBar }, process.env.KIT_TITLE_BAR);
+  const [w, h] = win.size;
+  if (decl.runsWithoutWindow) {
+    // The interface thread runs Node's loop through the window's state, which such an app gives
+    // up while it has no window (docs/threads.md).
+    if (thread !== "worker") throw new Error(`an app that runs without a window (kit.runsWithoutWindow) runs its JavaScript in a worker, not on the ${thread} thread`);
+    // Not in dev mode: a .Devel app's memory is not what the pools are for, and a second start
+    // under a watcher or a debugger would lose them.
+    if (!dev) keptArenas(launchedAt);
+  } else if (windowless) {
+    throw new Error("--windowless is for an app that runs without a window (kit.runsWithoutWindow in its package.json)");
+  }
+  if (windowless) process.env.KIT_WINDOWLESS = "1";
+  else delete process.env.KIT_WINDOWLESS;
+  const isNewInstance = newInstanceAllowed(decl, { dev: !!dev, newInstance });
   const addon = addonPath();
   const host = createRequire(import.meta.url)(addon);
   const { feed: shellFeed, display: shellDisplay } = takeShellDescriptors(host, decl, addon);
@@ -194,13 +298,14 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
   defaultFonts();
   defaultAutocorrect();
   applyDeclaration(decl, { dev: !!dev });
+  if (fromBus && (dev || isNewInstance || !decl.id)) throw new Error("--from-bus is for an installed app's own start by the session's bus: it needs an id, and no dev mode or second instance");
+  claimInstance(host, decl, { open, windowless, isNewInstance, fromBus });
   if (minSize) process.env.KIT_MIN_SIZE = `${minSize[0]}x${minSize[1]}`;
   process.env.KIT_ADDON = addon; // the worker finds it here
   const title = process.env.KIT_TITLE ?? "kit";
   // Read by the native module when it opens the window (kit_core::backend::TitleBar).
-  if (titleBar !== undefined) {
-    if (titleBar !== "shown" && titleBar !== "hidden") throw new Error(`titleBar: expected "shown" or "hidden", got ${titleBar}`);
-    process.env.KIT_TITLE_BAR = titleBar;
+  if (win.titleBar !== undefined) {
+    process.env.KIT_TITLE_BAR = win.titleBar;
   }
 
   // A piece of the desktop that draws nothing (kit.hasSurfaces false, the painter): its script
@@ -222,6 +327,7 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
     const url = pathToFileURL(file).href;
     const trace = process.env.KIT_HERE_TRACE ? (m) => process.stderr.write(`kit-here: ${m}\n`) : () => {};
     const start = () => {
+      delete process.env[TEST_SHOWS]; // read as the window was made (runHere), before this
       trace("importing the app");
       import(url).then(() => trace("app loaded"), (e) => failStart(host, "start", `the app's bundle ${file} failed to load`, e));
     };
@@ -242,6 +348,7 @@ export async function launch({ bundle, dev, css, size = "1000x760", single = fal
     if (process.platform !== "linux") throw new Error("the single-context variant is Linux only");
     globalThis.__kitHost = host; // the platform module reuses it
     host.runOnThread(title, w, h, backendArgs);
+    delete process.env[TEST_SHOWS]; // read as the call made the window's settings
     try {
       await import(pathToFileURL(file).href);
     } catch (e) {

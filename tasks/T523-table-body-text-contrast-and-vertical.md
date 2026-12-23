@@ -1,11 +1,11 @@
 ---
 id: T523
 title: Table body text contrast and vertical padding
-status: in-progress
+status: done
 owner: table agent (t521-table)
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:22Z
+updated: 2026-12-22T18:16Z
 parent: T484
 ---
 
@@ -39,8 +39,8 @@ Lean: 1
 
 ## Done when
 
-- [ ] Apply the agreed text contrast and a small vertical inset to the base Table, preserving selection readability in both appearances.
-- [ ] Coordinate the final values with Files T484 and check alignment, scrolling and row hit testing.
+- [x] Apply the agreed text contrast and a small vertical inset to the base Table, preserving selection readability in both appearances.
+- [x] Coordinate the final values with Files T484 and check alignment, scrolling and row hit testing.
 
 ## Log
 
@@ -118,3 +118,25 @@ Lean: 1
   - Searched the checks, pictures and docs for the old rule (the tone, secondary columns, T191's lighter ink): nothing else holds it.
   - Cause of the assistive split, proven (remote 20261222-161231-bcaa): on its own at scale 1 both trees pass; at scale 2 the check now refuses with its reason.
   - Main merged (995462e4). Full proof, behaviour-3 and -4 whole, three assistive passes, pictures, type check: remote 20261222-162227-cd1c.
+- 2026-12-22T16:55Z Proof at 995462e4 (main merged), remote 20261222-162227-cd1c, passed. No FAIL or UNJUDGED line anywhere:
+  - type check;
+  - behaviour-3 whole: 584 PASS, 3 KNOWN. files.primary-columns: every column equal to the name, and within 1 of the token;
+  - behaviour-4 whole: 457 PASS;
+  - assistive through behaviour.sh three times: 5 PASS each;
+  - pictures: every check passes, table-icon-ink 36 PASS; 182+182 components, 234 prototypes, 32+32 Tasks, 40 examples.
+  - Sent to the coordinator for landing on run 51096458417 plus this proof.
+- 2026-12-22T16:56Z Landed on main as 8197b0d9 with T521: every cell in the primary ink, TableColumn.tone removed, iconTone, the 8 pt inset. The apps coordinator and the Files agent are told.
+- 2026-12-22T16:57Z Landed by the coordinator as 8197b0d9 (with T521). My work on it is finished. Two lessons, mine:
+  - run every behaviour part that a change of a shared component can reach (here the prototypes') before the one push;
+  - record a stored tree the way the workflow reads it.
+- 2026-12-22T18:16Z checked: Apply the agreed text contrast and a small vertical inset to the base Table, preserving selection readability in both appearances.
+- 2026-12-22T18:16Z checked: Coordinate the final values with Files T484 and check alignment, scrolling and row hit testing.
+- 2026-12-22T18:16Z done
+
+## Result
+
+The base Table's content text is primary (the owner: "Let's have the table content text be white, not grey (change base component).") and its rows have the vertical inset the owner asked for, in both appearances.
+
+The values were settled with the Files window's round, which the owner closed with: "Ok yeah that's pretty good. At least good enough to implement a first version. The rest will be UI tweaks later."
+
+Main's run 51129720537 on bacd3199, read by the coordinator: every job green on both architectures; 717 picture lines, 252 conformance lines and the four behaviour shards pass with nothing failing; the only unjudged lines are the parts that run under our compositor on x86_64, which never gets one there (kit/docs/ci.md).

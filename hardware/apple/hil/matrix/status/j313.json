@@ -1,0 +1,359 @@
+{
+  "schema_version": 1,
+  "board": "j313",
+  "pin": {
+    "kernel_release": "7.4.0-rouge-apple",
+    "image_commit": "253cc2fe",
+    "updated_utc": "2026-12-23T11:11:09Z"
+  },
+  "features": {
+    "ane": {
+      "state": "fail",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "no Apple Neural Engine accel/platform device found",
+      "task": "T605"
+    },
+    "auto-brightness": {
+      "state": "partial",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "kbd_backlight + iio (aop-sensors-als) present, session auto-brightness inactive",
+      "task": "T601"
+    },
+    "awdl": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "brcmfmac AWDL enabled (awdl=1)",
+      "task": null
+    },
+    "battery": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "macsmc-battery: capacity=100%, status=Full",
+      "task": null
+    },
+    "bench-cpu": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (cee5fa24)",
+      "evidence": "8-core sustained compute 362.1M ops / 10.02s (36.1 Mops/s), policy0=2064MHz policy4=3204MHz, 27.25W sys / 23.06W SoC, 37.8->88.2C -> 44C cooldown, 0 errors/taint",
+      "task": null
+    },
+    "bench-gpu": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (cee5fa24)",
+      "evidence": "Honeykrisp Vulkan 1.4.354 (Mesa 26.2.8, Apple M1 G13G B1): 40.0 GiB GPU fill in 0.690s (58.0 GiB/s) + 1259 composited 2560x1600@60Hz frames (1.22ms GPU, 0 overdue), 0 dmesg errors",
+      "task": null
+    },
+    "bluetooth": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "bluetooth=hci0(hci_bcm4377)",
+      "task": null
+    },
+    "boot": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "kernel=7.4.0-rouge-apple, cpus=0-7, tainted=4 (CPU_OUT_OF_SPEC only)",
+      "task": null
+    },
+    "boot-kbd-internal": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending manual bootloader keyboard check.",
+      "task": null
+    },
+    "cam-privacy-led": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "privacy indicator exposed (capture_privacy_indicator)",
+      "task": null
+    },
+    "camera": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "video0: apple-isp",
+      "task": null
+    },
+    "capture-privacy-overlay": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "capture privacy overlay exposed (capture_privacy_indicator)",
+      "task": null
+    },
+    "cpu-info": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "online=0-7 (8 logical CPUs)",
+      "task": null
+    },
+    "cpufreq": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "policy0=schedutil, policy4=schedutil",
+      "task": null
+    },
+    "cpuidle": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "2 idle states (WFI, CPU PD)",
+      "task": null
+    },
+    "crypto-aes": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "hardware AES drivers: cbc-aes-ce, ccm-aes-ce, ctr-aes-ce, cts-cbc-aes-ce",
+      "task": null
+    },
+    "deep-sleep": {
+      "state": "partial",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "mem_sleep=s2idle [deep], suspend_success=0 \u2014 advertised in mem_sleep, no verified wake cycle on this boot",
+      "task": "T597"
+    },
+    "device-security": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "tainted=4 (CPU_OUT_OF_SPEC only), lockdown=integrity, sig_enforce=Y",
+      "task": null
+    },
+    "display": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "card1-eDP-1 2560x1600, backlight=apple-panel-bl (max=420)",
+      "task": null
+    },
+    "display-p3": {
+      "state": "partial",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "card1-eDP-1 active without verified wide-gamut Display P3 color-management pipeline",
+      "task": "T598"
+    },
+    "ext-display": {
+      "state": "untested",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "2 external DRM connector(s) present, none currently connected",
+      "task": null
+    },
+    "flatpak-gpu": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "Flatpak sandbox (devices=dri;, /.flatpak-info=True, Mesa 26.2.8): Honeykrisp Vulkan 1.4.354 (Apple M1 G13G B1, type=1, vendor=0x10005) + EGL 1.5 / OpenGL ES 3.2 (Apple M1 G13G B1) on /dev/dri/renderD128",
+      "task": null
+    },
+    "gpu": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "render=renderD128, driver=aurora",
+      "task": null
+    },
+    "haptics-palm": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "trackpad=Apple SPI Trackpad Force Click, haptic=Apple SPI Trackpad Force Click",
+      "task": null
+    },
+    "headphones": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "card=1 [AppleJ313      ]: macaudio - MacBook Air J313, jack_input=MacBook Air J313 Headphone Jack",
+      "task": null
+    },
+    "hibernation": {
+      "state": "fail",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "disk hibernation not advertised in /sys/power/state (freeze mem)",
+      "task": "T597"
+    },
+    "idle-power": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "hwmon power (power1_input=3.82W, Total System Power=3.81W), suspended_darts=15(22c0e8000.iommu)",
+      "task": null
+    },
+    "input": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "keyboard and trackpad present (7 input devices)",
+      "task": null
+    },
+    "jpeg": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "video11: apple-jpeg",
+      "task": null
+    },
+    "kbd-backlight": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "kbd_backlight (brightness=0/255)",
+      "task": null
+    },
+    "mic-lid-disconnect": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending manual lid-close microphone check.",
+      "task": null
+    },
+    "mics": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "4 capture PCM stream(s) (00-00: hpai : HQAI (High Quality Array Interface) : capture )",
+      "task": null
+    },
+    "nfc": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "NFC/Stockholm device=2-0c",
+      "task": null
+    },
+    "nvme": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "nvme=nvme0 (APPLE SSD AP1024Q, driver=nvme-apple)",
+      "task": null
+    },
+    "nvram": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "NVRAM nvmem/sysfs present (mtd0)",
+      "task": null
+    },
+    "perf-pmu": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "PMU sources=apple_firestorm_pmu, apple_icestorm_pmu, apple_mcc",
+      "task": null
+    },
+    "power-profiles": {
+      "state": "partial",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "cpufreq governors only (ondemand, userspace, performance, schedutil), no profile daemon",
+      "task": "T597"
+    },
+    "reboot": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (cee5fa24)",
+      "evidence": "Clean macsmc-reboot verified on bare-metal M1 (cee5fa24, 7.4.0-rouge-apple)",
+      "task": null
+    },
+    "rouge-only-install": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending manual standalone Rouge-only install and firmware update check.",
+      "task": "T474"
+    },
+    "s2idle": {
+      "state": "partial",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "mem_sleep=s2idle [deep], suspend_success=0 \u2014 advertised in mem_sleep, no verified wake cycle on this boot",
+      "task": "T597"
+    },
+    "scaler": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "video15: apple-scaler",
+      "task": null
+    },
+    "secure-boot": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "dt=/chosen, lockdown=integrity, sig_enforce=Y",
+      "task": null
+    },
+    "sensors-aop": {
+      "state": "partial",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "iio device present (aop-sensors-als) but channels unreadable/ENODATA \u2014 calibration missing",
+      "task": "T601"
+    },
+    "sep": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "/dev/sep-key + hwrng present, machine-secret=ok(rc=0)",
+      "task": null
+    },
+    "smc": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "smc=macsmc_battery, thermal=27.1C",
+      "task": null
+    },
+    "speaker-dsp-tuning": {
+      "state": "partial",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "card=1 [AppleJ313]: macaudio - MacBook Air J313, rouge-audio-dsp inactive and Phase 2 acoustic tuning profile absent",
+      "task": "T600"
+    },
+    "speakers": {
+      "state": "partial",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "card=1 [AppleJ313      ]: macaudio - MacBook Air J313, rouge-audio-dsp inactive",
+      "task": "T600"
+    },
+    "stub-272": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending manual bootloader stub check.",
+      "task": "T605"
+    },
+    "tb-p2p": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "2 Thunderbolt/USB4 domain(s) enumerated",
+      "task": null
+    },
+    "touchid-internal": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "/dev/sep-bio present and io.rouge.Biometrics active",
+      "task": null
+    },
+    "touchid-lid-disable": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending manual lid-close Touch ID check.",
+      "task": "T463"
+    },
+    "usb": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "1 USB UDC controller(s) active (382280000.usb)",
+      "task": null
+    },
+    "usb-pd": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "typec=port0:source [sink], port1:source [sink], port1-partner:unknown",
+      "task": null
+    },
+    "video": {
+      "state": "fail",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "no V4L2 hardware video decoder device found",
+      "task": "T603"
+    },
+    "video-enc": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "video10: apple-ave",
+      "task": null
+    },
+    "webcam-pipeline": {
+      "state": "partial",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "video0 (apple-isp) present without active rouge-camera-pipeline",
+      "task": "T602"
+    },
+    "wifi": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "wifi=wld0(brcmfmac)",
+      "task": null
+    },
+    "x86-compat": {
+      "state": "fail",
+      "pin": "7.4.0-rouge-apple (253cc2fe)",
+      "evidence": "neither kernel user4k nor FEXInterpreter found",
+      "task": "T604"
+    }
+  }
+}

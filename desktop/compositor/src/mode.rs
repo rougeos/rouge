@@ -507,6 +507,7 @@ impl Comp {
         }
         self.release_input(&touched, None);
         self.recent_input.clear();
+        self.activation.presses.forget();
         for w in &full {
             if under.as_ref() == Some(w) {
                 self.mode_take_out(w, at);

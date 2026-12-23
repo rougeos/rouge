@@ -38,6 +38,7 @@
 // goes and the bar starts 12 in, as a bar with no controls at its start does.
 import { tiwi } from "@rouge-kit/style";
 import { useContext, useState, type FC, type ReactNode } from "react";
+import { OnMaterial } from "./material-context.ts";
 import { TOOLBAR_SIZE, ToolbarSizeContext, useMetrics, type ControlSize } from "./scale.ts";
 import {
   barMetrics, TOOLBAR_INSET, WINDOW_RADIUS, WindowChromeContext, WindowChromePreviewContext, WindowLayoutContext,
@@ -125,9 +126,10 @@ const Shadow = tiwi.view`
   }}
 `;
 
-// Unified, the frame's background is the chrome tone (`bg-chrome`: darker than the card in
-// light, where the reference app's bar and sidebar sit on a translucent gray material we do not
-// have yet); `surface-3` is a lighter alternative, for the canvas's comparison only.
+// Unified, the frame's background is the chrome tone (`bg-chrome`: the material made opaque, T061),
+// and the material itself (`bg-material`, the translucent tint) where the compositor blurs what is
+// behind the window (`translucent:`; the app's window marks its frame as the window's material,
+// T530); `surface-3` is an alternative, for the canvas's comparison only.
 const Frame = tiwi.view`
   flex
   flex-col
@@ -138,7 +140,10 @@ const Frame = tiwi.view`
   ${{
     layout: {
       divided: "bg-surface-1",
-      unified: "bg-chrome",
+      unified: `
+        bg-chrome
+        translucent:bg-material
+      `,
       "unified-surface-3": "bg-surface-3",
       "unified-material": "",
     },
@@ -291,35 +296,40 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
       testID={testID}
       inactive={isAppWindow ? undefined : !isActive}
       windowRadius={isAppWindow ? WINDOW_RADIUS : undefined}
+      isWindowMaterial={isAppWindow && layout === "unified" && !material && !chromePreview}
       $edge={!isAppWindow}
       $layout={material ? "unified-material" : layout === "unified" && chromePreview === "surface-3" ? "unified-surface-3" : layout}
       style={material}
     >
-      <Bar $title={!toolbar} $pad={toolbar ? "yes" : `no-${at}`} $layout={layout} $nudge={!toolbar && layout === "divided"} style={barStyle} onTrack={chrome.onBarTrack} movesWindow={isAppWindow}>
-        {/* The controls' corner is physical, a design choice (D62), not a reading direction:
-            when right to left is mapped (Q86), this row must keep them where `controls` says. */}
-        {at === "start" ? lights : undefined}
-        {toolbar ? (
-          <ToolbarSizeContext.Provider value={toolbarSize}>
-            <ToolbarArea>{toolbar}</ToolbarArea>
-          </ToolbarSizeContext.Provider>
-        ) : (
-          <>
-            <Spacer />
-            {at === "end" ? <ControlsBalance /> : undefined}
-            <WindowTitle title={title} isInactive={!isAppWindow && !isActive} />
-            {at === "start" ? <ControlsBalance /> : undefined}
-            <Spacer />
-          </>
-        )}
-        {at === "end" ? lights : undefined}
-      </Bar>
-      {menuBar}
-      <WindowLayoutContext.Provider value={layout}>
-        <WindowChromePreviewContext.Provider value={chromePreview}>
-          <Body>{children}</Body>
-        </WindowChromePreviewContext.Provider>
-      </WindowLayoutContext.Provider>
+      {/* The unified layout's bar and sidebar are on the window's material (material-context.ts);
+          its content card is not (windowContent.tsx). */}
+      <OnMaterial.Provider value={layout === "unified"}>
+        <Bar $title={!toolbar} $pad={toolbar ? "yes" : `no-${at}`} $layout={layout} $nudge={!toolbar && layout === "divided"} ref={chrome.barRef} style={barStyle} movesWindow={isAppWindow}>
+          {/* The controls' corner is physical, a design choice (D62), not a reading direction:
+              when right to left is mapped (Q86), this row must keep them where `controls` says. */}
+          {at === "start" ? lights : undefined}
+          {toolbar ? (
+            <ToolbarSizeContext.Provider value={toolbarSize}>
+              <ToolbarArea>{toolbar}</ToolbarArea>
+            </ToolbarSizeContext.Provider>
+          ) : (
+            <>
+              <Spacer />
+              {at === "end" ? <ControlsBalance /> : undefined}
+              <WindowTitle title={title} isInactive={!isAppWindow && !isActive} />
+              {at === "start" ? <ControlsBalance /> : undefined}
+              <Spacer />
+            </>
+          )}
+          {at === "end" ? lights : undefined}
+        </Bar>
+        {menuBar}
+        <WindowLayoutContext.Provider value={layout}>
+          <WindowChromePreviewContext.Provider value={chromePreview}>
+            <Body>{children}</Body>
+          </WindowChromePreviewContext.Provider>
+        </WindowLayoutContext.Provider>
+      </OnMaterial.Provider>
     </Frame>
   );
   return isAppWindow ? frame : (

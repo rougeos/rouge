@@ -6,15 +6,20 @@
   "license": "MIT",
   "description": "The template app: the smallest app that follows kit/docs/app-structure.md, which kit-react create copies (kit/docs/making-an-app.md)",
   "kit": {
-    "id": "io.rouge.Template",
+    "id": "com.rougeos.Template",
     "name": "Template",
+    "summary": "Keep a list of short notes",
+    "description": "Add short notes to a list, and remove the ones you no longer need.",
+    "icon": "icon.svg",
     "hasWindow": true,
-    "minSize": [360, 280]
+    "minSize": [360, 280],
+    "size": [480, 560],
+    "titleBar": "hidden"
   },
   "scripts": {
-    "dev": "kit-react dev --size 480x560 --title-bar hidden",
+    "dev": "kit-react dev",
     "build": "kit-react build",
-    "start": "kit-react start --bundle dist/app.mjs --size 480x560 --title-bar hidden"
+    "start": "kit-react start --bundle dist/app.mjs"
   },
   "dependencies": {
     "@rouge-kit/canvas": "*",

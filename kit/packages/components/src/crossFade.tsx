@@ -11,14 +11,18 @@
 // (`blur-trail-3`: mostly faded before it blurs wide, as the animated number). The renderer draws a leaving
 // element where it last stood, out of the layout, so the two cross in the same place. The first
 // render draws the content at rest: only a layer made by a change enters. The box takes the new
-// content's size on the design's `spring-settle` (`resize`), so what sits beside it slides rather
-// than jumps. A change that arrives while a cross-fade plays waits for it to end, then cross-fades
+// content's size on the standard's Resize (`motion-resize`; `resize`), so what sits beside it slides
+// rather than jumps. A change that arrives while a cross-fade plays waits for it to end, then cross-fades
 // to the latest content, skipping those in between: at most one layer leaves while one arrives, it
 // always ends on the latest, and in a stream of changes the most opaque layer never falls under
 // about half (where one fade crosses the other). The one behaviour, chosen by the owner over
 // starting at once and over replacing a young arrival (T342, 2026-12-22: "Ok yeah the held
 // strategy is good. Ship it."). Under reduced motion the renderer drops the blur and keeps a short
 // fade.
+//
+// A text longer than the room it is given ends in an ellipsis, with no class from its author: the
+// box, its layer and the text shrink (T547, found with a page's long title in a header, T545), so
+// both layers of a change are cut to the box. An element does not shrink below its own size.
 import { useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Row } from "./row.tsx";
@@ -67,7 +71,8 @@ export interface CrossFadeProps {
   readonly label?: Text;
   /** One adjustment from the caller, such as a width or `grow`. */
   readonly className?: string;
-  /** The box's test id. Each layer's is `<id>-<n>`, n counting the changes shown (0 the first). */
+  /** The box's test id. Each layer's is `<id>-<n>`, n counting the changes shown (0 the first), and
+   *  a text's is `<id>-<n>-text`. */
   readonly testID?: string;
 }
 
@@ -77,6 +82,7 @@ export interface CrossFadeProps {
 
 const Layout = tiwi(Row)`
   items-center
+  shrink
 
   ${{
     align: {
@@ -85,7 +91,7 @@ const Layout = tiwi(Row)`
       end: `justify-end`,
     },
     resize: {
-      animated: `spring-settle`,
+      animated: `motion-resize`,
       instant: ``,
     },
   }}
@@ -93,6 +99,7 @@ const Layout = tiwi(Row)`
 
 const Layer = tiwi(Row)`
   items-center
+  shrink
   exit-fade
   blur-trail-3
   ease-out
@@ -119,9 +126,12 @@ const Layer = tiwi(Row)`
   }}
 `;
 
-// A text shown: its size, ink and weight come from the text around it.
+// A text shown: its size, ink and weight come from the text around it. One line, cut with an
+// ellipsis when the box is narrower than it.
 const Words = tiwi.text`
   truncate
+  min-w-0
+  shrink
 `;
 
 //
@@ -165,7 +175,7 @@ export const CrossFade: FC<CrossFadeProps> = props => {
   return (
     <Layout $align={align} $resize={resize} className={className} role={isLive ? "status" : undefined} aria-label={label ?? shownText} testID={testID}>
       <Layer key={shown.count} $enter={shown.isEntering} $duration={`ms${duration}`} $blur={blur} role="none" testID={testID && `${testID}-${shown.count}`}>
-        {shownText === undefined ? shown.children : <Words role="none">{shownText}</Words>}
+        {shownText === undefined ? shown.children : <Words role="none" testID={testID && `${testID}-${shown.count}-text`}>{shownText}</Words>}
       </Layer>
     </Layout>
   );

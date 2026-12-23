@@ -5,8 +5,8 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:39Z
-blocked: Waiting on the owner's answer to iteration 3 (mark, icon size, battery), and on the laptop's image with desktop pin 152a5462 for the trial.
+updated: 2026-12-23T06:35Z
+blocked: The laptop: the trial disk with the menu bar (run 51143856225, passed) is staged for its next restart, which waits for the owner to be at it; nobody has seen it start.
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
 ---
 
@@ -113,10 +113,10 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
 
 ## Done when
 
-- [ ] A canvas entry shows the bar over fake data, and the task's preview opens it; the owner's remarks are answered in the task's thread.
+- [x] A canvas entry shows the bar over fake data, and the task's preview opens it; the owner's remarks are answered in the task's thread.
 - [ ] The piece runs on the laptop in the owner's session, started as a piece of the shell, with the focused app's name, the time and the battery true.
-- [ ] The owner says the design is right; then: its checks, its place in the image's session, and the workflow's verdict.
-- [ ] Checked by the coordinator and on main.
+- [x] The owner says the design is right; then: its checks, its place in the image's session, and the workflow's verdict.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -256,3 +256,34 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
   - Bounds: 30 to 40 and 111 to 121. That is 8 below the advances for bearings, kerning and antialiased edges, and 2 above for rounding.
   - The part's header and the check's docstring say what the pixel checks do not check: the name's words, the clock's words, the battery. T543 (the inspect tree describes a shell surface's content) replaces them.
   - Nothing to close on the remote machine (coordinator: the tool's sweep closes its own windows).
+- 2026-12-22T16:55Z Second proof run 20261222-163520-cffe (at db4a922d), on the remote machine: all five checks of the part pass.
+  - shown (1920 x 28, black, mark ink at columns 19 to 28), reserves-its-height (window at y 28), never-takes-the-keyboard (field abcxyz), name-follows-the-feed (Tasks 36 px, org.example.Other 117 px, none 0), clock-follows-the-zone (407 and 393 lit pixels, different).
+  - The measured widths are inside the font-argued bounds of 4f6a05f4 (30 to 40, 111 to 121).
+  - Built with keyboard whileShown, the bar fails never-takes-the-keyboard only (field empty), as it should.
+  - Part time: 4 s by behaviour.sh, 16 s with the bar's build; added to kit/docs/ci.md (shard 1).
+  - Not verified: the name's and clock's words, the battery (T543), the compositor-restart behaviour, our own compositor (sway only).
+- 2026-12-22T16:56Z Second remote proof passed (163520-cffe): the bar's five checks pass, and a bar built to take the keyboard fails only that check. The name's measured widths (36 and 117 px) fall inside bounds argued from the font. The coordinator gave the go for the one workflow run.
+- 2026-12-22T16:58Z Workflow run started on the coordinator's word: run 51116298447 on be308a72 (main merged at d26324b4).
+  - The plan: the arm64 jobs and the compositor's build, then x86_64 after the arm64 tests (the branch changes package-lock.json); no macOS job.
+- 2026-12-22T17:13Z Workflow run 51116298447 on be308a72: the jobs that count (arm64) passed.
+  - Build 4m15s, conformance 10m41s, unit-pictures 9m52s, the four behaviour shards 9m21s to 10m15s, the shards check passed.
+  - The part menubar in behaviour-1: all five checks PASS, 14 s.
+  - x86_64 still running after arm64, as planned.
+- 2026-12-22T17:38Z Workflow run 51116298447 on be308a72 passed whole, x86_64 included (its seven jobs 4m50s to 10m40s); no macOS job (no Rust changed).
+  - The part's arm64 time, 14 s, is in kit/docs/ci.md (a Markdown-only push, no run).
+- 2026-12-22T17:39Z Landed on main as 3f948386, on run 51116298447 (head be308a72, every job green on both architectures). The coordinator read six test logs: 0 FAIL, 0 UNJUDGED; the bar's lines on arm64 and x86_64: shown at 1920 by 28, the window placed at y 28, the field keeps the keyboard, the name follows the focus (36 px, 117 px, none), the clock follows the zone.
+  - The packaging list is with the image's agent for the next desktop pin; the Mac and OS coordinators are told.
+  - Not checked: our own compositor (the checks ran under sway), a compositor restart, the laptop. Open: the image, the laptop trial, the glyphs into the shared icon set (a task of its own), the checks moved to text (T543).
+- 2026-12-22T17:40Z Landed by the coordinator as 3f948386 on run 51116298447. The packaging list is with the image's agent. Staying reachable for the laptop trial.
+- 2026-12-22T17:40Z Laptop trial: the bar comes with the image's pin, prepared by the image's agent; this agent builds nothing for it and answers the Mac coordinator's findings (coordinator's word).
+- 2026-12-22T17:45Z The image's agent prepared the next desktop pin (3f948386) on a base branch: the launcher's element builds the menu bar and installs its piece (order 20, reserving its height), the autocorrect lists and their notice are installed with it, and the image's integrity test gains a check for the bar (black at the screen's middle column for 20 to 40 rows, the first windows' tops at or under it). The OS coordinator reads the files before the push.
+- 2026-12-22T18:16Z checked: A canvas entry shows the bar over fake data, and the task's preview opens it; the owner's remarks are answered in the task's thread.
+- 2026-12-22T18:16Z checked: The owner says the design is right; then: its checks, its place in the image's session, and the workflow's verdict.
+- 2026-12-22T18:16Z checked: Checked by the coordinator and on main.
+- 2026-12-22T18:16Z On main and read on main's run 51129720537. What is left is the laptop: the bar in the owner's session there, which waits for the image that carries it (the base branch is prepared and held for the OS coordinator's word) and for the laptop to be back online.
+- 2026-12-22T18:34Z The image with the menu bar waits for main's base run (started 15:03Z): its x86_64 image job is building what the public cache cannot serve, and a run of ours started now would build the same from nothing and end later than one started once main has saved it (then about 35 minutes). The OS coordinator has no honest time for that job's end and gives its word the minute it ends; the kit coordinator then pushes the branch itself.
+- 2026-12-22T18:48Z Change of plan from the OS coordinator, to save runs: the menu bar's pin rides one integration branch with two landings of the base (versions, and the desktop entries' MIME cache), one full run for the three, started when main's image job has saved its entries; then three merges to main, the pin as its own. The kit coordinator agreed and pushes nothing.
+- 2026-12-22T19:02Z The OS coordinator stopped waiting for main's image job (it would have been cut by its five-hour limit before saving) and started the combined run now: 51143501673, the menu bar's pin in it unchanged. Its x86_64 image builds most of the system cold: about 22:15Z, the test jobs after. Asked: when the aarch64 image of the Mac variant, which is the one the laptop takes, is ready in that run, and whether the trial can install from it before the rest ends.
+- 2026-12-22T19:03Z The laptop's image is not made by the combined run at all: the Mac variant's image comes from its own job, started by hand, with its kernel cached on its own branch. The short way, agreed by the OS coordinator as a trial: that branch fast-forwards to the menu bar's pin commit and the Mac coordinator starts the variant job (about 40 to 50 minutes, not measured), then builds the trial disk in a few minutes. The kit coordinator asked for it now. The laptop is asleep and off the network until the owner is next at it, so the bar shows at its next restart. It is a trial of a pin whose full run has not ended, sealed with test keys.
+- 2026-12-22T19:04Z The Mac coordinator fast-forwarded the variant's branch to the menu bar's pin and started the variant job as a trial: run 51143856225. It stages the trial disk from that image when the job ends.
+- 2026-12-23T06:35Z blocked: The laptop: the trial disk with the menu bar (run 51143856225, passed) is staged for its next restart, which waits for the owner to be at it; nobody has seen it start.

@@ -1,0 +1,381 @@
+#!/usr/bin/env python3
+"""The desktop entries' MIME cache of an image (task T564;
+os/docs/desktop-entries.md), checked inside the image with its own tools.
+
+    desktop-entries-check
+    desktop-entries-check self-test
+
+Run as root inside the image (in lint: podman run with this file mounted,
+under the image's python3), for every image, product images included:
+
+- update-desktop-database is in the image and runs;
+- /usr/share/applications/mimeinfo.cache is there, and it is exactly what
+  the tool gives now over a copy of the image's entries: the cache built
+  when the image was composed covers every entry the image carries;
+- every kind of file an entry of the image declares (MimeType=) is found
+  for that entry by GIO (`gio mime KIND` lists it as registered);
+- no entry of the image declares, as a kind it opens, an executable, a
+  shared library or a desktop entry, by its name or by an alias of it in
+  the image's MIME database (task T576, kit/docs/proposals/default-apps.md:
+  opening never runs a file);
+- every visible entry of the image (an application's, with neither
+  NoDisplay=true nor Hidden=true) names, in Exec and in TryExec, a program
+  that is in the image: a launcher shows such an entry as an app, and one
+  without its program starts nothing (task T694);
+- for a person (an unprivileged user, 65534): a probe entry declaring a
+  kind, in a fresh data folder of theirs, is not found by GIO before its
+  folder has a cache (so the check means something), and is found once the
+  person has built that folder's cache with update-desktop-database.
+
+Prints key=value lines for the lint report. Exit 0 when the image passes,
+1 when it does not. Standard library only.
+
+self-test: the refused kinds' verdict on made-up entries (each kind refused,
+by its name and by an alias, a harmless kind and an entry with no MimeType
+accepted), and the missing programs' verdict (missing, not executable, by
+path and by name, quoted, behind env, hidden), with no image; it runs
+anywhere.
+"""
+import os
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+
+APPS = "/usr/share/applications"
+CACHE = "mimeinfo.cache"
+TOOL = "/usr/bin/update-desktop-database"
+GIO = "/usr/bin/gio"
+PERSON = 65534
+PROBE_ID = "com.rougeos.test.MimeProbe.desktop"
+PROBE_KIND = "application/x-rouge-mime-probe"
+ALIASES = "/usr/share/mime/aliases"
+# The kinds no entry of the image may open, with what each is: opening a file
+# never runs it (task T576; kit/docs/proposals/default-apps.md, "What must
+# never be reachable this way"). Names as shared-mime-info has them. Their
+# subclasses (scripts are application/x-executable's) are not refused: an
+# editor rightly opens a script to edit it.
+REFUSED = {
+    "application/x-executable": "an executable program",
+    "application/x-sharedlib": "a shared library",
+    "application/x-desktop": "a desktop entry",
+}
+# Where a program named without a path is looked for, as in the session.
+PATH = "/usr/bin:/usr/sbin"
+PROBE = f"""[Desktop Entry]
+Type=Application
+Name=MIME probe
+Exec=true %f
+MimeType={PROBE_KIND};
+"""
+
+
+def run(cmd, env=None, person=False):
+    if person:
+        cmd = ["setpriv", f"--reuid={PERSON}", f"--regid={PERSON}", "--clear-groups", "--"] + cmd
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=120)
+    except OSError as e:
+        return 127, str(e)
+    return r.returncode, (r.stdout + r.stderr).strip()
+
+
+def entries(top):
+    """(file, desktop id, kinds declared) of each entry under top, the id as
+    GIO names it: a subfolder's entries are prefixed with its name and a
+    dash."""
+    found = []
+    for d, dirs, files in os.walk(top):
+        dirs.sort()
+        for f in sorted(files):
+            if not f.endswith(".desktop"):
+                continue
+            path = os.path.join(d, f)
+            ident = os.path.relpath(path, top).replace("/", "-")
+            kinds, group = [], None
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    line = line.strip()
+                    if line.startswith("["):
+                        group = line
+                    elif group == "[Desktop Entry]" and line.startswith("MimeType="):
+                        kinds = [k.strip() for k in line[len("MimeType="):].split(";") if k.strip()]
+            found.append((path, ident, kinds))
+    return found
+
+
+def read_aliases(path):
+    """{alias: kind} of the MIME database's aliases file, lower case."""
+    found = {}
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            parts = line.split()
+            if len(parts) == 2 and not line.startswith("#"):
+                found[parts[0].lower()] = parts[1].lower()
+    return found
+
+
+def refused(image, aliases):
+    """One line for each kind an entry declares that is refused, by its name
+    or by an alias of it."""
+    bad = []
+    for path, _, kinds in image:
+        for kind in kinds:
+            real = aliases.get(kind.lower(), kind.lower())
+            if real in REFUSED:
+                named = kind if real == kind.lower() else f"{kind} (an alias of {real})"
+                bad.append(f"{path}: declares {named}: an entry of the image must not open "
+                           f"{REFUSED[real]}, because opening a file never runs it")
+    return bad
+
+
+def fields(path):
+    """{key: value} of an entry's own group, [Desktop Entry]; the first of a
+    key counts, and translations are left out."""
+    found, group = {}, None
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            line = line.strip()
+            if line.startswith("["):
+                group = line
+            elif group == "[Desktop Entry]" and "=" in line and not line.startswith("#"):
+                key, value = line.split("=", 1)
+                found.setdefault(key.strip(), value.strip())
+    return found
+
+
+def program(command):
+    """The program an Exec line starts: its first word, or, behind env, the
+    first that is neither an option nor a variable. None when there is none."""
+    try:
+        words = shlex.split(command.replace("\\\\", "\\"))
+    except ValueError:
+        return None
+    if words and os.path.basename(words[0]) == "env":
+        words = words[1:]
+        while words and (words[0].startswith("-") or "=" in words[0]):
+            words = words[2 if words[0] in ("-u", "-C") else 1:]
+    return words[0] if words else None
+
+
+def no_program(top, path=PATH):
+    """One line for each visible entry under top whose program is not there."""
+    bad = []
+    for entry, _, _ in entries(top):
+        f = fields(entry)
+        if f.get("Type") != "Application" or "true" in (f.get("NoDisplay"), f.get("Hidden")):
+            continue
+        if "TryExec" in f and not shutil.which(f["TryExec"], path=path):
+            bad.append(f"{entry}: a visible entry whose TryExec, {f['TryExec']}, is not in the image")
+        if "Exec" not in f:
+            if f.get("DBusActivatable") != "true":
+                bad.append(f"{entry}: a visible entry with no Exec")
+            continue
+        name = program(f["Exec"])
+        if name is None or not shutil.which(name, path=path):
+            bad.append(f"{entry}: a visible entry whose program, {name or f['Exec']}, is not in the image")
+    return bad
+
+
+def self_test():
+    aliases = {"application/x-gnome-app-info": "application/x-desktop"}
+    cases = [
+        # (what, the entry's MimeType line or None, refused?)
+        ("an executable", "application/x-executable;", True),
+        ("a shared library", "application/x-sharedlib;", True),
+        ("a desktop entry", "application/x-desktop;", True),
+        ("a desktop entry by its alias", "application/x-gnome-app-info;", True),
+        ("a refused kind among harmless ones", "text/plain;application/x-executable;image/png;", True),
+        ("a refused kind in other case", "Application/X-SharedLib;", True),
+        ("a harmless kind", "text/plain;", False),
+        ("a script, a subclass of an executable", "text/x-shellscript;", False),
+        ("an entry with no MimeType", None, False),
+        ("an empty MimeType", "", False),
+    ]
+    failed = 0
+    t = tempfile.mkdtemp()
+    try:
+        for n, (what, mime, is_refused) in enumerate(cases):
+            top = os.path.join(t, str(n))
+            os.makedirs(top)
+            with open(os.path.join(top, "com.rougeos.test.Entry.desktop"), "w") as f:
+                f.write("[Desktop Entry]\nType=Application\nName=Entry\nExec=true %f\n"
+                        + (f"MimeType={mime}\n" if mime is not None else "")
+                        + "\n[Desktop Action Other]\nName=Other\nExec=true\nMimeType=application/x-desktop;\n")
+            bad = refused(entries(top), aliases)
+            ok = bool(bad) == is_refused and (not bad or bad[0].startswith(top + "/com.rougeos.test.Entry.desktop: "))
+            failed += not ok
+            print(f"desktop-entries-check self-test: {'ok ' if ok else 'BAD'} {what}: "
+                  + ("accepted" if not bad else "refused (" + "; ".join(bad) + ")"))
+        # Visible entries and their programs: "there" can be run, "plain" is
+        # a file that cannot.
+        tools = os.path.join(t, "bin")
+        os.makedirs(tools)
+        for name, mode in (("there", 0o755), ("plain", 0o644), ("two words", 0o755)):
+            with open(os.path.join(tools, name), "w") as f:
+                f.write("#!/bin/sh\n")
+            os.chmod(os.path.join(tools, name), mode)
+        programs = [
+            # (what, the entry's lines after its type, refused?)
+            ("a program by its name", "Exec=there %f", False),
+            ("a program by its path", f"Exec={tools}/there --new", False),
+            ("a program in quotes", f'Exec="{tools}/two words" %u', False),
+            ("a program behind env", "Exec=env -u B A=1 there", False),
+            ("a missing program", "Exec=gone http://localhost:631/", True),
+            ("a missing program by its path", f"Exec={tools}/gone", True),
+            ("a missing program behind env", "Exec=env A=1 gone", True),
+            ("a file that cannot be run", "Exec=plain", True),
+            ("a missing TryExec", "TryExec=gone\nExec=there", True),
+            ("a TryExec that is there", "TryExec=there\nExec=there", False),
+            ("no Exec", "Comment=none", True),
+            ("no Exec, started over D-Bus", "DBusActivatable=true", False),
+            ("a missing program, NoDisplay", "Exec=gone\nNoDisplay=true", False),
+            ("a missing program, Hidden", "Exec=gone\nHidden=true", False),
+            ("a missing program, NoDisplay=false", "Exec=gone\nNoDisplay=false", True),
+            ("a link, not an application", "Type=Link\nURL=gone:", False),
+        ]
+        for n, (what, lines, is_refused) in enumerate(programs):
+            top = os.path.join(t, f"program-{n}")
+            os.makedirs(top)
+            kind = "" if "Type=" in lines else "Type=Application\n"
+            with open(os.path.join(top, "com.rougeos.test.Entry.desktop"), "w") as f:
+                f.write(f"[Desktop Entry]\n{kind}Name=Entry\n{lines}\n"
+                        "\n[Desktop Action Other]\nName=Other\nExec=gone\nNoDisplay=true\n")
+            bad = no_program(top, path=tools)
+            ok = bool(bad) == is_refused
+            failed += not ok
+            print(f"desktop-entries-check self-test: {'ok ' if ok else 'BAD'} {what}: "
+                  + ("accepted" if not bad else "refused (" + "; ".join(bad) + ")"))
+        # The aliases file as the image has it.
+        path = os.path.join(t, "aliases")
+        with open(path, "w") as f:
+            f.write("application/x-coreldraw application/vnd.corel-draw\n"
+                    "application/x-gnome-app-info application/x-desktop\n")
+        ok = read_aliases(path).get("application/x-gnome-app-info") == "application/x-desktop"
+        failed += not ok
+        print(f"desktop-entries-check self-test: {'ok ' if ok else 'BAD'} the aliases file is read")
+    finally:
+        shutil.rmtree(t, ignore_errors=True)
+    print(f"desktop-entries-check self-test: {'pass' if not failed else f'{failed} case(s) wrong'}")
+    return 1 if failed else 0
+
+
+def registered(kind, env, person=False):
+    """The desktop ids `gio mime KIND` lists as registered applications."""
+    rc, out = run([GIO, "mime", kind], env=env, person=person)
+    ids, inside = [], False
+    for line in out.splitlines():
+        if line.startswith("Registered applications:"):
+            inside = True
+        elif inside and line.startswith("\t"):
+            ids.append(line.strip())
+        else:
+            inside = False
+    return ids
+
+
+def main():
+    bad = []
+    rc, out = run([TOOL, "--version"])
+    print(f"update_desktop_database={out if rc == 0 else 'missing: ' + out}")
+    if rc != 0:
+        print("update-desktop-database is not in the image or does not run")
+        return 1
+
+    # The image's cache, against the one the tool gives now over its entries.
+    image_cache = os.path.join(APPS, CACHE)
+    if not os.path.isfile(image_cache):
+        print(f"no {image_cache}")
+        return 1
+    t = tempfile.mkdtemp()
+    os.chmod(t, 0o755)
+    copy = os.path.join(t, "applications")
+    shutil.copytree(APPS, copy, symlinks=True)
+    for f in (CACHE, "intent.cache"):
+        if os.path.exists(os.path.join(copy, f)):
+            os.unlink(os.path.join(copy, f))
+    rc, out = run([TOOL, "-q", copy])
+    if rc != 0:
+        bad.append(f"update-desktop-database over a copy of the entries failed: {out}")
+    with open(image_cache, "rb") as a:
+        have = a.read()
+    try:
+        with open(os.path.join(copy, CACHE), "rb") as b:
+            want = b.read()
+    except OSError:
+        want = None
+    if have != want:
+        bad.append(f"{image_cache} is not what the tool gives over the image's entries:\n"
+                   f"image: {have!r}\nnow:   {want!r}")
+    image = entries(APPS)
+    print(f"entries={len(image)} with_kinds={sum(1 for _, _, k in image if k)} cache_bytes={len(have)}")
+
+    # No entry of the image opens an executable, a library or an entry.
+    try:
+        aliases = read_aliases(ALIASES)
+    except OSError as e:
+        aliases = None
+        bad.append(f"the MIME database's aliases cannot be read, so refused kinds cannot be told: {e}")
+    if aliases is not None:
+        no = refused(image, aliases)
+        print(f"refused_kinds={len(no)} aliases={len(aliases)}")
+        bad += no
+
+    # No visible entry is an app that starts nothing.
+    no = no_program(APPS)
+    print(f"entries_without_program={len(no)}")
+    bad += no
+
+    # Every kind an entry of the image declares is found for it by GIO.
+    home = os.path.join(t, "root")
+    env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "HOME": home,
+           "XDG_DATA_HOME": os.path.join(home, "data"), "XDG_CONFIG_HOME": os.path.join(home, "config")}
+    for _, ident, kinds in image:
+        for kind in kinds:
+            if ident not in registered(kind, env):
+                bad.append(f"gio mime {kind} does not list {ident}, which declares it")
+
+    # A person's own entry, before and after they build its folder's cache.
+    person_home = os.path.join(t, "person")
+    data = os.path.join(person_home, "data", "applications")
+    os.makedirs(data)
+    with open(os.path.join(data, PROBE_ID), "w") as f:
+        f.write(PROBE)
+    for d, _, files in os.walk(person_home):
+        os.chown(d, PERSON, PERSON)
+        for f in files:
+            os.chown(os.path.join(d, f), PERSON, PERSON)
+    penv = dict(env, HOME=person_home, XDG_DATA_HOME=os.path.join(person_home, "data"),
+                XDG_CONFIG_HOME=os.path.join(person_home, "config"))
+    before = registered(PROBE_KIND, penv, person=True)
+    rc, out = run([TOOL, data], env=penv, person=True)
+    after = registered(PROBE_KIND, penv, person=True)
+    try:
+        with open(os.path.join(data, CACHE)) as f:
+            person_cache = f.read()
+    except OSError:
+        person_cache = ""
+    print(f"person_tool_rc={rc} person_before={','.join(before) or 'none'} person_after={','.join(after) or 'none'}")
+    if PROBE_ID in before:
+        bad.append(f"GIO found the probe before its folder had a cache: this check proves nothing ({before})")
+    if rc != 0:
+        bad.append(f"update-desktop-database as user {PERSON} failed: {out}")
+    if f"{PROBE_KIND}={PROBE_ID};" not in person_cache.splitlines():
+        bad.append(f"the person's cache does not name the probe: {person_cache!r}")
+    if PROBE_ID not in after:
+        bad.append(f"gio mime {PROBE_KIND} does not list the probe after its folder's cache was built ({after})")
+
+    shutil.rmtree(t, ignore_errors=True)
+    for b in bad:
+        print(b)
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["self-test"]:
+        sys.exit(self_test())
+    if sys.argv[1:]:
+        print(__doc__.split("\n\n")[1], file=sys.stderr)
+        sys.exit(2)
+    sys.exit(main())

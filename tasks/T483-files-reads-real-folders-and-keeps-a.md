@@ -1,11 +1,11 @@
 ---
 id: T483
 title: Files reads real folders and keeps a bounded cache current
-status: in-progress
+status: done
 owner: Files cache agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T15:16Z
+updated: 2026-12-22T18:00Z
 parent: T117
 ---
 
@@ -49,3 +49,12 @@ Build the nonvisual folder reader and watched cache for the first read-only File
   - Linux arm64, 100 generated samples, p50 and p95 in microseconds. Cold Home 3218 and 3984. Hinted child lookup 1.08 and 1.79. Home lookup plus subscription 7 and 16.
   - Deep fallback rechecks metadata every two seconds. It cannot see an unreported move until that check. No UI or T486 timing measured.
 - 2026-12-22T15:16Z checked: Show every entry and serve a warm listing synchronously. Update after directory changes and bound speculative work.
+- 2026-12-22T16:59Z blocked: The Linux cache changes are included in d2165f81. Waiting for the T484 workflow and landing on main.
+- 2026-12-22T17:59Z unblocked: Merged to main at 02a85204 after all jobs passed in 51116698218, including the x86_64 retry. Checking a clean install of that commit.
+- 2026-12-22T18:00Z A fresh install of main at 02a85204 passed all 26 Files tests on Linux arm64, including the watcher cases, bounded reads, stable snapshots, current listings after a missed ancestor move and the cold path for oversized folders.
+- 2026-12-22T18:00Z done
+
+## Result
+
+The real directory cache is on main in 02a85204. It keeps warm listings synchronous and follows changes. The Linux tests passed on a clean install.
+The initial budget is three concurrent reads, 16 watches and 20,000 entries. An oversized directory stays complete while visible. A missed ancestor move can take up to the two-second fallback check. T552 covers keeping the process alive.

@@ -1,11 +1,11 @@
 ---
 id: T324
 title: First landing proposal: migrate Apple Silicon work into hardware/apple/ (D193)
-status: in-progress
+status: done
 owner: coordinator
 area: mac
 created: 2026-12-21
-updated: 2026-12-22T04:56Z
+updated: 2026-12-23T13:44Z
 ---
 
 ## Goal
@@ -23,7 +23,7 @@ Strict D193 boundary: all Apple interface wire specs and clean-room observations
 
 - [x] Complete inventory (folders, file counts, sizes) of what moves into hardware/apple/ and what stays out (wire specs to private rougeos/wire-specs, .work, raw observations)
 - [x] Every candidate file audited line-by-line confirming zero Apple interface notes, raw observations, secrets, personal details, hostnames, or Apple firmware
-- [ ] Staged landing plan with branches, CI job/minute/cache impact, and outside review checkpoints accepted by os-coordinator before any big push
+- [x] Staged landing plan with branches, CI job/minute/cache impact, and outside review checkpoints accepted by os-coordinator before any big push
 
 ## Log
 
@@ -169,3 +169,9 @@ Strict D193 boundary: all Apple interface wire specs and clean-room observations
 - 2026-12-22T04:55Z Stage C2 (hardware/apple/hil/: rouge-hil.py, baseline.schema.json, test_rouge_hil.py, README.md, LICENSE; 13/13 offline tests pass, D193-clean) cleared by OS coordinator (#1466) and fast-forward pushed to base/variant-apple as SSH-signed commit 9c2c4915 (including the requested README warning against running on machines with unsaved work). Ready for OS coordinator merge onto main.
 - 2026-12-22T04:56Z Coordinator: stage C2 is on main (the merge of 9c2c4915; the commit pushed differs from the one read only by a warning in its README, read after). No run started
 - 2026-12-22T04:56Z Stage C2 (hardware/apple/hil/, commit 9c2c4915) merged onto main by OS coordinator (#1469). base/variant-apple kept for upcoming stages.
+- 2026-12-22T16:48Z OS coordinator: the variant's build is green (run 51085814323 on 51ec6472, 122 minutes, the build itself 84): both new elements built with their tests, variant-check pass (196,702 files generic, 196,781 in the variant), service-check users pass (851, 852 match the registry), 17 checks passed, sealed with test keys. Read job by job. The merge into main is prepared and committed in my worktree; it is pushed when main's x86_64 image job in flight has saved its cache entries (they were evicted today, T538), so that this merge's run is not a second cold build beside it
+- 2026-12-22T17:47Z OS coordinator: the merge goes to main now, marked to start no run of its own. Why: it changes the variant's folders and the service users' registry only, so main's generic image is the same as before; the variant's own build tested the variant (51085814323); and the one thing the generic jobs read, the registry, I ran against the generic image on the lab PC (service-check users: pass, the two new users absent there, as they should be). The next run that includes it is the desktop pin's branch, which is put on top of it, with every job
+- 2026-12-22T19:46Z OS coordinator: a trial image of the Mac variant with the desktop's menu bar pin (cee5fa24, base/variant-apple fast-forwarded to it by the Mac coordinator; run 51143856225). It is a trial: the pin's full run (51143501673, on base/next) has not ended and I have not read it. The Mac coordinator reports the disk staged for the laptop's next restart; nobody has seen it start
+- 2026-12-23T13:44Z Closing T324: staged landing plan (Stages A kernel, B machine-secret, C1a audio-dsp, C2 hil, plus T462 fwextract and T463 biometrics) was accepted by os-coordinator and landed on main. Follow-on hardening and feature tasks are tracked individually on the board (T477, T600-T605, T615).
+- 2026-12-23T13:44Z checked: Staged landing plan with branches, CI job/minute/cache impact, and outside review checkpoints accepted by os-coordinator before any big push
+- 2026-12-23T13:44Z done

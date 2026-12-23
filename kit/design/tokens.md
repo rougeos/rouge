@@ -23,9 +23,9 @@ Dark mode is not an inversion. Lines and text keep their opacity steps in white;
 | `surface-1` | `#ffffff` | `#121212` (Oklch 18% grey) | Main content; tooltips in light; dialogs in light; the drop target's veil (at 85%) |
 | `surface-2` | `#fafafa` | `#262626` | Text fields; dialogs and tooltips in dark |
 | `surface-3` | `#f5f5f5` | `#2b2b2b` | Wells cut into a surface (code blocks, inset cards) |
-| `chrome` | `#ececec` | `#262626` | The unified window's toolbar and sidebar, round its content card (surface-1); stands in for the translucent gray material the reference app has there |
-| `frosted-1` | white at 80% | `#121212` at 80% | Bars that content scrolls under (toolbars, tab bars, headers) |
-| `frosted-2` | white at 80% | `#262626` at 80% | Popups (menus, selects) |
+| `chrome` | `#e5e5e5` | `#181818` | The unified window's toolbar and sidebar, round its content card (window-content): the material made opaque over the content's colour in dark, a gray in light so that the white buttons on it stand out (T185), until the compositor can blur behind a window (T530; T061) |
+| `window-content` | `#ffffff` | `#040404` | A window's content card (`WindowContent`, unified layout) only; its 80% form is a bar over that content (Messages' header) |
+| `material` | white at 80% | `#1e1e1e` at 76% | The material, always with `backdrop-material` (below): menus and popups, the shell's menu bar and dock, panels and plates of the shell, bars and sidebars with something of their own behind them |
 
 ### Fills (translucent; interaction ladder)
 
@@ -36,6 +36,20 @@ Dark mode is not an inversion. Lines and text keep their opacity steps in white;
 | `fill-3` | black 10% | white 17% | Pressed; open trigger; selected item in a list |
 | `fill-4` | black 15% | white 22% | Pressed base button; switch track when off |
 | `fill-5` | black 22% | white 30% | Pressed switch track when off (ours) |
+
+### Controls on a window's material (T185)
+
+Buttons, icon buttons and joined buttons on the unified window's chrome (its bar and its sidebar,
+not its content card), and the segmented control there. Opaque in light, translucent in dark, as
+AppKit's control surface before macOS 26 (white in light, white at about 25% in dark; T185's
+canvas entry, "Buttons on a material", gives the sources). The owner's choice, 2026-12-22.
+
+| Token | Light | Dark | Role |
+| --- | --- | --- | --- |
+| `material-control` | `#ffffff` | white 25% | At rest; the joined buttons' shape; the dark segmented track |
+| `material-control-pressed` | `#e6e6e6` | white 35% | Pressed, open, a toggle on |
+| `material-control-on-pressed` | `#d9d9d9` | white 45% | A toggle on, pressed |
+| `material-segment` | `#ffffff` | white 20% | The selected segment |
 
 ### Lines
 
@@ -232,6 +246,7 @@ Every shadow token has a light value and a dark value (T142). The light values a
 | 0 | none | | | Everything in the content plane |
 | 1 | `shadow-2xs` | 0 1 black 5% | 0.5 outline black 60%, 0 1 black 25% | (none yet) |
 | 1 | `shadow-xs` | 0 1 2 black 5% | 0.5 outline black 60%, 0 1 2 black 30% | Tooltip; the segmented control's selected segment |
+| 1 | `shadow-material-control` | 0 0.5 1 black 25% | inset 0 0.5 white 15% (a top edge), 0 0.5 1 black 25%; no outline | Controls on a window's material (T185) |
 | 1 | `shadow-sm` | 0 1 3 black 10%, 0 1 2 −1 black 10% | 0.5 outline black 60%, 0 1 3 black 40% | Switch thumb; the slider's knob in dark |
 | 2 | `shadow-md` | 0 4 6 −1 black 10%, 0 2 4 −2 black 10% | 1 outline black 60%, 0 3 6 −1 black 40%, 0 1 3 −1 black 30% | (none yet) |
 | 2 | `shadow-menu` | 0 4 12 black 12%, 0 1 3 black 8% | 1 outline black 85%, 0 3 10 black 40%, 0 1 3 black 30% | Menus, selects' lists, popovers |
@@ -320,12 +335,14 @@ The light values (2026-12-22) cost less than light's before: one layer instead o
 
 The build machine was loaded during these runs (load 3 to 7), so read each before/after pair together rather than the absolute numbers.
 
-Elevation is carried by three things together: the hairline, the shadow, and (for popups) the frosted material.
+Elevation is carried by three things together: the hairline, the shadow, and (for popups) the material.
 
 ## Blur and materials
 
-- **Popup material:** `frosted-2` (80% surface) over a backdrop blur. The reference uses a heavy custom blur (standard deviation 30 px, with the blurred backdrop's alpha boosted 1.8 times near the edges) because the web engine's own backdrop blur misbehaves over a translucent window; the intended look is a strong, smooth frost. Token `blur-popup` = 30 px.
-- **Bars:** `frosted-1` over content that scrolls beneath them.
+- **The material** (T061, the owner's choice on 2026-12-22, candidate G with its dark tone at `#1e1e1e`): `bg-material` (white at 80%, `#1e1e1e` at 76%) over `backdrop-material`, a 30 pt blur of what is behind with its saturation raised 2.4 times, so that a busy backdrop shows through as colour and not as gray. One token and one utility for every surface that uses it; the blur and the saturation are never set apart. It replaces `frosted-1` and `frosted-2` (and `blur-popup`).
+- **Bars over a window's content** (Messages' header): the content's own colour at 80%, `bg-window-content/80`, over a 12 px blur, so that at rest the bar is the content.
+- **What a material needs behind it:** the blur is of the window's own drawing. Menus, popups, a bar over scrolling content and the shell's menu bar and dock have something of their own behind them. A window's chrome does not: until the compositor can blur behind a window (T530), a real window's chrome is opaque (`chrome`), and only the canvas's desktop example, which draws its wallpaper itself, shows windows on the material.
+- **Cost:** on the CPU painter a window whose chrome is the material draws in about 20 to 24 ms a frame against 10 to 12 opaque (1200 by 760, scale 1, `tests/bench/window_drag.py --chrome`).
 - **Veils:** the drop target uses `surface-1` at 85% with a 12 px blur (`blur-md`).
 - **Window:** on macOS the whole window sits on the system's "under window" vibrancy, so the window background is transparent and the sidebar shows the desktop through it. Bars and popups are tuned to read over that.
 
@@ -342,6 +359,8 @@ Named rungs, never raw numbers; within a rung, tree order decides.
 All overlays render into one overlay root per window, above the app root, which passes pointer input through except where a popup is.
 
 ## Motion
+
+**The standard set** (D229, 2026-12-23): six purposes, each a spring with no bounce, as tokens `--motion-appear` 250 ms (`-out` 200), `--motion-move` 400 (`-out` 300), `--motion-resize` 300, `--motion-state` 200, `--motion-follow` 300, `--motion-dismiss` 400 (`-out` 250), and classes of the same names; what each is for and how to write it is in [docs/motion.md](../docs/motion.md). New motion takes the set. The table below is what the components use today; they move onto the set place by place, and the switch keeps its motion.
 
 The motion is quick and quiet: fades and a 2% scale for things that appear, colour cross-fades for state, springs only where something changes shape or position, and an overshoot only on the switch's thumb, played as the exact curve rather than as a spring.
 
@@ -361,7 +380,7 @@ The motion is quick and quiet: fades and a 2% scale for things that appear, colo
 | Activity dots | 650 ms loop | opacity 15% → 82% → 15%, staggered |
 | Step transitions inside a window | 140 ms out, 180 ms in | cross-fade |
 
-**Springs.** Two springs back shape and position changes: `spring-expand` (damping 0.75: overshoots about 3%, 90% in 155 ms) for growing, and `spring-settle` (damping 0.85: overshoot under 1%, 90% in 180 ms) for collapsing, both at a response of 0.35 s. The reference samples them into easing curves for the web engine; for a spring engine they are response and bounce (`--spring-expand: 0.35 0.25`, `--spring-settle: 0.35 0.15`).
+**Springs.** A change of size or place takes the standard's `--motion-resize`, and an element that appears or leaves with no spring of its own the standard's `--motion-appear` (T291). The two springs before the set stay as tokens: `spring-expand` (damping 0.75: overshoots about 3%, 90% in 155 ms), used by nothing in the library now, and `spring-settle` (damping 0.85: overshoot under 1%, 90% in 180 ms), the animated number's own, both at a response of 0.35 s. The reference samples them into easing curves for the web engine; for a spring engine they are response and bounce (`--spring-expand: 0.35 0.25`, `--spring-settle: 0.35 0.15`).
 
 **Reduced motion:** loops (shimmer, dots) stop; the reference does not otherwise change transitions.
 

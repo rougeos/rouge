@@ -216,6 +216,21 @@ impl Resolver {
                     "--ui-fade" => out.push(Set("fade", json!(v != "none"))),
                     "--ui-edge-fade" => out.push(Set("edge_fade", json!(v != "none"))),
                     "--ui-truncate" if v == "fade" => out.push(Set("truncate", json!("fade"))),
+                    // The material's backdrop (design/theme.css, `backdrop-material`): a blur in
+                    // px and a saturation, as the CSS property writes them.
+                    "backdrop-filter" => {
+                        for part in parts.iter() {
+                            if let Some(x) = part.strip_prefix("blur(").and_then(|r| r.strip_suffix(')')) {
+                                let px = eval_num(x).filter(|x| x.unit == "px").map(|x| x.n).ok_or_else(|| format!("not supported: {part} in @utility {u}"))?;
+                                out.push(Set("bblur", n(px)));
+                            } else if let Some(x) = part.strip_prefix("saturate(").and_then(|r| r.strip_suffix(')')) {
+                                let k = eval_num(x).filter(|x| x.unit.is_empty() || x.unit == "%").map(|x| if x.unit == "%" { x.n / 100.0 } else { x.n }).ok_or_else(|| format!("not supported: {part} in @utility {u}"))?;
+                                if k != 1.0 { out.push(Set("bsat", n(k))) }
+                            } else {
+                                return no(&format!("{part} in @utility {u} (only blur and saturate)"));
+                            }
+                        }
+                    }
                     _ => return no(&format!("{p} in @utility {u}")),
                 }
             }
@@ -346,6 +361,15 @@ impl Resolver {
                 let size = v.parse::<u16>().ok().filter(|s| (50..=110).contains(s)).ok_or_else(bad)?;
                 return Ok(vec![Set(key, json!(format!("{kind}-{size}")))]);
             }
+        }
+        // How long after it mounts an element's entrance starts (utilities.css): whole
+        // milliseconds, or a time in brackets.
+        if let Some(v) = after("enter-delay-") {
+            let s = match arbitrary(v) {
+                Some(a) => eval_num(&a).filter(|x| (x.unit == "s" || x.n == 0.0) && x.n >= 0.0).map(|x| x.n),
+                None => v.parse::<u32>().ok().filter(|ms| ms.to_string() == v).map(|ms| f64::from(ms) / 1000.0),
+            };
+            return s.map(|s| vec![Set("enter_delay", n(s))]).ok_or_else(bad);
         }
         // A pill's longer, smoother end (utilities.css): a theme value only (corner-smoothing-bar-pill).
         if let Some(v) = after("corner-smoothing-") {
@@ -675,7 +699,7 @@ impl Resolver {
             let e = if let Some(a) = arbitrary(v) { a } else if v == "linear" { "linear".into() } else if v == "initial" { "ease".into() } else { self.var_deep(&format!("--ease-{v}")).ok_or_else(bad)? };
             return ok(vec![Var("ease", json!(e)), Trigger("ease")]);
         }
-        if after("delay-").is_some() { return no("transition delays") }
+        if after("delay-").is_some() { return no("transition delays (an entrance can wait: enter-delay-40)") }
         if let Some(v) = after("animate-") {
             let spec = self.theme.var(&format!("--animate-{v}")).ok_or_else(bad)?;
             if v != "spin" { return no(&format!("Tailwind's {v} keyframes are not drawn as written; use loop-{v}, our loop")) }

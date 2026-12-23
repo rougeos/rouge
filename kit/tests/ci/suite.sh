@@ -2,7 +2,7 @@
 # One CI job's work, as stages (tests/ci/stage.sh), in the container that tests/ci/box.sh started.
 # Every stage runs even when an earlier one failed, except where a later one cannot (no
 # packages installed, nothing built); the exit status is non-zero when any stage failed.
-#   kit/tests/ci/suite.sh build|unit|behaviour|behaviour-SHARD|pictures|conformance|unit-pictures|autocorrect
+#   kit/tests/ci/suite.sh build|unit|behaviour|behaviour-SHARD|pictures|conformance|unit-pictures|autocorrect|debug-check
 # unit-pictures is unit then pictures in one job (the workflow's; T152), with one setup.
 # behaviour runs every behaviour suite; behaviour-SHARD only the parts that declare that shard
 # (tests/ci/shards.py parts SHARD), in one session for the components' parts.
@@ -25,9 +25,17 @@ build)
   # The native module (as build-addon.sh builds it locally), the virtual pointer the session
   # needs, and the headless scrolling tool of the conformance suite. /usr/bin/time reports the
   # largest single process's memory (the renderer's main crate).
-  stage build "/usr/bin/time -v -o /src/build/ci-logs/build-time.txt crates/node-host/build-addon.sh \
+  # With the checks' hooks (test-hooks: crates/backend-rune/Cargo.toml), which the image's build
+  # never names. Overlays in a surface of their own (overlay-surfaces, T535) are built in by
+  # default, switched off but for the overlay-surfaces part's popup path (KIT_OVERLAY_SURFACES=1).
+  stage build "/usr/bin/time -v -o /src/build/ci-logs/build-time.txt env KIT_ADDON_FEATURES=test-hooks crates/node-host/build-addon.sh \
     && cargo build --release -p vinput && cargo build --release -p kit-backend-rune --example scroll_trace \
     && ls -la target/addon/kit_node_host.node target/release/vinput target/release/examples/scroll_trace" || failed=1
+  # The system helper (system/README.md), for the menu bar's part (T555): built in its own workspace
+  # and target, as system/tests/run.sh builds it, and put beside the native module, where the
+  # package's lookup finds it (packages/system/README.md), so that it goes to the test jobs with it.
+  stage system-helper "cd system && cargo build --release --locked -q && install -m 755 target/release/kit-system ../target/addon/kit-system \
+    && ls -la ../target/addon/kit-system" || failed=1
   # What the unit job's cargo needs, so that it runs offline (tests/ci/cargo-offline.sh).
   stage cargo-offline "bash tests/ci/cargo-offline.sh pack target/cargo-offline.tar.zst" || failed=1
   ;;
@@ -47,7 +55,22 @@ unit)
   # The two style resolvers agree (a class list and components); the task tool the Tasks app runs.
   stage style-conformance "${offline}bash tests/style-conformance/run.sh" || failed=1
   stage task-tool "python3 tests/ci/unittest-lines.py tools.task ../tools/task_test.py" || failed=1
-  stage cargo-lock "git diff --exit-code -- Cargo.lock && echo PASS Cargo.lock unchanged || { echo 'FAIL Cargo.lock changed'; exit 1; }" || failed=1
+  # Which earlier run's artifact a run takes (tests/ci/renderer.sh, find).
+  stage artifact-source "python3 tests/ci/unittest-lines.py ci.artifact tests/ci/renderer_test.py" || failed=1
+  # Which native module for macOS a worktree takes without compiling it (apps/canvas/dev/addon-prebuilt).
+  stage mac-module "python3 tests/ci/unittest-lines.py ci.mac-module tests/ci/mac_module_test.py" || failed=1
+  # The three Cargo workspaces stay apart: kit's, the compositor's and the system helper's
+  # (tests/ci/locks.py; T570).
+  stage cargo-lock "git diff --exit-code -- Cargo.lock system/Cargo.lock && echo PASS Cargo.lock unchanged || { echo 'FAIL Cargo.lock changed'; exit 1; }
+    python3 tests/ci/locks.py" || failed=1
+  # The system helper (system/README.md; T570): its crates against their list of record, from the
+  # lock alone; then its build and checks, which fetch its crates (never offline: they are not in
+  # what the build job hands over).
+  stage system-licences "python3 system/tests/licences.py" || failed=1
+  stage system "bash system/tests/run.sh" || failed=1
+  # The image's own package resolver accepts this commit's workspace (T257): npm skips a folder
+  # under apps/* with no package.json, the image's build refuses it.
+  stage image-resolver "bash tests/ci/image-resolver.sh" || failed=1
   ;;
 behaviour)
   setup
@@ -82,11 +105,17 @@ autocorrect)
   # The rule's floors with a real dictionary (crates/autocorrect/tests/floors.sh); needs no npm.
   stage autocorrect-floors "bash crates/autocorrect/tests/floors.sh" || failed=1
   ;;
+debug-check)
+  # The native module checked without the release profile (T480): the renderer's verify code and
+  # whatever else is compiled only with debug assertions, which every other job builds without.
+  # Needs no npm.
+  stage debug-check "cargo check --locked -p kit-node-host" || failed=1
+  ;;
 conformance)
   setup
   stage conformance "KIT_SCROLL_TRACE=/src/kit/target/release/examples/scroll_trace bash tests/conformance/run.sh" || failed=1
   ;;
-*) echo "usage: $0 build|unit|behaviour|behaviour-SHARD|pictures|conformance|unit-pictures|autocorrect" >&2; exit 2 ;;
+*) echo "usage: $0 build|unit|behaviour|behaviour-SHARD|pictures|conformance|unit-pictures|autocorrect|debug-check" >&2; exit 2 ;;
 esac
 }
 case "${1:-}" in

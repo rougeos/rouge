@@ -264,14 +264,14 @@ const Body = tiwi.view`
   min-h-0
 `;
 
-// Unified, the sidebar is on the window's own background, with no edge (windowFrame.tsx).
+// Unified, the sidebar is on the window's own background, with no edge (windowFrame.tsx). No room
+// above the sidebar: it starts on the content card's top line, where its scroll fade begins (T539).
 const SidePane = tiwi.view`
   flex
   flex-col
   w-[200px]
   shrink-0
   h-full
-  pt-1
 
   ${{
     layout: {
@@ -369,10 +369,9 @@ export const Files: FC<FilesProps> = props => {
 
   const columns = useMemo<TableColumn<FileItem>[]>(() => [
     { id: "name", title: strings.name, value: (f) => f.name, isSortable: true, icon: iconFor },
-    // The columns beside the name in a lighter ink (owner, T191).
-    { id: "modified", title: strings.dateModified, value: (f) => formatDate(f.modified, now), width: 190, isSortable: true, tone: "secondary" },
-    { id: "size", title: strings.size, value: (f) => formatSize(f.size), width: 84, isNumeric: true, isSortable: true, tone: "secondary" },
-    { id: "kind", title: strings.kind, value: (f) => f.kind, width: 160, isSortable: true, tone: "secondary" },
+    { id: "modified", title: strings.dateModified, value: (f) => formatDate(f.modified, now), width: 190, isSortable: true },
+    { id: "size", title: strings.size, value: (f) => formatSize(f.size), width: 84, isNumeric: true, isSortable: true },
+    { id: "kind", title: strings.kind, value: (f) => f.kind, width: 160, isSortable: true },
   ], [now]);
 
   // ---------------------------------------------------------------- navigation

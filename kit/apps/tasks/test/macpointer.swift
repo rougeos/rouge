@@ -2,24 +2,39 @@
 // (CGEvent, HID tap), for mac_window.py. macOS only; screen points from the main display's
 // top-left.
 //   macpointer win PID              the process's first on-screen window: X Y WIDTH HEIGHT
+//   macpointer watch PID MS         waits up to MS for the process's first on-screen window, looking
+//                                   every 2 ms, and prints when it was seen (wall-clock ms) and
+//                                   its frame: MS X Y WIDTH HEIGHT (first_content_mac.py)
 //   macpointer top X Y              the pid owning the frontmost window at X Y
+//   macpointer windows [PID]        the windows on screen, front to back, a line each: PID LAYER X Y
+//                                   WIDTH HEIGHT ALPHA OWNER; with PID, also that process's windows
+//                                   that are off screen, marked "off" (what a check saw when `top`
+//                                   found nothing)
 //   macpointer move X Y             the pointer to X Y
 //   macpointer click X Y [COUNT]    COUNT presses in a row (2: a double press)
+//   macpointer rclick X Y           a secondary press (right-click) at X Y
 //   macpointer drag X0 Y0 X1 Y1     press, move in steps, release
 //   macpointer type TEXT            types TEXT
 //   macpointer typeat GAP TEXT      types TEXT a character every GAP ms, printing when each key
 //                                   went down (wall-clock ms) on a line of its own (key_delay_mac.py)
 //   macpointer front                the pid of the frontmost application
+//   macpointer activate PID         makes the process the active application, all its windows
+//                                   in front; prints whether the system took it
 //   macpointer key CODE             a key by its virtual key code (no modifiers: a modifier posted
 //                                   to the HID state can stay down for the whole session)
+//   macpointer cmdkey CODE          the key with Command held, as a flag of the key's own events,
+//                                   as for Command-W, then Command let go. Prints the modifiers a
+//                                   press made then would carry, before and after that (hex)
 import AppKit
 
 let a = Array(CommandLine.arguments.dropFirst())
 let src = CGEventSource(stateID: .hidSystemState)
 func post(_ e: CGEvent?) { e?.post(tap: .cghidEventTap) }
-func mouse(_ type: CGEventType, _ p: CGPoint, clicks: Int64 = 1) {
-    let e = CGEvent(mouseEventSource: src, mouseType: type, mouseCursorPosition: p, mouseButton: .left)
+func mouse(_ type: CGEventType, _ p: CGPoint, clicks: Int64 = 1, button: CGMouseButton = .left) {
+    let e = CGEvent(mouseEventSource: src, mouseType: type, mouseCursorPosition: p, mouseButton: button)
     e?.setIntegerValueField(.mouseEventClickState, value: clicks)
+    // Else it has the modifiers the system takes for held, a posted key's among them.
+    e?.flags = []
     post(e)
 }
 func num(_ i: Int) -> Double { Double(a[i])! }
@@ -35,6 +50,20 @@ case "win":
         }
     }
     exit(1)
+case "watch":
+    let pid = Int32(a[1])!
+    let until = Date().addingTimeInterval(num(2) / 1000)
+    while Date() < until {
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
+        for w in list where (w[kCGWindowOwnerPID as String] as? Int32) == pid && (w[kCGWindowLayer as String] as? Int) == 0 {
+            if let b = w[kCGWindowBounds as String] as? [String: Any] {
+                print("\(Date().timeIntervalSince1970 * 1000) \(b["X"]!) \(b["Y"]!) \(b["Width"]!) \(b["Height"]!)")
+                exit(0)
+            }
+        }
+        usleep(2000)
+    }
+    exit(1)
 case "top":
     let p = CGPoint(x: num(1), y: num(2))
     let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
@@ -46,6 +75,27 @@ case "top":
         }
     }
     exit(1)
+case "windows":
+    func line(_ w: [String: Any], _ mark: String) -> String {
+        let b: [String: Any] = w[kCGWindowBounds as String] as? [String: Any] ?? [:]
+        var parts: [String] = []
+        parts.append(String(w[kCGWindowOwnerPID as String] as? Int32 ?? 0))
+        parts.append(String(w[kCGWindowLayer as String] as? Int ?? -1))
+        for k in ["X", "Y", "Width", "Height"] {
+            parts.append(String(describing: b[k] ?? "?"))
+        }
+        parts.append(String(w[kCGWindowAlpha as String] as? Double ?? -1))
+        parts.append(w[kCGWindowOwnerName as String] as? String ?? "?")
+        return mark + parts.joined(separator: " ")
+    }
+    let on = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
+    for w in on { print(line(w, "")) }
+    if a.count > 1, let pid = Int32(a[1]) {
+        let all = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as! [[String: Any]]
+        for w in all where (w[kCGWindowOwnerPID as String] as? Int32) == pid && (w[kCGWindowIsOnscreen as String] as? Bool) != true {
+            print(line(w, "off "))
+        }
+    }
 case "move":
     mouse(.mouseMoved, CGPoint(x: num(1), y: num(2)))
 case "click":
@@ -59,6 +109,14 @@ case "click":
         mouse(.leftMouseUp, p, clicks: Int64(i))
         usleep(60_000)
     }
+case "rclick":
+    let p = CGPoint(x: num(1), y: num(2))
+    mouse(.mouseMoved, p)
+    usleep(80_000)
+    mouse(.rightMouseDown, p, button: .right)
+    usleep(30_000)
+    mouse(.rightMouseUp, p, button: .right)
+    usleep(60_000)
 case "drag":
     let p0 = CGPoint(x: num(1), y: num(2)), p1 = CGPoint(x: num(3), y: num(4))
     mouse(.mouseMoved, p0)
@@ -97,6 +155,9 @@ case "typeat":
     }
 case "front":
     print(NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0)
+case "activate":
+    let app = NSRunningApplication(processIdentifier: Int32(a[1])!)
+    print(app?.activate(options: [.activateAllWindows]) ?? false)
 case "key":
     let code = CGKeyCode(a[1])!
     for down in [true, false] {
@@ -105,7 +166,22 @@ case "key":
         post(e)
         usleep(30_000)
     }
+case "cmdkey":
+    let code = CGKeyCode(a[1])!
+    for down in [true, false] {
+        let e = CGEvent(keyboardEventSource: src, virtualKey: code, keyDown: down)
+        e?.flags = .maskCommand
+        post(e)
+        usleep(30_000)
+    }
+    let held = { String(CGEvent(mouseEventSource: src, mouseType: .leftMouseDown, mouseCursorPosition: .zero, mouseButton: .left)?.flags.rawValue ?? 0, radix: 16) }
+    let before = held()
+    let release = CGEvent(keyboardEventSource: src, virtualKey: 55, keyDown: false)  // Command
+    release?.flags = []
+    post(release)
+    usleep(30_000)
+    print(before, held())
 default:
-    print("usage: macpointer win PID | top X Y | move X Y | click X Y [COUNT] | drag X0 Y0 X1 Y1 | type TEXT | typeat GAP TEXT | front | key CODE")
+    print("usage: macpointer win PID | watch PID MS | top X Y | windows [PID] | move X Y | click X Y [COUNT] | rclick X Y | drag X0 Y0 X1 Y1 | type TEXT | typeat GAP TEXT | front | activate PID | key CODE | cmdkey CODE")
     exit(2)
 }

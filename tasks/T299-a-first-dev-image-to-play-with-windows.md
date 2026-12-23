@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T15:02Z
+updated: 2026-12-22T17:46Z
 ---
 
 ## Goal
@@ -438,3 +438,5 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - Only the integrity verdict was still queued at 15:00Z, waiting for a runner; every integrity job under it is green.
   - Left to the OS coordinator to judge.
 - 2026-12-22T15:02Z base/kit-hold merged to main as 65d8a8a5 by the OS coordinator (the desktop at 3f53d06b), on run 51059433370 over two attempts.
+- 2026-12-22T17:46Z Pin 3f948386 ready on base/kit-menubar (477a8206, local): the menu bar (T430) and autocorrect's lists with their NOTICE (T343, D221).
+  - Held before the push at the OS coordinator's request: main's x86_64 image job is rebuilding the lost cache (T538).

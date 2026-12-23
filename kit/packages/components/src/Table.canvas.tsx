@@ -2,9 +2,10 @@
 // owner (the selection's look, where the focus ring goes).
 import { useMemo, useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
+import { decodedImage, type DecodedImage } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { fileText, folder, image, music, video } from "@rouge-kit/icons";
-import { Table, type TableColumn, type TableSort } from "./table.tsx";
+import { appWindow, file, fileImage, fileMusic, fileSpreadsheet, fileText, folder, image, music, video, type Icon as IconData } from "@rouge-kit/icons";
+import { Table, type PictureLook, type TableColumn, type TableSort } from "./table.tsx";
 import type { ForcedState } from "./preview.tsx";
 import { List, type ListItem } from "./list.tsx";
 import { Preview } from "./preview.tsx";
@@ -18,6 +19,10 @@ import { Toolbar, ToolbarTitle } from "./toolbar.tsx";
 //
 
 type File = { id: string; name: string; kind: string; size: number; modified: string; stamp: number; locked?: boolean };
+type Item = { id: string; name: string; kind: string; size: string; icon: IconData; tone: "primary" | "secondary" | "accent" };
+/** A pixel's red, green, blue and alpha (0 to 255) at `x`, `y`, each from 0 to 1 across the picture. */
+type Paint = (x: number, y: number) => readonly [number, number, number, number];
+type Sample = { id: string; name: string; kind: string; size: string; pixels?: { width: number; height: number; paint: Paint; isCut?: boolean } };
 
 //
 // Constants.
@@ -97,6 +102,80 @@ const resizableColumns = (w: ResizeWidths): TableColumn<File>[] => [
 
 // The focus ring and the selection's look (T164; this was the compare entry "where the focus ring
 // goes", never put to the owner: the owner's rule answers it for the accent).
+// Filled icons (T521) and icon tones by row (T523): folders and files whose glyphs have a filled
+// twin, and three file kinds whose glyphs have none (the image, the audio and the spreadsheet),
+// which keep their outlines; with tones, the folders in the accent and the application in the
+// primary ink, the rest in the secondary (the default).
+const ITEMS: Item[] = [
+  { id: "projects", name: "Projects", kind: "Folder", size: "--", icon: folder, tone: "accent" },
+  { id: "receipts", name: "Receipts", kind: "Folder", size: "--", icon: folder, tone: "accent" },
+  { id: "notes", name: "Meeting Notes", kind: "Document", size: "14 KB", icon: fileText, tone: "secondary" },
+  { id: "figures", name: "Quarterly Figures", kind: "Spreadsheet", size: "88 KB", icon: fileSpreadsheet, tone: "secondary" },
+  { id: "harbor", name: "Harbor at Dusk", kind: "PNG Image", size: "2.4 MB", icon: fileImage, tone: "secondary" },
+  { id: "theme", name: "Opening Theme", kind: "MP3 Audio", size: "6.1 MB", icon: fileMusic, tone: "secondary" },
+  { id: "sketch", name: "Sketchbook", kind: "Application", size: "48 MB", icon: appWindow, tone: "primary" },
+  { id: "untitled", name: "Untitled", kind: "Plain Text", size: "1 KB", icon: file, tone: "secondary" },
+];
+const itemColumns = (isIconFilled: boolean, hasTones: boolean): TableColumn<Item>[] => [
+  { id: "name", title: "Name", value: (f) => f.name, icon: (f) => f.icon, isIconFilled, iconTone: hasTones ? (f) => f.tone : undefined },
+  { id: "kind", title: "Kind", value: (f) => f.kind, width: 100 },
+  { id: "size", title: "Size", value: (f) => f.size, width: 70, isNumeric: true },
+];
+const ICON_ROWS = [
+  { isIconFilled: true, hasTones: true, caption: "Filled, Tones by Row" },
+  { isIconFilled: true, hasTones: false, caption: "Filled" },
+  { isIconFilled: false, hasTones: false, caption: "Outline" },
+] as const;
+const ICON_CASES = [
+  { look: "fill", isFocused: true, caption: "Fill, Focused" },
+  { look: "accent", isFocused: true, caption: "Accent, Focused" },
+  { look: "tint", isFocused: true, caption: "Tint, Focused" },
+  { look: "accent", isFocused: false, caption: "Accent, Not Focused" },
+] as const;
+
+// Pictures in rows (T642): each painted in code, at the sizes a decoder would hand over (32 pixels
+// on the longer side), for the shapes a folder holds. One comes with a row of its pixels missing,
+// so it is refused, and one has not arrived: both keep their icons.
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const inDisc = (x: number, y: number, radius: number, blur: number) => Math.min(1, Math.max(0, (radius - Math.hypot(x, y)) / blur + 0.5));
+const SAMPLES: readonly Sample[] = [
+  { id: "folder", name: "Selected Work", kind: "Folder", size: "--" },
+  { id: "wide", name: "Harbor at Dusk", kind: "Wide, 3 to 2", size: "2.4 MB", pixels: { width: 32, height: 21, paint: (x, y) => {
+    const sun = inDisc((x - 0.68) * 1.5, y - 0.52, 0.17, 0.05);
+    const sky = y > 0.68 ? [28, 44, 84] : [mix(72, 246, y / 0.68), mix(60, 148, y / 0.68), mix(130, 96, y / 0.68)];
+    const lit = y > 0.68 ? 0 : sun;
+    return [mix(sky[0]!, 255, lit), mix(sky[1]!, 226, lit), mix(sky[2]!, 150, lit), 255];
+  } } },
+  { id: "tall", name: "Lighthouse", kind: "Tall, 1 to 2", size: "1.8 MB", pixels: { width: 16, height: 32, paint: (x, y) => {
+    const isTower = y > 0.2 && Math.abs(x - 0.5) < 0.12 + y * 0.12;
+    if (isTower) return Math.floor(y * 8) % 2 === 0 ? [214, 60, 52, 255] : [244, 240, 232, 255];
+    return [mix(116, 196, y), mix(176, 222, y), 236, 255];
+  } } },
+  { id: "square", name: "Color Study", kind: "Square", size: "640 KB", pixels: { width: 32, height: 32, paint: (x, y) => [mix(230, 40, x), mix(70, 190, y), mix(120, 220, (x + y) / 2), 255] } },
+  { id: "strip", name: "Panorama", kind: "Strip, 8 to 1", size: "9.1 MB", pixels: { width: 32, height: 4, paint: (x) => [mix(40, 240, x), mix(120, 180, x), mix(90, 60, x), 255] } },
+  { id: "tiny", name: "Checker", kind: "Tiny, 4 by 4", size: "1 KB", pixels: { width: 4, height: 4, paint: (x, y) => ((Math.floor(x * 4) + Math.floor(y * 4)) % 2 === 0 ? [30, 30, 34, 255] : [250, 204, 60, 255]) } },
+  { id: "light", name: "White Page", kind: "Nearly white", size: "88 KB", pixels: { width: 25, height: 32, paint: (x, y) => (y > 0.12 && y < 0.88 && Math.floor(y * 32) % 4 === 0 && x > 0.14 && x < 0.86 ? [176, 176, 180, 255] : [252, 252, 252, 255]) } },
+  { id: "dark", name: "Night Sky", kind: "Nearly black", size: "1.2 MB", pixels: { width: 32, height: 24, paint: (x, y) => ((Math.floor(x * 32) * 7 + Math.floor(y * 24) * 13) % 61 === 0 ? [220, 224, 240, 255] : [12, 14, 24, 255]) } },
+  { id: "clear", name: "Badge", kind: "Transparent", size: "12 KB", pixels: { width: 32, height: 32, paint: (x, y) => [48, 160, 110, 255 * (inDisc(x - 0.5, y - 0.5, 0.46, 0.05) - inDisc(x - 0.5, y - 0.5, 0.2, 0.05))] } },
+  { id: "broken", name: "Damaged Scan", kind: "Refused", size: "310 KB", pixels: { width: 32, height: 32, isCut: true, paint: () => [255, 0, 0, 255] } },
+  { id: "waiting", name: "Not Here Yet", kind: "None so far", size: "3.3 MB" },
+];
+const sampleColumns = (pictures: ReadonlyMap<string, DecodedImage>, pictureLook?: PictureLook): TableColumn<Sample>[] => [
+  { id: "name", title: "Name", value: (f) => f.name, icon: (f) => (f.id === "folder" ? folder : fileImage), picture: (f) => pictures.get(f.id), pictureLook },
+  { id: "kind", title: "Kind", value: (f) => f.kind, width: 110 },
+  { id: "size", title: "Size", value: (f) => f.size, width: 70, isNumeric: true },
+];
+const PICTURE_LOOKS = [
+  { look: "plain", caption: "Plain: Fitted, No Decoration (the Default)" },
+  { look: "rounded", caption: "Rounded: a 3 pt Corner" },
+  { look: "outlined", caption: "Outlined: the Corner and a Hairline" },
+] as const;
+const PICTURE_SIZES = [
+  { size: "small", caption: "Small: Rows of 20 pt" },
+  { size: "regular", caption: "Regular: 24 pt" },
+  { size: "large", caption: "Large: 28 pt" },
+] as const;
+
 const RING_CASES = [
   { look: "fill", sel: true, caption: "Gray: the Ring on the Keyboard's Row" },
   { look: "accent", sel: true, caption: "Accent: No Ring, the Accent Shows the Focus" },
@@ -117,7 +196,23 @@ interface FilesTableProps {
   readonly size?: "small" | "regular" | "large";
   readonly look?: "fill" | "accent" | "tint";
   readonly forceState?: ForcedState[];
+  readonly reveal?: string;
   readonly testID?: string;
+}
+
+interface IconTableProps {
+  readonly isIconFilled: boolean;
+  readonly hasTones: boolean;
+  readonly look: "fill" | "accent" | "tint";
+  readonly isFocused: boolean;
+  readonly testID: string;
+}
+
+interface PictureTableProps {
+  readonly size?: "small" | "regular" | "large";
+  readonly look?: "fill" | "accent" | "tint";
+  readonly pictureLook?: PictureLook;
+  readonly testID: string;
 }
 
 //
@@ -319,19 +414,44 @@ const FramedBox = tiwi.view`
   h-[200px]
 `;
 
+// As tall as its rows with their inset (the header 28, 8 rows of 24, the inset 8 at each end, the
+// frame's hairline), so that the inset shows below the last row as above the first.
+const IconBox = tiwi.view`
+  flex
+  flex-col
+  w-[340px]
+  h-[237px]
+`;
+
+const IconNote = tiwi(Note)`
+  w-[1408px]
+`;
+
+// As tall as the samples' rows at the large size, with their inset.
+const PictureBox = tiwi.view`
+  flex
+  flex-col
+  w-[380px]
+  h-[354px]
+`;
+
+const PictureNote = tiwi(Note)`
+  w-[1172px]
+`;
+
 //
 // Component.
 //
 
 /** A table that sorts its rows when a header asks. */
 const FilesTable: FC<FilesTableProps> = props => {
-  const { count, data, initialSort, isFramed, defaultSelected, size, look, forceState, testID } = props;
+  const { count, data, initialSort, isFramed, defaultSelected, size, look, forceState, reveal, testID } = props;
   const base = useMemo(() => data ?? files(count ?? 40), [data, count]);
   const [sort, setSort] = useState<TableSort | null>(initialSort === undefined ? { column: "name", direction: "ascending" } : initialSort);
   const rows = useMemo(() => sortFiles(base, sort), [base, sort]);
   return (
     <Table label="Files" rows={rows} rowKey={(f) => f.id} columns={COLUMNS} isDisabled={(f) => !!f.locked}
-      sort={sort ?? undefined} onSort={setSort} isFramed={isFramed} defaultSelected={defaultSelected} size={size} look={look} forceState={forceState} testID={testID} />
+      sort={sort ?? undefined} onSort={setSort} isFramed={isFramed} defaultSelected={defaultSelected} size={size} look={look} forceState={forceState} reveal={reveal} testID={testID} />
   );
 };
 
@@ -353,6 +473,43 @@ const ResizableTable: FC = () => {
   );
 };
 
+/** A small files table, its first column's icons filled or outlined, toned by row or not. */
+const IconTable: FC<IconTableProps> = props => {
+  const { isIconFilled, hasTones, look, isFocused, testID } = props;
+  const columns = useMemo(() => itemColumns(isIconFilled, hasTones), [isIconFilled, hasTones]);
+  return (
+    <Table label="Files" rows={ITEMS} rowKey={(f) => f.id} columns={columns} defaultSelected={["receipts", "notes"]} look={look}
+      isFramed forceState={isFocused ? ["focus"] : undefined} testID={testID} />
+  );
+};
+
+
+/** The samples' pictures, by row: what an app keeps of those its decoder has handed over. */
+function usePictures(): ReadonlyMap<string, DecodedImage> {
+  return useMemo(() => {
+    const pictures = new Map<string, DecodedImage>();
+    for (const { id, pixels } of SAMPLES) {
+      if (!pixels) continue;
+      const { width, height, paint, isCut } = pixels;
+      const rgba = new Uint8Array(width * (isCut ? height - 1 : height) * 4);
+      for (let i = 0; i < rgba.length / 4; i++) rgba.set(paint(((i % width) + 0.5) / width, (Math.floor(i / width) + 0.5) / height).map(Math.round), i * 4);
+      const made = decodedImage({ width, height, rgba });
+      if (made.kind === "decoded") pictures.set(id, made.image);
+    }
+    return pictures;
+  }, []);
+}
+
+/** The samples in a table, those with a picture showing it in their icon's place. */
+const PictureTable: FC<PictureTableProps> = props => {
+  const { size, look, pictureLook, testID } = props;
+  const pictures = usePictures();
+  const columns = useMemo(() => sampleColumns(pictures, pictureLook), [pictures, pictureLook]);
+  return (
+    <Table label="Files" rows={SAMPLES} rowKey={(f) => f.id} columns={columns} defaultSelected={["tall", "square"]} size={size} look={look}
+      isFramed forceState={look ? ["focus"] : undefined} testID={testID} />
+  );
+};
 
 //
 // Entries.
@@ -489,3 +646,68 @@ export const TableEdges = entry("Table: edges", () => (
     </FramedSide>
   </Edges>
 ), { group: "Components/List and Table", size: "content", padding: 24, background: "sunken" });
+
+export const TableFilledIcons = entry("Table: filled icons", () => (
+  <Preview>
+    <Stack3>
+      <IconNote>A column with isIconFilled draws its icons as their filled twins, in the outline's place, size and ink; a glyph with no filled twin keeps its outline (the spreadsheet, the image and the audio file here). iconTone gives a row's icon its ink at rest: the accent (the folders), primary (the application) or secondary (the default). Selected, on the accent the icon takes the selection's ink and on the tint the primary ink, as the text does; on a gray fill (the fill look, the accent without the focus) it keeps its own tone, so a selected folder stays in the accent. The rows' text is primary; the rows have an 8 pt inset above the first and below the last. Focused from the keyboard, then the accent unfocused.</IconNote>
+      {ICON_ROWS.map((row) => (
+        <Row4 key={row.caption}>
+          {ICON_CASES.map((c) => (
+            <Labeled key={c.caption}>
+              <Caption>{`${row.caption}: ${c.caption}`}</Caption>
+              <IconBox><IconTable isIconFilled={row.isIconFilled} hasTones={row.hasTones} look={c.look} isFocused={c.isFocused} testID={`tfi-${row.isIconFilled ? "filled" : "outline"}${row.hasTones ? "-tones" : ""}-${c.look}${c.isFocused ? "" : "-rest"}`} /></IconBox>
+            </Labeled>
+          ))}
+        </Row4>
+      ))}
+    </Stack3>
+  </Preview>
+), { group: "Components/List and Table", size: "content", padding: 24 });
+
+// The rows' inset (T523): at the start of a long table and at its end, where the last row is
+// shown with the inset below it, as the keyboard's move to it and End leave it.
+export const TableInset = entry("Table: the rows' inset", () => (
+  <Row4>
+    <Labeled>
+      <Caption>At Its Start</Caption>
+      <ShortBox><FilesTable isFramed count={40} initialSort={null} defaultSelected={["f0"]} testID="tin-start" /></ShortBox>
+    </Labeled>
+    <Labeled>
+      <Caption>At Its End</Caption>
+      <ShortBox><FilesTable isFramed count={40} initialSort={null} defaultSelected={["f39"]} reveal="f39" testID="tin-end" /></ShortBox>
+    </Labeled>
+  </Row4>
+), { group: "Components/List and Table", size: "content", padding: 24 });
+
+export const TablePictures = entry("Table: pictures in rows", () => (
+  <Stack3>
+    <PictureNote>A column with picture shows a row's picture in its icon's place, for the rows that have one. It is fitted whole in the icon's 16 pt box at its own shape and centered where the icon was: no row is taller and no text moves. It takes no ink and keeps its colors on a selection. The folder has none; the damaged scan's pixels were refused; the last has not arrived: each keeps its icon. Every picture here is painted in code.</PictureNote>
+    <Row4>
+      {PICTURE_SIZES.map((c) => (
+        <Labeled key={c.size}>
+          <Caption>{c.caption}</Caption>
+          <PictureBox><PictureTable size={c.size} testID={`tpi-${c.size}`} /></PictureBox>
+        </Labeled>
+      ))}
+    </Row4>
+  </Stack3>
+), { group: "Components/List and Table", size: "content", padding: 24 });
+
+export const TablePictureLooks = entry("Table: pictures in rows, their edge (compare)", () => (
+  <Preview>
+    <Stack3>
+      <PictureNote>The edge of a picture in a row, to choose: none (the default until then), a small corner, or the corner with a hairline. The corner and the hairline follow the picture's own shape, not the 16 pt box. To look at: the white page on a light surface and the night sky on a dark one, whose edges nothing else draws; the transparent badge, whose hairline is around its square; the strip, 2 pt tall. Under each, the same on a selection in the accent.</PictureNote>
+      {([undefined, "accent"] as const).map((look) => (
+        <Row4 key={look ?? "gray"}>
+          {PICTURE_LOOKS.map((c) => (
+            <Labeled key={c.look}>
+              <Caption>{look ? `${c.caption}, on the Accent` : c.caption}</Caption>
+              <PictureBox><PictureTable pictureLook={c.look} look={look} testID={`tpl-${c.look}${look ? "-accent" : ""}`} /></PictureBox>
+            </Labeled>
+          ))}
+        </Row4>
+      ))}
+    </Stack3>
+  </Preview>
+), { group: "Components/List and Table", size: "content", padding: 24 });

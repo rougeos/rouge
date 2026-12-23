@@ -35,6 +35,12 @@ for scale in 1 2; do
   # Every gradient direction against a browser's drawing of the same CSS (T151).
   limited 60 node packages/components/test/gradients.mjs "$out/scale-$scale" "$scale"
   limited 60 node packages/components/test/inline-text.mjs "$out/scale-$scale" "$scale"
+  # A name longer than its line breaks between characters and stays clear of what is beside it.
+  limited 60 node packages/components/test/long-names.mjs "$out/scale-$scale" "$scale"
+  # A table row's icon ink by tone and by selection (T521, T523).
+  limited 60 node packages/components/test/table-icon-ink.mjs "$out/scale-$scale" "$scale"
+  # The Wi-Fi icon's parts, lit and faint, through Icon and in a list's rows (T676).
+  limited 60 node packages/components/test/wifi-icon.mjs "$out/scale-$scale" "$scale"
   # The code view's syntax colors (T148), at scale 2 only (the check's header says why).
   if [ "$scale" = 2 ]; then limited 60 node packages/components/test/code-view.mjs "$out/scale-$scale" "$scale"; fi
   if [ -n "${2:-}" ]; then limited 120 node packages/components/test/icons-vs-resvg.mjs "$out/scale-$scale" "$2" "$scale"; fi
@@ -44,6 +50,8 @@ for scale in 1 2; do
     limited 60 node packages/components/test/window-layout.mjs "$out/prototypes/scale-$scale" "$scale"
     limited 60 node packages/components/test/blur.mjs "$out/prototypes/scale-$scale" "$scale" light
     limited 60 node packages/components/test/blur.mjs "$out/prototypes/scale-$scale" "$scale" dark
+    # Buttons and the segmented control on a window's material, against their tokens (T185).
+    limited 60 node packages/components/test/material-buttons.mjs "$out/prototypes/scale-$scale" "$scale"
   fi
   limited 900 node packages/canvas/node/cli.mjs snapshot apps/tasks --out "$out/tasks/scale-$scale" --scale "$scale"
   limited 120 node packages/components/test/checks.mjs "$out/tasks/scale-$scale"

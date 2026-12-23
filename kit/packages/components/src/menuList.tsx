@@ -127,7 +127,7 @@ export interface MenuListProps {
 // Style.
 //
 
-// frosted-2 over the popup blur, a hairline, radius 12, the soft short shadow (shadow-menu: the
+// The material (bg-material over backdrop-material, T061), a hairline, radius 12, the soft short shadow (shadow-menu: the
 // Shadows entry's candidate C in light), 4 pt above and below the rows.
 const Surface = tiwi.view`
   flex
@@ -136,18 +136,20 @@ const Surface = tiwi.view`
   min-w-40
   rounded-xl
   corner-continuous
-  bg-frosted-2
-  backdrop-blur-popup
+  bg-material
+  backdrop-material
   border-hairline
   border-line-1
   dark:border-line-2
   shadow-menu
 `;
 
-// The rows' column, which takes the keys.
+// The rows' column, which takes the keys. The highlighted row shows where they are, so it draws no
+// ring (focus.ts, NO_FOCUS_RING): without the class the renderer's own went around the whole menu.
 const Rows = tiwi.view`
   flex
   flex-col
+  outline-none
 `;
 
 // Rows as tall as a control of the menu's size (MENU_SIZE: regular, 24 pt; a select's list takes

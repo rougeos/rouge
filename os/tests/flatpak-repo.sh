@@ -10,7 +10,7 @@
 #
 # With "wayland" (the session test, integrity G3; spec 34), the runtime also
 # holds our Wayland test client (rouge-gfx-client, TEST image), the
-# libraries it links and libwayland-client, which it loads, and an app org.rouge.Test.Wayland runs it with the
+# libraries it links and libwayland-client, which it loads, and an app com.rougeos.test.Wayland runs it with the
 # Wayland socket and nothing else.
 #
 # Leaves DIR/repo (the repository, world-readable), DIR/key.gpg (the public
@@ -88,11 +88,22 @@ sed -i 's/org\.rouge\.Test\.Platform\b/org.rouge.Test.Platform2/g' "$rt/metadata
 flatpak build-export --runtime --files=usr --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" \
   "$dir/repo" "$rt" 1 >/dev/null
 
-# The app: one script, which runs what it is given in the sandbox.
+# The app: one script, which runs what it is given in the sandbox, and a
+# desktop entry that declares one kind of file, so that the install's
+# trigger builds the cache of the user's exported entries and GIO finds the
+# app for that kind (accounts.py F10, task T564). It declares programs too,
+# which the image's list of defaults must keep from it (F10, task T576).
 app="$dir/app"
-mkdir -p "$app/files/bin" "$app/export"
+mkdir -p "$app/files/bin" "$app/export/share/applications"
 printf '#!/bin/sh\necho hello from org.rouge.Test\n' > "$app/files/bin/hello"
 chmod 755 "$app/files/bin/hello"
+cat > "$app/export/share/applications/org.rouge.Test.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Rouge test app
+Exec=hello %f
+MimeType=application/x-rouge-test;application/x-executable;
+EOF
 cat > "$app/metadata" <<EOF
 [Application]
 name=org.rouge.Test
@@ -168,11 +179,11 @@ printf '[Application]\nname=org.freedesktop.portal.CeilOwn\nruntime=org.rouge.Te
   "$arch" "$arch" > "$d/metadata"
 flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$d" stable >/dev/null
 rm -rf "$d"
-ceil Wild '[Context]\nshared=network;\n\n[Session Bus Policy]\norg.freedesktop.*=talk\norg.freedesktop.portal.CeilFake=own\norg.mpris.MediaPlayer2.CeilTest=own\norg.rouge.Test.CeilWild.Name=own\n'
+ceil Wild '[Context]\nshared=network;\n\n[Session Bus Policy]\norg.freedesktop.*=talk\norg.freedesktop.portal.CeilFake=own\norg.mpris.MediaPlayer2.CeilTest=own\norg.mpris.MediaPlayer2.ceilmany.*=own\norg.rouge.Test.CeilWild.Name=own\n'
 if [ "$with_wayland" = wayland ]; then
   wl="$dir/wayland"
   mkdir -p "$wl/files" "$wl/export"
-  printf '[Application]\nname=org.rouge.Test.Wayland\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=rouge-gfx-client\n\n[Context]\nsockets=wayland;\n' \
+  printf '[Application]\nname=com.rougeos.test.Wayland\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=rouge-gfx-client\n\n[Context]\nsockets=wayland;\n' \
     "$arch" "$arch" > "$wl/metadata"
   flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$wl" stable >/dev/null
   rm -rf "$wl"

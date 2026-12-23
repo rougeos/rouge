@@ -16,7 +16,8 @@
 #      `bootc switch` and the update after them (task T270);
 #   B  after going back (task T265): rouge-update back, then each path a
 #      person can take, a later version published, and the updater's own
-#      rollback noticed.
+#      rollback noticed; then (B7, stage B) versions in order: an older
+#      version is never taken, a later one is.
 # Sealed with THROWAWAY test keys made in this job (as integrity.yml); the
 # images are served from a registry on the runner (os/tests/oci-registry.py).
 #
@@ -108,7 +109,7 @@ jobs:
         echo "part=$PART" | tee out/part.txt
         run="${{ inputs.run-id }}"
         if [ -z "$run" ]; then
-          run=$(gh run list -R "$GITHUB_REPOSITORY" --workflow base.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          run=$(gh run list -R "$GITHUB_REPOSITORY" --workflow base.yml --branch main --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId')
         fi
         echo "IMAGE_RUN=$run" | tee -a "$GITHUB_ENV" out/source.txt
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -168,17 +169,21 @@ jobs:
         done
     - name: Seal
       run: |
-        seal() {  # SOURCE TARGET KEYS NAME
+        # Versions (D194, task T325): in part MS, A, ours and kernel carry
+        # made-up versions, in that order, so that R1 can read them in
+        # bootc's status; the other parts' images are sealed unversioned
+        # (part B then gives three copies made-up versions for B7, below).
+        seal() {  # SOURCE TARGET KEYS NAME [VERSION]
           t0=$(date +%s)
-          sudo SEAL_OUT=out/seal-$4 os/tools/seal-image /var/tmp/seal-tools "$1" "$2" "$3" > out/seal-$4.log 2>&1 \
+          sudo SEAL_VERSION="${5:-}" SEAL_OUT=out/seal-$4 os/tools/seal-image /var/tmp/seal-tools "$1" "$2" "$3" > out/seal-$4.log 2>&1 \
             || { tail -40 out/seal-$4.log; exit 1; }
           echo "seal_seconds_$4=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
         }
         k="$RUNNER_TEMP/keys"
-        seal localhost/rouge-test:unsigned-a localhost/rouge-test:a "$k" a
+        seal localhost/rouge-test:unsigned-a localhost/rouge-test:a "$k" a "$([ "$PART" = MS ] && echo 1.20000101.1)"
         if [ "$PART" = MS ]; then
-          seal localhost/rouge-test:unsigned-ours localhost/rouge-test:ours "$k" ours
-          seal localhost/rouge-test:unsigned-a localhost/rouge-test:kernel "$RUNNER_TEMP/keys-k" kernel
+          seal localhost/rouge-test:unsigned-ours localhost/rouge-test:ours "$k" ours 1.20000101.2
+          seal localhost/rouge-test:unsigned-a localhost/rouge-test:kernel "$RUNNER_TEMP/keys-k" kernel 1.20000101.3
         elif [ "$PART" = P ]; then
           seal localhost/rouge-test:unsigned-ours localhost/rouge-test:ours "$k" ours
         elif [ "$PART" = I ] || [ "$PART" = B ]; then
@@ -214,13 +219,30 @@ jobs:
           skopeo copy -q oci:/var/tmp/registry:two oci:/var/tmp/registry:follow
         fi
         if [ "$PART" = MS ]; then
-          # a2: A's files under another config (one label more), as a rebuild
-          # that changes nothing in the system looks: the same composefs
-          # digest as A, another manifest and config (S tests).
+          # a2: A's files under another config (one label more, and another
+          # version), as a rebuild that changes nothing in the system looks:
+          # the same composefs digest as A, another manifest and config (S
+          # tests; R1 for a later version with the same files, task T325).
           skopeo copy -q oci:/var/tmp/registry:a oci:/var/tmp/oci/a-reg
-          python3 os/tests/make-variant.py /var/tmp/oci/a-reg /var/tmp/oci/a2 --label test.rebuild=1 | tee out/variant-a2.txt
+          python3 os/tests/make-variant.py /var/tmp/oci/a-reg /var/tmp/oci/a2 --label test.rebuild=1 \
+            --label org.opencontainers.image.version=1.20000101.4 | tee out/variant-a2.txt
           skopeo copy -q oci:/var/tmp/oci/a2 oci:/var/tmp/registry:a2
           rm -rf /var/tmp/oci/a-reg /var/tmp/oci/a2
+        fi
+        if [ "$PART" = B ]; then
+          # B7 (task T265, stage B): made-up versions on images with the files
+          # of two, A and ours, which the disk no longer holds by then: v20
+          # (the version the machine moves to), v10 (older), v30 (later), and
+          # v15 (older than v30, named by hand with --to at the end). Only the
+          # config and manifest differ from their source (a label).
+          for spec in two:v20:1.20000101.20 a:v10:1.20000101.10 a:v30:1.20000101.30 ours:v15:1.20000101.15; do
+            IFS=: read -r src tag ver <<< "$spec"
+            skopeo copy -q oci:/var/tmp/registry:$src oci:/var/tmp/oci/$tag-reg
+            python3 os/tests/make-variant.py /var/tmp/oci/$tag-reg /var/tmp/oci/$tag \
+              --label org.opencontainers.image.version=$ver | tee out/variant-$tag.txt
+            skopeo copy -q oci:/var/tmp/oci/$tag oci:/var/tmp/registry:$tag
+            rm -rf /var/tmp/oci/$tag-reg /var/tmp/oci/$tag
+          done
         fi
         for t in a ours kernel; do
           sudo podman image exists localhost/rouge-test:$t || continue
@@ -244,8 +266,10 @@ jobs:
         elif [ "$PART" = B ]; then
           # After going back (task T265): the tag the machine follows moves
           # to ours (the version that works), two (the one gone back from),
-          # then a (a later one: A's image, gone from the disk by then).
-          args=(--back ours,two,a)
+          # then a (a later one: A's image, gone from the disk by then); B7
+          # then moves it to v20, v10 (older) and v30 (later), and names v15
+          # by hand with --to.
+          args=(--back ours,two,a --order v20,v10,v30,v15)
         else
           args=()
           [ "$MEASURE" = true ] && args+=(--measure ours,kernel)
@@ -297,8 +321,17 @@ jobs:
         PARTS: ${{ inputs.parts }}
       run: |
         mkdir -p out/results out/parts
-        for d in parts/report-updates-x86_64-*; do cp -r "$d" "out/parts/${d#parts/report-updates-x86_64-}"; done
-        want="S-ABCA S-ABCA-same-manifest S-ABA I1 I2 I3 P-b P-c P-a B1 B2 B3 B4 B5 B6"
+        # Several reports come in a folder each; a single one (one part named
+        # by hand) is put by download-artifact straight into parts/ (run
+        # 51241071936), and its part is read from the part.txt it carries.
+        for d in parts/report-updates-x86_64-*; do
+          [ -d "$d" ] && cp -r "$d" "out/parts/${d#parts/report-updates-x86_64-}"
+        done
+        if [ -f parts/part.txt ]; then
+          p=$(sed -n 's/^part=//p' parts/part.txt)
+          [ -n "$p" ] && mkdir -p "out/parts/$p" && cp -r parts/. "out/parts/$p/"
+        fi
+        want="S-ABCA S-ABCA-same-manifest S-ABA I1 I2 I3 P-b P-c P-a B1 B2 B3 B4 B5 B6 B7"
         [ "$MEASURE" = true ] && want="M-ours M-kernel $want"
         [ "$FAIL" = true ] && want="F-hang F-noroot $want"
         # Parts named by hand: only their tests are wanted.

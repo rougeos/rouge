@@ -208,7 +208,7 @@ apps/hello/
 ### What is generated, never written by hand
 
 At `kit-app build`: `dist/app.mjs` (the bundle) and `dist/app.json` (the declaration as the
-launcher reads it, with the id checked). At `kit-app package`: `<id>.desktop`, `<id>.metainfo.xml`
+launcher reads it, with the id checked). At `kit-react package`: `<id>.desktop`, `<id>.metainfo.xml`
 (name, summary, version, license, the release), the icons, and the packaging recipe (section 4).
 These go under `build/` or `dist/`, gitignored.
 
@@ -294,7 +294,7 @@ it calls). It reads the app's `package.json` so that no option is repeated in sc
 | `kit-app check` | Type check (`tsc --noEmit` with the repository's config) and the component-style check (`kit/docs/component-style.md` has rules that a lint can hold: the three sections, no class string in JSX, predicate booleans) | **missing**: the type check is `npm run typecheck` over the whole kit workspace; there is no style lint |
 | `kit-app test` | Unit tests (`node --test test/*.test.mjs`), then the behavior checks in a headless session (Linux) | unit tests exist per package; behavior checks exist only as Python inside `kit/tests/lib` |
 | `kit-app canvas` | The canvas over the app's folder, for its `*.canvas.tsx` entries | exists as `kit-canvas dev <folder>` |
-| `kit-app package` | The Flatpak (section 4), or the image element for a system app | **missing** |
+| `kit-react package --framework <framework.json> --arch <x86_64 or aarch64> --out <folder>` | Writes the folder an app's Flatpak is made from, and checks it against the declaration (section 4, "What the packaging step hands over"). Signs nothing, installs nothing | built (T656) |
 
 ### Running while developing
 
@@ -332,11 +332,14 @@ The session (sway headless) and real input (`vinput`) stay in `kit/tests/lib` an
 
 ### A release
 
-`kit-app build` then `kit-app package`. In CI, not on a laptop: the bundle is built from the
+`kit-react build` then `kit-react package`. In CI, not on a laptop: the bundle is built from the
 pinned lock file, then packaged (section 4). React's production build in releases is decided
 (D82).
 
 ## 4. Packaging for our OS
+
+**Decided since:** option (a-ii), D402 and D406. What the packaging step writes is agreed in "What
+the packaging step hands over", below; where the two differ, that part holds.
 
 What every option shares: the app's bundle (a third of a megabyte for Tasks), its declaration,
 icon and translations. What differs is where Node, the native module, the launcher and the fonts
@@ -596,6 +599,123 @@ painter and our fonts are used, that the data lands in `~/apps/<id>/data`, and t
 socket answers from the host. Then a second app on the same shared piece, and an update of the
 shared piece with the app untouched.
 
+### What the packaging step hands over (agreed and built 2026-12-23, T656)
+
+Agreed between the framework's side and the base system's, after D402 (the stock Freedesktop
+Platform, the framework as one extension) and D406 (the native format, keys in the image only).
+It replaces the manifests shown in (a), which were written before those decisions.
+
+**The command is `kit-react package`** (`packages/cli/node/package.mjs`; how to use it:
+[making-an-app.md](../making-an-app.md#packaging-it)). There is one tool, and no `kit-app` until
+there is a reason for a second name (the coordinator, 2026-12-23).
+
+**One folder, in the layout `flatpak build-export` reads.** The command writes it from the
+app's declaration, with no Flatpak tool, no network and no key. An element of the base system
+turns it into a commit and adds nothing. Signing and publishing come after, and are the base
+system's (T245).
+
+There is no manifest for `flatpak-builder`: it would describe the same files a second time, and
+nothing of ours runs that tool. `metadata` is the manifest.
+
+| Path in the folder | What it is | Where it comes from |
+| --- | --- | --- |
+| `metadata` | The id, the platform, the command (`start`), the permissions, the framework's extension | `kit.id`, `framework.json`, the architecture asked for |
+| `branch` | The app's branch, `stable` today | `framework.json` |
+| `files/lib/app/package.json`, `files/lib/app/dist/app.mjs` | The declaration and the bundle, unchanged | the app's folder; the step builds the bundle itself, so it is never an old one |
+| `files/lib/app/locales/<language>.json` | The translations, when the app has some | the app's `locales/` |
+| `files/lib/kit/` | Empty: where the extension is mounted | `framework.json` |
+| `files/bin/start` | Runs the framework's start program on `/app/lib/app` | `framework.json` |
+| `files/share/licenses/<id>/` | The licenses of what the bundle holds (React, the style library, the icons) | the packages the build put in the bundle |
+| `export/share/applications/<id>.desktop` | The desktop entry | `kit.name`, `kit.summary`, `kit.opens` |
+| `export/share/metainfo/<id>.metainfo.xml` | The app's description, as a store reads it | `kit.id`, `kit.name`, `kit.summary`, `kit.description`, `license` |
+| `export/share/icons/hicolor/scalable/apps/<id>.svg` | The icon | the drawing `kit.icon` names |
+
+- **New in the declaration:** `kit.icon`, `kit.summary` and `kit.description`. The template gets
+  all three.
+- **The same input gives the same bytes:** no date, lists sorted, modes 644 and 755, and nothing
+  that follows from the folder the sources are in (the style compiler named its styles by a
+  module's whole path until this step compared two machines). The
+  architecture is always named, never taken from the machine, and it changes only `metadata`. So
+  the metainfo file has no release entry, which needs a date: that comes with publishing.
+
+**`framework.json`, written by the base system's element beside the extension.** The step reads
+the framework's names from it, so they are written in one place, which is not ours:
+
+```json
+{
+  "extension": "com.rougeos.Platform.Kit",
+  "branch": "<first 12 digits of the commit>-26.08",
+  "platform": "26.08",
+  "directory": "lib/kit",
+  "libraries": "lib",
+  "start": "bin/kit-run",
+  "app_branch": "stable"
+}
+```
+
+- `directory` is below `/app`; `libraries` and `start` are below `directory`. The start program is
+  called as `/app/lib/kit/bin/kit-run <app's folder> [kit-react start options]`.
+- **Settled:** those three paths.
+- **Provisional:** the extension's name, until the base system's coordinator has read its design
+  and the namespace is final (D227).
+- **For now only:** the branch rule. It ties every app to one build of the framework, so a fix to
+  the framework needs every app rebuilt, which is not the shared copy the owner chose (D203). The
+  base system's coordinator asks that the interface's number (section 5, T427) replace it before
+  anything real is published.
+
+**Permissions: the window (`sockets=wayland`) and the graphics card (`devices=dri`), nothing
+else.** That is what the framework itself needs to draw. An app that declares any other permission
+is refused by the step, until the owner has ruled on the words a declaration may use (D184). The
+network is one of them: D190 gives it to an app without a question, but the declaration has no word
+for it. The template and Files do not need it, so the owner is asked with the first app that does.
+
+**What the check refuses**, before the folder is handed over:
+
+- in the declaration: a missing or invalid id, a word that is not known, a missing name,
+  summary or description, an icon that is not there or not square;
+- an id that differs between `package.json`, `metadata`, the desktop entry and the metainfo file;
+- a path outside the layout, any link (the step writes none), anything that is not a plain file
+  or a folder, and any mode but the two above, so a setuid, setgid or sticky bit too;
+- a text that is not what the declaration gives, one more permission in `metadata` included;
+- a file of `locales/` that is not named after a language, is not JSON or holds no messages.
+  **It does not say whether a translation is complete:** nothing extracts an app's messages yet
+  (localization's stage 4), and no app has a translation today;
+- code in the bundle that comes with no license file.
+
+**What an installed app does not get yet.** Read in Flatpak 1.18.6's source and in our own code,
+not run:
+
+- **A start through the session bus.** Flatpak keeps only `Name` and `Exec` of an app's bus
+  service file and drops `SystemdService`, so our unit (T486) cannot be used. The desktop entry
+  therefore runs the app, and does not say `DBusActivatable`.
+- **A start with no window**, for the same reason: an app that runs without a window (Files)
+  starts with its window. Files ships in the image, not as a Flatpak (D203); its package is a
+  test of the step.
+- **A second start while the app is open.** Each start is a sandbox of its own. The second finds
+  the app's name taken, cannot read the process that holds it, and is refused, so a click on an
+  open app's icon does nothing. **This one was run**, in the test image on 2026-12-23: the second
+  start ends with 1 and one line ("held on the session bus by a process that could not be read"),
+  no second window opens, and the open one does not come to the front. It is the framework's to fix
+  before the first real app (T661).
+
+**Seen with the image's own Flatpak (1.18.6, aarch64), by the base system's agent on 2026-12-23:**
+`flatpak build-export` takes the folder the command writes for an app made by `create`. Its icon
+check reads an SVG with no PNG beside it, and refuses one that is not square, so the step refuses
+that too. The same package, signed with a test key and installed, starts from its desktop entry's
+command and opens its window in the test image's session. Two things there were not the final ones:
+the framework in the extension was older than the app's bundle, and the platform was a stand-in
+made of the machine's own libraries, not the stock one.
+
+**Missing for a store: the source's catalogue.** `flatpak build-update-repo` reads an app's name,
+description and icon from `files/share/app-info` (a compressed catalogue entry, and PNG icons at 64
+and 128), not from the metainfo file. Without it the app installs, and a store that reads the
+source's catalogue shows nothing for it. The step does not write it: it needs a date, a version
+and PNG icons. The base system composes it when an app is published (T669), from this folder's
+metainfo file and SVG icon; so the step refuses an app without a name, a summary, a description
+or a square icon. `appstreamcli validate` (1.1.3) finds no error in the metainfo file and still
+ends with a failure, for one warning: it names no home page (`url-homepage-missing`). T669 allows that one
+warning, by name, until there is a public site.
+
 ### What is verified and what is assumed about Flatpak
 
 Verified in Flatpak's documentation (docs.flatpak.org, read 2026-12-19): extension points and
@@ -694,8 +814,8 @@ When this proposal's first build stage is done (T244's last item):
   package`, the experiment of section 4.
 - The system apps as image elements (with the base system's coordinator; T210 and T074's element).
 - An app on our own image from a development folder, in a VM (`kit-app dev --vm`, `--sandboxed`).
-- A data folder interface for apps (`appDataDir()` and the SQLite file in it) and portal clients
-  (file chooser first; the framework has none).
+- Portal clients (file chooser first; the framework has none). The app's own folders are built:
+  `appFolders()` in `@rouge-kit/system` (T757).
 - The interface version (section 5).
 - Localization's tooling (Q86, T165), the extra windows (spec 13's gaps), and everything a real
   app will find the framework lacks.

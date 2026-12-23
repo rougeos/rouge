@@ -77,10 +77,10 @@ const More = tiwi(Pressable)`
   rounded-full
   border-2
   border-white/35
-  bg-frosted-2
+  bg-material
 
   ${{
-    frosted: "backdrop-blur-popup",
+    frosted: "backdrop-material",
   }}
 `;
 

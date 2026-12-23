@@ -14,10 +14,13 @@
 #![recursion_limit = "256"]
 
 mod autocorrect;
+#[cfg(target_os = "linux")]
+mod bus;
 mod busy;
 mod closing;
 mod drags;
-mod follow;
+mod draggable;
+mod first_content;
 mod group_focus;
 mod group_press;
 mod host;
@@ -25,7 +28,9 @@ mod icons;
 mod image;
 mod inspect;
 mod keys;
+mod launches;
 mod live;
+mod material;
 mod motion;
 mod multiline;
 mod overlay;
@@ -34,6 +39,8 @@ mod paint;
 mod painter;
 mod paragraph;
 mod picture;
+#[cfg(feature = "overlay-surfaces")]
+mod popups;
 mod platform;
 mod present;
 mod pointer;
@@ -119,8 +126,20 @@ pub(crate) fn emit(e: Event) {
     rows::note_event(&e);
     let s = SINK.lock().unwrap().clone();
     if let Some(s) = s {
-        busy::sent(&e);
-        s(e)
+        let counted = busy::sent(&e);
+        s(e);
+        if counted {
+            busy::trail();
+        }
+    }
+}
+
+/// With KIT_TRACE_WINDOW, a line on the app's log for each step of the window's state that the
+/// backend sees (docs/environment.md): what happened, when, and `fields` (JSON members).
+pub(crate) fn trace_window(what: &str, fields: &str) {
+    static ON: OnceLock<bool> = OnceLock::new();
+    if *ON.get_or_init(|| std::env::var_os("KIT_TRACE_WINDOW").is_some()) {
+        eprintln!(r#"{{"event":"trace-window","side":"backend","what":"{what}","at":{:.1},{fields}}}"#, now_ms());
     }
 }
 
@@ -140,6 +159,12 @@ pub(crate) struct Stats {
     pub last_built: u64,
     pub last_apply_us: f64,
     pub last_ops: u64,
+    /// The deleted nodes' entries removed from the backend's tables (host.rs, T541): how many
+    /// times, for how many nodes, and the time it took in all and at most.
+    pub forgets: u64,
+    pub forgot_nodes: u64,
+    pub forget_us: f64,
+    pub max_forget_us: f64,
 }
 pub(crate) static STATS: Mutex<Stats> = Mutex::new(Stats {
     batches: 0,
@@ -152,6 +177,10 @@ pub(crate) static STATS: Mutex<Stats> = Mutex::new(Stats {
     last_built: 0,
     last_apply_us: 0.0,
     last_ops: 0,
+    forgets: 0,
+    forgot_nodes: 0,
+    forget_us: 0.0,
+    max_forget_us: 0.0,
 });
 /// Whether an assistive client (a screen reader, an automation or window tool) is reading the
 /// window's accessibility tree, as of the last view: the renderer keeps that tree up to date
@@ -291,10 +320,33 @@ fn run_loop(w: WindowSpec) {
     // `closing` before its fast exit. Its own timeout is a margin past ours, which closing.rs keeps.
     let app = app
         .on_close_request(closing::close_requested)
-        .on_quit_cleanup(kit_core::backend::CLOSING_BOUND + Duration::from_millis(100), closing::cleanup);
+        .on_quit_cleanup(closing::CLEANUP_WITHIN, closing::cleanup);
     // An app of shell surfaces opens no window: its tree waits in the app's state until the
     // first surface is mounted (shell.rs).
-    let app = if w.shell { app.windowless() } else { app };
+    // Any other's window presents nothing until it has content (first_content.rs, T590), but
+    // under our checks' variable for a window shown before its content.
+    first_content::set_holds(!w.shell && !w.test_shows_before_content);
+    let app = if w.shell {
+        app.windowless()
+    } else if w.test_shows_before_content {
+        app
+    } else {
+        app.hold_first_present(None)
+    };
+    // An app that runs without a window keeps its process and its state when its window closes,
+    // and gives back the window's drawing parts until it opens one again (closing.rs; T486). It
+    // starts with none when asked (`kit-react start --windowless`).
+    closing::RUNS_WITHOUT_WINDOW.store(w.runs_without_window, std::sync::atomic::Ordering::Relaxed);
+    closing::WINDOW_OPEN.store(!w.shell && !(w.runs_without_window && w.starts_windowless), std::sync::atomic::Ordering::Relaxed);
+    first_content::start(w.app_id.clone());
+    if !w.shell && !(w.runs_without_window && w.starts_windowless) {
+        first_content::window_made();
+    }
+    let app = match (w.runs_without_window, w.starts_windowless) {
+        (true, true) => app.windowless().release_gpu_when_closed(),
+        (true, false) => app.keep_running().release_gpu_when_closed(),
+        (false, _) => app,
+    };
     // The window's frame first: on Linux it may ask the compositor (shape.rs), which the
     // platform's frame hooks then need to know.
     let app = platform::apply(window::apply(app, w.title_bar, w.shell), w.platform).args(rune_args(&w)).on_frame_encoded(|f: &rune::FrameEncoded| {
@@ -303,8 +355,34 @@ fn run_loop(w: WindowSpec) {
         drags::frame_encoded(f);
         if f.outcome() == rune::FrameOutcome::Drawn {
             present::frame_drawn(f.seq());
+            #[cfg(feature = "overlay-surfaces")]
+            popups::frame_drawn(f);
         }
     });
+    // What was told to the compositor for a window goes before it does (shape.rs). And overlays in
+    // a surface of their own (popups.rs): their host hangs from the window, made on the thread that
+    // holds the tree, and is told when the window closes.
+    let app = app
+        .on_window(|_window: &rune::WindowHandle| {
+            shape::window_opened();
+            #[cfg(feature = "overlay-surfaces")]
+            {
+                if !popups::enabled() {
+                    popups::built_in_but_off();
+                    return;
+                }
+                let win = _window.clone();
+                if let Some(h) = HANDLE.get() {
+                    h.update_if(move |_h, _tx| {
+                        popups::bind(&win);
+                        false
+                    });
+                }
+            }
+        })
+        .on_window_released(|_: &rune::WindowHandle| shape::window_released());
+    #[cfg(feature = "overlay-surfaces")]
+    let app = app.on_close(|_h: &mut Host, _tx| popups::parent_closed());
     let _ = HANDLE.set(Handle { app: app.handle() });
     if let Some(path) = &w.inspect
         && let Err(e) = kit_core::inspect::serve(path, Arc::new(inspect::RuneInspector::new(path)))
@@ -313,6 +391,7 @@ fn run_loop(w: WindowSpec) {
     }
     busy::start_watchdog();
     closing::catch_signals();
+    launches::start_window(&app.handle());
     set_start(Start::Ready);
     // Does not return once the app has quit: the renderer ends the process itself (its fast exit),
     // after the app's last moment (closing.rs).
@@ -379,8 +458,48 @@ impl Backend for RuneBackend {
     }
 
     fn set_sink(&self, sink: EventSink) {
-        *SINK.lock().unwrap() = Some(sink);
+        launches::connected(|| *SINK.lock().unwrap() = Some(sink));
         busy::connected();
+    }
+
+    fn claim(&self, id: Option<&str>, start: kit_core::backend::Start, is_single: bool) -> kit_core::backend::Claim {
+        // Before the bus's first call, which may bring a newer one.
+        launches::keep_start_token();
+        // A start by the bus has no launch of its own: its first call is (bus.rs, first_call).
+        let (own, from_bus) = match start {
+            kit_core::backend::Start::Own(own) => (own, None),
+            kit_core::backend::Start::FromBus { otherwise } => (None, Some(otherwise)),
+        };
+        let actions = match kit_core::launch::parse_actions(&std::env::var("KIT_ACTIONS").unwrap_or_default()) {
+            Ok(a) => a,
+            Err(e) => {
+                eprintln!("kit: KIT_ACTIONS: {e}: the app exports no action");
+                Vec::new()
+            }
+        };
+        #[cfg(target_os = "linux")]
+        let (claim, own) = match id {
+            Some(id) if is_single => {
+                let claim = bus::claim(id, own.as_ref(), actions, kit_core::opens::Opens::from_env(), from_bus.clone());
+                // A start by the bus that serves no name (no bus, or none that gives process
+                // descriptors) waited for no call: it acts as one with none.
+                let own = if bus::serving() { own } else { own.or(from_bus.flatten()) };
+                (claim, own)
+            }
+            // Nothing serves a call: a start by the bus acts as one with no call.
+            _ => (kit_core::backend::Claim::First, own.or(from_bus.flatten())),
+        };
+        #[cfg(not(target_os = "linux"))]
+        let (claim, own) = {
+            let _ = (id, is_single, actions);
+            (kit_core::backend::Claim::First, own.or(from_bus.flatten()))
+        };
+        if claim == kit_core::backend::Claim::First
+            && let Some(own) = own
+        {
+            launches::deliver(own);
+        }
+        claim
     }
 
     fn closing_done(&self) {
@@ -423,6 +542,10 @@ impl Backend for RuneBackend {
             rows::applying(seq);
             let batch = Arc::try_unwrap(b).unwrap_or_else(|b| (*b).clone());
             let changed = host.apply_batch(batch, tx);
+            if changed {
+                // Before the frame that draws it: the material may move (material.rs).
+                material::layout_may_change();
+            }
             busy::batch_applied();
             shell::after_batch(host);
             rows::applied(seq);
@@ -430,8 +553,8 @@ impl Backend for RuneBackend {
             rows::watch(host, seq);
             if let Some(n) = input {
                 drags::applied(n);
-                // What follows a drag is drawn from the app's new placement on, in this frame.
-                follow::answered(n);
+                // What is dragged is drawn from the app's new placement on, in this frame.
+                draggable::answered(n);
             }
             // The app answered: a busy window is drawn as usual again.
             changed | busy::answered()
@@ -445,9 +568,16 @@ impl Backend for RuneBackend {
                 let s = *STATS.lock().unwrap();
                 json!({"batches": s.batches, "ops": s.ops, "applyUs": s.apply_us, "views": s.views, "viewUs": s.view_us,
                     "built": s.built, "lastViewUs": s.last_view_us, "lastBuilt": s.last_built, "lastApplyUs": s.last_apply_us, "lastOps": s.last_ops,
+                    "forgets": s.forgets, "forgotNodes": s.forgot_nodes, "forgetUs": s.forget_us, "maxForgetUs": s.max_forget_us,
                     "assistive": ASSISTIVE.load(std::sync::atomic::Ordering::Relaxed)})
             }
-            Request::Rect { id } => json!(live::shared().rects.get(&id).map(|l| l.get())),
+            Request::Rect { id } => {
+                let r = live::shared().rects.get(&id).map(|l| l.get());
+                // A node drawn in a popup of its own has its rect in the popup's points.
+                #[cfg(feature = "overlay-surfaces")]
+                let r = r.map(|r| crate::popups::rect_in_window(id, r));
+                json!(r)
+            }
             Request::Scroll { id } => json!(live::shared().scrolls.get(&id)),
             Request::Value { name } => json!(live::shared().values.get(&name)),
             Request::Language { tag } => {
@@ -476,6 +606,37 @@ impl Backend for RuneBackend {
                 json!(true)
             }
             Request::Drags => drags::report(),
+            Request::Window { open } => {
+                if !closing::RUNS_WITHOUT_WINDOW.load(std::sync::atomic::Ordering::Relaxed) {
+                    return Err("only an app that declares kit.runsWithoutWindow opens and closes its window".into());
+                }
+                let h = HANDLE.get().ok_or("not running")?;
+                // Behind the batches sent before it, on the drawing thread: the window's first
+                // frame draws them. The renderer applies the request after this handler.
+                let app = h.app.clone();
+                closing::WINDOW_OPEN.store(open, std::sync::atomic::Ordering::Relaxed);
+                if open {
+                    first_content::window_made();
+                }
+                h.app.update_if(move |host, tx| {
+                    if open {
+                        // Its first content: what is applied already, else the next batch's.
+                        launches::window_opened();
+                        launches::first_content(tx, !host.tree.nodes.is_empty());
+                        launches::show(&app);
+                        // Held until it has content: what was applied before, if anything.
+                        first_content::applied(!host.tree.nodes.is_empty(), None);
+                    } else {
+                        app.close()
+                    }
+                    false
+                });
+                json!(true)
+            }
+            Request::ActivationToken { req } => {
+                launches::give_token(req);
+                json!(true)
+            }
             Request::Launch { launch } => {
                 platform::set_launch(launch);
                 json!(true)

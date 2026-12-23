@@ -178,7 +178,8 @@ fn scale_by(percent: u16) -> rune::Transition {
 fn effect(t: Transition) -> Option<rune::Transition> {
     Some(match t {
         Transition::Fade => rune::Transition::opacity(),
-        Transition::Scale => rune::Transition::scale(0.85),
+        // From 96%: the standard's Appear (kit/docs/motion.md, D229).
+        Transition::Scale => rune::Transition::scale(0.96),
         Transition::SlideUp => rune::Transition::offset(0.0, 16.0),
         Transition::SlideDown => rune::Transition::offset(0.0, -16.0),
         Transition::SlideLeft => rune::Transition::offset(24.0, 0.0),
@@ -571,15 +572,17 @@ pub fn apply_text(mut e: El, s: &Style, inh: &Inherited, dark: bool) -> El {
     if !feats.is_empty() {
         e = e.font_features(feats)
     }
+    // A wrapping text breaks between words, and a word longer than its line between its
+    // characters: with nowhere to break, a file's name ran on over the button beside it.
     if s.wrap_text == Some(true) {
-        e = e.wrap()
+        e = e.wrap_anywhere()
     }
     if let Some(n) = s.lines.filter(|n| *n > 0) {
         // A clamp with the fade: the last line it keeps fades out at its end when lines were
         // cut, in place of the ellipsis.
         e = match s.truncate {
-            Some(Truncate::Fade) => e.wrap().max_lines_fade_width(n, fade_em(s, inh)),
-            _ => e.wrap().max_lines(n),
+            Some(Truncate::Fade) => e.wrap_anywhere().max_lines_fade_width(n, fade_em(s, inh)),
+            _ => e.wrap_anywhere().max_lines(n),
         }
     }
     if s.select == Some(true) {

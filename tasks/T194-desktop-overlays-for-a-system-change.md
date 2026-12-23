@@ -1,11 +1,11 @@
 ---
 id: T194
 title: Desktop: overlays for a system change (volume, brightness and the like)
-status: in-progress
+status: done
 owner: t194-overlays
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T16:28Z
+updated: 2026-12-22T18:16Z
 preview: canvas kit/t194-unified-overlays: Desktop: overlays and now playing as one (try); Desktop: overlays and now playing as one, in stills (try); Desktop: overlays and now playing as one, every overlay (try)
 ---
 
@@ -105,9 +105,9 @@ Lean: 2
 
 ## Done when
 
-- [ ] The list of overlays and one design for all of them (where on the screen, the size, the material, how long it stays, how it updates while a key repeats; no entrance animation unless the owner asks),
+- [x] The list of overlays and one design for all of them (where on the screen, the size, the material, how long it stays, how it updates while a key repeats; no entrance animation unless the owner asks),
   - compared with macOS's old centered square and its newer small one, shown in a canvas entry for the owner to choose
-- [ ] The chosen design built as a shell piece with made-up values in the canvas's desktop prototype; it never takes the focus or a click; what it needs from the base system listed for the OS coordinator
+- [x] The chosen design built as a shell piece with made-up values in the canvas's desktop prototype; it never takes the focus or a click; what it needs from the base system listed for the OS coordinator
 
 ## Log
 
@@ -225,3 +225,44 @@ Lean: 2
   - Step 6: nothing under packages/ changes for an app's author (only the new part's file), so no changes.md entry.
   - The remote run of the check (20261222-160148-e54a) is queued behind others; the coordinator says to wait for it, not use a workflow run.
 - 2026-12-22T16:28Z Waiting on the remote machine since 16:05Z: every call of the remote tool fails because the remote session holds its maximum of 64 windows (rex: 'limit reached ... status=409'). Told the coordinator at 16:40Z with the cause; I close no windows of others. The proof job for the merged head is written and waits for the first run to end (one job at a time).
+- 2026-12-22T16:42Z First remote run of the bar-center check (20261222-160148-e54a, at fa7f41a2): the title checks pass (no first-frame jump, 3 changes judged; no clipping), and so do the overlay's announced, focus, starts-at-half, comes-to-rest, content-with-pill, press-takes-nothing, leaves and the panel's lower row.
+  - Two failures were the check's own: the pointer left on the pill after pressing it held the panel out (as designed: the panel stays under the pointer), and statuses were looked for under an id that is not a node. Fixed in 7b937f0c.
+  - The proof job of the merged head (build, type check, bar-center, prototypes, the three entries' pictures at scale 1 and 2 with their checks, pill-ends with the hidden stills, and the title checks on the pre-fix title) started: 20261222-164207-26d1.
+- 2026-12-22T16:49Z Merged origin/main again (611c56a6) for the remote tool's new queue (T540). One conflict in nowPlayingTitle.tsx with T342 (one CrossFade, the compare context removed): resolved as main's, with the bar's middle's own mode kept (NowPlayingTextChangeContext: together, the default, or separate). tsc clean on the Mac; shards check passes. Asked the coordinator whether the proof job queued at 7b937f0c is replaced by one at 611c56a6.
+- 2026-12-22T16:50Z Proof job of the merged head 611c56a6 submitted on the coordinator's word (20261222-165000-93c1); the one at 7b937f0c stopped.
+- 2026-12-22T17:08Z Proof job of 611c56a6 (20261222-165000-93c1) passed its steps:
+  - bar-center: 16 of 16 PASS, 12 s (bar-center.exclusive over 354 frames, none with both out).
+  - Fail first: on the title as it was before the fix (2ca7b394), title.no-jump and title.unclipped FAIL (the artist's first frame 2.0, 0.41 and 1.95 of its way; the title cut by up to 14.6 pt).
+  - prototypes' checks pass; pill-ends at scale 1 and 2 pass with the hidden liquid stills; pictures 0 failed.
+  - The pictures' checks found 36 failures in the every-overlay entry (its flat captions read against every panel) and, at scale 2, 4 in the live entry (the second window's close button cut by the screen's edge). Fixed in d987ca22, checks pass locally.
+  - bar-center's time added to kit/docs/ci.md. Proof job of d987ca22: 20261222-170801-d1be (every prototype at scale 2 with the suite's checks, the three entries at scale 1, pill-ends, bar-center).
+- 2026-12-22T17:18Z Proof of d987ca22 (20261222-170801-d1be) passed, nothing failing:
+  - bar-center 16 of 16 PASS in 12 s (exclusive over 352 frames).
+  - Every prototype at scale 2 (114 entries, 0 failed) with the suite's checks, window-layout and blur: all pass.
+  - The three entries at scale 1: checks pass. pill-ends at 1 and 2 with the hidden liquid stills: pass.
+  - Earlier, on 611c56a6: the title checks fail on the pre-fix title (2ca7b394), as they must.
+  - Head d987ca22 reported to the coordinator for the one workflow run, on its word.
+- 2026-12-22T17:18Z Proof of d987ca22 (20261222-170801-d1be) passed, nothing failing:
+  - bar-center 16 of 16 PASS in 12 s (exclusive over 352 frames).
+  - Every prototype at scale 2 (114 entries, 0 failed) with the suite's checks, window-layout and blur: all pass.
+  - The three entries at scale 1: checks pass. pill-ends at 1 and 2 with the hidden liquid stills: pass.
+  - Earlier, on 611c56a6: the title checks fail on the pre-fix title (2ca7b394), as they must.
+  - Head d987ca22 reported to the coordinator for the one workflow run, on its word.
+- 2026-12-22T17:18Z Second remote proof (170801-d1be) passed with nothing failing: the bar's center part 16 of 16 in 12 s (pill and panel never out together over 352 frames), all 114 prototype entries at scale 2 with their picture checks, the round's three entries at scale 1; both title checks fail on the title from before the fix. The two picture failures seen on the Mac do not happen on Linux. The coordinator gave the go for the one workflow run, on the head merged with main.
+- 2026-12-22T17:23Z Merged origin/main (df6ed695) on the coordinator's word and pushed without [skip ci]: workflow run 51121165739, queued at 17:19Z.
+  - Two picture failures seen only on the Mac's renderer (not on Linux) sent to the coordinator for a task on the Mac's text metrics.
+- 2026-12-22T17:42Z Workflow run 51121165739 on df6ed695: success, every arm64 job green (build 4m10s, conformance 10m35s, unit-pictures 7m50s, behaviour 1-4 8m56s to 10m01s, the shards check). bar-center ran in behaviour-1: 16 of 16 PASS, 'part bar-center took 12 s', exclusive over 437 frames. x86_64 and macOS not run on this branch (nothing architecture-specific, no Rust). Reported to the coordinator for landing.
+- 2026-12-22T17:43Z Landed on main as 28d3218c, on run 51121165739 (head df6ed695, the branch merged with main; every arm64 job green). The coordinator read five test logs: 0 FAIL, 0 UNJUDGED; the bar's center part, 16 of 16 in 12 s: the title does not jump and is not cut, the overlay starts at half width and comes to rest, its content moves with the pill (0.016 pt apart at most), and over 437 frames the pill and the panel are never out together. Stays open until main's next run has seen it. Next: the overlay as a real shell piece, a task of its own.
+- 2026-12-22T18:16Z checked: The list of overlays and one design for all of them (where on the screen, the size, the material, how long it stays, how it updates while a key repeats; no entrance animation unless the owner asks),
+- 2026-12-22T18:16Z checked: The chosen design built as a shell piece with made-up values in the canvas's desktop prototype; it never takes the focus or a click; what it needs from the base system listed for the OS coordinator
+- 2026-12-22T18:16Z done
+
+## Result
+
+One overlay for volume, brightness and the like, coming out of the bar's center, and exclusive with the expanded now playing.
+
+The owner settled it in the task's thread: the overlay grows from half its width and the now playing indicator stays in the bar while it shows; expanding now playing and the overlay exclude each other; the title and the artist change as two cross-fades. Then: "Ok that's much better. Ship it." and "We can remove the other overlay explorations."
+
+Landed as 28d3218c on run 51121165739 (16 lines of the bar's center pass). Main's run 51129720537 on bacd3199, read by the coordinator: every job green on both architectures; 717 picture lines, 252 conformance lines and the four behaviour shards pass with nothing failing; the only unjudged lines are the parts that run under our compositor on x86_64, which never gets one there (kit/docs/ci.md). The coordinator looked at the stills from the Mac's renderer.
+
+It is a prototype over made-up values. The real piece, with what it needs from the base, is T555.

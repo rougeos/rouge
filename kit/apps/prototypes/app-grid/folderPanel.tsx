@@ -48,8 +48,8 @@ const Plate = tiwi(Column)`
   p-6
   rounded-3xl
   corner-continuous
-  bg-frosted-2
-  backdrop-blur-popup
+  bg-material
+  backdrop-material
   border-hairline
   border-line-1
   shadow-floating

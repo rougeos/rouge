@@ -92,9 +92,10 @@ background list what to expect (spec 32, section 3.1). A run-time switch is only
 that stays for a while (a transfer running), which is the status icon's case (D173) and comes
 with T108.
 
-The field implies that the app is single-instance and owns its id on the session bus (section 4).
-A separate field, `kit.isSingleInstance`, is proposed for apps that do not stay but should receive
-a second launch (Q5); the smallest build does not need it.
+Every app with an id is single-instance and owns its id on the session bus (section 4; the owner
+said yes to Q5, D225), with the field or without it. An app without the field that is activated
+while it is not running starts, opens its window, and ends with its last window, as before; one
+with the field stays.
 
 ### Who may
 
@@ -296,11 +297,22 @@ not passed on today), `Open` reaches `App::on_open_files` for `file://` URIs and
 | Start on demand | The bus, through a service file that names a systemd user unit | Needs a launcher that tries the socket, then starts the app | The compositor starts processes: it does for shell pieces, not for apps |
 | What we build | Little: the renderer serves it; the files are generated | The same, less | A protocol, a broker, and the start of every app moved into the compositor |
 
-**Recommendation: the D-Bus application interface, served by the renderer, started on demand by
-the session through systemd.** The socket stays as the renderer uses it, to decide which process
-is first and to hold a launch that comes during a quit; it is not an interface we offer. The
-compositor is not the broker: it would have to know every toolkit, and it would put the start of
-apps into the one process that must never wait on one (D86).
+**Recommendation: the D-Bus application interface, started on demand by the session through
+systemd.** The compositor is not the broker: it would have to know every toolkit, and it would put
+the start of apps into the one process that must never wait on one (D86).
+
+**Built (step 2): served by our backend, not by the renderer's `single_instance`**, which drops the
+caller and the action's name, so that the caller's checks can be ours and run before any of the
+app's code. Who is first is decided by the bus alone: the name is asked for without queueing and
+without replacement (`DO_NOT_QUEUE`, never `REPLACE_EXISTING`), and the renderer's socket is not
+used. The bus client is the renderer's own, `rune-dbus` (`kit/patches/rune/README.md` lists what
+we use of it), in one file of the backend (`crates/backend-rune/src/bus.rs`); the rules are plain
+functions in `crates/core/src/launch.rs`, which names no bus library.
+
+Replacing `rune-dbus` would take a client of our own of the same parts (the wire format, the
+authentication with descriptor passing, a blocking call, an object served on a thread): it is
+5,900 lines without its tests **(R)**, of which this design uses a fifth; or a crate from outside,
+a new dependency for the image's review.
 
 ### What a launch carries
 
@@ -324,18 +336,37 @@ onLaunch((launch: Launch) => { … }): () => void;
 type Launch =
   | { readonly kind: "activate" }
   | { readonly kind: "open"; readonly paths: readonly string[] }
-  | { readonly kind: "action"; readonly name: string; readonly input: unknown };
+  | { readonly kind: "action"; readonly name: string; readonly input?: string };
 ```
 
-Called in a controller's effect, like `onClosing`. An app with no handler gets the framework's
-default: show the window. A start by the session with no launch (sign-in, a restart after a crash)
-gives no launch event: the app starts windowless and waits.
+Called in a controller's effect, like `onClosing`; the launches that come before the first handler
+(the start's own) wait for it. An app whose window is open has it brought forward by the framework
+before its handler runs; an app that runs without a window opens it in its handler (its
+`<Window>`). An action's input is none or one text, as its declaration says (built: `kit.actions`).
+A start by the session with no launch (sign-in, a restart after a crash) gives no launch event:
+the app starts windowless and waits.
 
-**What a second launch from a terminal does:** `kit-react start --app DIR` for an app that is
-already running hands its arguments to the first process over the socket and exits 0 at once, as
-the renderer does. There is no terminal in the product (pillar 6); on development images it is
-how the strip and agents start apps. A flag `--new-instance`, for development and tests only,
-starts a second process beside the first, with no bus name.
+**What a second launch from a terminal does:** `kit-react start --app DIR [--open PATH ...]` for
+an app that is already running hands its launch to the first process on the bus and exits 0, once
+it has checked the owner (below, "A name taken first"); a refused or silent owner ends it with 1
+and one line. There is no terminal in the product (pillar 6); on development images it is
+how the strip and agents start apps.
+
+**On the image, a start from a terminal goes through the unit.** When the image ships the app's
+unit and the start is not in that unit's group, it does not ask for the name itself. If the name
+is owned, the launch goes to the owner, checked as below (the unit's process gets it, another
+program's is refused at once); if not, it asks the user manager to start the unit (`StartUnit`,
+mode `replace`), waits for the name to be owned (at most 10 s), and hands its launch to the
+owner, checked the same way. A start whose own group cannot be read is refused at once, with a
+line that says so: it cannot tell whether it is the unit, and sent through it, it could wait for
+itself. So the app on the image always runs in its own unit, however it is started, and two starts
+from terminals meet the same process. If the user manager refuses, the start says so with the
+unit's name and sends nothing. A developer who runs a build of their own of an app the image ships
+runs it with `kit-react dev`, under its `.Devel` id, which has no unit; `--new-instance` is for
+tests. **(Built; the image's side is checked by T519's image test, the container has no user
+manager.)** A flag `--new-instance`, for development and tests only,
+starts a second process beside the first, with no bus name (built: refused for an app that runs
+without a window, but in dev mode or under the test harness).
 
 **What the launcher and the dock call:** `Activate` or `Open` on the app's id, on the bus, with a
 token they asked the compositor for (section 5); never a process of their own. A second
@@ -360,9 +391,8 @@ through the portal, whose backend is ours and is unsandboxed.
 | Call | What a caller can cause | Bounds |
 | --- | --- | --- |
 | `Activate` | The app's window shown or raised. It takes the keyboard only with a valid activation token (section 5) | Requests collapse to the latest (the renderer's window requests already do **(R)** `rune-host/src/app/handle.rs`); at most one window opened per call |
-| `Open` | The app shows these paths: Files lists a folder, or shows a file in its folder | `file://` only (other schemes refused, unless the app declares them); at most 64 URIs and 4,096 bytes each; each made absolute and normalised, never followed as a command; the app reads a path as data and never runs or opens what it names with another program |
+| `Open` | The app shows these paths: Files lists a folder, or shows a file in its folder | Local `file:` URIs only (`file:///path`, `file://localhost/path`; other schemes and hosts refused, unless the app declares them); at most 64 URIs; each names an absolute path of at most 4,096 bytes once its escapes are decoded (a URI as sent at most 16 + 3 × 4,096 bytes); refused: a bad escape (anything but `%` and two hexadecimal digits), an escaped slash or NUL, a raw character a URI must escape (a blank, a control character, `"`, `<`, `>`, `\`, `^`, a backtick, `{`, `|`, `}`), a query or a fragment, bytes that are not UTF-8. Raw characters beyond ASCII are taken (an IRI's). The path is passed on **as given**: `.`, `..` and repeated slashes are the file system's to resolve, on the app's thread (`/a/link/../x` is not `/a/x` when `link` is a link); never followed as a command; the app reads a path as data and never runs or opens what it names with another program |
 | `ActivateAction` | One action the app's declaration exports, with an input of the declared type | An action not exported is refused; the input is checked against its declared type; no action that deletes, sends, writes or changes a setting may be exported (a review rule for the declaration, like the destructive button's mark, D213) |
-| The socket (renderer's) | The same three, from a process that can reach the runtime folder | The same bounds; not reachable from a sandbox: its runtime folder holds only `app`, `bus`, `doc`, `flatpak-info`, `p11-kit` and `.flatpak` **(T512)** |
 
 **What a caller can never reach this way:** the app's data or database, any command that is not
 exported, any permission (identity only ever restricts, D183), the keyboard without a token, and
@@ -370,11 +400,50 @@ anything the caller could not have done by launching the app itself.
 
 **Refused callers.** The framework answers only unsandboxed callers: it reads the caller's
 process from the bus (`GetConnectionCredentials`, which on the session bus gives `ProcessFD`
-beside `ProcessID`, so that a reused number cannot pass **(T512)**) and refuses a caller in a
-Flatpak scope (`app-flatpak-*.scope`, spec 32, section 1.1). A sandboxed caller's connection is
-its bus proxy's, a process of Flatpak's that runs inside the app's own scope (T512;
-`os/docs/service.md`): so the refusal reads the caller's control group, through the process
-descriptor, and never its executable, which is the proxy's and says nothing of the app. This
+beside `ProcessID`, so that a reused number cannot pass **(T512)**) and refuses a sandbox's
+process, told two ways, either enough:
+
+- any part of its control group names a Flatpak's scope (`app-flatpak-*.scope`, spec 32,
+  section 1.1), or starts with `flatpak-` at all (an older Flatpak's `flatpak-*.scope`, and on
+  purpose the host's `flatpak-session-helper.service` and `flatpak-portal.service` too, so that a
+  command a sandboxed app runs on the host through the session helper is refused as the
+  sandbox's: the side to err on, not to be narrowed to scopes), the group read through the
+  process descriptor;
+- its root holds `/.flatpak-info` (`/proc/<pid>/root/.flatpak-info`, the file Flatpak puts in
+  every sandbox and the portal itself reads), through the same process number, checked again
+  against the descriptor once read. A process whose root cannot be read is refused as
+  `UnknownCaller`: a host process of the same user has a root that can be read, unless it made
+  itself unreadable (not dumpable), and is then refused the same way.
+- **an app with a private `/tmp`** (`PrivateTmp=yes`, T657) is in a user namespace that maps its user
+  alone, and the kernel lets it read no other process's root. It knows that of itself, from its own
+  `/proc/self/uid_map`, read once as it starts (never when `/.flatpak-info` is under its own root: a
+  sandbox has the same map). There a caller is refused when it is Flatpak's bus proxy by its
+  name (`/proc/<pid>/comm`), and its root is not looked under (T661). So these callers, refused by
+  every other app, are taken there, each a process of the person's:
+  - one that made itself unreadable (not dumpable);
+  - one with file capabilities, or with a group other than the person's own;
+  - one that ended after its call and is not reaped yet;
+  - one in a root or a mount namespace of its own that does not answer in time, or cannot be read;
+  - one in a container that is not Flatpak's and has a `/.flatpak-info` of its own;
+  - a Flatpak app that has no scope and was given the whole session bus: it has no proxy, and can
+    start any program outside its sandbox anyway.
+
+  The name holds only as long as Flatpak's proxy is called that. Were it renamed, a sandboxed app
+  with no scope of its own would be taken. The image's test, with a real sandbox that has no scope,
+  is what holds it.
+
+A sandboxed caller's connection is its bus proxy's, a process of Flatpak's that runs inside the
+app's own sandbox (T512; `os/docs/service.md`): so the refusal reads the caller's group and root,
+never its executable, which is the proxy's and says nothing of the app. A proxy that Flatpak could
+not place in a scope of its own still has the sandbox's root. Whether every way Flatpak starts a
+process (a sub-sandbox through `flatpak-spawn --sandbox` among them) gives a proxy with that root
+is checked on the image **(T519; section 8, base system, item 4)**; the container has no Flatpak.
+A process whose group says it is a sandbox's is refused without its root being read; another
+user's is refused as `OtherUser` before its root is read, which it would not let us read; a
+process whose root cannot be opened (a zombie's, whose file system is gone) is `UnknownCaller`,
+never "no such file" **(built; `launches.refused.zombie`)**. A caller refused as unreadable is
+asked about again on its next call: only a refusal from what its process was read to be is
+remembered. This
 restricts and grants nothing, so it fits D183. An app that wants sandboxed apps to reach it opens a portal of
 ours, never its bus name.
 
@@ -387,29 +456,132 @@ What our launchers do (the launcher, the dock, the forwarding `kit-react start`)
 any path or token:
 
 - ask the bus for the name's owner's credentials, take its process descriptor, and read that
-  process's control group through it;
-- compare it with the unit the image ships for that id (`app-<id>.service` in `app.slice`,
-  section 4 below). Only if they match is the call sent, with its paths and its token;
+  process's control group and root through it, as for a caller;
+- refuse a sandbox's process always, the image's unit or not;
+- where the image ships the app's unit, compare the owner's group with that unit's group, whole:
+  `/user.slice/user-<uid>.slice/user@<uid>.service/app.slice/app-<id>.service`, nothing above or
+  below it. Only if they match is the call sent, with its paths and its token;
 - if they differ, send nothing, and tell the person that the app could not be opened because
   another program holds its name, naming that program as D88 asks (its unit, or the app a Flatpak
   scope names), with a way to end it; once it is ended, the image's unit is started again.
 
 What it protects against, said exactly: a mistake or a confused program of the person's own (a
 development build or a second copy left running with the same id), and a sandboxed app whose own
-id is the same as ours (a Flatpak may own its id, and its scope is `app-flatpak-<id>-<n>.scope`,
-not the image's unit). It is not a defence against a hostile unsandboxed program: that program is
-the person as far as our services can tell (D183), can already read every path Files can, and
+id is the same as ours (a Flatpak may own its id; it is refused as a sandbox's process, with or
+without the image's unit). It is not a defence against a hostile unsandboxed program: that program
+is the person as far as our services can tell (D183), can already read every path Files can, and
 could place itself in a group named after the app (spec 32, section 1). The trust level stays
 "the person's own programs"; the owner's condition that no unauthorized program runs outside a
 sandbox (Q170, T276) is what narrows it.
+
+**What these checks cannot enforce**, so that nothing here is claimed beyond them:
+
+1. That the process in the app's unit runs the image's program. The image's folder of units is
+   read-only, but the user manager reads the person's own folders first
+   (`~/.config/systemd/user`, `$XDG_RUNTIME_DIR/systemd/user`): a program of the person can write
+   a unit or a drop-in of the same name, reload, and run in exactly that group, or move itself
+   into the group (the person's user manager is delegated its groups). The read-only folder
+   decides only whether the check is made, which no program can turn off.
+2. That a caller cannot get a new bucket of the rate. A program of the person can make groups
+   (`systemd-run --user`) or move its process between calls, since the group is read at each
+   call. The bound for all callers together (50 calls a second, the table of callers so held to
+   50) and the bound on questions about callers (100 a second, item 7) are what hold then.
+3. That every sandboxed caller is refused. Only Flatpak is told: another sandbox with access to
+   the bus (a Snap, Firejail, bubblewrap on its own, a container) is not. And Flatpak makes its
+   scope as a best effort: the sandbox's root (`/.flatpak-info`) is the second sign. Where
+   Flatpak's bus proxy runs, and whether its root holds that file, is observed on the image (T519;
+   section 8, base system, item 4), not taken from a reading.
+4. That a name is not taken first where the image ships no unit for the app (a development
+   system, the tests). There the owner must be the same user and not a sandbox's process, and
+   nothing more.
+5. That a caller cannot make the app read a large message. The bus library reads a whole message
+   before it is dispatched, up to the protocol's 128 MiB, and has no setting for less (read in
+   `rune-dbus`, `src/connection.rs` and `src/message.rs`); the bus bounds what one connection may
+   send (dbus-daemon's session default is the same, dbus-broker's 16 MiB). What the framework
+   bounds is what it decodes: no part of a body is decoded before its size is checked against its
+   method's bound (`Activate`, its platform data of 16 KiB; `ActivateAction`, a name, one text and
+   the platform data; `Open`, 64 URIs at their bound and the platform data); an action's name is
+   looked up before its parameter is decoded; and the platform data is decoded only for a call
+   that passed every other check, its bound allowing the up to 3 bytes of padding that may come
+   before it. A lower bound on reading would be a fork patch of the
+   bus library, not made in this step.
+6. That a process of the person whose root cannot be read is a caller: one that is not dumpable
+   is refused as `UnknownCaller`, and a program with file capabilities is not dumpable. If the
+   compositor or a shell piece is ever given a capability (other desktops give theirs one for
+   scheduling), every launch from it would be refused. The image test (section 8, base system,
+   item 4) checks that a launch from the shell's own process is accepted, so that the day comes
+   with a failing test.
+7. That a caller cannot hold the thread that serves the app's name for long (T584). A caller in
+   our mount namespace whose root is `/` is read from `/proc` alone; any other has its root looked
+   under for `/.flatpak-info` on a thread of its own within 200 ms, refused past it, the look left
+   to the kernel and counted with the judging of opens: at four stuck, such callers and opens are
+   refused at once (`opens.md`). Questions are bounded too: at most 100 about callers a second,
+   for all of them (`MAX_QUESTIONS_PER_SECOND`, twice the calls the rate takes, so that callers
+   within it never meet it), and each unique name at most one a second: a caller allowed or
+   refused for who it is is not asked about again, and one refused because it could not be read
+   is refused again for a second without a question. A program of the same person that opens many
+   new connections a second can still use up those 100 questions, and honest launches are
+   answered `TooFast` meanwhile. The same person can do worse by other means (end the app, take
+   its name), which is why this is a limit and not a fault.
+8. That the descriptor names the process that sends. `ProcessFD` names the process that
+   connected, not one that was handed the socket later. Its group is read at its first call and
+   kept with its unique name (T584): a process that moves itself to another group keeps its first
+   key for the rate, and a process that hands its open connection to another could as well pass
+   that one's calls on itself.
+9. That a launch does no more than a start of the app would. It acts on the running app (its
+   window, its live state, what it has open), which a process of its own would not reach: the
+   rules bound what it may ask, and the app's exported actions what it may do.
+10. That a launch is never lost. Only the clean `closing` is kept in step with calls: from its
+    start a call is answered `Ending`, and a launch is given to the app under the same lock that
+    `closing` sets that under. A call whose question about its caller is still in flight when
+    `closing` begins may outlast its 50 ms wait: the caller then gets no answer and is told the
+    launch may have reached the app (it did not), and nothing is sent again; the person starts it
+    once more. A process killed, or crashing, after a launch was given and before its answer went,
+    loses it the same way.
+11. Starts that meet an ending app: a windowless start (the session's, at sign-in) beside an owner
+    that is ending asks it nothing and exits, and no process runs until the next launch starts the
+    unit again; a call to a starting app's own unique name, during its ask for the name, gets
+    `Ending`, and a start on its last try then gives up with its one line.
+12. Starts through the unit: on a cold start the unit's own start activates the app, and the
+    launch handed to it activates it again, which brings the same window forward (an activate
+    twice is one); a unit that fails at once leaves the start waiting its 10 s before it says so.
+13. That an exported action does nothing destructive: that is a review rule for the declaration
+   (D213), not a check the framework can make. `kit-react start` has no flag for an action, so an
+   action is reachable only by a call; an unsandboxed caller could make that call anyway.
 
 **Paths a caller could not read.** An unsandboxed caller is the person and could read any path
 Files can; a sandboxed caller is refused. So `Open` lends no reading to anyone. What Files shows
 of a path is shown to the person, never answered to the caller.
 
 **Rate.** The renderer queues each request onto the drawing loop and collapses window requests.
-Beyond that, at most 10 requests a second from one caller are acted on, the rest dropped with one
-line in the app's log **(proposed; the number to be set by the behaviour check)**.
+Beyond that, at most 10 calls a second from one caller (its control group, so that connecting
+again does not reset it) and 50 from all callers together are acted on, the table of callers so
+holding at most 50; the rest are answered with the error `com.rougeos.Launch.TooFast`, never dropped
+silently **(built; checked by `launches.refused.too-fast` and kit-core's tests)**. A caller refused
+for what its process was read to be (`OtherUser`, `Sandboxed`) is remembered by its unique name on
+the bus, which the bus never gives to another connection: its next calls are refused without its
+process being read again. A caller allowed is remembered the same way, with its group, and one
+whose process could not be read is refused again for a second without a question (T584). At most
+256 of each, the oldest forgotten first; a name forgotten is asked about again. The app's log gets
+at most one line a second for each kind of refusal, the next one saying how many were not
+written; text from outside in a line (a group's name, an error's text) has its control characters
+escaped (and the line and paragraph separators, and the controls that turn text around) and is
+cut to 256 bytes. Every refusal is an error with a short
+name under `com.rougeos.Launch.` (`UnknownCaller`, `OtherUser`, `Sandboxed`, `TooFast`, `TooMany`,
+`TooLong`, `NotAFile`, `BadPath`, `UnknownAction`, `BadInput`).
+
+**What the rules need of the system.** Control groups v2: a group is read from the unified line of
+`/proc/<pid>/cgroup` (`0::`), as written, and a process with none (a system of v1 only) is
+`UnknownCaller`. A bus that gives `ProcessFD` (Linux 6.5, with dbus-broker 34 or dbus-daemon
+1.16): without it the app owns no name and says so in one line at its start. Paths in UTF-8: the
+app's interface is text, so a name that is not UTF-8 is refused (`NotText`, T558).
+
+**On the image, said exactly.** The forwarding start compares the owner with the unit only when the
+image ships the app's unit: when `/usr/lib/systemd/user/app-<id>.service` exists. That folder is
+part of the image's read-only system, so no program of the person can add or remove the file, and
+no variable of the environment decides whether the check is made (what the check then cannot tell
+is item 1 above). Elsewhere (a development system, the tests' container) the owner
+must be the same user, and nothing more.
 
 ### Starting on demand, and races
 
@@ -417,26 +589,32 @@ The image ships, for each app that runs without a window (generated by the build
 declaration, as `kit-react shell-piece` writes a piece's file **(R)** `packages/cli/node/piece.mjs`):
 
 ```ini
-# /usr/share/applications/io.rouge.Files.desktop (excerpt)
+# /usr/share/applications/com.rougeos.Files.desktop (excerpt)
 [Desktop Entry]
 DBusActivatable=true
 
-# /usr/share/dbus-1/services/io.rouge.Files.service
+# /usr/share/dbus-1/services/com.rougeos.Files.service
 [D-BUS Service]
-Name=io.rouge.Files
+Name=com.rougeos.Files
 Exec=/bin/false
-SystemdService=app-io.rouge.Files.service
+SystemdService=app-com.rougeos.Files.service
 
-# /usr/lib/systemd/user/app-io.rouge.Files.service
+# /usr/lib/systemd/user/app-com.rougeos.Files.service
 [Service]
+Type=dbus
+BusName=com.rougeos.Files
 Slice=app.slice
 ExecStart=/usr/bin/kit-react start --app /usr/lib/rouge/apps/files --windowless
+# Only for an app that runs without a window: saves the launcher's one new start (step 1).
+Environment=MALLOC_ARENA_MAX=2
+# Only for an app that runs without a window: after a crash, 1 s, then longer each time, to 30 s.
 Restart=on-failure
 RestartSec=1
+RestartSteps=5
+RestartMaxDelaySec=30s
 TimeoutStopSec=5
 [Unit]
-StartLimitBurst=3
-StartLimitIntervalSec=60
+StartLimitIntervalSec=0
 ```
 
 - The bus asks the user manager to start the unit, so the app runs in `app.slice` in a unit named
@@ -444,6 +622,40 @@ StartLimitIntervalSec=60
   to the stand-in's name started its unit, whose control group was
   `.../user@1000.service/app.slice/…`, and with `Exec=/bin/false` the bus did not start it by
   itself **(T512)**.
+- The unit is `Type=dbus` with `BusName=` the app's id (T579, the kit coordinator, 2026-12-22,
+  from the base system's trials on the lab machine). It was `Type=exec` until then, so that the
+  manager would not stop the app as it let its name go at the start of `closing`. That left a gap:
+  a launch between the release and the exit found the unit still active, nothing started, and
+  the bus's start stayed pending two minutes, every launch meanwhile hanging with it. Under
+  `Type=dbus` the manager stops the app the moment its name goes and queues the next start
+  behind that stop, so the bus holds such a launch for the next process: 20 launches of 20
+  answered in the trial. The stop's signal is the closing already under way: its handlers run to
+  their end, and the process exits 0 (`closing.rs`). The unit counts as started once the name is
+  owned, which the app does before any of its code runs. From the gate's shutting, before the release,
+  every call is answered `Ending` at once, nothing of it judged, which the launcher sends again
+  (it was refused as refused until T558's second review, 2026-12-22: judging in the drain could
+  take 10 s against its bound of 100 ms). A start of the unit that finds its name held by a process outside
+  it (a development copy) says so in one line and ends with status 0: a failing status would have
+  the manager start it again and again while that copy lives. No session bus, or a control group
+  that cannot be read, stay failures: faults that repeat. A start through the unit asks the
+  manager again while nobody holds the name, after 200 ms and then after twice as long each time:
+  six times in the 10 s it waits (T693).
+- No unit has a start limit, `StartLimitIntervalSec=0` (T693, 2026-12-23). It was three starts in
+  60 s for an app that runs without a window, and systemd's five in 10 s for the others. The
+  manager counts every start, those after a clean end too, and does not tell the bus when it
+  refuses one: the bus then holds the call for its own 120 s, and every later call with it. On the
+  lab machine, quitting and opening Files four times in a minute left it dead for two minutes. What
+  the limit was for is done otherwise:
+  - an app that crashes at every start is started again 1 s after the first crash and then later
+    and later, 30 s at most (`RestartSteps=5`, `RestartMaxDelaySec=30s`);
+  - a click does not wait for that: it has the unit started at once. Measured by the base system on
+    the lab machine, in a unit with these values: six clean stops and starts, 39 to 49 ms each; six
+    crashes, each followed by a click, 32 to 36 ms each; left alone, one start every 30 s at most;
+  - an app that is not restarted is started only by a call or by hand, so nothing repeats by itself.
+    How often a client whose calls are refused can have it started is bounded by the time a refused
+    start stays (`QUIET_FOR`, [opens.md](opens.md)).
+  A quit ends the process with 0 and the unit is inactive, not restarted; a stop by the user
+  manager (the end of the session, an update) runs `closing` with its reason (section 6).
 - The unit has no `@instance`: one process per app. Whether spec 32's naming takes a unit without
   one (`app-<id>.service`) is for the OS coordinator (A: the freedesktop naming allows it for an
   activated service).
@@ -457,14 +669,22 @@ StartLimitIntervalSec=60
 Races:
 
 - **Two launches at once:** the bus holds both calls until the name is owned and starts one unit;
-  systemd merges the two start jobs. Two `kit-react start` from a terminal meet at the renderer's
-  lock: one binds, the other forwards **(R)** `instance/linux.rs`.
+  systemd merges the two start jobs. Two `kit-react start` from a terminal meet at the bus: the
+  first to ask owns the name, the other finds it owned and forwards **(built; `launches.together`)**.
 - **A launch while the app is closing** (a quit, within its 200 ms): the process gives up its bus
   name first thing when `closing` begins, so the next call starts the unit again; systemd starts
   it once the stopping process has gone: a call sent 0.5 s into the stand-in's stop was held and
   answered by a new process 2.5 s later, and a plain start during a stop waited and ended active
-  **(T512)**. The renderer holds a launch that reaches the socket meanwhile and starts
-  the app again after **(R)**. For a kept app, closing the last window is no longer a quit, so
+  **(T512)**. From the start of `closing`, every call the app reads is answered
+  `com.rougeos.Launch.Ending` (the launch did not reach it), checked again just before a launch is
+  given to the app, and `closing` waits for the name's release to be confirmed (at most 50 ms of
+  its 200). A `kit-react start` asks for the name again only when its call is known not to have
+  reached the app (the name had gone, or `Ending`), for at most a second, with one last ask after
+  the last wait, and becomes the app **(built; `launches.quitting` and `launches.ending`, without a
+  unit)**. A call that had no answer, or whose connection ended after it was sent, may have
+  reached the app: the start says so and never sends it again, so that a launch is never given
+  twice. A call taken just before `closing` began is the app's, as any launch, and lost with the
+  process if the quit was asked first: that is a few milliseconds of the app's own thread. For a kept app, closing the last window is no longer a quit, so
   this race is only on a quit or the end of the session.
 
 ## 5. Coming to the front
@@ -541,9 +761,9 @@ with `"closed"`, no bus name, no `onLaunch` events, a second launch starts a sec
 
 ## 7. When it goes wrong
 
-- **A crash while windowless.** The unit restarts it, windowless, after a second, at most three
-  starts in a minute (the same limits as the compositor's unit, spec 34, section 3). Past the
-  limit the unit is left failed, and the next launch starts it again (a launch resets it). The
+- **A crash while windowless.** The unit restarts it, windowless, after a second. If it crashes
+  again it waits longer each time, 30 s at most, and is never given up (T693: with a limit on its
+  starts, a launch past it had no answer for two minutes). A launch starts it at once. The
   person sees nothing; the next window may be cold. A crash while a window is open: the window
   goes, and the person sees it go, as today; the unit restarts the app windowless, and the window
   comes back only if the person launches it again or the session restores it (T426).
@@ -604,6 +824,42 @@ Each a task to create, in the area named.
 3. A check in the image's tests: an activated app runs in its unit in `app.slice`, a second
    activation reaches the same process, a Flatpak app's `Activate` works the same way (T091's test
    app), and a sandboxed caller is refused by one of ours.
+4. For T519, the sandboxed caller's refusal on each way Flatpak starts a process, since the
+   container has no Flatpak. With the image's test app `APP` (T091's), Files running, and the
+   app allowed to see the name (an override for the test only):
+
+   ```sh
+   flatpak override --user --talk-name=com.rougeos.Files APP
+   # The app's own process: its proxy runs in its scope and its sandbox.
+   flatpak run --command=gdbus APP call --session --dest com.rougeos.Files \
+     --object-path /com/rougeos/Files --method org.freedesktop.Application.Activate {}
+   # A sub-sandbox: a proxy of its own, which Flatpak may not put in a scope of its own.
+   flatpak run --command=flatpak-spawn APP --sandbox gdbus call --session --dest com.rougeos.Files \
+     --object-path /com/rougeos/Files --method org.freedesktop.Application.Activate {}
+   # Where each proxy ran: its group, and whether its root holds the sandbox's file.
+   for p in $(pgrep -u "$USER" xdg-dbus-proxy); do cat /proc/$p/cgroup; ls /proc/$p/root/.flatpak-info; done
+   flatpak override --user --reset APP
+   ```
+
+   And from the shell's own process, which is not sandboxed and must be accepted: the launcher's
+   open of Files once the launcher calls the bus itself, or meanwhile a `gdbus call` run as a child
+   of the strip; then
+
+   ```sh
+   journalctl --user -u app-com.rougeos.Files.service -g UnknownCaller --since -1min   # nothing
+   for p in $(pgrep -u "$USER" -x rouge-compositor) $(pgrep -u "$USER" -f kit-react); do
+     grep -E '^Cap(Prm|Eff)' /proc/$p/status   # all zeros: no capability
+   done
+   ```
+
+   For a real sandboxed app's own call, the loop above prints where its proxy ran: its group, and
+   whether its root holds `/.flatpak-info`. A reading of Flatpak says the proxy runs on the host,
+   without that file, so that only its scope tells it: what this prints decides that, and a proxy
+   with neither sign is a finding before Files ships.
+
+   Each sandboxed call expects the error `com.rougeos.Launch.Sandboxed`, and Files' log one line for it. A call
+   answered otherwise (or `UnknownCaller` for a proxy whose root cannot be read) is a finding for
+   the kit coordinator before Files is shipped.
 
 ## 9. The smallest build
 
@@ -625,6 +881,21 @@ the part in a shard (`kit/docs/ci.md`).
 - Measured, in the bench (`tests/bench`): reopen to the first frame with the window's content
   (remounted), against a cold start to the same frame; private memory open and kept.
 
+Built on `kit/t486-app-lifetime` **(M)**, measured with `tests/bench/lifetime.py` in the
+workflow's container on the remote machine (arm64, CPU painter, the behaviour suite's test app: a
+window of 40 rows), ten rounds each:
+
+| From | To the first frame with the content | Median (range) |
+| --- | --- | --- |
+| a start, the app not declaring the field | its window | 37.0 ms (35.5 to 42.5) |
+| a start, the app declaring it (the launcher's one new start for the allocator's pools included) | its window | 51.1 ms (48.4 to 57.4) |
+| a start with `--windowless`, opened as soon as it listens | its window | 61.0 ms (54.7 to 66.1) |
+| the command, the window closed by the person and the process kept | its window again, the content mounted again | 6.8 ms (6.2 to 10.7) |
+
+Private memory (smaps' Private_Dirty) 34.2 MB with the window open, 32.9 MB kept with none. The
+launcher's new start costs about 14 ms of every cold start of such an app; a unit file that sets
+`MALLOC_ARENA_MAX=2` itself (step 3) saves it.
+
 **Step 2. A launch that reaches it (kit).**
 
 - `single_instance(id)` for an app with the field, before the window opens; the renderer's
@@ -642,6 +913,37 @@ the part in a shard (`kit/docs/ci.md`).
 - Measured: launch to the first frame with content, warm (`Activate` to a kept app) against cold
   (the same call, the app not running): the figure T485 asks for. In the container first; on the
   image after sign-in and on the lab's GPU through the OS coordinator.
+
+Built on `kit/t486-launch` **(M)**, otherwise than planned above in three things: the interface is
+served by our backend on the renderer's bus client, not by `single_instance` (section 4,
+"Built"), so no patch of the fork; every app with an id owns its name, with the field or without
+(D225, Q5); and the Flatpak caller's refusal is checked by kit-core's unit tests, since the
+container cannot make a Flatpak's scope. The part `launches` checks the rest, each refusal by its
+error's name.
+
+Launch to the first frame on screen, warm against cold, measured with `tests/bench/launches.py`
+on the remote build machine's container (sway, the CPU painter, the part's test app, ten rounds
+each) **(M)**:
+
+| From | To the first frame | Median (range) |
+| --- | --- | --- |
+| `Activate` on the bus to the app running with no window (gdbus's own start included) | its window | 6.7 ms (5.2 to 12.3) |
+| A second `kit-react start` of that app, which hands the launch over and ends (a Node start included) | its window | 38.6 ms (37.1 to 55.7) |
+| A cold start: no process, `kit-react start` | its window | 53.3 ms (51.2 to 55.6) |
+
+So the launcher and the dock call the bus, never a second start: a call is about eight times
+faster than a cold start, and a second start pays a Node start to forward. On a real GPU and on the
+image after sign-in, the figures are T485's and the OS coordinator's to take.
+
+Two outside readings were worked on the same branch, each fix after a check seen to fail without
+it **(M)**: paths passed as given, decoded exactly, an escaped slash refused; the owner never a
+sandbox's process and, with the image's unit, exactly its group; a sandbox told by its root too;
+the rate bounded for all callers and in memory; refused callers remembered; one log line a second
+for each kind of refusal, its outside text escaped; a body measured before it is decoded; a
+process that cannot serve owns no name; `Ending` from the start of `closing`, and a launch sent
+again only when it is known not to have reached the app; on the image, a start from a terminal
+through the unit; an id whose unit name is over 255 bytes refused. kit-core's `launch` tests are
+19, the part `launches` 22 checks.
 
 **Step 3. The image's files (os):** section 8, base system, items 1 and 3. Files is then started on
 first use from the launcher on the image.

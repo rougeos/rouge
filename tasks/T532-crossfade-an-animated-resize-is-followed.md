@@ -1,11 +1,11 @@
 ---
 id: T532
 title: CrossFade: an animated resize is followed by the boxes around it
-status: in-progress
+status: done
 owner: cross-fade agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:40Z
+updated: 2026-12-22T18:16Z
 ---
 
 ## Goal
@@ -20,8 +20,8 @@ To find out first: whether the control can report its animated size as its layou
 
 ## Done when
 
-- [ ] The cause stated from the code, with the smallest example (a cross-fade in a centered row whose text changes width)
-- [ ] A fix in the library, or a documented rule with a check, shown to the owner in a design round on that example
+- [x] The cause stated from the code, with the smallest example (a cross-fade in a centered row whose text changes width)
+- [x] A fix in the library, or a documented rule with a check, shown to the owner in a design round on that example
 
 ## Log
 
@@ -58,3 +58,45 @@ To find out first: whether the control can report its animated size as its layou
   - Failing check started on the remote machine: run 20261222-163311-e629.
 - 2026-12-22T16:37Z The coordinator stopped the inferred rule after three rounds of refinement, before anything was built: stated statically it needed a per-axis definition of 'sized to its content', a clause for stretched children, a limit on where a curve may start and a two-way pass, and still moved things nobody asked to move; decided after layout it is one sentence but a patch on the renderer. Decided instead: the core's rule stays (an element with no curve takes its parent's or a direct child's); what surrounds an animated resize follows when its author gives it the same spring, documented with the smallest example in both components' READMEs and the motion doc; the library fixes only what is its own (the component's outermost element must be the one that carries the curve). Following decided after layout is written down as not done, with what it would take, for the next renderer move (T385).
 - 2026-12-22T16:40Z New plan from the coordinator, 16:37Z: the core's rule stays; the boxes around an animated resize get the same spring from their author, documented; the library fixes only its own outermost element; the check in two halves; three real places annotated; a 'not done, and why' in the motion doc for T385.
+- 2026-12-22T16:43Z The check, in two halves (2e70bdd5, [skip ci]):
+  - The smallest example: a row of 'by', the text, 'now', centered in a 320 pt box. And a plain box between the text and its row, as the scroll fade around the now-playing title.
+  - With the row (or the box between) given the text's spring-settle: the row and both words must move on the text's curve. In every frame their share of the way is within 0.1 of the text box's growth.
+  - Without it, the same numbers are printed as today's jump and not judged.
+  - The queued run on the first version (20261222-163311-e629) was stopped before it started. Replaced by 20261222-164254-1280, one batched job.
+  - Point 3, from the code: CrossFade's and AnimatedNumber's outermost element is the one that carries spring-settle (CrossFade only with resize animated). So a caller's row gets the curve by the direct-child rule, and nothing is to fix inside them.
+- 2026-12-22T16:43Z The three real places, from the code:
+  - Now-playing title (overlays branch): its local fix is the documented form, spring-settle on the fixed box that centers the item (and on the title's frame, and a box around the level).
+  - A button whose label changes: not possible today. Button's label is a text element, and a view inside a text is not drawn. Put to the coordinator as a possible library task.
+  - A table header: a title is text only, and the cell is fixed width with a growing gap, so nothing around it would move. Nothing to annotate.
+- 2026-12-22T16:44Z From the code: both components already carry their curve on their outermost element, so nothing is to fix inside them. A button whose label changes through a cross-fade is not possible today (a view cannot sit inside a button's text label): written down in the README as a limit, no task until an app asks. A table header's title is a text in a fixed-width cell: nothing to do. The check's frames are being recorded on the remote machine.
+- 2026-12-22T16:44Z Coordinator, 16:44Z:
+  - A button with a changing label is not a task yet: no app has asked. It goes in CrossFade's README as something it cannot do today (a view cannot sit inside a button's text label), so the first app that needs it finds the answer.
+  - The table header: nothing to do. A column's title is text only, and the header cell has a fixed width with a growing gap that takes up any change of the title's width.
+  - If the sibling numbers show a row's children landing and then drifting, that is a fault with its own task, brought to the coordinator before the doc.
+- 2026-12-22T16:52Z Waiting on the remote machine since 16:43Z: run 20261222-164254-1280 is queued for a slot (two kit jobs at once). Started by the older remote tool, so it waits outside the new line; per the coordinator, it is not resubmitted.
+  - Main merged into the branch (8b1d52b8, [skip ci]) for the new remote tool.
+- 2026-12-22T17:01Z On the coordinator's word, 17:01Z: the old job was stopped and the same job submitted once with the new tool, ahead of the line: run 20261222-170146-e9f8, on 8b1d52b8.
+- 2026-12-22T17:11Z Run 20261222-170146-e9f8 on 8b1d52b8 passed: all 33 cross-fade checks, the new follow checks included.
+  - With spring-settle on the row or on the box between, the row and both words track the text box's growth exactly, frame by frame (largest gap 0.00, 14 to 15 frames between the rests).
+  - Today, without it: the row and the word before jump the whole way in the first frame. The box between jumps too. The word after a centered text first jumps back by its whole way, then slides.
+  - A sibling in the text's own row (the T318 case) tracks exactly. So a row's children do not land and then drift: no renderer fault.
+  - On the overlays branch, the fade box has a transition of its own while the item moves, which stops the flow from the centering box. That is one reason a box inside may still need its own spring.
+  - Docs, 7da76e4b ([skip ci]):
+  - The protocol's Motion section: following a size that animates, the example both ways, the measurements, and 'not done, and why' for T385.
+  - CrossFade's and AnimatedNumber's README rows, with the button-label limit in CrossFade's row.
+  - A changes.md note.
+  - No component code changed, so the pictures at rest cannot change: nothing they draw is touched.
+- 2026-12-22T17:11Z checked: The cause stated from the code, with the smallest example (a cross-fade in a centered row whose text changes width)
+- 2026-12-22T17:12Z checked: A fix in the library, or a documented rule with a check, shown to the owner in a design round on that example
+- 2026-12-22T17:12Z Landed on main as 1ed0d02c: the documented rule (what surrounds an animated size follows when given the same spring), the example both ways with its measurements, and the checks (33 of 33 cross-fade checks on the remote machine, run 170146-e9f8; with the spring the row and both words are within 0.00 of the text box's growth in every frame; without it they jump in the first frame). No component code changed. No design round: nothing a person sees changes; the coordinator tells the owner. Stays open until main's next run has seen it.
+- 2026-12-22T17:12Z Landed by the coordinator as 1ed0d02c: docs and checks, no component code. No design round, since nothing a person sees changes; the coordinator takes the second Done-when item.
+  - The agent removed its read-only copy of the pinned renderer source (448 MB, in its worktree's build folder).
+- 2026-12-22T18:16Z done
+
+## Result
+
+An animated resize of a CrossFade is followed by the boxes around it, on the same spring, so a title that changes no longer makes its neighbors jump.
+
+Landed as 1ed0d02c. Main's run 51129720537 on bacd3199, read by the coordinator: every job green on both architectures; 717 picture lines, 252 conformance lines and the four behaviour shards pass with nothing failing; the only unjudged lines are the parts that run under our compositor on x86_64, which never gets one there (kit/docs/ci.md).
+
+Left for T547: a cross-fade in a row too narrow for its text.

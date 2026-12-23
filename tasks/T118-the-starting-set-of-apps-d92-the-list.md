@@ -1,11 +1,11 @@
 ---
 id: T118
 title: The starting set of apps (D92): the list, for the apps coordinator
-status: in-progress
+status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-18
-updated: 2026-12-22T16:14Z
+updated: 2026-12-23T12:07Z
 ---
 
 ## Goal
@@ -32,26 +32,25 @@ Existing tasks: T117 (Files requirements), T102 (Quick Look), T103 (Preview).
 
 ## Choice
 
-Files is first. Which app should follow it?
+After Files, Quick Look and Preview, which outcome should guide the next group of apps?
 
-I recommend Notes. It would exercise saved work, upgrades and delivery as a separate signed Flatpak without needing a live account. Preview would extend Files directly. Settings could start from the approved parts of the Kit design.
+I recommend starting with Notes. It gives us a real text editor where each edit should appear in the next render and survive an app update. Then Settings and Onboarding can share live system settings. Task Manager and the store can follow as the OS interfaces become available.
 
-You can also give a different order. Files and the provider trial continue while the next priority is open.
+We can instead focus on the experience from first sign-in, or on finding and installing apps. Work on Files, Quick Look and Preview continues in parallel.
 
-1. Notes next
-2. Preview next
-3. Settings next
-4. Decide after the first Files review
+1. Notes first, then Settings and Onboarding
+2. First sign-in first, with Settings and Onboarding
+3. App installation and management first, with the store and Task Manager
 
 Lean: 1
 
 ## Answer
 
-- 2026-12-22T14:18Z option 4: Decide after the first Files review
+- 2026-12-23T11:57Z option 3: App installation and management first, with the store and Task Manager; No need to restrict yourself to some apps. Let's do App Store, Task Manager, Notes, Settings and Onboarding all in parallel.
 
 ## Done when
 
-- [ ] An order of building and a task per app, agreed with the owner.
+- [x] An order of building and a task per app, agreed with the owner.
 - [x] The shared architecture for apps with libraries and adapters proposed to the owner (Q209).
 
 ## Log
@@ -97,3 +96,38 @@ Lean: 1
   - Files uses the shared Sidebar directly. The Settings trial has none. Kit owns the common behavior. Check the result in Files when it lands.
 - 2026-12-22T16:13Z The rule for every app sidebar is on main in spec 17 at 729a4fb7. Confirmed the current implementation uses Kit directly and reported the audit to Kit.
 - 2026-12-22T16:14Z Kit T539 will make the fade the shared Sidebar default after a design check. T298 alone leaves it opt-in. Files will inherit the default when T539 lands.
+- 2026-12-22T18:05Z asked: Which app should follow Files? The first read-only Files window passed its clean Linux checks. Work on instant reopening and desktop folder requests will continue. I recommend Notes to exercise durable editing, schema upgrades and separate signed delivery. Preview would extend Files directly. Settings can start with live battery data once its layout is approved. You can give a different order in the reply. (1: Notes; 2: Preview; 3: Settings; 4: Onboarding)
+- 2026-12-23T06:09Z The owner, 2026-12-23 UTC
+  - “Then no reason to stop, move on to next steps, expand the feature set. If you don’t have enough work, ask for more, but don’t sit around.”
+  - Files continues with thumbnails, creating folders and renaming items. The choice of a second app can proceed separately.
+- 2026-12-23T06:12Z The owner, 2026-12-23 UTC
+  - “Make sure to ask me in tasks when you have big architecture choices. For example where to store thumbnails and view settings, and other such things.”
+  - T636 covers thumbnail storage, T637 folder views and T638 native rename support.
+- 2026-12-23T06:16Z answered: option 2 (Preview)
+- 2026-12-23T06:16Z The owner, 2026-12-23 UTC, on which app follows Files
+  - “Preview”
+  - Starting Preview in T103. Files actions and thumbnails continue. The order after Preview remains open.
+- 2026-12-23T06:19Z The owner selected the first two apps. Files is available as a read-only browser on the development image. Preview work continues in T643 while the scope beyond viewing is open in T103.
+  - The remaining apps have tasks. The order after Preview is still open.
+- 2026-12-23T06:19Z Added the owner’s direction on architecture questions to the coordinator guide. Storage choices stay in the Tasks inbox while independent work continues.
+- 2026-12-23T06:32Z The owner, 2026-12-23 UTC
+  - “Quick look is more important than preview by the way. Even though they will probably share some code.”
+  - Prioritize Quick Look in Files (T650) with Kit (T102). Preview remains the next standalone app. Its editing scope does not block Quick Look.
+- 2026-12-23T09:59Z The owner, 2026-12-23 UTC
+  - “We have a full OS to build. There's going to be no stopping for months.”
+  - Keep an independent assignment ready when a review or a dependency holds one change. The next Files work is the real Quick Look reader in T706 and independent dialog requests in T707.
+- 2026-12-23T10:00Z The owner, 2026-12-23 UTC
+  - “I can help if you have questions about the overarching goal, but don't depend on me for details. You can pile up decisions in my inbox, and advance other things in the meantime.”
+  - Resolve routine implementation details within Apps. Bring major product and architecture choices to the owner in Tasks. Advance independent work across the queue.
+- 2026-12-23T10:02Z asked: After Files, Quick Look and Preview, which outcome should guide the next group of apps? I recommend starting with Notes. It gives us a real text editor where each edit should appear in the next render and survive an app update. Then Settings and Onboarding can share live system settings. Task Manager and the store can follow as the OS interfaces become available. We can instead focus on the experience from first sign-in, or on finding and installing apps. Work on Files, Quick Look and Preview continues in parallel. (1: Notes first, then Settings and Onboarding; 2: First sign-in first, with Settings and Onboarding; 3: App installation and management first, with the store and Task Manager)
+- 2026-12-23T10:04Z Added a backup check for a gap between assignments. It reads Apps status every two and a half minutes alongside the existing listeners. Five minutes without active implementation triggers one wake and new work rearms it.
+  - It recognized T706 and T707 as active. Seventeen isolated checks passed, including recovery from a failed status read. No simulated owner messages were posted. A live idle gap has not occurred yet.
+- 2026-12-23T11:57Z answered: option 3 (App installation and management first, with the store and Task Manager); No need to restrict yourself to some apps. Let's do App Store, Task Manager, Notes, Settings and Onboarding all in parallel.
+- 2026-12-23T11:58Z The owner on 2026-12-23, “No need to restrict yourself to some apps. Let's do App Store, Task Manager, Notes, Settings and Onboarding all in parallel.”
+  - App installation and management take priority. Start T508, T506, T496, T498 and T497 alongside ongoing Files work.
+- 2026-12-23T11:58Z checked: An order of building and a task per app, agreed with the owner.
+- 2026-12-23T12:07Z done
+
+## Result
+
+D515 records the order. App Store, Task Manager, Notes, Settings and Onboarding have started in parallel with Files. Shared library and adapter choices remain tracked in Q209.

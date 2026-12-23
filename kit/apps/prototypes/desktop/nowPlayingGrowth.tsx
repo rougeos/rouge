@@ -1,5 +1,5 @@
 // The now-playing motion (T313), for whatever grows out of the black bar with it: the now-playing
-// panel (NowPlayingExpanded) and the system change overlay tried with it (GrownOverlay, T344). A
+// panel (NowPlayingExpanded) and the system change overlay grown with it (BarOverlay, T344, T194). A
 // black shape with continuous corners starts at a box inside the bar (black on black, so it is not
 // seen), is drawn there a moment, and grows to its place under the bar on the grow's curve
 // (NowPlayingMover); what it holds is in it, clipped by it, growing from the start's width to its

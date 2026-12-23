@@ -48,12 +48,12 @@ const Pill = tiwi(Row)`
   p-1
   rounded-full
   corner-continuous
-  bg-frosted-2
+  bg-material
   border-hairline
   border-line-1
 
   ${{
-    frosted: "backdrop-blur-popup",
+    frosted: "backdrop-material",
   }}
 `;
 
@@ -72,12 +72,12 @@ const OneBar = tiwi(Row)`
   pr-1
   rounded-full
   corner-continuous
-  bg-frosted-2
+  bg-material
   border-hairline
   border-line-1
 
   ${{
-    frosted: "backdrop-blur-popup",
+    frosted: "backdrop-material",
   }}
 `;
 

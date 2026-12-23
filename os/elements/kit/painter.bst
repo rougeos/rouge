@@ -18,7 +18,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 3f53d06bd88c494c2a858263d21f9c9ec8807160
+  ref: 96c357391872812f7f0b0e98b432d77d0bd8a704
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -63,7 +63,7 @@ config:
     node ../../packages/cli/node/cli.mjs build --entry src/main.tsx --out dist/app.mjs --css src/app.css
     node -e '
       const d = JSON.parse(require("fs").readFileSync("package.json", "utf8")).kit || {};
-      if (d.id !== "io.rouge.Painter" || d.hasWindow !== false || d.hasSurfaces !== false) {
+      if (d.id !== "com.rougeos.Painter" || d.hasWindow !== false || d.hasSurfaces !== false) {
         console.error("shell-painter declares", d); process.exit(1); }'
     node ../../packages/cli/node/cli.mjs shell-piece --name painter --installed "%{appsdir}/painter" \
       --order 5 --out ../../../painter.shell

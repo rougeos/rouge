@@ -1,11 +1,11 @@
 ---
 id: T298
 title: Sidebar scroll fade: pictures of the scroll bar at the very top and the very bottom, to measure
-status: in-progress
+status: done
 owner: scroll bar pictures agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T16:39Z
+updated: 2026-12-22T18:16Z
 preview: canvas kit/t298-bar-ends: Sidebar: scroll fade (compare)
 ---
 
@@ -166,3 +166,16 @@ All 38 pictures (translucent, scale 1, other fade lengths) are in the checkout's
   - New values, scale 1 and 2: 38 PASS, 0 FAIL each. Thumb 40 to 290 against panel 38 to 292 (2 inside each line); first item row 66 (4 above the flat window's 70); last row on 292.
   - Old values put back (inset 4, bar 0), scale 1 and 2: fade.edges.{light,dark}.bar and .first-row FAIL (thumb 38 to 292, first row 70), the rest PASS: the checks see the old ends.
   - Type check passed. Pictures suite running.
+- 2026-12-22T16:43Z Proof run passed (381 s): type check; fade part 38 PASS / 0 FAIL at scale 1 and 2; with the old values the bar and first-row checks fail; pictures suite 786 pictures, 0 FAIL lines.
+  - Main merged again (changes.md conflict resolved: entries kept, newest first). Head 86166f28, [skip ci]. Waiting for the coordinator's word for the one workflow run.
+- 2026-12-22T16:44Z Workflow run 51113253927 started on 86166f28 (kit/tests/tools/ci x86), on the coordinator's word; the coordinator reads and lands it.
+- 2026-12-22T17:23Z Landed on main as 1574610a, on run 51113253927 (head 86166f28, every job green on both architectures; 0 FAIL, 0 UNJUDGED in the five arm64 test logs the coordinator read). The change's own lines, light and dark: the bar's thumb at 40 and 290 against the panel's 38 and 292 (2 points inside), the last row's bottom on the panel's bottom, the first row at 66 with the fade against 70 without. The apps coordinator is told. Stays open until main's next run has seen it; the scroll fade as every sidebar's default is T539.
+- 2026-12-22T18:16Z done
+
+## Result
+
+The sidebar's scroll bar ends were settled with the owner ("Let's go for Lines -2 for now." and, for the space above the first header, "Let's do 0 for now. We'll need to tweak that further later anyway."), and landed as 1574610a.
+
+Main's run 51129720537 on bacd3199, read by the coordinator: every job green on both architectures; 717 picture lines, 252 conformance lines and the four behaviour shards pass with nothing failing; the only unjudged lines are the parts that run under our compositor on x86_64, which never gets one there (kit/docs/ci.md).
+
+The scroll fade in every sidebar, which the owner asked for in the same answer, is T539.

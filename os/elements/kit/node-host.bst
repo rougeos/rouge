@@ -53,10 +53,10 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 3f53d06bd88c494c2a858263d21f9c9ec8807160
+  ref: 96c357391872812f7f0b0e98b432d77d0bd8a704
 - kind: cargo-vendor
   manifest: kit/Cargo.toml
-  ref: 2599a397792cebf91c6fb7906e686bb21b1f0b0d7c5a8309ef3fdd1e213b1b07
+  ref: f981c87ee61c54807c97dccf0003e21167230a9113f5d835d40bdc228cb30209
 - kind: local
   path: files/kit
   directory: os-files
@@ -137,6 +137,23 @@ config:
   - install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"
   - install -Dm644 kit/fonts/files/Inter-LICENSE.txt "%{install-root}%{licensedir}/fonts/Inter-LICENSE.txt"
   - install -Dm644 kit/fonts/files/FiraCode-LICENSE.txt "%{install-root}%{licensedir}/fonts/FiraCode-LICENSE.txt"
+  # Autocorrect's word lists (T343), where kit-autocorrect reads them
+  # (crates/autocorrect/src/load.rs: /usr/share/rouge-kit/autocorrect), each
+  # checked against the folder's SHA256SUMS. They are not under the
+  # repository's MIT licence: their notice (D221) goes with this element's
+  # licences, as data/<set>/NOTICE. The test sample (tests/data) is not
+  # installed: it is used only by the crate's own checks.
+  - |
+    set -eu
+    cd kit/crates/autocorrect/data
+    sha256sum -c SHA256SUMS
+    n=0
+    while read -r _ f; do
+      install -Dm644 "$f" "%{install-root}%{datadir}/rouge-kit/autocorrect/$f"
+      n=$((n + 1))
+    done < SHA256SUMS
+    [ "$n" -eq 4 ] || { echo "autocorrect: $n lists in SHA256SUMS, 4 expected"; exit 1; }
+    install -Dm644 NOTICE "%{install-root}%{licensedir}/data/autocorrect/NOTICE"
   # How it was built and what it took (the measurement, T257).
   - install -Dm644 kit-build-settings.txt "%{install-root}%{datadir}/rouge-kit/build/settings.txt"
   - install -Dm644 kit-build-memory.txt "%{install-root}%{datadir}/rouge-kit/build/memory.txt"

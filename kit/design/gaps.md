@@ -29,7 +29,7 @@ What maps today is the bulk of the box model and paint: flex layout, spacing, fi
 
 **Silent mistakes found** (the compiler gives a style and no warning, and the style is wrong): `max-w-[calc(100vw-2rem)]` becomes 68 px (`100vw` is read as 100 px); `inset-x-0` drops the right inset, so the element does not stretch; the overshoot curve of the switch became a spring (at first with no bounce, later with the matching bounce, which still has another shape: half-way at 59 ms instead of 37, its peak at 170 ms instead of 157, still moving at 300 ms; fixed under T147, a curve that leaves 0..1 now plays exactly); Tailwind's two-part shadows keep only the larger part; `focus-visible:` and `focus-within:` both become plain focus of the element; transition property lists are ignored, so everything that changes animates. The first two should become errors until the features exist.
 
-Our own tokens checked the same way: `shadow-dialog`, `backdrop-blur-popup`, `bg-scrim`, `text-code-xs`, the accent ramp and every colour pair map; `shadow-floating` does not (its inset hairline: "inset shadows"); named durations cannot be classes (Tailwind has no theme namespace for them); `ease-spring` maps to a spring with no bounce, losing its point.
+Our own tokens checked the same way: `shadow-dialog`, `backdrop-material`, `bg-scrim`, `text-code-xs`, the accent ramp and every colour pair map; `shadow-floating` does not (its inset hairline: "inset shadows"); named durations cannot be classes (Tailwind has no theme namespace for them); `ease-spring` maps to a spring with no bounce, losing its point.
 
 ## The short list of additions
 
@@ -101,7 +101,7 @@ Class as written with our names; group; the components that use it (our names); 
 | `bg-fill-1` | A | card |  |
 | `bg-fill-2` | A | button, icon-button, keycap, text-input |  |
 | `bg-fill-4` | A | switch |  |
-| `bg-frosted-2` | A | popup-surface |  |
+| `bg-material` (was `bg-frosted-2`) | A | popup-surface |  |
 | `bg-inverse` | A | button |  |
 | `bg-surface-1` | A | dialog, tooltip |  |
 | `bg-surface-1/85` | A | drop-zone |  |
@@ -272,7 +272,7 @@ Class as written with our names; group; the components that use it (our names); 
 | `data-ending-style:ease-in` | B | dialog | enter and exit transitions exist in the renderer; the table has only fixed presets, not a scale of 0.98 or separate in and out timing |
 | `data-ending-style:opacity-0` | B | dialog | enter and exit transitions exist in the renderer; the table has only fixed presets, not a scale of 0.98 or separate in and out timing |
 | `data-ending-style:scale-[0.98]` | B | dialog | enter and exit transitions exist in the renderer; the table has only fixed presets, not a scale of 0.98 or separate in and out timing |
-| `popup-blur` | B | popup-surface | the reference's SVG backdrop filter: our `backdrop-blur-popup` token maps to the renderer's backdrop blur |
+| `popup-blur` | B | popup-surface | the reference's SVG backdrop filter: our `backdrop-material` utility maps to the renderer's backdrop blur and saturation |
 | `ease-[cubic-bezier(0.34,1.4,0.64,1)]` | A | switch | played exactly over its duration (T147); colours take the duration without the overshoot |
 | `grid` | B | image, popup-surface | grid (the renderer's layout has it; not mapped) |
 | `grid-cols-[max-content_minmax(max-content,1fr)_max-content_max-content]` | B | popup-surface | grid (the renderer's layout has it; not mapped) |
