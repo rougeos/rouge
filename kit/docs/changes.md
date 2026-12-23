@@ -40,6 +40,7 @@ Each entry says what changed, and one of:
   - An app that marks an element of its own: give it one plain background and no motion of its own.
     With a gradient, an opacity or a `transition`, it paints itself, with no tint.
   - Content is not tinted: it is the app's own.
+
 - **`ToolbarTitle` leaves 2 pt more between the title and the subtitle** (T667). The subtitle's
   capitals now start 6 pt under the title's baseline, 4 before (owner, 2026-12-23: "Title: let's do
   2px more."). The pair stays centered on the controls' line, and a title alone does not move.
