@@ -57,7 +57,10 @@ export const STANDARD_SHORTCUTS = {
   "file.closeQuickLook": "Escape",
 } as const;
 
-/** Windows' Redo, which Linux apps accept too. */
+/** What Windows and the Linux desktops use beside these: their Redo, and their Back and Forward. A
+ *  field that has the focus keeps Alt with an arrow, to move by a word. */
 export const STANDARD_ALTERNATES = {
   "edit.redo": { mac: "none", default: "Mod+Y" },
+  "go.back": { mac: "none", default: "Alt+Left" },
+  "go.forward": { mac: "none", default: "Alt+Right" },
 } as const;

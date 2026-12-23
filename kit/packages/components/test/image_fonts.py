@@ -10,6 +10,11 @@ its page is drawn in at 400, 500 and 600, pixel for pixel.
 - `image-fonts.first.<line>`: the same for Arabic, Hebrew, Thai and Devanagari drawn alone, so that
   each script's fallback is the first the app loads (with the whole page, the emoji line loads the
   symbol families first).
+- `image-fonts.language.<tag>`: in an app whose language is Japanese, Traditional Chinese or Korean
+  from its start, Han characters with nothing beside them are drawn in that language's forms: the
+  same pixels as beside kana, bopomofo or Hangul, and unlike the other two (T466). An app in
+  English draws them in the Simplified Chinese ones, unlike all three (the REPORT line), so a
+  language that is not passed on to the text engine fails all three.
 
 What it guards: the renderer's fallback query asks fontconfig for sans-serif (our patch,
 kit/patches/rune, "Text: the script fallback asks for sans-serif"). Without it, on the image,
@@ -32,6 +37,8 @@ FONTS = os.path.join(KIT, "target", "image-fonts")
 PROBE = os.path.join(KIT, "tests", "tools", "font-probe")
 OUT = os.path.join(KIT, "tests", "results", "image-fonts")
 FIRST = "ar,he,th,hi"
+# An app's language, and the forms line (lines.json) whose Han characters are in its forms.
+LANGUAGES = {"ja": "ja", "zh-Hant": "zh-TW", "ko": "ko"}
 
 
 def fonts_conf(root, dir):
@@ -48,10 +55,12 @@ def fonts_conf(root, dir):
     return path
 
 
-def probe(bundle, out, env, only=None):
+def probe(bundle, out, env, only=None, language=None):
     args = [sys.executable, os.path.join(PROBE, "probe.py"), "--bundle", bundle, "--out", out]
     if only:
         args += ["--only", only]
+    if language:
+        args += ["--language", language]
     p = subprocess.run(args, env=env, capture_output=True, text=True, timeout=600)
     path = os.path.join(out, "report.json")
     if not os.path.exists(path):
@@ -59,13 +68,25 @@ def probe(bundle, out, env, only=None):
     return json.load(open(path)), open(os.path.join(out, "report.txt")).read()
 
 
+def named(families):
+    """The families of one collection, its name said once: `Noto Sans CJK JP = KR = SC`."""
+    first, *rest = sorted(families)
+    shared = first.rpartition(" ")[0] + " "
+    return " = ".join([first, *(f.removeprefix(shared) for f in rest)])
+
+
 def judge(prefix, report):
     by_line = {}
     for r in report["rows"]:
         by_line.setdefault(r["line"], []).append(r)
     for line, rows in by_line.items():
-        seen = {r["weight"]: (" = ".join(sorted({f["family"] for f in r["drawn"]})) + " " + r["drawn"][0]["style"] if r["drawn"] else None,
-                              r.get("how"), r.get("is_intended")) for r in rows}
+        faces = [named({f["family"] for f in r["drawn"]}) if r["drawn"] else None for r in rows]
+        # Said once where it is one at every weight: a passing line is cut at 300 characters.
+        is_one = len(set(faces)) == 1
+        seen = {"in": faces[0]} if is_one else {}
+        for r, face in zip(rows, faces):
+            style = r["drawn"][0]["style"] if r["drawn"] else None
+            seen[r["weight"]] = (style if is_one else f"{face} {style}", r.get("how"), r.get("is_intended"))
         ok = all(r["drawn"] and r.get("sure") and str(r.get("is_intended", "")).startswith("yes") for r in rows)
         check(f"image-fonts.{prefix}.{line}", ok, seen)
 
@@ -98,13 +119,17 @@ def main():
         check("image-fonts.page", False, text)
     else:
         judge("page", report)
-        forms = [l for l in text.splitlines() if l.startswith("Han with no language")]
-        print(f"REPORT image-fonts.han-forms: {forms[0] if forms else 'not drawn'}; image {digest}", flush=True)
+        forms = [l for l in text.splitlines() if l.startswith("Han ")]
+        print(f"REPORT image-fonts.han-forms: {forms[0]}; image {digest}", flush=True)
     report, text = probe(bundle, os.path.join(OUT, "first"), env, FIRST)
     if report is None:
         check("image-fonts.first", False, text)
     else:
         judge("first", report)
+    for tag, key in LANGUAGES.items():
+        report, text = probe(bundle, os.path.join(OUT, f"language-{tag}"), env, "forms", tag)
+        forms = report and report["forms"]
+        check(f"image-fonts.language.{tag}", bool(forms) and forms["same"] == [key] and len(forms["other"]) == 2, forms or text)
     return len(failures)
 
 

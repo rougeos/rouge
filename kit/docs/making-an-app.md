@@ -28,9 +28,10 @@ changes only its names (`packages/cli/node/create.mjs`). For `--name "Hello Note
 | --- | --- |
 | `package.json` | The app's declaration, its `kit` section: `id` and `name` from the command, `hasWindow`, `minSize`, the window's first size (`size`) and its hidden title bar (`titleBar`). The scripts `build`, `start` and `dev`. |
 | `icon.svg` | The app's icon: a plain placeholder, to be replaced by its own drawing. |
-| `src/main.tsx` | Starts the app: a database, then `render(<HelloNotes isAppWindow testID="helloNotes" />)`. |
+| `src/main.tsx` | Starts the app: a database, then `render(<AppWindow />)`. |
+| `src/appWindow.tsx`, `src/useWindowSize.ts` | The window on the screen, and the controller that keeps the size the person gave it ([app-structure.md](app-structure.md), "A window that opens at the size it kept"). |
 | `src/helloNotes.tsx` | The window, `HelloNotes`, in the three sections of [component-style.md](component-style.md): a field and Add, the notes, Remove. Its words are written localized, in place (`<Tr>`, `` t`…` ``; [component-style.md](component-style.md#text)). |
-| `src/useNotes.ts` | Its controller ([app-structure.md](app-structure.md)): the live query, adding and removing. The only file that names the database. |
+| `src/useNotes.ts` | Its controller ([app-structure.md](app-structure.md)): the live query, adding and removing. The only file that names the notes' table. |
 | `src/helloNotes.canvas.tsx` | Three canvas entries in the app's own subgroup, `Apps/Hello Notes`: over a fixture, with no notes, and with two hundred notes from a fake of the controller (`<Fakes>`). |
 | `src/app.css` | The Tailwind entry, with the design tokens. |
 | `tsconfig.json` | Extends `kit/tsconfig.json`: `npx tsc -p apps/notes` type-checks the app alone (kit's own type check covers every `apps/*/src` too). |

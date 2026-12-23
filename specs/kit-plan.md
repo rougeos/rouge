@@ -271,17 +271,25 @@ Placed on 2026-12-21, in this order after what is already in work:
 - **Open and Save for other makers' apps (T935):** the desktop's portal service asks Files, which shows the dialog in its own process (D509, D521). The design was read by both outside readers on 2026-12-23; the code follows their points and is read again. For apps outside a sandbox first; for a sandboxed app once the portal's own last step is settled with the base system. With it: names matched against an app's filters (T942) and a link to a folder that can be walked into but not chosen (T947), both on `main` since 2026-12-23.
 - Before a dialog of one window is shown over another app's (T664): the compositor remembers every dialog of a window's handle, not only the last, and an app is told when a given window was first seen, how it got the keyboard, and whether a key was already down (T949). Files then takes no confirmation in a dialog's first half second.
 - A pane with nothing in it says so in one standard way (T951; the owner's yes is D201): a design round first. Notes, Files and Messages wait for it.
-- After a change of scale a window lies whole in the usable part of the screen (T956): one was left with 64 points below it. In work.
-- The control that shows a cut name whole takes its content's size (T957): the dock's folder panel collapsed around it. In work.
+- After a change of scale a window lies whole in the usable part of the screen (T956): one was left with 64 points below it. In the fourth tree.
+- The control that shows a cut name whole takes its content's size (T957): the dock's folder panel collapsed around it. In the fourth tree.
 - The build job links the scrolling tool without the optimizer (T959): on `main` since 2026-12-23, 71 s less in every verdict, with the same numbers from every trace.
 - The launcher as a real part of the desktop (T972), started 2026-12-23: the form is the owner's since D99, and what it needs is on main (the list of apps, starting one, menus in surfaces of their own). The installed apps first; files, arithmetic and an app's menu items after it (T143, T741). Typing begun before the app's window is there goes in with it (T455).
 - The framework's interface toward an installed app gets a number, checked at start (T427), started 2026-12-23: the base system made it a condition of the first published app.
 - A prop that the native module cannot read costs only itself, not all the props of its element (T975): after T427's first landing. It makes a newer app on an older framework degrade and not vanish.
 - Which links in a folder open a folder inside Home, asked for the visible rows only (T976): for Files' dialogs (T943, T935). The fourth tree does not wait for it.
 - How a sideways swipe back looks (T973): a design round beside the bricks; the rules are written (T548).
+- **Several screens (T985):** the compositor draws one today, and a laptop with a monitor is an ordinary desk. The design is accepted (2026-12-23). Its first step changes nothing one can see and touches most of the compositor, so it goes in alone, right after the fifth tree.
+- **The compositor is checked on x86_64 (T990):** its checks ran on arm64 only until 2026-12-23. They run there after each landing, beside what decides one and never in its way.
+- Several windows in one app (T820), after several desktop surfaces in one program (T808): Files' New Window and its dialogs wait for it.
+- Text and formats in Rust (T171), started 2026-12-23: messages, plurals and numbers first, which the first text of the base system's own services needs (T172); dates, lists and units after it; the data file in the image last.
+- What a screen reader is told, found by reading the whole tree: the password field's own name (T984), every app called "node" on Linux (T981), nothing said while a password is typed (T996). Small, each to the agent that found it.
+- A list at its end loses its end when its window changes width and height at once (T307): reproduced on 2026-12-23, a small repair in the renderer.
+- On a Mac an app never hears Control-Tab (T991): a small change in the renderer. Notes does not wait for it.
+- How a package ships a second program beside its app (T992): a page of facts for the Store, no code.
 - Two component states written together are never drawn (T971): T679's rules, which it stands on, are on `main`. Better brick, small.
 - Every window's root node carries its title (T376), and an app that throws at its start says so (T306): old and small, taken as an agent came free on 2026-12-23. So is the check of the language's own Chinese, Japanese and Korean forms (T466).
-- A word longer than its line breaks with a hyphen where its language says (T958): first a page on the dictionaries that exist and their licenses. Later; nothing waits for it.
+- A word longer than its line breaks with a hyphen where its language says (T958): the page on the dictionaries and their licenses is written. First only the mark that a text already holds is drawn; dictionaries wait for a second language.
 - Found by measuring, each to an idle agent: a font of 38 MB read for the first Korean line and not drawn (T857), a frame that macOS sometimes does not give (T843), and the parts of a window that did not change but are drawn again in every frame (half the processor's time in the lock screen's move, T310), which is a change in the renderer.
 - The session is told when nobody uses the machine (T764): the automatic brightness (T601) waits for it, and the automatic lock and sleep will. After the sandbox work (T609), whose table says who is offered what.
 - The test input tool drops a press now and then (T596): small, to an idle agent, reproduction first; it is what made one hosted check flaky on 2026-12-22, and a flaky check costs every landing a second run.
@@ -341,3 +349,16 @@ Not started on purpose, because nothing builds on them yet: scrolling refinement
 ## Standing
 
 The weekly reviews of performance and of the repository's organization (T123 is the first; its remaining stages are small), the move of the renderer's fork to a newer upstream every two to four weeks, behind a gate (D215; T042 was the first, on main since 2026-12-22; T385 is the next), the board watch, answers to the base system's coordinator, and the two-way work with the apps' coordinator (since 2026-12-22): what an app needs of a control comes as a task of area `kit` and goes ahead of work that only makes a brick better, and each change an app's author must know is written in `kit/docs/changes.md` when it lands. The weekly performance review of 2026-12-22 is T389.
+
+**Placed on the evening of 2026-12-23, in order.** The fourth build of the day is on `main` (`8297f3d5e`). The fifth takes what is ready, with the next pin of the renderer.
+
+1. wl-copy and wl-paste work again (T1007 and T1008, landing together): a fault on `main` since that morning. T1007 is a wait for the first size that must not be there; T1008 is the way to the clipboard for tools with no window, and waits for the owner's word. Together, because the first alone turns a failed paste in an editor into a hang.
+2. The launcher's half in the compositor (T972), then typing begun before a window is up (T455), which stands on it.
+3. The file dialogs' service and the framework's half (T935). No app is sent to it before Files shows the dialogs.
+4. An installed app reads pictures (T1016, with the base's T1017): asked by the apps side, whose first separately delivered app, Preview, shows nothing without it. Size and pixels first, PDF later.
+5. The kinds of file and link with their apps, for Settings' Default Apps page (T999): the page is written against it and waits.
+6. A table offers Open only on rows that can be opened (T1001): asked by the apps side for Files.
+7. A dialog of another program over an app's window (T664, the compositor's part): needed by the file dialogs before they are used by any app.
+8. A second screen (T985), right after the fifth build has landed and alone, since it touches every file of the compositor.
+
+Small, beside the rest: a shipped font is held in memory once on macOS 27 (T653); the memory check reads a new native module only once it is on the disk (T1011); a file whose name is not text can be opened (T663); the framework's two memory pools (T522), decided when its full figures are read.

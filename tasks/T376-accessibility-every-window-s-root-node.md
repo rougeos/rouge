@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T19:01Z
+updated: 2026-12-23T20:09Z
 ---
 
 ## Goal
@@ -18,7 +18,7 @@ A screen reader would announce every window of ours as "Demo".
 
 ## Done when
 
-- [ ] The root accessible node of a window carries the window's title (the app's name), on Linux and on macOS
+- [x] The root accessible node of a window carries the window's title (the app's name), on Linux and on macOS
 - [x] A conformance check reads it in two apps
 - [x] T170's pseudo-language check no longer skips the node
 
@@ -38,3 +38,6 @@ A screen reader would announce every window of ours as "Demo".
 - 2026-12-23T19:01Z Correction to the entry above: the commit the job checked is 1ccb4efa0, the head of kit/t376-window-names.
 - 2026-12-23T19:01Z checked: A conformance check reads it in two apps
 - 2026-12-23T19:01Z checked: T170's pseudo-language check no longer skips the node
+- 2026-12-23T20:09Z On main in 8ca47073f. Its first item is checked when its author has read the macOS lines of 51420238207.
+- 2026-12-23T20:09Z Read on macOS in tree D's run (51420238207, its macOS job): `description.window-name` passes. The two apps, Descriptions and Another App, have their own names in the inspect tree and as read from outside. The arm64 half was read before (gh-51411906310). x86_64 is still running.
+- 2026-12-23T20:09Z checked: The root accessible node of a window carries the window's title (the app's name), on Linux and on macOS

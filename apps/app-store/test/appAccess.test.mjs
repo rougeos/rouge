@@ -17,6 +17,7 @@ await build({
   stdin: {
     contents: `
       export { appsService } from "@rouge-kit/system";
+      export { prepareListings, prepareSearch } from "./src/listings.ts";
       export { useAppAccess } from "./src/useAppAccess.ts";
       export { useStoreInventory } from "./src/useStoreInventory.ts";
     `,
@@ -29,7 +30,7 @@ await build({
   external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
 });
-const { appsService, useAppAccess, useStoreInventory } = await import(pathToFileURL(bundle).href);
+const { appsService, prepareListings, prepareSearch, useAppAccess, useStoreInventory } = await import(pathToFileURL(bundle).href);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const id = "org.example.Studio";
@@ -519,4 +520,231 @@ test("a saved refresh action cannot start work after unmount", async t => {
   await s.unmount();
   await act(() => saved("store"));
   assert.equal(s.calls.length, 1);
+});
+
+const entry = (branch, description, app = id, arch = "x86_64") => ({
+  bundle: `app/${app}/${arch}/${branch}`, description, artwork: `${description}.png`,
+});
+
+test("search chooses one bundle per source and ID by default, stable, then UTF-8 byte order", async t => {
+  const s = await session(t, useStoreInventory);
+  const sources = [{ ...source, branch: "preview" }, { ...source, name: "second", branch: "missing" }];
+  await s.calls[0].answer({ ...inventory, sources });
+  const [first, second] = s.current.inventory.sources;
+  const entries = [
+    entry("stable", "release"), entry("preview", "trial"), entry("preview", "trial"),
+    entry("preview", "other machine", id, "aarch64"),
+    entry("\u{10000}", "supplementary", "org.example.Other"), entry("\uE000", "private", "org.example.Other"),
+    ...["runtime/not.app/x86_64/stable", "app/no/x86_64/", "app//x86_64/a", "app/no/x86_64/a/b",
+      "app/bad id/x86_64/stable"].map(bundle => ({ bundle })),
+  ];
+  for (const records of [entries, entries.toReversed()]) {
+    const a = prepareListings(first, "x86_64", records);
+    const b = prepareListings(second, "x86_64", records);
+    const rows = [...a.rowsFor(s.current), ...b.rowsFor(s.current)];
+    assert.equal(rows.length, 4);
+    assert.deepEqual(rows.filter(row => row.id === id).map(row => [row.source, row.description]),
+      [["store", "trial"], ["second", "release"]]);
+    assert.ok(rows.filter(row => row.id !== id).every(row => row.description === "private"));
+  }
+  assert.equal(s.calls.length, 1);
+});
+
+test("only the selected source's exact offered branch supplies text and art, independent of Access", async t => {
+  const s = await session(t, useStoreInventory);
+  await s.calls[0].answer({ ...inventory, sources: [source, { ...source, name: "second", branch: "beta" }] });
+  const [first, second] = s.current.inventory.sources;
+  const a = prepareListings(first, "x86_64", [entry("stable", "release"), entry("beta", "trial")]);
+  const b = prepareListings(second, "x86_64", [
+    entry("beta", "second"), entry("stable", "arm", id, "aarch64"),
+    { ...entry("stable", "wrong bundle", "org.example.Other"), componentId: id },
+  ]);
+  const choice = { id, offer: { source: "store" } };
+  await s.select(choice);
+  await s.calls[2].answer({ ...installed, access: empty });
+  assert.equal(a.offeredFor(s.current), undefined);
+  await s.calls[1].answer(listing);
+  assert.equal(a.rowsFor(s.current)[0].branch, "stable");
+  assert.equal(a.offeredFor(s.current).description, "trial");
+  assert.equal(a.offeredFor(s.current).artwork, "trial.png");
+  assert.equal(b.offeredFor(s.current), undefined);
+  const access = s.current.page.access;
+  await s.select({ id, offer: { source: "second" } });
+  await s.calls[3].answer({ ...listing, source: "second", branch: "stable", commit: "other" });
+  assert.equal(s.current.page.offered.value.commit, "other");
+  assert.equal(b.offeredFor(s.current), undefined);
+  assert.equal(a.offeredFor(s.current), undefined);
+  const returning = await s.select(choice);
+  assert.equal(a.offeredFor(returning), undefined);
+  await s.calls[4].answer(listing);
+  assert.equal(a.offeredFor(s.current).description, "trial");
+  assert.equal(s.current.page.access, access);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Look", "Access", "Look", "Look"]);
+});
+
+test("conflicting copies withhold only their own branch even after an identical duplicate", async t => {
+  const s = await session(t, useStoreInventory);
+  await s.calls[0].answer(inventory);
+  const stable = entry("stable", "release");
+  const entries = [stable, { ...stable, artwork: "conflict.png" }, stable, entry("beta", "trial")];
+  const catalog = prepareListings(s.current.inventory.sources[0], "x86_64", entries);
+  assert.deepEqual(catalog.rowsFor(s.current), []);
+  await s.select(page);
+  await s.calls[1].answer({ ...listing, branch: "stable" });
+  assert.equal(catalog.offeredFor(s.current), undefined);
+  await s.select({ id, offer: { source: "store" } });
+  await s.calls[3].answer(listing);
+  assert.equal(catalog.offeredFor(s.current).description, "trial");
+});
+
+test("replacement retires a delayed read even at the same path, second and offered commit", async t => {
+  const s = await session(t, useStoreInventory);
+  await s.calls[0].answer(inventory);
+  const initial = s.current.inventory.sources[0];
+  const original = prepareListings(initial, "x86_64", [entry("beta", "original")]);
+  const choice = { id, offer: { source: "store" } };
+  await s.select(choice);
+  await s.calls[1].answer(listing);
+  assert.equal(original.offeredFor(s.current).description, "original");
+  await s.select({ id, offer: { source: "store", commit: listing.commit } });
+  const lateLook = s.calls[3];
+  await act(() => s.current.refresh("store"));
+  assert.deepEqual(original.rowsFor(s.current), []);
+  assert.ok(lateLook.signal.aborted);
+  await lateLook.answer(listing);
+  assert.equal(original.offeredFor(s.current), undefined);
+  await s.calls[4].answer({ step: "done", changed: true });
+  await s.calls[5].answer(inventory);
+  const replaced = s.current.inventory.sources[0];
+  await s.calls[6].answer({ ...installed, access: empty });
+  assert.equal(s.current.page.isLookDeferred, true);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Look", "Access", "Look", "Refresh", "List", "Access"]);
+  await act(() => s.current.reload());
+  await s.calls[7].answer(inventory);
+  await s.calls[8].answer(listing);
+  const current = s.current.inventory.sources[0];
+  assert.deepEqual(current, initial);
+  const fresh = prepareListings(current, "x86_64", [entry("beta", "fresh")]);
+  const late = prepareListings(replaced, "x86_64", [entry("beta", "late")]);
+  assert.equal(original.offeredFor(s.current), undefined);
+  assert.deepEqual(late.rowsFor(s.current), []);
+  assert.equal(late.offeredFor(s.current), undefined);
+  assert.equal(fresh.offeredFor(s.current).description, "fresh");
+  await act(() => s.current.reload());
+  await s.calls[10].answer({ ...inventory, sources: [{ ...source, state: "off" }] });
+  const disabled = prepareListings(s.current.inventory.sources[0], "x86_64", [entry("beta", "off")]);
+  assert.deepEqual(disabled.rowsFor(s.current), []);
+  assert.equal(disabled.offeredFor(s.current), undefined);
+  assert.equal(fresh.offeredFor(s.current), undefined);
+  assert.deepEqual(s.current.page.selection, page);
+  assert.deepEqual(s.calls.slice(10).map(c => c.method), ["List", "Access"]);
+});
+
+test("search combines localized partial terms across fields and separates name prefixes from All Apps order", async t => {
+  const s = await session(t, useStoreInventory);
+  await s.calls[0].answer(inventory);
+  const catalog = prepareListings(s.current.inventory.sources[0], "x86_64", [
+    { ...entry("stable", "Retoucher les portraits"), name: "Éditeur 10", summary: "Ajuster les couleurs",
+      publisher: "Atelier Lumière", categoryLabel: "Photo et vidéo" },
+    { ...entry("stable", "Un autre éditeur", "org.example.Draw"), name: "Éditeur 2" },
+    { bundle: "app/org.example.Bare/x86_64/stable" },
+  ]);
+  const search = prepareSearch(s.current, [catalog], "fr");
+  const [ten, two, bare] = catalog.rowsFor(s.current);
+  assert.deepEqual(search.matchesFor(s.current, "  ÉDI   lumiÈr\tVIDÉ  portR coul  stu "), [ten]);
+  assert.deepEqual(search.matchesFor(s.current, "Éditeur"), [ten, two]);
+  assert.deepEqual(search.matchesFor(s.current, "org.example.ba"), [bare]);
+  assert.deepEqual(search.matchesFor(s.current, "undefined"), []);
+  assert.equal(bare.publisher, undefined);
+  assert.equal(bare.categoryLabel, undefined);
+  assert.deepEqual(search.matchesFor(s.current, "   "), [ten, two, bare]);
+  assert.deepEqual(search.allFor(s.current), [two, ten, bare]);
+  assert.equal(search.allFor(s.current), search.allFor(s.current));
+  assert.equal(s.calls.length, 1);
+});
+
+test("prefix priority spans sources without blending metadata or using the search branch for Look", async t => {
+  const s = await session(t, useStoreInventory);
+  await s.calls[0].answer({ ...inventory, sources: [source, { ...source, name: "other" }] });
+  const [first, second] = s.current.inventory.sources;
+  const a = prepareListings(first, "x86_64", [
+    { ...entry("stable", "Audio mixer"), name: "Wave", publisher: "Lake" },
+    { ...entry("beta", "Unlisted in search"), publisher: "River", categoryLabel: "Tools" },
+  ]);
+  const b = prepareListings(second, "x86_64", [
+    { ...entry("stable", "Music"), name: "Audio Mixer", publisher: "Sea" },
+  ]);
+  const search = prepareSearch(s.current, [a, b]);
+  const hits = search.matchesFor(s.current, "audio mix");
+  assert.deepEqual(hits.map(hit => [hit.source, hit.id]), [["other", id], ["store", id]]);
+  assert.deepEqual(search.matchesFor(s.current, "audio sea lake"), []);
+  assert.deepEqual(search.matchesFor(s.current, "river"), []);
+  assert.equal(s.calls.length, 1);
+  const hit = hits[1];
+  await s.select({ id: hit.id, offer: { source: hit.source } });
+  await s.calls[1].answer(listing);
+  assert.equal(a.offeredFor(s.current).publisher, "River");
+  assert.equal(a.offeredFor(s.current).categoryLabel, "Tools");
+  assert.equal(b.offeredFor(s.current), undefined);
+  assert.equal(search.matchesFor(s.current, "lake")[0], hit);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Look", "Access"]);
+});
+
+test("disagreeing publisher or category withholds both the row and the exact offer", async t => {
+  const s = await session(t, useStoreInventory);
+  await s.calls[0].answer(inventory);
+  await s.select(page);
+  await s.calls[1].answer(listing);
+  const record = { ...entry("beta", "Studio"), publisher: "Lake", categoryLabel: "Music" };
+  for (const change of [{ publisher: "Sea" }, { categoryLabel: "Audio" }]) {
+    const catalog = prepareListings(s.current.inventory.sources[0], "x86_64", [record, { ...record, ...change }, record]);
+    const search = prepareSearch(s.current, [catalog]);
+    assert.deepEqual(search.matchesFor(s.current, "studio"), []);
+    assert.deepEqual(search.allFor(s.current), []);
+    assert.equal(catalog.offeredFor(s.current), undefined);
+  }
+});
+
+test("search retires old, stale and disabled rows even with identical catalog paths and times", async t => {
+  const s = await session(t, useStoreInventory);
+  await s.calls[0].answer(inventory);
+  const prepare = text => prepareListings(s.current.inventory.sources[0], "x86_64", [entry("stable", text)]);
+  const old = prepare("old");
+  const search = prepareSearch(s.current, [old]);
+  assert.equal(search.matchesFor(s.current, "old").length, 1);
+  await act(() => s.current.refresh("store"));
+  assert.deepEqual(search.matchesFor(s.current, "old"), []);
+  assert.deepEqual(search.allFor(s.current), []);
+  await s.calls[1].answer({ step: "done", changed: true });
+  await s.calls[2].answer(inventory);
+  const fresh = prepare("fresh");
+  const replaced = prepareSearch(s.current, [old, fresh]);
+  assert.deepEqual(search.matchesFor(s.current, "old"), []);
+  assert.deepEqual(replaced.matchesFor(s.current, "old"), []);
+  assert.equal(replaced.matchesFor(s.current, "fresh").length, 1);
+  await act(() => s.current.reload());
+  await s.calls[3].answer({ ...inventory, sources: [{ ...source, state: "off" }] });
+  assert.deepEqual(replaced.allFor(s.current), []);
+  assert.deepEqual(prepareSearch(s.current, [prepare("disabled")]).matchesFor(s.current, "disabled"), []);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Refresh", "List", "List"]);
+});
+
+test("equivalent spellings of É match within text and lead by name without changing the listing", async t => {
+  const s = await session(t, useStoreInventory);
+  await s.calls[0].answer(inventory);
+  const catalog = prepareListings(s.current.inventory.sources[0], "x86_64", [
+    { ...entry("stable", "Un éditeur"), name: "Studio" },
+    { ...entry("stable", "Un e\u0301diteur", "org.example.Paint"), name: "Paint" },
+    { ...entry("stable", "", "org.example.One"), name: "Éditeur" },
+    { ...entry("stable", "", "org.example.Two"), name: "E\u0301diteur" },
+  ]);
+  const search = prepareSearch(s.current, [catalog], "fr");
+  const [studio, paint, one, two] = catalog.rowsFor(s.current);
+  for (const query of ["édi", "e\u0301di"]) {
+    assert.deepEqual(search.matchesFor(s.current, query), [one, two, studio, paint]);
+  }
+  assert.deepEqual(search.matchesFor(s.current, "edi"), []);
+  assert.equal(two.name, "E\u0301diteur");
+  assert.equal(two.id, "org.example.Two");
+  assert.equal(paint.description, "Un e\u0301diteur");
 });

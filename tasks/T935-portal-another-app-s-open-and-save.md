@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T19:33Z
+updated: 2026-12-23T20:09Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -117,3 +117,11 @@ Lean: 1
   - Not judged yet: FAT and exFAT, whose checks are in the kit workflow's volumes step, and the whole kit workflow on this head. On x86_64 this head ran only in the trial of both halves; the framework's own checks ran there one commit before.
 - 2026-12-23T19:33Z - x86_64 passes on the service's head 77361eedd (gh-51418619034), all but the step with dead and slow disks: that container has no FUSE. That step has run on arm64 only.
   - The head waits for the outside readers now; nothing else is under way on the service's half.
+- 2026-12-23T19:39Z - Read by the first outside reader; repairs are under way. The second reader is still at work.
+- 2026-12-23T19:40Z Read by an outside reader, repairs under way in both halves.
+- 2026-12-23T19:54Z The framework's half: read by two outside readers, the repairs are written (f7eadf24c). A hosted job compiles and checks them now; the check that each one fails without its repair comes after it.
+- 2026-12-23T20:03Z - The second outside reader is done too. The service's repairs for both are written, each with a check; unit tests and all checks pass on arm64 at cc1a51595, also confined by the unit's lines.
+  - The question to Files (`Alive`) now answers with a number instead of yes or no: the dialog is prepared, the person has it, or the choice is being handed over. Agreed between both halves, and on the page.
+  - Under way: all deliberate breaks on this head. Then one trial with the framework's repaired half.
+- 2026-12-23T20:09Z The framework's half compiled and its checks passed on Linux arm64 at f7eadf24c (hosted job gh-51424170083): core 332 of 332, files 60 of 60, the apps package 139 with 1 skipped, three times over, launches 194 passed and 4 not judged there.
+  - The branch is at 23078596c now, one unused import less. On it run the faults put back one at a time (gh-51427114962, gh-51427137266, gh-51427157522) and the same checks on x86_64 (gh-51427175912).

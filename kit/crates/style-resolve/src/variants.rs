@@ -37,10 +37,9 @@ pub(crate) fn path_of(layers: u32) -> Vec<&'static str> {
     path.sort_by_key(|p| rank(p));
     path
 }
-/// Whether a style has a part for these variants together: two component states, or two
-/// interaction states, have none.
+/// Whether a style has a part for these variants together: two interaction states have none.
 pub(crate) fn has_part(path: &[&str]) -> bool {
-    [2, 3].iter().all(|r| path.iter().filter(|p| rank(p) == *r).count() <= 1)
+    path.iter().filter(|p| rank(p) >= 3).count() <= 1
 }
 /// A text field's pseudo-element variants: the one property each may set, and where it goes.
 pub(crate) fn pseudo(p: &str) -> Option<(&'static str, &'static str)> {

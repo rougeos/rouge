@@ -53,3 +53,10 @@ pub(crate) fn window_size(content: ContentSize, window: (f32, f32), room: Option
     let around = ((window.0 - laid_out.0).max(0.0), (window.1 - laid_out.1).max(0.0));
     window_size_for(content, around, crate::min_size::current(), room)
 }
+
+/// The size a window is shown at that is to have `size`, on a screen that gives it `room`: within
+/// that, and never under its minimum.
+pub(crate) fn held_size(size: (f32, f32), room: Option<(f32, f32)>) -> (f32, f32) {
+    let size = ContentSize { width: size.0, height: size.1, is_proportional: false };
+    window_size_for(size, (0.0, 0.0), crate::min_size::current(), room)
+}

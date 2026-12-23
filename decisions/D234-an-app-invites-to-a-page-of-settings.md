@@ -17,7 +17,7 @@ specs:
 
 An app may show a button that opens Settings at the page for a setting, such as the default app for PDF files. Every installed app may do it, with no question first, and only on a press by the person. It opens the page and nothing more: the change is the person's own press inside Settings.
 
-**Status:** decided on 2026-12-23 by the owner. The way it is done, a link that Settings declares, was recommended with it and goes ahead (task T646). Not built yet.
+**Status:** decided on 2026-12-23 by the owner. The way it is done, a link that Settings declares, was recommended with it and goes ahead (task T646). An app can ask for a page since 2026-12-23; the Settings app that answers is not built yet.
 
 ## Context
 

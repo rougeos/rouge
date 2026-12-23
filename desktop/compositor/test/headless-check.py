@@ -4405,8 +4405,68 @@ def shapes(renderer, target, work):
         r1 = (byid(id5).get("shape") or {}).get("recomputes")
         check(r1 == r0 + 1, f"{name}: 10,000 sets then one commit: {r1 - r0} recompute (flood)")
 
+        # Buttons drawn disabled (T858): at the commit, at the place asked and in a server frame. The press
+        # on a disabled close still asks the client, which is what finds one that hangs; and one that
+        # does not answer has its buttons live again.
+        p6, id6 = new("55aa33")
+        for c in ("shape radius 10", "shape controls 10 20", "shape commit"):
+            p6(c)
+        w6 = byid(id6)
+        lit = (w6["x"] + 13, w6["y"] + 20)
+        disabled = lambda: (byid(id6).get("shape") or {}).get("disabled")
+        closes = lambda: int(p6("pings").split()[3])
+        was = wait_for(lambda: close(pixel(pic(), *lit), BUTTON), 5)
+        p6("shape disable 3")
+        held = disabled()
+        p6("shape commit")
+        dim = wait_for(lambda: close(pixel(pic(), *lit), DIMMED), 5)
+        check(was and held == [] and dim and disabled() == ["close", "minimize"],
+              f"{name}: set_disabled_controls: nothing before the commit ({held}), then close drawn disabled: {pixel(pic(), *lit)}, {disabled()} (disabled)")
+        c0 = closes()
+        click(*lit)
+        check(wait_for(lambda: closes() == c0 + 1, 3) and byid(id6), f"{name}: a press on a disabled close still asks the client, whose window stays (disabled)")
+        p6("decoration server")
+        p6("frame 300")
+        f6 = byid(id6)
+        bar = (f6["x"] + 8 + 3, f6["y"] - 14)
+        dim = wait_for(lambda: close(pixel(pic(), *bar), DIMMED), 5)
+        drawn = pixel(pic(), *bar)
+        c0 = closes()
+        click(*bar)
+        check(f6["decorated"] and dim and wait_for(lambda: closes() == c0 + 1, 3),
+              f"{name}: the same in a server frame: drawn {drawn}, and its press asks the client (disabled)")
+        time.sleep(1.1)
+        p6("freeze")
+        click(f6["x"] + 150, f6["y"] + 100)
+        stuck = wait_for(lambda: byid(id6).get("answering") is False, 3)
+        live = wait_for(lambda: not close(pixel(pic(), *bar), DIMMED), 3)
+        named = disabled()
+        p6("thaw")
+        back = wait_for(lambda: byid(id6).get("answering") and disabled() == ["close", "minimize"] and close(pixel(pic(), *bar), DIMMED), 3)
+        check(stuck and live and named == [] and back, f"{name}: while the client does not answer its close is drawn live: {named}, and disabled again once it does: {pixel(pic(), *bar)} (disabled)")
+        p6("shape disable 0")
+        p6("shape commit")
+        check(disabled() == [] and wait_for(lambda: close(pixel(pic(), *bar), BUTTON), 5), f"{name}: and live again when the client says so (disabled)")
+
+        # A window in our frame that asked for that alone, and then draws its own title bar: a shape with
+        # nothing in it, so no buttons, no drag region and square corners, but our resize band.
+        p7, id7 = new("5533aa")
+        beside = lambda: ask(ctl, {"cmd": "test_motion", "x": byid(id7)["x"] + 300 + 2, "y": byid(id7)["y"] + 100}).get("edges")
+        plain = beside()
+        for c in ("decoration server", "frame 300", "shape disable 1", "shape commit"):
+            p7(c)
+        framed = (byid(id7)["decorated"], (byid(id7).get("shape") or {}).get("disabled"))
+        for c in ("decoration", "frame 300"):
+            p7(c)
+        s7 = byid(id7)
+        own = s7.get("shape") or {}
+        check(plain == 0 and framed == (True, ["close"]) and not s7["decorated"] and beside() == 8
+              and [own.get(k) for k in ("radius", "drag", "controls", "disabled")] == [0, None, None, ["close"]],
+              f"{name}: a window in our frame that has a close disabled, then draws its own title bar: {framed} then {own}, its right edge {plain} then {beside()} (disabled)")
+
         # The bounds as protocol errors.
         for cmds, word in ((["shape radius 33"], "bad_radius"), (["shape drag-many 65"], "too_complex"),
+                           (["shape disable 4"], "bad_control"),
                            (["shape appearance 2"], "bad_appearance"), (["shape appearance 4294967295"], "bad_appearance"),
                            (["shape radius 1", "shape second"], "already_shaped")):
             pe, _ = new("777777", 100, 80)
@@ -8070,6 +8130,104 @@ def scale_after(renderer, target, work):
         finally:
             finish(comp, log, probes, sh)
 
+    # 7. T956: after a change every window lies whole in the usable part of
+    # the screen, or as much of it as its smallest size allows with its title
+    # bar in reach, and stays so once its client chooses its size again: a
+    # configure that asks for no size (the keyboard went to another window)
+    # makes one of our apps keep within its bounds, its smallest size first.
+    # A bar of 28 points at the top; at 2 the room is 640x372, a window's own
+    # bar included. Seen first as an app's window of 600x400 that ended at 584x400,
+    # 64 points of it below the screen.
+    BAR = 28
+    MIN, WIDE = "min=420x400", "min=700x200"
+
+    def whole(r, area):
+        """Its bar and its content inside the area."""
+        return bool(r) and inside((r[0], r[1] - BAR, r[2], r[3] + BAR), area)
+
+    def with_bar(scale="1"):
+        comp, ctl, cenv, log, sh = comp_at(("--scale", scale), shell=True)
+        sh(f"layer bar top 0 {BAR} cc0000 anchor=tlr exclusive={BAR}")
+        wait_for(lambda: usable(ctl)[1] == BAR, 5)
+        return comp, ctl, cenv, log, sh
+
+    def chosen_again(ctl, cenv, probes, pr, w):
+        """The window's size and place once its client has chosen again, and
+        the configure that made it."""
+        open_probe(ctl, cenv, probes, "toplevel 100 60 33aa55")
+        pr("frame 500")
+        said = pr("states")
+        return rect(byid(ctl, w["id"]) if w else None), said
+
+    # The window, how it was placed, and what is right at 2 (None: any place
+    # where it is whole, at its own size).
+    for what, size, flags, at, want in (
+            ("too tall for its smallest height", (640, 400), f" {MIN}", None, (0, 2 * BAR, 640, 400)),
+            ("too tall for its smallest height, moved by the person", (640, 400), f" {MIN}", (500, 300), (0, 2 * BAR, 640, 400)),
+            ("too wide for its smallest width", (800, 300), f" {WIDE}", None, (0, 2 * BAR + 8, 700, 300)),
+            ("as wide as the room, moved by the person", (640, 300), "", (500, 300), None),
+            ("a little narrower than the screen", (636, 300), "", None, None),
+            ("hung over the screen's corner by the person", (500, 300), "", (1000, 600), None)):
+        comp, ctl, cenv, log, sh = with_bar()
+        probes = []
+        try:
+            pr, w = open_probe(ctl, cenv, probes, f"toplevel {size[0]} {size[1]} 3355aa server within{flags}")
+            pr("frame 500")
+            if at:
+                moved_to(ctl, w, *at)
+            r0 = rect(byid(ctl, w["id"]) if w else None)
+            scale_to(ctl, [pr], 2)
+            r1, area = rect(byid(ctl, w["id"]) if w else None), usable(ctl)
+            r2, said = chosen_again(ctl, cenv, probes, pr, w)
+            scale_to(ctl, [pr], 1)
+            r3 = rect(byid(ctl, w["id"]) if w else None)
+
+            def right(r):
+                return r == want if want else whole(r, area) and r[2:] == size
+            check(r0 and r0[2:] == size and (not at or r0[:2] == at) and right(r1),
+                  f"{name}: a window {what}, {r0} at 1, is at 2 {r1}, {want or 'whole, at its size'} is right, in {area} (T956 fitted)")
+            check(right(r2) and said.endswith("size 0 0"),
+                  f"{name}: the same window once its client has chosen its size again ({said}): {r2}, {want or 'whole, at its size'} is right, in {area} (T956 chosen again)")
+            check(r0 and r3 == r0, f"{name}: the same window back at 1: {r3}, was {r0} (T956 back)")
+        finally:
+            finish(comp, log, probes, sh)
+
+    # Taken out of a mode at 2, and opened at 2: the same. One that opened
+    # maximized has no size of its own to go back to: two thirds of the room,
+    # its smallest height, centered. One opened at 2 keeps within the room it
+    # is told from its first frame, as our apps do: 8 points in on each side.
+    tall, wide = ("tall for its smallest height", f"640 400 3355aa server within {MIN}"), ("wide for its smallest width", f"800 300 3355aa server within {WIDE}")
+    for (too, line), how, flags, want in (
+            (tall, "maximized at the change, taken out after it", "", (0, 2 * BAR, 640, 400)),
+            (wide, "maximized at the change, taken out after it", "", (0, 66, 700, 300)),
+            (tall, "always maximized until after it", " maximized", (107, 2 * BAR, 426, 400)),
+            (wide, "always maximized until after it", " maximized", (0, 90, 700, 248)),
+            (tall, "opened after it", " bounds", (8, 2 * BAR, 624, 400))):
+        opened = how.startswith("opened")
+        comp, ctl, cenv, log, sh = with_bar("2" if opened else "1")
+        probes = []
+        try:
+            pr, w = open_probe(ctl, cenv, probes, f"toplevel {line}{flags}")
+            pr("frame 500")
+            r0 = rect(byid(ctl, w["id"]) if w else None)
+            if not opened:
+                if not flags:
+                    pr("maximize")
+                    pr("frame 500")
+                scale_to(ctl, [pr], 2)
+                pr("unmaximize")
+                pr("frame 500")
+            r1, area = rect(byid(ctl, w["id"]) if w else None), usable(ctl)
+            r2, said = chosen_again(ctl, cenv, probes, pr, w)
+            check(r1 == want and r2 == want,
+                  f"{name}: a window too {too}, {how}: {r1}, and {r2} once its client has chosen its size again ({said}); {want} is right, in {area} (T956 {how.split()[0]})")
+            if not opened and not flags:
+                scale_to(ctl, [pr], 1)
+                r3 = rect(byid(ctl, w["id"]) if w else None)
+                check(r0 and r3 == r0, f"{name}: the same window back at 1: {r3}, was {r0} (T956 maximized, back)")
+        finally:
+            finish(comp, log, probes, sh)
+
 
 def scale_cost(renderer, target, work):
     """T292 stage 2: what the shrink way costs, measured and not judged
@@ -9805,6 +9963,70 @@ def cut_error(rows, w, scale, which, seen, r, back):
     return round(worst)
 
 
+def buffer_format(renderer, target, work):
+    """T796: a window whose next buffer, of the same size and through shared
+    memory, has transparency where the last had none, or the reverse, is
+    drawn as its new buffer says.
+
+    What a see-through window looks like is read from a window that is
+    see-through from its first buffer. The opaque buffers' unused byte is 0:
+    read as an opacity, it would show what is behind them. A plain window
+    declares itself opaque as a whole, so that shows only where a rounded
+    window's corners are cut: there nothing is declared opaque."""
+    rt = os.path.join(work, renderer + "-buffer-format")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-format", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    BLUE, SEEN = (0x33, 0x55, 0xaa), over("80ffffff", BG)
+    OPAQUE, THROUGH = "repaint xrgb 003355aa", "repaint argb 80808080"
+    probes = []
+
+    def opened(rgb, radius):
+        pr = Probe(target, cenv)
+        probes.append(pr)
+        pr(f"toplevel 200 140 {rgb}")
+        if radius:
+            pr(f"shape radius {radius}")
+            pr("shape commit")
+        pr("frame 500")
+        return pr
+
+    def shown():
+        """A point in the body of the window, beside the pointer's arrow (the
+        window opens around it), and one inside its corner's square."""
+        w = window(ctl)
+        rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+        return pixel(rows, w["x"] + 50, w["y"] + 100), pixel(rows, w["x"] + 6, w["y"] + 6)
+
+    def judge(what, want):
+        wait_for(lambda: all(close(a, b) for a, b in zip(shown(), want)), 2, 0.1)
+        got = shown()
+        check(all(close(a, b) for a, b in zip(got, want)), f"{what}: its body and corner are {got}, want {want} (T796)")
+
+    try:
+        for radius, kind in ((0, "a plain window"), (12, "a rounded window")):
+            name = f"{renderer}: {kind}"
+            pr = opened("80ffffff", radius)
+            wait_for(lambda: close(shown()[0], SEEN), 2, 0.1)
+            through = shown()
+            check(close(through[0], SEEN) and not any(close(c, BLUE, 20) for c in through), f"{name}, see-through from its first buffer: {through}, its body {SEEN} (T796 control)")
+            pr(OPAQUE)
+            judge(f"{name}, see-through, then opaque", (BLUE, BLUE))
+            pr.close()
+            wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+            pr = opened("3355aa", radius)
+            judge(f"{name}, opaque from its first buffer", (BLUE, BLUE))
+            pr(THROUGH)
+            judge(f"{name}, opaque, then see-through", through)
+            pr(OPAQUE)
+            judge(f"{name}, then opaque again", (BLUE, BLUE))
+            pr.close()
+            wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
+
+
 def corners_any(renderer, target, work):
     """T377, T563: a window with a declared radius has the design's round
     corners whatever its buffer and the scale, on both painters: every pixel
@@ -9857,12 +10079,7 @@ def corners_any(renderer, target, work):
                 pr(line)
             k = 2 if scale == 1 else scale
             bw, bh = round(w * k), round(h * k)
-            # The buffer has a row more than is shown: Smithay's OpenGL ES
-            # renderer keeps a surface's texture for a buffer of the same
-            # size, and with it whether it has alpha, so a translucent
-            # buffer after the first, opaque one would be drawn opaque
-            # (seen in T563; not ours, and not what is judged here).
-            pr(f"view 0 0 {bw} {bh} {w} {h} {bw} {bh + 1}" if view else f"rescale {math.ceil(scale)}")
+            pr(f"view 0 0 {bw} {bh} {w} {h} {bw} {bh}" if view else f"rescale {math.ceil(scale)}")
             if material:
                 pr(f"material win rects 0 0 {w} {h} 0")
                 pr("material win commit")
@@ -11115,6 +11332,67 @@ def first_place(renderer, target, work):
             p.close()
         stop(comp, log)
         listener.close()
+
+
+def own_size(renderer, target, work):
+    """T983: a size a client gives its own window lasts, also once a person
+    has resized the window or it was taken out of maximized. The size it was
+    given then stays in its configures only while it has it: a configure sent
+    for another reason (the keyboard comes or goes) does not take it back."""
+    rt = os.path.join(work, renderer + "-own-size")
+    os.mkdir(rt, 0o700)
+    name = renderer
+    comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-own", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, ("--no-shell-folders",))
+    probes = []
+
+    def win(i):
+        w = next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == i), None)
+        return w and (w["x"], w["y"], w["width"], w["height"])
+
+    def opened(line):
+        before = {w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"]}
+        pr = Probe(target, cenv)
+        probes.append(pr)
+        pr(line)
+        return pr, next(w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in before)
+
+    try:
+        for how, given in (("resized by the person", (360, 240)), ("taken out of maximized", (300, 200))):
+            pr, i = opened("toplevel 300 200 3355aa")
+            x, y, _, _ = win(i)
+            if given == (360, 240):
+                ask(ctl, {"cmd": "test_button", "x": x + 100, "y": y + 100, "state": "press"})
+                pr("serial")
+                pr("resize 10")
+                ask(ctl, {"cmd": "test_motion", "x": x + 160, "y": y + 140})
+                pr("frame 500")
+                ask(ctl, {"cmd": "test_button", "x": x + 160, "y": y + 140, "state": "release"})
+            else:
+                pr("maximize")
+                pr("frame 500")
+                pr("unmaximize")
+            pr("frame 500")
+            # The keyboard goes to another window: the size it was given.
+            other, _ = opened("toplevel 60 60 aa5533")
+            pr("frame 500")
+            r = win(i)
+            check(r and r[2:] == given, f"{name}: a window {how} is as it was given, {given}, once the keyboard has left it: {r} (T983 given)")
+            # Its client's own size, then the keyboard comes back.
+            pr("buffer 240 160")
+            other.close()
+            probes.remove(other)
+            wait_for(lambda: any(w["id"] == i and w["focused"] for w in ask(ctl, {"cmd": "windows"})["windows"]), 3)
+            pr("frame 500")
+            said, r = pr("states"), win(i)
+            check(r and r[2:] == (240, 160) and said.endswith("size 0 0"),
+                  f"{name}: a window {how}, then given 240x160 by its own client, keeps that when the keyboard comes back: {r}, the configure {said} (T983 own size)")
+            pr.close()
+            probes.remove(pr)
+            wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
 
 
 def toolkits(renderer, target, work):
@@ -12668,9 +12946,8 @@ def popup_keyboard(renderer, target, work):
                   f"{renderer}: a press outside that menu dismisses it ({d1 - d0} of 1): {kf1}, grabs {g1}, gone {bool(left)} (T683)")
         a("popup-hide")
         # What the compositor logged meanwhile: nothing above information
-        # but the library's own line for such a commit (docs/upstream.md),
-        # and the event loop's for a source taken out in the same turn as its
-        # event came: that event is dropped, which is what is wanted (hosted
+        # but the event loop's line for a source taken out in the same turn as
+        # its event came: that event is dropped, which is what is wanted (hosted
         # run 51341671554 had it here). It comes from the frame callbacks'
         # timer; branch kit/t683-removed-source has that timer end by itself.
         # When it is on main, this allowance goes: such a line is then news.
@@ -12678,11 +12955,8 @@ def popup_keyboard(renderer, target, work):
         with open(log.name, errors="replace") as f:
             f.seek(log_at)
             loud = [ln.strip() for ln in f if " ERROR " in ln or " WARN " in ln]
-        known = [ln for ln in loud if ln.endswith("surface missing from known popups")]
-        other = [ln for ln in loud if ln not in known and "calloop::loop_logic: Received an event for non-existent source" not in ln]
+        other = [ln for ln in loud if "calloop::loop_logic: Received an event for non-existent source" not in ln]
         check(not other, f"{renderer}: nothing else is logged as an error or a warning by it: {other} (T683)")
-        print(f"    NOTE {renderer}: the library logged a hidden popup's bare commit {len(known)} times"
-              + ("" if known else ": no longer, so its row in docs/upstream.md can go") + " (T683)", flush=True)
 
         # 6. The app gone with its menu open (no destroy request: the
         # connection closed), a menu shown again on a hidden one's surface
@@ -16520,15 +16794,19 @@ STEP_SECONDS = {
     "modes": (138, 138), "painter": (49, 53), "painter_front": (11, 12), "stuck": (51, 51), "scale_follow": (31, 31),
     "scale_follow_review": (28, 28), "cursor_pictures": (50, 51), "cursors": (26, 26), "scale_review": (21, 22), "scale_ways": (22, 23),
     "shape_review": (17, 17), "scale_cost": (18, 12), "pieces_review": (11, 12), "server_frames": (11, 12),
-    "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (7, 8), "scales": (7, 7),
+    "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (12, 13), "scales": (7, 7),
     "session_ready": (5, 6), "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (8, 9), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
-    "popup_grabs": (2, 2), "popup_parents": (1, 1), "control_file": (1, 2), "display_props": (1, 1), "faults": (1, 1), "scale_after": (6, 7),
+    "popup_grabs": (2, 2), "popup_parents": (1, 1), "control_file": (1, 2), "display_props": (1, 1), "faults": (1, 1), "scale_after": (15, 15),
+    # T983: on a hosted arm64 runner (gh-51415848365).
+    "own_size": (2, 2),
     # T879: on a hosted arm64 runner (gh-51373118699).
     "bar_menus": (20, 20),
     # T563: 10.3 s pixman, 16.0 s gles on run 51350580473 (five compositors,
     # and two more on gles; most of it pictures decoded).
     "corners_any": (11, 17),
+    # T796: the time of run 51424252725 without what its failures waited.
+    "buffer_format": (2, 2),
     # T377, T563: 12.0 s pixman, 12.7 s gles on the same run; the surface left
     # out of the scene and the third stack since, about 8 s (4.2 of them waits).
     "corners_review": (20, 21),
@@ -16689,7 +16967,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there, kept_awake]
+    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there, kept_awake]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:

@@ -36,6 +36,98 @@ Each entry says what changed, and one of:
   - Each kind has a name in the session's language and its endings. The web and mail are in groups of their own.
   - They only read. Nothing saves a choice yet.
   - Build the native module again.
+- **New. Which links lead to a folder inside the person's home: `linkedFolders` in `@rouge-kit/fs`**
+  (T976; [packages/fs/README.md](../packages/fs/README.md)). `linkedFolders(directory, names,
+  { within, signal })` answers for up to 256 links of an open folder. Linux only: on macOS every answer
+  is `unknown`.
+  - `folder` comes with `path`, its real place from `within` down. `other`, `missing`, `unknown` and
+    `invalidName` lead nowhere.
+  - The answer is for the look of a row. When the person goes through the link, ask again for that one
+    name and open the `path` of that answer, following no link.
+  - A disk that does not answer delays a call by two seconds once, and later calls not at all.
+- **New. One program can show several shell surfaces** (T808; [shell-surfaces.md](shell-surfaces.md),
+  "Several surfaces"). For the desktop's own parts; an app with a window sees no difference.
+  - Mount as many `<ShellSurface>` as you want, each with its own name, level, size, pointer, keyboard,
+    menus and `display`. One that changes draws nothing in the others.
+  - Unmounting one closes it. It used to be hidden and kept.
+  - `onClose` is now called when the surface's display goes away. It never was.
+  - A new `name`, or a `keyboard` changed to or from `onPress`, now takes effect at once. It used to
+    wait for the next start.
+  - `display` takes a display's name. It used to give the main display whatever the name.
+  - `useDisplayScale` gives the scale of the display the component's own surface is on.
+  - A listener for keys (`addKeyListener`) hears those of every surface. Pass it
+    `useContext(SurfaceContext)` to hear only those typed in the component's own.
+- **Note. A password field needs no group around it to be named** (T984). A screen reader is given the
+  field's own `label`, as for any field. The inspect interface's `tree`, which checks read, left it
+  out and has it now. A group you put around one only for its name can go: with it the name is said
+  twice.
+- **Act. A bundle says which framework interface it was built for, and is refused without it** (T427;
+  [interface-number.md](interface-number.md)). `kit-react build` writes the first line; the launcher
+  reads it before anything of the app runs.
+  - Build an app again once: a `dist/app.mjs` from before ends its start with "the app is too old,
+    build it again with kit-react build". Development mode is as it was.
+  - A script that makes a bundle by itself puts `interfaceLine()` of `@rouge-kit/cli/interface-line`
+    first.
+  - A change of a prop, an event, a request, a native function or a `KIT_` variable that a bundle
+    reads now changes a list in `kit/packages/cli/interface`. The check that fails says which command
+    writes it.
+- **New. Alt+Left and Alt+Right run Back and Forward outside macOS** (T548;
+  [commands.md](commands.md), "The mouse's back and forward buttons"). They are in
+  `STANDARD_ALTERNATES`. A field that has the focus keeps them, to move by a word. The key shown in
+  a menu stays `Mod+[`.
+  - **Act**, in an app that spreads `STANDARD_ALTERNATES`: its commands must include `Back` and
+    `Forward`, as `STANDARD_COMMANDS` does, or the table is refused as it loads.
+  - An app that names its keys one by one adds the two entries to its alternates.
+- **New. A window opens at the size the person left it: `<Window initialSize onResizeEnd>`** (T565;
+  [app-structure.md](app-structure.md), "A window that opens at the size it kept").
+  - `onResizeEnd={size => …}` gives the size once, when the person lets go of the window's edge. Keep
+    it in the app's database, by window, and give it back as `initialSize`.
+  - It goes over `initialContentSize` and `kit.size`, and is held to the screen and the smallest size.
+  - The template does it: `useWindowSize.ts` and `appWindow.tsx`.
+- **New. A window whose first frame already has what was made at the size it is shown** (T865;
+  `packages/react/src/viewSize.ts`). `useViewSize` in a `<Window isLoading>` has its size before the
+  window is shown, and `useDisplayScale` its scale. So an app that makes a picture for them has the
+  rest of the 150 ms to finish it and take `isLoading` away: the first frame holds the picture.
+  - With `initialContentSize` the size is the one the window opens at, and the only one told.
+  - Nothing to change in an app that follows no size, or whose window is not loading: a view added to
+    an open window still has its size one render later. Past the 150 ms the window opens on its
+    loading state, as before.
+  - Our compositor says the display's scale in time. Where it comes after the first frame, the picture
+    is asked for once more, at the right one.
+- **New. A screen reader follows the arrows in a menu** (T535). A `Menu`, a `MenuBar`, a `ContextMenu`
+  and a `Select` tell it which row is highlighted, in every window. Nothing to change in an app.
+  - A list of your own whose rows take no focus does the same with `aria-activedescendant`, on the
+    element that has the focus: the `testID` of the active row.
+  - A list that has no focus of its own, as a submenu has none, gives its active row `readerFocus`.
+
+- **Fixed. Text with `select-text` shows what is selected** (T187; [caret.md](caret.md), "Text that is
+  not a field"). It was selected and copied before, but its highlight was white, so on a light surface
+  nothing was seen. It is now the selection color of the fields. Nothing to change in an app;
+  `selection:bg-*` on the text gives it another color.
+- **New. A table can say which rows it opens** (T1001; [lists.md](lists.md), "A row for assistive
+  technology"): `isOpenable={(row) => row.isFolder}` beside `onOpen`. The other rows are selected as
+  before; a double press on them opens nothing, and a screen reader is not offered Open there. Left
+  out, every row opens. An app that returned early from `onOpen` for some rows can say it here instead.
+- **Fixed. Open asked by a screen reader while a name is edited does nothing** (T1001). It changed the
+  selection and called `onOpen` with the draft still open.
+- **New. Two component states can be written together** (T971;
+  [packages/style/README.md](../packages/style/README.md), "What a class means here").
+  `open:selected:bg-raised` draws while the element is both open and selected. It wins over what
+  `open:` or `selected:` alone says of the same property, wherever each is written. Such a class was
+  accepted before and never drawn; none was written on `main`. Two interaction states
+  (`hover:focus:`) are still an error.
+- **Note. A value in a message cannot reorder the text around it** (T171; `packages/intl/README.md`).
+  Nothing to change in an app. It is for a name that a person or another program chose.
+  - The characters that open or close a direction are taken out of a text value.
+  - A value with right-to-left text in it stands in an isolate: "עדה: 3" keeps its order in English.
+    So the text of such a message (`` t.string`…` ``, `String(msg)`) holds U+2068 and U+2069, which
+    draw nothing. Search or compare the value itself, not the message made from it.
+  - A text given for a plural's number counts as a number only when it is written as one. An empty
+    text counted as 0.
+- **New, for a Rust program with no window: `kit-intl`** (T171;
+  [crates/intl/README.md](../crates/intl/README.md)). A system service says what happened as an id
+  and values, and the program that shows it finds the text in the person's languages. The same
+  message gives the same id and the same text as in TSX.
 - **Changed. What a shell surface draws appears and leaves at once, as in a window** (T808). For the
   desktop's own parts; an app with a window sees no difference. An element with no motion of its own
   faded in and out over 0.3 s there, though nothing asked for it. Where you want that, ask for it:
@@ -62,6 +154,19 @@ Each entry says what changed, and one of:
     which now has both: a table refuses an id declared twice. On `main` only Files declares its own,
     and it does not spread them.
   - A sideways swipe on a touchpad does not run them yet.
+- **Note. `CutTextTooltip` changes nothing in the layout around it** (T957). Its own size
+  counted as none, so the names in a popover sized by its content had no height, and a name in a row
+  sized by its content no width. It now has its content's size, both ways.
+  - A fixed height or width given to its parent only for this can go.
+  - Around content that fills its room and scrolls, let it fill too: `className="grow min-h-0"`.
+    `Table` and `List` do it by themselves.
+- **Note. A built app whose first render throws ends, and says why** (T306;
+  [threads.md](threads.md), "When a built app's first render fails"). It stayed as a process with no
+  window, and took every later launch without showing anything. Now it writes one line with the error
+  and exits with status 1; so does an app that fails before its first render, in something it awaits.
+  - An error once the window is on screen is only logged, as before.
+  - An app that runs without a window ends too when it fails with no window on screen, and its unit
+    starts it again. To go on after a part's error, catch it with an error boundary.
 - **Note. A list or a table sends only the rows that show something else** (T926;
   [lists.md](lists.md), "A template list: rows the core builds"). `List` and `Table` took an item for
   changed when it was another object, so an app that maps its rows at each render sent the whole list
@@ -187,8 +292,9 @@ Each entry says what changed, and one of:
 - **Note. `completedBytes` of `copyWithoutReplacing` counts what reached the disk, not what was
   written** (T847; [packages/fs/README.md](../packages/fs/README.md)). On a slow stick it grows at the
   stick's speed, and `finalizing` is short.
-  - It grows in steps and can stand still for a second or more. Take a speed over a second or more,
-    never between two calls.
+  - It grows in steps that follow the disk's speed (T914). Where the disk writes 5 MB a second or more,
+    it stands still for about half a second at most. Take a speed over a second or more, never between
+    two calls.
   - On macOS and in a container's own layers it is as before: keep showing `finalizing` as a wait.
 - **New. A question before a quit cuts work short: `setUnfinishedWork({ summary, onQuitRequest })`
   and `quit()`** (T858; [app-structure.md](app-structure.md), "Work under way").
@@ -208,7 +314,7 @@ Each entry says what changed, and one of:
   - The person's close does nothing and `onClose` is not called, until the app says true again. A quit
     and the session's end go past it.
   - An app that has stopped answering has no say: its window can be closed.
-  - On a Mac the buttons are grey. Our compositor still draws them live; that comes later.
+  - The two buttons are drawn disabled, on a Mac and by our compositor.
   - A drawn `WindowFrame` takes the same two props and shows the two controls disabled.
 - **New. A list can show a given row at its top** (T874; [lists.md](lists.md), "A row at the list's top").
   `native.show(list, { top: key })` makes a template list's row, such as a section's header, the first
@@ -265,7 +371,7 @@ Each entry says what changed, and one of:
 - **New. A menu opens out of a shell surface** (T879; [shell-surfaces.md](shell-surfaces.md), "Menus"). A
   `Menu`, a `MenuBar` or a `ContextMenu` in a `<ShellSurface>` opens in a surface of its own, under a
   bar of any height, and has the keyboard while it is open, though the bar never takes it. Nothing
-  is written differently from a window. A screen reader does not read such a menu yet.
+  is written differently from a window.
 - **New. An accessible description: `aria-description`** (T544; [component-style.md](component-style.md),
   "Names and descriptions"). A longer text that a screen reader offers after the name, on any element.
   - An empty state, a notice or a card is named by its title (`aria-label`) and described by its
@@ -496,7 +602,7 @@ Each entry says what changed, and one of:
   - `{ width, height }` in points, of an element that the same component draws and names by `ref`. The
     component renders again when the size changes, and not for a move or a scroll.
   - `undefined` means "not laid out yet" and nothing else. So it is in the first render; the real size
-    comes one render later, and the first frame is drawn without it. An off-screen picture is rendered
+    comes one render later, and the first frame is drawn without it unless the window waits (above). An off-screen picture is rendered
     once, before its layout, so there it is always `undefined`.
   - In a window that opens at its document's size (`initialContentSize`) the first size is the one it
     opens at, never one from before.

@@ -1,19 +1,23 @@
 #!/usr/bin/env python3
-"""A window that makes its picture at the size it is shown (`useViewSize` in a
+"""The first frame of a window that makes its picture at the size it is shown (`useViewSize` in a
 `<Window isLoading>`, T865). The app (app/firstSize.tsx) follows the size of its box and makes a
 picture of that size, which takes 20 ms; it is loading until then. For a window at the app's first
 size (`fill`), at its document's (`document`) and at what the screen has room for (`big`; `late`: the
-same, the document's size read 40 ms after the first render and the box there from then on):
+same, the document's size read 40 ms after the first render and the box there from then on), or at the
+size the person left it, over its document's (`kept`, T565):
 
-- `first-size.told.*`: the app was told one size, its box's as shown: never the one the window had
-  before it took its document's.
+- `first-size.first.*`: the first frame drawn holds the picture, not the loading state. FAIL where
+  the app is told its size only once the window is drawn.
+- `.told.*`: the app was told one size, its box's as shown: never the one the window had before it
+  took its document's.
 - `.made.*`: one picture was made, at the display's scale: on our compositor, at 1.5 and 2, which
   says the scale before the first frame. In the session's own compositor (sway) and on macOS the
   pictures and their scales are printed, not judged: where the scale comes later, a second is made.
 - `.window.*` (our compositor): every frame of the window has one size.
 
 Our compositor's binary as for the painter's check (painter.py); without one an UNJUDGED line,
-except on arm64 in the workflow, where a missing one is a FAIL. Exit status: the number of failures."""
+except on arm64 in the workflow, where a missing one is a FAIL. The workflow's macOS job runs the
+first three (with KIT_ADDON). Exit status: the number of failures."""
 import json, os, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -26,7 +30,8 @@ from kitapp import App, find  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "firstSize.mjs")
 KIT_SECTION = {"id": "com.rougeos.test.FirstSize", "size": [920, 620], "minSize": [500, 320], "titleBar": "hidden"}
-DOCUMENTS = {"fill": "", "document": "864x540", "big": "6000x4000", "late": "6000x4000"}
+DOCUMENTS = {"fill": "", "document": "864x540", "big": "6000x4000", "late": "6000x4000", "kept": "864x540"}
+KEPT = {"kept": "800x500"}
 KNOWN_MS = {"late": "40"}
 NEAR = 0.05
 
@@ -61,7 +66,7 @@ def run(work, case, painter, where, env, scale, windows=None):
         json.dump({"name": "first-size", "private": True, "kit": KIT_SECTION}, f)
     out, rec = os.path.join(folder, "out.jsonl"), os.path.join(folder, "frames.jsonl")
     a = App(bundle=BUNDLE, size=None, painter=painter, cwd=folder,
-            env={"FIRST_SIZE_OUT": out, "FIRST_SIZE_DOCUMENT": DOCUMENTS[case], "FIRST_SIZE_KNOWN_MS": KNOWN_MS.get(case, "0"), "KIT_SCROLL_RECORD": rec,
+            env={"FIRST_SIZE_OUT": out, "FIRST_SIZE_DOCUMENT": DOCUMENTS[case], "FIRST_SIZE_KNOWN_MS": KNOWN_MS.get(case, "0"), "FIRST_SIZE_KEPT": KEPT.get(case, ""), "KIT_SCROLL_RECORD": rec,
                  "KIT_SCROLL_RECORD_KEYS": "fs-loading,fs-picture", "KIT_NEW_INSTANCE": "test", "KIT_TRACE_LAUNCH": "1",
                  **({"WAYLAND_DEBUG": "client"} if windows else {}), **env})
     try:
@@ -76,7 +81,7 @@ def run(work, case, painter, where, env, scale, windows=None):
         told = [l["size"] for l in said if l["what"] == "render" and l["size"]]
         pictures = [l for l in said if l["what"] == "picture"]
         trace = [l.strip()[-160:] for l in open(a.err_path, errors="replace") if '"trace-launch"' in l][-6:]
-        print(f"MEASURE first-size.first.{name}: drawn frames held {frames}, the app {json.dumps(said)}, {trace}", flush=True)
+        check(f"first-size.first.{name}", frames[:1] == ["picture"], {"frames": frames, "app": said, "trace": trace})
         check(f"first-size.told.{name}", bool(told) and all(near(t, box) for t in told), {"told": told, "box": box})
         made = [[l["size"], l["scale"]] for l in pictures]
         if scale is None:

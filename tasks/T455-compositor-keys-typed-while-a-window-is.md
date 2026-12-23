@@ -5,7 +5,7 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T18:43Z
+updated: 2026-12-23T19:56Z
 blocked: the launcher (T143): it is built with it and not before
 ---
 
@@ -52,3 +52,7 @@ Design first. It touches who gets keystrokes, so it is read by both outside read
 - 2026-12-23T18:30Z blocked: the launcher (T143): it is built with it and not before
 - 2026-12-23T18:30Z Head 33322f89d. A correction: whether the coordinator has read the whole page already is not known to me, so the page and the block no longer say that it has not.
 - 2026-12-23T18:43Z Read in full by the coordinator and accepted as it is (#7744). The page lands on main. The first landing goes in as the launcher's second commit (T972); the queue after both outside readers.
+- 2026-12-23T19:41Z The first landing is written, on kit/t455-hold, on top of the launcher's key (T972): nobody has the keyboard from the shell's press that opens an app until its window, 5 s at most, and what is typed is dropped.
+  - Its first compile and checks are running. The queue comes after both outside readings.
+- 2026-12-23T19:56Z First run (gh-51421604355): 281 unit tests pass, and the new step passes with both renderers. Two things to repair, both done: an import that nothing used, and one older check of the activation tokens.
+  - That check typed a key into a window right after the bar's press. By this rule the key now reaches nobody, so the check ends the wait with Escape first. The second run is going.

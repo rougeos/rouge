@@ -67,8 +67,8 @@ use smithay::{
                 WlrLayerShellState,
             },
             xdg::{
-                PopupSurface, PositionerState, ShellClient, ToplevelSurface, XDG_POPUP_ROLE, XdgPopupSurfaceData, XdgShellHandler,
-                XdgShellState, XdgToplevelSurfaceData,
+                PopupSurface, PositionerState, ShellClient, SurfaceCachedState as XdgSurfaceCachedState, ToplevelSurface,
+                XDG_POPUP_ROLE, XdgPopupSurfaceData, XdgShellHandler, XdgShellState, XdgToplevelSurfaceData,
                 decoration::{XdgDecorationHandler, XdgDecorationState},
             },
         },
@@ -103,6 +103,9 @@ pub struct WinData {
     /// configure until the client acknowledges one carrying it carries it
     /// too (one held back included); then the size before comes back.
     pub fit: Option<(Size<i32, Logical>, PendingSize)>,
+    /// The size its configures ask for (a person's resize, the size back
+    /// from maximized), once its client has had it (`size_left`, T983).
+    pub taken: PendingSize,
     /// Its size when the compositor placed it (`place`; the fitted size
     /// when it was asked for one), and whether the person has moved or
     /// resized it since: a window nobody moved or resized is placed again
@@ -817,7 +820,7 @@ impl Comp {
 
     /// Where new windows go: the usable area, or the output when the
     /// usable area is shorter than a bar and a point (N8 C).
-    fn place_area(&self) -> Rectangle<i32, Logical> {
+    pub(crate) fn place_area(&self) -> Rectangle<i32, Logical> {
         let u = self.usable_rect();
         if u.size.w < 1 || u.size.h < crate::decorations::BAR + 1 { self.output_rect() } else { u }
     }
@@ -836,22 +839,38 @@ impl Comp {
     /// The size a new window too big for the place area is asked to take
     /// (T299), None when it fits: each side on its own, a side that fits
     /// kept, one that does not the area's less `FIT_MARGIN` at each end
-    /// (the bar counted in the height).
+    /// (the bar counted in the height), but never less than the smallest
+    /// size its client said it takes.
     fn first_fit(&self, window: &Window) -> Option<Size<i32, Logical>> {
-        self.fit_size(crate::shape::geometry(window).size, Self::bar_of(window))
+        self.fit_size(window, crate::shape::geometry(window).size)
     }
 
-    /// The size a window of `size` with a bar of `bar` points is fitted to
-    /// in the place area (`first_fit`'s rule), None when it fits.
-    pub(crate) fn fit_size(&self, size: Size<i32, Logical>, bar: i32) -> Option<Size<i32, Logical>> {
+    /// The smallest size a window's client said it takes
+    /// (xdg_toplevel.set_min_size); 0 on a side it said nothing of. The
+    /// client's numbers, bounded as its geometry is (`shape::sane_rect`).
+    pub(crate) fn smallest_of(window: &Window) -> Size<i32, Logical> {
+        let said = window.toplevel().map_or_else(Size::default, |t| {
+            with_states(t.wl_surface(), |s| s.cached_state.get::<XdgSurfaceCachedState>().current().min_size)
+        });
+        crate::shape::sane_rect(Rectangle::new(Point::default(), said)).size
+    }
+
+    /// The size `window`, were it of `size`, is fitted to in the place area
+    /// (`first_fit`'s rule), None when it fits. Asked for less than its
+    /// smallest size, an app may take that once and go back to its smallest
+    /// at its next choice, below the screen (T956); so it is not asked, and
+    /// what of it does not fit is past the area's far edge.
+    pub(crate) fn fit_size(&self, window: &Window, size: Size<i32, Logical>) -> Option<Size<i32, Logical>> {
+        let (bar, min) = (Self::bar_of(window), Self::smallest_of(window));
         let out = self.place_area();
         let fits_w = size.w <= out.size.w;
         let fits_h = size.h.saturating_add(bar) <= out.size.h;
         if fits_w && fits_h {
             return None;
         }
-        let w = if fits_w { size.w } else { out.size.w.saturating_sub(2 * FIT_MARGIN).max(1) };
-        let h = if fits_h { size.h } else { out.size.h.saturating_sub(2 * FIT_MARGIN).saturating_sub(bar).max(1) };
+        // Never larger than it is.
+        let w = if fits_w { size.w } else { out.size.w.saturating_sub(2 * FIT_MARGIN).max(min.w).min(size.w).max(1) };
+        let h = if fits_h { size.h } else { out.size.h.saturating_sub(2 * FIT_MARGIN).saturating_sub(bar).max(min.h).min(size.h).max(1) };
         Some((w, h).into())
     }
 
@@ -924,7 +943,7 @@ impl Comp {
     fn place_at_sized(&mut self, window: &Window, step: Option<i32>, size: Size<i32, Logical>) -> Point<i32, Logical> {
         let out = self.place_area();
         let bar = Self::bar_of(window);
-        let fit = self.fit_size(size, bar);
+        let fit = self.fit_size(window, size);
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             d.borrow_mut().placed_size = Some(fit.unwrap_or(size));
         }
@@ -957,6 +976,17 @@ impl Comp {
         let bar = if crate::decorations::frame_asked(tl) { crate::decorations::BAR } else { 0 };
         let within = |side: i32| side.saturating_sub(2 * FIT_MARGIN);
         (within(out.w).max(1), within(out.h).saturating_sub(bar).max(1)).into()
+    }
+
+    /// A window told its room anew, with its next configure. Never less than
+    /// `size`, the one a change of scale leaves it with, which may reach the
+    /// area's edges: told less, an app that keeps within its bounds would
+    /// shrink at the next configure that asks for no size (T956).
+    pub(crate) fn tell_room(&self, window: &Window, size: Size<i32, Logical>) {
+        if let Some(tl) = window.toplevel() {
+            let room = self.room_told(tl);
+            tl.with_pending_state(|s| s.bounds = Some((room.w.max(size.w), room.h.max(size.h)).into()));
+        }
     }
 
     /// A popup's parents are walked by the compositor, at most
@@ -1918,6 +1948,27 @@ fn fit_acked(w: &Window, tl: &ToplevelSurface, acked: PendingSize) {
     }
 }
 
+/// At a window's commit: once its client has had the size it was given (a
+/// person's resize, the size back from maximized) and has left it for one of
+/// its own, the configures to come ask for none. The size given would else
+/// stay in each of them, and the next one, sent for another reason (the
+/// window is no longer active), would undo the client's choice (T983). Not
+/// judged during a resize, nor before every configure is acknowledged: a
+/// client on its way to the size it was given has not left it.
+fn size_left(w: &Window) {
+    let (Some(tl), Some(d)) = (w.toplevel(), w.user_data().get::<RefCell<WinData>>()) else { return };
+    let mut d = d.borrow_mut();
+    let (given, resizing) = tl.with_pending_state(|s| (s.size, s.states.contains(xdg_toplevel::State::Resizing)));
+    if given.is_none() || crate::mode::mode_of(w) != crate::mode::Mode::Normal {
+        d.taken = None;
+    } else if given == Some(w.geometry().size) {
+        d.taken = given;
+    } else if d.taken == given && d.fit.is_none() && !resizing && crate::mode::outstanding(tl) == 0 {
+        d.taken = None;
+        tl.with_pending_state(|s| s.size = None);
+    }
+}
+
 /// The connection a window's client has.
 pub fn client_id(w: &Window) -> Option<ClientId> {
     w.toplevel()?.wl_surface().client().map(|c| c.id())
@@ -2059,6 +2110,7 @@ impl CompositorHandler for Comp {
                 if has_buffer(surface) {
                     self.map_if_ready(&window);
                     self.mode_commit(&window);
+                    size_left(&window);
                 } else {
                     unmapped = self.unmap_window(&window);
                 }
@@ -2595,7 +2647,7 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default(), fit: None, placed_size: None, touched: false, home: None, attention: false, unasked: false }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default(), fit: None, taken: None, placed_size: None, touched: false, home: None, attention: false, unasked: false }));
         self.unmapped.push(window);
     }
 

@@ -74,7 +74,7 @@ const HOLD_BOUND: Duration = Duration::from_millis(500);
 /// For an app that runs without a window, the window closes and the process goes on: the app is
 /// told (`windowclosed`), and no `closing` comes (docs/app-structure.md, "An app that runs without
 /// a window"); if its thread has ended, the process ends with the window
-/// ([`crate::busy::end_without_app`]). While it has work under way the close is held first
+/// ([`crate::busy::window_gone`]). While it has work under way the close is held first
 /// ([`hold_close`]).
 ///
 /// For any other: noted, and made a quit, or a question while it has work under way
@@ -114,9 +114,7 @@ pub(crate) fn close_requested(_: &mut Host, tx: &mut Tx) -> CloseResponse {
 fn closed_by_person(hold: Option<Hold>) {
     WINDOW_OPEN.store(false, Ordering::Relaxed);
     crate::trace_window("closed-by-person", &format!(r#""connected":{}"#, crate::connected()));
-    if crate::busy::gone() {
-        crate::busy::end_without_app();
-    }
+    crate::busy::window_gone();
     // Held until the app's thread connects, when it has not yet (launches.rs).
     crate::launches::send_or_hold(Event::WindowClosed { hold });
 }
