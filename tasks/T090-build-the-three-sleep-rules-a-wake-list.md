@@ -5,7 +5,7 @@ status: queued
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-17T22:06Z
+updated: 2026-12-23T11:38Z
 ---
 
 ## Goal
@@ -26,3 +26,10 @@ Rule 3 and rule 1 need nothing from the desktop; rule 2 needs to know about inpu
 - [ ] Rule 1: after start-up only the listed devices hold the right to wake, per machine profile; checked on the lab desktop with the remote keyboard that woke it
 - [ ] Rule 2: a wake with no input returns to sleep after the chosen time; the time and the exceptions written in spec 22
 - [ ] Spec 22 says what was built
+
+## Log
+
+- 2026-12-23T11:38Z Coordinator: what rule 2 needs from the desktop was told to the compositor's agent (T764).
+  - Idle times are asked for by the session's power part, not fixed in the compositor; the lengths are the owner's to choose.
+  - The time starts again at a wake, and only a person's input counts, so that 'no input since the wake for N seconds' can be asked.
+  - After a wake with nobody there the screen stays off until input, the lid or the power button

@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T09:52Z
+updated: 2026-12-23T11:32Z
 waiting: the owner
 parent: T102
 preview: canvas kit/t650-shared-panel: Quick Look
@@ -195,3 +195,4 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
   - The staged caller typechecks with Kit 880076193. Native opening, decoding and input in the installed app remain open.
 - 2026-12-23T09:52Z The Kit candidate in f2f2b5fe9 can show the same decoded thumbnail as the selected row. Files owns it while Quick Look uses it, even if the row scrolls away. The panel also passes the cancellation signal into the file opener.
   - Use the matching sample data when updating both designs. Opening personal files still depends on the confined decoder in T681.
+- 2026-12-23T11:32Z Canvas panning now matches T674 on the active shared panel worktree at ba701aae5 and the earlier Quick Look worktree at 680016b5d. Both typechecks passed. Design overlays unchanged.

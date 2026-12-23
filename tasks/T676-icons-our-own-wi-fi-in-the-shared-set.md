@@ -5,8 +5,7 @@ status: in-progress
 owner: t430-menubar
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:27Z
-waiting: the owner
+updated: 2026-12-23T11:21Z
 preview: canvas kit/t676-wifi-icon: Wi-Fi icon
 ---
 
@@ -24,6 +23,8 @@ Split from T619, which keeps the battery and sound glyphs and the bar's clock.
   - Full is the icon you approved for the menu bar, unchanged. Good, Weak and None are the same drawing with fewer bars lit; Off has the slash.
   - Look at them at 16, 20 and 32 pt, on the menu bar's black, on a window, on a selected row and in a list of networks. The switch at the top sets how strong the unlit bars are: 20, 30 or 40%.
   - your turn: are these right, with the unlit bars at 30%?
+- 2026-12-23T11:13Z owner: Yes. Good. Ship it.
+- 2026-12-23T11:14Z agent: Thank you. The unlit bars stay at 30%. Now the part that makes every place draw it by itself, then its checks, and the coordinator lands it.
 
 ## Done when
 
@@ -42,3 +43,13 @@ Split from T619, which keeps the battery and sound glyphs and the bar's clock.
   - wifi-off has the set's slash with a gap above it only: with a gap on both sides, three loose dots were left under it at 16 pt.
   - Drawn by a script (kit/design/icons/solid/wifi.mjs), then the set's generator. The menu bar's copy is removed.
   - Checked: the type check; the entry's pictures at scales 1 and 2, looked at. Not done yet: the renderer's side.
+- 2026-12-23T11:14Z Owner, in the thread, 2026-12-23: "Yes. Good. Ship it."
+  - Said of iteration 1 (f94cd14f5, entry "Wi-Fi icon"), to the question "are these right, with the unlit bars at 30%?".
+  - Settled: the five drawings as they stand; the bars that are not lit at 30%.
+  - Next: the renderer's side (an icon with no outline drawn filled by itself, the faint layer), the entry on the real icon and list, the tests, one proof run on the remote machine.
+- 2026-12-23T11:18Z The renderer's side is written and pushed: an icon with no outline is drawn filled by itself, and its faint parts under it at 30%.
+  - The entry now uses the real icon and list, with no knob. A new check reads each bar's tone from the entry's pictures; it fails on pictures drawn without the change, as it should.
+  - The type check passes. One proof run is started on the remote machine: the tests of the icons and the core, and all the pictures.
+- 2026-12-23T11:18Z Correction to the entry above: the proof run did not start. The remote machine refused it, with 14 GB of free disk where a run needs 15. Nothing of the renderer's side has been compiled or tested yet.
+- 2026-12-23T11:18Z Asked the kit coordinator for the workflow run in place of the remote one. Waiting for the answer.
+- 2026-12-23T11:21Z The kit coordinator started the full workflow run on 9cb08d562. Nothing is pushed to the branch until it ends.

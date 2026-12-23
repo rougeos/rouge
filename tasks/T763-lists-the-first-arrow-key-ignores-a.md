@@ -1,0 +1,43 @@
+---
+id: T763
+title: Lists: the first arrow key ignores a selection the app has set
+status: in-progress
+owner: t317-spell
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T11:38Z
+---
+
+## Goal
+
+When an app sets a list's selection, the first Down jumps to the first row and the first Up to the last, instead of the row beside the selected one.
+
+Found while searching for T697, by running the selection's code; not yet seen in a running app. By reading, it concerns the Tasks app's lists, and Files' table when it opens with a row already selected.
+
+The list's cursor should start on the selected row. That also gives such a list our own mark on keyboard focus, in place of the default ring.
+
+## Done when
+
+- [x] Seen in a running app before the change: selection set by the app, one Down, the wrong row
+- [x] Down and Up go to the neighbor of the selected row in List, TemplateList, Table and Sidebar; with several rows selected, from the last one touched; a selection the app changes later moves the cursor too
+- [ ] A check that fails without it, a run read, changes.md, landed
+
+## Log
+
+- 2026-12-23T11:23Z started
+- 2026-12-23T11:27Z Branch kit/t763-list-cursor from main, commit c4d38df94 pushed, no run.
+  - Cause: when the app gives the selection, List and Table share a hook whose cursor starts empty, and never follows a change the app makes.
+  - Sidebar and the Tasks app's own task list already go on from the selected row. A TemplateList keeps no selection of its own, so nothing changes there.
+  - Now the cursor starts on the last row the app names. When the app selects something else, the cursor stays if its row is still selected, else goes to the last row named.
+  - An app may give a selection back late (from a database): what the list itself told the app does not move the cursor, so a held arrow loses no step.
+  - Plain Node: 8 of 8, three of them new. The running-app check (List, Table, Sidebar, two rows selected, a late app, the ring) is written and has not run.
+  - Remote job 20261223-112655-282b submitted: the check with the fix and with main's code, the list parts, tsc, and pictures of both compared.
+- 2026-12-23T11:37Z Remote job 20261223-112655-282b, at c4d38df94: the bug seen in a running app, and the fix holds.
+  - On main's code 9 of the 11 checks fail. With the fourth row selected by the app, the first Down selects the first row in List and Table; after the app selects another, Up starts from the old place; the blue ring goes around the list (2,464 pixels). The two that pass are the Sidebar's.
+  - With the fix, 11 of 11: List, Table, Sidebar, two rows selected, a selection given back 150 ms late, and the ring on the selected row with nothing drawn around the list.
+  - The existing list parts (tables, range, table-in-view): 90 pass, none fail. Pictures with and without the fix: 512, none differ.
+  - The type check found one error of mine in the test app, fixed in 42ac62365 (pushed). It is clean on the Mac now. On the remote machine it still names an error in image.tsx, because it sees one package under two paths there; the code is right.
+  - TemplateList keeps no selection of its own, so its part of the second item does not apply.
+  - Not checked: macOS, and Tasks' and Files' own windows. No run yet.
+- 2026-12-23T11:38Z checked: Seen in a running app before the change: selection set by the app, one Down, the wrong row
+- 2026-12-23T11:38Z checked: Down and Up go to the neighbor of the selected row in List, TemplateList, Table and Sidebar; with several rows selected, from the last one touched; a selection the app changes later moves the cursor too
