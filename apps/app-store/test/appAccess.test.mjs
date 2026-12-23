@@ -33,9 +33,9 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const id = "org.example.Studio";
 const offer = { source: "store", commit: "new" };
-const installed = { id, source: "previous", commit: "old", place: "account" };
+const installed = { id, source: "previous", branch: "stable", commit: "old", place: "account" };
 const selected = { id, offer, installed };
-const listing = { id, ...offer, name: "Studio", version: "1", can: "OtherSource", disk: 400, download: 120, brings: [] };
+const listing = { id, ...offer, branch: "beta", name: "Studio", version: "1", can: "OtherSource", disk: 400, download: 120, brings: [] };
 
 // Kit decodes every generated reply. This stand-in only schedules delivery,
 // including answers already on their way when a request is retired.
