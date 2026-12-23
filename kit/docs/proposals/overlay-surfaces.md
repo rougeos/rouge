@@ -516,15 +516,21 @@ without:
   VoiceOver say. VoiceOver then sends its press to no row. The patch no longer tells it.
 - Our menu list had a group between the menu and its rows: the menu was the surface, and the column
   in it took the keys. No press reaches a row through that group, inside a window either. The
-  surface now takes the keys itself, and the column is only layout.
+  surface now takes the keys itself, and the column is only layout, which readers do not see.
+
+With both, our own menus are heard right in panels: the menu's name and the number of its items, each
+row, the submenu with its own number, and the press chooses the row it is on.
 
 **A select's list keeps its group.** With its rows directly in a list, VoiceOver selects the row the
 arrows come to. The renderer answers that with a click, and the first arrow chose a value and closed
-the list. Through a group it does not select, and its press still reaches the row.
+the list.
 
-With the first repair, and the rows directly in the menu, our own menus were heard right: the menu's
-name and the number of its items, each row, and the press chooses. The arrangement as it is now has
-not been heard yet.
+**A fault that stays, in a select's list drawn by us, in a window as in a panel.** VoiceOver's press
+chooses the value that was chosen as the list opened, not the row it has just said. Return chooses the
+right one. VoiceOver presses the list's selected row when a group is between. The repair is in the
+renderer: rows directly in the list, and a row of a popup's list that cannot be selected without
+being chosen says so. It was the same before this work. A list that is the Mac's own is not touched
+by it.
 
 **The inspect tree.** Tests and tools read one tree a window. A popup's nodes go in it once, under the
 element they opened from, in the window's points: the popup's place against its root window, less the
