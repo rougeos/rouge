@@ -36,7 +36,7 @@ import { useCallback, useMemo, useRef, useState, type FC } from "react";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { useKeepInView } from "./selectable.ts";
 import { ROW_INKS, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
-import { TOOLBAR_INSET, useWindowLayout } from "./window-context.ts";
+import { useSidebarEnds } from "./sidebar-ends.ts";
 import { t, type Text } from "@rouge-kit/intl";
 
 //
@@ -122,12 +122,8 @@ const ACTION_ICON = { w: 14, h: 14, shrink: 0 } as const;
 // The list on the content panel's lines (T167, T176, T298). Its room above its first row: none, so
 // the first section's title starts on the list's top edge, the panel's top line (the owner,
 // 2026-12-22: "Let's do 0 for now"; it was 4). Measured against that line: the title's letters
-// 6.5 pt below it. `topInset` is the exception.
+// 6.5 pt below it. `topInset` is the exception. Its other ends are in sidebar-ends.ts.
 const TOP_INSET = 0;
-// In the unified layout, where the bar's ends stop inside the content card's top and bottom lines
-// (the owner, 2026-12-22: "Lines -2"): on the lines, the thumb looked as if it ran past the card,
-// whose rounded corner leaves the card's side short of them. Measured against those lines.
-const BAR_INSET = 2;
 
 function flatten(sections: readonly SidebarSection[], open: ReadonlySet<string>): Flat[] {
   const out: Flat[] = [];
@@ -217,14 +213,12 @@ const List = tiwi.view`
 
 // The rows fade toward the list's top and bottom instead of meeting a hard edge, in every sidebar
 // (the owner, 2026-12-22, T539: "we should scrollfade in all sidebars"; packages/style/README.md,
-// "Scroll fade"). The bar clears the list's rounded corner at the bottom (rounded-lg, 10 points;
-// kit/docs/scrolling.md); its other insets are the component's (`insets`).
+// "Scroll fade"). Its insets are the component's (`insets`).
 const Rows = tiwi(TemplateList<Rec>)`
   grow
   min-h-0
   w-full
   scroll-fade
-  scroll-bar-inset-b-[4.5px]
 
   ${{
     bounce: "bounce-always-y",
@@ -517,17 +511,9 @@ export const Sidebar: FC<SidebarProps> = props => {
   };
 
   // The list on the content panel's lines (T167, T176, T298; design/components.md, "Scroll edge
-  // treatments"): its rows start on its top edge; in the unified layout it runs to the pane's
-  // bottom, the fade touching it, with the toolbar inset (the card's mb-2) inside it as a content
-  // inset, and the bar's ends stop BAR_INSET inside the card's lines; without the card (divided)
-  // there is no corner there and the thumb starts on the list's top edge.
-  const isUnified = useWindowLayout() === "unified";
-  const insets = useMemo(
-    () => (isUnified
-      ? { pt: topInset, pb: TOOLBAR_INSET, bar_top: BAR_INSET, bar_bottom: TOOLBAR_INSET + BAR_INSET }
-      : { pt: topInset, bar_top: 0 }),
-    [isUnified, topInset],
-  );
+  // treatments"): its rows start on its top edge; the rest is every sidebar's (sidebar-ends.ts).
+  const ends = useSidebarEnds();
+  const insets = useMemo(() => ({ pt: topInset, ...ends }), [topInset, ends]);
 
   const n = Math.min(actions.length, 4);
   const acts = actions.slice(0, n);

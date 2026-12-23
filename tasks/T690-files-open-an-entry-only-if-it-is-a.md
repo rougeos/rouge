@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:22Z
+updated: 2026-12-23T10:17Z
 ---
 
 ## Goal
@@ -19,7 +19,7 @@ One operation in @rouge-kit/fs, beside the rename that never replaces (T641), so
 ## Done when
 
 - [x] The interface is written first and agreed with the apps side: what it takes (a folder held open, a name), what it gives (an open file and its size), and each way it refuses
-- [ ] The type is checked before the entry is opened for reading, and no link is followed; checks swap the entry for a link, a pipe and a folder in between
+- [x] The type is checked before the entry is opened for reading, and no link is followed; checks swap the entry for a link, a pipe and a folder in between
 - [ ] Linux on both processors and macOS, landed on main; Files uses it
 
 ## Log
@@ -73,3 +73,11 @@ One operation in @rouge-kit/fs, beside the rename that never replaces (T641), so
   - All the other checks of the package passed ten times of ten.
   - The timing test of the standard folders (T660) passes alone and fails beside the rest of the suite; the kit coordinator has the figures.
   - Job 20261223-092153-a783 runs everything again.
+- 2026-12-23T10:00Z The preview work (T706) asked for a Linux module of 2f74fed4a: there is none before job 20261223-092153-a783 has run (place 7 of 13 in the line). It will be told the result.
+- 2026-12-23T10:06Z main is merged into the branch at the kit coordinator's word, for the joint run: the new head is dd484193a. Two conflicts, both sides kept in each (the macOS job's two steps, two types beside each other).
+  - The type-check and the plain Node tests of the framework package pass; the operation's code is the same as at 2f74fed4a, whose job 20261223-092153-a783 still waits in the line.
+- 2026-12-23T10:17Z Remote job 20261223-092153-a783 (arm64, 2f74fed4a) proves the code: the package 21 of 21, ten times of ten and on one processor; the fix of the second close holds; the macOS step runs on Linux as written and compiled.
+  - The head for the joint run, dd484193a, has the same code of both operations and merges clean with main.
+  - The job ended red for one test of another package (standard folders, T660): it fails whenever that package's whole suite runs on the remote machine, and passes alone. The kit coordinator has the figures.
+  - Still open: x86_64 and a Mac; the joint hosted run shows both.
+- 2026-12-23T10:17Z checked: The type is checked before the entry is opened for reading, and no link is followed; checks swap the entry for a link, a pipe and a folder in between

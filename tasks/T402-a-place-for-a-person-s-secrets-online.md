@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T03:43Z
+updated: 2026-12-23T11:08Z
 ---
 
 ## Goal
@@ -27,3 +27,5 @@ Not started. It waits for T398's proposal to say what is stored and who reads it
 
 - 2026-12-22T03:43Z Coordinator: the apps coordinator's first statement of the need (its T398, a proposal for the owner): a per-user reference to a provider sign-in that can be renewed, read only by the account or provider service after the person has signed in; workers get narrow, short-lived access, clients get data and operations and never the secret; removing an account invalidates it locally even offline. No secret in Settings, metadata, logs or app preferences. Storage, authorization and sync scheduling are left to the OS part and the owner
 - 2026-12-22T03:43Z Coordinator: this is the local half of open question Q180 (the synchronized keychain the owner named in D196: what it holds, where it is kept on the machine, who may read). The two are answered together: the store on the machine first, its synchronization as a later layer on the same store
+- 2026-12-23T11:08Z Coordinator: the owner, 2026-12-23, on SSH keys held by the machine's security chip (T607, point 16): 'That would be great yes. Like I can use the keychain for SSH passwords. But will be part of dev envs.'
+  - So the place for secrets is asked for a second use: a key that signs without ever leaving the chip, offered to a dev environment. It goes into the question of what the keychain holds (Q180) and into the dev environments' design (T215, T475).

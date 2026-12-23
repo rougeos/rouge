@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:32Z
+updated: 2026-12-23T10:36Z
 ---
 
 ## Goal
@@ -105,3 +105,21 @@ It blocks the first real installed app (T245, T656). A program of the image with
 - 2026-12-23T09:30Z Preview is named as the first app to ship as a package, and its later opens depend on this task.
   - Two things it needs are not checked yet: that an exported entry asks for the portal's paths, and whether such a path can be written through. Said to the coordinators, for the image's test.
 - 2026-12-23T09:32Z The base system tried a file opened with an exported entry on the lab machine (T701): the portal's path is given, the open copy reads it, and it can be written through too. The note says so.
+- 2026-12-23T09:49Z The rule for sandboxed copies compiles and passes on Linux (aarch64), at ea3bba04e: the core's unit tests, and all launch checks: 135 pass, 0 fail, 4 not judged.
+  - Two starts at once, 20 times: one owner each time.
+  - Broken on purpose in eight ways, every named check fails.
+  - A start's claim takes 0.34 ms with the rule and 0.33 ms without it (no Flatpak proxy between).
+  - One check did not reach the case it was made for (a second start answered Ending, which becomes the app). It has a check of its own now, and a second job is in line.
+- 2026-12-23T10:28Z The rule for sandboxed copies is ready for both outside readers, on its branch at 5787d199d, main merged in.
+  - The second job passed: all launch checks, 136 pass, 0 fail, 4 not judged; the rule broken in nine ways, every named check fails.
+  - New: a second start that is told Ending and becomes the app stays listed, so a third start reaches it.
+  - A short job runs the ninth break alone, to see that its check fails for that reason.
+  - Left for the image: checks 11 to 16 of the note.
+- 2026-12-23T10:36Z Both outside readers have read the rule for sandboxed copies: it holds. No other app can have a launch accepted, and a second start sends its files to a copy only.
+  - What changes before it lands is its behavior on a bad day: a copy's file is held by a lock and no longer judged by its age, so that a sleep of the machine or a jump of the clock never unlists a running app.
+  - A caller that is not a copy can no longer use up the allowance of ordinary clicks.
+- 2026-12-23T10:36Z Both outside readers have answered: the rule holds. Changes to make, as the coordinator ruled.
+  - A copy's file is held by a lock for its life, and the age of a file goes.
+  - GetId gets a time limit; the end of the name is confirmed before the file goes.
+  - More checks: the rate of one copy and of all, a listed caller of another app, one owner left listed.
+  - Three more things for the image's list.
