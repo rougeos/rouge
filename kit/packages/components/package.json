@@ -18,6 +18,7 @@
     "@rouge-kit/style": "*"
   },
   "devDependencies": {
+    "@rouge-kit/apps": "*",
     "@rouge-kit/canvas": "*",
     "@rouge-kit/cli": "*"
   },

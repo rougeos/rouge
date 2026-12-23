@@ -1,16 +1,15 @@
-//! Opening a file in another app for JavaScript (`@rouge-kit/apps`, packages/apps/README.md) over
+//! Opening files in other apps, and starting an app, for JavaScript (`@rouge-kit/apps`, packages/apps/README.md) over
 //! `kit_core::apps`. Each request runs on a thread of its own, neither the interface thread nor one
 //! of Node's pool: it may wait for a disk, an app's start and its answer. Its promise settles on the
 //! JavaScript thread that asked.
 
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use kit_core::apps::{self, App, Candidates, DefaultFrom, GivenUp, Outcome, Places, Reason, RefusedBy, Request, Unreadable};
+use kit_core::apps::{self, App, Candidates, DefaultFrom, Disks, Outcome, Places, Reason, RefusedBy, Request, Unreadable};
 use kit_core::backend::Backend;
-use kit_core::stuck::Stuck;
 use napi::Env;
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
@@ -28,7 +27,7 @@ impl From<App> for FoundApp {
     }
 }
 
-/// What became of a request, as the package reads it: `kind` is one of its results' and says which
+/// What became of a file, as the package reads it: `kind` is one of its results' and says which
 /// of the others are set. `errno`: the system's own number for a file that cannot be read, which
 /// the package names; none, its disk did not answer (`isTimedOut`) or the app could not read it.
 #[napi(object)]
@@ -77,6 +76,8 @@ impl From<Outcome> for AppsAnswer {
     fn from(outcome: Outcome) -> AppsAnswer {
         match outcome {
             Outcome::Delivered(app) => of_app("delivered", app),
+            Outcome::Activated(app) => of_app("activated", app),
+            Outcome::Started(app) => of_app("started", app),
             Outcome::Canceled => answer("canceled"),
             Outcome::NeedsChoice { kind, apps, reason: why } => AppsAnswer {
                 file_kind: Some(kind),
@@ -98,6 +99,7 @@ impl From<Outcome> for AppsAnswer {
             Outcome::Refused(RefusedBy::NotInHome(app)) => AppsAnswer { reason: Some("notInHome".into()), ..of_app("refused", app) },
             Outcome::Refused(RefusedBy::TemporaryFolder) => AppsAnswer { reason: Some("temporaryFolder".into()), ..answer("refused") },
             Outcome::Refused(RefusedBy::Sandbox) => AppsAnswer { reason: Some("sandboxed".into()), ..answer("refused") },
+            Outcome::Refused(RefusedBy::TooMany) => AppsAnswer { reason: Some("tooMany".into()), ..answer("refused") },
             Outcome::NoAnswer(app) => of_app("noAnswer", app),
             Outcome::StartFailed(app) => of_app("startFailed", app),
         }
@@ -126,58 +128,79 @@ impl From<std::result::Result<Candidates, Outcome>> for AppsAnswer {
     }
 }
 
-/// One request to open a file, made before it and kept by the caller to give it up.
+/// One request to open files, or to start an app, made before it and kept by the caller to give it up. It
+/// serves once: used again, it would give the first one's answers.
 #[napi]
 pub struct OpenRequest(Request);
 
 #[napi]
 impl OpenRequest {
+    /// For `files` of them; one to start an app.
     #[napi(constructor)]
-    #[allow(clippy::new_without_default)]
-    pub fn new() -> OpenRequest {
-        OpenRequest(Request::default())
+    pub fn new(files: u32) -> OpenRequest {
+        OpenRequest(Request::new(files as usize))
     }
 
-    /// Gives the request up. Nothing: in time, and nothing is or will be handed over. An app: too
-    /// late, it may have the file.
+    /// Gives the request up: what became of each file, in their order.
     #[napi]
-    pub fn give_up(&self) -> Option<FoundApp> {
-        match self.0.give_up() {
-            GivenUp::InTime => None,
-            GivenUp::TooLate(app) => Some(app.into()),
-        }
+    pub fn give_up(&self) -> Vec<AppsAnswer> {
+        self.0.give_up().into_iter().map(AppsAnswer::from).collect()
     }
 }
 
-/// Reads left waiting on a dead disk, counted over the process's requests. Many files may be opened
-/// at one moment, so each read waits its turn.
-fn stuck() -> &'static Stuck {
-    static STUCK: OnceLock<Stuck> = OnceLock::new();
-    STUCK.get_or_init(Stuck::in_turn)
+/// Reads left waiting on a dead disk, counted over the process's requests.
+fn disks() -> &'static Disks {
+    static DISKS: OnceLock<Disks> = OnceLock::new();
+    DISKS.get_or_init(Disks::default)
 }
 
-/// `ask` on a thread of its own, its answer the promise's. The session's variables are read here,
+/// `ask` on a thread of its own, its answers the promise's. The session's variables are read here,
 /// on the JavaScript thread, the one that may change them.
-fn on_a_thread<'a>(env: &'a Env, path: Uint8Array, ask: impl FnOnce(&Path, &Places) -> AppsAnswer + Send + 'static) -> Result<Object<'a>> {
-    let (deferred, promise) = env.create_deferred::<AppsAnswer, _>()?;
-    let (path, places) = (PathBuf::from(OsString::from_vec(path.to_vec())), Places::from_env());
+fn on_a_thread<'a>(env: &'a Env, paths: Vec<Uint8Array>, ask: impl FnOnce(&[PathBuf], &Places) -> Vec<AppsAnswer> + Send + 'static) -> Result<Object<'a>> {
+    let (deferred, promise) = env.create_deferred::<Vec<AppsAnswer>, _>()?;
+    let paths: Vec<PathBuf> = paths.iter().map(|p| OsString::from_vec(p.to_vec()).into()).collect();
+    let places = Places::from_env();
     std::thread::Builder::new().name("kit-open".into()).spawn(move || {
-        let answer = ask(&path, &places);
-        deferred.resolve(move |_env| Ok(answer));
+        let answers = ask(&paths, &places);
+        deferred.resolve(move |_env| Ok(answers));
     })?;
     Ok(promise)
 }
 
-/// JavaScript thread: opens the file at `path` (absolute) in the app `with`, or in the default for
-/// its kind.
-#[napi(ts_return_type = "Promise<AppsAnswer>")]
-pub fn open_file<'a>(env: &'a Env, path: Uint8Array, with: Option<String>, request: &OpenRequest) -> Result<Object<'a>> {
-    let (request, deliver) = (request.0.clone(), crate::backend().apps());
-    on_a_thread(env, path, move |path, places| apps::open(path, with.as_deref(), places, stuck(), deliver, &request).into())
+/// Has the app that `request` opens come forward for the press that this one is answering. Asked for
+/// at once, while that press is the person's last; its answer comes as the files are looked at.
+fn for_press(request: &Request) {
+    let (tx, rx) = std::sync::mpsc::channel();
+    request.for_press(rx);
+    crate::backend().press_token(Box::new(move |token| _ = tx.send(token)));
 }
 
-/// JavaScript thread: the apps for the file at `path` (absolute), and the default among them.
-#[napi(ts_return_type = "Promise<AppsAnswer>")]
-pub fn apps_for_file(env: &Env, path: Uint8Array) -> Result<Object<'_>> {
-    on_a_thread(env, path, |path, places| apps::candidates(path, places, stuck()).into())
+/// JavaScript thread: opens the files at `paths` (absolute), each in the app `with` or in the default
+/// for its kind. One answer for each, in their order. `request` was made for as many.
+#[napi(ts_return_type = "Promise<AppsAnswer[]>")]
+pub fn open_files<'a>(env: &'a Env, paths: Vec<Uint8Array>, with: Option<String>, request: &OpenRequest) -> Result<Object<'a>> {
+    if !request.0.claim(paths.len()) {
+        return Err(Error::from_reason("the request was used already, or made for another number of files"));
+    }
+    for_press(&request.0);
+    let (request, deliver) = (request.0.clone(), crate::backend().apps());
+    on_a_thread(env, paths, move |paths, places| apps::open(paths, with.as_deref(), places, disks(), deliver, &request).into_iter().map(AppsAnswer::from).collect())
+}
+
+/// JavaScript thread: starts the app `id`, or has the one that runs come forward. One answer.
+/// `request` was made for one.
+#[napi(ts_return_type = "Promise<AppsAnswer[]>")]
+pub fn start_app<'a>(env: &'a Env, id: String, request: &OpenRequest) -> Result<Object<'a>> {
+    if !request.0.claim(1) {
+        return Err(Error::from_reason("the request was used already, or not made for one start"));
+    }
+    for_press(&request.0);
+    let (request, deliver) = (request.0.clone(), crate::backend().apps());
+    on_a_thread(env, Vec::new(), move |_, places| vec![apps::start(&id, places, disks(), deliver, &request).into()])
+}
+
+/// JavaScript thread: for each file of `paths` (absolute), the apps for it and the default among them.
+#[napi(ts_return_type = "Promise<AppsAnswer[]>")]
+pub fn apps_for_files(env: &Env, paths: Vec<Uint8Array>) -> Result<Object<'_>> {
+    on_a_thread(env, paths, |paths, places| apps::candidates(paths, places, disks()).into_iter().map(AppsAnswer::from).collect())
 }

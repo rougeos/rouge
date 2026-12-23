@@ -24,9 +24,14 @@
 //   launcher    a top bar 40 high that never takes the keyboard and starts a program (T511), the
 //               one SHELL_TEST_START gives as JSON (`file`, `args`, `cwd`, `env`): a button that
 //               passes on what lets it come forward for the press (sl-open, 80 wide from 16), and
-//               one that starts it without (sl-bare, from 112)
+//               one that starts it without (sl-bare, from 112). And one that starts an installed app
+//               as the dock does, by its id, with startApp (sl-app, from 208): the id is what the file
+//               SHELL_TEST_APP holds, and what became of it is a line on standard error
+//               ("shell-started: JSON")
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { useEffect, useState, type FC } from "react";
+import { startApp } from "@rouge-kit/apps";
 import { launchEnvironment, render, ShellSurface } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
@@ -209,11 +214,17 @@ const RegionsBar: FC = () => {
   );
 };
 
+const startNamed = async () => {
+  const result = await startApp(readFileSync(process.env.SHELL_TEST_APP ?? "", "utf8"));
+  console.error(`shell-started: ${JSON.stringify(result)}`);
+};
+
 const LauncherBar: FC = () => (
   <ShellSurface name="launcher-bar" level="aboveWindows" edge="top" isSpaceReserved thickness={40} keyboard="never">
     <InspectRow>
       <SmallButton testID="sl-open" role="button" aria-label="open" onPress={async () => start(await launchEnvironment())} />
       <SmallButton testID="sl-bare" role="button" aria-label="bare" onPress={() => start({})} />
+      <SmallButton testID="sl-app" role="button" aria-label="app" onPress={startNamed} />
     </InspectRow>
   </ShellSurface>
 );

@@ -14,7 +14,7 @@ process of the session may make them. Checked:
   app is given the open, its path made absolute against the start's folder and nothing folded (the
   path the bus would carry).
 - **calls**: Activate, Open and ActivateAction from the bus reach the app as launches.
-- **refused**: more than 64 URIs, a URI longer than 4096 bytes, a URI that is not a local file,
+- **refused**: more than 256 URIs, a URI longer than 4096 bytes, a URI that is not a local file,
   an action the app does not export, an action's input that is not its own, a file to an app that
   opens folders, a path that cannot be read, and more than 10 calls in a second are each answered
   with the error of its name, and none reaches the app.
@@ -412,7 +412,7 @@ def plain(work):
         pause()
         before = len(s.launches())
         cases = [
-            ("too-many", "TooMany", ("Open", gv_strings([f"file:///f{i}" for i in range(65)]), "{}")),
+            ("too-many", "TooMany", ("Open", gv_strings([f"file:///f{i}" for i in range(257)]), "{}")),
             ("too-long", "TooLong", ("Open", gv_strings(["file:///" + "a" * 4096]), "{}")),
             ("not-a-file", "NotAFile", ("Open", "['https://example.com/']", "{}")),
             ("other-host", "NotAFile", ("Open", "['file://otherhost/etc']", "{}")),

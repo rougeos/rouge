@@ -134,6 +134,22 @@ Each entry says what changed, and one of:
   - A key or assistive technology never calls it: give the same action a shortcut, a button or a
     menu item too.
   - The library's own controls do not have it.
+- **New. Starting an app by its id: `startApp(appId)`** of `@rouge-kit/apps` (T773;
+  [packages/apps/README.md](../packages/apps/README.md), "Starting an app"). For the desktop's parts and the
+  apps we ship.
+  - It answers `activated` when the app ran and was asked to come forward, `started` when it did not run. An
+    app that only its command line reaches is `started` every time, also when a copy runs.
+  - The ids are those of `apps.names` in `@rouge-kit/system`. There is no second list.
+  - Call it first thing in the press's handler: the app then comes in front with the keyboard. `openFile`
+    and `openFiles` do the same from now on, for a press in a piece of the shell.
+  - To use it: build the native module again.
+
+- **New. Several files in one call: `openFiles`, `openFilesWith`, `appsForFiles`** (T850;
+  [packages/apps/README.md](../packages/apps/README.md), "Several files").
+  - Files that go to the same app reach it in one launch, in their order. Each path has its own answer.
+    `appsForFiles` gives the apps that every file of a selection has, for the Open With menu.
+  - At most 256 files a call and 16 programs started by it; past either, `refused` with `tooMany`.
+  - An app's `onLaunch` can now be given up to 256 paths in one open, where 64 was the most.
 
 - **New. An element can appear from, and leave to, a size you choose** (T310; docs/protocol.md,
   "From and to a size").
