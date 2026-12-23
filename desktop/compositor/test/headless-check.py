@@ -9519,18 +9519,23 @@ def crowds(renderer, target, work):
     region:
     - the picture is the same;
     - a frame with their lists takes no longer than twice one without, and
-      5 ms (not judged on a loaded machine)."""
+      5 ms, nor does one with a single small opaque rectangle of each (not
+      judged where the frames without, before and after, differ). So with
+      windows that are opaque by their buffer, and by a region of two
+      rectangles: they hide what is behind them whatever their children
+      send."""
     rt = os.path.join(work, renderer + "-crowds")
     os.mkdir(rt, 0o700)
-    for what, windows, each in (("300 surfaces of a window", 1, 300), ("10 surfaces of each of 100 windows", 100, 10)):
+    for k, (what, windows, each, own) in enumerate((("300 surfaces of a window", 1, 300, ""), ("10 surfaces of each of 100 windows", 100, 10, ""),
+                                                  ("10 surfaces of each of 100 windows opaque in two halves", 100, 10, "2"))):
         name = f"{renderer}: {what}"
-        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-crowd{windows}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, ("--no-shell-folders",))
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-crowd{k}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, ("--no-shell-folders",))
         pr = Probe(target, cenv)
         try:
             pr("toplevel 760 560 3355aa")
             if windows > 1:
-                pr(f"extra {windows - 1} 300 200 aa5533", timeout=60)
-            made = pr(f"crowd {each} 128 {20 if windows == 1 else 30}", timeout=60)
+                pr(f"extra {windows - 1} 300 200 {'ff' if own else ''}aa5533", timeout=60)
+            made = pr(f"crowd {each} 128 {20 if windows == 1 else 30} {own}", timeout=60)
             pics, said = [], []
             for damages, opaque, color in ((1, 0, "336699"), (64, 64, "996633"), (1, 0, "996633"), (64, 64, "336699")):
                 said.append(pr(f"crowd-frame {damages} {opaque} {color} 3", timeout=60))
@@ -9543,24 +9548,23 @@ def crowds(renderer, target, work):
 
             def cost(damages, opaque):
                 """The longer of two medians, in ms: of the frames drawn as they draw, and of whole
-                ones while they are still. And the free cores and the time waited meanwhile."""
-                a = cpu_sample(comp.pid)
-                ok = pr(f"crowd-frame {damages} {opaque} 336699 12", timeout=60).startswith("ok")
+                ones while they are still."""
+                if not pr(f"crowd-frame {damages} {opaque} 336699 12", timeout=60).startswith("ok"):
+                    return math.inf
                 drawn = sorted(f[1] / 1000 for f in ask(ctl, {"cmd": "frames"}, timeout=60)["frames"]["recent"][-10:])
                 whole = sorted(ask(ctl, {"cmd": "bench", "frames": 5}, timeout=60)["ms"])
-                b = cpu_sample(comp.pid)
-                span = b[0] - a[0]
-                load = (os.cpu_count() - ((b[1] - a[1]) - (b[2] - a[2])) / span, (b[3] - a[3]) / span)
-                return max(drawn[len(drawn) // 2], whole[len(whole) // 2]) if ok else math.inf, load
+                return max(drawn[len(drawn) // 2], whole[len(whole) // 2])
 
-            got = [cost(1, 0), cost(64, 64), cost(1, 0)]
-            without, listed = max(got[0][0], got[2][0]), got[1][0]
-            seen = (f"{name}: a frame takes {listed:.1f} ms with their lists, {got[0][0]:.1f} and {got[2][0]:.1f} without, before and after; "
-                    "free cores and time waited: " + ", ".join(f"{free:.1f} and {100 * waited:.0f}%" for _, (free, waited) in got))
-            if listed > 2 * without + 5 and any(free < 1.0 or waited > 0.1 for _, (free, waited) in got):
-                print(f"UNJUDGED {seen}: the machine is loaded", flush=True)
+            before, lists, small, after = cost(1, 0), cost(64, 64), cost(1, 1), cost(1, 0)
+            without = max(before, after)
+            limit = 2 * without + 5
+            seen = (f"{name}: a frame takes {lists:.1f} ms with their lists, {small:.1f} with one small opaque rectangle of each, "
+                    f"{before:.1f} and {after:.1f} without, before and after: at most {limit:.1f}")
+            # Without them it takes the same before and after, unless the machine was not quiet.
+            if max(lists, small) > limit and without < math.inf and without > 1.25 * min(before, after) + 1:
+                print(f"UNJUDGED {seen}: the machine is not quiet", flush=True)
             else:
-                check(listed <= 2 * without + 5 and without < math.inf, seen)
+                check(max(lists, small) <= limit and without < math.inf, seen)
         finally:
             pr.close()
             stop(comp, log)
@@ -14793,8 +14797,8 @@ STEP_SECONDS = {
     # T377, T563: 12.0 s pixman, 12.7 s gles on the same run; the surface left
     # out of the scene and the third stack since, about 8 s (4.2 of them waits).
     "corners_review": (20, 21),
-    # 8.9 s pixman, 9.5 s gles on run 51370631746, before it was timed too.
-    "crowds": (12, 20),
+    # About 19 s pixman, 24 s gles on the remote build machine (three scenes, most of it frames timed).
+    "crowds": (24, 30),
     # T530, T563: 35.5 s pixman, 35.6 s gles on the same run; the lists'
     # bounds since, about 2 s.
     "materials": (38, 38),

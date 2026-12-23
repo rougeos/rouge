@@ -242,6 +242,7 @@
 //!   regions opaque N SIDE STEP FRAMES            its picture again FRAMES times, each with such a region of N
 //!                                                separate rectangles of SIDE pixels, one every STEP: "ok ms T"
 //!   crowd N SIDE STEP                            N more children of SIDE in each of its windows, one every STEP
+//!   crowd N SIDE STEP OWN                        and each window opaque by a region of OWN columns
 //!   crowd-frame D O RRGGBB FRAMES                all of them drawn again FRAMES times, each with 1 or 64 damages (D)
 //!                                                and an opaque region of O rectangles (0: none): "ok ms T"
 //!   damages-kept COMMITS N SIDE STEP              COMMITS with N of them each and no buffer, then its picture
@@ -1141,8 +1142,9 @@ fn main() {
                     Err(e) => format!("dead {e}"),
                 }
             }
-            ["crowd", n, side, step] => {
-                // N synchronized children in each of its windows, in rows.
+            ["crowd", n, side, step, own @ ..] => {
+                // N synchronized children in each of its windows, in rows;
+                // OWN: each window's own opaque region in so many columns.
                 let (n, side, step): (i32, i32, i32) = (n.parse().unwrap(), side.parse().unwrap(), step.parse().unwrap());
                 let sc: wayland_client::protocol::wl_subcompositor::WlSubcompositor = cx.globals.bind(&cx.qh, 1..=1, ()).expect("subcompositor");
                 for wn in win.iter_mut().chain(&mut extras) {
@@ -1153,6 +1155,16 @@ fn main() {
                         let ss = sc.get_subsurface(&s, &wn.surface, &cx.qh, ());
                         ss.set_position(k % across * step, k / across % down * step);
                         wn.many.push((s, ss));
+                    }
+                    if let [n] = own {
+                        let (n, region) = (n.parse::<i32>().unwrap(), cx.compositor.create_region(&cx.qh, ()));
+                        for k in 0..n {
+                            region.add(wn.w * k / n, 0, wn.w * (k + 1) / n - wn.w * k / n, wn.h);
+                        }
+                        wn.surface.set_opaque_region(Some(&region));
+                        region.destroy();
+                        // (With a picture: a region alone is not looked at.)
+                        cx.draw(wn);
                     }
                     wn.surface.commit();
                     cx.roundtrip();
