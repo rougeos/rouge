@@ -50,15 +50,15 @@ const TABLE: &[(&str, Rule)] = &[
     ("rouge_window_shape_manager_v1", All),
     // An app in a sandbox makes no sandbox: the protocol's own rule.
     ("wp_security_context_manager_v1", NotApps),
+    // The owner, T764, D241: while the app is seen, with its name in the menu
+    // bar and a way to stop it there (awake.rs, and its cap for one app).
+    ("zwp_idle_inhibit_manager_v1", All),
     // A surface above or below every window, and what the shell draws.
     ("zwlr_layer_shell_v1", Shell),
     ("rouge_painter_manager_v1", Shell),
-    // How long a person has been away is private (D184), and keeping the
-    // screen on is the owner's to give to an app (T764; idle.rs). Neither has
-    // a cap on what one client asks for, because only our own pieces can:
-    // whoever opens one to apps adds the cap first.
+    // How long a person has been away is private (D184; idle.rs). It has no
+    // cap on what one client asks for, because only our own pieces can.
     ("ext_idle_notifier_v1", Shell),
-    ("zwp_idle_inhibit_manager_v1", Shell),
 ];
 
 fn rule(interface: &str) -> Rule {

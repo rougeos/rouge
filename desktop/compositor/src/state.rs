@@ -179,6 +179,8 @@ pub struct Comp {
     pub contexts: crate::sandbox::Contexts,
     /// Who is told that nobody is using the machine (idle.rs).
     pub idle: crate::idle::Idle,
+    /// What keeps the screen on, and which apps the person stopped (awake.rs).
+    pub awake: crate::awake::Awake,
 
     pub space: Space<Window>,
     pub popups: PopupManager,
@@ -420,6 +422,7 @@ impl Comp {
         let activation = crate::activation::Activation::new(&dh, &handle)?;
         let contexts = crate::sandbox::Contexts::new(&dh);
         let idle = crate::idle::Idle::new(&dh);
+        let awake = crate::awake::Awake::new(&dh);
 
         let mut seat_state = SeatState::new();
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "seat0");
@@ -454,6 +457,7 @@ impl Comp {
             peers: crate::clients::Peers::new(0),
             contexts,
             idle,
+            awake,
             space,
             popups: PopupManager::default(),
             output,
@@ -1932,6 +1936,12 @@ pub struct ClientState {
     pub peer: Option<Arc<crate::clients::Peer>>,
     /// The app it is, for one from a sandbox's socket (sandbox.rs).
     pub app: Option<Arc<crate::sandbox::App>>,
+    /// The app of the image that the unit it ran in when it connected is named
+    /// after, for a program of the person's (awake.rs).
+    pub app_by_unit: Option<String>,
+    /// The log says that a request of its to keep the screen on is not
+    /// counted (awake.rs).
+    pub not_counted: AtomicBool,
     /// That process, for who started whom, and the press it may have been
     /// started for (launched.rs).
     pub process: Option<crate::launched::Process>,
@@ -1948,6 +1958,9 @@ impl ClientData for ClientState {
     fn initialized(&self, _client_id: ClientId) {}
     fn disconnected(&self, _client_id: ClientId, _reason: DisconnectReason) {
         self.gone.store(true, Ordering::Relaxed);
+        if let Some(peer) = &self.peer {
+            peer.left.store(true, Ordering::Relaxed);
+        }
     }
 }
 
