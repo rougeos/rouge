@@ -263,7 +263,7 @@ pub fn report(w: &Window) -> serde_json::Value {
 }
 
 /// How many configures a toplevel has been sent and not acknowledged.
-fn outstanding(tl: &ToplevelSurface) -> usize {
+pub(crate) fn outstanding(tl: &ToplevelSurface) -> usize {
     with_states(tl.wl_surface(), |s| {
         s.data_map.get::<XdgToplevelSurfaceData>().map_or(0, |d| d.lock().map_or(0, |d| d.pending_configures().len()))
     })

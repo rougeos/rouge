@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-23T16:58Z
+updated: 2026-12-23T20:14Z
 blocked: Package generation passed with Kit T920. The installed viewer still needs the T910 window, T844 read-only grants and a packaged PDF helper. T643 holds the design review.
 ---
 
@@ -100,3 +100,5 @@ Lean: 1
   - Checked package IDs, names, icons, runtime and SDK labels, launcher, generated bus names and units, and parsing zero to two synthetic paths including spaces.
   - Used the T702 stand-in descriptor and a bundle-only viewer export from 829a6291c. No install, launch, default registration, runtime access or grant checks. T844 remains open.
 - 2026-12-23T16:58Z blocked: Package generation passed with Kit T920. The installed viewer still needs the T910 window, T844 read-only grants and a packaged PDF helper. T643 holds the design review.
+- 2026-12-23T20:10Z T910 has now passed the controlled one-window checks on both Linux targets. In T1014 the current public reader still reports unsupported in a Flatpak even for JPEG and PNG. Asked Kit to schedule the remaining Flatpak part of T681. A PDF also needs the Poppler tools.
+- 2026-12-23T20:14Z T1014 reproduced all 68 package files with a generated entry point. The trial opened the requested document through a controlled host, but produced no pixels. Asked Kit for the confined reader in T1016 and OS for the helper in the shared extension in T1017. T844 still needs installed grants.

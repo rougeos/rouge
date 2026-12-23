@@ -5,5 +5,9 @@
   "license": "MIT",
   "scripts": {
     "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/apps": "*",
+    "@rouge-kit/react": "*"
   }
 }

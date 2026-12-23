@@ -216,6 +216,13 @@ Checked by `long-press.*` in the behaviour suite.
   the row the first time and opens it the second.
 - What a double press does needs `accessibleActions`: a client has one press, and it selects.
 - `aria-disabled` may depend on a field. The row then takes no press and offers no action.
+- So may one action, for rows that do not all have it: `{ name: t`Open`, isDisabled: r.isFile, onInvoke }`.
+  A row whose field says so is not offered that action, and the rest of the row is as before. The field
+  may change under the same key.
+- **`Table` has a prop for it, `isOpenable`** (T1001), beside `isDisabled`: the rows `onOpen` can do
+  something with. Another row is selected as every row is, by the pointer, the keys and assistive
+  technology; a double press on it only selects, and it is not offered Open. While a cell is edited,
+  Open does nothing on any row: the draft, the field and the selection stay.
 
 Checked by `table-open.*` in the behaviour suite.
 

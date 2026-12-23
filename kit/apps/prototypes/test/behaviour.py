@@ -2619,9 +2619,7 @@ def lock_checks(a):
         return node(a, "lock-field")
 
     def named():
-        # The group round the field says whose password it takes (the renderer's secure field
-        # does not carry its own name to the tree today: printed below, not judged).
-        return node(a, "lock-secret-group").get("label")
+        return field().get("label")
 
     def wait_label(want, tries=16):
         for _ in range(tries):
@@ -2644,7 +2642,7 @@ def lock_checks(a):
         time.sleep(0.15)
     f = field()
     print("lock: the field as the tree has it:", json.dumps(f, ensure_ascii=False)[:300], "; focused at start:", focused(a), flush=True)
-    check("lock.field-named", f.get("role") == "textbox" and named() == "Password for Ada Brennan", [f.get("role"), f.get("label"), named()])
+    check("lock.field-named", f.get("role") == "textbox" and named() == "Password for Ada Brennan", [f.get("role"), named()])
     people = {"ada": "Ada Brennan, signed in", "tomas": "Tomás Ruiz", "mei": "Mei Tanaka, signed in"}
     seen = {id: (node(a, f"lock-user-{id}").get("role"), node(a, f"lock-user-{id}").get("label")) for id in people}
     check("lock.users-are-buttons", all(seen[id] == ("button", label) for id, label in people.items()), seen)

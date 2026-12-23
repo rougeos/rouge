@@ -566,6 +566,9 @@ impl Comp {
 /// window whose continuous corners have radius `r` and whose edges are `b` in
 /// from the picture's: darkest at the window's edge and fading to nothing `b`
 /// pixels out, with a line `line` pixels wide over it just outside the edge.
+/// Clear where the window covers the whole pixel: a see-through window would
+/// show it, in a band as wide as the corners' curves (T1021). A pixel it covers
+/// in part, on a curve, keeps the shadow that is seen beside the window there.
 /// `look`: how dark it is at the edge, and the line's color ([`made_look`]).
 fn made_shadow(n: i32, r: i32, b: i32, look: (f32, [u8; 4]), line: f32) -> Vec<u8> {
     let mut px = vec![0u8; (n * n * 4) as usize];
@@ -576,6 +579,9 @@ fn made_shadow(n: i32, r: i32, b: i32, look: (f32, [u8; 4]), line: f32) -> Vec<u
     for y in 0..n {
         for x in 0..n {
             let d = crate::corners::sd_continuous(f64::from(x) + 0.5 - half, f64::from(y) + 0.5 - half, side, side, f64::from(r)) as f32;
+            if d <= -0.5 {
+                continue;
+            }
             let t = (1.0 - d.max(0.0) / b.max(1) as f32).clamp(0.0, 1.0);
             // How much of the pixel the line covers: whole, or in part on a
             // corner and at a fractional scale.
@@ -750,6 +756,34 @@ mod tests {
             for out in line..b {
                 assert!((at(out) - shadow(out)).abs() < 0.01, "{line} px: {out} out: {} for {}", at(out), shadow(out));
             }
+        }
+    }
+
+    /// Nothing of the shadow made in code is where the window covers the whole
+    /// pixel, so that a see-through window does not show it, and nothing is
+    /// missing where it covers part of one or none (T1021).
+    #[test]
+    fn made_shadow_is_clear_under_the_window() {
+        for (r, b) in [(12, 16), (18, 16), (27, 24), (36, 32)] {
+            let n = 2 * (b + 2 * r) + 1;
+            let px = made_shadow(n, r, b, made_look(true, false), 1.0);
+            let (half, mut clear) = (f64::from(n) / 2.0, 0);
+            for y in 0..n {
+                for x in 0..n {
+                    let side = half - f64::from(b);
+                    let d = crate::corners::sd_continuous(f64::from(x) + 0.5 - half, f64::from(y) + 0.5 - half, side, side, f64::from(r));
+                    let i = ((y * n + x) * 4) as usize;
+                    if d as f32 <= -0.5 {
+                        assert_eq!(px[i..i + 4], [0; 4], "radius {r}: {x},{y}, {d} from the edge");
+                        clear += 1;
+                    } else if d < 1.0 {
+                        assert!(f32::from(px[i + 3]) / 255.0 > made_look(true, false).0 * 0.8, "radius {r}: {x},{y}, {d} from the edge: {}", px[i + 3]);
+                    }
+                }
+            }
+            // The first row inside a straight edge is clear, the last outside it is not.
+            let at = |y: i32| px[((y * n + n / 2) * 4 + 3) as usize];
+            assert!(at(b) == 0 && at(b - 1) > 0 && clear > 0, "radius {r}: {} inside, {} outside", at(b), at(b - 1));
         }
     }
 

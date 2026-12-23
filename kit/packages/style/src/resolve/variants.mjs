@@ -45,8 +45,8 @@ export const layersOf = (path) => path.reduce((m, p) => m | LAYER.get(p), 0);
 /** The path of a set of variants, outermost first: one path for one set, however it was written. */
 export const pathOf = (layers) => LAYERS.filter((p) => layers & LAYER.get(p)).sort((a, b) => RANK[a] - RANK[b] || LAYER.get(b) - LAYER.get(a));
 
-/** Whether a style has a part for these variants together: two component states, or two interaction states, have none. */
-export const hasPart = (path) => [2, 3].every((rank) => path.filter((p) => RANK[p] === rank).length <= 1);
+/** Whether a style has a part for these variants together: two interaction states have none. */
+export const hasPart = (path) => path.filter((p) => RANK[p] >= 3).length <= 1;
 
 /** Pseudo-element variants of a text field: the one property each may set, and where it goes. */
 export const PSEUDO = { placeholder: ["color", "ph"], selection: ["fill", "sel"] };

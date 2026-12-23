@@ -1,12 +1,11 @@
 ---
 id: T921
 title: Files — Open a selection of documents in one request
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:16Z
-blocked: Kit assigned both Files changes to the second shared run after T850. The first run at 17:06 UTC excludes them. Waiting for the combined revision and Linux checks.
+updated: 2026-12-23T18:50Z
 parent: T644
 ---
 
@@ -48,3 +47,16 @@ T850 owns grouping by app. T685 covers how Preview displays more than one docume
 - 2026-12-23T17:04Z Kit accepted 61ec022bd for the next shared run after T850. The delayed viewer cases in T925 cover staying in the original folder, changing selection and browsing elsewhere while an Open is pending.
 - 2026-12-23T17:07Z blocked: Kit assigned both Files changes to the second shared run after T850. The first run at 17:06 UTC excludes them. Waiting for the combined revision and Linux checks.
 - 2026-12-23T17:16Z Verified the two Files changes on Kit T625 at 4347faa88 against the signed originals. The 31 controlled open cases also pass on the combined branch. Both native checks and the installed handoff are still separate.
+- 2026-12-23T17:47Z blocked: Verified the reviewed patch in Kit run 51398035679 at d6579deaa. Waiting for arm64 and x86_64 results by 18:52 UTC.
+- 2026-12-23T18:14Z Read arm64 job 158816070024 in run 51398035679 on d6579deaa. One request delivered sixteen photos in selection order with exact byte names.
+  - Store passed 18 tests and Files passed 327. The check for a missing image helper skipped because the helper was present. The x86_64 result is outstanding.
+- 2026-12-23T18:32Z Kit landed 6b0394247. Compared every file in apps/ at ccb7327f2 on main against d6579deaa from run 51398035679. The trees match. Still checking x86_64.
+- 2026-12-23T18:50Z Read x86_64 job 158838993452 and arm64 job 158816070024 from 51398035679. Each passed 386 Apps checks with two missing-helper cases skipped. Five separate Kit system checks failed on x86_64 and are tracked in T937.
+  - The entire apps tree matches main. Kit landed the changes before we received both results. Asked Kit to preserve the order in future joint runs.
+- 2026-12-23T18:50Z done
+
+## Result
+
+One explicit Open can send a document selection in order. Landed at 6b0394247. T644 covers the window and chooser.
+
+Both Linux app suites passed. The timing item remains unchecked because verification finished after landing.

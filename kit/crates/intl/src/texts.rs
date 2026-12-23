@@ -1,0 +1,144 @@
+//! Messages in the languages of the person at the screen, from the catalogs of the image.
+//!
+//! A catalog is `<folder>/<domain>/<language>.json`, one language of one domain, each message
+//! under its id as MF2; what else the file holds is not read here:
+//!
+//! ```json
+//! { "messages": { "tAGttTWJ": "{$name} est déconnecté" } }
+//! ```
+//!
+//! A language is named by the shortest tag that means it: `pt` for the Portuguese of Brazil,
+//! `pt-PT` for that of Portugal, `zh` and `zh-Hant`.
+
+use std::collections::HashMap;
+use std::io::ErrorKind;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use serde::Deserialize;
+
+use crate::format::Part;
+use crate::language::{with_parents, Rules};
+use crate::msg::{text_of, Msg};
+
+/// Shows messages in a person's languages. The catalogs of a domain are read at its first
+/// message, and kept. When the languages change, make another.
+pub struct Texts {
+    languages: Vec<String>,
+    formats: Option<String>,
+    folder: PathBuf,
+    domains: Mutex<HashMap<String, Arc<Domain>>>,
+}
+
+/// The catalogs of a domain that messages are looked for in, in order: the language's own, its
+/// parents', English's.
+struct Domain {
+    catalogs: Vec<Catalog>,
+    /// For a message's own English, when no catalog has it.
+    english: Rules,
+}
+
+struct Catalog {
+    messages: HashMap<String, String>,
+    rules: Rules,
+}
+
+impl Texts {
+    /// `languages` in the person's order, as BCP 47 tags (`fr-CH`), and the folder of the
+    /// catalogs. A tag that is not a language's is passed over; with none left, all is in English.
+    pub fn new<L: Into<String>>(languages: impl IntoIterator<Item = L>, folder: impl Into<PathBuf>) -> Texts {
+        let languages = languages.into_iter().map(Into::into).collect();
+        Texts { languages, formats: None, folder: folder.into(), domains: Mutex::default() }
+    }
+
+    /// Writes numbers as another language's region does (`de-CH`), whatever language the text is in.
+    pub fn with_formats(mut self, formats: &str) -> Texts {
+        self.formats = Some(formats.to_owned());
+        self
+    }
+
+    /// The message as text. There is always one: in the first of the person's languages that the
+    /// domain has, or that language's parents; else in English; else a fixed line, with the
+    /// domain and the id on the error output.
+    pub fn text(&self, msg: &Msg) -> String {
+        text_of(&self.parts(msg))
+    }
+
+    /// The same, with the tags around parts of it.
+    pub fn parts(&self, msg: &Msg) -> Vec<Part> {
+        let domain = self.domain(msg.domain());
+        for catalog in &domain.catalogs {
+            let Some(message) = catalog.messages.get(msg.id()) else { continue };
+            match msg.parts(message, &catalog.rules) {
+                Ok(parts) => return parts,
+                Err(e) => eprintln!("kit-intl: the message {} of {} cannot be read: {e}", shown(msg.id()), shown(msg.domain())),
+            }
+        }
+        msg.parts_in_english(&domain.english).unwrap_or_else(|| {
+            eprintln!("kit-intl: no text for the message {} of {}", shown(msg.id()), shown(msg.domain()));
+            self.parts(&Msg::english("kit-intl", "This message cannot be shown."))
+        })
+    }
+
+    fn domain(&self, name: &str) -> Arc<Domain> {
+        if let Some(domain) = self.domains.lock().unwrap_or_else(PoisonError::into_inner).get(name) {
+            return domain.clone();
+        }
+        let domain = Arc::new(self.read_domain(name));
+        // A name with no catalog is not kept: another process may send any number of them.
+        if !domain.catalogs.is_empty() {
+            self.domains.lock().unwrap_or_else(PoisonError::into_inner).insert(name.to_owned(), domain.clone());
+        }
+        domain
+    }
+
+    fn read_domain(&self, name: &str) -> Domain {
+        let rules = |language: &str, formats: &str| Rules::new(language, self.formats.as_deref().unwrap_or(formats));
+        let read = |language: &str, formats: &str| Some(Catalog { messages: self.read_catalog(name, language)?, rules: rules(language, formats) });
+        for wanted in &self.languages {
+            let tags = with_parents(wanted);
+            let mut catalogs: Vec<Catalog> = tags.iter().filter_map(|tag| read(tag, wanted)).collect();
+            // English needs no catalog: the messages themselves are written in it.
+            if tags.iter().any(|tag| tag == "en") {
+                return Domain { catalogs, english: rules("en", wanted) };
+            }
+            if !catalogs.is_empty() {
+                catalogs.extend(read("en", "en"));
+                return Domain { catalogs, english: rules("en", "en") };
+            }
+        }
+        Domain { catalogs: read("en", "en").into_iter().collect(), english: rules("en", "en") }
+    }
+
+    fn read_catalog(&self, domain: &str, language: &str) -> Option<HashMap<String, String>> {
+        #[derive(Deserialize)]
+        struct File {
+            messages: HashMap<String, String>,
+        }
+        // The name may be another process's: it names a folder of ours and nothing else.
+        if !domain.starts_with(|c: char| c.is_ascii_alphanumeric()) || !domain.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')) {
+            return None;
+        }
+        let path = self.folder.join(domain).join(format!("{language}.json"));
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == ErrorKind::NotFound => return None,
+            Err(e) => {
+                eprintln!("kit-intl: {} cannot be read: {e}", path.display());
+                return None;
+            }
+        };
+        match serde_json::from_str::<File>(&text) {
+            Ok(file) => Some(file.messages),
+            Err(e) => {
+                eprintln!("kit-intl: {} is not a catalog: {e}", path.display());
+                None
+            }
+        }
+    }
+}
+
+/// A name another process may have sent, short and on one line.
+fn shown(name: &str) -> String {
+    format!("{:?}", name.chars().take(64).collect::<String>())
+}
