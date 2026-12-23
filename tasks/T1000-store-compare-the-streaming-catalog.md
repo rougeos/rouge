@@ -5,8 +5,8 @@ status: in-progress
 owner: Store catalog agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:48Z
-blocked: Waiting for the bounded hosted reader build. The replay and native baselines are complete.
+updated: 2026-12-23T19:53Z
+blocked: Waiting for Apps review of the completed comparison. The delivery format remains open.
 parent: T989
 ---
 
@@ -19,7 +19,7 @@ Use only an already provisioned compiler target or a sanctioned Linux build. If 
 ## Done when
 
 - [x] Establish the available pinned compiler and dependencies. Keep the comparison reproducible and offline. Never install a toolchain on the host.
-- [ ] Compare results, memory, cancellation and time to the first 24 matches for both T516 samples. Document differences between the trial and the packaged Store.
+- [x] Compare results, memory, cancellation and time to the first 24 matches for both T516 samples. Document differences between the trial and the packaged Store.
 - [x] Record the evidence, route any build or package gap and leave the production decision open.
 
 ## Log
@@ -43,3 +43,13 @@ Use only an already provisioned compiler target or a sanctioned Linux build. If 
 - 2026-12-23T19:48Z unblocked: Verified the script, reader and lockfile. Run the temporary WebAssembly build only on the hosted Linux runner from 90ce850c1, with input and compiler version checks. Compare against the exact native samples afterwards.
 - 2026-12-23T19:48Z Hosted arm64 job gh-51422998394 is running on 90ce850c1. The WASI target stays inside that job. Check by 20:01 UTC.
 - 2026-12-23T19:48Z blocked: Waiting for the bounded hosted reader build. The replay and native baselines are complete.
+- 2026-12-23T19:50Z unblocked: Hosted build gh-51422998394 on 90ce850c1 passed all input checks and built the unchanged WASI reader. Verified the artifact digest locally. Size 2,404,676 bytes. Compare the two samples with the native baseline.
+- 2026-12-23T19:50Z started
+- 2026-12-23T19:51Z Verified the 2,404,676-byte hosted artifact against the expected SHA-256 and inspected imports before instantiating. Only args, environment sizes and values, fd_read, fd_write and proc_exit are imported. The harness will expose fixed arguments, empty environment, bounded memory copies and a local exit signal.
+- 2026-12-23T19:51Z The first complete WebAssembly run on the x86_64 catalog matched native bytes, first 24 and all 3,425 selected rows. The input is staged into memory and closed before execution. Each instance gets only fixed arguments, blank environment and bounded in-memory I/O. Cancellation at midpoint and rejection of truncated data passed.
+- 2026-12-23T19:53Z The unchanged WebAssembly reader matched the native byte stream, first 24 and all 3,425 and 2,991 selected rows in three rounds per T516 sample. On one Mac, first 24 medians in ms were native 226.95 / 205.50, cold module 307.45 / 298.79 and reused module 275.27 / 257.61. Labels are x86_64 and aarch64 catalogs. Only the artifact build ran on hosted Linux.
+  - Fresh-process cold WebAssembly high water reached 150.04 / 144.16 MB. Module linear memory reached 1.25 MiB of its 32 MiB cap. All six midpoint worker stops completed within 0.89 ms. Truncated reads published no partial rows.
+  - The signed Store, Linux runtime, packaging, grants and concurrent source retention remain unverified. No production format chosen.
+- 2026-12-23T19:53Z checked: Compare results, memory, cancellation and time to the first 24 matches for both T516 samples. Document differences between the trial and the packaged Store.
+- 2026-12-23T19:53Z blocked: Waiting for Apps review of the completed comparison. The delivery format remains open.
+- 2026-12-23T19:53Z Reviewed the checked module imports, memory ceiling, input and output comparison, full transfer and cancellation results. T1003 asks about delivery. Production compiler support and installed Linux performance remain open.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:38Z
+updated: 2026-12-23T19:51Z
 parent: T572
 ---
 
@@ -33,3 +33,4 @@ Keep the same values as Files. Coordinate with Kit T372 for the design and T625 
 - 2026-12-23T19:37Z started
 - 2026-12-23T19:37Z Kit T646 has landed. T998 checks the receiving logic for a first and later invitation. Keep the actual page with T372 and use the same source of defaults as Files. No change to a preference on opening.
 - 2026-12-23T19:38Z Settings receives a kind without a file. The public Kit calls currently take file paths. Asked Kit for the list and the effective choice by kind in T999. T575 remains separate for Reset.
+- 2026-12-23T19:51Z D234 settled the invitation contract. Updated the older D506 cross-reference and Settings spec. The controlled receiver b5791ba6a passed 15 local tests and is queued with Kit. The system lookup in T999 and an installed Settings launch are still open.
