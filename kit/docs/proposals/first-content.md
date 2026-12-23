@@ -77,54 +77,181 @@ A launch, or another commit during the hold, never moves the bound.
 
 Two places were looked at:
 
-- **a. Draw, but do not present, until released.** The surface is made and configured at the
-  start, as today, and frames are drawn, but the first buffer's commit waits. A Wayland window is
-  mapped at its first buffer; on macOS the window would be ordered in at the release. The release
-  costs at most one frame. It needs a patch to the renderer on our fork.
+- **a. Draw, but do not present, until released.** The window, its surface and the painter's
+  setup are made at the start, as today, but nothing is presented until the release. A Wayland
+  window is mapped at its first buffer; on macOS the window is ordered in at the release. It needs
+  a patch to the renderer on our fork.
 - **b. The window is opened when it is released.** This is the path an app that runs without a
   window already takes: the backend's `window` request and the renderer's `App::open`. No patch is
-  needed, but the surface and the compositor's first configure come after the content, not before.
+  needed, but the surface and the painter's setup come after the content, not beside it.
 
-**Ruled: b first**, measured on both painters and on macOS against the Done-when: from the start to
-the first frame with content must be no later than main's second frame. A renderer patch (a) is
-made only if b's numbers fail that. Then it is brought to the coordinator as a file under
-`kit/patches/rune/proposed/`, with the numbers, before anything else.
+The coordinator ruled b first, to be measured, and a only if b failed. **b was measured, and
+failed on the GPU painter.** Remote job 20261223-045333-2944: 12 interleaved starts a case, the
+fixture reading its rows 100 ms after its first render, times from the backend's start, medians:
+
+| Painter | Today: rows first presented | With b: rows first presented (its first frame) | b's cost |
+| --- | --- | --- | --- |
+| CPU | 132 to 134 ms (after a frame of nothing at 6 to 14 ms, then one of loading) | 136.8 ms | 3 to 5 ms |
+| GPU (lavapipe, in the container) | 157 to 166 ms (loading first at 96 to 102 ms) | 224 ms (max 234) | 60 to 67 ms |
+
+b moves the GPU painter's setup behind the content.
+
+**Ruled: a** (the kit coordinator, 2026-12-23), not b nor a middle way (a GPU device made at a
+windowless start). The coordinator's reasons:
+
+- A real GPU's device and pipeline setup is not known to be cheaper than the software one's.
+- a keeps one path for every app, with the setup beside the JavaScript start, as today.
+- It removes the CPU painter's frame of nothing before the first commit, which a person can see.
+  That frame was measured on every start, 12 of 12 (job 20261223-044826-1db3).
 
 **No entrance animation is added (ruled).** The held window appears as a window does today.
 
-How b is built:
+## Gate a: the design
 
-- A `<Window isLoading>` that is true at its claim holds the window that a visible start made: the
-  reconciler does not send its first `window` request until the first commit in which `isLoading`
-  is false, or until the bound.
-- A start that would show a window it may hold has to start with none and open it. To be measured:
-  whether every visible start can take that path at no cost (the backend cannot know, at the start,
-  whether the app will ask to be held), or only an app that declares it.
+This section is for the coordinator to read before any code. File references into the renderer are
+at the pin, `c1ac1d45`, under `crates/rune-host/src/` unless named otherwise. They were read by
+following the code, not by running it.
 
-  *To measure*: from the `open` request to the first presented frame, on a start made windowless and
-  opened at its first commit. Compare it with main's first commit to its first presented frame, and
-  with main's second frame, on both painters and on macOS.
+### Two holds, kept apart
 
-## While the window is held
+They are kept apart in code and in checks:
 
-- **A close.** The person cannot close a window that is not shown. A quit that comes another way (a
-  launch's `quit` action, a signal, the session's end) runs `closing` as it does today. Nothing waits
-  on the gate, and the gate goes with the window.
-- **A second launch.** It is delivered to `onLaunch` as today. Its activation token is kept for the
-  window when it is shown (`launches::keep_token`). It does not restart the bound.
-- **An app that runs without a window and opens one later** (Files' reopen) is held the same way. The
-  gate passes at once when its first commit already has content, so a reopen costs nothing.
+1. **Every window holds its first present until the app's first commit**, whether `isLoading` is
+   given or not. This is a fault fixed: the frame of nothing. It has its own check, which fails
+   first, on both painters.
+2. **A window with `isLoading` holds further**: until `isLoading` is false, or until 150 ms from
+   the window's first commit, counted once. A later `true` never hides a shown window.
 
-## The checks
+Hold 1 has its own bound, for an app whose first commit never comes (a start that hangs in its
+JavaScript). The person must still see that something opened, and be able to close it.
 
-- A fixture app whose content comes from an asynchronous read of about 50 ms, with `isLoading` set
-  until it comes. The first presented frame holds the content. Frames are matched by their sequence
-  (`present.rs`, `frame_drawn`), with the apps side's recipe of the scroll recording's named keys.
-  It runs on both painters under a compositor, and on macOS. It fails on main.
-- The same app with a read of 2 s: the window is presented at the bound, showing its loading state.
-- A shown window whose `isLoading` turns true again stays shown.
-- A `<Window>` with no `isLoading` is shown at its first commit, as on main.
-- A second launch during the hold is delivered, and a quit during the hold ends the process. Nothing
-  hangs.
-- The measurement: from the start to the first frame with content, against main's second frame,
-  interleaved.
+**The bound for hold 1: 1 s from the window's creation.** At the bound the window is shown with
+what it has: nothing, as today's first frame.
+
+- **Measured:** the first commit came about 20 ms after the backend's start in the fixture (the
+  first loading frame at 22 ms on the CPU painter).
+- **Read:** the renderer already uses 1 s for a window whose first frame does not come
+  (`READY_FALLBACK`, `window/surface/win.rs:18`), and 2 s for a launcher panel's hidden first frame
+  (`PREPARE_FOR`, `window/state/first_frame.rs:20`).
+- **Not measured:** a cold start of Files on the image. T465's figures should be read against the
+  bound before it lands. A cold start whose first commit is later than 1 s would show its window
+  empty, as it does today.
+
+### What is held, on each platform
+
+**Wayland.** The window and its surface are made as today.
+
+- `create_window` commits the surface with no buffer (`crates/rune-window/src/unix/wayland/event_loop.rs:254`).
+- The initial configure is acked in its handler (`dispatch.rs:243`). No frame is drawn before it
+  (`can_redraw`).
+- The painter's setup goes on as today:
+  - GPU: the surface configured and the renderer built (`window/host/create/gpu.rs:178-194`);
+  - CPU: its buffers and painter (`window/linux/cpu_frame.rs:140-227`).
+
+While the window is held, each frame it would draw is skipped at the frame's gate, with a new reason
+(`FrameSkip::Held`):
+
+- **GPU:** no drawable is acquired and nothing is presented. Vulkan's window-system integration
+  attaches and commits inside the present, so holding the present means not acquiring.
+- **CPU:** no buffer is attached (`platform/cpu_frames/wayland.rs:428`) and no commit is made
+  (`:437`).
+
+The first frame is drawn when the hold is released. A frame drawn in advance and kept would hold a
+swapchain image and save only its own draw time, a few milliseconds by b's CPU numbers. It is not
+worth that.
+
+What the window system does with a surface that is configured but has no buffer:
+
+- **The protocol (read):** xdg-shell requires the initial configure to be acked before a buffer is
+  attached. It sets no deadline for the first buffer. A toplevel with no buffer is not mapped.
+- **Our compositor (read):** it keeps such a toplevel in its list of windows that have shown nothing
+  (`unmapped`, `desktop/compositor/src/state.rs:176-178`). It places, shows and focuses it at its
+  first commit with a buffer (`map_if_ready`, `state.rs:1870`). Nothing is drawn for it before
+  then. It sends no ping and has no timeout for an unmapped window.
+- **Sway (the checks' compositor):** the checks run under it, so they are the evidence there.
+- **No other compositor was read or tried.**
+
+**macOS.** Today the window is ordered front while it is made, by the window delegate
+(`crates/rune-window/src/macos/window_delegate.rs:597-602`), before its first frame. That frame goes
+in the same Core Animation transaction (`window/host/create/first_frame.rs:41-78`).
+
+Held, the window is made ordered out. The renderer already has a path for deferring the first show
+of a window, for restored state and tabbing (`macos_defers_initial_show`,
+`window/host/create/plan.rs:35-41`, then `order_front`, `platform/macos.rs:634-639`). At the release
+the window is ordered front in the transaction that carries its first frame, as a launcher panel's
+reveal already does (`FirstFrame`, `Prepare` then `Show`, `window/host/stepping.rs:128-170`).
+
+A window ordered out is not on screen and takes no focus. The Dock shows the app as running during
+the hold. **Not measured on macOS:** no check runs there but `mac_flick`, and the macOS VM is not
+mine to use.
+
+### The renderer patch
+
+The patch adds:
+
+- **A window option:** hold the first present, with a bound (`WindowOptions`,
+  `window/spec/options.rs`).
+- **A call on the app's handle:** release it. It is a window request applied in the window thread's
+  drain (`window/host/lifecycle/drain.rs`), which clears the hold and asks for a frame.
+- **A state of the first frame's machine:** held until released or until its bound
+  (`window/state/first_frame.rs`, beside `Preparing { until }`). Its deadline is polled where
+  `Preparing`'s is (`any_host/turn.rs:316-330`).
+- **The two frame gates:** they return a skip while the state holds. GPU: `window/host/draw/frame.rs:44`.
+  CPU: `cpu_first/frame_host.rs:52`.
+- **The new skip reason:** `FrameSkip::Held`, in `crates/rune-present/src/timing/encoded.rs`. It is
+  matched where the others are (the encoded frame's codes, `stall.rs`, the performance monitor).
+- **macOS:** the window made ordered out when held, and ordered front at the release.
+
+Its size, estimated from those places: 150 to 250 lines in about ten files, with the renderer's own
+unit cases of the state machine. Those cases are written but never run here: the renderer's suite
+is never compiled. It goes in as a file under `kit/patches/rune/proposed/`, with a message that
+names nothing of ours. The kit coordinator pushes the fork.
+
+Its regression check on our side is `first-content.*` (below). It is named beside the patch's notes
+in `kit/patches/rune/README.md`, as the other patches' are.
+
+### Ours
+
+- **The backend asks every window for the hold** (not a shell piece's surfaces), with the 1 s bound.
+- **On the first batch the reconciler applies with a `<Window>` in it,** the backend releases the
+  hold, unless that window says it is loading.
+  - The reconciler sends `isLoading` with the window's claim, and again when it changes.
+  - A loading window is released when a batch says it is no longer loading, or 150 ms after that
+    first batch was applied.
+  - The timer is in the backend, on the window's thread, so a JavaScript thread that is busy
+    cannot stretch it.
+- **A window opened later** (an app that runs without a window, `App::open`) is held the same way.
+  Its first batch has usually come already, so it is released at once, unless it is loading.
+- **Nothing changes for an app's code** that gives no `isLoading`: its window is shown with its
+  first commit instead of before it.
+
+### While the window is held (the launches, T584)
+
+- **Activate and opens.** Launch serving has its own thread, and the launch goes to the app's
+  JavaScript. Neither waits on the window. A call is answered while the window is held, as it is
+  today before a start's first frame.
+- **A second launch.** It is delivered to `onLaunch`. It neither releases the hold early nor
+  restarts a bound. Its activation token is kept (`launches::keep_token`). It is given to the
+  compositor once the window is mapped, at the release, since a token is for a surface that is shown.
+- **A close.** The person cannot close a window that is not mapped. `closing` that comes another way
+  (a `quit` action, a signal, the session's end) runs as today, within its 200 ms. The window is
+  never shown, and nothing waits on the hold.
+- **A start by the bus** (`--from-bus`) runs none of the app's code before its first launch, as
+  today. Its window is made, and held, only when the app starts.
+
+### The checks
+
+Each check fails on main first. It runs on both painters, in the `first-content` part (shard 1,
+sway).
+
+- **Hold 1, no frame of nothing:** `first-content.no-empty-frame.*`. An app with no `isLoading`: the
+  first presented frame holds its tree. It failed on main 12 of 12 on the CPU painter.
+- **Hold 1's bound:** `first-content.first-commit-bound.*`. An app whose first render waits 3 s: the
+  window is presented at about 1 s, between 0.9 and 1.5 s from the backend's start, empty, and the
+  app's first commit is presented after it.
+- **Hold 2:** `first-content.holds.*`, `bound.*`, `stays.*` and `unasked.*`, as they are on the
+  branch. `unasked` now asserts that the first presented frame is the loading state, never nothing.
+- **The launches during the hold:** `first-content.launch-during-hold`. A second launch during a 2 s
+  load is delivered, and a `quit` during it ends the process within its bound.
+- **The measurement:** the same fixture and method as b's, both painters, against today's numbers.
+  It is not measured on a real GPU or on macOS.
