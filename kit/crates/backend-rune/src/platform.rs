@@ -26,7 +26,7 @@
 use kit_core::backend::{Behavior, GlideLaunch, PlatformBehavior, ScrollPhysics};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use rune::{App, FontSmoothing, PopupMenuRequest, Tx, WindowEvent};
+use rune::{App, FontSmoothing, KeyboardDispatch, PointerDispatch, PopupMenuRequest, Tx, WindowEvent};
 #[cfg(target_os = "macos")]
 use rune::{GesturePhase, WheelDelta};
 
@@ -34,8 +34,20 @@ use crate::scroll_record;
 
 use crate::view::Host;
 
+/// A key, committed text and a press or release go to the app when they arrive, not with the
+/// window's next frame. While anything moves (a spinner, a scroll bar fading) that frame is up to
+/// a refresh away and leaves without the app's answer, which then goes in the one after (T908;
+/// docs/threads.md, "Input at once"). Drawing keeps the display's pace. Not on macOS yet: it has
+/// not been measured there.
+pub(crate) const INPUT_AT_ONCE: (KeyboardDispatch, PointerDispatch) = if cfg!(target_os = "macos") {
+    (KeyboardDispatch::Batched, PointerDispatch::Batched)
+} else {
+    (KeyboardDispatch::Immediate, PointerDispatch::Immediate)
+};
+
 pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
     app = scrolling(app, p.scroll_physics);
+    app = app.keyboard_dispatch(INPUT_AT_ONCE.0).pointer_dispatch(INPUT_AT_ONCE.1);
     // A discrete input waits for the app's answer to the input before it (busy.rs, the input hold).
     if crate::busy::hold_on() {
         rune::set_input_hold(crate::busy::hold_verdict);

@@ -29,6 +29,12 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. A key or a press reaches the app when it is made, not with the window's next frame**
+  (T908; [threads.md](threads.md), "Input at once"). Nothing to change in an app.
+  - While something in the window moves, the answer to a key is on the screen about one refresh
+    sooner: 25 ms where it was 40, measured with a spinner at 60 Hz.
+  - On Linux only for now.
+
 - **New. An element can appear from, and leave to, a size you choose** (T310; docs/protocol.md,
   "From and to a size").
   - `enter-scale-94` and `exit-scale-106`: any whole number from 50 to 110, in percent, with the

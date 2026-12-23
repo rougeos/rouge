@@ -253,6 +253,8 @@ fn spec(s: &ShellSurface) -> OverlaySpec<Host> {
         .wayland(WaylandSurface::LayerOnly)
         .on_availability(on_availability)
         .options(options)
+        .keyboard_dispatch(crate::platform::INPUT_AT_ONCE.0)
+        .pointer_dispatch(crate::platform::INPUT_AT_ONCE.1)
         .sizing(sizing(s))
         .wayland_layer(layer(s.level))
         .span_edge(s.edge.is_some() && s.align == EdgeAlign::Stretch)
