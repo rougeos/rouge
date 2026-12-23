@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:59Z
+updated: 2026-12-23T22:49Z
 blocked: Waiting for joint Kit verification on both Linux targets. T659 still covers the real chooser, focused default actions and owner review.
 parent: T659
 ---
@@ -18,7 +18,7 @@ Files currently knows that a row is a link. The row alone does not say what it p
 
 ## Done when
 
-- [ ] Keep links to files visible and disabled. Never select one or replace it with Save. Check broken links and loops in a generated folder.
+- [x] Keep links to files visible and disabled. Never select one or replace it with Save. Check broken links and loops in a generated folder.
 - [ ] Open the real destination of a folder link and show its name and location. Preserve the Save draft and navigation history. Check inaccessible targets and a late answer when changing folders.
 - [ ] Review the chooser with T935 and T941. Check the look with the owner through T659 and run both Linux targets before landing any production change.
 
@@ -118,3 +118,5 @@ Files currently knows that a row is a link. The row alone does not say what it p
 - 2026-12-23T21:56Z blocked: Waiting for joint Kit verification on both Linux targets. T659 still covers the real chooser, focused default actions and owner review.
 - 2026-12-23T21:57Z Apps verified the signed patch against the earlier controller, the Kit resolver type and both sets of navigation tests. T1072 covers the separate default action and Save draft issue. The link checks used controlled replies.
 - 2026-12-23T21:59Z Kit included the controller at d8026bdf7. Verified the full six-file combination with T1069. Scope confirmed for the internal controller only. Keep this task open through the real chooser review.
+- 2026-12-23T22:49Z checked: Keep links to files visible and disabled. Never select one or replace it with Save. Check broken links and loops in a generated folder.
+- 2026-12-23T22:49Z On main at 1e4a7a1d2 the controller disables file links and checks the destination again on entry. Reviewed the 61-case native trials, including loops and missing files, and the navigation test in unit job 158994356154. Back and Forward preserve the draft. Keep visible location, actual Table interaction and review in T659 outstanding.
