@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T01:05Z
+updated: 2026-12-23T02:22Z
 ---
 
 ## Goal
@@ -42,3 +42,4 @@ Three readings on an image that has the desktop entries' cache (T564), which the
   - The child case is in the second session because the compositor's control socket has no way to close the first session's Activate window.
 - 2026-12-23T01:04Z Commit e1b7157f on base/desktop-next (signed, not pushed): G8's opens with gio, its criterion, os/docs/ci.md and os/docs/apps.md. Local checks all pass. Not run on an image.
 - 2026-12-23T01:05Z Coordinator: read f6f15ff1 and e1b7157f on base/desktop-next (signed, local): the seven elements pinned to 0b640296, Files' element checking its entry's MimeType=inode/directory; and an Exec ending in --files %F, and G8 now opening folders through gio: gio's default for inode/directory read from glib 2.88's own output format; 'gio open /usr' with no window open gives exit 0, no window in readings over 10 s and the same process; in the second session, 'gio open' of a new child folder of Files' Home gives one window from the same process, and Files' own database holds one new row with that folder. Not seen on an image: all of it. Four things the first run settles are named in the agent's report (gio's answer, the caller check accepting gio, Node reading the database beside Files, Files starting in the second session)
+- 2026-12-23T02:22Z Coordinator: the first check is on main with the pin's merge and green on run 51215608652 (G8): gio mime names Files for inode/directory; gio open of a folder of the person's Home reaches the running Files, one window, one saved row; a folder outside Home is answered with no window. The typing step of G7 follows autocorrect: 'the wrnog word' reads back 'the wrong word', and 'qzxv' is the one word marked

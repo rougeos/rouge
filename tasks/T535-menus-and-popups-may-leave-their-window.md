@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T00:54Z
+updated: 2026-12-23T02:26Z
 ---
 
 ## Goal
@@ -307,3 +307,70 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - docs/overlays.md describes the popup path, its price and its limits.
   - Waiting from now on remote run 20261223-005142-a3e7, in the background.
 - 2026-12-23T00:54Z The cleanup job 20261223-004536-554a waited about 14 minutes in the remote line and ran only at 01:00 (0 s, passed). I had started run 20261223-005142-a3e7 at 00:51 thinking it had already run, so for nine minutes I had two jobs in the line, against the one-at-a-time rule. Run 32 now waits for a slot.
+- 2026-12-23T01:12Z Run 20261223-005142-a3e7: no FAIL anywhere. 43 PASS in the part, exit 0, 61.1 s; unit tests 2 of 2.
+  - KNOWN (T583): focus-away-consumed. Main's compositor delivers the press that closes the menu to the other app (its counter went 0 to 1). Also right-click, 3 of 4 made again.
+  - focus-away-second and reactivated pass with no second press.
+  - Press to first frame, popup against window: CPU painter 32.1 against 24.1 ms; lavapipe 48.1 against 26.1 ms.
+- 2026-12-23T01:13Z The coordinator, #3409:
+  - Nothing is pushed to kit/t535-overlay-surfaces until hosted run 51212582976 (on 0a892719) ends; it is the run the landing rests on.
+  - The design's section 16 change stays local, for a docs-only commit after the landing.
+  - The build default (feature compiled in, switch off) comes right after the landing, on its own branch kit/t535-built-in from main, with its own run and the sizes in its message. The switch's default waits for T583.
+  - Waiting from now on the coordinator's word about that run.
+- 2026-12-23T01:15Z The coordinator, 2026-12-23: hosted run 51212582976 on 0a892719 failed; read by the coordinator; nothing landed.
+  - The popup path was not judged there: the hosted Linux build has not the feature, and the part printed it as skipped. Every popup line passed so far passed on the build machine only.
+  - Three lines of the window path, today's default, failed on arm64: a menu did not open in five tries, and two that follow from it.
+  - One line of the Tasks app's part failed: its window records carry a new field.
+  - The new macOS step ended on a command the runner does not have.
+  - x86_64 did not run. Sent back to the agent with the order: the window path first.
+- 2026-12-23T01:16Z Hosted run 51212582976 on 0a892719 failed, and nothing landed (#3416). Four findings:
+  - The hosted Linux build has no overlay-surfaces feature, so os.surface was UNJUDGED there.
+  - The window path failed opens, escape and longer in behaviour-2 (arm64).
+  - tasks.title-bar-window-reported failed on the window inspect's new inactive field.
+  - The macOS step exited 127.
+  - Reading the run's logs now.
+- 2026-12-23T01:19Z Causes of hosted run 51212582976's failures, from its logs:
+  - The window path's three lines (opens, escape, longer): mine. The first-frame trace that every timing waits for is printed only by popups.rs, which is compiled only with the feature, and the hosted build did not have it. So no open was ever seen, and by the time one was, Longer's timer had fired.
+  - The popup path UNJUDGED: the same build.
+  - tasks.title-bar-window-reported: only the new inactive field; controls are [] as before.
+  - The macOS step's 127: timeout(1) does not exist on macOS. npm ci (3 s) and the bundle had passed. The step had never been run anywhere before it went in.
+  - Fixes, at ebc75f43a:
+  - suite.sh builds the checks' module with test-hooks and overlay-surfaces;
+  - the part says UNJUDGED on both paths without the feature;
+  - os.mac uses perl's alarm, and says why when it prints nothing;
+  - the title-bar check leaves the look to the focus checks.
+  - Waiting from now on remote run 20261223-011947-656e. It runs the part without the feature at 2 CPUs, then with it at 2 and 4 CPUs, then the tasks behaviour and the os.mac step's shell on Linux.
+- 2026-12-23T01:29Z Remote run 20261223-011947-656e:
+  - Without the feature, the part now says UNJUDGED on both paths, in 0.4 s.
+  - With the workflow's new build (test-hooks and overlay-surfaces), the window path still said UNJUDGED: the 'off' line was printed only from bind, which runs only when the switch is on. The popup path then failed its row lines, because the rows' offsets are learned on the window path. Fixed: the line is now printed from the window callback (d384b5e98).
+  - The tasks behaviour passes whole (118 PASS, 0 FAIL), title-bar-window-reported included.
+  - The os.mac step's shell ran on Linux (npm ci 3 s, the check SKIPPED off macOS, exit 0). perl's alarm cuts a 10 s sleep at 1 s, exit 142.
+  - Waiting from now on run 20261223-012921-1bef: the part at 2 and 4 CPUs on the workflow's build.
+- 2026-12-23T01:41Z Remote run 20261223-012921-1bef, the part on the workflow's own build (test-hooks and overlay-surfaces), pinned with taskset: 43 PASS, exit 0, at 2 CPUs (60.4 s) and at 4 CPUs (61.2 s).
+  - KNOWN (T583): focus-away-consumed and right-click.
+  - focus-away-second is now a plain check: it printed FIXED in every run since 32.
+  - Head 1bcb0cc88 pushed with [skip ci]. The coordinator starts the hosted run.
+- 2026-12-23T01:41Z The coordinator, 2026-12-23: the failed run's four causes, by the agent, from the run's logs: the checks' module was built without the popup feature (now built with it, its switch off but for the part's popup path); the three window-path failures were the part's own timing reading a trace line that only the popup code printed (the change's fault, not the runner's; fixed, and seen on the build machine at 2 and 4 processors: 43 PASS each, no retry and no longer wait added); the Tasks app's line was only the new field in a window's record; the macOS step used a command macOS has not. A new run with both architectures and macOS is started on 1bcb0cc8.
+- 2026-12-23T01:53Z Hosted run 51220799755 on 1bcb0cc88 is in progress; the coordinator started it and reads it. I wait for its word, not polling the run.
+- 2026-12-23T02:03Z The coordinator, 2026-12-23: hosted run 51220799755 on 1bcb0cc8 read. On arm64 the popup path is judged on a hosted runner for the first time: 23 popup lines and 20 window lines pass, 0 FAIL, the two lines marked for T583 as expected. Two failures, neither in the menus: the power check that counts the engine's threads (fixed on main since ed7230fc), which also kept x86_64 from starting; and the macOS step, whose script imports a picture library the macOS runner has not. Back to the agent for the macOS import and a merge of main; then one more run.
+- 2026-12-23T02:06Z Hosted run 51220799755 on 1bcb0cc88 (#3445): the popup path was judged on a hosted run for the first time.
+  - Linux arm64, behaviour-2: 587 PASS, 0 FAIL, 0 UNJUDGED. os.surface 23 PASS, os.window 20 PASS. KNOWN: focus-away-consumed and right-click, both T583's.
+  - unit-pictures failed only on the power check that main has since fixed (ed7230fc).
+  - macOS: the step ran and failed honestly. The check imports behaviour.py, which needs PIL, and the runner's python has none.
+  - Fix (23d9b43a1): both overlay checks take their verdicts from tests/conformance/verdicts.py, which needs no pictures; overlay_surfaces.py imports painter.py only off macOS.
+  - Waiting from now on remote run 20261223-020646-a589: the imports and a Linux run of the macOS check with PIL made unimportable, then the part at 2 CPUs.
+- 2026-12-23T02:16Z Remote run 20261223-020646-a589 passed the import test that matters: imported as on macOS with PIL made unimportable, every shared name was there. My second test then failed, and it was my test's fault: it ran the script as on Linux with PIL blocked, but on Linux overlay_surfaces.py needs painter.py, which needs PIL. That killed the job before the part.
+  - Waiting from now on run 20261223-021644-4db8. It runs the import test, the macOS check as the step runs it on Linux, then the part at 2 CPUs on main's compositor, then on the T583 branch's compositor (00b4854c, the T583 agent's request #3448) at 2 and 4 CPUs.
+- 2026-12-23T02:23Z Remote run 20261223-021644-4db8:
+  - The macOS check's imports pass as on macOS without PIL, and the check run on Linux as the step runs it says SKIPPED, exit 0.
+  - On main's compositor at 2 CPUs: 43 PASS, exit 0, 61.3 s. KNOWN (T583): focus-away-consumed and right-click.
+  - On the T583 branch's compositor (00b4854c): 45 PASS, exit 0, at 2 CPUs (29.8 s) and 4 CPUs (30.2 s). focus-away-consumed and right-click print FIXED, and reactivated needs no second press.
+  - Head 23d9b43a1 is pushed with [skip ci]; the coordinator starts the hosted run with both architectures and macOS.
+  - Job 20261223-022302-cab9 removes a file the T583 copy left staged in my remote slot.
+- 2026-12-23T02:23Z The coordinator, 2026-12-23: the macOS check no longer needs the picture library (its verdict helpers come from a module without pictures), tried on the build machine with the library made unimportable. A third hosted run, both architectures and macOS, is started on 23d9b43a.
+  - With the popup keyboard fix's compositor (T583, 00b4854c) the part's two marked lines print FIXED and the part takes 30 s instead of 61, at 2 and at 4 processors, by the agent: so once T583 lands the marks go with no change here.
+- 2026-12-23T02:25Z T583 is on main (ef3e554d), per the coordinator (#3463). The T583 marks and retries are dropped locally, waiting for the coordinator's word to merge main and push:
+  - focus-away-consumed becomes a plain check;
+  - the right-click's second press and its KNOWN line go;
+  - reactivated's second press goes.
+  - Nothing pushed while hosted run 51229xxx on 23d9b43a1 is read.
+- 2026-12-23T02:26Z Correction to the entry above: the hosted run on 23d9b43a1 is 51227565212 (in progress), not the placeholder written there.

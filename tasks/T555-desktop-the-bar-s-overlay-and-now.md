@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:58Z
+updated: 2026-12-23T02:18Z
 ---
 
 ## Goal
@@ -185,3 +185,17 @@ What is not known yet and comes first, as a short written design: where each val
   - One correction to that commit's message, which cannot be rewritten: its last clause is wrong. What landed is a piece's takesSystemKeys declaration, not anything about app ids; changes.md has it right.
   - The merge with main's reconciler was clean but no run had seen it: a kit run and a desktop run on main are started for the day's landings.
 - 2026-12-22T23:58Z The coordinator, 2026-12-22T23:58Z: nobody is at work on this task now, by the coordinator's word. Its bar half is on main. Step 2, the bar's volume, waits for three follow-ups to the sound family that the system-values agent lands first (T570: a bound on the volume tool's run, a smaller model, a comment), since the bar would be its first user. Its agent spent the evening on T573, closed with a measurement, and holds nothing until the brief for step 2.
+- 2026-12-23T01:38Z The coordinator, 2026-12-23T01:38Z: quiet by design, not stuck. Step 2 (the bar's volume overlay) is briefed and its agent waits for the sound source's follow-up to be on main, since it starts from main. That follow-up's first hosted run failed on two things outside the sound code (a check that misread a new table, and the engine's own threads counted as wakeups); both are fixed and its second run is green on arm64 and on its x86_64 half now. The agent starts when I say it has landed.
+- 2026-12-23T01:55Z Step 2 started (the bar's volume overlay), as the coordinator briefed: branch kit/t555-bar-volume from main at ed7230fc.
+- 2026-12-23T02:05Z Step 2, first build pushed: kit/t555-bar-volume at 8f093f82 (1bb97343 and a merge of main).
+  - The volume keys on the feed set the output through useSystemWrite(sound.output); the pill shows what is read back.
+  - The look is the prototype's (icon by step, the faint level when muted, the 16 steps, 1.5 s stay).
+  - The stand-in sound server follows every write; the menubar part builds the helper and checks keys, mute, a held key, a change from elsewhere and no service.
+  - A remote run of the menubar part is under way.
+- 2026-12-23T02:17Z Step 2 checked on the remote machine (run 20261223-021540-2749, branch head 09cae7f7): the menubar part passed, every line.
+  - Volume keys, mute, a held key with quick writes (every step written, 94% to 50% in 0.27 s) and with half-second writes (only the first and last written, the words 50%, 44%, 6%), a change from elsewhere (gone 1.6 s after), no service (nothing shown or written).
+  - The part now builds the system helper: 10 to 11 s on the remote machine with its crates already fetched, 217 MB of build.
+  - No hosted run: that is the coordinator's word.
+- 2026-12-23T02:18Z The coordinator, 2026-12-23: step 2 (the bar's volume) is written on kit/t555-bar-volume (09cae7f7): the three volume keys set the default output through the system value's write, and the pill shows the level read back, whoever changed it, with the prototype's look. The coordinator looked at the canvas entry's picture (56%, muted, full, silent) and read the controller; the menubar part passes on the build machine by its agent; a hosted run on both architectures is started.
+  - The agent's choices where the prototype says nothing, by the classic behaviour (D63): steps of a sixteenth from the nearest step, the keys never amplify, up or down while muted unmutes, a key at the limit still shows the pill; no service or no output: nothing shows.
+  - Not yet seen on real hardware: a held key at the real tool's speed.

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T23:57Z
+updated: 2026-12-23T02:22Z
 ---
 
 ## Goal
@@ -39,3 +39,4 @@ Not a build of its own: each part rides with the next change that already runs t
 - 2026-12-22T23:45Z Commit 48cd6eef on base/desktop-next (signed, not pushed): the pin at 6f556c14 with the ids moved. track gave the same Cargo digests (node-host f981c87e, compositor f917fd48); bst show loads the six and oci/test/stack.bst on x86_64 and aarch64; own-elements check, test_harness, ci-plan, service-check-test, test_node_modules, lab-tag self-tests pass
 - 2026-12-22T23:55Z Delegated agent: the desktop's part is commit 48cd6eef on base/desktop-next (not pushed). io.rouge names left, the base's own (not this part): os/accounts/src/userdb.rs (2), os/tests/accounts.py (1), specs/26-account-service.md (3), specs/24-performance.md (1); the Mac variant's io.rouge.Biometrics files (variants/apple: 28 lines in 5 files). org.rouge left: the Flatpak test runtime and apps (flatpak-repo.sh 18, flatpak-guest.py 38, accounts.py 18, service-guest.py 5, os/peer 13, services/example 18) and the OCI label org.rouge.composefs.digest (seal-image, oci-labels, rouge-update, spec 25)
 - 2026-12-22T23:57Z Coordinator: the desktop's part is written on base/desktop-next (48cd6eef): painter.bst, play.bst and 36 lines of integrity.py use the com.rougeos ids; the tests' made-up Flatpak app is com.rougeos.test.Wayland. Left, the base's own names: the account service's user-database name (os/accounts, 2 lines, with its test and two specs), the Flatpak tests' org.rouge ids (about 110 lines in six files), the Mac variant's io.rouge.Biometrics (the Mac coordinator's T477). The OCI label org.rouge.composefs.digest is a label and not an app id: whether it moves is a separate question (a published image's label is read by updaters in the field)
+- 2026-12-23T02:22Z Coordinator: the desktop's part is on main with the pin's merge (painter, play set and the tests under com.rougeos), green on run 51215608652. The base's own names remain

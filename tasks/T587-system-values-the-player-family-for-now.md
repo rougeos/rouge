@@ -5,7 +5,7 @@ status: in-progress
 owner: system values agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T00:32Z
+updated: 2026-12-23T02:13Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ A short design first, read by the coordinator before anything is built: which pl
 
 ## Done when
 
-- [ ] The short design, read by the coordinator: the player chosen among several, the writes, the limits for a sandboxed app, the cost at rest
-- [ ] The family: the current player's name, title, artist and state as one value, followed as they change and when players come and go; play, pause, next and previous as writes, refused in the player's words
-- [ ] Checks with a stand-in player on a private bus: no player, one, two, the active one ending, a player that never answers (bounded), a title of any length cut to a bound; 0 wakeups at rest
+- [x] The short design, read by the coordinator: the player chosen among several, the writes, the limits for a sandboxed app, the cost at rest
+- [x] The family: the current player's name, title, artist and state as one value, followed as they change and when players come and go; play, pause, next and previous as writes, refused in the player's words
+- [x] Checks with a stand-in player on a private bus: no player, one, two, the active one ending, a player that never answers (bounded), a title of any length cut to a bound; 0 wakeups at rest
 - [ ] changes.md has it as New with an example controller; the apps' and the base system's coordinators are told what the image needs
 
 ## Log
@@ -37,3 +37,27 @@ A short design first, read by the coordinator before anything is built: which pl
 - 2026-12-23T00:32Z The coordinator, 2026-12-23: the agent's short design read and agreed. One value, the player that most recently started playing (name, title, artist, state, and what it can do), followed by two filtered matches on the session bus, each read and write bounded at 2 s; four writes to the player shown only; at most 32 players; nothing learned by a sandboxed app beyond what its own bus connection gives it.
   - Added by the coordinator: a write names the player it was pressed on by an id the helper counts, and is refused when that player is no longer the one shown; control characters are taken out of a player's text; lines to the app are held to a stated rate; skips are counted.
   - Out of this step: the position and the artwork.
+- 2026-12-23T01:25Z A hosted run (51216247717) was started by a merge commit's push without [skip ci]. I cancelled it on the coordinator's word.
+  - The family's first build on the remote: no warnings, 26 unit tests pass.
+  - player.py passes 27 of 27 (job 20261223-011847-0fe9):
+  - no bus, no address (the runtime folder's bus), no player, one, two, the last to start playing, the shown one ending;
+  - writes: done, pressed on another player (superseded), refused in the player's words, what the player cannot do, in order behind a slow call;
+  - a call and a read that are not answered (2.0 s);
+  - text cut to 256 and cleaned;
+  - a flood of 1000 changes held to 32 lines;
+  - the cap;
+  - 0 wakeups at rest (2 threads), 7.5 MB resident;
+  - ends with its input.
+- 2026-12-23T01:51Z checked: The short design, read by the coordinator: the player chosen among several, the writes, the limits for a sandboxed app, the cost at rest
+- 2026-12-23T01:51Z checked: The family: the current player's name, title, artist and state as one value, followed as they change and when players come and go; play, pause, next and previous as writes, refused in the player's words
+- 2026-12-23T01:51Z checked: Checks with a stand-in player on a private bus: no player, one, two, the active one ending, a player that never answers (bounded), a title of any length cut to a bound; 0 wakeups at rest
+- 2026-12-23T01:51Z The family is ready for its run, on kit/t587-player 8e3be651 (every push [skip ci]):
+  - Found by player.py at 2 CPUs: a change that reached the loop before an older read's answer was lost under it. Fixed: a player that speaks while it is being read is read once more after (b398e081).
+  - After the fix (job 20261223-013738-7da7): player.py 26 of 26, fifteen times (ten at 2 CPUs, five at all CPUs). The flood gave 30 to 32 lines for 1000 changes in about 3 s. A held change showed in 101 to 112 ms.
+  - The stage's run.sh: 83 PASS in 76 s. 26 unit tests pass, and the build has no warnings.
+  - At rest: 2 threads, 0 wakeups. A fresh helper with two players: 5.6 MB resident, 2.4 MB anonymous.
+  - The package: player.current, with a test; its README; the change note with the example controller useNowPlaying.
+  - No hosted run yet: it waits for the coordinator's word.
+- 2026-12-23T02:05Z Waiting for a remote slot since 01:54Z, first in the line for about 15 minutes (job 20261223-015428-794d): five rounds of player.py at 2 CPUs with the new case a-change-after-quiet-shows-at-once. The coordinator starts the hosted run on b333dabf after them.
+- 2026-12-23T02:13Z Five rounds at 2 CPUs on the remote: 27 of 27 each. A change after a quiet moment shows in 0 to 1 ms. A change held right after a line shows in 105 to 111 ms. The head for the hosted run, which the coordinator starts, is b333dabf.
+- 2026-12-23T02:13Z The coordinator, 2026-12-23: the player family is written and checked on the build machine by its agent: 27 of 27 cases in each of five rounds at 2 processors; a change after a quiet moment reaches the app in 0 to 1 ms, one that comes within 100 ms of the last is held to 105 to 111 ms and replaced by a later one; a player that does not answer is bounded at 2.0 s; 0 wakeups at rest. A fault found by that check and fixed: a change that came while its player was being read was lost. The hosted run on both architectures is started on b333dabf.

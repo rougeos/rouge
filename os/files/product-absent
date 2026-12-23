@@ -7,8 +7,10 @@ rouge/compositor.bst  # our compositor (T240): TEST/dev image only until it is a
 kit/node-host.bst     # the framework's native module (T257): TEST/dev image only for now
 services/example/example.bst  # the skeleton of a service (T213): TEST/dev image only, copied, never shipped
 kit/launcher.bst      # the framework's launcher and the background app (T257): TEST/dev image only for now
+kit/system.bst        # the framework's helper for system values, kit-system (T571): TEST/dev image only, with the framework
 kit/painter.bst       # the desktop's painter (T258, T299): TEST/dev image only for now
 kit/play.bst          # the play set and the development strip (T299): dev/TEST image only, never shipped
+apps/files.bst        # Files (T519): on the framework, so TEST/dev image only for now, as kit/launcher.bst
 test/machine-secret-none.bst  # the stand-in keeper of the machine's secret (T260): whoever has the disk has the key
 test/flatpak-ceiling.bst     # the TEST image's Flatpak ceiling (T277): its #open and #yes blocks are TEST only
 test/install.bst      # rouge-install (T214): erases a whole disk by design; TEST/dev image only

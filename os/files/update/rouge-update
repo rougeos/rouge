@@ -130,6 +130,14 @@ import sys
 import time
 import unicodedata
 
+# The version helper (D194, task T325): installed in /usr/lib/rouge/update;
+# in a checkout (the self-test in CI) it is beside this file.
+for _d in ("/usr/lib/rouge/update", os.path.dirname(os.path.realpath(__file__))):
+    if os.path.isfile(os.path.join(_d, "rouge_version.py")):
+        sys.path.insert(0, _d)
+        break
+import rouge_version  # noqa: E402
+
 SOCKET = "/run/rouge/accounts/socket"
 LOCK = "/run/rouge/update.lock"
 # The record of what was set aside (D185): on @machine (see the docstring).
@@ -158,6 +166,11 @@ LAYERS_MAX = 4096
 U64_MAX = (1 << 64) - 1
 LAYERS_TOTAL_MAX = 1 << 40
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
+# The composefs digest that os/tools/seal-image signs into the UKI, carried
+# by the image as a label (task T325), and what bootc's status calls the
+# deployment's verity: two images with the same one have the same files.
+FILES_LABEL = "org.rouge.composefs.digest"
+FILES = re.compile(r"[0-9a-f]{64}(?:[0-9a-f]{64})?")
 # What the room request aims at, as a multiple of the layers' sum (H5): one
 # measurement (2026-12-21, round 0 of T262) of an update that changes most of
 # the image wrote 4.4 GB where bootc's check asks 2.1 GB (2.1 times), with a
@@ -516,8 +529,8 @@ def notice(rec, dep, queued, when):
                 rec["set_aside"] = {"digest": d, "image": lu["image"] or (left or {}).get("image"),
                                     "version": (left or {}).get("version"), "since": when, "went_back_to": back_to,
                                     "how": "noticed", "reason": None, "login_uid": None}
-                said.append(f"this computer went back from {d} to {back_to} without rouge-update back; "
-                            f"{d} is set aside")
+                said.append(f"this computer went back from {label(rec['set_aside'])} to {label(None, back_to)} "
+                            f"without rouge-update back; it is set aside")
             rec["last_update"] = None
             break
         if d in (r, s, k):
@@ -528,22 +541,25 @@ def notice(rec, dep, queued, when):
         lu = rec["last_update"]
         if r == x["digest"] and not queued:
             close_aside(rec, "runs", when)
-            said.append(f"{x['digest']}, set aside, runs again; it is no longer set aside")
+            said.append(f"{label(x)}, set aside, runs again; it is no longer set aside")
         elif s == x["digest"]:
             close_aside(rec, "again", when)
-            said.append(f"{x['digest']}, set aside, is staged; it is no longer set aside")
+            said.append(f"{label(x)}, set aside, is staged; it is no longer set aside")
         elif lu is not None and lu["digest"] != lu["over"] and lu["digest"] == r and r != x["digest"] and not queued:
             close_aside(rec, "later", when)
-            said.append(f"a later version ({r}) runs; {x['digest']} is no longer set aside")
+            said.append(f"a later version, {label(dep['running'])}, runs; {label(x)} is no longer set aside")
     return rec, said
 
 
 def label(v, digest=None):
-    """A version as a person reads it: its label, and the start of its digest."""
+    """A version as a person reads it: its number (D194), or "unversioned"
+    for an image without one (the "0.1" of every image before T325), and
+    the start of its digest."""
     v = v or {}
     d = digest or v.get("digest") or ""
-    short = d[:19] + "…" if d else "an unknown version"
-    return f"{v['version']} ({short})" if v.get("version") else short
+    if not d and not v.get("version"):
+        return "an unknown version"
+    return f"{rouge_version.shown(v.get('version'))} ({d[:19] + '…' if d else 'digest unknown'})"
 
 
 def day(t):
@@ -556,7 +572,7 @@ def aside_message(x, form):
     happened, plainly, with no prompt), or the one line --auto writes."""
     how = "" if x["how"] == "back" else " (how it went back is not known)"
     if form == "auto":
-        return (f"rouge-update: not taken: {x['digest']} is set aside (this computer went back from it on "
+        return (f"rouge-update: not taken: {label(x)} is set aside (this computer went back from it on "
                 f"{day(x['since'])}{how})")
     return (f"This computer went back from this version, {label(x)}, on {day(x['since'])}{how}.\n"
             f"It is not installed again by itself. To install it anyway: rouge-update --again")
@@ -671,9 +687,11 @@ def text(v, limit=TEXT_MAX):
 
 def deployments(status):
     """The versions on the disk, from bootc's status: {"running", "staged",
-    "kept"} each None or {"digest", "image", "version", "timestamp"}, and
-    whether bootc's rollback is queued for the next start. A digest that is
-    not a sha256 digest counts as no version (it is never used, U2)."""
+    "kept"} each None or {"digest", "image", "version", "timestamp",
+    "files"}, and whether bootc's rollback is queued for the next start. A
+    digest that is not a sha256 digest counts as no version (it is never
+    used, U2). "files": the deployment's composefs digest (bootc's verity),
+    or None."""
     st = status.get("status") if isinstance(status.get("status"), dict) else {}
 
     def one(name):
@@ -683,8 +701,10 @@ def deployments(status):
         if not isinstance(d, str) or not DIGEST.fullmatch(d):
             return None
         ref = img.get("image") if isinstance(img.get("image"), dict) else {}
+        cfs = e.get("composefs") if isinstance(e.get("composefs"), dict) else {}
+        files = cfs.get("verity") if isinstance(cfs.get("verity"), str) and FILES.fullmatch(cfs["verity"]) else None
         return {"digest": d, "image": text(ref.get("image"), 512), "version": text(img.get("version"), 128),
-                "timestamp": text(img.get("timestamp"), 64)}
+                "timestamp": text(img.get("timestamp"), 64), "files": files}
     q = st.get("rollbackQueued", False)
     if not isinstance(q, bool):
         raise Stop(1, "Cannot read the system's state: whether a going back is queued is not a yes or no.")
@@ -777,6 +797,31 @@ def inspect_raw(ref):
     return out
 
 
+def inspect_config(ref):
+    """The raw config of the image `ref` names (a manifest, by digest)."""
+    cmd = [SKOPEO, "inspect", "--raw", "--config", "--retry-times", "2"]
+    auth = auth_file()
+    if auth:
+        cmd += ["--authfile", auth]
+    r, out, err = bounded(cmd + ["--", ref])
+    if r:
+        raise Stop(1, f"Cannot read the update's labels ({text(ref, 512)}): {tail(err)}")
+    return out
+
+
+def image_labels(raw, digest):
+    """(version, files) from an image's config, `raw`, checked to be the
+    config `digest` names: its version label (text, or None), and its
+    composefs digest (FILES_LABEL), None when it has none of that form."""
+    if sha256(raw) != digest:
+        raise ValueError(f"the config read is not {digest}")
+    cfg = json_object(raw, "the image's config")
+    inner = cfg.get("config") if isinstance(cfg.get("config"), dict) else {}
+    labels = inner.get("Labels") if isinstance(inner.get("Labels"), dict) else {}
+    files = labels.get(FILES_LABEL)
+    return text(labels.get(rouge_version.LABEL), 128), files if isinstance(files, str) and FILES.fullmatch(files) else None
+
+
 def resolve(transport, name, arch, read=inspect_raw):
     """(the digests that name the target: its index's and its manifest's,
     and the manifest) for this machine's architecture."""
@@ -811,11 +856,24 @@ def step_target(c):
         raise Stop(1, f"Cannot read the update's description ({name[:200]}): {str(e)[:400]}")
     c["need"] = c["layers"] + MARGIN
     c["want"] = wants(c["layers"])
+    # Its version and files, from its config's labels (task T325): what a
+    # person reads, and whether it has the files of a version on the disk.
+    # Not needed to update: when they cannot be read, the update goes on.
+    c["new"] = {"digest": c["digest"], "version": None, "files": None}
+    try:
+        cdesc = manifest.get("config") if isinstance(manifest.get("config"), dict) else {}
+        cd = cdesc.get("digest")
+        if not isinstance(cd, str) or not DIGEST.fullmatch(cd):
+            raise ValueError("the manifest names no config")
+        ref = skopeo_ref(transport, by_digest(name, c["digest"]) if transport == "registry" else name)
+        c["new"]["version"], c["new"]["files"] = image_labels(c.get("read_config", inspect_config)(ref), cd)
+    except (Stop, OSError, *SHAPE_ERRORS) as e:
+        print(f"rouge-update: the update's labels cannot be read ({str(e)[:200]}); going on", flush=True)
 
 
 # -- step 2: is there anything new --------------------------------------------
 
-def decide(form, names, dep, aside, same_name):
+def decide(form, names, dep, aside, same_name, new=None):
     """What an update does with the version `names` (its index's and its
     manifest's digests) gives, by form ("hand": a person, Settings or --to;
     "auto": the timer): None to go on and stage it, or (exit status,
@@ -828,44 +886,70 @@ def decide(form, names, dep, aside, same_name):
                           `back` starts it. Nothing is staged automatically:
                           whether to go back is a person's choice (and bootc
                           stages no version it holds).
+      the same files as   (`new`: its composefs digest, task T325; a later
+      one of these        version of commits that changed nothing in the
+                          image) taken as that one, by any name: bootc
+                          refuses to stage it ("Target image has the same
+                          fs-verity digest as the existing ... deployment",
+                          bootc 1.17.6).
       anything else       a later version: staged (rule 4).
 
-    "Later" means only "not one of these": versions carry no order yet
-    (D194's numbers are not in the images), so a name that gives an older
-    version not on the disk is staged like a newer one."""
+    "Later" means only "not one of these": the updater does not yet order
+    versions by their number (rouge_version.compare, for the going-back
+    rules), so a name that gives an older version not on the disk is staged
+    like a newer one."""
     r, s, k = ((dep.get(n) or {}).get("digest") for n in ("running", "staged", "kept"))
     if aside is not None and aside["digest"] in names:
         return 0, aside_message(aside, form)
-    said = nothing_new(names, r, s, same_name)
+    said = nothing_new(names, r, s, same_name, dep)
     if said:
         return 0, said
     if k in names:
         if form == "auto":
-            return 0, f"rouge-update: not taken: {k} is the version kept to go back to"
+            return 0, f"rouge-update: not taken: {label(dep['kept'])} is the version kept to go back to"
         return 0, (f"This version, {label(dep['kept'])}, is on this computer as the previous version; it does not run.\n"
                    f"To start it after a restart: rouge-update back")
+    files = (new or {}).get("files")
+    same = [n for n in ("running", "staged", "kept") if files and (dep.get(n) or {}).get("files") == files]
+    if same:
+        x, it = dep[same[0]], label(new)
+        if aside is not None and aside["digest"] == x["digest"]:
+            return 0, aside_message(aside, form)
+        if same[0] == "kept":
+            if form == "auto":
+                return 0, f"rouge-update: not taken: {it} has the files of the version kept to go back to, {label(x)}"
+            return 0, (f"This version, {it}, has the same files as the previous version on this computer, {label(x)}; "
+                       f"it does not run.\nTo start it after a restart: rouge-update back")
+        does = "runs" if same[0] == "running" else "has staged"
+        if form == "auto":
+            return 0, f"rouge-update: nothing to update: {it} has the same files as the version this computer {does}, {label(x)}"
+        return 0, (f"This computer already {does} the files of this version ({it}): they are those of {label(x)}; "
+                   f"there is nothing to update.")
     return None
 
 
-def nothing_new(names, booted, staged, same_name):
+def nothing_new(names, booted, staged, same_name, dep=None):
     """What to say when there is nothing to do, else None (F1). A different
-    name for the same version still goes to bootc, which records the name."""
+    name for the same version still goes to bootc, which records the name.
+    `dep`: the versions on the disk, to show their numbers."""
     if not same_name:
         return None
+    b = label((dep or {}).get("running"), booted)
+    s = label((dep or {}).get("staged"), staged) if staged else None
     if booted in names:
         if staged is not None and staged not in names:
-            return (f"This computer already runs this version ({booted}); a different version is staged "
-                    f"and starts at the next restart ({staged}).")
-        return f"This computer already runs this version ({booted}); there is nothing to update."
+            return (f"This computer already runs this version, {b}; a different version is staged "
+                    f"and starts at the next restart, {s}.")
+        return f"This computer already runs this version, {b}; there is nothing to update."
     if staged in names:
-        return f"This version ({staged}) is already staged; it runs after the next restart."
+        return f"This version, {s}, is already staged; it runs after the next restart."
     return None
 
 
 def step_new(c):
     if c["dep"]["running"] is None:
         print("rouge-update: the version this computer runs cannot be read; going on", flush=True)
-    said = decide(c["form"], c["names"], c["dep"], c["record"]["set_aside"], c["same_name"])
+    said = decide(c["form"], c["names"], c["dep"], c["record"]["set_aside"], c["same_name"], c.get("new"))
     if said:
         raise Stop(*said)
 
@@ -927,7 +1011,7 @@ FOLDER_ANSWER = 90
 
 def step_room(c):
     if "digest" in c:
-        print(f"rouge-update: {c['target'][1][:512]} is {c['digest']}; it needs {c['need']} bytes free ({c['layers']} "
+        print(f"rouge-update: {c['target'][1][:512]} is {rouge_version.shown((c.get('new') or {}).get('version'))}, {c['digest']}; it needs {c['need']} bytes free ({c['layers']} "
               f"for its layers, {MARGIN} more kept), and asks for {c['want']} to write it", flush=True)
     first_busy = None
     while True:
@@ -1133,7 +1217,7 @@ def run(form, to=None, records=None):
         if c["room"] is not None:
             c["room"].close()
     # The version set aside, if any, stays so until the later one runs (notice).
-    print(f"Staged {c['digest']}; it runs after the next restart.", flush=True)
+    print(f"Staged {label(c.get('new'), c['digest'])}; it runs after the next restart.", flush=True)
 
 
 def decide_back(dep, queued, aside=None):
@@ -1766,8 +1850,107 @@ def self_test():
     # here would read `failed` before they run, and lose them).
     self_test_t265(check, stops)
     self_test_review(check, stops)
+    self_test_t325(check, stops)
     print(f"self-test: {failed} failed")
     return 1 if failed else 0
+
+
+def self_test_t325(check, stops):
+    """Versions (D194, task T325): what a person reads, the labels read from
+    the update's config, and a later version with the same files."""
+    A, B, C = ("sha256:" + ch * 64 for ch in "abc")
+    FA, FB = "a" * 128, "b" * 128
+    check("T325: the version helper is the one beside this command", lambda: rouge_version.parse("1.20261222.5") == (20261222, 5))
+    check("T325 label: a version and the start of its digest",
+          lambda: label({"digest": A, "version": "1.20261222.2787"}) == f"1.20261222.2787 ({A[:19]}…)")
+    check("T325 label: the 0.1 of the images before versions reads as unversioned",
+          lambda: label({"digest": A, "version": "0.1"}) == f"unversioned ({A[:19]}…)")
+    check("T325 label: no label at all reads as unversioned", lambda: label({"digest": A, "version": None}).startswith("unversioned ("))
+    check("T325 label: nothing known", lambda: label(None) == "an unknown version")
+    check("T325 label: a digest given beside", lambda: label(None, B) == f"unversioned ({B[:19]}…)")
+
+    def cfg(labels):
+        return json.dumps({"architecture": "arm64", "config": {"Labels": labels}}).encode()
+    raw = cfg({"containers.bootc": "1", "org.opencontainers.image.version": "1.20261222.2787", FILES_LABEL: FA})
+    check("T325 labels: the version and the files from the config",
+          lambda: image_labels(raw, sha256(raw)) == ("1.20261222.2787", FA))
+    check("T325 labels: a config that is not the one the manifest names is refused",
+          lambda: raises_any(lambda: image_labels(raw, A)))
+    check("T325 labels: files of another form are not used",
+          lambda: image_labels(cfg({FILES_LABEL: "z" * 128}), sha256(cfg({FILES_LABEL: "z" * 128})))[1] is None)
+    check("T325 labels: no labels", lambda: image_labels(cfg(None), sha256(cfg(None))) == (None, None))
+    check("T325 labels: a version with control characters is cleaned",
+          lambda: image_labels(cfg({"org.opencontainers.image.version": "1.2\x1b[2J"}),
+                               sha256(cfg({"org.opencontainers.image.version": "1.2\x1b[2J"})))[0] == "1.2[2J")
+    st = {"status": {"booted": {"image": {"imageDigest": A, "version": "1.20261222.1", "image": {"image": "r/x:y"}},
+                                "composefs": {"verity": FA}},
+                     "rollback": {"image": {"imageDigest": B}, "composefs": {"verity": "x"}}}}
+    check("T325 deployments: the files of each (bootc's verity)", lambda: deployments(st)[0]["running"]["files"] == FA)
+    check("T325 deployments: a verity of another form is none", lambda: deployments(st)[0]["kept"]["files"] is None)
+    check("T325 deployments: status --json is unchanged by it",
+          lambda: "files" not in status_view(deployments(st)[0], False, None, None, "r/x:y", False)["running"])
+
+    def v(d, files=None, version=None):
+        return None if d is None else {"digest": d, "image": "r/x:y", "version": version, "timestamp": None, "files": files}
+    new = {"digest": C, "version": "1.20261222.9", "files": FA}
+    on = {"running": v(A, FA, "1.20261222.1"), "staged": None, "kept": v(B, FB, "1.20261221.1")}
+    for form in ("hand", "auto"):
+        check(f"T325 same files ({form}): a later version with the files of the one that runs: nothing to do, exit 0",
+              lambda form=form: (decide(form, {C}, on, None, True, new) or (None,))[0] == 0)
+        check(f"T325 same files ({form}): ... by another name too (bootc would refuse it)",
+              lambda form=form: (decide(form, {C}, on, None, False, new) or (None,))[0] == 0)
+    check("T325 same files: ... said with both numbers",
+          lambda: "1.20261222.9" in decide("hand", {C}, on, None, True, new)[1]
+          and "1.20261222.1" in decide("hand", {C}, on, None, True, new)[1]
+          and "nothing to update" in decide("hand", {C}, on, None, True, new)[1])
+    check("T325 same files: ... --auto in one line", lambda: "\n" not in decide("auto", {C}, on, None, True, new)[1])
+    staged = dict(on, staged=v(B, FB, "1.20261222.5"), kept=None)
+    check("T325 same files: the files of the version staged: nothing to do",
+          lambda: "has staged" in decide("hand", {C}, staged, None, True, dict(new, files=FB))[1])
+    check("T325 same files: the files of the version kept: not staged, back starts it",
+          lambda: "rouge-update back" in decide("hand", {C}, on, None, True, dict(new, files=FB))[1]
+          and decide("auto", {C}, on, None, True, dict(new, files=FB))[0] == 0)
+    aside = {"digest": B, "image": "r/x:y", "version": "1.20261221.1", "since": "2026-12-21T03:46:00Z", "went_back_to": A,
+             "how": "back", "reason": None, "login_uid": None}
+    check("T325 same files: the files of the version set aside: said as set aside (D185 rule 1)",
+          lambda: "went back from this version" in decide("hand", {C}, on, aside, True, dict(new, files=FB))[1])
+    check("T325 same files: other files: staged", lambda: decide("hand", {C}, on, None, True, dict(new, files="c" * 128)) is None)
+    check("T325 same files: no files label (an image from before): staged as before",
+          lambda: decide("hand", {C}, on, None, True, dict(new, files=None)) is None)
+    check("T325 same files: a deployment with no verity matches nothing",
+          lambda: decide("hand", {C}, dict(on, running=v(A)), None, True, dict(new, files=None)) is None)
+    check("T325: nothing new says the number", lambda: "1.20261222.1" in decide("hand", {A}, on, None, True)[1])
+
+    # step 1 reads the labels; when they cannot be read the update goes on.
+    man = json.dumps({"config": {"digest": sha256(raw), "size": len(raw)}, "layers": [{"size": 10}]}).encode()
+    reads = {"docker://r.example/os:latest": man}
+    asked = []
+
+    def rc(ref):
+        asked.append(ref)
+        return raw
+    c = {"target": ("registry", "r.example/os:latest"), "arch": "arm64", "read": reads.__getitem__, "read_config": rc}
+    step_target(c)
+    check("T325 target: its version and files", lambda: c["new"] == {"digest": sha256(man), "version": "1.20261222.2787", "files": FA})
+    check("T325 target: the config read by the manifest's digest", lambda: asked == [f"docker://r.example/os@{sha256(man)}"])
+
+    def failing(ref):
+        raise Stop(1, "unreachable")
+    c2 = dict(c, read_config=failing)
+    step_target(c2)
+    check("T325 target: labels that cannot be read: the update goes on, unversioned",
+          lambda: c2["new"] == {"digest": sha256(man), "version": None, "files": None} and c2["layers"] == 10)
+    c3 = dict(c, read_config=lambda ref: b"not json")
+    step_target(c3)
+    check("T325 target: a config that is not the one named: goes on, unversioned", lambda: c3["new"]["files"] is None)
+
+
+def raises_any(f):
+    try:
+        f()
+    except Exception:  # noqa: BLE001
+        return True
+    return False
 
 
 def self_test_t265(check, stops):
