@@ -97,6 +97,12 @@ Each entry says what changed, and one of:
     something from a timer so that it comes in a little later.
   - The element takes its place at once, is not seen while it waits, and can take the focus.
   - An exit has no delay, and `delay-*` is still an error.
+- **Note. Fix: a page left and opened again quickly keeps its system values** (T793). A helper that
+  was still ending made every value of its family `unknown` again, and a second or so later the app
+  had two of them. It is no longer heard once its last watch has ended.
+  - `power.battery` finds the power service by itself when the system bus comes late or is restarted.
+  - Where the service does not say whether there is a battery, `power.battery` is `unknown`. Before,
+    it read as "no battery".
 
 - **Note. A table that is rendered again with nothing changed prepares no row again** (T734). Every
   render of a `Table` went over all its rows, three times as a folder of Files opened. It now does so

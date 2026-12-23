@@ -56,7 +56,8 @@ The machine's battery, as the power service sums it up (`Battery`):
 | `health` | the battery's capacity now against its design, 0 to 100, where the hardware says it |
 | `chargeCycles` | where the hardware says it |
 
-A change shows at once: nothing is polled.
+A change shows at once: nothing is polled. Where the service does not say whether there is a battery,
+the source is `unknown`, never "no battery".
 
 ### `sound.output`
 
@@ -349,6 +350,9 @@ The values come from the framework's helper, `kit-system` ([kit/system](../../sy
 one process per family (`power`, `sound`, `player`), started at the family's first watch and ended after
 its last. An app that reads no source starts nothing and loads nothing more. A helper that ends shows its
 values as unknown, and is started again after a pause.
+
+A page left and opened again at once starts a new helper while the old one is still ending. The old
+one is no longer heard: nothing it says, and not its end, touches what the new one gives.
 
 `folders.standard` starts no process: it is files alone, read in the app's own, one operation at
 a time, with watches on the directories on the way and nothing running between changes. Measured on
