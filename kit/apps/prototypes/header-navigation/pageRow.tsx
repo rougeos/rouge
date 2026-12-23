@@ -14,6 +14,8 @@ import { chevronRight } from "@rouge-kit/icons";
 interface PageRowProps {
   readonly label: string;
   readonly isFirst?: boolean;
+  /** Drawn before the label: an app's icon. */
+  readonly icon?: ReactNode;
   readonly testID: string;
   /** What stands at the end: a value, a control. */
   readonly children?: ReactNode;
@@ -78,16 +80,18 @@ const Chevron = tiwi.view`
 //
 
 export const PageRow: FC<PageRowProps> = props => {
-  const { label, isFirst, testID, children, onOpen } = props;
+  const { label, isFirst, icon, testID, children, onOpen } = props;
 
   return onOpen === undefined ? (
     <Layout role="none" aria-label={label} $rule={!isFirst} testID={testID}>
+      {icon}
       <Label>{label}</Label>
       <End role="none">{children}</End>
     </Layout>
   ) : (
     <OpenLayout label={label} testID={testID} onPress={onOpen}>
       <Layout role="none" $rule={!isFirst}>
+        {icon}
         <Label>{label}</Label>
         <End role="none">
           {children}

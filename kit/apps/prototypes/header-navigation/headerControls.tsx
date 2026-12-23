@@ -1,0 +1,170 @@
+// The panel of controls at the left of the window on the header navigation's entry (T545), for
+// trying the header's look while the window is used (owner, 2026-12-23: "Make sure to have controls
+// in the toolbar to the left of the content so that we can evaluate options"). A look to start from
+// sets everything at once; every control under it changes one value of the look. The entry owns the
+// values; this shows them and reports changes.
+import type { FC, ReactNode } from "react";
+import { tiwi } from "@rouge-kit/style";
+import { Column, RadioGroup, Row, SegmentedControl, Select, Slider } from "@rouge-kit/components";
+import { LOOKS, type HeaderLook, type HeaderMaterial, type HeaderPlacement, type LookId, type TitlePlace, type TitleWeight } from "./headerLook.ts";
+import { PATTERNS, type HeaderPattern } from "./navigationWindow.tsx";
+
+//
+// Props.
+//
+
+interface HeaderControlsProps {
+  readonly look: HeaderLook;
+  readonly pattern: HeaderPattern;
+  readonly testID: string;
+  readonly onLook: (look: HeaderLook) => void;
+  readonly onPattern: (pattern: HeaderPattern) => void;
+}
+
+interface SectionProps {
+  readonly title: string;
+  readonly children: ReactNode;
+}
+
+interface NumberRowProps {
+  readonly label: string;
+  readonly value: number;
+  readonly min: number;
+  readonly max: number;
+  readonly step: number;
+  /** The value as shown beside the slider. */
+  readonly shown: string;
+  readonly isDisabled: boolean;
+  readonly testID: string;
+  readonly onChange: (value: number) => void;
+}
+
+//
+// Style.
+//
+
+const Layout = tiwi(Column)`
+  w-[280px]
+  shrink-0
+  self-start
+  gap-5
+  p-4
+  rounded-xl
+  corner-continuous
+  border-hairline
+  border-line-1
+`;
+
+const SectionLayout = tiwi(Column)`
+  gap-2
+`;
+
+const Heading = tiwi.text`
+  text-xs
+  font-semibold
+  text-primary
+`;
+
+const Line = tiwi(Row)`
+  items-center
+  gap-2
+  h-6
+`;
+
+const Label = tiwi.text`
+  w-12
+  shrink-0
+  text-xs
+  text-secondary
+`;
+
+const Cell = tiwi.view`
+  grow
+  min-w-0
+`;
+
+const Value = tiwi.text`
+  w-11
+  shrink-0
+  text-xs
+  text-primary
+  tabular-nums
+  text-end
+`;
+
+const Note = tiwi.text`
+  text-xs
+  text-secondary
+  whitespace-normal
+`;
+
+//
+// Component.
+//
+
+const Section: FC<SectionProps> = props => {
+  const { title, children } = props;
+
+  return (
+    <SectionLayout role="group" aria-label={title}>
+      <Heading role="heading">{title}</Heading>
+      {children}
+    </SectionLayout>
+  );
+};
+
+const NumberRow: FC<NumberRowProps> = props => {
+  const { label, value, min, max, step, shown, isDisabled, testID, onChange } = props;
+
+  return (
+    <Line role="none">
+      <Label>{label}</Label>
+      <Cell role="none">
+        <Slider label={label} value={value} min={min} max={max} step={step} size="small" isDisabled={isDisabled} testID={testID} onChange={onChange} />
+      </Cell>
+      <Value>{shown}</Value>
+    </Line>
+  );
+};
+
+export const HeaderControls: FC<HeaderControlsProps> = props => {
+  const { look, pattern, testID, onLook, onPattern } = props;
+  const named = LOOKS.find((l) => (Object.keys(l.look) as (keyof HeaderLook)[]).every((k) => l.look[k] === look[k]));
+  const set = (change: Partial<HeaderLook>) => onLook({ ...look, ...change });
+  const isBlurred = look.material === "blur" || look.material === "soft";
+
+  return (
+    <Layout role="group" aria-label="Header" testID={testID}>
+      <Section title="Start From">
+        <RadioGroup<LookId | "changed"> label="Start from" value={named?.id ?? "changed"} testID={`${testID}-looks`}
+          options={LOOKS.map((l) => ({ value: l.id, label: l.label }))}
+          onChange={(id) => onLook(LOOKS.find((l) => l.id === id)?.look ?? look)} />
+        <Note>{named?.note ?? "Your own values, below."}</Note>
+      </Section>
+      <Section title="Title">
+        <SegmentedControl<TitlePlace> label="Where the title is" value={look.titlePlace} size="small" hasEqualSegments testID={`${testID}-title-place`}
+          options={[{ value: "header", label: "In the Header" }, { value: "page", label: "In the Page" }]} onChange={(titlePlace) => set({ titlePlace })} />
+        <NumberRow label="Size" value={look.titleSize} min={13} max={34} step={1} shown={`${look.titleSize} pt`} isDisabled={false} testID={`${testID}-title-size`} onChange={(titleSize) => set({ titleSize })} />
+        <SegmentedControl<TitleWeight> label="Weight" value={look.titleWeight} size="small" hasEqualSegments testID={`${testID}-title-weight`}
+          options={[{ value: "500", label: "Medium" }, { value: "600", label: "Semibold" }, { value: "700", label: "Bold" }]} onChange={(titleWeight) => set({ titleWeight })} />
+      </Section>
+      <Section title="Header">
+        <NumberRow label="Height" value={look.height} min={28} max={80} step={2} shown={`${look.height} pt`} isDisabled={false} testID={`${testID}-height`} onChange={(height) => set({ height })} />
+        <SegmentedControl<HeaderPlacement> label="Where it starts" value={look.placement} size="small" hasEqualSegments testID={`${testID}-placement`}
+          options={[{ value: "card", label: "Card's Edge" }, { value: "column", label: "Panels' Edge" }]} onChange={(placement) => set({ placement })} />
+        <SegmentedControl<HeaderLook["controlSize"]> label="Size of Back" value={look.controlSize} size="small" hasEqualSegments testID={`${testID}-controls`}
+          options={[{ value: "regular", label: "Back 24 pt" }, { value: "large", label: "Back 28 pt" }]} onChange={(controlSize) => set({ controlSize })} />
+      </Section>
+      <Section title="Under the Header">
+        <SegmentedControl<HeaderMaterial> label="What scrolls under the header" value={look.material} size="small" hasEqualSegments testID={`${testID}-material`}
+          options={[{ value: "blur", label: "Blur" }, { value: "soft", label: "Soft" }, { value: "fade", label: "Fade" }, { value: "solid", label: "Solid" }]} onChange={(material) => set({ material })} />
+        <NumberRow label="Blur" value={look.blur} min={0} max={40} step={1} shown={`${look.blur} pt`} isDisabled={!isBlurred} testID={`${testID}-blur`} onChange={(blur) => set({ blur })} />
+        <NumberRow label="Color" value={look.tint} min={0} max={1} step={0.05} shown={`${Math.round(look.tint * 100)}%`} isDisabled={!isBlurred} testID={`${testID}-tint`} onChange={(tint) => set({ tint })} />
+      </Section>
+      <Section title="Pattern">
+        <Select label="Pattern" value={pattern} size="small" width={248} testID={`${testID}-pattern`}
+          options={PATTERNS.map(({ value, label }) => ({ value, label }))} onChange={(value) => onPattern(value as HeaderPattern)} />
+      </Section>
+    </Layout>
+  );
+};

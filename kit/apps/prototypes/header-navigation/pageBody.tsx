@@ -8,6 +8,7 @@ import { Button, Column, Switch } from "@rouge-kit/components";
 import { PAGES, type Page } from "./pages.ts";
 import { PageGroup } from "./pageGroup.tsx";
 import { PageRow } from "./pageRow.tsx";
+import { AppIcon } from "../app-grid/appIcon.tsx";
 
 //
 // Props.
@@ -74,7 +75,7 @@ export const PageBody: FC<PageBodyProps> = props => {
               );
             }
             return (
-              <PageRow key={r} label={row.label} isFirst={r === 0} testID={id}>
+              <PageRow key={r} label={row.label} isFirst={r === 0} icon={row.kind === "app" ? <AppIcon item={row} size="row" /> : undefined} testID={id}>
                 <Value>{row.value}</Value>
               </PageRow>
             );

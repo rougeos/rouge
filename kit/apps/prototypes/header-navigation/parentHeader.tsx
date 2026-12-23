@@ -18,7 +18,8 @@ import { Button, Icon, Row } from "@rouge-kit/components";
 import { chevronLeft } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import { Back } from "./commands.ts";
-import { PageHeaderBar, type HeaderPlacement } from "./pageHeaderBar.tsx";
+import type { HeaderLook } from "./headerLook.ts";
+import { PageHeaderBar } from "./pageHeaderBar.tsx";
 import { PageTitle } from "./pageTitle.tsx";
 
 //
@@ -26,10 +27,12 @@ import { PageTitle } from "./pageTitle.tsx";
 //
 
 interface ParentHeaderProps {
-  readonly placement: HeaderPlacement;
+  readonly look: HeaderLook;
   /** The name of the page Back goes to; none on an area's own page. */
   readonly parentTitle: string | undefined;
   readonly title: string;
+  /** The page's own large title is in view, so the header draws none. */
+  readonly isTitleInPage: boolean;
   readonly testID: string;
 }
 
@@ -58,19 +61,30 @@ const BackSlot = tiwi(Row)`
   max-w-[136px]
 `;
 
-// As wide as Back: the regular button's padding (8), icon (14), gap (6) and 13 pt label, drawing
-// nothing (scale.ts, "regular").
+// As wide as Back at its size: the button's padding, icon, gap and label, drawing nothing (scale.ts:
+// 8, 14, 6 and 13 pt regular; 10, 16, 6 and 14 pt large).
 const StandIn = tiwi(Row)`
   items-center
   shrink
   max-w-[136px]
-  px-2
   gap-1.5
   opacity-0
+
+  ${{
+    size: {
+      regular: `
+        px-2
+        text-xs
+      `,
+      large: `
+        px-2.5
+        text-sm
+      `,
+    },
+  }}
 `;
 
 const StandInText = tiwi.text`
-  text-xs
   truncate
 `;
 
@@ -79,25 +93,25 @@ const StandInText = tiwi.text`
 //
 
 export const ParentHeader: FC<ParentHeaderProps> = props => {
-  const { placement, parentTitle, title, testID } = props;
+  const { look, parentTitle, title, isTitleInPage, testID } = props;
   const back = useCommand(Back);
 
   return (
-    <PageHeaderBar placement={placement} testID={testID}>
+    <PageHeaderBar look={look} testID={testID}>
       <StartSide role="none">
         {parentTitle === undefined ? null : (
           <BackSlot role="none">
-            <Button icon={chevronLeft} label={t`Back to ${parentTitle}`} shortcut={back.shortcut} isDisabled={!back.isEnabled} testID={`${testID}-back`} onPress={() => back.invoke()}>
+            <Button size={look.controlSize} icon={chevronLeft} label={t`Back to ${parentTitle}`} shortcut={back.shortcut} isDisabled={!back.isEnabled} testID={`${testID}-back`} onPress={() => back.invoke()}>
               {parentTitle}
             </Button>
           </BackSlot>
         )}
       </StartSide>
-      <PageTitle title={title} align="center" testID={`${testID}-title`} />
+      <PageTitle look={look} title={title} isTitleInPage={isTitleInPage} align="center" testID={`${testID}-title`} />
       <EndSide role="none">
         {parentTitle === undefined ? null : (
-          <StandIn role="none">
-            <Icon icon={chevronLeft} size={14} />
+          <StandIn role="none" $size={look.controlSize}>
+            <Icon icon={chevronLeft} size={look.controlSize === "large" ? 16 : 14} />
             <StandInText role="none">{parentTitle}</StandInText>
           </StandIn>
         )}

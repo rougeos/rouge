@@ -6,7 +6,8 @@ import { useCommand } from "@rouge-kit/commands";
 import { IconButton } from "@rouge-kit/components";
 import { chevronLeft } from "@rouge-kit/icons";
 import { Back } from "./commands.ts";
-import { PageHeaderBar, type HeaderPlacement } from "./pageHeaderBar.tsx";
+import type { HeaderLook } from "./headerLook.ts";
+import { PageHeaderBar } from "./pageHeaderBar.tsx";
 import { PageTitle } from "./pageTitle.tsx";
 
 //
@@ -14,8 +15,10 @@ import { PageTitle } from "./pageTitle.tsx";
 //
 
 interface BackHeaderProps {
-  readonly placement: HeaderPlacement;
+  readonly look: HeaderLook;
   readonly title: string;
+  /** The page's own large title is in view, so the header draws none. */
+  readonly isTitleInPage: boolean;
   readonly testID: string;
 }
 
@@ -24,13 +27,13 @@ interface BackHeaderProps {
 //
 
 export const BackHeader: FC<BackHeaderProps> = props => {
-  const { placement, title, testID } = props;
+  const { look, title, isTitleInPage, testID } = props;
   const back = useCommand(Back);
 
   return (
-    <PageHeaderBar placement={placement} testID={testID}>
-      <IconButton icon={chevronLeft} label={back.title} shortcut={back.shortcut} isDisabled={!back.isEnabled} testID={`${testID}-back`} onPress={() => back.invoke()} />
-      <PageTitle title={title} align="start" testID={`${testID}-title`} />
+    <PageHeaderBar look={look} testID={testID}>
+      <IconButton size={look.controlSize} icon={chevronLeft} label={back.title} shortcut={back.shortcut} isDisabled={!back.isEnabled} testID={`${testID}-back`} onPress={() => back.invoke()} />
+      <PageTitle look={look} title={title} isTitleInPage={isTitleInPage} align="start" testID={`${testID}-title`} />
     </PageHeaderBar>
   );
 };

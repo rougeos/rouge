@@ -8,7 +8,8 @@ import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Icon, Pressable, Row } from "@rouge-kit/components";
 import { chevronRight } from "@rouge-kit/icons";
-import { PageHeaderBar, type HeaderPlacement } from "./pageHeaderBar.tsx";
+import { headerText, type HeaderLook } from "./headerLook.ts";
+import { PageHeaderBar } from "./pageHeaderBar.tsx";
 import { PageTitle } from "./pageTitle.tsx";
 
 //
@@ -25,10 +26,12 @@ export interface Crumb {
 //
 
 interface PathHeaderProps {
-  readonly placement: HeaderPlacement;
+  readonly look: HeaderLook;
   /** The pages that hold this one, the area first. */
   readonly ancestors: readonly Crumb[];
   readonly title: string;
+  /** The page's own large title is in view, so the header draws none. */
+  readonly isTitleInPage: boolean;
   readonly testID: string;
   /** A crumb was pressed: its place in the path, 0 for the area. */
   readonly onAncestor: (depth: number) => void;
@@ -57,11 +60,10 @@ const CrumbButton = tiwi(Pressable)`
   min-w-0
   max-w-[160px]
   items-center
-  h-6
+  min-h-6
   px-1.5
   rounded-md
   corner-continuous
-  text-xs
   text-secondary
   active:bg-fill-3
   focus-visible:ring-2
@@ -82,20 +84,22 @@ const Separator = tiwi.view`
 //
 
 export const PathHeader: FC<PathHeaderProps> = props => {
-  const { placement, ancestors, title, testID, onAncestor } = props;
+  const { look, ancestors, title, isTitleInPage, testID, onAncestor } = props;
+
+  const { size, lh } = headerText(look);
 
   return (
-    <PageHeaderBar placement={placement} testID={testID}>
+    <PageHeaderBar look={look} testID={testID}>
       <Path role="navigation" aria-label={title} testID={`${testID}-path`}>
         {ancestors.map((crumb, depth) => (
           <Step key={crumb.id} role="none">
-            <CrumbButton label={crumb.title} testID={`${testID}-crumb-${depth}`} onPress={() => onAncestor(depth)}>
+            <CrumbButton label={crumb.title} style={{ size, lh }} testID={`${testID}-crumb-${depth}`} onPress={() => onAncestor(depth)}>
               <CrumbText>{crumb.title}</CrumbText>
             </CrumbButton>
             <Separator role="none"><Icon icon={chevronRight} size={12} /></Separator>
           </Step>
         ))}
-        <PageTitle title={title} align="start" testID={`${testID}-title`} />
+        <PageTitle look={look} title={title} isTitleInPage={isTitleInPage} align="start" testID={`${testID}-title`} />
       </Path>
     </PageHeaderBar>
   );

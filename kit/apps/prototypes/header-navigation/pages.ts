@@ -4,6 +4,7 @@
 // invented.
 import { keyboard, layoutGrid, monitor, volume2, wifi, type Icon } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
+import { APP_SETS, type LauncherApp } from "../app-grid/apps.ts";
 
 //
 // Types.
@@ -13,6 +14,7 @@ export type PageRowData =
   | { readonly kind: "link"; readonly to: string; readonly detail: string | undefined }
   | { readonly kind: "value"; readonly label: string; readonly value: string }
   | { readonly kind: "switch"; readonly label: string; readonly isOn: boolean }
+  | { readonly kind: "app"; readonly label: string; readonly app: LauncherApp; readonly value: string }
   | { readonly kind: "button"; readonly label: string; readonly button: string };
 
 export interface PageGroupData {
@@ -50,17 +52,18 @@ const APPS = [
   "Browser", "Video Player", "Passwords", "Tasks", "Contacts", "Camera", "Books", "Podcasts", "Voice Memos",
 ];
 
+// What each app sent over a network this month, the most first: a long, colorful page, so that the
+// header can be judged with something scrolled under it.
+const DATA_USED: readonly PageRowData[] = APP_SETS.everyday.apps.slice(0, 18).map((app, i) => ({ kind: "app", label: app.name, app, value: `${Math.round(940 / (i + 1))} MB` }));
+
 const appId = (name: string) => `app-${name.toLowerCase().replace(/ /g, "-")}`;
 
-const network = (id: string, name: string, address: string, isLong: boolean): readonly Page[] => [
+const network = (id: string, name: string, address: string): readonly Page[] => [
   {
     id, title: name, parent: "wifi", icon: undefined, groups: [
       { title: undefined, rows: [toggle(t.string`Join Automatically`, true), toggle(t.string`Low Data Mode`, false)] },
       { title: t.string`Address`, rows: [value(t.string`IP Address`, address), value(t.string`Router`, address.replace(/\d+$/, "1")), link(`${id}-dns`, t.string`Automatic`)] },
-      ...(isLong ? [{
-        title: t.string`Recent Connections`,
-        rows: Array.from({ length: 12 }, (_, i) => value(`2026-12-${String(21 - i).padStart(2, "0")}`,`${9 + (i % 8)}:${String((i * 7) % 60).padStart(2, "0")}`)),
-      }] : []),
+      { title: t.string`Data Used This Month`, rows: DATA_USED },
       { title: undefined, rows: [button(t.string`Forget This Network`, t.string`Forget…`)] },
     ],
   },
@@ -87,9 +90,9 @@ const PAGE_LIST: readonly Page[] = [
       { title: t.string`Other Networks`, rows: OTHER_NETWORKS.map((n) => value(n, t.string`Secured`)) },
     ],
   },
-  ...network("net-home", "Home Network", "192.168.1.24", false),
-  ...network("net-long", LONG_NETWORK, "10.40.3.118", true),
-  ...network("net-cafe", "Café Corner", "172.16.0.52", false),
+  ...network("net-home", "Home Network", "192.168.1.24"),
+  ...network("net-long", LONG_NETWORK, "10.40.3.118"),
+  ...network("net-cafe", "Café Corner", "172.16.0.52"),
   {
     id: "vpn", title: t.string`VPN`, parent: "network", icon: undefined, groups: [
       { title: undefined, rows: [value(t.string`Office`, t.string`Not Connected`), button(t.string`Add a Configuration`, t.string`Add…`)] },

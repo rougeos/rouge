@@ -2,8 +2,9 @@
 // design is (T372): the unified layout, a sidebar of areas 236 pt wide with the search field at
 // its top just under the window's lights, and the content's card at full height (owner, T372:
 // "Content should be full height, like the messages app."), drawn over the bar's place so that
-// its header sits on the lights' line. The header is one of four patterns (`pattern`); every
-// other part of the window is the same for all four, so they can be compared on the same pages.
+// its header sits beside the lights. The header is one of four patterns (`pattern`) in one look
+// (`look`, headerLook.ts); every other part of the window is the same, so they can be compared on
+// the same pages.
 //
 // What happens on a page change: the content is the new page's at once, from its top (no
 // entrance animation, D63, components' rule 36), and the title takes the old one's place with the
@@ -16,7 +17,7 @@
 import { useMemo, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
-import { barMetrics, SearchField, Sidebar, TOOLBAR_INSET, useMetrics, WindowContent, WindowFrame, type SidebarSection } from "@rouge-kit/components";
+import { barMetrics, SearchField, Sidebar, useMetrics, WindowContent, WindowFrame, type SidebarSection } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import { PAGE_KEYMAP, PAGE_MENUS } from "./commands.ts";
 import { AREAS, PAGES, pathOf, searchPages } from "./pages.ts";
@@ -25,7 +26,8 @@ import { BackHeader } from "./backHeader.tsx";
 import { HistoryHeader } from "./historyHeader.tsx";
 import { PageBody } from "./pageBody.tsx";
 import { PageCommands } from "./pageCommands.tsx";
-import type { HeaderPlacement } from "./pageHeaderBar.tsx";
+import { titleText, type HeaderLook } from "./headerLook.ts";
+import { PageHeading } from "./pageHeading.tsx";
 import { ParentHeader } from "./parentHeader.tsx";
 import { PathHeader } from "./pathHeader.tsx";
 import { SearchResults } from "./searchResults.tsx";
@@ -42,6 +44,20 @@ export type HeaderPattern = "back" | "history" | "path" | "parent";
 // Constants.
 //
 
+export const PATTERNS: readonly { readonly value: HeaderPattern; readonly label: string }[] = [
+  { value: "back", label: "A. Back and Title" },
+  { value: "history", label: "B. Back and Forward" },
+  { value: "path", label: "C. Path" },
+  { value: "parent", label: "D. Back Names the Parent" },
+];
+
+/** The fade under a header that has no bar: its length, and how far under the header it ends, in points. */
+const FADE = 24;
+const FADE_REACH = 8;
+
+/** The page's large title starts this far under the header, in points (pageHeading.tsx). */
+const HEADING_TOP = 12;
+
 const SECTIONS: SidebarSection[] = [
   { id: "areas", items: AREAS.map((a) => ({ id: a.id, label: a.title, icon: a.icon })) },
 ];
@@ -52,8 +68,8 @@ const SECTIONS: SidebarSection[] = [
 
 interface NavigationWindowProps {
   readonly pattern: HeaderPattern;
-  /** Where the header's controls start: the card's edge, or the content column's. */
-  readonly placement: HeaderPlacement;
+  /** The header's and its title's look (headerLook.ts). */
+  readonly look: HeaderLook;
   /** The window's row in the database: two windows with one id show one place. */
   readonly windowId: string;
   /** Where a window with no row yet starts. */
@@ -114,10 +130,12 @@ const PageScroll = tiwi.scroll`
 //
 
 export const NavigationWindow: FC<NavigationWindowProps> = props => {
-  const { pattern, placement, windowId, start, width, height, isInitiallyAtEnd, testID } = props;
+  const { pattern, look, windowId, start, width, height, isInitiallyAtEnd, testID } = props;
   const registry = useCommandRegistry(PAGE_KEYMAP, PAGE_MENUS);
   const place = usePagePlace(windowId, pattern === "history" ? "history" : "parent", start);
   const [query, setQuery] = useState("");
+  // The page's own large title has scrolled under the header (only when the look has one).
+  const [isTitleUnder, setTitleUnder] = useState(isInitiallyAtEnd === true);
   const [firstPage] = useState(place.path[place.path.length - 1]);
   const results = useMemo(() => searchPages(query), [query]);
   const bar = barMetrics(useMetrics("large").height);
@@ -126,6 +144,14 @@ export const NavigationWindow: FC<NavigationWindowProps> = props => {
   const page = PAGES[place.path[place.path.length - 1] ?? ""] ?? AREAS[0]!;
   const ancestors = isSearching ? [] : place.path.slice(0, -1).flatMap((id) => (PAGES[id] ? [PAGES[id]] : []));
   const title = isSearching ? t.string`Search` : page.title;
+  const isTitleInPage = look.titlePlace === "page" && !isTitleUnder;
+  const pageKey = isSearching ? "search" : page.id;
+  // Another page starts from its top, its large title in view.
+  const [shownKey, setShownKey] = useState(pageKey);
+  if (shownKey !== pageKey) {
+    setShownKey(pageKey);
+    setTitleUnder(false);
+  }
   const open = (id: string) => {
     setQuery("");
     place.show(pathOf(id));
@@ -139,13 +165,13 @@ export const NavigationWindow: FC<NavigationWindowProps> = props => {
   };
 
   const header = pattern === "back" ? (
-    <BackHeader placement={placement} title={title} testID={`${testID}-header`} />
+    <BackHeader look={look} title={title} isTitleInPage={isTitleInPage} testID={`${testID}-header`} />
   ) : pattern === "history" ? (
-    <HistoryHeader placement={placement} title={title} testID={`${testID}-header`} />
+    <HistoryHeader look={look} title={title} isTitleInPage={isTitleInPage} testID={`${testID}-header`} />
   ) : pattern === "path" ? (
-    <PathHeader placement={placement} ancestors={ancestors} title={title} testID={`${testID}-header`} onAncestor={(depth) => place.show(place.path.slice(0, depth + 1))} />
+    <PathHeader look={look} ancestors={ancestors} title={title} isTitleInPage={isTitleInPage} testID={`${testID}-header`} onAncestor={(depth) => place.show(place.path.slice(0, depth + 1))} />
   ) : (
-    <ParentHeader placement={placement} parentTitle={ancestors[ancestors.length - 1]?.title} title={title} testID={`${testID}-header`} />
+    <ParentHeader look={look} parentTitle={ancestors[ancestors.length - 1]?.title} title={title} isTitleInPage={isTitleInPage} testID={`${testID}-header`} />
   );
 
   return (
@@ -162,8 +188,10 @@ export const NavigationWindow: FC<NavigationWindowProps> = props => {
           </SidePane>
           <FullHeight role="none" style={{ mt: -bar.height }}>
             <WindowContent testID={`${testID}-content`}>
-              <PageScroll key={isSearching ? "search" : page.id} role="none" initialScroll={isInitiallyAtEnd && page.id === firstPage ? "end" : undefined}
-                style={{ pt: 2 * (bar.lightCentre - TOOLBAR_INSET) }} testID={`${testID}-scroll`}>
+              <PageScroll key={pageKey} role="none" initialScroll={isInitiallyAtEnd && page.id === firstPage ? "end" : undefined}
+                style={{ pt: look.height, ...(look.material === "fade" ? { fade: true, fade_s: FADE, fade_e: 0, fade_inset_s: look.height - FADE + FADE_REACH } : {}) }}
+                testID={`${testID}-scroll`} onScroll={({ y }) => setTitleUnder(y > HEADING_TOP + titleText(look.titleSize, look.titleWeight).lh)}>
+                {look.titlePlace === "page" ? <PageHeading look={look} title={title} testID={`${testID}-heading`} /> : null}
                 {isSearching ? (
                   <SearchResults results={results} testID={`${testID}-results`} onOpen={open} />
                 ) : (
