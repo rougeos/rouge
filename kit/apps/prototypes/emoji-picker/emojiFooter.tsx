@@ -2,9 +2,13 @@
 // pictures, and the default skin tone. When an emoji's tones are open (Option-Return, or an
 // Option-press on it), or the default tone's, the foot shows the six choices in their place:
 // the arrows move among them, Return or a press takes one, Escape goes back.
+//
+// A new selection cross-fades with a blur (the owner, 2026-12-23: "Should crossblurfade the select
+// emoji on the bar at the bottom"): the emoji and its name each in the library's CrossFade, so that
+// a change of tone alone leaves the name still.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { Pressable, Row, Tooltip } from "@rouge-kit/components";
+import { CrossFade, Pressable, Row, Tooltip } from "@rouge-kit/components";
 import { Tr, t, select } from "@rouge-kit/intl";
 import { TONES, withTone, type Emoji, type Tone } from "./emoji.ts";
 import { EmojiGlyph } from "./emojiGlyph.tsx";
@@ -62,8 +66,19 @@ const Layout = tiwi(Row)`
   border-line-1
 `;
 
-const Name = tiwi.text`
+// One width for every emoji, so that the name beside it stays put.
+const Shown = tiwi(CrossFade)`
+  shrink-0
+  w-8
+`;
+
+// The place the name or the hint crosses in: the room left beside the emoji, whatever the words.
+const Words = tiwi(CrossFade)`
   grow
+  min-w-0
+`;
+
+const Name = tiwi.text`
   min-w-0
   text-sm
   text-primary
@@ -151,13 +166,13 @@ export const EmojiFooter: FC<EmojiFooterProps> = props => {
   return (
     <Layout role="status" testID={testID}>
       {selected ? (
-        <>
+        <Shown contentKey={selected.text} align="center" resize="instant" testID={`${testID}-emoji`}>
           <EmojiGlyph text={selected.text} name={selected.emoji.name} size="large" shouldDrawGlyphs={shouldDrawGlyphs} />
-          <Name>{selected.emoji.name}</Name>
-        </>
-      ) : (
-        <Hint><Tr>Try another word</Tr></Hint>
-      )}
+        </Shown>
+      ) : null}
+      <Words contentKey={selected?.emoji.text ?? "none"} resize="instant" testID={`${testID}-name`}>
+        {selected ? <Name>{selected.emoji.name}</Name> : <Hint><Tr>Try another word</Tr></Hint>}
+      </Words>
       {hasDefaultTone ? (
         <Tooltip label={t`Default Skin Tone`} side="top">
           <ToneButton label={t`Default Skin Tone`} popup="dialog" testID={`${testID}-default-tone`} onPress={onOpenDefaultTone}>

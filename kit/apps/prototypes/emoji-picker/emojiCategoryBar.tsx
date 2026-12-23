@@ -55,12 +55,12 @@ const Layout = tiwi(Row)`
   ${{
     place: {
       top: `
-        h-8
+        h-10
         border-b
         border-line-1
       `,
       bottom: `
-        h-9
+        h-10
         border-t
         border-line-1
       `,
@@ -96,7 +96,7 @@ export const EmojiCategoryBar: FC<EmojiCategoryBarProps> = props => {
           icon={ICONS[section]}
           isBare
           isChecked={section === current}
-          size="small"
+          size="large"
           testID={`${testID}-${section}`}
           onPress={() => onSelect(section)}
         />

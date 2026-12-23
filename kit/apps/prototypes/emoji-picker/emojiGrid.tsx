@@ -56,12 +56,15 @@ const Frame = tiwi.view`
   w-full
 `;
 
+// Its content fades toward each end (the owner, 2026-12-23: "Should scrollfade the list"); the
+// arrows' selection stops clear of the fade.
 const List = tiwi(TemplateList<GridRecord>)`
   grow
   min-h-0
   w-full
   px-2
   pb-1
+  scroll-fade
 `;
 
 const RowFrame = tiwi.view`
