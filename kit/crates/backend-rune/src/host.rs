@@ -1,6 +1,11 @@
 //! The Rune app state, and how a batch is applied to it. The program has one tree (the core's), in
 //! [`Program`]; each surface or window that draws a root of it has a state of its own ([`Host`]),
 //! with what belongs to that root: the text editors, the activation, its last environment.
+//!
+//! A batch is applied once. In an app with a window, by the window's state, which then does what
+//! the batch asks. In an app of shell surfaces by the app's own state, which draws nothing: it
+//! leaves each surface the batch changed its [`Share`], which the surface's state takes on the same
+//! thread, before it draws (shell.rs). A surface with no share is not touched.
 
 use std::cell::{Cell, Ref, RefCell, RefMut};
 use std::collections::{HashMap, HashSet};
@@ -11,7 +16,7 @@ use kit_core::props::ScrollOffset;
 use kit_core::protocol::{Batch, Event, Kind, Op};
 use kit_core::style::Env;
 use kit_core::{NodeId, ROOT};
-use kit_core::tree::{Effect, Tree};
+use kit_core::tree::{Effect, Place, Tree};
 use rune::{Spring, TextEdit, Tx};
 
 use crate::live::shared;
@@ -29,6 +34,82 @@ pub struct Program {
     pub dark_override: Cell<Option<bool>>,
     /// Test stand-in for the system's reduced-motion setting (inspect `reduced_motion`).
     pub reduced_motion_override: Cell<Option<bool>>,
+    /// What each shell surface has to do and has not done yet, by its slot.
+    pub(crate) shares: RefCell<HashMap<Slot, Share>>,
+    /// Batches whose presentation the app waits for, applied while no surface was there to show
+    /// them: the first one shown presents them.
+    pub(crate) unshown: RefCell<Vec<Rc<Presenting>>>,
+    /// The environment of the last view run of any state, for the review requests.
+    pub(crate) last_env: Cell<Option<Env>>,
+}
+
+/// Names a shell surface of the process, for as long as its overlay is there (shell.rs).
+pub(crate) type Slot = u32;
+
+/// What the batches applied since its last turn leave a surface to do in its own state.
+#[derive(Default)]
+pub(crate) struct Share {
+    /// It draws another root from here on.
+    pub root: Option<NodeId>,
+    /// In order.
+    pub effects: Vec<Effect>,
+    /// What it draws may have changed.
+    pub is_changed: bool,
+    /// The change moves as each element's motion asks (`Batch::animate`).
+    pub is_animated: bool,
+    /// Batches that count as applied once every surface has taken its share of them.
+    pub landing: Vec<Rc<Landing>>,
+    /// Batches whose presentation the app waits for (`Batch::notify`).
+    pub presenting: Vec<Rc<Presenting>>,
+    /// Its element is another surface's from here on, which takes what is typed in it along.
+    pub gives_inputs_to: Option<Slot>,
+    /// What another surface gave so.
+    pub inputs: Vec<Inputs>,
+    /// Itself, when another has taken its place: it closes once it has given its inputs.
+    pub closes: Option<rune::OverlayHandle<Host>>,
+}
+
+impl Share {
+    /// A later batch's share, added to this one that was not taken yet.
+    pub(crate) fn add(&mut self, later: Share) {
+        self.root = later.root.or(self.root);
+        self.effects.extend(later.effects);
+        self.is_changed |= later.is_changed;
+        self.is_animated |= later.is_animated;
+        self.landing.extend(later.landing);
+        self.presenting.extend(later.presenting);
+        self.gives_inputs_to = later.gives_inputs_to.or(self.gives_inputs_to);
+        self.inputs.extend(later.inputs);
+        self.closes = later.closes.or(self.closes.take());
+    }
+}
+
+/// A batch on its way: dropped when all that was to be done for it is done, before what it changed
+/// is drawn.
+pub(crate) struct Landing {
+    /// The pointer input it answers, for the drags (drags.rs, draggable.rs).
+    pub input: Option<u64>,
+}
+
+impl Drop for Landing {
+    fn drop(&mut self) {
+        crate::busy::batch_applied();
+        if let Some(n) = self.input {
+            crate::drags::applied(n);
+            // What is dragged is drawn from the app's new placement on, in this frame.
+            crate::draggable::answered(n);
+        }
+    }
+}
+
+/// A batch whose presentation the app waits for: dropped when every surface it changed has shown
+/// it, which is told then.
+pub(crate) struct Presenting(pub u64);
+
+impl Drop for Presenting {
+    fn drop(&mut self) {
+        emit(Event::Presented { seq: self.0, ms: now_ms() });
+    }
 }
 
 /// What applying a batch's operations came to.
@@ -38,7 +119,14 @@ struct Applied {
     /// The last node of the tree went with it.
     emptied: bool,
     /// What the backend does for it, in order.
-    effects: Vec<Effect>,
+    effects: Effects,
+}
+
+enum Effects {
+    /// All of it in the state the batch is applied through.
+    Here(Vec<Effect>),
+    /// Each where it belongs, and the roots whose content changed.
+    ByRoot(Vec<(Place, Effect)>, Vec<NodeId>),
 }
 
 impl Program {
@@ -46,8 +134,9 @@ impl Program {
         self.tree.borrow()
     }
 
-    /// Applies a batch's operations to the tree, once, whichever roots they touch.
-    fn apply(&self, ops: Vec<Op>) -> Applied {
+    /// Applies a batch's operations to the tree, once, whichever roots they touch. `by_root`: the
+    /// program draws several.
+    fn apply(&self, ops: Vec<Op>, by_root: bool) -> Applied {
         let mut tree = self.tree.borrow_mut();
         let had_nodes = !tree.nodes.is_empty();
         let mut changed = false;
@@ -59,7 +148,8 @@ impl Program {
             }
         }
         let emptied = had_nodes && tree.nodes.is_empty();
-        let (warnings, effects) = (tree.take_warnings(), tree.take_effects());
+        let warnings = tree.take_warnings();
+        let effects = if by_root { Effects::ByRoot(tree.take_effects_by_root(), tree.take_touched()) } else { Effects::Here(tree.take_effects()) };
         drop(tree);
         for message in problems {
             emit(Event::Error { message });
@@ -77,6 +167,8 @@ pub struct Host {
     /// The root of the tree this state draws: a shell surface's node, a window's, or [`ROOT`] for
     /// the one window of an app that has no node for it (kit_core's `Tree::drawn_in`).
     pub root: NodeId,
+    /// The shell surface this state is of.
+    pub(crate) slot: Option<Slot>,
     /// Rune's editor for each text input: the text, caret, selection and composition.
     pub editors: HashMap<NodeId, TextEdit>,
     /// The inputs whose initial selection (`initial_selection`, T639) is not spent: set on the
@@ -100,6 +192,14 @@ pub struct Host {
     pub env: Cell<Option<Env>>,
 }
 
+/// What a state keeps of its text inputs.
+pub(crate) struct Inputs {
+    editors: HashMap<NodeId, TextEdit>,
+    initial_selections: HashSet<NodeId>,
+    carets: HashMap<NodeId, (usize, usize, u64)>,
+    waiting_inserts: Vec<(NodeId, String)>,
+}
+
 impl Host {
     /// The program's tree, to read. Not kept across a call that may change it, or tell the app.
     pub fn tree(&self) -> Ref<'_, Tree> {
@@ -118,23 +218,94 @@ impl Host {
         self.program.overrides.borrow_mut()
     }
 
-    /// What this state keeps of its root, moved to a state that draws `root`. This one is left
-    /// with nothing of its own; both read the program's one tree.
-    pub fn hand_over(&mut self, root: NodeId) -> Host {
-        let left = Host { program: self.program.clone(), ..Host::default() };
-        Host { root, ..std::mem::replace(self, left) }
+    /// A state of the same program, for the shell surface `slot`, which draws `root`.
+    pub(crate) fn of_surface(program: &Rc<Program>, slot: Slot, root: NodeId) -> Host {
+        let mut host = Host { program: program.clone(), slot: Some(slot), ..Host::default() };
+        host.draw(root);
+        host
     }
 
-    /// The root to draw while a program shows one: its first shell surface, or its first window's
-    /// node.
-    fn first_root(&self) -> NodeId {
-        let tree = self.tree();
-        let root = if crate::shell::active() {
-            tree.shell_surfaces().first().map(|(id, _)| *id)
-        } else {
-            tree.roots().find(|(_, n)| n.kind == Kind::Window).map(|(id, _)| id)
+    /// Draws `root` from here on, with an editor for each text input in it: the one this state has
+    /// for it, or a new one with its text.
+    fn draw(&mut self, root: NodeId) {
+        self.root = root;
+        let inputs: HashSet<NodeId> = {
+            let tree = self.tree();
+            tree.inputs.keys().copied().filter(|id| tree.root_of(*id) == Some(root)).collect()
         };
-        root.unwrap_or(ROOT)
+        let gone: Vec<NodeId> = self.editors.keys().copied().filter(|id| !inputs.contains(id)).collect();
+        gone.into_iter().for_each(|id| self.drop_editor(id));
+        inputs.into_iter().filter(|id| !self.editors.contains_key(id)).collect::<Vec<_>>().into_iter().for_each(|id| self.make_editor(id));
+    }
+
+    /// What this state keeps of its text inputs, for the surface that draws its root in its place.
+    /// This one is left with none.
+    pub(crate) fn give_inputs(&mut self) -> Inputs {
+        Inputs {
+            editors: std::mem::take(&mut self.editors),
+            initial_selections: std::mem::take(&mut self.initial_selections),
+            carets: std::mem::take(self.carets.get_mut()),
+            waiting_inserts: std::mem::take(&mut self.waiting_inserts),
+        }
+    }
+
+    /// Takes what another state kept of the inputs that this one now draws.
+    pub(crate) fn take_inputs(&mut self, inputs: Inputs) {
+        let is_ours = |h: &Host, id: &NodeId| h.editors.contains_key(id);
+        for (id, edit) in inputs.editors {
+            // Spent there: not for the field's first focus here.
+            if !inputs.initial_selections.contains(&id) {
+                self.initial_selections.remove(&id);
+            }
+            // The app may have given it another text meanwhile, which the new editor has.
+            if is_ours(self, &id) && self.tree().inputs.get(&id).is_some_and(|i| i.value == edit.text) {
+                self.editors.insert(id, edit);
+            }
+        }
+        for (id, at) in inputs.carets {
+            if is_ours(self, &id) {
+                self.carets.get_mut().insert(id, at);
+            }
+        }
+        let theirs = inputs.waiting_inserts.into_iter().filter(|(id, _)| self.editors.contains_key(id));
+        self.waiting_inserts.splice(0..0, theirs.collect::<Vec<_>>());
+    }
+
+    /// Does what the batches left this surface to do. Whether its view must run again.
+    pub(crate) fn take_share(&mut self, tx: &mut Tx) -> bool {
+        let Some(share) = self.slot.and_then(|slot| self.program.shares.borrow_mut().remove(&slot)) else { return false };
+        if let Some(to) = share.gives_inputs_to {
+            let given = Share { inputs: vec![self.give_inputs()], is_changed: true, ..Share::default() };
+            self.program.shares.borrow_mut().entry(to).or_default().add(given);
+            if let Some(o) = crate::shell::of_slot(to) {
+                o.update_if(|h: &mut Host, tx: &mut Tx| h.take_share(tx));
+            }
+        }
+        if let Some(root) = share.root {
+            self.draw(root);
+        }
+        for inputs in share.inputs {
+            self.take_inputs(inputs);
+        }
+        self.carry_out(share.effects, tx);
+        if let Some(o) = share.closes {
+            #[cfg(feature = "overlay-surfaces")]
+            crate::popups::surface_closing(self);
+            o.close();
+            return false;
+        }
+        if share.is_animated {
+            tx.animated();
+        }
+        for presenting in share.presenting {
+            tx.after_presented(move |_h: &mut Host, _o, _tx: &mut Tx| drop(presenting));
+        }
+        share.is_changed
+    }
+
+    /// The node of the window to draw, in an app that has one for it: its first.
+    fn window_root(&self) -> NodeId {
+        self.tree().roots().find(|(_, n)| n.kind == Kind::Window).map_or(ROOT, |(id, _)| id)
     }
 
     /// Puts the texts the app inserts at their inputs' carets, in order: each as a paste, one undo
@@ -196,6 +367,7 @@ impl Host {
         crate::template::forget_deleted(gone);
         crate::rows::forget_deleted(gone);
         crate::draggable::forget_deleted(gone);
+        crate::display_scale::forget_deleted(gone);
         let mut sh = shared();
         for id in gone {
             sh.scrolls.remove(id);
@@ -219,20 +391,43 @@ impl Host {
         s.max_forget_us = s.max_forget_us.max(us);
     }
 
-    pub fn apply_batch(&mut self, b: Batch, tx: &mut Tx) -> bool {
+    /// Applies a batch, and does what it asks or leaves it to the surfaces. Whether what this
+    /// state draws may have changed.
+    pub fn apply_batch(&mut self, b: Batch, landing: &Rc<Landing>, tx: &mut Tx) -> bool {
         let t0 = Instant::now();
         let n = b.ops.len() as u64;
-        let Applied { mut changed, emptied, effects } = self.program.apply(b.ops);
+        let is_shell = crate::shell::active();
+        let Applied { mut changed, emptied, effects } = self.program.apply(b.ops, is_shell);
         if emptied && !crate::closing::WINDOW_OPEN.load(std::sync::atomic::Ordering::Relaxed) {
             crate::closing::tree_emptied();
         }
-        self.root = self.first_root();
-        self.carry_out(effects, tx);
-        // Rune animates a commit only when input in the window caused it, or when asked; a
-        // batch from the interface is neither, so it says. What then moves is each element's
-        // own choice (motion.rs). Unmarked batches stay instant, as Rune treats them.
-        if b.animate {
-            tx.animated();
+        match effects {
+            Effects::Here(effects) => {
+                self.root = self.window_root();
+                self.carry_out(effects, tx);
+                // Rune animates a commit only when input in the window caused it, or when asked; a
+                // batch from the interface is neither, so it says. What then moves is each
+                // element's own choice (motion.rs). Unmarked batches stay instant, as Rune treats
+                // them.
+                if b.animate {
+                    tx.animated();
+                }
+                if b.notify {
+                    let presenting = Presenting(b.seq);
+                    tx.after_presented(move |_h: &mut Host, _o, _tx: &mut Tx| drop(presenting));
+                }
+            }
+            Effects::ByRoot(effects, touched) => {
+                let mut left = Vec::with_capacity(effects.len());
+                for (place, effect) in effects {
+                    match place {
+                        Place::Program => self.effect(effect, tx),
+                        Place::Root(_) | Place::EveryRoot => left.push((place, effect)),
+                    }
+                }
+                let batch = crate::shell::Batch { effects: left, touched, is_animated: b.animate, landing: landing.clone(), presenting: b.notify.then(|| Rc::new(Presenting(b.seq))) };
+                crate::shell::after_batch(&self.program, batch);
+            }
         }
         let has_content = !self.tree().nodes.is_empty();
         // A cold start's first content, and the frame that shows it (KIT_TRACE_LAUNCH).
@@ -249,14 +444,6 @@ impl Host {
         if stays_held && (changed || b.first_size.is_some() || b.content_size.is_some()) {
             self.lay_out_held();
         }
-        if b.notify {
-            let seq = b.seq;
-            // A shell app's tree has no window to present it until a surface shows it: then the
-            // surface's first frame answers (shell.rs).
-            if !crate::shell::defer_presented(seq) {
-                tx.after_presented(move |_h: &mut Host, _o, _tx: &mut Tx| emit(Event::Presented { seq, ms: now_ms() }));
-            }
-        }
         let us = t0.elapsed().as_secs_f64() * 1e6;
         let mut s = STATS.lock().unwrap();
         s.batches += 1;
@@ -264,13 +451,13 @@ impl Host {
         s.apply_us += us;
         s.last_apply_us = us;
         s.last_ops = n;
-        changed
+        changed && !is_shell
     }
 
     /// The window has content and stays held, loading: it is laid out now if the app follows the
-    /// size of something in it (view_size.rs).
+    /// size of something in it (view_size.rs). An app of shell surfaces has no window to lay out.
     pub(crate) fn lay_out_held(&self) {
-        if self.tree().nodes.values().any(|n| n.props.follows_size) {
+        if !crate::shell::active() && self.tree().nodes.values().any(|n| n.props.follows_size) {
             crate::first_content::lay_out_held();
         }
     }
@@ -358,6 +545,31 @@ impl Host {
         self.tree().nodes.get(&id).is_some_and(|n| n.kind == Kind::Scroll && n.props.horizontal && !n.props.vertical)
     }
 
+    /// An editor for a text input, with its text and its initial selection.
+    fn make_editor(&mut self, id: NodeId) {
+        if let Some(i) = self.program.tree().inputs.get(&id) {
+            let mut edit = TextEdit::new(&i.value);
+            edit.set_single_line(!i.multiline);
+            edit.set_secure(i.secure);
+            self.editors.insert(id, edit);
+        }
+        if self.editors.contains_key(&id) {
+            if self.tree().nodes.get(&id).is_some_and(|n| n.props.initial_selection.is_some()) {
+                self.initial_selections.insert(id);
+            }
+            self.select_initially(id);
+        }
+    }
+
+    fn drop_editor(&mut self, id: NodeId) {
+        self.initial_selections.remove(&id);
+        self.waiting_inserts.retain(|(i, _)| *i != id);
+        self.carets.get_mut().remove(&id);
+        if let Some(e) = self.editors.remove(&id) {
+            crate::autocorrect::set_correcting(e.model_id(), false);
+        }
+    }
+
     fn effect(&mut self, fx: Effect, tx: &mut Tx) {
         match fx {
             // Focus the app moves (a list a click selected in, a field a dialog opens on) shows
@@ -421,25 +633,14 @@ impl Host {
                 }
                 emit(Event::FocusedFirst { ask, found });
             }
+            // The state it is asked of, when the node is gone, may draw nothing to read.
+            Effect::FocusPlace(id, ask) if !self.tree().nodes.contains_key(&id) => emit(Event::FocusPlace { ask, rect: None, visible: None }),
             Effect::FocusPlace(id, ask) => tx.read_elements(move |h: &mut Host, elements, _tx| {
                 let is_inside = |key: &str| h.tree().find_key(key).is_some_and(|f| h.tree().is_inside(f, id));
                 let e = elements.iter().find(|e| e.focused && e.key.as_deref().is_some_and(is_inside));
                 emit(Event::FocusPlace { ask, rect: e.map(|e| e.rect), visible: e.map(|e| e.visible) });
             }),
-            Effect::InputCreated(id) => {
-                if let Some(i) = self.program.tree().inputs.get(&id) {
-                    let mut edit = TextEdit::new(&i.value);
-                    edit.set_single_line(!i.multiline);
-                    edit.set_secure(i.secure);
-                    self.editors.insert(id, edit);
-                }
-                if self.editors.contains_key(&id) {
-                    if self.tree().nodes.get(&id).is_some_and(|n| n.props.initial_selection.is_some()) {
-                        self.initial_selections.insert(id);
-                    }
-                    self.select_initially(id);
-                }
-            }
+            Effect::InputCreated(id) => self.make_editor(id),
             Effect::InputReplaced(id) => {
                 if let (Some(i), Some(e)) = (self.program.tree().inputs.get(&id), self.editors.get_mut(&id)) {
                     e.replace_text(&i.value);
@@ -455,16 +656,11 @@ impl Host {
                 }
             }
             Effect::InputRemoved(id) => {
-                self.initial_selections.remove(&id);
-                self.waiting_inserts.retain(|(i, _)| *i != id);
-                self.carets.get_mut().remove(&id);
                 let mut sh = shared();
                 sh.carets.remove(&id);
                 sh.caret_rects.remove(&id);
                 drop(sh);
-                if let Some(e) = self.editors.remove(&id) {
-                    crate::autocorrect::set_correcting(e.model_id(), false);
-                }
+                self.drop_editor(id);
             }
             // Before the view builds what is bound to the value it drives.
             Effect::Draggable(id) => crate::draggable::declared(id, self.tree().nodes.get(&id)),
@@ -486,34 +682,46 @@ mod tests {
         kit_core::protocol::decode_batch(&format!(r#"{{"ops": {json}}}"#)).unwrap().ops
     }
 
+    const TWO: &str = r#"[
+        ["c",1,"shell_surface",{"shell":{"name":"bar","level":"aboveWindows"}}],["c",2,"input",{}],["a",1,2,0],["a",0,1,0],
+        ["c",3,"shell_surface",{"shell":{"name":"search","level":"aboveAll"}}],["c",4,"input",{}],["a",3,4,0],["a",0,3,0]]"#;
+
     #[test]
-    fn a_state_made_for_a_root_reads_the_same_tree_and_takes_its_editors() {
-        let mut app = Host::default();
-        app.program.apply(ops(r#"[["c",1,"window",{}],["c",2,"input",{}],["a",1,2,0],["a",0,1,0]]"#));
-        app.editors.insert(2, TextEdit::new("typed"));
-        let root = app.first_root();
-        assert_eq!(root, 1);
-        let window = app.hand_over(root);
-        assert_eq!(window.root, 1);
-        assert_eq!(window.editors[&2].text, "typed");
-        assert!(app.editors.is_empty() && app.root == ROOT);
-        // What is applied once is seen by both, whichever of them it was applied through.
-        app.program.apply(ops(r#"[["c",3,"text",{"text":"new"}],["a",1,3,0]]"#));
-        assert_eq!(window.tree().nodes[&1].children, vec![2, 3]);
-        window.program.apply(ops(r#"[["d",0,1]]"#));
-        assert!(app.tree().nodes.is_empty());
-        assert_eq!(app.first_root(), ROOT);
+    fn a_surface_has_the_editors_of_what_it_draws() {
+        let app = Host::default();
+        app.program.apply(ops(TWO), true);
+        app.program.apply(ops(r#"[["v",4,"typed",0]]"#), true);
+        let mut bar = Host::of_surface(&app.program, 0, 1);
+        let mut search = Host::of_surface(&app.program, 1, 3);
+        let has = |h: &Host| h.editors.iter().map(|(id, e)| (*id, e.text.clone())).collect::<Vec<_>>();
+        assert_eq!((has(&bar), has(&search)), (vec![(2, "".into())], vec![(4, "typed".into())]));
+        // Each reads the one tree.
+        app.program.apply(ops(r#"[["c",5,"text",{"text":"new"}],["a",1,5,0]]"#), true);
+        assert_eq!(bar.tree().nodes[&1].children, vec![2, 5]);
+        // A surface that draws another root from here on has that one's.
+        bar.draw(3);
+        assert_eq!(has(&bar), vec![(4, "typed".into())]);
+        // One made in another's place takes its editors as they are, the caret and all.
+        search.editors.get_mut(&4).unwrap().set_selection(1, 3);
+        let mut again = Host::of_surface(&app.program, 2, 3);
+        again.take_inputs(search.give_inputs());
+        assert_eq!((again.editors[&4].anchor, again.editors[&4].focus), (1, 3));
+        assert!(search.editors.is_empty());
     }
 
     #[test]
     fn what_a_batch_came_to() {
         let host = Host::default();
-        let a = host.program.apply(ops(r#"[["c",1,"input",{}],["a",0,1,0]]"#));
+        let a = host.program.apply(ops(r#"[["c",1,"input",{}],["a",0,1,0]]"#), false);
         assert!(a.changed && !a.emptied);
-        assert_eq!(a.effects, vec![Effect::InputCreated(1)]);
-        let a = host.program.apply(ops(r#"[["d",0,1]]"#));
+        assert!(matches!(a.effects, Effects::Here(e) if e == [Effect::InputCreated(1)]));
+        let a = host.program.apply(ops(r#"[["d",0,1]]"#), false);
         assert!(a.changed && a.emptied);
         // Nothing was there to go.
-        assert!(!host.program.apply(Vec::new()).emptied);
+        assert!(!host.program.apply(Vec::new(), false).emptied);
+        let a = host.program.apply(ops(TWO), true);
+        let Effects::ByRoot(effects, touched) = a.effects else { panic!("by root") };
+        assert_eq!(touched, [1, 3]);
+        assert_eq!(effects, [(Place::Root(1), Effect::InputCreated(2)), (Place::Root(3), Effect::InputCreated(4))]);
     }
 }
