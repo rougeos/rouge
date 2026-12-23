@@ -185,10 +185,14 @@ def lock_move_checks(a):
             time.sleep(0.05)
         return None
 
+    def desktop():
+        # The desktop's dock: the desktop's own box has no role, so it is never in the tree.
+        return bool(node(a, "lock-desktop-dock"))
+
     def sign_in():
         typed("letmein")
         key("Return")
-        return until(lambda: node(a, "lock-desktop") and not node(a, "lock-field"), 8)
+        return until(lambda: desktop() and not node(a, "lock-field"), 8)
 
     def lock():
         a.inspect.act("lock-sign-out", "press")
@@ -196,25 +200,29 @@ def lock_move_checks(a):
 
     until(lambda: node(a, "lock-field"), 8)
     click(a, "lock-field")
-    check("lock-move.starts-locked", "lock-field" in focused(a) and not node(a, "lock-desktop"), focused(a))
+    check("lock-move.starts-locked", "lock-field" in focused(a) and not desktop(), focused(a))
     for name in ("gold", "own-wallpaper"):
         if name == "own-wallpaper":
-            a.inspect.act("lock-background-choice-own", "press")
-            until(lambda: node(a, "wallpaper-ada"), 4)
+            a.inspect.act("lock-background-choice", "press")
+            until(lambda: node(a, "lock-background-choice-list-own"), 4)
+            a.inspect.act("lock-background-choice-list-own", "press")
+            shown = lambda: [x.get("label") for x in walk(node(a, "lock-background-choice"))[1:]]
+            until(lambda: "Their wallpaper" in shown(), 4)
+            check("lock-move.own-wallpaper.chosen", "Their wallpaper" in shown(), shown())
             time.sleep(0.8)
             click(a, "lock-field")
         took = sign_in()
-        check(f"lock-move.{name}.signs-in", took is not None, {"seconds": took, "desktop": bool(node(a, "lock-desktop")), "field": bool(node(a, "lock-field"))})
+        check(f"lock-move.{name}.signs-in", took is not None, {"seconds": took, "desktop": desktop(), "field": bool(node(a, "lock-field"))})
         took = lock()
         check(f"lock-move.{name}.field-focused-while-the-flakes-glide", took is not None and took < FLAKES, {"seconds": took, "focused": focused(a)})
-        gone = until(lambda: not node(a, "lock-desktop"), 4)
+        gone = until(lambda: not desktop(), 4)
         check(f"lock-move.{name}.desktop-gone", gone is not None, gone)
         check(f"lock-move.{name}.focus-stays", "lock-field" in focused(a), focused(a))
         # At once, the flakes still gliding: the keys go to the field and sign in again.
         took = sign_in()
         check(f"lock-move.{name}.signs-in-again", took is not None, {"seconds": took, "focused": focused(a)})
         lock()
-        until(lambda: not node(a, "lock-desktop"), 4)
+        until(lambda: not desktop(), 4)
 
 
 def lock_move():

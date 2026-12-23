@@ -83,20 +83,21 @@ const Title = tiwi.text`
 // Component.
 //
 
-/** A poster `w` by `h`: blocks of colour, large type, and a band of 1 pt lines. */
+/** A poster `w` by `h`: blocks of colour, large type, and a band of 1 pt lines. Assistive technology
+ *  is told its title only. */
 export const Poster: FC<PosterProps> = props => {
   const { w, h, seed = 0, label = "Materials" } = props;
   const cols = Math.max(2, Math.round(w / 90)), rows = Math.max(2, Math.round(h / 90));
   const cw = w / cols, rh = h / rows;
   return (
-    <Frame style={{ abs: [0, 0], w, h, clip: true }}>
+    <Frame role="none" style={{ abs: [0, 0], w, h, clip: true }}>
       {Array.from({ length: cols * rows }, (_, i) => {
         const c = i % cols, r = Math.floor(i / cols), k = (i * 7 + seed * 3) % HUES.length;
         const s = 0.35 + ((i * 13 + seed) % 5) * 0.1;
-        return <Swatch key={i} $hue={HUES[k]!} style={{ abs: [c * cw + cw * (1 - s) / 2, r * rh + rh * (1 - s) / 2], w: cw * s, h: rh * s }} />;
+        return <Swatch key={i} role="none" $hue={HUES[k]!} style={{ abs: [c * cw + cw * (1 - s) / 2, r * rh + rh * (1 - s) / 2], w: cw * s, h: rh * s }} />;
       })}
-      <Strip style={{ abs: [0, h * 0.42], w, h: 18 }}>
-        {LINES.map((i) => <Strip key={i}><Hairline /><Gap /></Strip>)}
+      <Strip role="none" style={{ abs: [0, h * 0.42], w, h: 18 }}>
+        {LINES.map((i) => <Strip key={i} role="none"><Hairline role="none" /><Gap role="none" /></Strip>)}
       </Strip>
       <Title style={{ abs: [w * 0.08, h * 0.55] }}>{label}</Title>
     </Frame>

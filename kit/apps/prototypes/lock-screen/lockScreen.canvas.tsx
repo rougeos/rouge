@@ -10,7 +10,7 @@
 import { useEffect, useState, type FC, type ReactNode } from "react";
 import { entry, isSnapshot, knob, useKnobs } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
-import { Button, Column, Row, SegmentedControl } from "@rouge-kit/components";
+import { Button, Column, Row, SegmentedControl, Select } from "@rouge-kit/components";
 import { LockScreen, type LockDesign, type SessionPlace } from "./lockScreen.tsx";
 import { LockBackground, isOwnWallpaper, type LockBackgroundKind } from "./lockBackground.tsx";
 import { PersonWallpaper } from "./personWallpaper.tsx";
@@ -217,15 +217,8 @@ const BRIGHTNESS: Record<string, number> = { dim: 0.6, designed: 1, bright: 1.5 
 /** Moments of the dust's own time shown side by side, in seconds. */
 const MOMENTS = [0, 20, 40, 75];
 
-const NOTES = [
-  "For the owner to choose (T205): the screen shown when the machine is locked or nobody is signed in. Three layouts, over the person's own wallpaper or an animated background. Try it: type anything and Return (refused; five refusals close the field for a minute), or \"letmein\" (accepted). Left and Right choose the person while the field is empty, Escape clears and then goes back, and every person is also a button. The knobs (in the canvas's knob panel) set the background's color, speed and density, the screen's corners and caps lock.",
-  "The dust (T223), drawn by our own GPU code on the renderer's device: tens of thousands of grains in depth on a slow wind and a smooth swirl, with depth of field and a soft shaft of light. Knobs: depth of field, brightness, density, speed, color. Without a GPU, a still picture.",
-  "The gold (T232), in the chosen person's color: flakes of metal that flare in dusty air lit by one light through gaps (the light knob: broad shafts, leaves, one beam), which also lights the time; flakes pass behind and in front of it, a few near the lens as large soft discs. Knobs: rays, light, shine and the sign-in's length, travel, start, hold, reduce motion.",
-  "D, one person and a bar (T232): the chosen person alone in the middle; one bar at the top right holds the others as 28 pt pictures (up to five, else four and a \"+n\" menu), then the status and the controls. A press on a picture chooses that person; Left and Right in the field go through everyone.",
-  "A, the row (macOS's login window, the consoles): the clock 96 pt at the top tenth, the people in a row at 40% of the height, the field 248 pt wide under the chosen one. Up to five at 96 pt, ten at 72 or 56, beyond that the row follows the chosen person with a \"+n\" tile at each end. B, clock first (Windows, GNOME, iPadOS): the clock 128 pt alone; any key or a press brings the chosen person at 128 pt with the field, the key typed already in it, and the others at 32 pt at the bottom. C, one person first: the clock and the last person's field at once, the others small under it; nothing to press before typing.",
-  "The light bands (T205): crests of light, threads, glows (the glows knob) and particles drifting over 29 to 59 s. Dunes: ridges of hills in parallax, a moon, stars. Speed \"still\" is the static picture, for reduced motion and battery.",
-  "Nothing of a session behind the screen is shown: only that one is open (\"Signed in\"). In A, B and C, power, accessibility and the keyboard layout sit at the bottom end and the network and the battery at the top end. The controls are on the popup material, so they follow light and dark; the clock and the names are white in both, over a veil of black at 30% at the top and the bottom.",
-];
+/** The rest about the designs, the backgrounds and the knobs is in design/lock-screen.md. */
+const NOTE = "For the owner to choose (T205): the screen shown when the machine is locked or nobody is signed in. Three layouts, over the person's own wallpaper or an animated background. Try it: type anything and Return (refused; five refusals close the field for a minute), or \"letmein\" (accepted). Left and Right choose the person while the field is empty, Escape clears and then goes back, and every person is also a button. The knobs (in the canvas's knob panel) set the background's color, speed and density, the screen's corners and caps lock.";
 
 const FIELD_CASES: readonly FieldCase[] = [
   { label: "Empty", text: "", check: "idle" },
@@ -574,7 +567,7 @@ const Live: FC = () => {
         </Control>
         <Control>
           <ControlLabel>Background</ControlLabel>
-          <SegmentedControl label="Background" options={LIVE_BACKGROUNDS} value={liveBackground} size="small" testID="lock-background-choice" onChange={setLiveBackground} />
+          <Select label="Background" options={LIVE_BACKGROUNDS} value={liveBackground} size="small" testID="lock-background-choice" onChange={v => setLiveBackground(v as LiveBackground)} />
         </Control>
         <Control>
           <ControlLabel>One background into another</ControlLabel>
@@ -633,7 +626,7 @@ const Live: FC = () => {
           <SegmentedControl label="Flakes at the end of locking" options={Object.keys(LENS_FADES).map(t => ({ value: t, label: t }))} value={lensFadeName} size="small" testID="lock-lens-fade" onChange={setLensFadeName} />
         </Control>
         {phase === "locked" || phase === "locking" ? null : <Button testID="lock-sign-out" onPress={lockAgain}>Lock again</Button>}
-        {NOTES.map(n => <Note key={n}>{n}</Note>)}
+        <Note>{NOTE}</Note>
       </Side>
     </Layout>
   );
@@ -778,16 +771,18 @@ export const LockScreenGoldClock = entry("Lock screen: the clock in the light, a
           <Cell key={m.t}>
             <Caption>{`At ${m.t} s: ${m.label}`}</Caption>
             <Box style={{ w: CLOCK_CROP.w, h: CLOCK_CROP.h }}>
-              <Inner role="none" style={{ abs: [-CLOCK_CROP.x, -CLOCK_CROP.y], w: W, h: H }}>
-                <LockBackground kind="gold" w={W} h={H} color={USERS[0]!.color} speed={1} density="medium" isFrozen time={m.t} light="shafts" shapeOf={`lock-clock-${m.t}-time`} />
-              </Inner>
-              <ClockLine role="none" style={{ abs: [-CLOCK_CROP.x, Math.round(H * 0.3) - CLOCK_CROP.y], w: W }}>
-                <LockClock timeID={`lock-clock-${m.t}-time`} minutes={LOCK_MINUTES} isLarge />
-                <LockDay isLarge />
-              </ClockLine>
-              <Inner role="none" style={{ abs: [-CLOCK_CROP.x, -CLOCK_CROP.y], w: W, h: H }}>
-                <GoldBackground w={W} h={H} color={USERS[0]!.color} speed={1} density="medium" isFrozen time={m.t} light="shafts" shapeOf={`lock-clock-${m.t}-time`} layer="front" />
-              </Inner>
+              <ScreenMask corner="square" w={CLOCK_CROP.w} h={CLOCK_CROP.h}>
+                <Inner role="none" style={{ abs: [-CLOCK_CROP.x, -CLOCK_CROP.y], w: W, h: H }}>
+                  <LockBackground kind="gold" w={W} h={H} color={USERS[0]!.color} speed={1} density="medium" isFrozen time={m.t} light="shafts" shapeOf={`lock-clock-${m.t}-time`} />
+                </Inner>
+                <ClockLine role="none" style={{ abs: [-CLOCK_CROP.x, Math.round(H * 0.3) - CLOCK_CROP.y], w: W }}>
+                  <LockClock timeID={`lock-clock-${m.t}-time`} minutes={LOCK_MINUTES} isLarge />
+                  <LockDay isLarge />
+                </ClockLine>
+                <Inner role="none" style={{ abs: [-CLOCK_CROP.x, -CLOCK_CROP.y], w: W, h: H }}>
+                  <GoldBackground w={W} h={H} color={USERS[0]!.color} speed={1} density="medium" isFrozen time={m.t} light="shafts" shapeOf={`lock-clock-${m.t}-time`} layer="front" />
+                </Inner>
+              </ScreenMask>
             </Box>
           </Cell>
         ))}
