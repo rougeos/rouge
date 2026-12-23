@@ -4,6 +4,7 @@
 // modal, its controls take presses and never the focus, so the arrow keys go on moving the
 // caller's list. Its look is plain until the round with the owner decides it (T650).
 import { CloseQuickLook, useCommandHandler } from "@rouge-kit/commands";
+import type { OpenFile } from "@rouge-kit/fs";
 import { t } from "@rouge-kit/intl";
 import type { DecodedImage } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -16,15 +17,6 @@ import { QuickLookContent } from "./quickLookContent.tsx";
 // Types.
 //
 
-/** An open file, by what is used of it. Node's `FileHandle` is one, and so is a file opened by native
- *  code. Keep the object while its descriptor is in use, never the number alone: Node may close a
- *  `FileHandle` that nobody holds any more. */
-export interface OpenFile {
-  /** The descriptor, valid until `close`. */
-  readonly fd: number;
-  readonly close: () => Promise<void>;
-}
-
 export interface QuickLookItem {
   /** Names this content, not the file: give another id when the file's content changes, also when
    *  it is replaced under the same name. While the id stays the same, the file is not read again. */
@@ -36,9 +28,10 @@ export interface QuickLookItem {
   /** A small picture the caller already holds, shown until the file's own is ready. It stays the
    *  caller's: the panel never releases it. */
   readonly thumbnail: DecodedImage | undefined;
-  /** Opens the file, read only. Called at most once each time the item is shown; the framework
-   *  closes the file, also when it comes after the item or the panel has gone. `signal` fires when
-   *  the item is no longer shown: an open that is still waiting can stop. */
+  /** Opens the file, read only (`openRegularFile` of `@rouge-kit/fs`). Called at most once each time
+   *  the item is shown; the framework closes the file, also when it comes after the item or the
+   *  panel has gone. `signal` fires when the item is no longer shown: an open that is still waiting
+   *  can stop. */
   readonly open: (signal: AbortSignal) => Promise<OpenFile>;
 }
 

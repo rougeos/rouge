@@ -15,12 +15,7 @@ A component, like `Popover` and `Window`. Rendering it shows the panel, new prop
 removing it dismisses it. There is no `show()` to call in the wrong order.
 
 ```tsx
-/** An open file, by what is used of it: Node's `FileHandle` is one, and so is a file opened by
- *  native code (T690). */
-export interface OpenFile {
-  readonly fd: number;
-  readonly close: () => Promise<void>;
-}
+import type { OpenFile } from "@rouge-kit/fs"; // T690: a descriptor and `close`
 
 export interface QuickLookItem {
   /** Names this content, not the file: give another id when the file's content changes, also when
