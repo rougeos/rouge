@@ -1,7 +1,8 @@
 # Windows tinted by the wallpaper (T612)
 
-An exploration for a design round with the owner. The tint is settled in the round; nothing is built
-outside the canvas.
+An exploration for a design round with the owner. What the round settled is built and on `main` since
+2026-12-23: the tint (T816, T815, D238) and the window's double line (T622). This note is the round's
+record; how the tint works is in `kit/docs/protocol.md`, "The window's material".
 
 **What was settled.** The owner, 2026-12-23, in the round: "Ok for: Whole picture. Strong. Chrome.
 Material."
@@ -10,7 +11,7 @@ Material."
   surface's lightness kept), on the window's chrome only, with the material.
 - These are the entry's first state. The other options stay in its panel.
 
-**What is being tried.** The owner, in the same message: "in dark mode there's what looks like a double
+**What was tried next.** The owner, in the same message: "in dark mode there's what looks like a double
 border, light and dark. I like that effect. Can we try having the same effect in light mode?" That
 is section 6.
 
@@ -22,11 +23,11 @@ What is here:
 - what macOS's option does, from public sources only, and what could not be established;
 - the candidates built in the canvas (TSX only, canvas-only code; no library component changed);
 - how text reads on each, as numbers;
-- what each candidate would ask of the compositor and the framework. None of that is built.
+- what each candidate would ask of the compositor and the framework, and what the chosen one asked
+  (section 7).
 
-The entries are in the canvas's Lab/Materials group: "Wallpaper tint: choose", "Wallpaper tint: the
-tones" and "Window edge: light, today and the double line"
-(`apps/prototypes/materials/wallpaperTint.canvas.tsx`).
+The entries are in the canvas's Lab/Materials group: "Wallpaper tint: choose" and "Wallpaper tint: the
+tones" (`apps/prototypes/materials/wallpaperTint.canvas.tsx`).
 
 ## 1. What macOS does
 
@@ -306,7 +307,9 @@ separating there. On a tinted chrome both show. In dark nothing changes.
 
 ## 7. What the chosen one asks, to ship it
 
-Read against `main` on 2026-12-23. Proposed, not built. It comes after the window's edge (T622).
+**Built**, on `main` since 2026-12-23: the compositor's half in T816, the framework's in T815. What
+follows is the plan as it was written before; where the two differ, `kit/docs/protocol.md` ("The
+window's material") and `desktop/compositor/README.md` are right.
 
 **Who learns the wallpaper's color: no app.** The first version of this section had the compositor send
 the color to every window, which then tinted its own fill. In one sentence, what that would tell: any
