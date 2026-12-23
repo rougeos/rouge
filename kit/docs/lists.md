@@ -147,9 +147,9 @@ them with the same code as any other node, so a template row looks, animates and
 assistive technology exactly as the same elements sent one by one. Rows keep their nodes by
 record key while the record is unchanged, so a commit or a scroll back does not rebuild them.
 
-`List` makes the records from its items, and sends those that differ, field by field, from what it
-sent before. So an app may make its items anew at each render (`rows.map(…)`), with localized titles:
-only the rows that show something else are sent (T926).
+`List` and `Table` make the records from their items or rows, and send those that differ, field by
+field, from what they sent before. So an app may make its items, rows and columns anew at each render
+(`rows.map(…)`), with localized titles: only the rows that show something else are sent (T926).
 
 **What a template cannot express** is an error at that first render, naming the element and the
 reason: a component that uses hooks, a field inside a computed style object, an event other than
