@@ -54,7 +54,12 @@ The same unit serves a launch through the bus and a restart after a crash. Nothi
 
 ## Its temporary folder
 
-An app's element does nothing for this. The base's drop-in for every `app-*.service` of a user's manager (`os/files/presets/50-rouge-app-tmp.conf`, T657) gives it a folder of its own at each start, `$XDG_RUNTIME_DIR/app-tmp/<unit>`, mode 0700, names it in `TMPDIR` and removes it when the app stops. It is in memory: large work goes in the app's cache folder. A unit does not set `PrivateTmp=`: the framework then cannot read who calls the app, and refuses every launch.
+An app's element does nothing for this. The base's drop-in for every `app-*.service` of a user's manager (`os/files/presets/50-rouge-app-tmp.conf`, T657) gives it a folder of its own at each start, `$XDG_RUNTIME_DIR/app-tmp/<unit>`, mode 0700, names it in `TMPDIR` and removes it when the app stops. It is in memory: large work goes in the app's cache folder. Its path means the same to every program of the person, so an app can hand a file in it to another app.
+
+A unit does not set `PrivateTmp=`. In a user's manager that puts the app, and all it starts, in a user namespace where root's files look like nobody's. The framework takes launches there (T661), but what the app starts breaks (tried on the image, T657):
+
+- a Flatpak app started from it is granted nothing: the permission ceiling is read only from files that are root's;
+- `sudo`, `pkexec` and Podman fail.
 
 ## The list of system apps
 
@@ -87,6 +92,7 @@ What reads it: the session's background service (spec 32, section 3.1, and the c
   On aarch64 no integrity job runs in CI (no KVM on the hosted runners). G7 to G10 are run by hand on the Mac's VM (`os/tools/mac-vm test G7`, [mac-vm.md](mac-vm.md)): all four passed on 2026-12-23 with the aarch64 TEST image of main's run 51227671453 (the desktop at 0b640296).
 
 - **A sandboxed caller**, integrity G10 (task T591, kit T584; recorded by `t_play` in G8's second session): the tests' Flatpak app, given a talk to `com.rougeos.Files` for that run only (a grant file in the machine's `/var/lib/rouge/flatpak/grants/` and `flatpak run --talk-name`; the image's ceiling has no such line), calls `Activate` with `gdbus` from inside its sandbox. With Files running, the answer is the error `com.rougeos.Launch.Sandboxed`, no window opens and the process is the same. With Files stopped, the bus starts its unit for that call, the start refuses it the same way, and no window opens. The session's own `Activate` after them is taken, with one window. What the bus's start does after its refusal is recorded only.
+- **What an app of the image starts**, integrity G11 (T657; same session), from a unit with an app's name: a Flatpak app, which holds the permission it asks for; a file of the unit's `TMPDIR` handed to it; the example service's word on who calls; Podman, with the person's range of ids.
 
 Not checked yet (app-lifetime.md, section 8, "The base system", items 3 and 4): a Flatpak app's own `Activate` the same way, and a sandboxed caller on each other way Flatpak starts a process (`flatpak-spawn`, the portal's sub-sandboxes). They need a Flatpak test app that is D-Bus activatable.
 

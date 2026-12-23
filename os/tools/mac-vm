@@ -13,7 +13,7 @@ screen (task T209; docs in os/docs/mac-vm.md).
     os/tools/mac-vm stop                        clean shutdown (power off after 90 s)
     os/tools/mac-vm status
     os/tools/mac-vm test ID [--memory MB]       an integrity.py test (G1 for G1 and G2; G7 for G7
-                                                to G10) on a copy of the disk
+                                                to G11) on a copy of the disk
     os/tools/mac-vm test-graphics               the same as `test G1`
 
 Everything lives in the gitignored build/mac-vm/ of the main checkout: the
@@ -470,7 +470,7 @@ def cmd_status(args):
 # with a screen and need nothing else of the CI job (a second disk, the product
 # images, Secure Boot keys). Each records the ids after it.
 MAC_TESTS = {"G1": "G1 and G2: the test clients and anvil on the screen",
-             "G7": "G7 to G10: the play set, Files, kit-system and a sandboxed caller, in a user's session"}
+             "G7": "G7 to G11: the play set, Files, kit-system, a sandboxed caller and what an app starts, in a user's session"}
 
 
 def cmd_test(args):

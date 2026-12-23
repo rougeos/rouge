@@ -2939,6 +2939,28 @@ echo "gdbus=$?"
 """
 
 
+def g11_starts(v, uid, mgr, rcrun, checks, ev):
+    """G11's one step: G11_OPENER, and what it said."""
+    t0 = time.time()
+    with tempfile.NamedTemporaryFile("w", suffix=".sh", delete=False) as t:
+        t.write(G11_OPENER)
+    push_file(v, t.name, "/run/g7/g11-opener.sh")
+    os.unlink(t.name)
+    rc, o = rcrun(f"chmod 644 /run/g7/g11-opener.sh; {mgr} systemd-run --user --wait --pipe --quiet --collect "
+                  f"--slice=app.slice --unit=app-org.example.opener@1.service bash /run/g7/g11-opener.sh", timeout=240, lines=40)
+    ev.append(f"--- the opener (rc {rc}), in {round(time.time() - t0, 1)} s\n{o}")
+    f = dict(re.findall(r"^(\w+)=(.*)$", o, re.M))
+    checks["it is as an app of the image is"] = f.get("group", "").endswith("/app-org.example.opener@1.service")
+    checks["a Flatpak app started from it: a scope of its own, and the permission it asks for"] = (
+        re.search(r"/app-flatpak-com\.rougeos\.test\.Wayland-\d+\.scope$", f.get("inside", "")) is not None
+        and "wayland" in f.get("sockets", "").split(";") and "Nothing is granted" not in o)
+    checks["a file in its TMPDIR, handed to that app, is read there"] = (
+        re.fullmatch(rf"/run/user/{uid}/doc/[^/]+/note\.txt", f.get("given", "")) is not None and f.get("read") == "the-note")
+    checks["our own services know it for the person's program"] = f.get("service") == f"{uid} user"
+    checks["Podman has the person's id and range, from it and outside it"] = (
+        f.get("podman_in_app") == "2" and f.get("podman_outside") == "2")
+
+
 def g10_answer(out):
     """What gdbus said of the sandboxed call (G10): (its status, the D-Bus
     error's name, its message, the policy lines). gdbus prints a call's
@@ -2949,6 +2971,37 @@ def g10_answer(out):
     policy = re.findall(r"^policy: (.*)$", out, re.M)
     name, message = errors[0] if len(errors) == 1 else (None, None)
     return (int(status[0]) if len(status) == 1 else None), name, message, policy
+
+
+# G11 (task T657): what an app of the image can start. Run as the user in a
+# unit with an app's name, so with the image's drop-in for apps
+# (files/presets/50-rouge-app-tmp.conf): the tests' Flatpak app and the
+# permission it asks for, a temporary file handed to it through the document
+# portal, the example service's word on who calls, and Podman's ids. With
+# PrivateTmp=yes in that drop-in the first and the last of these fail (seen
+# in base run 51312656938).
+G11_OPENER = r"""app=com.rougeos.test.Wayland
+echo "group=$(cut -d: -f3 /proc/self/cgroup)"
+flatpak run --command=bash $app -c 'echo "inside=$(</proc/self/cgroup)"
+while IFS= read -r l; do case "$l" in sockets=*) echo "$l" ;; esac; done < /.flatpak-info' 2>&1
+echo the-note > "$TMPDIR/note.txt"
+flatpak run --file-forwarding --command=bash $app -c 'echo "given=$1"; read -r l < "$1"; echo "read=$l"' sh @@ "$TMPDIR/note.txt" @@ 2>&1
+python3 - <<'P'
+import json, socket
+s = socket.socket(socket.AF_UNIX); s.settimeout(15); s.connect("/run/rouge-example/socket")
+s.sendall(b'{"method":"org.rouge.Example.Count","parameters":{}}\0')
+b = b""
+while not b.endswith(b"\0"):
+    d = s.recv(4096)
+    if not d: break
+    b += d
+r = json.loads(b[:-1] or b"{}").get("parameters", {})
+print(f"service={r.get('uid')} {r.get('class')}")
+P
+ranges() { t=$(cat); echo "$t" >&2; echo "$t" | grep -cE '^ *[0-9]+ +[0-9]+ +[0-9]+$'; }
+echo "podman_in_app=$(podman unshare cat /proc/self/uid_map 2>&1 | ranges)"
+echo "podman_outside=$(systemd-run --user --wait --pipe --quiet --collect --unit=g11-outside.service podman unshare cat /proc/self/uid_map 2>&1 | ranges)"
+"""
 
 
 G10_SANDBOXED = ("com.rougeos.Launch.Sandboxed",
@@ -3448,6 +3501,16 @@ def t_play():
               "and 75 s after the refusal (the framework ends a bus start whose calls were all refused after 60 s "
               "with none taken), Files' journal lines of the refusals, and every reading")
     checks10, ev10 = {}, []
+    # G11, recorded from the same machine, in G8's second session (T657).
+    title11 = "What an app of the image starts: a Flatpak app with its permissions, a file handed to it, Podman"
+    crit11 = ("In the second session, from a unit with an app's name (app-org.example.opener@1.service in app.slice, so with "
+              "the image's drop-in for apps): `flatpak run` starts the tests' app in a scope of its own, holding the Wayland "
+              "socket its manifest asks for, with no word of the permission ceiling granting nothing; a file in the "
+              "unit's TMPDIR handed to it (--file-forwarding) arrives as a path of the document portal and is read; the "
+              "example service answers the unit as the user's own (class user); `podman unshare` shows two lines in "
+              "uid_map, the person's id and their range, from the unit, which is the first in the session to call "
+              "Podman, and then from an ordinary unit")
+    checks11, ev11 = {}, []
     files_unit = "app-com.rougeos.Files.service"
     # Every process running Files, the start a launcher makes included
     # (rouge-dev-app's ends with the folder): pgrep's extended pattern.
@@ -3565,6 +3628,7 @@ def t_play():
             record("G8", title8, crit8, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G9", title9, crit9, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G10", title10, crit10, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            record("G11", title11, crit11, False, f"the TEST image lacks the play set or the painter:\n{out}")
             return
         v.run("mkdir -p /run/g7 && chmod 755 /run/g7", check=True)
 
@@ -4613,6 +4677,8 @@ def t_play():
             before10 and ok_a and quiet_a and f10b.get("NRestarts") == f10a.get("NRestarts")
             and str(f10a.get("NRestarts", "")).isdigit())
 
+        g11_starts(v, uid, mgr, rcrun, checks11, ev11)
+
         child = f"g8-open-{os.urandom(4).hex()}"
         rc_d, o_d = rcrun(f"{mgr} mkdir /home/{u}/user/{child}", timeout=60, lines=3)
         with tempfile.NamedTemporaryFile("w", suffix=".mjs", delete=False) as t:
@@ -4828,11 +4894,14 @@ def t_play():
         ev9.append("--- the harness failed: the traceback is in G7's evidence")
         checks10["harness"] = False
         ev10.append("--- the harness failed: the traceback is in G7's evidence")
+        checks11["harness"] = False
+        ev11.append("--- the harness failed: the traceback is in G7's evidence")
     ok = all(checks.values()) and bool(checks)
     record("G7", title, crit, ok, f"checks: {checks}\n" + "\n".join(ev))
     record("G8", title8, crit8, all(checks8.values()) and bool(checks8), f"checks: {checks8}\n" + "\n".join(ev8))
     record("G9", title9, crit9, all(checks9.values()) and bool(checks9), f"checks: {checks9}\n" + "\n".join(ev9))
     record("G10", title10, crit10, all(checks10.values()) and bool(checks10), f"checks: {checks10}\n" + "\n".join(ev10))
+    record("G11", title11, crit11, all(checks11.values()) and bool(checks11), f"checks: {checks11}\n" + "\n".join(ev11))
 
 
 # --- the development door (task T216, os/docs/dev-image.md) --------------------
@@ -6237,7 +6306,7 @@ TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvi
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
 TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5
 TESTS["G6"] = t_session_anvil  # the TEST compositor in a user's session, by option (tasks T240, T301; spec 34)
-TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) and G10 (a sandboxed caller, T591)
+TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) G10 (a sandboxed caller, T591) and G11 (what an app of the image starts, T657)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)
 TESTS["MS2"] = t_keeper_hook  # a hardware variant's keeper through the hook (task T260, stage 4)
