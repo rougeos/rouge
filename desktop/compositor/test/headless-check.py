@@ -11907,6 +11907,61 @@ def materials(renderer, target, work):
             for pr in (pf, pb):
                 pr.close()
                 probes.remove(pr)
+            # A client that commits 65 small separate damages: the material is
+            # drawn again in those alone (past 64 it was drawn over the box of
+            # them all, and the window's own picture was lost between them).
+            pr, wid = new(f"toplevel 240 160 {LIGHT}")
+            pr("material win rects 0 0 240 160 0")
+            pr("material win commit")
+            w = byid(wid)
+            becomes(w["x"] + 120, w["y"] + 80, over(LIGHT, saturate(BG)))
+            time.sleep(0.3)
+
+            def window():
+                rows = png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
+                return [pixel(rows, x, y) for y in range(w["y"] + 2, w["y"] + 158) for x in range(w["x"] + 2, w["x"] + 238)]
+            was, s0, f0 = window(), stats(), frames(ctl)
+            said = pr("damages 65 4 16")
+            drew = wait_for(lambda: frames(ctl) > f0, 3)
+            time.sleep(0.2)
+            now, s1 = window(), stats()
+            off = sum(1 for a, b in zip(was, now) if not close(a, b, 1))
+            check(said == "ok" and drew and off == 0 and s1["blurs"] == s0["blurs"],
+                  f"{name}: 65 small separate damages over a material: {off} pixels of the window changed (want 0), {s1['blurs'] - s0['blurs']} blurs made (want 0), "
+                  f"a frame drawn {bool(drew)} (pieces)")
+            pr.close()
+            probes.remove(pr)
+            # The same, with a material between the two that reads it for its
+            # own blur: it takes part, so that what is seen of the one between
+            # is the same with the opaque one there as without.
+            pb, wb = new("toplevel 200 150 10ffffff")
+            pm, wm = new("toplevel 420 300 10ffffff")
+            for pr, (w, h) in ((pb, (200, 150)), (pm, (420, 300))):
+                pr(f"material win rects 0 0 {w} {h} 0")
+                pr("material win commit")
+            wait_for(lambda: stats()["materials"] == 2, 5)
+            back, mid = byid(wb), byid(wm)
+            x0, y0, x1, y1 = back["x"], back["y"], back["x"] + 200, back["y"] + 150
+            over_it = mid["x"] < x0 and mid["y"] < y0 and mid["x"] + 420 > x1 and mid["y"] + 300 > y1
+
+            def between():
+                ask(ctl, {"cmd": "bench", "frames": 3, "reblur": True}, timeout=60)
+                time.sleep(0.2)
+                return png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2], stats()["admitted"]
+            without, _ = between()
+            bg(f"layer lid top {x1 - x0} {y1 - y0} 777777 anchor=tl margin={y0},0,0,{x0}")
+            under, taking = between()
+            lid = pixel(under, x0 + 100, y0 + 75)
+            # The window between the two, inside its own edge.
+            seen = [(x, y) for y in range(mid["y"] + 2, mid["y"] + 298) for x in range(mid["x"] + 2, mid["x"] + 418) if not (x0 <= x < x1 and y0 <= y < y1)]
+            worst = max((max(abs(a - b) for a, b in zip(pixel(under, x, y), pixel(without, x, y))), (x, y)) for x, y in seen) if over_it else (255, None)
+            check(over_it and close(lid, (0x77, 0x77, 0x77), 2) and taking == 2 and worst[0] <= 1,
+                  f"{name}: a covered material that one between reads: {taking} admitted (want 2), the one between differs by {worst[0]} at {worst[1]} "
+                  f"from without the opaque one ({lid} there) (read under)")
+            bg("layer-destroy lid")
+            for pr in (pm, pb):
+                pr.close()
+                probes.remove(pr)
             # What the caps do not bound, measured once (an accepted limit):
             # the pixels read. 32 thin full-width materials, every one blurred
             # in each frame as if what is behind changed (the bench's reblur):

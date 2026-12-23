@@ -210,7 +210,8 @@ slower CPU than the build machine's for pixman.
 ## 8. What a client can newly ask or learn (for the two outside readers)
 
 - **Cost.** Per surface at most 16 rectangles, each corner radius from 0 to 32 points. A
-  material not on the output, or wholly covered by one opaque rectangle in front, costs nothing.
+  material not on the output, or wholly covered by one opaque rectangle in front, costs nothing
+  (one so covered is still blurred when a material between the two that is seen reads it).
   A client can make the compositor blur again every frame only by changing what is behind its
   material, which it can do with its own other surfaces.
 - **The caps** are per output's pass and over every client together. After the readers' fourth

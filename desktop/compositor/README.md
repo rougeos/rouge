@@ -1206,13 +1206,15 @@ What a client can and cannot do today:
     worth of pixels (`PICTURES_OUTPUTS`, each charged at least 16 KiB). From the first that does
     not fit on, every one is drawn without: no picture, no frame asked. A material not on the
     output, or wholly covered by one opaque rectangle of one element in front, takes no part and
-    no room, and is not counted as drawn without for a cap.
-  - At most 128 materials are looked at a frame for admission (`LOOKED_MAX`, which bounds the
-    cover test): every look counts, also of a material off the output or wholly covered. So 128
-    such materials ahead in the order leave every later one without its blur, with both caps
-    empty. The focused window's client can do that to every other window; a client in front, to
-    the windows behind it. Preparing admission (the parts cut where they enter, the places, the
-    sort) is linear in the materials in the scene, like drawing them.
+    no room, and is not counted as drawn without for a cap. One so covered still takes part when
+    a material between the two that is seen reads it for its own blur (blur.rs, `wanted`).
+  - At most 128 materials are looked at a frame for admission (`LOOKED_MAX`): every look counts,
+    also of a material off the output or wholly covered. The cover test looks at the first 128
+    front to back; one past them counts as not covered. So 128 such materials ahead in the order
+    leave every later one without its blur, with both caps empty. The focused window's client can
+    do that to every other window; a client in front, to the windows behind it. Preparing
+    admission (the parts cut where they enter, the places, the sort) is linear in the materials in
+    the scene, like drawing them.
   - Who goes without when the caps are full: everything after the first that does not fit, in
     that order, a smaller one included (none jumps ahead of another frame by frame): the windows
     furthest back. An app that puts 32 material surfaces, or two outputs' worth of them, in front

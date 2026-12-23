@@ -198,6 +198,7 @@
 //!                                                with the last button serial: "ok"
 //!   paced N MS                                   N frames, each drawn when the last one's callback came, each
 //!                                                asking presentation feedback: "done D presented P ms T"
+//!   damages N SIDE STEP                          its picture again, with N separate damages of SIDE pixels
 //!   still N                                      N commits with nothing new (no buffer, no damage): "ok"
 //!   quit
 
@@ -1570,6 +1571,23 @@ fn main() {
                 wn.surface.set_buffer_scale(1);
                 wn.surface.attach(Some(&buf), 0, 0);
                 wn.surface.damage_buffer(0, 0, bw, bh);
+                wn.surface.commit();
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead ({e})"),
+                }
+            }
+            ["damages", n, side, step] => {
+                // The window's picture again, in a new buffer, with N
+                // separate damages of SIDE pixels, one every STEP.
+                let (n, side, step): (i32, i32, i32) = (n.parse().unwrap(), side.parse().unwrap(), step.parse().unwrap());
+                let wn = win.as_ref().unwrap();
+                let buf = cx.buffer(wn.w, wn.h, wn.rgb);
+                wn.surface.attach(Some(&buf), 0, 0);
+                let across = (wn.w / step).max(1);
+                for k in 0..n {
+                    wn.surface.damage_buffer(k % across * step, k / across * step, side, side);
+                }
                 wn.surface.commit();
                 match cx.queue.roundtrip(&mut cx.state) {
                     Ok(_) => "ok".into(),
