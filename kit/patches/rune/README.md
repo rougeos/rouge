@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), the input hold (`input-hold.patch`, T444, on `pin-2026-12-22f`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), the input hold (`input-hold.patch`, T444, on `pin-2026-12-22f`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves), and a reply to a bus call sent later (`dbus-deferred-reply.patch`, T584, written against `03710ffd`; its note is below).
 
 ## Moving to a newer upstream
 
@@ -1771,6 +1771,42 @@ This is the renderer's part of the running list of patches that their own projec
   earlier drawing.
 - **Upstream**: opt-in, default unchanged; a small general setting, worth offering.
 - **In the pin** since 2026-12-22: 9944ebd3 (tag pin-2026-12-22g), on 28df50bc.
+
+### D-Bus: a method call answered later
+
+- **What**: `dbus-deferred-reply.patch` (`proposed/`; T584), written against the pin `03710ffd`
+  (`pin-2026-12-22m`). In `rune-dbus` only, 95 lines in `src/server.rs`, one export in
+  `src/lib.rs`, a unit case in `src/bus_tests.rs` and a changelog fragment:
+  - `CallContext::defer()` takes a call's reply out of the dispatcher's hands and returns a
+    `Reply`, which is `Send`. The handler returns at once, so the thread that pumps the
+    connection is free for other calls, and the answer is sent later, from any thread, with
+    `Reply::send(result)`. What the handler returns after deferring is not sent. A second
+    `defer()` of the same call gives `None`.
+  - A `Reply` dropped unsent answers `org.freedesktop.DBus.Error.Failed`: on every way out of
+    the code that holds it, a panic included, the caller gets an answer, never its own timeout.
+    Nothing is sent when the caller asked for no reply.
+  - The dispatcher skips its own reply for a deferred call, and a call deferred by one
+    interface is not tried on the next when it answered `UnknownMethod` (a call sent with no
+    interface name).
+  - A call's context holds the flag as an atomic, so it stays `Sync` as before.
+- **Why**: T584. Our launches' serving thread judged an open inline, holding the thread up to
+  `JUDGE_WITHIN` (10 s) when a path sits on a disk or a network folder that is slow to answer:
+  meanwhile every other launch, and the name's release at `closing`, waited behind it. With the
+  reply deferred, an open is judged inline for at most 20 ms and then off the thread. One
+  deferred open at a time; a second slow one is answered `com.rougeos.Launch.Busy`, which our
+  launcher sends again (`docs/proposals/opens.md`, "The bounds").
+- **Used by**: `kit-backend-rune`'s `bus.rs`, `Application::call` for `Open`, and `release`,
+  which answers a pending deferred open `Ending` before the name goes.
+- **Tests**: in the renderer, `deferred_reply_answers_later_from_another_thread_and_once_when_dropped_unsent`
+  (`src/bus_tests.rs`): a reply sent 50 ms later from another thread, one dropped unsent on the
+  handler's thread and on another, each answered `Failed` once, and the connection's later
+  answers still in order. The renderer's own suite is not run by us. In the framework, each
+  fails without the patch (they do not build): behaviour `launches`, part `serving`:
+  `opens.slow-open-activate`, `opens.second-slow-open-busy`, `opens.deferred-at-closing`.
+- **To drop it**: `Application::call` judges an open inline again, holding the thread for up to
+  `JUDGE_WITHIN`, and `Busy` is never answered.
+- **Upstream**: general (any service whose answer waits on slow work), opt-in, no change for a
+  handler that does not defer: worth offering.
 
 ## Open
 

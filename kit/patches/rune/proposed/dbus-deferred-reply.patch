@@ -1,0 +1,282 @@
+diff --git a/changelog/unreleased/2026-12-22-dbus-deferred-reply.md b/changelog/unreleased/2026-12-22-dbus-deferred-reply.md
+new file mode 100644
+index 000000000..b42a93f3a
+--- /dev/null
++++ b/changelog/unreleased/2026-12-22-dbus-deferred-reply.md
+@@ -0,0 +1 @@
++- **D-Bus: a method call answered later (`rune-dbus`).** `CallContext::defer()` takes a call's reply out of the dispatcher's hands and returns a `Reply` that is `Send`, so a handler can return at once, leave the connection free for other calls, and answer from another thread with `Reply::send`. What the handler returns after deferring is not sent. A `Reply` dropped unsent answers `org.freedesktop.DBus.Error.Failed`, so a caller never waits out its own timeout; nothing is sent when the caller asked for no reply.
+diff --git a/crates/rune-dbus/src/bus_tests.rs b/crates/rune-dbus/src/bus_tests.rs
+index 7371a8380..628a3972d 100644
+--- a/crates/rune-dbus/src/bus_tests.rs
++++ b/crates/rune-dbus/src/bus_tests.rs
+@@ -933,4 +933,89 @@ fn sasl_rejects_ancillary_fd_and_connection_guards_duration_max_timeout() {
+         .call_with_options::<_, ()>(None, "/p", Some("dev.rune.T"), "M", &(), Duration::MAX, Some(cancel.as_fd()), false)
+         .unwrap_err();
+     assert!(matches!(call_err, Error::Cancelled), "expected Cancelled, got {call_err:?}");
+-}
+\ No newline at end of file
++}
++#[test]
++fn deferred_reply_answers_later_from_another_thread_and_once_when_dropped_unsent() {
++    struct LaterIface;
++    impl Interface for LaterIface {
++        fn name(&self) -> &'static str { "dev.rune.Later" }
++        fn call(
++            &self,
++            ctx: &CallContext<'_>,
++            member: &str,
++            args: &mut Decoder<'_>,
++        ) -> core::result::Result<EncodedBody, MethodError> {
++            match member {
++                "AddOneLater" => {
++                    let n = args.read_i32()?;
++                    let reply = ctx.defer().expect("first defer");
++                    assert!(ctx.defer().is_none(), "a call is deferred once");
++                    thread::spawn(move || {
++                        thread::sleep(Duration::from_millis(50));
++                        reply.send(Ok(EncodedBody::encode(&(n + 1,)).unwrap())).unwrap();
++                    });
++                    // Not sent: the call was deferred.
++                    Err(MethodError::failed("not this one"))
++                }
++                "DropUnsent" => {
++                    drop(ctx.defer().expect("defer"));
++                    Ok(EncodedBody::empty())
++                }
++                "DropOnThread" => {
++                    let reply = ctx.defer().expect("defer");
++                    thread::spawn(move || drop(reply));
++                    Ok(EncodedBody::empty())
++                }
++                other => Err(MethodError::unknown_method(other)),
++            }
++        }
++    }
++    fn assert_send<T: Send>() {}
++    assert_send::<crate::Reply>();
++
++    let (client_sock, server_sock) = UnixStream::pair().unwrap();
++    let client = Connection::from_test_stream(client_sock, None, true).unwrap();
++    let server = Connection::from_test_stream(server_sock, None, true).unwrap();
++    server.serve_at("/later", LaterIface);
++
++    let stop = Arc::new(Wakeup::new().unwrap());
++    let stop_bg = Arc::clone(&stop);
++    let srv_bg = server.clone();
++    let handle = thread::spawn(move || {
++        loop {
++            let mut sources = [
++                PollSource::read(srv_bg.as_fd()),
++                PollSource::read(stop_bg.as_fd()),
++            ];
++            if poll_until(&mut sources, Some(now() + Duration::from_secs(3))).is_err() {
++                break;
++            }
++            if sources[1].is_readable() {
++                break;
++            }
++            if sources[0].is_readable() && srv_bg.pump_incoming().is_err() {
++                break;
++            }
++        }
++    });
++
++    let v: i32 = client
++        .call(None, "/later", Some("dev.rune.Later"), "AddOneLater", &(41i32,), Duration::from_secs(2))
++        .unwrap();
++    assert_eq!(v, 42);
++
++    for member in ["DropUnsent", "DropOnThread"] {
++        let err = client
++            .call::<_, ()>(None, "/later", Some("dev.rune.Later"), member, &(), Duration::from_secs(2))
++            .unwrap_err();
++        assert_eq!(err.error_name(), Some(crate::fdo::ERR_FAILED), "{member}");
++    }
++
++    // The connection still answers in order: no second, stray reply was sent for any call above.
++    client
++        .call::<_, ()>(None, "/later", Some("org.freedesktop.DBus.Peer"), "Ping", &(), Duration::from_secs(2))
++        .unwrap();
++
++    stop.wake();
++    handle.join().unwrap();
++}
+diff --git a/crates/rune-dbus/src/lib.rs b/crates/rune-dbus/src/lib.rs
+index e6e639c26..efb3a0d07 100644
+--- a/crates/rune-dbus/src/lib.rs
++++ b/crates/rune-dbus/src/lib.rs
+@@ -80,6 +80,8 @@ pub use server::CallContext;
+ pub use server::Interface;
+ #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+ pub use server::ObjectServer;
++#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
++pub use server::Reply;
+ #[cfg(unix)]
+ pub use value::Fd;
+ pub use value::Value;
+diff --git a/crates/rune-dbus/src/server.rs b/crates/rune-dbus/src/server.rs
+index 0bc98a1b8..de4b56aac 100644
+--- a/crates/rune-dbus/src/server.rs
++++ b/crates/rune-dbus/src/server.rs
+@@ -3,6 +3,7 @@
+ 
+ use std::collections::{BTreeMap, BTreeSet};
+ use std::fmt::Write as _;
++use std::sync::atomic::{AtomicBool, Ordering};
+ use std::sync::{Arc, Mutex, OnceLock};
+ 
+ use crate::connection::Connection;
+@@ -21,6 +22,7 @@ pub struct CallContext<'a> {
+     pub conn: &'a Connection,
+     pub header: &'a Header,
+     pub path: &'a str,
++    is_deferred: &'a AtomicBool,
+ }
+ 
+ impl<'a> CallContext<'a> {
+@@ -28,6 +30,87 @@ impl<'a> CallContext<'a> {
+     pub fn sender(&self) -> Option<&'a str> {
+         self.header.sender.as_deref()
+     }
++
++    /// Takes this call's reply out of the dispatcher's hands, so that the handler can return at
++    /// once and answer later, from any thread, with [`Reply::send`]. What the handler then
++    /// returns is not sent, and neither is an error the dispatcher would have added after it
++    /// (unconsumed arguments): a handler that defers has read its arguments first. A [`Reply`]
++    /// dropped unsent answers `org.freedesktop.DBus.Error.Failed`, so a caller is never left
++    /// waiting for its own timeout. Returns `None` when this call was already deferred.
++    pub fn defer(&self) -> Option<Reply> {
++        if self.is_deferred.swap(true, Ordering::Relaxed) {
++            return None;
++        }
++        Some(Reply {
++            conn: Some(self.conn.clone()),
++            reply_serial: self.header.serial,
++            destination: self.header.sender.clone(),
++            is_expected: !self.header.flags.contains(MessageFlags::NO_REPLY_EXPECTED),
++        })
++    }
++}
++
++/// The reply to a method call whose handler deferred it with [`CallContext::defer`].
++///
++/// It is `Send`: a handler may hand it to a worker thread. Exactly one answer is sent for the
++/// call: the one given to [`Self::send`], or, when it is dropped unsent, an
++/// `org.freedesktop.DBus.Error.Failed`. When the caller asked for no reply, nothing is sent.
++#[must_use = "a Reply dropped unsent answers org.freedesktop.DBus.Error.Failed"]
++pub struct Reply {
++    conn: Option<Connection>,
++    reply_serial: u32,
++    destination: Option<String>,
++    is_expected: bool,
++}
++
++impl Reply {
++    /// The D-Bus unique sender name of the caller this reply goes to, when present.
++    pub fn sender(&self) -> Option<&str> {
++        self.destination.as_deref()
++    }
++
++    /// Sends the method's answer: its return value, or an error. An error of the connection
++    /// itself (closed, or a write past its deadline) is returned; the reply is spent either way.
++    pub fn send(mut self, result: core::result::Result<EncodedBody, MethodError>) -> crate::Result<()> {
++        match self.conn.take() {
++            Some(conn) => self.answer(&conn, result),
++            None => Ok(()),
++        }
++    }
++
++    fn answer(
++        &self,
++        conn: &Connection,
++        result: core::result::Result<EncodedBody, MethodError>,
++    ) -> crate::Result<()> {
++        if !self.is_expected {
++            return Ok(());
++        }
++        let reply = reply_message(conn, self.reply_serial, self.destination.as_deref(), result)?;
++        conn.send_message(&reply)
++    }
++}
++
++impl Drop for Reply {
++    fn drop(&mut self) {
++        if let Some(conn) = self.conn.take() {
++            let err = MethodError::failed("the method's reply was dropped unsent");
++            drop(self.answer(&conn, Err(err)));
++        }
++    }
++}
++
++fn reply_message(
++    conn: &Connection,
++    reply_serial: u32,
++    destination: Option<&str>,
++    result: core::result::Result<EncodedBody, MethodError>,
++) -> crate::Result<Message> {
++    let serial = conn.next_serial();
++    match result {
++        Ok(body) => Ok(Message::method_return_encoded(serial, reply_serial, destination, body)),
++        Err(err) => Message::error_reply(serial, reply_serial, destination, &err.name, &err.message),
++    }
+ }
+ 
+ /// D-Bus object interface served by [`ObjectServer`].
+@@ -260,24 +343,21 @@ impl ObjectServer {
+ }
+ 
+ /// Dispatches an incoming `METHOD_CALL` against `server`, sending its `METHOD_RETURN` or `ERROR`
+-/// reply on `conn` unless `NO_REPLY_EXPECTED` is set.
++/// reply on `conn` unless `NO_REPLY_EXPECTED` is set or the handler deferred it
++/// ([`CallContext::defer`]).
+ pub(crate) fn dispatch_method_call(
+     conn: &Connection,
+     msg: &Message,
+     server: &Mutex<ObjectServer>,
+ ) {
+-    let result = invoke_method(conn, msg, server);
+-    if msg.header.flags.contains(MessageFlags::NO_REPLY_EXPECTED) {
++    let is_deferred = AtomicBool::new(false);
++    let result = invoke_method(conn, msg, server, &is_deferred);
++    if is_deferred.load(Ordering::Relaxed) || msg.header.flags.contains(MessageFlags::NO_REPLY_EXPECTED) {
+         return;
+     }
+     let dest = msg.header.sender.as_deref();
+-    let serial = conn.next_serial();
+-    let reply = match result {
+-        Ok(body) => Message::method_return_encoded(serial, msg.header.serial, dest, body),
+-        Err(err) => match Message::error_reply(serial, msg.header.serial, dest, &err.name, &err.message) {
+-            Ok(m) => m,
+-            Err(_) => return,
+-        },
++    let Ok(reply) = reply_message(conn, msg.header.serial, dest, result) else {
++        return;
+     };
+     drop(conn.send_message(&reply));
+ }
+@@ -286,6 +366,7 @@ fn invoke_method(
+     conn: &Connection,
+     msg: &Message,
+     server: &Mutex<ObjectServer>,
++    is_deferred: &AtomicBool,
+ ) -> core::result::Result<EncodedBody, MethodError> {
+     let path = msg
+         .header
+@@ -331,7 +412,7 @@ fn invoke_method(
+         return invoke_properties(path, member, msg, server);
+     }
+ 
+-    let ctx = CallContext { conn, header: &msg.header, path };
++    let ctx = CallContext { conn, header: &msg.header, path, is_deferred };
+     if let Some(name) = iface_name {
+         let (has_obj, iface) = {
+             let guard = server.lock().unwrap();
+@@ -350,7 +431,7 @@ fn invoke_method(
+         }
+         for iface in ifaces {
+             match call_checked(iface.as_ref(), &ctx, member, msg) {
+-                Err(err) if err.name == crate::fdo::ERR_UNKNOWN_METHOD => continue,
++                Err(err) if err.name == crate::fdo::ERR_UNKNOWN_METHOD && !is_deferred.load(Ordering::Relaxed) => continue,
+                 other => return other,
+             }
+         }
