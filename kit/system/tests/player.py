@@ -303,7 +303,14 @@ try:
     report(0 < len(titles) <= most and titles[-1] == "flood 999", "a-flood-is-held",
            f"1000 changes in {took:.1f} s, {len(titles)} lines (at most {most}), the last {titles[-1:] }")
 
-    # A change right after a line is held, and shows within the gap.
+    # A change after a quiet time shows at once (the first is never held); one right after a line
+    # is held, and shows within the gap.
+    time.sleep(0.5)
+    t = time.monotonic()
+    beta.tell({"title": "at once"})
+    v, _ = until_value(out, lambda v: v["title"] == "at once")
+    took = time.monotonic() - t
+    report(v and took <= 0.05, "a-change-after-quiet-shows-at-once", f"{took * 1000:.0f} ms")
     beta.tell({"title": "held"})
     until_value(out, lambda v: v["title"] == "held")
     t = time.monotonic()
