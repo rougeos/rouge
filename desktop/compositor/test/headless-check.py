@@ -10225,7 +10225,8 @@ def wallpaper(renderer, target, work):
       other picture: what they leave is the gradient again;
     - the background program of an older image, its layer over the whole
       display, covers it and leaves it whole when it goes;
-    - a window over the whole display hides it, and it is back after;
+    - a window over the whole display hides it, and so does the black of one
+      that has not followed yet; it is back after;
     - another scale the exact way keeps the picture, the shrink way makes one
       of its own size, and coming back one of the display's;
     - `--wallpaper none` is the plain color, with no picture and no color."""
@@ -10259,13 +10260,18 @@ def wallpaper(renderer, target, work):
     def wall(ctl):
         return ask(ctl, {"cmd": "wallpaper"}).get("wallpaper") or {}
 
+    def park(ctl, scale=1):
+        """The pointer, which a picture has in it, to where `off` does not look."""
+        ask(ctl, {"cmd": "test_motion", "x": (W - 60) / scale, "y": 40 / scale})
+
     def off(ctl, skip=None):
         """The largest difference from the gradient over the display, a pixel
-        in 7 each way and its edges, leaving out the rectangle `skip`."""
+        in 7 each way and its edges, leaving out the parked pointer and the
+        rectangle `skip`."""
         got, worst = rows(ctl), (0, None)
         for y in [*range(0, H, 7), H - 1]:
             for x in [*range(0, W, 7), W - 1]:
-                if skip and skip[0] <= x < skip[2] and skip[1] <= y < skip[3]:
+                if (x >= W - 64 and 36 <= y < 100) or (skip and skip[0] <= x < skip[2] and skip[1] <= y < skip[3]):
                     continue
                 e = max(abs(a - b) for a, b in zip(pixel(got, x, y), want(x, y)))
                 worst = max(worst, (round(e, 2), (x, y)), key=lambda v: v[0])
@@ -10289,6 +10295,7 @@ def wallpaper(renderer, target, work):
         pr = None
         try:
             wait_for(lambda: ask(ctl, {"cmd": "frames"})["frames"]["drawn"] >= 1)
+            park(ctl, scale)
             e, w = off(ctl), wall(ctl)
             check(e[0] <= near, f"{name}: with nothing asked, the display shows the gradient: largest difference {e} (T810)")
             color = tuple(bytes.fromhex((w.get("color") or "#000000")[1:]))
@@ -10317,16 +10324,28 @@ def wallpaper(renderer, target, work):
             keys("press", CTRL, LOGO)
             ask(ctl, {"cmd": "test_drag", "x": win["x"] + 120, "y": win["y"] + 80, "to_x": win["x"] + 220, "to_y": win["y"] + 150})
             keys("release", LOGO, CTRL)
+            park(ctl, scale)
             time.sleep(0.3)
             now = window(ctl)
             e = off(ctl, box(now))
             check((now["x"], now["y"]) != (win["x"], win["y"]) and e[0] <= near,
                   f"{name}: where a window was, the gradient is back: from {win['x'], win['y']} to {now['x'], now['y']}, {e} (T810)")
+            # The move above took the window out of what it may ask for
+            # (mode.rs, `take_out`): a press in it gives that back.
+            for state in ("press", "release"):
+                ask(ctl, {"cmd": "test_button", "x": now["x"] + 120, "y": now["y"] + 80, "state": state})
+            park(ctl, scale)
+            whole = lambda: [pixel(rows(ctl), x, y) for x, y in ((3, 3), (W // 2, 3), (W - 4, H - 4), (W // 2, H // 2))]
             pr("fullscreen on")
-            whole = lambda: [pixel(rows(ctl), x, y) for x, y in ((0, 0), (W // 2, H // 2), (W // 2, 3))]
+            time.sleep(0.2)
+            got = whole()
+            check(all(close(p, (0, 0, 0)) for p in got[:3]) and close(got[3], WIN),
+                  f"{name}: a full-screen window that has not followed yet is on its black, not on the gradient: {got} (T810)")
+            pr("frame 500")
             full = wait_for(lambda: all(close(p, WIN) for p in whole()))
             check(full, f"{name}: a window over the whole display hides it: {whole()} (T810)")
             pr("fullscreen off")
+            pr("frame 500")
             wait_for(lambda: window(ctl)["width"] == now["width"])
             time.sleep(0.3)
             e = off(ctl, box(window(ctl)))
@@ -10354,14 +10373,17 @@ def wallpaper(renderer, target, work):
                 continue
             # A picture for each size of pass, and none for an exact scale.
             ask(ctl, {"cmd": "set_scale", "scale": 2})
+            park(ctl, 2)
             time.sleep(0.3)
             e, w = off(ctl), wall(ctl)
             check(e[0] <= near and w.get("makes") == 1, f"{name}: another scale the exact way keeps its picture: {e}, {w.get('makes')} (T810)")
             ask(ctl, {"cmd": "set_scale", "scale": 1.75, "way": "shrink"})
+            park(ctl, 1.75)
             time.sleep(0.4)
             e, w = off(ctl), wall(ctl)
             check(e[0] <= 1.6 and w.get("makes") == 2 and w["size"][0] > W, f"{name}: the shrink way makes one of its own size: {e}, {w} (T810)")
             ask(ctl, {"cmd": "set_scale", "scale": 1, "way": "exact"})
+            park(ctl)
             time.sleep(0.4)
             e, w = off(ctl), wall(ctl)
             check(e[0] <= near and w.get("makes") == 3 and w["size"] == [W, H], f"{name}: back at 1, one of the display's size: {e}, {w} (T810)")
@@ -10374,6 +10396,7 @@ def wallpaper(renderer, target, work):
     comp, ctl, cenv, log, sh = comp_with(9, "--wallpaper", "none")
     try:
         wait_for(lambda: ask(ctl, {"cmd": "frames"})["frames"]["drawn"] >= 1)
+        park(ctl)
         got, w = rows(ctl), wall(ctl)
         pts = [pixel(got, x, y) for x, y in ((0, 0), (W - 1, 0), (W // 2, H // 2), (W - 1, H - 1))]
         check(all(close(p, BG) for p in pts) and w.get("shows") == "none" and w.get("color") is None and w.get("makes") == 0,
