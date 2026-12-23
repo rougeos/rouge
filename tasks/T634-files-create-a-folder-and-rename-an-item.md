@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T07:32Z
+updated: 2026-12-23T07:35Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t634-files-actions: New folder and rename
@@ -58,3 +58,4 @@ The design preview must work with sample items only. The actual operations are a
 - 2026-12-23T07:29Z Kit confirmed I should start one matching build. The documented native-input comparison found no match among 38 stamped modules. One offscreen draw is queued with reuse enabled under the normal lock.
   - The staged dialog preserves a file’s final extension only when the base and suffix are both nonempty. Folders, a lone dotfile, a trailing dot and names without extensions select the entire name.
 - 2026-12-23T07:32Z The shared queue began at 07:29:16 UTC. After three minutes, one native build remains ahead. The staged module targets 1d35177c5. Newer revisions require their own input comparison.
+- 2026-12-23T07:35Z The native build acquired the shared lock at 07:35:35 UTC, after 6 minutes 19 seconds in the queue. The existing preview is still available.

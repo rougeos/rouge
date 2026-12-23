@@ -40,6 +40,7 @@ Quick Look comes first. Try it with the three sample pictures in T650. T634 show
 
 - Start with Quick Look in T650. T659 shows Open and Save. T634 covers folder actions, T658 the sidebar and T524 thumbnail size and edges. T643 compares Preview windows and toolbar spacing.
 - T637 compares [four ways to remember a sort](../../specs/16-files-app.md#folder-sort-options) after the owner suggested keeping changes local and making a default explicit.
+- T682 asks whether to keep thumbnails after sign-out. The current backup design includes the Files app folder. A small copy of a picture could survive its removal from the cache.
 
 ## Problems and bottlenecks
 
