@@ -5,7 +5,8 @@ status: in-progress
 owner: t131-emoji
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T13:22Z
+updated: 2026-12-23T14:04Z
+waiting: the owner
 preview: canvas kit/t131-emoji-render: Emoji: 48, 64 or exact-size images, at 13, 14 and 16 pt; Emoji: at the text's opacity, or fully opaque; Emoji: Noto 3D and Noto Color, drawn by us; Emoji: drawn by us, at 20 and 28 pt; Emoji: drawn by us, at 64 pt; Emoji: drawn by us, sequences; Emoji: drawn by us, flags, keycaps and Emoji 18.0; Emoji: drawn by us, in text, fields and a conversation
 ---
 
@@ -64,6 +65,11 @@ Lean: 1
   - What I see: 48 and 64 look alike; the exact-size line has slightly darker eyes and mouths, plain when enlarged and small at actual size.
 - 2026-12-23T13:03Z agent: The preview's first entry has a new line at each size, "48 px, sharper shrinking": a trial, our renderer does not do it yet.
   - It looks like the exact-size line, from the 48 px images you chose. Nothing to answer.
+- 2026-12-23T14:04Z agent, iteration 1: Emoji are now as large as the Mac's, in every entry that uses the 3D font, and the comparison pictures are drawn again at the new size. You asked for this in T616: Noto 3D is published about a fifth larger than the Mac's emoji, so we now correct it in the font itself, and every app gets it.
+  - Close and open the preview once: it reads the font when it starts. View the first entry at 100%.
+  - The switch above the other entries has "3D, old size", to compare. Color bitmap and Color vector are still at their published size.
+  - The first entry's second line at each size is the sharper shrinking you asked to try, now drawn by the change proposed for our renderer.
+  - I would like to know: is the size right?
 
 ## Done when
 
@@ -235,3 +241,10 @@ Lean: 1
   - Chromium and Pango with Cairo draw it at the smaller size too. Not tested: Qt, GTK 4's own renderer, our web view.
   - 48 and 96 px still fit: at 2x they now cover text up to 24 and 49 pt.
   - The sharper shrinking is written for the renderer. Tested alone on all 3,994 images of 48 px, it is within 1 level of 255 of the reference. One native build is running to try it in place and time it.
+- 2026-12-23T14:04Z Emoji at the size of the Mac's, in the preview (commit 463a41a0c, no workflow run).
+  - The owner, in T616's thread, 2026-12-23: "For Noto, the emojis are too big. Not sure if that's a general issue with the font (in which case we'll need to scale it down at the system level) or just with the way you've displayed the images here. Let's have the standard faces be the same size as Apple's emojis as reference."
+  - It is the font, so it is corrected in the font: the coordinator's decision, so that every toolkit gets it.
+  - The build script is on the branch (emoji-build.py): Python's standard library alone, the published file in, the 58 MB font out, the same bytes each time. Every picture is unchanged.
+  - The native build has run. The renderer's own sharper shrinking equals the reference exactly: 14 emoji at 13, 14 and 16 pt, in light and dark. It is again level with the exact-size line (100 to 101%, today's shrinking 88 to 90%).
+  - Its cost, the first time an emoji is drawn, on the Mac while busy with other work: about 170 microseconds at text sizes against 110 today. 125 emoji at 20 pt: about 26 ms in all against 13, once. After that the drawn emoji is kept.
+  - Next: the renderer change as a proposed patch, for the coordinator.
