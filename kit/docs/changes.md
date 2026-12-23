@@ -29,6 +29,27 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. `enter-scale` and `exit-scale` are the standard's 4% now** (T291; [motion.md](motion.md)):
+  they start from 96% of the element's size and end there, where they drew 90%. No control uses
+  them. The point they turn about is `transformOrigin` in the element's `style`, the center unless
+  given.
+
+- **New. A text field that opens with part of its text selected: `initialSelection` on `TextInput`**
+  (T639). For a rename field: "Book list.txt" shows with "Book list" selected, so typing replaces
+  the name and keeps ".txt".
+  - The app chooses the range, in the string's own indexes:
+    `initialSelection={{ start: 0, end: name.lastIndexOf(".") }}`. For a name with
+    no dot (`lastIndexOf` gives -1) or one that starts with its only dot (0), that is a caret at
+    the start: give the whole name's length instead if the whole name should be selected.
+  - The ends are clamped to the text and widened to whole characters as a person sees them (an
+    emoji sequence, a letter with its accent). Equal ends place the caret there.
+  - It applies once, at the field's first focus: `shouldAutoFocus`, Tab and a focus by code show
+    it; a click places its own caret. After that the selection is the person's: a render, a new
+    object or a new `value` does not set it again. To have it again, mount the field again (a new
+    `key`).
+  - Without the prop nothing changes. The canvas shows it under Components, Text input, "Text
+    input: initial selection".
+
 - **New. A table tells its app which rows are in view: `Table`'s `onRowsInView`** (T642;
   `table.tsx`). For work an app does only for the rows a person sees, such as a file's thumbnail.
   - `onRowsInView={(keys) => …}` gives the rows' keys in the order shown: every row at least

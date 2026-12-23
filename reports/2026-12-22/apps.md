@@ -22,10 +22,10 @@ Quick Look comes first. Try it with the three sample pictures in T650. T634 show
 
 ## In progress
 
-- The Files actions agent is iterating on T634. The operations agent checked folder creation against conflicting names and changed parents on Linux. Rename needs Kit T641.
-- The thumbnail agent checked same-name image replacement on a branch. Kit is adding support for pictures in table rows (T642). OS is checking confined decoding for pictures and PDFs (T640).
-- The Files actions agent is testing Quick Look (T650) and attaching a picture in a sample Mail draft (T659). Neither can open a real document yet.
-- The Preview agent is comparing image sizes and title spacing in T643 and preparing standard folder labels in T658. Kit will supply the configured paths (T660). OS is designing a shared decoder for images and PDF pages (T675).
+- In T634 the Files actions agent made Return on an unchanged name finish editing. Selecting just the name before the extension is next. The operations agent checked folder creation against conflicting names and changed parents on Linux. Real renames still need Kit T641.
+- The Preview agent showed five generated thumbnails and a fallback icon in the list (T524, T642). The sidebar sample follows a redirected Downloads folder (T658). Kit is checking how to read those paths from an account (T660).
+- The Files actions agent showed Quick Look in the browser (T650) and in a dialog to attach a picture to a sample Mail draft (T659). Save asks before replacing a name. These designs use sample files. Kit will try two callers and a stalled browser with the portal (T625).
+- The Preview agent is comparing image sizes and title spacing (T643). OS is designing a shared decoder for Quick Look, thumbnails and Preview (T675). A full 24-megapixel JPEG took 131 to 144 ms on x86_64. The next measurement is at the panel’s size, aiming for 100 ms to the first picture.
 
 ## Decided
 
@@ -38,7 +38,7 @@ Quick Look comes first. Try it with the three sample pictures in T650. T634 show
 
 ## Waiting on the owner
 
-- T634 covers folder actions, T643 compares Preview windows and toolbar spacing, and T650 covers Quick Look.
+- Start with Quick Look in T650. T659 shows Open and Save. T634 covers folder actions, T658 the sidebar and T524 thumbnail size and edges. T643 compares Preview windows and toolbar spacing.
 - T637 compares [four ways to remember a sort](../../specs/16-files-app.md#folder-sort-options) after the owner suggested keeping changes local and making a default explicit.
 
 ## Problems and bottlenecks

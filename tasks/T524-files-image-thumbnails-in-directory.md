@@ -5,8 +5,10 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T07:22Z
+updated: 2026-12-23T07:28Z
+waiting: the owner
 parent: T117
+preview: canvas kit/t524-files-thumbnails: Image thumbnails
 ---
 
 ## Goal
@@ -16,6 +18,12 @@ The owner, 2026-12-22, on T484
 “On the roadmap: image thumbnail generation.”
 
 Coordinate shared image decoding with Preview and Quick Look. Keep folder opening independent of thumbnail work.
+
+## Thread
+
+- 2026-12-23T07:28Z agent, iteration 1: Five sample pictures use the existing 16 pt icon space. Compare Forest trail.jpg with Sunrise panorama.jpg. Old scan.png shows the icon that stays when a preview is unavailable.
+  - Try sorting the list or selecting a picture to see how its edges look against the row. All pictures here are generated. This round focuses on the list. The proposed sidebar is in T658.
+  - Your turn: is this size useful, and would you prefer the current plain edges, slightly rounded corners or a fine outline?
 
 ## Done when
 
@@ -77,3 +85,19 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
 - 2026-12-23T07:20Z unblocked: T642 now gives Files the keys of visible rows. Feed the independent queue from these keys while picture display and decoding remain separate.
 - 2026-12-23T07:20Z Table.onRowsInView can omit an update if keys stay the same. Use the last keys again when the folder or its entry objects change. No picture or real decoder in this step.
 - 2026-12-23T07:22Z T675 will supply the confined pixels. T640 measured 3 to 7 ms per file for starting confinement alone on x86_64. Prioritize Quick Look over background thumbnail requests. OS reports HEIC unsupported on the current image.
+- 2026-12-23T07:22Z Files passes the visible keys to its per-window queue and reuses them on a listing or path change. Without a decoder there is no callback. The sample decoder returns no picture.
+  - Six nonvisual checks passed including a controller check for repeated keys, replacement, rapid changes, clearing the view and unmounting. The Files type check passed against main’s current table.
+- 2026-12-23T07:23Z Prepared the callback wiring for review in local commit 654a2bf32. The table callback uses main’s T642 change 9d9100b6d. No native build, disk cache, image reads, visible changes or push.
+- 2026-12-23T07:23Z blocked: Waiting for Kit T642 picture support after T672 before connecting visible sample pictures. T675 covers real decoding.
+- 2026-12-23T07:25Z Reviewed 654a2bf32 against the T642 callback. The queue tracks visible keys and entry identity. Its controller test covers identical names after replacement and navigation. No picture is returned in this revision.
+  - The T642 branch now has TableColumn.picture, so the next design can use generated pixels with a fallback icon. Use only a matching native module. The real decoder is still T675.
+- 2026-12-23T07:25Z unblocked: Preparing a generated sample against Kit’s candidate picture API. Keep unsupported, failed and pending entries on the usual icons.
+- 2026-12-23T07:26Z T642 confirmed its picture callback and a matching native build. The candidate accepts decoded pixels. Use only generated samples in the design. AVIF and SVG are candidates for the real helper after T675 confirms format support. Keep ordinary icons for missing or unsupported formats.
+- 2026-12-23T07:28Z Prepared Image thumbnails using the T642 candidate ffe7ac33c and a matching existing Mac module. No native build. The type check and offscreen light and dark draws passed at 1× and 2×.
+  - Five generated images keep their shape in the usual icon slot. Old scan.png has no usable preview and retains the image icon. The decoder is stable across renders and paints only after visible rows are reported.
+  - OS confirms JPEG, PNG, AVIF and SVG on the image. WebP, GIF and JPEG XL still need confirmation. Live support is unchanged.
+- 2026-12-23T07:28Z blocked: Waiting for Apps to review the Image thumbnails sample before registration.
+- 2026-12-23T07:28Z Reviewed the 1× dark and 2× light samples. Five generated pictures with different aspect ratios fit the existing icon slot. Old scan.png keeps the regular image icon. T658 covers the newer folder sidebar.
+  - Cleared the design for the first owner round. The actual Files app still reads no image content.
+- 2026-12-23T07:28Z unblocked: Apps reviewed the dark and light samples, including the five thumbnail shapes and the ordinary fallback icon.
+- 2026-12-23T07:28Z preview: canvas kit/t524-files-thumbnails: Image thumbnails

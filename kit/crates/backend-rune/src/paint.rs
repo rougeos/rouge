@@ -172,7 +172,8 @@ pub(crate) fn transition(p: Presence) -> Option<rune::Transition> {
 fn effect(t: Transition) -> Option<rune::Transition> {
     Some(match t {
         Transition::Fade => rune::Transition::opacity(),
-        Transition::Scale => rune::Transition::scale(0.85),
+        // From 96%: the standard's Appear (kit/docs/motion.md, D229).
+        Transition::Scale => rune::Transition::scale(0.96),
         Transition::SlideUp => rune::Transition::offset(0.0, 16.0),
         Transition::SlideDown => rune::Transition::offset(0.0, -16.0),
         Transition::SlideLeft => rune::Transition::offset(24.0, 0.0),

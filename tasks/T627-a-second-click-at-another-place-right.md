@@ -1,11 +1,11 @@
 ---
 id: T627
 title: A second click at another place, right after the first, is lost about once in 300
-status: queued
+status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T06:35Z
+updated: 2026-12-23T07:01Z
 ---
 
 ## Goal
@@ -34,3 +34,10 @@ It matters if it is ours: a person's quick second click somewhere else must neve
   - If the click is late and not lost, the fault is in the check's wait: it must know of input still on its way, never a longer sleep.
   - If the long run ends with no wrong read, that is reported and the work stops there.
   - Waiting for the train; the measurement script is written meanwhile, no job started.
+- 2026-12-23T06:53Z started
+- 2026-12-23T07:00Z The smoke (run 20261223-065401-8802, main at afacedfb4, 2 CPUs, 80 bursts): 0 wrong of 40 plain, 2 wrong of 40 with the logs on, and both were late, not lost.
+  - The bar changed 12 and 38 ms after the check had read it. The tool sent, and the app received, all four button events within 1 ms of the send; the app's handler for the second click ran 88 and 94 ms after it.
+  - The check's idle returned at once: the clicks had not been taken in by the window yet, so it had nothing to wait for. Only the 0.1 s sleep after it covered them.
+  - This is with the logs on, which slow the app. The long run must show the same for the plain arm before the side is named.
+  - Seen beside it: about 60 ms pass between the first click's handler and the second's, in good bursts too. One block with the hold trace is added to see where they go.
+- 2026-12-23T07:01Z Waiting: seven jobs are queued on the build machine; the long run starts when the queue is empty. Reading the hold's source and the check's wait meanwhile.
