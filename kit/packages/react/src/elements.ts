@@ -386,10 +386,12 @@ export interface InputProps extends BaseProps {
  *  (`visible`: none if it is already fully visible; the keyboard moving a selection), that row
  *  as the first in view (`top`: a section's header), clear of the list's whole `scroll-fade`, or
  *  with its top `inset` points below the list's edge, or so many points from its start (`offset`:
- *  a document shown where the person left it). Near its end, a list goes as far as it scrolls. A
- *  key that no item has moves nothing. */
+ *  a document shown where the person left it): a number along the way it scrolls, or the
+ *  `{ x, y }` that `onScroll` gave. Near its end, a list goes as far as it scrolls. A key that no
+ *  item has moves nothing. */
 export type ScrollPlace =
-  | "start" | "end" | { row: string } | { visible: string } | { top: string; inset?: number } | { offset: number };
+  | "start" | "end" | { row: string } | { visible: string } | { top: string; inset?: number }
+  | { offset: number | { x: number; y: number } };
 
 /** Where what has the keyboard's focus is (`native.focusPlace`): `[x, y, width, height]` in window
  *  points of all of it, and of what the areas it scrolls in leave in view. */
@@ -415,6 +417,8 @@ export interface ScrollProps extends BaseProps {
   scrollBar?: boolean;
   /** Publish the vertical offset as a shared value for `bind`. */
   scrollValue?: string;
+  /** It scrolled: how far its content is from its start, each way. `initialScroll` takes it back as
+   *  `{ offset: pos }`. */
   onScroll?: (pos: { x: number; y: number }) => void;
 }
 
