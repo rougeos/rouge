@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T06:12Z
+updated: 2026-12-23T07:08Z
 ---
 
 ## Goal
@@ -91,3 +91,18 @@ To settle in the design before any code, and to bring back to the coordinator: w
   - With light writes, settled: today's pass adds about 1.5 to 3 commits a minute (2.7 vs 0.7 and 1.3; 4.0 vs 1.3 and 1.3); without its commits it is at btrfs's own rate.
   - First rounds after the set-up are dominated by other commits (15 to 50 a minute either way): to be measured again on the lab PC with a real session.
   - All scratch images removed on the build machine; no t617 loop device, mapping or mount left. Measured disk use of the scratch: 21 GiB at one sample with both X1 runs; bounded by the partitions in use at once (at most about 28 GiB, estimate). Nothing installed.
+- 2026-12-23T06:31Z Coordinator: the experiments are read against their raw outputs, and the three meant for real hardware were run by me on the lab PC (Linux 7.4.0, NVMe, nobody signed in; the test account's session is back, nothing left behind).
+  - X1 at 100 GiB, two used folders half full: the cut took 0.03 s and wrote under 1 MB; the full shrink then gave back 0.1 and 1.3 GiB more, after writing 21 GB each and 17 to 19 s.
+  - X2: 10 cuts of 10 accepted at 100 GiB and on a sparse 1 TB folder, 0.02 to 0.03 s each. X6: 8 shrinks killed while moving data, the size unchanged 8 of 8, 56 files read back whole.
+  - Ruled: shape (ii). The sign-out only cuts the empty end, inside the sign-out; the full shrink and its tries go. Nothing is left to run in the background, no new state is needed, and the question whether a folder may stay open after the screen says signed out does not arise. D404 and spec 31 say so.
+  - Next: the build, with the pass that commits only after its own resizes and the room request's race fixed
+- 2026-12-23T06:33Z Coordinator: before the build, one case the experiments did not cover: a folder that was nearly full and was then mostly emptied, where many chunks stay almost empty and the cut could leave much behind. X8 compares the cut, a full shrink after it, and a balance of nearly empty chunks before it, on 24 GiB folders on the build machine
+- 2026-12-23T06:48Z Coordinator: X8's first row changes my ruling. A 20 GiB folder filled, then emptied to 2.3 GiB of files scattered: the cut alone leaves 20.6 GiB held; a full shrink after it reaches 3.5 GiB in 7.2 s, writing 3.2 GiB.
+  - So the cut is right for the sign-out, but something must move the last blocks down first. Being tried: the kernel's own background reclaim, and moving one block at a time while the person is signed in. D404 and spec 31 are corrected; nothing was built on the ruling.
+  - A run that failed with a read-only folder was my own second run removing the first one's device (seen in the kernel's log), not the design
+- 2026-12-23T07:08Z Coordinator: the way to move the last blocks is chosen, from a test on the lab PC with the disk in memory (build/t617/lab-out/x9-ram.txt)
+  - The kernel's own shrink, one block at a time from the end while the person is signed in, then the former size again: 704 MiB of files in a 6.5 GiB folder end at 811 MiB held, 489 MiB written. The full shrink in one go: 833 MiB, 488 written. At 40 % full: 3,499 against 3,662 MiB
+  - A step the kernel refuses for room leaves the files whole, but it had written 1.6 GiB for nothing: the step stops earlier than that point, at a margin the build measures
+  - Only when another account exists and much would be given back. Sign-out only cuts, and stops a running step
+  - Correction to my earlier reading: moving blocks with balance looked weak partly because my test stopped too early; fixed, it still gave back less (2,155 MiB)
+  - The build starts when the owner's Mac is free; what it costs on a real disk is measured then

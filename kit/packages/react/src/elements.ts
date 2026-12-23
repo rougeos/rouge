@@ -210,6 +210,10 @@ export interface BaseProps {
   /** In a window opened without its title bar: the window's corners are this round, in points,
    *  where the platform rounds and shades the window for the app. Elsewhere it does nothing. */
   windowRadius?: number;
+  /** This element's background is the window's material: where the platform blurs what is
+   *  behind a window, it is asked to do so behind this element, and `translucent:` styles apply
+   *  (so a translucent tint is painted only where the blur is). Elsewhere it does nothing. */
+  isWindowMaterial?: boolean;
 }
 
 /** A range control asked to change its value (protocol event `adjust`): exactly one field is set. */

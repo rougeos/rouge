@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T06:26Z
+updated: 2026-12-23T06:39Z
 parent: T524
 ---
 
@@ -44,3 +44,12 @@ Please provide a way to show an already decoded picture in the icon slot and req
   - Color space can be added later as a field.
   - The comparison prop pictureLook is for comparison only.
   - Starting step a: onRowsInView, in JavaScript only.
+- 2026-12-23T06:29Z Resumed after a restart of the session. The worktree is intact and nothing was pushed yet.
+  - onRowsInView is written in the table and type-checks. Its behaviour part comes next.
+- 2026-12-23T06:30Z Step a pushed to kit/t642-table-pictures at a326226bf: onRowsInView, its behaviour part table-in-view (shard 1), the protocol and changes entries.
+  - The core's range leaves out the 8 pt inset above the rows, so a row whose last few points show at the top was missing from it. The table now starts one row earlier.
+  - Remote run 20261223-063052-c902 checks the new part, the range and table-columns parts, and the unit tests.
+- 2026-12-23T06:36Z Step a told to the coordinator at a326226bf: remote run c902 green for table-in-view, range and table-columns (59 PASS, 0 FAIL). The tables part and the unit tests are still running in 9499.
+  - Step b started: the core's store of decoded pixels, the image element's pixels source and the template row's image are written, not compiled yet.
+- 2026-12-23T06:39Z Run 9499 at a326226bf: the tables part is green (50 PASS, 0 FAIL). npm test fails on one test of apps/files (byte names on Linux), which this branch does not touch; the same test is being run on main to compare.
+  - The coordinator accepted DecodedImage as a class, made by a function that answers the picture or a failure, with its bytes told to the JavaScript engine as external memory.

@@ -53,7 +53,7 @@ TASKS_TEST = os.path.join(KIT, "apps", "tasks", "test")
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 sys.path.insert(0, TASKS_TEST)
-from kitapp import RUN, SESSION, App, centre, find, pointer  # noqa: E402
+from kitapp import RUN, App, centre, find, pointer, send_input  # noqa: E402
 from key_delay import FIELD, TEXT, TOOL, prepare  # noqa: E402
 
 KEYS = 45
@@ -291,8 +291,7 @@ def double_case():
     b = App(bundle=os.path.join(HERE, "app", "dist", "backToBack.mjs"), size="600x480", env={"KIT_HOLD_TRACE": "1"})
 
     def send(text):
-        with open(os.path.join(SESSION, "vinput"), "w") as f:
-            f.write(text)
+        send_input(text)
 
     def taps():
         label = (find(b.tree(), "b2b-taps") or {}).get("label") or ""
@@ -434,8 +433,7 @@ def ime_case():
     b = App(bundle=os.path.join(HERE, "app", "dist", "backToBack.mjs"), size="600x360", env={"KIT_HOLD_TRACE": "1"})
 
     def send(text):
-        with open(os.path.join(SESSION, "vinput"), "w") as f:
-            f.write(text)
+        send_input(text)
 
     try:
         b.wait_first_frame()

@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T06:22Z
+updated: 2026-12-23T06:29Z
 ---
 
 ## Goal
@@ -484,3 +484,7 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - It is the check's fault: on main the test app's Behind button still lies under the window's own buttons, and the landed guard refuses that press.
   - The fix is 8de40def6 on kit/t535-built-in; hosted run 51257459806 on that branch judged both macOS paths whole.
   - The section 16 doc commit is 946232ebc on kit/t535-built-in, not on a branch of its own, because its first sentence needs the built-in commit.
+- 2026-12-23T06:29Z The session restarted. Both listeners are running again (agentcom, and the board for T535 and T624).
+  - The coordinator took the answer on main's UNJUDGED os.mac.window line: the check's fault, gone when kit/t535-built-in lands with 8de40def6.
+  - The section 16 docs commit (946232ebc) stays on that branch.
+  - Waiting on the coordinator's word that the train has landed.

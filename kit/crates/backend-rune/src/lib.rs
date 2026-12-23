@@ -29,6 +29,7 @@ mod inspect;
 mod keys;
 mod launches;
 mod live;
+mod material;
 mod motion;
 mod multiline;
 mod overlay;
@@ -518,6 +519,10 @@ impl Backend for RuneBackend {
             rows::applying(seq);
             let batch = Arc::try_unwrap(b).unwrap_or_else(|b| (*b).clone());
             let changed = host.apply_batch(batch, tx);
+            if changed {
+                // Before the frame that draws it: the material may move (material.rs).
+                material::layout_may_change();
+            }
             busy::batch_applied();
             shell::after_batch(host);
             rows::applied(seq);

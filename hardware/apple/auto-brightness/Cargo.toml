@@ -1,0 +1,23 @@
+[package]
+name = "rouge-auto-brightness"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Hardware-agnostic keyboard backlight and ambient-light auto-brightness state machine and profile parser for Rouge"
+publish = false
+
+[lib]
+name = "rouge_auto_brightness"
+path = "src/lib.rs"
+
+[dependencies]
+# Intentionally zero external dependencies (pure Rust std) for minimal attack
+# surface, deterministic offline builds, and zero-float fixed-point math.
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+debug = false
+panic = "abort"

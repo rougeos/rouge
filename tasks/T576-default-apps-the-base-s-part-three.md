@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T05:53Z
+updated: 2026-12-23T07:11Z
 ---
 
 ## Goal
@@ -112,3 +112,24 @@ Three readings on an image that has the desktop entries' cache (T564), which the
   - A removal works only from /etc/xdg and only by naming the app, so it is no general answer.
   - Open: a kind the list does not name can still be taken; the hole app stays among GIO's registered apps.
   - My reading: the image ships a system mimeapps.list naming one entry of ours ('this cannot be opened') for every kind that must not open by a click, and the lint checks the list covers them. Waiting for the desktop coordinator's entry and list of kinds
+- 2026-12-23T06:34Z Coordinator: from the apps coordinator (its #3789, 2026-12-23): Settings will offer the common choices and a searchable list of default apps, Files can change a default too, and an app can open Settings at that page to invite the person to change one (T644, T645, kit T646).
+  - For the base nothing changes: a choice made in either place is the person's own saved choice, which wins over the image's list, as measured. The image's list still waits for the desktop's design commit with the 'cannot be opened' entry and its kinds
+- 2026-12-23T06:44Z started
+- 2026-12-23T06:44Z Coordinator: the desktop's design for the refused kinds is on main; the base's part started with an agent (branch base/refused-kinds): the refusing entry, the list derived from the image's own database, the lint that derives it again, and the four readings on the image.
+  - No filter of Flatpak packages at install for now: it would be another patch of ours to carry. What stays open without it is written in the design
+- 2026-12-23T06:44Z Delegated agent (branch base/refused-kinds, from base/desktop-pin3): started on the refusing entry, its program, the derived list of defaults and their lint.
+  - Asking the apps coordinator whether the list also names Files for folders.
+- 2026-12-23T06:51Z Delegated agent: the apps coordinator's word on folders is yes (its #3928): the list names Files for folders, only where Files' installed entry declares them.
+  - Built on base/refused-kinds and pushed, with the aarch64 image and the lint named: rouge/not-opened.bst (the entry, its program, and an integration command that derives the list when the image is composed), os/tools/not-opened-kinds (write, check, self-test), a lint step in every image, and F10 with an installed app that declares programs.
+  - Not seen on an image yet. The four readings' scripts are written; they wait for this run's aarch64 image.
+- 2026-12-23T07:00Z Delegated agent: the tool tried inside an earlier dev image on the Mac's build machine, writing and checking there.
+  - The rule gives the design's 20 kinds from the image's database, gio mime names the refusing entry for all 20, and no other list of defaults is in that image.
+  - Run on the image as it was, before the list, the check fails, as it should. The run on the branch (51270015438) is in progress.
+- 2026-12-23T07:08Z Delegated agent: the coordinator asks for no new local build and no VM image while the Mac is overloaded. Held to: no build or VM of mine is running or queued.
+  - The element built locally before that (rouge/not-opened.bst, its entry valid by desktop-file-validate). Its integration command has not been seen to run yet: the branch's run shows it.
+  - The four readings move from a VM to a container of the dev image already on the build machine, through the short-job lock.
+- 2026-12-23T07:11Z Delegated agent: the four readings, made in a container of an earlier aarch64 dev image, with real Flatpak installs and the image's gio; not in a booted VM. Stand-ins for update-desktop-database and for Files' entry, which that image lacks. One run each. Sent to the desktop coordinator.
+  - 1. With an entry for text/plain and the list, 36 of the 37 text kinds go to the refusing entry, JSON, Python and Perl among them (only text/x-vala does not). With no list the text entry gets the three asked for. The design's bound was 13 to 36.
+  - 2. Alias lines: the list holds for programs. An alias for pdf alone leaves pdf to the app that declares it. One package with aliases for a program and for pdf makes pdf the refusing entry's, over an app that declares pdf: the design lacks this case.
+  - 3. https given a parent, or an alias: with no browser the app is the default and is handed the whole address. An app that declares https comes first.
+  - 4. Folders: with the line Files stays the default beside an installed handler, the person's choice wins, and without the line the installed app is the default. No Files, no line.
