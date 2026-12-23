@@ -5,8 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:17Z
-blocked: Waiting for the joint Kit workflow with the writer on Linux arm64 and x86_64, then Apps coordinator landing.
+updated: 2026-12-23T21:21Z
 parent: T644
 ---
 
@@ -40,3 +39,5 @@ Use the public Kit T625 proposal. Start opening first and save the explicit pref
 - 2026-12-23T21:17Z Signed 2b968e5b29231f932b43d118390c8a80f745191e on kit/t1050-files-default. Verified the SSH signature against the configured public key and the direct parent 2307dd7cf0e325a05bf378c2ae98ccc68efe9deb.
   - The staged and committed diff match the approved two-file patch byte for byte. Both source hashes match the tested copy. Clean worktree, no push or preview change.
 - 2026-12-23T21:17Z blocked: Waiting for the joint Kit workflow with the writer on Linux arm64 and x86_64, then Apps coordinator landing.
+- 2026-12-23T21:20Z unblocked: Kit T1051 at 14601f8bc changed the writer reply from a string to a record. Update the controlled host, carry didOthersChange on success and failure, and repeat the tests before joining the workflow.
+- 2026-12-23T21:21Z Checking the new record replies in a separate copy on the signed Files branch. Preserving the T1054 work separately.
