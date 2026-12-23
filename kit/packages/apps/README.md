@@ -45,8 +45,8 @@ export const useOpenItem = controller(function useOpenItem(): OpenItemController
 | `matchFilters(names, filters, options?)` | Which names of a folder each filter of a file dialog lets through. The section "Filters of a file dialog" has the rest. |
 
 - **`path`** is absolute. A string is passed as UTF-8. A `Uint8Array` is read byte for byte, for a Linux
-  name that is not text: its kind and its apps are found, and most apps answer `nameNotCarried`. No
-  result repeats it.
+  name that is not text: its kind and its apps are found. An app of ours opens it, and so does any app
+  reached on the bus; one started by its command answers `nameNotCarried`. No result repeats it.
 - **No call shows a window.** With no default, `openFile` answers `needsChoice` with the apps, and
   opened nothing: show them, and call `openFileWith`.
 - **Show that it waits.** The answer comes when the app has taken the file, usually well within a
@@ -228,7 +228,7 @@ For a file. Only `delivered` handed the file over, and `noAnswer` may have. No s
 | `fileUnreadable` | `code` | The person may not read it (`EACCES`), or its disk or network folder failed (`ETIMEDOUT` when it did not answer). No `code`: the app could not read it. |
 | `appMissing` | | `openFileWith`: that app is not installed any more, or is disabled. |
 | `kindNotOpened` | `app`, `fileKind` | The app does not open this kind. |
-| `nameNotCarried` | `app` | The app cannot be given this name: it is not text, which few apps can be given yet, or it is too long. |
+| `nameNotCarried` | `app` | The app cannot be given this name: it is not text and the app is started by its command, or it is too long. |
 | `refused` | `reason`, `app` | `notInHome`: the app opens only what is in Home, and the file is not. `byApp`: the app refused for another reason of its own. The next two have no `app`, and `appsForFile` gives them too. `temporaryFolder`: the file is in `/tmp` or `/var/tmp`, or reached through one: no app is given it from there (below). `sandboxed`: this app runs in a sandbox, where files are not opened this way yet. `tooMany` has no `app` either (above). |
 | `noAnswer` | `app` | The app was asked and gave no answer in time. It may have the file: do not send it again. |
 | `startFailed` | `app` | The app could not be started, ended while it was starting, or needs a terminal. |
@@ -245,8 +245,9 @@ For a file. Only `delivered` handed the file over, and `noAnswer` may have. No s
 - **A file in `/tmp` or `/var/tmp` is given to no app.** An app can have a private folder under those
   names, and the same path is then another file for it. Say so, and that a copy in another folder opens.
   A link that leads through one of them counts too.
-- **A name that is not text goes only where bytes can**, whether the app takes a path or an address: today
-  to an app that is started where there is no user manager. Everywhere else it is `nameNotCarried`.
+- **A name that is not text goes only where bytes can**: to an app reached on the bus, as an address
+  whose escapes stand for them, and to one started where there is no user manager. Everywhere else it is
+  `nameNotCarried`, whether the app takes a path or an address.
 - **The app is given the path, not the file you looked at.** If another document takes that name while the app is
   starting, the app opens the new one, and the answer is `delivered`. Nothing is looked at again before the path is
   sent. An app of ours looks at what is there when it gets the path: a file that is gone is `fileUnreadable`, with no

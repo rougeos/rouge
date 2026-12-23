@@ -4,6 +4,8 @@
 
 use kit_core::image::FailKind;
 use kit_core::launch::Launch;
+use std::ffi::OsString;
+use std::os::unix::ffi::OsStringExt;
 use kit_core::protocol::{ClosingReason, Event, Hold, PressMods};
 use serde_json::{Value, json};
 
@@ -350,6 +352,7 @@ pub fn events() -> Vec<Event> {
         [
             Launch::Activate,
             Launch::Open { paths: vec!["/a".into()] },
+            Launch::Open { paths: vec![OsString::from_vec(b"/a\xff".to_vec())] },
             Launch::Link { uri: "one:a".into() },
             Launch::Action { name: "new".into(), input: Some("a".into()) },
             Launch::Action { name: "new".into(), input: None },

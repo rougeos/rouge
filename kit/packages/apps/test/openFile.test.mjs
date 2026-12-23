@@ -583,7 +583,8 @@ test("an app of ours that runs takes a file, and its refusals are told apart", o
   const app = { id, name: id };
   const ours = await running(id);
   assert.deepEqual(await openFile(file("é %41 b.kit")), { kind: "delivered", app });
-  assert.deepEqual(await openFile(file(Buffer.from([0xff, ...Buffer.from(".kit")]))), { kind: "nameNotCarried", app });
+  // Its address carries a name that is not text (T663).
+  assert.deepEqual(await openFile(file(Buffer.from([0xff, ...Buffer.from(".kit")]))), { kind: "delivered", app });
   // What its entry says and what the app takes can differ: the app decides.
   entry(id, "DBusActivatable=true", `x-kit/other;${KIND}`);
   assert.deepEqual(await openFile(file("e.other")), { kind: "kindNotOpened", app, fileKind: "x-kit/other" });
