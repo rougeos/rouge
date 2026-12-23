@@ -6,6 +6,7 @@ import { after, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
+import { styleCompilerEsbuild } from "@rouge-kit/style/plugins";
 import { createElement } from "react";
 import { act, create } from "react-test-renderer";
 import { documentSource } from "../src/documentSource.ts";
@@ -20,13 +21,22 @@ after(() => rm(dir, { recursive: true, force: true }));
 const bundle = join(dir, "document.mjs");
 await build({
   stdin: {
-    contents: 'export { useDocument } from "./src/useDocument.ts"; export { decodedImage } from "@rouge-kit/react"; export { PICTURE_FORMATS } from "@rouge-kit/pictures";',
+    contents: `
+      export { useDocument } from "./src/useDocument.ts";
+      export { Preview } from "./src/preview.tsx";
+      export { PreviewToolbar } from "./src/previewToolbar.tsx";
+      export { decodedImage, fake, Fakes, realOf } from "@rouge-kit/react";
+      export { PICTURE_FORMATS } from "@rouge-kit/pictures";
+    `,
     resolveDir: app,
   },
   outfile: bundle,
   platform: "node",
   format: "esm",
   bundle: true,
+  jsx: "automatic",
+  jsxImportSource: "@rouge-kit/react",
+  plugins: [styleCompilerEsbuild({ css: join(app, "src/app.css"), root: join(app, "src") })],
   external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
 });
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -39,7 +49,7 @@ globalThis.__kitHost = {
     return held;
   },
 };
-const { useDocument, decodedImage, PICTURE_FORMATS } = await import(pathToFileURL(bundle).href);
+const { useDocument, Preview, PreviewToolbar, decodedImage, fake, Fakes, realOf, PICTURE_FORMATS } = await import(pathToFileURL(bundle).href);
 
 async function until(ready) {
   for (let i = 0; i < 500; i++) {
@@ -307,6 +317,8 @@ test("a file error carries no prior page or raw error detail", async t => {
     await until(() => view.current.kind === kind);
     assert.deepEqual(view.current, { kind });
   }
+  await view.show(1, async () => { throw Object.assign(new Error("missing file"), { code: "ENOENT" }); });
+  await until(() => view.current.kind === "missing");
   await view.show(1, async () => { throw new Error("private detail"); });
   await until(() => view.current.kind === "failed");
   assert.deepEqual(view.current, { kind: "failed" });
@@ -430,7 +442,7 @@ test("an unavailable document, an invalid path and cancellation never fall back 
     return { kind: "missing" };
   };
   try {
-    for (const invalid of ["relative.pdf", dir + "/", dir + "/.", path + "\0", path + "\ud800"]) {
+    for (const invalid of [Uint8Array.of(47, 0, 255), Buffer.from("relative"), dir + "/../x", dir + "/./x", dir + "//x", "relative.pdf", dir + "/", dir + "/.", path + "\0", path + "\ud800"]) {
       await assert.rejects(documentSource(invalid)(live));
     }
     await assert.rejects(documentSource(path)(AbortSignal.abort()), { name: "AbortError" });
@@ -440,4 +452,157 @@ test("an unavailable document, an invalid path and cancellation never fall back 
   } finally {
     delete host.openRegularFile;
   }
+});
+
+// Keep Preview's controls, source and controller. Replace only the native
+// open above and the call that would start the confined helper.
+async function displayed(t) {
+  const path = join(await mkdtemp(join(dir, "display-")), "Été #1 %25");
+  await writeFile(path, "generated");
+  await generatedFiles(t, [path]);
+  const calls = [];
+  function read(request) {
+    const call = Promise.withResolvers();
+    calls.push({ ...request, ...call });
+    return call.promise;
+  }
+  const fakes = [fake(useDocument, (source, page, size) => realOf(useDocument)(source, page, size, read))];
+  let tree;
+  t.after(async () => {
+    await act(() => tree?.unmount());
+    for (const call of calls) call.resolve({ kind: "canceled" });
+    await until(() => calls.every(call => call.file.fd === -1));
+  });
+  return {
+    calls,
+    show(displayScale, width, height) {
+      return act(() => {
+        const element = createElement(Fakes, { fakes }, createElement(Preview, {
+          path, contentSize: { width, height }, displayScale, testID: "preview",
+        }));
+        if (tree) tree.update(element);
+        else tree = create(element);
+      });
+    },
+    toolbar: () => tree.root.findByType(PreviewToolbar).props,
+    image: () => tree.root.findAllByType("image").find(node => node.props.testID?.startsWith("preview-page-"))?.props,
+    failed: () => tree.root.findAllByProps({ role: "alert" }).length > 0,
+  };
+}
+
+test("an image pixel takes one point at 100% regardless of density or decoded size", async t => {
+  const view = await displayed(t);
+  for (const density of [1, 2]) {
+    await view.show(density, 864, 540);
+    await until(() => view.calls.length === density);
+    const request = view.calls.at(-1);
+    assert.deepEqual(request.size, { width: 864 * density, height: 540 * density });
+    assert.equal(view.image(), undefined);
+    const result = picture(1, 1);
+    request.resolve(result);
+    await until(() => view.image());
+    assert.equal(view.image().image.source.pixels, result.image);
+    assert.equal(view.toolbar().scale, 1);
+    assert.equal(view.image().style.w, 864);
+    assert.equal(view.image().style.h, 540);
+  }
+});
+
+test("a mutable byte selection stays distinct from literal replacement text on every open", async () => {
+  const prefix = Buffer.from(dir + "/");
+  const raw = Buffer.concat([prefix, Uint8Array.of(255)]);
+  const exact = documentSource(raw);
+  const replacement = documentSource(dir + "/�");
+  raw.fill(0);
+  const names = [];
+  globalThis.__kitHost.openRegularFile = async (directory, name) => {
+    assert.ok(fstatSync(directory).isDirectory());
+    names.push(Buffer.from(name));
+    return { kind: "missing" };
+  };
+  try {
+    assert.equal(exact.displayName, undefined);
+    assert.equal(replacement.displayName, "�");
+    for (const open of [exact, replacement, exact]) {
+      await assert.rejects(open(new AbortController().signal), /Unavailable document/);
+    }
+    assert.deepEqual(names, [Buffer.of(255), Buffer.from("�"), Buffer.of(255)]);
+  } finally {
+    delete globalThis.__kitHost.openRegularFile;
+  }
+});
+
+test("center a small image at actual size, fit an oversized image and request its proper zoom density", async t => {
+  const view = await displayed(t);
+  await view.show(1.5, 484, 268);
+  await until(() => view.calls.length === 1);
+  const small = picture(1, 1);
+  small.original = { width: 320, height: 200, unit: "pixels" };
+  view.calls[0].resolve(small);
+  await until(() => view.image());
+  assert.equal(view.toolbar().scale, 1);
+  assert.equal(view.image().style.w, 320);
+  assert.equal(view.image().style.h, 200);
+
+  await view.show(1.5, 240, 150);
+  await until(() => view.calls.length === 2);
+  const resized = picture(1, 1);
+  resized.original = small.original;
+  view.calls[1].resolve(resized);
+  await until(() => view.image());
+  assert.equal(view.toolbar().scale, undefined);
+  await act(() => view.toolbar().onZoom(1));
+  await until(() => view.calls.length === 3);
+  assert.deepEqual(view.calls[2].size, { width: 480, height: 300 });
+  const actual = picture(1, 1);
+  actual.original = small.original;
+  view.calls[2].resolve(actual);
+  await until(() => view.image());
+  assert.equal(view.toolbar().scale, 1);
+});
+
+test("page and zoom changes request display pixels and never paint the prior PDF page", async t => {
+  const view = await displayed(t);
+  await view.show(1.5, 904, 568);
+  await until(() => view.calls.length === 1);
+  view.calls[0].resolve(picture(1));
+  await until(() => view.image());
+  assert.equal(view.toolbar().count, 12);
+  assert.equal(view.toolbar().scale, undefined);
+  await act(() => view.toolbar().onScale(1.25));
+  await until(() => view.calls.length === 2);
+  assert.equal(view.image(), undefined);
+  assert.deepEqual(view.calls[1].size, { width: 612.5 * 1.25 * 1.5, height: 792 * 1.25 * 1.5 });
+  view.calls[1].resolve(picture(1));
+  await until(() => view.image());
+  assert.equal(view.image().style.w, 612.5 * 1.25);
+  await act(() => view.toolbar().onPage(2));
+  await until(() => view.calls.length === 3);
+  assert.equal(view.calls[2].page, 2);
+  assert.equal(view.image(), undefined);
+  view.calls[2].resolve(picture(2));
+  await until(() => view.image());
+  assert.equal(view.toolbar().page, 2);
+  assert.equal(view.toolbar().scale, 1.25);
+  assert.equal(view.image().testID, "preview-page-2");
+  await act(() => view.toolbar().onPage(3));
+  await until(() => view.calls.length === 4);
+  view.calls[3].resolve({ kind: "locked" });
+  await until(() => view.failed());
+  assert.equal(view.image(), undefined);
+});
+
+test("a late successful decode cannot cover a more recent failure", async t => {
+  const view = await displayed(t);
+  await view.show(1, 864, 540);
+  await until(() => view.calls.length === 1);
+  await view.show(2, 864, 540);
+  await until(() => view.calls.length === 2);
+  assert.equal(view.calls[0].signal.aborted, true);
+  view.calls[1].resolve({ kind: "damaged" });
+  await until(() => view.failed());
+  view.calls[0].resolve(picture(1, 1));
+  await until(() => view.calls[0].file.fd === -1);
+  assert.equal(view.failed(), true);
+  assert.equal(view.image(), undefined);
 });
