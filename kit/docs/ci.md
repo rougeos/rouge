@@ -343,6 +343,7 @@ Measured on 2026-12-17 (arm64; the unsplit job of runs on `main` before the spli
 | `switch` (the switch thumb's curve, frame by frame, from T147) | about 35 s, estimated; 28 s on 2026-12-22 | 3 (since T418) |
 | `fade` (the scroll fade's length and edges, from T149 and T167) | not measured yet | 2 |
 | `min-prop` (the smallest size a window gives itself, T439) | 11 (hosted, arm64) | 4 |
+| `kept-size` (a window opens at the size the person left it, T565) | 21 (hosted, arm64) | 2 |
 | `canvas-pan` (a content-sized entry pans, from T159) | not measured yet | 2 |
 | `blur` | 24 to 28 s | 2 |
 | `dialogs` (a dialog's control sizes and its one-line title, T286) | not measured yet | 2 |
@@ -679,6 +680,8 @@ anywhere but in the workflow.
 A fourth, `view-size` (T865; `packages/components/test/view_size.py`), is the Linux part's own script:
 the size a component reads of an element (`useViewSize`) as the window is resized and the element is
 moved, hidden and left alone. It goes through the inspect interface, so none of it is UNJUDGED.
+After it, `first-size` (T865; `packages/components/test/first_size.py`): a window that is loading until
+a picture is made at the size of its box has that picture in its first drawn frame.
 
 A fifth, `os.mac.window-stays` (T858; `packages/components/test/window_controls_mac.py`), opens the
 app of `packages/components/test/app/lifetime.tsx` with its window said to stay, reads which of the
@@ -700,6 +703,11 @@ A sixth, `window.min-prop` (T439; `packages/components/test/window_min_prop.py`)
 part's own script (`min-prop`): the smallest size a window gives itself holds a drag of its corner,
 posted through the system, and a size asked. The drags are UNJUDGED where the session takes no
 posted input.
+
+A seventh, `kept-size` (T565; `packages/components/test/kept_size.py`), is the Linux part's own script:
+a window opens at the size the person left it, which the app is told once, as they let go of the
+corner. The drag is UNJUDGED where the session takes no posted input; the sizes a window opens at
+never are.
 
 What it does not: no other window, no test but the one below, no snapshot; the canvas's macOS
 scripts, the JavaScript workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when
