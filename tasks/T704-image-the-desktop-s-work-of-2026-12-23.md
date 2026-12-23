@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T14:11Z
+updated: 2026-12-23T14:17Z
 ---
 
 ## Goal
@@ -106,3 +106,8 @@ What it brings: no window is shown before its first content (T590), the blur beh
   - Files' first frame in that run: 801, 839 and 852 ms, the slowest machine so far; the driver again.
   - The branch conflicts with main in one file now, os/tests/integrity.py.
   - Not run on the newest commit: the other test groups and aarch64. The full run comes with Kit's next pin (T766), with OOMPolicy beside it.
+- 2026-12-23T14:17Z The branch is being made ready for Kit's next pin, on desktop-pin4-next, with no push (coordinator).
+  - main is merged in (4a40ef4fd). The picture helper keeps G11; what an app of the image starts is G12, in the docs too.
+  - DL4 now looks at each of the six folders an installed app has (T756): each a mount of its own, where its variable leads, taking a file that is then in ~/apps/<id>. The TEST app must keep all six and lose only the person's folder.
+  - G8 measures five starts of Files beside five of the Files that main last published, on the same machine, taking turns, with the medians. Main's files come from the published image: only the layers that hold them, about 40 MB in 6 s.
+  - It is being tried in a VM of my own, with the image of run 51320947539.

@@ -1,7 +1,7 @@
 ---
 id: T787
 title: Task Manager — How should it get running app usage?
-status: in-progress
+status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-23
@@ -44,3 +44,8 @@ Lean: 1
   - Sent the scope to OS, Kit and Task Manager. T788 supplies read-only counters. Q503 still covers broader visibility and control.
 - 2026-12-23T14:14Z OS opened T853 for the desktop image. Kit T788 provides session app counters. T506 still needs the reviewed window and a comparison against known running apps.
 - 2026-12-23T14:14Z checked: Record the shipping and access decision. Coordinate a limited read-only source with OS and Kit.
+- 2026-12-23T14:14Z done
+
+## Result
+
+D523 is on main in b0f5f33da. Task Manager ships with the desktop and shows CPU and memory for this account’s apps. Kit T788 supplies the read-only source. OS T853 covers the image. Live display checks remain in T506 and actions remain open in Q503.

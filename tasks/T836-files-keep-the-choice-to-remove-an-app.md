@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:07Z
+updated: 2026-12-23T14:21Z
 blocked: Reviewed af74f7e0f and the failing then passing delayed selection check. The nine Files checks and two Kit examples pass locally. Waiting for the next shared check on both Linux targets. The current platform list cannot enable removal.
 parent: T771
 ---
@@ -36,3 +36,5 @@ Work with the T817 inventory information and the evidence agreed with OS in T770
 - 2026-12-23T13:52Z blocked: Ready for Apps review and the two Linux checks. Generated Mac checks cover the independent logic only. Real removal remains unavailable until the platform supplies the evidence and operation.
 - 2026-12-23T13:56Z blocked: Reviewed af74f7e0f and the failing then passing delayed selection check. The nine Files checks and two Kit examples pass locally. Waiting for the next shared check on both Linux targets. The current platform list cannot enable removal.
 - 2026-12-23T14:07Z Verified inclusion in Kit run 51351437019 at 7660310d6. Check both Linux results by 15:16 UTC. This replaces the earlier deadline for this work.
+- 2026-12-23T14:18Z OS proposes Remove without data deletion, followed in a later stage by a separate operation for Files and Settings. Asked how it binds the erase to the same confirmed installation. Do not send an unguarded follow-up by app ID.
+- 2026-12-23T14:21Z OS confirmed in #6382 that Files and Settings will need the app ID, source and confirmed installation to erase data after removal. A new installation invalidates that choice. If erasing fails, say the app is removed and its data is kept. Keep the destructive action off the live path pending T770.

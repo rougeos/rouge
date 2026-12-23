@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-23T13:54Z
+updated: 2026-12-23T14:16Z
 ---
 
 ## Goal
@@ -241,3 +241,7 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
   - The table now leaves out every press after the app's window has lost the keyboard, and fails (3c0b397bf)
   - Checked with made-up times only: a whole run, a lost keyboard, a key astray, a missing picture. Its look at the compositor's windows has not run
   - The coordinator's plan: the panel joins the next joint run once 1223w is on main; main is merged here first
+- 2026-12-23T14:16Z The panel on the picture helper passes on Linux arm64 (ef6775d8d, run 20261223-131904-f9bb)
+  - Node tests of the panel and the helper's call: 62 of 62, three times; types clean; all window checks of Quick Look pass; every canvas snapshot was drawn with no failure
+  - The seven pictures of the panel were looked at in light and dark, at scale 1: right
+  - In these checks a stand-in gives the pictures; the real helper in a running app comes with the measure

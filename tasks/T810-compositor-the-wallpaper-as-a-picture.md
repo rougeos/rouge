@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:00Z
+updated: 2026-12-23T14:24Z
 ---
 
 ## Goal
@@ -75,3 +75,10 @@ The compositor shows the wallpaper as a picture instead, painted once by the pai
   - The four pictures of the desktop, looked at one by one: the wallpaper is right in all four, with nothing over it but the bar and the window's shadow. At scale 2 the window's corners are square. That is not the wallpaper's: the pictures were drawn by the software renderer, which cannot round a window whose buffer goes through a viewport, as our apps' does at 2 (written in the compositor's README). A machine with a GPU cuts them in a shader at any scale.
   - So the pictures are drawn with OpenGL ES from 7ba7cbb69 on, and the window's four corners are judged: tried on the pictures of this run, the rule passes scale 1 and refuses scale 2.
   - main is merged in (T764, T511). Runs on 7ba7cbb69: desktop 51350190792, kit 51350196614.
+- 2026-12-23T14:11Z Desktop run 51350190792 on 7ba7cbb69 (main merged in), read whole: green, 3,130 PASS, no FAIL, 205 unit tests and the lint; `wallpaper` passes with both renderers beside T764's and T511's steps.
+  - The square corners of the earlier pictures are T563's, which already ends them on the software renderer (3083b277c, not on main yet); no task made. T563 merges into this branch without a conflict as of now.
+  - Still to come: the kit run 51350196614 with the four pictures, and the six breaks on the build machine.
+- 2026-12-23T14:24Z Kit run 51350196614 on 7ba7cbb69, read whole: green on arm64, 4,008 PASS, no FAIL, the same four UNJUDGED (user namespaces).
+  - Its four pictures of the desktop, drawn with OpenGL ES, looked at one by one, light and dark at scale 1 and 2: the gradient whole behind everything, the bar over it, the window's four corners round, its shadow and its see-through edge taking the wallpaper's colors. They are in the run's artifact kit-logs-behaviour-2-ARM64, folder desktop-look.
+  - The branch's head is now 9a3ad4e01: main merged in again (T683's repair) and the check's allowance for that warning gone. Not run by itself, as the coordinator asked.
+  - Left before it lands: the six breaks seen to fail (next but one on the build machine), and the coordinator's look at the pictures.

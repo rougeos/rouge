@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:10Z
+updated: 2026-12-23T14:27Z
 waiting: the owner
 preview: canvas kit/t771-files-apps: Apps
 ---
@@ -82,3 +82,4 @@ What the base brings, and points for the design (from the OS coordinator):
 - 2026-12-23T13:22Z The owner’s 12:20 UTC instruction supersedes the earlier proposal in the goal to remove data with every app. Move to Trash asks which to remove. The preview defaults to Cancel. OS T770 and the installation check in T818 use the updated choice.
 - 2026-12-23T13:47Z T836 is building the confirmation logic separately from this preview. A reinstalled app cannot inherit the original choice and a missing data size cannot authorize deletion. T807 still owns the actual removal.
 - 2026-12-23T14:10Z OS confirmed D410. Removal in the App Store always keeps data. The explicit choice to remove an app and its data belongs in Files or Settings. The Files action still requires installation evidence at confirmation and at removal.
+- 2026-12-23T14:27Z Reviewed both choices and Cancel in T854. Lead with the difference between keeping and deleting data. Keep the selected installation, size and final button explicit. Model a successful uninstall followed by unsuccessful data deletion in the next example.

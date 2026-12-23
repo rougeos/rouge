@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T13:30Z
+updated: 2026-12-23T14:04Z
 ---
 
 ## Goal
@@ -146,3 +146,11 @@ Lean: 1
   - The rule is written, and the note's section on it ("Started by another app").
   - Its build has been waiting for a free build slot on the Mac's Linux machines since 13:17Z; all three are taken by other jobs.
   - Next: every way a terminal starts a program, tried in a real terminal; then the framework's side.
+- 2026-12-23T14:04Z Step 2: a command typed in a terminal brings an open app forward, on the framework's Linux machine. Not pushed yet.
+  - Compositor: 204 unit tests pass, and the `activation` step passes on both renderers with the new cases.
+  - Framework: the new check `launch-token.command` passes. A start with no token of its own asks for one, and the open app comes in front with the keyboard.
+  - `launch-token.command-late` (the person clicks elsewhere while the command is on its way) failed at first. The fault was in the check: it clicked before the command had started, or within the same 10 ms.
+  - Shown over 44 rounds: the app came forward in all 7 where the start and the click fell in one 10 ms step of the kernel's clock, and in none of the others.
+  - Tried in a real terminal: what is typed counts, with `&`, from a script, with `gio open`, `gtk-launch`, and in a sandbox.
+  - What does not count: tmux, containers, `systemd-run --user`, `setsid -f`, and `cmd & exit`. The note says why, and what would help.
+  - `scale_ways` now reads the told scale until it is the one expected. It passes on both renderers on the busy machine.
