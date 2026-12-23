@@ -33,6 +33,15 @@ pub struct Node {
     pub key: String,
 }
 
+impl Node {
+    /// Whether the element itself can take the keyboard's focus: what its props say
+    /// ([`Props::focusable`]), else a field, a range control or a surface. Never a disabled one.
+    pub fn takes_focus(&self) -> bool {
+        !self.props.disabled
+            && self.props.focusable().unwrap_or(matches!(self.kind, Kind::Input | Kind::Surface) || self.props.listens(crate::protocol::listen::ADJUST))
+    }
+}
+
 /// A text input's state as the core knows it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct InputState {
@@ -54,6 +63,11 @@ pub enum Effect {
     /// Show a place in the list or scroll area with this key (the node's id for a template
     /// list's rows): on its creation (`scroll_start`) or by the `show` op.
     Show(String, NodeId, crate::props::ScrollPlace),
+    /// Bring the node with this key into view, by the smallest move on each axis.
+    Reveal(String),
+    /// Focus this node or the first thing in it that can take the focus, bring the node into
+    /// view, and answer the ask with whether there was one ([`Tree::first_focusable`]).
+    FocusFirst(NodeId, u64),
     /// The records of a template list that follows its end changed: if it was at its end, the
     /// backend keeps it there in the frame that draws the change.
     Follow(String, NodeId),
@@ -359,6 +373,17 @@ impl Tree {
                 }
                 Ok(false)
             }
+            Op::Reveal { id } => {
+                if let Some(n) = self.nodes.get(&id) {
+                    self.effects.push(Effect::Reveal(n.key.clone()))
+                }
+                Ok(false)
+            }
+            // A node that is gone is answered too: the app waits for it.
+            Op::FocusFirst { id, ask } => {
+                self.effects.push(Effect::FocusFirst(id, ask));
+                Ok(false)
+            }
             Op::SetValue { name, value } => {
                 self.effects.push(Effect::Value(name, value));
                 Ok(false)
@@ -451,6 +476,34 @@ impl Tree {
             entry.0 = n.ver;
         }
         entry.1.get(&index).copied()
+    }
+
+    /// The first element, `id` itself or one inside it in document order, that can take the
+    /// keyboard's focus: none that is hidden (`is_hidden`, by the style in effect, which the
+    /// backend knows) or disabled, itself or by an element around it. A template list counts as
+    /// one when its rows hold something that takes the focus.
+    pub fn first_focusable(&self, id: NodeId, is_hidden: &dyn Fn(NodeId) -> bool) -> Option<NodeId> {
+        let is_out = |id: NodeId, n: &Node| n.props.disabled || is_hidden(id);
+        let mut at = self.nodes.get(&id)?.parent;
+        while let Some(n) = self.nodes.get(&at) {
+            if is_out(at, n) {
+                return None;
+            }
+            at = n.parent;
+        }
+        let mut stack = vec![id];
+        while let Some(id) = stack.pop() {
+            let Some(n) = self.nodes.get(&id) else { continue };
+            if is_out(id, n) {
+                continue;
+            }
+            let rows_take = || self.lists.get(&id).is_some_and(|l| !l.records.is_empty() && l.template.as_ref().is_some_and(TNode::takes_focus));
+            if n.takes_focus() || (n.kind == Kind::TList && rows_take()) {
+                return Some(id);
+            }
+            stack.extend(n.children.iter().rev());
+        }
+        None
     }
 
     /// The node with this key, if any (keys are unique when the interface gives unique ids).

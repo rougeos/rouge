@@ -2,7 +2,7 @@
 // becomes one batch of ops (docs/protocol.md). The host config is the only React-specific part.
 import Reconciler from "react-reconciler";
 import { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority, ContinuousEventPriority, NoEventPriority } from "react-reconciler/constants.js";
-import { createContext, createElement, type ReactNode } from "react";
+import { createContext, createElement, type ReactNode, type RefObject } from "react";
 // intl depends on nothing of ours (only on react): keep it so, or this import makes a cycle.
 import { currentLanguage, languageTag, onLanguageChange } from "@rouge-kit/intl";
 import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
@@ -199,6 +199,10 @@ let flushQueued = false;
 // sent, so the last change of a task is what goes, once, with that task's commits.
 let commandsSource: (() => unknown) | undefined;
 let commandsSent: string | undefined;
+// `native.focusFirst` calls waiting for the batch, and the promises waiting for their answers.
+let focusAsks: { target: HostNode | RefObject<HostNode | null>; answer: (found: boolean) => void }[] = [];
+let lastAsk = 0;
+const focusAnswers = new Map<number, (found: boolean) => void>();
 function commitDone() {
   const animate = committed && instantDepth === 0;
   pendingAnimate = pendingAnimate === undefined ? animate : pendingAnimate && animate;
@@ -213,7 +217,20 @@ function scheduleFlush() {
   });
 }
 
+/** The state set in the same turn is committed first, so what it added is found and travels in
+ *  the same batch, whichever of the two the handler did first. */
+function sendFocusAsks() {
+  reconciler.flushSyncWork();
+  for (const { target, answer } of focusAsks.splice(0)) {
+    const node = target instanceof HostNode ? target : target.current;
+    if (!node) { answer(false); continue; }
+    focusAnswers.set(++lastAsk, answer);
+    ops.push(["ff", node.id, lastAsk]);
+  }
+}
+
 function flush(force = false) {
+  if (focusAsks.length) sendFocusAsks();
   syncHandles();
   if (commandsSource) {
     const text = JSON.stringify(commandsSource());
@@ -779,6 +796,11 @@ function handle(m: any, traced = false) {
   if (m.t === "presented") {
     presentedWaiters.get(m.seq)?.(m.ms);
     presentedWaiters.delete(m.seq);
+    return;
+  }
+  if (m.t === "focusedfirst") {
+    focusAnswers.get(m.ask)?.(m.found);
+    focusAnswers.delete(m.ask);
     return;
   }
   // Every event sent before this one has been handled (docs/threads.md, "Busy state").
@@ -1436,6 +1458,19 @@ export const native = {
    *  start, its end, or a template list's row by key (centred unless already in view). Called
    *  from a layout effect, it travels with the commit that changed the rows. */
   show: (n: HostNode, place: ScrollPlace) => { ops.push(["sh", n.id, place]); scheduleFlush(); },
+  /** Brings an element into view by the smallest move, both ways: in the nearest area around it
+   *  that scrolls up and down and the nearest that scrolls sideways. No move if it is already
+   *  fully visible. At once, in the frame that draws this update: called from a layout effect, it
+   *  travels with the commit that added the element. (A template list's row: `show`.) */
+  reveal: (n: HostNode) => { ops.push(["rv", n.id]); scheduleFlush(); },
+  /** Gives the keyboard's focus to an element, or to the first thing inside it that can take it,
+   *  and brings the element you name into view, as `reveal` does. Resolves to whether there was
+   *  one: with none, neither the focus nor any scroll moves. The focus ring shows if the last
+   *  input was the keyboard. Called from a layout effect, or in an input's handler beside the
+   *  state change that adds the element (then name it by its ref object, which is read once that
+   *  change is made), it all happens in the frame that draws the change. */
+  focusFirst: (target: HostNode | RefObject<HostNode | null>): Promise<boolean> =>
+    new Promise((answer) => { focusAsks.push({ target, answer }); scheduleFlush(); }),
   /** Publishes the app's commands to the core (docs/commands.md): `read` is called when the
    *  batch is sent, and what it returns goes with it unless it is what was sent last. The
    *  inspect interface reports it (`{"op":"commands"}`). */

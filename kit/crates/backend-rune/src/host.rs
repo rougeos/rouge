@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 use kit_core::NodeId;
-use kit_core::protocol::{Batch, Event};
+use kit_core::protocol::{Batch, Event, Kind};
 use kit_core::style::Env;
 use kit_core::tree::{Effect, Tree};
 use rune::{Spring, TextEdit, Tx};
@@ -120,6 +120,7 @@ impl Host {
                     asks_focus = Some(*id)
                 }
                 Effect::Focus(_) | Effect::Blur => moves_focus = true,
+                Effect::FocusFirst(id, _) => moves_focus |= self.first_focusable(*id).is_some(),
                 _ => {}
             }
             self.effect(fx, tx);
@@ -173,6 +174,19 @@ impl Host {
         false
     }
 
+    /// The first element in a node that can take the focus, in the styles of the last view run.
+    fn first_focusable(&self, id: NodeId) -> Option<NodeId> {
+        let env = self.env.get();
+        self.tree.first_focusable(id, &|id| {
+            env.is_some_and(|env| self.overrides.effective_style(&self.tree, id, &env).0.hidden == Some(true))
+        })
+    }
+
+    /// Whether a scroll area scrolls sideways only.
+    fn is_sideways(&self, id: NodeId) -> bool {
+        self.tree.nodes.get(&id).is_some_and(|n| n.kind == Kind::Scroll && n.props.horizontal && !n.props.vertical)
+    }
+
     fn effect(&mut self, fx: Effect, tx: &mut Tx) {
         match fx {
             // Focus the app moves (a list a click selected in, a field a dialog opens on) shows
@@ -197,12 +211,30 @@ impl Host {
             // scrolled, or moved with its new rows): a row by its virtual slot's key, centred
             // unless it is already in view.
             Effect::Show(key, id, place) => match place {
+                // Its first and last edge along the way it scrolls: up and down, unless it
+                // scrolls sideways only (an end past the content is held to it).
+                kit_core::props::ScrollPlace::Start if self.is_sideways(id) => tx.scroll_to_x(key, 0.0),
+                kit_core::props::ScrollPlace::End if self.is_sideways(id) => tx.scroll_to_x(key, f32::MAX),
                 kit_core::props::ScrollPlace::Start => tx.scroll_to_y(key, 0.0),
                 kit_core::props::ScrollPlace::End => tx.scroll_to_bottom_instant(key),
                 kit_core::props::ScrollPlace::Row(k) => tx.scroll_center_unless_visible_in_instant(key, crate::template::row_key(id, &k)),
                 // The smallest move, at once (the renderer's reveal is not animated).
                 kit_core::props::ScrollPlace::Visible(k) => tx.scroll_into_view_in(key, crate::template::row_key(id, &k)),
             },
+            // Any element, in the nearest scroll areas around it, both ways.
+            Effect::Reveal(key) => tx.scroll_into_view(key),
+            // The renderer finds the first in the node by the same rule; the core's answer says
+            // whether there is one, so that nothing scrolls when there is none. A column that
+            // comes in with its motion takes the focus once it shows.
+            Effect::FocusFirst(id, ask) => {
+                let found = self.first_focusable(id).is_some();
+                if found && let Some(n) = self.tree.nodes.get(&id) {
+                    let ring = tx.focus_visible();
+                    tx.focus_when_shown(n.key.clone(), ring);
+                    tx.scroll_into_view(n.key.clone());
+                }
+                emit(Event::FocusedFirst { ask, found });
+            }
             Effect::InputCreated(id) => {
                 if let Some(i) = self.tree.inputs.get(&id) {
                     let mut edit = TextEdit::new(&i.value);

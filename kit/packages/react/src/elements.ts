@@ -342,7 +342,8 @@ export interface InputProps extends BaseProps {
   onSubmit?: (text: string) => void;
 }
 
-/** A place in a list or scroll area: its start, its end, a template list's row by its record's
+/** A place in a list or scroll area: its start, its end (left and right for an area that scrolls
+ *  sideways only, top and bottom for any other), a template list's row by its record's
  *  key (centred unless already in view), or that row brought into view by the smallest move
  *  (`visible`: none if it is already fully visible; the keyboard moving a selection). */
 export type ScrollPlace = "start" | "end" | { row: string } | { visible: string };
