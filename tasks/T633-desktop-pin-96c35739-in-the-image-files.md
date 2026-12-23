@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T06:25Z
+updated: 2026-12-23T07:21Z
 ---
 
 ## Goal
@@ -18,10 +18,10 @@ With it: image test G8 prints those two lines for Files' cold start, and the lin
 
 ## Done when
 
-- [ ] The seven desktop elements are pinned to 96c35739 and build on both architectures
+- [x] The seven desktop elements are pinned to 96c35739 and build on both architectures
 - [ ] G1 to G10 pass on the pin, and G8 prints first-commit and first-frame for Files' cold start; the lines are sent to the desktop coordinator
-- [ ] The desktop entries check's self-test runs in the lint job and passes
-- [ ] Landed on main on a full run read by the coordinator; the apps and desktop coordinators told
+- [x] The desktop entries check's self-test runs in the lint job and passes
+- [x] Landed on main on a full run read by the coordinator; the apps and desktop coordinators told
 - [ ] Files' cold first frame read on the lab PC from the published image, sent to the desktop coordinator
 
 ## Log
@@ -38,3 +38,14 @@ With it: image test G8 prints those two lines for Files' cold start, and the lin
   - Run 51263598847 started; waiting on it (about 60 min).
 - 2026-12-23T06:22Z Resumed after a usage stop, on the coordinator's word. My waiter on run 51263598847 is still alive (one call every two minutes); waiting on the run.
 - 2026-12-23T06:25Z Resumed after a second interruption, on the coordinator's word. Checking the waiter on run 51263598847, then reading the run.
+- 2026-12-23T07:19Z Run 51263598847 (d01ebe296, full, 64.8 min) passed on every job that ran, and its graphics log was read: 10 results, 0 failed, errored or inconclusive; G1 to G3 and G5 to G10 pass, G4 is a recorded one.
+  - G8's cold start: first-commit 103.2 ms, first-frame 134.7 ms (x86_64 VM, software rendering). One window, a new process, 2 s in all.
+  - Each line came twice for the one window (103.2 and 103.3; 134.7 and 135.0). From the source: WINDOW_OPEN is set before the open request is queued, so a batch already waiting is traced, then the open resets the flag and traces again. For the desktop coordinator.
+  - The figure starts in launch.mjs, after the kit-react script and Node's own start; only the process is cold, not the page cache.
+  - The seven elements built on both architectures at 96c35739, their three Cargo sources vendored again to the refs. The desktop entries check's self-test passed in the x86_64 lint job.
+  - A last commit, [skip ci], corrects one comment in integrity.py and the docs; the test's code is the same as the run's.
+  - Ready for the coordinator's review. Not done here: the reading on the lab PC, and telling the other coordinators.
+- 2026-12-23T07:21Z Coordinator: landed on main as d2087c0bd on run 51263598847, read job by job. Left: Files' cold first frame on the lab PC once main has published
+- 2026-12-23T07:21Z checked: The seven desktop elements are pinned to 96c35739 and build on both architectures
+- 2026-12-23T07:21Z checked: The desktop entries check's self-test runs in the lint job and passes
+- 2026-12-23T07:21Z checked: Landed on main on a full run read by the coordinator; the apps and desktop coordinators told

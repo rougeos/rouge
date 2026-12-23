@@ -5,10 +5,10 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T06:34Z
+updated: 2026-12-23T07:50Z
 waiting: the owner
 parent: T103
-preview: canvas kit/t643-preview-window: View an image; Read a PDF
+preview: canvas kit/t643-preview-window: View an image; View a small image; Read a PDF; Compare title spacing; Switch documents
 ---
 
 ## Goal
@@ -24,6 +24,16 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
   - With the document focused, ⌘+ and ⌘− zoom, ⌘1 shows actual size, ⌘0 fits, and Page Up or Page Down turns pages.
   - These are sample pages only. Opening your files will come later.
   - your turn: How do the toolbar, page controls and space around the picture feel?
+- 2026-12-23T07:00Z owner: Looking good. But we might need 1 or 2 more pixels between title and subtitle in the standard window layout. Let's test changing the base control.
+  - Also, I think the default should be that the window opens at the exact size of the image, except for content under the window min size (in which case we see space around).
+- 2026-12-23T07:00Z agent, state: seen
+- 2026-12-23T07:01Z agent, state: Sizing the window around the image and trying a small image at the window minimum. The shared title spacing request has gone to Kit.
+- 2026-12-23T07:05Z agent, iteration 2: The first picture opens at 100% and fills the content area. The small postcard stays centered at 100% in the minimum window.
+  - Compare title spacing shows the same toolbar with the current gap, one more pixel and two more pixels.
+  - Your turn: which gap looks best, and do the two image sizes feel right?
+- 2026-12-23T07:50Z agent, iteration 3: Switch documents adds a sample selector above the window. Try Harbor.jpg and Print order.pdf, then return to Coastal prints.pdf. The selector belongs only to this sample. All three files are generated.
+  - The picture and its controls give way to an explanation when opening fails. Password entry is unavailable in this trial. Future password support is still open.
+  - Are the two explanations clear? In Compare title spacing, which gap looks best (current, +1 px or +2 px), and do the two image window sizes feel right?
 
 ## Done when
 
@@ -54,3 +64,25 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
   - These samples use artwork supplied by the app. T640 and T642 still cover opening real documents.
 - 2026-12-23T06:32Z T650 in Files and Kit T102 take priority over further viewer work. Keep the sample windows available for feedback and share useful artwork and page samples for Quick Look.
 - 2026-12-23T06:34Z Shared the original canvas image and three pages with the Files actions agent for T650. Keep the standalone designs available and hold expansion while Quick Look takes priority.
+- 2026-12-23T07:01Z The owner, 2026-12-23 UTC
+  - “Looking good. But we might need 1 or 2 more pixels between title and subtitle in the standard window layout. Let's test changing the base control.
+  - Also, I think the default should be that the window opens at the exact size of the image, except for content under the window min size (in which case we see space around).”
+- 2026-12-23T07:03Z Kit T667 covers the shared ToolbarTitle spacing trial. T668 covers initial sizing for an opened document and how that relates to T565 for restored windows. The focused canvas can show the two sample image sizes independently.
+- 2026-12-23T07:03Z The 864 × 540 sample now fills the image area at actual size. The 320 × 200 sample stays centered at actual size inside the 500 × 320 minimum window. The PDF keeps its page margins.
+  - Type check and light and dark offscreen draws passed. These are 1× canvas examples. T667 covers the shared title spacing and T668 covers native window sizing.
+- 2026-12-23T07:05Z preview: canvas kit/t643-preview-window: View an image; View a small image; Read a PDF; Compare title spacing
+- 2026-12-23T07:07Z Kit T672 identified an image replacement problem while working on Quick Look. Each sample page now has its own image identity in both zoom and fit, as Kit advised.
+  - The type check and four light and dark offscreen entries passed. These draws show the opening frames. They do not establish whether live page changes work.
+- 2026-12-23T07:07Z Reviewed both image sizes at 1× and the three spacing examples. The 864 × 540 image fills its content area and the 320 × 200 image is centered with space at the minimum size. T667 owns the shared change. T668 covers the installed app.
+- 2026-12-23T07:09Z A single open offscreen sample now drew Dawn, Noon, Dusk and Dawn again in order. Each picture matched the page indicator, both in Fit and at 100%.
+  - A timed change of page in a disposable copy drove the design. The app’s controls and keyboard were not exercised. No new native build was needed.
+- 2026-12-23T07:18Z T103 settles the first release as viewing only. Keep editing out of this design. The owner’s sizing and toolbar feedback remains in this thread.
+- 2026-12-23T07:45Z Prepare an unreadable image and a locked PDF in the separate sample using the proposed OS errors (T675). A failed open should never show an earlier picture under a new name. Keep an existing document available if the request was to open another window.
+  - Kit T681 covers the shared call. Its availability to Preview inside a Flatpak still needs OS and Kit agreement.
+- 2026-12-23T07:47Z Preparing a separate design for unreadable items. Switch between the print proof, a damaged image and a locked PDF. Use generated content and T675’s two error codes. Keep the existing owner entries in place.
+- 2026-12-23T07:49Z The separate Switch documents proposal shows the proof first. Harbor.jpg and Print order.pdf replace the picture and its controls with an explanation. The sample never asks for a password or shows a decoder message. Reopening the proof has a short delay and a canceled completion is ignored.
+  - The focused type check passed. All three states drew in light and dark using the existing native module. Staged separately in the worktree’s ignored build folder for Apps review to leave the active four entries unchanged.
+- 2026-12-23T07:49Z Reviewed the three Switch documents images and the sample controller. The unreadable image and locked PDF replace the page, navigation and zoom controls. The window keeps the requested title. A delayed sample response is discarded after switching.
+  - Add this entry to the design round. The selector is for the sample only. Password entry and the real decoder are outside this trial.
+- 2026-12-23T07:50Z preview: canvas kit/t643-preview-window: View an image; View a small image; Read a PDF; Compare title spacing; Switch documents
+- 2026-12-23T07:50Z Apps reviewed the three sample states. Added Switch documents after the first four entries. The focused type check passed and all five entries drew in both appearances on the existing host. No change to opening real documents or password support.

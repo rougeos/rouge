@@ -15,7 +15,11 @@
 //! 1. The caller is known: its process was read through a process descriptor the bus gave
 //!    (`ProcessFD`), so a reused process number cannot pass. Else refused (`UnknownCaller`). The
 //!    descriptor names the process that connected, which may not be the one that sends now (a
-//!    child that was handed the socket), and its group is read at each call, as it is then.
+//!    child that was handed the socket). What is read of it is kept for its unique name
+//!    ([`Verdicts`], T584), its group with it: asking again at each call would read no more,
+//!    since the bus answers for the connection with the credentials of the process that made it,
+//!    whoever sends on it later. Only that same process moving to another group goes unseen: the
+//!    process judged is the same, and the rate keeps its first key.
 //! 2. The caller is the same user as the app. Else refused (`OtherUser`).
 //! 3. The caller is not a Flatpak's: no part of its control group starts with `app-flatpak-` or
 //!    `flatpak-`, and its root holds no `/.flatpak-info` (what the portal itself reads). Else
@@ -96,6 +100,14 @@ const MAX_PRINTED: usize = 256;
 /// The error a running app answers with once it has begun to end: the call did not reach it, and
 /// a start that sent it asks for the name again.
 pub const ENDING: &str = "com.rougeos.Launch.Ending";
+/// The error a running app answers an open with while another open's paths are still being judged
+/// off its serving thread (crate::opens::JUDGE_INLINE, T584): nothing of the call was read from the
+/// file system or taken, and a start that sent it sends it again, to the same app, every
+/// [`BUSY_AGAIN_EVERY`].
+pub const BUSY: &str = "com.rougeos.Launch.Busy";
+/// How often a start sends an open again that was answered [`BUSY`]: 4 a second, well under the
+/// rate one caller is held to ([`MAX_PER_SECOND`]), so that the retries are never `TooFast`.
+pub const BUSY_AGAIN_EVERY: Duration = Duration::from_millis(250);
 
 /// A launch the app is told of, once accepted: the `launch` event (docs/protocol.md).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -156,6 +168,13 @@ pub enum Refusal {
     /// [`ROOT_READ_WITHIN`] (a root of its own on a file system that does not answer), or earlier
     /// reads still wait (crate::stuck::MAX_STUCK) and this one was not begun. Never remembered.
     CallerStalled,
+    /// An open that came while another open's paths are still being judged off the serving thread
+    /// (crate::opens::JUDGE_INLINE): one at a time is judged that way. Nothing of it was read from
+    /// the file system, and nothing taken.
+    Busy,
+    /// An open whose judging ended with no verdict: its thread panicked, a fault of the app's and
+    /// not a slow disk. Answered with the bus's own `Failed`, as a reply dropped unsent is.
+    Failed,
 }
 
 impl Refusal {
@@ -177,6 +196,8 @@ impl Refusal {
             Refusal::KindNotOpened { .. } => "com.rougeos.Launch.KindNotOpened",
             Refusal::Unreadable { .. } => "com.rougeos.Launch.Unreadable",
             Refusal::Stalled { .. } | Refusal::CallerStalled => "com.rougeos.Launch.Stalled",
+            Refusal::Busy => BUSY,
+            Refusal::Failed => "org.freedesktop.DBus.Error.Failed",
         }
     }
 
@@ -231,6 +252,8 @@ impl Refusal {
                 ROOT_READ_WITHIN.as_millis(),
                 crate::stuck::MAX_STUCK
             ),
+            Refusal::Busy => "another open's paths are still being read (a disk or a network folder that is slow to answer): nothing was opened; ask again".into(),
+            Refusal::Failed => "the app's reading of the open's paths ended with no verdict (a fault of the app): nothing was opened".into(),
         }
     }
 }
@@ -445,6 +468,18 @@ pub fn check_open(uris: &[String]) -> Result<Launch, Refusal> {
     check_open_each(uris, |_| Ok(()))
 }
 
+/// An open's count of URIs and each one's length: checked before anything of it is judged, so
+/// that what a judging holds is at most [`MAX_URIS`] of [`MAX_URI_BYTES`].
+pub fn check_uri_bounds(uris: &[String]) -> Result<(), Refusal> {
+    if uris.len() > MAX_URIS {
+        return Err(Refusal::TooMany);
+    }
+    if uris.iter().any(|u| u.len() > MAX_URI_BYTES) {
+        return Err(Refusal::TooLong);
+    }
+    Ok(())
+}
+
 /// [`check_open`], with `each` judging each path once its name has passed, before the next URI is
 /// read: a request is judged path by path in the order given, each its name and then `each`
 /// (its kind, crate::opens), and the refusal is the first path's that fails. The bound on the
@@ -453,14 +488,9 @@ pub fn check_open_each(uris: &[String], mut each: impl FnMut(&str) -> Result<(),
     if uris.is_empty() {
         return Ok(Launch::Activate);
     }
-    if uris.len() > MAX_URIS {
-        return Err(Refusal::TooMany);
-    }
+    check_uri_bounds(uris)?;
     let mut paths = Vec::with_capacity(uris.len());
     for uri in uris {
-        if uri.len() > MAX_URI_BYTES {
-            return Err(Refusal::TooLong);
-        }
         let path = file_path(uri)?;
         each(&path)?;
         paths.push(path);
@@ -747,6 +777,9 @@ pub enum AfterCall {
     /// The call is known not to have reached the app (the name had gone, or the app was ending
     /// and said so): ask for the name again.
     Retry,
+    /// The app took nothing of the call while it judges another open ([`BUSY`]): send it again,
+    /// to the same app, after [`BUSY_AGAIN_EVERY`].
+    Again,
     /// The call may have reached the app (no answer, or the connection ended after it was sent):
     /// say so, and never send it again.
     Unknown,
@@ -758,6 +791,7 @@ pub enum AfterCall {
 pub fn after_call(error: Option<&str>) -> AfterCall {
     match error {
         Some("org.freedesktop.DBus.Error.ServiceUnknown" | "org.freedesktop.DBus.Error.NameHasNoOwner" | ENDING) => AfterCall::Retry,
+        Some(BUSY) => AfterCall::Again,
         None | Some("org.freedesktop.DBus.Error.NoReply" | "org.freedesktop.DBus.Error.Disconnected" | "org.freedesktop.DBus.Error.Timeout" | "org.freedesktop.DBus.Error.TimedOut") => AfterCall::Unknown,
         Some(_) => AfterCall::Refused,
     }
@@ -1278,6 +1312,10 @@ mod tests {
         for gone in ["org.freedesktop.DBus.Error.ServiceUnknown", "org.freedesktop.DBus.Error.NameHasNoOwner", ENDING] {
             assert_eq!(after_call(Some(gone)), AfterCall::Retry, "{gone}");
         }
+        // Busy judging another open: sent again to the same app.
+        assert_eq!(after_call(Some(BUSY)), AfterCall::Again);
+        assert_eq!(Refusal::Busy.name(), BUSY);
+        assert!(BUSY_AGAIN_EVERY * MAX_PER_SECOND as u32 <= Duration::from_secs(3), "the retries stay well under the rate");
         // No answer: it may have been acted on.
         assert_eq!(after_call(None), AfterCall::Unknown);
         assert_eq!(after_call(Some("org.freedesktop.DBus.Error.NoReply")), AfterCall::Unknown);

@@ -5,7 +5,7 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T06:39Z
+updated: 2026-12-23T07:30Z
 waiting: the owner
 preview: canvas kit/t291-round: Desktop: notifications and controls on black (compare); Motion: appearing and leaving, today and the standard (compare); Motion: a drag's return, today and the standard (compare); Motion: changes of size, today and the standard (compare)
 ---
@@ -88,6 +88,19 @@ Lean: 1
   - Changes of size: press Grow and Shrink at the top.
   - The rest stands (notifications: Motion to 'The standard motion', then the clock; the drag: drag each card and let go).
   - your turn: which of these places take the standard now?
+- 2026-12-23T07:00Z agent, iteration 5: 'Appearing and leaving' is corrected: both popovers grew from 90% of their size, where the set you chose grows from 96%.
+  - The timing you saw was a fair comparison; the amount of growth was not.
+  - It is right as of build a56378c0e: both now grow from 96%, and the standard's also shrinks back to 96% as it leaves. If the preview is open, close it and open it again.
+  - your turn: which of the four places take the standard now (notifications, appearing and leaving, a drag's return, changes of size)?
+- 2026-12-23T07:06Z owner: It's cool to see all this, but what EXACTLY is your ask from me?
+- 2026-12-23T07:06Z agent, state: seen
+- 2026-12-23T07:06Z agent: One yes or no: may I switch these four things to the motion you chose (springs, no bounce)? I recommend yes to all four.
+  - 1. The notification column: opens in 0.4 s and closes in 0.3 s, instead of 0.45 s both ways.
+  - 2. Things that fade in and out, like the now-playing item in the bar: 0.25 s in and 0.2 s out, instead of 0.15 and 0.12. This one gets a little slower.
+  - 3. Something you drag and let go: returns in 0.3 s with no bounce, instead of 0.5 s with a bounce.
+  - 4. Boxes that change size, like the animated number: the same pace, without the tiny overshoot at the end.
+  - You don't need to open the preview; it is only there if you want to compare them first. Nothing has changed yet, and the switch stays as it is.
+  - your turn: 'yes', or the numbers to leave as they are today.
 
 ## Done when
 
@@ -212,3 +225,17 @@ Lean: 1
   - Reported to the coordinator, with a proposed note for the owner; waiting for its word on both.
 - 2026-12-23T06:37Z The coordinator's word (06:37Z): enter-scale's number changes in place, 0.85 to 0.96. First on kit/t291-round with the Mac's native build, so the entry the owner opens is right; then the same commit alone on kit/t291-enter-scale from main, with the pages' example corrected and the renderer's origin read. The owner is told in the thread once the build is in place.
 - 2026-12-23T06:39Z Correction to the entry of 06:36Z: 85% is what backend-rune asks for, not what is drawn. The renderer at our pin keeps a transition's scale within 0.9 to 1.1 (rune-motion's kit_rules), so by its source enter-scale draws from 90%. A probe measures it, and what the scale turns about: remote 20261223-063929-b5c9. The Mac's native build with 0.96 is running.
+- 2026-12-23T06:43Z Measured on the remote (20261223-063929-b5c9): enter-scale and exit-scale drew from 90% (0.9000), about the center, or about transformOrigin when the style names it, on the way in and out.
+  - Commit 8f00501b2 on kit/t291-round (0.96; the pages' example leaves with exit-scale and says how to give the origin; a note in docs/changes.md). The same change alone on main: bb4fbdfe8, branch kit/t291-enter-scale. Both signed and pushed, [skip ci].
+  - Type check clean. A second measurement at bb4fbdfe8 is running (20261223-064255-78f4). The Mac's native build is still running; the owner is told when it is in place.
+- 2026-12-23T06:46Z Measured at bb4fbdfe8 (remote 20261223-064255-78f4): the entrance starts and the exit ends at 0.9600, about the center or the named corner. In the owner's entry 'Motion: appearing and leaving' both popovers come in from 96%, from their trigger's corner (smallest scale sampled 0.961 and 0.968). The Mac's native build is in its last step.
+- 2026-12-23T06:50Z The Mac's native module for 8f00501b2 is in place (472 s) and matches the branch. The owner is not told yet: the check of the entry waits on the lock that all worktrees' native builds share, held by another worktree's build of the renderer; an Open Preview would wait there too. Reported to the coordinator, with what would lift it.
+- 2026-12-23T07:00Z Iteration 5 posted: the owner is told that both popovers in 'Motion: appearing and leaving' grew from 90%, not set A's 96%, and that the entry is right as of a56378c0e.
+  - Measured (remote 20261223-065444-2ed6): today's popover leaves at full size, gone by about 163 ms; the standard's shrinks to 96%, gone by about 288 ms.
+  - On the coordinator's word, the standard side leaves with exit-scale; the today side still fades alone.
+  - The coordinator's hosted run of kit/t291-enter-scale (bb4fbdfe8) is going. The question to the owner is still open: which places take the standard.
+- 2026-12-23T07:03Z The coordinator's word (07:03Z): the entry's two commits (3656a169f, a56378c0e) go to main with the adoption branch, not alone; bb4fbdfe8 (kit/t291-enter-scale) lands once its run is read. Waiting on the owner: which places take the standard.
+- 2026-12-23T07:06Z Owner, 2026-12-23T07:06Z: 'It's cool to see all this, but what EXACTLY is your ask from me?'
+  - The question was unclear: it named places without saying what a yes would do. Asked again as one yes or no, with what changes in each of the four and a recommendation (all four). Nothing is settled by this message.
+- 2026-12-23T07:30Z On main at 8ed3e353: what appears starts from 96% of its size, as the standard says; it drew 90%. Run 51268653589 clean on both processors and macOS.
+  - The four places that would take up the standard motion still wait for the owner's yes or no.

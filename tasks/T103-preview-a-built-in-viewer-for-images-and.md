@@ -5,9 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-23T06:32Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T07:57Z
 ---
 
 ## Goal
@@ -39,6 +37,10 @@ Editing adds decisions about undo, saving and preserving the original. We can de
 
 Lean: 1
 
+## Answer
+
+- 2026-12-23T07:17Z option 1: Viewing first, choose editing features later
+
 ## Done when
 
 - [x] The app's scope put to the owner: viewing only, or which editing
@@ -56,3 +58,12 @@ Lean: 1
 - 2026-12-23T06:16Z asked: How far should the first release of Preview go? I recommend opening images and PDFs with zoom, fit and page navigation first. This gets a viewer working in Files and gives Quick Look a shared rendering path. Editing adds decisions about undo, saving and preserving the original. We can design the viewer while you choose. (1: Viewing first, choose editing features later; 2: Include basic image editing, such as crop and rotate; 3: Include PDF markup and forms; 4: Include both image editing and PDF markup)
 - 2026-12-23T06:16Z checked: The app's scope put to the owner: viewing only, or which editing
 - 2026-12-23T06:32Z The owner put Quick Look ahead of the standalone viewer in T118. Keep the design available and give T650 and Kit T102 priority for shared image and PDF work. This leaves the editing choice open.
+- 2026-12-23T07:17Z answered: option 1 (Viewing first, choose editing features later)
+- 2026-12-23T07:18Z The owner, 2026-12-23 UTC
+  - “Viewing first, choose editing features later”
+  - The first release covers images and PDFs, including zoom, fit and page navigation. The sample and the shared decoder can proceed. Opening real files by default on both architectures is still outstanding.
+- 2026-12-23T07:21Z OS T675 proposes one confined helper for pictures and PDF pages. Requested original dimensions, page size and count with the first image to support a correctly sized window and navigation without a second decode.
+- 2026-12-23T07:54Z T675’s Flatpak trial leaves a decision for the owner. OS proposes keeping one restricted environment per running app and starting one decoder per file inside it. The alternative is a fresh environment per file or a host service.
+  - The stock runtime lacks the PDF commands. Asked OS and Kit to coordinate one owner question about that path. Preview’s viewing scope stays images and PDFs. This does not delay the Files design or the image path.
+- 2026-12-23T07:57Z OS has since measured one new Flatpak sandbox for each file at 100 ms for the trial image. That fits the existing package model and avoids keeping files in the same sandbox. The OS coordinator is taking this route under the existing permissions. The earlier proposal for a persistent environment is dropped.
+  - The common call is Kit T681. OS plans to carry the PDF command in the existing framework extension after the image helper, with size and speed still to check. If that requires new privileges, service or delivery choices, bring them to the owner before changing the design.

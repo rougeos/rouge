@@ -5,9 +5,9 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T04:54Z
+updated: 2026-12-23T07:28Z
 waiting: the owner
-preview: canvas kit/t612-wallpaper-tint: Wallpaper tint: choose; Wallpaper tint: the tones
+preview: canvas kit/t612-wallpaper-tint: Window edge: light, today and the double line; Wallpaper tint: choose; Wallpaper tint: the tones
 ---
 
 ## Goal
@@ -33,6 +33,22 @@ Clean room: public documentation and behavior observed from outside only; no cod
   - macOS (public sources): it takes the mean colour of the wallpaper under the window, mixed into the grey, and updates it as the window moves. It is shown as a dark-mode feature. Not published: how strong the mix is, how often it updates, and whether light is tinted on today's versions.
   - Caveat: the content tint here is a 3% wash laid over the card, so the card's text takes it too. The numbers in the note show it costs almost nothing. "The tones" entry shows every tone with its text contrast; no candidate breaks it.
   - Your turn.
+- 2026-12-23T06:43Z owner: Ok for:
+  - Whole picture.
+  - Strong.
+  - Chrome.
+  - Material.
+  - Also: I like the style of windows here, with the border. Make sure to let the other agent who's working on window visibility know, their options were really bad.
+  - Also: in dark mode there's what looks like a double border, light and dark. I like that effect. Can we try having the same effect in light mode?
+- 2026-12-23T06:54Z agent, state: On it: your four choices become the defaults, the border goes to the agent on window visibility first, then the double border in light, beside today's.
+- 2026-12-23T07:00Z agent, state: The double line in light is written; my first pictures of it wait for a rebuild of the canvas (the renderer changed on main). I post it once I have looked at it.
+- 2026-12-23T07:22Z agent, iteration 2: The double border in light, in a new first entry: "Window edge: light, today and the double line". Today's edge is on the left, the double one on the right: on Warm, on Gray, and over another window.
+  - The two lines, in dark: a black one just outside the window (1 pt, 90%) and a white one just inside it (half a point, 20%). In light, today, there is only the inside one, and it is black at 20%.
+  - The double line in light: a dark one outside (1 pt, black at 22%) and a white one inside (half a point, 90%). Dark is not changed.
+  - What to look at: over another window, the top edge no longer blends. The dark line does that; the white one hardly shows on a near-white window, and shows well on a tinted one. If the outline feels too drawn, the dark line's 22% is the number to lower.
+  - Whole picture, Strong, Chrome and Material are now what "Wallpaper tint: choose" opens on, with the double border. Its panel has a "Light edge" switch to go back.
+  - The border you like went to the agent on window visibility, with these values. "Today" here is the canvas's window: a real app window has no line at all yet, and that is their task.
+  - My pick: the double line, as it is. Your turn.
 
 ## Done when
 
@@ -60,3 +76,33 @@ Clean room: public documentation and behavior observed from outside only; no cod
   - The design round is open for the owner: the preview names the branch and the two entries.
 - 2026-12-23T04:18Z Iteration 1 posted in the thread (the coordinator opened the round: preview on kit/t612-wallpaper-tint, both entries). Waiting for the owner.
 - 2026-12-23T04:54Z No message from the owner in about 33 minutes after iteration 1. I stopped waiting; the coordinator resumes me when the owner writes.
+- 2026-12-23T06:54Z Settled by the owner in the thread, 2026-12-23 06:43Z, in their words: "Ok for: Whole picture. Strong. Chrome. Material."
+  - Source: the whole picture's mean colour. Strength: Strong (30%). Surfaces: chrome only. Windows: the material.
+  - They become the entry's defaults; the other options stay reachable.
+  - Also asked: "I like the style of windows here, with the border. Make sure to let the other agent who's working on window visibility know, their options were really bad." It goes to t622-window-edge and the coordinator.
+  - Also asked, open: "in dark mode there's what looks like a double border, light and dark. I like that effect. Can we try having the same effect in light mode?" It is iteration 2.
+- 2026-12-23T06:55Z The border the owner likes, found and sent to the window edge agent (T622) and the coordinator.
+  - It is the drawn window frame's own, not this entry's: a 0.5 pt line inside the edge (line-2: black 20% in light, white 20% in dark; windowFrame.tsx), and in dark a 1 pt line outside it (black 90%, 85% without focus; the first layer of shadow-window in theme.css).
+  - The dark double border is those two: black outside, light inside. In light the outside one is transparent, so there is one line only.
+  - Read in pictures at scale 2, not only in the source.
+  - origin/main merged into the branch.
+- 2026-12-23T07:06Z The candidate for light, from t061-frost's iteration 2 (d5dc9b7bc), not judged by the owner yet: outside the edge 1 pt of black at 22%, inside 0.5 pt of white at 90% in place of today's black 20% line. Dark is unchanged.
+- 2026-12-23T07:09Z preview: canvas kit/t612-wallpaper-tint: Window edge: light, today and the double line; Wallpaper tint: choose; Wallpaper tint: the tones
+- 2026-12-23T07:09Z Iteration 2 is drawn and pushed ([skip ci]), not yet posted to the owner.
+  - The owner's four choices are the first state of "Wallpaper tint: choose". The other options stay in the panel, with a new switch, "Light edge".
+  - New entry, "Window edge: light, today and the double line": both edges over Warm, over Gray and over another light window.
+  - The double line in light: outside, 1 pt of black at 22%; inside, 0.5 pt of white at 90% in place of today's black 20%. The same with and without focus. Dark is unchanged (at most 1 level of 255 between the two columns).
+  - "Today" there is the canvas's window. An app's real window has no line at all, in light or in dark (T622).
+  - The values are sent to the agent on T622, as a candidate the owner has not judged.
+  - A wait: the renderer's pin moved on main, so every worktree needs a new native module, one at a time behind the Mac's lock. Mine has waited over 15 minutes. The pictures so far come from the module from before the merge; they are taken again with the current one before I post.
+- 2026-12-23T07:22Z Iteration 2 posted in the thread, at 1d58d4943.
+  - All three entries were drawn again with the current native module, light and dark, at scale 2, and read, but for the tones in dark.
+  - The preview's module is current, so Open Preview has no build to wait for.
+  - Not checked: scale 1, where half a point is not a whole pixel; and the preview's own window, which only the owner opens.
+- 2026-12-23T07:25Z Scale 1, which I had not checked: measured by the agent on T622, on two overlapping light windows with no title bar.
+  - Scale 1: the outside line is one full pixel (143), the inside one a pixel (248) on a body of 241. It holds up and is not blurred.
+  - Scale 1.5: the outside line is one full pixel and one at half strength (164).
+  - The inside line is faint on a window this light; most of what shows is the dark line. The values stay as they are.
+- 2026-12-23T07:28Z A correction to the scale 1 numbers, from the agent on T622: the inside line is 254 on a body of 241, not 248.
+  - Their entry had mixed the line with what is behind the window; drawn on the window's own body, as the frame does it, it is a little clearer.
+  - It is one pixel at scale 1, 1.5 and 2. The outside line's numbers stand.

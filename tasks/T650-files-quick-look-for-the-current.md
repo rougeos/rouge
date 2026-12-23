@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T06:43Z
+updated: 2026-12-23T07:57Z
 waiting: the owner
 parent: T102
 preview: canvas kit/t650-files-quick-look: Quick Look
@@ -27,6 +27,34 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
   - Click an image name and press Space, or use the eye beside Search. Try Up and Down to change the picture while the panel is open.
   - Press Space or Escape to close it. The selection stays in Files. The sample uses generated artwork and reads no personal files.
   - your turn: How does the panel feel while moving between images? What would you change?
+- 2026-12-23T06:53Z owner: - Space doens't work.
+  - It should be animated, like on mac.
+  - The close icon should be consistent with our windows.
+- 2026-12-23T06:53Z agent, state: seen
+- 2026-12-23T06:54Z agent, state: I’m tracing Space with Kit and updating the motion and window close control.
+- 2026-12-23T06:55Z agent, iteration 2: Quick Look now uses the same close control as a window. It scales in and out from the corner facing the list. Making it travel all the way from the selected icon needs Kit support.
+  - Space is still under investigation. The eye beside Search lets you try the motion in the meantime.
+  - your turn: Does the close control look right?
+- 2026-12-23T06:57Z agent, iteration 3: The focused preview reloaded with Kit’s Space fix. Clicking an image or moving with an arrow now routes Space to Quick Look. While you type a filename, spaces stay in the name.
+  - The type check and light and dark renders passed. A separate check with keyboard input is still running.
+  - your turn: After selecting a row, does Space open and close the picture for you?
+- 2026-12-23T06:59Z owner: - Moving up/down is broken.
+  - Space now works.
+  - Animation feels a little weak. It's not centered, and could start smaller. Also could use our standard animation springs.
+- 2026-12-23T06:59Z agent, state: seen
+- 2026-12-23T06:59Z agent, state: I’ll center the panel and give the opening more travel. I’m checking where focus goes after you open it.
+- 2026-12-23T07:01Z agent, iteration 4: Quick Look now opens in the center of the window. It starts at 75% size and grows with the standard Move spring.
+  - Up and Down also work through the open panel’s commands when the table doesn’t have focus. I’ve checked the different pictures offscreen. The key presses still need a live check.
+  - your turn: When you open with Space or the eye, do the arrows change the picture? How does the motion feel?
+- 2026-12-23T07:03Z owner: - Up/down is still broken. The name changes but not the content.
+  - Positioning is better.
+  - Spring is too slow.
+- 2026-12-23T07:03Z agent, state: seen
+- 2026-12-23T07:03Z agent, state: The filename changing narrows it to the image update. I’ll check that path and speed up the spring.
+- 2026-12-23T07:06Z agent, iteration 5: The picture fault was ours. Kit could keep the previous image or leave the next picture blank. This preview gives each picture its own identity, and Kit is fixing the underlying bug.
+  - In one open panel offscreen, I watched noon change to dusk, then dawn, then noon again. I also applied Kit’s cursor fix so the arrows start from the selected row.
+  - The centered panel now opens from 75% size on the faster standard Appear spring.
+  - your turn: How does it feel to open and step through the pictures now?
 
 ## Done when
 
@@ -54,3 +82,64 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
 - 2026-12-23T06:42Z Correction after Kit’s review. The backend excludes whitespace from Table type selection. Space and Escape were already bound in the window keymap, and I removed the redundant table handler.
   - Open Preview is registered. The first iteration is waiting for the owner. Later verification should cover holding Space, smaller windows and focus after a pointer click on Close.
 - 2026-12-23T06:43Z The shared macOS native build lock has held up the regular snapshot command for four minutes. Drawing with the existing matching native module took about three seconds. The Files preview can stay in place while Kit prepares the shared panel.
+- 2026-12-23T06:44Z The build lock delayed an offscreen request by over 4 minutes 26 seconds even with a matching module. Drawing directly with the installed module took 2.9 seconds. Open Preview may also queue. Kit received the measurement in message 3922.
+- 2026-12-23T06:46Z The regular snapshot command completed after just under seven minutes. It found the native module already current and drew the closed state in both themes in 2.3 seconds. Sent the lock delay to Kit.
+- 2026-12-23T06:50Z The owner, answering T651 on 2026-12-23 UTC
+  - “Ship Quick Look and Open and Save dialogs with Files”
+  - The first design stays in Files. Kit owns the caller interface in T102. The transport and process boundary are still open.
+- 2026-12-23T06:53Z Kit reports the wait for a matching module fixed on main at d3866e91. The reuse check took 0.4 seconds with another build holding the lock. Kit confirmed that the pending T650 preview opened.
+- 2026-12-23T06:54Z The owner, 2026-12-23 06:53 UTC
+  - Space doens't work.
+  - It should be animated, like on mac.
+  - The close icon should be consistent with our windows.
+- 2026-12-23T06:55Z Kit T665 covers an animation from the selected row while the table remains visible. The sample can use standard opening and closing motion as an interim step.
+- 2026-12-23T06:55Z The panel now uses WindowControl with its hover glyph and the standard Appear motion, scaling from the corner facing the list. Type check and both static draws passed. The Table interface has no row or icon anchor for the full motion. Requested support from Kit.
+- 2026-12-23T06:56Z Kit traced the Space fault to keyboard routing before CommandWindow. A focused table exposes no press but still consumes the key. T102 is supplying the Table correction while the existing command bindings stay in place.
+- 2026-12-23T06:56Z Reviewed the updated panel with the window close control. Kit reports a likely cause for Space when Table has focus. T102 is preparing a fix that preserves typing in a list. The next check is the actual key on a focused row.
+- 2026-12-23T06:57Z Applied Kit’s three TypeScript source changes from 09c4def67. The live preview reports a renderer reload and an updated frame in 803 ms. The focused Files type check and both offscreen draws passed. Awaiting the independent keyboard check.
+- 2026-12-23T06:59Z The owner, 2026-12-23 06:59 UTC
+  - Moving up/down is broken.
+  - Space now works.
+  - Animation feels a little weak. It's not centered, and could start smaller. Also could use our standard animation springs.
+- 2026-12-23T07:01Z Iteration 4 centers the panel over the Files window and grows it from 75% on the standard Move spring. While open, the panel also handles Up and Down passed on by the window when the table lacks focus.
+  - Type check and both themes passed with different noon and evening pictures. No live key presses by Apps. The owner confirmed Space in iteration 3.
+- 2026-12-23T07:03Z I reviewed iteration 4 in light and dark. The panel is centered in the sample window. The two scenes have their own names and artwork. The screenshots do not exercise the keys or the spring.
+- 2026-12-23T07:03Z The owner, 2026-12-23 07:03 UTC
+  - Up/down is still broken. The name changes but not the content.
+  - Positioning is better.
+  - Spring is too slow.
+- 2026-12-23T07:06Z The T650 agent reproduced the title changing without a corresponding new image in one offscreen host. Kit T672 carries the fix and pixel checks for both changing the source on a measured element and replacing the element in the same bounds.
+- 2026-12-23T07:06Z Iteration 5. Reproduced the blank image on selection change in a single offscreen window. Kit T672 tracks both the old source and a missing layout report on a replacement image.
+  - Kit suggested a distinct identifier per generated image. With that change, one open panel showed noon, dusk, dawn and noon, in order. This was a timed change of the mock selection without injected keys. Focused type check passed.
+  - The standard Appear spring replaces Move, retaining the centered position and 75% starting size. The table includes the cursor correction from 16930b0a0.
+- 2026-12-23T07:07Z Reviewed the failing capture and the repeated single-window sequence in iteration 5. The title, row and visible picture agree for High noon, Last light, Dawn and High noon again. The test changed the selection through the controller and did not send keys.
+- 2026-12-23T07:13Z Kit T102 reported a first run with real keys in a separate Kit window at afe91910dc. Space opened Quick Look. Up and Down moved selection in a table and list with the right picture pixels. Space and Escape closed it.
+  - The run had 12 failed checks despite a success exit code. Clicking through the panel and loss of keyboard focus after a control press are real failures. Other checks had input or setup errors. Kit is rerunning with changes at 30491d7a21.
+  - Keep the sample’s arrow handling while this is under review. Check the Files window separately, including held Space, a click over an underlying row, the eye button and focus after dismissal.
+- 2026-12-23T07:19Z Kit’s corrected run at 30491d7a21 passed the Linux Quick Look and table checks. Clicks on the panel stayed there. The list kept focus and all 16 picture samples matched the selected row. Holding Space for 1.4 seconds sent 19 repeats and toggled only once.
+  - The thumbnail while loading still needs T672. Kit is renaming the panel property to isFloatingPanel. Preserve the temporary arrow commands in Files until that version lands and the Files sample itself is checked.
+- 2026-12-23T07:22Z OS completed the T640 feasibility checks. The x86_64 trial took 131 to 144 ms for a full 24-megapixel JPEG and 30 to 264 ms for a PDF page. Starting confinement took 3 to 7 ms per file. These are decoder measurements, before drawing in Files.
+  - T675 is the shared helper to build. Keep the samples on generated images until it is available. HEIC is unsupported on the tested image. OS owns that follow-up.
+- 2026-12-23T07:26Z Kit and OS agreed on a 100 ms target for the first picture at the panel’s display size, including a 24-megapixel JPEG. Full resolution can follow. T675 will measure a reduced decode. The existing full-size timings do not measure that target.
+- 2026-12-23T07:36Z Reviewed OS’s T675 proposal at 78437a227 with the Preview agent. Quick Look can ask once for a picture at the panel size and get its original dimensions, page count and pixels. No separate metadata request is needed. Switching rows cancels the old request.
+  - Asked Kit to confirm who supplies the shared JS call and OS to measure a foreground picture while thumbnails run. The quoted 55 ms for a reduced JPEG is an estimate. The helper has not been built.
+- 2026-12-23T07:38Z Kit created T681 for the shared call with a file handle, page, target, cancellation and decoded pixels. Use 1040 × 650 physical pixels at 2× for the current Files and dialog samples. A 2080 × 1300 measurement is a separate larger case.
+- 2026-12-23T07:43Z T675 measured a 24-megapixel JPEG at 975 × 650 on an idle x86_64 machine. Reduced decoding took 92 ms including sandbox startup, compared with 232 ms through the general library. Progressive JPEG took 232 ms and AVIF 261 ms.
+  - That leaves only 8 ms of the 100 ms goal for the rest of the ordinary JPEG path. Still needed are the call from JS, concurrent thumbnails, delivery and the first displayed frame. Show the matching thumbnail or a file icon until the right picture arrives.
+- 2026-12-23T07:45Z Kit’s Linux run 20261223-072033-6dc2 on 534e88374 passed pointer, keyboard, held Space, focus and picture changes, including rejecting a late picture. The separate Waiting for the Picture canvas remained blank in light and dark even though the snapshot tool reported success. Kit is investigating.
+  - Stage the shared panel with generated pictures separately. Preserve the current interactive sample until the behavior, appearance and picture changes can be reviewed together. No real file decoding yet.
+- 2026-12-23T07:45Z Preparing the Files sample against T102 at 534e88374 in a separate worktree. The live preview stays on iteration 5. Kit reports that the waiting thumbnail still fails in its own canvas entry.
+  - The staged sample will use generated pictures only. Check the native stamp before any offscreen draw.
+- 2026-12-23T07:46Z Staged the actual Kit QuickLook panel on 534e88374 with generated pictures and a fake picture controller. The shared Space shortcut suppresses repeats. Typecheck passed. No local Mac module matched any of the 38 stamps, so the staged sample was not drawn or activated.
+  - Sent Kit the differences. The current shared panel sits off center, has extra navigation and Open buttons, and lacks the window close light and the 75% Appear motion. Existing previews are unchanged.
+- 2026-12-23T07:47Z Kit agreed to try the Files design directly in its shared Quick Look component on a separate branch. Keep the previous design live. The trial will center the panel, fit smaller windows, retain the normal close control and apply the 75% opening motion only when the panel opens.
+  - The sample omits separate stepping and Open buttons. The final actions and the API are still under review with Kit. The current motion standard otherwise starts at 96%.
+- 2026-12-23T07:50Z The local kit/t650-shared-panel trial passed the focused Files typecheck and git diff --check against T102 at 534e88374. Shared Quick Look centers in the window, shrinks within 16 pt margins and uses the labeled standard close button. The panel starts at 75% for this trial with Appear motion. The sample omits Open and step buttons, retaining their API.
+  - No matching Mac module was available among 38 cached candidates. This is a source check only. Fit, focus, pointer routing, motion and live picture changes await the matching module. The registered preview remains unchanged.
+- 2026-12-23T07:51Z Reviewed the proposed shared component and the Files call site. The header is 44 pt, with 325 pt available for the picture in a full panel. The temporary actions are hidden in this design only.
+  - Requested one matching offscreen build after the cache check. T673 targets main. A hosted T102 run is waiting on the blank thumbnail. Check the window at two sizes and successive pictures without changing the existing previews.
+- 2026-12-23T07:52Z At 07:52 UTC, requested a single shared Mac module for 534e88374 through build-mac under nice with reuse enabled. All 38 stamps differed. T677, with different inputs, was ahead on the shared lock.
+  - Will check the matching stamp and send it to Kit before drawing this isolated sample. The existing preview stays available.
+- 2026-12-23T07:55Z The shared Mac lock cleared after about 2 minutes 37 seconds. The package install finished at 07:54:52 UTC and the module began compiling around 07:55 UTC. Offscreen fixtures are prepared at standard and small sizes, plus a waiting picture and successive selections.
+- 2026-12-23T07:57Z The newer T675 x86_64 measurement includes the call from a running Node program through the last pixel byte. A reduced JPEG took 84 ms, or 96 ms at the larger size. The progressive JPEG took 226 ms. Four thumbnails did not delay that first case on the lab machine.
+  - The 100 ms goal still needs measurement from key press to the first visible picture. Thumbnails will use the background flag.
