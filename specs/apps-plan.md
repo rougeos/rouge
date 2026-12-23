@@ -65,6 +65,7 @@ T1018 follows the next Kit changes through the existing screens. Check scrolling
    - In T1081 make Select All in a multiple-file request choose the files in view, in their displayed order. Folders remain available for navigation. Never shorten a selection to fit the desktop limit.
    - In T1083 let Attach explain when the selection exceeds 1,000 files. Share the check with confirmation. If filtering alone brings the count within the limit without checking the files, tell the person to select them again.
    - In T1085 try creating a folder from Save with the existing New Folder operation. Keep the draft and check the eventual destination even if the person navigates elsewhere during creation.
+   - T1085 found that creating a folder leaves a second Save dialog unable to confirm its unchanged draft. In T1087 allow the person to review the current destination again without retyping. Keep that review separate from Save and Replace.
    - In T946 retain Kit’s identity for each selected item. T941 measured the cost of reading the whole listing. Keep the owner’s choice about a replacement in T929.
    - T960 found that one check of the settled Save name took about 0.3 ms. T963 keeps the original folder and file observation through Replace. Check a new name against the full listing and require that it is still free.
    - T966 rehearsed Open and Save with Kit’s T935 request types. Release an abandoned choice, but keep the winning choice through delivery. In T1005 recheck the handoff after Kit corrected the cancellation sent on success.
