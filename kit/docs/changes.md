@@ -29,6 +29,15 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. On Linux a window's `inactive:` look follows the desktop's word, not the keyboard**
+  (T593; [backend.md](backend.md), "The active look"). Nothing to change in an app.
+  - A window that opens behind another is drawn inactive once it is shown. Before, it was drawn
+    active until the person had used it and left it.
+  - A window whose open menu loses the keyboard to another app's window is drawn inactive. Before,
+    it could stay active.
+  - A window keeps its active look while a shell piece, such as the launcher, has the keyboard, as
+    on macOS with Spotlight (D63). Before, it was drawn inactive. Its open menus still close.
+
 - **New. A window that opens at its document's size: `<Window initialContentSize>`** (T668;
   [app-structure.md](app-structure.md#a-window-that-opens-at-its-documents-size)).
   - `initialContentSize={{ width, height, isProportional }}` is the size of the content alone, in

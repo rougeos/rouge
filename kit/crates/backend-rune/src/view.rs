@@ -755,34 +755,8 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     }
     .motion(Spring::NONE)
         // The window's activation: `inactive:` styles follow it, with no JavaScript render; and
-        // losing it closes what a press outside would close (overlay.rs, T560).
-        .on_window_focus(|h: &mut Host, focused: bool, _tx: &mut Tx| {
-            // The keyboard gone to a popup of this window's own is not the window left: the popup
-            // host closes its popups when the window really loses it (popups.rs).
-            #[cfg(feature = "overlay-surfaces")]
-            let to_popup = crate::popups::has_popups();
-            #[cfg(not(feature = "overlay-surfaces"))]
-            let to_popup = false;
-            if !focused && h.window_focused && !to_popup {
-                overlay::window_left(h);
-            }
-            let was_inactive = h.window_inactive;
-            h.window_focused = focused;
-            // A window whose menu holds the keyboard still looks active, as on macOS; drawn
-            // inactive, the whole window was drawn again as the menu opened, and again at the
-            // next press (a frame each on a slow painter: T535).
-            if focused || !to_popup {
-                h.window_inactive = !focused;
-            }
-            #[cfg(feature = "overlay-surfaces")]
-            crate::popups::parent_focus(focused);
-            // A focus event runs a view, and so a frame, only when the window's shown look
-            // changes (active or inactive): the focus=true after its own popup held the keyboard
-            // changes nothing, and drew a whole frame on a slow painter before the press.
-            if h.window_inactive == was_inactive {
-                _tx.live_only();
-            }
-        });
+        // leaving the window closes what a press outside would close (activation.rs, T560).
+        .on_window_focus(crate::activation::keyboard);
     let flow = kit_core::motion::flow(&Default::default(), h.tree.root.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
     for &c in &h.tree.root {
         root = child(h, root, c, &inh, env, flow)
