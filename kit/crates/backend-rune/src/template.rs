@@ -264,6 +264,6 @@ fn instantiate(sc: &mut Scratch, data: &ListData, list: NodeId, key: &str, t: &T
     }
     let node_key = props.id.clone().unwrap_or_else(|| format!("n{id}"));
     let node = Node { kind: t.kind, raw: Map::new(), props, parent: kit_core::ROOT, children, ver, inputs_below: 0, key: node_key };
-    tree.nodes.insert(id, node);
+    tree.nodes.insert(id, Box::new(node));
     Some(id)
 }

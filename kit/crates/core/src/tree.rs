@@ -96,7 +96,9 @@ pub enum Effect {
 
 #[derive(Default)]
 pub struct Tree {
-    pub nodes: HashMap<NodeId, Node>,
+    /// Each node boxed: the map's slots, with their slack and the room a removal leaves, are 16
+    /// bytes each and not the node's own size, about 3.4 KB (T581).
+    pub nodes: HashMap<NodeId, Box<Node>>,
     /// The root's children.
     pub root: Vec<NodeId>,
     pub root_ver: u64,
@@ -245,7 +247,7 @@ impl Tree {
                 }
                 self.rev += 1;
                 let inputs_below = (kind == Kind::Input) as u32;
-                self.nodes.insert(id, Node { kind, raw, props, parent: ROOT, children: vec![], ver: self.rev, inputs_below, key });
+                self.nodes.insert(id, Box::new(Node { kind, raw, props, parent: ROOT, children: vec![], ver: self.rev, inputs_below, key }));
                 Ok(false)
             }
             Op::Patch { id, changes } => {
@@ -349,9 +351,8 @@ impl Tree {
                     self.effects.push(Effect::Deleted(gone));
                 }
                 // A map keeps its room after its entries go: room for the largest tree ever
-                // shown, a slot of about 3.4 KB a node (28 MB for a page of 1,000 buttons). With
-                // no node left, as when an app kept with no window has closed it, the map starts
-                // again empty (T541).
+                // shown. With no node left, as when an app kept with no window has closed it, the
+                // map starts again empty (T541).
                 if self.nodes.is_empty() {
                     self.nodes = HashMap::new();
                 }
