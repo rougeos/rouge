@@ -192,7 +192,8 @@ mod tests {
         for (last, is_answer) in [("wait", false), (ANSWERS, true)] {
             let (said, pid, took) = by("left", &format!("set -m; sleep 300 & echo $! > \"$0.pid\"\n{last}"));
             assert!(is_alive(&pid), "{last}: it did not leave the group, so this shows nothing");
-            let _ = Command::new("kill").args(["-9", &pid]).status();
+            // SAFETY: a number and a signal; the process was there just now.
+            unsafe { libc::kill(pid.parse().unwrap(), libc::SIGKILL) };
             assert_eq!(matches!(said, Said::Answer(_)), is_answer, "{said:?}");
             assert!(took < Duration::from_secs(3), "{last}: {took:?}");
         }

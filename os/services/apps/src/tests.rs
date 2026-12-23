@@ -32,7 +32,9 @@ fn root() -> &'static Path {
         std::fs::create_dir_all(dir.join("none")).unwrap();
         // With no language Flatpak fetches every translation. Set before
         // any test calls the library: each starts here.
-        std::env::set_var("LANG", "en_US.UTF-8");
+        // LC_ALL, which BuildStream sets, is stronger than LANG.
+        std::env::set_var("LC_ALL", "en_US.UTF-8");
+        std::env::remove_var("LANGUAGE");
         // Gone when the tests end; gpg's agent ends with its folder.
         extern "C" fn clear() {
             let _ = std::fs::remove_dir_all(root());
