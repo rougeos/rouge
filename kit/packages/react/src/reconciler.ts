@@ -675,6 +675,12 @@ export function addKeyListener(fn: (e: KeyPress) => void): () => void {
   return () => keyListeners.delete(fn);
 }
 
+/** Hands a key that an element took on to the window, as if the element had not taken it: for a
+ *  key it wants only at times (a list's Space, which is type-select's while a name is typed). */
+export function passKey(e: KeyPress) {
+  for (const l of [...keyListeners]) l(e);
+}
+
 // Events where only the latest value counts, merged while the app is behind (T119; docs/
 // protocol.md, "Merged events"): a drag's moves (`track` with phase `move`; the press, the
 // release and a cancel are never merged), the pointer over a node (`pointer`) and a scroll
@@ -773,7 +779,7 @@ function handle(m: any, traced = false) {
     const at = wall();
     try {
       const e: KeyPress = { key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl };
-      for (const l of [...keyListeners]) l(e);
+      passKey(e);
       if (timingInputs()) tracer().event = { t: "key", at, handlerEnd: wall() };
     } catch (e) {
       log("[react] key handler error", (e as Error)?.stack ?? e);

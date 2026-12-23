@@ -29,6 +29,14 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. Space reaches the window's commands from a focused table or list** (T102). Until now it
+  was dropped: a command bound to Space did nothing while a list had the focus. While a name is
+  being typed (type-select), Space is a part of the name, so "my report" finds that file; a second
+  after the last letter, or after an arrow or a press on a row, it is the window's again.
+  - **Note** for a table with an `onKeyDown` of its own: it now sees Space too, before the table does.
+  - `passKey(e)` of `@rouge-kit/react` is the call behind it, for an app's own element that takes a
+    key only at times.
+
 - **New. The standard motion: six purposes as classes, each a spring with no bounce** (T291,
   D229; [motion.md](motion.md)). Something that moves names what it is doing and takes its class,
   the same in TSX and in Rust's `tiwi!`:

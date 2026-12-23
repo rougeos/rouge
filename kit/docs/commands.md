@@ -268,6 +268,11 @@ How a key reaches the registry:
    its keys with every modifier, so Command-Up in a focused sidebar moved the sidebar's selection
    instead of going to the enclosing folder; `props::claims_key` in the core now decides, and the
    check `files.commands-mod-up-in-sidebar` proves it.
+   - **Space** is a case of its own: the renderer keeps it for pressing the focused control, and
+     drops it when that element has no press and does not claim it. So a list and a table claim
+     Space, give it to type-select while a name is being typed (within a second of its last
+     letter), and otherwise hand it on to the window with `passKey`, where it reaches the commands
+     (Quick Look). A focused element of an app's own that should let Space through does the same.
 3. What no element used is the window's `key` event. `CommandWindow` gives it to the registry:
    every binding whose stroke matches and whose command has a handler is collected; one is run and
    the key is consumed; more than one is a `key-conflict` error and nothing runs; none, and the key
