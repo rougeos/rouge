@@ -701,7 +701,9 @@ shares no build with the renderer.
   does. In that frame the client's surface shows nothing and what is behind it shows; from the
   next, the client is gone. A failure outside any element's draw, or a second one, is dropped as
   above. A frame with nothing wrong pays for a list of the elements as they are drawn and for
-  noting which one is being drawn. The frame log counts these frames (`spared`), and the log says
+  noting which one is being drawn: not measurable (whole frames of eight windows, medians of
+  200, as they are and watched: 0.094 and 0.093 ms on the CPU painter, 1.208 and 1.206 ms on
+  OpenGL ES, the check's `unreadable` step). The frame log counts these frames (`spared`), and the log says
   so at first and then at each power of two. A frame with nothing to draw is paced at the output's
   rate, so a client that commits without damage cannot make the compositor spin. A surface shown
   nowhere (covered) gets its frame callbacks once a second, also on an idle screen. A surface's

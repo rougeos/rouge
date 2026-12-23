@@ -11456,7 +11456,7 @@ STEP_SECONDS = {
     # T431: not yet measured on a runner.
     "desktop_corners": (8, 10),
     # T588: not yet measured; a hundred rounds of a client each.
-    "unreadable": (30, 30),
+    "unreadable": (43, 24),
     "focus_feed": (8, 8),
     # T560: 2.1 s pixman, 2.1 s gles on run 51150798927.
     "desktop_press": (3, 3),
