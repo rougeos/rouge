@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T13:36Z
+updated: 2026-12-23T14:11Z
 ---
 
 ## Goal
@@ -102,3 +102,7 @@ What it brings: no window is shown before its first content (T590), the blur beh
   - G3 failed, by the test's own reading. The shell's prompt came late on the serial console and stood in front of the next answer, so the test read a key named '$ sid' and found no session. The recorded evidence shows the session right (c3, seat0, tty8, active).
   - Fixed in the shared helper (os/tools/vmtest.py), with tests of the rule; every VM test reads through it. Pushed with the graphics group named.
   - Files' first frame in that run, on a slower machine: 678, 726 and 782 ms.
+- 2026-12-23T14:11Z Run 51345535313 (209b32767, graphics group): green, G1 to G11. With run 51338353759, A to C are seen green on this branch, except for the first frame, which is recorded and not judged.
+  - Files' first frame in that run: 801, 839 and 852 ms, the slowest machine so far; the driver again.
+  - The branch conflicts with main in one file now, os/tests/integrity.py.
+  - Not run on the newest commit: the other test groups and aarch64. The full run comes with Kit's next pin (T766), with OOMPolicy beside it.

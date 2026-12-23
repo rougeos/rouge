@@ -5,7 +5,7 @@ status: in-progress
 owner: OS agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T13:45Z
+updated: 2026-12-23T14:12Z
 parent: T682
 ---
 
@@ -71,3 +71,6 @@ Apply this to image apps and Flatpaks. Coordinate with T657 on private temporary
   - The machine's answer after the cut is right on the console: rule_gap 0, nothing held, and the update then staged.
   - The test did not read it: the shell's prompt landed on the same line as the answer ("$ {..."), and space() in os/tests/updates.py takes only a line that starts with "{". A race of the test's own.
   - A fix would be one line there. Not made: the coordinator decides.
+- 2026-12-23T14:10Z Run 51336568710 ended, 78.6 minutes: every job green but updates MS (R3, the test's own race, above). Reported to the coordinator.
+- 2026-12-23T14:12Z Coordinator: run 51336568710 read. Every job is green but one test, R3 (a power cut while room is taken back). Its evidence shows the system right and the test wrong: the answer stood on the console behind the shell's prompt, with nothing held and the data identical, and the update was then prepared. The line reader is repaired in the merge.
+  - Merged into main with the spec text. Two test files met changes that had landed since; both sides are kept.
