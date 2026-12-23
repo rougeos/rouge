@@ -984,7 +984,8 @@ def t_back(works, left, later, order_tags=()):
              "B5": ["back", "later taken", "still set aside", "record closed", "kept", "dropped"],
              "B6": ["restart", "noticed", "skipped", "kept"]}
     if order_tags:
-        parts["B7"] = ["versioned", "older: auto", "older: by hand", "later taken", "later runs"]
+        parts["B7"] = ["versioned", "older: auto", "older: by hand", "later taken", "later runs", "named: kept",
+                       "named: older"]
     V = Verdicts(parts)
     tid = "B"
     m = Machine(tid, overlay(tid))
@@ -1140,7 +1141,7 @@ def t_back(works, left, later, order_tags=()):
                f"back to {works}), skips it and stages nothing; the record holds after one more restart"),
     }
     if order_tags:
-        xt, ot, nt = order_tags
+        xt, ot, nt, mt = order_tags
         titles["B7"] = ("Versions in order: an older version is never taken, a later one is",
                         f"follow -> {xt} (a version; {works}, which runs, has none): `rouge-update --auto` stages it, it runs "
                         f"after a restart with its number shown, and {later}, set aside and unversioned, is closed (a later "
@@ -1148,7 +1149,11 @@ def t_back(works, left, later, order_tags=()):
                         f"it is older, stages nothing; by hand exits 0, says it is older than the version this computer runs, "
                         f"with both numbers, asks nothing, names no updater command, asks no room, stages nothing; follow -> "
                         f"{nt} (later): `--auto` stages it, `status --json` says an update waits and that after the restart "
-                        f"{nt} runs and {xt} is kept; after the restart {nt} runs with its number, {xt} kept")
+                        f"{nt} runs and {xt} is kept; after the restart {nt} runs with its number, {xt} kept. Then by "
+                        f"hand under their own tags (not ordered by number, the coordinator's ruling): `--to` {xt}, the "
+                        f"version kept, stages nothing and says `back` starts it; `--to` {mt} (older than {nt}, not on the "
+                        f"disk) is staged, with one sentence saying it is older, both numbers, and that it is taken because "
+                        f"it was named")
     for t, (title, crit) in titles.items():
         record(t, title, crit, "pass" if V.passed(t) else "fail", "\n".join(V.ev[t]), **(extra if t == "B4" else {}))
 
@@ -1157,9 +1162,13 @@ def t_order(v, V, tags, works, set_aside):
     """B7 (task T265, stage B), on t_back's machine after B6 (WORKS runs,
     unversioned; SET_ASIDE is set aside and kept): the name the machine
     follows moves to X (a version), then to OLDER (older than X, not on the
-    disk), then to NEWER (later than X)."""
-    xt, ot, nt = tags
-    (xd, od, nd), (xv, ov, nv) = [layout_blobs(t)[0] for t in tags], [label_of(t) for t in tags]
+    disk), then to NEWER (later than X). Then, by hand, `--to` names under
+    their own tag (versions are ordered only within the name followed, the
+    coordinator's ruling): X, now the version kept, is answered by digest
+    (back starts it), and NAMED (older than NEWER, not on the disk) is staged
+    with one sentence saying it is older."""
+    xt, ot, nt, mt = tags
+    (xd, od, nd, md), (xv, ov, nv, mv) = [layout_blobs(t)[0] for t in tags], [label_of(t) for t in tags]
     ev = V.ev["B7"]
     V.note("B7", "versioned", rouge_version.compare(ov, xv) < 0 < rouge_version.compare(nv, xv),
            f"{xt} is {xd} ({xv}), {ot} is {od} ({ov}), {nt} is {nd} ({nv})")
@@ -1203,6 +1212,16 @@ def t_order(v, V, tags, works, set_aside):
     st = update_status(v)
     V.note("B7", "later runs", ok and image_digest(v) == nd and versions_shown(v)[0] == nv and kept_of(st) == xd,
            f"after the restart: runs {image_digest(v)}, shown as {versions_shown(v)[0]}, kept {kept_of(st)}")
+    rc, out = v.run(f"rouge-update --to {REGISTRY}/rouge-test:{xt} 2>&1", timeout=600)
+    V.note("B7", "named: kept", rc == 0 and "rouge-update back" in out and "older" not in out and not staged_image(v),
+           f"rouge-update --to {REGISTRY}/rouge-test:{xt} ({xv}, the version kept): status {rc}, staged "
+           f"{staged_image(v) or 'nothing'}\n{out}")
+    rc, out = v.run(f"(rouge-update --to {REGISTRY}/rouge-test:{mt} 2>&1 | tail -6; exit ${{PIPESTATUS[0]}})", timeout=3600)
+    said = [x for x in out.splitlines() if "taken because it was named" in x]
+    V.note("B7", "named: older", rc == 0 and staged_image(v) == md and len(said) == 1 and mv in said[0] and nv in said[0]
+           and "?" not in said[0],
+           f"rouge-update --to {REGISTRY}/rouge-test:{mt} ({mv}, older than {nv}, not on the disk): status {rc}, staged "
+           f"{staged_image(v) or 'nothing'}\n{out}")
 
 
 # -- power cuts on bootc's writes to the EFI partition (task T270) -------------
@@ -1880,9 +1899,10 @@ def main():
     ap.add_argument("--install", action="store_true", help="I1 to I3: rouge-install (task T214)")
     ap.add_argument("--room", default="", metavar="TAG1,TAG2,TAG3", help="R1 to R3: room for an update (task T262)")
     ap.add_argument("--back", default="", metavar="WORKS,LEFT,LATER", help="B1 to B6: after going back (task T265); three tags of the layout")
-    ap.add_argument("--order", default="", metavar="X,OLDER,NEWER",
-                    help="B7: versions in order (task T265, stage B), after B6 on its machine (needs --back); three tags "
-                         "whose images carry versions, OLDER's older than X's, NEWER's later")
+    ap.add_argument("--order", default="", metavar="X,OLDER,NEWER,NAMED",
+                    help="B7: versions in order (task T265, stage B), after B6 on its machine (needs --back); four tags "
+                         "whose images carry versions, OLDER's older than X's, NEWER's later, NAMED's older than NEWER's "
+                         "with files not on the disk then")
     ap.add_argument("--cuts", default="", metavar="A,B,C",
                     help="P: power cuts after switch, rollback and in the finalize (A, B and C cuts; task T270). "
                          "Needs the tag ours in the layout")

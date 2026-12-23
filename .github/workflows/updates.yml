@@ -231,10 +231,11 @@ jobs:
         fi
         if [ "$PART" = B ]; then
           # B7 (task T265, stage B): made-up versions on images with the files
-          # of two and of A, which the disk no longer holds by then: v20 (the
-          # version the machine moves to), v10 (older), v30 (later). Only the
+          # of two, A and ours, which the disk no longer holds by then: v20
+          # (the version the machine moves to), v10 (older), v30 (later), and
+          # v15 (older than v30, named by hand with --to at the end). Only the
           # config and manifest differ from their source (a label).
-          for spec in two:v20:1.20000101.20 a:v10:1.20000101.10 a:v30:1.20000101.30; do
+          for spec in two:v20:1.20000101.20 a:v10:1.20000101.10 a:v30:1.20000101.30 ours:v15:1.20000101.15; do
             IFS=: read -r src tag ver <<< "$spec"
             skopeo copy -q oci:/var/tmp/registry:$src oci:/var/tmp/oci/$tag-reg
             python3 os/tests/make-variant.py /var/tmp/oci/$tag-reg /var/tmp/oci/$tag \
@@ -266,8 +267,9 @@ jobs:
           # After going back (task T265): the tag the machine follows moves
           # to ours (the version that works), two (the one gone back from),
           # then a (a later one: A's image, gone from the disk by then); B7
-          # then moves it to v20, v10 (older) and v30 (later).
-          args=(--back ours,two,a --order v20,v10,v30)
+          # then moves it to v20, v10 (older) and v30 (later), and names v15
+          # by hand with --to.
+          args=(--back ours,two,a --order v20,v10,v30,v15)
         else
           args=()
           [ "$MEASURE" = true ] && args+=(--measure ours,kernel)
@@ -319,7 +321,16 @@ jobs:
         PARTS: ${{ inputs.parts }}
       run: |
         mkdir -p out/results out/parts
-        for d in parts/report-updates-x86_64-*; do cp -r "$d" "out/parts/${d#parts/report-updates-x86_64-}"; done
+        # Several reports come in a folder each; a single one (one part named
+        # by hand) is put by download-artifact straight into parts/ (run
+        # 51241071936), and its part is read from the part.txt it carries.
+        for d in parts/report-updates-x86_64-*; do
+          [ -d "$d" ] && cp -r "$d" "out/parts/${d#parts/report-updates-x86_64-}"
+        done
+        if [ -f parts/part.txt ]; then
+          p=$(sed -n 's/^part=//p' parts/part.txt)
+          [ -n "$p" ] && mkdir -p "out/parts/$p" && cp -r parts/. "out/parts/$p/"
+        fi
         want="S-ABCA S-ABCA-same-manifest S-ABA I1 I2 I3 P-b P-c P-a B1 B2 B3 B4 B5 B6 B7"
         [ "$MEASURE" = true ] && want="M-ours M-kernel $want"
         [ "$FAIL" = true ] && want="F-hang F-noroot $want"

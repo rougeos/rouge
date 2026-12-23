@@ -989,11 +989,14 @@ def decide(form, names, dep, aside, same_name, new=None, also=()):
                           refuses to stage it ("Target image has the same
                           fs-verity digest as the existing ... deployment",
                           bootc 1.17.6).
-      by its number       (`new`: its version; by_order) another build of a
-                          version set aside: as set aside. Older than the
+      by its number       (`new`: its version; by_order; only for the name
+                          the machine follows, `same_name`) another build of
+                          a version set aside: as set aside. Older than the
                           version that runs: not taken, by either form. The
                           same number under another digest: not taken, unless
-                          both files digests are known and differ.
+                          both files digests are known and differ. --to
+                          another name is not ordered (named_older says
+                          when it is older, and it is staged).
       anything else       a later version: staged (rule 4).
 
     Versions are ordered by rouge_version.compare (D194): a text that is
@@ -1031,9 +1034,28 @@ def decide(form, names, dep, aside, same_name, new=None, also=()):
             return 0, f"rouge-update: nothing to update: {it} has the same files as the version this computer {does}, {label(x)}"
         return 0, (f"This computer already {does} the files of this version ({it}): they are those of {label(x)}; "
                    f"there is nothing to update.")
-    if new is not None and not names & {r, s}:
+    # Versions are put in order within the name the machine follows (the
+    # coordinator's ruling, T265 stage B): --to another name is a deliberate
+    # choice of another line of images, whose numbers need not compare with
+    # these (a branch's count of commits against main's), so by_order does
+    # not apply to it; named_older() says when it is older, before staging.
+    if new is not None and same_name and not names & {r, s}:
         return by_order(form, new, dep, asides, aside)
     return None
+
+
+def named_older(new, dep):
+    """--to a name other than the one followed (decide went on): one
+    sentence when what it gives is older by number than the version that
+    runs, else None. Nothing is asked: it was named."""
+    running = dep.get("running")
+    if running is None or new is None or not new.get("read", True):
+        return None
+    o = order(new.get("version"), running.get("version"))
+    if o is None or o >= 0:
+        return None
+    return (f"This version, {label(new)}, is older than the version this computer runs, {label(running)}; "
+            f"it is taken because it was named.")
 
 
 def by_order(form, new, dep, asides, aside=None):
@@ -1099,6 +1121,10 @@ def step_new(c):
                   c["record"].get("also_set_aside", ()))
     if said:
         raise Stop(*said)
+    if not c["same_name"]:
+        older = named_older(c.get("new"), c["dep"])
+        if older:
+            print(older, flush=True)
 
 
 # -- step 3: the room ---------------------------------------------------------
@@ -2825,8 +2851,6 @@ def self_test_order(check, stops):
           and V7 in got("hand", new(C, V7), runs9)[1] and V9 in got("hand", new(C, V7), runs9)[1]
           and "Nothing was installed" in got("hand", new(C, V7), runs9)[1])
     check("T265B order: ... --auto says it in one line, exit 0", lambda: "older" in got("auto", new(C, V7), runs9)[1])
-    check("T265B order: ... and by another name (--to) as well",
-          lambda: (decide("hand", {C}, runs9, None, False, new(C, V7)) or (None,))[0] == 0)
     check("T265B order: the version that runs is unversioned (an image from before versions): a version is later",
           lambda: taken(new(C, V5), dep(v(A, "0.1"), k=v(B))) and taken(new(C, V5), dep(v(A, None), k=v(B))))
     check("T265B order: what the name gives is unversioned, the version that runs is one: older, not taken",
@@ -2856,6 +2880,48 @@ def self_test_order(check, stops):
           lambda: taken(new(C, V7), dep(v(A, V5), s=v(D, V9), k=v(B, V5))))
     check("T265B order: another name for the version that runs: still goes to bootc (a change of name only)",
           lambda: decide("hand", {A}, runs5, None, False, new(A, V5)) is None)
+
+    # -- --to a name other than the one followed (the coordinator's ruling):
+    # not ordered by number; everything by digest still applies --
+    def to(n, d, x=None, also=()):
+        return decide("hand", {n["digest"]}, d, x, False, n, also)
+    check("T265B --to: another name giving an older version: staged (not refused by number)",
+          lambda: to(new(C, V7), runs9) is None)
+    check("T265B --to: ... said in one sentence before staging, with both numbers, that it is taken because it was named",
+          lambda: named_older(new(C, V7), runs9) is not None and V7 in named_older(new(C, V7), runs9)
+          and V9 in named_older(new(C, V7), runs9) and "taken because it was named" in named_older(new(C, V7), runs9)
+          and "\n" not in named_older(new(C, V7), runs9) and "?" not in named_older(new(C, V7), runs9))
+    check("T265B --to: a later version, or both unversioned, or labels unread: nothing said",
+          lambda: named_older(new(C, V10), runs9) is None and named_older(new(C, "0.1"), dep(v(A, "0.1"))) is None
+          and named_older(new(C, None, read=False), runs9) is None)
+    check("T265B --to: an unversioned image while a version runs: staged, said older",
+          lambda: to(new(C, "0.1"), runs5) is None and "older" in named_older(new(C, "0.1"), runs5))
+    check("T265B --to: another build of the version that runs (its number): staged",
+          lambda: to(new(C, V5), runs5) is None)
+    check("T265B --to: another build of a version set aside, by number only: staged",
+          lambda: to(new(C, V9), dep(v(A, V5), k=v(B, V9)), aside(B, V9)) is None)
+    check("T265B --to: labels unreadable while a version runs: staged",
+          lambda: to(new(C, None, read=False), runs5) is None)
+    check("T265B --to: the version set aside, by digest: refused with its message",
+          lambda: "went back from this version" in to(new(B, V9), dep(v(A, V5), k=v(B, V9)), aside(B, V9))[1])
+    check("T265B --to: a version set aside before, by digest: refused",
+          lambda: (to(new(B, V9), dep(v(D, V7), k=v(A, V5)), aside(D, V7), (aside(B, V9),)) or (None,))[0] == 0)
+    check("T265B --to: the version kept: back starts it; the same files as the one that runs: nothing to update",
+          lambda: "rouge-update back" in to(new(B, V5), runs9)[1]
+          and "nothing to update" in to(new(C, V5, FA), dep(v(A, V9, FA)))[1])
+    check("T265B --to: the name already followed is ordered as a plain update (older refused)",
+          lambda: refused(new(C, V7), runs9))
+
+    def step_says():
+        import contextlib
+        import io
+        out = io.StringIO()
+        c = {"form": "hand", "names": {C}, "dep": runs9, "record": rec(), "same_name": False, "new": new(C, V7)}
+        with contextlib.redirect_stdout(out):
+            step_new(c)
+        c2 = dict(c, same_name=True)
+        return "taken because it was named" in out.getvalue() and stops(lambda: step_new(c2), 0)
+    check("T265B --to: step 2 says it and goes on; under the name followed it stops", step_says)
 
     # -- the version set aside: by digest first, then a rebuild of it --
     gone_back = dep(v(A, V5), k=v(B, V9))
