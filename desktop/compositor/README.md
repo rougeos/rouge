@@ -949,7 +949,8 @@ shares no build with the renderer.
   - A stop is for the app, not for a window: it holds for all of its windows and connections, and for
     what it starts while it runs, until the person allows the app again or the app has quit: none of its
     programs is connected, no sandbox of its is open, and nothing runs in the units it was seen in (16
-    of them are remembered). It outlives a restart of the piece.
+    of them are remembered). A unit whose control group the kernel says is empty has ended, also while
+    the group is still there, as a slice's may be. A stop outlives a restart of the piece.
   - One app has 64 surfaces that ask, at most; one more is not counted.
   - It is about the screen only. A closed lid and the person's own Sleep win, whatever an app asked.
 - **The control socket** is a development and test tool, off unless `--control` is given. It is

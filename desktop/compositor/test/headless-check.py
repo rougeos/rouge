@@ -1754,12 +1754,17 @@ def kept_awake(renderer, target, work):
         two.close()
         three.close()
         comes({}, False)
+        # (Nobody of it is connected, and the unit it started later runs still.)
+        again = window(cenv)
+        ok2, r4 = comes({TERM: True}, False)
+        again.close()
+        comes({}, False)
         unit_ends("app-org.example.Term-2.scope")
         unit("app-org.example.Term-3.scope/a")
         four = window(cenv)
         ok3, r3 = comes({TERM: False}, True)
-        check(ok and r2 == ({TERM: True}, False) and ok3,
-              f"{renderer}: the stop holds while one of its units runs: {r}, {r2}; with the last gone it has quit, and counts when it runs again: {r3} (T868)")
+        check(ok and r2 == ({TERM: True}, False) and ok2 and ok3,
+              f"{renderer}: the stop holds while one of its units runs: {r}, {r2}, {r4}; with the last gone it has quit, and counts when it runs again: {r3} (T868)")
         # What it makes and removes inside its unit is no end of it.
         say("stop", TERM)
         comes({TERM: True}, False)
