@@ -61,6 +61,7 @@ use smithay::reexports::{
 use smithay::wayland::{dmabuf::get_dmabuf, shm::with_buffer_contents};
 
 use crate::{
+    launched::Process,
     sandbox::App,
     state::{ClientState, Comp},
 };
@@ -391,9 +392,10 @@ fn take<S: Listening>(socket: &S, app: Option<&Arc<App>>, state: &mut Comp) -> i
             Err(e) if matches!(e.kind(), io::ErrorKind::ConnectionAborted | io::ErrorKind::Interrupted) => continue,
             Err(e) => return Err(e),
         };
+        let pid = pid_of(&stream);
         let key = match app {
             Some(app) => Key::of_app(app),
-            None => match pid_of(&stream) {
+            None => match pid {
                 Ok(pid) => state.peers.process(pid),
                 Err(e) => {
                     tracing::warn!("client: whose it is cannot be read ({e}): closed");
@@ -402,7 +404,10 @@ fn take<S: Listening>(socket: &S, app: Option<&Arc<App>>, state: &mut Comp) -> i
             },
         };
         let Some(peer) = state.peers.one_more(key) else { continue };
-        let data = ClientState { peer: Some(peer), app: app.cloned(), ..ClientState::default() };
+        // The process itself, in a sandbox or not: who started it is outside.
+        let process = pid.ok().map(Process::connected_now);
+        let asked = process.and_then(|p| state.started_for(p));
+        let data = ClientState { peer: Some(peer), app: app.cloned(), process, asked, ..ClientState::default() };
         if let Err(e) = state.dh.insert_client(stream, Arc::new(data)) {
             tracing::warn!("client: {e}");
         }

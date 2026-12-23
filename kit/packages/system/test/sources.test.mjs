@@ -2,7 +2,7 @@
 // never 0, and no battery is a value of its own. Run with Node's type stripping.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mediaPositionAt, player, power } from "../src/index.ts";
+import { apps, folders, mediaPositionAt, player, power, sound } from "../src/index.ts";
 
 test("a battery, read as the helper writes it", () => {
   assert.deepEqual(
@@ -60,5 +60,23 @@ test("the song's picture, whole or none", () => {
   assert.deepEqual(read(null), { player: undefined, track: undefined, pixels: undefined });
   for (const [side, text] of [[3, pixels], [1, pixels], [0, ""], [-2, pixels], [1.5, pixels], ["2", pixels], [2, pixels.slice(4)], [2, "!"], [2, 7], [1024, pixels]]) {
     assert.equal(read({ player: 3, track: 8, side, pixels: text }).pixels, undefined, JSON.stringify({ side, text }));
+  }
+});
+
+test("the names of the apps installed, by their ids, whatever the id", () => {
+  const read = (json) => apps.names.read(json, 0).names;
+  const names = read(JSON.parse('{"names":{"org.example.Notes":"Notes","__proto__":"Odd","bad":7,"none":null}}'));
+  assert.deepEqual([...names], [["org.example.Notes", "Notes"], ["__proto__", "Odd"]]);
+  for (const id of ["constructor", "toString", "bad", ""]) assert.equal(names.get(id), undefined, id);
+  for (const json of [null, undefined, 7, {}, { names: null }, { names: "x" }]) assert.equal(read(json).size, 0);
+});
+
+test("a source read in the app's own process shares its family with no other", () => {
+  // One family is one helper, or one such source: the second to be watched would never start.
+  const all = [apps, folders, player, power, sound].flatMap((group) => Object.values(group));
+  const own = all.filter((source) => "observe" in source);
+  assert.ok(own.length > 0);
+  for (const source of own) {
+    assert.deepEqual(all.filter((other) => other.family === source.family), [source], source.name);
   }
 });

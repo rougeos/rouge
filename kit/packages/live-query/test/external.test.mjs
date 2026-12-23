@@ -2,7 +2,8 @@
 // it has a reader, however long the other connection stays open and wherever among the checks a commit
 // lands, and nothing runs while nothing is written or nobody reads.
 // The clock is stopped and moved by the tests, so nothing they judge rests on the machine's speed. The
-// first ones use real files, processes and events; the others stand in for the watch.
+// first ones use real files, processes and events, and move it no faster than real time; the others
+// stand in for the watch.
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
@@ -69,20 +70,35 @@ const pass = (ms) => {
 /** Lets the checks after a write, or after the start of the watch, pass. */
 const settle = () => pass(10_000);
 
-/** Commits with `commit` once no check is left from before, so that only the system's word of the write
- *  can bring one; and waits for `isSeen`. The limit is only for giving up. */
+/** Commits to the database `file` with `commit` once no check is left from before, so that only the
+ *  system's word of the write can bring one; and waits for `isSeen`. The clock keeps to real time
+ *  meanwhile: a commit of another process can be read only once the disk has it, and a faster clock
+ *  would be through all the checks before a slow one. The limit is only for giving up. */
 const GIVE_UP_MS = 30_000;
-async function seen(commit, isSeen, what) {
+async function seen(file, commit, isSeen, what) {
   // On macOS a watch begins at the event loop's next turn.
   await new Promise((r) => setImmediate(() => setImmediate(r)));
   settle();
   commit();
-  const end = performance.now() + GIVE_UP_MS;
+  const start = performance.now();
+  let passed = 0;
   while (!isSeen()) {
-    assert.ok(performance.now() < end, `given up after ${GIVE_UP_MS / 1000} s waiting for ${what}`);
+    const now = Math.floor(performance.now() - start);
+    if (now > GIVE_UP_MS) {
+      assert.fail(`given up after ${GIVE_UP_MS / 1000} s waiting for ${what}; the file holds "${stored(file)}"`);
+    }
+    pass(now - passed);
+    passed = now;
     await new Promise((r) => setImmediate(r));
-    mock.timers.tick(1);
   }
+}
+
+/** The names in the database, read by a connection of its own. */
+function stored(file) {
+  const db = new DatabaseSync(file, { readOnly: true });
+  const names = db.prepare("SELECT name FROM items ORDER BY id").all().map((r) => r.name).join();
+  db.close();
+  return names;
 }
 
 function stopClock(t) {
@@ -103,17 +119,17 @@ test("commits by another process are seen while it keeps the database open", asy
   t.after(() => writer.kill());
   await once(writer, "message");
   for (const [name, all] of [["a", "a"], ["b", "a,b"], ["c", "a,b,c"]]) {
-    await seen(() => writer.send(name), () => list.names() === all, `${name}, the other process still open`);
+    await seen(file, () => writer.send(name), () => list.names() === all, `${name}, the other process still open`);
   }
   assert.equal(writer.exitCode, null);
 });
 
 test("commits by another connection of this process are seen while it stays open", async (t) => {
   stopClock(t);
-  const { read, insert } = followed(t);
+  const { file, read, insert } = followed(t);
   const list = read();
-  await seen(() => insert("a"), () => list.names() === "a", "a");
-  await seen(() => insert("b"), () => list.names() === "a,b", "b");
+  await seen(file, () => insert("a"), () => list.names() === "a", "a");
+  await seen(file, () => insert("b"), () => list.names() === "a,b", "b");
 });
 
 // The last connection to close deletes the log that is watched; the app's own is never the last.
@@ -122,11 +138,11 @@ test("the log stays the same one when the other connections close and come again
   const { file, other, read, insert } = followed(t);
   const list = read();
   const { ino } = fs.statSync(`${file}-wal`);
-  await seen(() => { insert("a"); other.close(); }, () => list.names() === "a", "a");
+  await seen(file, () => { insert("a"); other.close(); }, () => list.names() === "a", "a");
   const next = new DatabaseSync(file);
   t.after(() => next.close());
   next.exec("PRAGMA wal_checkpoint(TRUNCATE)");
-  await seen(() => insert("b", next), () => list.names() === "a,b", "a commit of a later connection");
+  await seen(file, () => insert("b", next), () => list.names() === "a,b", "a commit of a later connection");
   assert.equal(fs.statSync(`${file}-wal`).ino, ino);
 });
 

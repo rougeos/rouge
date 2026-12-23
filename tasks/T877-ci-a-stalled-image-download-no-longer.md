@@ -5,7 +5,7 @@ status: in-progress
 owner: os-artifacts
 area: os
 created: 2026-12-23
-updated: 2026-12-23T15:16Z
+updated: 2026-12-23T16:20Z
 ---
 
 ## Goal
@@ -24,9 +24,9 @@ What is wanted: one small tool of ours in place of the ready-made download step.
 
 ## Done when
 
-- [ ] A tool under os/tools with a self-test that needs no network: a stalled part, a cut part, a wrong checksum, a missing file
-- [ ] The base system's workflows use it for every image and disk they fetch, and a full run is green
-- [ ] The download times before and after are written here and in os/docs/ci.md
+- [x] A tool under os/tools with a self-test that needs no network: a stalled part, a cut part, a wrong checksum, a missing file
+- [x] The base system's workflows use it for every image and disk they fetch, and a full run is green
+- [x] The download times before and after are written here and in os/docs/ci.md
 - [ ] Kit is told, with what it would change in its own workflows
 
 ## Log
@@ -46,3 +46,19 @@ What is wanted: one small tool of ours in place of the ready-made download step.
 - 2026-12-23T15:16Z All eight base workflows fetch their images and disks with the tool; the reports stay on the ready-made step, with ten minutes at most. The run's plan job runs the self-test.
   - One permission added: the last job of layers-series may read Actions.
   - Main merged, and the full run is pushed with the dev image's rehearsal, so that the job that took 44 minutes is in it.
+- 2026-12-23T15:33Z Bottleneck seen tonight, for the weekly performance review: the owner's Mac had a load of 87 on ten cores at 15:32Z and its swap was nearly full.
+  - Eight short jobs of all areas waited for the one short slot, one of them 11 minutes.
+  - Downloads no longer take a slot. The desktop's short jobs move to hosted runners (T886).
+- 2026-12-23T16:17Z OS coordinator: the full run 51366433931 is green, and the change is read whole and accepted. It lands as soon as its text is written.
+  - Every image and disk that a test job fetches now comes over eight connections. One that stalls or trickles is left after 30 seconds and goes on from its last byte over a new one, and the file is checked before it is unpacked.
+- 2026-12-23T16:18Z checked: A tool under os/tools with a self-test that needs no network: a stalled part, a cut part, a wrong checksum, a missing file
+- 2026-12-23T16:18Z checked: The base system's workflows use it for every image and disk they fetch, and a full run is green
+- 2026-12-23T16:18Z checked: The download times before and after are written here and in os/docs/ci.md
+- 2026-12-23T16:18Z Before and after, from the full run 51366433931 against the two green runs of main before it, same jobs:
+  - The x86_64 TEST image, median of 19 jobs: 146 and 127 s before, 21 s now; the longest 376 and 401 s before, 41 s now.
+  - All images and disks of the 24 shared jobs, added up: 68 and 59 minutes before, 10 now.
+  - No part was started again in 36 fetches, 101 GB: the way out of a slow connection is shown by the self-test only.
+  - Not run on the branch: the fetch steps of lab, repro and layers-series.
+  - The text is in os/docs/ci.md, committed on the branch and not pushed. The note for Kit is drafted.
+- 2026-12-23T16:20Z OS coordinator: on main as 7519854a0. The reproducibility check's own workflow is left out: a change to it starts a check that cannot finish. It changes with T264.
+  - The note for Kit is sent. The first run on main that uses it decides whether this task is done.

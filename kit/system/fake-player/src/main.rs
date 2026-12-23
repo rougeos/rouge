@@ -36,6 +36,9 @@
 //! later, or never with no `announceAfter`; with `"isOnce":true` that one answer alone has it. `{"signalTrack":false}` leaves its track's id out of
 //! what it says on the bus, and only there; `{"newAtEachRead":true}` makes it another song at each
 //! read of its metadata, and says nothing of it.
+//! `{"speakAtEachRead":true}` says its state on the bus during each read of it, before the answer;
+//! `{"sayReads":true}` prints `fake-player: read` as each begins, held or not. `{"leave":true}`
+//! gives its name back and takes it again at once, on the same connection.
 //! After `ready` it says `fake-player: is :1.42 PID`, its unique name and its process.
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
@@ -72,6 +75,8 @@ struct State {
     at_read: Option<serde_json::Value>,
     is_track_unsaid: bool,
     is_new_at_each_read: bool,
+    is_speaking_at_each_read: bool,
+    is_saying_reads: bool,
     rate: serde_json::Value,
     /// Where it was, in microseconds, and when.
     position: i64,
@@ -236,6 +241,18 @@ impl Player {
     }
     #[zbus(property)]
     async fn playback_status(&self) -> String {
+        let (is_speaking, is_said) = {
+            let s = self.0.lock().unwrap();
+            (s.is_speaking_at_each_read, s.is_saying_reads)
+        };
+        if is_said {
+            say("fake-player: read");
+        }
+        if is_speaking {
+            // The loop's signal goes out while this waits.
+            let _ = self.1.send(None);
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
         let mut hold = self.2.clone();
         while *hold.borrow_and_update() {
             if hold.changed().await.is_err() {
@@ -346,6 +363,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         at_read: None,
         is_track_unsaid: false,
         is_new_at_each_read: false,
+        is_speaking_at_each_read: false,
+        is_saying_reads: false,
         rate: serde_json::json!(1.0),
         position: 0,
         since: Instant::now(),
@@ -438,8 +457,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 say("fake-player: flooded");
                 continue;
             }
+            if change["leave"] == true {
+                let own = format!("{ROOT}.{name}");
+                conn.release_name(own.clone()).await?;
+                conn.request_name(own).await?;
+                say("fake-player: set");
+                continue;
+            }
             let (props, identity) = {
                 let mut s = state.lock().unwrap();
+                if let Some(v) = change.get("speakAtEachRead").and_then(|v| v.as_bool()) {
+                    s.is_speaking_at_each_read = v;
+                }
+                if let Some(v) = change.get("sayReads").and_then(|v| v.as_bool()) {
+                    s.is_saying_reads = v;
+                }
                 if let Some(v) = change.get("status").and_then(|v| v.as_str()) {
                     s.settle();
                     s.status = v.into();

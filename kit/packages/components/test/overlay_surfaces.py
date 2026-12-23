@@ -545,7 +545,11 @@ def run(work, surfaces, offsets):
         try:
             other.wait_first_frame(30)
             ow = wait_for(lambda: next((x for x in ask(ctl, {"cmd": "windows"}).get("windows", []) if x.get("mapped") and x["id"] != w["id"]), None), 10)
-            ask(ctl, {"cmd": "test_focus", "id": w["id"]})
+            # Ours the active window again, by a press where it has no control and the other does
+            # not lie (`test_focus` moves the keyboard alone, and the look follows the window's
+            # activated state: T593).
+            click(ctl, w["x"] + w["width"] / 2, w["y"] + w["height"] - 12)
+            wait_for(lambda: a.inspect.call("window").get("inactive") is False, 3)
             settle(a)
             # The other app's Behind button, where ours does not lie: its presses are counted.
             spot = None

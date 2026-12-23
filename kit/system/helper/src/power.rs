@@ -19,7 +19,6 @@
 //! family does. So an app started before the system bus, or while it is restarted, finds the
 //! battery by itself; once subscribed there is no clock any more.
 use std::collections::HashMap;
-use std::time::Duration;
 
 use futures_lite::StreamExt;
 use futures_lite::stream::Or;
@@ -28,6 +27,7 @@ use zbus::message::Type as MessageType;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 use zbus::{Connection, MatchRule, MessageStream};
 
+use crate::bus::{self, Failure, Tries};
 use crate::lines;
 
 const SERVICE: &str = "org.freedesktop.UPower";
@@ -39,32 +39,20 @@ const SOURCE: &str = "power.battery";
 /// UPower's device type for a battery (its documentation, `Device.Type`).
 const TYPE_BATTERY: u32 = 2;
 
-/// How long the bus has to answer the connection, and then the subscription.
-const START_LIMIT: Duration = Duration::from_secs(3);
-const FIRST_PAUSE: Duration = Duration::from_secs(1);
-const LAST_PAUSE: Duration = Duration::from_secs(60);
-
 type Events = Or<MessageStream, MessageStream>;
 
 /// Writes the source's state, and again at each change, for as long as the bus is there.
 pub async fn run() {
     let mut last = String::new();
-    let mut last_reason = String::new();
-    let mut pause = FIRST_PAUSE;
+    let mut tries = Tries::new("power");
     let (conn, mut events) = loop {
         match connect().await {
             Ok(connected) => break connected,
-            Err(Failure { state, reason }) => {
-                // Said once, however many tries it lasts.
-                if reason != last_reason {
-                    eprintln!("kit-system: power: {reason}; tried again until it is there");
-                    last_reason = reason;
-                }
-                send(&mut last, &json!({ "source": SOURCE, "state": state }));
+            Err(failure) => {
+                send(&mut last, &json!({ "source": SOURCE, "state": failure.state }));
+                tokio::time::sleep(tries.failed(failure)).await;
             }
         }
-        tokio::time::sleep(pause).await;
-        pause = (pause * 2).min(LAST_PAUSE);
     };
     loop {
         send(&mut last, &read(&conn).await);
@@ -86,27 +74,12 @@ fn send(last: &mut String, line: &Json) {
     }
 }
 
-/// Why a try at the start failed, and what the source says meanwhile.
-struct Failure {
-    state: &'static str,
-    reason: String,
-}
-
 /// One try: the system bus (where DBUS_SYSTEM_BUS_ADDRESS says, a private bus in the checks, else
-/// the system's), then the subscription on it. A bus that takes the connection and never answers
-/// is no bus.
+/// the system's), then the subscription on it.
 async fn connect() -> Result<(Connection, Events), Failure> {
-    let failure = |state, reason| Failure { state, reason };
-    let conn = match tokio::time::timeout(START_LIMIT, Connection::system()).await {
-        Ok(Ok(conn)) => conn,
-        Ok(Err(e)) => return Err(failure("noService", format!("no system bus: {e}"))),
-        Err(_) => return Err(failure("noService", "no system bus: it does not answer".into())),
-    };
-    match tokio::time::timeout(START_LIMIT, subscribe(&conn)).await {
-        Ok(Ok(events)) => Ok((conn, events)),
-        Ok(Err(e)) => Err(failure("unknown", format!("cannot subscribe: {e}"))),
-        Err(_) => Err(failure("unknown", "cannot subscribe: no answer".into())),
-    }
+    let conn = bus::connection("system bus", Connection::system()).await?;
+    let events = bus::step("subscribe", subscribe(&conn)).await?;
+    Ok((conn, events))
 }
 
 /// Every signal under the service's objects, and its name's changes of owner, in one stream.
