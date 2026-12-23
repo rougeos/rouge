@@ -8,7 +8,7 @@ import type { OpenFile } from "@rouge-kit/fs";
 import { t } from "@rouge-kit/intl";
 import type { DecodedImage } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useState, type FC } from "react";
+import { useRef, useState, type FC } from "react";
 import { OnMaterial } from "./material-context.ts";
 import { useInPreview } from "./preview.tsx";
 import { QuickLookContent } from "./quickLookContent.tsx";
@@ -86,8 +86,12 @@ const Panel = tiwi.view`
 export const QuickLook: FC<QuickLookProps> = props => {
   const { item, testID, onStep, onOpen, onClose } = props;
   const [isClosed, setIsClosed] = useState(false);
+  // At once, where the state is only known at the next render: a second Escape can come before it.
+  const hasClosed = useRef(false);
   const isPreview = useInPreview();
   const close = () => {
+    if (hasClosed.current) return;
+    hasClosed.current = true;
     setIsClosed(true);
     onClose();
   };

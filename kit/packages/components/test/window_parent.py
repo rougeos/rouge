@@ -35,6 +35,7 @@ FILES, ASKER = "com.rougeos.Files", "com.rougeos.test.Asker"
 KIT_SECTION = {"id": "com.rougeos.test.WindowParent", "runsWithoutWindow": True, "size": [420, 260], "titleBar": "hidden"}
 # Of the framework (crates/backend-rune/src/busy.rs) and of the fixture.
 LETS_GO_S, STUCK_S, LATER_S = 3.0, 6.0, 1.0
+TYPING_S = 1.0  # of the compositor (desktop/compositor/src/activation.rs, TYPING)
 ALONE = "a window is shown on its own"
 NOBODY = "wayland:" + "Z" * 32
 DOWN, SPACE, RETURN, ESCAPE = 108, 57, 28, 1  # as the kernel numbers the keys
@@ -437,18 +438,21 @@ def as_an_app_writes_it(files, session, asker, portal):
         still, early = stand(session, "one"), portal.answer(1, 0.1)
         key(ESCAPE)
         closed, said_so = becomes(session, "one", (False, False, False)), portal.answer(1)
-        check("window-parent.example.escape-one-at-a-time", bool(shown) and bool(dismissed) and all(still.values()) and not early and closed[0] and "Cancel" in json.dumps(said_so),
+        check("window-parent.example.escape-one-at-a-time", bool(shown) and bool(dismissed) and all(still.values()) and not early and closed[0] and bool(said_so) and said_so["body"][0] == "canceled",
               {"panel_shown": bool(shown), "panel_dismissed": bool(dismissed), "then": still, "answered_early": early, "after_the_second": closed[1], "answered": said_so})
         free = by_title(session, "one")
-        # The app goes on without a window, and is asked again.
+        # The app goes on without a window, and is asked again. Two plain keys within a second are typing to
+        # the compositor, Escape among them, and a dialog that opens then does not take the keyboard.
+        time.sleep(TYPING_S + 0.2)
         portal.choose(2, "Another", one["handle"])
         again = becomes(session, "one", (True, True, True))
+        has_keyboard = next(iter(dialogs(session)), {}).get("focused")
         a.inspect.idle()
         key(DOWN)
         key(RETURN)
         closed, said_so = becomes(session, "one", (False, False, False)), portal.answer(2)
-        check("window-parent.example.again", free["focused"] and again[0] and closed[0] and bool(said_so),
-              {"the_window_that_asked_has_the_keyboard": free["focused"], "again": again[1], "after_return": closed[1], "answered": said_so})
+        check("window-parent.example.again", free["focused"] and again[0] and has_keyboard and closed[0] and bool(said_so),
+              {"the_window_that_asked_has_the_keyboard": free["focused"], "again": again[1], "has_the_keyboard": has_keyboard, "after_return": closed[1], "answered": said_so})
     asker.close_window(one)
 
 

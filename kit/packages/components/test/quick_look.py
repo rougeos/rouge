@@ -17,7 +17,9 @@ quickLook.test.mjs; here is what only a window shows:
   - the picture drawn is the file's (its color, from the window's pixels);
   - dismissed and shown again at once, on the same item, the thumbnail is drawn again, whether its
     picture was still loading or on screen; stepping between two items with the same thumbnail
-    draws it for the second as well.
+    draws it for the second as well;
+  - in a window with a Cancel button, Escape goes from the top down, one thing at each: a menu or a
+    dialog over the panel, then the panel, then Cancel (T1070).
 
 Linux, in the headless session (tests/lib/session.sh).
   python3 quick_look.py"""
@@ -97,7 +99,10 @@ def run(a, work):
     check("quick-look.row-beside-takes-press", beside not in ("f3", None) and shown(), beside)
 
     key("Escape")
-    check("quick-look.escape-dismisses", wait_for(lambda: not shown()) and out(a, "said").endswith("close"), out(a, "said"))
+    dismissed = wait_for(lambda: not shown())
+    time.sleep(0.3)
+    # Once: the panel hears Escape as an overlay, and the same key is in the shortcut table.
+    check("quick-look.escape-dismisses", dismissed and out(a, "said").endswith("close") and out(a, "said").count("close") == 1, out(a, "said"))
     # Space alone would not tell: with no focus at all it still reaches the window's commands.
     key("Up")
     moved = wait_for(lambda: out(a, "selected") != beside)
@@ -208,6 +213,38 @@ def reopened(a, work):
     check("quick-look.picture-after-step", drawn, picture_color(a, work))
 
 
+def escapes(a, work):
+    """What each Escape does, and nothing beside it, in a window with a Cancel button."""
+    there = lambda id: find(a.tree(), id) is not None
+
+    def escape(gone, said):
+        # Long enough that what one Escape did too much is there to see.
+        key("Escape")
+        went = wait_for(lambda: not there(gone)) if gone else True
+        wait_for(lambda: out(a, "said") == said)
+        time.sleep(0.3)
+        return went and out(a, "said") == said
+
+    key("space")
+    wait_for(lambda: there("ql"))
+    panel = escape("ql", "close")
+    seen = out(a, "said")
+    check("quick-look.escape-panel-then-cancel", panel and escape(None, "close,cancel"), {"after_one": seen, "after_two": out(a, "said")})
+
+    key("space")
+    wait_for(lambda: there("ql"))
+    click(a, "menu")
+    opened = wait_for(lambda: there("menu-menu"))
+    menu = escape("menu-menu", "close,cancel") and there("ql")
+    check("quick-look.escape-menu-over-the-panel", bool(opened) and menu, {"opened": bool(opened), "panel": there("ql"), "said": out(a, "said")})
+    click(a, "ask")
+    opened = wait_for(lambda: there("dialog"))
+    dialog = escape("dialog", "close,cancel,dialog") and there("ql")
+    check("quick-look.escape-dialog-over-the-panel", bool(opened) and dialog, {"opened": bool(opened), "panel": there("ql"), "said": out(a, "said")})
+    down = escape("ql", "close,cancel,dialog,close") and escape(None, "close,cancel,dialog,close,cancel")
+    check("quick-look.escape-the-rest-of-the-way", down, out(a, "said"))
+
+
 def launched(check_app, env):
     work = tempfile.mkdtemp(prefix="kit-quick-look-")
     a = App(bundle=os.path.join(HERE, "app", "dist", "quick_look.mjs"), size="760x560", env={"QL_DIR": work, **env})
@@ -226,6 +263,7 @@ def main():
     for what in ("table", "list"):
         launched(lambda a, work, what=what: arrows(a, work, what), {"QL_FROM": what, "QL_START": "f3"})
     launched(run, {})
+    launched(escapes, {"QL_CANCEL": "1"})
     launched(reopened, {"QL_LATE": "3000", "QL_START": "f18"})
     print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))
     sys.exit(len(failures))
