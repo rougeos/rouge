@@ -2,6 +2,7 @@
 use std::time::Duration;
 
 use zbus::Connection;
+use zbus::message::Body;
 use zbus::zvariant::OwnedValue;
 
 use crate::process::Process;
@@ -19,6 +20,11 @@ pub struct Player {
 /// sends one of 6 MB is still shown, without it, and one that says more than this is not.
 pub const MAX_BODY: usize = 8 << 20;
 
+/// Asked before a player's message is taken apart, by the helper and by the picture's program.
+pub fn is_too_large(body: &Body) -> bool {
+    body.len() > MAX_BODY
+}
+
 /// How long the bus and the player have to answer, all together.
 const LIMIT: Duration = Duration::from_secs(2);
 
@@ -33,7 +39,7 @@ pub fn read(unique: &str) -> Option<Player> {
             .await
             .ok()?;
         let body = reply.body();
-        if body.len() > MAX_BODY {
+        if is_too_large(&body) {
             return None;
         }
         let metadata: OwnedValue = body.deserialize().ok()?;

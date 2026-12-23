@@ -114,10 +114,12 @@ def digest(kind, data, d=0x6c62272e07bb014262b821756295c58d):
 
 
 def wanted(track, title, address):
-    """What a request asks for: the song (its id, its title, no artist) and its picture's address."""
+    """What a request asks for: the song (its id, its title, no artist, album or address) and its picture's address."""
     song = digest(b"s", f"/org/mpris/MediaPlayer2/Track/{track}".encode())
     song = digest(b"-", b"", song) if title is None else digest(b"s", title.encode(), song)
-    return f"{digest(b'-', b'', song):032x}{digest(b's', address.encode()):032x}"
+    for _ in ("artist", "album", "url"):
+        song = digest(b"-", b"", song)
+    return f"{song:032x}{digest(b's', address.encode()):032x}"
 
 
 class Fake:
@@ -642,6 +644,14 @@ try:
     is_ = ask(player, "")
     report(is_ == ("changed", 0), "another-song.no-address-now", str(is_))
 
+    # A player that says more than any does (9 MB of title): not opened, so not even another song.
+    player.tell({"title": "x" * 9_000_000})
+    run = Run(f"{player.unique} {wanted(player.track, 'Now', inside(b'ok N'))}\n".encode())
+    got, status = run.answer()
+    printed.append(run.printed)
+    report((got, status) == (b"none\n", 0), "says-too-much", f"{got[:40]}, status {status}")
+    player.names(inside(b"ok N"))
+
     # Requests that are not one.
     some = b"0" * 64
     for name, request, least, most in [
@@ -744,6 +754,10 @@ try:
         ("address", lambda i: {"artUrl": inside(b"ok %d" % i)}, 14, True),
         ("song", lambda i: {"title": f"S{i}", "artUrl": inside(b"ok %d" % (i % 10))}, 8, False),
     ]:
+        # To a helper of its own, whose places are its own.
+        helper.end()
+        helper = Helper()
+        helper.watch("player.artwork")
         n, since = len(service.starts), time.monotonic()
         for i in range(seconds * 10):
             player.tell(change(i))
@@ -754,7 +768,23 @@ try:
     last = f"S{8 * 10 - 1}"
     report(helper.shows(last, "9", 3), "asked.then-the-latest", f"{helper.took * 1000:.0f} ms after the last change")
 
-    # Answers that are not whole; to a new helper, whose minute is its own.
+    # One that goes on so has twenty places, which come back one every three seconds: its last song
+    # has the next of them, and another's picture comes at once.
+    for i in range(270):
+        last = f"T{i}"
+        player.tell({"title": last, "artUrl": inside(b"ok %d" % (i % 10))})
+        helper.until(lambda: False, 0.1)
+    is_served, took = helper.shows(last, "9", 4), helper.took
+    got, most = len(service.starts) - n, 21 + int((time.monotonic() - since) / 3)
+    report(is_served and most - 3 <= got <= most, "asked.limit-long", f"{got} runs, at most {most}; the last song's after {took * 1000:.0f} ms")
+    other = Fake("other")
+    other.tell({"title": "Other", "status": "Playing", "artUrl": inside(b"ok O")})
+    is_ = helper.shows("Other", "O")
+    report(is_ and helper.took < 1, "asked.one-leaves-the-others-some", f"{helper.took * 1000:.0f} ms")
+    other.proc.stdin.close()
+    other.proc.wait(5)
+
+    # Answers that are not whole; to a new helper, whose places are its own.
     helper.end()
     helper = Helper()
     helper.watch("player.artwork")
