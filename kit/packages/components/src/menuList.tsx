@@ -168,8 +168,10 @@ const Surface = tiwi.view`
   shadow-menu
 `;
 
-// The rows' column, which takes the keys. The highlighted row shows where they are, so it draws no
-// ring (focus.ts, NO_FOCUS_RING): without the class the renderer's own went around the whole menu.
+// The rows' column, which takes the keys. It is the menu for a screen reader, not the surface around
+// it: with a group between a menu and its rows, VoiceOver's own press does nothing on a row (T535).
+// The highlighted row shows where the keys are, so it draws no ring (focus.ts, NO_FOCUS_RING):
+// without the class the renderer's own went around the whole menu.
 const Rows = tiwi.view`
   flex
   flex-col
@@ -501,12 +503,12 @@ export const MenuList: FC<MenuListProps> = props => {
       overlay={isPreview ? { ...overlay, modal: false } : overlay}
       onDismiss={overlay.modal ? onClose : undefined}
       onPointerMove={onMove}
-      role={role}
-      aria-label={label}
       testID={testID}
       style={minWidth ? { min_w: minWidth } : undefined}
     >
       <Rows
+        role={role}
+        aria-label={label}
         focusable={!keysTo}
         aria-activedescendant={hi !== null && !itemOf(hi)?.isDisabled ? `${lk}-${hi}` : undefined}
         keys={keysTo ? undefined : ["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End", "Enter", " ", "Escape", "Tab", "*"]}
