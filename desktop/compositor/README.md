@@ -1436,8 +1436,9 @@ keeps its frames, a shell piece that ended is started again, and a client that c
 has its window once there is room; and the same with no descriptor to be had at all. And what
 clients' buffers hold (step `buffers_held`), with a limit of 4,096: a client that keeps 1,500 pools
 is let be; one that goes on past the ceiling, with pools or with buffers whose pool it destroyed, is
-disconnected and told so, while the other windows stay and a new one opens. Buffers from the graphics
-card are not offered headless, so their count is not checked.
+disconnected and told so, while the other windows stay and a new one opens; and one that is quiet just
+under the ceiling is disconnected when a connection finds no room. Buffers from the graphics card are
+not offered headless, so their count is not checked.
 
 Then the session's `READY=1` (task T351, step `session_ready`), with `NOTIFY_SOCKET` a socket of
 the check's and `systemctl` a stand-in on `PATH` that writes down what it is asked: a shell process

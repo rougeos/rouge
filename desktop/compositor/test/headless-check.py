@@ -967,10 +967,25 @@ def buffers_held(renderer, target, work):
             r = first("frame 1000")
             check(101 in widths() and 110 + i in widths() and r == "done 1",
                   f"{renderer}: the first window is still there with its frames ({r}), and a new one opens: {widths()} (T609)")
+        # One that stops just short of the ceiling and is quiet, with nobody
+        # else asking anything: the next connections find no room.
+        near = CEILING - held() - 4
+        made, told = keep("pools", near)
+        quiet = keepers[-1].pid
+        keepers.append(subprocess.Popen([sys.executable, "-I", "-c", HOLDER, os.path.join(rt, name), "20"],
+                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True))
+        back = wait_for(lambda: 0 <= held() < base + 1600, 5)
+        text = open(os.path.join(rt, name + ".log"), errors="replace").read()
+        check((made, told) == (near, "-") and f"process {quiet}: its buffers hold" in text and bool(back),
+              f"{renderer}: one quiet with {made} pools is disconnected when a connection finds no room: {held()} descriptors after (T609)")
+        last = Probe(target, cenv)
+        probes.append(last)
+        last("toplevel 120 60 aa3355")
+        check(bool(wait_for(lambda: 120 in widths(), 5)), f"{renderer}: and the next client has its window: {widths()} (T609)")
         r = keepers[0].poll() is None and select.select([keepers[0].stdout], [], [], 0)[0] == []
         text = open(os.path.join(rt, name + ".log"), errors="replace").read()
         gone = re.findall(r"process (\d+): its buffers hold up to (\d+)", text)
-        check(r and str(keepers[0].pid) not in [p for p, _ in gone] and all(1024 <= int(n) <= CEILING + 8 for _, n in gone) and gone,
+        check(r and str(keepers[0].pid) not in [p for p, _ in gone] and all(1024 <= int(n) <= CEILING + 8 for _, n in gone) and len(gone) >= 3,
               f"{renderer}: the log names each, and not the client with 1,500: {gone} (T609)")
     finally:
         for p in keepers:

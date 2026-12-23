@@ -192,7 +192,9 @@ fn take(socket: &ListeningSocket, state: &mut Comp) -> io::Result<()> {
         // Asked before the accept, so that who cannot be taken stays in the
         // queue instead of being closed.
         if let Err(e) = room(state.peers.ceiling) {
-            relieve(state);
+            if relieve(state) {
+                clear_away(state);
+            }
             return Err(e);
         }
         let stream = match socket.accept() {
@@ -230,8 +232,9 @@ pub fn after_request(state: &mut Comp) {
 }
 
 /// Disconnects the process whose objects hold the most descriptors, if they
-/// hold a lot. The shell's pieces are ours and are not counted.
-fn relieve(state: &mut Comp) {
+/// hold a lot, and says whether it did. The shell's pieces are ours and are
+/// not counted.
+fn relieve(state: &mut Comp) -> bool {
     let handle = state.dh.backend_handle();
     let mut ids = Vec::new();
     handle.with_all_clients(|id| ids.push(id));
@@ -256,14 +259,25 @@ fn relieve(state: &mut Comp) {
         of.0 += n;
         of.1.extend(display);
     }
-    let Some((pid, (n, displays))) = held.into_iter().max_by_key(|(_, (n, _))| *n) else { return };
+    let Some((pid, (n, displays))) = held.into_iter().max_by_key(|(_, (n, _))| *n) else { return false };
     if n < A_LOT.max(state.peers.ceiling as usize / 16) {
-        return;
+        return false;
     }
     tracing::warn!("process {pid}: its buffers hold up to {n} descriptors, with {} in use in all: disconnected", state.peers.ceiling);
     let why = CString::new(format!("its buffers hold up to {n} descriptors")).unwrap_or_default();
     for display in displays {
         handle.post_error(display, NO_MEMORY, why.clone());
+    }
+    true
+}
+
+/// The library clears a disconnected client away, with what it held, when
+/// it next hears from any client. After a request it does so at once; from
+/// here it could be long, so a client that has gone already makes it hear.
+fn clear_away(state: &mut Comp) {
+    let pair = UnixStream::pair().and_then(|(ours, _)| state.dh.insert_client(ours, Arc::new(ClientState::default())));
+    if let Err(e) = pair {
+        tracing::warn!("the disconnected client is cleared away when another asks something: {e}");
     }
 }
 
