@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T18:48Z
+updated: 2026-12-22T21:05Z
 ---
 
 ## Goal
@@ -86,3 +86,5 @@ Lean: 1
   - Main is merged into the branch in its worktree (cf50e390, with the docs commit bc0634bd under it), local checks pass; not pushed. It gets one full run naming no job, started when main's x86_64 image job has saved its cache entries.
   - Decided by the coordinator: the os-release text (it still reads 'Rouge 0.1') is not changed on this branch; it changes files of the image and gets its own small task, to ride with another image change. D194's line on texts that are not versions is corrected at the merge: shown as unversioned and ordered lowest when read; refused only where a rule needs an order (T265)
 - 2026-12-22T18:48Z Coordinator: the full run before the merge is shared. An integration branch, base/next (d2eae6eb, local), holds main with three merges: this branch (cf50e390), the MIME cache (T564, ff7f18f4) and the desktop's menu bar pin (cee5fa24). Every local check passes on the combined tree (lab-tag, ci-plan, the harness, own-elements, the updater's and the version helper's self-tests, oci-labels, service-check, the variant check, the resolver's test). One full run naming no job, started when main's x86_64 image job has saved its cache entries; base/versions itself is not pushed again
+- 2026-12-22T19:05Z Coordinator: the os-release text ('Rouge 0.1') is its own task now, T568, so that this branch lands as tested; it rides with another image change
+- 2026-12-22T21:05Z Coordinator: waiting on a run, nothing to do on the task itself. The combined run (51143501673, base/next) has its aarch64 image and lint green; its x86_64 image job has been in its build step since 19:21Z, cold, expected to end near 22:40Z, with the test jobs after. The merge follows my reading of that run

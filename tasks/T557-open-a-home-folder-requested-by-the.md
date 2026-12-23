@@ -5,8 +5,8 @@ status: in-progress
 owner: Files lifetime agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T18:58Z
-blocked: The review is complete. The launch and refusal integration needs Kit T558. T552 activation is still under test and the generated window settings in T562 come first.
+updated: 2026-12-22T19:48Z
+blocked: Waiting for Kit T569 and T558 to integrate the checked folder requests into the real launcher. T562 is on main.
 parent: T117
 ---
 
@@ -39,3 +39,13 @@ Coordinate the request format, focus rules and limits with Kit T486. The visibil
 - 2026-12-22T18:58Z Kit accepted the CLI and desktop path checks, empty argument handling and focus on early refusals for T558. A folder outside Home can pass a type check and still be refused by Files. Flagged that later focus case separately.
 - 2026-12-22T18:58Z blocked: The review is complete. The launch and refusal integration needs Kit T558. T552 activation is still under test and the generated window settings in T562 come first.
 - 2026-12-22T18:58Z Kit confirmed that an early refusal by file type will leave focus alone. A later refusal by Files can still raise the window because delivery comes before the app checks the request. Keep the content and selection unchanged until Kit can wait for the handler before raising a window.
+- 2026-12-22T19:13Z unblocked: T552 is on main and T562 has a reviewed branch. The Home folder validation and first-window state checks can advance on their own while Kit resolves T569 and implements T558. Hold integration of the desktop declaration for T558.
+- 2026-12-22T19:14Z Started the internal pieces on a separate branch from 5ee194c5. Reusing FolderCache’s descriptor walk, watch and stamp checks. The saved row can take the validated relative path at insertion. No MIME declaration or launch wiring while T558 and T569 are pending.
+- 2026-12-22T19:15Z The first internal checks passed on isolated Linux. Folder requests now pin the listing for handoff, refuse invalid input, and use the existing descriptor walk to catch a warm ancestor replaced by a link. Aborting a pending read prevented a late result. A SQLite trigger rejected any intermediate Home insert and the direct requested path still opened and survived quit. No launch handler change.
+- 2026-12-22T19:16Z Signed local 1754e699 on kit/t557-files-open. All four source and test files matched their checksums on isolated Linux. Offline install, TypeScript, 32 Files tests and the production bundle passed. Covered Home itself, an unreadable listing, multiple paths, internal byte keys versus literal names, an oversized listing handoff, immediate close and quit, and unchanged existing selection.
+  - The checks exercise the Files cache and SQLite directly. Kit delivery, actual window history, focus and the compositor close race remain for integration. No manifest, launch callback or visual change.
+- 2026-12-22T19:16Z blocked: Waiting for Kit T558 and T569 and the T562 base before connecting folder requests and checking cold launch, activation and navigation in the running app.
+- 2026-12-22T19:17Z The coordinator reviewed the four-file change, signature and 32 passing tests at 1754e699. Home is the empty relative path and refusal is undefined. The caller needs to release the temporary cache subscription on cancellation or after the view subscribes.
+  - Keep the desktop declaration off until the Kit launch changes land. The tests here exercise storage and the folder cache. They do not yet prove delivery to the running app.
+- 2026-12-22T19:48Z The T562 prerequisite is on main at 9b431d416. The internal folder checks from 1754e699 remain local. Public requests still need T558 and the early-close handling in T569.
+- 2026-12-22T19:48Z blocked: Waiting for Kit T569 and T558 to integrate the checked folder requests into the real launcher. T562 is on main.

@@ -11,6 +11,10 @@
 //   panel       a panel above everything with keyboard="whileShown" and a field that prints what is
 //               typed in it ("shell-typed: TEXT" on standard error); unmounted when the state file
 //               says `{"panel": false}`
+//   regions     a top surface 300 high that reserves its first 28 points (reservedThickness) and
+//               takes the pointer by regions (T555): a strip 28 high along the top, which takes the
+//               pointer and counts presses (sr-bar, its label "pressed N"), and a box 120 by 60
+//               under it that draws but does not (sr-free, #2040c0); the rest is transparent
 //   inspect     a top bar 40 high (#c02040) whose content the inspect interface reads (T543): a text
 //               (si-clock, "12:34"), a button that counts presses (si-press, its label "pressed N"),
 //               and from the first press a square that fades in over 3 s (si-fader), mounted
@@ -100,6 +104,18 @@ const SmallButton = tiwi.view`
   bg-[#c0c0c0]
 `;
 
+const RegionStrip = tiwi.view`
+  w-full
+  h-[28px]
+  bg-[#c02040]
+`;
+
+const FreeBox = tiwi.view`
+  w-[120px]
+  h-[60px]
+  bg-[#2040c0]
+`;
+
 // A fade long enough that a check reads the surface while it plays.
 const Fader = tiwi.view`
   size-6
@@ -158,6 +174,17 @@ const InspectBar: FC = () => {
   );
 };
 
+const RegionsBar: FC = () => {
+  const [count, setCount] = useState(0);
+
+  return (
+    <ShellSurface name="regions-bar" level="aboveWindows" edge="top" isSpaceReserved thickness={300} reservedThickness={28} pointer="regions">
+      <RegionStrip testID="sr-bar" role="button" aria-label={`pressed ${count}`} onPress={() => setCount(c => c + 1)} takesPointer />
+      <FreeBox testID="sr-free" />
+    </ShellSurface>
+  );
+};
+
 const App: FC = () => {
   const state = useTestState();
   const barHeight = Number(state.barHeight ?? process.env.SHELL_TEST_BAR_HEIGHT ?? 28);
@@ -194,6 +221,8 @@ const App: FC = () => {
       );
     case "inspect":
       return <InspectBar />;
+    case "regions":
+      return <RegionsBar />;
     default:
       return <WindowPage />;
   }

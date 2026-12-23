@@ -6,7 +6,7 @@
   "license": "MIT",
   "description": "The desktop's painter: a shell process with nothing on screen that paints the pieces of every window's frame for the compositor",
   "kit": {
-    "id": "io.rouge.Painter",
+    "id": "com.rougeos.Painter",
     "name": "Painter",
     "hasWindow": false,
     "hasSurfaces": false

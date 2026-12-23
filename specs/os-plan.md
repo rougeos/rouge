@@ -91,6 +91,10 @@ With it, so that it cannot cost hours again: an image job that is cut by its tim
 
 Before the first app that declares the kinds of file it opens reaches an image (the desktop's T558): the desktop entries' MIME cache, which the image lacks, so that standard callers find an app for a kind (T564).
 
+After it, the base's part of the desktop's accepted design for default apps (T576): three readings on the first image that has the cache, sent to the desktop; then a lint line, the portal frontend's configuration and an image-wide defaults list, each when the desktop's step that needs it is built.
+
+The first app of ours in the image is Files (T519, with T518's start at sign-in), on a branch that is written and read and waits for main's cache; it carries the desktop's pin at its launch-unit fix (kit T579). After it, one pin of the desktop's elements takes together the desktop's ids under com.rougeos (kit T533, our T534), the menu bar's keys and the framework's system-values helper as an element (T571, its code on main since 2026-12-22). What os-release says now that 0.1 is not the version (T568) rides with another image change. A fetch of a crate source does not check its digest again when the crates are cached (T585): looked at with the next change to that plugin.
+
 Riding with changes that already run the tests they touch: the base's placeholder namespaces move to `com.rougeos` (the owner's answer for app ids, D227, applied to the base's service names too; T534).
 
 Waiting behind the bricks: what a sandbox reaches of the kernel (the kernel's log, modules loaded by opening a socket, the keyring), seen in the containers trial (T513).

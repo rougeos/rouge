@@ -552,7 +552,7 @@ name under `com.rougeos.Launch.` (`UnknownCaller`, `OtherUser`, `Sandboxed`, `To
 `/proc/<pid>/cgroup` (`0::`), as written, and a process with none (a system of v1 only) is
 `UnknownCaller`. A bus that gives `ProcessFD` (Linux 6.5, with dbus-broker 34 or dbus-daemon
 1.16): without it the app owns no name and says so in one line at its start. Paths in UTF-8: the
-app's interface is text, so a name that is not UTF-8 is refused (`BadPath`).
+app's interface is text, so a name that is not UTF-8 is refused (`NotText`, T558).
 
 **On the image, said exactly.** The forwarding start compares the owner with the unit only when the
 image ships the app's unit: when `/usr/lib/systemd/user/app-<id>.service` exists. That folder is
@@ -579,7 +579,8 @@ SystemdService=app-com.rougeos.Files.service
 
 # /usr/lib/systemd/user/app-com.rougeos.Files.service
 [Service]
-Type=exec
+Type=dbus
+BusName=com.rougeos.Files
 Slice=app.slice
 ExecStart=/usr/bin/kit-react start --app /usr/lib/rouge/apps/files --windowless
 # Only for an app that runs without a window: saves the launcher's one new start (step 1).
@@ -597,13 +598,24 @@ StartLimitIntervalSec=60
   to the stand-in's name started its unit, whose control group was
   `.../user@1000.service/app.slice/…`, and with `Exec=/bin/false` the bus did not start it by
   itself **(T512)**.
-- The unit is `Type=exec`, not `Type=dbus`: systemd stops a `Type=dbus` unit when its name goes,
-  and the app lets its name go at the start of `closing`, which must run to its end. So the unit is
-  active once the app's program has started, before the app owns its name; nothing waits on the
-  unit's being active. A caller reaches the app by its name, through the bus's service file,
-  whose start the bus holds until the name is owned; the launcher and the dock never use
-  `systemctl`, and a terminal's start through the unit (above) waits for the name, not the unit.
-  There is no `BusName=` either: with `Type=exec` it would only say what the name is.
+- The unit is `Type=dbus` with `BusName=` the app's id (T579, the kit coordinator, 2026-12-22,
+  from the base system's trials on the lab machine). It was `Type=exec` until then, so that the
+  manager would not stop the app as it let its name go at the start of `closing`. That left a gap:
+  a launch between the release and the exit found the unit still active, nothing started, and
+  the bus's start stayed pending two minutes, every launch meanwhile hanging with it. Under
+  `Type=dbus` the manager stops the app the moment its name goes and queues the next start
+  behind that stop, so the bus holds such a launch for the next process: 20 launches of 20
+  answered in the trial. The stop's signal is the closing already under way: its handlers run to
+  their end, and the process exits 0 (`closing.rs`). The unit counts as started once the name is
+  owned, which the app does before any of its code runs. From the gate's shutting, before the release,
+  every call is answered `Ending` at once, nothing of it judged, which the launcher sends again
+  (it was refused as refused until T558's second review, 2026-12-22: judging in the drain could
+  take 10 s against its bound of 100 ms). A start of the unit that finds its name held by a process outside
+  it (a development copy) says so in one line and ends with status 0: a failing status would have
+  the manager start it again until its start limit, and real launches would find the app locked
+  out for minutes after that copy has gone (the base system's reading, 2026-12-22). No session
+  bus, or a control group that cannot be read, stay failures: faults that repeat. A start through the unit asks the manager again while nobody holds the name, at most
+  every 200 ms.
   A quit ends the process with 0 and the unit is inactive, not restarted; a stop by the user
   manager (the end of the session, an update) runs `closing` with its reason (section 6).
 - The unit has no `@instance`: one process per app. Whether spec 32's naming takes a unit without

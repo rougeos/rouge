@@ -67,6 +67,9 @@ pub enum Effect {
     /// An input's `secure` or `multiline` changed.
     InputConfigured(NodeId),
     InputRemoved(NodeId),
+    /// The nodes an `Op::Remove` deleted, the subtree's root and every descendant: a backend that
+    /// keeps tables by node id removes them (T541).
+    Deleted(Vec<NodeId>),
     /// The interface set a shared value (the `sv` op).
     Value(String, f32),
 }
@@ -152,8 +155,9 @@ impl Tree {
         }
     }
 
-    fn delete(&mut self, id: NodeId) {
+    fn delete(&mut self, id: NodeId, gone: &mut Vec<NodeId>) {
         if let Some(n) = self.nodes.remove(&id) {
+            gone.push(id);
             if self.inputs.remove(&id).is_some() {
                 self.effects.push(Effect::InputRemoved(id));
             }
@@ -161,9 +165,22 @@ impl Tree {
             self.lists.remove(&id);
             self.arrangements.remove(&id);
             for c in n.children {
-                self.delete(c)
+                self.delete(c, gone)
             }
         }
+    }
+
+    /// How many entries each of the tree's tables holds, for the inspect interface's `memory`
+    /// (T541): a removed subtree leaves none behind.
+    pub fn counts(&self) -> serde_json::Value {
+        serde_json::json!({
+            "nodes": self.nodes.len(),
+            "root": self.root.len(),
+            "inputs": self.inputs.len(),
+            "rows": self.rows.borrow().len(),
+            "lists": self.lists.len(),
+            "arrangements": self.arrangements.len(),
+        })
     }
 
     fn is_attached(&self, id: NodeId) -> bool {
@@ -298,7 +315,18 @@ impl Tree {
             }
             Op::Remove { parent: _, child } => {
                 self.detach(child);
-                self.delete(child);
+                let mut gone = Vec::new();
+                self.delete(child, &mut gone);
+                if !gone.is_empty() {
+                    self.effects.push(Effect::Deleted(gone));
+                }
+                // A map keeps its room after its entries go: room for the largest tree ever
+                // shown, a slot of about 3.4 KB a node (28 MB for a page of 1,000 buttons). With
+                // no node left, as when an app kept with no window has closed it, the map starts
+                // again empty (T541).
+                if self.nodes.is_empty() {
+                    self.nodes = HashMap::new();
+                }
                 Ok(true)
             }
             Op::Focus { id } => {

@@ -1,11 +1,11 @@
 ---
 id: T185
 title: Buttons on translucent material: a solid white style, and a raised one (try)
-status: in-progress
+status: done
 owner: t185-material-buttons
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T18:56Z
+updated: 2026-12-22T19:13Z
 preview: canvas kit/t185-dark-buttons: Buttons on a material
 ---
 
@@ -100,11 +100,11 @@ Lean: 1
 
 ## Done when
 
-- [ ] A canvas entry showing the Files window with translucent chrome over a wallpaper, with a switch: today's buttons, solid white, solid white and raised;
+- [x] A canvas entry showing the Files window with translucent chrome over a wallpaper, with a switch: today's buttons, solid white, solid white and raised;
   - light and dark (dark's fill proposed from the segmented control's selected segment in dark, and said); over a light and a dark part of the wallpaper
-- [ ] Every state of the new style shown: rest, pressed, toggled on, open, disabled, keyboard focus; for a text button, an icon button and joined buttons, at each control size; nothing changes on hover
+- [x] Every state of the new style shown: rest, pressed, toggled on, open, disabled, keyboard focus; for a text button, an icon button and joined buttons, at each control size; nothing changes on hover
 - [ ] Nothing outside the entry changes; the toolbar's other controls (search field, segmented control, title) shown as they are beside the new buttons, with a note of which look out of step
-- [ ] The workflow run read by the coordinator; landed on main; looked at from the Mac's GPU renderer over the wallpaper
+- [x] The workflow run read by the coordinator; landed on main; looked at from the Mac's GPU renderer over the wallpaper
 
 ## Log
 
@@ -238,3 +238,21 @@ Lean: 1
   - My read of the run matched: material-buttons 120 lines and window-layout 38 on each architecture, no FAIL; 186 of 808 pictures differ against main's run (the same set as the remote count, plus window-edge's 9 light pictures it did not render, less apps/files' 2 the workflow does not draw).
   - The app-grid launcher: every differing pixel lies inside the desktop's screen box, behind the full-screen launcher's material (none on the tiles or the switches), so the blurred windows' chrome and buttons seen through it.
   - Cleaned: build/t185 in my worktree (410 MB) and /src/build/t185 in remote slot 1 (364 MB). Left: /src/build/t185 in remote slot 2 from the first remote job (two entries' snapshots, a few MB), which the machine removes after 3 days.
+- 2026-12-22T19:13Z checked: A canvas entry showing the Files window with translucent chrome over a wallpaper, with a switch: today's buttons, solid white, solid white and raised;
+- 2026-12-22T19:13Z checked: Every state of the new style shown: rest, pressed, toggled on, open, disabled, keyboard focus; for a text button, an icon button and joined buttons, at each control size; nothing changes on hover
+- 2026-12-22T19:13Z checked: The workflow run read by the coordinator; landed on main; looked at from the Mac's GPU renderer over the wallpaper
+- 2026-12-22T19:13Z done
+
+## Result
+
+Buttons on a window's material have the look the owner chose, as the library's default.
+
+In light they are white with a short shadow and no edge, on a window chrome of #e5e5e5 (the owner: "Let's go for e5e5e5", then "The shadow is enough." and "Ok. Ship it."). In dark they are the raised style A. The segmented control follows in both. Off the material (the content, a popover, a dialog) nothing changed.
+
+On main as 3365bb2c, from run 51134071792, read by the coordinator: every job passed, 120 lines of the new check on each architecture; 186 of 808 pictures changed, each one an entry with light chrome or buttons on a material.
+
+Looked at by the coordinator on the Mac's renderer from main after the rebuild of the owner's canvas, light and dark, every state and both Files windows over the wallpaper.
+
+The third item (nothing outside the entry changes) was the first step's rule and ended when the owner asked for the look to ship as the default.
+
+The gray chrome is for now: it is judged again when the compositor blurs behind windows (T530). The light content card's hairline on the gray chrome is noted for T550.

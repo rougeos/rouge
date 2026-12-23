@@ -1,0 +1,34 @@
+---
+id: T576
+title: Default apps: the base's part (three readings, the lint, the portal's configuration)
+status: queued
+owner: coordinator
+area: os
+created: 2026-12-22
+updated: 2026-12-22T22:04Z
+---
+
+## Goal
+
+The desktop's design for which app opens a kind of file is accepted by the three coordinators (kit T558 part 2, kit/docs/proposals/default-apps.md, 2026-12-22). This is the base's part of it.
+
+Three readings on an image that has the desktop entries' cache (T564), which the design marks untried until they are sent to the desktop coordinator. Then three small pieces, each when the design's step that needs it is built.
+
+## Done when
+
+- [ ] Tried on the image and sent: what GIO answers for a kind with two capable apps and no saved choice, and with the chosen app removed
+- [ ] Tried on the image and sent: what a sandboxed app's OpenURI and OpenFile do with no portal backend
+- [ ] Tried and sent: that Flatpak exports only files named after the app's id, so an app cannot ship a defaults list
+- [ ] The lint refuses executables, shared libraries and desktop entries as kinds an image app opens
+- [ ] The portal frontend's configuration names the desktop's chooser, once the chooser's backend exists
+- [ ] An image-wide defaults list with its two lint lines, when two apps of the image declare one kind
+
+## Log
+
+- 2026-12-22T21:52Z Coordinator: a fourth reading, asked by the desktop's agent, tried on the lab PC with a stand-in (a program that owns a bus name, releases it and exits 3 s later, behind a unit and a service file shaped as the generator writes them; removed after).
+  - As generated today (Type=exec, no BusName=): a call in the gap between the release and the exit starts nothing (the unit is still active), hangs to its timeout, and leaves the bus's activation pending for its full 120 s; every launch in those two minutes hangs and fails, and no process starts until they have passed.
+  - With Type=dbus and BusName= in the unit: no gap; the call 0.2 s after the release is answered in 80 ms by a new process (the manager stops the old one when the name goes, and the start is queued behind the stop). 20 of 20 calls answered.
+  - Sent to the desktop and apps coordinators with what Type=dbus changes; the generator is theirs
+- 2026-12-22T21:55Z Coordinator: a fifth reading for the desktop's revised design (the app never releases its name while alive; it exits holding it): with the stand-in on the lab PC, a program that exits while holding its name, a caller every 0.2 s across the exit. Under Type=dbus with BusName=, every call answered, the first after the exit in 80 ms by a new process. Under Type=exec the same in that one run, though the window between the bus and the manager noticing still exists there. One run each. The desktop coordinator ruled: the generator writes Type=dbus and BusName= for an app that takes its name; the Files unit changes with a later pin
+- 2026-12-22T21:56Z Coordinator: the last two readings the desktop coordinator asked for before building, both under Type=dbus with BusName=, with the stand-in on the lab PC: a process that exits without releasing its name is followed with no stall (the first call after it answered in 80 ms by a new process); a call routed to a frozen process and never read gets the bus's 'recipient disconnected without replying' error at the instant the process ends, not after a timeout. Limits: the unread case ended by a kill, and one run of each
+- 2026-12-22T22:04Z Coordinator: a reading for the desktop's T579, tried with the stand-in on the lab PC: with another process holding the app's name, a unit of Type=dbus with Restart=on-failure and a start limit of 3 in 60 s. If the unit's process exits 1 on finding its name held, the unit hits its start limit in four seconds, and after the holder has gone launches by the bus fail for at least 110 s. If it exits 0, the unit just ends, nothing is counted, and the first launch after the holder has gone starts it at once. Sent: the app should end with status 0 in that case; no unit line needed

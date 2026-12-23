@@ -24,6 +24,7 @@ Usage (from desktop/compositor, after `cargo build --profile checked --bins --ex
 Exits 0 when every step passes; prints PASS or FAIL lines as it goes.
 """
 import argparse
+import gc
 import select
 import json
 import math
@@ -61,6 +62,27 @@ def check(ok, what):
     if not ok:
         failures.append(what)
     return ok
+
+
+def watch_unseen():
+    """A traceback that Python prints without raising, from a finalizer
+    (`sys.unraisablehook`) or from a thread (`threading.excepthook`), is
+    printed whole and counted as a failure of the step that is running
+    (T578): it would otherwise go by with every check passing. A step that
+    raises stops the check already."""
+    import threading
+    import traceback
+
+    def seen(kind, exc_type, exc_value, exc_tb, where):
+        text = "".join(traceback.format_exception(exc_type, exc_value, exc_tb))
+        print(f"{kind}{where}:\n{text}", end="", flush=True)
+        last = (text.strip().splitlines() or ["?"])[-1]
+        check(False, f"a traceback the check did not raise ({kind}{where}): {last[:200]} (T578)")
+
+    sys.unraisablehook = lambda u: seen("in a finalizer", u.exc_type, u.exc_value, u.exc_traceback,
+                                        f", {u.err_msg or ''} {u.object!r}"[:200] if u.object is not None else "")
+    threading.excepthook = lambda e: seen("in a thread", e.exc_type, e.exc_value, e.exc_traceback,
+                                          f" {e.thread.name}" if e.thread else "")
 
 
 def recv_exact(s, n):
@@ -334,17 +356,32 @@ class Probe:
         try:
             self.p.stdin.write(line + "\n")
             self.p.stdin.flush()
-        except OSError:
+        except (OSError, ValueError):  # gone, or closed already
             return "(probe gone)"
         r, _, _ = select.select([self.p.stdout], [], [], timeout)
         return self.p.stdout.readline().strip() if r else "(no answer)"
 
     def close(self):
+        """Asks the client to quit, then closes both pipes before it ends,
+        whatever state they are in (T578): a line left in the input pipe's
+        buffer by a write to a client that had already gone was flushed
+        again when Python finalized the file, and printed a broken pipe's
+        traceback that no check counted. A second close (a step's own,
+        then its run's) only waits."""
+        if not self.p.stdin.closed:
+            try:
+                self.p.stdin.write("quit\n")
+                self.p.stdin.flush()
+            except OSError:
+                pass
+        for f in (self.p.stdin, self.p.stdout):
+            try:
+                f.close()
+            except OSError:
+                pass  # closed all the same: its buffer is dropped
         try:
-            self.p.stdin.write("quit\n")
-            self.p.stdin.flush()
             self.p.wait(5)
-        except Exception:
+        except subprocess.TimeoutExpired:
             self.p.kill()
             self.p.wait()
 
@@ -2169,6 +2206,8 @@ def server_frames(renderer, target, work):
         check((w1b["x"] - w1["x"], w1b["y"] - w1["y"]) == (40, 30) and b1 == b0,
               f"{name}: a drag on the bar moves the window by (40,30): {(w1b['x'] - w1['x'], w1b['y'] - w1['y'])}, {b1 - b0} button events to the app (move)")
         w1 = w1b
+        ok = wait_for(lambda: close(at(pic(ctl), scale, *points(w1)["end"]), ACTIVE), 3)
+        check(ok, f"{name}: and its frame stays active (move, T560)")
 
         # An edge outside the content resizes from it.
         ask(ctl, {"cmd": "test_drag", "x": w1["x"] + w1["width"] + 3, "y": w1["y"] + 100, "to_x": w1["x"] + w1["width"] + 43, "to_y": w1["y"] + 100})
@@ -2182,10 +2221,17 @@ def server_frames(renderer, target, work):
         check((r2["height"], r2["y"]) == (r["height"] + 20, r["y"] - 20), f"{name}: a drag on the bar's top edge resizes from the top: {r2['height']} at {r2['y']} (resize)")
         w1 = r2
 
-        # Double press on the bar: zoom, and back.
+        # Double press on the bar: zoom, and back. Its first press comes
+        # within half a second of the bar drag above, and is still a first
+        # press: a press that became a move is none (T560: it was, the first
+        # press zoomed, and the second fell on the desktop where the bar had
+        # been, which made the window inactive).
         sx, sy = points(w1)["middle"]
-        for _ in range(2):
-            ask(ctl, {"cmd": "test_click", "x": sx, "y": sy})
+        ask(ctl, {"cmd": "test_click", "x": sx, "y": sy})
+        first = byid(ctl, id1)
+        ask(ctl, {"cmd": "test_click", "x": sx, "y": sy})
+        check(not first.get("maximized") and first.get("focused"),
+              f"{name}: the first press of a double press soon after a drag on the bar does not zoom, and the window keeps the focus: maximized {first.get('maximized')}, focused {first.get('focused')} (double press, T560)")
         p1("frame 500")
         time.sleep(0.2)
         m = byid(ctl, id1)
@@ -9625,6 +9671,135 @@ def focus_after_menu(renderer, target, work):
         listener.close()
 
 
+def desktop_press(renderer, target, work):
+    """T560: a press on the desktop, where no window, frame or shell piece
+    is, or on the background piece, takes the keyboard from the windows and
+    shows them inactive, as a click on the desktop does on the Mac: the
+    focused window's app gets a keyboard leave and a configure without
+    `activated`, the feed says no focus (a bar shows no app's name), and
+    nothing is raised. A press on a shell piece that never takes the
+    keyboard (a bar) leaves the focus where it is. From no focus, a press on
+    a window gives it back by the first click (D213), and the compositor's
+    own modifier press still moves a window, which it activates."""
+    rt = os.path.join(work, renderer + "-desktop-press")
+    os.mkdir(rt, 0o700)
+    folder = os.path.join(rt, "shell.d")
+    os.mkdir(folder)
+    sock = os.path.join(rt, "bar.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    with open(os.path.join(folder, "bar.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {sock}\norder = 10\nfeed = yes\n")
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-desktop-press", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, ("--shell-folders", folder))
+    probes = []
+    APP = "org.rouge.CompositorProbe"
+
+    def stack():
+        """The mapped windows, bottom to top."""
+        return [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]]
+
+    def byid(i):
+        return next((w for w in stack() if w["id"] == i), {})
+
+    def click(x, y):
+        ask(ctl, {"cmd": "test_click", "x": x, "y": y})
+        time.sleep(0.2)
+
+    def last(bar):
+        r = bar("feed")
+        lines = json.loads(r)["lines"] if r.startswith("{") else []
+        return json.loads(lines[-1]) if lines else None
+
+    def focus(title):
+        return {"focus": {"app_id": APP, "title": title}}
+
+    def covered(x, y):
+        return any(w["x"] <= x < w["x"] + w["width"] and w["y"] <= y < w["y"] + w["height"] for w in stack())
+
+    try:
+        try:
+            bar = ShellProbe(listener)
+        except OSError as e:
+            check(False, f"{renderer}: the bar piece started and connected: {e!r} (T560)")
+            return
+        r = bar("layer bar top 0 28 222222 anchor=tlr exclusive=28 keyboard=none")
+        ids = []
+        for rgb, title in (("3355aa", "a"), ("aa5533", "b")):
+            pr = Probe(target, cenv)
+            probes.append(pr)
+            before = {w["id"] for w in stack()}
+            pr(f"toplevel 300 200 {rgb}")
+            pr(f"title {title}")
+            pr("frame 300")
+            ids.append(next(w["id"] for w in stack() if w["id"] not in before))
+        pa, pb = probes
+        ia, ib = ids
+        a = byid(ia)
+        at_a = (a["x"] + 10, a["y"] + 10)
+        desk = (SIZE[0] - 10, SIZE[1] - 10)
+        check(r.startswith("configured") and byid(ib).get("focused") and not covered(*desk) and wait_for(lambda: last(bar) == focus("b"), 3),
+              f"{renderer}: two windows, the second focused, a bar along the top, the screen's bottom right corner bare (set-up: {r}, feed {last(bar)}) (T560)")
+        pa("order")
+        pb("order")
+        order = [w["id"] for w in stack()]
+
+        # A press on the desktop.
+        click(*desk)
+        ob, oa = pb("order"), pa("order")
+        kb = pb("kfocus")
+        check(kb == "kfocus none" and ob == "order kleave inactive",
+              f"{renderer}: a press on the desktop: the focused window's app has a keyboard leave and is no longer activated ({kb}; {ob}) (T560)")
+        check(oa == "order -" and not any(w["focused"] for w in stack()) and [w["id"] for w in stack()] == order,
+              f"{renderer}: no window has the focus, the other got nothing ({oa}) and nothing was raised ({[w['id'] for w in stack()]}, before {order}) (T560)")
+        check(wait_for(lambda: last(bar) == {"focus": None}, 3), f"{renderer}: the feed says no focus: {last(bar)} (T560)")
+
+        # From no focus, a press on a window gives it back (the first click).
+        click(*at_a)
+        oa = pa("order")
+        check(oa == "order press release kenter active" and byid(ia).get("focused") and stack()[-1]["id"] == ia and wait_for(lambda: last(bar) == focus("a"), 3),
+              f"{renderer}: then a press on a window: its app has the press, then the keyboard and the activation, and it comes forward: {oa}, feed {last(bar)} (T560)")
+
+        # A press on a shell piece that never takes the keyboard leaves it.
+        pb("order")
+        click(SIZE[0] // 2, 10)
+        oa, ob = pa("order"), pb("order")
+        check(oa == "order -" and ob == "order -" and byid(ia).get("focused") and last(bar) == focus("a"),
+              f"{renderer}: a press on the bar leaves the focus where it is: {oa}, the other {ob}, feed {last(bar)} (T560)")
+
+        # The background piece is the desktop.
+        r = bar("layer desk background 0 0 334455 anchor=tblr keyboard=none")
+        click(*desk)
+        oa, kb = pa("order"), pa("kfocus")
+        check(r.startswith("configured") and oa == "order kleave inactive" and kb == "kfocus none" and wait_for(lambda: last(bar) == {"focus": None}, 3),
+              f"{renderer}: a press on the background piece is a press on the desktop: {oa}, {kb}, feed {last(bar)} (T560)")
+
+        # From no focus, the compositor's own modifier press moves a window
+        # and activates it.
+        b = byid(ib)
+        pb("order")
+        ask(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
+        ask(ctl, {"cmd": "test_key", "code": 125, "state": "press"})
+        # A point of the window behind that the one in front does not cover.
+        a = byid(ia)
+        px, py = b["x"] + b["width"] - 10, b["y"] + b["height"] - 10
+        bare = not (a["x"] <= px < a["x"] + a["width"] and a["y"] <= py < a["y"] + a["height"])
+        ask(ctl, {"cmd": "test_drag", "x": px, "y": py, "to_x": px + 20, "to_y": py + 10})
+        ask(ctl, {"cmd": "test_key", "code": 125, "state": "release"})
+        ask(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+        pb("frame 300")
+        b2 = byid(ib)
+        ob = pb("order")
+        check(bare and (b2.get("x"), b2.get("y")) == (b["x"] + 20, b["y"] + 10) and b2.get("focused") and "kenter" in ob and "active" in ob.split(),
+              f"{renderer}: from no focus, Ctrl and the logo key held and a drag move a window and activate it: {(b['x'], b['y'])} to {(b2.get('x'), b2.get('y'))}, {ob} (T560)")
+    finally:
+        for pr in probes:
+            pr.close()
+        listener.close()
+        stop(comp, log)
+
+
 def focus_feed(renderer, target, work):
     """T431: the focused window, for the shell's pieces that ask for it only
     (feed.rs). A piece whose file says `feed = yes` gets an inherited
@@ -9875,6 +10050,284 @@ def focus_feed(renderer, target, work):
         for ls in listeners.values():
             ls.close()
 
+def system_keys(renderer, target, work):
+    """T555: the system keys and Caps Lock, on the feed of a piece whose file
+    says `keys = system` (feed.rs). Here:
+    - its first lines are the version and the state with `capsLock`; a
+      piece with the feed only has no `capsLock`;
+    - each of the eleven system keys is one line, in order, `repeat` false,
+      to that piece only, and never reaches the focused window; a held level
+      repeats after the delay (600 ms) at the rate (25 a second), and stops
+      at its release; a held mute or media key does not repeat;
+    - Caps Lock reaches the window as any key, and its state, on then off,
+      is a state line of the piece with the keys only;
+    - a second piece that asks, later in the order, is refused the keys in
+      one line of the log, and starts with its feed and without them;
+    - with no piece that says `keys = system`, the system keys go to the
+      focused window as any key;
+    - the outside readings' cases: Shift+Play is the bar's; no serial of a
+      kept key lets the window grab; a held key is in no keyboard enter; a
+      bar started again under a held key is told no repeat; a repeat ends at
+      its bound in one line; a bar that closes its feed, and one left
+      stopped, give the keys back, each in one line; a key kept and never
+      released, once the keys went back, is released where its press went
+      (kept), and its next press and release are the window's (the second
+      reading)."""
+    rt = os.path.join(work, renderer + "-system-keys")
+    os.mkdir(rt, 0o700)
+    folder = os.path.join(rt, "shell.d")
+    plain_folder = os.path.join(rt, "plain.d")
+    os.mkdir(folder)
+    os.mkdir(plain_folder)
+    socks = {k: os.path.join(rt, f"{k}.sock") for k in ("bar", "strip", "late", "plain")}
+    listeners = {}
+    for k, path in socks.items():
+        listeners[k] = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listeners[k].bind(path)
+        listeners[k].listen(4)
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    with open(os.path.join(folder, "bar.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {socks['bar']}\norder = 10\nfeed = yes\nkeys = system\n")
+    with open(os.path.join(folder, "strip.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {socks['strip']}\norder = 20\nfeed = yes\n")
+    with open(os.path.join(folder, "late.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {socks['late']}\norder = 30\nfeed = yes\nkeys = system\n")
+    with open(os.path.join(plain_folder, "plain.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {socks['plain']}\norder = 10\nfeed = yes\n")
+    # Evdev codes, and the names the feed gives them.
+    KEYS = [(115, "volumeUp"), (114, "volumeDown"), (113, "mute"), (248, "micMute"), (225, "brightnessUp"),
+            (224, "brightnessDown"), (230, "keyboardLightUp"), (229, "keyboardLightDown"), (164, "play"),
+            (163, "next"), (165, "previous")]
+    CAPS = 58
+
+    def lines_of(sp):
+        r = sp("feed")
+        return json.loads(r)["lines"] if r.startswith("{") else []
+
+    def key_lines(lines):
+        return [json.loads(l) for l in lines if l.startswith('{"key"')]
+
+    def window_keys(o):
+        r = o("keys").split()
+        return int(r[1]) if len(r) > 1 and r[1].isdigit() else -1
+
+    def window_releases(o):
+        r = o("keys").split()
+        return int(r[5]) if len(r) > 5 and r[5].isdigit() else -1
+
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-keys",
+                                 {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_REPEAT_LIMIT_MS": "1500"},
+                                 ("--shell-folders", folder))
+    probes, shells = [], {}
+    try:
+        for k in ("bar", "strip", "late"):
+            try:
+                shells[k] = ShellProbe(listeners[k])
+            except OSError as e:
+                check(False, f"{renderer}: the piece `{k}` started and connected: {e!r} (T555 keys)")
+                return
+        bar, strip, late = shells["bar"], shells["strip"], shells["late"]
+        text = open(os.path.join(rt, "wayland-keys.log")).read()
+        said = [l for l in text.splitlines() if "shell piece `late`: `keys = system` refused" in l]
+        check(len(said) == 1 and not any("shell piece `bar`: `keys" in l for l in text.splitlines()),
+              f"{renderer}: a second piece that asks is refused the keys, in one line of the log: {said[:1]} (T555 keys)")
+        lfirst = wait_for(lambda: (lambda v: v if len(v) >= 2 else None)(lines_of(late)), 5) or lines_of(late)
+        check(lfirst[:2] == ['{"feed":1}', '{"focus":null}'], f"{renderer}: and it starts with its feed, without Caps Lock: {lfirst[:2]} (T555 keys)")
+        first = wait_for(lambda: (lambda v: v if len(v) >= 2 else None)(lines_of(bar)), 5) or lines_of(bar)
+        check(first[:2] == ['{"feed":1}', '{"capsLock":false,"focus":null}'] or first[:2] == ['{"feed":1}', '{"focus":null,"capsLock":false}'],
+              f"{renderer}: a piece with the keys has the version, then the state with Caps Lock: {first[:2]} (T555 keys)")
+        sfirst = wait_for(lambda: (lambda v: v if len(v) >= 2 else None)(lines_of(strip)), 5) or lines_of(strip)
+        check(sfirst[:2] == ['{"feed":1}', '{"focus":null}'], f"{renderer}: a piece with the feed only has no Caps Lock: {sfirst[:2]} (T555 keys)")
+
+        o = Probe(target, cenv)
+        probes.append(o)
+        o("toplevel 300 200 3355aa")
+        wait_for(lambda: any('"title":"probe"' in l for l in lines_of(bar)), 5)
+        before = window_keys(o)
+        for code, _ in KEYS:
+            ask(ctl, {"cmd": "test_key", "code": code})
+        got = wait_for(lambda: (lambda v: v if len(v) >= len(KEYS) else None)(key_lines(lines_of(bar))), 5) or key_lines(lines_of(bar))
+        want = [{"key": n, "repeat": False} for _, n in KEYS]
+        check(got == want, f"{renderer}: each system key is one line, in order, not repeated: {got} (T555 keys)")
+        check(window_keys(o) == before, f"{renderer}: no system key reached the focused window: {before} then {window_keys(o)} (T555 keys)")
+        check(key_lines(lines_of(strip)) == [] and key_lines(lines_of(late)) == [], f"{renderer}: a piece with the feed only, and the refused one, are told no key (T555 keys)")
+
+        # Held: volume up repeats after the delay at the rate; mute does not.
+        ask(ctl, {"cmd": "test_key", "code": 115, "state": "press"})
+        time.sleep(1.0)
+        ask(ctl, {"cmd": "test_key", "code": 115, "state": "release"})
+        time.sleep(0.05)
+        held = key_lines(lines_of(bar))[len(KEYS):]
+        time.sleep(0.3)
+        after = key_lines(lines_of(bar))[len(KEYS):]
+        repeats = [k for k in held if k == {"key": "volumeUp", "repeat": True}]
+        # 1.0 s held: the first repeat at 0.6 s, then one every 40 ms: about 10.
+        check(held[:1] == [{"key": "volumeUp", "repeat": False}] and 6 <= len(repeats) <= 12 and len(held) == 1 + len(repeats),
+              f"{renderer}: a held level repeats after the delay at the rate: the press and {len(repeats)} repeats in 1.0 s (T555 keys)")
+        check(after == held, f"{renderer}: the repeat stops at the release: {len(held)} lines, then {len(after)} (T555 keys)")
+        n = len(key_lines(lines_of(bar)))
+        ask(ctl, {"cmd": "test_key", "code": 113, "state": "press"})
+        time.sleep(0.9)
+        ask(ctl, {"cmd": "test_key", "code": 113, "state": "release"})
+        time.sleep(0.05)
+        muted = key_lines(lines_of(bar))[n:]
+        check(muted == [{"key": "mute", "repeat": False}], f"{renderer}: a held mute does not repeat: {muted} (T555 keys)")
+
+        # Caps Lock: to the window, and its state to the piece with the keys.
+        strip_before = len(lines_of(strip))
+        before = window_keys(o)
+        ask(ctl, {"cmd": "test_key", "code": CAPS})
+        on = wait_for(lambda: (lambda v: v if v and json.loads(v[-1]).get("capsLock") is True else None)(lines_of(bar)), 5)
+        check(bool(on), f"{renderer}: Caps Lock on is a state line: {(lines_of(bar) or [''])[-1]} (T555 keys)")
+        ask(ctl, {"cmd": "test_key", "code": CAPS})
+        off = wait_for(lambda: (lambda v: v if v and json.loads(v[-1]).get("capsLock") is False else None)(lines_of(bar)), 5)
+        check(bool(off), f"{renderer}: and off again: {(lines_of(bar) or [''])[-1]} (T555 keys)")
+        state = json.loads(lines_of(bar)[-1])
+        check(state.get("focus", {}).get("title") == "probe", f"{renderer}: the state line keeps the focus: {state} (T555 keys)")
+        check(window_keys(o) == before + 2, f"{renderer}: Caps Lock reaches the window as any key: {before} then {window_keys(o)} (T555 keys)")
+        check(len(lines_of(strip)) == strip_before, f"{renderer}: a piece with the feed only is told nothing of Caps Lock (T555 keys)")
+
+        # The outside readings (T555), each a check that fails without its fix.
+        SHIFT = 42
+        # 4. A modifier does not change who gets a system key: Shift+Play is
+        # XF86AudioPause on the standard layouts, and still the bar's.
+        n, before = len(key_lines(lines_of(bar))), window_keys(o)
+        ask(ctl, {"cmd": "test_key", "code": SHIFT, "state": "press"})
+        ask(ctl, {"cmd": "test_key", "code": 164})
+        ask(ctl, {"cmd": "test_key", "code": SHIFT, "state": "release"})
+        got = (wait_for(lambda: (lambda v: v if v else None)(key_lines(lines_of(bar))[n:]), 3) or [])
+        check(got == [{"key": "play", "repeat": False}] and window_keys(o) == before + 1,
+              f"{renderer}: Shift+Play is the bar's, by the key's first symbol: {got}, the window's keys {before} then {window_keys(o)} (Shift only) (T555 keys, reading 4)")
+
+        # 1. A kept key gives the focused client no serial of input: a popup
+        # grab with any serial from its own last key to the kept key's release
+        # is refused.
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        s0 = int(o("serial").split()[-1])
+        ask(ctl, {"cmd": "test_key", "code": 115})
+        taken = []
+        for sv in range(s0 + 1, s0 + 5):
+            r = o(f"popup 40 40 ff0000 grab {sv}")
+            if r == "ok done 0":
+                taken.append(sv)
+            o("popup-destroy")
+        check(taken == [], f"{renderer}: no serial of a kept key lets the client grab: serials {s0 + 1} to {s0 + 4}, taken {taken} (T555 keys, reading 1)")
+
+        # 7. A system key held when the focus moves: no enter lists it, by a
+        # new window or by a press on another.
+        ask(ctl, {"cmd": "test_key", "code": 115, "state": "press"})
+        o2 = Probe(target, cenv)
+        probes.append(o2)
+        o2("toplevel 120 90 aa5533")
+        wait_for(lambda: any('"title":"probe"' in l for l in lines_of(bar)[-1:]), 3)
+        held_new = o2("enter-keys")
+        wins = sorted((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]), key=lambda w: w["id"])
+        wo, w2 = wins[0], wins[-1]
+        inside = lambda w, x, y: w["x"] <= x < w["x"] + w["width"] and w["y"] <= y < w["y"] + w["height"]
+        free = next((x, y) for y in range(wo["y"] + 2, wo["y"] + wo["height"], 4)
+                    for x in range(wo["x"] + 2, wo["x"] + wo["width"], 4) if not inside(w2, x, y))
+        ask(ctl, {"cmd": "test_click", "x": free[0], "y": free[1]})
+        held_back = o("enter-keys")
+        ask(ctl, {"cmd": "test_key", "code": 115, "state": "release"})
+        held = lambda r: [c for c in r.split()[-1].split(",") if c] if r.startswith("held") else ["?"]
+        check("115" not in held(held_new) and "115" not in held(held_back) and held_new.startswith("held") and held_back.startswith("held"),
+              f"{renderer}: a held system key is in no enter: a new window's {held_new!r}, a window pressed {held_back!r} (T555 keys, reading 7)")
+        o2.close()
+        probes.remove(o2)
+
+        # 3. A bar started again under a held key is told no repeat of a press
+        # it never saw; the key stays kept until its release.
+        before = window_keys(o)
+        ask(ctl, {"cmd": "test_key", "code": 115, "state": "press"})
+        bar("exit 1 restart under a held key")
+        bar.close()
+        shells["bar"] = bar = ShellProbe(listeners["bar"])
+        time.sleep(1.0)
+        again = key_lines(lines_of(bar))
+        ask(ctl, {"cmd": "test_key", "code": 115, "state": "release"})
+        time.sleep(0.1)
+        check(again == [] and window_keys(o) == before,
+              f"{renderer}: a bar started again under a held key gets no repeat, and the key stays kept: {again[:3]}, the window's keys {before} then {window_keys(o)} (T555 keys, reading 3)")
+
+        # 6. A release that never comes: the repeat ends after the bound (1.5 s
+        # here, 10 s in the product), in one line of the log.
+        ended = lambda: [l for l in open(os.path.join(rt, "wayland-keys.log")).read().splitlines() if "its repeat ends (its release did not come)" in l]
+        n, b0 = len(key_lines(lines_of(bar))), len(ended())
+        ask(ctl, {"cmd": "test_key", "code": 115, "state": "press"})
+        time.sleep(2.5)
+        long = key_lines(lines_of(bar))[n:]
+        ask(ctl, {"cmd": "test_key", "code": 115, "state": "release"})
+        bounded = ended()[b0:]
+        # The press, then a repeat every 40 ms from 0.6 s to 1.5 s: about 23.
+        check(18 <= len(long) <= 27 and len(bounded) == 1,
+              f"{renderer}: a held key's repeat ends at the bound, in one line: {len(long)} lines in 2.5 s, {bounded[:1]} (T555 keys, reading 6)")
+
+        # 2. The keys go back to the focused window when the bar's feed closes
+        # while it lives, and when it is left stopped, each in one line.
+        # Second reading (a): a kept press whose release never comes (here:
+        # pressed, never released), then the keys go back. The same key
+        # pressed again is absorbed by the seat, which still holds it (no
+        # press reaches the filter or the window), and its release goes where
+        # the first press went: kept, as the window never had the press. The
+        # next press of it is the window's, with its release.
+        ask(ctl, {"cmd": "test_key", "code": 115, "state": "press"})
+        time.sleep(0.1)
+        bar("feed-close")
+        time.sleep(0.2)
+        before, rbefore = window_keys(o), window_releases(o)
+        ask(ctl, {"cmd": "test_key", "code": 115})
+        time.sleep(0.2)
+        mid, rmid = window_keys(o), window_releases(o)
+        ask(ctl, {"cmd": "test_key", "code": 115})
+        text = open(os.path.join(rt, "wayland-keys.log")).read()
+        closed = [l for l in text.splitlines() if "shell process `bar`: its feed is closed: the system keys go to the focused window again" in l]
+        check(wait_for(lambda: window_keys(o) == before + 1, 3) and len(closed) == 1,
+              f"{renderer}: a bar alive with its feed closed gives the keys back: the window's keys {before} then {window_keys(o)}, {closed[:1]} (T555 keys, reading 2)")
+        check(mid == before and rmid == rbefore and wait_for(lambda: window_releases(o) == rbefore + 1, 3),
+              f"{renderer}: a key kept and never released goes the same way to its release, then the next press and release are the window's: "
+              f"keys {before}, {mid}, {window_keys(o)}; releases {rbefore}, {rmid}, {window_releases(o)} (T555 keys, second reading)")
+        bar("exit 69 done")
+        said = wait_for(lambda: any("shell process `bar` is left stopped: the system keys go to the focused window again" in l
+                                    for l in open(os.path.join(rt, "wayland-keys.log")).read().splitlines()), 5)
+        before = window_keys(o)
+        ask(ctl, {"cmd": "test_key", "code": 114})
+        check(said and wait_for(lambda: window_keys(o) == before + 1, 3),
+              f"{renderer}: a bar left stopped gives the keys back, in one line: said {said}, the window's keys {before} then {window_keys(o)} (T555 keys, reading 2)")
+    finally:
+        for pr in probes:
+            pr.close()
+        for sp in shells.values():
+            sp.close()
+        stop(comp, log)
+
+    # No piece says `keys = system`: the keys are any client's.
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-keys-plain", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                 ("--shell-folders", plain_folder))
+    probes, shells = [], {}
+    try:
+        try:
+            shells["plain"] = ShellProbe(listeners["plain"])
+        except OSError as e:
+            check(False, f"{renderer}: the piece `plain` started and connected: {e!r} (T555 keys)")
+            return
+        o = Probe(target, cenv)
+        probes.append(o)
+        o("toplevel 300 200 3355aa")
+        wait_for(lambda: any('"title":"probe"' in l for l in lines_of(shells["plain"])), 5)
+        before = window_keys(o)
+        for code in (115, 113, 164):
+            ask(ctl, {"cmd": "test_key", "code": code})
+        check(wait_for(lambda: window_keys(o) == before + 3, 3), f"{renderer}: with no piece that asks, the system keys reach the window: {before} then {window_keys(o)} (T555 keys)")
+        check(key_lines(lines_of(shells["plain"])) == [], f"{renderer}: and no piece is told them (T555 keys)")
+    finally:
+        for pr in probes:
+            pr.close()
+        for sp in shells.values():
+            sp.close()
+        stop(comp, log)
+        for ls in listeners.values():
+            ls.close()
+
 def touchpad_replay(renderer, target, work):
     """T478 (D222, stage 1): a touchpad trace replayed into the compositor at
     its recorded timing, twice, gives the client the same events both times.
@@ -10016,6 +10469,11 @@ STEP_SECONDS = {
     # T431: not yet measured on a runner.
     "desktop_corners": (8, 10),
     "focus_feed": (8, 8),
+    # T560: 2.1 s pixman, 2.1 s gles on run 51150798927.
+    "desktop_press": (3, 3),
+    # T555: 14.6 s pixman, 14.7 s gles on the remote build machine with the
+    # readings' checks (6.5 s of it fixed waits); not yet measured on a runner.
+    "system_keys": (15, 15),
     "focus_after_menu": (8, 8),
     # T448: measured on run 51007547152 (16.5 s pixman, 16.7 s gles).
     "corner_grips": (17, 17),
@@ -10108,6 +10566,7 @@ def shard_of(units, spec):
 
 
 def main():
+    watch_unseen()
     ap = argparse.ArgumentParser()
     ap.add_argument("--renderer", default="all", choices=["pixman", "gles", "all"])
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
@@ -10115,7 +10574,7 @@ def main():
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, focus_after_menu, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, desktop_press, system_keys, focus_after_menu, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.only:
@@ -10154,6 +10613,9 @@ def main():
             DECODED.update(n=0, s=0.0)
             n0, t0 = len(failures), time.monotonic()
             step(r, a.target, work) if r else step(a.target)
+            # What the step left is finalized now, so that a traceback from
+            # it is counted in this step (watch_unseen).
+            gc.collect()
             shutil.rmtree(cache, ignore_errors=True)
             t = (time.monotonic() - t0, r or "any", step.__name__, SLEPT["fixed"], SLEPT["poll"], DECODED["n"], DECODED["s"])
             times.append(t)

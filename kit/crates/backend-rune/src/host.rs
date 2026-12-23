@@ -26,6 +26,9 @@ pub struct Host {
     pub reduced_motion_override: Option<bool>,
     /// The window is not the active one (the platform's window activation), for `inactive:`.
     pub window_inactive: bool,
+    /// The window has had the focus since it last lost it: only then does losing it close the
+    /// open overlays (`overlay::window_left`), never in a window that starts without it.
+    pub window_focused: bool,
     /// States and styles a review tool forces on elements (kit_core::overrides).
     pub overrides: kit_core::overrides::Overrides,
     /// The environment of the last view run, for the review requests.
@@ -33,15 +36,50 @@ pub struct Host {
 }
 
 impl Host {
+    /// The backend's tables kept by node id let go of the nodes an op deleted: a template list's
+    /// scratch tree and row actions, a list's scroll state and range, a scroll view's offset, a
+    /// node's bindings. Without it, each window of a kept app left about 1.9 MB behind for its two
+    /// template lists (Files: 1,000 entries; T541). Exactly those ids: the work is the deleted
+    /// nodes', not the tables' size.
+    fn forget_deleted(&self, gone: &[NodeId]) {
+        let t0 = Instant::now();
+        crate::template::forget_deleted(gone);
+        crate::rows::forget_deleted(gone);
+        let mut sh = shared();
+        for id in gone {
+            sh.scrolls.remove(id);
+            sh.at_end.remove(id);
+            sh.ranges.remove(id);
+            sh.rects.remove(id);
+            sh.offsets.remove(id);
+            if !sh.targets.is_empty() {
+                for t in kit_core::props::BindTarget::ALL {
+                    sh.targets.remove(&(*id, t));
+                }
+            }
+        }
+        drop(sh);
+        let us = t0.elapsed().as_secs_f64() * 1e6;
+        let mut s = STATS.lock().unwrap();
+        s.forgets += 1;
+        s.forgot_nodes += gone.len() as u64;
+        s.forget_us += us;
+        s.max_forget_us = s.max_forget_us.max(us);
+    }
+
     pub fn apply_batch(&mut self, b: Batch, tx: &mut Tx) -> bool {
         let t0 = Instant::now();
         let n = b.ops.len() as u64;
         let mut changed = false;
+        let had_nodes = !self.tree.nodes.is_empty();
         for op in b.ops {
             match self.tree.apply(op) {
                 Ok(c) => changed |= c,
                 Err(message) => emit(Event::Error { message }),
             }
+        }
+        if had_nodes && self.tree.nodes.is_empty() && !crate::closing::WINDOW_OPEN.load(std::sync::atomic::Ordering::Relaxed) {
+            crate::closing::tree_emptied();
         }
         for message in self.tree.take_warnings() {
             eprintln!("kit: {message}");
@@ -166,6 +204,7 @@ impl Host {
                     crate::autocorrect::set_correcting(e.model_id(), false);
                 }
             }
+            Effect::Deleted(gone) => self.forget_deleted(&gone),
             // Taken above, with the batch's other askers.
             Effect::AutoFocusCreated(_) => {}
             // What is bound to the value follows in this frame, laid out again with no view run
