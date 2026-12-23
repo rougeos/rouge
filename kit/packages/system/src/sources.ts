@@ -120,19 +120,58 @@ const output: WritableSource<SoundOutput, SoundOutputWrite> = {
 /** The sound family: the default output. */
 export const sound = { output } as const;
 
-/** The names of the apps installed: ours by their declarations, every other by its desktop entry. */
+/** The file of an app's icon, an SVG or a PNG by its name. It comes from an app, so it is opened with
+ *  `openRegularFile` and decoded with `readPicture`, never otherwise. */
+export interface AppIconFile {
+  /** The folder's absolute path. */
+  readonly folder: string;
+  readonly file: string;
+  /** Another text when the file is another: what a decoded icon is kept by, with the file. */
+  readonly stamp: string;
+}
+
+/** What is known of an app installed, beside its name and its icon. */
+export interface NamedApp {
+  /** Part of the system, whatever the person has installed under the same id. */
+  readonly isSystem: boolean;
+  /** Left out of a list of apps to start. It still has windows to name. */
+  readonly isUnlisted: boolean;
+}
+
+/** The apps installed: ours by their declarations, every other by its desktop entry. */
 export interface AppNames {
+  /** Each app once, by its own id. The two maps below have the other ids of its windows too. */
+  readonly apps: ReadonlyMap<string, NamedApp>;
   /** Each app's name by its id, as a window gives it, in the session's language where the app has
    *  one. At most 64 characters. A name is what an app says of itself, and a window's id is the
    *  window's claim: to be shown, never trusted. */
   readonly names: ReadonlyMap<string, string>;
+  /** Each app's icon by the same ids, of the apps that have one. */
+  readonly icons: ReadonlyMap<string, AppIconFile>;
 }
 
 function readAppNames(json: unknown): AppNames {
-  const names = typeof json === "object" && json !== null ? (json as Record<string, unknown>).names : undefined;
-  // A map and not an object: an id may be any word, `constructor` too.
-  const all = typeof names === "object" && names !== null ? Object.entries(names) : [];
-  return { names: new Map(all.filter((n): n is [string, string] => typeof n[1] === "string")) };
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  const rows: readonly unknown[] = Array.isArray(o.apps) ? o.apps : [];
+  const folders: readonly unknown[] = Array.isArray(o.iconFolders) ? o.iconFolders : [];
+  // Maps and not objects: an id may be any word, `constructor` too.
+  const installed = new Map<string, NamedApp>();
+  const names = new Map<string, string>();
+  const icons = new Map<string, AppIconFile>();
+  for (const row of rows) {
+    const [id, name, kind, at, file, stamp]: readonly unknown[] = Array.isArray(row) ? row : [];
+    if (typeof id !== "string" || typeof name !== "string") continue;
+    names.set(id, name);
+    // The helper's bits: an app's own id, an app of the image, one that is not listed.
+    if (typeof kind === "number" && (kind & 1) !== 0) {
+      installed.set(id, { isSystem: (kind & 2) !== 0, isUnlisted: (kind & 4) !== 0 });
+    }
+    const folder = typeof at === "number" ? folders[at] : undefined;
+    if (typeof folder === "string" && typeof file === "string" && typeof stamp === "string") {
+      icons.set(id, { folder, file, stamp });
+    }
+  }
+  return { apps: installed, names, icons };
 }
 
 const names: HelperSource<AppNames> = { family: "apps", name: "apps.names", read: readAppNames };
@@ -279,6 +318,6 @@ export const folders = { standard } as const;
 
 const running: OwnSource<readonly RunningApp[]> = { family: "running", name: "apps.running", observe: observeRunningApps };
 
-/** The names of the apps installed, by a helper; and the apps that run in the person's session, with
+/** The names and the icons of the apps installed, by a helper; and the apps that run in the person's session, with
  *  what each uses, read in the app's own process. */
 export const apps = { names, running } as const;
