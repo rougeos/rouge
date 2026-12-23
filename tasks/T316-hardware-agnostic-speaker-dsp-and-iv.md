@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-23T02:24Z
+updated: 2026-12-23T03:07Z
 ---
 
 ## Goal
@@ -166,3 +166,8 @@ Fail-safe on crash/exit (`panic = "abort"`): on Apple Silicon `snd-soc-macaudio`
   - Verified 44/44 debug & release tests (-D warnings) and BuildStream services/audio-dsp/audio-dsp.bst (623877fe, 18s).
   - Pushed af7e0d6bd..8504fb123 fast-forward to origin/base/audio-dsp; full merge-proof base.yml run 51227520701 is in progress.
 - 2026-12-23T02:24Z Coordinator: 8504fb12 is pushed (the one-line fix with both cases in its test; read on the pushed head, signed). Its full run is 51227520701; the merge follows my reading of it
+- 2026-12-23T03:06Z Full base.yml run 51227520701 on base/audio-dsp (8504fb123) finished in 42.1 min: every image (x86_64 18.1 min, products x86_64 22.0 min, aarch64 14.5 min) and every VM suite (accounts O/CT/short-1/2/3 + verdict, updates I/P/F/MS/B + verdict, integrity graphics/tamper-1/2/boot/memory/machine + verdict, integrity-product credentials/product + verdict) passed 100% green.
+  - Only failure: lint (aarch64) and lint (x86_64) failed in 0.2 min because services/audio-dsp/audio-dsp.bst was not yet listed in os/tools/own-elements.
+  - Committed SSH-signed one-line fix 4625d61f locally on base/audio-dsp (adding services/audio-dsp/audio-dsp.bst beside services/example/example.bst in cache_elements; verified os/tools/own-elements check passes: 53 listed); holding push for os-coordinator word on next step.
+- 2026-12-23T03:07Z Coordinator: the full run 51227520701 on 8504fb12 is read: both images, the product images and all the VM jobs (accounts, updates, integrity, product) green; the two lint jobs red in 0.2 minutes on one check: the service's element was in no list of os/tools/own-elements (so it would be rebuilt in every run). The fix is one line in that list (4625d61f, read, signed). My call, an exception to 'the last run before a merge names none': the fix is pushed as a selective run naming lint and aarch64, which does both image jobs with the new list and both lint jobs, all that the line can change; the image's content is what the full run tested. The merge follows that run, and main's own run after it is a full one
+- 2026-12-23T03:07Z Per os-coordinator #3490, amended unpushed own-elements commit to SSH-signed b1dc380e8 ('[lint] [aarch64]') and pushed fast-forward 8504fb123..b1dc380e8 to origin/base/audio-dsp; selective base.yml run 51234613621 is in progress.

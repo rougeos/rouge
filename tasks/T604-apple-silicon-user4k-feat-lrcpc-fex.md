@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T03:21Z
+updated: 2026-12-23T03:24Z
 ---
 
 ## Goal
@@ -19,3 +19,10 @@ Coordinate with os-coordinator on container/Flatpak execution boundaries (D400, 
 - [ ] user4k and FEAT_LRCPC kernel config impact measured (security surface, memory overhead, stability) and approved with os-coordinator
 - [ ] FEX userspace element packaged cleanly for the Apple Silicon variant
 - [ ] Native x86_64 test binary runs cleanly on bare-metal 16 KiB M1 kernel
+
+## Log
+
+- 2026-12-23T03:24Z Owner direction (2026-12-22):
+  - 'For the upstream aurora things we could benefit from: I don't want some of it, I want all of it. Everything that we can benefit from.'
+  - 'And still priviledge our own solution. For things like the audio daemon, and auto brightness, we might want to just take inspiration rather than taking their code fully.'
+  - 'But in many cases, it makes sense to just use their fixes/patches as is.'

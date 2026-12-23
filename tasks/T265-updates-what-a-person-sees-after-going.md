@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-23T02:53Z
+updated: 2026-12-23T03:26Z
 ---
 
 ## Goal
@@ -173,3 +173,6 @@ Lean: 1
   - Not changed by me (the brief: propose a way to take an older version by hand, do not build it). Options in my report: exempt --to a name other than the one followed from the older rule (one line), or a flag for it that lab/update.sh passes.
 - 2026-12-23T02:47Z Stage B agent: waiting on base run 51230739641 (x86_64 image first). Meanwhile: specs/25-hardware-lab.md section 6 still says rouge-update does not order versions; a spec, so I propose its new sentence in my report instead of editing it.
 - 2026-12-23T02:53Z Stage B agent: run 51230739641: plan done, the x86_64 image and the products image building since 02:43Z; the updates jobs start after the image (expected verdict near 04:00Z).
+- 2026-12-23T03:05Z Stage B agent: 03:05Z, run 51230739641 still on the x86_64 image (22 min in, about 45 warm).
+- 2026-12-23T03:17Z Stage B agent: 03:17Z, the x86_64 image job still running (34 min).
+- 2026-12-23T03:26Z Stage B agent: 03:26Z, the x86_64 image is built; updates F, MS, I, P and B (with B7) are running; lint waits on the products image.

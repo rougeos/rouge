@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T02:50Z
+updated: 2026-12-23T03:33Z
 ---
 
 ## Goal
@@ -46,3 +46,13 @@ It rides with the image pin that holds the first step of T584.
   - kit/system.bst built locally on aarch64: 81 vendored, 58 compiled as listed, 1,842,792 bytes, NEEDED libgcc_s, libm, libc, the loader.
   - bst show of the seven elements and oci/test/stack.bst on both architectures.
   - Waiting on base run 51231885539 with os/tools/ci-wait (at most 90 min).
+- 2026-12-23T03:00Z Pin agent: waiting on base run 51231885539 (image, lint, graphics group).
+- 2026-12-23T03:04Z Coordinator: a note for the pin after this one, from the desktop coordinator: at or after 61507078 (the player family) the helper's lock file gains one package of the desktop's own (a stand-in for its checks, a third workspace member), no outside crate; the 58 built and the vendored set are unchanged, but the lock's digest that our element pins changes, and the element's comment naming one stand-in is then one short. The pin in progress (aaa818af) is before it
+- 2026-12-23T03:10Z Pin agent: base run 51231885539 still in progress; waiting.
+- 2026-12-23T03:21Z Pin agent: base run 51231885539 still in progress; waiting.
+- 2026-12-23T03:22Z Coordinator: a second note for the pin after this one, from the desktop coordinator: at 310bd8ab (kit T584 step 2) an app that is not kept and is started by its unit with no launch at all opens no window and ends with status 0 after its quiet time; a kept app (Files) goes on with no window; and the quiet time of a start whose calls were refused runs from the first refused call. To check at that pin: how the play set's windows are started at sign-in (G7 expects Tasks and the demo to open by themselves) and what G10 records of Files' unit after a refused start
+- 2026-12-23T03:26Z Coordinator: a third note for the pin after this one, from the desktop coordinator: at c42f49d1 (T555 step 2) the menu bar reads sound.output and handles the volume keys through the system helper, which the bar starts at its own start and keeps (one more process of the session, about 3.5 MB). To check at that pin: the bar's unit finds the helper and the sound server's tool, the memory test's count of session processes, and a test that a volume key moves the default output's level and the pill shows it
+- 2026-12-23T03:29Z Pin agent: base run 51231885539 still in progress; waiting.
+- 2026-12-23T03:29Z Pin agent: base run 51231885539 is still in its x86_64 image job after 40 min, building the desktop's elements at the new pin; the products job is waiting on it. Lint and the graphics group come after.
+- 2026-12-23T03:32Z Coordinator: a fourth note for the pin after this one, from the desktop coordinator: at 3cc024bd (T530) the compositor offers every client one more protocol global, the material (blur behind a window), with bounds each frame and a self-turn-off after three failing frames; one accepted limit, an app with a material can tell from frame timing when something behind it changes. Asked of the desktop coordinator: whether a sandboxed client is offered it before the owner has ruled (D184). To check at that pin: the global in what a sandboxed client sees, and the bounds in the graphics test
+- 2026-12-23T03:33Z Coordinator: the desktop coordinator's answer on the material: the question for sandboxed apps is in the owner's inbox on its task T609, and the compositor cannot tell a sandboxed client apart today (no security-context protocol), so until T609 every global is offered to every client. T609 builds that; its base side is expected to be a test only (Flatpak asks the compositor for the app's own socket by itself when the global is there; not yet seen against ours). Asked of the desktop coordinator: the list of every global offered today with its rule. The pin is not held and the blur stays on

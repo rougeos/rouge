@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T03:21Z
+updated: 2026-12-23T03:24Z
 ---
 
 ## Goal
@@ -21,3 +21,10 @@ Phase 2 (taking inspiration from speakerguardd): add support in rouge-audio-dsp 
 - [ ] Stage C1b Apple speaker profiles landed and verified on bare-metal M1 with T595 UID boundary active (seat-user unlock refused, SIGKILL clamps immediately)
 - [ ] rouge-audio-dsp supports both legacy v1 and newer v2 kernel speaker protection lease interfaces
 - [ ] Per-machine speaker tuning extraction and Rouge-native PipeWire DSP protection pipeline verified on bare-metal M1 without clipping or thermal fault
+
+## Log
+
+- 2026-12-23T03:24Z Owner direction (2026-12-22):
+  - 'For the upstream aurora things we could benefit from: I don't want some of it, I want all of it. Everything that we can benefit from.'
+  - 'And still priviledge our own solution. For things like the audio daemon, and auto brightness, we might want to just take inspiration rather than taking their code fully.'
+  - 'But in many cases, it makes sense to just use their fixes/patches as is.'
