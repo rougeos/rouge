@@ -21,9 +21,9 @@ Gains, the strongest first:
   system's material: nothing of ours blurs what is behind it.
 - Keys, type-ahead, Escape, a press held and released on an item: the system's own.
 
-Losses that small changes of ours fix. The width and the gap are written, in one patch of the
-renderer with the icons and the red below (`patches/rune/proposed/popup-menu-items.patch`,
-2026-12-23), for new pictures; not run on a Mac yet. The look is not written: it goes in only if macOS
+Losses that small changes of ours fix. The width and the gap are in one patch of the renderer with
+the icons and the red below (`patches/rune/proposed/popup-menu-items.patch`), and work in our app
+on macOS 15 (hosted run 51327238859, 2026-12-23). The look is not written: it goes in only if macOS
 takes the system's menus.
 
 - **The look**, about 15 lines in our backend, none in the renderer: the whole application is
@@ -181,7 +181,12 @@ posted through the system. The second judged everything: 37 PASS, 0 FAIL, 0 UNJU
 - Command-W closes the window with the menu open. In a popup of our own it does not (T621).
 - Command-C with Copy in the open menu chooses Copy and closes the menu.
 - The menu is as wide as its text (71 points for five short items, ours 160), and covers about 5
-  points of its trigger's bottom edge, where ours leaves 2.
+  points of its trigger's bottom edge, where ours leaves 2. With the patch (run 51327238859): 160
+  points wide, and 2 under its trigger.
+- With the patch, in the same run's light pictures: our icons in the text's color, Delete red with
+  its icon, white on the blue row, and a disabled Delete All gray as the system's own.
+- Our app has not been run on macOS 27, whose menus look different and hide images by default; only
+  the script's menu was seen there.
 - The dark pictures show a light menu on our dark app: `-AppleInterfaceStyle Dark` given to the
   app's process does not change AppKit's menus.
 - Not measured: dark menus on a dark system, VoiceOver, and a text field's own menu.
