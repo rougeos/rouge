@@ -3701,6 +3701,17 @@ def t_play():
         ev.append(f"--- windows at the start: {ws}\n--- rouge-dev-apps.service: {ds}\n"
                   f"--- units: {unit_of('com.rougeos.Tasks')} {unit_of('com.rougeos.Demo')}")
 
+        # No virtual keyboard for a program of the person's (T838), in a
+        # session of theirs on the screen: the graphics card, which logind
+        # gives them by the same mark (uaccess), shows that it has done so.
+        _, o_k = v.run(f"{mgr} sh -c 'for d in /dev/uinput /dev/dri/card*; do test -w $d; echo \"$d=$?\"; done'; "
+                       "ls /run/udev/static_node-tags/uaccess")
+        checks["the signed-in person cannot make a virtual keyboard, and has the graphics card"] = (
+            re.search(r"^/dev/uinput=1$", o_k, re.M) is not None
+            and re.search(r"^/dev/dri/card\d+=0$", o_k, re.M) is not None
+            and re.search(r"^uinput$", o_k, re.M) is None)
+        ev.append(f"--- devices of the signed-in person\n{o_k}")
+
         # G8: Files started at sign-in by graphical-session.target, with no
         # window, owning its name on the session bus (D225, point 1; T518).
         # The wait ends on the name's owner being the unit's main process and
