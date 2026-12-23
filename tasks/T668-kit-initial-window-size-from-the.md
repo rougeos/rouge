@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:40Z
+updated: 2026-12-23T10:41Z
 parent: T643
 ---
 
@@ -46,3 +46,19 @@ Please advise on requesting a size for a newly opened document and keeping the w
   - useDisplayScale is built only if the owner's answer on T685 is screen pixels.
   - First thing to try in code: a layout during T590's hold. No code until T590 is on main; its full run is going.
 - 2026-12-23T09:40Z T590 is on main (366af2e78): the code starts. main is merged into the branch; the renderer's pin is 0a1cf38f. First the layout during the hold, then the rest; one remote job when everything is written.
+- 2026-12-23T09:53Z The code is written and type-checked where it can be without a build: the prop and its batch, the measuring in the backend, the renderer's patch (a proposal, not in the pin), the compositor's 8 points as their own commit, a fixture and a check of 15 cases. The packages' local tests pass, but for one of the packaging that fails on two copies of react when run from a worktree inside the checkout.
+  - A <Window key=…> replaced in one commit keeps the open window today: it is not closed and opened again, so the note's table was wrong there and is being corrected.
+  - Next: the docs, then one remote job that builds with the patch.
+- 2026-12-23T09:55Z Pushed: de5a28f92 (the prop, the backend, the proposed patch, the checks, the docs) and b5c3811a8 (the compositor's 8 points). One remote job is in the line, place 13 of 13: the core's tests, the build against the patched renderer, the compositor and its steps on a window's place, the new check and its neighbours.
+  - Until the patch is in the pin, the branch does not build by itself.
+- 2026-12-23T09:58Z The coordinator's reading of the patch found a real fault, confirmed in the source: a hold whose time had passed stayed among the loop's deadlines while its size waited for the window's first configure, so the loop woke at once, turn after turn. A redraw asked before the configure does not do that: the loop counts it only once the window can draw.
+  - Fixed in a96c83cf1: once a size waits, the hold no longer has a bound.
+  - The check has a new case, a compositor that answers 2 s late. The job was taken out of the line and submitted again with the fix and a count of the loop's turns (place 13 of 13).
+- 2026-12-23T10:39Z The first remote job judged little: kit-core's tests pass; the renderer was built without the proposed patch.
+  - The container has no `patch` command, and the job did not stop at it. It now applies the patch with git, checks that it is in the copy, and stops if not.
+  - main is merged (185858cbf): three conflicts, in the batch's fields, the view and changes.md. The window's material (T530) is now one of the neighbours the job runs.
+  - On the merged tree: the type check passes; the packages' tests pass, 116 of 116, but some runs lose a strict-mode case of early-close or a collection case of release.
+  - Not this change: the strict-mode case, run in turn on main's copy and on the branch on a busy machine, fails 17 times in 120 on each.
+  - The job is submitted again and is eighth in the line.
+- 2026-12-23T10:41Z The coordinator pinned the proposed patch on a test branch (kit/t668-pinned) and started a hosted run on it, the three systems, and a desktop run. They hold every check of this task but two.
+  - The remote job is cut down to those two, on that branch: the count of the loop's turns while a size waits, and the line a developer reads when a size comes too late.

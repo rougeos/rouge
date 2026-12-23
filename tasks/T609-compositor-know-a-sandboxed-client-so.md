@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:47Z
+updated: 2026-12-23T10:41Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -104,3 +104,26 @@ Lean: 1
   - the compositor takes connections with its own source; its limit on descriptors is raised, a few are kept for the desktop's own pieces, and a process has 128 connections at most;
   - when descriptors run short, the process whose buffers hold the most is disconnected and told why.
   - Two new steps of the headless check, connections and buffers_held: both renderers, five runs at 2 processors and five at 4 on the arm64 build machine, all pass. Buffers from the graphics card are not offered headless, so their count is read and not run.
+- 2026-12-23T09:58Z The listener's job passed at 686c9bb11: the two new steps at 2 and at 4 processors, three runs each, and the 14 steps that connect clients or start pieces, both renderers. Unit tests 162 of 162.
+  - Written since, on kit/t609-security-context at f7e723f1f:
+  - a client that comes through a sandbox's socket is known as that app for the whole connection, whatever its window claims (src/sandbox.rs);
+  - one list says who is offered each global (src/globals.rs). Nothing offered today is taken from anyone until the owner has answered; only the security context's own global is kept from apps, as the protocol demands;
+  - a new step of the check, sandboxed, with a stand-in for the sandbox.
+  - Not checked yet: Flatpak itself, in the image. Both outside readers read it before it merges.
+- 2026-12-23T10:06Z On kit/t609-security-context at 0d88b7552, after the coordinator's reading:
+  - an app's share of connections, and what its buffers hold, count by the sandbox's name and the app's id, over all its sandboxes; with no id, each sandbox is one of its own;
+  - one app has at most 256 sandboxes listened to, of 1,024 in all.
+  - Checked on the arm64 build machine: the steps connections, buffers_held and sandboxed, three runs at 2 processors and three at 4, both renderers, 0 failed; unit tests 166 of 166.
+  - The outside readers' prompt is written and with the coordinator. The remote job on the earlier commit is still waiting for its place.
+- 2026-12-23T10:10Z Pushed 0ba70eb91 on kit/t609-security-context: main merged in, and one function (clients::key_of) that says what a client is counted as, for T511 to use as well. The three steps pass on both renderers on the arm64 build machine; unit tests 174 of 174.
+  - The remote job that was waiting is stopped, by the coordinator's word: the hosted desktop workflow runs on this head instead. Both outside readers are at work.
+- 2026-12-23T10:15Z Both outside readers have read the part that knows a sandboxed app. Two findings matter for people: two instances of one app were told apart wrongly, and a sandbox's socket could be left behind.
+  - Both are being fixed, with a check each. The rest is small and listed for the agent.
+  - The first part (connections and descriptors) is on main; main's own compositor run on it is green.
+- 2026-12-23T10:41Z Both outside readers have answered, and the coordinator ruled on each point. Pushed f84f623e8 on kit/t609-security-context:
+  - each connection keeps the instance it came through; only the app's share is counted together;
+  - a sandbox's socket is asked for one connection at a time, and let go when it is shut down;
+  - a sandbox's end must be a pipe's (either end, Flatpak gives the writing one) or a connected socket;
+  - ids are printable ASCII with no space;
+  - the buffers of one pool count as one descriptor, and a buffer that only a surface still holds is counted.
+  - Each has a check, which fails on the code before. The three steps pass at 2 and at 4 processors on both renderers; unit tests 178 of 178.

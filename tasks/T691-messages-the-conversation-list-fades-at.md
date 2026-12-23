@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:41Z
+updated: 2026-12-23T10:24Z
 ---
 
 ## Goal
@@ -50,3 +50,4 @@ Found by the agent of T539 in its run's pictures, 2026-12-23.
 - 2026-12-23T09:41Z The coordinator looked at Messages' pictures, light and dark, at rest, in the middle and at the end: right. The 3 points above the first row stay. Left: the short job for the two corrected checks, then a joint run.
 - 2026-12-23T09:41Z The kit coordinator accepted the look, light and dark, and the 3 points above the first row (#4728): the list starts under a search field, and the selected row's highlight needs them.
   - main is merged into the branch, for the joint run it goes in: one conflict, in changes.md, where both entries stay. The type check passes. The short remote job for the two corrected checks runs on this merged head, after T698's.
+- 2026-12-23T10:24Z The merged head d732e9ef is in the joint run 51305900998, on both architectures and macOS (kit coordinator, #4894). It judges the two corrected checks, so the short remote job is dropped.

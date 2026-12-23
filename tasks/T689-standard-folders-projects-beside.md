@@ -5,7 +5,7 @@ status: done
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:46Z
+updated: 2026-12-23T10:19Z
 ---
 
 ## Goal
@@ -43,6 +43,10 @@ A follow-up of its own: T660 is in a joint run and is not changed.
 - 2026-12-23T09:39Z done
 - 2026-12-23T09:46Z The at-rest test's fault, seen a second time in another task's job: there too the tests' output was written into the temporary folder the test's account is made in, which the source watches.
   - That fits the likely cause and does not prove it. The job that does is waiting in the line.
+- 2026-12-23T10:18Z The at-rest test's fault is proven to be the test's own (job of e47d1cbd3, on aarch64).
+  - With the tests' output written into the temporary folder it failed 5 of 5; with the output elsewhere it passed 5 of 5. The source watches the folders on the way to the account's, and the test's account is in the temporary folder.
+  - The new test counts the source's own reads, looks and timers. It passes both ways and catches three broken sources. Ready to land, e47d1cbd3.
+- 2026-12-23T10:19Z The new at-rest test is on today's main: 5898837d6, two files against main (the test, the README). Another job where the old test failed three of three (T690's) had the same cause: its output went into the folder the test's account is in.
 
 ## Result
 
