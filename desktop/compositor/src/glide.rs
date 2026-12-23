@@ -250,6 +250,11 @@ impl Comp {
         self.glide_says(None, self.now_us());
     }
 
+    /// No glide follows from how the fingers moved so far.
+    pub fn glide_forget(&mut self) {
+        (self.glides, self.glide_of) = Default::default();
+    }
+
     /// The pointer is about to leave the surface that glides, or a grab to
     /// take it: its stop is sent while it can be, and that a finger rests, for
     /// a moment (the leave ends it as well), so that the app adds no glide of

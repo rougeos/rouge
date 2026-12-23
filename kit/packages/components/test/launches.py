@@ -142,7 +142,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from behaviour import check, failures, not_judged  # noqa: E402
+from checks import check, failures, not_judged  # noqa: E402
 from kitapp import CLI, NODE, PAINTER_ENV, window_rect  # noqa: E402
 from painter import wait_for  # noqa: E402
 from lifetime import sway_close  # noqa: E402

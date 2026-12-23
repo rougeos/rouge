@@ -278,6 +278,19 @@ fn the_focus_is_asked_for_inside_a_node() {
 }
 
 #[test]
+fn a_selects_list_is_a_menu_on_macos() {
+    use kit_core::role::Role;
+    let mut t = Tree::default();
+    // A select's list, an overlay, its option in a column; and a list box of the page's own.
+    apply(&mut t, r#"[["c",1,"view",{"role":"listbox","overlay":{"anchor":"size"}}],["c",2,"view",{"role":"none"}],["c",3,"view",{"role":"option"}],
+        ["c",4,"view",{"role":"listbox"}],["c",5,"view",{"role":"option"}],["c",6,"view",{"role":"option"}],["c",7,"view",{"role":"button"}],["c",8,"view",{}],
+        ["a",0,1,0],["a",1,2,0],["a",2,3,0],["a",0,4,1],["a",4,5,0],["a",0,6,2],["a",2,7,1],["a",2,8,2]]"#);
+    let told: Vec<_> = (1..=9).map(|id| t.mac_role(id)).collect();
+    let (menu, item, list, option) = (Some(Role::Menu), Some(Role::MenuItem), Some(Role::ListBox), Some(Role::Option));
+    assert_eq!(told, [menu, Some(Role::None), item, list, option, option, Some(Role::Button), None, None]);
+}
+
+#[test]
 fn the_first_focusable_in_a_node() {
     let none_hidden = |_| false;
     let mut t = Tree::default();

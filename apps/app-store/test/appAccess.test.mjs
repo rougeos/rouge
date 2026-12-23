@@ -20,6 +20,7 @@ await build({
       export { prepareListings, prepareSearch } from "./src/listings.ts";
       export { useAppAccess } from "./src/useAppAccess.ts";
       export { useStoreIcons } from "./src/useStoreIcons.ts";
+      export { useStoreCatalogs } from "./src/useStoreCatalogs.ts";
       export { useStoreInventory } from "./src/useStoreInventory.ts";
     `,
     resolveDir: app,
@@ -31,7 +32,7 @@ await build({
   external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
 });
-const { appsService, prepareListings, prepareSearch, useAppAccess, useStoreIcons, useStoreInventory } = await import(pathToFileURL(bundle).href);
+const { appsService, prepareListings, prepareSearch, useAppAccess, useStoreCatalogs, useStoreIcons, useStoreInventory } = await import(pathToFileURL(bundle).href);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const id = "org.example.Studio";
@@ -1010,4 +1011,179 @@ test("a replacement reader cannot inherit a borrowed image or an earlier read", 
   await s.calls[1].answer();
   assert.equal(s.calls[1].image.releases, 1);
   assert.equal(s.current.results.size, 0);
+});
+
+function catalogSession(t) {
+  const calls = [];
+  const views = [];
+  let active = 0;
+  let peak = 0;
+  function read(origin, architecture, signal, locale) {
+    const { promise, resolve, reject } = Promise.withResolvers();
+    peak = Math.max(peak, ++active);
+    calls.push({
+      origin, architecture, signal, locale,
+      answer: entries => act(async () => resolve(entries)),
+      fail: () => act(async () => reject(new Error("unavailable"))),
+    });
+    return promise.finally(() => { active--; });
+  }
+  function Probe({ store, architecture, reader }) {
+    views.push(useStoreCatalogs(store, architecture, reader, "fr"));
+    return null;
+  }
+  let root;
+  t.after(async () => {
+    await act(() => root.unmount());
+    assert.ok(peak <= 2);
+    assert.equal(active, 0);
+  });
+  return {
+    calls,
+    get current() { return views.at(-1); },
+    async show(store, architecture = "x86_64", reader = read) {
+      const before = views.length;
+      const tree = createElement(StrictMode, {}, createElement(Probe, { store, architecture, reader }));
+      await act(() => { if (root) root.update(tree); else root = create(tree); });
+      return views[before];
+    },
+    close: () => act(() => root.unmount()),
+  };
+}
+
+test("complete sources appear as they finish in List order, including empty, missing and failed catalogs", async t => {
+  const c = catalogSession(t);
+  const sources = ["first", "second", "empty", "gone", "broken"].map(name => ({ ...source, name }));
+  sources.push({ ...source, name: "off", state: "off" },
+    { ...source, name: "absent", catalogue: undefined, catalogue_missing: "never-fetched" });
+  const store = { inventory: appsService.list.read({ apps: [], sources }), isStale: false };
+  const first = await c.show(store);
+  assert.deepEqual(first.sources.map(item => item.kind), ["loading", "loading", "loading", "loading", "loading", "missing"]);
+  assert.equal(c.calls.length, 2);
+  await c.calls[1].answer([entry("stable", "second")]);
+  const [second] = c.current.search.matchesFor(store, "");
+  assert.equal(second.origin, store.inventory.sources[1]);
+  await c.calls[2].answer([]);
+  await c.calls[3].answer(undefined);
+  await c.calls[4].fail();
+  assert.deepEqual(c.current.sources.map(item => item.kind), ["loading", "ready", "ready", "missing", "failed", "missing"]);
+  assert.deepEqual(c.current.sources[2].catalog.rowsFor(store), []);
+  assert.deepEqual(c.current.search.allFor(store), [second]);
+  await c.calls[0].answer([entry("stable", "first")]);
+  const rows = c.current.search.matchesFor(store, "");
+  assert.deepEqual(rows.map(row => row.source), ["first", "second"]);
+  assert.equal(rows[1], second);
+  assert.equal(c.calls.length, 5);
+  assert.ok(c.calls.every((call, i) => call.origin === store.inventory.sources[i] && call.locale === "fr"));
+});
+
+test("page and icon use the offered branch while query and selection changes reuse the catalogs", async t => {
+  const s = await session(t, useStoreInventory);
+  const c = catalogSession(t);
+  const icons = await iconSession(t);
+  await s.calls[0].answer({ apps: [], sources: [source, { ...source, name: "second" }] });
+  await c.show(s.current);
+  await c.calls[1].answer([entry("beta", "other")]);
+  await s.select(page);
+  await s.calls[1].answer(listing);
+  await c.show(s.current);
+  assert.equal(c.current.pageCatalog, undefined);
+  await c.calls[0].answer([entry("stable", "release"), entry("beta", "trial")]);
+  const { search, pageCatalog } = c.current;
+  const [row] = search.matchesFor(s.current, "release");
+  assert.equal(row.branch, "stable");
+  assert.deepEqual(search.matchesFor(s.current, "trial"), []);
+  assert.equal(pageCatalog.offeredFor(s.current).description, "trial");
+  await icons.show({ store: s.current, catalog: pageCatalog }, [row]);
+  assert.deepEqual(icons.calls.map(call => call.variant.name), ["trial.png", "release.png"]);
+  assert.ok(icons.calls.every(call => call.row.origin === s.current.page.source));
+  await icons.calls[0].answer();
+  await icons.calls[1].answer();
+  await s.select({ id, offer: { source: "second" } });
+  assert.equal((await c.show(s.current)).pageCatalog.offeredFor(s.current), undefined);
+  await s.calls[2].answer({ ...listing, source: "second" });
+  await c.show(s.current);
+  assert.equal(c.current.pageCatalog.offeredFor(s.current).description, "other");
+  assert.equal(c.current.search, search);
+  assert.equal(c.calls.length, 2);
+  assert.deepEqual(s.calls.map(call => call.method), ["List", "Look", "Look"]);
+});
+
+test("a refresh retires completed and pending catalogs before a same-path List replaces them", async t => {
+  const s = await session(t, useStoreInventory);
+  const c = catalogSession(t);
+  const list = { apps: [], sources: [source, { ...source, name: "slow" }] };
+  await s.calls[0].answer(list);
+  await c.show(s.current);
+  await c.calls[0].answer([entry("stable", "old")]);
+  assert.equal(c.current.search.allFor(s.current).length, 1);
+  await act(() => s.current.refresh("store"));
+  const stale = await c.show(s.current);
+  assert.equal(stale.search, undefined);
+  assert.deepEqual(stale.sources, []);
+  assert.ok(c.calls.every(call => call.signal.aborted));
+  await s.calls[1].answer({ step: "done", changed: true });
+  await s.calls[2].answer(list);
+  assert.equal((await c.show(s.current)).search, undefined);
+  assert.equal(c.calls.length, 3);
+  assert.deepEqual(c.calls[0].origin, c.calls[2].origin);
+  assert.notEqual(c.calls[0].origin, c.calls[2].origin);
+  await c.calls[1].answer([entry("stable", "late")]);
+  assert.equal(c.current.search, undefined);
+  await c.calls[2].answer([entry("stable", "fresh")]);
+  assert.deepEqual(c.current.search.allFor(s.current).map(row => row.description), ["fresh"]);
+  await c.close();
+  assert.equal(c.calls[3].signal.aborted, true);
+  await c.calls[3].answer([entry("stable", "after-close")]);
+  assert.equal(c.calls.length, 4);
+});
+
+test("only the latest architecture and reader take freed slots, even with two old reads draining", async t => {
+  const c = catalogSession(t);
+  const sources = [source, { ...source, name: "second" }, { ...source, name: "third" }];
+  const store = { inventory: appsService.list.read({ apps: [], sources }), isStale: false };
+  await c.show(store);
+  await c.show(store, "aarch64");
+  await c.show(store);
+  await c.show(store, "aarch64");
+  assert.equal(c.calls.length, 2);
+  assert.ok(c.calls.every(call => call.signal.aborted));
+  await c.calls[0].fail();
+  assert.equal(c.calls[2].architecture, "aarch64");
+  await c.calls[2].answer([entry("stable", "wrong"), entry("stable", "arm", id, "aarch64")]);
+  assert.deepEqual(c.current.search.allFor(store).map(row => row.description), ["arm"]);
+  const replacement = async () => [entry("stable", "replacement")];
+  const first = await c.show(store, "x86_64", replacement);
+  assert.equal(first.search, undefined);
+  assert.equal(c.calls[3].signal.aborted, true);
+  await c.calls[1].answer([entry("stable", "late")]);
+  await c.calls[3].answer([entry("stable", "late", id, "aarch64")]);
+  assert.deepEqual(c.current.search.allFor(store).map(row => row.description), Array(3).fill("replacement"));
+});
+
+test("a replaced reader hides its results immediately, and closing retires the remaining queue", async t => {
+  const c = catalogSession(t);
+  const sources = [source, { ...source, name: "slow" }, { ...source, name: "later" }];
+  const store = { inventory: appsService.list.read({ apps: [], sources }), isStale: false };
+  await c.show(store);
+  await c.calls[0].answer([entry("stable", "old")]);
+  assert.equal(c.current.search.allFor(store).length, 1);
+  const calls = [];
+  const pending = Promise.withResolvers();
+  const first = await c.show(store, "x86_64", (source, _, signal) => {
+    calls.push({ source, signal });
+    return pending.promise;
+  });
+  assert.equal(first.search, undefined);
+  assert.deepEqual(first.sources.map(item => item.kind), ["loading", "loading", "loading"]);
+  assert.ok(c.calls.every(call => call.signal.aborted));
+  assert.equal(calls.length, 0);
+  await c.calls[1].fail();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].source, store.inventory.sources[0]);
+  await c.close();
+  assert.equal(calls[0].signal.aborted, true);
+  await c.calls[2].answer([]);
+  await act(async () => pending.resolve([]));
+  assert.equal(calls.length, 1);
 });

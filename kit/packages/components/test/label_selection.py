@@ -26,7 +26,9 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 import caret as C  # noqa: E402
-from behaviour import check, failures, key, node, wait_for  # noqa: E402
+from checks import check, failures  # noqa: E402
+from driving import key, wait_for  # noqa: E402
+from reading import node  # noqa: E402
 from kitapp import App, pointer, screenshot, window_rect  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "labelSelection.mjs")

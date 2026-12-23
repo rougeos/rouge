@@ -789,7 +789,8 @@ pub enum Request {
     /// [`Event::CutText`] with the same number.
     CutText { req: u64, id: NodeId, at: [f32; 2] },
     /// What the app is doing that a quit would cut short, in one line, or nothing any more
-    /// (`setUnfinishedWork`): `{"op":"unfinished","summary":"Copying 214 photos"}`.
+    /// (`setUnfinishedWork`): `{"op":"unfinished","summary":"Copying 214 photos"}`. Answers whether
+    /// it may start: false once the app is quitting, and then nothing is kept.
     Unfinished { summary: Option<String> },
     /// Ends the app: `{"op":"quit"}`. With `asks`, as its Quit command does: an app with work under
     /// way is asked first ([`Event::QuitRequest`]).
