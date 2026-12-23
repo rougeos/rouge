@@ -75,6 +75,12 @@
 //!   popup-told                                   "fractional F": the fractional scale (120ths) last
 //!                                                told to the popup (0: none, or no such object)
 //!   popup-destroy                                destroy it
+//!   popup-parents HOW                            popups asked for with these parents, in one batch, none shown:
+//!                                                "ok" or "dead ..."; every one destroyed after. own: the
+//!                                                popup's own xdg_surface; round: P2 from P1, P1 gone, and P1's
+//!                                                xdg_surface given a popup from P2; again: the same from the
+//!                                                window; twice: two popups of one xdg_surface; no-role: an
+//!                                                xdg_surface with none; a number: as many, each from the last
 //!   popup-hide                                   hide it as Chromium and GTK 4 do: the xdg_popup and its
 //!                                                xdg_surface destroyed, then no buffer attached to the bare
 //!                                                surface and a commit; the surface is kept (T683)
@@ -1539,6 +1545,55 @@ fn main() {
                 submenu = Some(Popup { surface, xdg, popup: p, fractional: None });
                 cx.dispatch_for(Duration::from_millis(300));
                 format!("ok done {}", cx.state.popup_done - done_before)
+            }
+            ["popup-parents", how] => {
+                let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
+                pos.set_size(20, 20);
+                pos.set_anchor_rect(10, 10, 1, 1);
+                let bare = || {
+                    let surface = cx.compositor.create_surface(&cx.qh, ());
+                    let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
+                    (surface, xdg)
+                };
+                let from = |xdg: &XdgSurface, parent: &XdgSurface| xdg.get_popup(Some(parent), &pos, &cx.qh, ());
+                let main = &win.as_ref().unwrap().xdg;
+                let mut all = vec![bare()];
+                let mut popups = Vec::new();
+                match *how {
+                    "own" => popups.push(from(&all[0].1, &all[0].1)),
+                    "round" | "again" => {
+                        all.push(bare());
+                        let first = from(&all[0].1, main);
+                        popups.push(from(&all[1].1, &all[0].1));
+                        first.destroy();
+                        popups.push(from(&all[0].1, if *how == "round" { &all[1].1 } else { main }));
+                    }
+                    "twice" => popups.extend([from(&all[0].1, main), from(&all[0].1, main)]),
+                    "no-role" => {
+                        all.push(bare());
+                        popups.push(from(&all[1].1, &all[0].1));
+                    }
+                    n => {
+                        popups.push(from(&all[0].1, main));
+                        for i in 1..n.parse::<usize>().unwrap() {
+                            all.push(bare());
+                            popups.push(from(&all[i].1, &all[i - 1].1));
+                        }
+                    }
+                }
+                let answer = match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead {e}"),
+                };
+                for p in popups.iter().rev() {
+                    p.destroy();
+                }
+                for (surface, xdg) in all.iter().rev() {
+                    xdg.destroy();
+                    surface.destroy();
+                }
+                let _ = cx.queue.roundtrip(&mut cx.state);
+                answer
             }
             ["popup-reposition", n] => {
                 let n: u32 = n.parse().unwrap();

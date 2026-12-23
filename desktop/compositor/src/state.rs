@@ -37,7 +37,7 @@ use smithay::{
         calloop::{LoopHandle, LoopSignal, RegistrationToken},
         wayland_protocols::xdg::{
             decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode as DecorationMode,
-            shell::server::xdg_toplevel,
+            shell::server::{xdg_toplevel, xdg_wm_base},
         },
         wayland_server::{
             Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
@@ -50,7 +50,7 @@ use smithay::{
         Dispatch2, GlobalDispatch2,
         buffer::BufferHandler,
         compositor::{
-            CompositorClientState, CompositorHandler, CompositorState, get_parent, is_sync_subsurface, with_states,
+            CompositorClientState, CompositorHandler, CompositorState, get_parent, get_role, is_sync_subsurface, with_states,
         },
         cursor_shape::CursorShapeManagerState,
         dmabuf::{DmabufFeedbackBuilder, DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier},
@@ -67,7 +67,8 @@ use smithay::{
                 WlrLayerShellState,
             },
             xdg::{
-                PopupSurface, PositionerState, ShellClient, ToplevelSurface, XdgShellHandler, XdgShellState, XdgToplevelSurfaceData,
+                PopupSurface, PositionerState, ShellClient, ToplevelSurface, XDG_POPUP_ROLE, XdgPopupSurfaceData, XdgShellHandler,
+                XdgShellState, XdgToplevelSurfaceData,
                 decoration::{XdgDecorationHandler, XdgDecorationState},
             },
         },
@@ -927,6 +928,44 @@ impl Comp {
         (within(out.w).max(1), within(out.h).saturating_sub(bar).max(1)).into()
     }
 
+    /// A popup's parents are walked by the compositor, at most
+    /// `POPUP_PARENTS_MAX` of them, and none may repeat. A popup gets its
+    /// parent in two places, xdg_surface.get_popup and the layer surface's
+    /// get_popup, and each asks here first; every other walk, up the parents
+    /// or down the popups' tree, relies on it.
+    ///
+    /// It holds for a popup's whole life because nothing above it is given
+    /// another parent: a parent has its role already, and a surface gets a
+    /// new popup only once its last is gone, with none open from it.
+    ///
+    /// One that does not pass ends its client: true, and it is left with no
+    /// parent and in no tree.
+    fn popup_refused(&mut self, popup: &PopupSurface, new: bool) -> bool {
+        let surface = popup.wl_surface();
+        let why = match popup_parents(surface) {
+            Err(why) => why,
+            Ok(()) if !new || with_states(surface, |s| s.data_map.insert_if_missing_threadsafe(|| HadPopup)) => return false,
+            // A surface whose popups come and go (a menu hidden and shown).
+            Ok(()) => {
+                let mut others = self.xdg_shell_state.popup_surfaces().iter().filter(|p| p.alive() && p.xdg_popup() != popup.xdg_popup());
+                if !others.any(|p| p.wl_surface() == surface || popup_parent(p.wl_surface()).as_ref() == Some(surface)) {
+                    // The ones gone leave the tree now, not at the next frame.
+                    self.popups.cleanup();
+                    return false;
+                }
+                "the surface has a popup, or one is open from it"
+            }
+        };
+        with_states(surface, |s| {
+            if let Some(d) = s.data_map.get::<XdgPopupSurfaceData>() {
+                d.lock().unwrap().parent = None;
+            }
+        });
+        tracing::warn!("popup: protocol error invalid_popup_parent: {why}");
+        popup.xdg_popup().post_error(xdg_wm_base::Error::InvalidPopupParent, why);
+        true
+    }
+
     /// Where a popup is kept, in its parent's coordinates: a window's within
     /// the usable area (the output less the reserving pieces, as windows are
     /// placed), so that a menu slides or flips off the bar and the dock rather
@@ -959,6 +998,39 @@ impl Comp {
             state.geometry = state.positioner.get_unconstrained_geometry(target);
         });
     }
+}
+
+/// The most parents a popup has, its window counted: menus are a few deep.
+const POPUP_PARENTS_MAX: usize = 32;
+
+/// In a surface's data once it has had a popup (`Comp::popup_refused`).
+struct HadPopup;
+
+/// The surface a popup opened from; None: it has none yet (a layer surface's,
+/// until it is given), or its popup is gone.
+fn popup_parent(surface: &WlSurface) -> Option<WlSurface> {
+    with_states(surface, |s| s.data_map.get::<XdgPopupSurfaceData>().and_then(|d| d.lock().unwrap().parent.clone()))
+}
+
+/// The walk of a popup's parents up to a window or a layer surface, or why
+/// they may not be its.
+fn popup_parents(surface: &WlSurface) -> Result<(), &'static str> {
+    let mut walked = vec![surface.clone()];
+    let mut at = surface.clone();
+    while let Some(parent) = popup_parent(&at) {
+        if walked.contains(&parent) {
+            return Err("a popup's parent repeats");
+        }
+        match get_role(&parent) {
+            None => return Err("a popup's parent has no role"),
+            Some(XDG_POPUP_ROLE) if walked.len() == POPUP_PARENTS_MAX => return Err("a popup has too many parents"),
+            Some(XDG_POPUP_ROLE) => {}
+            Some(_) => return Ok(()),
+        }
+        walked.push(parent.clone());
+        at = parent;
+    }
+    Ok(())
 }
 
 impl Comp {
@@ -2398,6 +2470,9 @@ impl XdgShellHandler for Comp {
     }
 
     fn new_popup(&mut self, surface: PopupSurface, _positioner: PositionerState) {
+        if self.popup_refused(&surface, true) {
+            return;
+        }
         self.unconstrain_popup(&surface);
         let stuck = surface.wl_surface().client().is_some_and(|c| self.client_stuck(&c.id()));
         let _ = self.popups.track_popup(PopupKind::Xdg(surface.clone()));
@@ -2577,6 +2652,9 @@ impl WlrLayerShellHandler for Comp {
     }
 
     fn new_popup(&mut self, _parent: WlrLayerSurface, popup: PopupSurface) {
+        if self.popup_refused(&popup, false) {
+            return;
+        }
         self.unconstrain_popup(&popup);
         // Tracked now that it has a parent (it had none at xdg_surface.get_popup).
         let _ = self.popups.track_popup(PopupKind::Xdg(popup));
