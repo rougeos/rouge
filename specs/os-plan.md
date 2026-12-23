@@ -87,13 +87,19 @@ Asked by the desktop, from the design for an app that outlives its last window (
 
 A fault of 2026-12-22, closed when a second run of `main` is seen warm: the Actions cache fell back to 10 GB and every x86_64 entry was evicted; the owner raised the limit the same day (T538).
 
-With it, so that it cannot cost hours again: an image job that is cut by its time limit, or fails late, keeps what it had built (T567). It rides with the next change to the workflow.
+With it, so that it cannot cost hours again: an image job that is cut by its time limit, or fails late, keeps what it had built, and the x86_64 job may run 360 minutes (T567; on `main` since 2026-12-22, its cut path tested on a branch, its ordinary path read on `main`'s next run).
+
+What the fault showed, measured: a cold x86_64 build is about 320 minutes of work done one element at a time, 155 of them on parts of freedesktop-sdk that its public cache does not serve, 89 on the kernel. Making a cold build fit one run with room to spare is T592; it waits behind the bricks, since a warm build is about half an hour.
 
 Before the first app that declares the kinds of file it opens reaches an image (the desktop's T558): the desktop entries' MIME cache, which the image lacks, so that standard callers find an app for a kind (T564).
 
 After it, the base's part of the desktop's accepted design for default apps (T576): three readings on the first image that has the cache, sent to the desktop; then a lint line, the portal frontend's configuration and an image-wide defaults list, each when the desktop's step that needs it is built.
 
-The first app of ours in the image is Files (T519, with T518's start at sign-in), on a branch that is written and read and waits for main's cache; it carries the desktop's pin at its launch-unit fix (kit T579). After it, one pin of the desktop's elements takes together the desktop's ids under com.rougeos (kit T533, our T534), the menu bar's keys and the framework's system-values helper as an element (T571, its code on main since 2026-12-22). What os-release says now that 0.1 is not the version (T568) rides with another image change. A fetch of a crate source does not check its digest again when the crates are cached (T585): looked at with the next change to that plugin.
+The first app of ours in the image is Files (T519, with T518's start at sign-in); it carries the desktop's pin at its launch-unit fix (kit T579). After it, one pin of the desktop's elements takes together the desktop's ids under com.rougeos (kit T533, our T534), the menu bar's keys and the framework's system-values helper as an element (T571, its code on main since 2026-12-22). What os-release says now that 0.1 is not the version (T568) rides with another image change. A fetch of a crate source does not check its digest again when the crates are cached (T585): looked at with the next change to that plugin.
+
+Everything in the three paragraphs above is written and read, and sits on one combined branch for one full run (2026-12-22); it lands on `main` piece by piece when that run is green. With the pin that holds the desktop's first step of its launch bounds (kit T584): an image test that a sandboxed app's launch of an app of ours is refused (T591).
+
+Before the sound protection service is switched on for any machine (its code, T316, may land before, enabled nowhere): only that service may unlock the speakers. Switching it on as it stands would open the unlock to any unsandboxed process of the signed-in person while the service is down (T595). A security boundary of the base, with the Mac coordinator's facts and the owner's choice where it changes a service's privilege or what our kernel fork carries.
 
 Riding with changes that already run the tests they touch: the base's placeholder namespaces move to `com.rougeos` (the owner's answer for app ids, D227, applied to the base's service names too; T534).
 
