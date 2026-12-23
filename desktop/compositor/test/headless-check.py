@@ -12191,13 +12191,13 @@ STEP_SECONDS = {
     "session_ready": (5, 6), "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (3, 3), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "window_frames": (2, 3),
     "popup_grabs": (2, 2), "control_file": (1, 2), "display_props": (1, 1), "faults": (1, 1), "scale_after": (6, 7),
-    # T377: measured on the remote build machine (pixman 2.7 s, gles 5.6 s
-    # with four scales), one and a half times that for a hosted runner and
-    # the fifth scale; pixman has no comparison.
-    "corners_any": (5, 10),
-    # T377, the readings' checks: pixman 1.2 s, gles 10.2 s on the remote
-    # build machine (with the 6,000 subsurfaces of the overlap bound).
-    "corners_review": (2, 15),
+    # T563: 21.5 s pixman, 24.9 s gles on a loaded arm64 build machine (five
+    # compositors, and two more on gles; two thirds of it pictures decoded);
+    # not yet measured on a runner.
+    "corners_any": (22, 25),
+    # T377, T563: 19.8 s pixman, 16.8 s gles on the same machine (with the
+    # 6,000 subsurfaces of the overlap bound); not yet measured on a runner.
+    "corners_review": (20, 17),
     # T530: 14.3 s pixman, 14.8 s gles on the remote build machine (three
     # compositors, 20 pictures), one and a half times that for a runner.
     "materials": (25, 23),

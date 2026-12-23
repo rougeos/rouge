@@ -856,13 +856,15 @@ pub trait RoundDraw: Renderer + Sized {
     ) -> Result<(), Self::Error>;
 }
 
+/// Rectangles in the output's pixels.
+type Rects = Vec<Rectangle<i32, Physical>>;
+
 /// An element's damage split by the squares at the round corners (all
 /// relative to the element): what is drawn cut, and what is drawn as it is.
 /// Not where a surface in front of it is opaque (`hidden`): that one is
 /// seen, and cut, alone.
-fn split_damage(damage: &[Rectangle<i32, Physical>], squares: &[Rectangle<i32, Physical>], hidden: Vec<Rectangle<i32, Physical>>) -> (Vec<Rectangle<i32, Physical>>, Vec<Rectangle<i32, Physical>>) {
-    let inside: Vec<Rectangle<i32, Physical>> =
-        damage.iter().flat_map(|d| squares.iter().filter_map(move |s| d.intersection(*s))).filter(|r| !r.is_empty()).collect();
+fn split_damage(damage: &[Rectangle<i32, Physical>], squares: &[Rectangle<i32, Physical>], hidden: Rects) -> (Rects, Rects) {
+    let inside: Rects = damage.iter().flat_map(|d| squares.iter().filter_map(move |s| d.intersection(*s))).filter(|r| !r.is_empty()).collect();
     let inside = if hidden.is_empty() { inside } else { Rectangle::subtract_rects_many(inside, hidden) };
     let outside = Rectangle::subtract_rects_many(damage.iter().copied(), squares.iter().copied());
     (inside, outside)
@@ -921,8 +923,12 @@ fn cut_corner(px: &mut [u8], area: Rectangle<i32, Physical>, side: i32, mask: &[
     for (y, row) in px.chunks_exact_mut(w * 4).enumerate().map(|(y, row)| (y0 + y, row)).take_while(|(y, _)| *y < n) {
         let my = if bottom { n - 1 - y } else { y };
         let Some(line) = mask.get(my * n..(my + 1) * n) else { return };
-        for (x, p) in row.chunks_exact_mut(4).enumerate().map(|(x, p)| (x0 + x, p)) {
+        for (x, p) in row.as_chunks_mut::<4>().0.iter_mut().enumerate().map(|(x, p)| (x0 + x, p)) {
             let on = line[if right { n - 1 - x } else { x }] as u32;
+            // Most of the square is wholly inside the curve.
+            if on == 255 && dim == 0 {
+                continue;
+            }
             for (c, v) in p.iter_mut().enumerate() {
                 let dimmed = mul(*v as u32, 255 - dim) + if c == 3 { dim } else { 0 };
                 *v = mul(dimmed.min(255), on) as u8;
