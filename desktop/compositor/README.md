@@ -688,6 +688,25 @@ shares no build with the renderer.
   - The color is the mean of the wallpaper the compositor draws (`src/wallpaper.rs`), and there is
     no tint with no wallpaper. The check gives another with
     `{"cmd":"set_tint","color":"#ba6047"}` on the control socket, `null` for none.
+- **How a popup leaves** (T769; `rouge_popup_exit_v1` in
+  [protocols/rouge-popup-exit-v1.xml](protocols/rouge-popup-exit-v1.xml), all of it in
+  `src/leaving.rs`). A popup holds the keyboard and the next press until it is destroyed, so a
+  client cannot keep one for the time of a fade. It destroys it at once, and the compositor shows
+  its last picture for a moment more. Nothing finds that picture under the pointer. A menu that a
+  press outside dismisses leaves the same way, from the next frame, before its client has
+  destroyed it.
+  - A client asks for it on the popup's surface, when it opens one: `standard`, or `fade` for less
+    motion. What was asked last holds when the popup goes, and `none` takes it back.
+  - `standard` is the standard exit (D229): the spring of 0.2 s with no bounce, to 96% of the size
+    about the popup's middle, over in a quarter of a second. `fade` stays in place, 180 ms, and is
+    what every popup gets with `ROUGE_REDUCED_MOTION=1`.
+  - The picture is the popup as it was: its surfaces as last committed, its fill, its material with
+    the blur of the last frame. It is a copy, so no buffer of the client's is kept.
+  - It keeps the popup's place in its window and moves with it. It is over the popup it opened
+    from, and under the window's other open ones.
+  - Not in this version: a popup of a layer surface (the bar's menus) goes at once.
+  - `{"cmd":"leaving"}` on the control socket tells what is leaving and what the pictures cost;
+    `{"cmd":"hold_leaving","ms":53}`, with test input on, holds each at that moment.
 - **Where a window resizes** (T448; `src/grips.rs`, one pure function, `grip`, that decides both
   the cursor shown and the resize a press starts; the study, the measurements and the pictures in
   [docs/proposals/resize-grips.md](docs/proposals/resize-grips.md)). For a server-framed window
@@ -1409,6 +1428,15 @@ What a client can and cannot do today:
   - One output: the cache, the blur's health and what the clients are told belong to the one
     output this compositor draws (its first stage). A second output needs a rule for who owns
     all three.
+- **A popup's picture after it is gone** (T769, `src/leaving.rs`). Any client can ask for one, for
+  its own popup.
+  - It is of a popup that was on the screen, where it was, in its window's place in the order, for
+    a quarter of a second. It takes no input, and it goes with the window.
+  - In any quarter of a second at most 16 are made, together of at most one output's pixels, and
+    none is held longer than that. A popup past either goes at once, and so does one that the last
+    frame did not show. What was made counts for that time whatever becomes of the window.
+  - The client names no time, size or place. The middle it shrinks about is that of the popup's
+    window geometry, kept inside the picture.
 - **The pixman picture's `unsafe`** (`render.rs`, `compose_pixman`). Smithay at our pin has no
   pixman picture that can be both the target of a pass and a texture, so the shrink way keeps its
   pixels as an allocation of its own, reached only through a raw pointer, and makes an image over
@@ -1789,6 +1817,21 @@ And the fill with the wallpaper the compositor draws (`fill_wallpaper`): the tin
 own mean, an opaque fill is the tone the design's code gives for it, light and dark, at scale 1 and
 2, and with no wallpaper there is none. `--pictures DIR` keeps the display with one window that is
 all chrome, tinted and not, to look at; the workflow keeps them beside its log.
+
+And a popup's exit (task T769, `popup_exit`), each part on a compositor of its own. With the fade
+held at its start the picture is the one with the popup open, within 2, for an opaque popup and for
+one with a material and its fill, at scale 1 and 1.5. Held at 53 and 100 ms it has the curve's
+share of the popup and its size, on each of the four edges; with reduced motion, its full size.
+Left to run, it draws frames for about a quarter of a second and then none, and the screen is byte
+for byte what it was before the popup. A submenu and its menu gone one after the other, and in one
+batch, are both still seen in their places; meanwhile a press and a key there are the window's. The
+picture moves with the window, and is gone with its client. A menu that a press on another app
+dismisses is seen leaving before its client destroys it, and has one picture, not two. A popup that
+is asked for again on the same surface and never shown has none. A popup that never asked, or took it
+back, is gone in the next frame. Twenty in one batch leave sixteen pictures; three of 700x500 leave
+one. A client killed with its menu open leaves none, and one that cut the menu's pool before it
+destroyed the menu is ended alone (T588's case, met as the picture is made). An exit the protocol
+has not is a protocol error.
 
 Then the outside reviews' round on the shape (`shape_review`, each check naming its point), each
 part on a compositor of its own: `set_controls` and a window geometry at the limits of an int, the

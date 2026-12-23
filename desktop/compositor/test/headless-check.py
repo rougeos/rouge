@@ -1152,7 +1152,8 @@ EVERYONE = {
     "wl_compositor", "wl_subcompositor", "wl_shm", "wl_seat", "xdg_wm_base", "rouge_material_manager_v1",
     "xdg_activation_v1", "wl_data_device_manager", "zwp_primary_selection_device_manager_v1", "zwp_pointer_gestures_v1", "wp_presentation",
     "wl_output", "zxdg_output_manager_v1", "wp_fractional_scale_manager_v1", "wp_viewporter", "wp_cursor_shape_manager_v1",
-    "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1"}
+    "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1",
+    "rouge_popup_exit_manager_v1"}
 NOT_APPS = {"wp_security_context_manager_v1"}
 SHELLS = {"zwlr_layer_shell_v1", "rouge_painter_manager_v1", "ext_idle_notifier_v1", "zwp_idle_inhibit_manager_v1"}
 
@@ -13112,6 +13113,346 @@ def fill_wallpaper(renderer, target, work):
             stop(comp, log)
 
 
+def popup_exit(renderer, target, work):
+    """T769: a popup that asked for an exit (rouge_popup_exit_v1) is seen a moment more after it is
+    destroyed, as a picture the compositor keeps (leaving.rs), and is gone in every other way.
+    With the fade held at a moment (`hold_leaving`): at its start the screen is what it was with
+    the popup open, its material and fill included, at scale 1 and 1.5; half way it is half of the
+    popup over what is behind it, at the size the curve gives, about its middle; with reduced
+    motion, in place. Running: about a quarter of a second of frames, then none, and the screen as
+    before the popup. A submenu and its menu; a press and a key during the fade, for what is
+    behind; the window moved, and closed. At once: never asked, and taken back. The bounds, and an
+    exit the protocol has not. The picture's making and a frame's cost are recorded, not judged."""
+    import math
+    probe_bin = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    size0 = SIZE
+
+    def look(ms):
+        """The strength and the size `ms` after it went (leaving.rs, Exit::Standard)."""
+        x = 2 * math.pi / 0.2 * ms / 1000
+        left = (1 + x) * math.exp(-x)
+        return left, 0.96 + 0.04 * left
+
+    def run_at(scale, part, env=None, painter=False):
+        """A compositor of its own for `part`, which gets it as an object."""
+        global SIZE
+        name = f"{renderer} s{scale}{' reduced' if env else ''}"
+        rt = os.path.join(work, f"{renderer}-exit-{part.__name__}-s{scale}")
+        os.mkdir(rt, 0o700)
+        sock = os.path.join(rt, "probe.sock")
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(sock)
+        listener.listen(2)
+        shells = ("--shell", f"{probe_bin} --connect {sock}") + (("--shell", f"{tp} --set s --design-shadow") if painter else ())
+        SIZE = (round(size0[0] * scale), round(size0[1] * scale))
+        try:
+            comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-exit-s{scale}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1", **(env or {})},
+                                         ("--no-shell-folders", "--scale", str(scale), *shells))
+        finally:
+            SIZE = size0
+        probes = []
+
+        class On:
+            pass
+        on = On()
+        on.name, on.ctl, on.scale, on.log = name, ctl, scale, os.path.join(rt, f"{renderer}-exit-s{scale}.log")
+
+        def windows():
+            return [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]]
+
+        def new(cmd):
+            pr = Probe(target, cenv)
+            probes.append(pr)
+            before = {w["id"] for w in windows()}
+            pr("material version 2")
+            pr(cmd)
+            return pr, wait_for(lambda: next((w for w in windows() if w["id"] not in before), None), 5)
+
+        def settled():
+            """The screen once two pictures in a row are the same."""
+            last = [None]
+
+            def same():
+                now = png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
+                ok, last[0] = now == last[0], now
+                return ok
+            wait_for(same, 5, 0.1)
+            return last[0]
+
+        on.windows, on.new, on.settled = windows, new, settled
+        on.told = lambda: ask(ctl, {"cmd": "leaving"})["leaving"]
+        on.hold = lambda ms: ask(ctl, {"cmd": "hold_leaving", "ms": ms})
+        on.gone = lambda: bool(wait_for(lambda: not on.told()["leaving"], 3))
+        bg = None
+        try:
+            bg = ShellProbe(listener)
+            bg("layer wall background 0 0 4070a0 anchor=tblr")
+            ask(ctl, {"cmd": "test_motion", "x": 1, "y": 1})
+            part(on)
+        finally:
+            for pr in probes:
+                pr.close()
+            if bg:
+                bg.close()
+            stop(comp, log)
+            listener.close()
+
+    def apart(a, b, but=()):
+        """How far two screens are, the pixels `but` left out: the largest difference of a
+        channel, and where."""
+        worst = (0, None)
+        for y, (p, q) in enumerate(zip(a, b)):
+            if p != q:
+                d, i = max(((abs(u - v), i) for i, (u, v) in enumerate(zip(p, q)) if u != v and (i // 4, y) not in but), default=(0, 0))
+                if d > worst[0]:
+                    worst = (d, (i // 4, y))
+        return worst
+
+    def pictures(on):
+        """The start of the fade against the open popup; its end against the screen before it."""
+        p, w = on.new("toplevel 420 300 4a6a8a")
+        for c in ("shape radius 18", "shape commit"):
+            p(c)
+        for what, rgb, material in (("opaque", "22aa22", ()), ("a material and its fill", "03000000", ("rects 0 0 201 121 14", "fill ffffffcc", "commit"))):
+            before = on.settled()
+            p(f"popup-at 160 110 201 121 {rgb}")
+            for c in material:
+                p(f"material popup {c}")
+            p("popup-exit standard")
+            shown = on.settled()
+            seen = apart(before, shown)[0]
+            on.hold(0)
+            p("popup-destroy")
+            held, st = on.settled(), on.told()
+            edge = set()
+            if renderer == "pixman" and on.scale != 1 and not material:
+                # The CPU painter writes an opaque buffer that it scales with a dark line round it:
+                # the outermost pixels blended with nothing, and written over what is behind. The
+                # picture has the same share of the popup there, drawn over the window: so these
+                # pixels are judged for that, each between the popup's color and the window's.
+                x0, y0, x1, y1 = (round(v * on.scale) for v in (w["x"] + 70, w["y"] + 60, w["x"] + 271, w["y"] + 181))
+                edge = {(x, y) for y in range(y0 - 1, y1 + 2) for x in range(x0 - 1, x1 + 2) if not (x0 + 1 < x < x1 - 2 and y0 + 1 < y < y1 - 2)}
+                wrong = [(at, pixel(held, *at)) for at in sorted(edge)
+                         if not all(min(u, v) - 2 <= c <= max(u, v) + 2 for c, u, v in zip(pixel(held, *at), (0x22, 0xaa, 0x22), (0x4a, 0x6a, 0x8a)))]
+                check(not wrong, f"{on.name}: {what}: the {len(edge)} pixels along its outline are the popup's color and the window's mixed: {wrong[:3] or 'each'} (start)")
+            far = apart(shown, held, edge)
+            check(seen > 40 and len(st["leaving"]) == 1 and far[0] <= 2,
+                  f"{on.name}: {what}: the popup gone, its fade held at its start: the screen as with it open, {far[0]} apart at most "
+                  f"(at {far[1]}; the popup itself {seen}), {st['leaving']} (start)")
+            on.hold(None)
+            ended, after = on.gone(), on.settled()
+            far = apart(before, after)
+            check(ended and far[0] == 0, f"{on.name}: {what}: the fade ended: {ended}, the screen as before the popup: {far} (end)")
+
+    def halfway(on, sized=True):
+        """Partway: the popup's share, and its place."""
+        p, w = on.new("toplevel 420 300 dfe6ee")
+        window = (0xdf, 0xe6, 0xee)
+        for ms in (53, 100):
+            p("popup-at 160 110 200 120 22aa22")
+            p("popup-exit standard")
+            on.settled()
+            on.hold(ms)
+            p("popup-destroy")
+            rows, st = on.settled(), on.told()["leaving"]
+            u = ms / 180
+            strength, size = look(ms) if sized else (1 - u * u * (3 - 2 * u), 1.0)
+            want = tuple(round(a * strength + b * (1 - strength)) for a, b in zip((0x22, 0xaa, 0x22), window))
+            # Its middle is the window's point (170, 120) (the probe's `popup-at`).
+            mx, my = w["x"] + 170, w["y"] + 120
+            x0, y0 = round(mx - 100 * size), round(my - 60 * size)
+            x1, y1 = round(mx + 100 * size), round(my + 60 * size)
+            got = pixel(rows, mx, my)
+            check(len(st) == 1 and abs(st[0]["strength"] - strength) < 0.002 and abs(st[0]["size"] - size) < 0.001 and close(got, want, 3),
+                  f"{on.name}: {ms} ms after it went: {got} in its middle, want {want}; {st}, want {strength:.3f} and {size:.4f} (part)")
+            edges = {"left": ((x0 + 1, my), (x0 - 2, my)), "right": ((x1 - 2, my), (x1 + 1, my)),
+                     "top": ((mx, y0 + 1), (mx, y0 - 2)), "bottom": ((mx, y1 - 2), (mx, y1 + 1))}
+            wrong = {k: (pixel(rows, *i), pixel(rows, *o)) for k, (i, o) in edges.items()
+                     if not close(pixel(rows, *i), want, 3) or not close(pixel(rows, *o), window, 3)}
+            check(not wrong, f"{on.name}: {ms} ms after it went, from ({x0}, {y0}) to ({x1}, {y1}) and no further: {wrong or 'each edge'} (place)")
+            on.hold(None)
+            on.gone()
+
+    def in_place(on):
+        halfway(on, sized=False)
+
+    def ways(on):
+        """What happens during a fade, and what does not have one."""
+        ctl, name = on.ctl, on.name
+        p, w = on.new("toplevel 420 300 dfe6ee")
+
+        # At its own pace: frames for about a quarter of a second, then none.
+        before = on.settled()
+        p("popup-at 160 110 200 120 22aa22")
+        p("popup-exit standard")
+        on.settled()
+        f0, t0 = frames(ctl), time.monotonic()
+        p("popup-destroy")
+        n0 = len(on.told()["leaving"])
+        ended = on.gone()
+        took = time.monotonic() - t0
+        time.sleep(0.2)
+        f1 = frames(ctl)
+        time.sleep(0.8)
+        f2 = frames(ctl)
+        check(n0 == 1 and ended and 5 <= f1 - f0 <= 24 and f2 == f1,
+              f"{name}: a fade on its own: {f1 - f0} frames, ended in {took * 1000:.0f} ms, then {f2 - f1} frames in 0.8 s (idle)")
+        far = apart(before, on.settled())
+        check(far[0] == 0, f"{name}: after it the screen is as before: {far} (idle)")
+
+        # Never asked, and taken back: at once.
+        for what, asks in (("never asked", ()), ("asked and taken back", ("popup-exit standard", "popup-exit none"))):
+            on.hold(0)
+            p("popup-at 160 110 200 120 22aa22")
+            for c in asks:
+                p(c)
+            on.settled()
+            p("popup-destroy")
+            far, st = apart(before, on.settled()), on.told()
+            check(far[0] == 0 and not st["leaving"], f"{name}: {what}: gone at once: {far}, {st['leaving']} (at once)")
+            on.hold(None)
+
+        # A submenu, then its menu, each held where it was; then both in one batch. Both have the
+        # grab: a press during the fade is the window's, and so is the keyboard.
+        def nested():
+            ask(ctl, {"cmd": "test_click", "x": w["x"] + 380, "y": w["y"] + 270})
+            r = p("popup-at 160 110 200 120 22aa22 grab last"), p("submenu 80 60 aa2222 grab last")
+            p("popup-exit standard")
+            p("popup-exit standard submenu")
+            return r, on.settled()
+        r, shown = nested()
+        on.hold(0)
+        p("submenu-destroy")
+        far1, n1 = apart(shown, on.settled()), len(on.told()["leaving"])
+        p("popup-destroy")
+        far2, n2 = apart(shown, on.settled()), len(on.told()["leaving"])
+        check(r == ("ok done 0", "ok done 0") and (n1, n2) == (1, 2) and far1[0] <= 2 and far2[0] <= 2,
+              f"{name}: a submenu gone, then its menu, both held at their start: the screen as with both open: {far1}, {far2}, {n1} then {n2} leaving, {r} (submenu)")
+        kf, g = p("kfocus"), ask(ctl, {"cmd": "info"}).get("grabs")
+        p("keys-on")
+        b0 = p("pointer").split()
+        ask(ctl, {"cmd": "test_click", "x": w["x"] + 170, "y": w["y"] + 120})
+        b1 = p("pointer").split()
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        k = p("keys-on")
+        check(kf == "kfocus main" and g == {"pointer": False, "keyboard": False} and int(b1[3]) - int(b0[3]) == 2 and b1[5:7] == ["170", "120"]
+              and k == "keys-on main" and len(on.told()["leaving"]) == 2,
+              f"{name}: a press and a key where the menu is still seen: the window's ({' '.join(b0)} -> {' '.join(b1)}, {k}; {kf}, grabs {g}) (input)")
+        on.hold(None)
+        on.gone()
+        r, shown = nested()
+        on.hold(0)
+        p("popup-destroy")
+        far, n = apart(shown, on.settled()), len(on.told()["leaving"])
+        check(n == 2 and far[0] <= 2, f"{name}: a submenu and its menu gone in one batch: {n} leaving, the screen as with both open: {far} (submenu)")
+
+        # A press on another client's surface (the wall) dismisses the menu: it is seen leaving while
+        # its client still has it, and its client destroying it after makes no second picture.
+        on.hold(None)
+        on.gone()
+        ask(ctl, {"cmd": "test_click", "x": w["x"] + 380, "y": w["y"] + 270})
+        r = p("popup-at 160 110 200 120 22aa22 grab last")
+        p("popup-exit standard")
+        shown = on.settled()
+        on.hold(0)
+        s0 = on.told()["stats"]["made"]
+        ask(ctl, {"cmd": "test_click", "x": 2, "y": 2})
+        far1, n1 = apart(shown, on.settled()), on.told()["stats"]["made"] - s0
+        done = p("popup-done")
+        p("popup-destroy")
+        far2, n2 = apart(shown, on.settled()), on.told()["stats"]["made"] - s0
+        check(r == "ok done 0" and (n1, n2) == (1, 1) and far1[0] <= 2 and far2[0] <= 2,
+              f"{name}: a menu dismissed by a press outside: the screen as with it open, {far1} before its client destroys it "
+              f"and {far2} after; {n1} then {n2} pictures made ({r}, {done}) (dismissed)")
+
+        # Hidden, its surface kept, and asked for again on it without ever being shown.
+        on.hold(None)
+        on.gone()
+        p("popup-at 160 110 200 120 22aa22")
+        p("popup-exit standard")
+        on.settled()
+        s0 = on.told()["stats"]["made"]
+        p("popup-hide")
+        r = p("popup-blink 5")
+        made = on.told()["stats"]["made"] - s0
+        check(r == "ok" and made == 1, f"{name}: a menu hidden, then five on its surface that are never shown: {made} picture made, want 1 ({r}) (reused)")
+
+        # The window moved meanwhile: they go with it. Then its client gone: so are they.
+        on.hold(None)
+        on.gone()
+        p("popup-at 160 110 200 120 22aa22")
+        p("popup-exit standard")
+        on.settled()
+        on.hold(0)
+        p("popup-destroy")
+        ask(ctl, {"cmd": "test_button", "x": w["x"] + 380, "y": w["y"] + 270, "state": "press"})
+        p("serial")  # read, so that the move is asked for with this press
+        p("move")
+        ask(ctl, {"cmd": "test_motion", "x": w["x"] + 340, "y": w["y"] + 230})
+        ask(ctl, {"cmd": "test_button", "x": w["x"] + 340, "y": w["y"] + 230, "state": "release"})
+        v, rows = next(v for v in on.windows() if v["id"] == w["id"]), on.settled()
+        by = (v["x"] - w["x"], v["y"] - w["y"])
+        spot, left = pixel(rows, v["x"] + 200, v["y"] + 150), pixel(rows, w["x"] + 269, w["y"] + 179)
+        check(by == (-40, -40) and close(spot, (0x22, 0xaa, 0x22), 2) and close(left, (0xdf, 0xe6, 0xee), 2),
+              f"{name}: the window moved by {by}: the menu seen with it, {spot}, and not where it was, {left} (moved)")
+        p.close()
+        ended = on.gone()
+        check(ended and not on.windows(), f"{name}: the client gone with its menu still seen: {on.told()['leaving']} leaving (closed)")
+
+        # Its client killed with a menu open; and a menu whose buffer can no longer be read, which
+        # the CPU painter finds as it makes the picture: that client is ended, and no one else.
+        for what in ("killed", "pool cut"):
+            p, w = on.new("toplevel 420 300 dfe6ee")
+            p("popup-at 160 110 200 120 22aa22")
+            p("popup-exit standard")
+            on.settled()
+            s0 = on.told()["stats"]["made"]
+            if what == "killed":
+                p.p.kill()
+                ok = wait_for(lambda: not on.windows(), 5) and on.gone()
+                check(ok, f"{name}: the client killed with its menu open: nothing leaves, {on.told()['leaving']} (closed)")
+                continue
+            p("pool-cut")
+            p("popup-destroy")
+            made = on.told()["stats"]["made"] - s0
+            check(made == (renderer == "gles") and ask(ctl, {"cmd": "info"}).get("ok"),
+                  f"{name}: a menu gone whose buffer cannot be read any more: {made} picture made, the compositor goes on (unreadable)")
+            p.close()
+            on.gone()
+
+        # The bounds, the fades held so that none ends meanwhile.
+        p, w = on.new("toplevel 420 300 dfe6ee")
+        for cmd, want in (("popup-flood 20 60 40 cc3333", (16, 4, 16 * 2400)), ("popup-flood 3 700 500 cc3333", (1, 2, 350000))):
+            on.hold(0)
+            s0 = on.told()["stats"]
+            p(cmd)
+            st = on.told()
+            got = (st["stats"]["made"] - s0["made"], st["stats"]["at_once"] - s0["at_once"], st["pixels"])
+            check(got == want, f"{name}: {cmd}: {got[0]} pictures of {got[2]} pixels together, {got[1]} popups at once "
+                               f"({st['stats']['why']}); want {want} (bounds)")
+            if want[0] == 1:
+                cost = lambda: sorted(ask(ctl, {"cmd": "bench", "frames": 30}, timeout=60)["ms"])[15]  # noqa: E731
+                with_ = cost()
+            on.hold(None)
+            on.gone()
+        print(f"    NOTE {name}: a picture of 700x500 made in {st['stats']['last_ms']:.1f} ms; a whole frame with it {with_:.2f} ms, "
+              f"without {cost():.2f} ms (recorded, not judged)", flush=True)
+
+        # An exit the protocol has not.
+        p("popup-at 160 110 200 120 22aa22")
+        r = p("popup-exit 7")
+        told = any("protocol error bad_exit" in line for line in open(on.log, errors="replace"))
+        check(r.startswith("dead") and told and ask(ctl, {"cmd": "info"}).get("ok"),
+              f"{name}: an exit numbered 7: {r}, logged: {told}; the compositor goes on (protocol)")
+
+    run_at(1, pictures, painter=True)
+    run_at(1.5, pictures, painter=True)
+    run_at(1, halfway)
+    run_at(1, in_place, env={"ROUGE_REDUCED_MOTION": "1"})
+    run_at(1, ways)
+
+
 def fills(renderer, target, work):
     """T816: the material's fill (rouge_material_v1 version 2, set_fill; src/fill.rs): the client
     leaves its material unpainted and the compositor paints the color it told, tinted by the
@@ -13988,6 +14329,8 @@ STEP_SECONDS = {
     # readings' checks (6.5 s of it fixed waits); not yet measured on a runner.
     "system_keys": (15, 15),
     "focus_after_menu": (8, 8),
+    # T769: 18.1 s pixman, 17.0 s gles on run 51365974317, two clients more since.
+    "popup_exit": (20, 19),
     # T583, T683: 20.3 s pixman, 20.4 s gles on the remote build machine,
     # the same at 2 CPUs; not yet measured on a runner.
     "popup_keyboard": (22, 22),
@@ -14094,7 +14437,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:

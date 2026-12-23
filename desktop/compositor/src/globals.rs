@@ -47,6 +47,8 @@ const TABLE: &[(&str, Rule)] = &[
     ("zxdg_decoration_manager_v1", All),
     ("org_kde_kwin_server_decoration_manager", All),
     ("rouge_window_shape_manager_v1", All),
+    // How its own popup leaves the screen (T769; leaving.rs).
+    ("rouge_popup_exit_manager_v1", All),
     // An app in a sandbox makes no sandbox: the protocol's own rule.
     ("wp_security_context_manager_v1", NotApps),
     // A surface above or below every window, and what the shell draws.

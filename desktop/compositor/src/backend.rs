@@ -70,6 +70,22 @@ impl Backend {
         }
     }
 
+    /// The picture of a popup that is being destroyed, as the last frame drew it, and its place
+    /// in the pass's pixels (leaving.rs).
+    pub fn keep_popup(&mut self, last: &crate::leaving::Last<'_>) -> Result<(crate::leaving::Picture, smithay::utils::Rectangle<i32, Physical>), String> {
+        use crate::leaving::{keep_gles, keep_pixman};
+        match self {
+            Backend::Headless(h) => match &mut h.gfx {
+                HeadlessGfx::Gles { renderer, .. } => keep_gles(renderer, last, &h.shrink.blur_gles),
+                HeadlessGfx::Pixman { renderer, .. } => keep_pixman(renderer, last, &h.shrink.blur_pixman),
+            },
+            Backend::Udev(u) => match &mut u.renderer {
+                ScreenRenderer::Gles(r) => keep_gles(r, last, &u.shrink.blur_gles),
+                ScreenRenderer::Pixman(r) => keep_pixman(r, last, &u.shrink.blur_pixman),
+            },
+        }
+    }
+
     /// Whether the screen is ours (always, headless).
     pub fn is_active(&self) -> bool {
         match self {
