@@ -516,16 +516,30 @@ impl Opens {
 /// well under the bus's default call timeout (25 s), so that the caller always gets the app's
 /// answer and not the bus's.
 pub const JUDGE_WITHIN: Duration = Duration::from_secs(10);
+/// How long the thread that serves an app's launches waits for an open's verdict before it lets
+/// the judging go on without it (T584): the answer then goes to the caller later, from another
+/// thread, and the serving thread is free for the next call. Paths on a local disk that is awake
+/// are judged well inside it (a `stat` from the page cache is microseconds). One open at a time is
+/// judged off the serving thread: another that comes meanwhile is refused `Busy` before it begins.
+pub const JUDGE_INLINE: Duration = Duration::from_millis(20);
 /// The judging of opens that come on the bus, each on a thread of its own within [`JUDGE_WITHIN`]
-/// (T558): the bus thread waits for its answer, never for the file system. A judging past its
-/// bound is counted with the app's other stuck reads (crate::stuck, one count for the judging
-/// and for the reads of callers, T584): at [`MAX_STUCK`] of them, an open is refused at once
-/// (`Stalled`, no path), not begun. So a dead mount holds the app's bus thread JUDGE_WITHIN a call
-/// for the first MAX_STUCK opens, 40 s in all, and then not at all while they stay stuck; each that
-/// comes back frees one more wait.
+/// (T558): the bus thread waits for its answer, never for the file system. A judging holds a
+/// place in the app's count of reads from its beginning until its thread ends, past its bound or
+/// let go before its verdict included (crate::stuck, one count for the judging and for the reads
+/// of callers, T584): with [`MAX_STUCK`](crate::stuck::MAX_STUCK) under way, an open is refused at
+/// once (`Stalled`, no path), not begun. A judging whose thread panics is answered `Failed`.
 pub struct Judge {
     opens: Arc<Opens>,
     stuck: Stuck,
+}
+
+/// An open's judging, begun by [`Judge::begin`]: its verdict waited for in two steps, a short one
+/// on the thread that took the call and the rest on another.
+pub struct Judging {
+    running: Result<crate::stuck::Running<Result<launch::Launch, Refusal>>, Late>,
+    /// The path being read, for the refusal past the bound.
+    at: Arc<Mutex<Option<String>>>,
+    within: Duration,
 }
 
 impl Judge {
@@ -536,20 +550,83 @@ impl Judge {
 
     /// [`Opens::check_uris`] within [`JUDGE_WITHIN`].
     pub fn check_uris(&self, uris: Vec<String>) -> Result<launch::Launch, Refusal> {
-        self.check_uris_with(uris, JUDGE_WITHIN, path_kind)
+        self.begin(uris).verdict()
+    }
+
+    /// [`Opens::check_uris`] begun on a thread of its own, within [`JUDGE_WITHIN`] from now.
+    pub fn begin(&self, uris: Vec<String>) -> Judging {
+        self.begin_with(uris, JUDGE_WITHIN, kind_of())
     }
 
     /// The same with the bound `within` and what a path is read by `kind_of` (the tests' slow file system).
-    fn check_uris_with(&self, uris: Vec<String>, within: Duration, kind_of: fn(&str) -> std::io::Result<PathKind>) -> Result<launch::Launch, Refusal> {
+    fn begin_with(&self, uris: Vec<String>, within: Duration, kind_of: fn(&str) -> std::io::Result<PathKind>) -> Judging {
         let opens = Arc::clone(&self.opens);
         let at: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
         let its_at = Arc::clone(&at);
-        match self.stuck.run("kit-judge", within, move || opens.check_uris_with(&uris, kind_of, |p| *its_at.lock().unwrap() = Some(p.to_string()))) {
-            Ok(verdict) => verdict,
-            Err(Late::Full) => Err(Refusal::Stalled { path: None }),
-            Err(Late::Past) => Err(Refusal::Stalled { path: at.lock().unwrap().clone() }),
+        let running = self.stuck.begin("kit-judge", move || opens.check_uris_with(&uris, kind_of, |p| *its_at.lock().unwrap() = Some(p.to_string())));
+        Judging { running, at, within }
+    }
+
+    #[cfg(test)]
+    fn check_uris_with(&self, uris: Vec<String>, within: Duration, kind_of: fn(&str) -> std::io::Result<PathKind>) -> Result<launch::Launch, Refusal> {
+        self.begin_with(uris, within, kind_of).verdict()
+    }
+}
+
+impl Judging {
+    /// The verdict if it comes within `wait` ([`JUDGE_INLINE`] on the serving thread), else the
+    /// judging, still running, back.
+    pub fn verdict_within(self, wait: Duration) -> Result<Result<launch::Launch, Refusal>, Judging> {
+        let Judging { running, at, within } = self;
+        match running {
+            Err(late) => Ok(Err(stalled(late, &at))),
+            Ok(running) => match running.answer_within(wait) {
+                Ok(Ok(verdict)) => Ok(verdict),
+                Ok(Err(late)) => Ok(Err(stalled(late, &at))),
+                Err(running) => Err(Judging { running: Ok(running), at, within }),
+            },
         }
     }
+
+    /// The verdict within the judging's bound from its beginning; past it, `Stalled`, naming the
+    /// path being read, and the judging keeps its place in the count until it ends. Its thread
+    /// ended with no verdict (a panic): `Failed`.
+    pub fn verdict(self) -> Result<launch::Launch, Refusal> {
+        match self.running.map(|r| r.wait(self.within)) {
+            Ok(Ok(verdict)) => verdict,
+            Ok(Err(late)) | Err(late) => Err(stalled(late, &self.at)),
+        }
+    }
+}
+
+/// The refusal of an open whose judging gave no verdict.
+fn stalled(late: Late, at: &Mutex<Option<String>>) -> Refusal {
+    match late {
+        Late::Full => Refusal::Stalled { path: None },
+        Late::Past => Refusal::Stalled { path: at.lock().unwrap().clone() },
+        Late::Ended => Refusal::Failed,
+    }
+}
+
+/// What a path of an open on the bus is read by: [`path_kind`], or in the behaviour checks' build
+/// (the `test-hooks` feature), with KIT_TEST_SLOW_STAT_MS, the same after that many milliseconds
+/// for a path whose last part begins with `kit-slow`: a slow disk the checks can make; and a path
+/// whose last part begins with `kit-panic` makes the judging's thread panic.
+fn kind_of() -> fn(&str) -> std::io::Result<PathKind> {
+    #[cfg(feature = "test-hooks")]
+    if std::env::var_os("KIT_TEST_SLOW_STAT_MS").is_some() {
+        return |path| {
+            if name_of(path.trim_end_matches('/')).starts_with("kit-panic") {
+                panic!("a panic the checks asked for (a path named kit-panic)");
+            }
+            if name_of(path.trim_end_matches('/')).starts_with("kit-slow") {
+                let ms = std::env::var("KIT_TEST_SLOW_STAT_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+                std::thread::sleep(Duration::from_millis(ms));
+            }
+            path_kind(path)
+        };
+    }
+    path_kind
 }
 
 #[cfg(test)]
@@ -893,6 +970,40 @@ mod tests {
         std::thread::sleep(Duration::from_millis(2500));
         assert_eq!(judge.stuck.count(), 0);
         assert_eq!(judge.check_uris_with(vec!["file:///a".into()], within, back_fs), Ok(launch::Launch::Open { paths: vec!["/a".into()] }));
+    }
+
+    #[test]
+    fn a_judging_not_done_inline_goes_on_and_one_let_go_is_counted_until_it_ends() {
+        fn short_fs(path: &str) -> std::io::Result<PathKind> {
+            if path.starts_with("/slow/") {
+                std::thread::sleep(Duration::from_millis(300));
+            }
+            Ok(PathKind::Folder)
+        }
+        let judge = Judge::new(Opens::new(vec!["inode/directory".into()], "/nonexistent"), Stuck::default());
+        let open = |p: &str| launch::Launch::Open { paths: vec![p.to_string()] };
+        // Answered within the first wait (longer here than JUDGE_INLINE, so that a busy machine
+        // does not make it flaky).
+        let quick = judge.begin_with(vec!["file:///a".into()], JUDGE_WITHIN, short_fs);
+        assert!(matches!(quick.verdict_within(Duration::from_millis(200)), Ok(Ok(l)) if l == open("/a")));
+        // Not inline: back, and its verdict later, within its bound from its beginning.
+        let slow = judge.begin_with(vec!["file:///slow/b".into()], JUDGE_WITHIN, short_fs);
+        let Err(slow) = slow.verdict_within(JUDGE_INLINE) else { panic!("judged inline") };
+        assert_eq!(slow.verdict(), Ok(open("/slow/b")));
+        assert_eq!(judge.stuck.count(), 0);
+        // The bound counts from the beginning, the inline wait included.
+        let late = judge.begin_with(vec!["file:///slow/c".into()], Duration::from_millis(100), short_fs);
+        let Err(late) = late.verdict_within(Duration::from_millis(60)) else { panic!("judged inline") };
+        let t = std::time::Instant::now();
+        assert_eq!(late.verdict(), Err(Refusal::Stalled { path: Some("/slow/c".into()) }));
+        assert!(t.elapsed() < Duration::from_millis(90), "{:?}", t.elapsed());
+        // Let go unjudged (one pending when the app closes): counted until it ends.
+        let dropped = judge.begin_with(vec!["file:///slow/d".into()], JUDGE_WITHIN, short_fs);
+        let Err(dropped) = dropped.verdict_within(JUDGE_INLINE) else { panic!("judged inline") };
+        drop(dropped);
+        assert_eq!(judge.stuck.count(), 2);
+        std::thread::sleep(Duration::from_millis(600));
+        assert_eq!(judge.stuck.count(), 0);
     }
 
     #[test]

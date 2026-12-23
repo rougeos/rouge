@@ -18,6 +18,8 @@ Decided elsewhere and binding here: the file manager shows a user's `user` folde
 
 T644 covers the Files interaction using Kit T625. The first read-only window opens folders only.
 
+For T576 the Apps coordinator requested `com.rougeos.Files.desktop` as the image default for `inode/directory` wherever the image ships that entry with folder support. Installing a second app that accepts folders should leave Files as the default. A person’s explicit choice takes precedence. The default does not extend Files’ access beyond Home. OS will check the behavior on the image.
+
 ## First read-only window
 
 The owner approved **Browse Home**, iteration 4 of T484, for the first version on 2026-12-22. The canvas uses a sample directory. The app reads the actual Home folder and follows its changes.
@@ -54,7 +56,7 @@ Measure from activation or the open action to presentation of the first frame co
 
 ### Image thumbnails on the roadmap
 
-The owner requested image thumbnails in the Files list on 2026-12-22 (T484, T524). Start with an ordinary file icon so the directory can open immediately. Prioritize visible images. Replacing a file or navigating to another folder must prevent an older result from appearing on the wrong row. The decoder, cache budget and sharing with Quick Look are open.
+The owner requested image thumbnails in the Files list on 2026-12-22 (T484, T524). Start with an ordinary file icon so the directory can open immediately. Prioritize visible images. Replacing a file or navigating to another folder must prevent an older result from appearing on the wrong row. [D507](../decisions/D507-files-thumbnail-storage.md) places the thumbnail cache in Files’ own storage under `~/apps/com.rougeos.Files/`. Keep these rebuildable images separate from the window database. The decoder, cache budget and reuse by Quick Look remain open.
 
 ### Window state
 
@@ -70,9 +72,9 @@ The app can take a specific key to restore a window. The current launcher suppli
 
 ## Open
 
-- **Quick Look and file dialogs (T651, Q508).** The owner suggested shipping Quick Look and the native Open and Save dialogs with Files. The proposal is to reuse the folder browser and preview panel, with separate selection and navigation for each request. Kit would expose the calls. The planned desktop backend (T340, T341) would handle the [FileChooser portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.impl.portal.FileChooser.html). Browsing and previewing should grant the caller no new access. The [portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.FileChooser.html) would handle access to the confirmed selection. Whether the dialogs should run in the Files process or a separate helper remains open.
+- **Quick Look and file dialogs (T651, Q509).** The owner suggested shipping Quick Look and the native Open and Save dialogs with Files. The proposal is to reuse the folder browser and preview panel, with separate selection and navigation for each request. Kit would expose the calls. The planned desktop backend (T340, T341) would handle the [FileChooser portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.impl.portal.FileChooser.html). Browsing and previewing should grant the caller no new access. The [portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.FileChooser.html) would handle access to the confirmed selection. Whether the dialogs should run in the Files process or a separate helper remains open.
 
-- **Thumbnail storage (T636, Q506).** Should thumbnails survive sign-out? If they do, should Files and Quick Look reuse the same cache? [D168](../decisions/D168-quick-look-and-preview.md) covers sharing the renderer. Sharing stored images is a separate choice.
+- **Thumbnail lifetime (T524, D507).** How long should Files retain thumbnails, and can Quick Look reuse them without exposing the cache directory? Check how to exclude a rebuildable cache inside app storage from history and backups.
 - **Folder views (T637, Q507).** A saved window can restore its sort direction. Should visiting the same folder in a different window use a preference saved in Files, metadata on the folder or the window's own setting?
 
 - **Cloud storage (Q209).** The owner included Files in the [adapter discussion](19-adapters.md) on 2026-12-21. How other apps open a cloud item, offline access and the scope of backups remain open.

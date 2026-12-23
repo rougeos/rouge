@@ -33,7 +33,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
-from kitapp import SESSION, App, find, window_rect  # noqa: E402
+from kitapp import App, find, window_rect, send_input  # noqa: E402
 from behaviour import check, failures  # noqa: E402
 
 TRIALS = 6
@@ -45,8 +45,7 @@ GLIDES = 1.5
 
 
 def send(text):
-    with open(os.path.join(SESSION, "vinput"), "w") as f:
-        f.write(text)
+    send_input(text)
 
 
 def top(a):

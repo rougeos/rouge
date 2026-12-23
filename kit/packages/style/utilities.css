@@ -181,3 +181,7 @@
 /* The window is not the active one (or the element is inside one drawn inactive): resolved by
    the backend from the window's activation, as dark: is from the appearance. */
 @custom-variant inactive (&:where([data-inactive] *, [data-inactive]));
+/* The platform draws a blur of what is behind the window behind its material (an element marked
+   isWindowMaterial; on Linux, our compositor): resolved by the backend from the compositor's
+   answer, as inactive: is from the window's activation. */
+@custom-variant translucent (&:where([data-translucent] *, [data-translucent]));

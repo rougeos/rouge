@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T06:31Z
+updated: 2026-12-23T06:48Z
 ---
 
 ## Goal
@@ -96,3 +96,7 @@ To settle in the design before any code, and to bring back to the coordinator: w
   - X2: 10 cuts of 10 accepted at 100 GiB and on a sparse 1 TB folder, 0.02 to 0.03 s each. X6: 8 shrinks killed while moving data, the size unchanged 8 of 8, 56 files read back whole.
   - Ruled: shape (ii). The sign-out only cuts the empty end, inside the sign-out; the full shrink and its tries go. Nothing is left to run in the background, no new state is needed, and the question whether a folder may stay open after the screen says signed out does not arise. D404 and spec 31 say so.
   - Next: the build, with the pass that commits only after its own resizes and the room request's race fixed
+- 2026-12-23T06:33Z Coordinator: before the build, one case the experiments did not cover: a folder that was nearly full and was then mostly emptied, where many chunks stay almost empty and the cut could leave much behind. X8 compares the cut, a full shrink after it, and a balance of nearly empty chunks before it, on 24 GiB folders on the build machine
+- 2026-12-23T06:48Z Coordinator: X8's first row changes my ruling. A 20 GiB folder filled, then emptied to 2.3 GiB of files scattered: the cut alone leaves 20.6 GiB held; a full shrink after it reaches 3.5 GiB in 7.2 s, writing 3.2 GiB.
+  - So the cut is right for the sign-out, but something must move the last blocks down first. Being tried: the kernel's own background reclaim, and moving one block at a time while the person is signed in. D404 and spec 31 are corrected; nothing was built on the ruling.
+  - A run that failed with a read-only folder was my own second run removing the first one's device (seen in the kernel's log), not the design
