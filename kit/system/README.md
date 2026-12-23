@@ -6,8 +6,8 @@ hand: the package [`@rouge-kit/system`](../packages/system) starts one per famil
 watch of one of its values, and ends it after the last, by closing its input.
 
 It is a child of the app, on a pipe. It listens on no socket and takes no name on a bus, and
-holds no privilege of its own: it reads the system bus, and starts the sound server's tools, as
-the app's user. (So it is not a service for the outside-review rule of
+holds no privilege of its own: it reads the system bus and the session bus, and starts the sound
+server's tools, as the app's user. (So it is not a service for the outside-review rule of
 `agents/outside-reviews.md`; that changes if it ever gains a socket or a bus name.)
 
 ## The protocol
@@ -25,8 +25,9 @@ Lines of JSON on its standard output, one a message.
   `{"write":"sound.output","id":7,"value":{"volume":0.4}}`, and its answer as a line out:
   `{"source":"sound.output","write":7,"result":"done"}`. The result is `done`, `refused` (with
   `detail`, the service's own words), `unavailable` (nothing to write to: no service, no output,
-  no tool), `invalid` (not a value the source takes; no tool is run) or `superseded` (a later
-  write of the same kind replaced it before it ran). A write is a request: the value the app
+  no tool, or one that did not answer), `invalid` (not a value the source takes; no tool is run)
+  or `superseded` (a later write of the same kind replaced it before it ran, or, for the player,
+  another player is shown). A write is a request: the value the app
   shows afterwards is the one read back.
 - When it ends for any other reason (the bus went, it failed), every value of its family is
   unknown in the app, and the package starts it again after a pause: 1 second, doubled at each
@@ -34,7 +35,7 @@ Lines of JSON on its standard output, one a message.
 
 Nothing in the helper polls. Between two changes its threads sleep in a read: for power the
 runtime's on the bus and the input's; for sound the monitor's reader, the input's and the main
-loop's on its channel. The checks below count their wakeups.
+loop's on its channel; for the player the runtime's (which holds its loop) and the input's. The checks below count their wakeups.
 
 ## The families
 
@@ -140,6 +141,7 @@ wakeup:
 | --- | --- | --- | --- | --- |
 | `power` | 2 | 5.4 MB | 2.4 MB | nothing |
 | `sound`, a server of 122 objects (17 outputs and inputs) | 3 | 9.1 MB | 6.4 MB | its monitor, `pw-dump`: 6.9 MB, 2.6 MB anonymous |
+| `player`, two players on the bus (stand-ins) | 2 | 5.6 MB | 2.4 MB | nothing |
 
 The sound helper's memory does not grow with the server: with the stand-ins, 400 clients of
 100 KB and 300 more nodes (40 MB of objects) left its anonymous memory at 3.5 MB, as before them.
@@ -173,6 +175,15 @@ python3 tests/licences.py --metadata        # the crates against the list below
   wakeups are counted on its own threads; the JavaScript engine's (its scheduler of delayed tasks
   and its workers, which run the engine's own housekeeping at times of its choosing, seen once
   more after 5 seconds on a hosted runner) are told beside them and held to at most 4.
+- `fake-player/` is a stand-in media player, for the checks only; it is never shipped: one process
+  a player, so that a check can stop one (SIGSTOP) to make a player that never answers, or hold
+  its reads from its first moment (`--hold`). `tests/player.py` starts a private session bus and
+  checks: no bus, the bus found with no address given, no player, one, two (the last to start
+  playing shown), the shown one ending; the writes (done, pressed on another player, refused in
+  the player's words, one the player cannot do, in order behind a slow call); a call and a read
+  that are not answered (2 seconds each); text of 10,000 characters cut and control characters
+  cleaned; 1000 changes held to ten lines a second and a held change shown within the gap; the
+  cap; and at rest no line and not one wakeup in 10 seconds.
 - `tests/sound.py` runs the helper's sound family with stand-ins for `pw-dump` and `wpctl`
   (`tests/standin/`), which replay the real tools' output recorded under PipeWire 1.6.12 and
   WirePlumber with two null outputs (`tests/sound-recording.json`: the outputs and the default
