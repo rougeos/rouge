@@ -1,11 +1,11 @@
 ---
 id: T897
 title: Networks: NetworkManager in the image, with its saved networks in the machine's area
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T15:46Z
+updated: 2026-12-23T16:15Z
 parent: T197
 ---
 
@@ -28,3 +28,10 @@ The lab machine and every dev image are reached over the network, so a start wit
 
 - 2026-12-23T15:46Z A correction by the coordinator: D411 in the goal is not a decision yet. The number is kept for the owner's answer to T197, which network software we ship.
   - Until that answer, this is prepared on a work branch and does not land.
+- 2026-12-23T16:00Z started
+- 2026-12-23T16:00Z Branch base/network-manager, from main, begun while T896 waits for its test disk. Reading first: what rests on systemd-networkd today, and what the lab machine and the dev images need from the first start.
+- 2026-12-23T16:15Z Paused, by the coordinator: T899 comes first, since this cannot land before the answer to Q400.
+  - What there is so far is committed on base/network-manager and not pushed. Nothing of it has been built or tried.
+  - The configuration: NetworkManager in place of systemd-networkd, its saved networks in shared/networkmanager in the machine area, starting also when the area does not open.
+  - The checks: NW1 to NW3 (a cable by itself, Wi-Fi over a restart with two virtual radios, no machine area) and G13 (a signed-in person cannot read a saved password).
+  - To know before it lands: a router sees another client. networkd names itself by the machine ID, NetworkManager by the card. So the lab machine may get another address at the switch.

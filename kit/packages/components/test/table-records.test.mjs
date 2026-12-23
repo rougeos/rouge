@@ -8,7 +8,7 @@ import { build } from "esbuild";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { createElement as h } from "react";
+import { createElement as h, Fragment, useEffect } from "react";
 import { styleCompilerEsbuild } from "../../style/src/plugins.mjs";
 
 const pkg = fileURLToPath(new URL("..", import.meta.url));
@@ -49,13 +49,19 @@ globalThis.__kitHost = {
 };
 const { Table, decodedImage, render, file } = await import(pathToFileURL(join(dir, "table.mjs")).href);
 
-/** A table of the test's own: each call renders it and gives the records that sends. */
+/** Beside a table: tells that the render it is part of is on screen. */
+const Rendered = ({ tell }) => { useEffect(tell); return null; };
+
+/** A table of the test's own: each call renders it and gives the records that sends. It waits for
+ *  the render itself and not for a time: on a busy machine React does one in several turns, and what
+ *  it sent late was read as the next one's. */
 let tables = 0;
 const table = () => {
   const key = ++tables;
   return async (props) => {
-    render(h(Table, { key, label: "Files", rowKey, columns: COLUMNS, ...props }));
-    await new Promise((r) => setTimeout(r, 20));
+    await new Promise((tell) => render(h(Fragment, null, h(Table, { key, label: "Files", rowKey, columns: COLUMNS, ...props }), h(Rendered, { tell: () => tell() }))));
+    // A render that a layout effect asks for, and the batches, are done by the end of this turn.
+    await new Promise((r) => setImmediate(r));
     return batches.splice(0).flatMap((b) => b.ops).filter((o) => o[0] === "rd").flatMap((o) => o[4]);
   };
 };

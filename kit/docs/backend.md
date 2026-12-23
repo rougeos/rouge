@@ -108,7 +108,7 @@ given in `KIT_INSPECT`, answered with `{"ok": …}` or `{"error": "…"}`.
 | `{"op":"busy"}` | The window's busy state: whether the app is answering, since when it has not, and each period past the limit (docs/threads.md, "Busy state"); `watcher`: whether the watchdog is parked (nothing to watch) and how often it has been woken. Answered without the interface thread. |
 | `{"op":"scroll","id":S,"y":N[,"glide":MS]}` | Scrolls the scroll area or list with this id to `y` points from its top, at once or gliding over about `glide` milliseconds, as a fling does. |
 | `{"op":"drags"}` | The delay of the recent drags, from each pointer input to the frame that showed it, with its stages (docs/protocol.md, "Drag delay"). Read only, recorded always, answered off the interface thread. |
-| `{"op":"window"}` | The window as the platform has it: `titleBar`, `shown` or `hidden` as the app asked; `frameless`, whether that changed the window here (macOS; false elsewhere for now); `controls`, the frames of the window's own controls over the content, `[x, y, width, height]` in window points from the start (macOS's three buttons; none under a title bar of the platform's, in full screen or elsewhere), read from the platform itself; `fullScreen`; `material`, on our compositor the window's material as last told (`rects`, `drawn`, the compositor's answer, and `opaque`, the region the window declared), null where nothing is asked ([protocol.md](protocol.md), "The window's material"). |
+| `{"op":"window"}` | The window as the platform has it: `titleBar`, `shown` or `hidden` as the app asked; `frameless`, whether that changed the window here (macOS; false elsewhere for now); `controls`, the frames of the window's own controls over the content, `[x, y, width, height]` in window points from the start (macOS's three buttons; none under a title bar of the platform's, in full screen or elsewhere), read from the platform itself; `fullScreen`; `material`, on our compositor the window's material as last told (`rects`, `drawn`, the compositor's answer, `opaque`, the region the window declared, and `fill`, the background the compositor paints for the marked elements, null while they paint their own), null where nothing is asked ([protocol.md](protocol.md), "The window's material"). |
 | `{"op":"unsettled"}` | Every element drawn in the last frame that is not at rest: entering, leaving, or with any change playing (one drawn invisible or of no size is left out: it shows nothing). Each with `id` (else the backend's key), `path`, `opacity` as drawn, `bounds`, and `target` when it differs. The first-frame checks sample it (`tests/lib/frames.py`). |
 
 **In an app of shell surfaces** ([shell-surfaces.md](shell-surfaces.md), T543), the requests
@@ -279,6 +279,10 @@ On every element it builds, the backend still sets (`src/motion.rs`, from
   `transition_motion(enter curve or INSTANT, exit curve or INSTANT)`. The default enter and
   exit curves are the standard's Appear, as springs; a `presence` style (ease-in, linear)
   is played as the exact tween (`rune::Curve::tween` with `Easing::cubic`).
+- `scale-N` is `Transition::scale(N / 100)`, and `zoom-N` the same with the insertion's opacity at
+  1. With a blur both take the renderer's composited path (`gpu_presence_scale`): the subtree is
+  drawn once and that drawing is scaled and blurred. A backdrop blur, a shader or a surface inside
+  turns that path off. A removal cannot stay whole and blur: its blur follows its opacity's window.
 - `enter_delay(seconds)` for an entrance that waits (the core's `Plan::enter_delay`).
 - The curves and the delay again on the scroll bar's wrapper of a scrolling element
   (`motion::presence_timing`): the wrapper takes the element's transition from it, but neither of
@@ -351,6 +355,26 @@ later (T045).
 And `apply_batch` calls `tx.animated()` when the batch says `animate`. The appearance switch
 calls `tx.instant()`, and a `scrollTo` from the app uses `scroll_to_with(…, Spring::NONE)`, so
 both still jump.
+
+## The active look
+
+Whether a window is drawn as the active one (`inactive:` styles), and when its open menus close
+because the person left it (`activation.rs`, T560, T593).
+
+- **On Wayland the display server says it**, with the window's activated state
+  (`App::on_activated`, a patch of ours on the renderer). The keyboard is another thing: a menu in
+  a popup holds it while the window stays active, and another app's window that takes it from that
+  menu makes the window inactive though the window itself had no keyboard to lose.
+- **Everywhere else the keyboard says it**: on macOS, and for a shell piece's surface. There the
+  keyboard gone to a popup of the window's own does not count as the window left.
+- A window that opens behind the others is told so once its first frame has been shown, so that
+  first frame has the active look. One that opens in front never has a frame with the inactive one.
+- A shell piece that takes the keyboard (a launcher) closes the window's open menus, as before; the
+  window keeps the look its display server gives it.
+- Held keys and the caret follow the keyboard, in the renderer.
+
+`KIT_TRACE_WINDOW` prints each word of the display server's (`activated`) and each change of the
+look (`look`). Checked by the part `active-look`, on sway and under our compositor.
 
 ## Where the proof leaned on Rune-only behaviour
 

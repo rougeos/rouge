@@ -233,6 +233,36 @@ When a part grows past a third of its limit, the limit moves with it, in the sam
 
 A job that fails with "the hosted runner lost communication" has no log to read. It is run again once by itself (`gh run rerun RUN --failed`). If the same part is lost a second time, it is a fault of the test (memory or a hang) and gets a task.
 
+## Fetching an image: `os/tools/ci-get-artifact`
+
+Every image and disk that a job of the base workflows takes from a run comes through this tool (task T877). The reproducibility check (`repro.yml`) still uses the ready-made step; it changes with its next repair (T264). In a step, with the job's token, which needs `actions: read` and nothing more:
+
+```yaml
+    - name: Fetch image-x86_64
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: os/tools/ci-get-artifact image-x86_64 in   # --run ID for another run's
+```
+
+It fetches the archive over eight connections, in parts of 64 MiB. A connection that is silent for 30 s, or slower than 2 MB/s over 30 s, is closed, and its part goes on from its last byte over a new one. The archive is checked against the size and the SHA-256 GitHub gives before anything is written to the folder. After 15 minutes in all it gives up with an error. The last line of the step says size, time, speed and how many parts were started again. It unpacks zip archives only, which is what `upload-artifact` makes unless told `archive: false`.
+
+Why: on 2026-12-23 one job of run 51336447614 waited 100 minutes for the 3.5 GB TEST image, until its limit ended it; another took 44 minutes for a 2 GB disk. No test had failed. The ready-made step reads over one connection. By its source it gives up on one that is silent for 30 s, but not on one that trickles, nor on a server that never begins its answer.
+
+The reports, 14 MB at most, stay on the ready-made step, with `timeout-minutes: 10`. A new download does one or the other.
+
+| Fetch, in seconds | Ready-made (runs 51292308476, 51298245085) | The tool (run 51366433931) |
+| --- | --- | --- |
+| The TEST image, x86_64, 3,512 MB, in the same 19 jobs: median | 146, 127 | 21 |
+| the same, shortest to longest | 33 to 376, 36 to 401 | 14 to 41 |
+| The TEST image, aarch64, 3,658 MB (lint; dev disk) | 209 and 67, 146 and 231 | 21 and 21 |
+| The dev disk, aarch64, 1,993 MB (release file; start) | 16 and 66, 32 and 29 | 11 and 9 |
+| All images and disks of the 24 jobs the three runs share, added up | 68 min, 59 min | 10 min |
+
+- Speed: 83 to 251 MB/s for the x86_64 TEST image, unpacking included (6 to 14 s of each fetch).
+- Parts started again: none, in 36 fetches of 101 GB. So what the tool does with a connection that stalls or trickles is shown by its self-test only, which the job `plan` runs first in every run.
+- Of a whole run: 48 to 58 minutes of runner time. The last test ends about 2 to 3 minutes sooner; that is worked out from the two earlier runs' job times, not seen, since runs differ by more than that.
+- Eight connections, measured apart on the x86_64 image (run 51363753618): over 1, 147 s; 4, 38 and 26; 8, 19 and 19; 16, 18 and 18; the ready-made step beside them, 112 and 140.
+
 ## Fetch failures
 
 The build runs through `os/tools/bst-fetch-retry`: when BuildStream's summary shows a failed fetch and no failed build, the build is run again, up to three attempts in all, 20 seconds apart. BuildStream's own `network-retries` (four, in `os/tools/buildstream.conf`) retry a download in the same second and do not retry a fetch that ends in a plugin error; run 50210484107 failed so on one crate.

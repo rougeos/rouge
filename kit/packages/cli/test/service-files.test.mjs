@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { serviceFiles, systemdEscape, unitName } from "../node/service-files.mjs";
+import { endedWell } from "../node/did-not-start.mjs";
 
 const keys = (text) => text.split("\n").filter((l) => l.includes("=") && !l.startsWith("#")).map((l) => l.slice(0, l.indexOf("=")));
 
@@ -21,7 +22,7 @@ test("an app that runs without a window starts with none, with two pools, and co
   // The unit follows the app's name (T579): stopped as the name goes, started once it is owned.
   assert.match(unit, /^Type=dbus$/m);
   assert.match(unit, /^BusName=com\.rougeos\.Files$/m);
-  assert.deepEqual(keys(unit), ["Description", "StartLimitIntervalSec", "Type", "BusName", "Slice", "ExecStart", "Environment", "Restart", "RestartSec", "RestartSteps", "RestartMaxDelaySec", "TimeoutStopSec"]);
+  assert.deepEqual(keys(unit), ["Description", "StartLimitIntervalSec", "Type", "BusName", "Slice", "ExecStart", "ExecStopPost", "Environment", "Restart", "RestartSec", "RestartSteps", "RestartMaxDelaySec", "TimeoutStopSec"]);
   const bus = f["dbus-1/services/com.rougeos.Files.service"];
   assert.deepEqual(keys(bus), ["Name", "Exec", "SystemdService"]);
   assert.match(bus, /^Exec=\/bin\/false$/m);
@@ -33,8 +34,26 @@ test("an app without the field starts with its window, without the pools, and is
   const unit = serviceFiles({ id: "com.rougeos.Tasks", name: "Tasks" }, { installed: "/usr/lib/rouge/apps/tasks" })["systemd/user/app-com.rougeos.Tasks.service"];
   assert.doesNotMatch(unit, /--windowless|MALLOC_ARENA_MAX|Restart=/);
   assert.match(unit, /^ExecStart=.* --from-bus$/m);
-  assert.deepEqual(keys(unit), ["Description", "StartLimitIntervalSec", "Type", "BusName", "Slice", "ExecStart", "TimeoutStopSec"]);
+  assert.deepEqual(keys(unit), ["Description", "StartLimitIntervalSec", "Type", "BusName", "Slice", "ExecStart", "ExecStopPost", "TimeoutStopSec"]);
   assert.match(unit, /^Type=dbus$/m);
+});
+
+test("each stop of any app's unit answers for a start that never had its name, whatever becomes of that answer", () => {
+  for (const runsWithoutWindow of [true, false]) {
+    const unit = serviceFiles({ id: "com.rougeos.my-app", name: "A", runsWithoutWindow }, { installed: "/usr/lib/rouge/apps/a" })["systemd/user/app-com.rougeos.my\\x2dapp.service"];
+    assert.match(unit, /^ExecStopPost=-\/usr\/bin\/kit-react did-not-start com\.rougeos\.my-app$/m);
+  }
+});
+
+test("a unit that ended with status 0 needs no answer; one that was killed or failed may", () => {
+  assert.ok(endedWell({ SERVICE_RESULT: "success", EXIT_CODE: "exited", EXIT_STATUS: "0" }));
+  assert.ok(!endedWell({ SERVICE_RESULT: "success", EXIT_CODE: "killed", EXIT_STATUS: "TERM" }));
+  assert.ok(!endedWell({ SERVICE_RESULT: "exit-code", EXIT_CODE: "exited", EXIT_STATUS: "1" }));
+  // Ended by the manager for taking too long to start, its own closing exiting with 0; and one whose
+  // program could not begin, with a status left in the manager's own environment.
+  assert.ok(!endedWell({ SERVICE_RESULT: "timeout", EXIT_CODE: "exited", EXIT_STATUS: "0" }));
+  assert.ok(!endedWell({ SERVICE_RESULT: "resources", EXIT_CODE: "exited", EXIT_STATUS: "0" }));
+  assert.ok(!endedWell({}));
 });
 
 test("refused: no id, no window, a path that is not absolute or holds a blank, a name on two lines", () => {

@@ -152,7 +152,7 @@ const result = await copyWithoutReplacing(
 | `finalizing` | All is written, and the disk is waited for. The copy can still fail. |
 
 `completedBytes` is what reached the disk, so on a slow stick it grows at the stick's speed, and
-`finalizing` is short. The count can stand still there for a second or two, at the beginning above
+`finalizing` is short. The count can stand still there for a second or more, at the beginning above
 all. In two places it is of what was written, and `finalizing` can last minutes:
 
 - on macOS;

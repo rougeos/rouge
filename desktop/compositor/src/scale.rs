@@ -26,7 +26,7 @@
 //!   surfaces laid out again; toplevels' bounds, then maximized and
 //!   fullscreen windows fitted again (one configure each); the other
 //!   windows placed again from their home (below); the pointer on the same
-//!   device pixel; the whole output drawn
+//!   device pixel; all of this sent (`send_now`); the whole output drawn
 //!   again. A client's last buffer is drawn at the new scale until it draws
 //!   a new one (scaled by the compositor, smoothed: the renderers' linear
 //!   filter), so there is no blank frame.
@@ -496,7 +496,15 @@ impl Comp {
             w.set(Way::Exact, Some(format!("the shrink way failed when drawing: {why}")));
         }
         each_surface(self, |s, d, scale| self.tell_scale(s, d, scale));
+        self.send_now();
         self.backend.redraw_all();
+    }
+
+    /// What the clients were told of a change is sent before the first
+    /// picture of it is drawn. Else it goes at the end of the loop's turn,
+    /// after that picture, and each client starts its own that much later.
+    fn send_now(&mut self) {
+        let _ = self.dh.flush_clients();
     }
 
     /// A surface told the scale it is to draw at (`scale_for`): its
@@ -617,10 +625,10 @@ impl Comp {
         // maximized and fullscreen windows fitted to it (one configure each,
         // bounds included).
         layer_map_for_output(&self.output).arrange();
-        let bounds = self.usable_rect().size;
         let windows: Vec<Window> = self.space.elements().chain(self.unmapped.iter()).cloned().collect();
         for w in &windows {
             if let Some(tl) = w.toplevel() {
+                let bounds = self.room_told(tl);
                 tl.with_pending_state(|s| s.bounds = Some(bounds));
             }
         }
@@ -665,6 +673,7 @@ impl Comp {
         let inside = |v: f64, n: i32| v.clamp(0.0, (n.max(1) as f64 - 1.0 / 1024.0).max(0.0));
         let p: Point<f64, Logical> = (inside(at.x * old / new, out.size.w), inside(at.y * old / new, out.size.h)).into();
         self.pointer_to(p, now);
+        self.send_now();
 
         // Drawn again in full.
         self.backend.redraw_all();
@@ -682,6 +691,7 @@ impl Comp {
             w.set(way, None);
         }
         each_surface(self, |s, d, scale| self.tell_scale(s, d, scale));
+        self.send_now();
         tracing::info!("the output's scale {} drawn the {} way", self.scale(), way.name());
         self.backend.redraw_all();
         self.schedule_redraw();
