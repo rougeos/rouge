@@ -218,7 +218,9 @@ pixels a point.
 ## When a picture is asked for
 
 The player helper asks when the bar watches the picture (a new source, `player.artwork`, beside
-`player.current`), and:
+`player.current`). Other apps watch the player and not its picture, so the package tells the helper
+which are watched (`{"watch":["player.artwork"]}`), and until then it asks for none. The song has a
+number in both sources, so that a picture is never shown with another song. And:
 
 - **A new track, or a new address for the same track.** The same track at the same address is not
   asked again.
@@ -238,7 +240,7 @@ The player helper asks when the bar watches the picture (a new source, `player.a
 
 ### Kept
 
-The last 8 pictures, in the helper's memory: half a megabyte. Nothing is written to a disk, so
+The last 8 pictures, in the helper's memory, as the text they are sent in: 0.7 MB. Nothing is written to a disk, so
 nothing has to be protected or emptied, and it goes when the bar does.
 
 ## What is seen
@@ -316,5 +318,3 @@ usual ones have after the permission ceiling.
   tried. The first version follows no redirect unless that one needs it; if so, each is a new
   request held to every rule here, the lookup's included.
 - Not covered: a picture handed over through the document portal.
-- `player.artwork` starts work the bar alone wants, while other apps watch `player.current`. The
-  helper has to be told which of its sources are watched: a new line in its protocol.

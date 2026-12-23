@@ -36,7 +36,10 @@ pub fn read(unique: &str) -> Option<Player> {
         let bus = "org.freedesktop.DBus";
         let reply = conn.call_method(Some(bus), "/org/freedesktop/DBus", Some(bus), "GetConnectionCredentials", &(unique,)).await.ok()?;
         let credentials: HashMap<String, OwnedValue> = reply.body().deserialize().ok()?;
-        let user = credentials.get("UnixUserID").and_then(|v| u32::try_from(v).ok());
+        let user = credentials.get("UnixUserID").and_then(|v| match &**v {
+            Value::U32(user) => Some(*user),
+            _ => None,
+        });
         let process = credentials.get("ProcessFD").and_then(|v| match &**v {
             Value::Fd(fd) => fd.as_fd().try_clone_to_owned().ok(),
             _ => None,
@@ -47,7 +50,8 @@ pub fn read(unique: &str) -> Option<Player> {
             .ok()?;
         let metadata: OwnedValue = reply.body().deserialize().ok()?;
         let metadata = HashMap::<String, OwnedValue>::try_from(metadata).ok()?;
-        let address = String::try_from(metadata.get("mpris:artUrl")?.try_clone().ok()?).ok()?;
+        let Value::Str(address) = &**metadata.get("mpris:artUrl")? else { return None };
+        let address = address.as_str().to_string();
         Some(Player { address, user, process })
     })
 }

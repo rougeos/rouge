@@ -11,7 +11,7 @@ const MAX_BYTES: u64 = 10_000_000;
 /// All of `from` in a sealed memory file, counted as it comes; `None` past the limit, or empty. It
 /// is read and never mapped: a file cut short meanwhile is a shorter copy, and nothing worse.
 pub fn sealed(from: impl Read) -> Option<File> {
-    let mut file = File::from(memfd_create("artwork", MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING).ok()?);
+    let mut file = File::from(memfd_create("artwork", MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING | MemfdFlags::NOEXEC_SEAL).ok()?);
     let copied = std::io::copy(&mut from.take(MAX_BYTES + 1), &mut file).ok()?;
     if copied == 0 || copied > MAX_BYTES {
         return None;

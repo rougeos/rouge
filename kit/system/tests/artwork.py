@@ -56,11 +56,12 @@ decoder = os.path.join(state, "decoder")
 with open(decoder, "w") as f:
     f.write(f"""#!/usr/bin/python3 -I
 import fcntl, json, os, sys, time
-given = os.read(0, 64)
+given = os.pread(0, 64, 0)
 seals = fcntl.fcntl(0, fcntl.F_GET_SEALS)
+fds = sorted(os.listdir("/proc/self/fd"))
 with open({started!r}, "a") as f:
     f.write(json.dumps(dict(pid=os.getpid(), args=sys.argv[1:], env=sorted(os.environ), seals=seals,
-                            fds=sorted(os.listdir("/proc/self/fd")), size=os.fstat(0).st_size)) + "\\n")
+                            fds=fds, size=os.fstat(0).st_size)) + "\\n")
 word = given.split(b" ")[0].decode()
 line = dict(protocol=1, kind="png", width={SIDE}, height={SIDE})
 pixels = bytes([given[-1]]) * ({SIDE} * {SIDE} * 4)
@@ -129,6 +130,8 @@ class Service:
                 connection.sendall(self.answer)
                 connection.close()
                 continue
+            # A run closes its connection a moment before it has ended.
+            time.sleep(0.01)
             self.runs = [r for r in self.runs if r.poll() is None]
             self.runs.append(subprocess.Popen([ARTWORK], stdin=connection, env=env))
             self.most = max(self.most, len(self.runs))
@@ -298,7 +301,7 @@ try:
     is_ = ask(player, inside(b"ok I"))
     report(is_ == ("I", 1), "inside", f"{is_}, {ask.last.took * 1000:.0f} ms, peak {ask.last.peak} KB")
     given = starts()[-1]
-    all_seals = 1 | 2 | 4 | 8
+    all_seals = 1 | 2 | 4 | 8 | 32  # sealing, shrinking, growing, writing, being executed
     report(given["args"] == ["--fill", "128x128", "--max-source", "4096", "--max-seconds", "3"] and given["seals"] == all_seals
            and given["env"] in ([], ["LC_CTYPE"]) and given["size"] == 4 and set(given["fds"]) <= {"0", "1", "2", "3"},
            "decoder-given", json.dumps(given))
@@ -524,6 +527,7 @@ try:
     helper.end()
     helper = Helper()
     helper.watch("player.artwork")
+    report(helper.shows(last, "9"), "asked.a-second-helper")
     for i, (name, answer) in enumerate({"short": b"picture\n" + b"x" * 65535, "long": b"picture\n" + b"x" * 65537, "nothing": b"", "other": b"x" * 65544}.items()):
         n, service.answer = len(service.starts), answer
         player.tell({"title": f"B{i}", "artUrl": inside(b"ok B")})

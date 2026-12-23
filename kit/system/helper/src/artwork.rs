@@ -153,7 +153,7 @@ impl Asker {
     pub fn next(&mut self, now: Instant) -> Step {
         let key = self.key();
         if let Some((running, _, is_canceled)) = &mut self.running {
-            if !*is_canceled && key.as_ref() != Some(running) {
+            if !*is_canceled && key.as_ref() != Some(&*running) {
                 *is_canceled = true;
                 return Step::Cancel;
             }
