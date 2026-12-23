@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-23T13:19Z
+updated: 2026-12-23T13:54Z
 ---
 
 ## Goal
@@ -220,3 +220,24 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
   - Twenty quick changes, with real programs in the helper's place: never two that go on, the last item shown, no file and no process left.
   - On the Mac: 270 Node tests pass, 32 native ones are skipped, the type checks of the framework and of Files are clean. Each new rule was taken out once, and a test failed.
   - On Linux: the window check and the pictures are started, not read yet.
+- 2026-12-23T13:39Z The picture helper is on main (T675), in the TEST and dev images.
+  - The coordinator is asked how the times from the key press to the picture are measured: a script written here, run by a coordinator on the x86_64 test machine.
+  - The Linux window check of ef6775d8d still waits for a place on the build machine.
+- 2026-12-23T13:49Z The coordinator's yes (13:48Z) to a measuring script for the key press to the picture: one command, a table, two minutes at most, run by the OS coordinator on the x86_64 test machine.
+  - The OS coordinator is asked for the form of the bundle, the photos behind the 91 ms, and how keys may be pressed there.
+  - Read: on Linux the framework's presented time is the compositor's confirmation of the frame, so the figure is to the screen.
+- 2026-12-23T13:50Z The OS coordinator answered (13:49Z): one folder in a tar with a run.sh, run in the machine's own session as the development account, on the real screen.
+  - They have the two 24-megapixel photos behind the 91 ms, and copy them in. The bundle brings its own x86_64 build of the framework's module.
+  - The measuring app is written and type checks; it has not run. The script waits for how the keys may be pressed: the compositor takes keys only from the kernel on a real screen.
+- 2026-12-23T13:53Z The measure of the time from key press to picture is written, not run yet (f590111f1)
+  - Two scripts: one, as root, makes a keyboard and presses the keys; the other, as the person of the session, runs the app and prints the table
+  - It ends by itself: 74 s of keys for two photos, 115 s at most
+  - A trial with no screen is queued on the build machine, with a slower decoder in the helper's place: it proves the scripts and gives no figure
+  - The run of the panel's window checks waits since 13:19Z, 7th in the line
+- 2026-12-23T13:53Z The panel's starting and leaving sizes need no work of their own in the framework
+  - T310 has classes for any size from 50 to 110 percent, on its branch (17994a2a5), not on main yet
+  - They cover 75 and 85 percent, the sizes in the owner's round; used here once the owner says the motion is right
+- 2026-12-23T13:54Z The measure's script for root is read whole and approved by the OS side at f590111f1; it is unchanged since
+  - The table now leaves out every press after the app's window has lost the keyboard, and fails (3c0b397bf)
+  - Checked with made-up times only: a whole run, a lost keyboard, a key astray, a missing picture. Its look at the compositor's windows has not run
+  - The coordinator's plan: the panel joins the next joint run once 1223w is on main; main is merged here first

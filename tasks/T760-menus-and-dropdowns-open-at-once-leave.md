@@ -5,7 +5,7 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:21Z
+updated: 2026-12-23T13:37Z
 waiting: the owner
 preview: canvas kit/t760-round: Menus: how they leave (compare)
 ---
@@ -36,7 +36,7 @@ Popovers appear and leave with the spring, as the preview the owner said yes to 
 - [ ] Menus, submenus, dropdowns and selects open at once and leave with the standard exit, drawn inside the window and as their own surface (T535)
 - [ ] A press, a key or a second right-click during the exit acts as if the menu were gone; assistive tools no longer see it
 - [ ] A menu replaced by another one (menu bar, submenu) goes at once
-- [ ] Reduce Motion: no exit
+- [ ] Reduce Motion: the standard's short fade in place, with no change of size
 - [ ] Checks that fail without it, a run read, changes.md, landed
 
 ## Log
@@ -78,3 +78,11 @@ Popovers appear and leave with the spring, as the preview the owner said yes to 
   - The design takes a second rule for the overlay layer: overlays are drawn in the order they were opened, the leaving ones too. A few lines of Rust, with the first rule, and a check of its own (menu-exit.under).
   - A context menu stays where it was drawn while it leaves. All five things to look at are now looked at.
   - The owner's preview does not show this fault: nothing in it opens over a leaving menu.
+- 2026-12-23T13:36Z The layer's two rules and the exits are written, on kit/t760-layer (fa10db321, pushed, no hosted run yet), from main with the adoption in it. A first run is on the build machine.
+  - Overlays take a number as they open, and the leaving ones keep theirs: each is drawn over the ones that opened before it.
+  - In a batch that opens a menu or a select's list, what it closes goes at once.
+  - The menus' panel leaves with the standard exit; the popover appears and leaves with it.
+  - A check with the real pointer and keyboard, menu-exit, for every line of the task but the owner's two cases, whose answer it does not presume: it holds what we recommend, and changes with the answer.
+  - The owner's preview stays on its own branch, kit/t760-round, with no Rust, so opening it needs no build.
+- 2026-12-23T13:36Z The build machine has 13 jobs before mine, so the first run is a hosted one instead, started by hand on fa10db321 (arm64). It also tells which existing checks meet a menu that is still fading.
+- 2026-12-23T13:37Z The pages are written, in local commits on kit/t760-layer (head 35146c508): overlays.md (Leaving), motion.md, overlay-surfaces.md section 9 (a popup closes at once; why), components.md and an entry in changes.md. They are pushed after run 51345539468 has been read, so that the run stays on the head it checks.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t508
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T13:36Z
+updated: 2026-12-23T14:10Z
 waiting: the owner
 parent: T118
 preview: canvas kit/t508-app: App catalog
@@ -119,3 +119,12 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-23T13:35Z T782 provided an example with access to rendering allowed while the request for all devices was refused. Look describes initial access before the person answers anything. Access describes the installed copy with current grants. Neither predicts future questions.
   - T807 at 6c776743a still reports both fields unavailable. Asked Kit and OS for generated examples before connecting T817. Verified the local trial commit a19b96ef9 against its tested subtree. No live access claimed.
 - 2026-12-23T13:36Z OS confirmed that T782 follows T756. The first examples will cover all granted, partial and refused. Look and Access keep different names so the Store can distinguish initial access from grants already in effect. Until then both remain unavailable.
+- 2026-12-23T13:40Z Read the generated Flatpak examples on base/app-look at 1d424a93e. An empty refused answer is known and distinct from a missing answer. Denial of all requests still leaves a baseline grant in the TEST image.
+  - With partial access, rendering is allowed while all-device access is refused. The installed example changes after the grant. The typed T807 replies remain pending. Assigned an isolated comparison against the Store trial.
+- 2026-12-23T13:40Z Kit T817 confirmed a follow-up with the typed permission examples once T807 publishes the interface. The current empty or missing cases remain distinct.
+- 2026-12-23T13:43Z Comparing the three T782 fixture sets from 1d424a93e with the signed nonvisual Store trial. The generated observations remain separate from the future service contract.
+- 2026-12-23T13:44Z Four isolated checks passed against the original T782 files and the Store trial a19b96ef9. A completed Look still exposes sizes when the T807 example says permission information is not available yet. Kit currently omits that field and has no Access call.
+  - A known empty refusal is different from missing information. In the partial case, rendering access coexists with a refusal of all devices. The later installed grant removes that refusal without changing the earlier observation.
+  - The TEST baseline remains even when every request is refused, including a separate session bus policy. Keep requests, effective access and refusals distinct. These examples do not predict future prompts or the production baseline. No parser, service schema or preview change.
+- 2026-12-23T14:10Z The owner’s T516 answer is recorded in D410. Put Install only on the app’s page. The service checks the signed Store before installation. The first launch still asks about permissions.
+  - Store removal keeps data. Settings owns the switch for automatic updates, on by default. A staged update takes effect at the next start. Other sources and downloaded packages are deferred.

@@ -5,7 +5,7 @@ status: in-progress
 owner: window edge agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:27Z
+updated: 2026-12-23T14:01Z
 preview: canvas kit/t622-window-edge: Window edge: an app window over another (compare)
 ---
 
@@ -210,3 +210,20 @@ A visual change: designed with the owner first.
   - Fixed at 015b883a7 (signed, pushed, [skip ci]), not compiled yet: the picture is placed by the pixel from the window's edge.
   - The soft shadow of the selected window is stronger with the wider piece. By a model of the token, under the window: about half of the design before, about 70% now.
   - material.kept failed once in 72 runs there, with two processors: it is intermittent. The next job (20261223-132715-3cf9) runs it 120 times on this change and 120 times on the base.
+- 2026-12-23T13:44Z The edge is sharp at every scale (job 20261223-132715-3cf9 on 015b883a7, OpenGL pictures, looked at whole and zoomed): 1, 1.5, 1.75 and 2, light and dark, selected and not, along the sides and round the corners.
+  - At 1.75, light, selected window, from outside in: 243, 203, 189 (the outside line), 255 (the inside line), 254 (the window).
+  - Two things that job showed, both fixed since:
+  - a lint error in the new code;
+  - one check of the blur failed, because the test's stand-in painter drew its shadow under the window too, which the real one does not.
+  - material.kept: 15 failures in 120 on this change, 1 in 120 on the base. So the fault was there before, and this change made it more frequent. Main has the fix since (T668, T766): a new window at a closed window's address was taken for it. This change draws one more element, which moves addresses.
+  - Main is merged at 0c2049d4f (one conflict, the change log, both kept). Job 20261223-134407-fdda checks the merge on both renderers and runs material.kept 240 times.
+- 2026-12-23T13:48Z The coordinator looked at the pictures at 1, 1.75 and 2, light and dark, whole and zoomed: the edge is right, and the soft shadow's small change is fine.
+  - Next: job 20261223-134407-fdda on the merge with main; if it is clean the coordinator starts both workflows.
+  - It lands after the renderer pin that carries the rest of the closed-window fix (T766), which the coordinator makes next.
+- 2026-12-23T13:55Z Ready for the full runs: 0c2049d4f, the merge with main. Job 20261223-134407-fdda is clean.
+  - The compositor: lint clean; its four shadow tests; the shadow, corner, blur and alignment steps, 140 checks on the software renderer and 90 on OpenGL, 0 failed.
+  - The framework: the shape, painter and material parts, 148 passed, 0 failed.
+  - material.kept: 240 of 240 passed, with two processors; it was 15 failures in 120 before main's fix.
+  - The pictures at 1, 1.5, 1.75 and 2 read the same as those the coordinator looked at.
+  - Not verified: x86_64 with the two fixes, real hardware, live use.
+- 2026-12-23T14:01Z Both full runs are started by the coordinator on 0c2049d4f: the framework 51350372713 and the desktop 51350379182. I read them as they end.
