@@ -586,6 +586,7 @@ def pictures(work, pointer, path, shooter, out):
         try:
             w = frame_of(a)
             a.call("appearance", dark=look == "dark")
+            a.action("icons")
             a.settle()
             for name, at, how, node in (("menu", on_screen(a, w, "edge"), "click", MENU),
                                         ("select", on_screen(a, w, "edge-select"), "click", "edge-select-list"),

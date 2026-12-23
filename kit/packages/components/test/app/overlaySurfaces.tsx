@@ -7,7 +7,7 @@
 // submenu is its first item, so that the way to it crosses the rows below (the safe triangle);
 // Wider makes the submenu's labels longer a moment later, as Longer does the menu's rows. Tick
 // counts for a few seconds: whether the window goes on while the system's own menu is open (T624).
-// The context menu's items have icons, and its last two are destructive, the second disabled.
+// Icons gives the context menu's items icons, and two destructive items after them, the second disabled.
 import { caseSensitive, clipboardPaste, copy, scissors, trash2 } from "@rouge-kit/icons";
 import { useRef, useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
@@ -43,11 +43,15 @@ const LONG: MenuEntry[] = [
 ];
 
 const CLIPBOARD: MenuEntry[] = [
+  { value: "cut", label: "Cut", shortcut: "Mod+X" },
+  { value: "copy", label: "Copy", shortcut: "Mod+C" },
+  { value: "paste", label: "Paste", shortcut: "Mod+V" },
+];
+const CLIPBOARD_ICONS: MenuEntry[] = [
   { value: "cut", label: "Cut", icon: scissors, shortcut: "Mod+X" },
   { value: "copy", label: "Copy", icon: copy, shortcut: "Mod+C" },
   { value: "paste", label: "Paste", icon: clipboardPaste, shortcut: "Mod+V" },
-];
-const DELETE: MenuEntry[] = [
+  { separator: true },
   { value: "delete", label: "Delete", icon: trash2, shortcut: "Mod+Backspace", isDestructive: true },
   { value: "delete-all", label: "Delete All", icon: trash2, isDestructive: true, isDisabled: true },
 ];
@@ -136,6 +140,7 @@ const App: FC = () => {
   const [presses, setPresses] = useState(0);
   const [isLong, setIsLong] = useState(false);
   const [isWide, setIsWide] = useState(false);
+  const [hasIcons, setHasIcons] = useState(false);
   const [ticks, setTicks] = useState(0);
   const timer = useRef<ReturnType<typeof setInterval>>(undefined);
   const tick = () => {
@@ -147,11 +152,9 @@ const App: FC = () => {
     }, TICK_MS);
   };
   const edit: MenuEntry[] = [
-    { value: "transform", label: "Transformations", icon: caseSensitive, submenu: isWide ? TRANSFORM_WIDE : TRANSFORM },
+    { value: "transform", label: "Transformations", icon: hasIcons ? caseSensitive : undefined, submenu: isWide ? TRANSFORM_WIDE : TRANSFORM },
     { separator: true },
-    ...CLIPBOARD,
-    { separator: true },
-    ...DELETE,
+    ...(hasIcons ? CLIPBOARD_ICONS : CLIPBOARD),
   ];
   return (
     <Page>
@@ -162,6 +165,7 @@ const App: FC = () => {
         <Button testID="longer" onPress={() => setTimeout(() => setIsLong(!isLong), LONGER_AFTER_MS)}>Longer</Button>
         <Button testID="wider" onPress={() => setTimeout(() => setIsWide(!isWide), WIDER_AFTER_MS)}>Wider</Button>
         <Button testID="behind" onPress={() => setPresses(presses + 1)}>Behind</Button>
+        <Button testID="icons" onPress={() => setHasIcons(!hasIcons)}>Icons</Button>
         <Out id="out-picked" v={picked} />
         <Out id="out-presses" v={presses} />
       </Top>
