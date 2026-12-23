@@ -507,9 +507,11 @@ def space(v):
     """The account service's numbers (rouge-accounts space), or {}."""
     _, out = v.run("rouge-accounts space")
     for line in reversed(out.splitlines()):
-        if line.startswith("{"):
+        # On the console, the shell's prompt can stand before the answer.
+        at = line.find('{"')
+        if at >= 0:
             try:
-                return json.loads(line)
+                return json.loads(line[at:])
             except ValueError:
                 return {}
     return {}

@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:22Z
+updated: 2026-12-23T13:40Z
 ---
 
 ## Goal
@@ -39,3 +39,4 @@ Two smaller limits in the same place, for the battery: the power helper waits wi
   - No wakeup at rest: the app, its helper and a helper alone, 0 each.
   - Left: the hosted run's result, with x86_64.
 - 2026-12-23T13:22Z The apps coordinator tried 54253417a from Settings (T498): the failure is there on the earlier source, where a late answer replaced 51 percent with no battery, and gone with it, over ten subscriptions ended and begun again and one app ended while it watched. Nothing new is asked.
+- 2026-12-23T13:40Z Hosted run 51336135347 on 54253417a: every job passed on arm64 and x86_64. Ready to land.

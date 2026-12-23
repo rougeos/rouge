@@ -2030,23 +2030,27 @@ impl Comp {
     /// spin.
     pub fn after_frame(&mut self, drawn: bool) {
         self.render_failures = 0;
+        self.keep_awake_look();
         self.frames_shown();
         self.last_empty_pass = (!drawn).then(Instant::now);
         if drawn {
-            if let Some(t) = self.callbacks_timer.take() {
-                self.handle.remove(t);
-            }
+            self.callbacks_due = None;
             self.send_frame_callbacks();
-        } else if self.callbacks_timer.is_none() {
-            let d = self.frame_duration();
-            self.callbacks_timer = self
-                .handle
-                .insert_source(Timer::from_duration(d), |_, _, state| {
-                    state.callbacks_timer = None;
+        } else if self.callbacks_due.is_none() {
+            // A frame drawn meanwhile sends the callbacks itself and leaves
+            // this timer to end by itself, with nothing to do. It does not
+            // remove it: that frame's own timer (`render_after`) is due a
+            // moment earlier, so the loop often has both events in hand, and
+            // it warns of an event whose source is gone.
+            let due = Instant::now() + self.frame_duration();
+            let timed = self.handle.insert_source(Timer::from_deadline(due), move |_, _, state| {
+                if state.callbacks_due == Some(due) {
+                    state.callbacks_due = None;
                     state.send_frame_callbacks();
-                    TimeoutAction::Drop
-                })
-                .ok();
+                }
+                TimeoutAction::Drop
+            });
+            self.callbacks_due = timed.is_ok().then_some(due);
         }
     }
 

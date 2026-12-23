@@ -92,6 +92,8 @@ cache_elements() {
   # The framework's helper for system values (task T571): TEST/dev image
   # only; a small Rust build (58 crates), so in this entry.
   echo kit/system.bst
+  # The picture helper (task T675): TEST/dev image only; one crate.
+  echo rouge/picture-helper.bst
   # Our apps in the image (task T519, os/docs/apps.md): Files and the list
   # of system apps, TEST/dev image only for now; small, so in this entry.
   printf '%s\n' apps/files.bst apps/system-apps.bst

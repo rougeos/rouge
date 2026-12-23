@@ -1154,7 +1154,7 @@ EVERYONE = {
     "wl_output", "zxdg_output_manager_v1", "wp_fractional_scale_manager_v1", "wp_viewporter", "wp_cursor_shape_manager_v1",
     "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1"}
 NOT_APPS = {"wp_security_context_manager_v1"}
-SHELLS = {"zwlr_layer_shell_v1", "rouge_painter_manager_v1"}
+SHELLS = {"zwlr_layer_shell_v1", "rouge_painter_manager_v1", "ext_idle_notifier_v1", "zwp_idle_inhibit_manager_v1"}
 
 
 def sandboxed(renderer, target, work):
@@ -1226,6 +1226,16 @@ def sandboxed(renderer, target, work):
             w.bind(g, numbers[g])
             ok = w.sync()
             check(ok == (g == "wl_shm"), f"{renderer}: an app that binds {g} by its number is {'let' if ok else 'refused'}: {w.error} (T609)")
+
+        # The shell's, whose numbers neither of them is told: how long a
+        # person has been away is told to no program but the shell's (T764).
+        for who, p in (("a program of the person's", path), ("an app", first.path)):
+            let = []
+            for g in sorted(SHELLS):
+                w = wire(p)
+                w.bind(g, int(sh(f"number {g}")))
+                let += [g] if w.sync() else []
+            check(not let, f"{renderer}: {who} that binds one of the shell's {len(SHELLS)} globals by its number is refused: let to {let} (T609, T764)")
 
         # The sandbox closes its end: nobody new, and who is there stays.
         # Whatever it gave to know that by, and waiting for it costs nothing.
@@ -1495,6 +1505,186 @@ class ShellProbe:
 
     def close(self):
         self.s.close()
+
+
+def nobody_there(renderer, target, work):
+    """T764: a piece of the shell is told when nobody has used the machine
+    for the time it asks for, and at the first input again (idle.rs); what
+    keeps the screen on holds that back while it is seen, and no longer. (Who
+    may ask at all is in `sandboxed`. The devices are the check's stand-ins:
+    which of a real one's events count is `of_the_person`, udev.rs.)"""
+    rt = os.path.join(work, renderer + "-nobody-there")
+    os.mkdir(rt, 0o700)
+    sock = os.path.join(rt, "probe.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    piece = f"{os.path.join(target, 'examples', 'probe-client')} --connect {sock}"
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-nobody-there", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                 ("--shell", piece, "--shell", piece))
+    sh, film, person = None, None, None
+
+    def told(name):
+        """What the notice was told: [("idled", ms since it was asked for), ...]."""
+        t = sh(f"idle-told {name}").split()
+        return [] if t == ["-"] else list(zip(t[::2], map(int, t[1::2])))
+
+    def words(name):
+        return [w for w, _ in told(name)]
+
+    def idle(*names):
+        return all(words(n)[-1:] == ["idled"] for n in names)
+
+    def awake():
+        return ask(ctl, {"cmd": "test_idle"})["awake"]
+
+    def move(x):
+        return ask(ctl, {"cmd": "test_motion", "x": x, "y": 300})
+
+    try:
+        sh, film = ShellProbe(listener), ShellProbe(listener)
+
+        # Its time from when it asked, not from the last input or the start.
+        time.sleep(0.5)
+        sh("idle-ask screen 400")
+        sh("idle-ask light 400 input")
+        wait_for(lambda: idle("screen", "light"), 5)
+        r = told("screen") + told("light")
+        check([w for w, _ in r] == ["idled"] * 2 and all(t >= 400 for _, t in r),
+              f"{renderer}: asked for 400 ms with nobody there: each told once, not before: {r} (T764)")
+
+        # Each kind of input is the person; then its time again.
+        want = ["idled"]
+        for what, reqs in (("the pointer moved", [{"cmd": "test_motion", "x": 300, "y": 300}]),
+                           ("a key", [{"cmd": "test_key", "code": 30}]),
+                           ("a click", [{"cmd": "test_click", "x": 300, "y": 300}]),
+                           ("a scroll", [{"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120}]),
+                           ("fingers laid on the touchpad", [{"cmd": "test_hold", "phase": "begin", "fingers": 2}, {"cmd": "test_hold", "phase": "end"}])):
+            t0 = time.monotonic()
+            ok = all(ask(ctl, q)["ok"] for q in reqs)
+            wait_for(lambda: idle("screen", "light") and len(told("light")) > len(want), 5)
+            t = time.monotonic() - t0
+            want += ["resumed", "idled"]
+            check(ok and words("screen") == want == words("light") and t >= 0.4,
+                  f"{renderer}: {what}: told that someone is back, and that nobody is {t * 1000:.0f} ms after, each once (T764)")
+
+        # What is no input: a window that opens under the pointer, the
+        # keyboard given to one, the pointer's window moved from under it.
+        person = Probe(target, cenv)
+        person("toplevel 300 200 3355aa")
+        w = wait_for(lambda: next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]), None), 5)
+        ask(ctl, {"cmd": "test_focus", "id": w["id"]})
+        person("frame 1000")
+        person.close()
+        person = None
+        time.sleep(0.2)
+        check(words("screen") == want and words("light") == want, f"{renderer}: a window that opens, takes the keyboard and goes is no input (T764)")
+        sh("idle-drop screen")
+        sh("idle-drop light")
+
+        # The timer: while someone types it never wakes, and nobody is told;
+        # once told, never.
+        sh("idle-ask light 1000 input")
+        sh("idle-ask screen 600000")
+        r0, t0, gap, last = ask(ctl, {"cmd": "test_idle"}), time.monotonic(), 0, time.monotonic()
+        while time.monotonic() - t0 < 3:
+            ask(ctl, {"cmd": "test_key", "code": 30})
+            now = time.monotonic()
+            gap, last = max(gap, now - last), now
+            time.sleep(0.05)
+        r1, took = ask(ctl, {"cmd": "test_idle"}), time.monotonic() - t0
+        if gap >= 0.9:
+            print(f"    NOTE {renderer}: the check itself paused {gap:.2f} s between two keys: the wake-ups while typing are not judged")
+        else:
+            check(r1["wakes"] == r0["wakes"] and told("light") == [] and r1["asked"] == 2,
+                  f"{renderer}: a key every 50 ms for {took:.1f} s with 1 s asked for: {r1['wakes'] - r0['wakes']} wake-ups, nobody told {told('light')} (T764)")
+        wait_for(lambda: idle("light"), 5)
+        sh("idle-drop screen")
+        r0 = ask(ctl, {"cmd": "test_idle"})["wakes"]
+        time.sleep(1.5)
+        r1 = ask(ctl, {"cmd": "test_idle"})["wakes"]
+        check(idle("light") and r0 == r1, f"{renderer}: once told, no wake-up: {r1 - r0} in 1.5 s (T764)")
+        sh("idle-drop light")
+
+        # The loop held up past the time while a key waits: the devices are
+        # read before the timers, so the time runs from that key. (Told first,
+        # it would be from about 900 ms on, not 1300.)
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as keys, socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as stall:
+            for s in (keys, stall):
+                s.settimeout(5)
+                s.connect(ctl)
+                s.sendall(b'{"cmd":"frames"}\n')
+                s.makefile().readline()
+            sh("idle-ask light 400 input")
+            stall.sendall(b'{"cmd":"test_stall","ms":900}\n')
+            time.sleep(0.2)
+            keys.sendall(b'{"cmd":"test_key","code":30}\n')
+            keys.makefile().readline()
+        wait_for(lambda: idle("light"), 5)
+        r = told("light")
+        check(len(r) == 1 and r[0][1] >= 1300, f"{renderer}: a key that waits while the loop is held past the time is read first: {r} (T764)")
+        sh("idle-drop light")
+
+        # No time at all: told at once, and once after each input.
+        sh("idle-ask now 0")
+        wait_for(lambda: idle("now"), 5)
+        move(305)
+        wait_for(lambda: len(told("now")) >= 3, 5)
+        r0 = ask(ctl, {"cmd": "test_idle"})["wakes"]
+        time.sleep(0.3)
+        r1 = ask(ctl, {"cmd": "test_idle"})["wakes"]
+        check(words("now") == ["idled", "resumed", "idled"] and r0 == r1, f"{renderer}: asked for 0 ms: told at once, once after an input, and no loop ({r1 - r0} wake-ups): {told('now')} (T764)")
+        sh("idle-drop now")
+
+        # Kept awake by a window that is seen. It is not the person: who is
+        # told that nobody is there stays told when it starts.
+        sh("idle-ask screen 400")
+        sh("idle-ask light 400 input")
+        wait_for(lambda: idle("screen", "light"), 5)
+        film("toplevel 200 150 aa5533")
+        film("keep-awake on")
+        on = bool(wait_for(awake, 5))
+        time.sleep(0.2)
+        check(on and words("screen") == words("light") == ["idled"], f"{renderer}: a film that starts with nobody there tells nobody that someone is back: {words('screen')} (T764)")
+
+        def drop():
+            film("exit 0 gone")
+        ends = (("is covered", lambda: sh(f"layer cover overlay {SIZE[0]} {SIZE[1]} 202020 anchor=tblr"), lambda: sh("layer-destroy cover")),
+                ("is hidden", lambda: film("unmap"), lambda: film("remap")),
+                ("asks no longer", lambda: film("keep-awake off"), lambda: (film("keep-awake on"), film("keep-awake on"))),
+                ("ends", drop, None))
+        for what, end, again in ends:
+            move(310)
+            back = words("screen")[-1], words("light")[-1]
+            wait_for(lambda: idle("light"), 5)
+            time.sleep(0.5)
+            held = words("screen")[-1]
+            t0 = time.monotonic()
+            end()
+            wait_for(lambda: idle("screen"), 5)
+            t = time.monotonic() - t0
+            check(back == ("resumed", "resumed") and held == "resumed" and idle("screen", "light") and t >= 0.4 and not awake(),
+                  f"{renderer}: a film keeps the screen on ({held}) and not what asks for input alone; once it {what} the screen's time runs, {t * 1000:.0f} ms (T764)")
+            if again:
+                again()
+                check(bool(wait_for(awake, 5)) and idle("screen"), f"{renderer}: a film seen again keeps the screen on from the next time (T764)")
+
+        # Never shown, it keeps nothing awake.
+        film.close()
+        film = ShellProbe(listener, 20)
+        film("toplevel 200 150 aa5533 nobuffer")
+        film("keep-awake on")
+        move(320)
+        wait_for(lambda: idle("screen", "light"), 5)
+        check(idle("screen", "light") and not awake(), f"{renderer}: a surface that was never shown keeps nothing awake (T764)")
+    finally:
+        for p in (sh, film):
+            if p:
+                p.close()
+        if person:
+            person.close()
+        listener.close()
+        stop(comp, log)
 
 
 def layer_first(renderer, target, work):
@@ -10993,9 +11183,10 @@ def popup_keyboard(renderer, target, work):
         # What the compositor logged meanwhile: nothing above information
         # but the library's own line for such a commit (docs/upstream.md),
         # and the event loop's for a source taken out in the same turn as its
-        # event came (a timer called off as it ran out, a connection closed):
-        # that event is dropped, which is what is wanted, and any step may
-        # have one (hosted run 51341671554 had it here).
+        # event came: that event is dropped, which is what is wanted (hosted
+        # run 51341671554 had it here). It comes from the frame callbacks'
+        # timer; branch kit/t683-removed-source has that timer end by itself.
+        # When it is on main, this allowance goes: such a line is then news.
         log.flush()
         with open(log.name, errors="replace") as f:
             f.seek(log_at)
@@ -12883,8 +13074,10 @@ def fill_wallpaper(renderer, target, work):
             check(told == (MEAN if wall else None), f"{name}: the fills are tinted by the wallpaper's own color: {told} (tint)")
             for look, (rgb, alpha, tone) in LOOKS.items():
                 pr = Probe(target, cenv)
-                bad = [a for a in (pr(c) for c in ("material version 2", "toplevel 560 380 03000000", "shape radius 18", "shape commit",
-                                                   "material win rects 0 0 560 380 0", f"material win fill {rgb}ff", "material win commit"))[1:] if a != "ok"]
+                pr("material version 2")
+                pr("toplevel 560 380 03000000")
+                answers = [pr(c) for c in ("shape radius 18", "shape commit", "material win rects 0 0 560 380 0", f"material win fill {rgb}ff", "material win commit")]
+                bad = [a for a in answers if a != "ok"]
                 w = wait_for(lambda: next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]), None), 5)
                 at = [round((w["x"] + 280) * scale), round((w["y"] + 190) * scale), 1, 1]
                 want = tone if wall else tuple(int(rgb[k:k + 2], 16) for k in (0, 2, 4))
@@ -12894,7 +13087,7 @@ def fill_wallpaper(renderer, target, work):
                     got[0] = pixel(png_rgba(ask(ctl, {"cmd": "picture", "rect": at}, timeout=30)["png"])[2], 0, 0)
                     return close(got[0], want, 1)
                 ok = wait_for(there, 3, 0.1)
-                check(ok, f"{name}: {look}: an opaque fill: {got[0]}, want {want}; answers {bad} (tone)")
+                check(ok and not bad, f"{name}: {look}: an opaque fill: {got[0]}, want {want}; answers that are not ok: {bad} (tone)")
                 if PICTURES[0] and wall:
                     pr(f"material win fill {rgb}{alpha}")
                     pr("material win commit")
@@ -13247,6 +13440,25 @@ def fills(renderer, target, work):
             w = byid(wid)
             cx, cy = w["x"] + 120, w["y"] + 80
             becomes(cx, cy, over("ffffff", "cc", sat))
+            # Moved by a drag, a frame at a time: it is where the window is, and no part of it
+            # is made again.
+            st = told()["fill"]
+            b0 = int(p("pointer").split()[3])
+            ask(ctl, {"cmd": "test_button", "x": cx, "y": cy, "state": "press"})
+            held = wait_for(lambda: int(p("pointer").split()[3]) > b0, 2) and p("move") == "ok"
+            f0 = frames(ctl)
+            for k in range(1, 11):
+                ask(ctl, {"cmd": "test_motion", "x": cx + 7 * k, "y": cy + 5 * k})
+                time.sleep(0.04)
+            ask(ctl, {"cmd": "test_button", "x": cx + 70, "y": cy + 50, "state": "release", "still": True})
+            m = byid(wid)
+            by, drawn = (m["x"] - w["x"], m["y"] - w["y"]), frames(ctl) - f0
+            # By its right edge, where the window was not (and where its own shadow is under it).
+            ok, got = becomes(m["x"] + 230, m["y"] + 80, over("ffffff", "cc", sat), tol=12)
+            check(held and min(by) > 20 and drawn >= 5 and ok and told()["fill"] == st,
+                  f"{name}: a window moved by {by} in {drawn} frames, its fill with it ({got}), and none of it made again: {st}, then {told()['fill']} (moved)")
+            cx, cy = m["x"] + 120, m["y"] + 80
+            ask(ctl, {"cmd": "test_motion", "x": 1, "y": 1})
             ask(ctl, {"cmd": "set_material", "on": True, "fail": True, "retry_ms": 300})
             ask(ctl, {"cmd": "bench", "frames": 3, "reblur": True}, timeout=120)
             want = over("ffffff", "cc", BG)
@@ -13739,8 +13951,8 @@ STEP_SECONDS = {
     "materials": (25, 23),
     # T816: 39.1 s pixman, 35.0 s gles on a runner (three compositors).
     "fills": (39, 35),
-    # T816 with T810: not yet measured on a runner (three compositors, two windows each).
-    "fill_wallpaper": (12, 14),
+    # T816 with T810: 4.6 s pixman, 5.7 s gles on a runner (three compositors, two windows each).
+    "fill_wallpaper": (5, 6),
     # T369, T449: not yet measured on a runner; 2.4 s on an arm64 build machine, both renderers.
     "scrolling": (3, 3),
     # T370: not yet measured on a runner; 0.1 s on an arm64 build machine.
@@ -13749,8 +13961,8 @@ STEP_SECONDS = {
     "holds": (6, 6),
     # T431: not yet measured on a runner.
     "desktop_corners": (8, 10),
-    # T810: not yet measured on a runner.
-    "wallpaper": (16, 18),
+    # T810: 18.8 s pixman, 19.1 s gles on run 51344104038.
+    "wallpaper": (19, 19),
     # T588: not yet measured; a hundred rounds of a client each.
     "unreadable": (39, 21),
     "focus_feed": (8, 8),
@@ -13759,6 +13971,9 @@ STEP_SECONDS = {
     "connections": (7, 7),
     "buffers_held": (8, 8),
     "sandboxed": (3, 3),
+    # T764: 15.8 s with each renderer on the remote build machine (7 s of it
+    # fixed waits), 16.0 s at 2 CPUs; not yet measured on a runner.
+    "nobody_there": (17, 17),
     # T560: 2.1 s pixman, 2.1 s gles on run 51150798927.
     "desktop_press": (3, 3),
     # T511: 15.1 s pixman, 15.2 s gles on an arm64 build machine (one wait of 3.2 s in it).
@@ -13873,7 +14088,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, fill_wallpaper, unreadable, connections, buffers_held, sandboxed]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:

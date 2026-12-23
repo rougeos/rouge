@@ -1,11 +1,11 @@
 ---
 id: T675
 title: Pictures and PDF pages: the base's confined helper that gives pixels
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T12:52Z
+updated: 2026-12-23T13:38Z
 ---
 
 ## Goal
@@ -25,12 +25,12 @@ The shape (T640's answer):
 
 ## Done when
 
-- [ ] A probe in the decoder's place reaches nothing of the account, no bus and no network, on both architectures; the same probe unconfined reaches them
-- [ ] In a unit where the sandbox cannot be made, the helper gives an error and no pixels
-- [ ] A JPEG, a PNG, an AVIF and a page of a PDF come out at the asked size, within the limits; a file made to run for ever is stopped
-- [ ] The start cost per file is measured on the x86_64 test machine, and a page of thumbnails with it
-- [ ] Both outside harnesses have read it
-- [ ] The apps and desktop coordinators have the interface in a doc
+- [x] A probe in the decoder's place reaches nothing of the account, no bus and no network, on both architectures; the same probe unconfined reaches them
+- [x] In a unit where the sandbox cannot be made, the helper gives an error and no pixels
+- [x] A JPEG, a PNG, an AVIF and a page of a PDF come out at the asked size, within the limits; a file made to run for ever is stopped
+- [x] The start cost per file is measured on the x86_64 test machine, and a page of thumbnails with it
+- [x] Both outside harnesses have read it
+- [x] The apps and desktop coordinators have the interface in a doc
 
 ## Log
 
@@ -167,3 +167,11 @@ The shape (T640's answer):
 - 2026-12-23T12:48Z The bundle passed whole on the x86_64 test machine (24 processors): 75 of 75 checks, the framework's 15, and nothing left behind by 800 early-ended requests. The coordinator approved the change. The page now has these figures, the slower AVIF among them (254 ms before, 398 ms now; one shared heap is a likely cause, not tried). Next: merge main, check, push once.
 - 2026-12-23T12:52Z Pushed once: main merged in, 6df44d9f8. The full run, naming no job, is 51336701347. Before it: the program's own tests, the element list's check and the six quick Python tests pass on the merged source. The program is the one that ran on the test machine. Now I remove my leftovers.
 - 2026-12-23T12:52Z My leftovers are removed: the VM, the container, and the scratch of T640 and T675. Kept: the test machine's results and the two outside readings. The run 51336701347 is in progress; the coordinator reads it and merges.
+- 2026-12-23T13:38Z checked: A probe in the decoder's place reaches nothing of the account, no bus and no network, on both architectures; the same probe unconfined reaches them
+- 2026-12-23T13:38Z checked: In a unit where the sandbox cannot be made, the helper gives an error and no pixels
+- 2026-12-23T13:38Z checked: A JPEG, a PNG, an AVIF and a page of a PDF come out at the asked size, within the limits; a file made to run for ever is stopped
+- 2026-12-23T13:38Z checked: The start cost per file is measured on the x86_64 test machine, and a page of thumbnails with it
+- 2026-12-23T13:38Z checked: Both outside harnesses have read it
+- 2026-12-23T13:38Z checked: The apps and desktop coordinators have the interface in a doc
+- 2026-12-23T13:38Z Coordinator: the full run 51336701347 is read: green on every job in 44.7 min, G11 with every check true. Merged to main.
+- 2026-12-23T13:38Z done

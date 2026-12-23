@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:46Z
+updated: 2026-12-23T13:33Z
 ---
 
 ## Goal
@@ -71,3 +71,5 @@ Any app or wallpaper with a large gradient pays it, and an older laptop pays mor
   - 171 of 172 are the same: the eight measured cases, the gradients page (12 and 180 degrees, at scale 1 and 2), and 80 canvas entries in light and dark (every direction, materials, lock screen, launcher, notifications).
   - The one that differs is explained: 216 pixels in the launcher's search field, the blinking cursor. It differs in the same strip between two runs of the old renderer, and drawn again with the new one it comes out as either of the old pictures.
   - Left: the 75 timing runs, when nobody is at the machine (it is in use, load 57 to 63), and after T766. Then the build's outputs are removed.
+- 2026-12-23T13:31Z The Mac timings are still not taken: the Mac was in use each time it was looked at since 11:46Z (idle 0 to 3 s, load 33 to 105). A watch now wakes the agent when nobody has used it for five minutes and the load is under 20. The patch itself is ready: its pictures are checked on both systems.
+- 2026-12-23T13:33Z The patch goes into the next joint pin without its timings (coordinator). Its file now carries its message, 3691e5f21; the sources it gives are the same as before. The watch for a quiet Mac goes on for the timings.
