@@ -13,7 +13,8 @@
 //! later one does nothing (content_size.rs works out the window's).
 //!
 //! A window with no content is never shown, however long (the owner's answer, 2026-12-23). After
-//! 1 s the app's log says that it is still held, naming the app.
+//! 1 s the app's log says that it is still held, naming the app. Nor is one of an app whose end was
+//! asked for before the window was released.
 
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
@@ -174,8 +175,13 @@ pub(crate) fn hold() -> &'static str {
     }
 }
 
-/// The window numbered `window` shows: its next frame is drawn and presented.
+/// The window numbered `window` shows: its next frame is drawn and presented. But not in an app
+/// that is ending: its thread may commit its first content after its end was asked for and before
+/// it has answered `closing`, and the window would show for that moment only (T884).
 fn release(window: u64) {
+    if crate::closing::ending() {
+        return;
+    }
     let is_fitted = {
         let mut s = state();
         if s.window != window || s.released {
@@ -189,7 +195,11 @@ fn release(window: u64) {
     crate::launches::trace_first("release");
     let Some(h) = crate::HANDLE.get() else { return };
     if is_fitted {
-        h.app.release_first_present_fitted(move |size, room, is_settled| first_size(window, size, room, is_settled));
+        let choosing = crate::view_size::choosing();
+        h.app.release_first_present_fitted(move |size, room, is_settled| {
+            let _ = &choosing;
+            first_size(window, size, room, is_settled)
+        });
     } else {
         h.app.release_first_present();
     }

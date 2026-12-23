@@ -108,6 +108,9 @@ pub enum Op {
     /// Show a place in a list or scroll area (its start, its end, a template list's row), at
     /// once, in the frame that draws this batch.
     Show { id: NodeId, place: crate::props::ScrollPlace },
+    /// Insert text at a text input's caret, over its selection if it has one, as a paste does: one
+    /// undo step, and an [`Event::Input`] to the interface.
+    InsertText { id: NodeId, text: String },
     /// Bring a node into view by the smallest move, in the nearest scroll areas around it (one
     /// up and down, one sideways), at once, in the frame that draws this batch.
     Reveal { id: NodeId },
@@ -234,6 +237,8 @@ pub mod listen {
     pub const LOAD_FAILED: u32 = 65536;
     /// The focus entering or leaving the node's subtree ([`super::Event::FocusWithin`]).
     pub const FOCUS_WITHIN: u32 = 131072;
+    /// The caret or the selection of a text input ([`super::Event::Selection`]).
+    pub const SELECTION: u32 = 262144;
 }
 
 fn id_at(a: &[Value], i: usize) -> Result<NodeId, String> {
@@ -322,6 +327,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
                 id: id_at(a, 1)?,
                 place: serde_json::from_value(a.get(2).cloned().unwrap_or(Value::Null)).map_err(|e| format!("show: {e}"))?,
             },
+            "it" => Op::InsertText { id: id_at(a, 1)?, text: a.get(2).and_then(Value::as_str).ok_or("it: no text")?.to_string() },
             "rv" => Op::Reveal { id: id_at(a, 1)? },
             "ff" => Op::FocusFirst { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "rd" => {
@@ -361,6 +367,7 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::Blur => json!(["b"]),
             Op::ScrollTo { id, x, y } => json!(["s", id, x, y]),
             Op::Show { id, place } => json!(["sh", id, place]),
+            Op::InsertText { id, text } => json!(["it", id, text]),
             Op::Reveal { id } => json!(["rv", id]),
             Op::FocusFirst { id, ask } => json!(["ff", id, ask]),
             Op::Records { id, start, delete, records, .. } => json!(["rd", id, start, delete, records]),
@@ -445,6 +452,12 @@ pub enum Event {
     /// it is in the window) ([`listen::FOCUS_WITHIN`]).
     #[serde(rename = "focuswithin")]
     FocusWithin { id: NodeId, on: bool },
+    /// The caret of a text input moved, or its selection changed, however it did: typing, a key, a
+    /// press, undo, a text the interface gave ([`listen::SELECTION`]). In UTF-16 code units of its
+    /// text, the ends in order; equal for a caret. At most one a frame, and none for a secure
+    /// input.
+    #[serde(rename = "selection")]
+    Selection { id: NodeId, start: usize, end: usize },
     #[serde(rename = "hover")]
     Hover { id: NodeId, on: bool },
     #[serde(rename = "scroll")]
@@ -534,6 +547,16 @@ pub enum Event {
         #[serde(skip_serializing_if = "Option::is_none")]
         token: Option<String>,
     },
+    /// The answer to [`Request::CutText`], once for each: the whole of the text and its drawn
+    /// rectangle `[x, y, width, height]` in window points, or neither when none is drawn cut there.
+    #[serde(rename = "cuttext")]
+    CutText {
+        req: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        rect: Option<[f32; 4]>,
+    },
     /// The app's process is about to end (docs/app-structure.md, "When the process ends"): the
     /// app's last moment to finish a write it holds. The process ends when the app answers
     /// ([`crate::backend::Backend::closing_done`]) or [`crate::backend::CLOSING_BOUND`] after
@@ -546,6 +569,10 @@ pub enum Event {
     /// not 1, which is what an app takes it to be until told.
     #[serde(rename = "displayscale")]
     DisplayScale { scale: f64 },
+    /// The laid-out size of a node with the `follows_size` prop, in points: after its first layout,
+    /// then when it changes. A move is no change, nor is hiding it.
+    #[serde(rename = "size")]
+    Size { id: NodeId, w: f32, h: f32 },
     /// A modal overlay asks to close: a press outside it, or Escape. The client closes it by
     /// removing it; nothing closes by itself.
     #[serde(rename = "dismiss")]
@@ -621,6 +648,10 @@ pub enum Request {
     Rect { id: NodeId },
     /// A scroll area's offset `[x, y]`, or null.
     Scroll { id: NodeId },
+    /// A text input's selection as last drawn, `{"start", "end"}` as [`Event::Selection`] gives it,
+    /// and `"rect"`, where its caret's line is in the window; null for a secure input, one not
+    /// drawn yet, and any other node.
+    Caret { id: NodeId },
     /// A named shared value (a scroll offset or a drag), or null.
     Value { name: String },
     /// Test only: stands in for the desktop's colour-scheme signal. `None` follows the system.
@@ -652,6 +683,11 @@ pub enum Request {
     /// press the app is answering (T511): `{"op":"activationToken","req":1}`. Answered by one
     /// [`Event::ActivationToken`] with the same number.
     ActivationToken { req: u64 },
+    /// Whether the text under `at` (window points), inside the node `id`, is drawn cut (one line or
+    /// a clamp that does not hold it all): `{"op":"cutText","req":1,"id":7,"at":[120,48]}`. Read
+    /// from the last frame, so it is for a pointer at rest, not for every move. Answered by one
+    /// [`Event::CutText`] with the same number.
+    CutText { req: u64, id: NodeId, at: [f32; 2] },
     /// What the app is doing that a quit would cut short, in one line, or nothing any more
     /// (`setUnfinishedWork`): `{"op":"unfinished","summary":"Copying 214 photos"}`.
     Unfinished { summary: Option<String> },
@@ -671,6 +707,7 @@ impl Request {
             "stats" => Request::Stats,
             "rect" => Request::Rect { id },
             "scroll" => Request::Scroll { id },
+            "caret" => Request::Caret { id },
             "value" => Request::Value { name: v.get("name").and_then(Value::as_str).unwrap_or("").to_string() },
             "appearance" => Request::Appearance { dark: v.get("dark").and_then(Value::as_bool) },
             "language" => Request::Language {
@@ -681,6 +718,14 @@ impl Request {
             "drags" => Request::Drags,
             "window" => Request::Window {
                 open: v.get("open").and_then(Value::as_bool).ok_or("window: `open` must be true or false")?,
+            },
+            "cutText" => Request::CutText {
+                req: v.get("req").and_then(Value::as_u64).ok_or("cutText: `req` must be a number")?,
+                id,
+                at: v
+                    .get("at")
+                    .and_then(|at| serde_json::from_value(at.clone()).ok())
+                    .ok_or("cutText: `at` must be a point")?,
             },
             "system-menus" => Request::SystemMenus,
             "system-menu" => Request::SystemMenu {

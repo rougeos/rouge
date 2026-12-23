@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:26Z
+updated: 2026-12-23T16:48Z
 ---
 
 ## Goal
@@ -132,3 +132,8 @@ The bar itself never fetches or decodes anything. A small program finds and boun
   - The hosted run on the head before it is green on arm64; its x86_64 half is still going.
 - 2026-12-23T12:46Z The helper and the source are on main. The next step waits: the player helper's start (T719) and the late end (T793) go first, on the same files, and both are in line for the build machine.
 - 2026-12-23T14:26Z The real artwork is on main. What is left: its later steps, which wait for T825 (the app behind a player), whose hosted run 51351906819 is going.
+- 2026-12-23T16:06Z Nothing runs here: the later steps wait for T825 (the player reader's rewrite), whose short job is running.
+- 2026-12-23T16:48Z Asked by the OS coordinator for the image's side (T882), on kit/t677-folders at 545f9b1c3, not compiled yet:
+  - A picture is also taken from the app's cache and temporary folders in its own folder in Home, by the rules of its data folder.
+  - The helper asks at the socket's name in the base, rouge-now-playing/artwork.
+  - The design has the base's measures: 768 MB and 128 tasks for a run; the largest picture took 553 MB and 35 tasks.

@@ -51,6 +51,10 @@ fn round_trips_through_the_encoder() {
             Op::Show { id: 1, place: kit_core::props::ScrollPlace::Row("k".into()) },
             Op::Show { id: 1, place: kit_core::props::ScrollPlace::End },
             Op::Show { id: 1, place: kit_core::props::ScrollPlace::Visible("k".into()) },
+            Op::Show { id: 1, place: kit_core::props::ScrollPlace::Offset(12.5) },
+            Op::InsertText { id: 1, text: "👍\nb".into() },
+            Op::Show { id: 1, place: kit_core::props::ScrollPlace::Top { key: "k".into(), inset: Some(8.0) } },
+            Op::Show { id: 1, place: kit_core::props::ScrollPlace::Top { key: "k".into(), inset: None } },
             Op::Reveal { id: 1 },
             Op::FocusFirst { id: 1, ask: 12 },
             Op::SetValue { name: "table-1:name".into(), value: -12.5 },
@@ -157,8 +161,10 @@ fn encodes_events_as_the_interface_reads_them() {
     assert_eq!(v(Event::Submit { id: 2, v: "ab".into(), seq: 7 }), json!({"t": "submit", "id": 2, "v": "ab", "seq": 7}));
     assert_eq!(v(Event::Focus { id: 2, on: true }), json!({"t": "focus", "id": 2, "on": true}));
     assert_eq!(v(Event::FocusWithin { id: 2, on: false }), json!({"t": "focuswithin", "id": 2, "on": false}));
+    assert_eq!(v(Event::Selection { id: 2, start: 3, end: 9 }), json!({"t": "selection", "id": 2, "start": 3, "end": 9}));
     assert_eq!(v(Event::Hover { id: 2, on: false }), json!({"t": "hover", "id": 2, "on": false}));
     assert_eq!(v(Event::Scroll { id: 2, x: 0.0, y: 12.5 }), json!({"t": "scroll", "id": 2, "x": 0.0, "y": 12.5}));
+    assert_eq!(v(Event::Size { id: 2, w: 300.0, h: 200.5 }), json!({"t": "size", "id": 2, "w": 300.0, "h": 200.5}));
     assert_eq!(v(Event::Range { id: 2, first: 3, last: 40 }), json!({"t": "range", "id": 2, "first": 3, "last": 40}));
     assert_eq!(v(Event::Rows { id: 2, first: 3, last: 40, req: 7 }), json!({"t": "rows", "id": 2, "first": 3, "last": 40, "req": 7}));
     assert_eq!(v(Event::FocusedFirst { ask: 3, found: true }), json!({"t": "focusedfirst", "ask": 3, "found": true}));
@@ -175,6 +181,11 @@ fn encodes_events_as_the_interface_reads_them() {
     assert_eq!(v(Event::Launch(kit_core::launch::Launch::Activate)), json!({"t": "launch", "kind": "activate"}));
     assert_eq!(v(Event::ActivationToken { req: 3, token: Some("t".into()) }), json!({"t": "activationtoken", "req": 3, "token": "t"}));
     assert_eq!(v(Event::ActivationToken { req: 4, token: None }), json!({"t": "activationtoken", "req": 4}));
+    assert_eq!(
+        v(Event::CutText { req: 5, text: Some("a.pdf".into()), rect: Some([1.0, 2.0, 30.0, 18.0]) }),
+        json!({"t": "cuttext", "req": 5, "text": "a.pdf", "rect": [1.0, 2.0, 30.0, 18.0]})
+    );
+    assert_eq!(v(Event::CutText { req: 6, text: None, rect: None }), json!({"t": "cuttext", "req": 6}));
     assert_eq!(v(Event::Launch(kit_core::launch::Launch::Open { paths: vec!["/a".into()] })), json!({"t": "launch", "kind": "open", "paths": ["/a"]}));
 }
 
@@ -183,6 +194,7 @@ fn decodes_requests() {
     assert_eq!(Request::decode(r#"{"op":"stats"}"#).unwrap(), Request::Stats);
     assert_eq!(Request::decode(r#"{"op":"rect","id":5}"#).unwrap(), Request::Rect { id: 5 });
     assert_eq!(Request::decode(r#"{"op":"scroll","id":5}"#).unwrap(), Request::Scroll { id: 5 });
+    assert_eq!(Request::decode(r#"{"op":"caret","id":5}"#).unwrap(), Request::Caret { id: 5 });
     assert_eq!(Request::decode(r#"{"op":"value","name":"feed"}"#).unwrap(), Request::Value { name: "feed".into() });
     assert_eq!(Request::decode(r#"{"op":"appearance","dark":true}"#).unwrap(), Request::Appearance { dark: Some(true) });
     assert_eq!(Request::decode(r#"{"op":"appearance","dark":null}"#).unwrap(), Request::Appearance { dark: None });
@@ -204,6 +216,12 @@ fn decodes_requests() {
     assert!(Request::decode(r#"{"op":"window"}"#).is_err());
     assert_eq!(Request::decode(r#"{"op":"activationToken","req":3}"#).unwrap(), Request::ActivationToken { req: 3 });
     assert!(Request::decode(r#"{"op":"activationToken"}"#).is_err());
+    assert_eq!(
+        Request::decode(r#"{"op":"cutText","req":5,"id":7,"at":[120,48.5]}"#).unwrap(),
+        Request::CutText { req: 5, id: 7, at: [120.0, 48.5] }
+    );
+    assert!(Request::decode(r#"{"op":"cutText","req":5,"id":7}"#).is_err());
+    assert!(Request::decode(r#"{"op":"cutText","id":7,"at":[1,2]}"#).is_err());
     assert!(Request::decode(r#"{"op":"nope"}"#).is_err());
     assert!(Request::decode(r#"{"op":"scrolling","mode":"own"}"#).is_err());
     assert_eq!(Request::decode(r#"{"op":"launch","launch":"native"}"#).unwrap(), Request::Launch { launch: GlideLaunch::Native });

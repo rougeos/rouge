@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T15:26Z
+updated: 2026-12-23T16:18Z
 waiting: the owner
 preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a menu open (compare)
 ---
@@ -490,3 +490,7 @@ Lean: 1
   - The rule: a container sized by its content, on motion-resize, grows its width from 0 when it was empty, and carries its first child in with it. Give it a width of its own.
   - Asked for in kit/design/motion.md. An app's author reads kit/docs/motion.md ("Writing it"), so it goes there too, in one sentence.
   - Not written yet: it waits, with the checks and the records, for the owner's answer.
+- 2026-12-23T16:18Z For the landing: main has a check that no motion of its own is left in the product (46d500b7d, packages/components/test/motion-one-offs.test.mjs).
+  - Its row for desktop.tsx still names the two springs this branch removed. In the merge it becomes "enter-delay-40" alone, with the reason: the owner, 2026-12-23: "Let's move the delay to 40ms."
+  - Read against the branch's files: nothing else in them counts as one; the rest is motion-move, motion-resize and the default entrance and exit.
+  - Main is not merged now: the owner's preview stays as it is until they answer.

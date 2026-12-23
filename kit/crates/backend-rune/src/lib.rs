@@ -22,12 +22,14 @@ mod closing;
 #[cfg(target_os = "linux")]
 mod command_token;
 mod content_size;
+mod cut_text;
 mod display_scale;
 mod drags;
 mod draggable;
 mod first_content;
 mod group_focus;
 mod group_press;
+mod caret;
 mod host;
 mod icons;
 mod image;
@@ -65,6 +67,7 @@ mod start;
 mod template;
 mod unfinished;
 mod view;
+mod view_size;
 mod window;
 #[cfg(target_os = "linux")]
 mod work_line;
@@ -133,6 +136,7 @@ impl Handle {
     }
 
     pub fn quit(&self) {
+        closing::quit_asked();
         self.app.quit()
     }
 }
@@ -637,6 +641,10 @@ impl Backend for RuneBackend {
                 json!(r)
             }
             Request::Scroll { id } => json!(live::shared().scrolls.get(&id)),
+            Request::Caret { id } => {
+                let sh = live::shared();
+                json!(sh.carets.get(&id).map(|&(start, end)| json!({"start": start, "end": end, "rect": sh.caret_rects.get(&id)})))
+            }
             Request::Value { name } => json!(live::shared().values.get(&name)),
             Request::Language { tag, words } => {
                 // Process-wide: every text system drops what it shaped in the old language
@@ -684,6 +692,10 @@ impl Backend for RuneBackend {
                     }
                     false
                 });
+                json!(true)
+            }
+            Request::CutText { req, id, at } => {
+                cut_text::ask(req, id, at);
                 json!(true)
             }
             Request::Unfinished { summary } => {

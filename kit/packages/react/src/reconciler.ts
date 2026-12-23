@@ -6,7 +6,8 @@ import { createContext, createElement, type ReactNode, type RefObject } from "re
 // intl depends on nothing of ours (only on react): keep it so, or this import makes a cycle.
 import { currentLanguage, languageTag, onLanguageChange, t } from "@rouge-kit/intl";
 import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
-import type { Glyph, ScrollPlace } from "./elements.ts";
+import type { Glyph, ScrollPlace, TextCaret } from "./elements.ts";
+import { answerCutText, askCutText } from "./cutText.ts";
 import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, releaseLaunches, runLaunch, waitingShows, type Launch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
 import { goesOnAfterErrors } from "./errors.ts";
@@ -14,6 +15,7 @@ import { runQuitRequest } from "./unfinishedWork.ts";
 import { PictureScale, setWindowScale } from "./displayScale.ts";
 import { cancelRelease, releaseSoon } from "./release.ts";
 import type { TNodeWire } from "./template.ts";
+import { uncaughtView } from "./uncaught.ts";
 import type { ContentSize } from "./window.tsx";
 
 type Props = Record<string, any>;
@@ -62,6 +64,14 @@ interface Mounted {
   unmount(): void;
   /** Mounts `element` again from nothing (the safety net below). */
   remount(why: string): void;
+  /** Whether the window is blank or shows the error, after an error that no boundary caught, and
+   *  whether the app has been mounted again since the last hot reload (below, "an error nothing
+   *  caught"). */
+  down: "no" | "blank" | "error";
+  hasRetried: boolean;
+  /** Called by dev mode's hot reload before it applies new code (packages/cli/node/dev-worker.mjs);
+   *  what it returns, after. */
+  reloading(): () => void;
 }
 interface ThreadWindow {
   nextId: number;
@@ -246,6 +256,7 @@ function sendFocusAsks() {
 function flush(force = false) {
   if (focusAsks.length) sendFocusAsks();
   syncHandles();
+  syncSizes();
   if (commandsSource) {
     const text = JSON.stringify(commandsSource());
     commandsSource = undefined;
@@ -611,6 +622,7 @@ const EV: [string, number][] = [
   ["onHoverChange", 16], ["onHoverIn", 16], ["onHoverOut", 16], ["onScroll", 32], ["onDoublePress", 64], ["onZoom", 256],
   ["onKeyDown", 512], ["onDismiss", 1024], ["onContextMenu", 2048], ["onAdjust", 4096], ["onTrack", 8192], ["onPointerMove", 16384],
   ["onLoad", 32768], ["onLoadFailed", 65536], ["onFocusWithin", 131072],
+  ["onSelectionChange", 262144],
 ];
 
 /** `share`: send the style and an icon's glyph as shared ids (`tws`, `gls`, below); templates keep them inline. */
@@ -703,7 +715,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.panning === "free") w.panning = "free";
   if (p.scrollBar === false) w.no_scroll_bar = true;
   if (p.scrollValue) w.scroll_value = p.scrollValue;
-  if (p.initialScroll != null) w.scroll_start = p.initialScroll;
+  if (p.initialScroll != null) w.scroll_start = wirePlace(p.initialScroll);
   if (p.followEnd) w.follow_end = true;
   // Dev mode: where the element was written, and where the component that rendered it was used
   // (jsx-dev-runtime.ts); the core keeps it for review tools. A production build defines
@@ -829,7 +841,7 @@ export function passKey(e: KeyPress) {
 // Events where only the latest value counts, merged while the app is behind (T119; docs/
 // protocol.md, "Merged events"): a drag's moves (`track` with phase `move`; the press, the
 // release and a cancel are never merged), the pointer over a node (`pointer`) and a scroll
-// position (`scroll`), each per node; a dragged element's moves (`drag`) as `track`'s. One that arrives is held until the event loop's next turn
+// position (`scroll`) and an element's size (`size`), each per node; a dragged element's moves (`drag`) as `track`'s. One that arrives is held until the event loop's next turn
 // (`setImmediate`): the events the host queued meanwhile arrive in the same turn, so a later one
 // of the same kind and node replaces it in its place, and the handler sees the latest only. Any
 // other event that reaches a handler delivers what is held first, so the order between a merged stream and everything
@@ -841,7 +853,7 @@ let heldTurn = false;
 
 function mergeKey(m: any): string | null {
   if (m.t === "track" || m.t === "drag") return m.phase === "move" ? `${m.t}:${m.id}` : null;
-  if (m.t === "pointer" || m.t === "scroll") return `${m.t}:${m.id}`;
+  if (m.t === "pointer" || m.t === "scroll" || m.t === "size") return `${m.t}:${m.id}`;
   return null;
 }
 
@@ -904,6 +916,7 @@ function handle(m: any, traced = false) {
   if (m.t === "quitrequest") return runQuitRequest();
   // Before the trace below: what it carries is never written to a log (launch.ts).
   if (m.t === "activationtoken") return answerLaunchEnvironment(m.req, m.token);
+  if (m.t === "cuttext") return answerCutText(m.req, m.text === undefined ? undefined : { text: m.text, rect: m.rect });
   if (m.t === "displayscale") return setWindowScale(m.scale);
   if (m.t === "launch") {
     // A launch after such a close waits until the `<Window>` has been told (claimWindow). Once
@@ -974,7 +987,7 @@ function handle(m: any, traced = false) {
   }
   const p = node.props;
   const prev = currentPriority;
-  currentPriority = m.t === "scroll" || m.t === "hover" || m.t === "range" || m.t === "zoom" || m.t === "pointer" ? ContinuousEventPriority : DiscreteEventPriority;
+  currentPriority = m.t === "scroll" || m.t === "hover" || m.t === "range" || m.t === "zoom" || m.t === "pointer" || m.t === "size" ? ContinuousEventPriority : DiscreteEventPriority;
   if (m.t === "rows" && !node.props.onRows && !node.props.onRange) {
     // Nobody renders rows for this list: answer so the frame stops waiting.
     answering = Math.max(answering ?? 0, m.req);
@@ -1005,7 +1018,9 @@ function handle(m: any, traced = false) {
       case "submit": p.onSubmit?.(m.v); p.onSubmitEditing?.({ nativeEvent: { text: m.v } }); break;
       case "focus": (m.on ? p.onFocus : p.onBlur)?.({ type: m.on ? "focus" : "blur", target: node }); break;
       case "focuswithin": p.onFocusWithin?.(m.on); break;
+      case "selection": p.onSelectionChange?.({ start: m.start, end: m.end }); break;
       case "hover": p.onHoverChange?.(m.on); (m.on ? p.onHoverIn : p.onHoverOut)?.(); break;
+      case "size": sizeTold(node, { width: m.w, height: m.h }); break;
       case "scroll": p.onScroll?.({ x: m.x, y: m.y }); break;
       case "dismiss": p.onDismiss?.(); break;
       case "load": p.onLoad?.({ width: m.width, height: m.height }); break;
@@ -1088,6 +1103,11 @@ function releaseBytes(b: Uint8Array | undefined) {
 function dropBytes() {
   for (const id of bytesToDrop) host.dropBytes?.(id);
   bytesToDrop = [];
+}
+
+/** A place as the core reads it: one key says which kind it is (crates/core/src/props.rs). */
+function wirePlace(place: ScrollPlace) {
+  return typeof place === "object" && "top" in place ? { top: { key: place.top, inset: place.inset } } : place;
 }
 
 function wireImage(image: Props): Props {
@@ -1202,6 +1222,65 @@ function syncHandles() {
   }
   // After every handle let go of, so that two elements can exchange theirs.
   for (const [handle, dragged] of added) ops.push(["u", handle.id, { handle_of: dragged.id }]);
+}
+
+// ------------------------------------------------------------------ the sizes that are followed
+// An element whose size a component follows (viewSize.ts) is named by ref too: the host is told to
+// tell its size (`follows_size`) by the batch of the commit that filled the ref.
+
+/** An element's laid-out size, in points. */
+export interface ViewSize {
+  readonly width: number;
+  readonly height: number;
+}
+
+interface FollowedSize {
+  /** The last one the host told. */
+  size: ViewSize | undefined;
+  readonly listeners: Set<() => void>;
+  /** The host was told to tell it. */
+  isTold: boolean;
+}
+const followedSizes = new WeakMap<HostNode, FollowedSize>();
+/** Those whose listeners changed since the last batch. */
+const sizesToSync = new Set<HostNode>();
+
+/** The last size told of `node`, while it is or was followed. */
+export const sizeOf = (node: HostNode): ViewSize | undefined => followedSizes.get(node)?.size;
+
+/** Calls `listener` when a new size of `node` is told; returns the function that stops it. */
+export function followSize(node: HostNode, listener: () => void): () => void {
+  let followed = followedSizes.get(node);
+  if (!followed) followedSizes.set(node, (followed = { size: undefined, listeners: new Set(), isTold: false }));
+  const { listeners } = followed;
+  const changed = () => {
+    sizesToSync.add(node);
+    scheduleFlush();
+  };
+  listeners.add(listener);
+  changed();
+  return () => {
+    listeners.delete(listener);
+    changed();
+  };
+}
+
+function syncSizes() {
+  for (const node of sizesToSync) {
+    const followed = followedSizes.get(node)!;
+    const isFollowed = followed.listeners.size > 0;
+    if (isFollowed === followed.isTold || !isMounted(node)) continue;
+    followed.isTold = isFollowed;
+    ops.push(["u", node.id, { follows_size: isFollowed || null }]);
+  }
+  sizesToSync.clear();
+}
+
+function sizeTold(node: HostNode, size: ViewSize) {
+  const followed = followedSizes.get(node);
+  if (!followed) return;
+  followed.size = size;
+  for (const listener of [...followed.listeners]) listener();
 }
 
 /** The host nodes that events can reach, by id; `stats.nodes` is their count (T541). */
@@ -1442,18 +1521,24 @@ export function render(element: ReactNode) {
     thread.dispatch = dispatch;
     reconciler.injectIntoDevTools();
     const root = reconciler.createContainer({ id: 0 }, ConcurrentRoot, null, false, null, "",
-      (e: unknown) => log("uncaught", (e as Error)?.stack ?? e), (e: unknown) => log("caught", e), (e: unknown) => log("recoverable", e), null);
+      onUncaught, (e: unknown) => log("caught", e), (e: unknown) => log("recoverable", e), null);
     const unmount = () => {
       reconciler.updateContainerSync(null, root, null, null);
       reconciler.flushSyncWork();
       flush();
     };
     thread.mounted = {
-      reconciler, root, element, unmount,
+      reconciler, root, element, unmount, down: "no", hasRetried: false,
       remount(why) {
-        log(JSON.stringify({ event: "remount", reason: `the host and the renderer disagree on the tree (${why})` }));
+        log(JSON.stringify({ event: "remount", reason: why }));
         unmount();
         instantly(() => reconciler.updateContainer(this.element, root, null, null));
+      },
+      reloading() {
+        this.hasRetried = false;
+        return () => {
+          if (this.down !== "no") retry(this);
+        };
       },
     };
   }
@@ -1490,8 +1575,34 @@ function outOfStep(message: string) {
     remountQueued = false;
     lastRemount = performance.now();
     gaveUp = false;
-    thread.mounted?.remount(message);
+    thread.mounted?.remount(`the host and the renderer disagree on the tree (${message})`);
   }, 100);
+}
+
+// ------------------------------------------------------------------ an error nothing caught
+// React takes the whole tree down when no boundary caught an error of a render or an effect, and
+// the window is blank. A built app only logs it, as before. In dev mode the window is never left
+// so (T823): the app is mounted again from nothing, once, since what threw is often only a
+// component that kept its state from before a hot reload under code that has other hooks; and if it
+// throws again, the window shows the error (uncaught.ts) until the next hot reload, which mounts the
+// app anew. Once for each reload, so that an app that throws at every mount is not mounted for ever.
+function onUncaught(e: unknown) {
+  log("uncaught", (e as Error)?.stack ?? e);
+  const mounted = thread.mounted;
+  if (!(globalThis as any).__kitDevMode || !mounted) return;
+  mounted.down = "blank";
+  // After React is done with the tree that it takes down; a reload may have come first.
+  setTimeout(() => {
+    if (thread.mounted !== mounted || mounted.down !== "blank") return;
+    if (!mounted.hasRetried) return retry(mounted);
+    mounted.down = "error";
+    instantly(() => reconciler.updateContainer(uncaughtView(e), mounted.root, null, null));
+  }, 0);
+}
+function retry(mounted: Mounted) {
+  mounted.down = "no";
+  mounted.hasRetried = true;
+  mounted.remount("an error that nothing caught");
 }
 
 /**
@@ -1591,6 +1702,21 @@ export const native = {
   drags: () => request<Record<string, unknown>>({ op: "drags" }),
   rect: (n: HostNode) => request<[number, number, number, number] | null>({ op: "rect", id: n.id }),
   scroll: (n: HostNode) => request<[number, number] | null>({ op: "scroll", id: n.id }),
+  /** The text inside `n` that is drawn cut under the point `at` (window points), as the last
+   *  frame shows it: the whole of it and its rectangle (cutText.ts). For a pointer at rest. */
+  cutText: (n: HostNode, at: readonly [number, number]) => askCutText(n.id, at),
+  /** A text field's caret (`start` equal to `end`) or selection, as last drawn, in the offsets
+   *  `initialSelection` takes, and its place in the window. The place is the last frame's: asked
+   *  for in `onSelectionChange`, it is the one before the move. A field in a popup that is
+   *  drawn in a surface of its own has no place yet: its `rect` is `null`. The whole answer is
+   *  `null` for a secure field, and before the field is drawn. */
+  caret: (n: HostNode) => request<TextCaret | null>({ op: "caret", id: n.id }),
+  /** Inserts text at a field's caret, over its selection if it has one, with the keyboard or
+   *  without, and leaves the caret after it. The person can undo it in one step. `onChangeText` and
+   *  then `onSelectionChange` tell of it, as of typing. A one-line field takes a line break as a
+   *  space. While an input method composes in the field, the text waits and goes in after what is
+   *  composed. A disabled field and a secure one ignore it. */
+  insertText: (n: HostNode, text: string) => { ops.push(["it", n.id, text]); scheduleFlush(); },
   value: (name: string) => request<number | null>({ op: "value", name }),
   /** Sets a shared value, the source of `bind`s: what is bound to it follows in the frame that
    *  draws this update, with no element rendered again (a table's column widths, bound by its
@@ -1598,10 +1724,11 @@ export const native = {
   setValue: (name: string, value: number) => { ops.push(["sv", name, value]); scheduleFlush(); },
   focus: (n: HostNode) => { ops.push(["f", n.id]); scheduleFlush(); },
   scrollTo: (n: HostNode, x: number, y: number) => { ops.push(["s", n.id, x, y]); scheduleFlush(); },
-  /** Shows a place in a list or scroll area at once, in the frame that draws this update: its
-   *  start, its end, or a template list's row by key (centred unless already in view). Called
-   *  from a layout effect, it travels with the commit that changed the rows. */
-  show: (n: HostNode, place: ScrollPlace) => { ops.push(["sh", n.id, place]); scheduleFlush(); },
+  /** Shows a place in a list, a scroll area or a multi-line input at once, in the frame that draws
+   *  this update: its start, its end, so many points from its start, or a template list's row by
+   *  key (`ScrollPlace` says how each lands). Called from a layout effect, it travels with the
+   *  commit that changed the rows. */
+  show: (n: HostNode, place: ScrollPlace) => { ops.push(["sh", n.id, wirePlace(place)]); scheduleFlush(); },
   /** Brings an element into view by the smallest move, both ways: in the nearest area around it
    *  that scrolls up and down and the nearest that scrolls sideways. No move if it is already
    *  fully visible. At once, in the frame that draws this update: called from a layout effect, it

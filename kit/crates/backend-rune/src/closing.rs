@@ -47,6 +47,8 @@ static PENDING: Mutex<Option<(QuitCleanup, Instant)>> = Mutex::new(None);
 static CLOSE_ASKED: AtomicBool = AtomicBool::new(false);
 /// A signal asked the app to end.
 static ENDED: AtomicBool = AtomicBool::new(false);
+/// The app's end was asked for (`Handle::quit`: a signal, or the app itself), before `closing`.
+static QUIT_ASKED: AtomicBool = AtomicBool::new(false);
 /// `closing` has begun ([`cleanup`]): the first signal from now on is the ending already under
 /// way, and one after it ends the process at once.
 static CLOSING: AtomicBool = AtomicBool::new(false);
@@ -182,6 +184,16 @@ pub(crate) fn tree_emptied() {
         unsafe { libc::malloc_trim(0) };
         *LAST_RELEASE_MS.lock().unwrap() = Some(t.elapsed().as_secs_f64() * 1000.0);
     });
+}
+
+/// The app's end is asked for: nothing takes it back.
+pub(crate) fn quit_asked() {
+    QUIT_ASKED.store(true, Ordering::SeqCst);
+}
+
+/// Whether the app is ending: its end was asked for, or `closing` has begun.
+pub(crate) fn ending() -> bool {
+    QUIT_ASKED.load(Ordering::SeqCst) || CLOSING.load(Ordering::SeqCst)
 }
 
 /// The renderer's quit-cleanup hook: the process is about to end.
