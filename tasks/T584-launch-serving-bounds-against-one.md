@@ -5,7 +5,7 @@ status: in-progress
 owner: launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T04:39Z
+updated: 2026-12-23T04:51Z
 ---
 
 ## Goal
@@ -170,3 +170,7 @@ Also from that look: a message that is no launch at all (a ping, an introspectio
 - 2026-12-23T04:39Z From the OS coordinator, 2026-12-23 (its T591; base run on the image at the pin of aaa818af, x86_64, a real session): a sandboxed app that calls Files' Activate is refused with the launch error, with Files running and with Files not running; no window appears; Files' journal names the caller by its scope; the session's own Activate then opens one window.
   - Not covered there: the portal's sub-sandboxes and aarch64 (a first reading is started).
   - Step 3, the review's five items fixed at 3342dd72 with checks that failed on the code as it was (the agent's remote job: launches 106 pass, 0 fail, 3 unjudged at 2 and at 4 CPUs). The full hosted run is started; a fresh reviewer reads the fixed code whole, not told what was fixed.
+- 2026-12-23T04:51Z A fresh reviewer read the fixed code whole (bus.rs and stuck.rs at 3342dd72), not told what was fixed: nothing serious. No launch lost, doubled or given past the gate; no lock-order inversion; the count of reads cannot pass its cap or leak; each new check traced as failing on the code before its fix.
+  - To fix in one more commit set: a panic in our own delivery under the gate drops the reply with the gate held and poisons it (a caller cannot cause it); whether a deferred reply keeps the app's name owned after the serving thread panicked; four places where the text says more than the code does; two checks to make stricter.
+  - Accepted by the coordinator as a limit, to be written plainly: a session process with a mount that never answers can fill the four reads for as long as the mount hangs, and opens of files in that app from elsewhere are then refused until it answers; the app, its windows and its plain launch go on. A sandboxed caller never reaches this path.
+  - No further review round: the coordinator reads the last diff itself, then one hosted run.

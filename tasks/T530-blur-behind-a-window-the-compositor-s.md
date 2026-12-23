@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T04:28Z
+updated: 2026-12-23T04:51Z
 ---
 
 ## Goal
@@ -367,3 +367,6 @@ This task is the compositor's part and the framework's request for it (Q96): how
 - 2026-12-23T04:28Z The coordinator started the app half's full hosted run (ci all) on b90cb0d3f; nothing is pushed while it runs.
   - The changes.md entry is in its final wording, as lists, dated 2026-12-23: a local commit, 9b99e0ad1, not pushed.
   - It adds that the window is told when the compositor turns its blur off, and that the inspect report's window gains material.
+- 2026-12-23T04:51Z The app half's second hosted run, 51247055728 on b90cb0d3, failed on one line (arm64; x86_64 skipped after it): material.scale-1.resized-no-stale. Everything else was green, the two earlier faults included.
+  - The coordinator's reading: the ten frames seen during the resize are the translucent tint; the odd value is the baseline, taken at rest, which was the opaque fill. So after the blur came back on, at scale 1 the screen still showed the opaque frame when the check looked.
+  - Either the check looks before the compositor has presented that frame, or a window really stays opaque on screen until something else makes it draw. The agent finds which by evidence (the frame sequence, and the part run 20 times pinned at 2 and at 4 CPUs) before anything is changed; a bound is not loosened.

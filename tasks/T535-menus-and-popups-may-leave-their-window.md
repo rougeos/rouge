@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T04:44Z
+updated: 2026-12-23T04:47Z
 ---
 
 ## Goal
@@ -433,3 +433,6 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Read by the coordinator before landing: kit run 51241241935 (Linux green on both architectures) and desktop run 51247780337 on the merge with main (green: four compositor parts, 2,682 passes, 0 failed, one frame-time line unjudged on a loaded runner).
   - Not shown by any hosted run: the popup half on macOS (the check's own fault). It is the first item of the next branch, kit/t535-built-in.
   - The OS and apps coordinators are told.
+- 2026-12-23T04:47Z Landed on main as 5e019449, behind the switch (coordinator, #3624). Branch kit/t535-built-in starts from it.
+  - First commit 8de40def6: the test app's Behind button comes after Longer and Wider, clear of the window's own buttons, so the macOS check can press it.
+  - Waiting from now on remote run 20261223-044728-181f: the part on Linux at 2 and 4 CPUs, to check the move changes nothing there.

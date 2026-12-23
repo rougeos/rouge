@@ -5,8 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T11:10Z
-waiting: the owner
+updated: 2026-12-23T04:48Z
 preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a menu open (compare)
 ---
 
@@ -90,6 +89,13 @@ Lean: 1
   - Buttons: the close control takes the place of the time and the unread dot, which hide whole instead of being cut; the actions are centered on the text's last two lines, which fade to their left as macOS does. Hover a notice, or see "…open, controls shown".
   - Notification Settings is a regular-size button.
   - Your turn: does the notice read better, and is this button placement right?
+- 2026-12-23T04:47Z owner: - Let's move the delay to 40ms.
+  - Notification layout is WAY better now. Thank you. Buttons on hover should be placed relative to the notifications border. Right now they float randomly.
+  - I don't understand the categories headers for notifications. One says "Notifications", the other "messages"?
+  - Let's try with just the time at the top, without the control center icon.
+  - Also: a final design was validated for the rest of the menu bar, make sure you're building on the latest.
+- 2026-12-23T04:47Z agent, state: seen
+- 2026-12-23T04:48Z owner: For the animation: let's also try our standard springs that were shipped (or are in the process of shipping) in addition to the current animation.
 
 ## Done when
 
@@ -275,3 +281,9 @@ Lean: 1
 - 2026-12-22T08:15Z Iteration 4 (80b8acc4), answering the owner's 08:12Z remarks: busy tile edge kept on every state so nothing moves; notice text 11/13/13 pt with 4 and 2 pt between; close control replaces the time and unread dot; actions over the last two lines with the edge fade; regular Notification Settings button. tsc passed; light and dark pictures looked at.
 - 2026-12-22T09:51Z Paused local work at the owner's request (relayed by the coordinator, 09:51Z): nothing of mine was running on the Mac; no snapshot or type-check until the coordinator says to resume. Iteration 4 (80b8acc4) is posted and waits for the owner in the thread.
 - 2026-12-22T11:10Z Pause lifted (coordinator, 11:10Z). Iteration 4 (80b8acc4) still waits for the owner in the thread; nothing to resume locally.
+- 2026-12-23T04:48Z Owner, iteration 4 (2026-12-23, 04:47Z), in their words:
+  - "Let's move the delay to 40ms."
+  - "Notification layout is WAY better now. Thank you. Buttons on hover should be placed relative to the notifications border. Right now they float randomly."
+  - "I don't understand the categories headers for notifications. One says \"Notifications\", the other \"messages\"?"
+  - "Let's try with just the time at the top, without the control center icon."
+  - "Also: a final design was validated for the rest of the menu bar, make sure you're building on the latest."

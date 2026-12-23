@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T04:42Z
+updated: 2026-12-23T04:48Z
 ---
 
 ## Goal
@@ -43,3 +43,6 @@ To design first, short: what 'has content' means for the framework (the first co
   - The coordinator's rulings: the first build is an explicit sign from the app, <Window isLoading>, fed by the app's own controller hook; a window with no such sign is shown at its first commit as today; the sign is for the first content only; the bound is 150 ms from the window's first commit, counted once.
   - Waiting on React's Suspense is written as a possible second step and not built: it changes how apps are told to load data (D209), to agree with the apps coordinator and to show the owner as developer experience first.
   - The window is opened at release, with no renderer patch, if the measurement holds the Done-when; a patch only if it does not, and then it comes to the coordinator first.
+- 2026-12-23T04:48Z The fixture and the check: app/firstContent.tsx, first_content.py, part first-content in shard 1 (sway only), 5a262b28f [skip ci].
+  - Each drawn frame's content read from the scroll recorder's keys; four checks on both painters, kept and plain: holds, bound, unasked, stays.
+  - Remote job 20261223-044826-1db3: the check on main's behaviour, expected to FAIL holds and bound.

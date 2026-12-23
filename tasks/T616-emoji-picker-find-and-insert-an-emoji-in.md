@@ -5,7 +5,7 @@ status: in-progress
 owner: emoji picker agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T04:46Z
+updated: 2026-12-23T04:47Z
 ---
 
 ## Goal
@@ -30,3 +30,4 @@ Design first, with the owner, in the canvas (design rounds): research, a written
 - 2026-12-23T04:46Z The owner, 2026-12-22, to the coordinator, right after: "The goal will be for it to work in all text fields. From our apps of course, but also 3rd party apps."
   - So it is a piece of the system, not a control inside one app: the picker is one shell surface, and what it inserts reaches the focused field of any app, ours or not.
   - The coordinator's reading: for apps that are not ours this means the compositor carrying text to a client's text field (the text-input and input-method protocols, and whatever apps under XWayland need), which is something new a client can receive from the compositor: designed first, read by both outside readers before it merges (as T609), and placed after the design round.
+- 2026-12-23T04:47Z started
