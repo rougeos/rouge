@@ -699,6 +699,10 @@ fn nine_slices(px: &[u8], n: i32, a: i32) -> Vec<(MemoryRenderBuffer, i32, i32)>
     ]
 }
 
+/// One part of a shadow to draw: its buffer, the part of it that is read
+/// (in its pixels), and where on the output.
+pub type PlacedSlice = (MemoryRenderBuffer, Rectangle<f64, Logical>, Rectangle<i32, Physical>);
+
 /// A window's shadow as it is drawn: the slices of its picture, how far in
 /// the picture's corners run (`a`) and the window's edges are (`b`), in
 /// pixels at the scale the scene is composed at, and the rectangle it goes
@@ -726,7 +730,7 @@ impl Shadow {
     /// was drawn a pixel larger or smaller than it is at a fractional scale,
     /// and the line beside the edge was blurred and stood off it (T622). A
     /// window smaller than two corners has each cut where they meet.
-    pub fn place(&self, g: Rectangle<i32, Physical>) -> Vec<(MemoryRenderBuffer, Rectangle<f64, Logical>, Rectangle<i32, Physical>)> {
+    pub fn place(&self, g: Rectangle<i32, Physical>) -> Vec<PlacedSlice> {
         // The first corner, the edge and the last corner along one side:
         // where each is read from in its slice, where it is drawn, its length.
         let along = |at: i32, len: i32| {
