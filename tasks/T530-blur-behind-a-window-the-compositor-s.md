@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T03:42Z
+updated: 2026-12-23T04:09Z
 ---
 
 ## Goal
@@ -353,3 +353,7 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - Two limits found: a window hidden exactly behind another keeps its blur's picture (2.9 MB at scale 1, 11.7 MB at scale 2), since a window's opaque region leaves its corners out (T608); an element marked as the window's material shows the blur only where nothing opaque of the window lies under it (in changes.md).
   - Five lint findings on lines that are main's, under the build machine's newer toolchain; left for the next organization review.
   - The question for the owner on apps that are not ours is on T609, reworded: our own apps are sandboxed too and keep the blur.
+- 2026-12-23T04:09Z App half, kit run 51240118790 on 97895deac failed (read by the coordinator), two faults of the branch's:
+  - windowFrame.tsx's unified variant held two utilities on one line; now one a line, as the file's other variants.
+  - tasks.title-bar-window-reported compares the whole window report, which now carries material (null on the session's compositor). It belongs in the report: the Tasks check expects material null, and backend.md's description of the report names it. No other check compares a whole window report.
+  - b90cb0d3f, pushed with [skip ci]. Job 20261223-040945-6770: npm test for the workspace, the Tasks check, and the material part.
