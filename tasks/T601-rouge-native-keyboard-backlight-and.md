@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T12:12Z
+updated: 2026-12-23T13:50Z
 ---
 
 ## Goal
@@ -54,3 +54,4 @@ Drives keyboard backlight and optional display auto-brightness from the ambient 
 - 2026-12-23T12:12Z Measured live bare-metal M1 (7.4.0-rouge-apple rev2) AOP ambient light sensor:
   - /sys/bus/iio/devices/iio:device0 (aop-sensors-als) probes cleanly, but returns ENODATA on all channels until apple/aop-als-cal.bin is present.
   - Next: plan install-time calibration capture alongside T474, and proceed with the hardware-agnostic dimming/backlight shell piece once T764 (ext-idle-notify-v1) lands.
+- 2026-12-23T13:50Z kit-coordinator (#6227) confirmed T764 landed on main (b5d602660aa8): ext_idle_notifier_v1 v2 is now in the compositor for session programs (any timeout, immediate input resume, boolean wake-inhibit). Next laptop trial with the updated desktop image will verify power-button wake and confirm lid/ALS events do not falsely reset user idle.

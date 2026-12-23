@@ -5,7 +5,7 @@ status: in-progress
 owner: Files restoration agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T13:24Z
+updated: 2026-12-23T13:56Z
 blocked: Waiting for matching native Kit T784 and T794 and both hosted Linux architecture checks.
 parent: T737
 ---
@@ -100,3 +100,4 @@ Keep unavailable folders recoverable. An old database without proof must open sa
 - 2026-12-23T13:23Z Signed local 6a20e117e on kit/t785-files-integration above dc5e50477. The complete Files tree 593afba9904ed5341579ddfb89be9b830a31a8b3 matches the tested source. Only windowState.ts and its test changed. No push, launcher or preview change.
 - 2026-12-23T13:23Z blocked: Waiting for matching native Kit T784 and T794 and both hosted Linux architecture checks.
 - 2026-12-23T13:24Z Reviewed 6a20e117e. The failed replay had the saved folder and correct sort with an empty selection. After the change all five replays and the nine additional guard checks passed. Verified the tested Files tree in clean trial merges with Kit 6105c48f8 and main. Pushed the branch to Kit for joint testing.
+- 2026-12-23T13:56Z Kit combined the matching revisions in run 51348775704 at 5f027db1a. Verified the commits in that run. Check the two Linux results by 15:03 UTC. This replaces the separate deadlines.
