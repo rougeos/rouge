@@ -9,6 +9,9 @@ on the CPU painter, so this is the one place the GPU path's drawing is read.
   not blank, and at most SHARE_LIMIT of its pixels differ from the CPU's by more than CHANNEL_LIMIT
   in any channel. The two painters may rasterize edges and text each its own way; a share past
   the limit is a region drawn differently.
+  `gradients` holds linear gradients of three stops and more (test/app/gradients.tsx), which the
+  GPU painter draws in parts, each over its own stretch of the box: a pixel at a stop that two
+  parts draw, or none, reads as a difference.
   Each line prints the largest difference and the share over the limit. A capture that cannot
   be taken (no window to find, grim failing, an empty file) prints UNJUDGED with the reason,
   never a pass.
@@ -23,8 +26,9 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from kitapp import App, screenshot  # noqa: E402
 from behaviour import check, failures  # noqa: E402
 
-# Entries: a bundle the part's job builds, and the window's size.
-ENTRIES = [("controls", "app.mjs", "720x640"), ("lists", "lists.mjs", "900x480"), ("edge-fade", "edgeFade.mjs", "900x760")]
+# Entries: a bundle behaviour.sh or the part builds, the window's size, and the scrollers to move first.
+ENTRIES = [("controls", "app.mjs", "720x640", {}), ("lists", "lists.mjs", "900x480", {}), ("edge-fade", "edgeFade.mjs", "900x760", {}),
+           ("gradients", "gradients.mjs", "860x520", {"gr-scroll": 330, "gr-scroll-angle": 330})]
 # The tolerance: a pixel counts as different when a channel differs by more than CHANNEL_LIMIT
 # (of 255), and an entry passes while at most SHARE_LIMIT of its pixels do. Measured on arm64 at
 # the port (T042): the largest difference was 1 on every entry, no pixel over.
@@ -36,11 +40,14 @@ class NoCapture(Exception):
     pass
 
 
-def capture(painter, n, bundle, size, path):
+def capture(painter, n, bundle, size, scrolls, path):
     a = App(painter=painter, n=n, size=size, bundle=os.path.join(HERE, "app", "dist", bundle))
     try:
         a.wait_first_frame(60)
         a.wait_sockets()
+        a.inspect.idle(5)
+        for scroller, y in scrolls.items():
+            a.inspect.call("scroll", id=scroller, y=y)
         a.inspect.idle(5)
         try:
             screenshot(a, path)
@@ -67,11 +74,11 @@ def compare(p, q):
 
 def main():
     out = tempfile.mkdtemp(prefix="gpu-pictures-")
-    for i, (name, bundle, size) in enumerate(ENTRIES):
+    for i, (name, bundle, size, scrolls) in enumerate(ENTRIES):
         try:
             gpu_png, cpu_png = os.path.join(out, f"{name}-gpu.png"), os.path.join(out, f"{name}-cpu.png")
-            on = capture("gpu", 70 + 2 * i, bundle, size, gpu_png)
-            capture("cpu", 71 + 2 * i, bundle, size, cpu_png)
+            on = capture("gpu", 70 + 2 * i, bundle, size, scrolls, gpu_png)
+            capture("cpu", 71 + 2 * i, bundle, size, scrolls, cpu_png)
             seen = {"gpu window": on, **compare(gpu_png, cpu_png)}
             check(f"gpu-pictures.{name}", on in ("gpu", "gpu-software") and seen.get("gpu colours", 0) > 4
                   and seen.get("share over", 1) <= SHARE_LIMIT, seen)

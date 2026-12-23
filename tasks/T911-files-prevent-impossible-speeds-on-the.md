@@ -1,0 +1,38 @@
+---
+id: T911
+title: Files — Prevent impossible speeds on the first copy update
+status: in-progress
+owner: Files transfer agent
+area: apps
+created: 2026-12-23
+updated: 2026-12-23T16:32Z
+blocked: Awaiting the coordinator’s joint Kit run and Linux results on both targets for 6347986a2.
+parent: T814
+---
+
+## Goal
+
+The Kit reporter can deliver zero and the current byte count in the same poll. A generated 16 MiB first poll at 100 ms showed 800,000 MiB/s in Files. The combined view inherited it. The time between callbacks cannot measure the time spent copying.
+
+Use a measured interval. Keep unknown speed distinct from a real stall. Leave discovery, queue delays, renaming and finalization out of active copy speed.
+
+## Done when
+
+- [x] Show the old behavior and verify a realistic first poll, slow preparation, a delayed poll, two simultaneous jobs and late updates after cancellation. Preserve individual and combined speed, progress and finalization.
+- [ ] Review the change with Kit, verify the two Linux targets and land the corrected meter or producer.
+
+## Log
+
+- 2026-12-23T16:21Z started
+- 2026-12-23T16:22Z Reproduced a first-poll spike in T814 with real timers and controlled counters. Testing the producer at the first Kit poll, including a separate zero count, two simultaneous jobs and a final read that comes just after the initial one. Comparing a one-second warmup against the existing two-second window.
+- 2026-12-23T16:23Z Compared 100, 500 and 1,000 ms minimum intervals in isolated replays. Replacing a synthetic first zero with the count in its first 100 ms and requiring actual samples a second apart suppressed a 3 ms final-read spike. A delayed 16 MiB over four seconds still gave 4 MiB/s. Snapshots alone cannot establish a rate.
+  - A one-second threshold changes five half-second examples. The same-timestamp test also counts unmeasured bytes, and a generated 512 KiB stream finishes too quickly to guarantee a positive measurement on a real clock.
+- 2026-12-23T16:26Z Proposed Files change keeps the two-second window. An initial positive count within 100 ms of zero becomes the baseline. Rates need two readings at least one second apart. A short copy can finish without a rate.
+  - The new Kit wrapper test first failed at 16,000 MiB/s. With the change, the normal timer and a final read just 3 ms later gave no rate. Idle reached zero, 48 + 16 MiB/s combined to 64 once, and cancellation, retry and invalid samples passed.
+  - The focused tests passed 56 with 13 skips for Linux directory pins. Strict Files type checking and git diff --check passed. Sent the local patch for review. Hosted verification is outstanding.
+- 2026-12-23T16:26Z Signed local 6347986a2 on kit/t911-files-speed from 1fb2b3752 after review. Only the Files meter and its three focused test files changed. The worktree is clean. No push or hosted job. Kit integration and both Linux targets remain with the coordinator.
+- 2026-12-23T16:26Z checked: Show the old behavior and verify a realistic first poll, slow preparation, a delayed poll, two simultaneous jobs and late updates after cancellation. Preserve individual and combined speed, progress and finalization.
+- 2026-12-23T16:26Z blocked: Awaiting the coordinator’s joint Kit run and Linux results on both targets for 6347986a2.
+- 2026-12-23T16:26Z The signed tree matches the reviewed change. Sent it to Kit for review and inclusion in the next joint Linux run.
+- 2026-12-23T16:30Z Kit reviewed the meter against T847. The reporter may still pause for more than two seconds on a slow disk. Kit will consider shorter writeback steps after measuring. Started gh-51382196707 on arm64 against matching modules to exercise all transfer tests, including the Linux position checks.
+- 2026-12-23T16:32Z Verified arm64 gh-51382196707 at 6347986a2 using the matching native modules from 51375569159. All 69 tests passed, including the 13 cases that hold real Linux directory handles. No skips. This is a targeted trial. Kit accepted the change for the next combined run.

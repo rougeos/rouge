@@ -32,11 +32,14 @@ pub struct Host {
     pub dark_override: Option<bool>,
     /// Test stand-in for the system's reduced-motion setting (inspect `reduced_motion`).
     pub reduced_motion_override: Option<bool>,
-    /// The window is not the active one (the platform's window activation), for `inactive:`.
+    /// The window is not the active one, for `inactive:` (activation.rs).
     pub window_inactive: bool,
-    /// The window has had the focus since it last lost it: only then does losing it close the
-    /// open overlays (`overlay::window_left`), never in a window that starts without it.
-    pub window_focused: bool,
+    /// The display server's own word on whether the window is the active one, once it has given
+    /// it (Wayland windows); None where it never does, and the look follows the keyboard.
+    pub window_activated: Option<bool>,
+    /// The window was active or had the keyboard since it was last left: only then does leaving
+    /// it close the open overlays (`overlay::window_left`), never in a window that starts behind.
+    pub window_in_use: bool,
     /// States and styles a review tool forces on elements (kit_core::overrides).
     pub overrides: kit_core::overrides::Overrides,
     /// The environment of the last view run, for the review requests.
@@ -158,6 +161,7 @@ impl Host {
                     asks_focus = Some(*id)
                 }
                 Effect::Focus(_) | Effect::Blur => moves_focus = true,
+                Effect::FocusFirst(id, _) => moves_focus |= self.first_focusable(*id).is_some(),
                 _ => {}
             }
             self.effect(fx, tx);
@@ -176,7 +180,7 @@ impl Host {
         // A cold start's first content, and the frame that shows it (KIT_TRACE_LAUNCH).
         crate::launches::first_content(tx, !self.tree.nodes.is_empty());
         // The window's first present waits for content (first_content.rs, T590).
-        crate::first_content::applied(!self.tree.nodes.is_empty(), b.loading);
+        crate::first_content::applied(!self.tree.nodes.is_empty(), b.loading, b.content_size, b.tells_late_size);
         if b.notify {
             let seq = b.seq;
             // A shell app's tree has no window to present it until a surface shows it: then the
@@ -220,6 +224,19 @@ impl Host {
         }
     }
 
+    /// The first element in a node that can take the focus, in the styles of the last view run.
+    fn first_focusable(&self, id: NodeId) -> Option<NodeId> {
+        let env = self.env.get();
+        self.tree.first_focusable(id, &|id| {
+            env.is_some_and(|env| self.overrides.effective_style(&self.tree, id, &env).0.hidden == Some(true))
+        })
+    }
+
+    /// Whether a scroll area scrolls sideways only.
+    fn is_sideways(&self, id: NodeId) -> bool {
+        self.tree.nodes.get(&id).is_some_and(|n| n.kind == Kind::Scroll && n.props.horizontal && !n.props.vertical)
+    }
+
     fn effect(&mut self, fx: Effect, tx: &mut Tx) {
         match fx {
             // Focus the app moves (a list a click selected in, a field a dialog opens on) shows
@@ -248,6 +265,10 @@ impl Host {
             // scrolled, or moved with its new rows): a row by its virtual slot's key, centred
             // unless it is already in view.
             Effect::Show(key, id, place) => match place {
+                // Its first and last edge along the way it scrolls: up and down, unless it
+                // scrolls sideways only (an end past the content is held to it).
+                kit_core::props::ScrollPlace::Start if self.is_sideways(id) => tx.scroll_to_x(key, 0.0),
+                kit_core::props::ScrollPlace::End if self.is_sideways(id) => tx.scroll_to_x(key, f32::MAX),
                 kit_core::props::ScrollPlace::Start => tx.scroll_to_y(self.scroller(key, id), 0.0),
                 kit_core::props::ScrollPlace::End => tx.scroll_to_bottom_instant(self.scroller(key, id)),
                 kit_core::props::ScrollPlace::Offset(y) => tx.scroll_to_with(self.scroller(key, id), 0.0, y, Spring::NONE),
@@ -255,6 +276,20 @@ impl Host {
                 // The smallest move, at once (the renderer's reveal is not animated).
                 kit_core::props::ScrollPlace::Visible(k) => tx.scroll_into_view_in(key, crate::template::row_key(id, &k)),
             },
+            // Any element, in the nearest scroll areas around it, both ways.
+            Effect::Reveal(key) => tx.scroll_into_view(key),
+            // The renderer finds the first in the node by the same rule; the core's answer says
+            // whether there is one, so that nothing scrolls when there is none. A column that
+            // comes in with its motion takes the focus once it shows.
+            Effect::FocusFirst(id, ask) => {
+                let found = self.first_focusable(id).is_some();
+                if found && let Some(n) = self.tree.nodes.get(&id) {
+                    let ring = tx.focus_visible();
+                    tx.focus_when_shown(n.key.clone(), ring);
+                    tx.scroll_into_view(n.key.clone());
+                }
+                emit(Event::FocusedFirst { ask, found });
+            }
             Effect::InputCreated(id) => {
                 if let Some(i) = self.tree.inputs.get(&id) {
                     let mut edit = TextEdit::new(&i.value);

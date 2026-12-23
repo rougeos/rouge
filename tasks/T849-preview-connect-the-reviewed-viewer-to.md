@@ -5,8 +5,8 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:28Z
-blocked: Ready for Apps review. Live launch needs the enforced read-only handoff and current viewport measurements. Linux and installed opening remain outstanding.
+updated: 2026-12-23T16:30Z
+blocked: Kit 51375569159 passed the Apps suites on arm64. A Quick Look failure in Kit prevented x86_64. Waiting for both targets in 51380399829 at 2b074cd70 with the T102 fix. Check by 17:28 UTC.
 parent: T643
 ---
 
@@ -34,3 +34,23 @@ Keep the sample preview available. A second document’s window policy, the firs
 - 2026-12-23T14:15Z blocked: Ready for Apps review. Live launch needs the enforced read-only handoff and current viewport measurements. Linux and installed opening remain outstanding.
 - 2026-12-23T14:23Z Reviewed one read-only document, byte paths, missing and damaged files, image sizes and PDF drawing. Published signed cbcdab702 for the next shared Kit check. Local results were 21 passes with the Linux byte name case skipped.
 - 2026-12-23T14:28Z Kit T865 will expose the content size on first draw and resize. Keep a fixed example until then. The shared check will follow 1223z.
+- 2026-12-23T15:05Z Read-only review of cbcdab702 in a870cf48c. Exact byte paths, a changed document, cancellation and late frames have test coverage. Document identity starts with the first successful open. No live read-only launch is declared here.
+  - A later page or zoom error removes the toolbar and the commands for returning to a working view. The noRoom controller test requests the next page directly. Recommend exercising that recovery through the viewer, keeping navigation available without drawing an old picture.
+- 2026-12-23T15:08Z unblocked
+- 2026-12-23T15:08Z Resuming the reviewed viewer in isolation on cbcdab702. Tracing zoom and page failures through the toolbar and controller with generated inputs, including document replacement. No change to launch registration or the design sample.
+- 2026-12-23T15:09Z The first viewer is in Kit 51361676102 at a870cf48c. Check by 16:04 UTC. Recovery after an individual page fails is separate and still under review.
+- 2026-12-23T15:12Z Reproduced lost Previous Page and Zoom to Fit through the actual command registry on the reviewed branch. Three generated recovery cases failed before changes.
+  - The toolbar is mounted only when there are pixels. I will keep just the verified page count and document kind after a render failure, and clear them on a changed source or file version.
+- 2026-12-23T15:12Z The four focused cases now pass with the real source, page controller and command registry around generated files. Previous Page returned to page one of the same PDF. Two explicit Zoom to Fit commands made one read each, including at the same size. A same-name selection started at page one, and an in-place file change discarded recovery.
+  - All 24 controlled document checks passed. Rechecking the changed document on a later recovery request and comparing with the current shared Kit.
+- 2026-12-23T15:13Z Staged four Preview files on kit/t849-preview-recovery for Apps review. All 25 generated document checks and the typecheck passed on the branch and with main 765ed2c13 Kit sources including T667. The last case replaced the file at its original path before Fit. The source refused the replacement and no fresh decode, old page count or pixels reached the viewer.
+  - Recovery is available only after an earlier successful page and another verified read of the same version. No automatic retry. The reader and native file-open boundary used generated stand-ins. No design sample, native build, window, publication or installed handoff.
+- 2026-12-23T15:13Z blocked: Waiting for Apps review of the recovery patch. Installed viewing still needs the read-only handoff, viewport measurements and both Linux checks.
+- 2026-12-23T15:14Z Signed and verified local 3b974249b on kit/t849-preview-recovery. The four-file diff matches the reviewed patch and the worktree is clean. No push.
+- 2026-12-23T15:15Z Reviewed 3b974249b against cbcdab702, including three failing command checks before the fix and 25 passes after. Sent the signed replacement for a joint check. OS T844 now checks the spelling of the read-only declaration. This does not enforce the grant.
+- 2026-12-23T15:15Z blocked: Waiting for both Linux targets with 3b974249b. The earlier a870cf48c run covers the original viewer only. Live launch still requires a read-only grant and T865 viewport measurement.
+- 2026-12-23T15:20Z The original viewer passed 21 checks on arm64 in 51361676102. The missing-helper case skipped. The pictures job failed on an unrelated emoji picker check. The new recovery command cases still need the next shared run.
+- 2026-12-23T15:25Z Run 51361676102 ended with x86_64 skipped after the arm64 pictures failure. Keep 3b974249b in the next shared check.
+- 2026-12-23T15:34Z blocked: Kit shared run 51369992705 at 5dfa68d00 started at 15:32 UTC. Check the app results for both Linux architectures by 16:39 UTC.
+- 2026-12-23T16:01Z blocked: Awaiting Kit 51375569159 at 1fb2b3752 on both Linux targets. Check by 17:06 UTC. The previous run passed the app suites on arm64 but failed in Kit Quick Look before the x86_64 checks.
+- 2026-12-23T16:30Z blocked: Kit 51375569159 passed the Apps suites on arm64. A Quick Look failure in Kit prevented x86_64. Waiting for both targets in 51380399829 at 2b074cd70 with the T102 fix. Check by 17:28 UTC.
