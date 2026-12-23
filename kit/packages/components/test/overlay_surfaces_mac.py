@@ -7,21 +7,24 @@ the menus in the window, then in child panels of their own (KIT_OVERLAY_SURFACES
 module built with the backend's `overlay-surfaces` feature). Both with KIT_OVERLAY_TRACE=1.
 
 The same steps as the Linux check, under the same names (`os.<path>.…`): opens, escape, leaves
-(the panel leaves the window at its bottom edge), keys, hover, press, outside, desktop (a press
-on the desktop, beside the window), longer, submenu, submenu-press and closing (Command-W with
-the menu open). Its own measure: from the view that asks for a menu to its first frame.
+(the panel leaves the window at its bottom edge), keys, hover, press, outside, longer, submenu,
+submenu-press and closing (Command-W with the menu open). Then desktop (a press on the desktop,
+beside the window), last of all and in an app of its own: macOS can take that press as the one
+that reveals the desktop, which moves the window aside and does not always bring it back.
+One more in the window: no-ring-after-keys, no focus ring around the context menu once a key has
+been pressed (menu_ring.py on Linux). Its own measure: from the view that asks for a menu to its first frame.
 
 macOS only, with a display and a session that takes posted input (the macOS test VM, or the
 workflow's macOS runner). Other sessions may share the screen: before a press on the window or
-the desktop, the window under the point is checked, and the check stops UNJUDGED otherwise,
+the desktop, the window under the point is checked, and the group stops UNJUDGED otherwise,
 saying what was on screen. A press on the window is never made on its own three buttons, which
 lie over the content's top left in a window without its title bar.
 
     KIT_ADDON=… python3 packages/components/test/overlay_surfaces_mac.py   # after building the bundle
 
-Exit status: 1 with any failure, 2 with UNJUDGED when the session took no input, else 0. The
-workflow's macOS job runs it after `npm ci` and the bundle's build, and takes 2 as a warning."""
-import json, os, statistics, subprocess, sys, tempfile, time
+Exit status: 1 with any failure, else 2 when a group was UNJUDGED, else 0. The workflow's macOS
+job runs it after `npm ci` and the bundle's build, and takes 2 as a warning."""
+import json, os, shutil, statistics, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -29,31 +32,35 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.append(os.path.join(KIT, "tests", "conformance"))
 # No pictures here: the macOS runner's python has no PIL, which behaviour.py imports.
-from verdicts import check, failures  # noqa: E402
-from kitapp import find, line_call  # noqa: E402
+from verdicts import check, failures, known_or_check  # noqa: E402
+from kitapp import find, inspect_path, line_call  # noqa: E402
 from overlay_surfaces import BUNDLE, CONTEXT, MENU, TRIES, fields, lines, opened_ids, placed, readout  # noqa: E402
 
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
 NODE = os.environ.get("KIT_NODE", "node")
 POINTER_SRC = os.path.join(KIT, "apps", "tasks", "test", "macpointer.swift")
 WINDOW = "360x240"
-ESC, ENTER, DOWN, W = 53, 36, 125, 13
+ESC, ENTER, DOWN, UP, W = 53, 36, 125, 126, 13
 
 
 class Unjudged(RuntimeError):
     pass
 
 
+class NoInput(Unjudged):
+    """The session takes no posted input: no group can be judged."""
+
+
 class MacApp:
     """The app in a window of its own; the inspect interface on a socket beside it."""
 
-    def __init__(self, work, pointer, surfaces):
+    def __init__(self, work, pointer, surfaces, group="steps"):
         self.pointer = pointer
         self.surfaces = surfaces
         path = "surface" if surfaces else "window"
-        # Relative: a socket's path is limited to 104 bytes on macOS.
-        self.sock = os.path.relpath(os.path.join(work, f"{path}.sock"), KIT)
-        self.err_path = os.path.join(work, f"app-{path}.err")
+        # Relative, and in kit/build (main), so that it stays short.
+        self.sock = inspect_path(os.path.relpath(os.path.join(work, f"{path}-{group}.sock"), KIT))
+        self.err_path = os.path.join(work, f"app-{path}-{group}.err")
         env = dict(os.environ, KIT_INSPECT=self.sock, RUNE_CPU_FIRST="off", KIT_OVERLAY_TRACE="1", KIT_OVERLAY_SURFACES="1" if surfaces else "0")
         self.p = subprocess.Popen([NODE, CLI, "start", "--bundle", BUNDLE, "--size", WINDOW, "--title-bar", "hidden"],
                                   cwd=KIT, env=env, stdout=subprocess.DEVNULL, stderr=open(self.err_path, "w"))
@@ -62,7 +69,11 @@ class MacApp:
             if self.p.poll() is not None:
                 raise RuntimeError(open(self.err_path).read()[-2000:])
             time.sleep(0.05)
-        self.call("idle", wait=10, timeout=5)
+        try:
+            self.call("idle", wait=20, timeout=5)
+        except Exception:
+            self.stop()
+            raise
         time.sleep(0.5)
 
     def call(self, op, wait=30, **kw):
@@ -148,6 +159,13 @@ def not_ours(a, x, y):
     return f"the window at {x:.0f},{y:.0f} is not ours {json.dumps(seen, default=str)}"
 
 
+def frame_of(a):
+    w = a.frame()
+    if not w:
+        raise Unjudged("the app's window is not on screen")
+    return w
+
+
 def press_window(a, w, x, y):
     """A press on the window at screen point x, y; refused when another window is there."""
     if a.top(x, y) != str(a.p.pid):
@@ -210,13 +228,45 @@ def offsets_of(a, menu, rows):
     return out
 
 
+def ring_checks(a, w, at):
+    """The context menu in the window: its first plain row hovered, then reached by Down and Up.
+    The two pictures are the same: the renderer's own blue ring went around the menu once a key had
+    been pressed. Compared by node (no PIL here); kept with the logs."""
+    a.run("rclick", *at)
+    wait_for(lambda: is_open(a, CONTEXT), 3)
+    a.settle()
+    x, y, width, height = find(a.tree(), CONTEXT)["bounds"]
+    area = [max(0, x - 8), max(0, y - 8), width + 16, height + 16]
+    a.run("move", *on_screen(a, w, f"{CONTEXT}-copy"))
+    files = []
+    for how in ("pointer", "keys"):
+        if how == "keys":
+            a.run("key", DOWN)
+            a.settle()
+            a.run("key", UP)
+        time.sleep(0.4)
+        a.settle()
+        files.append(os.path.join(os.path.dirname(a.err_path), f"ring-{how}.png"))
+        a.call("snapshot", path=files[-1], rect=area)
+    count = (f"import {{ readPng }} from {json.dumps(os.path.join(HERE, 'picture.mjs'))};"
+             "const [a, b] = process.argv.slice(1).map((f) => readPng(f));"
+             "let n = a.w === b.w && a.h === b.h ? 0 : -1;"
+             "for (let i = 0; n >= 0 && i < a.px.length; i += 4) if ([0, 1, 2].reduce((d, k) => d + Math.abs(a.px[i + k] - b.px[i + k]), 0) > 24) n++;"
+             "console.log(n);")
+    r = subprocess.run([NODE, "--input-type=module", "-e", count, *files], capture_output=True, text=True, timeout=60)
+    check("os.window.no-ring-after-keys", r.stdout.strip() == "0", {"pixels_differ": r.stdout.strip(), "error": r.stderr[-300:]})
+    a.run("key", ESC)
+    wait_for(lambda: not is_open(a, CONTEXT), 3)
+    a.settle()
+
+
 def run(work, pointer, surfaces, offsets):
     path = "surface" if surfaces else "window"
+    if surfaces and not {"alpha", "bravo", "delta", "ctx-transform", "sub-upper"} <= offsets.keys():
+        raise Unjudged(f"where the rows lie in a menu was not learned in the window's path: {sorted(offsets)}")
     a = MacApp(work, pointer, surfaces)
     try:
-        w = a.frame()
-        if not w:
-            raise Unjudged("the app's window is not on screen")
+        w = frame_of(a)
         if surfaces:
             check(f"os.{path}.bound", bool(lines(a, "overlays in surfaces of their own: on")), lines(a, "surfaces of their own")[:1])
         trigger = on_screen(a, w, "edge")
@@ -227,7 +277,7 @@ def run(work, pointer, surfaces, offsets):
             ms, _ = open_menu(a, w, trigger)
             if ms is None:
                 if not times and not surfaces and not is_open(a):
-                    raise Unjudged("a press on the trigger opened nothing: the session takes no posted input")
+                    raise NoInput("a press on the trigger opened nothing: the session takes no posted input")
                 close_menu(a)
                 continue
             times.append(ms)
@@ -287,21 +337,6 @@ def run(work, pointer, surfaces, offsets):
               {"open": is_open(a), "presses": [before, readout(a, "out-presses")], "at": behind, "window": w, "controls": a.controls()})
         close_menu(a)
 
-        # The desktop beside the window: nothing on screen there.
-        desk = (w["x"] - 40, w["y"] + 20) if w["x"] > 60 else (right + 200, w["y"] + 20)
-        open_menu(a, w, trigger)
-        if a.top(*desk):
-            print(f"UNJUDGED os.{path}.desktop: a window lies at {desk}", flush=True)
-        else:
-            a.run("click", *desk)
-            wait_for(lambda: not is_open(a), 3)
-            a.settle()
-            check(f"os.{path}.desktop", not is_open(a), {"open": is_open(a), "at": desk})
-        close_menu(a)
-        # The window takes back its activation from the next press.
-        press_window(a, w, *behind)
-        a.settle()
-
         a.action("longer")
         _, f = open_menu(a, w, trigger)
         first = [l for l in lines(a, "overlay-placed") if f and f"id={f.get('id')} " in l] if surfaces else []
@@ -352,13 +387,46 @@ def run(work, pointer, surfaces, offsets):
         if is_open(a, CONTEXT):
             a.run("key", ESC)
         close_menu(a)
+        # A popup's menu is in no tree, so its place is not known: the window's menu alone.
+        if not surfaces:
+            ring_checks(a, w, at)
 
         # Command-W with the menu open: the window goes, with no fault.
         open_menu(a, w, trigger)
-        a.run("cmdkey", W)
+        held = a.run("cmdkey", W).stdout.strip()
         gone = wait_for(lambda: a.p.poll() is not None or a.frame() is None, 5, 0.1)
         bad = [l for l in open(a.err_path, errors="replace") if "panicked" in l]
-        check(f"os.{path}.closing", gone and not bad, {"gone": gone, "status": a.p.poll(), "log": bad[:2]})
+        # In a panel, the renderer gives every key but Command-Q, -H, -M, -` and -Tab to the menu,
+        # so Command-W does not reach the window yet (T621).
+        known_or_check(f"os.{path}.closing", gone and not bad, {"gone": gone, "status": a.p.poll(), "log": bad[:2], "modifiers after": held},
+                       "T621: Command-W with a popup menu open does not reach the window" if surfaces else None)
+    finally:
+        a.stop()
+
+
+def desktop(work, pointer, surfaces):
+    """A press on the desktop beside the window, with a menu open: the menu closes. The press can
+    reach the desktop as well, and macOS's "click wallpaper to reveal desktop" then moves every
+    window aside (hosted run 51250785762: ours went to y -204, Finder in front)."""
+    path = "surface" if surfaces else "window"
+    a = MacApp(work, pointer, surfaces, "desktop")
+    try:
+        w = frame_of(a)
+        desk = (w["x"] - 40, w["y"] + 20) if w["x"] > 60 else (w["x"] + w["width"] + 200, w["y"] + 20)
+        open_menu(a, w, on_screen(a, w, "edge"))
+        if a.top(*desk):
+            raise Unjudged(f"a window lies at {desk}")
+        if not is_open(a):
+            raise Unjudged("no menu opened to press beside")
+        a.run("click", *desk)
+        wait_for(lambda: not is_open(a), 3)
+        a.settle()
+        moved = a.frame()
+        aside = moved != w
+        seen = {"open": is_open(a), "at": desk, "front": a.run("front").stdout.strip(), "window moved aside": aside, "frame": moved}
+        if aside:
+            seen = {"note": "(the press also reached the desktop: T621)", **seen}
+        check(f"os.{path}.desktop", not seen["open"], seen)
     finally:
         a.stop()
 
@@ -367,30 +435,39 @@ def main():
     if sys.platform != "darwin":
         print("UNJUDGED os.mac: SKIPPED, macOS only", flush=True)
         return 0
-    with tempfile.TemporaryDirectory(prefix="kit-os-", dir=os.path.join(KIT, "build") if os.path.isdir(os.path.join(KIT, "build")) else None) as work:
+    keep = os.environ.get("OS_MAC_KEEP")
+    scratch = os.path.join(KIT, "build")
+    os.makedirs(scratch, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="kit-os-", dir=scratch) as work:
         pointer = os.path.join(work, "macpointer")
         built = subprocess.run(["swiftc", "-O", "-o", pointer, POINTER_SRC], capture_output=True, text=True)
         if built.returncode != 0:
             check("os.mac.helper", False, {"swiftc": built.returncode, "error": built.stderr[-1500:]})
             return 1
         offsets = {}
-        for surfaces in (False, True):
-            try:
-                run(work, pointer, surfaces, offsets)
-            except Unjudged as e:
-                print(f"UNJUDGED os.mac.{'surface' if surfaces else 'window'}: {e}", flush=True)
-                return 2
-            except Exception as e:
-                check(f"os.{'surface' if surfaces else 'window'}.run", False, {"error": str(e)[:600]})
-            finally:
-                out = os.environ.get("OS_MAC_KEEP")
-                if out:
-                    os.makedirs(out, exist_ok=True)
-                    for f in os.listdir(work):
-                        if f.endswith(".err"):
-                            with open(os.path.join(work, f), errors="replace") as src, open(os.path.join(out, f), "w") as dst:
-                                dst.write(src.read())
-    return 1 if failures else 0
+        all_judged = True
+        try:
+            # What one group could not judge does not stop the others: each has its own app.
+            for name, group, surfaces in (("window", run, False), ("surface", run, True), ("window.desktop", desktop, False), ("surface.desktop", desktop, True)):
+                try:
+                    group(work, pointer, surfaces, *((offsets,) if group is run else ()))
+                except Unjudged as e:
+                    print(f"UNJUDGED os.mac.{name}: {e}", flush=True)
+                    all_judged = False
+                    if isinstance(e, NoInput):
+                        break
+                except Exception as e:
+                    check(f"os.{name}.run", False, {"error": str(e)[:600]})
+        finally:
+            if keep:
+                os.makedirs(keep, exist_ok=True)
+                for f in os.listdir(work):
+                    if f.endswith(".png"):
+                        shutil.copy(os.path.join(work, f), keep)
+                    if f.endswith(".err"):
+                        with open(os.path.join(work, f), errors="replace") as src, open(os.path.join(keep, f), "w") as dst:
+                            dst.write(src.read())
+    return 1 if failures else 0 if all_judged else 2
 
 
 if __name__ == "__main__":

@@ -32,6 +32,10 @@
 @utility enter-blur { --ui-enter: blur; }
 @utility enter-roll-up { --ui-enter: roll-up; }
 @utility enter-roll-down { --ui-enter: roll-down; }
+/* How long after it mounts an element's entrance starts, on the renderer's clock: enter-delay-40
+   is 40 milliseconds, as duration-* counts them. It takes its place at once, is not seen while it
+   waits, then plays the whole entrance on its own motion. Nothing without an enter-* above. */
+@utility enter-delay-* { --ui-enter-delay: calc(--value(integer) * 1ms); --ui-enter-delay: --value([*]); }
 @utility exit-fade { --ui-exit: fade; }
 @utility exit-scale { --ui-exit: scale; }
 @utility exit-slide-up { --ui-exit: slide-up; }
@@ -181,3 +185,7 @@
 /* The window is not the active one (or the element is inside one drawn inactive): resolved by
    the backend from the window's activation, as dark: is from the appearance. */
 @custom-variant inactive (&:where([data-inactive] *, [data-inactive]));
+/* The platform draws a blur of what is behind the window behind its material (an element marked
+   isWindowMaterial; on Linux, our compositor): resolved by the backend from the compositor's
+   answer, as inactive: is from the window's activation. */
+@custom-variant translucent (&:where([data-translucent] *, [data-translucent]));

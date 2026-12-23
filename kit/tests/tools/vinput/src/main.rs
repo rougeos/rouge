@@ -1,4 +1,5 @@
-// From the Dioxus proof (branch spike/kit-dioxus), by way of the Rune proof; unchanged.
+// From the Dioxus proof (branch spike/kit-dioxus), by way of the Rune proof; its FIFO held open
+// for writing too since T596.
 //! A persistent virtual pointer for testing under a headless wlroots compositor.
 //!
 //! The headless backend has no input devices. One-shot tools such as `wlrctl`
@@ -23,12 +24,22 @@
 //!   key CODE down|up   a key of a virtual keyboard (its evdev code), with the US layout's
 //!                 keymap: its keys repeat while held, as a desktop keyboard's do (wtype's own
 //!                 keymap has keys that never repeat). Made at the first key.
+//!   key-stop      that keyboard gone again: while it is there, the seat has a keyboard, and
+//!                 the session's `blur` takes the focus from no window. The next `key` makes it
+//!                 anew.
 //!   ime-start     an input method on the seat (input-method-v2), made before the field it
 //!                 types in takes focus, so that the compositor activates it there
 //!   ime TEXT      the input method commits TEXT (the rest of the line) to the focused field
 //!   preedit TEXT  the input method shows TEXT as its composition (the rest of the line), the
 //!                 caret at its end; a later `ime` commits in its place
 //!   ime-stop      the input method gone again
+//!
+//! The FIFO is opened for reading and writing, once (T596). Holding a writing end of its own,
+//! the tool never reads an end of file when a script closes it, so it never closes and reopens
+//! the FIFO, and the FIFO always has a reader. Before, it read until the last writer closed,
+//! then closed and reopened its end: a script that opened the FIFO for its next line in that
+//! moment found the old reader, and its write met no reader at all (a broken pipe). A script's
+//! open no longer waits for the tool to come back either.
 //!
 //! Usage: vinput FIFO WIDTH HEIGHT
 
@@ -129,11 +140,22 @@ fn main() {
     let t = || start.elapsed().as_millis() as u32;
     eprintln!("vinput: ready ({w}x{h}), reading {fifo}");
 
-    loop {
-        // Reopen after each writer closes the FIFO.
-        let f = std::fs::File::open(&fifo).expect("open fifo");
+    {
+        // Read and write: our own writing end keeps the FIFO from ending (see the top).
+        let f = std::fs::OpenOptions::new().read(true).write(true).open(&fifo).expect("open fifo");
         for line in std::io::BufReader::new(f).lines() {
-            let Ok(line) = line else { break };
+            let line = match line {
+                Ok(line) => line,
+                Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {
+                    eprintln!("vinput: a line that is not UTF-8, skipped");
+                    continue;
+                }
+                Err(e) => {
+                    // The session sees the tool gone (kitapp's `check_seat`).
+                    eprintln!("vinput: the FIFO could not be read: {e}");
+                    break;
+                }
+            };
             let parts: Vec<&str> = line.split_whitespace().collect();
             match parts.as_slice() {
                 ["move", x, y] => {
@@ -227,6 +249,11 @@ fn main() {
                         k
                     });
                     k.key(t(), code, if *state == "down" { 1 } else { 0 });
+                }
+                ["key-stop"] => {
+                    if let Some(k) = kb.take() {
+                        k.destroy();
+                    }
                 }
                 ["ime-start"] if im_mgr.is_some() => {
                     im.get_or_insert_with(|| im_mgr.as_ref().unwrap().get_input_method(&seat, &qh, ()));

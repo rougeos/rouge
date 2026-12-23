@@ -348,7 +348,9 @@ impl Inspector for RuneInspector {
         let tree = recv.recv_timeout(Duration::from_secs(10)).map_err(|_| "the interface thread did not answer in 10 s")?;
         let st = *crate::STATS.lock().unwrap();
         let forget = json!({ "times": st.forgets, "nodes": st.forgot_nodes, "us": st.forget_us, "max_us": st.max_forget_us });
-        Ok(json!({ "tree": tree, "malloc": malloc(trim), "forget": forget }))
+        let (pictures, bytes) = kit_core::image::pixels_held();
+        let pixels = json!({ "pictures": pictures, "bytes": bytes });
+        Ok(json!({ "tree": tree, "malloc": malloc(trim), "forget": forget, "pixels": pixels }))
     }
 
     fn drags(&self) -> Result<Value, String> {
@@ -434,7 +436,7 @@ impl Inspector for RuneInspector {
                 let is = |e: &&Value, k: &str| e.get(k).and_then(Value::as_str) == Some(id.as_str());
                 els.iter().find(|e| is(e, "testId")).or_else(|| els.iter().find(|e| is(e, "key"))).map(|e| {
                     let mut d = drawn_of(e);
-                    d.following = crate::follow::following(id);
+                    d.dragging = crate::draggable::dragging(id);
                     d
                 })
             })
@@ -524,7 +526,7 @@ impl Inspector for RuneInspector {
         let h = crate::HANDLE.get().ok_or("not running")?;
         let (tx_r, rx) = std::sync::mpsc::channel();
         h.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
-            let env = s.env.get().unwrap_or(Env { dark: false, inactive: false, width: 0.0, height: 0.0 });
+            let env = s.env.get().unwrap_or(Env { dark: false, inactive: false, translucent: false, width: 0.0, height: 0.0 });
             let _ = tx_r.send(f(CoreView { tree: &s.tree, overrides: &s.overrides, env }));
             false
         });
@@ -535,7 +537,7 @@ impl Inspector for RuneInspector {
         let h = crate::HANDLE.get().ok_or("not running")?;
         let (tx_r, rx) = std::sync::mpsc::channel();
         h.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
-            let env = s.env.get().unwrap_or(Env { dark: false, inactive: false, width: 0.0, height: 0.0 });
+            let env = s.env.get().unwrap_or(Env { dark: false, inactive: false, translucent: false, width: 0.0, height: 0.0 });
             let r = f(CoreEdit { tree: &mut s.tree, overrides: &mut s.overrides, env });
             let _ = tx_r.send(r);
             true
@@ -606,7 +608,7 @@ fn drawn_of(e: &Value) -> Drawn {
         // Rune lists a target only while the drawn rectangle differs from it.
         moving: flag("moving") || rect("target").is_some(),
         exiting: flag("exiting"),
-        following: None,
+        dragging: None,
     }
 }
 

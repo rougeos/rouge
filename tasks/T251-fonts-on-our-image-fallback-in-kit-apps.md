@@ -5,9 +5,10 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-23T06:17Z
+updated: 2026-12-23T14:16Z
+blocked: waiting for the owner's answer
 waiting: the owner
-preview: canvas kit/t251-font-compare: Interface font: Inter and Noto Sans (compare)
+preview: page Thai letters: with loops or without
 ---
 
 ## Goal
@@ -22,25 +23,22 @@ Two parts:
 
 ## Choice
 
-Fonts on the image, one choice of yours: what "system-ui" means for apps of other toolkits (GTK, Qt, a browser).
+Thai letters in our font: with loops, or without? Press Open Preview to see both, in menus, buttons and a paragraph.
 
-Our own apps draw in Inter. Other apps ask the system for its interface font.
+Many Thai letters start with a small circle, the loop. It is the shape taught at school, and it helps tell similar letters apart.
 
-The base system is installing the font preferences now with option 1, and changes one block if you say otherwise. Not urgent.
+- With loops: the usual choice for running text.
 
-Two things come with it either way:
+- Without: closer to Inter, and common in headings and advertising. For long text it is disputed.
 
-- text with no language draws Han characters in their Simplified Chinese forms; a Japanese, Korean or Traditional Chinese app or page gets its own forms
-- the image has no SemiBold of Noto Sans, and Chinese, Japanese and Korean have only Regular and Bold; more weights are queued on the base system's side
+We recommend with loops, because everyone reads an interface. On an ordinary display, not Retina, the loops shrink to small dots and the text looks a little softer.
 
-1. Inter first, then Noto Sans: other apps look like ours
-2. Noto Sans throughout: other apps look like other Linux desktops
+This only changes what people who read Thai see.
+
+1. With loops
+2. Without loops
 
 Lean: 1
-
-## Answer
-
-- 2026-12-22T13:05Z wrote: Why is Noto Sans in the picture at all here? I never mentioned it. Is it because Inter lacks characters? Also, we have a separate task to pick an emoji font.
 
 ## Thread
 
@@ -135,6 +133,25 @@ Lean: 1
   - One thing about Pretendard JP: it has 7,138 kanji in their Japanese forms. If it sat in the one order for everyone, Chinese text would draw its shared characters in Japanese forms, and the rest in Noto, in the same line. So it is the step used for Japanese only (chosen by language), with Chinese staying on Noto.
   - Not verified: other toolkits' apps (GTK, web pages) on the image; they pick per character the same way as far as I know, but I drew only with ours.
   - Your call: cut the Latin, or keep the files whole?
+- 2026-12-23T11:04Z owner: - No, cut the files and rename them all.
+  - How does the choice by language works? How do we know if the text is one or the other? We might need to cut the japanese variant if this results in weird behavior.
+- 2026-12-23T11:04Z agent, state: seen
+- 2026-12-23T11:05Z agent, state: reading how our renderer and the image pick a font by language, then I answer
+- 2026-12-23T11:27Z agent: Noted: all the files are cut and renamed. On the language: it can't be known for sure, so our renderer reads it from the text, one paragraph at a time.
+  - Thai letters and Korean Hangul each belong to one language. Inter Thai and Pretendard are always picked correctly.
+  - Chinese characters are shared by Chinese and Japanese, which draw some of them differently. If the paragraph has any kana (を, す), it is taken as Japanese.
+  - If it has only Chinese characters, the app's language decides when it is Chinese, Japanese or Korean. Otherwise it is taken as Simplified Chinese.
+  - So yes, Pretendard JP would give weird results:
+  - In an English app, 設定を開く is taken as Japanese and 設定 alone as Chinese. Names, places and file names are often like the second.
+  - With Noto for both, some characters change shape between two such rows, but the size and style stay the same. With Pretendard JP, the two rows would be in different fonts, and its characters are 6% narrower.
+  - If it were simply in the one order, Chinese would break too: in my picture of 请直接输入骨角海的设置, 请, 输 and 设 come from another font than the rest, because Pretendard JP lacks them.
+  - My lean: leave Pretendard JP out, and keep Japanese on Noto. In my picture its Chinese characters look like Noto's drawn slightly smaller, so little is lost, and it is 13 MB.
+  - The Korean Pretendard also contains kana. I would cut those as well, so that a Japanese sentence stays in one font.
+  - Not checked: how other toolkits' apps guess the language. The image's font settings follow the language an app declares, and pick the matching Noto.
+  - Your call: leave Pretendard JP out (my lean), or keep it for paragraphs with kana and for apps in Japanese?
+- 2026-12-23T11:37Z owner: Ok. No Pretendard JP then. Go for Noto. Ship it.
+- 2026-12-23T11:37Z agent, state: seen
+- 2026-12-23T11:37Z agent: Recorded: no Pretendard JP, Japanese on Noto. Rouge System is Inter, Inter Thai, Pretendard for Korean, then Noto, with the Thai and Korean files cut and renamed. The kit coordinator takes it from here: the decision's record, the font files and the image.
 
 ## Done when
 
@@ -246,3 +263,59 @@ Lean: 1
   - Pretendard JP 1.309: OFL, Reserved Font Name "Pretendard JP"; 13.1 MB; 7,138 Han, 11,172 Hangul, 184 kana; weight 45 to 930.
   - Asked the owner: cut the Latin or keep the files whole (my lean: whole).
 - 2026-12-23T06:17Z Commit 9c2ff1dac on kit/t251-font-compare [skip ci]: the preview registers every font file in its untracked folder, and a hidden entry draws the fallback order (branch scaffolding).
+- 2026-12-23T11:05Z The owner, 2026-12-23T11:04Z, in the thread: "No, cut the files and rename them all. How does the choice by language works? How do we know if the text is one or the other? We might need to cut the japanese variant if this results in weird behavior."
+  - Settled: the Thai, Korean and Japanese files are cut to the characters Inter lacks, and every cut file takes a name of ours.
+  - Open: Pretendard JP. The owner may drop it, depending on how the language of a text is known. Reading how our renderer and the image choose, before answering.
+- 2026-12-23T11:27Z How the language of a text is known, read in the renderer's source at the branch's pin (cb0f6aa; main's newer pin not read), and posted to the owner.
+  - By paragraph: kana means Japanese, Hangul Korean, Bopomofo Traditional Chinese. Han alone takes the app's language if it is Chinese, Japanese or Korean, else Simplified Chinese.
+  - A font the app registers itself joins the Han fallback whatever the language: with Pretendard JP registered, a line of only kanji was drawn in it in an English app (picture). So a Japanese file could not simply be registered beside Inter.
+  - Pretendard JP's kanji and kana are 0.938 em wide, Noto Sans JP's 1 em. It lacks 请, 输 and 设, so a Chinese sentence mixes two fonts when it comes first (picture).
+  - The Korean Pretendard has 184 kana: characters Inter lacks, so the cut must name Hangul and not only "what Inter lacks".
+  - Asked the owner: leave Pretendard JP out (my lean) or keep it for Japanese only.
+  - Pending: the same lines drawn with only Inter registered, queued behind other builds on the Mac's shared lock.
+- 2026-12-23T11:31Z The canvas fix for panning when zoomed (T674, from main) is on kit/t251-font-compare: 3a35ec7cd [skip ci]. Type check passes. No preview window was open; the next Open Preview has it.
+- 2026-12-23T11:37Z The owner, 2026-12-23T11:37Z, in the thread: "Ok. No Pretendard JP then. Go for Noto. Ship it."
+  - Settled: no Pretendard JP; Japanese is drawn in Noto.
+  - The whole choice, with the owner's words of 06:07Z, 06:11Z and 11:04Z: one name, Rouge System, meaning Inter, then Inter Thai for Thai, then Pretendard for Korean, then Noto for everything else. The Thai and Korean files are cut to what Inter lacks and take names of ours.
+  - It follows that the Korean file keeps no kana, so that a Japanese sentence stays in one font (said to the owner before this answer).
+  - Not chosen yet: the names of the two cut files, and Inter Thai's looped or loopless letters (my pictures drew the looped file).
+  - The design round is over. The decision's record, the font files and the image's elements are the coordinator's; nothing on this branch lands as it is.
+- 2026-12-23T11:38Z Commit fd5c2a0c0 on kit/t251-font-compare [skip ci]: a hidden entry with the characters Chinese and Japanese share. The clean picture with only Inter registered was not drawn: it waited on the Mac's build lock, and the owner decided first.
+- 2026-12-23T11:59Z The decision is recorded as D232, on main.
+  - Now being built: the two cut and renamed files with the script that makes them, the order in our apps, and the same name for other toolkits' apps through the base system.
+  - One small choice still to come to the owner, with a picture: Thai letters with loops or without.
+- 2026-12-23T11:59Z started
+- 2026-12-23T11:59Z The coordinator, 2026-12-23T11:59Z: the decision is recorded as D232, and the building starts on a new branch from main, kit/t251-rouge-system.
+  - 1: a script that cuts the Thai and Korean files, and the results with their licenses and hashes (Thai is not committed until the owner has chosen its form).
+  - 2: a picture of Inter Thai with loops and without, for the owner.
+  - 3: the order in our apps, each file read only when its script appears, with memory and start time before and after.
+  - 4: a proposed change to the image's font preferences, as a patch in the report.
+- 2026-12-23T12:07Z Building, first findings on kit/t251-rouge-system.
+  - The cutting script (kit/fonts/cut.py) is written; it waits for fonttools behind the short-job lock of the build machines.
+  - Registering a Thai file beside Inter is not enough at main's renderer pin: our controls kept the Mac's own Thai font. The order in our apps has to be written first; the picture for the owner follows it.
+  - On loops, public guidance: looped letters are the usual choice for running text, loopless for headings and advertising, and loopless body text is disputed (https://en.wikipedia.org/wiki/Thai_typography). The same page says Apple used a loopless face for the interface of iOS 7 in 2013 and went back after complaints. A reading study in Bangkok in 2024 found younger readers prefer loopless at small sizes, and every age finds looped more legible (https://atypi.org/?p=34632).
+- 2026-12-23T12:16Z The order in our apps is written, on kit/t251-rouge-system (fc5c0c17a), not yet built.
+  - Thai's and Hangul's files are named to the renderer as those scripts' own fallbacks, after Inter and before the system's fonts. A file is mapped when a text to draw first holds its script, before that text is laid out.
+  - The font probe now takes our own files as candidates, so the face is asserted pixel for pixel; the first-frame check adds Korean.
+  - One job is queued on the build machine (20261223-121554-9fb3, ninth in line): it builds, makes the cut files twice with fonttools 4.69.1 from the releases' recorded hashes, asserts the faces with the image's fonts, measures memory and start, and draws the picture of the two Thai forms.
+- 2026-12-23T12:26Z The cut files are made, on a build machine, with fonttools 4.69.1. Two runs give the same bytes for each.
+  - Korean: 11,225 characters, Hangul only; 5,641,644 bytes from 6,739,336. SHA-256 cd7dfb522b9fe9575dd6b44584f41759caca07d8dc13d3d4aa04a054d86614db. Committed with its license text on kit/t251-rouge-system.
+  - Thai: 88 characters each. With loops 61,600 bytes (df99e2e2cb808e5f37fa27ac6176cbe42776b740b0b14e94e4c413c1ae43bb7d), without 41,668 (eeeda72ffbb5c2c2059b57277a9e75a0b32d8c85accc21d138463f7f27f168ae). Neither is committed.
+  - Checked against the releases, character by character: outlines, widths, variations and line metrics are the same. No name record holds a name of the source's; the license text does.
+  - Two jobs wait on the build machine: the faces, the memory and the picture of the two Thai forms; then the image's rules and which of our pictures change.
+- 2026-12-23T12:38Z The Korean file and the per-script order are checked on the Linux build machine.
+  - Faces, by pixels, with the image's own fonts present: Korean in Rouge System Korean, Thai in the Thai file given (both forms), at 400, 500 and 600.
+  - Latin only, 15 starts each: 31 ms without the script files and 30 with; 156.7 and 156.4 MB. No script file is opened before its script is drawn.
+  - 504 of our pictures are the same with and without. None of them has Thai or Korean text.
+  - The picture of the two Thai forms failed (a fault of my job's script) and is to be made again. The build machine takes no new run for now: 14 GB free, 15 wanted, part of it my scratch. Asked the coordinator.
+- 2026-12-23T13:25Z The picture of the two Thai forms is made, with the Linux renderer, and sent to the coordinator. It shows a sidebar, a menu, buttons and a paragraph at 13 pt, light and dark, at scale 1 and 2.
+  - At scale 2 the loops are clear. At scale 1 they shrink to small dots, and the text without loops is crisper.
+  - The image's rules, over its full set of fonts: system-ui gives Inter, then our Thai and Korean; the other families' answers are unchanged.
+  - A fault found in them: system-ui in Japanese and Chinese gives the Korean Han forms, today and with the first patch. Corrected in the patch; its check is in the build machine's line.
+- 2026-12-23T13:28Z asked: Thai letters in our font: with loops, or without? Press Open Preview to see both, in menus, buttons and a paragraph. Many Thai letters start with a small circle, the loop. It is the shape taught at school, and it helps tell similar letters apart. - With loops: the usual choice for running text. - Without: closer to Inter, and common in headings and advertising. For long text it is disputed. We recommend with loops, because everyone reads an interface. On an ordinary display, not Retina, the loops shrink to small dots and the text looks a little softer. This only changes what people who read Thai see. (1: With loops; 2: Without loops)
+- 2026-12-23T13:29Z preview: page Thai letters: with loops or without
+- 2026-12-23T14:16Z The image's rules are checked over its full set of fonts, with the correction.
+  - system-ui and Rouge System give Inter, our Thai and Korean, then Noto. Japanese and Chinese get their own Han forms; Arabic, Hebrew and Devanagari get Noto Sans. The other families are unchanged.
+  - Checked with fontconfig 2.17.0; the image has 2.18.4. The image's own font test was not run.
+  - The patch is with the coordinator. It waits for the owner's choice of the Thai letters.
+  - With Korean on screen, the renderer still opens the system's Han fonts (38.6 MB read) though ours are drawn. It did so before this change. Proposed as a task of its own.

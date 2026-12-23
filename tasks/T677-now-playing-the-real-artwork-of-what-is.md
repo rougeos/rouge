@@ -1,0 +1,134 @@
+---
+id: T677
+title: Now playing: the real artwork of what is playing
+status: in-progress
+owner: t194-overlays
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T14:26Z
+---
+
+## Goal
+
+The owner, 2026-12-23, on the now-playing round (T555): "It's not acceptable to have no artwork support. We will need this, even if it requires forking low level linux stuff. Check with the os coordinator if needed." And: "When there's actually no artwork (even after we support it), let's keep the color gradients we had before, generated from a hash of the song name or something."
+
+The bar shows the picture of what is playing, whatever the player names: a file of its own, a web address, or a picture inside the message.
+
+The bar itself never fetches or decodes anything. A small program finds and bounds the picture and hands it to the confined decoder that Quick Look and thumbnails use (T640).
+
+## Done when
+
+- [x] A design accepted by the kit and OS coordinators, read by both outside readers
+- [ ] The artwork of a sandboxed player and of a web address shown in the bar, the gradient when there is none; the turn from one song to the next judged by the owner in the canvas
+- [ ] Checks: each kind of address, links and pipes, slow and endless answers, redirects to this machine, a header that lies about its size, no sandbox, no player's network
+- [ ] Tried with a real player on the image; landed
+
+## Log
+
+- 2026-12-23T07:23Z The design is written: kit/docs/proposals/now-playing-artwork.md on kit/t677-artwork [skip ci], for the coordinators and then the outside readers. Settled in it since the plan:
+  - One run of the program for one picture, started by a socket, so the service manager holds the time and the memory over the fetch and the decoder together.
+  - A start limit for each player, and an address that gives nothing never removes a picture that is right.
+  - https only and no local address in the first version, with the reason written as a known limit.
+  - Also refused: an address on a network this machine is directly on, since a device at home can have a public IPv6 address.
+  - Nothing is built.
+- 2026-12-23T07:24Z OS coordinator: the design's unit is agreed, with one requirement: the process that talks to the web is separate and closes itself off from the person's files (Landlock) before it reads anything
+  - I read on the lab PC which artwork addresses real players give
+- 2026-12-23T07:26Z The design now holds the OS coordinator's requirements, and is ready for the outside readers.
+  - The web part is a process of its own, closed in before it reads a byte from the network.
+  - Found on the way: Landlock keeps a process off a socket named by its path only from its 9th version (the kernel's documentation), so alone it would leave the session's bus open to a hijacked web client. It also sets a system-call filter on itself, and the name is looked up outside it.
+- 2026-12-23T07:29Z Both outside readers are reading the design (at c7505404a). The text has since been tightened in one place, d865bb4a6: Landlock holds the web client to TCP port 443 and to no socket of the account, since the image's kernel has version 12. Their findings are checked against that one.
+- 2026-12-23T07:30Z The first outside reader has answered on the design; the second is still reading.
+  - Its strongest point: the trusted parent opens the approved connection and hands the confined web client the connected socket, so the client can open no connection of its own. It agrees with refusing every local address.
+- 2026-12-23T07:31Z The first outside reader has answered. Its strongest finding holds, and the design was wrong there:
+  - It took a player with no sandbox file under its root as unsandboxed, and gave it the network. On our image a sandboxed app speaks on the bus through a proxy process, and only its control group names it (os/docs/service.md).
+  - New rule: only a player positively known gets files or the network; any other gets the picture inside its message, or the gradient.
+  - The parent will also open the connection and hand it over, so a hijacked web client can reach nothing but that one server. libcurl's documentation allows it.
+  - The rewrite waits for the second reader.
+- 2026-12-23T07:31Z The first outside reader found a real mistake: a player with no sandbox file under its root was taken as unsandboxed, but on our image a sandboxed app reaches the bus through a proxy process.
+  - New rule: a player is known by its control group; any other may give only a picture inside its message, no file and no web address.
+- 2026-12-23T07:31Z Both outside readers have answered, and they agree on the main changes. The design is being rewritten; nothing is built.
+  - Taken: the parent opens the connection, the web client may open none; only public addresses, on the default route; any doubt about who the player is means only a picture inside the message.
+  - The most serious new point: a sandboxed app could replace its own data folder with a link into the person's files. The walk to the folder follows no link, and this gets its own check.
+- 2026-12-23T07:33Z Real players read on the test machine by the OS coordinator: Firefox and Chromium name a file in their own folder, mpv a cover beside the song, none a web address. So files come first in the building, the web after.
+  - Before any of it shows, T680: our rules refuse the player names that Spotify, Firefox, Chromium, VLC and mpv use, so the desktop sees no player from them today.
+- 2026-12-23T07:33Z OS coordinator: the readings on real players are made and sent (Firefox and Chromium: a file they write themselves; mpv: a file beside the song; none gave a web address)
+  - Today's rules hide these players from the desktop altogether: the owner's to rule, T680
+- 2026-12-23T07:33Z The design is rewritten after both outside readers and the readings with real players on the image; the commit is 7022daaf3 on kit/t677-artwork.
+  - Only a sandboxed app that is positively known may name a file or a web address; anything else sends the picture in its message or gets the gradient.
+  - The connection is opened outside the web client, which may then open nothing.
+  - No link is followed on the way to an app's own folder.
+  - Seen with real players: two browsers write a page's picture to a file of their own, and it can come 2 seconds late.
+  - Known limits of a first version: a cover beside the song and a media server at home show gradients.
+  - T680 comes first for a person: today the image's rules keep real browsers and players off the bar altogether.
+  - Nothing is built; the kit coordinator reads it next.
+- 2026-12-23T07:34Z The design is accepted at 7022daaf3 after both outside readers (kit/docs/proposals/now-playing-artwork.md on kit/t677-artwork).
+  - It is built in two steps: pictures from a player's own files and inside its message first, which is what Firefox and Chromium use; web addresses second.
+  - Both outside readers read the code before each step lands.
+- 2026-12-23T07:34Z checked: A design accepted by the kit and OS coordinators, read by both outside readers
+- 2026-12-23T07:48Z Step 1 is written and pushed (kit/t677-artwork, 0b81ba542). None of it has been compiled yet: its first remote run is last of 8 in the line for the machine's two slots.
+  - The program (kit/system/artwork) finds a player's picture, bounds it and hands it to T675's decoder, with no new crate. Its checks stand in for the decoder and for the control groups, which a check cannot make.
+  - The helper has player.artwork, asked for only while the app says that it watches it, within the design's limits.
+  - The package gives the pixels, and player.current numbers its song (track), so that a picture is never shown with another song. Type check clean.
+  - What the unit must hold is sent to the OS coordinator.
+  - Waiting on: a slot of the remote machine.
+- 2026-12-23T08:00Z The canvas entry for the turn between songs is written and drawn off-screen (a local draft, from T555's branch). It is not ready for the owner.
+  - What it shows: the last picture stays 300 ms at most, so that the next one turns in once; past that the song's colors turn in, and its picture fades in over them. Controls for both times.
+  - It waits for T642 on main: a picture went missing in my own drawing, which is T672's fault, fixed on T642's branch.
+  - Not seen yet: the motion itself.
+  - Step 1 is still waiting for a slot of the remote machine (place 6).
+- 2026-12-23T08:15Z First remote run of step 1 (x86_64, at 0b81ba542): it compiles with no warning.
+  - Passed: the unit tests (13 of the program, 38 of the helper), the player's checks, the licence list.
+  - Not shown: the program's own checks stopped before the first one, a fault of the script's reader (it lost the second of two lines that came together); fixed. The package's tests ran, but my filter hid their result.
+  - Next: the run again at the head with both put right, after T689's tests.
+- 2026-12-23T08:32Z main is merged in (T660 landed); the head is 3a64fbade, the program and the package unchanged by it.
+  - Second remote run started at 08:32Z at that head, in the line: all the checks, the package's tests shown this time, and a real status at the end.
+- 2026-12-23T08:48Z Second remote run (3a64fbade, x86_64): 89 of 91 of the program's checks pass: the doubts about who a player is, the decoder's bad answers, the bounds in time, the helper's asking and its limits, 0 wakeups at rest.
+  - Failed: a file in the app's data folder and one in its runtime folder. The checks' stand-in Home was under /tmp, which the program takes for the app's own /tmp, as it should. The refusals in those two folders are therefore not shown either.
+  - The setup is corrected and 4 checks added (c62fe700b); a third run is in the line.
+  - Also failed: a test of T660's, on main, that counts wakeups at rest (13 in 2 s, at most 6 allowed; 1 in its first run). The cause is being measured in the same run.
+- 2026-12-23T09:21Z Step 1's checks pass (run of c62fe700b, x86_64): 95 of 95 of the program's and the helper's asking, the unit tests (13 and 38), the player's checks, the licence list.
+  - Now shown: a file is given from each of the app's three folders, and refused through a link, from above it, or with the folder replaced by a link; the three give again after.
+  - Not shown: aarch64; a real sandboxed player, the base's decoder and the unit's limits, which need the image; a file on another mount, or one cut short while read (by reading only).
+  - Next: the code to both outside readers, through the coordinator. Head 4 lines of the design note later, no code changed.
+- 2026-12-23T09:34Z Step 1's code (895bff6d3) read whole by the coordinator and by both outside readers.
+  - Who a player is, and the folders: no way out found. One of the two readers declined that part.
+  - Found by both: an answer does not say which song it is of, so a picture could be kept under the wrong song. To be fixed before it lands, with a check seen failing first.
+  - Eight smaller fixes and three better tests go in the same round; what is not changed is in the message to the agent, with why.
+  - Next: one round of fixes, one remote job, the changed parts read again, then a kit run.
+- 2026-12-23T09:34Z Step 1's code was read by the coordinator and both outside readers at 895bff6d3; one of the two declined the part on security. No way out of the folders found, nobody taken for another.
+  - One round of ten fixes asked for. The first matters most: the answer does not say which song it is of, so a picture could be shown and kept under another song.
+  - Fixes 2, 3, 4 and 8 touch what is on main and come first, in commits of their own.
+- 2026-12-23T09:46Z The round of fixes after the two outside readers is written and pushed (86a4c3149), not built yet: its one remote job waits in the line.
+  - A picture is now tied to its song. The request carries a digest of the song and one of its picture's address; the program compares them with what the player says when it reads it, before anything is opened, and answers 'changed' if they differ.
+  - Items 2, 3, 4 and 8, which touch what is on main, are four commits of their own, before the rest.
+  - The job also builds the sources of 895bff6d3 and runs the new song checks on them, where they must fail.
+  - Left as it is, on the coordinator's word: a full read of the player that lands after a newer change shows the older song until the read that follows it, some milliseconds later. It was so before this work.
+- 2026-12-23T10:18Z Correction: the remote runs of step 1 (0b81ba542, 3a64fbade, c62fe700b) were on aarch64, not x86_64 as written above. The build machine is arm64 only.
+  - So the checks have not run on x86_64 yet; the kit run before landing is the first that can show it.
+- 2026-12-23T10:21Z The round's first job (86a4c3149, on aarch64): all of the artwork checks pass, 59 unit tests, the licences, the package. On the sources before the round the three song checks fail, as they must: another song's picture was shown, and kept.
+  - The job is red all the same. The check of a bus nobody can follow got no line, and the player's other checks did not run after it. The likely cause is the check's own bus, which let no answer through; fixed in 113d4942a and in the line to run.
+  - Found on the way, not touched, and on main too: with a bus that takes the connection and never answers, the helper waits without a limit and stays after its app has gone.
+- 2026-12-23T10:22Z The coordinator read the whole round of fixes: accepted, with one addition.
+  - A cover is now only ever that of the song it was asked for. On the old code, song B's cover could show under song A.
+  - Addition: a player whose change signal does not match its own answer is read once more, or it would never have a cover.
+  - Then a run on both architectures and one outside reader for that part.
+- 2026-12-23T10:26Z The coordinator read all ten fixes and accepted them, with one gap: after 'changed', a player whose signals never say what its answers say would have had no picture for good.
+  - Closed: with no word from the player in a second, it is read whole and asked once more; the next mismatch is final until the player itself says another song. Unit tests and four checks, one with a player whose signal leaves the track's id out.
+  - Head 9dd15a536, main merged in. Its Rust is not compiled yet: the hosted run, on both architectures, is the first.
+  - A bus that never answers is a task of its own, T719, after this lands.
+- 2026-12-23T10:37Z The outside reader's eleven points on the song and its picture, ruled on by the coordinator: seven fixed here (411aef351), two go to T719, two are left.
+  - A file is held to its song once more after its picture is decoded: a player may write the next song's picture into the one file it keeps.
+  - The read after a mismatch is always one begun after it. Another player shown by that read has its own second and its own try.
+  - A signal that says the same as the player's last one takes nothing from what was read since, so nothing flickers. One exception of mine: if the title is another by then, the player has come back to that song, and the signal counts.
+  - A song is told from another by all that is said of it for its position too, the artist now included.
+  - Not compiled yet. A job builds it, runs its checks, and breaks it on purpose in seven ways that the checks must catch.
+- 2026-12-23T10:58Z The checks of fixes 4 and 8 are seen failing on the helper before the round (job on aarch64), and only they: 39 others pass there.
+  - On that helper, with a bus nobody can follow, a watch of the artwork and a write get no answer.
+  - A player's error went to the log with its color code, and with a line of its own that reads as the helper's.
+  - The same job confirms the cause of the red check: the test's bus now refuses the subscription alone, and lets the greeting through.
+- 2026-12-23T11:06Z The outside reader's points are fixed and checked: 62 unit tests, 116 artwork checks and 41 of the player's pass on aarch64.
+  - The code was broken on purpose in seven ways, and the checks caught each. Without the second look after the decoding, one song's picture is given for another when a player keeps one file.
+  - The final head is a2d3c8563, with today's main; the coordinator starts the last run on both architectures.
+  - The hosted run on the head before it is green on arm64; its x86_64 half is still going.
+- 2026-12-23T12:46Z The helper and the source are on main. The next step waits: the player helper's start (T719) and the late end (T793) go first, on the same files, and both are in line for the build machine.
+- 2026-12-23T14:26Z The real artwork is on main. What is left: its later steps, which wait for T825 (the app behind a player), whose hosted run 51351906819 is going.

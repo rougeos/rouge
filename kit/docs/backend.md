@@ -108,7 +108,7 @@ given in `KIT_INSPECT`, answered with `{"ok": …}` or `{"error": "…"}`.
 | `{"op":"busy"}` | The window's busy state: whether the app is answering, since when it has not, and each period past the limit (docs/threads.md, "Busy state"); `watcher`: whether the watchdog is parked (nothing to watch) and how often it has been woken. Answered without the interface thread. |
 | `{"op":"scroll","id":S,"y":N[,"glide":MS]}` | Scrolls the scroll area or list with this id to `y` points from its top, at once or gliding over about `glide` milliseconds, as a fling does. |
 | `{"op":"drags"}` | The delay of the recent drags, from each pointer input to the frame that showed it, with its stages (docs/protocol.md, "Drag delay"). Read only, recorded always, answered off the interface thread. |
-| `{"op":"window"}` | The window as the platform has it: `titleBar`, `shown` or `hidden` as the app asked; `frameless`, whether that changed the window here (macOS; false elsewhere for now); `controls`, the frames of the window's own controls over the content, `[x, y, width, height]` in window points from the start (macOS's three buttons; none under a title bar of the platform's, in full screen or elsewhere), read from the platform itself; `fullScreen`. |
+| `{"op":"window"}` | The window as the platform has it: `titleBar`, `shown` or `hidden` as the app asked; `frameless`, whether that changed the window here (macOS; false elsewhere for now); `controls`, the frames of the window's own controls over the content, `[x, y, width, height]` in window points from the start (macOS's three buttons; none under a title bar of the platform's, in full screen or elsewhere), read from the platform itself; `fullScreen`; `material`, on our compositor the window's material as last told (`rects`, `drawn`, the compositor's answer, and `opaque`, the region the window declared), null where nothing is asked ([protocol.md](protocol.md), "The window's material"). |
 | `{"op":"unsettled"}` | Every element drawn in the last frame that is not at rest: entering, leaving, or with any change playing (one drawn invisible or of no size is left out: it shows nothing). Each with `id` (else the backend's key), `path`, `opacity` as drawn, `bounds`, and `target` when it differs. The first-frame checks sample it (`tests/lib/frames.py`). |
 
 **In an app of shell surfaces** ([shell-surfaces.md](shell-surfaces.md), T543), the requests
@@ -277,8 +277,13 @@ On every element it builds, the backend still sets (`src/motion.rs`, from
 - No transition unless the element has an `enter` or `exit` style (presence is opt-in); then
   `Transition::asymmetric(enter or identity, exit or identity)` with
   `transition_motion(enter curve or INSTANT, exit curve or INSTANT)`. The default enter and
-  exit curves are the design's dialog curves, as tweens; a `presence` style (ease-in, linear)
+  exit curves are the standard's Appear, as springs; a `presence` style (ease-in, linear)
   is played as the exact tween (`rune::Curve::tween` with `Easing::cubic`).
+- `enter_delay(seconds)` for an entrance that waits (the core's `Plan::enter_delay`).
+- The curves and the delay again on the scroll bar's wrapper of a scrolling element
+  (`motion::presence_timing`): the wrapper takes the element's transition from it, but neither of
+  these. Until 2026-12-23 a scroll area appeared and left on the renderer's own 0.3 s spring,
+  whatever its classes said.
 - `roll-up` and `roll-down` are `Transition::roll(Edge::Bottom)` and `roll(Edge::Top)` with our
   own fade windows (`paint.rs`: the removal's `opacity_window` (0.0, 0.7), the insertion's
   (0.3, 1.0), in place of the renderer's (0.30, 1.0) and (0.45, 1.0), which had the leaving digit

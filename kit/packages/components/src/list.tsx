@@ -19,6 +19,7 @@ import { type ControlSize, DEFAULT_SIZE, labelStyle, useMetrics } from "./scale.
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
 import { ROW_INKS, rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
+import { useSidebarEnds } from "./sidebar-ends.ts";
 import { t, type Text } from "@rouge-kit/intl";
 
 //
@@ -88,7 +89,8 @@ export interface ListProps {
   readonly label: Text;
   readonly items: readonly ListItem[];
   readonly selectionMode?: SelectionMode;
-  /** The selected items' ids (controlled). */
+  /** The selected items' ids (controlled). The arrows go on from the row last clicked or moved to
+   *  while it is selected, else from the last one here. */
   readonly selected?: readonly string[];
   readonly defaultSelected?: readonly string[];
   readonly size?: ControlSize;
@@ -111,6 +113,10 @@ export interface ListProps {
   /** When its rows fit, a drag still stretches the list and springs it back (`bounce-always-y` on
    *  its rows). Off by default: a list with nothing to scroll does not move. */
   readonly shouldBounce?: boolean;
+  /** The list is a window's sidebar (conversations, mailboxes), beside the content: its rows fade
+   *  out at its ends, and the room under the last row and the scroll bar's ends are the Sidebar's
+   *  (sidebar-ends.ts). */
+  readonly isInSidebar?: boolean;
   /** The list takes the keyboard focus as it appears, as a field's `shouldAutoFocus` does: in
    *  the window's first frame or mounted later, the first element that asks, only when nothing in
    *  the window has the focus, never inside an `ignoresAutoFocus` container (a canvas entry). The
@@ -175,7 +181,7 @@ const Empty = tiwi.text`
 
 // The rows start 3 pt in from the list's ends (a content inset, py-[3px]), and the scroll bar's
 // knob at rest is level with the first row and the last (the bar follows a list's content inset;
-// T128).
+// T128). In a sidebar the rows fade toward both ends, as the Sidebar's do (T691).
 const Scroller = tiwi(TemplateList<Rec>)`
   grow
   min-h-0
@@ -184,6 +190,7 @@ const Scroller = tiwi(TemplateList<Rec>)`
 
   ${{
     bounce: "bounce-always-y",
+    fade: "scroll-fade",
   }}
 `;
 
@@ -533,8 +540,8 @@ export const List: FC<ListProps> = props => {
   const {
     label, items, selectionMode = "single", selected, defaultSelected, size = DEFAULT_SIZE, rowHeight: rowHeightGiven,
     isAlternating = false, accessoryPlacement = "center", reveal, contentKey, look: ownLook = "fill",
-    emptyText = t`No Items`, shouldBounce = false, shouldAutoFocus, focusRing = "row", forceState, className, testID = "list",
-    onSelectionChange,
+    emptyText = t`No Items`, shouldBounce = false, isInSidebar = false, shouldAutoFocus, focusRing = "row", forceState, className,
+    testID = "list", onSelectionChange,
   } = props;
   const forced = useForced(forceState);
   const m = useMetrics(size);
@@ -583,6 +590,7 @@ export const List: FC<ListProps> = props => {
     return out;
   }, [items, order, s.state.selected, s.state.cursor, family, look, isAlternating]);
 
+  const ends = useSidebarEnds();
   const titleText = { size: m.text, lh: m.line };
   // 12 pt text sits high in its line: lowered as the small controls' labels are (scale.ts `lower`).
   const lower = isTwoLine ? undefined : labelStyle(m);
@@ -633,6 +641,8 @@ export const List: FC<ListProps> = props => {
             listRef={s.listRef}
             initialScroll={shown !== undefined ? { row: shown } : undefined}
             $bounce={shouldBounce}
+            $fade={isInSidebar}
+            style={isInSidebar ? ends : undefined}
             testID={`${testID}-list`}
             row={(r) => (
               <RowFrame role="none" style={{ h: rowHeight }}>

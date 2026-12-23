@@ -50,13 +50,14 @@
 //! - A process that `flatpak-spawn --host` started outside its sandbox runs
 //!   as the user's own, and is one.
 //! - **A sandbox is known only from its scope's name.** Flatpak puts an app
-//!   in its scope through the user's service manager; when it cannot reach
-//!   that manager, it says "Failed to run in transient scope" and runs the
-//!   app in the control group of whoever started it (seen on our image on
-//!   2026-12-19, T213). Such an app is then [`Sandbox::None`]: the person's
-//!   own. Only the person, or what runs as them unsandboxed, starts `flatpak
-//!   run`, so this gives nothing they did not have; it is one more reason
-//!   that a sandbox may only take rights away.
+//!   in its scope through the user's service manager. Our Flatpak does not
+//!   start an app that got none (T686; upstream's runs it in the control
+//!   group of whoever started it, seen on 2026-12-19, T213). A sandbox
+//!   without a scope is [`Sandbox::None`], the person's own: `flatpak
+//!   build`, or a Flatpak the person brought themselves. Only the person, or
+//!   what runs as them unsandboxed, starts those, so this gives nothing they
+//!   did not have; it is one more reason that a sandbox may only take rights
+//!   away.
 //! - A person's rootless container into which a service's socket is shared
 //!   runs as that person (its user namespace maps them to themselves) and
 //!   is [`Sandbox::None`]; a process of a subordinate ID is refused (no slice

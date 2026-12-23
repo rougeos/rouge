@@ -119,6 +119,8 @@ fn rejects_bad_batches() {
 fn encodes_events_as_the_interface_reads_them() {
     let v = |e: Event| serde_json::from_str::<Value>(&e.encode()).unwrap();
     assert_eq!(v(Event::Press { id: 4, mods: Default::default() }), json!({"t": "press", "id": 4}));
+    let held = Event::Key { key: " ".into(), shift: false, cmd: false, alt: false, ctrl: false, repeat: true };
+    assert_eq!(v(held), json!({"t": "key", "key": " ", "shift": false, "cmd": false, "alt": false, "ctrl": false, "repeat": true}));
     let mods = kit_core::protocol::PressMods { shift: true, cmd: true, alt: false, count: 1 };
     assert_eq!(v(Event::Press { id: 4, mods }), json!({"t": "press", "id": 4, "shift": true, "cmd": true}));
     assert_eq!(v(Event::Row { id: 2, key: "k".into(), action: 1, mods }), json!({"t": "row", "id": 2, "key": "k", "action": 1, "shift": true, "cmd": true}));
@@ -141,6 +143,8 @@ fn encodes_events_as_the_interface_reads_them() {
     assert_eq!(v(Event::Closed), json!({"t": "closed"}));
     assert_eq!(v(Event::WindowClosed), json!({"t": "windowclosed"}));
     assert_eq!(v(Event::Launch(kit_core::launch::Launch::Activate)), json!({"t": "launch", "kind": "activate"}));
+    assert_eq!(v(Event::ActivationToken { req: 3, token: Some("t".into()) }), json!({"t": "activationtoken", "req": 3, "token": "t"}));
+    assert_eq!(v(Event::ActivationToken { req: 4, token: None }), json!({"t": "activationtoken", "req": 4}));
     assert_eq!(v(Event::Launch(kit_core::launch::Launch::Open { paths: vec!["/a".into()] })), json!({"t": "launch", "kind": "open", "paths": ["/a"]}));
 }
 
@@ -158,6 +162,8 @@ fn decodes_requests() {
     assert_eq!(Request::decode(r#"{"op":"window","open":true}"#).unwrap(), Request::Window { open: true });
     assert_eq!(Request::decode(r#"{"op":"window","open":false}"#).unwrap(), Request::Window { open: false });
     assert!(Request::decode(r#"{"op":"window"}"#).is_err());
+    assert_eq!(Request::decode(r#"{"op":"activationToken","req":3}"#).unwrap(), Request::ActivationToken { req: 3 });
+    assert!(Request::decode(r#"{"op":"activationToken"}"#).is_err());
     assert!(Request::decode(r#"{"op":"nope"}"#).is_err());
     assert!(Request::decode(r#"{"op":"scrolling","mode":"own"}"#).is_err());
     assert_eq!(Request::decode(r#"{"op":"launch","launch":"native"}"#).unwrap(), Request::Launch { launch: GlideLaunch::Native });

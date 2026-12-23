@@ -16,7 +16,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 FIELD_LINE = float(re.search(r"regular: \{[^}]*\bline: ([\d.]+)", open(os.path.join(KIT, "packages", "components", "src", "scale.ts")).read()).group(1))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
-from kitapp import App, Others, bar_grab, blurred, find, centre, pointer, window_rect  # noqa: E402
+from kitapp import App, Others, bar_grab, blurred, find, centre, pointer, window_rect, send_input  # noqa: E402
 from behaviour import check, not_judged, key, typed, click, node, walk, focused, modclick, chord, in_view, bounds, failures, item_rows, MENU_ROW, wait_for, out  # noqa: E402
 import rings  # noqa: E402
 
@@ -695,7 +695,9 @@ def header_checks(a):
           {"knob": top, "first_row_top": first_top, "header": hb[3]})
     check("messages.thread-bar-ends-with-last-row", end is not None and last_end is not None and abs(end[1] - last_end) <= 1.5,
           {"knob": end, "last_row_end": last_end, "list": lb[3]})
-    # The conversation list: a plain List, rows 3 pt in from its ends.
+    # The conversation list is the window's sidebar (List's isInSidebar, T691): its first row 3 pt
+    # under its top, as in any List; its last row's bottom on the content card's bottom line, the
+    # toolbar inset (8) above the list's own; and its bar 2 pt inside both, as the Sidebar's (T298).
     lb = bounds(a, "messages-list-list")
     top = knob_at(a, "messages-list-list", "top")
     opts = sorted((o for o in walk(node(a, "messages-list")) if o.get("role") == "option" and o.get("bounds")), key=lambda o: o["bounds"][1])
@@ -703,10 +705,11 @@ def header_checks(a):
     end = knob_at(a, "messages-list-list", "end")
     opts = sorted((o for o in walk(node(a, "messages-list")) if o.get("role") == "option" and o.get("bounds")), key=lambda o: o["bounds"][1])
     last_end = opts[-1]["bounds"][1] + opts[-1]["bounds"][3] - lb[1] if opts else None
-    check("list.bar-starts-with-first-row", top is not None and first_top is not None and abs(first_top - 3) < 0.5 and abs(top[0] - first_top) <= 1,
+    card_end = cb[1] + cb[3] - lb[1]
+    check("list.bar-starts-inside-the-list", top is not None and first_top is not None and abs(first_top - 3) < 0.5 and abs(top[0] - 2) <= 0.5,
           {"knob": top, "first_row_top": first_top})
-    check("list.bar-ends-with-last-row", end is not None and last_end is not None and abs(lb[3] - last_end - 3) < 0.5 and abs(end[1] - last_end) <= 1.5,
-          {"knob": end, "last_row_end": last_end, "list": lb[3]})
+    check("list.bar-ends-inside-the-card", end is not None and last_end is not None and abs(last_end - card_end) < 0.5 and abs(lb[3] - last_end - 8) < 0.5
+          and abs(end[1] - (card_end - 2)) <= 0.5, {"knob": end, "last_row_end": last_end, "card_end": card_end, "list": lb[3]})
     a.inspect.call("scroll", id="messages-list-list", y=0)
     a.inspect.idle(5)
 
@@ -1100,7 +1103,7 @@ def materials_checks(a):
     """The Materials desktop example (materials/materialsDesktop.tsx): windows move by their title bars,
     with real pointer input; the window pressed comes to the front; a drag ends where the pointer
     took it, never past it, also when the app answers each move late (T115)."""
-    from kitapp import window_rect, SESSION
+    from kitapp import window_rect
 
     def place(id):
         return bounds(a, f"mat-desk-{id}")
@@ -1121,8 +1124,7 @@ def materials_checks(a):
         return int(o["x"] + b[0] + b[2] * (0.5 if id == "files" else 0.85)), int(o["y"] + b[1] + 4)
 
     def raw(*cmd):
-        with open(os.path.join(SESSION, "vinput"), "w") as f:
-            f.write(" ".join(str(c) for c in cmd) + "\n")
+        send_input(" ".join(str(c) for c in cmd) + "\n")
 
     def drag(id, by, steps=12, pause=0.016):
         """Presses `id`'s title bar, moves by `by` in `steps`, releases; the frames drawn meanwhile."""
@@ -1314,6 +1316,59 @@ def materials_checks(a):
         time.sleep(0.1)
         end = place("messages")
     check("materials.follow-lands", end[0] == start[0] + 120 and end[1] == start[1], [start, end])
+    # Pressed again at once, the app 40 ms late on each input. The window holds a press until the
+    # app has answered what came before it (backend-rune's busy.rs, T444), so the second drag
+    # starts from the app's own placement. No frame shows the window going back, and it lands
+    # where the pointer took it over both drags.
+    settle()
+    start = place("messages")
+    x, y = bar_point("messages")
+    pointer("move", x, y)
+    a.inspect.call("lists", record=True)
+    raw("down")
+    time.sleep(0.05)
+    for i in range(1, 36):
+        raw("move", x - 6 * i, y)
+        time.sleep(1 / 60)
+        if i == 20:
+            raw("up")
+            raw("down")
+    raw("up")
+    end, until = place("messages"), time.time() + 5
+    while time.time() < until and end[0] != start[0] - 210:
+        time.sleep(0.1)
+        end = place("messages")
+    settle()
+    drawn = a.inspect.call("lists", record=False).get("drawn", [])
+    shown = [(f["at"], f["nodes"]["mat-desk-messages"]["rect"][0]) for f in drawn if "mat-desk-messages" in f.get("nodes", {})]
+    back = [(p, q) for (_, p), (_, q) in zip(shown, shown[1:]) if q > p + 0.01]
+    # As in follow-first-frame, over both presses: each frame shows at least the travel of every
+    # input handled before it began. Moves that reach the window in one frame are merged into the
+    # last of them (those behind the held press are), so the n-th move handled has gone at least
+    # n steps; a release has gone all of its press's.
+    inputs = a.inspect.call("drags").get("inputs", [])
+    downs = [i for i, m in enumerate(inputs) if m.get("phase") == "down"][-2:]
+    inputs = inputs[downs[0]:] if len(downs) == 2 else []
+    phases = "".join({"down": "D", "move": "m", "up": "U"}.get(m.get("phase"), "?") for m in inputs)
+    both = re.fullmatch(r"D(m{1,20})U(D)(m{1,15})U", phases)
+    travel, ups, handled = 0, [120, 210], []
+    for m in inputs if both else []:
+        travel = ups.pop(0) if m["phase"] == "up" else travel + (6 if m["phase"] == "move" else 0)
+        handled.append((m["input"] + m["ui"], travel))
+    behind = []
+    for at, x in shown:
+        due = [t for (w, t) in handled if w < at - 5]
+        if due and start[0] - x < due[-1] - 0.01:
+            behind.append([round(start[0] - x, 1), due[-1]])
+    check("materials.follow-press-again",
+          both is not None and len(shown) > 5 and not back and not behind
+          and end[0] == start[0] - 210 and end[1] == start[1],
+          {"start": start, "end": end, "phases": phases, "back": back[:5], "behind": behind[:5], "shown": [round(start[0] - x) for _, x in shown]})
+    # Back where it was, clear of the rows of Files that the checks after this one press.
+    drag("messages", (210, 0))
+    until = time.time() + 5
+    while time.time() < until and place("messages") != start:
+        time.sleep(0.1)
     # An app that places the window elsewhere than the declaration said: `test-loose` drops the
     # declared limit below the menu bar, which the app still keeps. Dragged up past the bar, the
     # window ends where the app put it, and no frame shows it going back along x.
@@ -1535,8 +1590,7 @@ def corners_checks(a):
     # chosen, stay chosen through a new corner, the two newer top bars (the black bar moves the
     # window material's control off the band) and a new case, which draw the desktop again from
     # scratch; then everything back as it was.
-    # The Dragging switch (T135) is held with them.
-    picked = ("mat-desk-chrome-opaque", "mat-desk-looks-list-tint", "mat-desk-looks-sidebar-accent", "desk-dragging-app")
+    picked = ("mat-desk-chrome-opaque", "mat-desk-looks-list-tint", "mat-desk-looks-sidebar-accent")
     for id in picked:
         a.action(id)
     a.action("corners-radius-r16")
@@ -1556,7 +1610,6 @@ def corners_checks(a):
     a.action("mat-desk-chrome-material")
     a.action("mat-desk-looks-list-today")
     a.action("mat-desk-looks-sidebar-today")
-    a.action("desk-dragging-follows")
     settle()
     check("corners.switches-kept", all(after_corner) and all(after_bars) and all(after_case) and "checked" in states("mat-desk-chrome-material"),
           {"after a new corner": after_corner, "after the capsule and the black bar": after_bars, "after a new case": after_case})
@@ -1581,12 +1634,11 @@ def blur_keep():
     window mid-drag and after each drag. The shots must be byte-identical, and with the keep on
     the frames must cost less (the still window's blurs are not computed again while the other
     moves under nothing of theirs): a timing check, not judged on a busy machine."""
-    from kitapp import SESSION, screenshot, Others
+    from kitapp import screenshot, Others
     import filecmp, shutil, tempfile
 
     def raw(*c):
-        with open(os.path.join(SESSION, "vinput"), "w") as f:
-            f.write(" ".join(str(x) for x in c) + "\n")
+        send_input(" ".join(str(x) for x in c) + "\n")
 
     def run(keep, out):
         os.makedirs(out, exist_ok=True)

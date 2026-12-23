@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import glob
 import json
+import math
 import os
 import re
 import select
@@ -963,6 +964,35 @@ def _read_path_text(p: Path) -> str | None:
         return None
 
 
+def _parse_numeric(raw: str | None) -> float | None:
+    if raw is None:
+        return None
+    stripped = raw.strip()
+    if not stripped:
+        return None
+    try:
+        val = float(stripped)
+    except ValueError:
+        return None
+    return val if math.isfinite(val) else None
+
+
+def _read_iio_als_channel(env: ProbeEnv) -> tuple[list[str], tuple[str, str, str] | None]:
+    devs = env.glob("/sys/bus/iio/devices/iio:device*")
+    names = [_read_path_text(d / "name") or d.name for d in devs]
+    for dev, dev_name in zip(devs, names):
+        channels: list[Path] = []
+        illum = dev / "in_illuminance_input"
+        if illum.exists():
+            channels.append(illum)
+        channels.extend(sorted(dev.glob("in_intensity_*_raw")))
+        for ch in channels:
+            raw = _read_path_text(ch)
+            if _parse_numeric(raw) is not None and raw is not None:
+                return names, (dev_name, ch.name, raw.strip())
+    return names, None
+
+
 def _v4l2_devices(env: ProbeEnv) -> list[tuple[str, str]]:
     found: list[tuple[str, str]] = []
     for name_path in env.glob("/sys/class/video4linux/video*/name"):
@@ -1336,11 +1366,17 @@ def _probe_power_profiles(env: ProbeEnv) -> ProbeOutcome:
 
 
 def _probe_sensors_aop(env: ProbeEnv) -> ProbeOutcome:
-    devs = env.glob("/sys/bus/iio/devices/iio:device*")
-    if not devs:
+    names, reading = _read_iio_als_channel(env)
+    if not names:
         return ProbeOutcome("fail", "no IIO sensor devices under /sys/bus/iio/devices")
-    names = [_read_path_text(d / "name") or d.name for d in devs]
-    return ProbeOutcome("pass", f"iio sensors ({len(devs)}): {', '.join(names[:4])}")
+    dev_list = ", ".join(names[:4])
+    if reading is not None:
+        dev_name, ch_name, val = reading
+        return ProbeOutcome("pass", f"iio sensors ({len(names)}): {dev_list} ({dev_name}:{ch_name}={val})")
+    return ProbeOutcome(
+        "partial",
+        f"iio device present ({dev_list}) but channels unreadable/ENODATA — calibration missing",
+    )
 
 
 def _probe_mem_sleep_mode(env: ProbeEnv, mode: str) -> ProbeOutcome:
@@ -1350,9 +1386,30 @@ def _probe_mem_sleep_mode(env: ProbeEnv, mode: str) -> ProbeOutcome:
     tokens = [t.strip("[]") for t in raw.split()]
     if mode not in tokens:
         return ProbeOutcome("fail", f"{mode!r} not advertised in mem_sleep ({raw})")
-    succ = env.read_text("/sys/power/suspend_stats/success")
-    extra = f", suspend_success={succ}" if succ is not None else ""
-    return ProbeOutcome("pass", f"mem_sleep={raw}{extra}")
+    succ_raw = env.read_text("/sys/power/suspend_stats/success")
+    fail_raw = env.read_text("/sys/power/suspend_stats/fail")
+    succ_val = int(succ_raw) if (succ_raw is not None and succ_raw.isdigit()) else None
+    fail_val = int(fail_raw) if (fail_raw is not None and fail_raw.isdigit()) else None
+
+    if succ_val is not None and succ_val >= 1:
+        if fail_val is not None and fail_val > 0:
+            return ProbeOutcome(
+                "partial",
+                f"mem_sleep={raw}, suspend_success={succ_val}, suspend_fail={fail_val} — suspend failures recorded",
+            )
+        if fail_raw is not None and fail_val is None:
+            return ProbeOutcome(
+                "partial",
+                f"mem_sleep={raw}, suspend_success={succ_val}, suspend_fail={fail_raw} — invalid suspend_stats/fail",
+            )
+        return ProbeOutcome(
+            "pass",
+            f"mem_sleep={raw}, suspend_success={succ_val}, suspend_fail={fail_val if fail_val is not None else 0}",
+        )
+    return ProbeOutcome(
+        "partial",
+        f"mem_sleep={raw}, suspend_success={succ_raw or 'missing'} — advertised in mem_sleep, no verified wake cycle on this boot",
+    )
 
 
 def _probe_s2idle(env: ProbeEnv) -> ProbeOutcome:
@@ -1391,15 +1448,21 @@ def _probe_touchid_internal(env: ProbeEnv) -> ProbeOutcome:
     if not has_dev:
         return ProbeOutcome("fail", "/dev/sep-bio device missing")
 
-    rc_svc, out_svc, _ = env.run_cmd(["systemctl", "is-active", "rouge-apple-biometrics"])
+    rc_sock, out_sock, _ = env.run_cmd(["systemctl", "is-active", "rouge-apple-biometrics.socket"])
+    sock_active = rc_sock == 0 and out_sock.strip() == "active"
+    rc_svc, out_svc, _ = env.run_cmd(["systemctl", "is-active", "rouge-apple-biometrics.service"])
     svc_active = rc_svc == 0 and out_svc.strip() == "active"
-    if not svc_active:
-        rc_bus, out_bus, _ = env.run_cmd(["busctl", "--system", "list"])
-        svc_active = rc_bus == 0 and "io.rouge.Biometrics" in out_bus
+    has_sock = env.exists("/run/rouge-apple-biometrics/biometrics")
 
-    if svc_active:
-        return ProbeOutcome("pass", "/dev/sep-bio present and io.rouge.Biometrics active")
-    return ProbeOutcome("partial", "/dev/sep-bio present, io.rouge.Biometrics service inactive")
+    if sock_active or svc_active or has_sock:
+        return ProbeOutcome(
+            "pass",
+            "/dev/sep-bio present and rouge-apple-biometrics Varlink socket active",
+        )
+    return ProbeOutcome(
+        "partial",
+        "/dev/sep-bio present, rouge-apple-biometrics.socket inactive",
+    )
 
 
 def _probe_nfc(env: ProbeEnv) -> ProbeOutcome:
@@ -1732,9 +1795,358 @@ def _probe_sme(env: ProbeEnv) -> ProbeOutcome:
     return ProbeOutcome("fail", "sme feature flag absent from /proc/cpuinfo")
 
 
+def _probe_idle_power(env: ProbeEnv) -> ProbeOutcome:
+    power_readings: list[str] = []
+    for hwmon in env.glob("/sys/class/hwmon/hwmon*"):
+        name = (_read_path_text(hwmon / "name") or "").lower()
+        if not any(tok in name for tok in ("macsmc", "apple")):
+            continue
+        for pwr in sorted(hwmon.glob("power*_input")):
+            raw = _read_path_text(pwr)
+            val = _parse_numeric(raw)
+            if val is not None and val > 0:
+                label = _read_path_text(pwr.with_name(pwr.name.replace("_input", "_label"))) or pwr.name
+                power_readings.append(f"{label}={val / 1e6:.2f}W")
+
+    suspended_darts: list[str] = []
+    dart_status_paths = (
+        env.glob("/sys/bus/platform/drivers/apple-dart/*/power/runtime_status")
+        + env.glob("/sys/devices/platform/*dart*/power/runtime_status")
+        + env.glob("/sys/devices/platform/*iommu*/power/runtime_status")
+    )
+    seen_darts: set[str] = set()
+    for st_path in dart_status_paths:
+        dev_name = st_path.parent.parent.name
+        if dev_name in seen_darts:
+            continue
+        seen_darts.add(dev_name)
+        if _read_path_text(st_path) == "suspended":
+            suspended_darts.append(dev_name)
+
+    pmgr_idle = False
+    pmgr_paths = (
+        env.glob("/sys/kernel/debug/apple-pmgr-misc-*/*")
+        + env.glob("/sys/kernel/debug/apple-pmgr-misc-*")
+        + env.glob("/sys/kernel/debug/apple_pmgr_misc*/*")
+        + env.glob("/sys/kernel/debug/apple_pmgr_misc*")
+    )
+    for p in pmgr_paths:
+        if p.is_file():
+            text = _read_path_text(p) or ""
+            if "tier=idle" in text:
+                pmgr_idle = True
+                break
+
+    has_low_power = bool(suspended_darts) or pmgr_idle
+    if power_readings and has_low_power:
+        lp_parts = []
+        if suspended_darts:
+            lp_parts.append(f"suspended_darts={len(suspended_darts)}({suspended_darts[0]})")
+        if pmgr_idle:
+            lp_parts.append("pmgr=tier=idle")
+        return ProbeOutcome(
+            "pass",
+            f"hwmon power ({', '.join(power_readings[:2])}), {', '.join(lp_parts)}",
+        )
+    if power_readings:
+        return ProbeOutcome(
+            "partial",
+            f"hwmon power telemetry live ({', '.join(power_readings[:2])}), no suspended DART or tier=idle reached",
+        )
+    if has_low_power:
+        return ProbeOutcome(
+            "partial",
+            "DART suspended or tier=idle reached, but macsmc hwmon power*_input telemetry missing",
+        )
+    return ProbeOutcome("fail", "no macsmc hwmon power telemetry, suspended DART, or apple_pmgr_misc tier=idle found")
+
+
+def _probe_hibernation(env: ProbeEnv) -> ProbeOutcome:
+    states_raw = env.read_text("/sys/power/state") or ""
+    if "disk" not in states_raw.split():
+        return ProbeOutcome("fail", f"disk hibernation not advertised in /sys/power/state ({states_raw or 'missing'})")
+
+    resume_reasons: list[str] = []
+    swaps_raw = env.read_text("/proc/swaps") or ""
+    swap_lines = [
+        ln.strip()
+        for ln in swaps_raw.splitlines()
+        if ln.strip() and not ln.strip().lower().startswith("filename")
+    ]
+    if swap_lines:
+        resume_reasons.append(f"swap={swap_lines[0].split()[0]}")
+
+    cmdline = env.read_text("/proc/cmdline") or ""
+    for tok in cmdline.split():
+        if tok.startswith("resume=") and len(tok) > len("resume="):
+            resume_reasons.append(tok)
+            break
+
+    sys_resume = env.read_text("/sys/power/resume")
+    if sys_resume and sys_resume != "0:0":
+        resume_reasons.append(f"sys_resume={sys_resume}")
+
+    if resume_reasons:
+        return ProbeOutcome("pass", f"disk in /sys/power/state, {', '.join(resume_reasons)}")
+    return ProbeOutcome(
+        "partial",
+        "disk advertised in /sys/power/state, but no active swap or resume target configured",
+    )
+
+
+def _probe_display_p3(env: ProbeEnv) -> ProbeOutcome:
+    internal_conns = env.glob("/sys/class/drm/card*-eDP-*") + env.glob("/sys/class/drm/card*-DSI-*")
+    conn_name: str | None = None
+    for conn in internal_conns:
+        status = _read_path_text(conn / "status")
+        modes_raw = _read_path_text(conn / "modes") or ""
+        if status == "connected" and any(m.strip() for m in modes_raw.splitlines()):
+            conn_name = conn.name
+            break
+    if not conn_name:
+        return ProbeOutcome("fail", "no connected internal display connector found")
+
+    drm_color_evidence: list[str] = []
+    p3_verified = False
+
+    color_sysfs_paths = (
+        env.glob("/sys/class/drm/card*-eDP-*/colorspace")
+        + env.glob("/sys/class/drm/card*-eDP-*/color_space")
+        + env.glob("/sys/class/drm/card*-eDP-*/gamut")
+        + env.glob("/sys/class/drm/card*-eDP-*/icc_profile")
+        + env.glob("/sys/class/drm/card*/colorspace")
+        + env.glob("/sys/class/drm/card*/color_space")
+        + env.glob("/sys/class/drm/card*/gamut")
+        + env.glob("/sys/class/drm/card*/display_p3")
+    )
+    for p in color_sysfs_paths:
+        val = _read_path_text(p)
+        if val and val.lower() not in ("0", "none", "off", "default", "srgb"):
+            drm_color_evidence.append(f"{p.name}={val}")
+            if any(tok in val.lower() for tok in ("p3", "wide", "bt2020")):
+                p3_verified = True
+
+    rc_drm, out_drm, _ = env.run_cmd(["drm_info"])
+    if rc_drm == 0 and out_drm:
+        if "CTM" in out_drm and "GAMMA_LUT" in out_drm:
+            drm_color_evidence.append("drm_info:CTM+GAMMA_LUT")
+        if any(tok in out_drm.lower() for tok in ("display p3", "dci-p3", "p3_d65", "bt2020")):
+            drm_color_evidence.append("drm_info:P3")
+            p3_verified = True
+
+    icc_files = (
+        env.glob("/usr/share/color/icc/*")
+        + env.glob("/usr/share/rouge/color/*")
+        + env.glob("/var/lib/colord/icc/*")
+    )
+    p3_iccs = [f.name for f in icc_files if "p3" in f.name.lower()]
+
+    rc_wl, out_wl, _ = env.run_cmd(["wayland-info"])
+    compositor_cm = rc_wl == 0 and (
+        "wp_color_manager" in out_wl or "color_management" in out_wl
+    )
+
+    if drm_color_evidence and (p3_verified or compositor_cm or p3_iccs):
+        extras: list[str] = list(drm_color_evidence)
+        if compositor_cm:
+            extras.append("compositor=wp_color_manager")
+        if p3_iccs:
+            extras.append(f"icc={p3_iccs[0]}")
+        return ProbeOutcome("pass", f"{conn_name}: {', '.join(extras)}")
+    return ProbeOutcome(
+        "partial",
+        f"{conn_name} active without verified wide-gamut Display P3 color-management pipeline",
+    )
+
+
+def _probe_auto_brightness(env: ProbeEnv) -> ProbeOutcome:
+    has_kbd_bl = any(
+        (val := _read_path_text(led / "max_brightness")) is not None and val.isdigit() and int(val) > 0
+        for led in env.glob("/sys/class/leds/*kbd_backlight*")
+    )
+    iio_names, als_reading = _read_iio_als_channel(env)
+    has_iio = bool(iio_names)
+
+    active_svc: str | None = None
+    for cmd, label in (
+        (["systemctl", "--user", "is-active", "rouge-auto-brightness"], "rouge-auto-brightness(user)"),
+        (["systemctl", "is-active", "rouge-auto-brightness"], "rouge-auto-brightness"),
+        (["systemctl", "is-active", "rouge-kbd-light"], "rouge-kbd-light"),
+    ):
+        rc, out, _ = env.run_cmd(cmd)
+        if rc == 0 and out.strip() == "active":
+            active_svc = label
+            break
+
+    if active_svc and als_reading is not None and has_kbd_bl:
+        dev_name, ch_name, val = als_reading
+        return ProbeOutcome("pass", f"{active_svc}=active, ALS={dev_name}:{ch_name}={val}")
+    if has_kbd_bl and has_iio:
+        if active_svc:
+            return ProbeOutcome("partial", f"{active_svc}=active, but ALS lux channel unreadable/ENODATA")
+        return ProbeOutcome(
+            "partial",
+            f"kbd_backlight + iio ({iio_names[0]}) present, session auto-brightness inactive",
+        )
+    return ProbeOutcome("fail", "auto-brightness hardware absent (requires kbd_backlight LED and IIO ALS device)")
+
+
+def _probe_speaker_dsp_tuning(env: ProbeEnv) -> ProbeOutcome:
+    card = _has_apple_audio_card(env)
+    if not card:
+        return ProbeOutcome("fail", "no macaudio ALSA sound card detected")
+
+    rc_svc, out_svc, _ = env.run_cmd(["systemctl", "is-active", "rouge-audio-dsp"])
+    dsp_active = rc_svc == 0 and out_svc.strip() == "active"
+
+    tuning_evidence: str | None = None
+    tuning_tokens = ("biquad", "convolver", "equalizer", "fir", "iir", "tuning")
+    dsp_profiles = (
+        env.glob("/usr/share/rouge/audio-dsp/profiles/*.json")
+        + env.glob("/usr/share/rouge/variants/*/audio-dsp/*.json")
+        + env.glob("/usr/share/rouge-audio-dsp/profiles/*.json")
+        + env.glob("/usr/share/rouge/audio-dsp/profiles/*.toml")
+        + env.glob("/usr/share/rouge/variants/*/audio-dsp/*.toml")
+        + env.glob("/usr/share/rouge-audio-dsp/profiles/*.toml")
+    )
+    for prof in dsp_profiles:
+        text = (_read_path_text(prof) or "").lower()
+        if any(tok in text for tok in tuning_tokens):
+            tuning_evidence = f"profile={prof.name}"
+            break
+
+    if tuning_evidence is None:
+        pw_confs = (
+            env.glob("/usr/share/rouge/pipewire/filter-chain/*.conf")
+            + env.glob("/usr/share/rouge/variants/*/pipewire/*.conf")
+            + env.glob("/etc/pipewire/filter-chain/*rouge*.conf")
+        )
+        for conf in pw_confs:
+            text = (_read_path_text(conf) or "").lower()
+            if "filter-chain" in text or any(tok in text for tok in ("biquad", "convolver", "macaudio")):
+                tuning_evidence = f"pipewire={conf.name}"
+                break
+
+    if tuning_evidence is None:
+        rc_pw, out_pw, _ = env.run_cmd(["pw-cli", "ls", "Node"])
+        if rc_pw == 0 and any(tok in out_pw.lower() for tok in ("rouge-speaker-dsp", "effect_input.macaudio")):
+            tuning_evidence = "pipewire=filter-chain-node"
+
+    if dsp_active and tuning_evidence:
+        return ProbeOutcome("pass", f"card={card}, rouge-audio-dsp=active, {tuning_evidence}")
+    if not dsp_active and not tuning_evidence:
+        return ProbeOutcome("partial", f"card={card}, rouge-audio-dsp inactive and Phase 2 acoustic tuning profile absent")
+    if not dsp_active:
+        return ProbeOutcome("partial", f"card={card}, {tuning_evidence} present, rouge-audio-dsp inactive")
+    return ProbeOutcome("partial", f"card={card}, rouge-audio-dsp=active (safety clamp only), Phase 2 acoustic tuning profile absent")
+
+
+def _probe_webcam_pipeline(env: ProbeEnv) -> ProbeOutcome:
+    devs = _v4l2_devices(env)
+    isp = next(((d, n) for d, n in devs if "isp" in n.lower()), None)
+    if isp is None:
+        return ProbeOutcome("fail", "no apple-isp V4L2 video device found")
+
+    rc_svc, out_svc, _ = env.run_cmd(["systemctl", "is-active", "rouge-camera-pipeline"])
+    if rc_svc == 0 and out_svc.strip() == "active":
+        return ProbeOutcome("pass", f"{isp[0]} ({isp[1]}), rouge-camera-pipeline=active")
+
+    virt = next(((d, n) for d, n in devs if any(tok in n.lower() for tok in ("rouge-camera", "denoised"))), None)
+    if virt is not None:
+        return ProbeOutcome("pass", f"{isp[0]} ({isp[1]}), virtual camera={virt[0]} ({virt[1]})")
+
+    rc_pw, out_pw, _ = env.run_cmd(["pw-cli", "ls", "Node"])
+    if rc_pw == 0 and any(tok in out_pw.lower() for tok in ("rouge-camera", "libcamera")):
+        return ProbeOutcome("pass", f"{isp[0]} ({isp[1]}), PipeWire/libcamera pipeline node active")
+
+    return ProbeOutcome("partial", f"{isp[0]} ({isp[1]}) present without active rouge-camera-pipeline")
+
+
+def _probe_haptics_palm(env: ProbeEnv) -> ProbeOutcome:
+    names: list[str] = []
+    proc_inputs = env.read_text("/proc/bus/input/devices") or ""
+    for line in proc_inputs.splitlines():
+        if line.startswith("N: Name="):
+            names.append(line.split("N: Name=", 1)[1].strip().strip('"'))
+    for name_file in env.glob("/sys/class/input/input*/name") + env.glob("/sys/class/input/event*/device/name"):
+        val = _read_path_text(name_file)
+        if val and val not in names:
+            names.append(val)
+
+    trackpad = next((n for n in names if "trackpad" in n.lower() or "touchpad" in n.lower()), None)
+    haptic_input = next(
+        (n for n in names if any(tok in n.lower() for tok in ("force click", "haptic", "mtp_haptic"))),
+        None,
+    )
+    haptic_mod = env.exists("/sys/module/hid_apple_mtp_haptic") or bool(
+        env.glob("/sys/bus/hid/drivers/*haptic*/*")
+    )
+
+    if trackpad and (haptic_input or haptic_mod):
+        h_desc = haptic_input or "hid_apple_mtp_haptic"
+        return ProbeOutcome("pass", f"trackpad={trackpad}, haptic={h_desc}")
+    if trackpad:
+        return ProbeOutcome("partial", f"trackpad={trackpad} present without Force Click / hid_apple_mtp_haptic device")
+    if haptic_input or haptic_mod:
+        return ProbeOutcome("partial", f"haptic={haptic_input or 'hid_apple_mtp_haptic'} present without trackpad")
+    return ProbeOutcome("fail", "neither Apple trackpad nor Force Click haptic device detected")
+
+
+def _probe_awdl(env: ProbeEnv) -> ProbeOutcome:
+    awdl_nets = env.glob("/sys/class/net/awdl*")
+    if awdl_nets:
+        return ProbeOutcome("pass", f"AWDL interface={awdl_nets[0].name}")
+
+    rc_iw, out_iw, _ = env.run_cmd(["iw", "dev"])
+    if rc_iw == 0 and "awdl" in out_iw.lower():
+        return ProbeOutcome("pass", "AWDL interface reported by iw dev")
+
+    for param in env.glob("/sys/module/brcmfmac/parameters/*awdl*"):
+        val = (_read_path_text(param) or "").lower()
+        if val in ("1", "y", "true", "yes"):
+            return ProbeOutcome("pass", f"brcmfmac AWDL enabled ({param.name}={val})")
+
+    wifi = _probe_wifi(env)
+    if wifi.state == "pass":
+        return ProbeOutcome("partial", f"{wifi.evidence}, no active AWDL interface or brcmfmac AWDL capability")
+    return ProbeOutcome("fail", "no Wi-Fi or AWDL interface detected")
+
+
+def _probe_x86_compat(env: ProbeEnv) -> ProbeOutcome:
+    user4k_sysctl = env.read_text("/proc/sys/kernel/user4k")
+    cmdline_tokens = (env.read_text("/proc/cmdline") or "").split()
+    has_user4k_cmdline = any(
+        tok == "user4k" or (tok.startswith("user4k=") and tok.split("=", 1)[1] not in ("", "0", "off", "false"))
+        for tok in cmdline_tokens
+    )
+    has_user4k = (user4k_sysctl is not None and user4k_sysctl not in ("", "0")) or has_user4k_cmdline
+
+    fex_found: str | None = None
+    for cand in ("/usr/bin/FEXInterpreter", "/usr/local/bin/FEXInterpreter", "/bin/FEXInterpreter"):
+        if env.exists(cand):
+            fex_found = cand
+            break
+    if fex_found is None and env.root == Path("/"):
+        fex_found = shutil.which("FEXInterpreter")
+    if fex_found is None:
+        rc, _, _ = env.run_cmd(["FEXInterpreter", "--version"])
+        if rc == 0:
+            fex_found = "FEXInterpreter"
+
+    if has_user4k and fex_found:
+        return ProbeOutcome("pass", f"kernel user4k enabled, FEXInterpreter={fex_found}")
+    if has_user4k:
+        return ProbeOutcome("partial", "kernel user4k enabled, FEXInterpreter binary missing")
+    if fex_found:
+        return ProbeOutcome("partial", f"FEXInterpreter={fex_found} present, kernel user4k not enabled")
+    return ProbeOutcome("fail", "neither kernel user4k nor FEXInterpreter found")
+
+
 MATRIX_PROBES: dict[str, Callable[[ProbeEnv], ProbeOutcome]] = {
     "ane": _probe_ane,
+    "auto_brightness": _probe_auto_brightness,
     "av1": _probe_av1,
+    "awdl": _probe_awdl,
     "battery": _probe_battery,
     "bluetooth": _probe_bluetooth,
     "boot": _probe_boot,
@@ -1749,11 +2161,15 @@ MATRIX_PROBES: dict[str, Callable[[ProbeEnv], ProbeOutcome]] = {
     "deep_sleep": _probe_deep_sleep,
     "device_security": _probe_device_security,
     "display": _probe_display,
+    "display_p3": _probe_display_p3,
     "ext_display": _probe_ext_display,
     "gpu": _probe_gpu,
     "gpu_neural": _probe_gpu_neural,
     "gpu_rt_mesh": _probe_gpu_rt_mesh,
+    "haptics_palm": _probe_haptics_palm,
     "headphones": _probe_headphones,
+    "hibernation": _probe_hibernation,
+    "idle_power": _probe_idle_power,
     "input": _probe_input,
     "jpeg": _probe_jpeg,
     "kbd_backlight": _probe_kbd_backlight,
@@ -1774,6 +2190,7 @@ MATRIX_PROBES: dict[str, Callable[[ProbeEnv], ProbeOutcome]] = {
     "sep": _probe_sep,
     "smc": _probe_smc,
     "sme": _probe_sme,
+    "speaker_dsp_tuning": _probe_speaker_dsp_tuning,
     "speakers": _probe_speakers,
     "tb_p2p": _probe_tb_p2p,
     "thread": _probe_thread,
@@ -1782,8 +2199,10 @@ MATRIX_PROBES: dict[str, Callable[[ProbeEnv], ProbeOutcome]] = {
     "usb_pd": _probe_usb_pd,
     "video": _probe_video,
     "video_enc": _probe_video_enc,
+    "webcam_pipeline": _probe_webcam_pipeline,
     "wifi": _probe_wifi,
     "wifi7": _probe_wifi7,
+    "x86_compat": _probe_x86_compat,
 }
 
 

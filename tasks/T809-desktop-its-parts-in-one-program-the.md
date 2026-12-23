@@ -1,0 +1,64 @@
+---
+id: T809
+title: Desktop: its parts in one program, the menu bar first
+status: in-progress
+owner: t430-menubar
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T14:07Z
+---
+
+## Goal
+
+The owner, 2026-12-23, on T323: "I would do one program for the desktop parts, and then have files be its own app (with file dialogs, copy dialogs, and quick look part of that process)" (D236).
+
+One program holds the desktop's parts: the menu bar first, then the overlays, the notifications, the dock and the launcher as each is built. Each part keeps its own folder and its own entries in the canvas; only the program that starts them is one.
+
+It is one unit of the session. If it crashes, the session starts it again and windows are untouched (D86).
+
+## Done when
+
+- [ ] The menu bar runs from the desktop's one program, with a place where the next part is added in one line
+- [ ] Killed while windows are open, it is back in under a second and the windows did not move; checked
+- [ ] The image starts that one unit; agreed with the base system's coordinator
+- [ ] The session's memory measured before and after on the test PC
+
+## Log
+
+- 2026-12-23T12:36Z started
+- 2026-12-23T12:36Z Read D236. Working on the design only: how a part is written and started, what an error in one part does, how the program comes back, and what the bar's checks become. The interface is to be agreed with the agent of T808.
+- 2026-12-23T12:41Z The design is written and pushed: kit/docs/proposals/desktop-program.md on kit/t809-desktop-program. Nothing is built or measured.
+  - It uses the first shape of T808 and the coordinator's rulings of today: an error stops at a part, a timer that throws is logged and the program goes on, a part that keeps failing is left out.
+  - Found on main while reading: when the bar's thread ends, its process stays alive with a dead bar, and the compositor restarts only a process that has ended.
+  - Asked of the coordinator: who writes the part's boundary, and whether the compositor's limit of three restarts a minute should stay for the one program.
+- 2026-12-23T12:41Z Agreed with the agent of T808: it gives the surfaces, known by their names; this task gives the part's boundary, the handler for timers and promises, and the process ending when its thread does. The page says so.
+  - Waiting for the coordinator's ruling before any code.
+- 2026-12-23T12:50Z Both rulings are in, and the work has started.
+  - The kit coordinator: first the exit alone, on a small branch from main; then the part's boundary. The restart limit goes: the compositor waits longer each time and never stops.
+  - The OS coordinator: one piece file, no unit. When a program is killed for lack of memory the whole session would end today; the base's coordinator adds the setting that prevents it (T704).
+- 2026-12-23T12:50Z First step written, on kit/t809-exit, not compiled yet:
+  - A piece whose JavaScript thread ends now ends its process with status 1, so the compositor starts it again. Before, the bar stayed on screen and answered nothing until the session ended.
+  - The same holds for an app kept without its window.
+  - The compositor starts a piece again after 100 ms, then after twice as long each time, 30 s at most, and never gives it up.
+  - Next: the build and the checks this touches, on the remote machine.
+- 2026-12-23T12:55Z The part's boundary is written, on kit/t809-desktop-program. Its types check; its tests have not run yet.
+  - A part that throws is mounted again in the same update, then after 1, 2 and 4 s, and is left out at the fifth failure in a minute.
+  - Its reserved space stays, empty, while it is away.
+  - In a program with parts, an error in a timer or a promise is logged and everything goes on.
+  - The compositor's change is in a workflow run (51336601307). The remote machine's queue is 13 jobs long, mine last.
+- 2026-12-23T12:58Z The program is written, on kit/t809-desktop-program (23e84c08f, with the exit merged in). Its types check. None of its checks has run yet.
+  - kit/apps/shell mounts the menu bar as its first part. The next part is one more line there.
+  - The bar's own check now starts the program. A new check makes parts fail on demand, and kills the program under our compositor with two windows open.
+  - The battery was measured on the laptop: 3.3 ms, 3.6 ms at worst, once a minute. Its reads stay as they are.
+  - One remote job for all of it is queued (20261223-125837-67df). I stopped my earlier one, which had not started.
+- 2026-12-23T13:01Z The compositor's half of the exit is checked: run 51336601307 on 92cca997e is green, both renderers.
+  - A piece killed five times in a row came back after 0.1, 0.2, 0.4, 0.8 and 1.6 s.
+  - The kit half has not run yet: a kit run is asked of the coordinator, and a remote job is queued.
+- 2026-12-23T13:57Z The exit is ready to land: kit/t809-exit, 56dcbd750.
+  - Its kit run (51338623867) and its compositor run (51336601307) are green, x86_64 and macOS included. The four new lines ran and passed on both processors.
+  - The remote job for the program and the part's boundary is running now.
+- 2026-12-23T14:01Z The remote run on 23e84c08f read: shell, lifetime and menubar all pass with the program; 99 checks pass, 2 fail.
+  - Both failures were mistakes in the program's own check: it looked for an empty surface in the wrong way, and it took so long over each picture that it never saw the bar gone.
+  - Fixed, and one case added: the program's JavaScript thread ends under our compositor, and the compositor starts it again. Second remote run started.
+- 2026-12-23T14:07Z The coordinator started hosted runs of the program's head 50c4cb575: kit 51351669049 and desktop 51351685650.
+  - They do all that my queued run on the build machine was for, so I stopped that one (it was 15th in line).

@@ -129,6 +129,20 @@ What a desktop session still lacks, each a later task (none built here):
 - How long the end may take: a user unit that ignores SIGTERM holds the stop of the user manager, and so the sign-out, for its stop timeout, 90 s by default. Seen with BlueZ's `mpris-proxy` when a session ended within a second of its start (on both architectures, and only when the stop follows the start at once: 3 of 120 such stops in an aarch64 VM, 1 of 30 in an x86_64 run, none in 90 with half a second between the two; T213); the image bounds that unit to 3 s (`50-rouge-mpris-proxy-stop.conf`), and the services guest test starts and stops a user manager 30 times in every run and fails on a stop over 15 s, naming the unit that held it. A new unit in the session is held to the same.
 - Not covered: the leader killed with SIGKILL leaves the compositor running without a seat until sign-out (item 3 of section 3 is what closes it).
 
+### Work under way when the session ends (T859)
+
+A copy of 200 photos should not be cut in half because its person signs out without a thought. So the desktop asks first. The base ends a session as it always does, and adds no service for this: the login service already keeps a list of work under way.
+
+- **An app takes a line when work begins:** `Inhibit("shutdown", <its name>, <the work, in the person's language>, "block-weak")` on `org.freedesktop.login1`. The answer is a file descriptor; closing it takes the line away, and so does the end of the app, a crash included.
+- **The desktop reads the list before a sign-out, a restart or a shutdown** (`ListInhibitors`): the kind, the text, the person and the process of each line. It takes the lines of the kind `shutdown` that belong to the person who is leaving, and shows one question: finish first, or end now.
+- **Which app it is comes from the process, never from the name in the line.** An app of the image and an installed app each run in a unit named after the app; the name in the line is whatever its writer chose.
+- **A line never holds the person.** Once they choose to end, the session ends as above: SIGTERM, and at most 90 s. A desktop that does not answer changes nothing about it.
+- **An app must still survive the end.** A power cut, an empty battery and a forced end ask nobody. The question saves the person's time; it does not make the work safe.
+
+Tried on the image on 2026-12-23: an ordinary program of the person's adds such a line, the list gives its text and its process, and the login service still answers that the person can power off.
+
+Open: a sandboxed app cannot reach the login service. It could ask through the desktop portal's `Inhibit`, whose backend is ours to write (T341); whether a sandboxed app may ask the person to wait is the owner's to rule on. The dialog and the framework's side are the desktop's (T858).
+
 ## 6. The sign-in screen (not built)
 
 It is drawn by the desktop, runs before anyone is signed in, and hands over to the user's session. Three ways, with what each needs from the base system:
@@ -155,7 +169,7 @@ Agreed with the desktop coordinator, 2026-12-18:
 5. The unit's name and skeleton: `rouge-compositor.service`, as in section 3, with `NotifyAccess=main` in the desktop's unit (it sends `READY=1` itself), and `WAYLAND_DISPLAY` (later `DISPLAY`) taken out of the manager's environment when it stops. (The target's dependencies changed on 2026-12-19, T237, after the desktop's coordinator's report: section 3. Not yet confirmed by them: items 5 and 6 of section 3, exit 0 on SIGTERM and the socket's removal.)
 6. Readiness: `WAYLAND_DISPLAY` set in the manager before `READY=1`. "The session is up" means the compositor is ready and nothing more.
 7. A crash: `Restart=on-failure` with `StartLimitBurst=3` and `StartLimitIntervalSec=60`; past the limit the session ends and the user is back at sign-in. The session, the sign-in and the open folder survive a restart; clients do not, and nothing is promised for them (section 3; G5).
-8. The seat is found by `XDG_SESSION_ID` (section 3, item 1); the desktop's units hang off `graphical-session.target`; no shell unit is required; reserved names `rouge-shell.service` (if the shell is its own process) and the prefix `rouge-` for helpers; apps are transient scopes in `app.slice`, one per instance.
+8. The seat is found by `XDG_SESSION_ID` (section 3, item 1); the desktop's units hang off `graphical-session.target`; no shell unit is required; reserved names `rouge-shell.service` (the desktop's one program, D236) and the prefix `rouge-` for helpers; apps are transient scopes in `app.slice`, one per instance.
 
 Agreed with the desktop's coordinator on 2026-12-19 (between the two coordinators, not an owner decision): `XDG_CURRENT_DESKTOP=Rouge` is the value the portal configuration is keyed on, so the file is `rouge-portals.conf` and the desktop's own backend registers for `Rouge`.
 

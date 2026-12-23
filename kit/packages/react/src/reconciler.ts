@@ -7,7 +7,7 @@ import { createContext, type ReactNode } from "react";
 import { currentLanguage, languageTag, onLanguageChange } from "@rouge-kit/intl";
 import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
 import type { ScrollPlace } from "./elements.ts";
-import { dropWaitingShows, holdLaunches, releaseLaunches, runLaunch, waitingShows, type Launch } from "./launch.ts";
+import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, releaseLaunches, runLaunch, waitingShows, type Launch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
 import { cancelRelease, releaseSoon } from "./release.ts";
 
@@ -22,6 +22,8 @@ export class HostNode {
   /** Last text and edit number the native field reported. */
   nativeValue: string | undefined;
   seq = 0;
+  /** React has said that it is gone (`detachDeletedInstance`). */
+  isGone = false;
   constructor(public id: number, public type: string, public props: Props) {}
 }
 class HostText {
@@ -206,6 +208,7 @@ function scheduleFlush() {
 }
 
 function flush(force = false) {
+  syncHandles();
   if (commandsSource) {
     const text = JSON.stringify(commandsSource());
     commandsSource = undefined;
@@ -214,7 +217,8 @@ function flush(force = false) {
       ops.push(["cm", JSON.parse(text)]);
     }
   }
-  if (ops.length === 0 && !(force && answering !== undefined) && !answeredInput) {
+  const loading = isLoadingNow();
+  if (ops.length === 0 && !(force && answering !== undefined) && !answeredInput && loading === loadingSent) {
     // Nothing to send: whether these commits were to land at once or move is moot, and must not
     // be kept for the next batch (an `instantly` commit that changed nothing made the next motion
     // jump, T291).
@@ -234,6 +238,7 @@ function flush(force = false) {
   if (answering !== undefined) msg.answers = answering;
   if (traced && tracing) msg.trace = { ...traced, flushed: performance.timeOrigin + t0 };
   if (answeredInput) msg.input = { committing: 0, ...answeredInput, sent: clock() };
+  if (loading !== loadingSent) msg.loading = loadingSent = loading;
   answeredInput = undefined;
   answering = undefined;
   trace = undefined;
@@ -290,11 +295,17 @@ function flush(force = false) {
 export interface WindowClaim {
   isOpen: boolean;
   isShown: boolean;
+  isLoading: boolean;
   isClosed: boolean;
   readonly closed: () => void;
 }
 const keepsProcess = process.env.KIT_RUNS_WITHOUT_WINDOW === "1";
+/** What the backend was last told of the open window's loading state (`loading` on a batch): its
+ *  first present waits a little more for content while it loads (docs/proposals/first-content.md). */
+let loadingSent = false;
+const isLoadingNow = () => [...thread.windows].some((c) => c.isOpen && c.isLoading);
 let saidSecond = false;
+let saidFragmentRef = false;
 /** The window closed since the last collection at rest (release.ts): one is asked once its tree
  *  is released. */
 let releaseDue = false;
@@ -328,23 +339,27 @@ function endCloseHold(told: boolean) {
 /**
  * A `<Window>` is mounted: its claim, or undefined when another is (one window, for now). After
  * an early close (above), this one is that window, and is told it was closed, after its mount,
- * as at any close. The close stays the thread's until a claim has really told it: one removed in
- * the same commit (strict mode's second mount) leaves it to the next.
+ * as at any close. The close stays the thread's until a claim has really told it: one removed
+ * before it did leaves it to the next.
+ *
+ * `wasClosed`: this `<Window>` was told of its close, and React runs its effects again (strict
+ * mode's second mount). It stays closed: its new claim asks for no window and tells nothing (T731).
  */
-export function claimWindow(closed: () => void, isShown = true): WindowClaim | undefined {
+export function claimWindow(closed: () => void, isShown = true, isLoading = false, wasClosed = false): WindowClaim | undefined {
   if (thread.windows.size > 0) {
     if (!saidSecond) log("[react] a second <Window> is not drawn: an app has one window for now (docs/app-structure.md)");
     saidSecond = true;
     return undefined;
   }
-  const isClosed = thread.closedUnclaimed;
+  const isToTell = thread.closedUnclaimed && !wasClosed;
+  const isClosed = isToTell || wasClosed;
   thread.hasClaimed = true;
-  const claim: WindowClaim = { isOpen: isShown && !isClosed, isShown, isClosed, closed };
+  const claim: WindowClaim = { isOpen: isShown && !isClosed, isShown, isLoading, isClosed, closed };
   thread.windows.add(claim);
-  // A claim that opens nothing (told of an early close, or not shown) holds no collection due.
+  // A claim that opens nothing (closed, or not shown) holds no collection due.
   if (claim.isOpen) holdRelease();
   traceWindow("claim", { windowShown: thread.windowShown, closedBefore: isClosed, isShown });
-  if (isClosed) {
+  if (isToTell) {
     holdLaunches();
     thread.closeHold = "told";
     thread.teller = claim;
@@ -364,6 +379,12 @@ export function claimWindow(closed: () => void, isShown = true): WindowClaim | u
 export function showWindow(claim: WindowClaim, isShown: boolean) {
   claim.isShown = isShown;
   claim.isOpen = isShown && !claim.isClosed;
+  scheduleFlush();
+}
+
+/** A `<Window>`'s `isLoading` changed: sent with the next batch. */
+export function loadWindow(claim: WindowClaim, isLoading: boolean) {
+  claim.isLoading = isLoading;
   scheduleFlush();
 }
 
@@ -436,7 +457,8 @@ function hasNoWindow() {
 /** No window, and no host node left: the window's tree is released. React forgets a removed
  *  subtree's nodes in the passive effects after the commit that removed it, so this holds by the
  *  collection's time, not at that commit's end. With no window but nodes still there (a closed
- *  `<Window>` not yet removed), the collection is due again at the commit that removes them. */
+ *  `<Window>` not yet removed, or passive effects that a busy machine has not run yet), the
+ *  collection is due again when the last of them is forgotten (T731). */
 function isAtRest() {
   if (!hasNoWindow()) return false;
   if (nodes.size === 0) return true;
@@ -523,9 +545,11 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.range) w.range = p.range;
   if (p.movesWindow) w.moves_window = true;
   if (p.takesPointer) w.takes_pointer = true;
+  if (p.isFloatingPanel) w.floating_panel = true;
   if (p.ignoresAutoFocus) w.ignores_autofocus = true;
   if (p.windowControls) w.window_controls = p.windowControls;
   if (p.windowRadius !== undefined) w.window_radius = p.windowRadius;
+  if (p.isWindowMaterial) w.is_window_material = true;
   // A text whose children are strings and numbers only carries them as one string; one with
   // elements inside is a paragraph, whose children are its runs (docs/proposals/inline-text.md).
   if (type === "text" && isTextContent(p.children)) {
@@ -539,6 +563,7 @@ export function toWire(type: string, p: Props, share = false): Props {
     if (p.multiline) w.multiline = true;
     if (p.returnSubmits) w.return_submits = true;
     if (p.spelling === "check" || p.spelling === "correct") w.spelling = p.spelling;
+    if (p.initialSelection) w.initial_selection = [p.initialSelection.start, p.initialSelection.end];
   }
   if (p.autoFocus) w.autofocus = true;
   if (type === "icon") {
@@ -549,7 +574,9 @@ export function toWire(type: string, p: Props, share = false): Props {
     if (p.stroke != null) w.stroke = p.stroke;
     if (p.filled) w.filled = true;
   }
-  for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "follow", "measure", "source", "scene", "params", "shape", "shell", "cursor"]) if (p[k] != null) w[k] = p[k];
+  for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "measure", "source", "scene", "params", "shape", "shell", "cursor"]) if (p[k] != null) w[k] = p[k];
+  // Its handle is another element's prop (`handle_of`), sent by `syncHandles`.
+  if (p.draggable) w.draggable = { grab: p.draggable.grab, constraints: p.draggable.constraints, drives: p.draggable.drives };
   if (p.image) w.image = wireImage(p.image);
   if (type === "tlist") {
     if (p.template) w.template = p.template;
@@ -666,6 +693,8 @@ export interface KeyPress {
   cmd: boolean;
   alt: boolean;
   ctrl: boolean;
+  /** The key was held down and came again by itself. */
+  repeat: boolean;
 }
 const keyListeners = new Set<(e: KeyPress) => void>();
 
@@ -675,10 +704,16 @@ export function addKeyListener(fn: (e: KeyPress) => void): () => void {
   return () => keyListeners.delete(fn);
 }
 
+/** Hands a key that an element took on to the window, as if the element had not taken it: for a
+ *  key it wants only at times (a list's Space, which is type-select's while a name is typed). */
+export function passKey(e: KeyPress) {
+  for (const l of [...keyListeners]) l(e);
+}
+
 // Events where only the latest value counts, merged while the app is behind (T119; docs/
 // protocol.md, "Merged events"): a drag's moves (`track` with phase `move`; the press, the
 // release and a cancel are never merged), the pointer over a node (`pointer`) and a scroll
-// position (`scroll`), each per node. One that arrives is held until the event loop's next turn
+// position (`scroll`), each per node; a dragged element's moves (`drag`) as `track`'s. One that arrives is held until the event loop's next turn
 // (`setImmediate`): the events the host queued meanwhile arrive in the same turn, so a later one
 // of the same kind and node replaces it in its place, and the handler sees the latest only. Any
 // other event that reaches a handler delivers what is held first, so the order between a merged stream and everything
@@ -689,7 +724,7 @@ const held = new Map<string, any>();
 let heldTurn = false;
 
 function mergeKey(m: any): string | null {
-  if (m.t === "track") return m.phase === "move" ? `track:${m.id}` : null;
+  if (m.t === "track" || m.t === "drag") return m.phase === "move" ? `${m.t}:${m.id}` : null;
   if (m.t === "pointer" || m.t === "scroll") return `${m.t}:${m.id}`;
   return null;
 }
@@ -705,7 +740,7 @@ function dispatch(json: string) {
   const m = JSON.parse(json);
   // When a drag's input reached this thread, for the drags' delay (docs/protocol.md, "Drag
   // delay").
-  if (m.t === "track") m.received = clock();
+  if (m.t === "track" || m.t === "drag") m.received = clock();
   const k = mergeKey(m);
   if (k) {
     if (tracing) log(JSON.stringify({ event: "trace-in", t: m.t, id: m.id, at: wall() }));
@@ -725,6 +760,16 @@ function dispatch(json: string) {
   handle(m, true);
 }
 
+/** The app's handler for a numbered pointer input has run: the batch its commit goes out in, in
+ *  this turn, names the input. A handler that changed nothing commits nothing: a batch of no ops
+ *  then says the app has handled the input and placed nothing new, so what is dragged is drawn
+ *  from the app's placement as it stands (docs/drags.md). */
+function answerInput(m: any) {
+  if (m.input === undefined) return;
+  const a = (answeredInput = { n: m.input, received: m.received ?? clock(), handled: clock() });
+  (globalThis.setImmediate ?? ((f: () => void) => setTimeout(f, 0)))(() => { if (answeredInput === a) flush(); });
+}
+
 function handle(m: any, traced = false) {
   if (m.t === "presented") {
     presentedWaiters.get(m.seq)?.(m.ms);
@@ -735,6 +780,8 @@ function handle(m: any, traced = false) {
   if (m.t === "ping") return host.pong?.(m.seq);
   if (m.t === "closed") { thread.windowClosed = true; process.exit(0); }
   if (m.t === "windowclosed") return windowClosedByPerson();
+  // Before the trace below: what it carries is never written to a log (launch.ts).
+  if (m.t === "activationtoken") return answerLaunchEnvironment(m.req, m.token);
   if (m.t === "launch") {
     // A launch after such a close waits until the `<Window>` has been told (claimWindow). Once
     // the app has committed with no `<Window>`, one that shows the app asks for a window again:
@@ -756,6 +803,7 @@ function handle(m: any, traced = false) {
   if (m.t === "closing") {
     holdRelease();
     thread.windowClosed = true;
+    traceWindow("closing", { reason: m.reason });
     return runClosing(m.reason, () => host.closingDone?.());
   }
   if (m.t === "error") {
@@ -772,8 +820,8 @@ function handle(m: any, traced = false) {
     currentPriority = DiscreteEventPriority;
     const at = wall();
     try {
-      const e: KeyPress = { key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl };
-      for (const l of [...keyListeners]) l(e);
+      const e: KeyPress = { key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, repeat: !!m.repeat };
+      passKey(e);
       if (timingInputs()) tracer().event = { t: "key", at, handlerEnd: wall() };
     } catch (e) {
       log("[react] key handler error", (e as Error)?.stack ?? e);
@@ -830,14 +878,11 @@ function handle(m: any, traced = false) {
       case "pointer": p.onPointerMove?.({ x: m.x, y: m.y }); break;
       case "track":
         p.onTrack?.({ phase: m.phase, x: m.x, y: m.y, w: m.w, h: m.h, dx: m.dx ?? 0, dy: m.dy ?? 0, canceled: !!m.canceled });
-        if (m.input !== undefined) {
-          // Named by the batch this handler's commit goes out in, in this turn. A handler that
-          // changed nothing commits nothing: a batch of no ops then says the app has handled the
-          // input and placed nothing new, so what follows the drag on the interface thread is
-          // drawn from the app's placement as it stands (docs/drags.md).
-          const a = (answeredInput = { n: m.input, received: m.received ?? clock(), handled: clock() });
-          (globalThis.setImmediate ?? ((f: () => void) => setTimeout(f, 0)))(() => { if (answeredInput === a) flush(); });
-        }
+        answerInput(m);
+        break;
+      case "drag":
+        p.onDrag?.({ phase: m.phase, placed: m.placed, room: m.room, isCanceled: !!m.canceled });
+        answerInput(m);
         break;
       case "row": p.onRowAction?.(m.key, m.action, { shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1 }); break;
       case "range":
@@ -855,7 +900,7 @@ function handle(m: any, traced = false) {
         break;
       }
       case "zoom": p.onZoom?.({ scale: m.scale, x: m.x, y: m.y, phase: m.phase, wheel: !!m.wheel }); break;
-      case "keydown": p.onKeyDown?.({ key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, target: node }); break;
+      case "keydown": p.onKeyDown?.({ key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, repeat: !!m.repeat, target: node }); break;
     }
   } catch (e) {
     log("[react] handler error", (e as Error)?.stack ?? e);
@@ -904,6 +949,8 @@ function releaseBytes(b: Uint8Array | undefined) {
 
 function wireImage(image: Props): Props {
   const b = image.source?.bytes;
+  // Decoded pixels say their own number, 0 when they are released (decodedImage.ts).
+  if (typeof image.source?.pixels === "object") return { ...image, source: image.source.pixels.toJSON() ?? { pixels: 0 } };
   if (!(b instanceof Uint8Array)) return image;
   return { ...image, source: { bytes: bytesHeld.get(b)?.id ?? 0 } };
 }
@@ -915,6 +962,7 @@ function create(type: string, props: Props): HostNode {
   const node = new HostNode(thread.nextId++, type, props);
   nodes.set(node.id, node);
   stats.nodes = nodes.size;
+  if (props.draggable) handles.set(node, undefined);
   node.wire = toWire(type, props, true);
   ops.push(["c", node.id, kind, node.wire]);
   if (type === "input") {
@@ -938,13 +986,48 @@ function syncRecords(node: HostNode, prev: readonly unknown[], next: readonly un
   ops.push(["rd", node.id, a, prev.length - a - b, next.slice(a, next.length - b)]);
 }
 
+// ------------------------------------------------------------------ what drags an element
+// A `draggable` element names its handle by ref, and a ref is filled only once React has committed:
+// so the handle's prop (`handle_of`, the element it drags) is sent from here, by the batch of the
+// commit that filled the ref.
+
+/** Each `draggable` element, with the handle the host was told. */
+const handles = new Map<HostNode, HostNode | undefined>();
+
+/** Whether the host has the node still: React forgets a removed subtree's nodes after the commit
+ *  that removed it, all but the subtree's root, which goes at once. */
+function isMounted(n: HostNode) {
+  for (let a: HostNode | null = n; a; a = a.parent) if (!nodes.has(a.id)) return false;
+  return true;
+}
+
+function syncHandles() {
+  const added: [handle: HostNode, dragged: HostNode][] = [];
+  for (const [node, told] of handles) {
+    const spec = isMounted(node) ? node.props.draggable : undefined;
+    const handle: HostNode | undefined = spec && (spec.handle ? spec.handle.current ?? undefined : node);
+    if (handle !== told) {
+      if (told && isMounted(told)) ops.push(["u", told.id, { handle_of: null }]);
+      if (handle) added.push([handle, node]);
+    }
+    if (spec) handles.set(node, handle);
+    else handles.delete(node);
+  }
+  // After every handle let go of, so that two elements can exchange theirs.
+  for (const [handle, dragged] of added) ops.push(["u", handle.id, { handle_of: dragged.id }]);
+}
+
 /** The host nodes that events can reach, by id; `stats.nodes` is their count (T541). */
 function forget(n: Instance) {
   if (n instanceof HostNode) nodes.delete(n.id);
   stats.nodes = nodes.size;
+  // The collection at rest found nodes left at its time (isAtRest): no commit may follow this.
+  if (nodes.size === 0) armRelease();
 }
 
-const hostConfig: any = {
+/** What React's reconciler asks of a renderer. A function it calls and this does not have ends the
+ *  app at that commit (T733): test/host-config.test.mjs holds this to the installed version's list. */
+export const hostConfig: any = {
   rendererPackageName: "@rouge-kit/react",
   rendererVersion: "0.0.0",
   extraDevToolsConfig: null,
@@ -997,12 +1080,14 @@ const hostConfig: any = {
   preparePortalMount: () => {},
   clearContainer: () => {},
   appendChild(parent: HostNode, child: Instance) {
+    if (child instanceof HostNode) child.parent = parent;
     ops.push(["a", parent.id, child.id, 0]);
   },
   appendChildToContainer(_c: unknown, child: Instance) {
     ops.push(["a", 0, child.id, 0]);
   },
   insertBefore(parent: HostNode, child: Instance, before: Instance) {
+    if (child instanceof HostNode) child.parent = parent;
     ops.push(["a", parent.id, child.id, before.id]);
   },
   insertInContainerBefore(_c: unknown, child: Instance, before: Instance) {
@@ -1019,9 +1104,12 @@ const hostConfig: any = {
   // React calls this, after the commit, for every host node of a removed subtree, its root and
   // each descendant (react-reconciler 0.34: detachFiberAfterEffects, for each host component of
   // the deleted tree); removeChild sees only the root. So each is forgotten here, or a removed
-  // window's descendants would stay reachable with their props (T541).
+  // window's descendants would stay reachable with their props (T541). It calls twice for a node
+  // that rendered more than once, for each of the two fibers that share it: what the node held is
+  // given up once, or a picture's bytes would go while another element shows them (T102).
   detachDeletedInstance(node: Instance) {
-    if (!(node instanceof HostNode)) return;
+    if (!(node instanceof HostNode) || node.isGone) return;
+    node.isGone = true;
     forget(node);
     if (node.type === "image") releaseBytes(bytesOf(node.props));
   },
@@ -1038,6 +1126,7 @@ const hostConfig: any = {
     const prevItems = node.props.items;
     const prevImage = node.props.image;
     node.props = next;
+    if (next.draggable && !handles.has(node)) handles.set(node, undefined);
     if (patch) ops.push(["u", node.id, patch]);
     if (type === "tlist") syncRecords(node, prevItems ?? [], next.items ?? []);
     if (type === "input") syncInput(node, next.value);
@@ -1076,6 +1165,43 @@ const hostConfig: any = {
   suspendInstance: () => {},
   waitForCommitToBeReady: () => null,
   getSuspendedCommitReason: () => null,
+
+  // View transitions. React asks the first of these at every commit of a transition and of a
+  // Suspense boundary's data. The others are for a `<ViewTransition>`: here it draws its children
+  // and animates nothing (motion is the elements' classes, docs/motion.md), so the commit's steps
+  // run at once, but the one that measures for the animation; the passive effects come after, as
+  // at any commit. Its onEnter, onUpdate and the like are not called.
+  suspendOnActiveViewTransition: () => {},
+  startViewTransition(_state: unknown, _root: unknown, _types: unknown, mutate: () => void, layout: () => void, _measure: () => void, finish: () => void) {
+    mutate();
+    layout();
+    finish();
+    return null;
+  },
+  stopViewTransition: () => {},
+  addViewTransitionFinishedListener: () => {},
+  createViewTransitionInstance: (name: string) => ({ name }),
+  applyViewTransitionName: () => {},
+  restoreViewTransitionName: () => {},
+  cancelViewTransitionName: () => {},
+  cancelRootViewTransitionName: () => {},
+  restoreRootViewTransitionName: () => {},
+  measureInstance: () => null,
+  measureClonedInstance: () => null,
+  wasInstanceInViewport: () => true,
+  hasInstanceChanged: () => false,
+  hasInstanceAffectedParent: () => false,
+
+  // A ref on a `<Fragment>` has nothing to name here: it stays null, said once.
+  createFragmentInstance() {
+    if (!saidFragmentRef) log("[react] a ref on a <Fragment> is not supported and stays null: put it on an element");
+    saidFragmentRef = true;
+    return null;
+  },
+  updateFragmentInstanceFiber: () => {},
+  commitNewChildToFragmentInstance: () => {},
+  deleteChildFromFragmentInstance: () => {},
+
   NotPendingTransition: null,
   HostTransitionContext: createContext(null),
   resetFormInstance: () => {},
@@ -1185,6 +1311,7 @@ export function batchOf(element: ReactNode, options: { readonly isRead?: boolean
     throw new Error("a picture's tree cannot be rendered while React is rendering or committing (in a render or an effect): ask after it");
   }
   const kept = ops;
+  const keptHandles = [...handles];
   ops = [];
   isSharing = !options.isRead;
   try {
@@ -1201,6 +1328,9 @@ export function batchOf(element: ReactNode, options: { readonly isRead?: boolean
     return batch;
   } finally {
     ops = kept;
+    // Nothing is dragged in a picture.
+    handles.clear();
+    for (const [node, handle] of keptHandles) handles.set(node, handle);
     isSharing = true;
   }
 }

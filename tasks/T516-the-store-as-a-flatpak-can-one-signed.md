@@ -1,11 +1,11 @@
 ---
 id: T516
 title: The store as a Flatpak: can one signed app be given the right to install, safely (D191's second trial)
-status: queued
-owner: coordinator
+status: in-progress
+owner: t516 agent
 area: os
 created: 2026-12-22
-updated: 2026-12-22T14:03Z
+updated: 2026-12-23T14:14Z
 ---
 
 ## Goal
@@ -18,9 +18,62 @@ To try, on the image in a VM, with a stand-in app: what the store needs to reach
 
 It waits until the apps coordinator starts the store.
 
+## Choice
+
+How the App Store installs apps: three choices of yours.
+
+The design is ready. The store is an ordinary sandboxed app. It cannot install anything itself: it asks one small service of the system, and the service checks where every piece comes from. A store broken by a bad update, or fooled by a page it shows, can then only ask.
+
+a) Does the system ask you at each install?
+Lean: yes. A small sheet drawn by the desktop, not by the store, with the app's name, maker and size and one button. Without it, a broken store could fill your account with apps from our sources without a word.
+
+b) Do apps update by themselves, the store too?
+Lean: yes, in the background. An update that wants more permissions asks you, as at first start.
+
+c) May a person add another app source, or open a downloaded app file?
+Lean: not in the first release. Flathub's catalogue and our own source are there from the start. The command line keeps working for developers.
+
+The part that only reads (what is installed, what an app would get) is being built now and does not depend on your answer.
+
+1. Yes to all three leans (Recommended)
+2. Like a), but no sheet: the store's own Install button is enough
+3. I answer point by point
+
+## Answer
+
+- 2026-12-23T14:05Z option 3: I answer point by point; a. System doesn't confirm, but we need some validation that the instructions are coming from our signed store. b. Yes. There will be settings for that, but default will be yes. Even downloading updates and staging them so that on next app restart it's the new version. c. Not yet. We'll work on that later. Other thing: I've already mentioned this, but for apps that support it we'll build a system that can snapshot their visual state, restart the app in the background, and therefore achieve a frame perfect app update.
+
 ## Done when
 
 - [ ] What the store must reach, shown with a stand-in that installs, updates and removes an app
 - [ ] The narrowest grant that allows it, as a line of the ceiling, with a test that another app id does not get it
 - [ ] What an impostor could do, tried
-- [ ] The answer put to the owner and to the apps coordinator; Q212 updated
+- [x] The answer put to the owner and to the apps coordinator; Q212 updated
+
+## Log
+
+- 2026-12-23T12:09Z assigned: t516 agent
+- 2026-12-23T12:09Z Coordinator: started, since the App Store has begun and installing waits for this. Stage 1 is a design by reading only: the store with write access, with Flatpak's own host service, with one small service of ours that decides, or in the image outside the sandbox. Stage 2 is the trial in a VM once the design is answered
+- 2026-12-23T12:09Z started
+- 2026-12-23T12:11Z Read the task, the nine decisions, spec 03, the ceiling, the service guide and the caller check. Now reading Flatpak's source for each claim: installs, transactions, the portal, the host service.
+- 2026-12-23T12:19Z Reading done. The design is being written in the untracked build/t516/design.md. The small service holds as the form, with conditions found by trying to break it.
+- 2026-12-23T12:19Z Stage 1 is written: the design in the untracked build/t516/design.md. By reading only, nothing was run.
+  - The form: a sandboxed store that calls one small service of ours, which decides; the desktop asks for the person's yes.
+  - It holds under five conditions, among them T527's start rule before the store gets any line, and updates made by the service and not by the store.
+  - The same service would hold the code of T515, T770 and T782.
+  - Open: three questions for the owner, some for the desktop and the apps, and what only a trial can show.
+- 2026-12-23T12:20Z blocked: The coordinator's answer on the stage 1 design, before the trial in a VM
+- 2026-12-23T12:21Z asked: How the App Store installs apps: three choices of yours. The design is ready. The store is an ordinary sandboxed app. It cannot install anything itself: it asks one small service of the system, and the service checks where every piece comes from. A store broken by a bad update, or fooled by a page it shows, can then only ask. a) Does the system ask you at each install? Lean: yes. A small sheet drawn by the desktop, not by the store, with the app's name, maker and size and one button. Without it, a broken store could fill your account with apps from our sources without a word. b) Do apps update by themselves, the store too? Lean: yes, in the background. An update that wants more permissions asks you, as at first start. c) May a person add another app source, or open a downloaded app file? Lean: not in the first release. Flathub's catalogue and our own source are there from the start. The command line keeps working for developers. The part that only reads (what is installed, what an app would get) is being built now and does not depend on your answer. (1: Yes to all three leans (Recommended); 2: Like a), but no sheet: the store's own Install button is enough; 3: I answer point by point)
+- 2026-12-23T14:05Z answered: option 3 (I answer point by point); a. System doesn't confirm, but we need some validation that the instructions are coming from our signed store. b. Yes. There will be settings for that, but default will be yes. Even downloading updates and staging them so that on next app restart it's the new version. c. Not yet. We'll work on that later. Other thing: I've already mentioned this, but for apps that support it we'll build a system that can snapshot their visual state, restart the app in the background, and therefore achieve a frame perfect app update.
+- 2026-12-23T14:07Z OS coordinator: the owner's answer is recorded as D410.
+  - a) No question from the system at an install; the service must know that the request comes from our signed store. So the check of the store's signature, which the design had left open, is now required.
+  - b) Apps update by themselves by default, the store too, with a setting. A new version is put beside the running one and is there at the app's next start.
+  - c) Other sources and downloaded app files come later.
+  - What the coordinator settled within it: a request from the store never erases an app's data; that is asked in Files or Settings.
+  - Next: the installing half (stage B) starts when the reading half (T807) has landed.
+- 2026-12-23T14:07Z started
+- 2026-12-23T14:07Z checked: The answer put to the owner and to the apps coordinator; Q212 updated
+- 2026-12-23T14:14Z Coordinator: the interface of the installing half is written and read, and is with the apps and desktop coordinators; no code yet.
+  - An install or update is a job of the service: it goes on when the store's window closes, and can be cancelled until the last short step.
+  - List names the installed build and each build that is open, so a screen can say that the new version waits for the next start.
+  - The service knows our store by what the kernel says is mounted as its code and runtime, not by what a file says. Because an update removes the old build's signature from the account at once, the service keeps a record of the builds it has checked.
