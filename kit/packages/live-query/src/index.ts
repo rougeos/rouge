@@ -16,7 +16,8 @@
 //   its own back, re-run if a write to its tables came after its run (T396).
 // - A query that fails when it re-runs after a write keeps its last result and gives its error
 //   to its own readers (`current`, and so `useLiveQuery`); the write and the other readers are
-//   not affected (T394).
+//   not affected (T394). The same for a reader that throws when it is told: it is reported on
+//   standard error (T514).
 // - A query run inside a write transaction reads what the transaction wrote so far. When that is
 //   undone (the transaction, or the savepoint it was run in, fails), it is run again at once, so
 //   its next read is what SQLite holds, and its readers are told when the transaction ends (T509).
@@ -254,7 +255,7 @@ export class LiveDb {
         for (const e of this.reread(1)) {
           notify.add(e);
         }
-        this.tell(notify, true);
+        this.tell(notify);
       } catch (late) {
         report(late);
       } finally {
@@ -356,20 +357,18 @@ export class LiveDb {
     return notify;
   }
 
-  /** Calls the readers of `entries`. A reader that throws stops the rest and throws to the
-   *  writer, as after a commit; or, after a rollback (`isUndo`), the rest are still told and
-   *  its exception is reported, so that the writer gets its own error. */
-  private tell(entries: Iterable<Entry>, isUndo = false) {
+  /** Calls the readers of `entries`. One that throws is reported, and the rest are still told: the
+   *  writer gets its transaction's value, or its own error, whatever its readers do. */
+  private tell(entries: Iterable<Entry>) {
     for (const e of entries) {
       for (const l of e.listeners) {
-        if (!isUndo) {
-          l();
-          continue;
-        }
         try {
           l();
-        } catch (late) {
-          report(late);
+        } catch (error) {
+          if (isEndless(error)) {
+            throw error;
+          }
+          console.error("[live-query] a reader threw when told of a write:", error);
         }
       }
     }
@@ -513,6 +512,14 @@ function followCommits(wal: string, check: () => void): () => void {
     clearTimeout(timer);
     stopWatch?.();
   };
+}
+
+/** Whether an exception ends a round of writes that has no other end: a component that writes each time
+ *  it is drawn (React's error, and the same in its production build), or readers that write when they
+ *  are told. It is the writer's own mistake and goes to the writer: kept from it, the round would go on
+ *  and the app would hang. */
+function isEndless(error: unknown) {
+  return error instanceof Error && /^Maximum (update depth|call stack size) exceeded|^Minified React error #185;/.test(error.message);
 }
 
 /** An exception that came after a rollback, where the transaction's own error is the one thrown. */
