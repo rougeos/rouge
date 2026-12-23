@@ -24,8 +24,9 @@
 //!   to answer) is not waited for on the serving thread: its reply is deferred (the bus library's
 //!   `CallContext::defer`, our patch), and a thread of its own sends it when the judging ends,
 //!   within JUDGE_WITHIN of its beginning (T584). One open is judged that way at a time: while it
-//!   is, another open is answered `com.rougeos.Launch.Busy` before any of its paths is read, and
-//!   our launcher sends it again.
+//!   is, another open is answered `com.rougeos.Launch.Busy` before anything of it is decoded, and
+//!   our launcher sends it again. An open's count of URIs and their lengths are checked before a
+//!   thread is begun for it.
 //! - [`release`]: at the start of `closing` (and at the end of a start by the bus of an app that is
 //!   not kept, whose calls were all refused or that had none, [`first_call`]) the gate shuts
 //!   ([`shut`]): an open still being judged is answered `Ending` at once, and every call from then
@@ -70,15 +71,17 @@ const UNIT_WITHIN: Duration = Duration::from_secs(10);
 /// How long `closing` waits for the name to be let go.
 const RELEASE_WITHIN: Duration = Duration::from_millis(50);
 /// How long a start by the bus (`--from-bus`) waits for its first call once it owns its name,
-/// before it acts as a start with none (a start of its unit by hand). Set from T558's measurement
+/// before it takes itself to have none (a start of its unit by hand, or by the bus for a message
+/// that is no launch): a kept app then goes on windowless, and one that is not kept opens nothing
+/// and waits its quiet time (T584; [`first_call`]). Set from T558's measurement
 /// (docs/proposals/opens.md, "An app the bus starts"; remote run 20261222-204545-9b2e, the
 /// workflow's container), the latest a call came after the name was owned: 0.31 ms of 100 starts
 /// by the bus on 2 processors, 0.62 ms of 100 on 4, 6.99 ms of 50 on 2 kept busy, and 26.6 ms of
-/// 50 through the 20 ms polling a unit's start goes through. About ten times the worst of them: a
-/// start by hand waits this long before it acts as one, with no window yet to look at. Once a
-/// call has come, no timer decides: only that call's outcome. The bounds inside it: the bus's
-/// credentials, CREDENTIALS_WITHIN; the look under a caller's own root when it is not ours,
-/// ROOT_READ_WITHIN (kit_core::launch); the judging of an open, JUDGE_WITHIN.
+/// 50 through the 20 ms polling a unit's start goes through. About ten times the worst of them.
+/// Once a call has come, no timer decides while it is judged: only that call's outcome. The
+/// bounds inside it: the bus's credentials, CREDENTIALS_WITHIN (a new second connection
+/// included); the look under a caller's own root when it is not ours, ROOT_READ_WITHIN
+/// (kit_core::launch); the judging of an open, JUDGE_WITHIN.
 const FIRST_CALL_WITHIN: Duration = Duration::from_millis(250);
 /// How long a start by the bus whose calls were all refused stays, serving its name with none of
 /// the app's code run, from the first of them (T584: later ones do not move it): a call taken
@@ -273,14 +276,20 @@ const APPLICATION: &str = "org.freedesktop.Application";
 const NAME_HAS_NO_OWNER: &str = "org.freedesktop.DBus.Error.NameHasNoOwner";
 
 /// What the serving thread and the rest of the process share, while the process owns its name.
+///
+/// Its locks, when one is held while another is taken, are taken in one order: `first`, then
+/// `ending` (the gate), then `pending`. Only [`first_call`] holds `first` while it takes the gate,
+/// to decide a start's end; nothing takes `first` while it holds the gate or `pending`: a call's
+/// `came()` is asked before it reads the gate, its `taken()` once the gate is let go, and its
+/// `Outcome`, which notes a refusal under `first` when dropped, is declared before any guard of the
+/// gate, so that it is dropped after it, a panic's unwinding included. No reply is sent or dropped
+/// (which sends `Failed`) while any of the three is held: the reply is taken out, the locks let
+/// go, and then it is sent.
 struct Shared {
     /// The name is owned, and the serving thread runs: calls are taken.
     serving: AtomicBool,
-    /// `closing` has begun: calls are answered `Ending`, and the name is let go. Also the gate a
-    /// launch is given to the app under: [`release`] sets it under this lock, and a call checks it
-    /// and delivers its launch under the same lock, so no launch is taken once it is set. What is
-    /// done under it is short: a launch put in the queue to the app's thread.
-    ending: Mutex<bool>,
+    /// The gate a launch is given to the app under (Gate).
+    ending: Mutex<Gate>,
     wakeup: Wakeup,
     /// Set by the serving thread once the name is let go (or its connection gone).
     released: (Mutex<bool>, Condvar),
@@ -292,11 +301,39 @@ struct Shared {
     refused: AtomicUsize,
     /// Calls that came while it waited (the checks' hook KIT_TEST_LATE_CALL waits for one).
     calls: AtomicUsize,
+    /// How long a start by the bus whose calls were refused stays (QUIET_FOR).
+    quiet_for: Duration,
     /// The reply of the one open being judged off the serving thread, until it is sent: by the
     /// thread that judges it ([`Deferred::answer`]), or `Ending` by [`shut`]. Taken under the gate
     /// (`ending`, then this lock), so that it is answered once, and no launch is given once the
     /// gate is shut.
     pending: Mutex<Option<Reply>>,
+}
+
+/// The gate, under its lock (`Shared::ending`).
+#[derive(Default)]
+struct Gate {
+    /// `closing` has begun, or a start by the bus has decided its end: calls are answered `Ending`,
+    /// and the name is let go. [`shut`] sets it under the lock, and a call checks it and gives its
+    /// launch under the same hold, so no launch is given once it is set. What is done under it is
+    /// short: a launch put in the queue to the app's thread.
+    is_shut: bool,
+    /// A launch was given under the gate. A start by the bus reads it under the gate as it decides
+    /// its end ([`first_call`]): a launch given before then is the start's first, though its call
+    /// has not yet noted it (`Outcome::taken` comes once the gate is let go).
+    has_given: bool,
+}
+
+/// Where a call that has come stands with a start by the bus's first launch ([`Shared::came`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Came {
+    /// The start waits for its first launch, and this call's outcome decides it.
+    First,
+    /// Another call's outcome decides it, or it is decided: an ordinary call.
+    Other,
+    /// The start's quiet time is over: its end is decided by time, whether [`first_call`] has woken
+    /// to it yet or not. The call is answered `Ending`, as one after the gate shuts.
+    Over,
 }
 
 /// The first launch of a start by the bus (`--from-bus`), as the serving thread sees it.
@@ -318,40 +355,46 @@ enum First {
 }
 
 impl Shared {
-    /// Notes that a call has come, if the start waits for its first launch: until its outcome
-    /// is noted ([`Outcome`]), nothing else decides. `first_call` is woken, so that the trace's
+    /// Notes that a call has come, if the start waits for its first launch: until its outcome is
+    /// noted ([`Outcome`]), nothing else decides. A call that comes once the quiet time is over
+    /// moves nothing (T584): it is answered `Ending`. `first_call` is woken, so that the trace's
     /// `came_ms` is when it came.
-    fn came(&self) -> bool {
+    fn came(&self) -> Came {
         let (lock, cv) = &self.first;
         let mut first = lock.lock().unwrap();
-        // Counted, and `first_call` woken, whatever the call (the checks' hook KIT_TEST_LATE_CALL).
         self.calls.fetch_add(1, Ordering::AcqRel);
-        cv.notify_all();
-        let quiet_from = match *first {
-            First::Waiting => Some(None),
-            First::Refused(at) => Some(Some(at)),
-            _ => None,
+        let came = match *first {
+            First::Waiting => {
+                *first = First::Came(None);
+                Came::First
+            }
+            First::Refused(at) if at.elapsed() < self.quiet_for => {
+                *first = First::Came(Some(at));
+                Came::First
+            }
+            First::Refused(_) => Came::Over,
+            _ => Came::Other,
         };
-        if let Some(quiet_from) = quiet_from {
-            *first = First::Came(quiet_from);
-            cv.notify_all();
-            return true;
-        }
-        false
+        cv.notify_all();
+        came
     }
 
-    /// Notes the outcome of the call that `came`, or a launch taken while it is judged; nothing
-    /// once the start's first launch is decided.
+    /// Notes the outcome of the call that `came` first, or a launch taken by any call: a launch
+    /// taken is the start's first, whatever the state then (another call judged as the first, or
+    /// its refusal already noted, T584); a refusal decides only for the call that came first.
+    /// Nothing once the start has gone on (`Over`).
     fn decided(&self, is_taken: bool) {
         let (lock, cv) = &self.first;
         let mut first = lock.lock().unwrap();
-        if let First::Came(quiet_from) = *first {
-            *first = if is_taken { First::Taken } else { First::Refused(quiet_from.unwrap_or_else(Instant::now)) };
-            if !is_taken {
+        match (*first, is_taken) {
+            (First::Waiting | First::Came(_) | First::Refused(_), true) => *first = First::Taken,
+            (First::Came(quiet_from), false) => {
+                *first = First::Refused(quiet_from.unwrap_or_else(Instant::now));
                 self.refused.fetch_add(1, Ordering::AcqRel);
             }
-            cv.notify_all();
+            _ => return,
         }
+        cv.notify_all();
     }
 
     /// Wakes `first_call` when the serving thread ends.
@@ -367,7 +410,7 @@ impl Shared {
 /// `Ending`, a panic), so that no timer is needed to end the wait. The bus library catches no
 /// panic (rune-dbus, server.rs, `dispatch_method_call`): one unwinds the serving thread, whose
 /// guard ([`Ended`]) then marks it gone, which ends the wait too. An open judged off the serving
-/// thread carries its outcome to the thread that judges it, and a panic there drops it: refused.
+/// thread carries its outcome to the thread that answers it, and a panic there drops it: refused.
 struct Outcome {
     shared: Arc<Shared>,
     is_first: bool,
@@ -375,9 +418,9 @@ struct Outcome {
 
 impl Outcome {
     /// A launch given. The start has its first launch whether this call was its first or came
-    /// while the first, an open, was still judged off the serving thread (T584): the serving thread
-    /// takes other calls meanwhile, and the first of them taken is the start's first launch. The
-    /// open's own outcome then decides nothing.
+    /// while the first, an open, was judged off the serving thread, before or after that open's
+    /// refusal was noted (T584): the serving thread takes other calls meanwhile, and the first of
+    /// them taken is the start's first launch. The open's own outcome then decides nothing.
     fn taken(mut self) {
         self.shared.decided(true);
         self.is_first = false;
@@ -400,10 +443,12 @@ static SERVING: Mutex<Option<Arc<Shared>>> = Mutex::new(None);
 /// one line).
 ///
 /// `from_bus`: started by the bus for a call it holds (`--from-bus`; T558, docs/proposals/
-/// opens.md, option C), with what to do when no call comes (an activate, or nothing for a start
-/// with no window): once it owns its name, the start waits for its first call, with no window
-/// and none of the app's code run. Taken, the call is the app's first launch; refused, it is
-/// answered and the start ends (`Claim::Answered`).
+/// opens.md, option C), with the launch a start with none would act on: None for a kept app
+/// (started windowless), an activate for one that is not kept. Only which of the two it is is
+/// read here: once it owns its name, the start waits for its first call, with no window and none
+/// of the app's code run ([`first_call`]); a call taken is the app's first launch, and an app that
+/// is not kept opens nothing without one (T584), so its activate is never acted on here. It is
+/// what lib.rs acts on when this process serves no name.
 pub(crate) fn claim(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens: Opens, from_bus: Option<Option<Launch>>) -> Claim {
     let Some(path) = object_path(id) else {
         eprintln!("kit: {} is not a bus name: this process owns nothing on the session bus", launch::printable(id));
@@ -445,13 +490,14 @@ pub(crate) fn claim(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens:
     let first = if from_bus.is_some() { First::Waiting } else { First::Over };
     let shared = Arc::new(Shared {
         serving: AtomicBool::new(false),
-        ending: Mutex::new(false),
+        ending: Mutex::new(Gate::default()),
         wakeup,
         released: (Mutex::new(false), Condvar::new()),
         first: (Mutex::new(first), Condvar::new()),
         gone: AtomicBool::new(false),
         refused: AtomicUsize::new(0),
         calls: AtomicUsize::new(0),
+        quiet_for: quiet_for(),
         pending: Mutex::new(None),
     });
     // Served before the name is asked for, so that a call that comes with the name finds it (the
@@ -470,7 +516,7 @@ pub(crate) fn claim(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens:
                 let owned_at = Instant::now();
                 let claim = serve(conn, id.to_string(), Arc::clone(&shared));
                 return match from_bus {
-                    Some(otherwise) if claim == Claim::First && shared.serving.load(Ordering::Acquire) => first_call(&shared, owned_at, otherwise),
+                    Some(otherwise) if claim == Claim::First && shared.serving.load(Ordering::Acquire) => first_call(&shared, owned_at, otherwise.is_none()),
                     _ => claim,
                 };
             }
@@ -582,21 +628,22 @@ fn serve(conn: Connection, id: String, shared: Arc<Shared>) -> Claim {
 }
 
 /// A start by the bus waits for its first launch. A call taken is it. With no call within
-/// FIRST_CALL_WITHIN, a kept app (`otherwise` None: its unit starts it windowless) goes on as a
-/// start with none, as at sign-in; an app that is not kept (`otherwise` its activate) opens
-/// nothing (T584): its start may have been made for a message that is no launch (a ping, an
+/// FIRST_CALL_WITHIN, a kept app (its unit starts it windowless) goes on as a start with none, as
+/// at sign-in; an app that is not kept opens nothing (T584), whether its serving thread is still
+/// there or not: its start may have been made for a message that is no launch (a ping, an
 /// introspection, which the bus library answers without a handler of ours), or by hand, and it
 /// waits as a start whose calls were refused does. Once a call has come only its outcome decides:
 /// a call refused is answered. Then the start stays, serving its name with none of the app's code
 /// run, until QUIET_FOR has passed from the first refused call (or from the end of the first
-/// wait), however many come after it; a call taken meanwhile is its first launch. At the end, a
-/// kept app goes on as a start with none: a start of it with no window that met this one meanwhile
-/// is then true. An app that is not kept lets its name go and ends (`Claim::Answered`). With
-/// KIT_TRACE_LAUNCH, one line says when the first call came after the name was owned, and what
-/// became of the start.
-fn first_call(shared: &Shared, owned_at: Instant, otherwise: Option<Launch>) -> Claim {
-    let quiet_for = quiet_for();
-    let is_kept = otherwise.is_none();
+/// wait), however many come after it; a call taken meanwhile is its first launch, and one that
+/// comes once that time is over is answered `Ending` ([`Shared::came`]). At the end, decided under
+/// `first` and then the gate, a launch given under the gate before then is the start's first, its
+/// call's outcome noted or not; with none, a kept app goes on as a start with none (a start of it
+/// with no window that met this one meanwhile is then true), and an app that is not kept shuts the
+/// gate, lets its name go and ends (`Claim::Answered`). With KIT_TRACE_LAUNCH, one line says when
+/// the first call came after the name was owned, and what became of the start.
+fn first_call(shared: &Shared, owned_at: Instant, is_kept: bool) -> Claim {
+    let quiet_for = shared.quiet_for;
     let (lock, cv) = &shared.first;
     let first = lock.lock().unwrap();
     let (mut first, _) = cv.wait_timeout_while(first, FIRST_CALL_WITHIN, |f| *f == First::Waiting && !shared.gone.load(Ordering::Acquire)).unwrap();
@@ -613,15 +660,14 @@ fn first_call(shared: &Shared, owned_at: Instant, otherwise: Option<Launch>) -> 
         }
     };
     if *first == First::Waiting {
-        if is_kept || shared.gone.load(Ordering::Acquire) {
+        if is_kept {
             *first = First::Over;
             drop(first);
             trace("Over");
-            if let Some(l) = otherwise {
-                crate::launches::deliver(l);
-            }
             return Claim::First;
         }
+        // Not kept, no call: no launch is made up for it, its serving thread gone or not. Gone, it
+        // ends below at once.
         *first = First::Refused(Instant::now());
     }
     let mut is_late_call_let_in = false;
@@ -646,29 +692,49 @@ fn first_call(shared: &Shared, owned_at: Instant, otherwise: Option<Launch>) -> 
         }
     }
     let outcome = if shared.refused.load(Ordering::Acquire) == 0 { "NoCall" } else { "Refused" };
+    // The end is decided under `first`, then the gate (Shared: the one place both are held). A
+    // call that has given its launch under the gate and not yet noted it (its `taken()` comes once
+    // the gate is let go) has given the start its first launch: the start goes on with it. A call
+    // that comes from here on finds the state decided, or waits for `first` and then finds the gate
+    // shut: none is taken or judged once the end is decided.
+    let mut gate = shared.ending.lock().unwrap();
+    if gate.has_given {
+        *first = First::Taken;
+        drop(gate);
+        drop(first);
+        cv.notify_all();
+        trace("Taken");
+        return Claim::First;
+    }
     // Quiet, a kept app: it goes on as a start with none, windowless. Calls from here on are
     // ordinary launches of the running app. Its serving thread gone, it has no name to serve, and
     // ends as below.
     if is_kept && !shared.gone.load(Ordering::Acquire) {
         *first = First::Over;
+        drop(gate);
         drop(first);
         trace("Kept");
         return Claim::First;
     }
     // Quiet, an app that is not kept: the start ends as a closing does (T579), with none of the
-    // app's code run. The gate is shut while the outcome is still held, so that no call is taken
-    // from here on: every call from then on, one the bus had routed before the release included,
-    // is answered `Ending` with nothing of it judged (our launcher sends it again, to the next
+    // app's code run. The gate is shut while `first` is still held, so that no call is taken from
+    // here on: every call from then on, one the bus had routed before the release included, is
+    // answered `Ending` with nothing of it judged (our launcher sends it again, to the next
     // process). Then the name goes, what was routed is read (`drain`), and the start ends with
     // status 0.
     //
     // The signals first: the manager's stop that follows the release is this ending, under way
-    // (closing.rs), so its handler is in place before anything can let the name go.
+    // (closing.rs), so its handler is in place before anything can let the name go. Nothing there
+    // takes a lock of this file or sends on the bus.
     crate::closing::ending_unseen();
-    shut(shared);
+    let pending = close(&mut gate, shared);
+    *first = First::Over;
+    drop(gate);
     drop(first);
+    cv.notify_all();
+    // An open still pending is answered once neither lock is held.
+    answer_ending(shared, pending);
     shared.wakeup.wake();
-    let (lock, cv) = &shared.first;
     let within = ENDED_WITHIN + hold();
     let (held, waited) = cv.wait_timeout_while(lock.lock().unwrap(), within, |_| !shared.gone.load(Ordering::Acquire)).unwrap();
     drop(held);
@@ -714,7 +780,7 @@ fn drain(conn: &Connection) {
 
 /// Whether the gate is shut.
 fn is_shut(shared: &Shared) -> bool {
-    *shared.ending.lock().unwrap()
+    shared.ending.lock().unwrap().is_shut
 }
 
 fn set_released(shared: &Shared) {
@@ -725,12 +791,23 @@ fn set_released(shared: &Shared) {
 
 /// Shuts the gate: no launch is given from here on. An open still being judged off the serving
 /// thread is answered `Ending` now, before the name is let go, so that our launcher sends it
-/// again to the next process; its judging is left to end on its own (counted among the stuck).
+/// again to the next process. Its judging goes on until its verdict or its bound, holding its
+/// place in the count of reads until its thread ends (kit_core::stuck); its answering thread then
+/// finds nothing to answer.
 fn shut(shared: &Shared) {
-    let mut gate = shared.ending.lock().unwrap();
-    *gate = true;
-    let pending = shared.pending.lock().unwrap().take();
-    drop(gate);
+    let pending = close(&mut shared.ending.lock().unwrap(), shared);
+    answer_ending(shared, pending);
+}
+
+/// The gate shut, under its lock (`gate`): the open still pending taken out, to be answered once
+/// the locks are let go.
+fn close(gate: &mut Gate, shared: &Shared) -> Option<Reply> {
+    gate.is_shut = true;
+    shared.pending.lock().unwrap().take()
+}
+
+/// An open taken out of the slot as the gate shut, answered `Ending`: no lock of ours is held.
+fn answer_ending(shared: &Shared, pending: Option<Reply>) {
     if let Some(reply) = pending {
         send_reply(shared, reply, Err(ending()));
     }
@@ -764,7 +841,7 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&s
         Err(e) if e.error_name() == Some(NAME_HAS_NO_OWNER) => return Forward::OwnerGone,
         Err(e) => return Forward::Done(Claim::Refused(format!("the session bus did not say which process holds {id} ({}): nothing was sent", launch::printable(&e.to_string())))),
     };
-    let read = caller_of(conn, &owner, own_uid(), &Stuck::default());
+    let read = caller_of(conn, &owner, own_uid(), &Stuck::default(), CREDENTIALS_WITHIN);
     if read == Read::Gone {
         return Forward::OwnerGone;
     }
@@ -952,14 +1029,22 @@ impl Application {
     /// connection is down, every call is `Transport` (refused, never remembered) with no question
     /// sent to the bus, though each still counts against the questions' rate ([`Self::caller`]),
     /// and the connection is made again at most once a second: a caller refused then costs one
-    /// question on each later call, until it is read. Never asked once the gate is shut.
+    /// question on each later call, until it is read. The connection made again and the question
+    /// asked are within CREDENTIALS_WITHIN together: past it, `Transport` too, the new connection
+    /// kept. Not asked for a call that finds the gate shut at the top of the handler; one already
+    /// past it when the gate shuts is still read, within its bounds.
     fn read(&self, unique: &str) -> Read {
+        let began = Instant::now();
         let mut held = self.credentials.lock().unwrap();
         if held.0.is_none() && held.1.elapsed() >= RECONNECT_EVERY {
             *held = (Connection::session_timeout(CREDENTIALS_WITHIN).ok(), Instant::now());
         }
         let Some(conn) = held.0.as_ref() else { return Read::Transport };
-        let read = caller_of(conn, unique, self.uid, &self.stuck);
+        let rest = CREDENTIALS_WITHIN.saturating_sub(began.elapsed());
+        if rest.is_zero() {
+            return Read::Transport;
+        }
+        let read = caller_of(conn, unique, self.uid, &self.stuck, rest);
         if read == Read::Transport {
             *held = (None, Instant::now());
         }
@@ -972,6 +1057,7 @@ impl Application {
     fn caller(&self, unique: &str) -> Result<String, NotTaken> {
         let now = Instant::now();
         let known = self.verdicts.lock().unwrap().known(unique, now);
+        let mut now = now;
         let cgroup = match known {
             Known::Allowed(cgroup) => cgroup,
             Known::Refused(why) => return Err(NotTaken(why, String::new())),
@@ -980,6 +1066,10 @@ impl Application {
                 // MAX_QUESTIONS_PER_SECOND a second, and each unique name at most one a second.
                 self.questions.lock().unwrap().allow(now).map_err(|why| NotTaken(why, String::new()))?;
                 let read = self.read(unique);
+                // The time the answer came, not the time it was asked: the read may take up to
+                // CREDENTIALS_WITHIN and ROOT_READ_WITHIN, which must not shorten what is kept of it
+                // (ASK_AGAIN_AFTER) or the rate's second.
+                now = Instant::now();
                 if std::env::var_os("KIT_TRACE_LAUNCH").is_some() {
                     eprintln!(r#"{{"event":"trace-launch","what":"question","unique":"{}","read":"{}"}}"#, launch::printable(unique), read.kind());
                 }
@@ -1013,7 +1103,7 @@ impl Application {
         };
         {
             let gate = self.shared.ending.lock().unwrap();
-            if self.is_closed(*gate, ctx) {
+            if self.is_closed(gate.is_shut, ctx) {
                 return Err(ending());
             }
             let mut pending = self.shared.pending.lock().unwrap();
@@ -1037,9 +1127,10 @@ impl Application {
         };
         let spawned = std::thread::Builder::new().name("kit-open".into()).spawn(move || deferred.answer(judging, platform, outcome));
         if spawned.is_err() {
-            // The work went with the closure, its outcome too: refused. The reply, dropped unsent,
-            // answers Failed (rune-dbus).
-            let_go(&self.shared, self.shared.pending.lock().unwrap().take());
+            // The work went with the closure, its outcome too: refused. The reply, taken out and
+            // dropped unsent once the lock is let go, answers Failed (rune-dbus).
+            let reply = self.shared.pending.lock().unwrap().take();
+            let_go(&self.shared, reply);
         }
         // Not sent: the call is deferred.
         Ok(EncodedBody::empty())
@@ -1062,7 +1153,9 @@ impl Application {
 /// The refusal, written to the log once a second for each reason (with the count of those not
 /// written), and answered to the caller.
 fn refuse(said: &Mutex<Said>, member: &str, why: Refusal, unique: &str, cgroup: &str) -> MethodError {
-    if let Some(skipped) = said.lock().unwrap().allow(&why, Instant::now()) {
+    // Asked, and let go before the line is written.
+    let allowed = said.lock().unwrap().allow(&why, Instant::now());
+    if let Some(skipped) = allowed {
         let from = if cgroup.is_empty() { launch::printable(unique) } else { format!("{} ({})", launch::printable(unique), launch::printable(cgroup)) };
         let more = if skipped > 0 { format!("; {skipped} more refused for this since the last line") } else { String::new() };
         eprintln!("kit: a launch ({member}) from {from} was refused: {}{more}", why.logged());
@@ -1097,7 +1190,8 @@ struct Answered<'a> {
 impl Drop for Answered<'_> {
     fn drop(&mut self) {
         if !self.is_taken {
-            let_go(self.shared, self.shared.pending.lock().unwrap().take());
+            let reply = self.shared.pending.lock().unwrap().take();
+            let_go(self.shared, reply);
         }
     }
 }
@@ -1118,7 +1212,7 @@ impl Deferred {
             Err(Held::Refused(why)) => Err(refuse(why)),
             Err(Held::Error(e)) => Err(e),
         });
-        let gate = self.shared.ending.lock().unwrap();
+        let mut gate = self.shared.ending.lock().unwrap();
         let reply = self.shared.pending.lock().unwrap().take();
         answered.is_taken = true;
         let Some(reply) = reply else { return };
@@ -1131,7 +1225,7 @@ impl Deferred {
             }
         };
         let is_unowned = !self.shared.serving.load(Ordering::Acquire) && !self.is_to_name;
-        if *gate || is_unowned {
+        if gate.is_shut || is_unowned {
             drop(gate);
             send_reply(&self.shared, reply, Err(ending()));
             return;
@@ -1140,6 +1234,7 @@ impl Deferred {
             crate::launches::keep_token(Some(t));
         }
         crate::launches::deliver(launch);
+        gate.has_given = true;
         drop(gate);
         outcome.taken();
         send_reply(&self.shared, reply, Ok(EncodedBody::empty()));
@@ -1170,17 +1265,19 @@ impl Interface for Application {
     fn call(&self, ctx: &CallContext<'_>, member: &str, args: &mut Decoder<'_>) -> Result<EncodedBody, MethodError> {
         // A start by the bus waiting for its first launch: from here on every way out but a
         // launch given is a refusal, noted as one (a method the interface does not have too).
-        let outcome = Outcome { shared: Arc::clone(&self.shared), is_first: self.shared.came() };
+        let came = self.shared.came();
+        let outcome = Outcome { shared: Arc::clone(&self.shared), is_first: came == Came::First };
         // Once the gate is shut (`closing`, or the end of a start by the bus), a call is answered
         // `Ending` here, with nothing of it read or judged: no question to the bus, no look at
         // the file system. It was given nothing; our launcher sends it again, and the next
         // process judges it. Read after `came()`, never before: `first_call` decides a start's
         // end and shuts the gate under the `first` lock that `came()` takes, so either `came()`
         // took it first (the state is `Came`, and first_call does not decide while it is), or
-        // after (the gate was shut under that same hold, and this read sees it). So no call is
-        // judged once a start's end is decided.
+        // after (the gate was shut under that same hold, and this read sees it). A call that comes
+        // once the quiet time is over is answered the same (`Came::Over`). So no call is judged
+        // once a start's end is decided.
         let is_ending = is_shut(&self.shared);
-        if self.is_closed(is_ending, ctx) {
+        if came == Came::Over || self.is_closed(is_ending, ctx) {
             return Err(ending());
         }
         panic_in_call();
@@ -1206,19 +1303,27 @@ impl Interface for Application {
                 // (`stat`) on a thread of the judge's, within JUDGE_WITHIN: a path on a mount that
                 // does not answer is refused at the bound (docs/proposals/opens.md). Waited for
                 // here JUDGE_INLINE at most; past it, the reply is deferred. While an open is
-                // judged that way, another is answered `Busy` before anything of it is read from
-                // the file system: no thread is begun for it, so a launcher that sends it again
-                // adds none (counted ones would fill the stuck cap with its own retries).
-                let uris = Vec::<String>::decode(args)?;
+                // judged that way, another is answered `Busy` before anything of it is read, its
+                // URIs not even decoded: no thread is begun for it, so a launcher that sends it
+                // again adds none (they would fill the count of reads with its own retries).
                 if self.shared.pending.lock().unwrap().is_some() {
                     if std::env::var_os("KIT_TRACE_LAUNCH").is_some() {
                         eprintln!(r#"{{"event":"trace-launch","what":"busy","unread":{}}}"#, args.remaining());
                     }
                     return Err(refuse(Refusal::Busy));
                 }
-                match self.judge.begin(uris).verdict_within(JUDGE_INLINE) {
-                    Ok(verdict) => verdict.map_err(refuse)?,
-                    Err(judging) => return self.defer_open(ctx, judging, args, outcome, unique, cgroup.clone()),
+                let uris = Vec::<String>::decode(args)?;
+                // Its count and each URI's length before a thread is begun for it: a judging holds
+                // at most MAX_URIS of MAX_URI_BYTES, however long it is stuck. No URI is an
+                // activate, which reads nothing.
+                launch::check_uri_bounds(&uris).map_err(refuse)?;
+                if uris.is_empty() {
+                    Launch::Activate
+                } else {
+                    match self.judge.begin(uris).verdict_within(JUDGE_INLINE) {
+                        Ok(verdict) => verdict.map_err(refuse)?,
+                        Err(judging) => return self.defer_open(ctx, judging, args, outcome, unique, cgroup.clone()),
+                    }
                 }
             }
             _ => {
@@ -1242,14 +1347,15 @@ impl Interface for Application {
         // a call read as `closing` begins is answered `Ending`, not taken. Only the clean
         // `closing` is kept in step this way: a process killed or crashing after a launch was
         // given and before its answer went loses it, and the caller is told it may have it.
-        let gate = self.shared.ending.lock().unwrap();
-        if self.is_closed(*gate, ctx) {
+        let mut gate = self.shared.ending.lock().unwrap();
+        if self.is_closed(gate.is_shut, ctx) {
             return Err(ending());
         }
         if let Some(t) = token(&platform_data) {
             crate::launches::keep_token(Some(t));
         }
         crate::launches::deliver(launch);
+        gate.has_given = true;
         drop(gate);
         taken_after(&self.shared);
         outcome.taken();
@@ -1268,8 +1374,8 @@ fn token(platform_data: &VarDict) -> Option<String> {
 /// The process behind a unique name, read through the process descriptor the bus gives
 /// (`ProcessFD`): its user, its control group, and whether its root holds `/.flatpak-info`.
 /// `stuck`: the count a look under a root that does not answer is left to.
-fn caller_of(conn: &Connection, unique: &str, own_uid: u32, stuck: &Stuck) -> Read {
-    match read_caller(conn, unique, own_uid, stuck) {
+fn caller_of(conn: &Connection, unique: &str, own_uid: u32, stuck: &Stuck, within: Duration) -> Read {
+    match read_caller(conn, unique, own_uid, stuck, within) {
         Ok(c) => Read::Known(c),
         Err(r) => r,
     }
@@ -1280,8 +1386,8 @@ fn caller_of(conn: &Connection, unique: &str, own_uid: u32, stuck: &Stuck) -> Re
 /// unreaped. A number is given to another process only once its process is reaped, so a read that
 /// passes that last check was of the caller's own process, whatever it read; one that fails it is
 /// `Unreadable`. The window this leaves is none.
-fn read_caller(conn: &Connection, unique: &str, own_uid: u32, stuck: &Stuck) -> Result<Caller, Read> {
-    let creds: VarDict = match conn.call(Some(BUS), BUS_PATH, Some(BUS), "GetConnectionCredentials", &(unique,), CREDENTIALS_WITHIN) {
+fn read_caller(conn: &Connection, unique: &str, own_uid: u32, stuck: &Stuck, within: Duration) -> Result<Caller, Read> {
+    let creds: VarDict = match conn.call(Some(BUS), BUS_PATH, Some(BUS), "GetConnectionCredentials", &(unique,), within) {
         Ok(c) => c,
         Err(e) if e.error_name() == Some(NAME_HAS_NO_OWNER) => return Err(Read::Gone),
         Err(rune_dbus::Error::MethodError { .. }) => return Err(Read::Unreadable),
@@ -1337,8 +1443,13 @@ fn flatpak_info_of(pid: i32, stuck: &Stuck) -> Result<bool, Read> {
         Ok(_) => "looked",
         Err(kit_core::stuck::Late::Past) => "past",
         Err(kit_core::stuck::Late::Full) => "full",
+        Err(kit_core::stuck::Late::Ended) => "ended",
     });
-    answer.unwrap_or(Err(Read::Stalled))
+    match answer {
+        Ok(read) => read,
+        Err(kit_core::stuck::Late::Ended) => Err(Read::Unreadable),
+        Err(_) => Err(Read::Stalled),
+    }
 }
 
 /// Our own mount namespace, and whether our root holds `/.flatpak-info`, read once. None when

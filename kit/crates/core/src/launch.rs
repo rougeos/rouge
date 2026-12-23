@@ -15,7 +15,11 @@
 //! 1. The caller is known: its process was read through a process descriptor the bus gave
 //!    (`ProcessFD`), so a reused process number cannot pass. Else refused (`UnknownCaller`). The
 //!    descriptor names the process that connected, which may not be the one that sends now (a
-//!    child that was handed the socket), and its group is read at each call, as it is then.
+//!    child that was handed the socket). What is read of it is kept for its unique name
+//!    ([`Verdicts`], T584), its group with it: asking again at each call would read no more,
+//!    since the bus answers for the connection with the credentials of the process that made it,
+//!    whoever sends on it later. Only that same process moving to another group goes unseen: the
+//!    process judged is the same, and the rate keeps its first key.
 //! 2. The caller is the same user as the app. Else refused (`OtherUser`).
 //! 3. The caller is not a Flatpak's: no part of its control group starts with `app-flatpak-` or
 //!    `flatpak-`, and its root holds no `/.flatpak-info` (what the portal itself reads). Else
@@ -168,6 +172,9 @@ pub enum Refusal {
     /// (crate::opens::JUDGE_INLINE): one at a time is judged that way. Nothing of it was read from
     /// the file system, and nothing taken.
     Busy,
+    /// An open whose judging ended with no verdict: its thread panicked, a fault of the app's and
+    /// not a slow disk. Answered with the bus's own `Failed`, as a reply dropped unsent is.
+    Failed,
 }
 
 impl Refusal {
@@ -190,6 +197,7 @@ impl Refusal {
             Refusal::Unreadable { .. } => "com.rougeos.Launch.Unreadable",
             Refusal::Stalled { .. } | Refusal::CallerStalled => "com.rougeos.Launch.Stalled",
             Refusal::Busy => BUSY,
+            Refusal::Failed => "org.freedesktop.DBus.Error.Failed",
         }
     }
 
@@ -245,6 +253,7 @@ impl Refusal {
                 crate::stuck::MAX_STUCK
             ),
             Refusal::Busy => "another open's paths are still being read (a disk or a network folder that is slow to answer): nothing was opened; ask again".into(),
+            Refusal::Failed => "the app's reading of the open's paths ended with no verdict (a fault of the app): nothing was opened".into(),
         }
     }
 }
@@ -459,6 +468,18 @@ pub fn check_open(uris: &[String]) -> Result<Launch, Refusal> {
     check_open_each(uris, |_| Ok(()))
 }
 
+/// An open's count of URIs and each one's length: checked before anything of it is judged, so
+/// that what a judging holds is at most [`MAX_URIS`] of [`MAX_URI_BYTES`].
+pub fn check_uri_bounds(uris: &[String]) -> Result<(), Refusal> {
+    if uris.len() > MAX_URIS {
+        return Err(Refusal::TooMany);
+    }
+    if uris.iter().any(|u| u.len() > MAX_URI_BYTES) {
+        return Err(Refusal::TooLong);
+    }
+    Ok(())
+}
+
 /// [`check_open`], with `each` judging each path once its name has passed, before the next URI is
 /// read: a request is judged path by path in the order given, each its name and then `each`
 /// (its kind, crate::opens), and the refusal is the first path's that fails. The bound on the
@@ -467,14 +488,9 @@ pub fn check_open_each(uris: &[String], mut each: impl FnMut(&str) -> Result<(),
     if uris.is_empty() {
         return Ok(Launch::Activate);
     }
-    if uris.len() > MAX_URIS {
-        return Err(Refusal::TooMany);
-    }
+    check_uri_bounds(uris)?;
     let mut paths = Vec::with_capacity(uris.len());
     for uri in uris {
-        if uri.len() > MAX_URI_BYTES {
-            return Err(Refusal::TooLong);
-        }
         let path = file_path(uri)?;
         each(&path)?;
         paths.push(path);

@@ -523,10 +523,11 @@ pub const JUDGE_WITHIN: Duration = Duration::from_secs(10);
 /// judged off the serving thread: another that comes meanwhile is refused `Busy` before it begins.
 pub const JUDGE_INLINE: Duration = Duration::from_millis(20);
 /// The judging of opens that come on the bus, each on a thread of its own within [`JUDGE_WITHIN`]
-/// (T558): the bus thread waits for its answer, never for the file system. A judging past its
-/// bound, or let go before its verdict, is counted with the app's other stuck reads (crate::stuck,
-/// one count for the judging and for the reads of callers, T584): at
-/// [`MAX_STUCK`](crate::stuck::MAX_STUCK) of them, an open is refused at once (`Stalled`, no path), not begun.
+/// (T558): the bus thread waits for its answer, never for the file system. A judging holds a
+/// place in the app's count of reads from its beginning until its thread ends, past its bound or
+/// let go before its verdict included (crate::stuck, one count for the judging and for the reads
+/// of callers, T584): with [`MAX_STUCK`](crate::stuck::MAX_STUCK) under way, an open is refused at
+/// once (`Stalled`, no path), not begun. A judging whose thread panics is answered `Failed`.
 pub struct Judge {
     opens: Arc<Opens>,
     stuck: Stuck,
@@ -588,7 +589,8 @@ impl Judging {
     }
 
     /// The verdict within the judging's bound from its beginning; past it, `Stalled`, naming the
-    /// path being read, and the judging counted among the stuck until it ends.
+    /// path being read, and the judging keeps its place in the count until it ends. Its thread
+    /// ended with no verdict (a panic): `Failed`.
     pub fn verdict(self) -> Result<launch::Launch, Refusal> {
         match self.running.map(|r| r.wait(self.within)) {
             Ok(Ok(verdict)) => verdict,
@@ -602,6 +604,7 @@ fn stalled(late: Late, at: &Mutex<Option<String>>) -> Refusal {
     match late {
         Late::Full => Refusal::Stalled { path: None },
         Late::Past => Refusal::Stalled { path: at.lock().unwrap().clone() },
+        Late::Ended => Refusal::Failed,
     }
 }
 

@@ -2,54 +2,56 @@
 //! (T558, T584): the `stat`s that judge an open's paths (crate::opens), and the look under a
 //! caller's own root for whether it is a sandbox's (the backend's bus). Such a read cannot be
 //! stopped: a mount that never answers holds its thread for good. So each is run on a thread of
-//! its own, waited for within a bound, and, past it, left to the kernel and counted until it comes
-//! back. All of an app's count is one, whatever kind of read is stuck: at [`MAX_STUCK`], every
-//! such read is refused at once, not begun. So one local client on a mount of its own that never
-//! answers holds the thread that serves the app's launches for at most [`MAX_STUCK`] bounds in
-//! all, and then not at all while they stay stuck.
+//! its own, waited for within a bound, and, past it, left to the kernel. All of an app's count is
+//! one, whatever kind of read: each read holds a place in it from its beginning until its thread
+//! ends, answered or not, and at [`MAX_STUCK`] no read is begun, every one refused at once. So
+//! there are never more than [`MAX_STUCK`] such threads, in flight or stuck; one local client on a
+//! mount of its own that never answers holds the thread that serves the app's launches for at
+//! most [`MAX_STUCK`] bounds in all, and then not at all while they stay stuck.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
-/// How many reads past their bound may still be waiting in the kernel, all kinds together.
+/// How many reads may be under way at once, in flight or past their bound and still waiting in
+/// the kernel, all kinds together.
 pub const MAX_STUCK: usize = 4;
 
-/// The reads of one app that went past their bound and have not come back.
+/// The reads of one app whose threads have not ended: in flight, or past their bound.
 #[derive(Clone, Default)]
 pub struct Stuck(Arc<AtomicUsize>);
 
 /// Why a read gave no answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Late {
-    /// It was not begun: [`MAX_STUCK`] are stuck already, or no thread could be started.
+    /// It was not begun: [`MAX_STUCK`] are under way already, or no thread could be started.
     Full,
-    /// It went past its bound: its thread is left to it, and counted until it ends.
+    /// It went past its bound: its thread is left to it, holding its place until it ends.
     Past,
+    /// Its thread ended with no answer (a panic: a fault of ours, not a slow disk).
+    Ended,
 }
 
-/// Where one read is, between its thread and the caller that waits for it.
-enum State {
-    Running,
-    Done,
-    /// Its caller stopped waiting: it is counted among the stuck until it ends.
-    Left,
-}
-
-/// A read begun by [`Stuck::begin`] on its own thread. Waited for with [`Running::wait`]; dropped
-/// while its thread still runs, it is left to the kernel and counted among the stuck until it
-/// ends, as one past its bound is.
+/// A read begun by [`Stuck::begin`] on its own thread, waited for with [`Running::wait`]. Its place
+/// in the count is its thread's, given back when the thread ends, however its caller stops
+/// waiting.
 pub struct Running<T> {
     rx: mpsc::Receiver<T>,
-    state: Arc<Mutex<State>>,
-    stuck: Arc<AtomicUsize>,
     began: Instant,
-    /// Its answer was taken: its thread is ending, not stuck.
-    is_answered: bool,
+}
+
+/// A place in the count, given back when it is dropped: by the read's thread as it ends, on every
+/// way out of it, a panic included, or with the thread's work when no thread could be started.
+struct Place(Arc<AtomicUsize>);
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
 }
 
 impl Stuck {
-    /// How many are stuck now.
+    /// How many are under way now.
     pub fn count(&self) -> usize {
         self.0.load(Ordering::Acquire)
     }
@@ -60,79 +62,53 @@ impl Stuck {
     }
 
     /// `read` begun on a thread named `name`, not waited for yet; refused at once ([`Late::Full`])
-    /// when [`MAX_STUCK`] are stuck already or no thread could be started.
+    /// when [`MAX_STUCK`] are under way already or no thread could be started. Its place is taken
+    /// before its thread is started, so the count never passes the cap, whoever begins reads.
     pub fn begin<T: Send + 'static>(&self, name: &str, read: impl FnOnce() -> T + Send + 'static) -> Result<Running<T>, Late> {
-        if self.count() >= MAX_STUCK {
+        if self.0.fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| (n < MAX_STUCK).then_some(n + 1)).is_err() {
             return Err(Late::Full);
         }
-        let stuck = Arc::clone(&self.0);
-        let state = Arc::new(Mutex::new(State::Running));
-        let its_state = Arc::clone(&state);
+        let place = Place(Arc::clone(&self.0));
         let (tx, rx) = mpsc::channel();
+        // Not started: the work is dropped with its place, which is given back.
         let spawned = std::thread::Builder::new().name(name.into()).spawn(move || {
-            // On every way out of the read, a panic included: one left is no longer counted.
-            let _ends = Ends(its_state, stuck);
-            let _ = tx.send(read());
+            let place = place;
+            let answer = read();
+            // Given back before the answer is sent, so that a caller that has the answer finds
+            // its place free.
+            drop(place);
+            let _ = tx.send(answer);
         });
         if spawned.is_err() {
             return Err(Late::Full);
         }
-        Ok(Running { rx, state, stuck: Arc::clone(&self.0), began: Instant::now(), is_answered: false })
+        Ok(Running { rx, began: Instant::now() })
     }
 }
 
 impl<T> Running<T> {
     /// Its answer if it comes within `wait`, else the read, still running, back to be waited for
     /// again.
-    pub fn answer_within(mut self, wait: Duration) -> Result<Result<T, Late>, Running<T>> {
+    pub fn answer_within(self, wait: Duration) -> Result<Result<T, Late>, Running<T>> {
         match self.rx.recv_timeout(wait) {
-            Ok(answer) => {
-                self.is_answered = true;
-                Ok(Ok(answer))
-            }
+            Ok(answer) => Ok(Ok(answer)),
             Err(mpsc::RecvTimeoutError::Timeout) => Err(self),
-            // Its thread ended without an answer (a panic): nothing is left running to count.
-            Err(mpsc::RecvTimeoutError::Disconnected) => Ok(Err(Late::Past)),
+            Err(mpsc::RecvTimeoutError::Disconnected) => Ok(Err(Late::Ended)),
         }
     }
 
-    /// Its answer within `within` of its beginning; past it, [`Late::Past`], and the read is
-    /// counted among the stuck until it ends.
-    pub fn wait(mut self, within: Duration) -> Result<T, Late> {
+    /// Its answer within `within` of its beginning; past it, [`Late::Past`], and the read keeps
+    /// its place until it ends.
+    pub fn wait(self, within: Duration) -> Result<T, Late> {
         let rest = within.saturating_sub(self.began.elapsed());
-        let answer = match self.rx.recv_timeout(rest) {
+        match self.rx.recv_timeout(rest) {
             Ok(answer) => Ok(answer),
-            Err(mpsc::RecvTimeoutError::Disconnected) => Err(Late::Past),
-            // It may have answered between the wait and now. Otherwise it is dropped here, and
-            // counted unless it ended in the meantime (Drop).
-            Err(mpsc::RecvTimeoutError::Timeout) => self.rx.try_recv().map_err(|_| Late::Past),
-        };
-        self.is_answered = answer.is_ok();
-        answer
-    }
-}
-
-/// A read's thread's end, on every way out of it.
-struct Ends(Arc<Mutex<State>>, Arc<AtomicUsize>);
-
-impl Drop for Ends {
-    fn drop(&mut self) {
-        let mut state = self.0.lock().unwrap();
-        if matches!(*state, State::Left) {
-            self.1.fetch_sub(1, Ordering::AcqRel);
-        }
-        *state = State::Done;
-    }
-}
-
-impl<T> Drop for Running<T> {
-    fn drop(&mut self) {
-        let mut state = self.state.lock().unwrap();
-        // Done, or answered: it ended or is ending. Running: its caller stops waiting, so it is
-        // counted until it ends.
-        if matches!(*state, State::Running) && !self.is_answered {
-            *state = State::Left;
-            self.stuck.fetch_add(1, Ordering::AcqRel);
+            Err(mpsc::RecvTimeoutError::Disconnected) => Err(Late::Ended),
+            // It may have answered between the wait and now.
+            Err(mpsc::RecvTimeoutError::Timeout) => self.rx.try_recv().map_err(|e| match e {
+                mpsc::TryRecvError::Empty => Late::Past,
+                mpsc::TryRecvError::Disconnected => Late::Ended,
+            }),
         }
     }
 }
@@ -185,10 +161,13 @@ mod tests {
         assert_eq!(stuck.count(), 1);
         std::thread::sleep(Duration::from_millis(600));
         assert_eq!(stuck.count(), 0);
-        // A read that panics is not counted once it has ended, waited for or not.
+        // A read that panics is not counted once it has ended, waited for or not, and says so: it
+        // is not a slow disk.
         let panics = stuck.begin("t", || -> u8 { panic!("a read that panics, in a test") }).unwrap();
         std::thread::sleep(Duration::from_millis(100));
-        assert!(matches!(panics.answer_within(Duration::from_millis(100)), Ok(Err(Late::Past))));
+        assert!(matches!(panics.answer_within(Duration::from_millis(100)), Ok(Err(Late::Ended))));
+        let panics = stuck.begin("t", || -> u8 { panic!("a read that panics, in a test") }).unwrap();
+        assert_eq!(panics.wait(Duration::from_secs(1)), Err(Late::Ended));
         let panics = stuck.begin("t", || -> u8 { panic!("a read that panics, in a test") }).unwrap();
         std::thread::sleep(Duration::from_millis(100));
         drop(panics);
