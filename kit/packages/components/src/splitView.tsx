@@ -1,0 +1,254 @@
+// The split view: panes side by side, each but one with a divider at its end that the user drags.
+//
+//   <SplitView
+//     panes={[
+//       { id: "places", label: t`Places`, width: widths.places, minWidth: 160, isCollapsible: true, isCollapsed: isHidden, content: <Sidebar … /> },
+//       { id: "files", label: t`Files`, minWidth: 320, content: <WindowContent>…</WindowContent> },
+//     ]}
+//     onResize={(pane, width) => setWidth(pane, width)}
+//     onCollapsedChange={(pane, isCollapsed) => setHidden(isCollapsed)}
+//   />
+//
+// One pane has no width: it takes the rest. The widths are the app's, and are the ones the person
+// prefers: it is told of a new one once, at the release (D501). In a window too narrow for them the
+// panes are drawn narrower, the one beside the rest first, and the preferred widths stay.
+//
+// A list of panes and not children, as the table's columns are: a divider is drawn by the pane
+// after the one it resizes, since it lies over the start of that pane and elements paint in tree
+// order, so each pane must know the one before it.
+//
+// A pane's width is bound to a value that a Draggable drives (docs/drags.md), so that it follows
+// the pointer in the frame of the input. As in the table, what is dragged draws nothing (WidthMark):
+// its place is the pane's width, and its handle is the divider.
+import { axis, native, stops, within, type AdjustEvent, type DragEvent, type HostNode } from "@rouge-kit/react";
+import { t, type Text } from "@rouge-kit/intl";
+import { tiwi } from "@rouge-kit/style";
+import { createRef, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
+import { Column } from "./column.tsx";
+import { Draggable } from "./draggable.tsx";
+import { Row } from "./row.tsx";
+
+//
+// Types.
+//
+
+export interface SplitViewPane {
+  readonly id: string;
+  /** Names its divider for assistive technology ("Places Width"). Never drawn. */
+  readonly label: Text;
+  /** The width the person prefers, in points. Exactly one pane has none: it takes the rest. */
+  readonly width?: number;
+  readonly minWidth: number;
+  readonly maxWidth?: number;
+  /** Dragged well below its least width, it is hidden. */
+  readonly isCollapsible?: boolean;
+  readonly isCollapsed?: boolean;
+  readonly content: ReactNode;
+}
+
+/** A drag under way, in points: the width the pane had as drawn, its width now, its limits, and
+ *  how far the mark's place was from the width drawn (a window too narrow for the preferred one). */
+interface Held {
+  readonly pane: string;
+  readonly start: number;
+  readonly width: number;
+  readonly min: number;
+  readonly max: number;
+  readonly shift: number;
+}
+
+interface PaneNodes {
+  readonly frame: RefObject<HostNode | null>;
+  readonly divider: RefObject<HostNode | null>;
+}
+
+//
+// Constants.
+//
+
+/** How much more readily each pane gives way than the one before it, in a window too narrow. */
+const GIVES_WAY = 1000;
+
+let splitCount = 0;
+
+//
+// Props.
+//
+
+export interface SplitViewProps {
+  readonly panes: readonly SplitViewPane[];
+  readonly testID?: string;
+  /** The person gave a pane another width: once, at the release, and at each key. */
+  readonly onResize?: (pane: string, width: number) => void;
+  /** The person hid a pane or brought it back with its divider. */
+  readonly onCollapsedChange?: (pane: string, isCollapsed: boolean) => void;
+}
+
+//
+// Style.
+//
+
+const Layout = tiwi(Row)`
+  relative
+  w-full
+  h-full
+  min-h-0
+`;
+
+const Frame = tiwi.view`
+  relative
+  h-full
+`;
+
+// A pane narrower than its least width is being hidden: its content keeps that width and is cut.
+const Clip = tiwi(Row)`
+  w-full
+  h-full
+  overflow-hidden
+`;
+
+const Content = tiwi(Column)`
+  grow
+  h-full
+  shrink-0
+`;
+
+// The divider of the pane before, 7 pt centered on the line between the two.
+const Divider = tiwi.view`
+  absolute
+  top-0
+  bottom-0
+  -start-1
+  w-[7px]
+`;
+
+// A point in size, since what has none is not drawn, and has no place.
+const WidthMark = tiwi(Draggable)`
+  size-px
+`;
+
+//
+// Component.
+//
+
+export const SplitView: FC<SplitViewProps> = props => {
+  const { panes, testID, onResize, onCollapsedChange } = props;
+  const name = useRef(`split-${++splitCount}`).current;
+  const [held, setHeld] = useState<Held | undefined>(undefined);
+  const nodes = useRef(new Map<string, PaneNodes>()).current;
+
+  const nodesOf = (pane: SplitViewPane): PaneNodes => {
+    const known = nodes.get(pane.id) ?? { frame: createRef<HostNode>(), divider: createRef<HostNode>() };
+    nodes.set(pane.id, known);
+    return known;
+  };
+  const drawnWidth = (pane: SplitViewPane) => {
+    const node = nodesOf(pane).frame.current;
+    return (node && native.rect(node)?.[2]) ?? pane.width ?? pane.minWidth;
+  };
+  const shownWidth = (pane: SplitViewPane) =>
+    held?.pane === pane.id ? held.width : pane.isCollapsed ? 0 : pane.width ?? 0;
+  // As drawn now, and between what it may go: the pane that takes the rest keeps its least width.
+  const measured = (pane: SplitViewPane) => {
+    const width = drawnWidth(pane);
+    const rest = panes.find((p) => p.width === undefined);
+    const room = rest ? Math.max(0, drawnWidth(rest) - rest.minWidth) : 0;
+    return { width, min: pane.minWidth, max: Math.max(pane.minWidth, Math.min(pane.maxWidth ?? Infinity, width + room)) };
+  };
+
+  const settle = (pane: SplitViewPane, width: number) => {
+    const isCollapsed = width === 0;
+    if (isCollapsed !== !!pane.isCollapsed) {
+      onCollapsedChange?.(pane.id, isCollapsed);
+    }
+    if (!isCollapsed && Math.round(width) !== pane.width) {
+      onResize?.(pane.id, Math.round(width));
+    }
+  };
+  const onDrag = (pane: SplitViewPane, e: DragEvent) => {
+    if (e.phase === "down") {
+      const { width, min, max } = measured(pane);
+      setHeld({ pane: pane.id, start: width, width, min, max, shift: shownWidth(pane) - width });
+      return;
+    }
+    if (!held) {
+      return;
+    }
+    const width = Math.max(0, e.placed[0] - held.shift);
+    if (e.phase === "move") {
+      setHeld({ ...held, width });
+      return;
+    }
+    setHeld(undefined);
+    if (!e.isCanceled && width !== held.start) {
+      settle(pane, width);
+    }
+  };
+  const onAdjust = (pane: SplitViewPane, e: AdjustEvent) => {
+    const { width, min, max } = measured(pane);
+    const next = e.limit === "min" ? min : e.limit === "max" ? max : e.value ?? width + (e.step ?? 0);
+    settle(pane, Math.min(max, Math.max(min, next)));
+  };
+
+  // What the user drags to change a pane's width, and the divider it is dragged by.
+  const mark = (pane: SplitViewPane) => {
+    const { min, max, shift } = held?.pane === pane.id ? held : { min: pane.minWidth, max: pane.maxWidth, shift: 0 };
+    return (
+      <WidthMark
+        key={`${pane.id}-mark`}
+        place={[shownWidth(pane) + shift, 0]}
+        handle={nodesOf(pane).divider}
+        constraints={[
+          axis("x"),
+          within({ x: [min + shift, max === undefined ? undefined : max + shift] }),
+          ...(pane.isCollapsible ? [stops([shift], { distance: pane.minWidth / 2, measure: "pointer" })] : []),
+        ]}
+        drives={{ name: `${name}:${pane.id}`, at: shownWidth(pane) }}
+        onDrag={(e) => onDrag(pane, e)}
+      />
+    );
+  };
+  const divider = (pane: SplitViewPane) => {
+    const width = Math.round(shownWidth(pane));
+    return (
+      <Divider
+        ref={nodesOf(pane).divider}
+        role="separator"
+        aria-label={t`${pane.label} Width`}
+        cursor="col-resize"
+        range={{ v: width, min: pane.minWidth, max: pane.maxWidth ?? Math.max(width, pane.minWidth) }}
+        onAdjust={(e: AdjustEvent) => onAdjust(pane, e)}
+        testID={testID && `${testID}-divider-${pane.id}`}
+      />
+    );
+  };
+
+  return (
+    <Layout role="none" testID={testID}>
+      {panes.map((pane, i) => {
+        const before = panes[i - 1];
+        const isHeld = held?.pane === pane.id;
+        const isWhole = !isHeld && !pane.isCollapsed;
+        return (
+          <Frame
+            key={pane.id}
+            ref={nodesOf(pane).frame}
+            measure
+            role="none"
+            style={pane.width === undefined
+              ? { w: 0, grow: 1, min_w: pane.minWidth }
+              : { w: shownWidth(pane), shrink: isHeld ? 0 : GIVES_WAY ** i, min_w: isWhole ? pane.minWidth : 0 }}
+            bind={pane.width === undefined ? undefined : [{ p: "w", src: `${name}:${pane.id}`, i: [0, 1], o: [0, 1], extend: true }]}
+            testID={testID && `${testID}-${pane.id}`}
+          >
+            <Clip role="none">
+              <Content role="none" style={{ min_w: pane.minWidth, w: "full" }}>{pane.content}</Content>
+            </Clip>
+            {before && before.width !== undefined && (!before.isCollapsed || held?.pane === before.id) ? divider(before) : undefined}
+          </Frame>
+        );
+      })}
+      {panes.filter((p) => p.width !== undefined).map(mark)}
+    </Layout>
+  );
+};
