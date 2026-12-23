@@ -23,12 +23,10 @@ export function chromeMaterial(choice: ChromeChoice) {
   return choice === "material" ? MATERIAL : undefined;
 }
 
-/** The desktop's switches: the window material, the selection looks, and whether the windows
- *  follow the pointer on the interface thread (T135; true by default). */
+/** The desktop's switches: the window material and the selection looks. */
 export function useDesktopSwitches(initialChrome: ChromeChoice = "material") {
   const [chrome, setChrome] = useState<ChromeChoice>(initialChrome);
   const looks = useLooks();
-  const [follow, setFollow] = useState(true);
-  return { chrome, setChrome, looks, follow, setFollow };
+  return { chrome, setChrome, looks };
 }
 export type DesktopSwitches = ReturnType<typeof useDesktopSwitches>;

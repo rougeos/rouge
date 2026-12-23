@@ -1,12 +1,11 @@
 ---
 id: T707
 title: Files — Keep each Open and Save request independent of the browser
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:05Z
-blocked: I read the completed workflow 51305900998 at d5a177140. The Files logs show 71 passes and zero skips on each Linux architecture, including the native byte-name open and stale confirmation checks. All executed jobs passed. Waiting for Kit to land T690 first.
+updated: 2026-12-23T11:11Z
 parent: T659
 ---
 
@@ -20,7 +19,7 @@ Implement only the in-process behavior settled in D509. Leave the design in T659
 
 - [x] Open two requests against one folder. Keep their navigation, selection and pending Save names separate from each other and from any browser.
 - [x] Check cancellation before a list arrives, a stale confirmation, a lost caller, closing both requests and starting a new one. Return one outcome per request, with a target only on confirmation.
-- [ ] Review the Files code and land after checks pass on both architectures. Document the remaining work for the actual dialog and its caller.
+- [x] Review the Files code and land after checks pass on both architectures. Document the remaining work for the actual dialog and its caller.
 
 ## Log
 
@@ -41,3 +40,9 @@ Implement only the in-process behavior settled in D509. Leave the design in T659
 - 2026-12-23T10:08Z Reviewed the combined test logs and confirmed that the accepted listing retains the new directory stamp. The stale Replace case passed with the reader changes in place. Sent 8e415b32e to Kit for the combined run with T690.
 - 2026-12-23T10:08Z blocked: Waiting for the shared workflow with Kit T690 to exercise the native file checks on arm64 and x86_64. T709 continues independently.
 - 2026-12-23T11:05Z blocked: I read the completed workflow 51305900998 at d5a177140. The Files logs show 71 passes and zero skips on each Linux architecture, including the native byte-name open and stale confirmation checks. All executed jobs passed. Waiting for Kit to land T690 first.
+- 2026-12-23T11:11Z checked: Review the Files code and land after checks pass on both architectures. Document the remaining work for the actual dialog and its caller.
+- 2026-12-23T11:11Z done
+
+## Result
+
+On main at c2bef5e17. Callers can navigate and cancel independently with a shared folder cache. A Save confirmation for an earlier listing expires when the destination changes. Both Linux suites passed. The dialog design, transport and handoff remain in T659, T692 and T340.

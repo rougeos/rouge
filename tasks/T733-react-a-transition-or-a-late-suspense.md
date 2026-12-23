@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:54Z
+updated: 2026-12-23T11:07Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ Nothing in the framework or in our apps uses either today. Both are ordinary Rea
 
 ## Done when
 
-- [ ] startTransition, useTransition, useDeferredValue, and a Suspense boundary whose data arrives late each work in an app of ours, with a test that fails without the repair
-- [ ] Every function this version of React's reconciler may call on a renderer is either defined by ours or named in a test as one that cannot be reached, so that the next React version shows a missing one at once
-- [ ] changes.md says it
+- [x] startTransition, useTransition, useDeferredValue, and a Suspense boundary whose data arrives late each work in an app of ours, with a test that fails without the repair
+- [x] Every function this version of React's reconciler may call on a renderer is either defined by ours or named in a test as one that cannot be reached, so that the next React version shows a missing one at once
+- [x] changes.md says it
 
 ## Log
 
@@ -32,3 +32,7 @@ Nothing in the framework or in our apps uses either today. Both are ordinary Rea
   - Two findings beyond it:
   - When a boundary waits at its first showing, the elements of the abandoned first try are never given back, here or in the backend: 42 nodes each time for a panel of 20 rows. A kept app then never has its collection at rest either.
   - A `<Window>` inside a waiting boundary closes, and opens again with the data. changes.md says to put the boundary inside the window.
+- 2026-12-23T11:07Z checked: startTransition, useTransition, useDeferredValue, and a Suspense boundary whose data arrives late each work in an app of ours, with a test that fails without the repair
+- 2026-12-23T11:07Z checked: Every function this version of React's reconciler may call on a renderer is either defined by ours or named in a test as one that cannot be reached, so that the next React version shows a missing one at once
+- 2026-12-23T11:07Z checked: changes.md says it
+- 2026-12-23T11:07Z Pushed with T731 on kit/t731-chance-failures, head f92ac7dc, main merged in. The type check and the React package's whole suite pass (75 of 75). Each new test passed 200 of 200 under load.

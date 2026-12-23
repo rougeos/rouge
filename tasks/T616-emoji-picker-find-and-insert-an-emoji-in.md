@@ -5,8 +5,7 @@ status: in-progress
 owner: emoji picker agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:14Z
-waiting: the owner
+updated: 2026-12-23T11:36Z
 preview: canvas kit/t616-emoji-picker: Emoji picker: at the caret in a message field; Emoji picker; Emoji picker: grid density (compare); Emoji picker: skin tones (compare); Emoji picker: where the categories sit (compare); Emoji picker: after an insert (compare); Emoji picker: every emoji, made-up names
 ---
 
@@ -50,6 +49,17 @@ Design first, with the owner, in the canvas (design rounds): research, a written
   - Please close the preview and open it again: the branch has taken in the latest main.
   - Your turn: are the fade, the foot's effect and the icon size right?
   - Still open from the first look: the key, close or stay open after an insert, 8, 9 or 10 a row, how skin tones are chosen, where the categories sit, and what the key does with no text field.
+- 2026-12-23T11:36Z owner: This is better.
+  - The crossfadeblur is distracting. Let's go back to instant.
+  - There's a scale of controls problem. At least the emojis and their boxes and the categories should be the same size I think.
+  - The input can remain a little smaller, but I'd like to try with its sides aligned with the selected emoji bounding boxes.
+  - The order of frequently used should not change as we select emojis.
+  - Let's have the scrollfade only at the top.
+  - Do we do some virtualization/templating so that we don't load all emojis from the get go?
+  - Density: 8 a row, 40 pt.
+  - Let's also have a side by side with our own emoji font (check with the agent working on it).
+- 2026-12-23T11:36Z agent, state: seen
+- 2026-12-23T11:36Z agent, state: working on it: 8 a row at 40 points, one size for the emoji boxes and the categories, the search aligned, no cross-fade, the fade at the top only, a still Frequently Used; asking the emoji font's agent for the side by side
 
 ## Done when
 
@@ -94,3 +104,16 @@ Design first, with the owner, in the canvas (design rounds): research, a written
   - Found on the way: a pressed category's title was centered in the list, not put at its top. Fixed from the rows' heights; a list has no way to ask for it, so it is a fourth library gap in the proposal.
   - Checked: ten entries pictured off-screen, 109 plain tests, the type check. Not seen: the cross-fade in motion.
 - 2026-12-23T08:14Z Waiting on the owner's answer to iteration 2: no message in the thread after 50 minutes. Still waiting.
+- 2026-12-23T11:32Z The canvas fix for a zoomed page (T674) taken from main into the branch (cae93a8f0), at the coordinator's request.
+  - The hot reload left the open preview blank for a few minutes: the changed hook made React drop the tree. A second reload brought it back, without closing the window; its entry, zoom and appearance went back to the defaults.
+  - No new iteration.
+- 2026-12-23T11:32Z Correction: the preview was blank for about one minute, not a few (11:30:57 to 11:31:53 UTC).
+- 2026-12-23T11:36Z The owner on iteration 2: "This is better."
+  - "The crossfadeblur is distracting. Let's go back to instant."
+  - "There's a scale of controls problem. At least the emojis and their boxes and the categories should be the same size I think."
+  - "The input can remain a little smaller, but I'd like to try with its sides aligned with the selected emoji bounding boxes."
+  - "The order of frequently used should not change as we select emojis."
+  - "Let's have the scrollfade only at the top."
+  - "Do we do some virtualization/templating so that we don't load all emojis from the get go?"
+  - Settled: "Density: 8 a row, 40 pt."
+  - "Let's also have a side by side with our own emoji font (check with the agent working on it)."

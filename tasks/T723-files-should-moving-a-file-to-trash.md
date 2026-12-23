@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T10:30Z
+updated: 2026-12-23T11:21Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T721
@@ -43,3 +43,4 @@ Lean: 1
 - 2026-12-23T10:30Z Reviewed the OS T724 trial on image c972fac7a. Today the normal move fails on the Home mount. With the trial mount option and a precreated per-account folder, an extra sandbox rule prevented the test app from seeing discarded items through its Home grant. The move itself took under 0.1 ms for 300 MB and for a directory of 2,000 entries.
   - The folder must exist before sandboxed apps start. Unsandboxed programs can still see it. A document-only grant could not use the portal for this operation. The prototype also allowed writes to a temporary masked directory that would be lost. Sent the latter concern to OS for follow-up.
   - D90 requires the user to see every entry. A visible Trash row in Home would represent the actual folder. No permission or storage choice has been made.
+- 2026-12-23T11:21Z Kit flagged that GIO may choose a different Trash when an app gets its own data directory. Files has no GIO Trash call yet. Keep the Home-volume trial in T724 independent of the app’s private data folder. The owner’s choice remains open.

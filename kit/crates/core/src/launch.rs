@@ -159,6 +159,10 @@ pub enum Refusal {
     /// An open of a path not of a kind the app declares: the first such path, its kind (None: a
     /// file, for an app that opens no kind of file), and the kinds the app declares.
     KindNotOpened { path: String, kind: Option<String>, opens: Vec<String> },
+    /// An open of a path outside the one place the app opens files and folders in, the person's
+    /// Home (`kit.opensWithin`; crate::opens::Within), or of any path when that place cannot be
+    /// found. It names no path: the caller gave it, and the rule is about the app.
+    NotInHome,
     /// An open of a path that could not be read (`stat`).
     Unreadable { path: String },
     /// An open whose paths were not judged within crate::opens::JUDGE_WITHIN: the path being read
@@ -195,6 +199,7 @@ impl Refusal {
             Refusal::BadInput => "com.rougeos.Launch.BadInput",
             Refusal::OpensNothing => "com.rougeos.Launch.OpensNothing",
             Refusal::KindNotOpened { .. } => "com.rougeos.Launch.KindNotOpened",
+            Refusal::NotInHome => "com.rougeos.Launch.NotInHome",
             Refusal::Unreadable { .. } => "com.rougeos.Launch.Unreadable",
             Refusal::Stalled { .. } | Refusal::CallerStalled => "com.rougeos.Launch.Stalled",
             Refusal::Busy => BUSY,
@@ -238,6 +243,7 @@ impl Refusal {
                 kind.as_deref().map(printable).unwrap_or_else(|| "a file".into()),
                 opens.join(", ")
             ),
+            Refusal::NotInHome => "this app opens only what is in Home".into(),
             Refusal::Unreadable { path } => format!("{} could not be read", printable(path)),
             Refusal::Stalled { path: Some(path) } => format!(
                 "{} did not answer within {} s (a disk or a network folder that does not answer): nothing was opened",
