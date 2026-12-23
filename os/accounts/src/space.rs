@@ -3773,6 +3773,43 @@ mod root {
         sign_out("wa");
     }
 
+    /// Runs `f` and looks ten times a second at where its thread is in the
+    /// kernel: the innermost calls down from the system call, and how often
+    /// each was seen, the most first.
+    fn waits_of<T>(f: impl FnOnce() -> T) -> (T, Vec<(String, usize)>) {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        /// Ends the looking also when `f` panics: the scope waits for it.
+        struct End<'a>(&'a AtomicBool);
+        impl Drop for End<'_> {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::Relaxed);
+            }
+        }
+        // SAFETY: gettid has no preconditions.
+        let stack = format!("/proc/self/task/{}/stack", unsafe { libc::gettid() });
+        let done = AtomicBool::new(false);
+        std::thread::scope(|s| {
+            let seen = s.spawn(|| {
+                let mut seen = std::collections::BTreeMap::<String, usize>::new();
+                while !done.load(Ordering::Relaxed) {
+                    let text = std::fs::read_to_string(&stack).unwrap_or_else(|e| format!("[<0>] unreadable: {e}"));
+                    let calls: Vec<&str> = text.lines().filter_map(|l| l.split(' ').nth(1)?.split('+').next()).collect();
+                    let end = calls.iter().position(|c| c.contains("_sys_")).map_or(calls.len(), |i| i + 1);
+                    let at = if end == 0 { "no system call".into() } else { calls[end.saturating_sub(5)..end].join(" < ") };
+                    *seen.entry(at).or_default() += 1;
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                seen
+            });
+            let end = End(&done);
+            let r = f();
+            drop(end);
+            let mut seen: Vec<_> = seen.join().unwrap().into_iter().collect();
+            seen.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+            (r, seen)
+        })
+    }
+
     // Review 6, item 3: a flush past the ceiling while another mount
     // namespace holds a copy of the folder's mount: the holder is found (by
     // its mount's source), and the close takes the held path: the key
@@ -3806,8 +3843,15 @@ mod root {
         std::thread::sleep(Duration::from_millis(200));
         folder::set_flush_ceiling(Duration::from_millis(500));
         let t0 = Instant::now();
-        let (v, c) = super::sign_out("na", Duration::from_secs(10), || Ok(()));
-        eprintln!("signed out after {:.1} s: {v}; {c:?}", t0.elapsed().as_secs_f64());
+        let ((v, c), waits) = waits_of(|| super::sign_out("na", Duration::from_secs(10), || Ok(())));
+        let all = t0.elapsed().as_secs_f64();
+        eprintln!("signed out after {all:.1} s: {v}; {c:?}");
+        let (flush, device) = c.as_ref().map_or((0.0, 0.0), |c| (c.flush_seconds, c.device_seconds));
+        let shrink = v["seconds"].as_f64().unwrap_or(0.0);
+        eprintln!("held sign-out: {all:.1} s in all: flush {flush:.1}, shrink {shrink:.1}, mapping {device:.1}, the rest of the close {:.1}", all - flush - shrink - device);
+        for (at, n) in waits {
+            eprintln!("held sign-out: about {:.1} s in {at}", n as f64 / 10.0);
+        }
         let _ = holder.kill();
         let _ = holder.wait();
         match &c {
