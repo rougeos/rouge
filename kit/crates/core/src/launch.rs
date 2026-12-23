@@ -582,16 +582,7 @@ fn decode_escapes(s: &str) -> Result<Vec<u8>, Refusal> {
 /// A `file:` URI for an absolute path: every byte but letters, digits, `/` and `-._~` escaped.
 /// What [`check_own_open`] takes, [`check_open`] takes back as the same path.
 pub fn file_uri(path: &str) -> String {
-    let mut out = String::with_capacity(7 + path.len());
-    out.push_str("file://");
-    for b in path.bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'/' | b'-' | b'.' | b'_' | b'~') {
-            out.push(b as char);
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
+    crate::entries::file_uri(path.as_bytes())
 }
 
 /// What an exported action takes.

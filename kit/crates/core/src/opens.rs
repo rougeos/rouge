@@ -34,7 +34,7 @@
 //! may be replaced between the check and the app's own open, and the app handles what it finds.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -180,6 +180,19 @@ impl MimeDb {
             }
         }
         found.into_iter().map(|i| self.kinds[i as usize].to_string()).collect()
+    }
+
+    /// The database in the folder `dir`: its globs are needed, the rest may be missing.
+    pub fn read(dir: &Path) -> std::io::Result<MimeDb> {
+        let read = |f: &str| std::fs::read(dir.join(f));
+        Ok(MimeDb::parse(&read("globs2")?, &read("subclasses").unwrap_or_default(), &read("aliases").unwrap_or_default()))
+    }
+
+    /// The kinds a regular file of this name is, past aliases: at least one, [`ANY_FILE`] when no
+    /// glob matches.
+    pub fn file_kinds(&self, name: &str) -> Vec<String> {
+        let found = self.kinds_of_name(name);
+        if found.is_empty() { vec![ANY_FILE.to_string()] } else { found.iter().map(|k| self.canonical(k)).collect() }
     }
 
     /// The kinds `kind` is a subclass of, from the database and the two implicit rules.
@@ -333,8 +346,13 @@ pub enum PathKind {
     Other(&'static str),
 }
 
-/// What `path` is, read with `stat` (links followed); Err when it cannot be read.
+/// [`kind_at`], for a path that is text.
 pub fn path_kind(path: &str) -> std::io::Result<PathKind> {
+    kind_at(Path::new(path))
+}
+
+/// What `path` is, read with `stat` (links followed); Err when it cannot be read.
+pub fn kind_at(path: &Path) -> std::io::Result<PathKind> {
     let ty = std::fs::metadata(path)?.file_type();
     if ty.is_dir() {
         return Ok(PathKind::Folder);
@@ -407,17 +425,14 @@ impl Opens {
     /// The database, read the first time; None where it is missing (said once).
     fn db(&self) -> Option<&MimeDb> {
         self.db
-            .get_or_init(|| {
-                let read = |f: &str| std::fs::read(self.dir.join(f));
-                match read("globs2") {
-                    Ok(globs) => Some(MimeDb::parse(&globs, &read("subclasses").unwrap_or_default(), &read("aliases").unwrap_or_default())),
-                    Err(e) => {
-                        eprintln!(
-                            "kit: no MIME database at {} ({e}): every file is {ANY_FILE} to the check of what this app opens",
-                            launch::printable(&self.dir.join("globs2").to_string_lossy())
-                        );
-                        None
-                    }
+            .get_or_init(|| match MimeDb::read(&self.dir) {
+                Ok(db) => Some(db),
+                Err(e) => {
+                    eprintln!(
+                        "kit: no MIME database at {} ({e}): every file is {ANY_FILE} to the check of what this app opens",
+                        launch::printable(&self.dir.join("globs2").to_string_lossy())
+                    );
+                    None
                 }
             })
             .as_ref()
@@ -493,10 +508,7 @@ impl Opens {
             // An app that opens only folders: any file is refused, with no database read.
             Ok(PathKind::File) if !self.opens_files() => return Err(refused(None)),
             Ok(PathKind::File) => match self.db() {
-                Some(db) => {
-                    let found = db.kinds_of_name(name_of(path));
-                    if found.is_empty() { vec![ANY_FILE.to_string()] } else { found.iter().map(|k| db.canonical(k)).collect() }
-                }
+                Some(db) => db.file_kinds(name_of(path)),
                 None => vec![ANY_FILE.to_string()],
             },
         };

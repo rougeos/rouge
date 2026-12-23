@@ -9,9 +9,11 @@
 //! The wire format of the protocol is documented in `docs/protocol.md`; what a backend must
 //! provide is in `docs/backend.md`.
 
+pub mod apps;
 pub mod backend;
 pub mod bindings;
 pub mod describe;
+pub mod entries;
 pub mod follow;
 pub mod image;
 pub mod inspect;

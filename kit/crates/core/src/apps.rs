@@ -1,0 +1,782 @@
+//! Opening a file in another app: which apps declare its kind, which one is the default, and what
+//! became of the request, by name (docs/proposals/open-file.md; the rules are those of
+//! docs/proposals/default-apps.md). The files read here are crate::entries'; what reaches an app,
+//! on the session bus or by starting it, is the backend's ([`Deliver`]).
+//!
+//! - **An app opens a kind only if its entry declares that very kind.** One that would reach it
+//!   through a subclass or an alias of the MIME database is neither offered nor used: an installed
+//!   app can write both for itself. The database read is the image's alone.
+//! - **The default,** in order: the app the person chose; the image's list; the only app that
+//!   declares the kind. Else the person is asked. A saved choice that is gone, or no longer opens
+//!   the kind, asks before anything else is looked at.
+//! - **One app is asked, once.** Whatever it answers, no second app is tried.
+//! - **What can wait for ever is bounded:** the file and the folders are read on a thread of
+//!   their own, left behind past [`LOOK_WITHIN`].
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+
+use crate::entries::{self, Defaults, Entry, Folder, Locale};
+use crate::launch::Refusal;
+use crate::opens::{self, MimeDb, PathKind};
+use crate::stuck::{Late, Stuck};
+
+/// The image's own files: no variable moves them.
+const IMAGE_APPS: &str = "/usr/share/applications";
+/// The image's entry for the kinds no app opens by a click (default-apps.md, "The refusing
+/// entry"): named in the image's list, it says that a kind has no default. Never offered, never
+/// started.
+pub const REFUSING: &str = "rouge-not-opened";
+/// How long reading the file's kind, the entries and the lists may take: a disk that has to wake
+/// answers in it, one that never answers is given up.
+pub const LOOK_WITHIN: Duration = opens::JUDGE_WITHIN;
+
+/// An app as a caller may show it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct App {
+    pub id: String,
+    pub name: String,
+}
+
+impl From<&Entry> for App {
+    fn from(e: &Entry) -> App {
+        App { id: e.id.clone(), name: e.name.clone() }
+    }
+}
+
+/// Why no app is used without asking.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reason {
+    /// Nobody chose one, and not exactly one app declares the kind.
+    NoDefault,
+    /// The app the person chose is not installed any more, or no longer declares the kind.
+    SavedAppUnavailable,
+}
+
+/// Why a file cannot be read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unreadable {
+    /// The system's error.
+    Error(i32),
+    /// Its disk or network folder did not answer in time.
+    TimedOut,
+    /// The app could not read it, or the reading failed with no error of the system's.
+    ByApp,
+}
+
+/// Who refused a request.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RefusedBy {
+    App(App),
+    /// This process runs in a sandbox, which this way of opening cannot serve.
+    Sandbox,
+}
+
+/// What became of a request to open a file. Only `Delivered` handed anything over, and `NoAnswer`
+/// may have.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// The running app took it, or the app was started with it. It may still decline it.
+    Delivered(App),
+    /// The caller gave up before anything was handed over: nothing was, or will be.
+    Cancelled,
+    /// More than one app could, and none is the default; or the default is gone.
+    NeedsChoice { kind: String, apps: Vec<App>, reason: Reason },
+    /// No installed app declares the kind.
+    NoApp { kind: String, reason: Reason },
+    FileMissing,
+    FileUnreadable(Unreadable),
+    /// The app asked for by name is not installed, or is disabled.
+    AppMissing,
+    /// The app does not open the kind: its entry does not declare it, or the app itself says so.
+    KindNotOpened { app: App, kind: String },
+    /// This app cannot be given this file's name.
+    NameNotCarried(App),
+    Refused(RefusedBy),
+    /// The app was asked and did not answer in time: it may have the file. Nothing is sent again.
+    NoAnswer(App),
+    StartFailed(App),
+}
+
+/// The apps for a file: those that declare its kind, by name, and the default among them. No
+/// default: opening asks.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Candidates {
+    pub kind: String,
+    pub apps: Vec<App>,
+    pub default: Option<String>,
+}
+
+/// Where the entries, the lists and the database are read.
+#[derive(Clone, Debug)]
+pub struct Places {
+    pub folders: Vec<Folder>,
+    /// The person's list of defaults, and the image's.
+    pub saved: PathBuf,
+    pub image: PathBuf,
+    pub mime: PathBuf,
+    /// This process runs in a sandbox: what it reads is not the system's, and what it could start
+    /// would be inside with it.
+    pub is_sandboxed: bool,
+    /// Where a program named without a folder is looked for.
+    pub programs: Vec<PathBuf>,
+    pub locale: Locale,
+}
+
+impl Places {
+    /// The image's own folders, and the person's and the installed apps' as the session's
+    /// variables have them (the XDG Base Directory Specification: a path that is not absolute is
+    /// ignored). The behaviour checks' build moves the image's with `KIT_TEST_IMAGE_SHARE`.
+    pub fn from_env() -> Places {
+        let absolute = |k: &str| std::env::var_os(k).map(PathBuf::from).filter(|p| p.is_absolute());
+        let home = absolute("HOME").unwrap_or_else(|| "/".into());
+        let data = absolute("XDG_DATA_HOME").unwrap_or_else(|| home.join(".local/share"));
+        let config = absolute("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config"));
+        let list = |k: &str, otherwise: &str| -> Vec<PathBuf> {
+            let set = std::env::var_os(k).filter(|v| !v.is_empty()).unwrap_or_else(|| otherwise.into());
+            std::env::split_paths(&set).filter(|p| p.is_absolute()).collect()
+        };
+        let (mut image, mut mime) = (PathBuf::from(IMAGE_APPS), PathBuf::from(opens::MIME_DIR));
+        #[cfg(feature = "test-hooks")]
+        if let Some(share) = std::env::var_os("KIT_TEST_IMAGE_SHARE").map(PathBuf::from) {
+            (image, mime) = (share.join("applications"), share.join("mime"));
+        }
+        #[cfg(not(feature = "test-hooks"))]
+        let _ = (&mut image, &mut mime);
+        let mut folders = vec![Folder { path: image.clone(), is_image: true }];
+        for share in [data].into_iter().chain(list("XDG_DATA_DIRS", "/usr/local/share:/usr/share")) {
+            let path = share.join("applications");
+            if folders.iter().all(|f| f.path != path) {
+                folders.push(Folder { path, is_image: false });
+            }
+        }
+        Places {
+            folders,
+            saved: config.join("mimeapps.list"),
+            image: image.join("mimeapps.list"),
+            mime,
+            is_sandboxed: Path::new("/.flatpak-info").exists(),
+            programs: list("PATH", "/usr/bin"),
+            locale: Locale::from_env(),
+        }
+    }
+}
+
+/// An app's program with its arguments, ready to be started.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Command {
+    /// The program's file.
+    pub program: PathBuf,
+    /// The arguments, the program's name as its entry has it first.
+    pub args: Vec<Vec<u8>>,
+    /// The folder to run it in, when its entry names one.
+    pub dir: Option<PathBuf>,
+}
+
+/// What a delivery came to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Reply {
+    /// The app took the file, or its program began.
+    Taken,
+    /// [`Handing::may_go`] said no: nothing was sent.
+    NotHanded,
+    /// The app refused: the error's name on the bus.
+    Refused(String),
+    /// Asked, and no answer in time, or its connection ended before one.
+    NoAnswer,
+    /// It could not be started or reached. Nothing was sent.
+    NotStarted,
+}
+
+/// How an app is reached: the backend's, over the session bus and the user manager. Each asks
+/// `handing.may_go()` just before the file goes, and sends nothing if it says no.
+pub trait Deliver {
+    /// `Open` with `uri` on the app's name, the app started if it does not run. `is_image`: the
+    /// image's entry names it.
+    fn on_bus(&self, id: &str, is_image: bool, uri: &str, handing: &Handing) -> Reply;
+    /// The program started, as no part of this process.
+    fn start(&self, id: &str, command: &Command, handing: &Handing) -> Reply;
+}
+
+/// A request's state, shared with the caller that may give it up: whichever comes first, the
+/// handing over or the giving up, decides, once.
+#[derive(Clone, Default)]
+pub struct Request(Arc<Mutex<State>>);
+
+#[derive(Clone, Default)]
+enum State {
+    #[default]
+    Looking,
+    Handed(App),
+    GivenUp,
+}
+
+/// What giving a request up came to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum GivenUp {
+    /// Nothing was handed over, and nothing will be.
+    InTime,
+    /// The file was on its way to this app, which may have it.
+    TooLate(App),
+}
+
+impl Request {
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Gives the request up, unless its file is already on its way.
+    pub fn give_up(&self) -> GivenUp {
+        let mut state = self.state();
+        if let State::Handed(app) = &*state {
+            return GivenUp::TooLate(app.clone());
+        }
+        *state = State::GivenUp;
+        GivenUp::InTime
+    }
+}
+
+/// A request and the app it goes to: what a delivery asks before it sends.
+pub struct Handing<'a> {
+    request: &'a Request,
+    app: App,
+}
+
+impl Handing<'_> {
+    /// Whether the file may go, asked just before it does. A yes is remembered: the request can
+    /// no longer be given up in time.
+    pub fn may_go(&self) -> bool {
+        let mut state = self.request.state();
+        if matches!(*state, State::GivenUp) {
+            return false;
+        }
+        *state = State::Handed(self.app.clone());
+        true
+    }
+}
+
+/// What was read for a request.
+struct Look {
+    /// What the file is: more than one kind when its name matches two equally.
+    kinds: Vec<String>,
+    apps: Vec<Entry>,
+    saved: Defaults,
+    image: Defaults,
+}
+
+impl Look {
+    fn at(path: &Path, places: &Places) -> std::io::Result<Look> {
+        let kinds = match opens::kind_at(path)? {
+            PathKind::Folder => vec![opens::FOLDER.to_string()],
+            PathKind::Other(kind) => vec![kind.to_string()],
+            PathKind::File => {
+                // Only the matching of globs reads the name as text.
+                let name = path.file_name().unwrap_or_default().to_string_lossy();
+                MimeDb::read(&places.mime).unwrap_or_default().file_kinds(&name)
+            }
+        };
+        // Whether the person may read it, found out by opening it: before any app starts. A pipe
+        // or a device is not opened, which could do something; no app declares one.
+        if !kinds[0].starts_with("inode/") || kinds[0] == opens::FOLDER {
+            entries::open_now(path)?;
+        }
+        Ok(Look {
+            kinds,
+            apps: entries::read_installed(&places.folders, &places.locale),
+            saved: Defaults::read(&places.saved),
+            image: Defaults::read(&places.image),
+        })
+    }
+
+    fn declares(&self, entry: &Entry) -> bool {
+        self.kinds.iter().any(|k| entry.kinds.contains(k))
+    }
+
+    /// The apps that can be offered for the file, by name.
+    fn candidates(&self, places: &Places) -> Vec<&Entry> {
+        let mut out: Vec<&Entry> = self.apps.iter().filter(|e| self.declares(e) && e.id != REFUSING && e.takes_files() && is_available(e, places)).collect();
+        out.sort_by_cached_key(|e| (e.name.to_lowercase(), e.id.clone()));
+        out
+    }
+
+    /// The app used without asking, of `candidates`, or why there is none.
+    fn default<'a>(&self, candidates: &[&'a Entry]) -> Result<&'a Entry, Reason> {
+        let named = |list: &Defaults| -> Vec<(String, String)> {
+            self.kinds.iter().flat_map(|k| list.for_kind(k).iter().map(|id| (k.clone(), id.clone()))).collect()
+        };
+        let find = |(kind, id): &(String, String)| candidates.iter().copied().find(|e| e.id == *id && e.kinds.contains(kind));
+        let saved = named(&self.saved);
+        if !saved.is_empty() {
+            return saved.iter().find_map(find).ok_or(Reason::SavedAppUnavailable);
+        }
+        for line in named(&self.image) {
+            if line.1 == REFUSING {
+                return Err(Reason::NoDefault);
+            }
+            if let Some(entry) = find(&line) {
+                return Ok(entry);
+            }
+        }
+        match candidates {
+            [only] => Ok(only),
+            _ => Err(Reason::NoDefault),
+        }
+    }
+}
+
+/// Whether the entry's programs are there: the one it says it needs, and the one it runs.
+fn is_available(entry: &Entry, places: &Places) -> bool {
+    let is_there = |name: &str| find_program(name.as_ref(), &places.programs).is_some();
+    entry.try_exec.as_deref().is_none_or(is_there) && (entry.is_reached_on_bus() || command(entry, Path::new("/"), places).is_some())
+}
+
+/// The entry's command line for the file at `path`; None when it has no such line or program.
+fn command(entry: &Entry, path: &Path, places: &Places) -> Option<Command> {
+    let args = entry.command(path.as_os_str().as_encoded_bytes()).ok()?;
+    let program = find_program(std::str::from_utf8(&args[0]).ok()?.as_ref(), &places.programs)?;
+    Some(Command { program, args, dir: entry.dir.as_ref().map(PathBuf::from).filter(|d| d.is_absolute()) })
+}
+
+/// A program by its whole path, or by its name in one of `folders`: a file that can be run.
+fn find_program(name: &Path, folders: &[PathBuf]) -> Option<PathBuf> {
+    let can_run = |p: &PathBuf| {
+        let Ok(meta) = std::fs::metadata(p) else { return false };
+        #[cfg(unix)]
+        let is_program = std::os::unix::fs::PermissionsExt::mode(&meta.permissions()) & 0o111 != 0;
+        #[cfg(not(unix))]
+        let is_program = true;
+        meta.is_file() && is_program
+    };
+    if name.is_absolute() {
+        return Some(name.to_path_buf()).filter(can_run);
+    }
+    if name.components().count() != 1 {
+        return None;
+    }
+    folders.iter().map(|f| f.join(name)).find(can_run)
+}
+
+/// Reads the file and the apps within [`LOOK_WITHIN`].
+fn look(path: &Path, places: &Places, stuck: &Stuck) -> Result<Look, Outcome> {
+    if places.is_sandboxed {
+        return Err(Outcome::Refused(RefusedBy::Sandbox));
+    }
+    let (path, places) = (path.to_path_buf(), places.clone());
+    match stuck.run("kit-open-look", LOOK_WITHIN, move || Look::at(&path, &places)) {
+        Ok(Ok(look)) => Ok(look),
+        Ok(Err(e)) if matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory) => Err(Outcome::FileMissing),
+        Ok(Err(e)) => Err(Outcome::FileUnreadable(e.raw_os_error().map_or(Unreadable::ByApp, Unreadable::Error))),
+        Err(Late::Full | Late::Past) => Err(Outcome::FileUnreadable(Unreadable::TimedOut)),
+        // A fault of ours in the reading, said by the panic's own line.
+        Err(Late::Ended) => Err(Outcome::FileUnreadable(Unreadable::ByApp)),
+    }
+}
+
+/// The apps for the file at `path` (absolute), and the one that opening it would use. The error is
+/// one of `FileMissing`, `FileUnreadable` and `Refused`.
+pub fn candidates(path: &Path, places: &Places, stuck: &Stuck) -> Result<Candidates, Outcome> {
+    let look = look(path, places, stuck)?;
+    let found = look.candidates(places);
+    Ok(Candidates {
+        kind: look.kinds[0].clone(),
+        default: look.default(&found).ok().map(|e| e.id.clone()),
+        apps: found.into_iter().map(App::from).collect(),
+    })
+}
+
+/// Opens the file at `path` (absolute) in the app `with`, or in the default for its kind.
+pub fn open(path: &Path, with: Option<&str>, places: &Places, stuck: &Stuck, deliver: &dyn Deliver, request: &Request) -> Outcome {
+    let look = match look(path, places, stuck) {
+        Ok(look) => look,
+        Err(outcome) => return outcome,
+    };
+    let kind = look.kinds[0].clone();
+    let entry = match with {
+        Some(id) => match look.apps.iter().find(|e| e.id == id && id != REFUSING && is_available(e, places)) {
+            None => return Outcome::AppMissing,
+            Some(e) if !look.declares(e) => return Outcome::KindNotOpened { app: e.into(), kind },
+            Some(e) => e,
+        },
+        None => {
+            let found = look.candidates(places);
+            match look.default(&found) {
+                Ok(e) => e,
+                Err(reason) if found.is_empty() => return Outcome::NoApp { kind, reason },
+                Err(reason) => return Outcome::NeedsChoice { kind, apps: found.into_iter().map(App::from).collect(), reason },
+            }
+        }
+    };
+    let app = App::from(entry);
+    let handing = Handing { request, app: app.clone() };
+    let reply = if entry.is_reached_on_bus() {
+        deliver.on_bus(&entry.id, entry.is_image, &entries::file_uri(path.as_os_str().as_encoded_bytes()), &handing)
+    } else {
+        match command(entry, path, places) {
+            Some(command) => deliver.start(&entry.id, &command, &handing),
+            None => Reply::NotStarted,
+        }
+    };
+    match reply {
+        Reply::Taken => Outcome::Delivered(app),
+        Reply::NotHanded => Outcome::Cancelled,
+        Reply::NoAnswer => Outcome::NoAnswer(app),
+        Reply::NotStarted => Outcome::StartFailed(app),
+        Reply::Refused(name) => refused(&name, app, kind),
+    }
+}
+
+/// What an app's refusal says to the caller, by its error's name (crate::launch's, for an app of
+/// ours; any other is a refusal and no more).
+fn refused(name: &str, app: App, kind: String) -> Outcome {
+    let is = |r: Refusal| r.name() == name;
+    if is(Refusal::OpensNothing) || is(Refusal::KindNotOpened { path: String::new(), kind: None, opens: Vec::new() }) {
+        Outcome::KindNotOpened { app, kind }
+    } else if is(Refusal::NotText) || is(Refusal::TooLong) || is(Refusal::BadPath) {
+        Outcome::NameNotCarried(app)
+    } else if is(Refusal::Unreadable { path: String::new() }) {
+        Outcome::FileUnreadable(Unreadable::ByApp)
+    } else if is(Refusal::Stalled { path: None }) {
+        Outcome::FileUnreadable(Unreadable::TimedOut)
+    } else {
+        Outcome::Refused(RefusedBy::App(app))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+    use std::fs;
+
+    /// A person's folders, an installed app's and the image's, made for one test.
+    struct World(PathBuf);
+
+    impl Drop for World {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    const GLOBS: &str = "50:image/png:*.png\n50:text/x-python:*.py\n50:text/plain:*.txt\n50:application/x-desktop:*.desktop\n50:a/one:*.two\n50:a/two:*.two\n";
+
+    impl World {
+        fn new(name: &str) -> World {
+            let w = World(std::env::temp_dir().join(format!("kit-apps-{}-{name}", std::process::id())));
+            let _ = fs::remove_dir_all(&w.0);
+            w.put("image/mime/globs2", GLOBS);
+            w.put("image/mime/subclasses", "text/x-python application/x-executable\ntext/x-python text/plain\n");
+            w.put("image/mime/aliases", "image/x-png image/png\n");
+            w.put("files/a.png", "");
+            w.program("view");
+            w
+        }
+
+        fn put(&self, file: &str, text: &str) -> PathBuf {
+            let p = self.0.join(file);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(&p, text).unwrap();
+            p
+        }
+
+        fn program(&self, name: &str) -> PathBuf {
+            let p = self.put(&format!("bin/{name}"), "");
+            #[cfg(unix)]
+            fs::set_permissions(&p, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+            p
+        }
+
+        /// An app in `folder` (image, home, flatpak) that declares `kinds`.
+        fn app(&self, folder: &str, id: &str, kinds: &str) {
+            self.entry(folder, id, &format!("Type=Application\nName={id}\nExec=view %f\nMimeType={kinds}\n"));
+        }
+
+        fn entry(&self, folder: &str, id: &str, lines: &str) {
+            self.put(&format!("{folder}/applications/{id}.desktop"), &format!("[Desktop Entry]\n{lines}"));
+        }
+
+        fn remove(&self, file: &str) {
+            fs::remove_file(self.0.join(file)).unwrap();
+        }
+
+        fn saved(&self, kind: &str, id: &str) {
+            self.put("config/mimeapps.list", &format!("[Default Applications]\n{kind}={id}.desktop\n\n[Added Associations]\n{kind}={id}.desktop;\n"));
+        }
+
+        fn image(&self, kind: &str, id: &str) {
+            self.put("image/applications/mimeapps.list", &format!("[Default Applications]\n{kind}={id}.desktop\n"));
+        }
+
+        fn places(&self) -> Places {
+            let folder = |f: &str, is_image| Folder { path: self.0.join(f).join("applications"), is_image };
+            Places {
+                folders: vec![folder("image", true), folder("home", false), folder("flatpak", false)],
+                saved: self.0.join("config/mimeapps.list"),
+                image: self.0.join("image/applications/mimeapps.list"),
+                mime: self.0.join("image/mime"),
+                is_sandboxed: false,
+                programs: vec![self.0.join("bin")],
+                locale: Locale::default(),
+            }
+        }
+
+        fn open(&self, file: &str, with: Option<&str>) -> (Outcome, Vec<String>) {
+            self.open_with(file, with, Reply::Taken)
+        }
+
+        fn open_with(&self, file: &str, with: Option<&str>, reply: Reply) -> (Outcome, Vec<String>) {
+            let sent = Sent { reply, sent: RefCell::default() };
+            let outcome = open(&self.0.join(file), with, &self.places(), &Stuck::default(), &sent, &Request::default());
+            (outcome, sent.sent.into_inner())
+        }
+
+        fn candidates(&self, file: &str) -> (Vec<String>, Option<String>) {
+            let c = candidates(&self.0.join(file), &self.places(), &Stuck::default()).unwrap();
+            (c.apps.into_iter().map(|a| a.id).collect(), c.default)
+        }
+    }
+
+    /// A delivery that notes what was sent, and answers as it is told.
+    struct Sent {
+        reply: Reply,
+        sent: RefCell<Vec<String>>,
+    }
+
+    impl Sent {
+        fn go(&self, line: String, handing: &Handing) -> Reply {
+            if !handing.may_go() {
+                return Reply::NotHanded;
+            }
+            self.sent.borrow_mut().push(line);
+            self.reply.clone()
+        }
+    }
+
+    impl Deliver for Sent {
+        fn on_bus(&self, id: &str, is_image: bool, uri: &str, handing: &Handing) -> Reply {
+            self.go(format!("bus {id} {is_image} {uri}"), handing)
+        }
+
+        fn start(&self, id: &str, command: &Command, handing: &Handing) -> Reply {
+            let args: Vec<_> = command.args[1..].iter().map(|a| String::from_utf8_lossy(a).into_owned()).collect();
+            self.go(format!("start {id} {}", args.join(" ")), handing)
+        }
+    }
+
+    fn app(id: &str) -> App {
+        App { id: id.into(), name: id.into() }
+    }
+
+    fn ask(apps: &[&str], reason: Reason) -> Outcome {
+        Outcome::NeedsChoice { kind: "image/png".into(), apps: apps.iter().map(|a| app(a)).collect(), reason }
+    }
+
+    #[test]
+    fn no_app_one_app_and_a_second_installed_after_it() {
+        let w = World::new("counts");
+        assert_eq!(w.open("files/a.png", None).0, Outcome::NoApp { kind: "image/png".into(), reason: Reason::NoDefault });
+        w.app("flatpak", "org.a", "image/png;");
+        let (outcome, sent) = w.open("files/a.png", None);
+        assert_eq!(outcome, Outcome::Delivered(app("org.a")));
+        assert_eq!(sent, [format!("start org.a {}", w.0.join("files/a.png").display())]);
+        w.app("flatpak", "org.b", "image/png;");
+        assert_eq!(w.open("files/a.png", None), (ask(&["org.a", "org.b"], Reason::NoDefault), vec![]));
+        assert_eq!(w.candidates("files/a.png"), (vec!["org.a".into(), "org.b".into()], None));
+    }
+
+    #[test]
+    fn the_saved_choice_comes_first_and_is_never_replaced_in_silence() {
+        let w = World::new("saved");
+        w.app("flatpak", "org.a", "image/png;");
+        w.app("flatpak", "org.b", "image/png;");
+        w.app("image", "org.c", "image/png;");
+        w.image("image/png", "org.c");
+        assert_eq!(w.open("files/a.png", None).0, Outcome::Delivered(app("org.c")), "the image's list");
+        w.saved("image/png", "org.b");
+        assert_eq!(w.open("files/a.png", None).0, Outcome::Delivered(app("org.b")));
+        assert_eq!(w.candidates("files/a.png").1.as_deref(), Some("org.b"));
+        // Gone, with two others, then one, then none: asked, or told, and never marked as default.
+        w.remove("flatpak/applications/org.b.desktop");
+        assert_eq!(w.open("files/a.png", None), (ask(&["org.a", "org.c"], Reason::SavedAppUnavailable), vec![]));
+        w.remove("flatpak/applications/org.a.desktop");
+        assert_eq!(w.open("files/a.png", None), (ask(&["org.c"], Reason::SavedAppUnavailable), vec![]));
+        assert_eq!(w.candidates("files/a.png"), (vec!["org.c".into()], None));
+        w.remove("image/applications/org.c.desktop");
+        assert_eq!(w.open("files/a.png", None).0, Outcome::NoApp { kind: "image/png".into(), reason: Reason::SavedAppUnavailable });
+        // Installed again: the choice is there still.
+        w.app("flatpak", "org.b", "image/png;");
+        assert_eq!(w.open("files/a.png", None).0, Outcome::Delivered(app("org.b")));
+        // It stopped declaring the kind.
+        w.app("flatpak", "org.b", "image/gif;");
+        w.app("flatpak", "org.a", "image/png;");
+        assert_eq!(w.open("files/a.png", None).0, ask(&["org.a"], Reason::SavedAppUnavailable));
+    }
+
+    #[test]
+    fn a_kind_reached_only_through_a_subclass_or_an_alias_is_neither_offered_nor_opened() {
+        let w = World::new("exact");
+        w.put("files/a.py", "");
+        w.put("files/a.desktop", "");
+        // By the image's database, and by one the app brought: the second is not even read.
+        w.app("flatpak", "org.text", "text/plain;application/x-executable;application/octet-stream;");
+        w.app("flatpak", "org.alias", "image/x-png;");
+        w.app("flatpak", "org.mine", "application/x-mine;");
+        w.put("flatpak/mime/subclasses", "text/x-python application/x-mine\nimage/png application/x-mine\napplication/x-desktop application/x-mine\n");
+        w.put("flatpak/mime/aliases", "image/png application/x-mine\n");
+        for (file, kind) in [("files/a.py", "text/x-python"), ("files/a.png", "image/png"), ("files/a.desktop", "application/x-desktop")] {
+            assert_eq!(w.open(file, None), (Outcome::NoApp { kind: kind.into(), reason: Reason::NoDefault }, vec![]));
+            assert_eq!(w.candidates(file), (vec![], None));
+            for id in ["org.text", "org.alias", "org.mine"] {
+                assert_eq!(w.open(file, Some(id)), (Outcome::KindNotOpened { app: app(id), kind: kind.into() }, vec![]), "{file} {id}");
+            }
+            // Nor by a saved line, or the image's, that names one of them.
+            w.saved(kind, "org.mine");
+            assert_eq!(w.open(file, None).0, Outcome::NoApp { kind: kind.into(), reason: Reason::SavedAppUnavailable });
+            w.remove("config/mimeapps.list");
+        }
+    }
+
+    #[test]
+    fn the_refusing_entry_means_no_default_and_is_never_used() {
+        let w = World::new("refusing");
+        w.put("files/a.desktop", "");
+        let kind = "application/x-desktop";
+        w.entry("image", REFUSING, "Type=Application\nName=Not Opened\nExec=view %F\nNoDisplay=true\nMimeType=application/x-desktop;\n");
+        w.image(kind, REFUSING);
+        assert_eq!(w.open("files/a.desktop", None).0, Outcome::NoApp { kind: kind.into(), reason: Reason::NoDefault });
+        w.app("flatpak", "org.a", kind);
+        let asked = Outcome::NeedsChoice { kind: kind.into(), apps: vec![app("org.a")], reason: Reason::NoDefault };
+        assert_eq!(w.open("files/a.desktop", None), (asked, vec![]), "one app that declares it is not used unasked");
+        assert_eq!(w.open("files/a.desktop", Some(REFUSING)), (Outcome::AppMissing, vec![]));
+        w.saved(kind, "org.a");
+        assert_eq!(w.open("files/a.desktop", None).0, Outcome::Delivered(app("org.a")), "the person chose it");
+    }
+
+    #[test]
+    fn an_id_the_image_names_is_the_images() {
+        let w = World::new("image");
+        w.entry("image", "org.a", "Type=Application\nName=Ours\nDBusActivatable=true\nMimeType=image/png;\n");
+        w.entry("home", "org.a", "Type=Application\nName=Not ours\nExec=view %f\nMimeType=image/png;\n");
+        let (outcome, sent) = w.open("files/a.png", None);
+        assert_eq!(outcome, Outcome::Delivered(App { id: "org.a".into(), name: "Ours".into() }));
+        assert_eq!(sent, [format!("bus org.a true {}", entries::file_uri(w.0.join("files/a.png").as_os_str().as_encoded_bytes()))]);
+        w.entry("home", "org.a", "Hidden=true\n");
+        assert_eq!(w.open("files/a.png", None).0, outcome);
+        // Any other id: the person's folder comes before the installed apps', and can remove one.
+        w.app("flatpak", "org.b", "image/gif;");
+        w.entry("home", "org.b", "Hidden=true\n");
+        assert_eq!(w.open("files/a.png", Some("org.b")).0, Outcome::AppMissing);
+    }
+
+    #[test]
+    fn an_app_without_its_program_is_not_installed() {
+        let w = World::new("programs");
+        w.entry("home", "org.gone", "Type=Application\nExec=gone %f\nMimeType=image/png;\n");
+        w.entry("home", "org.needs", "Type=Application\nTryExec=gone\nExec=view %f\nMimeType=image/png;\n");
+        w.entry("home", "org.folder", "Type=Application\nExec=bin/view %f\nMimeType=image/png;\n");
+        w.put("bin/plain", "");
+        w.entry("home", "org.plain", "Type=Application\nExec=plain %f\nMimeType=image/png;\n");
+        assert_eq!(w.candidates("files/a.png"), (vec![], None));
+        assert_eq!(w.open("files/a.png", Some("org.gone")).0, Outcome::AppMissing);
+        w.program("gone");
+        assert_eq!(w.candidates("files/a.png").0, ["org.gone", "org.needs"]);
+    }
+
+    #[test]
+    fn files_that_cannot_be_opened_are_told_apart() {
+        let w = World::new("files");
+        w.app("flatpak", "org.a", "image/png;inode/directory;inode/fifo;");
+        assert_eq!(w.open("files/none.png", None).0, Outcome::FileMissing);
+        assert_eq!(w.open("files/a.png/below", None).0, Outcome::FileMissing);
+        assert_eq!(w.open("files", None).0, Outcome::Delivered(app("org.a")), "a folder has a kind too");
+        assert_eq!(w.open("files/a.two", None).0, Outcome::FileMissing);
+        w.put("files/a.two", "");
+        w.app("flatpak", "org.two", "a/two;");
+        assert_eq!(w.open("files/a.two", None).0, Outcome::Delivered(app("org.two")), "either of two equal kinds");
+        let mut places = w.places();
+        places.is_sandboxed = true;
+        let png = w.0.join("files/a.png");
+        assert_eq!(candidates(&png, &places, &Stuck::default()), Err(Outcome::Refused(RefusedBy::Sandbox)));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_file_the_person_may_not_read_starts_nothing() {
+        use std::os::unix::fs::PermissionsExt;
+        let w = World::new("unreadable");
+        w.app("flatpak", "org.a", "image/png;");
+        fs::set_permissions(w.0.join("files/a.png"), PermissionsExt::from_mode(0)).unwrap();
+        // The checks' containers may run them as root, which reads everything.
+        if fs::File::open(w.0.join("files/a.png")).is_err() {
+            assert_eq!(w.open("files/a.png", None), (Outcome::FileUnreadable(Unreadable::Error(13)), vec![]));
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_name_that_is_not_text_is_handed_by_its_bytes() {
+        use std::os::unix::ffi::OsStrExt;
+        let w = World::new("bytes");
+        w.app("flatpak", "org.a", "image/png;");
+        let file = w.0.join("files").join(std::ffi::OsStr::from_bytes(b"\xff\xfe.png"));
+        fs::write(&file, "").unwrap();
+        struct Bytes(RefCell<Vec<u8>>);
+        impl Deliver for Bytes {
+            fn on_bus(&self, _: &str, _: bool, uri: &str, _: &Handing) -> Reply {
+                *self.0.borrow_mut() = uri.as_bytes().to_vec();
+                Reply::Refused(Refusal::NotText.name().into())
+            }
+            fn start(&self, _: &str, command: &Command, _: &Handing) -> Reply {
+                *self.0.borrow_mut() = command.args[1].clone();
+                Reply::Taken
+            }
+        }
+        let sent = Bytes(RefCell::default());
+        let go = || open(&file, None, &w.places(), &Stuck::default(), &sent, &Request::default());
+        assert_eq!(go(), Outcome::Delivered(app("org.a")));
+        assert_eq!(*sent.0.borrow(), file.as_os_str().as_bytes());
+        w.entry("flatpak", "org.a", "Type=Application\nName=org.a\nDBusActivatable=true\nMimeType=image/png;\n");
+        assert_eq!(go(), Outcome::NameNotCarried(app("org.a")));
+        assert!(sent.0.borrow().ends_with(b"/%FF%FE.png"));
+    }
+
+    #[test]
+    fn an_answer_is_told_by_its_name_and_no_second_app_is_tried() {
+        let w = World::new("answers");
+        w.app("flatpak", "org.a", "image/png;");
+        w.app("flatpak", "org.b", "image/png;");
+        w.saved("image/png", "org.a");
+        let a = || app("org.a");
+        let refusal = |r: Refusal| Reply::Refused(r.name().to_string());
+        let kind = || "image/png".to_string();
+        for (reply, outcome) in [
+            (Reply::NoAnswer, Outcome::NoAnswer(a())),
+            (Reply::NotStarted, Outcome::StartFailed(a())),
+            (refusal(Refusal::OpensNothing), Outcome::KindNotOpened { app: a(), kind: kind() }),
+            (refusal(Refusal::KindNotOpened { path: "/x".into(), kind: None, opens: vec![] }), Outcome::KindNotOpened { app: a(), kind: kind() }),
+            (refusal(Refusal::NotText), Outcome::NameNotCarried(a())),
+            (refusal(Refusal::Unreadable { path: "/x".into() }), Outcome::FileUnreadable(Unreadable::ByApp)),
+            (refusal(Refusal::Stalled { path: None }), Outcome::FileUnreadable(Unreadable::TimedOut)),
+            (refusal(Refusal::TooFast), Outcome::Refused(RefusedBy::App(a()))),
+            (Reply::Refused("org.example.Other".into()), Outcome::Refused(RefusedBy::App(a()))),
+        ] {
+            let (got, sent) = w.open_with("files/a.png", None, reply);
+            assert_eq!((got, sent.len()), (outcome, 1));
+        }
+    }
+
+    #[test]
+    fn a_request_given_up_in_time_sends_nothing_and_too_late_says_who_may_have_it() {
+        let w = World::new("given-up");
+        w.app("flatpak", "org.a", "image/png;");
+        let sent = Sent { reply: Reply::Taken, sent: RefCell::default() };
+        let request = Request::default();
+        assert_eq!(request.give_up(), GivenUp::InTime);
+        let png = w.0.join("files/a.png");
+        assert_eq!(open(&png, None, &w.places(), &Stuck::default(), &sent, &request), Outcome::Cancelled);
+        assert!(sent.sent.borrow().is_empty());
+        let request = Request::default();
+        assert_eq!(open(&png, None, &w.places(), &Stuck::default(), &sent, &request), Outcome::Delivered(app("org.a")));
+        assert_eq!(request.give_up(), GivenUp::TooLate(app("org.a")));
+    }
+}
