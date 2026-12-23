@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T17:05Z
+updated: 2026-12-23T20:29Z
 ---
 
 ## Goal
@@ -95,3 +95,5 @@ Placed behind the session's bar, dock and Settings app.
   - Repaired in 87d298f5c on kit/t340-portal, for the next landing: Inter Variable 9.75 for the interface and for documents. Fira Code was right.
   - Held against our files with fontconfig: Inter finds none, Inter Variable both, Fira Code its own. Unit tests, clippy and the check without the front end pass (hosted trial gh-51388687699).
   - From the same finding: on the image, in a real session, a sandboxed app read dark through the front end and this service.
+- 2026-12-23T18:46Z No step of its own at the moment: the work is on T935, the file dialogs' half of this service. The later interfaces wait for their order.
+- 2026-12-23T20:29Z The portal's own parts are on main; its agent works on the file dialogs of the same program (T935) tonight, whose log has the progress. This task goes on after them.

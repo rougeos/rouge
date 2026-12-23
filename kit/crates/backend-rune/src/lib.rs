@@ -74,6 +74,7 @@ mod window;
 #[cfg(target_os = "linux")]
 mod work_line;
 
+use std::rc::Rc;
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -90,41 +91,97 @@ use view::Host;
 static SINK: Mutex<Option<EventSink>> = Mutex::new(None);
 pub(crate) static HANDLE: OnceLock<Handle> = OnceLock::new();
 
-/// Where work for the tree goes: through the app's state, or, once a shell surface has been
-/// mounted, that of the overlay that draws it (shell.rs).
+/// Where work for the drawing thread goes. In an app with a window its one state does it all. In an
+/// app of shell surfaces the app's own state draws nothing, and what is about an element on the
+/// screen is for the state of the surface that draws it (host.rs, shell.rs).
 pub(crate) struct Handle {
     pub app: AppHandle<Host>,
 }
 
 impl Handle {
+    /// What is the program's: `f` runs once, after the batches queued before it. When it returns
+    /// true, all that is on the screen is drawn again.
     pub fn update_if(&self, f: impl FnOnce(&mut Host, &mut Tx) -> bool + Send + 'static) {
-        if let Some(o) = shell::overlay() {
-            return o.update_if(f);
-        }
-        // Queued before the first surface, run after: handed on to the state that draws it.
-        self.app.update_if(move |h, tx| match shell::overlay() {
-            Some(o) => {
-                o.update_if(f);
-                false
+        self.app.update_if(move |h, tx| {
+            let is_changed = f(h, tx);
+            if is_changed && shell::active() {
+                shell::redraw();
+                return false;
             }
-            None => f(h, tx),
+            is_changed
+        });
+    }
+
+    /// What is an element's: `f` runs in the state that draws the one `find` gives, or in the app's
+    /// own when nothing draws it.
+    pub fn update_where(
+        &self,
+        find: impl FnOnce(&kit_core::tree::Tree) -> Option<kit_core::NodeId> + Send + 'static,
+        f: impl FnOnce(&mut Host, &mut Tx) -> bool + Send + 'static,
+    ) {
+        if !shell::active() {
+            return self.app.update_if(f);
+        }
+        self.app.update_if(move |h, tx| {
+            let root = {
+                let tree = h.tree();
+                find(&tree).and_then(|id| tree.root_of(id))
+            };
+            match root.and_then(shell::drawing) {
+                Some(o) => {
+                    o.update_if(f);
+                    false
+                }
+                None => f(h, tx),
+            }
+        });
+    }
+
+    /// `f` gives the elements that changed: the window, or the surfaces that draw them, are drawn
+    /// again.
+    pub fn redraw_changed(&self, f: impl FnOnce(&Host) -> Vec<kit_core::NodeId> + Send + 'static) {
+        self.app.update_if(move |h, _tx| {
+            let changed = f(h);
+            if !shell::active() {
+                return !changed.is_empty();
+            }
+            let roots: std::collections::HashSet<_> = {
+                let tree = h.tree();
+                changed.into_iter().filter_map(|id| tree.root_of(id)).collect()
+            };
+            for o in roots.into_iter().filter_map(shell::drawing) {
+                o.update_if(|_, _| true);
+            }
+            false
+        });
+    }
+
+    /// What each state has of its own: `f` runs in the window's, or in every surface's.
+    pub fn update_each(&self, f: impl Fn(&mut Host, &mut Tx) -> bool + Clone + Send + 'static) {
+        if !shell::active() {
+            return self.app.update_if(f);
+        }
+        self.app.update_if(move |_h, _tx| {
+            for o in shell::all() {
+                o.update_if(f.clone());
+            }
+            false
         });
     }
 
     /// The look the app asked for in place of the system's (`None`: the system's again). Only the
     /// view runs again: dark variants and light-dark tokens resolve there.
     pub fn set_look(&self, dark: Option<bool>) {
-        let scheme = match dark {
-            Some(true) => rune::ColorScheme::Dark,
-            Some(false) => rune::ColorScheme::Light,
-            None => rune::ColorScheme::System,
-        };
+        let scheme = scheme(dark);
         // The menus macOS shows (system_menus.rs) take the application's look, not the window's.
         if cfg!(target_os = "macos") {
             self.app.set_color_scheme(scheme);
         }
-        self.update_if(move |s, tx| {
+        self.app.update_if(move |s, _tx| {
             s.program.dark_override.set(dark);
+            false
+        });
+        self.update_each(move |_s, tx| {
             // The window's own frame (the title bar on macOS) follows too.
             tx.set_color_scheme(scheme);
             // Lands at once, colours included, even if an animated batch is drawn
@@ -137,6 +194,15 @@ impl Handle {
     pub fn quit(&self) {
         closing::quit_asked();
         self.app.quit()
+    }
+}
+
+/// The renderer's word for the look the app asked for (`None`: the system's).
+pub(crate) fn scheme(dark: Option<bool>) -> rune::ColorScheme {
+    match dark {
+        Some(true) => rune::ColorScheme::Dark,
+        Some(false) => rune::ColorScheme::Light,
+        None => rune::ColorScheme::System,
     }
 }
 
@@ -161,6 +227,9 @@ pub(crate) fn connected() -> bool {
 pub(crate) fn emit(e: Event) {
     let e = template::translate(e);
     rows::note_event(&e);
+    if shell::active() {
+        shell::note_used(&e);
+    }
     let s = SINK.lock().unwrap().clone();
     if let Some(s) = s {
         let counted = busy::sent(&e);
@@ -294,11 +363,23 @@ fn leak(s: String) -> &'static str {
     Box::leak(s.into_boxed_str())
 }
 
+/// A font file's bytes, read into the one allocation the renderer then keeps for as long as the app
+/// runs. A `Vec` would be copied into it, and macOS 27 goes on counting the freed copy as the app's
+/// (measured; macOS 15 does not, T653).
+fn font_bytes(path: &str) -> std::io::Result<std::sync::Arc<[u8]>> {
+    use std::io::Read;
+    let mut file = std::fs::File::open(path)?;
+    let size = usize::try_from(file.metadata()?.len()).map_err(std::io::Error::other)?;
+    let mut bytes: std::sync::Arc<[u8]> = std::iter::repeat_n(0, size).collect();
+    file.read_exact(std::sync::Arc::get_mut(&mut bytes).expect("no other holder yet"))?;
+    Ok(bytes)
+}
+
 /// Registers the font files of one role and returns the first family they declare.
 fn register_fonts(role: &str, files: &[String]) -> Option<String> {
     let mut first = None;
     for f in files {
-        match std::fs::read(f) {
+        match font_bytes(f) {
             Ok(bytes) => {
                 let families = rune::text::add_font(bytes);
                 if families.is_empty() {
@@ -322,6 +403,10 @@ fn run_loop(w: WindowSpec) {
     if let Some(id) = &w.app_id {
         rune::set_app_id(id.clone());
     }
+    // The application's own name for a screen reader, which else is the program file's: node, for
+    // every app of ours (T981).
+    #[cfg(target_os = "linux")]
+    rune::rune_a11y::linux::set_app_name(w.title.clone());
     let title: &'static str = Box::leak(w.title.clone().into_boxed_str());
     let mut spec = AppSpec::<Host> { poll: Some(view::poll), on_key: Some(view::on_key), ..AppSpec::new(title, (w.width, w.height), Host::default, view::view) };
     // The smallest the window may be made: always kit's (min_size.rs), never the renderer's own
@@ -358,14 +443,14 @@ fn run_loop(w: WindowSpec) {
         .on_close_request(closing::close_requested)
         .on_quit_request(unfinished::quit_requested)
         .on_quit_cleanup(closing::CLEANUP_WITHIN, closing::cleanup);
-    // An app of shell surfaces opens no window: its tree waits in the app's state until the
-    // first surface is mounted (shell.rs).
+    // An app of shell surfaces opens no window: its own state applies the batches and draws
+    // nothing, and each surface has a state of its own (shell.rs).
     // Any other's window presents nothing until it has content (first_content.rs, T590), but
     // under our checks' variable for a window shown before its content.
     first_content::set_holds(!w.shell && !w.test_shows_before_content);
     first_content::set_opening_size((w.width, w.height));
     let app = if w.shell {
-        app.windowless()
+        app.windowless().on_displays(shell::displays_changed)
     } else if w.test_shows_before_content {
         app
     } else {
@@ -557,6 +642,10 @@ impl Backend for RuneBackend {
         bus::app_loaded(is_loaded);
     }
 
+    fn app_failed(&self, error: &str, has_drawn: bool) {
+        busy::app_failed(error, has_drawn);
+    }
+
     fn closing_done(&self) {
         closing::done();
     }
@@ -606,24 +695,21 @@ impl Backend for RuneBackend {
         h.update_if(move |host, tx| {
             rows::applying(seq);
             let batch = Arc::try_unwrap(b).unwrap_or_else(|b| (*b).clone());
-            let changed = host.apply_batch(batch, tx);
+            let landing = Rc::new(host::Landing { input });
+            let changed = host.apply_batch(batch, &landing, tx);
             if changed {
                 // Before the frame that draws it: the material may move (material.rs).
                 material::layout_may_change();
             }
-            busy::batch_applied();
-            shell::after_batch(host);
             rows::applied(seq);
             present::applied(seq);
             rows::watch(host, seq);
-            if let Some(n) = input {
-                drags::applied(n);
-                // What is dragged is drawn from the app's new placement on, in this frame.
-                draggable::answered(n);
-            }
             // The app answered: a busy window is drawn as usual again.
-            changed | busy::answered()
+            changed | busy::answered(tx)
         });
+        if shell::active() {
+            shell::take_shares();
+        }
         Ok(())
     }
 
@@ -678,6 +764,8 @@ impl Backend for RuneBackend {
                 let was_open = closing::WINDOW_OPEN.swap(open, std::sync::atomic::Ordering::Relaxed);
                 if open {
                     first_content::window_made();
+                } else {
+                    busy::window_gone();
                 }
                 h.app.update_if(move |host, tx| {
                     if open && !was_open {

@@ -1,11 +1,11 @@
 ---
 id: T920
 title: Packaging — Carry the read-only viewer declaration into desktop entries
-status: in-progress
+status: done
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:57Z
+updated: 2026-12-23T18:08Z
 parent: T625
 ---
 
@@ -38,3 +38,8 @@ T844 covers the installed grants. This task covers writing the declaration that 
 - 2026-12-23T16:57Z checked: Keep existing editors unchanged. Check invalid declarations against the documented contract, update the app guide and tell Apps and OS which commit to try with T103 and T844.
 - 2026-12-23T16:57Z Linux too: 69 of 69 tests pass on 8f3993c91 (gh-51387829855). Ready to land; nothing more to do here.
   - Not tried: a package installed on the image, and a viewer that is given a file.
+- 2026-12-23T18:08Z done
+
+## Result
+
+On main in d526a1ebd. An app that only shows files says so in its package, and an unknown field there is refused.

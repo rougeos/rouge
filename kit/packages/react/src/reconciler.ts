@@ -8,11 +8,12 @@ import { currentLanguage, languageTag, onLanguageChange, t } from "@rouge-kit/in
 import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
 import type { AccessibleAction, FocusPlace, Glyph, ScrollPlace, TextCaret } from "./elements.ts";
 import { answerCutText, askCutText } from "./cutText.ts";
-import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, releaseLaunches, runLaunch, waitingShows, type Launch } from "./launch.ts";
+import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, readLaunch, releaseLaunches, runLaunch, waitingShows, type SentLaunch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
 import { goesOnAfterErrors } from "./errors.ts";
 import { runQuitRequest } from "./unfinishedWork.ts";
-import { PictureScale, setWindowScale } from "./displayScale.ts";
+import { PictureScale, setDisplayScale } from "./displayScale.ts";
+import { surfaceOf, type Surface } from "./surfaces.ts";
 import { cancelRelease, releaseSoon } from "./release.ts";
 import type { TNodeWire } from "./template.ts";
 import { uncaughtView } from "./uncaught.ts";
@@ -106,6 +107,8 @@ interface ThreadWindow {
   /** Called once, after the next commit. */
   afterCommit: (() => void)[];
   connected: boolean;
+  /** The app's first frame has been on screen. */
+  hasDrawn: boolean;
   dispatch?: (json: string) => void;
   mounted?: Mounted;
   /** What is told when a menu the system shows is gone, by its number (openSystemMenu). */
@@ -121,7 +124,7 @@ const thread: ThreadWindow = ((globalThis as any).__kitWindow ??= {});
 for (const [k, v] of Object.entries({
   nextId: 1, seq: 0, shared: {}, nextBytes: 1, notifyNext: false, presentedWaiters: new Map(), commitListeners: new Set(),
   stats: {}, windowClosed: false, connected: false, windows: new Set(), windowShown: process.env.KIT_WINDOWLESS !== "1",
-  controlsSent: CLOSABLE | MINIMIZABLE, closedUnclaimed: false, closeHold: "none", hasCommitted: false, hasClaimed: false, afterCommit: [],
+  controlsSent: CLOSABLE | MINIMIZABLE, closedUnclaimed: false, closeHold: "none", hasCommitted: false, hasClaimed: false, afterCommit: [], hasDrawn: false,
   systemMenus: new Map(), nextSystemMenu: 1,
 } satisfies Omit<ThreadWindow, "stats"> & { stats: object })) if (!(k in thread)) (thread as any)[k] = v;
 for (const [k, v] of Object.entries(statsInit)) if (!(k in thread.stats)) (thread.stats as any)[k] = v;
@@ -720,7 +723,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p["aria-invalid"] ?? p.invalid) w.invalid = true;
   if (p["aria-sort"] === "ascending" || p["aria-sort"] === "descending") w.sort = p["aria-sort"];
   if (p["aria-multiselectable"]) w.multiselectable = true;
-  if (p.accessibleActions?.length) w.actions = p.accessibleActions.map((a: AccessibleAction) => String(a.name));
+  if (p.accessibleActions?.length) w.actions = p.accessibleActions.map((a: AccessibleAction) => (a.isDisabled ? null : String(a.name)));
   if (p.pressSelects) w.press_selects = true;
   if (p.inactive) w.inactive = true;
   if (p.appearance === "dark" || p.appearance === "light") w.appearance = p.appearance;
@@ -891,18 +894,35 @@ export interface KeyPress {
   /** The key was held down and came again by itself. */
   repeat: boolean;
 }
-const keyListeners = new Set<(e: KeyPress) => void>();
+interface KeyListener {
+  readonly hear: (e: KeyPress) => void;
+  readonly surface: Surface | undefined;
+}
+const keyListeners = new Set<KeyListener>();
 
-/** Listen to window-level keys; returns the function that stops listening. */
-export function addKeyListener(fn: (e: KeyPress) => void): () => void {
-  keyListeners.add(fn);
-  return () => keyListeners.delete(fn);
+/** Listen to window-level keys; returns the function that stops listening. `surface`: in a program
+ *  of several, the one the listener is for (`SurfaceContext`): it hears a key only when that one
+ *  has the keyboard. A listener for none hears every key. */
+export function addKeyListener(hear: (e: KeyPress) => void, surface?: Surface): () => void {
+  const listener = { hear, surface };
+  keyListeners.add(listener);
+  return () => {
+    keyListeners.delete(listener);
+  };
 }
 
-/** Hands a key that an element took on to the window, as if the element had not taken it: for a
- *  key it wants only at times (a list's Space, which is type-select's while a name is typed). */
-export function passKey(e: KeyPress) {
-  for (const l of [...keyListeners]) l(e);
+/** A key that no element of `surface` used. */
+function hearKey(e: KeyPress, surface: Surface | undefined) {
+  for (const l of [...keyListeners]) if (!surface || !l.surface || l.surface === surface) l.hear(e);
+}
+
+/** Hands a key that an element took on to the window, or to the surface the element is in, as if
+ *  the element had not taken it: for a key it wants only at times (a list's Space, which is
+ *  type-select's while a name is typed). */
+export function passKey(e: KeyPress, element?: HostNode | null) {
+  let top = element ?? undefined;
+  while (top?.parent) top = top.parent;
+  hearKey(e, surfaceOf(top?.id));
 }
 
 /** Where a mouse's back or forward button asks to go. */
@@ -1001,7 +1021,7 @@ function handle(m: any, traced = false) {
   // Before the trace below: what it carries is never written to a log (launch.ts).
   if (m.t === "activationtoken") return answerLaunchEnvironment(m.req, m.token);
   if (m.t === "cuttext") return answerCutText(m.req, m.text === undefined ? undefined : { text: m.text, rect: m.rect });
-  if (m.t === "displayscale") return setWindowScale(m.scale);
+  if (m.t === "displayscale") return setDisplayScale(m.scale, m.root);
   if (m.t === "launch") {
     // A launch after such a close waits until the `<Window>` has been told (claimWindow). Once
     // the app has committed with no `<Window>`, one that shows the app asks for a window again:
@@ -1011,8 +1031,9 @@ function handle(m: any, traced = false) {
     // collection at rest is not asked from its arrival on. An action asks no window: once it is
     // handled, the collection held is due again, unless the action claimed a window.
     const wasDue = holdRelease();
-    const { t: _, ...launch } = m;
-    runLaunch(launch as Launch);
+    const { t: _, ...sent } = m;
+    const launch = readLaunch(sent as SentLaunch);
+    runLaunch(launch);
     if (wasDue && launch.kind === "action") {
       releaseDue = true;
       armRelease();
@@ -1042,7 +1063,7 @@ function handle(m: any, traced = false) {
     try {
       if (m.t === "key") {
         const e: KeyPress = { key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, repeat: !!m.repeat };
-        passKey(e);
+        hearKey(e, surfaceOf(m.root));
       } else {
         for (const l of [...navigateListeners]) l(m.to);
       }
@@ -1595,6 +1616,7 @@ export function render(element: ReactNode) {
     // Report when React's first tree is on screen (launch time comes from the launcher).
     const launched = Number(process.env.KIT_LAUNCHED_AT ?? 0);
     notifyOnNextCommit().then(({ ms }) => {
+      thread.hasDrawn = true;
       const cpu = process.cpuUsage();
       log(JSON.stringify({ event: "first-frame", ms: Math.round(ms), sinceLaunchMs: launched ? Math.round(ms - launched) : null, processCpuMs: Math.round((cpu.user + cpu.system) / 1000) }));
     });
@@ -1671,7 +1693,10 @@ function outOfStep(message: string) {
 
 // ------------------------------------------------------------------ an error nothing caught
 // React takes the whole tree down when no boundary caught an error of a render or an effect, and
-// the window is blank. A built app only logs it, as before. In dev mode the window is never left
+// the window is blank. A built app only logs it where its window is on screen, for the person to
+// close. Where none is, as when the first render throws, it would go on as a process that nobody
+// sees: the native module ends it with status 1 and the error (appFailed, T306), unless it is a
+// program that goes on after errors (errors.ts). In dev mode the window is never left
 // so (T823): the app is mounted again from nothing, once, since what threw is often only a
 // component that kept its state from before a hot reload under code that has other hooks; and if it
 // throws again, the window shows the error (uncaught.ts) until the next hot reload, which mounts the
@@ -1679,7 +1704,11 @@ function outOfStep(message: string) {
 function onUncaught(e: unknown) {
   log("uncaught", (e as Error)?.stack ?? e);
   const mounted = thread.mounted;
-  if (!(globalThis as any).__kitDevMode || !mounted) return;
+  if (!(globalThis as any).__kitDevMode) {
+    if (!goesOnAfterErrors()) host.appFailed?.(String(e), thread.hasDrawn);
+    return;
+  }
+  if (!mounted) return;
   mounted.down = "blank";
   // After React is done with the tree that it takes down; a reload may have come first.
   setTimeout(() => {

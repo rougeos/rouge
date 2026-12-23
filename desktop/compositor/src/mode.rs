@@ -263,7 +263,7 @@ pub fn report(w: &Window) -> serde_json::Value {
 }
 
 /// How many configures a toplevel has been sent and not acknowledged.
-fn outstanding(tl: &ToplevelSurface) -> usize {
+pub(crate) fn outstanding(tl: &ToplevelSurface) -> usize {
     with_states(tl.wl_surface(), |s| {
         s.data_map.get::<XdgToplevelSurfaceData>().map_or(0, |d| d.lock().map_or(0, |d| d.pending_configures().len()))
     })
@@ -508,6 +508,7 @@ impl Comp {
         self.release_input(&touched, None);
         self.recent_input.clear();
         self.activation.presses.forget();
+        self.launcher_forget();
         for w in &full {
             if under.as_ref() == Some(w) {
                 self.mode_take_out(w, at);

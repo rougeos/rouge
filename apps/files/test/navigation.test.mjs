@@ -508,3 +508,52 @@ test("a slow neighboring folder shares its one read and cannot delay the active 
   await act(() => shown.get("Work").select(["Notes"]));
   assert.equal(host.browser.state.path, "Photos");
 });
+
+test("Linux desktop visits keep a byte folder distinct from both lookalikes", {
+  skip: process.platform !== "linux",
+}, async t => {
+  const { home, session } = await fixture(t);
+  const raw = Buffer.concat([Buffer.from(home + "/Work/"), Buffer.of(255)]);
+  for (const [folder, path, marker] of [
+    [raw, "Work/\0ff", "bytes"],
+    [join(home, "Work", "�"), "Work/�", "replacement"],
+    [join(home, "Work", "\\xFF"), "Work/\\xFF", "literal"],
+  ]) {
+    await mkdir(folder);
+    await mkdir(Buffer.concat([Buffer.from(folder), Buffer.from("/" + marker)]));
+    await act(() => host.launch({ kind: "open", paths: [folder] }));
+    await until(() => host.browser.state.path === path && host.browser.snapshot);
+    assert.deepEqual(host.browser.snapshot.entries.map(entry => entry.name), [marker]);
+  }
+  await act(() => host.browser.step(-1));
+  assert.equal(host.browser.state.path, "Work/�");
+  await act(() => host.browser.step(-1));
+  assert.equal(host.browser.state.path, "Work/\0ff");
+
+  // A local visit cancels a delayed request before it can add a history entry.
+  await act(() => host.browser.parent());
+  assert.deepEqual(host.browser.state.selected, ["\0ff"]);
+  const gate = Promise.withResolvers();
+  let held;
+  const prepare = session.cache.prepareRequest.bind(session.cache);
+  t.mock.method(session.cache, "prepareRequest", async (paths, signal) => {
+    const path = await prepare(paths, signal);
+    held = { path, signal };
+    await gate.promise;
+    return path;
+  });
+  const pending = session.open(undefined, [raw]);
+  try {
+    await until(() => held);
+    assert.equal(held.path, "Work/\0ff");
+    assert.equal(held.signal.aborted, false);
+    await act(() => host.browser.go("Photos"));
+    assert.equal(held.signal.aborted, true);
+  } finally {
+    gate.resolve();
+    await pending;
+  }
+  assert.equal(host.browser.state.path, "Photos");
+  await act(() => host.browser.step(-1));
+  assert.equal(host.browser.state.path, "Work");
+});

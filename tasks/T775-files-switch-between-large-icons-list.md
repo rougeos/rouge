@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:24Z
+updated: 2026-12-23T19:45Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t775-files-views: Folder Views
@@ -58,3 +58,4 @@ Use the same folder, selection and search across three views. Large icons follow
   - On a fresh copy, apply the diff of 385b19004 from its parent for just kit/packages/components/src/{fitCount.tsx,iconGrid.tsx,index.ts,selectable.ts,selection.ts}. Apply the diff of 235667e48 from its parent for kit/apps/canvas/dev/addon-prebuilt. Both overlays checked against this worktree.
   - The source under kit/apps/canvas/src matched main before the iteration. Compare with main again before each new one.
 - 2026-12-23T14:24Z T855 found that the selected PDF in Large Icons loses its extension. List on main shows three different items as identical shortened names. Kit T861 tracks preserving the end of a name. Keep full names available for inspection.
+- 2026-12-23T19:45Z Use the shared middle cut for column titles. Check that the T777 grid preserves the suffix on two-line labels and exposes the full name. Kit b7b300fd6 still lacks IconGrid.

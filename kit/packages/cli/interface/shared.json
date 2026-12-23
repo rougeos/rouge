@@ -1,0 +1,150 @@
+{
+  "about": "Made from the code by kit/packages/cli/interface (node interface.mjs write); docs/interface-number.md. Never by hand.",
+  "declaration": [
+    "actions",
+    "description",
+    "hasSurfaces",
+    "hasWindow",
+    "icon",
+    "id",
+    "links",
+    "minSize",
+    "name",
+    "opens",
+    "opensReadOnly",
+    "opensWithin",
+    "readsShellFeed",
+    "runsWithoutWindow",
+    "size",
+    "summary",
+    "takesSystemKeys",
+    "titleBar"
+  ],
+  "environment": [
+    "KIT_ADDON",
+    "KIT_APP_ID",
+    "KIT_LANG",
+    "KIT_LAUNCHED_AT",
+    "KIT_RUNS_WITHOUT_WINDOW",
+    "KIT_SIZE_ASKED",
+    "KIT_WINDOWLESS"
+  ],
+  "fonts": [
+    "KIT_FONT_CODE",
+    "KIT_FONT_INTERFACE"
+  ],
+  "forms": {
+    "HeldPixels": {
+      "id": "readonly id: number",
+      "release": "release(): void"
+    },
+    "NativeOpenRequest": {
+      "giveUp": "giveUp(): AppsAnswer[]"
+    },
+    "AppsAnswer": {
+      "kind": "readonly kind: | \"apps\" | \"activated\" | \"started\" | \"delivered\" | \"canceled\" | \"needsChoice\" | \"noApp\" | \"fileMissing\" | \"fileUnreadable\" | \"appMissing\" | \"kindNotOpened\" | \"nameNotCarried\" | \"refused\" | \"noAnswer\" | \"startFailed\"",
+      "fileKind": "readonly fileKind?: string",
+      "app": "readonly app?: {readonly id: string; readonly name: string}",
+      "apps": "readonly apps?: readonly {readonly id: string; readonly name: string}[]",
+      "defaultId": "readonly defaultId?: string",
+      "defaultFrom": "readonly defaultFrom?: string",
+      "reason": "readonly reason?: string",
+      "errno": "readonly errno?: number",
+      "isTimedOut": "readonly isTimedOut?: boolean"
+    },
+    "KindsAnswer": {
+      "unavailable": "readonly unavailable?: \"sandboxed\" | \"timedOut\"",
+      "kinds": "readonly kinds: readonly KindAnswer[]"
+    },
+    "KindAnswer": {
+      "group": "readonly group: \"file\" | \"web\" | \"mail\"",
+      "name": "readonly name?: string",
+      "extensions": "readonly extensions: readonly string[]",
+      "found": "readonly found: AppsAnswer"
+    },
+    "NativeMatchCancel": {
+      "cancel": "cancel(): void"
+    },
+    "NativeShown": {
+      "identity": "readonly identity?: Uint8Array",
+      "isMissing": "readonly isMissing?: boolean"
+    },
+    "NativeOpenedFile": {
+      "fd": "readonly fd: number",
+      "facts": "readonly facts: {dev: bigint; ino: bigint; size: bigint; mtimeNs: bigint; ctimeNs: bigint}",
+      "close": "close(): Promise<void>"
+    },
+    "NativeCancel": {
+      "cancel": "cancel(): void"
+    },
+    "NativeCopyControl": {
+      "cancel": "cancel(): void",
+      "progress": "progress(): {phase: \"preparing\" | \"copying\" | \"finalizing\"; completedBytes: number; totalBytes: number}"
+    }
+  },
+  "functions": {
+    "run": "run(title: string, width: number, height: number, args: string[]): void",
+    "runOnThread": "runOnThread(title: string, width: number, height: number, args: string[]): void",
+    "connect": "connect(onEvent: (json: string) => void): void",
+    "apply": "apply(batch: string): number",
+    "request": "request(json: string): string",
+    "quit": "quit(): void",
+    "closingDone": "closingDone?(): void",
+    "appFailed": "appFailed?(error: string, hasDrawn: boolean): void",
+    "closeOnExec": "closeOnExec?(fd: number): boolean",
+    "pong": "pong?(seq: number): void",
+    "now": "now?(): number",
+    "putBytes": "putBytes?(id: number, data: Uint8Array): void",
+    "dropBytes": "dropBytes?(id: number): void",
+    "putPixels": "putPixels?(width: number, height: number, rgba: Uint8Array): HeldPixels | \"corrupt\" | \"tooLarge\"",
+    "renderPicture": "renderPicture?(spec: string, batch: string): Promise<{width: number; height: number; pixels: Uint8Array}>",
+    "painterServe": "painterServe?(set: string, onEvent: (json: string) => void, display?: number): void",
+    "painterSet": "painterSet?(set: string): void",
+    "painterAnswer": "painterAnswer?(serial: number, batch: string | undefined, a: number, b: number, reason: string | undefined): void",
+    "OpenRequest": "OpenRequest?: new (files: number) => NativeOpenRequest",
+    "openFiles": "openFiles?(paths: Uint8Array[], appId: string | undefined, request: NativeOpenRequest): Promise<AppsAnswer[]>",
+    "appsForFiles": "appsForFiles?(paths: Uint8Array[]): Promise<AppsAnswer[]>",
+    "appsForKinds": "appsForKinds?(kind: string | null): Promise<KindsAnswer>",
+    "openSettings": "openSettings?(link: string, request: NativeOpenRequest): Promise<AppsAnswer[]>",
+    "startApp": "startApp?(appId: string, request: NativeOpenRequest): Promise<AppsAnswer[]>",
+    "matchFilters": "matchFilters?(names: Uint8Array, count: number, filters: {kinds: string[]; patterns: string[]}[], cancel: NativeMatchCancel): Promise<Uint8Array | null>",
+    "MatchCancel": "MatchCancel?: new () => NativeMatchCancel",
+    "serveFileRequests": "serveFileRequests?(serves: readonly string[], onEvent: (event: string) => void): number | null",
+    "stopFileRequests": "stopFileRequests?(number: number): void",
+    "takeFileRequest": "takeFileRequest?(number: number, id: string): string | null",
+    "listFileRequests": "listFileRequests?(number: number, question: number, ids?: readonly string[], areWaiting?: readonly boolean[]): void",
+    "settleFileRequest": "settleFileRequest?(id: string, outcome: \"chosen\" | \"canceled\" | \"failed\", attempt?: number, filter?: number): string | null",
+    "releaseChoice": "releaseChoice?(id: string): void",
+    "pinChoice": "pinChoice?(id: string, picked: {readonly folder: Uint8Array; readonly folderShown: NativeShown; readonly names: readonly Uint8Array[]; readonly shown: readonly NativeShown[]; readonly areFolders: boolean; readonly mayBeNew: boolean;}): Promise<{readonly kind: \"pinned\" | \"changed\" | \"noAnswer\" | \"folderUnavailable\" | \"notAllowed\" | \"superseded\"; readonly items?: readonly number[]; readonly attempt?: number;}>",
+    "renameWithoutReplacing": "renameWithoutReplacing?(directory: number, from: Uint8Array, to: Uint8Array): Promise<| {kind: \"renamed\" | \"exists\" | \"missing\" | \"unsupported\"} | {kind: \"invalidName\"; name: \"from\" | \"to\"} | {kind: \"failed\"; errno: number}>",
+    "moveWithoutReplacing": "moveWithoutReplacing?(fromDirectory: number, from: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array): Promise<| {kind: \"moved\" | \"exists\" | \"missing\" | \"otherItem\" | \"otherVolume\" | \"intoItself\" | \"unsupported\"} | {kind: \"invalidName\"; name: \"from\" | \"to\"} | {kind: \"failed\"; errno: number}>",
+    "openRegularFile": "openRegularFile?(directory: number, name: Uint8Array): Promise<| NativeOpenedFile | {kind: \"notRegular\" | \"missing\" | \"invalidName\"} | {kind: \"failed\"; errno: number}>",
+    "identifyEntries": "identifyEntries?(directory: number, names: Uint8Array, lengths: Uint32Array): Promise<{kinds: Uint8Array; values: Int32Array; identities: Uint8Array;}>",
+    "linkedFolders": "linkedFolders?(directory: number, names: readonly Uint8Array[], within: number, cancel: NativeCancel): Promise<({kind: \"folder\"; path: Uint8Array[]} | {kind: \"other\" | \"missing\" | \"unknown\" | \"invalidName\"})[]>",
+    "NativeCancel": "NativeCancel?: new () => NativeCancel",
+    "moveToTrash": "moveToTrash?(directory: number, name: Uint8Array, item: Uint8Array | undefined, trash: number, path: Uint8Array, deletedAt: string): Promise<| {kind: \"trashed\"; trashName: Uint8Array} | {kind: \"missing\" | \"otherItem\" | \"otherVolume\" | \"intoItself\" | \"unsupported\" | \"invalidName\" | \"noTrash\"} | {kind: \"failed\"; errno: number}>",
+    "putBack": "putBack?(trash: number, name: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array): Promise<| {kind: \"restored\"; isRecordLeft: boolean} | {kind: \"exists\" | \"missing\" | \"otherItem\" | \"otherVolume\" | \"intoItself\" | \"unsupported\" | \"noTrash\"} | {kind: \"invalidName\"; name: \"from\" | \"to\"} | {kind: \"failed\"; errno: number}>",
+    "copyWithoutReplacing": "copyWithoutReplacing?(fromDirectory: number, from: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, control: NativeCopyControl): Promise<| {kind: \"copied\"; completedBytes: number; isShared: boolean} | {kind: \"exists\"; incoming?: number; existing?: number} | {kind: \"missing\" | \"notRegular\" | \"otherItem\" | \"sourceChanged\" | \"canceled\" | \"unsupported\" | \"noSpace\"} | {kind: \"invalidName\"; name: \"from\" | \"to\"} | {kind: \"failed\"; side: \"from\" | \"to\"; errno: number}>",
+    "NativeCopyControl": "NativeCopyControl?: new () => NativeCopyControl",
+    "readTrashRecord": "readTrashRecord?(trash: number, name: Uint8Array): Promise<| {kind: \"read\"; path?: Uint8Array; deletedAt?: string; parent?: Uint8Array; item?: Uint8Array} | {kind: \"missing\" | \"unreadable\" | \"invalidName\" | \"noTrash\"} | {kind: \"failed\"; errno: number}>",
+    "devAutocorrectStandIn": "devAutocorrectStandIn?(on: boolean): void"
+  },
+  "given": [
+    "__kitHost",
+    "__kitShellDisplay",
+    "__kitShellFeed",
+    "workerData.shellFeed"
+  ],
+  "launchFolder": "launch-1",
+  "node": 26,
+  "startLine": {
+    "start": [
+      "--app",
+      "--bundle",
+      "--files",
+      "--from-bus",
+      "--windowless"
+    ],
+    "did-not-start": []
+  }
+}

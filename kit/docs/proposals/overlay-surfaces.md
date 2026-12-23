@@ -1,7 +1,8 @@
 # Overlays in a surface of their own (T535)
 
-Status: a proposal, for the kit coordinator to rule on. Nothing of it is built. What is the
-owner's to decide is listed at the end (section 14).
+Status: the proposal, kept for its reasons. It is built behind a switch (`KIT_OVERLAY_SURFACES=1`):
+how it works is in [overlays.md](../overlays.md). What is the owner's to decide is listed at the end
+(section 14).
 
 The owner, 2026-12-22: "I don't think it should be a requirement that menus are drawn within
 window's edge. That's not how macOS works."
@@ -419,8 +420,9 @@ submenu, from one title to the next, and the bar hidden with its menu open.
 ## 18. Screen readers (T535, P2): the design
 
 Accepted by the coordinator on 2026-12-23. Steps 1 and 2 are built and checked on Linux (hosted job
-gh-51408385395); of step 3, macOS, the two trials are done and nothing is built. What it says of the renderer was read in its code, at the version
-that holds `popup-of-layer`. macOS is the part known least.
+gh-51408385395). Step 3, macOS, is a proposed patch for the renderer, heard with VoiceOver on the macOS
+test VM. What it says of the renderer was read in its code, at the version that holds
+`popup-of-layer`.
 
 **What is missing.** A popup has a runtime of its own, and with it a tree of its nodes. Nothing hands
 that tree to the system: the popup host has no accessibility at all. Our own inspect tree asks the
@@ -521,16 +523,24 @@ without:
 With both, our own menus are heard right in panels: the menu's name and the number of its items, each
 row, the submenu with its own number, and the press chooses the row it is on.
 
-**A select's list keeps its group.** With its rows directly in a list, VoiceOver selects the row the
-arrows come to. The renderer answers that with a click, and the first arrow chose a value and closed
-the list.
+**A select's list is told as a menu on macOS** (T1058). Its rows are menu items there, and the chosen
+one has the check. The Mac's own pop-up button is told the same way. On Linux it stays a list box with
+its options.
 
-**A fault that stays, in a select's list drawn by us, in a window as in a panel.** VoiceOver's press
-chooses the value that was chosen as the list opened, not the row it has just said. Return chooses the
-right one. VoiceOver presses the list's selected row when a group is between. The repair is in the
-renderer: rows directly in the list, and a row of a popup's list that cannot be selected without
-being chosen says so. It was the same before this work. A list that is the Mac's own is not touched
-by it.
+Told as a list, it goes wrong on a Mac either way:
+
+- With a group between the list and its rows, VoiceOver presses the list's selected row. Its press
+  chose the value that was chosen as the list opened, not the row just said: 9 of 9 times in a panel,
+  4 of 7 inside a window. It was so before this work.
+- With the rows directly in the list, VoiceOver selects each row the arrows come to. The renderer
+  answers that with a click, and the first arrow chose a value and closed the list.
+
+As a menu, the press chose the row just said 6 of 6 times, three in a panel and three inside a window,
+and the arrows only moved.
+
+The rule is `Tree::mac_role` in the core: a list box that is an overlay. A list box of the page's own
+stays a list. The inspect tree says what a reader is told, so on a Mac it has `menu` and `menuitem` for
+a select's list that we draw.
 
 **The inspect tree.** Tests and tools read one tree a window. A popup's nodes go in it once, under the
 element they opened from, in the window's points: the popup's place against its root window, less the

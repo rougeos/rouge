@@ -1,5 +1,5 @@
-# What this branch tries: see mac-trial beside this file. T535: a screen reader in a popup.
-patches=(popup-submenu-focus.patch popup-accessibility-macos.patch)
+# What this branch tries: see mac-trial beside this file. T1058: a select's list told as a menu.
+patches=()
 keep=(kit/packages/components/test/app/dist/overlay_surfaces.mjs)
 parts() {
   bundle overlaySurfaces.tsx overlay_surfaces.mjs

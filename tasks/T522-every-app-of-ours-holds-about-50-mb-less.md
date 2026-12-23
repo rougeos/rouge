@@ -1,11 +1,11 @@
 ---
 id: T522
 title: Every app of ours holds about 50 MB less with the allocator's pools limited to two: measure, then set it for all
-status: queued
-owner: coordinator
+status: in-progress
+owner: t102-quick-look
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:45Z
+updated: 2026-12-23T20:40Z
 ---
 
 ## Goal
@@ -23,3 +23,51 @@ To settle first, by measurement: the saving for an ordinary app with its window 
 - [ ] Measured: private memory with and without the limit for three ordinary apps, window open, with frame and start times beside them
 - [ ] If it holds: set for every app of ours where it costs no start time (the session's environment or the app's unit, agreed with the base system's coordinator), with a memory bound in a check
 - [ ] kit/docs/changes.md says so; read on a run; on main
+
+## Log
+
+- 2026-12-23T19:48Z assigned: t102-quick-look
+- 2026-12-23T19:48Z started
+- 2026-12-23T19:51Z The bench is written: kit/tests/bench/pools.py at 6b4a0cf4c on kit/t522-pools. A short trial of it runs (gh-51423579159, arm64)
+  - Messages, the Tasks app and Files with their window open, and a small app that decodes pictures beside a list; with and without the limit, in turns
+  - Told of each: private memory open and after scrolling, how much of it is in the pools, the start, and the frames while a list glides, the longest ones too
+  - Read, not measured: the image starts every app through a small shell script before Node, so the setting there would cost no start. The launcher can then take it out of the app's environment, so that no program the app starts inherits it
+  - A kept app's 61 MB, seen once on x86_64, did not come back in the job that looked for it (gh-51420374047): about 30 MB each time, on the new code and its base
+- 2026-12-23T19:59Z The bench runs all four apps (gh-51424255226, arm64, one round, so a sign and not a result): 32 to 41 MB less private memory with two pools, and the frames alike
+  - A find: on arm64 each pool holds almost exactly 2 MB, the size of a huge page, with 21 to 23 pools an app. So the cost may be a huge page a pool, and x86_64 may save less. The bench now counts huge pages, and can turn them off to tell the two apart
+  - The full runs are going, six rounds in turns: gh-51425256223 (arm64) and gh-51425269448 (x86_64)
+- 2026-12-23T20:02Z The kept app's 61 MB on x86_64 is explained, and it is not the pools (T486's work): the kernel counts a mapped file as the process's own until it is on the disk, so a module built just before adds 32 MB
+  - The full runs that are going may have it in their first rounds. The bench now writes the module to the disk first, and tells what it counts of it, from the next run on
+- 2026-12-23T20:19Z T522, first figures (nothing set). Two full runs from main, six rounds in turn, window open, 4 processors.
+  - Limit of two pools against none:
+  - arm64: private memory open falls by 32 to 39 MB (Messages 90.6 to 51.3, Tasks 142.3 to 110.0, Files 101.9 to 64.5, list with pictures 164.3 to 125.0).
+  - x86_64: by 2 to 4 MB only (Messages 51.9 to 49.9, Tasks 110.2 to 107.4, Files 64.5 to 62.9, pictures 128.4 to 124.6).
+  - Start: alike (within 1 ms on arm64). Frames: alike to the 99th percentile; of 37,000 frames one was over 25 ms, without the limit.
+  - Why the two differ: huge pages. Each of the 22 pools takes a whole 2 MB page on arm64, where the C library asks for them. On x86_64 it does not, and a hosted runner's kernel gives them only to those that ask.
+  - Our image's kernel has no line for this, so it should have the kernel's own default, "always" (read from the configuration, not looked at on a machine). Then x86_64 on our image would lose as arm64 does.
+  - Now running: the same with "always" on both, and with the C library's huge pages off in place of the limit.
+- 2026-12-23T20:39Z T522, the comparison is done: four arms, four rounds in turn, window open, CPU painter, hosted runners with 4 processors.
+  - Private memory open, MB (Messages / Tasks / Files):
+  - arm64, kernel "madvise" (gh-51429120979)
+  - nothing set: 91.3 / 142.3 / 101.5
+  - two pools: 51.9 / 108.7 / 65.0
+  - the C library's huge pages off: 51.7 / 109.9 / 64.3
+  - both: 49.6 / 108.8 / 62.6
+  - arm64, kernel "always" (gh-51429226781)
+  - nothing set: 95.0 / 148.8 / 106.0
+  - two pools: 53.1 / 113.0 / 69.6
+  - huge pages off: 55.3 / 113.3 / 68.5
+  - both: 51.7 / 110.8 / 67.0
+  - x86_64, kernel "always" (gh-51429216012)
+  - nothing set: 56.5 / 112.9 / 68.4
+  - two pools: 53.7 / 111.0 / 67.1
+  - huge pages off: 55.6 / 113.4 / 68.9
+  - both: 53.5 / 110.8 / 67.2
+  - What it says:
+  - The 34 to 42 MB are an arm64 matter. There the C library asks for huge pages itself, and each of 22 pools takes 2 MB.
+  - I expected x86_64 to lose as much once the kernel gives huge pages to everyone. It does not: two pools save 1 to 3 MB there.
+  - The kernel's "madvise" does not cure arm64: the first line above is with it and no limit.
+  - "always" against "madvise" reads 3 to 7 MB an app more on both. Those are different runs, so take it as a sign.
+  - Start: two pools cost nothing that shows (-5 to +5 ms, both signs). Huge pages off cost 4 to 21 ms on arm64.
+  - Frames: alike in all arms to the 95th percentile. Over 25 ms: 2 frames of about 110,000, one with two pools and one with huge pages off.
+- 2026-12-23T20:40Z Decided by the coordinator: a limit of two pools, set in the two launcher scripts before Node starts and taken out of Node's environment there. Files' second start of itself goes. A value someone has set stays. Next: that, its check, then the desktop's own program and the system helper.

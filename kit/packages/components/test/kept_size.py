@@ -30,7 +30,8 @@ import json, os, subprocess, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from window_min_prop import IS_MAC, KIT, Window, build_pointer, check, failures, not_judged, unjudged  # noqa: E402
-from content_size import COMPOSITOR, Session, windows  # noqa: E402
+if not IS_MAC:  # content_size.py is of the Linux checks alone: the macOS machine lacks what it needs (PIL)
+    from content_size import COMPOSITOR, Session, windows  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "keptSize.mjs")
 FIRST, MIN, LARGER, KEPT = (720, 560), (400, 300), (700, 500), (740, 520)
