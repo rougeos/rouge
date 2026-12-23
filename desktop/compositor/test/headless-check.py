@@ -12635,7 +12635,7 @@ def activation(renderer, target, work):
                 click(desk)
             strip(f"layer launcher overlay 200 60 444444 anchor=tl margin=4,0,0,4 keyboard={layer}")
             if layer == "ondemand":
-                click((40, 30))
+                click((40, 60))  # the strip's space ends at 28: the panel is at 32 to 92
             n = int(strip("keys").split()[1])
             p, i = opened("120 80", env=cenv)
             key(KEY_A)
@@ -12655,16 +12655,18 @@ def activation(renderer, target, work):
             check(False, f"{renderer}: a press on the desktop leaves the keyboard with nobody: {nobody} (set-up) (T511)")
         gone(p)
 
-        # The mark ends with the keyboard, and with the window's picture.
+        # The mark ends with the keyboard, and with the window's picture. (A
+        # was mapped again above, which reset its app id, as the protocol has it.)
         reset()
+        name = byid(ia)["app_id"]
         refused("to see the mark end", token(strip, "none"))
-        told = [wait_for(lambda: asking() == [APP], 2)]
+        told = [wait_for(lambda: asking() == [name], 2)]
         click(on_a)
         told.append(wait_for(lambda: asking() == [], 2))
-        check(byid(ia)["focused"] and not byid(ia)["attention"] and all(told), f"{renderer}: a window that gets the keyboard loses the mark, and the shell is told of both {told} (T511)")
+        check(byid(ia)["focused"] and not byid(ia)["attention"] and all(told), f"{renderer}: a window that gets the keyboard loses the mark, and the shell is told of both {told}, by the name {name!r} (T511)")
         reset()
         refused("to see the mark end again", token(strip, "none"))
-        told = [wait_for(lambda: asking() == [APP], 2)]
+        told = [wait_for(lambda: asking() == [name], 2)]
         a("unmap")
         mark = marked(ia)
         told.append(wait_for(lambda: asking() == [], 2))
@@ -15032,7 +15034,7 @@ STEP_SECONDS = {
     # T560: 2.1 s pixman, 2.1 s gles on run 51150798927.
     "desktop_press": (3, 3),
     # T511: 15.1 s pixman, 15.2 s gles on an arm64 build machine (one wait of 3.2 s in it).
-    "activation": (28, 28),
+    "activation": (33, 32),
     # T555: 14.6 s pixman, 14.7 s gles on the remote build machine with the
     # readings' checks (6.5 s of it fixed waits); not yet measured on a runner.
     "system_keys": (15, 15),
