@@ -1,10 +1,10 @@
 # @rouge-kit/fs
 
-What Node's own calls cannot do safely with a person's files. Six today: renaming an item without
+What Node's own calls cannot do safely with a person's files. Seven today: renaming an item without
 ever replacing another ([D505](../../../decisions/D505-rename-without-overwriting.md)), moving or
 copying one to another folder in the same way, moving one to the Trash and back, opening an item only
-if it is a regular file, and knowing later whether an item is still the same one. Everything else an
-app does with files is `node:fs`. It runs in the app, with the app's own permissions; there is no
+if it is a regular file, knowing later whether an item is still the same one, and telling which links
+lead to a folder inside the person's home. Everything else an app does with files is `node:fs`. It runs in the app, with the app's own permissions; there is no
 service behind it.
 
 ## `renameWithoutReplacing(directory, from, to)`
@@ -356,7 +356,58 @@ the memory file system on Linux, APFS on macOS. Every other is `unavailable`, wh
 FAT or exFAT stick makes its numbers up at each mount, a network share's are the server's, and a
 document shared through a portal is in a file system that is a program and may use a number again.
 
+## `linkedFolders(directory, names, { within, signal })`
+
+For an app that shows a folder with links in it, and lets the person go on through a link only where it
+leads to a folder inside their home.
+
+```ts
+const targets = await linkedFolders(shown, visibleLinks, { within: home, signal });
+const isEnabled = targets.map(target => target.kind === "folder");
+```
+
+- **`directory`** is the open folder that is shown, and **`names`** are the exact names of links in it,
+  each a string or its bytes: at most 256 a call, so ask for the rows that are visible.
+- **`within`** is the open folder that a link may not lead out of. `directory` is that one or inside
+  it; if not, every answer is `unknown`. Both may be closed as soon as the call has returned its promise.
+- **`signal`** gives the call up, as when the person leaves the folder. The promise rejects at once with
+  the signal's reason, also while a disk does not answer.
+- It does not block, and it holds up no other file work: it has a thread of its own. Show the folder
+  first and ask then.
+
+One answer for each name, in their order:
+
+| `kind` | |
+| --- | --- |
+| `folder` | A folder inside `within`, or `within` itself, which the app may list. `path` is its real place: the names from `within` down, each as bytes, none of them a link's. `[]` is `within`. |
+| `other` | A link to a file or to a folder outside, a broken one, one that goes in a circle, or an entry that is no link. |
+| `missing` | No entry has the name any more. |
+| `unknown` | It could not be told: no right to look or to list, or a disk that did not answer in two seconds. Ask again when the row is shown again. |
+| `invalidName` | As for the rename. |
+
+**An answer is for the look of a row, and it can be out of date a moment later.** When the person goes
+through a link, ask again for that one name. Then open the `path` of that answer from `within`, name by
+name, each with `O_DIRECTORY | O_NOFOLLOW`. So what is on the screen is where the person is, whatever
+became of the link.
+
+- **It gives no access**, and opens nothing for the app. A link is never the answer to a request for a
+  file: that one is chosen in the folder it is really in.
+- A link may lead out of `within` and back, and an absolute one may go through a link above it: with
+  `/home` a link to `/var/home`, both ways to a person's folder are the same.
+- **Nothing outside is looked at** but the folders above `within`. A link to a network share elsewhere
+  is `other` at once, and the share is not asked.
+- **A disk that stops answering holds one thread, whatever is asked.** Until it answers again, what
+  leads into it is `unknown` at once, and the other links are told as ever.
+- Calls take turns. Give up the one for a folder that is no longer shown.
+
 ## Platforms
+
+Where links lead:
+
+- **Linux**: the way is walked name by name from the root down. Each entry is pinned without being
+  opened (`O_PATH`), and a link's text is walked in its place, through at most 40 links, as the kernel
+  does. It needs `/proc`: without it every answer is `unknown`.
+- **macOS**: every answer is `unknown`.
 
 The identity:
 
@@ -412,6 +463,8 @@ The operations are in `kit_core::fs`, with the same results:
   `Result<TrashRecord, RecordError>`.
 - `identify_entries` (`crates/core/src/fs/identity.rs`): `Identities`, the directory's
   `Result<Identity, IdentityError>` and one for each name.
+- `linked_folders` (`crates/core/src/fs/links.rs`): a `LinkTarget` for each name. It takes the folders
+  for its own, since a thread left to a disk that does not answer keeps them.
 
 They block, as `std::fs` does: call them away from the interface thread. The Rust interface's crate
 (`crates/kit`, not started) will export them.
@@ -423,6 +476,8 @@ They block, as `std::fs` does: call them away from the interface thread. The Rus
   The other volume is the memory file system at `/dev/shm`, on Linux only.
   - The identities are checked on every volume at hand that gives them, and on the folders in
     `KIT_FS_VOLUMES` (a list as in `PATH`), which must.
+  - For the links, the kernel's `/proc` stands for a disk that does not answer. `KIT_FS_HANGS` names a
+    mount that really does not, which `tests/ci/fs-volumes.sh` makes.
 - `cargo run -p kit-core --example identify -- FOLDER [NAME ...]`: what a volume answers, to compare
   before and after it is mounted again.
 - `npm test -w @rouge-kit/fs`: the same through the native module. Without a module they are

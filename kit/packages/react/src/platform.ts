@@ -64,6 +64,10 @@ export interface NativeCopyControl {
   progress(): { phase: "preparing" | "copying" | "finalizing"; completedBytes: number; totalBytes: number };
 }
 
+export interface NativeCancel {
+  cancel(): void;
+}
+
 /** Decoded pixels held in the native module until released or collected. */
 export interface HeldPixels {
   /** Their number; 0 once released. */
@@ -148,6 +152,12 @@ export interface NativeHost {
     values: Int32Array;
     identities: Uint8Array;
   }>;
+  /** Where entries of an open directory lead, and whether that is a folder inside another one
+   *  (`@rouge-kit/fs`; absent from older modules). */
+  linkedFolders?(directory: number, names: readonly Uint8Array[], within: number, cancel: NativeCancel): Promise<
+    ({ kind: "folder"; path: Uint8Array[] } | { kind: "other" | "missing" | "unknown" | "invalidName" })[]
+  >;
+  NativeCancel?: new () => NativeCancel;
   /** Moves an entry of an open directory to an open Trash folder, with its record (`@rouge-kit/fs`;
    *  absent from older modules). */
   moveToTrash?(directory: number, name: Uint8Array, item: Uint8Array | undefined, trash: number, path: Uint8Array, deletedAt: string): Promise<
