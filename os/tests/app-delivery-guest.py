@@ -206,7 +206,9 @@ done
 for f in @KIT@/bin/node @KIT@/kit/kit_node_host.node; do
   "$ld" --list "$f" | grep -o '/usr[^ ]*' | grep -v libcares | while read -r l; do with "$l"; done
 done
-for d in /usr/share/X11/xkb /usr/share/fontconfig /usr/share/mime; do [ ! -e $d ] || take $d; done
+for d in /usr/share/X11/xkb /usr/share/fontconfig; do [ ! -e $d ] || take $d; done
+# The MIME database's three files by which the framework tells a file's kind.
+for f in globs2 subclasses aliases; do take /usr/share/mime/$f; done
 cp -aL /etc/fonts $rt/etc/fonts
 take "$ld"
 # As the stock Platform's: what Flatpak writes for the app's extensions.
