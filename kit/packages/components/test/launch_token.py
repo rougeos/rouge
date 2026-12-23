@@ -12,6 +12,13 @@ launch to the running app and ends.
   for attention no more. ROUNDS times, the person clicking the other window between.
 - `launch-token.late`: with it, but the person clicks the other window while the start is on its
   way (held LATE_S): as `bare`.
+- `launch-token.command`: a button in the other window starts the app a second time with nothing
+  passed on, as a terminal does with a command typed in it: the command asks the compositor for a
+  token itself, and the app's window comes to the front with the keyboard. The app has the token the
+  command asked for.
+- `launch-token.command-late`: the same, but the person clicks the other window while the command is
+  on its way (held LATE_S): as `bare`. COMMANDS times, since the command and its connection end as
+  the app uses what it was handed.
 - `launch-token.held`: the press comes while an app started by itself has not rendered yet (held
   HELD_MS), so its launch waits for the app's thread: once that connects, the compositor is handed
   a good token for the app's window.
@@ -34,7 +41,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from behaviour import check, failures  # noqa: E402
-from kitapp import App, CLI, NODE, PAINTER_ENV  # noqa: E402
+from kitapp import App, CLI, NODE, PAINTER_ENV, find  # noqa: E402
 from lifetime import BUNDLE, Early, bus_owner, folder  # noqa: E402
 from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
 
@@ -45,6 +52,7 @@ NAME = "kit-launch-token"
 OPEN, BARE = (56, 20), (152, 20)
 BAR = (0xC0, 0x20, 0x40)
 ROUNDS = 3
+COMMANDS = 5
 # How long the late start waits before it runs: past the click that follows the press.
 LATE_S = 1.0
 # How long nothing must have moved after a launch has reached the app.
@@ -104,7 +112,8 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
         # The app first, then the other window over it, larger: a corner of it is always in reach.
         app = Early(work, "app", APP, {**ours, "LIFETIME_HOLD_MS": "0", "XDG_ACTIVATION_TOKEN": "of-the-first-start"}, by_bus=False)
         mine = wait_for(lambda: next((w for w in windows() if w.get("app_id") == APP["id"]), None), 30)
-        other = App(bundle=SHELL, size="600x500", n=0, painter="cpu", cwd=KIT, env={**ours, "SHELL_TEST_MODE": "window"})
+        other = App(bundle=SHELL, size="600x500", n=0, painter="cpu", cwd=KIT,
+                    env={**ours, "SHELL_TEST_MODE": "window", "SHELL_TEST_START": json.dumps(start)})
         other.wait_first_frame(30)
         theirs = wait_for(lambda: next((w for w in windows() if w.get("app_id") != APP["id"]), None), 30)
         launched = wait_for(lambda: len(app.events("launch")) == 1, 10)
@@ -127,6 +136,14 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
             w = next(w for w in windows() if w["id"] == theirs["id"])
             click(w["x"] + w["width"] - 30, w["y"] + w["height"] - 30)
             return wait_for(lambda: state()["keyboard"] == ["other"] and state()["front"] == "other", 5, 0.02)
+
+        def named():
+            """How many times the compositor was handed a good token."""
+            return open(log_path, errors="replace").read().count("a good token for ")
+
+        def held_for(seconds):
+            with open(os.path.join(work, "late"), "w") as f:
+                f.write(str(seconds))
 
         def launch(at, then=None):
             """Presses the button at `at`; the state once the launch has reached the app and
@@ -161,16 +178,45 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
         check("launch-token.open", all(r == {"ready": True, "arrived": True, **came} for r in rounds), {"rounds": rounds, "wanted": came})
 
         ready = person_in_other()
-        with open(os.path.join(work, "late"), "w") as f:
-            f.write(str(LATE_S))
+        held_for(LATE_S)
         arrived, s = launch(OPEN, person_in_other)
         check("launch-token.late", ready and arrived and s == kept, {"arrived": arrived, "state": s, "wanted": kept})
 
-        os.remove(os.path.join(work, "late"))
+        def command():
+            """The button in the other window, which starts the app with nothing passed on."""
+            x, y, w, h = find(other.tree(), "sh-press")["bounds"]
+            at = next(w for w in windows() if w["id"] == theirs["id"])
+            return round(at["x"] + x + w / 2), round(at["y"] + y + h / 2)
 
-        def named():
-            """How many times the compositor was handed a good token."""
-            return open(log_path, errors="replace").read().count("a good token for ")
+        def starts():
+            return len(open(given).read().splitlines())
+
+        def person_goes_on():
+            """Once the command has started: a press before that is in the app that starts it, and
+            stands for the command as well as the first. And two of the kernel's steps of 10 ms
+            later: a start and a press within the same one count as the press first."""
+            wait_for(lambda: starts() > begun, 10, 0.01)
+            time.sleep(0.02)
+            return person_in_other()
+
+        late = []
+        for _ in range(COMMANDS):
+            ready = person_in_other()
+            begun = starts()
+            arrived, s = launch(command(), person_goes_on)
+            late.append({"ready": bool(ready), "arrived": arrived, **s})
+            # The bar brings the app forward, so its mark is gone for the next.
+            held_for(0)
+            launch(OPEN)
+            held_for(LATE_S)
+        check("launch-token.command-late", all(r == {"ready": True, "arrived": True, **kept} for r in late), {"rounds": late, "wanted": kept})
+
+        held_for(0)
+        ready = person_in_other()
+        before = named()
+        arrived, s = launch(command())
+        check("launch-token.command", ready and arrived and s == came and named() == before + 1,
+              {"arrived": arrived, "state": s, "wanted": came, "good_tokens": [before, named()]})
 
         def launch_in(directory):
             with open(os.path.join(work, "where"), "w") as f:
@@ -201,10 +247,12 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
         first = bus_owner(FIRST["id"])
         check("launch-token.first", s and s["focused"] and named() == before + 1, {"good_tokens": [before, named()], "window": s})
 
+        # What each start was given, in turn: a command is given none, and asks for its own.
+        wanted = [False] + [True] * (ROUNDS + 1) + [False, True] * COMMANDS + [False, True, True]
         tokens = [t for t in open(given).read().split("\n")[:-1]]
         logs = {"compositor": log_path, "app": app.err_path, "other": other.err_path}
         held = [n for n, p in logs.items() if any(t in open(p, errors="replace").read() for t in tokens + ["XDG_ACTIVATION_TOKEN="] if t)]
-        check("launch-token.log", [bool(t) for t in tokens] == [False] + [True] * (ROUNDS + 3) and len(set(tokens)) == len(tokens) and not held,
+        check("launch-token.log", [bool(t) for t in tokens] == wanted and len({*filter(None, tokens)}) == sum(wanted) and not held,
               {"given": [len(t) for t in tokens], "logs_with_one": held})
     finally:
         if first:

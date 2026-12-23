@@ -200,6 +200,20 @@ def frames(ctl):
     return ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
 
 
+def told_scale(pr, want, timeout=5, ask="scale-told"):
+    """The scale a client was told, once it is `want`, or the last one it
+    knew: on a busy machine the news of a change takes longer than one
+    look. `scale-heard` asks the compositor nothing, so it can answer while
+    the compositor's loop is held."""
+    last = [None]
+
+    def there():
+        last[0] = pr(ask)
+        return last[0].startswith(want)
+    wait_for(there, timeout, 0)
+    return last[0]
+
+
 def run(renderer, target, work):
     print(f"--- renderer {renderer}", flush=True)
     rt = os.path.join(work, renderer)
@@ -604,6 +618,19 @@ def popup_grabs(renderer, target, work):
         a("popup-destroy")
         r = a("popup 40 40 ff0000 grab last")
         check(r == "ok done 0", f"{renderer}: a menu opened with the serial of the click just made keeps its grab: {r} (security 1)")
+
+        # The keyboard held by something that is no menu, as an emoji picker
+        # will: A keeps its focus, and that opens no menu for it (T890).
+        a("popup-destroy")
+        held = ask(ctl, {"cmd": "test_keys_held", "on": True})
+        none, last = a("popup 40 40 ff0000 grab 0"), (a("popup-destroy"), a("popup 40 40 ff0000 grab last"))[1]
+        check(held["ok"] and (none, last) == ("ok done 1", "ok done 1") and focused() == [wa["id"]],
+              f"{renderer}: with the keyboard held by something else, the client that has its focus gets no menu: with no serial {none}, with its click's {last}, {held} (T890)")
+        a("popup-destroy")
+        ask(ctl, {"cmd": "test_keys_held", "on": False})
+        ask(ctl, {"cmd": "test_click", "x": pa[0], "y": pa[1]})
+        r = a("popup 40 40 ff0000 grab last")
+        check(r == "ok done 0", f"{renderer}: and once it is let go, it does: {r} (T890)")
     finally:
         for p in probes:
             p.close()
@@ -632,6 +659,27 @@ def popup_parents(renderer, target, work):
         finally:
             p.close()
             stop(comp, log)
+
+
+def surface_parents(renderer, target, work):
+    """A surface's parents are walked by the compositor, at most 32 of them, whichever way a client
+    puts its subsurfaces together: each on a compositor of its own, whether that client is ended,
+    and that the compositor answers after."""
+    for how in ("down", "up", "joined"):
+        for n in (32, 33):
+            rt = os.path.join(work, f"{renderer}-surface-parents-{how}-{n}")
+            os.mkdir(rt, 0o700)
+            comp, ctl, cenv, log = start(renderer, target, rt, "wayland-surface-parents")
+            p = Probe(target, cenv)
+            try:
+                p("toplevel 300 200 3355aa")
+                r = p(f"surface-parents {how} {n}", timeout=5)
+                answers = ask(ctl, {"cmd": "info"}, timeout=5).get("ok") is True
+                check(answers and (r.startswith("dead") and "error 1 " in r if n > 32 else r == "ok"),
+                      f"{renderer}: {n} subsurfaces one below the other ({how}): {r}, want {'the client ended' if n > 32 else 'ok'}; the compositor answers after: {answers}")
+            finally:
+                p.close()
+                stop(comp, log)
 
 
 def bad_options(target):
@@ -6567,7 +6615,7 @@ def scales(renderer, target, work):
             got = q(ctl, {"cmd": "set_scale", "scale": scale})
             check(got.get("ok") and got.get("scale") == scale and (got.get("output") or {}).get("logical") == [SIZE[0] // scale, SIZE[1] // scale],
                   f"{name}: set_scale {scale} at run time answers the new scale and size in points: {got} (live change, set_scale {scale})")
-            told = a("scale-told")
+            told = told_scale(a, f"buffer {scale} ")
             check(told.startswith(f"buffer {scale} "), f"{name}: after the change, a client is told {scale}: {told} (live change, told {scale})")
             a("redraw")
             b("redraw")
@@ -6881,7 +6929,7 @@ def scale_ways(renderer, target, work):
         stable(ctl)
         for way, told_a, told_b in (("shrink", "buffer 2 fractional 240", "buffer 2 "), ("exact", "buffer 2 fractional 180", "buffer 2 ")):
             got = q(ctl, {"cmd": "set_scale", "way": way})
-            ta, tb = a("scale-told"), b("scale-told")
+            ta, tb = told_scale(a, told_a), told_scale(b, told_b)
             a("redraw")
             b("redraw")
             now = stable(ctl, fresh.get(way))
@@ -6890,6 +6938,24 @@ def scale_ways(renderer, target, work):
                   f"{name}: switched to the {way} way at run time, clients told {ta} and {tb}, the picture a fresh start's: {n} pixels differ (switch, to {way})")
         got = q(ctl, {"cmd": "set_scale", "way": "sideways"})
         check(not got.get("ok") and out(ctl).get("way") == "exact", f"{name}: an unknown way is refused: {got} (switch, refusal)")
+        # The news of a change goes out before its first picture is drawn: the
+        # loop is held for 1.5 s where it goes on to that one, as a slow
+        # picture holds it, and the command is answered after that.
+        for what, asked, told in (("way", {"way": "shrink"}, "buffer 2 fractional 240"), ("scale", {"scale": 1.25, "way": "exact"}, "buffer 2 fractional 150")):
+            t0 = time.monotonic()
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as c:
+                c.settimeout(20)
+                c.connect(ctl)
+                c.sendall((json.dumps({"cmd": "set_scale", "slow_frame_ms": 1500, **asked}) + "\n").encode())
+                news = told_scale(a, told, 10, "scale-heard")
+                t1 = time.monotonic()
+                early = not select.select([c], [], [], 0)[0]
+                answer = json.loads(c.makefile().readline())
+                t2 = time.monotonic()
+            check(answer.get("ok") and news == told and early,
+                  f"{name}: a change of the {what}, the loop held for 1.5 s before its first picture: a client is told ({news}) after {(t1 - t0) * 1000:.0f} ms, "
+                  f"the command is answered after {(t2 - t0) * 1000:.0f} ms (T830)")
+        q(ctl, {"cmd": "set_scale", "scale": 1.5, "way": "exact"})
         got = q(ctl, {"cmd": "set_scale", "scale": 0.75, "way": "shrink"})
         o = out(ctl)
         check(got.get("ok") and o.get("drawn_at") == 0.75 and pic(ctl) is not None,
@@ -9165,7 +9231,14 @@ def shadow_reach(renderer, target, work):
     - a reach over the compositor's limit is refused (a "could not paint"
       line), and the window has the shadow made in code all the same;
     - with no painter, the shadow made in code; it reaches no further than
-      its own reach."""
+      its own reach.
+
+    T795: the pieces of the shadow meet with no step. With a shadow as the
+    design states it, over one light color, at 1.25, 1.5 and 1.75 (and at 1
+    and 2, where it was so before): 4 pixels out of each side of a window,
+    from past a corner to the side's middle, no pixel differs from the next
+    by more than 2 of 255, and the side is one color between the corners."""
+    global SIZE
     rt = os.path.join(work, renderer + "-shadow-reach")
     os.mkdir(rt, 0o700)
     tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
@@ -9248,6 +9321,53 @@ def shadow_reach(renderer, target, work):
         case("refused", scale, f"{tp} --set a --shadow-reach 140", made_in_code("a shadow refused"))
         case("none", scale, None, made_in_code("no painter"))
         made_dark(scale)
+
+    size0 = SIZE
+    for scale in (1, 1.25, 1.5, 1.75, 2):
+        SIZE = (round(640 * scale), round(420 * scale))
+        probes = []
+        args = ("--no-shell-folders", "--shell", f"{tp} --set s --design-shadow", "--scale", str(scale))
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-seams-{scale}", env, args)
+        try:
+            for line in ("toplevel 620 400 f0f0f0", "toplevel 300 200 2b2b30"):
+                probes.append(Probe(target, cenv))
+                probes[-1](line)
+            probes[-1]("shape radius 18")
+            probes[-1]("shape commit")
+            ask(ctl, {"cmd": "test_motion", "x": 636, "y": 416})
+            pic = lambda: png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+            wide = next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["width"] == 620)
+            w = next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["width"] == 300)
+            px = lambda v: math.floor(v * scale + 0.5)
+            x0, y0, x1, y1 = px(w["x"]), px(w["y"]), px(w["x"] + 300), px(w["y"] + 200)
+            # The painter's shadow reaches further than the one made in code.
+            below = (px(w["x"] + 150), min(px(w["y"] + 225), SIZE[1] - 1))
+            there = wait_for(lambda: pixel(pic(), *below)[0] < 0xf0 - 2, 8, 0.1)
+            time.sleep(0.2)
+            rows = pic()
+            light = lambda x, y: (px(wide["x"]) < x < min(SIZE[0], px(wide["x"] + 620)) - 1 and px(wide["y"]) < y < min(SIZE[1], px(wide["y"] + 400)) - 1)
+            # The picture's corners run 24 points along a side (`corner_run`, and half its middle).
+            past, run = round(10 * scale), px(24) + 1
+            worst, uneven, read = (0, None), (0, None), 0
+            for side, cross, (a, b) in (("left", x0 - 4, (y0, y1)), ("right", x1 + 3, (y0, y1)), ("top", y0 - 4, (x0, x1)), ("bottom", y1 + 3, (x0, x1))):
+                line = [(k, (cross, k) if side in ("left", "right") else (k, cross)) for k in range(a - past, b + past)]
+                line = [(k, pixel(rows, *at)[1]) for k, at in line if light(*at)]
+                read += len(line)
+                for (k, p), (_, q) in zip(line, line[1:]):
+                    worst = max(worst, (abs(p - q), f"{side}, {(k - a) / scale:.1f} points along"), key=lambda v: v[0])
+                along = [v for k, v in line if a + run <= k < b - run]
+                if along:
+                    uneven = max(uneven, (max(along) - min(along), side), key=lambda v: v[0])
+            name = f"{renderer} at {scale:g}"
+            print(f"MEASURE {name}: the shadow 4 pixels out of the window's sides: its largest step {worst}, a side's darkest and lightest apart {uneven}, {read} pixels read (T795)", flush=True)
+            check(there and read > 900 * scale and worst[0] <= 2 and uneven[0] <= 1,
+                  f"{name}: the shadow's pieces meet with no step: the largest {worst[0]} of 255 (2 allowed) at {worst[1]}, "
+                  f"one color along a side but for {uneven[0]} (1 allowed); the painter's shadow there {bool(there)} (T795)")
+        finally:
+            for pr in probes:
+                pr.close()
+            stop(comp, log)
+            SIZE = size0
 
 
 def sd_continuous(p, half, r):
@@ -9434,6 +9554,35 @@ def corners_any(renderer, target, work):
     if renderer == "gles":
         for scale in (1.5, 2):
             session(scale, True)
+
+
+def crowds(renderer, target, work):
+    """The lists an app's surfaces send are bounded together (damage.rs):
+    with many surfaces, of one window and of a hundred, the picture is the
+    same whether each sends as much damage and as large an opaque region as a
+    surface may, or one damage and no region."""
+    rt = os.path.join(work, renderer + "-crowds")
+    os.mkdir(rt, 0o700)
+    for what, windows, each in (("300 surfaces of a window", 1, 300), ("3 surfaces of each of 100 windows", 100, 3)):
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-crowd{windows}")
+        pr = Probe(target, cenv)
+        try:
+            pr("toplevel 760 560 3355aa")
+            if windows > 1:
+                pr(f"extra {windows - 1} 300 200 aa5533", timeout=60)
+            made = pr(f"crowd {each} 128 {20 if windows == 1 else 60}", timeout=60)
+            pics, said = [], []
+            for damages, opaque, color in ((1, 0, "336699"), (64, 64, "996633"), (1, 0, "996633"), (64, 64, "336699")):
+                said.append(pr(f"crowd-frame {damages} {opaque} {color} 3", timeout=60))
+                time.sleep(0.3)
+                pics.append(png_rgba(ask(ctl, {"cmd": "picture"}, timeout=60)["png"])[2])
+            same = (pics[0] == pics[3], pics[1] == pics[2])
+            check(made == f"ok {windows * each}" and all(v.startswith("ok") for v in said) and all(same) and pics[0] != pics[1],
+                  f"{renderer}: {what}: made {made}, drawn {said}: the picture is the same with their lists and without, in two colors: {same}, "
+                  f"and another in the other color: {pics[0] != pics[1]}")
+        finally:
+            pr.close()
+            stop(comp, log)
 
 
 def corners_review(renderer, target, work):
@@ -11931,7 +12080,11 @@ def activation(renderer, target, work):
                                   "ROUGE_COMPOSITOR_TEST_PING_MS": "400", "ROUGE_COMPOSITOR_LOG": "trace"},
                                  ("--shell-folders", folder))
     probes, given = [], []
-    SHIFT, CTRL, LOGO, KEY_A = 42, 29, 125, 30
+    SHIFT, CTRL, LOGO, KEY_A, RETURN = 42, 29, 125, 30, 28
+    programs = os.path.join(rt, "programs.sock")
+    started = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    started.bind(programs)
+    started.listen(4)
 
     def stack():
         """The mapped windows, bottom to top."""
@@ -12222,6 +12375,108 @@ def activation(renderer, target, work):
         check(all(re.fullmatch("[A-Za-z0-9]{32}", x) for x in (good, none)) and good != none,
               f"{renderer}: a good token and one that opens nothing have the same form (T511)")
 
+        # Started by another app (launched.rs): B is the terminal, and what it
+        # starts asks for the token, with no serial, for a window that is open.
+        def program(p=b, how=""):
+            r = p(f"start {programs} {how}".strip())
+            probes.append(ShellProbe(started))
+            check(r.startswith("started "), f"{renderer}: a program started by an app (set-up): {r} (T511)")
+            return probes[-1]
+
+        for what, how, name in (("started since Return in a terminal", "", "none"),
+                                ("the same, naming the serial 0 as GTK does", "", "0"),
+                                ("left behind by the shell it was typed in", "left", "none")):
+            reset()
+            key(RETURN)
+            works(f"asked by a program {what}", token(program(how=how), name))
+        reset()
+        for k in (KEY_A, KEY_A, RETURN):
+            key(k)
+        p, q = program(), program()
+        works("asked by a program started since the Return after a word", token(p, "none"))
+        refused("asked by the second program of the same Return", token(q, "none"), b, ib)
+        reset()
+        key(KEY_A)
+        ask(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
+        key(KEY_A)
+        ask(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+        works("asked by a program started since a shortcut right after a letter", token(program(), "none"))
+
+        reset()
+        key(RETURN)
+        refused("asked by a program in a session of its own that its parent left", token(program(how="apart"), "none"))
+        reset()
+        key(RETURN)
+        refused("asked by a program that another app started since Return in the terminal", token(program(d), "none"))
+        reset()
+        p = program()
+        key(RETURN)
+        refused("asked by a program started before the press", token(p, "none"))
+        reset()
+        key(RETURN)
+        p = program()
+        t = token(p, "none")
+        key(KEY_A)
+        refused("asked by a program started since Return, after another key", t)
+        reset()
+        refused("asked by it after that key", token(p, "none"))
+        reset()
+        key(RETURN)
+        p = program()
+        time.sleep(3.2)
+        refused("asked by a program 3.2 s after its press, where a press counts for 3", token(p, "none"))
+        reset()
+        key(KEY_A)
+        key(KEY_A)
+        refused("asked by a program started while the person types in the terminal", token(program(), "none"))
+
+        # It is not known yet who started a program: the loop goes on, and the
+        # token used meanwhile is judged when the answer is there.
+        def held(hold):
+            check(ask(ctl, {"cmd": "test_launched_hold", "hold": hold}).get("ok"), f"{renderer}: the answers on who started a program held: {hold} (set-up) (T511)")
+        for what, by, then, comes in (("the terminal", b, None, True), ("the terminal, and a key came first", b, KEY_A, False), ("another app", d, None, False)):
+            reset()
+            held(True)
+            enters = lambda: int(a("keys").split()[3])
+            n = enters()
+            key(RETURN)
+            t = token(program(by), "none")
+            before = state()
+            a(f"activate {t}")
+            time.sleep(0.1)
+            meanwhile, m = state(), byid(ia)["attention"]
+            if then:
+                key(then)
+            else:
+                held(False)
+            if comes:
+                # The answer wakes the loop by itself: nothing is asked of the
+                # compositor meanwhile, as that would.
+                woke = wait_for(lambda: enters() > n, 5)
+                check(woke, f"{renderer}: the window has the keyboard once it is known who started the program, with nothing else going on (T511)")
+            wait_for(lambda: state()[0] == [ia] or byid(ia)["attention"], 5)
+            now = state()
+            check(meanwhile == before and not m and (now[0] == [ia]) == comes and byid(ia)["attention"] != comes,
+                  f"{renderer}: a token used before it is known who started its program, {what}: nothing moves ({before}, then {meanwhile}, marked: {m}), "
+                  f"and then {'the window comes forward' if comes else 'it is marked'}: {now} (T511)")
+            if then:
+                held(False)
+        # Two programs ask for the same window before it is known who started
+        # them: the second, that another app started, takes nothing from the
+        # first.
+        reset()
+        held(True)
+        key(RETURN)
+        others, ours = token(program(d), "none"), token(program(b), "none")
+        a(f"activate {ours}")
+        a(f"activate {others}")
+        held(False)
+        wait_for(lambda: state()[0] == [ia], 5)
+        now = state()
+        check(now[0] == [ia] and not byid(ia)["attention"],
+              f"{renderer}: two programs ask for one window before it is known who started them, and only the first was started from the terminal: "
+              f"it comes forward: {now}, marked: {byid(ia)['attention']} (T511)")
+
         # The mark ends with the keyboard, and with the window's picture.
         reset()
         refused("to see the mark end", token(strip, "none"))
@@ -12289,6 +12544,29 @@ def activation(renderer, target, work):
         token(strip, "none")
         n1 = ask(ctl, {"cmd": "test_tokens"})["tokens"]
         check(n1 <= n0 - 15, f"{renderer}: the tokens of a client that is gone: {n0} remembered before, {n1} after (T511)")
+
+        # In all, filled by 64 processes: one more that opens nothing is not
+        # remembered, a good one takes the place of one that opens nothing.
+        remembered = lambda: ask(ctl, {"cmd": "test_tokens"})["tokens"]
+        crowd = [Probe(target, cenv) for _ in range(65)]
+        probes.extend(crowd)
+        for c in crowd[:64]:
+            given.extend(c("tokens 16").split()[1:])
+        n = [remembered()]
+        reset()
+        refused("asked with 1,024 remembered", token(crowd[64], "none"), mark=False)
+        key(KEY_A)
+        t = token(b)
+        n.append(remembered())
+        works("asked with 1,024 remembered", t)
+        again = token(b)
+        n.append(remembered())
+        reset()
+        refused("asked for a press already used, with 1,024 remembered", again, mark=False)
+        check(n == [1024] * 3, f"{renderer}: never more than 1,024 tokens, whoever asks: {n} (T511)")
+        for c in crowd:
+            c.close()
+            probes.remove(c)
 
         # A client that does not answer.
         e, ie = opened("120 80", "", "999999")
@@ -14522,11 +14800,11 @@ TOUCHPAD_TARGET = [os.path.join("..", "touchpad", "target", "checked")]
 STEP_SECONDS = {
     # T867: painter and painter_front on a hosted runner, with the checks of a refused picture.
     "modes": (138, 138), "painter": (49, 53), "painter_front": (11, 12), "stuck": (51, 51), "scale_follow": (31, 31),
-    "scale_follow_review": (28, 28), "cursor_pictures": (50, 51), "cursors": (26, 26), "scale_review": (21, 22), "scale_ways": (19, 20),
+    "scale_follow_review": (28, 28), "cursor_pictures": (50, 51), "cursors": (26, 26), "scale_review": (21, 22), "scale_ways": (22, 23),
     "shape_review": (17, 17), "scale_cost": (18, 12), "pieces_review": (11, 12), "server_frames": (11, 12),
     "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (7, 8), "scales": (7, 7),
     "session_ready": (5, 6), "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
-    "shadow_reach": (3, 3), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
+    "shadow_reach": (12, 12), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
     "popup_grabs": (2, 2), "popup_parents": (1, 1), "control_file": (1, 2), "display_props": (1, 1), "faults": (1, 1), "scale_after": (6, 7),
     # T563: 10.3 s pixman, 16.0 s gles on run 51350580473 (five compositors,
     # and two more on gles; most of it pictures decoded).
@@ -14534,12 +14812,15 @@ STEP_SECONDS = {
     # T377, T563: 12.0 s pixman, 12.7 s gles on the same run; the surface left
     # out of the scene and the third stack since, about 8 s (4.2 of them waits).
     "corners_review": (20, 21),
+    # Not yet measured on a runner.
+    "crowds": (12, 20),
     # T530, T563: 35.5 s pixman, 35.6 s gles on the same run; the lists'
     # bounds since, about 2 s.
     "materials": (38, 38),
     # T812: about 2 s on either renderer on the remote build machine but for
     # its waits, one and a half times that for a runner.
     "dark_fallback": (3, 3),
+    "surface_parents": (1, 1),
     # T816: 39.1 s pixman, 35.0 s gles on a runner (three compositors).
     "fills": (39, 35),
     # T816 with T810: 4.6 s pixman, 5.7 s gles on a runner (three compositors, two windows each).
@@ -14569,7 +14850,7 @@ STEP_SECONDS = {
     # T560: 2.1 s pixman, 2.1 s gles on run 51150798927.
     "desktop_press": (3, 3),
     # T511: 15.1 s pixman, 15.2 s gles on an arm64 build machine (one wait of 3.2 s in it).
-    "activation": (15, 15),
+    "activation": (22, 22),
     # T555: 14.6 s pixman, 14.7 s gles on the remote build machine with the
     # readings' checks (6.5 s of it fixed waits); not yet measured on a runner.
     "system_keys": (15, 15),
@@ -14680,7 +14961,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, popup_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there]
+    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, crowds, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:
