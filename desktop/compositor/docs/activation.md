@@ -120,7 +120,7 @@ owner's design round, with the dock (T780).
 | A new window or dialog of the client that has the keyboard | yes, as before |
 | The first window of a program that the person's last press started, with no token | yes |
 | A new window of the app that press went to, the press still good (a control in a window behind, or in the bar) | yes, and it uses the press |
-| A new window of a client whose window went with the keyboard, nothing pressed since, within 10 s (a splash screen, then the app's window) | yes, once |
+| A new window of a client whose window went with the keyboard, nothing pressed since, within 10 s (a splash screen, then the app's window) | yes: one, however many went |
 | A dialog of a client that does not have the keyboard | no. It opens above its parent, with the mark |
 | A dialog whose parent is another app's window, and the parent has the keyboard (the file dialog, T625): **not built** | yes, unless the person is typing there. Then it opens above its parent, with the mark |
 | The same, and the parent does not have the keyboard: **not built** | no. It opens above its parent, with the mark |
@@ -404,7 +404,10 @@ socket (`test_token`, headless only) and uses it. The cases below open theirs wi
     the old one, the window is marked, and the feed names its app until it is gone.
 22. Each row of the table of exceptions that is built; and under the window that waits for a menu or for the launcher.
     A program's first window with no token: started since Return; by a shell that has ended; by another app; before
-    the press; followed by another key; and before it is known who started it, both ways.
+    the press; followed by another key; and before it is known who started it, both ways. An app pressed in a window
+    behind that opens two: the first in front, after the button's release, and the second marked; both marked after a
+    key. A window that follows one that went with the keyboard, and not after a key, nor when it went without the
+    keyboard, nor another app's, nor one more after it.
 23. Typing: one key, two keys, a shortcut, Return, Return and then one letter, a modifier, and the second gone by.
 24. The mark ends with the keyboard, and with the window. The feed says both.
 

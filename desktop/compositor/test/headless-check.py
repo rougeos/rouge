@@ -11959,15 +11959,17 @@ def activation(renderer, target, work):
             button(on_c, "press")
             if since:
                 key(KEY_A)
-            c("extra 1 120 80 448822")
+            c("extra 2 120 80 448822")
             during = state()
-            i = next(i for i in during[1] if i not in order[1])
-            m = byid(i)["attention"]
+            i, second = [i for i in during[1] if i not in order[1]]
+            m = [byid(x)["attention"] for x in (i, second)]
             button(on_c, "release")
             ok = wait_for(lambda: state()[0] == [ic if since else i], 2)
             s = state()
-            check(order[0] == [ib] and during == ([ib], order[1][:-1] + [i, ib]) and m == since and ok and s[1][-1] == s[0][0] and byid(i)["attention"] == since,
-                  f"{renderer}: a new window of an app {what}: under the other while the button is held ({during}, marked: {m}), then {'still behind' if since else 'in front'}: {s} (T511)")
+            check(order[0] == [ib] and during == ([ib], order[1][:-1] + [i, second, ib]) and m == [since, True] and ok and s[1][-1] == s[0][0]
+                  and byid(i)["attention"] == since and byid(second)["attention"],
+                  f"{renderer}: two new windows of an app {what}: under the other while the button is held ({during}, marked: {m}), "
+                  f"then {'both still behind' if since else 'the first in front'}: {s} (T511)")
         gone(c)
 
         # One window closes, the app's next one opens (a splash screen).
@@ -11993,6 +11995,11 @@ def activation(renderer, target, work):
                   f"{renderer}: a new window of an app {what}: {between}, then {s}, marked: {m} (T511)")
             if how == "other":
                 gone(p)
+            if not how:
+                c("unmap")
+                c("remap")
+                s, m = state(), byid(i)["attention"]
+                check(s == ([ib], [id_, ia, i, ib]) and m, f"{renderer}: that one closed too, with nothing pressed: the next opens behind: {s}, marked: {m} (T511)")
             gone(c)
 
         # A menu, a launcher, and nothing at all have the keyboard.

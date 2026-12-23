@@ -2053,7 +2053,9 @@ impl Comp {
         if !self.keyboard_on(gone) {
             return;
         }
-        self.activation.closes(client_id(gone));
+        if let Some(c) = client_id(gone) {
+            self.activation.presses.closes(c, std::time::Instant::now());
+        }
         let kb = self.seat.get_keyboard().unwrap();
         if kb.is_grabbed()
             && let Some(tl) = gone.toplevel().filter(|t| t.wl_surface().alive())

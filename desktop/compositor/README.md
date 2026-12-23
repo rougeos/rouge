@@ -944,7 +944,8 @@ shares no build with the renderer.
   `test_scroll`, `test_axis` (one axis frame sent as given, past the feel: the toolkit check's,
   `test/toolkits/`, docs/toolkits.md), `test_hold`, `test_focus` (the keyboard on a window by its id, mapped or not) and
   `test_idle` (how often the timer for an unused machine woke, how many requests there are) answer only on
-  the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`.
+  the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`. `test_token` (an activation
+  token for a press made there, so that a check's window opens in front) answers on every headless one.
 
   | Request | Answer |
   | --- | --- |
@@ -1169,12 +1170,18 @@ What a client can and cannot do today:
   - A piece hands the feed's descriptor to nothing it starts: kit's launcher closes it before the
     piece's code runs. A piece not built on the toolkit must do the same.
 - A client cannot take the keyboard, and with it the clipboard, by opening a window
-  (`src/activation.rs`; `docs/activation.md`). A new window gets it only if the person's last press
-  asked for it (a token, below, or a program that press started), if the client's own window has
-  it, or if nothing has it. Any other opens directly under the window that has the keyboard, or a
-  dialog directly over its parent, and is marked as asking for attention. A window is not focused
-  when it maps while a menu or a move holds the input, and a maximize does not raise or activate a
-  window in the background.
+  (`src/activation.rs`; `docs/activation.md`). Six new windows still get it:
+  1. one with a good token (below);
+  2. the first of a program that the person's last press started;
+  3. one of the app that press went to, once;
+  4. one of the app that has the keyboard;
+  5. one of an app whose window went with the keyboard, once, within 10 s and with nothing pressed
+     since (a splash screen, then the app's window);
+  6. any, when nothing has the keyboard.
+
+  Any other opens directly under the window that has the keyboard, or a dialog directly over its
+  parent, and is marked as asking for attention. A window is not focused when it maps while a menu
+  or a move holds the input, and a maximize does not raise or activate a window in the background.
   - What stays open: when nothing has the keyboard (after a press on the desktop, or once the last
     window is closed), any client's new window takes it.
 - An open window comes forward by itself only with an activation token (xdg-activation,

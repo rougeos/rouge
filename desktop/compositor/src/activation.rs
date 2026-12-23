@@ -113,11 +113,23 @@ pub struct Presses<C> {
     count: u64,
     /// When the last press was a plain key: its time, never which.
     plain: Option<Instant>,
+    closed: Option<Closed<C>>,
+}
+
+/// A window that had the keyboard went: its app may open its next one in
+/// front (a splash screen, then the app's window).
+#[derive(Debug)]
+struct Closed<C> {
+    client: C,
+    at: Instant,
+    /// The last press then.
+    press: Option<u64>,
+    used: bool,
 }
 
 impl<C> Default for Presses<C> {
     fn default() -> Self {
-        Self { last: None, count: 0, plain: None }
+        Self { last: None, count: 0, plain: None, closed: None }
     }
 }
 
@@ -154,9 +166,29 @@ impl<C: PartialEq> Presses<C> {
         }
     }
 
-    /// The person took the input back (the way out): no press counts.
+    /// The person took the input back (the way out), or the screen is locked,
+    /// once there is a lock: no press counts, nor a window that went.
     pub fn forget(&mut self) {
-        self.last = None;
+        (self.last, self.closed) = (None, None);
+    }
+
+    /// A window of `client`'s goes that had the keyboard. However many go
+    /// with nothing pressed in between, one window follows them.
+    pub fn closes(&mut self, client: C, now: Instant) {
+        let press = self.last.as_ref().map(|p| p.number);
+        let is_known = self.closed.as_ref().is_some_and(|c| c.press == press && (c.used || c.client == client));
+        if !is_known {
+            self.closed = Some(Closed { client, at: now, press, used: false });
+        }
+    }
+
+    /// Whether a new window of `client`'s is that one: nothing was pressed
+    /// since, and it comes soon enough.
+    pub fn follows(&mut self, client: &C, now: Instant, life: Duration) -> bool {
+        let press = self.last.as_ref().map(|p| p.number);
+        let Some(c) = self.closed.as_mut().filter(|c| !c.used && c.client == *client && c.press == press) else { return false };
+        c.used = now.saturating_duration_since(c.at) <= life;
+        c.used
     }
 
     /// The press a program that connects now may have been started for: its
@@ -313,9 +345,6 @@ pub struct Activation {
     consent: Option<Consent>,
     /// `WAITING` at most, one for each surface, press and answer.
     unanswered: Vec<Unanswered>,
-    /// The client whose window went with the keyboard, the last press then,
-    /// and when.
-    closed: Option<(ClientId, Option<u64>, Instant)>,
     /// `PRESS_LIFE`; shorter for the check, through a test-only variable.
     pub life: Duration,
     judge: Judge,
@@ -328,7 +357,6 @@ impl Activation {
             presses: Presses::default(),
             consent: None,
             unanswered: Vec::new(),
-            closed: None,
             life: PRESS_LIFE,
             judge: judge_for(handle)?,
         })
@@ -342,18 +370,6 @@ impl Activation {
         let (token, data) = self.state.create_external_token(None::<XdgActivationTokenData>);
         data.user_data.insert_if_missing_threadsafe(|| Grant { press, answer: None, maker: None, gone: Arc::default() });
         token.as_str().to_owned()
-    }
-
-    /// A window of `client`'s that has the keyboard goes.
-    pub fn closes(&mut self, client: Option<ClientId>) {
-        self.closed = client.map(|c| (c, self.presses.last.as_ref().map(|p| p.number), Instant::now()));
-    }
-
-    /// Whether `client`'s new window follows one that went with the keyboard,
-    /// and nothing was pressed since. Once.
-    fn follows(&mut self, client: &ClientId) -> bool {
-        let last = self.presses.last.as_ref().map(|p| p.number);
-        self.closed.take_if(|(c, ..)| c == client).is_some_and(|(_, press, at)| press == last && at.elapsed() <= self.life)
     }
 
     /// How many tokens are remembered (for the check).
@@ -492,15 +508,14 @@ impl Comp {
 
     /// Whether a new window takes the keyboard whether or not a press asked
     /// for it: nothing has it, or a window of the same client, or one had it
-    /// until it went and nothing was pressed since (a splash screen, then the
-    /// app's window). One that waits for a layer surface to let it go counts
-    /// as having it, and the new one waits in its place (`focus_window`).
+    /// until it went (`Presses::closes`). One that waits for a layer surface
+    /// to let it go counts as having it, and the new one waits in its place
+    /// (`focus_window`).
     pub fn opens_in_front(&mut self, window: &Window) -> bool {
         let client = client_id(window);
-        let follows = client.as_ref().is_some_and(|c| self.activation.follows(c));
         match self.keyboard_window() {
             Ok(None) => true,
-            Ok(Some(w)) => follows || client_id(&w) == client,
+            Ok(Some(w)) => client_id(&w) == client || client.is_some_and(|c| self.activation.presses.follows(&c, Instant::now(), self.activation.life)),
             Err(()) => false,
         }
     }
@@ -635,6 +650,38 @@ mod tests {
         let n = p.request(&STRIP, Some(7), None, true, t, LIFE);
         assert_eq!(n, Ok(1));
         assert_eq!(p.spend(n.ok(), t, LIFE), Ok(1));
+    }
+
+    #[test]
+    fn one_window_follows_those_that_went_with_the_keyboard() {
+        let (mut p, t) = (Presses::default(), Instant::now());
+        let later = |s| t + Duration::from_secs(s);
+        assert!(!p.follows(&MAIL, t, LIFE), "none went");
+        // The way each starts: a press, then the window that has the keyboard goes.
+        let goes = |p: &mut Presses<u32>, n: u32| {
+            press(p, STRIP, n, t);
+            p.closes(MAIL, t);
+        };
+        goes(&mut p, 1);
+        assert!(!p.follows(&STRIP, t, LIFE), "another app's");
+        assert!(p.follows(&MAIL, later(10), LIFE));
+        assert!(!p.follows(&MAIL, later(10), LIFE), "a second one");
+        p.closes(MAIL, t);
+        assert!(!p.follows(&MAIL, t, LIFE), "the one that followed went too");
+        p.closes(STRIP, t);
+        assert!(!p.follows(&STRIP, t, LIFE), "another's went after it");
+        goes(&mut p, 2);
+        p.closes(MAIL, later(9));
+        assert!(!p.follows(&MAIL, later(11), LIFE), "10 s from the first that went");
+        goes(&mut p, 3);
+        p.pressed(t, STEP, true);
+        assert!(!p.follows(&MAIL, t, LIFE), "after a key");
+        goes(&mut p, 4);
+        p.forget();
+        assert!(!p.follows(&MAIL, t, LIFE), "after the way out");
+        // With no press at all: the session's first apps.
+        p.closes(MAIL, t);
+        assert!(p.follows(&MAIL, t, LIFE));
     }
 
     #[test]
