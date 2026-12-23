@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T12:44Z
+updated: 2026-12-23T12:48Z
 waiting: the owner
 preview: canvas kit/t771-files-apps: Apps
 ---
@@ -78,3 +78,4 @@ What the base brings, and points for the design (from the OS coordinator):
   - The two normal drawings are identical to iteration 3 and the Files typecheck passed. No real data handling. The future app platform will handle removal separately from ordinary Trash.
 - 2026-12-23T12:25Z Signed the six Apps-only files for the third design in local f3285162b1468f59346990ffd889ddf80afb8f56. No push. Keep the two overlays in its registered worktree. Reproduce them from 2aef81344 for kit/packages/components/src/table.tsx and 235667e48 for kit/apps/canvas/dev/addon-prebuilt, each compared with its parent.
 - 2026-12-23T12:44Z The design uses generated rows. Before the live service is connected, T818 must bind confirmation to the original app and discard it if the selected row changes. An interrupted removal cannot be retried automatically.
+- 2026-12-23T12:48Z The proposed T807 removal call checks a separate installation ID. An update keeps it, a reinstall changes it. An app with an unknown data size still gets both choices when it has a record. Without a record only keeping data is supported. The current design is a simulation.
