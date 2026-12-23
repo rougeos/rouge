@@ -12949,9 +12949,8 @@ STEP_SECONDS = {
     # T530: 14.3 s pixman, 14.8 s gles on the remote build machine (three
     # compositors, 20 pictures), one and a half times that for a runner.
     "materials": (25, 23),
-    # T816: 49.9 s pixman, 41.9 s gles on a runner, over half of it whole pictures decoded for a
-    # pixel; since then a pixel is asked for alone, and this is what was left.
-    "fills": (25, 25),
+    # T816: 21.5 s pixman, 23.4 s gles on a runner (three compositors).
+    "fills": (22, 23),
     # T369, T449: not yet measured on a runner; 2.4 s on an arm64 build machine, both renderers.
     "scrolling": (3, 3),
     # T370: not yet measured on a runner; 0.1 s on an arm64 build machine.
