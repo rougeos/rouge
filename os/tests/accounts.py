@@ -1574,6 +1574,92 @@ FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
 
 
+def judge_would_get(lo):
+    """F13's verdicts, by name, from what flatpak-guest.py would_get() saw."""
+    def entries(text):
+        """Each permission asked or given, one an entry: (group, key, value),
+        and for a bus name or a folder its level too."""
+        out, group = {}, ""
+        for line in text.splitlines():
+            if line.startswith("["):
+                group = line.strip("[]")
+                continue
+            key, sep, value = line.partition("=")
+            if not sep or group in ("Application", "Environment") or key in ("persistent", "unset-environment", "hidden-devices"):
+                continue
+            if group.endswith("Bus Policy"):
+                level = ("none", "see", "talk", "own").index(value)
+                if level:
+                    out[(group, key)] = level
+                continue
+            for v in value.split(";"):
+                # Flatpak writes "all;if:all:has-wayland;" for "all" on that condition alone.
+                if not v or v.startswith("!") or f"if:{v}:" in value:
+                    continue
+                level = 1
+                if key == "filesystems":
+                    v, _, mode = v.partition(":")
+                    level = {"ro": 1, "": 2, "rw": 2, "create": 3}[mode]
+                out[(group, key, v)] = level
+        return out
+
+    def body(text):
+        text, _, rc = text.rpartition("@rc=")
+        return text if rc.strip() == "0" else None
+    answers = lo.get("answers") or {}
+    asked = {a: entries(t) for a, t in (answers.get("asked") or {}).items()}
+    states = {s: answers.get(s) or {} for s in ("image", "strict", "granted", "override")}
+    same, refused = [], []
+    for s, apps in states.items():
+        for app in asked:
+            got = apps.get(app) or {}
+            for o in ("permissions", "refused"):
+                b, f = body(got.get(f"before_{o}", "")), body(got.get(f"after_{o}", ""))
+                if b is None or b != f:
+                    same.append(f"{s} {app} {o}")
+            given = entries(body(got.get("before_permissions", "")) or "")
+            less = {k: v for k, v in asked[app].items() if given.get(k, 0) < v}
+            says = body(got.get("before_refused", ""))
+            if says is None or entries(says) != less:
+                refused.append(f"{s} {app}")
+
+    def got(state, app, option="permissions"):
+        return (states[state].get(app) or {}).get(f"before_{option}", "")
+    every, greedy = "org.rouge.Test.Ceil.Every", "org.rouge.Test.Greedy"
+    names = {"unknown_app": "org.rouge.Test.Nobody", "unknown_source": "look-nowhere", "source_down": "look-down",
+            "cached": "rouge-test"}
+    errors = lo.get("errors") or {}
+    # The examples the App Store's reader is written from, as files.
+    examples = []
+    for name, app in (("all", "GetsAll"), ("part", "GetsPart"), ("none", "GetsNone")):
+        app = f"org.rouge.Test.Ceil.{app}"
+        real = {"asks": (answers.get("asked") or {}).get(app, "").partition("\n\n")[2],
+                "at-install.gets": body(got("strict", app)), "at-install.refused": body(got("strict", app, "refused"))}
+        if name == "part":
+            now = (states["granted"].get(app) or {})
+            real |= {"installed-with-grant.gets": body(now.get("after_permissions", "")),
+                     "installed-with-grant.refused": body(now.get("after_refused", ""))}
+        for kind, text in real.items():
+            with open(os.path.join(HERE, "flatpak-would-get", f"{name}.{kind}")) as f:
+                if text is None or f.read().strip() != text.strip():
+                    examples.append(f"{name}.{kind}")
+    return {
+        "the examples are what is printed": not examples or examples,
+        "not installed at first": len(asked) == 10 and not set(asked) & set(lo.get("installed_before") or asked),
+        "the answer before is the answer after": not same or same,
+        "refused is what was asked less what is given": not refused or refused,
+        "a grant and an override are in it": (
+            "devices=all" in got("granted", greedy) and "devices=dri;" in got("strict", greedy)
+            and "devices=all;" in got("strict", greedy, "refused") and "devices" not in got("granted", greedy, "refused")
+            and "network" in got("strict", every) and "network" not in got("override", every)
+            and "network" in got("override", every, "refused")),
+        "no answer is an error": len(names) == len(errors) and all(
+            re.match(r"rc=[1-9]\d*\n@\n", errors[k]["out"]) and w in errors[k]["out"] for k, w in names.items()),
+        "an installed app is answered too": (lo.get("installed") or [1])[0] == 0,
+        "nothing written outside the cache": lo.get("wrote") is False,
+    }
+
+
 def judge_folders(fo, h):
     """F12's verdicts, by name, from what flatpak-guest.py folders() saw."""
     def out(k):
@@ -1943,6 +2029,19 @@ def part_fp():
            "daily cleaning (whose timer is active), loses them once past the age (the line's own, with a second for "
            "30 days), and is empty after a sign-out and sign-in, hidden files included, while cache and data are kept",
            all(f12.values()), ", ".join(f"{k} {v}" for k, v in f12.items()) + "\n" + json.dumps(fo, indent=1)[:9000])
+
+    # F13: what an app would get, before it is installed (patch 0006).
+    lo = r.get("would_get", {})
+    f13 = judge_would_get(lo)
+    record("F13", "What an app would get here is known before it is installed, with what is refused",
+           "for ten apps that are not installed, flatpak remote-info --show-permissions and --show-refused print, byte "
+           "for byte, what flatpak info prints once they are: under the TEST image's ceiling, a strict one, the strict one "
+           "with a grant, and with the person's override. What is refused is what the metadata asks for less what is given. "
+           "An unknown app, an unknown source, a source that is down and a source not read yet (--cached) are each an "
+           "error that names it, with nothing on standard output; an app that is installed is answered. Nothing in the "
+           "account is written but the cache. The examples in os/tests/flatpak-would-get are what is printed",
+           all(v is True for v in f13.values()), ", ".join(f"{k}: {v}" for k, v in f13.items())
+           + f"; {lo.get('before_ms_each')} ms a question before, {lo.get('after_ms_each')} ms after\n" + json.dumps(lo, indent=1)[:9000])
 
     # F11: an app without a scope of its own does not start (patch 0004).
     sc = r.get("scope", {})

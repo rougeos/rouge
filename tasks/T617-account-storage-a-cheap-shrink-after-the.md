@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T14:40Z
+updated: 2026-12-23T15:39Z
 ---
 
 ## Goal
@@ -261,3 +261,11 @@ To settle in the design before any code, and to bring back to the coordinator: w
 - 2026-12-23T14:18Z base/full-mark: the three points are in, not pushed yet. Half the reserve is kept from the repair (fails with that line taken out: the folder grows with 300 MiB free of a reserve of 768); each pass begins one folder further on; the registration is built with its mark. Both affected tests pass; the whole local suites run now, then the one push
 - 2026-12-23T14:40Z Reopened after the session was closed. Nothing missing: the worktree is byte for byte the source that was tested; no process of mine left, no lock held
   - The space suite was cut in its last test, so it does not count. It had one failure before that: a_flush_past_the_ceiling_with_a_holder_elsewhere_takes_the_held_path, 120.7 s where 30 are allowed. Now that test alone, on the new code and on 20a871476; then the whole suite again, through the lock
+- 2026-12-23T15:04Z The space suite, whole: 32 of 33. Not a pass, so nothing is pushed yet
+  - The held sign-out of the cut-off suite passes now (17.6 s; alone 15.9 s, and 15.6 s on 20a871476): the machine was loaded then
+  - The one that failed is an_unreaped_program_holds_the_close_until_it_ends, in its setup: a device node was not there yet. /dev on the build machine is a tmpfs that udev fills afterwards (9 of 40 nodes late, up to 0.25 s); on a booted system the kernel makes them. Now that test with the kernel's own /dev, then the whole suite so
+- 2026-12-23T15:19Z Correction to my entry before this one: a test program's cleanup takes away every home-… mapping made since its test began, another program's too. So my single tests beside a running suite prove nothing; one test program at a time from now on
+  - The held sign-out failed again in a suite (59.9 s; 120.7 before; about 16 alone; 30 allowed). I stopped that suite. Now that test on main's code and on the new code in turn, with the disk's speed beside each, in one light job (the slot has a queue). Then the whole suite once more. base/full-mark is committed (c4305925f), not pushed
+- 2026-12-23T15:31Z The held sign-out's test is slow on main's own code too: alone in the slot, its sign-out had not ended 66 s after its limit when the slot's 5 minutes were over (load 21). It writes 3 GiB to a partition mounted sync, and the close waits for what is already on its way to the disk. So a busy disk fails it, not this branch
+  - The whole space suite runs once more, by itself, with device nodes made by the kernel. If it passes I push c4305925f
+- 2026-12-23T15:39Z Waiting for a heavy slot for the last suite since 15:31Z (all three are held)
