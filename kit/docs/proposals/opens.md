@@ -174,7 +174,7 @@ launch to the app once its name is owned (step 2). A process started with `--fro
    - **A refused call:** the error goes to the caller. A refusal never brings a window forward:
      that happens only when a launch is delivered (`launches.rs`, `deliver`), which a refused call
      never reaches; this holds for a running app too. The start does not end at once. It stays
-     `QUIET_FOR`, 60 s from the first refused call, serving its name with none of the app's code
+     `QUIET_FOR`, 10 s from the first refused call, serving its name with none of the app's code
      run: a call taken meanwhile is its first launch, and the start goes on with it; a refused one
      is answered, under the in-process limits, and does not move the end (T584: else one client
      could keep the start from ever ending). With none taken, an app that is not kept lets its name
@@ -200,19 +200,31 @@ launch to the app once its name is owned (step 2). A process started with `--fro
      library answers without our handler and so never shows us. A kept app, whose unit also passes
      `--windowless`, goes on as a windowless start does, at sign-in for instance: it evaluates its
      bundle and opens no window. An app that is not kept opens nothing (T584; the kit coordinator,
-     2026-12-23): it waits as a start whose calls were refused does, its 60 s counted from the end
+     2026-12-23): it waits as a start whose calls were refused does, its 10 s counted from the end
      of the first wait, and a launch that comes late is still taken as its first. So a start of its
-     unit by hand opens nothing and ends a minute later. To open an app from a terminal, run its
+     unit by hand opens nothing and ends 10 s later. To open an app from a terminal, run its
      launcher (`kit-react start`, its desktop entry's `Exec`), which hands its unit an
      `activate`.
 
-Refused calls cannot spend the unit's start limit. `QUIET_FOR`, 60 s, is no less than the unit's
-whole interval (a kept app's `StartLimitIntervalSec=60`; systemd's default 10 s for the others),
-so a start they cause outlives the interval it began in, and while it lives a valid call goes to
-it. A valid call's start after it is then the only start in its interval, even for a kept app that
-had two starts of its own in the minute before the refused one (30 s did not hold there: the
-second review of T558, 2026-12-22). The constant's comment and the unit's writer say so, and a
-test reads both numbers.
+Refused calls cannot lock the app out: no unit has a start limit they could spend (T693,
+[app-lifetime.md](app-lifetime.md), section 4). Until then `QUIET_FOR` was 60 s, to be no less than
+the limit's interval. Now it only bounds how often a client whose calls are refused can have an app
+that is not kept started: once in 10 s. Measured in the workflow's container, over 32 starts by the
+bus, each with one refused open:
+
+| | An app that is not kept | A kept app |
+| --- | --- | --- |
+| Processor time of the start, up to its answer (read in steps of 10 ms) | 10 to 30 ms | 10 to 30 ms |
+| Processor time in 3 s of waiting | none seen | none seen |
+| Memory of its own while it waits | 28 MB | 17 MB |
+| A refused open, the app stopped | 18 to 40 ms | 19 to 39 ms |
+| A refused open, the start waiting | 1.3 to 2.0 ms | 1.3 to 4.3 ms |
+
+- At 10 s, a client that never stops costs at most 0.3 % of one processor, and the memory. One
+  refused call holds that memory for 10 s, not for a minute.
+- Longer gains little: a valid call that finds the start waiting saves about 25 ms.
+- A kept app's own code, with what it keeps ready while it has no window, runs only once this time
+  is over. For Files that is its cache: another reason for a short one.
 
 What has run before a refusal, then, is all ours: Node, the launcher's modules, the native module,
 and the bus connection. The app's bundle has not been evaluated, so none of its modules has run.
@@ -223,7 +235,7 @@ the machine loaded. The bound is that figure with its margin, written in the cod
 start by hand that waits about a quarter of a second before acting as `activate` is fine. Two
 seconds would be a slow app.
 
-Measured (remote run 20261222-204545-9b2e, the workflow's container): the latest call came 0.31 ms
+Measured in the workflow's container: the latest call came 0.31 ms
 after the name was owned over 100 starts by the bus at 2 CPUs, 0.62 ms over 100 at 4, and 6.99 ms
 over 50 at 2 CPUs with the machine loaded. Through the 20 ms polling of a unit's start it was
 26.6 ms over 50. The bound, `FIRST_CALL_WITHIN` in `crates/backend-rune/src/bus.rs`, is 250 ms:
@@ -236,10 +248,10 @@ about ten times the worst figure.
   opens nothing and waits its quiet time, and the late call, taken, is its first launch.
 - A start by hand is a quiet door. A kept app with no call within its 250 ms goes on windowless
   at once, as at sign-in. An app that is not kept, with no call within its 250 ms, and any app
-  whose call was refused, waits for a valid one for 60 s from the end of that first wait or from
+  whose call was refused, waits for a valid one for 10 s from the end of that first wait or from
   the first refused call (later refused calls do not move it); then a kept app goes on windowless
   and one that is not kept ends. It goes on at the next valid call (accepted, the kit
-  coordinator, 2026-12-22). For an app that is not kept, a call that comes once those 60 s are
+  coordinator, 2026-12-22). For an app that is not kept, a call that comes once those 10 s are
   over is answered `Ending` and moves nothing, whether or not the start has yet woken to its end
   (`launches.from-bus.late-call-ending`, the hook `KIT_TEST_LATE_CALL`). For a kept app, such a
   call finds the start gone on, decided under the same lock as the time: it is an ordinary
@@ -268,7 +280,7 @@ about ten times the worst figure.
   (`KIT_HOLD_BEFORE_RELEASE_MS`): `launches.from-bus.ending-retried`.
 - A start of the app's own unit that finds its name held by a process outside the unit (a
   development copy) says so in one line and ends with status 0, so that the manager does not
-  count it toward the start limit and lock the app out once that process has gone (T579). A
+  start it again and again while that process lives (T579). A
   start from a terminal in the same case ends with status 1, as before.
 - The end itself, a call that lands between the decision and the release, is checked by bursts:
   valid opens sent 3 ms apart from four offsets around a quiet time of 300 ms, each delivered
@@ -281,7 +293,7 @@ about ten times the worst figure.
   call: an app that is not kept opens nothing and ends after its quiet time; a kept app goes on
   windowless, which any local process of the person's could ask of it by starting its unit
   (`launches.from-bus.no-launch.*`).
-- A local client can make a start of an app that is not kept last its quiet time, 60 s, and start
+- A local client can make a start of an app that is not kept last its quiet time, 10 s, and start
   another after it: one process with none of the app's code run (Node, the launcher, the native
   module, two bus connections) at a time, and nothing else. It can no longer keep one start alive
   for good: the quiet time is counted from the first refused call.
