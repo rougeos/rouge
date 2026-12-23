@@ -421,7 +421,7 @@ impl Comp {
         let painter = crate::painter::Painter::new(&dh);
         let shape_global = crate::shape::ShapeGlobal::new(&dh);
         let material_global = crate::material::MaterialGlobal::new(&dh, true);
-        let activation = crate::activation::Activation::new(&dh);
+        let activation = crate::activation::Activation::new(&dh, &handle)?;
         let contexts = crate::sandbox::Contexts::new(&dh);
         let idle = crate::idle::Idle::new(&dh);
 
@@ -1235,7 +1235,10 @@ impl Comp {
         // alone is no press of the person's. None for a key the seat absorbs
         // (one already held, on another keyboard say): no client is sent it.
         let mut modifier = None;
-        let kept = kb.input::<i32, _>(self, code, state, serial, time, |data, _, keysym| {
+        // And whether it may be typing (`Presses::pressed`). Return is not:
+        // it asks for something, as a shortcut does.
+        let mut plain = false;
+        let kept = kb.input::<i32, _>(self, code, state, serial, time, |data, held, keysym| {
             let code = keysym.raw_code();
             modifier = Some(keysym.raw_syms().first().is_some_and(|s| s.is_modifier_key()));
             if !pressed {
@@ -1243,6 +1246,7 @@ impl Comp {
                 return if data.release_is_kept(code) { FilterResult::Intercept(0) } else { FilterResult::Forward };
             }
             let sym = keysym.modified_sym().raw();
+            plain = !(held.ctrl || held.alt || held.logo || matches!(sym, keysyms::KEY_Return | keysyms::KEY_KP_Enter));
             // Who gets a system key is decided by the key's first-level
             // symbol: no modifier changes it (Shift+Play is XF86AudioPause on
             // the standard layouts, and still the bar's).
@@ -1291,7 +1295,7 @@ impl Comp {
         // release names the press before it.
         let to = focus.as_ref().and_then(|f| f.client()).filter(|_| kept.is_none() && modifier.is_some()).map(|c| c.id());
         if pressed && modifier == Some(false) && kept != Some(0) {
-            self.activation.presses.pressed(std::time::Instant::now());
+            self.activation.presses.pressed(std::time::Instant::now(), plain);
             if let Some(c) = to {
                 self.activation.presses.sent(c, serial.into());
             }
@@ -1394,7 +1398,7 @@ impl Comp {
             // The person's last press from here on, sent to no client until
             // it is (below): wherever this function returns before that, no
             // client has it and the tokens made before it are over.
-            self.activation.presses.pressed(std::time::Instant::now());
+            self.activation.presses.pressed(std::time::Instant::now(), false);
         } else {
             self.buttons_down.retain(|b| *b != button);
         }
@@ -1848,6 +1852,10 @@ pub struct ClientState {
     pub peer: Option<Arc<crate::clients::Peer>>,
     /// The app it is, for one from a sandbox's socket (sandbox.rs).
     pub app: Option<Arc<crate::sandbox::App>>,
+    /// That process, for who started whom, and the press it may have been
+    /// started for (launched.rs).
+    pub process: Option<crate::launched::Process>,
+    pub asked: Option<crate::launched::Asked>,
     /// Set when the client is disconnected, before its objects are
     /// destroyed: a layer surface destroyed then went with its process.
     pub gone: Arc<AtomicBool>,

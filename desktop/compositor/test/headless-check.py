@@ -200,6 +200,19 @@ def frames(ctl):
     return ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
 
 
+def told_scale(pr, want, timeout=5):
+    """The scale a client was told, once it is `want`, or the last one it
+    knew. The news of a change goes out after the first picture at it is
+    drawn, and on a busy machine that takes longer than one look."""
+    last = [None]
+
+    def there():
+        last[0] = pr("scale-told")
+        return last[0].startswith(want)
+    wait_for(there, timeout, 0)
+    return last[0]
+
+
 def run(renderer, target, work):
     print(f"--- renderer {renderer}", flush=True)
     rt = os.path.join(work, renderer)
@@ -6147,7 +6160,7 @@ def scales(renderer, target, work):
             got = q(ctl, {"cmd": "set_scale", "scale": scale})
             check(got.get("ok") and got.get("scale") == scale and (got.get("output") or {}).get("logical") == [SIZE[0] // scale, SIZE[1] // scale],
                   f"{name}: set_scale {scale} at run time answers the new scale and size in points: {got} (live change, set_scale {scale})")
-            told = a("scale-told")
+            told = told_scale(a, f"buffer {scale} ")
             check(told.startswith(f"buffer {scale} "), f"{name}: after the change, a client is told {scale}: {told} (live change, told {scale})")
             a("redraw")
             b("redraw")
@@ -6461,7 +6474,7 @@ def scale_ways(renderer, target, work):
         stable(ctl)
         for way, told_a, told_b in (("shrink", "buffer 2 fractional 240", "buffer 2 "), ("exact", "buffer 2 fractional 180", "buffer 2 ")):
             got = q(ctl, {"cmd": "set_scale", "way": way})
-            ta, tb = a("scale-told"), b("scale-told")
+            ta, tb = told_scale(a, told_a), told_scale(b, told_b)
             a("redraw")
             b("redraw")
             now = stable(ctl, fresh.get(way))
@@ -11412,7 +11425,11 @@ def activation(renderer, target, work):
                                   "ROUGE_COMPOSITOR_TEST_PING_MS": "400", "ROUGE_COMPOSITOR_LOG": "trace"},
                                  ("--shell-folders", folder))
     probes, given = [], []
-    SHIFT, CTRL, LOGO, KEY_A = 42, 29, 125, 30
+    SHIFT, CTRL, LOGO, KEY_A, RETURN = 42, 29, 125, 30, 28
+    programs = os.path.join(rt, "programs.sock")
+    started = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    started.bind(programs)
+    started.listen(4)
 
     def stack():
         """The mapped windows, bottom to top."""
@@ -11703,6 +11720,86 @@ def activation(renderer, target, work):
         check(all(re.fullmatch("[A-Za-z0-9]{32}", x) for x in (good, none)) and good != none,
               f"{renderer}: a good token and one that opens nothing have the same form (T511)")
 
+        # Started by another app (launched.rs): B is the terminal, and what it
+        # starts asks for the token, with no serial, for a window that is open.
+        def program(p=b, how=""):
+            r = p(f"start {programs} {how}".strip())
+            probes.append(ShellProbe(started))
+            check(r.startswith("started "), f"{renderer}: a program started by an app (set-up): {r} (T511)")
+            return probes[-1]
+
+        for what, how, name in (("started since Return in a terminal", "", "none"),
+                                ("the same, naming the serial 0 as GTK does", "", "0"),
+                                ("left behind by the shell it was typed in", "left", "none")):
+            reset()
+            key(RETURN)
+            works(f"asked by a program {what}", token(program(how=how), name))
+        reset()
+        for k in (KEY_A, KEY_A, RETURN):
+            key(k)
+        p, q = program(), program()
+        works("asked by a program started since the Return after a word", token(p, "none"))
+        refused("asked by the second program of the same Return", token(q, "none"), b, ib)
+        reset()
+        key(KEY_A)
+        ask(ctl, {"cmd": "test_key", "code": 29, "state": "press"})
+        key(KEY_A)
+        ask(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
+        works("asked by a program started since a shortcut right after a letter", token(program(), "none"))
+
+        reset()
+        key(RETURN)
+        refused("asked by a program in a session of its own that its parent left", token(program(how="apart"), "none"))
+        reset()
+        key(RETURN)
+        refused("asked by a program that another app started since Return in the terminal", token(program(d), "none"))
+        reset()
+        p = program()
+        key(RETURN)
+        refused("asked by a program started before the press", token(p, "none"))
+        reset()
+        key(RETURN)
+        p = program()
+        t = token(p, "none")
+        key(KEY_A)
+        refused("asked by a program started since Return, after another key", t)
+        reset()
+        refused("asked by it after that key", token(p, "none"))
+        reset()
+        key(RETURN)
+        p = program()
+        time.sleep(3.2)
+        refused("asked by a program 3.2 s after its press, where a press counts for 3", token(p, "none"))
+        reset()
+        key(KEY_A)
+        key(KEY_A)
+        refused("asked by a program started while the person types in the terminal", token(program(), "none"))
+
+        # It is not known yet who started a program: the loop goes on, and the
+        # token used meanwhile is judged when the answer is there.
+        def held(hold):
+            check(ask(ctl, {"cmd": "test_launched_hold", "hold": hold}).get("ok"), f"{renderer}: the answers on who started a program held: {hold} (set-up) (T511)")
+        for what, by, then, comes in (("the terminal", b, None, True), ("the terminal, and a key came first", b, KEY_A, False), ("another app", d, None, False)):
+            reset()
+            held(True)
+            key(RETURN)
+            t = token(program(by), "none")
+            before = state()
+            a(f"activate {t}")
+            time.sleep(0.1)
+            meanwhile, m = state(), byid(ia)["attention"]
+            if then:
+                key(then)
+            else:
+                held(False)
+            wait_for(lambda: state()[0] == [ia] or byid(ia)["attention"], 5)
+            now = state()
+            check(meanwhile == before and not m and (now[0] == [ia]) == comes and byid(ia)["attention"] != comes,
+                  f"{renderer}: a token used before it is known who started its program, {what}: nothing moves ({before}, then {meanwhile}, marked: {m}), "
+                  f"and then {'the window comes forward' if comes else 'it is marked'}: {now} (T511)")
+            if then:
+                held(False)
+
         # The mark ends with the keyboard, and with the window's picture.
         reset()
         refused("to see the mark end", token(strip, "none"))
@@ -11770,6 +11867,29 @@ def activation(renderer, target, work):
         token(strip, "none")
         n1 = ask(ctl, {"cmd": "test_tokens"})["tokens"]
         check(n1 <= n0 - 15, f"{renderer}: the tokens of a client that is gone: {n0} remembered before, {n1} after (T511)")
+
+        # In all, filled by 64 processes: one more that opens nothing is not
+        # remembered, a good one takes the place of one that opens nothing.
+        remembered = lambda: ask(ctl, {"cmd": "test_tokens"})["tokens"]
+        crowd = [Probe(target, cenv) for _ in range(65)]
+        probes.extend(crowd)
+        for c in crowd[:64]:
+            given.extend(c("tokens 16").split()[1:])
+        n = [remembered()]
+        reset()
+        refused("asked with 1,024 remembered", token(crowd[64], "none"), mark=False)
+        key(KEY_A)
+        t = token(b)
+        n.append(remembered())
+        works("asked with 1,024 remembered", t)
+        again = token(b)
+        n.append(remembered())
+        reset()
+        refused("asked for a press already used, with 1,024 remembered", again, mark=False)
+        check(n == [1024] * 3, f"{renderer}: never more than 1,024 tokens, whoever asks: {n} (T511)")
+        for c in crowd:
+            c.close()
+            probes.remove(c)
 
         # A client that does not answer.
         e, ie = opened("120 80", "", "999999")
@@ -13977,7 +14097,7 @@ STEP_SECONDS = {
     # T560: 2.1 s pixman, 2.1 s gles on run 51150798927.
     "desktop_press": (3, 3),
     # T511: 15.1 s pixman, 15.2 s gles on an arm64 build machine (one wait of 3.2 s in it).
-    "activation": (15, 15),
+    "activation": (22, 22),
     # T555: 14.6 s pixman, 14.7 s gles on the remote build machine with the
     # readings' checks (6.5 s of it fixed waits); not yet measured on a runner.
     "system_keys": (15, 15),

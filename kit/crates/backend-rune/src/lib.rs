@@ -18,6 +18,8 @@ mod autocorrect;
 mod bus;
 mod busy;
 mod closing;
+#[cfg(target_os = "linux")]
+mod command_token;
 mod drags;
 mod draggable;
 mod first_content;

@@ -559,7 +559,9 @@ type Launch =
   `kit-react start` of the running app hands its launch over and ends with 0. On a system whose
   image ships the app's unit, a start from outside it (a terminal) has the user manager start the
   unit and hands its launch to it, so that the installed app always runs in its unit; a build of
-  your own of such an app runs under its `.Devel` id (`kit-react dev`). Any program of the
+  your own of such an app runs under its `.Devel` id (`kit-react dev`). On our desktop, the window
+  of an app that is open comes in front of the terminal the command was typed in, unless the person
+  typed on or pressed something else meanwhile; it then stays where it is and asks for attention. Any program of the
   person's session may make the same calls on the bus (`org.freedesktop.Application`: `Activate`,
   `Open`, `ActivateAction`): the launcher and the dock will. Every visible start delivers exactly
   one first launch, `activate` or `open`, to a handler registered before the app's first commit

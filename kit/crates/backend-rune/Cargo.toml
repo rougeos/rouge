@@ -72,7 +72,7 @@ wayland-scanner = "0.31"
 # windowing has it). Both in the lock already, MIT. `dlopen`: libwayland-client is loaded at run
 # time, as the renderer loads it, so that the module links only libc, libm and libgcc_s (until
 # T042's move the renderer's windowing turned it on for us; upstream's own Wayland code does not).
-wayland-protocols = { version = "0.32", features = ["client"] }
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 wayland-backend = { version = "0.3", features = ["client_system", "dlopen"] }
 
 # Surfaces on macOS: IOSurface use counts and the optional per-frame copy (src/surface.rs).

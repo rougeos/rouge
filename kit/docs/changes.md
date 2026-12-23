@@ -49,7 +49,8 @@ Each entry says what changed, and one of:
   On our desktop, a launch from a press brings the app's window to the front with the keyboard. A
   launch nobody pressed for leaves it where it is, asking for attention. An app does nothing for
   either.
-
+  - A command typed in a terminal is asked for too: `kit-react start` of an app that is open brings
+    it in front of the terminal, unless you typed on meanwhile.
 
 - **Note. React's transitions and `Suspense` work; before, using one ended the app** (T733):
   `startTransition`, `useTransition`, `useDeferredValue`, `useActionState`, `useOptimistic`,
