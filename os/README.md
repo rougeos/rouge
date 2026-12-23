@@ -149,7 +149,7 @@ The physical test machine and its remote tools. [lab/README.md](../lab/README.md
 | Suite | Letters |
 | --- | --- |
 | `integrity.py` | `B` baseline (the untouched disk); `T` tamper, numbered as in spec 21 section 9.1, with lettered sub-results such as `T4a`; `E` state kept or lost across a reboot (`E1` is spec 21's T9); `V` the fs-verity reproduction; `S` start-up; `SL` sleep; `P` product image (`P0`, `P1`, `P2`; `PN` for `rouge-nvidia`; `PD`, and `PC` with `PA` and `PE`, what the product image refuses); `U` update and factory reset; `MS` the machine's secret; `G` graphics; `M` memory; `D` the development door and the dev image without a TPM; `N` Node; `F` fonts. |
-| `accounts.py` | `O1` to `O29` the ordinary path; `F1` to `F11` Flatpak; `SV1` to `SV12` the service skeleton; stress parts `A`, `B-*`, `CDE`, `F`, `P-power`, `P-kill` (P is password changes, not product), each part's stress result recorded as `S-<part>`. |
+| `accounts.py` | `O1` to `O29` the ordinary path; `F1` to `F12` Flatpak; `SV1` to `SV12` the service skeleton; stress parts `A`, `B-*`, `CDE`, `F`, `P-power`, `P-kill` (P is password changes, not product), each part's stress result recorded as `S-<part>`. |
 | `updates.py` | `M-<tag>` measurement, `F-<tag>` failure path, `S-<name>` updates in sequence, `R` room for an update, `I` the install command, `P-<a, b or c>` power cuts. |
 
 Spec 22's promises are also called P1 to P10; they are not test IDs.
