@@ -215,6 +215,13 @@ Placed on 2026-12-21, in this order after what is already in work:
 - One key shows every shortcut, and the quick launcher finds an app's menu items (T741): the owner, 2026-12-23: "nice to add to the framework" and "let's try it!". With the quick launcher (T143), after the app's commands reach the desktop; the interface first, then a design round for each of the two.
 - **Touchpad, stage 3 (T755), the owner's yes of 2026-12-23 on T479 (D222):** one glide and one scroll distance in every app of every toolkit. The first stage of the touchpad a person feels. By the scroll agent, right after the sandbox work (T609) lands.
 - Rows name their icon by number (T753): a folder of 12,000 files opens about 40 ms sooner and holds about 75 MB less (measured, T734). It serves the instant opening of Files (D91), so it goes ahead of work that only makes a brick better.
+- The app's own folders (T757; D513): one call gives an app its data, cache and temporary folders, and says when there is no cache. Files' kept thumbnails wait for it; the base's half is T756.
+- A name edited in its row of a table (T754): Files needs it for renaming (the owner, on T634: "Could we do inline rename rather than a dialog?"). A design round first, after T726.
+- The motion set in the places the owner chose (T291), then menus and dropdowns that leave with the standard exit (T760): the owner, 2026-12-23, D229. By the motion agent, after T744.
+- An app can read its window's display scale (T762): small, and every app that shows pictures needs it (T681). After T668, by the same agent.
+- The first arrow key in a list whose selection the app has set (T763): a fault of the product, small.
+- GTK apps at three quarters of their size (T761; D235): the trial in the compositor first; then knowing which apps are GTK, with T755; then the raised font (T482).
+- The session is told when nobody uses the machine (T764): the automatic brightness (T601) waits for it, and the automatic lock and sleep will. After the sandbox work (T609), whose table says who is offered what.
 - The test input tool drops a press now and then (T596): small, to an idle agent, reproduction first; it is what made one hosted check flaky on 2026-12-22, and a flaky check costs every landing a second run.
 - A panel's camera housing and the kernel's own capture indicator (T606): after the menu bar's first version runs on the laptop; the compositor reads the standard properties and a machine without them is unchanged; how the bar sits with the housing is a design round with the owner.
 - Review of Omarchy (T607), asked by the owner on 2026-12-22: research only, public sources, no code; its result is a question in the owner's inbox with the list of things we could bring.
