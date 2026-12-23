@@ -207,6 +207,44 @@ test("a failed watch allows reading, then resubscribing revalidates", async t =>
   await eventually(() => cache.get("")?.entries.length === 1);
 });
 
+for (const change of ["unchanged", "replaced", "cancelled", "closed"]) {
+  test(`selection waits only for an active read without a watch: ${change}`, async t => {
+    const { cache, root } = await fixture(t);
+    disableWatches(t);
+    await writeFile(join(root, "file"), "original");
+    native.utimesSync(root, 1, 1);
+    await cache.preload("");
+    if (change === "replaced") {
+      await rename(join(root, "file"), join(root, "before"));
+      await writeFile(join(root, "file"), "replacement");
+      await rm(join(root, "before"));
+      native.utimesSync(root, 2, 2);
+    }
+    const started = Promise.withResolvers();
+    const finish = Promise.withResolvers();
+    let reads = 0;
+    interceptReads(t, async entries => {
+      reads++;
+      started.resolve();
+      await finish.promise;
+      return entries;
+    });
+    cache.subscribe("", () => {});
+    await started.promise;
+    const controller = new AbortController();
+    const directory = { kind: "identified", identity: Uint8Array.of(1) };
+    const identify = t.mock.fn(async () => ({ directory, entries: [directory] }));
+    const pending = cache.observeSelection({ path: "", selected: ["file"] }, controller.signal, identify);
+    if (change === "cancelled") controller.abort();
+    if (change === "closed") cache.close();
+    finish.resolve();
+    const result = await pending;
+    assert.equal(reads, 1);
+    assert.equal(identify.mock.callCount(), change === "unchanged" ? 1 : 0);
+    assert.deepEqual(result?.items, change === "unchanged" ? [directory.identity] : undefined);
+  });
+}
+
 test("sequential hints keep independent watches when Linux reuses directory descriptors", async t => {
   const { root, cache } = await fixture(t);
   const keys = Array.from({ length: 8 }, (_, i) => "dir" + i);
