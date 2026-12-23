@@ -13,16 +13,54 @@
 //! hot update) is new content and gets a new id. A definition always replaces what the id held,
 //! so an interface that starts again from id 1 (a restarted script) cannot be given an older
 //! content. The table lives as long as the interface that fills it (for React, its thread).
+//!
+//! A record of a template list names its icon the same way, `{"gls": id}` in a field. There are as
+//! many records as rows, so the drawing is not put back in each: they share one [`Drawing`], which
+//! the list holds while a record names it (`crate::template`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
+use serde::Deserialize;
 use serde_json::{Map, Value};
+
+use crate::props::Glyph;
+
+/// A glyph as records name it: one, however many rows show it. Its number is the process's own and
+/// is never given twice, unlike the interface's id for it: an interface that starts again counts
+/// from 1, and a list that is still there must not show the new one's drawings.
+#[derive(Debug)]
+pub struct Drawing {
+    pub number: u64,
+    pub glyph: Glyph,
+}
+
+impl PartialEq for Drawing {
+    fn eq(&self, other: &Self) -> bool {
+        self.number == other.number
+    }
+}
+
+/// The glyph a record's field names, `{"gls": N}`.
+fn glyph_named(field: &Value) -> Option<&Value> {
+    field.as_object().filter(|o| o.len() == 1)?.get("gls")
+}
+
+/// The number of the [`Drawing`] a decoded record's field names.
+pub fn drawing_named(field: &Value) -> Option<u64> {
+    glyph_named(field)?.as_u64()
+}
 
 /// The styles and glyphs an interface has defined, by id (one id space for each).
 #[derive(Default, Debug)]
 pub struct StyleTable {
     styles: HashMap<u64, Value>,
     glyphs: HashMap<u64, Value>,
+    /// The glyphs that a record has named, by the same ids.
+    drawings: HashMap<u64, Arc<Drawing>>,
+    /// What records named that is not defined, each said once.
+    undefined: HashSet<String>,
 }
 
 impl StyleTable {
@@ -33,6 +71,7 @@ impl StyleTable {
 
     /// Defines or replaces glyph `id`.
     pub fn define_glyph(&mut self, id: u64, glyph: Value) {
+        self.drawings.remove(&id);
         self.glyphs.insert(id, glyph);
     }
 
@@ -56,6 +95,40 @@ impl StyleTable {
     pub fn expand(&self, props: &mut Map<String, Value>) -> Result<(), String> {
         resolve(&self.styles, props, "tws", "tw", "style")?;
         resolve(&self.glyphs, props, "gls", "glyph", "glyph")
+    }
+
+    /// Replaces the id in each field of `records` that names a glyph by the number of its
+    /// [`Drawing`], and gives the drawings named, each once. A field whose id was never defined
+    /// becomes null, and its row draws no icon: one icon must not cost the app its list, as
+    /// refusing the batch would.
+    pub fn expand_records(&mut self, records: &mut [Value]) -> Vec<Arc<Drawing>> {
+        let mut named = HashMap::new();
+        for field in records.iter_mut().filter_map(Value::as_object_mut).flat_map(|r| r.values_mut()) {
+            let Some(id) = glyph_named(field) else { continue };
+            if let Some(d) = id.as_u64().and_then(|id| self.drawing(id)) {
+                field["gls"] = d.number.into();
+                named.entry(d.number).or_insert(d);
+                continue;
+            }
+            let id = id.to_string();
+            if !self.undefined.contains(&id) {
+                eprintln!("kit: a list's record names the icon {id}, which is not defined: its row shows none");
+                self.undefined.insert(id);
+            }
+            *field = Value::Null;
+        }
+        named.into_values().collect()
+    }
+
+    fn drawing(&mut self, id: u64) -> Option<Arc<Drawing>> {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        if let Some(d) = self.drawings.get(&id) {
+            return Some(d.clone());
+        }
+        let glyph = Glyph::deserialize(self.glyphs.get(&id)?).ok()?;
+        let d = Arc::new(Drawing { number: NEXT.fetch_add(1, Ordering::Relaxed), glyph });
+        self.drawings.insert(id, d.clone());
+        Some(d)
     }
 }
 

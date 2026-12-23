@@ -5,11 +5,13 @@
 //! Decoding runs on the caller's thread (for React, the JavaScript thread), so the thread that
 //! draws never parses anything.
 
+use std::sync::Arc;
+
 use serde::Serialize;
 use serde_json::{Map, Value};
 
 use crate::NodeId;
-use crate::styles::StyleTable;
+use crate::styles::{Drawing, StyleTable};
 
 /// The kinds of node. A `Raw` node is a bare run of text inside a `Text` (what React calls a
 /// text instance).
@@ -104,8 +106,9 @@ pub enum Op {
     /// Show a place in a list or scroll area (its start, its end, a template list's row), at
     /// once, in the frame that draws this batch.
     Show { id: NodeId, place: crate::props::ScrollPlace },
-    /// Replace `delete` records of a template list from `start` with `records` (a splice).
-    Records { id: NodeId, start: usize, delete: usize, records: Vec<Value> },
+    /// Replace `delete` records of a template list from `start` with `records` (a splice), which
+    /// name their icons among `drawings` ([`StyleTable::expand_records`]).
+    Records { id: NodeId, start: usize, delete: usize, records: Vec<Value>, drawings: Vec<Arc<Drawing>> },
     /// Set a named shared value (the source of `bind`s) from the interface: what is bound to it
     /// follows in the frame that draws this batch, with no element rebuilt (a table's column
     /// widths, bound by every row).
@@ -143,7 +146,7 @@ pub struct Batch {
     /// (docs/proposals/first-content.md).
     pub loading: Option<bool>,
     /// The decoded pixels its ops name, held until they are applied ([`crate::image::named_in`]).
-    pub pixels: Vec<std::sync::Arc<crate::image::Pixels>>,
+    pub pixels: Vec<Arc<crate::image::Pixels>>,
 }
 
 /// The app's side of one pointer input's trip (a `track` event's `input` number), in wall-clock
@@ -277,15 +280,14 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
                 id: id_at(a, 1)?,
                 place: serde_json::from_value(a.get(2).cloned().unwrap_or(Value::Null)).map_err(|e| format!("show: {e}"))?,
             },
-            "rd" => Op::Records {
-                id: id_at(a, 1)?,
-                start: u64_at(a, 2) as usize,
-                delete: u64_at(a, 3) as usize,
-                records: match a.get(4) {
+            "rd" => {
+                let mut records = match a.get(4) {
                     Some(Value::Array(r)) => r.clone(),
                     _ => return Err("rd: records must be an array".into()),
-                },
-            },
+                };
+                let drawings = styles.expand_records(&mut records);
+                Op::Records { id: id_at(a, 1)?, start: u64_at(a, 2) as usize, delete: u64_at(a, 3) as usize, records, drawings }
+            }
             "sv" => Op::SetValue { name: str_at(a, 1), value: f32_at(a, 2) },
             "cm" => Op::Commands { doc: a.get(1).cloned().unwrap_or(Value::Null) },
             t => return Err(format!("unknown op {t}")),
@@ -296,7 +298,8 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
 }
 
 /// Encodes a batch in the wire format. The React renderer builds this JSON itself; the Rust
-/// interface will apply ops in process. Used by tests and tools.
+/// interface will apply ops in process. Used by tests and tools. The drawings that records name are
+/// not written.
 pub fn encode_batch(b: &Batch) -> String {
     use serde_json::json;
     let ops: Vec<Value> = b
@@ -313,7 +316,7 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::Blur => json!(["b"]),
             Op::ScrollTo { id, x, y } => json!(["s", id, x, y]),
             Op::Show { id, place } => json!(["sh", id, place]),
-            Op::Records { id, start, delete, records } => json!(["rd", id, start, delete, records]),
+            Op::Records { id, start, delete, records, .. } => json!(["rd", id, start, delete, records]),
             Op::SetValue { name, value } => json!(["sv", name, value]),
             Op::Commands { doc } => json!(["cm", doc]),
         })

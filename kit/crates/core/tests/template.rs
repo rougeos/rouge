@@ -155,5 +155,5 @@ fn the_tree_keeps_records_by_splice() {
     assert_eq!((l.key(0), l.key(1), l.key(2)), ("1".into(), "9".into(), "3".into()));
     assert!(l.changed[1] > l.changed[0], "only the replaced record is newer");
     assert!(l.template.is_some());
-    assert!(tree.apply(Op::Records { id: 1, start: 0, delete: 0, records: vec![] }).is_err());
+    assert!(tree.apply(Op::Records { id: 1, start: 0, delete: 0, records: vec![], drawings: vec![] }).is_err());
 }
