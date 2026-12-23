@@ -5,7 +5,7 @@ status: in-progress
 owner: launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T00:53Z
+updated: 2026-12-23T01:55Z
 ---
 
 ## Goal
@@ -72,3 +72,14 @@ Also from that look: a message that is no launch at all (a ping, an introspectio
   - serving.root-stalls (refused Stalled at 209–211 ms), stuck-cap (the fifth refused at once, and an open refused naming the earlier reads), stuck-come-back: PASS through the hook.
   - chroot, chroot-sandbox, own-namespace: UNJUDGED; this container runs as uid 501 with no capabilities (no chroot, no user or mount namespace).
   - Docs since: eec17e652 (what is checked where), 52fdaf642 (Files declares, present tense). Branch head 52fdaf642.
+- 2026-12-23T01:21Z Real-root lines judged once in an OrbStack machine (rouge-de-ts, arm64, kernel 7.2.12), as the coordinator ruled (#3417, #3419): the hosted run's own test-hooks module (kit-bin-ARM64, run 51212780034), no hook set, the app as the person, callers given roots of their own through a root helper under sudo and dropped back.
+  - chroot: root link the folder, looked under, taken. chroot-sandbox: looked under, Sandboxed.
+  - own-namespace: ns link differs, root reads /, looked under, taken.
+  - own-namespace-sandbox (pivot_root to a tmpfs whose /.flatpak-info only that namespace sees): root reads /, looked under, Sandboxed.
+  - Removed afterwards: the 69 MB module, node_modules (164 MB), the bundle; the scripts' text sent to the coordinator (#3421).
+- 2026-12-23T01:21Z The coordinator, 2026-12-23: step 1's hosted run 51212780034 (52fdaf642) read: green on arm64 and macOS, 0 FAIL; the serving lines pass (a stalled root refused at 201 ms each, the fifth stuck read refused at once, one connection's flood costing 2 questions). Its x86_64 half was started after.
+  - No hosted runner can make a caller with a root of its own (no chroot, no namespace there), so the three lines that need one were unjudged on it, as on the build machine.
+  - They were judged once on a real kernel instead, in a Linux machine with root on the development Mac (arm64), with the hosted run's own module and no test hook: a caller in a chroot is looked under and taken; a chroot holding the sandbox's file is refused Sandboxed; a caller in a mount namespace of its own, whose root reads '/', is looked under and taken; and the same with the sandbox's file visible in its namespace only (the case the two-link rule exists for) is refused Sandboxed. Four of four, the app's own trace saying 'looked' for each.
+  - The real Flatpak case stays the image's (T591).
+- 2026-12-23T01:36Z The coordinator, 2026-12-23: step 1's second hosted run (51216665544, for the x86_64 half) failed on arm64 before x86_64 started, on two lines of the power check that count wakeups in an app at rest: 2 wakeups each, both in the JavaScript engine's own threads. Not this branch's: the same check failed the sound follow-up's run earlier tonight, and its fix is on that branch. Order now: the sound follow-up lands first, main is merged into this branch, one run with both architectures.
+- 2026-12-23T01:55Z Main (ed7230fc, with the power check's fix) merged into the branch: head 327376c4b, [skip ci]; the coordinator starts the run on both architectures.
