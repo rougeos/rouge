@@ -9015,9 +9015,11 @@ def corners_review(renderer, target, work):
     tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
     BACK, C1, SUB, R = (41, 46, 59), (0x33, 0x55, 0xaa), (0x77, 0x77, 0x77), 16
     seq = [0]
+    now = {}
 
     def comp_at(scale=1, painter=True, env=None):
         seq[0] += 1
+        now.update(scale=scale, painter=painter)
         args = ("--no-shell-folders",) + (("--shell", f"{tp} --set a") if painter else ()) + (("--scale", str(scale)) if scale != 1 else ())
         return start(renderer, target, rt, f"{renderer}-cr{seq[0]}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1", **(env or {})}, args)
 
@@ -9035,6 +9037,13 @@ def corners_review(renderer, target, work):
             ask(ctl, {"cmd": "test_click", "x": w["x"] + 100, "y": w["y"] + 100})
         pr(f"shape radius {R}")
         pr("shape commit")
+        # Until the painter's shadow is there the compositor draws its own,
+        # which darkens what is behind a corner (by up to 16 of 255 here). The
+        # painter's is one color beside the window, and clear at its corners.
+        if now["painter"]:
+            at = (int((w["x"] - 3) * now["scale"]), int((w["y"] + w["height"] / 2) * now["scale"]))
+            if not wait_for(lambda: pixel(pic(ctl), *at) in ((0, 0, 0), (0x60,) * 3), 8, 0.1):
+                print(f"    NOTE {renderer}: no shadow of the painter's after 8 s, 3 points out of the window's left edge {pixel(pic(ctl), *at)}", flush=True)
         return pr, i
 
     def pic(ctl):
