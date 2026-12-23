@@ -16,7 +16,7 @@ specs:
 
 After a machine goes back to its previous version, it never updates by itself to the version it left. Settings still offers that version, with a plain warning about what happened and without prompting. What went wrong is reported, with the exact version. When a later version is published, automatic updates resume, and the last version known to work is kept as the one to go back to. The owner added a further step that is not yet firm: the failure gets a signature, and the machine updates by itself only to a version that says it fixes that signature.
 
-**Status:** decided on 2026-12-21 by the owner, answering task T265. Rules 1 and 4 are built into the update command and checked in every build since 2026-12-22 (below, "What is built"); Settings' side of rule 2 and the report of rule 3 are not. The error signature is recorded as the owner's direction, with its open points in [Q172](../specs/open-questions.md).
+**Status:** decided on 2026-12-21 by the owner, answering task T265. Rules 1 and 4 are built into the update command and checked in every build since 2026-12-22, with versions in order since 2026-12-23 (below, "What is built"); Settings' side of rule 2 and the report of rule 3 are not. The error signature is recorded as the owner's direction, with its open points in [Q172](../specs/open-questions.md).
 
 ## The decision, in the owner's words
 
@@ -60,7 +60,7 @@ The orchestrator's reading and observations; where a point is open it is marked.
 
 ## What is built
 
-On 2026-12-22 (task T265, the first of two stages), in the one update command that people, the timer and later Settings use, `rouge-update`. The orchestrator chose these points while building it; none was put to the owner as a question, and each can be changed.
+On 2026-12-22 (task T265, the first of two stages) and 2026-12-23 (the second), in the one update command that people, the timer and later Settings use, `rouge-update`. The orchestrator chose these points while building it; none was put to the owner as a question, and each can be changed.
 
 - **The record (Q172 a).** The version left, when, how and by whom is written to a file on the machine's own subvolume, the one place that lasts across restarts and updates and is the same for every version on the disk. A factory reset empties it. It is written whole, before the change it records, and put back if the change fails.
 - **Rule 1.** The automatic form skips the version set aside, with one line in the journal. A run by hand does not install it either: it says this computer went back from it and when, and names the one command that installs it anyway.
@@ -69,9 +69,14 @@ On 2026-12-22 (task T265, the first of two stages), in the one update command th
 - **A version stays set aside until a later one runs,** not merely until a later one is staged: between the two it is still the version kept on the disk, and going back would lead onto it. So going back is refused there, with the reason.
 - **Going back made another way** (the updater's own command, or one day the machine itself) is noticed by the next run and treated the same; how it went back is then recorded as not known.
 - **A record that cannot be read never stops updates.** It is kept aside and a new one started; the machine then remembers nothing set aside, and says so.
-- **Versions carry no order yet.** They are told apart by digest, so "later" means "not one of these". The version numbers of [D194](D194-versions-follow-the-reference-apps-scheme.md) would give an order; nothing uses them here yet.
+- **Versions in order (second stage, 2026-12-23).** Versions are still told apart by digest, and are put in order by the number of [D194](D194-versions-follow-the-reference-apps-scheme.md) where a rule needs an order. An image from before versions is older than every version; two such images are not ordered, and "later" between them still means "not one of these".
+- **No update moves a machine to an older version.** When the name a machine follows gives a version older than the one that runs (a name moved back by its publisher, or by anyone who can write it), the automatic form stays and says so in one journal line, and a run by hand says so with both numbers and installs nothing.
+- **Rule 4 by number.** A version stays set aside until a version later than it runs: later by number, no longer "any other". A version between the one gone back to and the one set aside is taken as an update, and the version set aside stays set aside. Going back from that one too sets both aside; neither is installed by itself.
+- **Another build of the version set aside** (the same number under another digest: the same commit built again) is treated as the version set aside.
+- **An order holds within the name the machine follows, and not across names.** This is the orchestrator's ruling, not the owner's word. A person who names another line of images by hand (`rouge-update --to` with another name) has made a deliberate choice, and the numbers of two lines need not compare: a work branch counts its own commits. So such a run is not refused by number. Everything that goes by digest still applies to it, and it says in one sentence, before it takes the image, when that image is older than the one that runs. The automatic form, a plain run and `--to` the name already followed never take an older version.
+- **Status says what is true in each state:** what the next restart changes after `back` or `--again`, and every version set aside.
 
-Checked in every build by six tests in a virtual machine (an update, back, then each path a person can take; a later version published; the updater's own rollback noticed), and read by two outside harnesses before it merged. Not built: Settings' warning (the apps' work), the report (rule 3, waits on Q129), the error signature (Q172 b), and "known good" beyond "the version this machine went back to".
+Checked in every build by seven tests in a virtual machine (an update, back, then each path a person can take; a later version published; the updater's own rollback noticed; versions in order: an older one refused automatically and by hand, a later one taken, another name taken when named), and the first stage was read by two outside harnesses before it merged. The second stage changes no privilege and no interface that another process reaches, and was read by the orchestrator alone. Not built: Settings' warning (the apps' work), the report (rule 3, waits on Q129), the error signature (Q172 b), and "known good" beyond "the version this machine went back to".
 
 ## What it costs
 
