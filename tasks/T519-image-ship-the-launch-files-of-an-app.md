@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T23:38Z
+updated: 2026-12-23T02:26Z
 ---
 
 ## Goal
@@ -22,8 +22,8 @@ It waits for the framework's launch step; the desktop's coordinator says when th
 
 ## Done when
 
-- [ ] The three files installed for Files from its declaration
-- [ ] The list of system apps in the image, with Files alone
+- [x] The three files installed for Files from its declaration
+- [x] The list of system apps in the image, with Files alone
 - [ ] The image test passes on both architectures
 
 ## Log
@@ -91,3 +91,7 @@ It waits for the framework's launch step; the desktop's coordinator says when th
   - Safe at that column: the bar's text is its start (menu and app name, short for Tasks and the demo) and its end; nothing under its 28 points there; below it, the background's gradient (no wallpaper on the image; darkest #3d4a5c) or a window's light top; the strip is at the bottom.
   - Parse and test_harness (40) pass.
 - 2026-12-22T23:38Z Coordinator: read 8a537aa6 (G7 reads the bar's bottom at a quarter of the screen's width, clear of the bar's pill; signed, not pushed). Accepted. The branch's head for its run is 8a537aa6
+- 2026-12-23T02:22Z Coordinator: the combined branch's full run 51215608652 (base/next 44ab366e) is green on every job: both images, the product images, lint on both architectures, the five account jobs, the five update jobs, the six integrity jobs and the two product ones; read job by job, and the graphics job's log for G7, G8 and G9. G8 passed all its checks: the generated files are the installed ones (root's, 644), the unit is of type dbus under BusName=com.rougeos.Files, Files runs at sign-in in its unit in app.slice with no window and owns its name, an Activate opens one window in the same process, a second Activate reaches the same process and the one window, a folder outside its Home is declined with no window, a folder of its Home opens one window and one saved row. G7 passed with the menu bar read at a quarter of the width. Merged to main as its own merge; spec 32 says where the list of system apps is
+- 2026-12-23T02:26Z checked: The three files installed for Files from its declaration
+- 2026-12-23T02:26Z checked: The list of system apps in the image, with Files alone
+- 2026-12-23T02:26Z Coordinator: items 1 and 2 ticked from G8's evidence. Item 3 stays open: G8 ran on x86_64 only (no integrity job runs on aarch64); on aarch64 the image and lint are green and the element's own build checks passed. To close it: the same checks by hand on the aarch64 dev image in a VM on the Mac, with the next dev image

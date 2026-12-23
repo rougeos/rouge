@@ -5,7 +5,7 @@ status: in-progress
 owner: system values agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T01:51Z
+updated: 2026-12-23T02:13Z
 ---
 
 ## Goal
@@ -58,3 +58,6 @@ A short design first, read by the coordinator before anything is built: which pl
   - At rest: 2 threads, 0 wakeups. A fresh helper with two players: 5.6 MB resident, 2.4 MB anonymous.
   - The package: player.current, with a test; its README; the change note with the example controller useNowPlaying.
   - No hosted run yet: it waits for the coordinator's word.
+- 2026-12-23T02:05Z Waiting for a remote slot since 01:54Z, first in the line for about 15 minutes (job 20261223-015428-794d): five rounds of player.py at 2 CPUs with the new case a-change-after-quiet-shows-at-once. The coordinator starts the hosted run on b333dabf after them.
+- 2026-12-23T02:13Z Five rounds at 2 CPUs on the remote: 27 of 27 each. A change after a quiet moment shows in 0 to 1 ms. A change held right after a line shows in 105 to 111 ms. The head for the hosted run, which the coordinator starts, is b333dabf.
+- 2026-12-23T02:13Z The coordinator, 2026-12-23: the player family is written and checked on the build machine by its agent: 27 of 27 cases in each of five rounds at 2 processors; a change after a quiet moment reaches the app in 0 to 1 ms, one that comes within 100 ms of the last is held to 105 to 111 ms and replaced by a later one; a player that does not answer is bounded at 2.0 s; 0 wakeups at rest. A fault found by that check and fixed: a change that came while its player was being read was lost. The hosted run on both architectures is started on b333dabf.

@@ -494,20 +494,23 @@ sandbox (Q170, T276) is what narrows it.
    scheduling), every launch from it would be refused. The image test (section 8, base system,
    item 4) checks that a launch from the shell's own process is accepted, so that the day comes
    with a failing test.
-7. That a caller cannot hold the thread that serves the app's name. A process whose own root is
-   a file system that never answers (one it mounted in a namespace of its own) holds that thread
-   on the read of `/.flatpak-info`, and launches stop reaching the app. Only an unsandboxed
-   process of the person's can do this, and such a process can already take the name or end the
-   app. Refused callers are bounded instead: at most 100 questions about callers a second, for all
-   of them (`MAX_QUESTIONS_PER_SECOND`, twice the calls the rate takes, so that callers within it
-   never meet it), and a caller refused for who it is (another user's, a sandbox's) is not asked
-   about again. A program of the same person that floods calls it knows will be refused uses up
-   those 100 questions a second, and honest launches are answered `TooFast` meanwhile. The same
-   person can do worse by other means (end the app, take its name), which is why this is a limit
-   and not a fault.
+7. That a caller cannot hold the thread that serves the app's name for long (T584). A caller in
+   our mount namespace whose root is `/` is read from `/proc` alone; any other has its root looked
+   under for `/.flatpak-info` on a thread of its own within 200 ms, refused past it, the look left
+   to the kernel and counted with the judging of opens: at four stuck, such callers and opens are
+   refused at once (`opens.md`). Questions are bounded too: at most 100 about callers a second,
+   for all of them (`MAX_QUESTIONS_PER_SECOND`, twice the calls the rate takes, so that callers
+   within it never meet it), and each unique name at most one a second: a caller allowed or
+   refused for who it is is not asked about again, and one refused because it could not be read
+   is refused again for a second without a question. A program of the same person that opens many
+   new connections a second can still use up those 100 questions, and honest launches are
+   answered `TooFast` meanwhile. The same person can do worse by other means (end the app, take
+   its name), which is why this is a limit and not a fault.
 8. That the descriptor names the process that sends. `ProcessFD` names the process that
-   connected, not one that was handed the socket later, and its group is read at each call, as it
-   is then.
+   connected, not one that was handed the socket later. Its group is read at its first call and
+   kept with its unique name (T584): a process that moves itself to another group keeps its first
+   key for the rate, and a process that hands its open connection to another could as well pass
+   that one's calls on itself.
 9. That a launch does no more than a start of the app would. It acts on the running app (its
    window, its live state, what it has open), which a process of its own would not reach: the
    rules bound what it may ask, and the app's exported actions what it may do.
@@ -540,7 +543,9 @@ holding at most 50; the rest are answered with the error `com.rougeos.Launch.Too
 silently **(built; checked by `launches.refused.too-fast` and kit-core's tests)**. A caller refused
 for what its process was read to be (`OtherUser`, `Sandboxed`) is remembered by its unique name on
 the bus, which the bus never gives to another connection: its next calls are refused without its
-process being read again (at most 256 remembered, the oldest forgotten first). The app's log gets
+process being read again. A caller allowed is remembered the same way, with its group, and one
+whose process could not be read is refused again for a second without a question (T584). At most
+256 of each, the oldest forgotten first; a name forgotten is asked about again. The app's log gets
 at most one line a second for each kind of refusal, the next one saying how many were not
 written; text from outside in a line (a group's name, an error's text) has its control characters
 escaped (and the line and paragraph separators, and the controls that turn text around) and is

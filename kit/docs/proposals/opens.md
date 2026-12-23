@@ -114,10 +114,12 @@ person gets the folder. The bound is for the mount that never answers: refused t
 10 s is well under the bus's default call timeout (25 s), so the caller gets the app's answer and
 not the bus's; a second start that hands an open over waits 12 s for it.
 
-A `stat` on a dead mount cannot be stopped: its thread is left to it, and counted. At four still
-waiting, an open is refused at once. So a dead mount holds the bus thread 10 s a call for the
-first four opens, 40 s in all, and then not at all while they stay stuck; each that comes back
-frees one more wait. The command line's own `--open` is judged inline: it holds only that start,
+A `stat` on a dead mount cannot be stopped: its thread is left to it, and counted. The count is
+the app's one count of reads stuck in the kernel (`kit_core::stuck`, T584): the judging of opens
+and the looks under callers' roots together. At four still waiting, of either kind, an open is
+refused at once (`Stalled`, saying that earlier reads still wait). So a dead mount holds the bus
+thread 10 s a call for the first four opens, 40 s in all, and then not at all while they stay
+stuck; each that comes back frees one more wait. The command line's own `--open` is judged inline: it holds only that start,
 in the person's terminal.
 
 ### An app the bus starts: option C
@@ -139,8 +141,8 @@ launch to the app once its name is owned (step 2). A process started with `--fro
      not decode, a wrong signature (checked by the handler, not before it), a method the interface
      lacks, `Ending`, a panic (the bus library catches none: the serving thread unwinds, and its
      guard marks it gone, which ends the wait too). The bounds inside it: the bus's credentials
-     (200 ms) and the judging (10 s); the read of whether the caller is sandboxed, a look under its
-     own root, has none today (T584).
+     (200 ms), the look under the caller's own root when it is not ours (200 ms, T584), and the
+     judging (10 s).
    - **A refused call:** the error goes to the caller. A refusal never brings a window forward:
      that happens only when a launch is delivered (`launches.rs`, `deliver`), which a refused call
      never reaches; this holds for a running app too. The start does not end at once. It stays
@@ -228,8 +230,33 @@ about ten times the worst figure.
 - A start with no window (`--windowless`, the session's at sign-in) that finds the name held by
   such a start is told that all is well, and ends: if that start then ends with no call taken,
   the app is not running (T584).
-- One misbehaving client of the same user can delay others' launches: the callers' reads share
-  one rate, and the serving thread judges one call at a time, an open for up to 10 s (T584).
+- One misbehaving client of the same user can delay others' launches, within bounds (T584):
+  - A caller in our mount namespace whose root is `/` (the launcher, a terminal, the shell) is
+    read from `/proc` alone, and nothing of its file system is touched. Any other caller has its
+    root looked under on a thread of its own, within 200 ms; past it, the caller is refused
+    (`com.rougeos.Launch.Stalled`) and the look is left to the kernel, counted with the judging
+    of opens. At four stuck, such a caller, and an open, are refused at once. A caller that made
+    itself not dumpable, whose links under `/proc` cannot be read, is refused `UnknownCaller`, as
+    before.
+  - What is checked of that, and where (`launches.serving.*`): a caller in a chroot, and one in a
+    chroot that holds `/.flatpak-info` (refused `Sandboxed`), with real roots on the hosted run;
+    the bound and the count of stuck reads through a hook of the checks' build on any machine
+    (`KIT_TEST_FOREIGN_COMM`, `KIT_TEST_SLOW_ROOT_MS`); the decision of whether a root is ours by
+    kit_core's unit case. Not yet judged: a caller in a mount namespace of its own. The checks'
+    containers let no process make one, and its real case is a sandboxed app on the image. The
+    image's test is to judge it (a sandboxed caller refused `Sandboxed`, an unsandboxed one in its
+    own mount namespace treated as the rules say), and T584 is not closed before it has been.
+  - A caller is known by its unique name: allowed before, it is not asked about again; refused for
+    who it is, it is refused again; refused because it could not be read, it is refused again for
+    a second without a question. Each of the three is at most 256 names, the oldest forgotten
+    first; a name forgotten is asked about again, so being full never allows a refused caller.
+    So one connection costs at most one question a second, whatever it sends.
+  - Still open: many new connections at once can use up the 100 questions a second that all
+    callers share, and our launcher, a new connection each time, is then answered `TooFast`. It
+    takes a process of the person's spending its own resources, and gives it no more than ending
+    the app would: a written limit.
+  - Still open until T584's last step: the serving thread judges one call at a time, an open for
+    up to 10 s.
 - A running app's closing shuts the gate from another thread, with no lock shared with a call
   already past the gate's first reading: that call is still judged, an open for up to 10 s,
   while the closing ends the process within its bound, and its caller gets `NoReply`, which our
@@ -306,9 +333,10 @@ nothing.
 - **Base system:** nothing new for the declaration. The generated desktop entry carries
   `MimeType=` and the unit carries `--from-bus`, both written by `kit-react service-files`, and
   the image ships them as written. The MIME cache is T564.
-- **Apps:** Files declares `"opens": ["inode/directory"]`. Until then, Files handles `open` as
-  `activate`, leaves the paths untouched, writes one line to its log, and says nothing in its UI
-  about the paths being opened (the coordinator, 2026-12-22).
+- **Apps:** Files declares `"opens": ["inode/directory"]`, and its desktop entry's `Exec` ends in
+  `--files %F` (on `main` since 2026-12-23, with its handler, T557). Before that, Files handled
+  `open` as `activate`, left the paths untouched, wrote one line to its log, and said nothing in
+  its UI about the paths being opened (the coordinator, 2026-12-22).
 
 ## What stays open
 
@@ -317,7 +345,7 @@ nothing.
   bus's success then still means "taken": the app leaves its view as it was, and the caller is
   not told. And the window has come forward already: a launch that passes the check is
   delivered, and delivering it brings the window forward before the app's handler runs. So a
-  folder outside Home, once Files declares folders, raises Files' window for a path Files then
+  folder outside Home raises Files' window for a path Files then
   declines (the apps coordinator, 2026-12-22). Only the refusal by kind raises nothing. Until the
   way back exists, this is a documented limit: the app keeps its view, and the raise stands. The way back is a reply that waits for the app's handler, bounded in time, with the window
   brought forward only once the handler has taken the launch. It needs a

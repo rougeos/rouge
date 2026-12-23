@@ -5,7 +5,7 @@ status: in-progress
 owner: launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T01:55Z
+updated: 2026-12-23T02:36Z
 ---
 
 ## Goal
@@ -83,3 +83,6 @@ Also from that look: a message that is no launch at all (a ping, an introspectio
   - The real Flatpak case stays the image's (T591).
 - 2026-12-23T01:36Z The coordinator, 2026-12-23: step 1's second hosted run (51216665544, for the x86_64 half) failed on arm64 before x86_64 started, on two lines of the power check that count wakeups in an app at rest: 2 wakeups each, both in the JavaScript engine's own threads. Not this branch's: the same check failed the sound follow-up's run earlier tonight, and its fix is on that branch. Order now: the sound follow-up lands first, main is merged into this branch, one run with both architectures.
 - 2026-12-23T01:55Z Main (ed7230fc, with the power check's fix) merged into the branch: head 327376c4b, [skip ci]; the coordinator starts the run on both architectures.
+- 2026-12-23T02:36Z The coordinator, 2026-12-23: step 1 landed on main as aaa818af (one signed commit, 9 files), on hosted run 51222974688 read by the coordinator: both architectures and macOS green, 0 FAIL, the serving lines passing (ours-from-proc, not-dumpable, one-connection-flood, root-stalls at 201 ms, stuck-cap, stuck-come-back).
+  - The three lines that need a caller with a root of its own stay unjudged on hosted runners, which let no process make one; they were judged once in a Linux machine with root on the development Mac, four of four.
+  - Step 2 goes on; the OS and apps coordinators are told.

@@ -146,10 +146,27 @@ jobs:
       products-x86_64: ${{ steps.plan.outputs.products-x86_64 }}
       updates: ${{ steps.plan.outputs.updates }}
       accounts: ${{ steps.plan.outputs.accounts }}
+      version: ${{ steps.version.outputs.version }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Self-test of os/tools/ci-plan
       run: python3 -I os/tools/ci-plan self-test
+    # The version of this run's commit (D194, task T325): 1.<its committer
+    # date in UTC>.<the commits reachable from it>, given to the jobs that
+    # seal an image for publishing (the label bootc shows) and to the tag
+    # jobs (the registry's version tag, the Release's title). The checkout
+    # is one commit deep; the history is fetched here once, without trees
+    # or blobs, and the time it took is printed. Never the GitHub API.
+    - name: The version of this commit
+      id: version
+      run: |
+        python3 -I os/files/update/rouge_version.py self-test > "$RUNNER_TEMP/version-self-test.txt" || { cat "$RUNNER_TEMP/version-self-test.txt"; exit 1; }
+        t0=$(date +%s%N)
+        git fetch -q --filter=tree:0 --unshallow origin "$GITHUB_SHA"
+        ms=$(( ($(date +%s%N) - t0) / 1000000 ))
+        v=$(python3 -I os/files/update/rouge_version.py of "$GITHUB_SHA")
+        echo "version=$v" >> "$GITHUB_OUTPUT"
+        echo "version: $v (commit $GITHUB_SHA; its history fetched in $ms ms)" | tee -a "$GITHUB_STEP_SUMMARY"
     - name: The plan
       id: plan
       env:
@@ -1107,6 +1124,8 @@ jobs:
   # it. Nothing is published.
   variant-aarch64:
     name: variant ${{ inputs.variant }} (aarch64)
+    # plan: for the version (task T325), the same as the run's other images.
+    needs: plan
     if: github.event_name == 'workflow_dispatch' && inputs.variant != 'none'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 300
@@ -1313,7 +1332,7 @@ jobs:
         os/tools/test-keys "$RUNNER_TEMP/keys"
         sudo mkdir -p /var/tmp/seal-tools
         zstd -d -c out/seal-tools-aarch64.tar.zst | sudo tar -C /var/tmp/seal-tools -xf -
-        sudo SEAL_OUT=out/seal-variant os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:sealed "$RUNNER_TEMP/keys" 2>&1 | tee out/seal-variant.log
+        sudo SEAL_VERSION="${{ needs.plan.outputs.version }}" SEAL_OUT=out/seal-variant os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:sealed "$RUNNER_TEMP/keys" 2>&1 | tee out/seal-variant.log
         sudo chown -R "$(id -u)" out
         rm -rf "$RUNNER_TEMP/keys"
     - name: Record time and disk
@@ -1398,6 +1417,11 @@ jobs:
     # The lab tag's decisions on each case (task T214), with no registry.
     - name: Self-test of os/tools/lab-tag
       run: os/tools/lab-tag self-test
+    # The version helper and the label rewrite of sealing (task T325).
+    - name: Self-test of the version helper and os/tools/oci-labels
+      run: |
+        python3 -I os/files/update/rouge_version.py self-test
+        python3 -I os/tools/oci-labels self-test
     # Every element of ours is in a cache list, or of a kind that is not
     # cached on purpose (task T411): one that is in none is built again in
     # every run and nobody sees it.
@@ -1758,6 +1782,20 @@ jobs:
           fi
           echo "fonts_$v: $fonts" | tee -a out/image-${{ matrix.arch }}.txt
         done
+    # The desktop entries' MIME cache (task T564, os/docs/desktop-entries.md)
+    # in every image: update-desktop-database runs; the cache built when the
+    # image was composed is what the tool gives over the image's entries;
+    # GIO finds each entry for each kind it declares; and a person's own
+    # entry is found once they build their folder's cache with the tool.
+    # accounts.py's F10 checks the same after a Flatpak install.
+    - name: Desktop entries' MIME cache of each image
+      run: |
+        for v in $PRODUCTS rouge-test; do
+          sudo podman run --rm --network none -v "$PWD/os/tools/desktop-entries-check:/tmp/desktop-entries-check:ro" \
+            localhost/$v:${{ matrix.arch }} /usr/bin/python3 -I /tmp/desktop-entries-check \
+            2>&1 | sed "s/^/desktop_entries_$v: /" | tee -a out/image-${{ matrix.arch }}.txt
+          [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: its desktop entries' MIME cache" >&2; exit 1; }
+        done
     # The play set and the painter (task T299, kit/play.bst and
     # kit/painter.bst) in the TEST/dev image only: by file, beside the
     # element names in os/files/product-absent. A step of its own: the step
@@ -1854,7 +1892,7 @@ jobs:
   # with the lab's long-lived test key (D133), on every push to main and by
   # hand. Only lab.yml names the lab-signing environment.
   lab:
-    needs: [image-x86_64, lint-x86_64]
+    needs: [image-x86_64, lint-x86_64, plan]
     if: (github.ref == 'refs/heads/main' || inputs.lab-disk) && (inputs.kernel || 'rouge') == 'rouge'
     permissions:
       contents: read
@@ -1866,6 +1904,7 @@ jobs:
     secrets: inherit
     with:
       run-id: ${{ github.run_id }}
+      version: ${{ needs.plan.outputs.version }}
 
   # The lab's moving tag (task T214): rouge-lab:lab moves to the digest that
   # this run's lab job pushed, only on a run of main started by a push or by
@@ -1881,7 +1920,7 @@ jobs:
   # environment.
   lab-tag:
     name: lab tag
-    needs: [image-x86_64, image-products-x86_64, image-aarch64, lint-x86_64, lint-aarch64, integrity, integrity-product, updates, accounts, lab]
+    needs: [image-x86_64, image-products-x86_64, image-aarch64, lint-x86_64, lint-aarch64, integrity, integrity-product, updates, accounts, lab, plan]
     # It runs whenever the lab image was pushed, so that it says why it does
     # not move the tag; lab-tag itself requires every job to have passed.
     if: always() && !cancelled() && needs.lab.result == 'success'
@@ -1901,11 +1940,13 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
         DIGEST: ${{ needs.lab.outputs.digest }}
+        VERSION: ${{ needs.plan.outputs.version }}
         NEEDS: ${{ toJSON(needs) }}
       run: |
         set -o pipefail
         command -v skopeo >/dev/null || { os/tools/ci-apt-update && sudo apt-get install -y -q skopeo; }
-        os/tools/lab-tag move "${{ github.sha }}" "$DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
+        # With the version, the tag rouge-lab:VERSION too (task T325).
+        os/tools/lab-tag move "${{ github.sha }}" "$DIGEST" "$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
 
   # The TEST/dev image for anyone (D189, task T214): dev.yml, called once an
   # architecture, pushes rouge-dev:SHA-x86_64 (the lab job's image, copied)
@@ -1916,7 +1957,7 @@ jobs:
   # ref only with [dev] in the head commit's message, as a rehearsal against
   # a registry on the runner (nothing is published from a branch).
   dev-x86_64:
-    needs: [image-x86_64, lint-x86_64, lab]
+    needs: [image-x86_64, lint-x86_64, lab, plan]
     if: >-
       always() && !cancelled()
       && needs.image-x86_64.result == 'success' && needs.lint-x86_64.result == 'success'
@@ -1932,9 +1973,10 @@ jobs:
       run-id: ${{ github.run_id }}
       arch: x86_64
       lab-digest: ${{ github.ref == 'refs/heads/main' && needs.lab.outputs.digest || '' }}
+      version: ${{ needs.plan.outputs.version }}
 
   dev-aarch64:
-    needs: [image-aarch64, lint-aarch64]
+    needs: [image-aarch64, lint-aarch64, plan]
     if: >-
       (inputs.kernel || 'rouge') == 'rouge'
       && (github.ref == 'refs/heads/main' || contains(github.event.head_commit.message, '[dev]'))
@@ -1946,6 +1988,7 @@ jobs:
     with:
       run-id: ${{ github.run_id }}
       arch: aarch64
+      version: ${{ needs.plan.outputs.version }}
 
   # The dev image's moving tag and its Release (D189, task T214). On main:
   # the index rouge-dev:SHA of the two images; `latest` moved to it by
@@ -1959,7 +2002,7 @@ jobs:
   # Release and the pruning printed, not done. One at a time across runs.
   dev-tag:
     name: dev tag
-    needs: [image-x86_64, image-products-x86_64, image-aarch64, lint-x86_64, lint-aarch64, integrity, integrity-product, updates, accounts, lab, dev-x86_64, dev-aarch64]
+    needs: [image-x86_64, image-products-x86_64, image-aarch64, lint-x86_64, lint-aarch64, integrity, integrity-product, updates, accounts, lab, dev-x86_64, dev-aarch64, plan]
     if: always() && !cancelled() && needs.dev-x86_64.result == 'success' && needs.dev-aarch64.result == 'success'
     concurrency:
       group: rouge-dev-tag
@@ -1972,6 +2015,9 @@ jobs:
       packages: write
     env:
       SHA: ${{ github.sha }}
+      # The version of the commit (D194, task T325): the tag rouge-dev:VERSION
+      # (os/tools/lab-tag) and the Release's title and notes.
+      VERSION: ${{ needs.plan.outputs.version }}
       PUBLISH: ${{ github.ref == 'refs/heads/main' }}
       REGISTRY_IMAGE: docker.io/library/registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
     steps:
@@ -2044,21 +2090,23 @@ jobs:
       run: |
         set -o pipefail
         if [ "$PUBLISH" = true ]; then
-          os/tools/lab-tag --profile dev move "$SHA" "$INDEX" | tee out/tag.txt
+          os/tools/lab-tag --profile dev move "$SHA" "$INDEX" "$VERSION" | tee out/tag.txt
         else
           echo "# the decision the real package gives this run (read only):" > out/tag.txt
           # Before main's first push the package does not exist, and the
           # registry's answer for it is not "no such tag": the check stops.
           # (Its error line is printed as text, not as the run's annotation.)
-          os/tools/lab-tag --profile dev check "$SHA" "$INDEX" | sed 's/^::error[^:]*::/error: /' | tee -a out/tag.txt \
+          os/tools/lab-tag --profile dev check "$SHA" "$INDEX" "$VERSION" | sed 's/^::error[^:]*::/error: /' | tee -a out/tag.txt \
             || echo "(the check stopped: read only, not judged here)" | tee -a out/tag.txt
           echo "# the rehearsal, against the runner's registry (this checkout's head stands for main's):" >> out/tag.txt
-          LAB_TAG_REF=localhost:5000/rouge-dev os/tools/lab-tag --profile dev rehearse "$SHA" "$INDEX" | tee -a out/tag.txt
+          LAB_TAG_REF=localhost:5000/rouge-dev os/tools/lab-tag --profile dev rehearse "$SHA" "$INDEX" "$VERSION" | tee -a out/tag.txt
           echo "# again: the tag already holds it" >> out/tag.txt
-          LAB_TAG_REF=localhost:5000/rouge-dev os/tools/lab-tag --profile dev rehearse "$SHA" "$INDEX" | tee -a out/tag.txt
-          got=$(skopeo inspect --raw --tls-verify=false docker://localhost:5000/rouge-dev:latest | sha256sum | cut -d' ' -f1)
-          echo "localhost:5000/rouge-dev:latest @ sha256:$got" | tee -a out/tag.txt
-          [ "sha256:$got" = "$INDEX" ]
+          LAB_TAG_REF=localhost:5000/rouge-dev os/tools/lab-tag --profile dev rehearse "$SHA" "$INDEX" "$VERSION" | tee -a out/tag.txt
+          for t in latest "$VERSION"; do
+            got=$(skopeo inspect --raw --tls-verify=false "docker://localhost:5000/rouge-dev:$t" | sha256sum | cut -d' ' -f1)
+            echo "localhost:5000/rouge-dev:$t @ sha256:$got" | tee -a out/tag.txt
+            [ "sha256:$got" = "$INDEX" ]
+          done
         fi
         if grep -q '^dev_tag=moved' out/tag.txt; then echo "MOVED=true" >> "$GITHUB_ENV"; fi
         { echo '### The tag latest'; echo '```'; cat out/tag.txt; echo '```'; } >> out/summary.md
@@ -2068,11 +2116,11 @@ jobs:
       run: |
         set -o pipefail
         if [ "$PUBLISH" = true ] && [ "${MOVED:-}" = true ]; then
-          os/tools/dev-publish release "$SHA" "$INDEX" release --apply | tee out/release.txt
+          os/tools/dev-publish release "$SHA" "$INDEX" release "$VERSION" --apply | tee out/release.txt
         elif [ "$PUBLISH" = true ]; then
           echo "release=not changed (the tag latest did not move)" | tee out/release.txt
         else
-          os/tools/dev-publish release "$SHA" "$INDEX" release | tee out/release.txt
+          os/tools/dev-publish release "$SHA" "$INDEX" release "$VERSION" | tee out/release.txt
         fi
         { echo '### The Release'; echo '```'; cat out/release.txt; echo '```'; } >> out/summary.md
     - name: Prune

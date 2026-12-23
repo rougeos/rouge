@@ -101,6 +101,8 @@ The group `graphics` (`os/tests/integrity_groups.py`) boots its own machines for
 | --- | --- |
 | `integrity graphics (x86_64)` | 16.3 min (base run 51002066856) |
 | G7's console switch (T443): a switch to the text console and back, read by ours' control socket, its picture, the scanout and its journal | 13 s, of which 5 s are the switch's own waits (base run 51002066856); 41 s when ours does not come back, its reads timing out (base run 50995311478) |
+| G8, recorded from G7's machine (T519, T557): Files' files before the session, its unit at sign-in, `gio mime` and `gio open /usr` (refused, no window), two Activate calls and the opener's start, its stop with the session, and in the next session `gio open` of a folder in its Home with the window's saved row | not measured yet; by its waits, about a minute when Files answers (10 s of them for the refused open), and at most about 4.5 minutes when it does not (60 s for its name at sign-in, 30 s for its window, 15 s for its stop, 60 s for its name in the next session and 30 s for the open's window) |
+| G9, recorded from G7's machine (T571): kit-system as installed, then its power and sound families as the user | not measured yet; by its waits, a few seconds when it answers, and at most about 20 s when it does not (5 s for its lines and 3 s for its end, per family) |
 
 ## By hand, with a lab image
 
@@ -110,7 +112,18 @@ The lab job (sealing with the lab keys, the lab disk and the `rouge-lab` package
 gh workflow run base.yml --ref base/<name> -f lab-disk=true
 ```
 
-The other inputs keep their defaults (`kernel=rouge`, which the lab job needs; `own-cache`, `integrity` and `accounts` on). The image is pushed as `ghcr.io/rougeos/rouge-lab:<commit>` as soon as it exists, before the tests (that tag names a commit, not a verdict). The moving tag `lab` follows `main` only: the job `lab tag` (`os/tools/lab-tag`, one at a time across runs) points it at the digest this run pushed, on a run of `main` started by a push (or by hand at `main`'s head), when every image, lint and test job of the run has passed (a skipped job is not a pass, so a variant or partial run moves nothing) and every commit holding the tag is older in `main`'s history; anything it cannot read for certain (a registry error, a holder it cannot place) fails the job and moves nothing. Its decisions are tested by `os/tools/lab-tag self-test` in the lint jobs. The lab disk follows `rouge-lab:lab` on `main` and its own commit's tag on a branch. So a lab machine on a branch is pointed at the commit's tag (`lab/update.sh ghcr.io/rougeos/rouge-lab:<commit>`; [lab/README.md](../../lab/README.md)).
+The other inputs keep their defaults (`kernel=rouge`, which the lab job needs; `own-cache`, `integrity` and `accounts` on). The image is pushed as `ghcr.io/rougeos/rouge-lab:<commit>` as soon as it exists, before the tests (that tag names a commit, not a verdict); its version tag, `rouge-lab:<version>`, is written by the job `lab tag` only, on `main` (below, "The version of a run"). The moving tag `lab` follows `main` only: the job `lab tag` (`os/tools/lab-tag`, one at a time across runs) points it at the digest this run pushed, on a run of `main` started by a push (or by hand at `main`'s head), when every image, lint and test job of the run has passed (a skipped job is not a pass, so a variant or partial run moves nothing) and every commit holding the tag is older in `main`'s history; anything it cannot read for certain (a registry error, a holder it cannot place) fails the job and moves nothing. Its decisions are tested by `os/tools/lab-tag self-test` in the lint jobs. The lab disk follows `rouge-lab:lab` on `main` and its own commit's tag on a branch. So a lab machine on a branch is pointed at the commit's tag (`lab/update.sh ghcr.io/rougeos/rouge-lab:<commit>`; [lab/README.md](../../lab/README.md)).
+
+## The version of a run (D194, task T325)
+
+The job `plan` computes the version of the run's commit, `1.<its committer date in UTC>.<the commits reachable from it>` (`os/files/update/rouge_version.py of SHA`, after the helper's self-test), and passes it on as `needs.plan.outputs.version`. The checkout is one commit deep, so the step first fetches the commit's history without trees or blobs (`git fetch --filter=tree:0 --unshallow origin SHA`) and prints how long that took in the run's summary; it never calls GitHub's API. Every run has a version, a branch's too, but only `main` publishes anything.
+
+Who uses it:
+
+- The jobs that seal an image for publishing pass it to `os/tools/seal-image` as `SEAL_VERSION`: the lab job (`lab.yml`: `rouge-lab`, and so the x86_64 half of `rouge-dev`), the dev job's aarch64 image (`dev.yml`, and on a branch the rehearsal's x86_64 stand-in) and the variant job. The label is written into the image's config after its layers, so no build step or cache key depends on it. The images the tests seal for themselves are unversioned, except the update tests' part MS (made-up versions for R1).
+- The jobs `lab tag` and `dev tag` pass it to `os/tools/lab-tag`, which tags `rouge-lab:<version>` and `rouge-dev:<version>` on a run of `main` with every job passed, before it moves `lab` and `latest`; and to `os/tools/dev-publish release`, for the Release's title (`rouge-dev YYYY-MM-DD.N`) and notes. On a branch, `lab-tag check` prints `version_tag=would write ...`, and a `[dev]` run rehearses the version tag in the runner's registry and checks that it holds the index.
+
+A version names a build: a tag already written is never moved, so a second run of the same commit leaves the first one's version tag where it is.
 
 ## A hardware variant alone
 

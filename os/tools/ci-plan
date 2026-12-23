@@ -76,6 +76,10 @@ DEV_NEEDS = ("products-x86_64", "aarch64", "lint-x86_64", "lint-aarch64")
 ELSEWHERE = {"dev", "skip ci", "ci skip", "no ci", "skip actions", "actions skip",
              "x86_64", "macos", "painter"}
 OUTPUTS = [j[0] for j in JOBS] + ["integrity-only", "selective"]
+# Outputs of the plan job that a step of its own writes, not this tool: the
+# version of the run's commit (os/files/update/rouge_version.py, task T325),
+# step `version`.
+OTHER_OUTPUTS = ["version"]
 
 BRACKET = re.compile(r"\[([A-Za-z0-9_][A-Za-z0-9_ ,:.-]*)\]")
 
@@ -378,11 +382,14 @@ def self_test():
         wf = "".join(line for line in f if not line.lstrip().startswith("#"))
     read = set(re.findall(r"needs\.plan\.outputs\.([A-Za-z0-9_-]+)", wf))
     step = set(re.findall(r"steps\.plan\.outputs\.([A-Za-z0-9_-]+)", wf))
-    problems = [f"base.yml reads {n}, which ci-plan does not write" for n in sorted(read - set(OUTPUTS))]
+    other = set(re.findall(r"steps\.version\.outputs\.([A-Za-z0-9_-]+)", wf))
+    problems = [f"base.yml reads {n}, which ci-plan does not write" for n in sorted(read - set(OUTPUTS) - set(OTHER_OUTPUTS))]
+    problems += [f"base.yml's plan job does not pass on {n} from its step version" for n in OTHER_OUTPUTS
+                 if n in read and n not in other]
     problems += [f"base.yml's plan job passes on {n}, which ci-plan does not write" for n in sorted(step - set(OUTPUTS))]
     problems += [f"base.yml never reads {n}, so the plan does not decide it" for n in [j[0] for j in JOBS] + ["integrity-only"]
                  if n not in read]
-    problems += [f"base.yml's plan job does not pass on {n}" for n in sorted(read - step)]
+    problems += [f"base.yml's plan job does not pass on {n}" for n in sorted(read - step - set(OTHER_OUTPUTS))]
     for pr in problems:
         print(f"FAIL {pr}")
     fails += len(problems)
