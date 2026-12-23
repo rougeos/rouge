@@ -135,6 +135,13 @@ const standIn = async (...args) => {
   assert.equal(String((await once(child.stdout, "data"))[0]).trim(), "ready");
   return child;
 };
+/** Ends the stand-in for the user manager, and waits until the bus has none: one that is asked as it ends
+ *  may have the program, and a new one cannot take its name. */
+const endManager = async (manager) => {
+  manager?.kill("SIGKILL");
+  const question = ["--session", "--print-reply=literal", "--dest=org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus.NameHasOwner", "string:org.freedesktop.systemd1"];
+  await until(() => /false\s*$/.test(execFileSync("dbus-send", question, { encoding: "utf8" })), "end of the manager");
+};
 const forget = (...ids) => ids.forEach((id) => rmSync(at("installed/applications", `${id}.desktop`)));
 /** A program that writes its report beside itself, then `more`. */
 const program = (name, more = "") =>
@@ -304,7 +311,7 @@ test("with a user manager, a program is a service of the manager's and has nothi
     entry(id, `Exec=${put(at("bin/bad"), "no program", 0o755)} %f`);
     assert.deepEqual(await openFile(path), { kind: "startFailed", app: { id, name: id } });
   } finally {
-    manager.kill("SIGKILL");
+    await endManager(manager);
   }
 });
 
@@ -333,7 +340,7 @@ test("a program opened by an app with a private /tmp is in none of that app's na
     assert.deepEqual(started, [...managers, "none"]);
     assert.ok(mnt !== managers[0] && user !== managers[1], "the caller has its own");
   } finally {
-    manager.kill("SIGKILL");
+    await endManager(manager);
   }
 });
 
@@ -350,7 +357,7 @@ test("a user manager that does not answer may have started the program: it is no
     assert.deepEqual(await openFile(file("silent.kit")), { kind: "noAnswer", app: { id, name: id } });
     assert.ok(!existsSync(at("bin/silent.report")));
   } finally {
-    manager.kill("SIGKILL");
+    await endManager(manager);
   }
 });
 
@@ -371,7 +378,7 @@ test("a start is said to have failed only when the manager's answer proves it", 
     for (const [answer, kind] of answers) assert.deepEqual(await openFile(file("unsure.kit")), { kind, app }, answer);
     assert.ok(!existsSync(at("bin/unsure.report")));
   } finally {
-    manager.kill("SIGKILL");
+    await endManager(manager);
   }
 });
 
@@ -399,7 +406,7 @@ test("a user manager that is not there for a moment is waited for, and this app 
     assert.equal(Number(readFileSync(at("bin/waited.parent"), "utf8")), manager.pid);
   } finally {
     process.env.KIT_TEST_USER_MANAGER = "0";
-    manager?.kill("SIGKILL");
+    await endManager(manager);
   }
 });
 
