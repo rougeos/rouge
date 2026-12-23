@@ -12744,6 +12744,238 @@ def popup_keyboard(renderer, target, work):
         listener.close()
 
 
+def bar_menus(renderer, target, work):
+    """T879: a menu out of a bar, a layer surface that never takes the
+    keyboard. While it is open the keyboard is in it, by its grab, and the
+    active window stays active and the feed's focus. When it ends, however it
+    ends, the keyboard is back on the active window in the same turn: closed
+    by its app, by a press outside (consumed: it activates nothing), by a
+    change of scale, by the bar destroyed or made again with the menu open, by
+    the bar's process gone. With no window active (after a press on the
+    desktop), none becomes so by a menu opened and closed. From one title to
+    the next, the second menu opens with the first one's press."""
+    rt = os.path.join(work, renderer + "-bar-menus")
+    os.mkdir(rt, 0o700)
+    folder = os.path.join(rt, "shell.d")
+    os.mkdir(folder)
+    sock = os.path.join(rt, "bar.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    with open(os.path.join(folder, "bar.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {sock}\norder = 10\nfeed = yes\n")
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-bar-menus",
+                                 {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_LOG": "warn,rouge_compositor=info,rouge_compositor::popup_grab=debug"},
+                                 ("--shell-folders", folder))
+    probes, bar = [], None
+    free, held = {"pointer": False, "keyboard": False}, {"pointer": True, "keyboard": True}
+    BAR = "layer bar top 0 28 222222 anchor=tlr exclusive=28 keyboard=none"
+    MENU, W, H, GREEN = SIZE[0] - 160, 100, 60, (0x22, 0xAA, 0x22)
+    grabs = lambda: ask(ctl, {"cmd": "info"}).get("grabs")  # noqa: E731
+    stack = lambda: [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]]  # noqa: E731
+    focused = lambda: [w["id"] for w in stack() if w["focused"]]  # noqa: E731
+    dones = lambda: int((bar("popup-done").split() + ["", "-1"])[1])  # noqa: E731
+    drawn = lambda: close(pixel(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2], MENU + 20, 28 + 20), GREEN)  # noqa: E731
+
+    heard = [0]
+
+    def said():
+        """The focus the feed gave since the last time asked, line by line
+        (the probe answers with every line since its start)."""
+        r = bar("feed")
+        lines = [json.loads(ln) for ln in json.loads(r)["lines"]] if r.startswith("{") else [r]
+        new, heard[0] = lines[heard[0]:], len(lines)
+        return [ln["focus"] and ln["focus"]["title"] if isinstance(ln, dict) and "focus" in ln else ln for ln in new]
+
+    def button(at_, *states):
+        for st in states or ("press", "release"):
+            ask(ctl, {"cmd": "test_button", "x": at_[0], "y": at_[1], "state": st})
+
+    def letter():
+        ask(ctl, {"cmd": "test_key", "code": 30})
+
+    def opened():
+        """The bar pressed, its menu open with that press's grab; what the
+        clients were told so far read and dropped."""
+        for p_ in (pa, pb):
+            for c in ("order", "keys-on"):
+                p_(c)
+        bar("keys-on")
+        said()
+        button((MENU + 10, 10))
+        return bar(f"popup-of bar {MENU} {W} {H} 22aa22 grab last")
+
+    try:
+        try:
+            bar = ShellProbe(listener)
+        except OSError as e:
+            check(False, f"{renderer}: the bar piece started and connected: {e!r} (T879)")
+            return
+        r = bar(BAR)
+        ids = []
+        for rgb, title in (("3355aa", "a"), ("aa5533", "b")):
+            pr = Probe(target, cenv)
+            probes.append(pr)
+            before = {w["id"] for w in stack()}
+            pr(f"toplevel 300 200 {rgb}")
+            pr(f"title {title}")
+            pr("frame 300")
+            ids.append(next(w["id"] for w in stack() if w["id"] not in before))
+        pa, pb = probes
+        ia, ib = ids
+        a, b = (next(w for w in stack() if w["id"] == i) for i in ids)
+        hit = lambda w, x, y: w["x"] <= x < w["x"] + w["width"] and w["y"] <= y < w["y"] + w["height"]  # noqa: E731
+        on_a, on_b, desk = (a["x"] + 10, a["y"] + 10), (b["x"] + 150, b["y"] + 150), (SIZE[0] - 10, SIZE[1] - 10)
+        clear = (hit(a, *on_a) and not hit(b, *on_a) and hit(b, *on_b) and not hit(a, *desk) and not hit(b, *desk)
+                 and not any(w["x"] + w["width"] > MENU and w["y"] < 28 + H for w in (a, b)))
+        check(r.startswith("configured") and focused() == [ib] and clear,
+              f"{renderer}: two windows, the second active, a bar along the top, the menu's place and the points pressed clear "
+              f"(set-up: {r}, focused {focused()}, a {a}, b {b}) (T879)")
+        if not clear:
+            return
+
+        # 1. Open: the menu under the bar, the keyboard in it, the window
+        # still active and still the feed's. Then closed by its app.
+        r = opened()
+        letter()
+        kf, k, g, seen, o, f = bar("kfocus"), bar("keys-on"), grabs(), wait_for(drawn, 3), pb("order"), said()
+        check(r == "ok done 0" and kf == "kfocus popup" and k == "keys-on popup" and g == held and seen,
+              f"{renderer}: a menu out of a bar that takes no keyboard: {r}, drawn {bool(seen)}, the keyboard in it ({kf}, a letter: {k}), grabs {g} (T879)")
+        check(o == "order kleave" and f == [],
+              f"{renderer}: meanwhile the active window stays active ({o}) and the feed says nothing new ({f}) (T879)")
+        n0 = bar("pointer").split()
+        button((MENU + 20, 28 + 20))
+        n1 = bar("pointer").split()
+        got = int(n1[3]) - int(n0[3]) if len(n0) > 3 and len(n1) > 3 else None
+        bar("popup-destroy")
+        kf, g = pb("kfocus"), grabs()
+        letter()
+        k, f = pb("keys-on"), said()
+        check(got == 2 and kf == "kfocus main" and g == free and k == "keys-on main" and f == [] and focused() == [ib],
+              f"{renderer}: a press in the menu reaches it ({got} of 2 button events); closed by its app, the keyboard is back on the active window "
+              f"({kf}, a letter: {k}), grabs {g}, the feed says nothing ({f}) (T879)")
+
+        # 2. A press outside it: on the active window, on the other, on the
+        # desktop. The menu dismissed, the press consumed, nothing activated,
+        # the keyboard back on the active window at the press.
+        for where, at_ in (("the active window", on_b), ("the other window", on_a), ("the desktop", desk)):
+            r, d0, pa0, pb0 = opened(), dones(), pa("pointer").split(), pb("pointer").split()
+            button(at_, "press")
+            kf, kbar, g, d = pb("kfocus"), bar("kfocus"), grabs(), dones() - d0
+            button(at_, "release")
+            letter()
+            k, f, o = pb("keys-on"), said(), pa("order")
+            got = [int(n1[3]) - int(n0[3]) for n0, n1 in ((pa0, pa("pointer").split()), (pb0, pb("pointer").split()))]
+            bar("popup-destroy")
+            check(r == "ok done 0" and d == 1 and g == free and kf == "kfocus main" and kbar == "kfocus none" and k == "keys-on main",
+                  f"{renderer}: a press on {where} with the bar's menu open: dismissed ({d} of 1), grabs {g}, the keyboard back on the active window "
+                  f"at the press ({kf}, the bar {kbar}, then a letter: {k}) (T879)")
+            check(got == [0, 0] and o == "order -" and focused() == [ib] and stack()[-1]["id"] == ib and f == [],
+                  f"{renderer}: ({where}) the press consumed and nothing activated: {got} button events to the windows, the other told {o}, "
+                  f"focused {focused()}, the feed {f} (T879)")
+
+        # 3. From one title to the next: the first menu destroyed and the
+        # second asked for with the same press, in one batch, then apart.
+        for how in ("in one batch", "apart"):
+            r, d0 = opened(), dones()
+            if how == "apart":
+                bar("popup-destroy")
+            r2 = bar(f"popup-of bar {MENU - 60} {W} {H} 22aa22 grab last")
+            letter()
+            kf, k, g = bar("kfocus"), bar("keys-on"), grabs()
+            bar("popup-destroy")
+            check((r, r2) == ("ok done 0", "ok done 0") and kf == "kfocus popup" and k == "keys-on popup" and g == held and pb("kfocus") == "kfocus main",
+                  f"{renderer}: the next title's menu, with the first one's press, {how}: {r2}, {kf}, a letter: {k}, grabs {g}; closed, the active window "
+                  f"{pb('kfocus')} (T879)")
+
+        # 4. The scale changed with the menu open: it is dismissed.
+        r, d0 = opened(), dones()
+        s = ask(ctl, {"cmd": "set_scale", "scale": 1.25})
+        d, kf, g = dones() - d0, pb("kfocus"), grabs()
+        bar("popup-destroy")
+        ask(ctl, {"cmd": "set_scale", "scale": 1})
+        b = next(w for w in stack() if w["id"] == ib)
+        on_b = (b["x"] + 150, b["y"] + 150)
+        # (It is told so twice, by its grab's end and with every other popup.)
+        check(r == "ok done 0" and s.get("ok") and d >= 1 and kf == "kfocus main" and g == free,
+              f"{renderer}: the scale changed with the bar's menu open: dismissed (told {d} times), {kf}, grabs {g} (T879)")
+
+        # 5. The bar destroyed with its menu open, the menu first, as our
+        # renderer does; and the menu left, as one that does not. The bar made
+        # again after each, and its menu opens.
+        for how in ("menu", ""):
+            what = "its menu first" if how else "its menu left"
+            r = opened()
+            r1 = bar(f"layer-destroy bar {how}".strip())
+            kf, g = pb("kfocus"), grabs()
+            letter()
+            k = pb("keys-on")
+            gone = wait_for(lambda: not drawn(), 3)
+            bar("popup-destroy")
+            r2 = bar(BAR)
+            r3 = opened()
+            kf3 = bar("kfocus")
+            bar("popup-destroy")
+            check(r == "ok done 0" and r1 == "ok" and kf == "kfocus main" and k == "keys-on main" and g == free and gone and focused() == [ib],
+                  f"{renderer}: the bar destroyed with its menu open, {what}: {r1}, the keyboard on the active window ({kf}, a letter: {k}), "
+                  f"grabs {g}, the menu gone {bool(gone)} (T879)")
+            check(r2.startswith("configured") and r3 == "ok done 0" and kf3 == "kfocus popup",
+                  f"{renderer}: ({what}) the bar made again ({r2}): its menu opens ({r3}, {kf3}) (T879)")
+
+        # 6. No window active, after a press on the desktop: a menu opened and
+        # closed makes none so, closed by its app or by a press outside.
+        button(desk)
+        none0 = focused()
+        for how in ("its app", "a press on the desktop", "a press on a window"):
+            r = opened()
+            if how == "its app":
+                bar("popup-destroy")
+            else:
+                button(desk if "desktop" in how else on_b)
+                bar("popup-destroy")
+            o, f, kf, g = pb("order"), said(), pb("kfocus"), grabs()
+            check(none0 == [] and r == "ok done 0" and focused() == [] and o == "order -" and f == [] and kf == "kfocus none" and g == free,
+                  f"{renderer}: no window active, the bar's menu opened and closed by {how}: none becomes active (focused {focused()}, {o}, the feed {f}, "
+                  f"{kf}), grabs {g} (T879)")
+
+        # 7. The active window gone while the menu is open: the menu closed,
+        # the next window has the keyboard.
+        button(on_b)
+        r = opened()
+        pb("unmap")
+        kf0 = bar("kfocus")
+        bar("popup-destroy")
+        kf, f = pa("kfocus"), focused()
+        pb("remap")
+        wait_for(lambda: len(stack()) == 2, 3)
+        b = next(w for w in stack() if w["id"] == ib)
+        on_b = (b["x"] + 150, b["y"] + 150)
+        check(r == "ok done 0" and kf0 == "kfocus popup" and kf == "kfocus main" and f == [ia],
+              f"{renderer}: the active window gone with the bar's menu open: the menu keeps the keyboard ({kf0}); closed, the next window has it "
+              f"({kf}, focused {f}) (T879)")
+
+        # 8. The bar's process gone with its menu open.
+        button(on_b)
+        r = opened()
+        pid = int((bar("pid").split() + ["", "0"])[1])
+        if pid > 0:
+            os.kill(pid, signal.SIGKILL)
+        back = wait_for(lambda: grabs() == free, 3)
+        kf = pb("kfocus")
+        letter()
+        k = pb("keys-on")
+        check(r == "ok done 0" and pid > 0 and back and kf == "kfocus main" and k == "keys-on main" and focused() == [ib],
+              f"{renderer}: the bar's process gone with its menu open: the keyboard on the active window ({kf}, a letter: {k}), grabs {grabs()} (T879)")
+    finally:
+        for pr in probes:
+            pr.close()
+        if bar:
+            bar.close()
+        stop(comp, log)
+        listener.close()
+
+
 def desktop_press(renderer, target, work):
     """T560: a press on the desktop, where no window, frame or shell piece
     is, or on the background piece, takes the keyboard from the windows and
@@ -15967,6 +16199,8 @@ STEP_SECONDS = {
     "session_ready": (5, 6), "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (8, 9), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
     "popup_grabs": (2, 2), "popup_parents": (1, 1), "control_file": (1, 2), "display_props": (1, 1), "faults": (1, 1), "scale_after": (6, 7),
+    # T879: on a hosted arm64 runner (gh-51373118699).
+    "bar_menus": (20, 20),
     # T563: 10.3 s pixman, 16.0 s gles on run 51350580473 (five compositors,
     # and two more on gles; most of it pictures decoded).
     "corners_any": (11, 17),
@@ -16130,7 +16364,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there, kept_awake]
+    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there, kept_awake]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:

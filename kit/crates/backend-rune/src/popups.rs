@@ -23,6 +23,14 @@
 //! with the popup's origin as the display server last placed it. So a menu's safe triangle, and
 //! anything that reads a rect, works across surfaces.
 //!
+//! In a shell surface (shell.rs) the popups hang from the layer surface the app draws in, and every
+//! anchored overlay has one, whatever the switch says: a bar is as tall as its titles, so a menu
+//! has no room in it (T879). The bar never takes the keyboard; the popup's grab gives it to the
+//! menu.
+//!
+//! An overlay inside one shown in a popup, but anchored to a node outside it (the live areas a menu
+//! bar lays over its titles), stays in the window, above what catches a press there.
+//!
 //! With KIT_OVERLAY_TRACE=1 it prints, for the spike's measurement, when each overlay's first
 //! frame is out on either path (`kit: overlay-first-frame path=surface|window`) and where each
 //! popup was placed (`kit: overlay-placed`).
@@ -42,7 +50,7 @@ use rune::popup::{
     PopupAnchorEdge, PopupAnchorRect, PopupConstraintAdjustment, PopupDismissReason, PopupGrabPolicy, PopupGravity, PopupHost, PopupId,
     PopupNotification, PopupOutcome, PopupParent, PopupPlacement, PopupSpec,
 };
-use rune::{Cx, El, Tx, WindowHandle, el};
+use rune::{Cx, El, OverlayHandle, OverlayTarget, Tx, WindowHandle, el};
 
 use crate::emit;
 use crate::view::Host;
@@ -51,13 +59,15 @@ use crate::view::Host;
 /// reaches about 16 points below a menu).
 const MARGIN: f32 = 24.0;
 
-/// Whether anchored overlays open in a surface of their own: the switch, read once. On our
-/// desktop (Wayland popups) and on macOS (the renderer's child panels).
+/// Whether anchored overlays open in a surface of their own: always in a shell surface, and in a
+/// window with the switch, read once. On our desktop (Wayland popups) and on macOS (the renderer's
+/// child panels).
 pub(crate) fn enabled() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| {
-        cfg!(any(target_os = "linux", target_os = "macos")) && std::env::var("KIT_OVERLAY_SURFACES").is_ok_and(|v| v == "1")
-    })
+    crate::shell::active()
+        || *ON.get_or_init(|| {
+            cfg!(any(target_os = "linux", target_os = "macos")) && std::env::var("KIT_OVERLAY_SURFACES").is_ok_and(|v| v == "1")
+        })
 }
 
 /// Whether to print when each overlay's first frame is out (the spike's measurement).
@@ -127,7 +137,8 @@ thread_local! {
     /// Something was reported since the popups last followed.
     static DIRTY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The window the popups hang from, to wake its loop: a popup's new content is laid out, and
-    /// what a layout reported is followed, only at the window's next poll.
+    /// what a layout reported is followed, only at the window's next poll. None in a shell surface,
+    /// whose poll is asked for as an update (`poll_soon`).
     static WINDOW: RefCell<Option<WindowHandle>> = const { RefCell::new(None) };
     /// Whether the window holds the keyboard itself (not one of its popups), as it last said.
     static WINDOW_FOCUSED: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
@@ -138,11 +149,18 @@ thread_local! {
 
 /// The window's loop runs its poll again soon (`poll`, which then follows what was reported).
 fn wake() {
-    WINDOW.with(|w| {
-        if let Some(w) = w.borrow().as_ref() {
-            w.wake_app();
-        }
+    WINDOW.with(|w| match w.borrow().as_ref() {
+        Some(w) => w.wake_app(),
+        None => poll_soon(),
     });
+}
+
+/// The popups are polled on the thread that holds the tree, with its state, as an update of the
+/// app: a wake alone runs nothing until the window's next frame, and a hidden shell surface has none.
+fn poll_soon() {
+    if let Some(h) = crate::HANDLE.get() {
+        h.update_if(poll)
+    }
 }
 
 /// Where each node drawn in a popup has its points: which popup overlay it is in (from the last
@@ -219,16 +237,21 @@ pub(crate) fn bind(window: &WindowHandle) {
     }
     let mut host = PopupHost::new();
     host.bind_window(window.clone());
-    // The popups' own events (a configure, input) are read on the thread that holds the tree,
-    // with its state: a wake alone runs nothing until the window's next frame.
-    host.set_waker(|| {
-        if let Some(h) = crate::HANDLE.get() {
-            h.update_if(poll)
-        }
-    });
+    host.set_waker(poll_soon);
     eprintln!("kit: overlays in surfaces of their own: on (native popups here: {})", host.is_native_supported());
     ST.with(|s| s.borrow_mut().host = Some(host));
     WINDOW.with(|w| *w.borrow_mut() = Some(window.clone()));
+}
+
+/// The app draws in a shell surface: its popups hang from the layer surface of `overlay`, a new one
+/// each time it is shown, so this is said once, before the first.
+pub(crate) fn bind_shell(overlay: &OverlayHandle<Host>) {
+    let mut host = PopupHost::new();
+    host.bind_overlay(overlay);
+    host.set_waker(poll_soon);
+    ST.with(|s| s.borrow_mut().host = Some(host));
+    // It has the keyboard only once it is told so (`parent_focus`): a bar never is.
+    WINDOW_FOCUSED.set(false);
 }
 
 /// Whether `o` opens in a popup: an overlay placed against a node or a point (a context menu)
@@ -562,6 +585,26 @@ fn sync(s: &mut State, opening_only: bool) {
     }
 }
 
+/// Where the overlays that stay in the window, though inside a popup's, are drawn: above what
+/// catches a press outside that popup.
+const ABOVE: OverlayTarget = OverlayTarget::new("kit-overlays-above");
+
+/// The wanted overlays that are inside a popup's but anchored to a node of the window: a menu bar's
+/// live areas over its titles (menuBar.tsx). In the popup they would have nothing to stand on: their
+/// watch there never finds its anchor, so `sync` opens no popup for them.
+fn anchored_in_window(h: &Host, s: &State, owners: &HashMap<NodeId, NodeId>) -> Vec<NodeId> {
+    let in_window = |w: &Wanted| w.parent.is_some() && h.tree.find_key(&w.anchor).is_some_and(|a| !owners.contains_key(&a));
+    let mut ids: Vec<NodeId> = s.wanted.iter().filter(|(_, w)| in_window(w)).map(|(id, _)| *id).collect();
+    ids.sort_unstable();
+    ids
+}
+
+/// An overlay of the window, placed as `overlay::attach` places one there.
+fn in_place(w: &Wanted) -> El {
+    let o = &w.overlay;
+    w.content.clone().anchored(w.anchor.clone(), crate::overlay::side(o.side), crate::overlay::align(o.align), o.gap).anchored_margin(o.margin)
+}
+
 /// After the view built the tree: popups opened for new overlays, changed for changed ones,
 /// closed for those gone. Also lays a catcher over the window while a modal one is open, so that
 /// a press on the window closes it and reaches nothing under it, as an in-window modal overlay's
@@ -571,12 +614,12 @@ pub(crate) fn after_build(h: &Host, cx: &Cx<Host>, root_el: El) -> El {
         return root_el;
     }
     let window = cx.window_size();
-    let modal = ST.with(|s| {
+    let (modal, above) = ST.with(|s| {
         let s = &mut *s.borrow_mut();
         s.window = window;
         // Gone from the tree, or no longer an overlay for a popup: no longer wanted.
         s.wanted.retain(|id, _| still_wanted(h, *id));
-        let Some(host) = s.host.as_mut() else { return None };
+        let Some(host) = s.host.as_mut() else { return (None, Vec::new()) };
         // Gone from the tree: closed.
         let gone: Vec<NodeId> = s.shown.keys().filter(|id| !s.wanted.contains_key(id)).copied().collect();
         for id in gone {
@@ -595,6 +638,7 @@ pub(crate) fn after_build(h: &Host, cx: &Cx<Host>, root_el: El) -> El {
             n.retain(|id, owner| h.tree.nodes.contains_key(id) && s.wanted.contains_key(owner));
             n.clone()
         });
+        let above = anchored_in_window(h, s, &owners);
         {
             let mut f = frames();
             f.owners = owners;
@@ -623,9 +667,10 @@ pub(crate) fn after_build(h: &Host, cx: &Cx<Host>, root_el: El) -> El {
         // laid out in its own runtime (P3), once its anchor's place is known (for one inside
         // another popup, from its watch's layout there: `want`).
         sync(s, false);
-        s.wanted.iter().find(|(_, w)| w.overlay.modal).map(|(id, _)| *id)
+        let above: Vec<El> = above.iter().filter_map(|id| s.wanted.get(id)).map(in_place).collect();
+        (s.wanted.iter().find(|(_, w)| w.overlay.modal).map(|(id, _)| *id), above)
     });
-    match modal {
+    let root_el = match modal {
         Some(id) => root_el.child(
             el().key("kit-popup-catcher")
                 .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
@@ -635,7 +680,12 @@ pub(crate) fn after_build(h: &Host, cx: &Cx<Host>, root_el: El) -> El {
                 }),
         ),
         None => root_el,
+    };
+    if above.is_empty() {
+        return root_el;
     }
+    let layer = el().key("kit-overlays-above").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).overlay_target(ABOVE);
+    above.into_iter().fold(root_el, |root, e| root.portal(ABOVE, e)).child(layer)
 }
 
 /// Each poll of the window: its popups stepped, with the window's state lent to their
@@ -801,4 +851,14 @@ pub(crate) fn parent_closed() {
             host.handle_parent_closed()
         }
     })
+}
+
+/// The shell surface is about to be hidden: its popups go before it, and their overlays are asked to
+/// close (`poll`). Where it goes without this (its display is gone, the compositor closed it) the
+/// renderer ends them, and `poll` hears the same.
+pub(crate) fn shell_hiding() {
+    if has_popups() {
+        parent_closed();
+        poll_soon();
+    }
 }
