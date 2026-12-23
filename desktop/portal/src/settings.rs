@@ -232,7 +232,9 @@ mod tests {
 
     #[test]
     fn it_ends_when_a_signal_cannot_be_sent() {
-        let (_write, file) = watch::channel(None);
+        // The file's side is gone too, so that a failure passed over ends the test, with other words.
+        let (write, file) = watch::channel(None);
+        drop(write);
         let (show, _shown) = watch::channel(Appearance::default());
         let ended = run(announce_by(async |_| Err(zbus::Error::Failure("no bus".into())), file, show));
         assert_eq!(ended, "changes can no longer be signaled: no bus");
