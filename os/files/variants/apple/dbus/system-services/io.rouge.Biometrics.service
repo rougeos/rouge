@@ -1,7 +1,0 @@
-# SPDX-License-Identifier: MIT
-# /usr/share/dbus-1/system-services/io.rouge.Biometrics.service
-[D-BUS Service]
-Name=io.rouge.Biometrics
-Exec=/bin/false
-User=rouge-apple-biometrics
-SystemdService=rouge-apple-biometrics.service

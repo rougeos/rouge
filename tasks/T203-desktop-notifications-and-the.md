@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T06:35Z
+updated: 2026-12-23T15:26Z
 waiting: the owner
 preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a menu open (compare)
 ---
@@ -120,6 +120,47 @@ Lean: 1
   - Standard motion, closing: the edge is 98% back at about 350 ms. The content is gone by about 300 ms.
   - Both motions end softly. The edge's last steps are under a tenth of a point, with no visible stop.
   - The fade's first frame came about 97 ms after the edge's first frame, not the 40 ms set. Starting the fade costs a frame or two on top of the delay here; on a real screen it may be shorter.
+- 2026-12-23T11:00Z owner: Yes, let's use the standard motion.
+- 2026-12-23T11:00Z agent, state: seen
+- 2026-12-23T11:00Z agent, state: working on it: the standard motion as the column's own, on the latest main
+- 2026-12-23T11:05Z agent, iteration 7: Seventh iteration, in the same two entries, on today's main.
+  - The column now moves on the standard motion, the one you chose. The earlier animation and its sliders are gone; the Motion switch keeps only None, to compare.
+  - One known fault is left in it: the content is set to start 40 ms behind the edge, as you asked, but starts later, about 97 ms when measured. The framework is getting a proper delay for this (T744), and the column takes it when it is ready.
+  - Nothing else changed in the bar or the column.
+  - If the design is right, what the entry opens with becomes the design: the time alone in the bar, the controls first as wide tiles, the inverted sliders, the text fading under a notice's buttons, the cropped edge's corners like the others, the dock staying in place, and banners at the top right of the desktop.
+  - Your turn: is the design right as it opens, the bar included? If not, which of these should change?
+- 2026-12-23T11:22Z agent: You wrote in T291 that you believe the delay, and maybe other values, to be lower. Here is where they stand.
+  - The delay: you asked for 40 ms. It is set to 40 but shows as about 100 on screen. The fix is being built (T744) and brings it down to what you asked for.
+  - The movement: 0.4 s to open and 0.3 s to close. The content fades in over 0.25 s. These are the standard motion's own values, and nothing lower was agreed here.
+  - I recommend keeping them, and judging the delay again once the fix is in.
+  - Your turn: keep these values, or should the column also move faster than the standard? This comes on top of the question above, whether the design is right as it opens.
+- 2026-12-23T12:27Z agent, iteration 8: The delay is fixed: the column's content now starts 40 ms after the edge, as you asked, instead of about 100.
+  - In a test of the framework, a 40 ms delay started at 38 ms. The column itself is being measured now; I will say so if it differs.
+  - The speeds are the same: 0.4 s to open, 0.3 s to close. The content fades in over 0.25 s.
+  - Closing changed slightly: the content's zoom takes 0.25 s, like its fade, instead of 0.2 s.
+  - Nothing else changed. If the preview is open, close it and open it again.
+  - Your turn: open and close it with the clock. Is the design right as it is, speed included? 'Yes' settles it; otherwise, what should change?
+- 2026-12-23T13:34Z agent: One small change since the eighth iteration, in the same two entries: when the column closes, its content now leaves in 0.2 s instead of 0.25. That is the standard motion's own value, which it could not use before. The column's 40 ms delay is measured too: 36 and 38 ms. Nothing else looks different. If the preview is open, close it and open it again. The question above stands.
+- 2026-12-23T14:27Z owner: 1. Can we have a softer blur for the notification hover state.
+  - 2. The enter exit animations in the black panel are not the standard animations.
+  - 3. The notifcation entrance on desktop is not the standard entrance/exit animation.
+- 2026-12-23T14:27Z agent, state: seen
+- 2026-12-23T14:27Z agent, state: working on it: the softer fade under a notice's buttons, and the standard motion inside the panel and on the banners
+- 2026-12-23T14:35Z agent, iteration 9: Your three remarks, in the entry "Desktop: notifications and controls on black (compare)".
+  - 1. The text beside a notice's buttons now fades out over 72 pt instead of 24, in the panel and on banners. The Fade switch also has 120 and the old 24.
+  - 2. In the panel, notices came and went with no animation at all. They now use the standard: a fade with a small growth or shrink, and the rest slides to close the gap. Try Clear, Clear All and "2 more from Messages".
+  - The panel's own content also blurred as it faded, which the standard's preview does not. The blur is gone; the Motion switch brings it back to compare.
+  - 3. Banners on the desktop use the same standard animation. Close the panel, then press Message or Event next to Post.
+  - I have looked at still pictures only. The new animations are not measured yet, so tell me if one looks wrong.
+  - Close the preview and open it again to get this version.
+  - Your turn: is the fade soft enough at 72 pt, and are the animations now the standard ones you expected?
+- 2026-12-23T15:00Z agent: Good morning. This replaces the ninth iteration's text: your three remarks, and what changed for each.
+  - 1. "A softer blur for the notification hover state": the text beside the buttons now fades out over 72 pt; it was 24. The Fade switch also has 120.
+  - 2. "The enter exit animations in the black panel are not the standard animations": notices had no animation; they now fade and grow or shrink a little, as the standard does, and the others slide to close the gap. The extra blur when the panel opens is gone.
+  - 3. "The notification entrance on desktop is not the standard": banners had no animation either, and now have the same one.
+  - Measured: the notices in the panel move as the standard asks. For banners I corrected a fault since (the first one slid in from the edge of the screen); that correction is not measured yet.
+  - To see it: Open Preview again. Clear a notice in the panel, then close the panel and press Message, next to Post.
+  - Your turn: is the design right now? 'Yes' settles it; otherwise, which of the three is still off?
 
 ## Done when
 
@@ -348,3 +389,104 @@ Lean: 1
   - Until then it is a known fault of the preview: the fade starts about 97 ms after the edge, against the 40 ms asked.
   - The framework task takes two points from here: the zoom as part of the entrance, and press to the edge's first frame measured before and after.
   - Waiting on the owner's answer to iteration 6.
+- 2026-12-23T06:43Z From T291's round (06:43Z), on enter-scale, for the zoom as part of the column's entrance:
+  - enter-scale and exit-scale now start from and end at 96%, the value chosen here, at bb4fbdfe on kit/t291-enter-scale; not on main yet.
+  - A correction to this log's 06:3xZ entry, which said enter-scale starts from 85%: that is what the code asked for, but it drew 90%, since the renderer holds a transition's scale at 0.9 or more (measured by T291's round).
+  - The scale turns about the element's transformOrigin, so the column can keep growing from its top.
+  - This round takes it from main once it has landed, with a native build, not from that branch. Still waiting on the owner's answer to iteration 6.
+- 2026-12-23T11:00Z The owner, 2026-12-23, 11:00Z, on iteration 6's question of which motion:
+  - "Yes, let's use the standard motion."
+  - Next: the standard becomes the column's motion, on the latest main, with its classes in place of the numbers where they can serve. The bar was not answered; it is asked again with the next iteration.
+- 2026-12-23T11:05Z Round 3, iteration 7 (066a4742, pushed with [skip ci]; the merge of main is 42f09164):
+  - The column on the standard motion by its classes: motion-move and motion-move-out on the edge, motion-appear and motion-appear-out on the zoom, motion-appear on the blur fade. CROP_MOTION, its numbers, the earlier spring and the three sliders are removed.
+  - The framework's resolver gives those class lists 0.4, 0.3, 0.25, 0.2 and 0.25 s with no bounce and no issue: the values the owner tried in iteration 6.
+  - The native module is the one main's workflow made: no compile on the Mac, 15 s for the 10 entries, 0 failed.
+  - Against iteration 6's pictures, in the three compared, only the Files window's sidebar differs (4 pt higher, a change of the library's on main); the bar and the column are the same.
+  - The 40 ms stay on a timer until T744 is on main.
+  - Waiting on the remote machine for the motion's measurement (run 20261223-110344-879a, sixth in the queue at 11:05Z); not waited for.
+  - For the checks, once the design is right: behaviour.py reads CROP_MOTION from desktop.tsx, which is gone, so the edge's duration must come from the standard's tokens; the column's width there is 360, now 392; and docs/motion.md's table still lists the column at 0.45 s.
+- 2026-12-23T11:18Z The column on the standard motion by its classes, measured (remote run 20261223-110344-879a at 066a4742, two openings and two closings, software rendering). The same motion as iteration 6's standard choice, within about 15 ms:
+  - Edge, 98% of its way: 418 and 429 ms opening, 358 and 364 ms closing (iteration 6: 419 to 423, 348 to 351).
+  - Zoom: 304 and 306 ms opening, 268 and 271 ms closing. Fade: 250 and 259 ms opening, 298 and 303 ms closing.
+  - The edge's last steps are 0.016 to 0.031 pt: no visible stop.
+  - The "before" for T744: the fade's first frame 91 and 115 ms after the edge's, against 40 asked; from the press to the edge's first moved frame, 104 and 111 ms opening, 133 and 135 ms closing (the test's own click included).
+- 2026-12-23T11:22Z The owner spoke of the column in T291's thread, 2026-12-23, 11:20Z: "1. Notification column: the agent working on it already picked the standard spring. Coordinate with it. I believe the delay and maybe other values to be lower."
+  - Settled with the owner in this thread so far: the delay at 40 ms (04:47Z, it was 60) and the standard motion (11:00Z). No other value was settled lower.
+  - The delay is still drawn at 91 to 115 ms, not 40, until T744 lands.
+  - No value is changed on this remark: it can mean "lower than T291's list" or "lower than now", so the owner is asked in this thread.
+- 2026-12-23T11:37Z T744, the delay of an entrance, is pushed as kit/t744-entrance-delay (02a02aa6d); its run is under way and it is not on main yet.
+  - For the column: enter-delay-40 beside the content's motion and enter classes, and the timer goes.
+  - Its author measured the fade 39 to 40 ms after the edge with the app's thread busy for 120 ms, against 114 to 115 ms by a timer. To be measured again on the column itself.
+  - The branch waits for it on main; nothing changed here.
+- 2026-12-23T12:23Z T744 is on main (d8d15cb4c). Merging main into the branch and taking the timer out of the column.
+- 2026-12-23T12:26Z The column takes the entrance's delay (86c44296c, pushed, no run): enter-delay-40 beside motion-appear, enter-scale, exit-scale and blur-fade, on one element. Its timers and their state are gone.
+  - main is merged; the native module was ready-made, nothing compiled on the Mac. Type-check clean, 10 entries rendered with 0 failed; two pictures looked at, right at rest.
+  - Leaving, the zoom now takes 0.25 s like the fade; it took 0.2 s when it was an element of its own.
+  - Measuring on the remote machine: the edge to the fade, the press to the edge, the panel staying under the area as it leaves, and reopening partway.
+- 2026-12-23T12:26Z Waiting on the remote machine: the measurement is tenth in its line.
+- 2026-12-23T12:27Z From T291: once its adoption (kit/t291-adopt) is on main, an element with no spring class appears in 0.25 s and leaves in 0.2 s by default, an entrance's delay included.
+  - Then motion-appear goes from the column's panel, and its content leaves in 0.2 s again. Nothing else of that element is animated: its size and place change only with the screen or a switch, and may land at once.
+  - Not before: main's default is still 0.15 and 0.12 s.
+- 2026-12-23T13:01Z From the coordinator: the menu bar's Wi-Fi icon is in the icon set on main (dd8f95933, T676).
+  - At the next merge of main, the branch drops its copy of the Wi-Fi fan in barGlyphs.ts and takes the set's, in the bar and on the Wi-Fi tile.
+  - The battery glyph is not part of that change, so its copy stays for now.
+  - Planned as one merge with T291's adoption (the exit at 0.2 s), when that is on main.
+- 2026-12-23T13:01Z Correction to the entry above: the Wi-Fi icon's commit is dd8f9593d, not dd8f95933.
+- 2026-12-23T13:11Z The column with the entrance's own delay, measured frame by frame on the remote machine (86c44296c, run passed), two openings and two closings.
+  - The content's first frame: 36 and 38 ms after the edge's, for 40 asked. With the timer it was 91 and 115.
+  - Press to the edge's first moved frame: 115 and 110 ms opening, 141 and 124 closing. Before: 104 and 111, 133 and 135. So mounting the content with the edge did not visibly delay it; two samples each.
+  - 98% of the way, opening: edge 442 and 440 ms, content 278 and 280. Closing: edge 377 and 364, content 338 and 326.
+  - Before, closing: zoom 268 and 271, fade 298 and 303. Part of the rest is this run, which was a frame or so slower throughout (the edge was 418 and 429, 358 and 364).
+  - The edge's last steps are 0.016 to 0.031 pt: no visible stop.
+  - Not checked on the column: the panel staying under the desktop as it leaves, and reopening partway. Both presses of the test came too late: the content had already faded out.
+  - For the first, the renderer's own test says a leaving first child stays under later siblings. For the second, T744's author measured it, with no jump.
+  - The script is corrected; both are read in the next run, after T291's adoption is merged.
+- 2026-12-23T13:28Z T291's adoption is on main (acb17735). Merging main: the 0.2 s exit, the Wi-Fi icon from the set, then the two missing checks.
+- 2026-12-23T13:30Z main is merged with T291's adoption, and the edits are made; not pushed yet.
+  - The column's panel names no motion of its own any more: 0.25 s in and 0.2 s out are what the framework plays by default.
+  - Wi-Fi comes from the icon set, in the bar and on the tile; the copy is gone. The battery's stays (batteryGlyph.ts).
+  - Type-check clean.
+  - Waiting for the native module of main's newest Rust, landed at 13:25Z, which the workflow has not kept yet. No compile on the Mac. The branch is pushed once it is there, so that the owner's preview opens without a build.
+- 2026-12-23T13:34Z Pushed c24093ad9, no run: the 0.2 s exit and the icon set's Wi-Fi.
+  - The native module came from main's workflow; nothing compiled on the Mac.
+  - Rendered: 10 entries and the Control Center's, 0 failed. Nine are byte for byte the pictures already looked at, so the set's Wi-Fi is the same drawing as the copy; the tenth differs in its corrected caption only.
+  - The measurement with the two missing checks is in the remote machine's line, thirteenth.
+- 2026-12-23T14:26Z The column on the framework's defaults, measured on the remote machine (c24093ad9, run passed), two openings and two closings. The two missing checks are done.
+  - Reopened partway through closing: no jump. The desktop's edge had come back to 1381 of 1440 and turned around from there. The content had faded to 0.05 and rose again from there, its size with it (0.96 back to 1). It did not wait the 40 ms again.
+  - The column stays under the desktop as it leaves: two pictures partway, looked at. The desktop's edge, at 1091 and 1098, cuts across the tiles, and nothing of the column is drawn over it.
+  - The content's first frame: 31 and 32 ms after the edge's, for 40 asked (36 and 38 in the run before): within a frame.
+  - 98% of the way, opening: edge 435 and 424 ms, content 262 and 290. Closing: edge 328 and 326, content 248 and 251 (338 and 326 before the 0.2 s exit).
+  - Press to the edge's first moved frame: 123 and 104 ms opening, 134 and 125 closing. As before.
+  - The edge's last steps are 0.016 to 0.047 pt: no visible stop.
+  - For the checks, when they are rewritten: the test app shows every notice's controls all the time (noticeControls "always"); the design, and the owner's entries, show them on hover. The test app should follow the design.
+- 2026-12-23T14:27Z The owner in the thread, 2026-12-23, 14:27Z:
+  - "Can we have a softer blur for the notification hover state."
+  - "The enter exit animations in the black panel are not the standard animations."
+  - "The notifcation entrance on desktop is not the standard entrance/exit animation."
+  - Ninth iteration started.
+- 2026-12-23T14:35Z Ninth iteration posted (1f9337afe, pushed, no run).
+  - The text's fade beside the actions: 72 pt, it was 24 (the header's, under the close control: 48, it was 24). The older color ramp is removed.
+  - Notices in the column: enter-scale and exit-scale on the framework's defaults; what they push follows on motion-resize. What is there when the panel opens has no entrance of its own; it comes in with the panel.
+  - The panel's content: blur-fade removed from the default, kept on the Motion switch.
+  - Banners: the same, growing from their top end corner.
+  - Type-check clean; 10 entries rendered, 0 failed. At rest nothing moved: only the hover pictures and the switches differ from before.
+  - Not measured: the remote machine refuses new runs, 14 GB free where a run needs 15. To be tried again.
+  - Known limit: with notifications first (not the default), the controls under the list jump instead of following, so that the level bars do not trail the pointer.
+- 2026-12-23T14:51Z On it again after the sessions were stopped. The branch is as it was: 1f9337afe, pushed, nothing uncommitted.
+  - The measurement of the notices and banners is started on the build machine, which has room again; third in line.
+  - The coordinator, on the two open points: Appear has no blur, as in this iteration, and kit/design/motion.md follows; a cleared notification leaves in place. With notifications first, the controls that jump stay as they are.
+  - No checks, workflow run or records before the owner says the design is right.
+- 2026-12-23T15:00Z The notices and banners of the ninth iteration, measured frame by frame on the build machine (1f9337afe, run passed).
+  - In the panel, right: a notice comes in 0.2 s and leaves in 0.18 (95% of the way), from or to 96% of its size; what it pushes follows in 0.25 s; nothing passes its end. When the panel opens, its notices come in with it and have no second entrance. Looked at partway: the cleared one fades under the next.
+  - Clear All: "No Notifications" comes in over the notices as they fade, for under a fifth of a second. Left so.
+  - Banners, a fault found in a picture taken partway: the first banner came in from the edge of the screen (at x 1325 after 50 ms; its place is 1072). My numbers had read only the vertical place. Their area had no width while empty, and its width grew on the motion.
+  - Fixed: the area keeps the width of a banner. Pictures at rest unchanged. Being measured on the entry itself, with and without the fix.
+- 2026-12-23T15:24Z The banners, measured on the entry itself with and without the fix (6520b100d, build machine, run passed).
+  - Without it: the first banner came in from x 1441 to its place at 1072, and the last one left to 1432. The cause was the one supposed: the empty area's width.
+  - With it: both stay in place. The 14 pt left are the 4% of growth, from the top end corner.
+  - A banner comes in 0.2 s and leaves in 0.19 (95% of the way); a second one pushes the first down in 0.26 s; nothing passes its end.
+  - Nothing is left to do before the owner answers in the thread.
+- 2026-12-23T15:26Z For the landing, asked by T291's agent: one line on motion in the commit that lands the banners' fix.
+  - The rule: a container sized by its content, on motion-resize, grows its width from 0 when it was empty, and carries its first child in with it. Give it a width of its own.
+  - Asked for in kit/design/motion.md. An app's author reads kit/docs/motion.md ("Writing it"), so it goes there too, in one sentence.
+  - Not written yet: it waits, with the checks and the records, for the owner's answer.

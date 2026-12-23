@@ -107,6 +107,11 @@ with the same fields.
 - **One process, one piece.** What a crash takes down is the process, and our compositor restarts
   a shell process as a whole, so pieces that must not fail together are separate apps: the
   background, the menu bar, the dock, the notifications and the launcher are five processes.
+- **A piece that ends is started again** (T809): after 100 ms, then after twice as long each time
+  it ends again, 30 s at most, and it is never given up. After a run of a minute the wait starts
+  over. An error that nothing catches (in a timer, a promise, a socket's callback) ends the
+  piece's JavaScript thread, and with it the process, with status 1; the last line in the log is
+  `kit: the app's JavaScript thread has stopped …`, after the error itself.
 - **The inspect interface** of a shell app answers `tree` with a `shell` root and one
   `shellSurface` node per surface: its id and label the surface's name, its value its level, its
   bounds its laid-out size, and among its states `opening` from the moment it is asked for, then
@@ -261,6 +266,10 @@ Declared once, in the `kit` section of the app's `package.json`:
   `.Devel`, so that a development copy is never taken for the installed app.
 - **`name`**: the app's name as people read it, and the window's title unless `KIT_TITLE` says
   otherwise.
+- **`summary`**, **`description`**, **`icon`**: one line that says what the app does, a few
+  sentences for its page in a store, and the path of its icon in the app's folder, one square SVG
+  drawing. A package needs all three (`kit-react package`,
+  [making-an-app.md](making-an-app.md#packaging-it)); nothing else reads them yet.
 - **`hasWindow`**: `false` for a piece of the desktop; the default is `true`.
 - **`minSize`**: for an app with a window, the smallest its window may be made, `[width, height]`
   in points, two whole numbers from 1 to 10000 (`"minSize": [840, 420]`). `kit-react start` and

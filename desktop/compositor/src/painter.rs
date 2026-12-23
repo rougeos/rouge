@@ -10,27 +10,35 @@
 //!   protocol error); a bind by another client replaces the painter, whose
 //!   open questions are dropped and whose requests are ignored from then on.
 //! - **A violation is a protocol error** (the codes in the XML): one log
-//!   line and the client is gone. The shell's restart rule (three in 60 s,
-//!   then left stopped) bounds a painter that keeps doing it. Not
+//!   line and the client is gone. The shell's restart rule (a longer wait
+//!   each time, up to 30 s) bounds a painter that keeps doing it. Not
 //!   violations: `failed`, and an answer to a question already closed
 //!   (dropped).
-//! - **Only pictures complete a set.** A coming set replaces the shown one
-//!   when every piece shown has come as a picture; a `failed`, a question
-//!   past `ASK_TIMEOUT`, or no room in the store abandons it. While a set
-//!   is coming nothing is asked for the shown one. Each hello closes every
-//!   open question.
+//! - **A set comes in at once**, when every piece shown is answered for it:
+//!   as a picture, or refused (a `failed`, a question past `ASK_TIMEOUT`,
+//!   or no room in the store). A refused piece is drawn by the fallback and
+//!   not asked of that painter again for that set, so that one piece never
+//!   takes the others away (T867). A set of which nothing could be painted
+//!   does not replace a shown one. While a set is coming nothing is asked
+//!   for the shown one. Each hello closes every open question.
+//! - **A late picture is used** when it comes: its question is over for the
+//!   set and for the bounds, not for the painter.
 //! - **Wanted means on screen**: rebuilt at each frame from what it draws.
-//! - Bounds: `OUTSTANDING_MAX` open questions, one timer for them; a piece's
-//!   size checked against its kind's bound, the size asked, its format,
-//!   stride and offset against the pool, before a byte is read; the copy
-//!   made with raw copies into memory allocated before the pool is touched;
+//! - Bounds: `OUTSTANDING_MAX` open questions, one timer for them, at most
+//!   `TITLES_MAX` of them titles (the only pieces an app can change without
+//!   end); one that nobody wants any more counts until it is answered or its
+//!   time is over, since the painter still paints it; what has waited
+//!   longest is asked first. A piece's size checked against its kind's
+//!   bound, the size asked, its format, stride and offset against the pool,
+//!   before a byte is read; the copy made with raw copies into memory
+//!   allocated before the pool is touched;
 //!   the store capped (`STORE_MAX`, its worst case below), pieces not shown
 //!   dropped first; strings from the client escaped then cut when logged.
 //!
 //! Not handled: big-endian machines; a serial that wraps around 2^32.
 
 use std::{
-    collections::{HashMap, HashSet, VecDeque},
+    collections::{BTreeMap, HashMap, VecDeque},
     time::{Duration, Instant},
 };
 
@@ -83,17 +91,24 @@ pub const TEXT_MAX: usize = 512;
 const LOGGED_MAX: usize = 256;
 /// Questions open at once.
 const OUTSTANDING_MAX: usize = 32;
+/// Titles among them: an app that changes its title at every frame leaves
+/// the rest to everything else.
+const TITLES_MAX: usize = OUTSTANDING_MAX / 2;
+/// Late questions whose answer is still used, the newest.
+const LATE_MAX: usize = OUTSTANDING_MAX;
 /// How long a question stays open (the check shortens it).
 pub const ASK_TIMEOUT: Duration = Duration::from_secs(5);
 /// Hellos allowed in `HELLO_WINDOW`.
 const HELLOS_MAX: usize = 4;
 const HELLO_WINDOW: Duration = Duration::from_secs(10);
-/// Pieces shown at once (more are drawn by the fallback).
+/// Pieces shown at once. More are drawn by the fallback: the windows
+/// furthest behind first (frames.rs, `frames_prepare`).
 pub const WANTED_MAX: usize = 48;
 /// The largest shadow piece, in pixels a side (the protocol's bound): the
-/// design's reach at scale 2 fits a radius up to 23 points (489 pixels at
-/// 18, a kit app's); a larger radius at that scale, or a larger scale, has
-/// the shadow made in code (frames.rs).
+/// design's reach at scale 2 fits every radius (329 pixels at 18, a kit
+/// app's, whose corners run 23 points), at scale 3 one up to 20 points; a
+/// larger radius there, or a larger scale, has the shadow made in code
+/// (frames.rs, `shadow_key`).
 pub const SHADOW_SIDE_MAX: u32 = 512;
 /// The largest piece but the spinner's sheet, in bytes: a shadow of 512x512
 /// or a title of 2048x128.
@@ -108,6 +123,8 @@ const SPINNER_MAX: usize = 1012 * 1012 * 4;
 const STORE_MAX: usize = 2 * (WANTED_MAX * PIECE_MAX + SPINNER_MAX);
 /// Pieces stored, both sets together.
 const STORED_MAX: usize = 4 * WANTED_MAX;
+/// Refusals remembered, a set.
+const REFUSED_MAX: usize = 4 * WANTED_MAX;
 /// The fallback pictures kept, in bytes.
 const FALLBACK_MAX: usize = 4 * 1024 * 1024;
 /// The largest corner radius, in points.
@@ -282,14 +299,43 @@ struct Set {
     pieces: HashMap<Key, Piece>,
     /// The bytes its pieces hold, kept as they come and go.
     bytes: usize,
+    /// The pieces its painter did not paint, or not in time, oldest first:
+    /// not asked of it again. At most `REFUSED_MAX`.
+    refused: Vec<Key>,
 }
 
 impl Set {
     fn new(name: String) -> Set {
-        Set { name, pieces: HashMap::new(), bytes: 0 }
+        Set { name, pieces: HashMap::new(), bytes: 0, refused: Vec::new() }
+    }
+
+    /// Whether nothing is to be asked for a piece: it is here, or refused.
+    fn is_answered(&self, key: &Key) -> bool {
+        self.pieces.contains_key(key) || self.refused.contains(key)
+    }
+
+    /// Remember that a piece is not painted. Past the bound the oldest that
+    /// is not shown is forgotten (`wanted` is under the bound).
+    fn refuse(&mut self, key: Key, wanted: &[Key]) {
+        if self.refused.contains(&key) {
+            return;
+        }
+        if self.refused.len() >= REFUSED_MAX {
+            let oldest = self.refused.iter().position(|k| !wanted.contains(k)).unwrap_or(0);
+            self.refused.remove(oldest);
+        }
+        self.refused.push(key);
+    }
+
+    /// Whether the set may take the place of `shown`: every piece wanted is
+    /// answered, and at least one of them is a picture unless there is
+    /// nothing to lose.
+    fn is_ready(&self, wanted: &[Key], shown: Option<&Set>) -> bool {
+        wanted.iter().all(|k| self.is_answered(k)) && (shown.is_none() || wanted.is_empty() || wanted.iter().any(|k| self.pieces.contains_key(k)))
     }
 
     fn insert(&mut self, key: Key, piece: Piece) {
+        self.refused.retain(|k| *k != key);
         self.bytes += piece.bytes;
         if let Some(old) = self.pieces.insert(key, piece) {
             self.bytes -= old.bytes;
@@ -376,17 +422,22 @@ pub struct Painter {
     coming: Option<Set>,
     /// The open questions, by serial; all for the set the link paints.
     asks: HashMap<u32, Ask>,
+    /// The questions past their time, by serial: refused for the set, but a
+    /// picture that still comes is used.
+    late: BTreeMap<u32, Key>,
     /// The last serial given (a serial above it was never asked).
     issued: u32,
     timer: Option<RegistrationToken>,
     pub ask_timeout: Duration,
+    /// The store's bound in bytes (`STORE_MAX`; the check lowers it).
+    pub store_max: usize,
     /// The pieces shown at the last frame, and the ones being gathered for
     /// the next.
     wanted: Vec<Key>,
     seen: Vec<Key>,
-    /// Pieces of the shown set its painter could not paint: not asked
-    /// again while shown, or until another painter binds.
-    failed: HashSet<Key>,
+    /// The pieces wanted, the one that has been for longest first: the
+    /// order they are asked in.
+    queue: Vec<Key>,
     tick: u64,
     fallback: HashMap<Key, MemoryRenderBuffer>,
     fallback_bytes: usize,
@@ -414,12 +465,14 @@ impl Painter {
             current: None,
             coming: None,
             asks: HashMap::new(),
+            late: BTreeMap::new(),
             issued: 0,
             timer: None,
             ask_timeout: ASK_TIMEOUT,
+            store_max: STORE_MAX,
             wanted: Vec::new(),
             seen: Vec::new(),
-            failed: HashSet::new(),
+            queue: Vec::new(),
             tick: 0,
             fallback: HashMap::new(),
             fallback_bytes: 0,
@@ -492,20 +545,73 @@ impl Painter {
 
     /// Make room for one piece of `bytes` (`make_room`).
     fn make_room(&mut self, bytes: usize) -> bool {
-        make_room(&mut self.current, &mut self.coming, &self.wanted, bytes)
+        make_room(&mut self.current, &mut self.coming, &self.wanted, bytes, self.store_max)
     }
+
+    /// A piece the painter does not paint: the fallback is drawn, and it is
+    /// not asked again for the set being painted.
+    fn refuse(&mut self, key: Key) {
+        let wanted = std::mem::take(&mut self.wanted);
+        if let Some(s) = self.painting() {
+            s.refuse(key, &wanted);
+        }
+        self.wanted = wanted;
+    }
+
+    /// Close every question. Those that were late are asked again: their
+    /// answers are dropped from now on.
+    fn close_asks(&mut self) {
+        self.asks.clear();
+        for key in std::mem::take(&mut self.late).into_values() {
+            for s in [&mut self.current, &mut self.coming].into_iter().flatten() {
+                s.refused.retain(|k| *k != key);
+            }
+        }
+    }
+}
+
+/// `queue` for what is wanted now: what it already held keeps its order,
+/// and what is new comes after it, in the order of `wanted`.
+fn requeue(queue: &mut Vec<Key>, wanted: &[Key]) {
+    queue.retain(|k| wanted.contains(k));
+    for k in wanted {
+        if !queue.contains(k) {
+            queue.push(k.clone());
+        }
+    }
+}
+
+/// What to ask next of the pieces `missing`, in their order: none that is
+/// open already, and within the bounds on the open questions (`open`: their
+/// keys).
+fn to_ask(missing: Vec<Key>, open: &[&Key]) -> Vec<Key> {
+    let mut titles = open.iter().filter(|k| k.kind == TITLE).count();
+    let mut room = OUTSTANDING_MAX.saturating_sub(open.len());
+    let mut ask = Vec::new();
+    for k in missing {
+        if room == 0 {
+            break;
+        }
+        if open.contains(&&k) || (k.kind == TITLE && titles >= TITLES_MAX) {
+            continue;
+        }
+        titles += usize::from(k.kind == TITLE);
+        room -= 1;
+        ask.push(k);
+    }
+    ask
 }
 
 /// Make room in the two sets for one piece of `bytes`: pieces not shown
 /// (not in `wanted`) go first, oldest first, from both sets, until the
-/// store's bytes and count are within `STORE_MAX` and `STORED_MAX`. False
+/// store's bytes and count are within `store_max` and `STORED_MAX`. False
 /// if there is no room even so (what is shown is never evicted).
-fn make_room(current: &mut Option<Set>, coming: &mut Option<Set>, wanted: &[Key], bytes: usize) -> bool {
+fn make_room(current: &mut Option<Set>, coming: &mut Option<Set>, wanted: &[Key], bytes: usize, store_max: usize) -> bool {
     loop {
         let sets = || current.iter().chain(coming.iter());
         let total: usize = sets().map(|s| s.bytes).sum();
         let count: usize = sets().map(|s| s.pieces.len()).sum();
-        if total + bytes <= STORE_MAX && count < STORED_MAX {
+        if total + bytes <= store_max && count < STORED_MAX {
             return true;
         }
         let victim = [&*current, &*coming]
@@ -539,15 +645,18 @@ pub fn fallback_px(key: &Key) -> Option<Vec<u8>> {
         return None;
     }
     let (w, h) = (key.width as usize, key.height as usize);
-    // Inactive is paler, so that with no painter a person can still tell
-    // which window has the keyboard; a pressed button is darker.
-    let v: u8 = match (key.kind, key.state) {
-        (BUTTON, s) if s % 4 == 2 => 0x50,
-        (BUTTON, s) if s % 4 == 3 => 0xc0,
-        (BUTTON, _) => 0x80,
-        (_, 0) => 0xd8,
-        _ => 0xf0,
+    // Inactive is closer to the ground (paler in light, darker in dark), so
+    // that with no painter a person can still tell which window has the
+    // keyboard; a pressed button is darker. In the window's own appearance:
+    // a dark window never has a white bar or button (T812).
+    let (light, dark): (u8, u8) = match (key.kind, key.state) {
+        (BUTTON, s) if s % 4 == 2 => (0x50, 0x60),
+        (BUTTON, s) if s % 4 == 3 => (0xc0, 0x48),
+        (BUTTON, _) => (0x80, 0x90),
+        (_, 0) => (0xd8, 0x38),
+        _ => (0xf0, 0x26),
     };
+    let v = if key.appearance == Appearance::Dark { dark } else { light };
     let grey = [v, v, v, 0xff];
     let mut px = vec![0u8; w * h * 4];
     if key.kind == BUTTON {
@@ -616,8 +725,7 @@ impl Comp {
         let p = &mut self.painter;
         if p.seen != p.wanted {
             p.wanted = std::mem::take(&mut p.seen);
-            let wanted = &p.wanted;
-            p.failed.retain(|k| wanted.contains(k));
+            requeue(&mut p.queue, &p.wanted);
             self.painter_maybe_switch();
             self.painter_pump();
         }
@@ -627,19 +735,13 @@ impl Comp {
     fn painter_pump(&mut self) {
         let p = &mut self.painter;
         let Some(res) = p.link.as_ref().map(|l| l.res.clone()) else { return };
-        let is_current = p.coming.is_none();
-        let failed = if is_current { p.failed.clone() } else { HashSet::new() };
-        let wanted = p.wanted.clone();
+        let queue = p.queue.clone();
         let Some(set) = p.painting() else { return };
-        let missing: Vec<Key> = wanted.into_iter().filter(|k| !set.pieces.contains_key(k) && !failed.contains(k)).collect();
+        let missing: Vec<Key> = queue.into_iter().filter(|k| !set.is_answered(k)).collect();
+        let open: Vec<&Key> = p.asks.values().map(|a| &a.key).collect();
+        let next = to_ask(missing, &open);
         let mut sent = false;
-        for k in missing {
-            if p.asks.len() >= OUTSTANDING_MAX {
-                break;
-            }
-            if p.asks.values().any(|a| a.key == k) {
-                continue;
-            }
+        for k in next {
             let Ok(kind) = Kind::try_from(k.kind) else { continue };
             // Serials wrap after 2^32 questions: not handled.
             p.issued = p.issued.wrapping_add(1);
@@ -668,16 +770,22 @@ impl Comp {
         let limit = self.painter.ask_timeout;
         let late: Vec<u32> = self.painter.asks.iter().filter(|(_, a)| now.duration_since(a.at) >= limit).map(|(s, _)| *s).collect();
         if !late.is_empty() {
-            if self.painter.coming.is_some() {
-                self.painter_abandon("a question was not answered in time");
-            } else {
-                for s in &late {
-                    if let Some(a) = self.painter.asks.remove(s) {
-                        self.painter.failed.insert(a.key);
-                    }
+            let mut told = 0;
+            for s in late {
+                let p = &mut self.painter;
+                // One that nobody wants any more is only closed.
+                let Some(a) = p.asks.remove(&s).filter(|a| p.wanted.contains(&a.key)) else { continue };
+                p.refuse(a.key.clone());
+                p.late.insert(s, a.key);
+                if p.late.len() > LATE_MAX {
+                    p.late.pop_first();
                 }
-                tracing::warn!("painter: {} questions were not answered in time; their fallback is drawn", late.len());
+                told += 1;
             }
+            if told > 0 {
+                tracing::warn!("painter: {told} questions were not answered in time; their fallback is drawn until they are");
+            }
+            self.painter_maybe_switch();
             self.painter_pump();
         }
         match self.painter.asks.values().map(|a| a.at).min() {
@@ -689,27 +797,17 @@ impl Comp {
         }
     }
 
-    /// Give up the coming set; the shown one stays.
-    fn painter_abandon(&mut self, why: &str) {
-        let Some(c) = self.painter.coming.take() else { return };
-        self.painter.asks.clear();
-        let keep = self.painter.current.as_ref().map_or("the fallback".to_string(), |c| format!("set `{}`", c.name));
-        tracing::warn!("painter: set `{}` abandoned ({why}); keeping {keep}", c.name);
-    }
-
-    /// Switch to the coming set if every piece shown has come as a picture.
+    /// Switch to the coming set if every piece shown is answered for it
+    /// (`Set::is_ready`).
     fn painter_maybe_switch(&mut self) {
         let p = &mut self.painter;
-        let Some(c) = p.coming.as_ref() else { return };
-        if !p.wanted.iter().all(|k| c.pieces.contains_key(k)) {
-            return;
-        }
-        let c = p.coming.take().unwrap();
+        let Some(c) = p.coming.take_if(|c| c.is_ready(&p.wanted, p.current.as_ref())) else { return };
         let (name, n) = (c.name.clone(), c.pieces.len());
+        let refused = p.wanted.iter().filter(|k| !c.pieces.contains_key(*k)).count();
         let old = p.current.replace(c);
-        p.failed.clear();
         tracing::info!(
-            "painter: switched to set `{name}` ({n} pieces){}",
+            "painter: switched to set `{name}` ({n} pieces{}){}",
+            if refused > 0 { format!(", {refused} drawn by the fallback") } else { String::new() },
             old.map_or(String::new(), |o| format!("; set `{}` dropped", o.name))
         );
         self.schedule_redraw();
@@ -719,12 +817,14 @@ impl Comp {
     fn painter_link_gone(&mut self) {
         let who = self.painter_who();
         self.painter.link = None;
-        self.painter.asks.clear();
-        self.painter.failed.clear();
-        if self.painter.coming.is_some() {
-            self.painter_abandon("its painter is gone");
+        self.painter.close_asks();
+        if let Some(c) = self.painter.coming.take() {
+            let keep = self.painter.current.as_ref().map_or("the fallback".to_string(), |c| format!("set `{}`", c.name));
+            tracing::warn!("painter: set `{}` abandoned (its painter is gone); keeping {keep}", c.name);
         }
-        if let Some(c) = &self.painter.current {
+        // The next painter may paint what this one could not.
+        if let Some(c) = &mut self.painter.current {
+            c.refused.clear();
             tracing::info!("painter: {who} is gone; set `{}` stays shown", c.name);
         }
     }
@@ -771,7 +871,7 @@ impl Comp {
         link.set = Some(set.clone());
         let who = self.painter_who();
         let p = &mut self.painter;
-        p.asks.clear();
+        p.close_asks();
         if p.current.as_ref().is_some_and(|c| c.name == set) {
             if let Some(c) = p.coming.take() {
                 tracing::info!("painter: set `{}` cancelled: {who} named the set shown, `{set}`", c.name);
@@ -788,30 +888,29 @@ impl Comp {
         self.painter_pump();
     }
 
-    /// The open question a reply answers, if it is one. A serial never
-    /// asked of this link is a violation (Err); one asked of it and already
-    /// closed (timed out, replaced by a hello, or answered) is dropped (None).
-    fn painter_ask(&mut self, serial: u32) -> Result<Option<Ask>, Violation> {
+    /// The piece a reply answers, if its question is open or only late. A
+    /// serial never asked of this link is a violation (Err); one asked of it
+    /// and already closed (by a hello or an answer, or late when nobody
+    /// wanted it) is dropped (None).
+    fn painter_ask(&mut self, serial: u32) -> Result<Option<Key>, Violation> {
         let first = self.painter.link.as_ref().map_or(u32::MAX, |l| l.first);
         if serial == 0 || serial < first || serial > self.painter.issued {
             return Err(Violation(Error::Unasked, "a serial never asked of this painter"));
         }
-        Ok(self.painter.asks.remove(&serial))
+        let p = &mut self.painter;
+        Ok(p.asks.remove(&serial).map(|a| a.key).or_else(|| p.late.remove(&serial)))
     }
 
     fn painter_failed(&mut self, res: &RougePainterManagerV1, serial: u32, reason: &str) {
-        let ask = match self.painter_ask(serial) {
+        let key = match self.painter_ask(serial) {
             Err(v) => return self.painter_violation(res, v),
             Ok(None) => return,
-            Ok(Some(a)) => a,
+            Ok(Some(k)) => k,
         };
         let who = self.painter_who();
         tracing::warn!("painter: {who} could not paint serial {serial}: {}", logged(reason));
-        if self.painter.coming.is_some() {
-            self.painter_abandon("its painter could not paint a piece");
-        } else {
-            self.painter.failed.insert(ask.key);
-        }
+        self.painter.refuse(key);
+        self.painter_maybe_switch();
         self.painter_pump();
     }
 
@@ -825,8 +924,7 @@ impl Comp {
     }
 
     fn painter_take_piece(&mut self, serial: u32, buffer: &WlBuffer, a: i32, b: i32) -> Result<(), Violation> {
-        let Some(ask) = self.painter_ask(serial)? else { return Ok(()) };
-        let key = ask.key;
+        let Some(key) = self.painter_ask(serial)? else { return Ok(()) };
         if !key.numbers_ok(a, b) {
             return Err(Violation(Error::BadNumbers, "a or b out of range for the piece's kind"));
         }
@@ -838,11 +936,9 @@ impl Comp {
         let mut px = vec![0u8; bytes];
         copy(buffer, &key, &mut px)?;
         if !self.painter.make_room(bytes) {
-            if self.painter.coming.is_some() {
-                self.painter_abandon("the store cannot hold it");
-            } else {
-                self.painter.failed.insert(key);
-            }
+            tracing::warn!("painter: no room for a piece of {bytes} bytes; its fallback is drawn");
+            self.painter.refuse(key);
+            self.painter_maybe_switch();
             self.painter_pump();
             return Ok(());
         }
@@ -996,11 +1092,6 @@ impl GlobalDispatch2<RougePainterManagerV1, Comp> for PainterGlobal {
         let res = init.init(res, PainterData);
         state.painter_bind(client, res);
     }
-
-    /// The shell's processes only.
-    fn can_view(&self, client: &Client) -> bool {
-        crate::shell::is_shell(client)
-    }
 }
 
 impl Dispatch2<RougePainterManagerV1, Comp> for PainterData {
@@ -1073,6 +1164,69 @@ mod tests {
         assert_eq!(s.bytes, 16);
     }
 
+    fn title(text: &str) -> Key {
+        Key::new(TITLE, 0, 40, 10, 120, Appearance::Light, text).unwrap()
+    }
+
+    fn button(state: u32) -> Key {
+        Key::new(BUTTON, state, 20, 20, 120, Appearance::Light, "").unwrap()
+    }
+
+    /// T867: a refused piece is an answer; a set comes in with every piece
+    /// answered, and over a shown one only with something painted.
+    #[test]
+    fn set_is_ready_with_refusals() {
+        let piece = || Piece { buf: None, px: None, a: 0, b: 0, number: 0, bytes: 4, used: 0 };
+        let (one, two) = (button(0), button(4));
+        let wanted = vec![one.clone(), two.clone()];
+        let shown = Set::new("a".into());
+        let mut s = Set::new("b".into());
+        assert!(s.is_ready(&[], Some(&shown)), "nothing is wanted");
+        assert!(!s.is_ready(&wanted, None));
+        s.refuse(one.clone(), &wanted);
+        assert!(!s.is_ready(&wanted, None), "one is still open");
+        s.refuse(two.clone(), &wanted);
+        assert!(s.is_ready(&wanted, None) && !s.is_ready(&wanted, Some(&shown)), "nothing is painted");
+        // The second comes late.
+        s.insert(two.clone(), piece());
+        assert!(s.is_ready(&wanted, Some(&shown)) && s.refused == [one]);
+    }
+
+    #[test]
+    fn refusals_are_bounded() {
+        let wanted = vec![title("shown")];
+        let mut s = Set::new("a".into());
+        s.refuse(wanted[0].clone(), &wanted);
+        for i in 0..3 * REFUSED_MAX {
+            s.refuse(title(&i.to_string()), &wanted);
+            s.refuse(title(&i.to_string()), &wanted);
+        }
+        assert_eq!(s.refused.len(), REFUSED_MAX);
+        assert!(s.is_answered(&wanted[0]), "what is shown is remembered");
+        assert!(!s.is_answered(&title("0")) && s.is_answered(&title(&(3 * REFUSED_MAX - 1).to_string())), "the oldest goes first");
+    }
+
+    #[test]
+    fn titles_leave_room_and_the_longest_wait_is_first() {
+        let titles: Vec<Key> = (0..40).map(|i| title(&i.to_string())).collect();
+        let mut wanted = titles.clone();
+        wanted.push(button(0));
+        let ask = to_ask(wanted.clone(), &[]);
+        assert_eq!(ask.len(), TITLES_MAX + 1);
+        assert_eq!(ask.last(), Some(&button(0)));
+        // They stay open while others are wanted: no more titles, the rest goes on.
+        let open: Vec<&Key> = ask.iter().collect();
+        assert_eq!(to_ask(vec![title("new"), button(0), button(4)], &open), [button(4)]);
+        let full: Vec<Key> = (0..OUTSTANDING_MAX as u32).map(|w| Key::new(BAR_MIDDLE, 0, w + 1, 1, 120, Appearance::Light, "").unwrap()).collect();
+        assert!(to_ask(vec![button(4)], &full.iter().collect::<Vec<_>>()).is_empty());
+
+        // A title that changes goes behind one that was there already.
+        let mut queue = Vec::new();
+        requeue(&mut queue, &[title("a 1"), title("b")]);
+        requeue(&mut queue, &[title("a 2"), title("b"), button(0)]);
+        assert_eq!(queue, [title("b"), title("a 2"), button(0)]);
+    }
+
     #[test]
     fn spinner_keys() {
         let l = Appearance::Light;
@@ -1134,7 +1288,7 @@ mod tests {
         current.as_mut().unwrap().insert(shown.clone(), piece(0));
         for round in 0..3u64 {
             for scale in 120..=720u32 {
-                assert!(make_room(&mut current, &mut coming, &wanted, SPINNER_MAX));
+                assert!(make_room(&mut current, &mut coming, &wanted, SPINNER_MAX, STORE_MAX));
                 current.as_mut().unwrap().insert(key(scale), piece(round * 1000 + scale as u64));
                 let s = current.as_ref().unwrap();
                 assert!(s.bytes <= STORE_MAX && s.pieces.len() <= STORED_MAX);

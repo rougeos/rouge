@@ -6,7 +6,7 @@ date: 2026-12-22
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D235]
 refines: []
 specs:
   - desktop/docs/proposals/other-toolkits-look.md

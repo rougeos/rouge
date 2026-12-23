@@ -79,6 +79,14 @@ export function glyphCentring(pic, box) {
   return { dx: round(x + w / 2 - (box[0] + box[2] / 2)), dy: round(y + h / 2 - (box[1] + box[3] / 2)) };
 }
 
+/** A row's fill: the most common colour on the wider side of a control in it, clear of its ring. */
+function besideIn(pic, row, box) {
+  const before = [row[0], row[1], box[0] - 4 - row[0], row[3]];
+  const after = [box[0] + box[2] + 4, row[1], row[0] + row[2] - (box[0] + box[2] + 4), row[3]];
+  const side = before[2] > after[2] ? before : after;
+  return dominant(pic, side[2] >= 4 ? side : row);
+}
+
 /**
  * A focus ring's thickness on each side, in points: the run of ring-coloured pixels outward from
  * the box's edge at the middle of each side. Null when there is no ring.
@@ -205,16 +213,21 @@ export function nodes(tree) {
   // not measured either, and counted, so that a mistake that hides half an entry shows in the
   // summary; one the viewport only cuts is measured as any control.
   let hidden = 0;
-  (function walk(n, clip, viewport) {
+  // The row a control stands in: its fill is what is behind the control.
+  const rowOf = new Map();
+  (function walk(n, clip, viewport, row) {
     if (clip && !inside(n.bounds, clip)) return;
     if (hiddenByViewport(n.bounds, viewport)) {
       hidden += [n, ...allBelow(n)].filter((x) => ROLES.has(x.role)).length;
       return;
     }
     if (ROLES.has(n.role) && !beside.has(n)) out.push(n);
-    for (const c of n.children ?? []) walk(c, n.role === "scroll" ? n.bounds : clip, isViewport(n) ? n.bounds : viewport);
-  })(tree, null, null);
+    if (row) rowOf.set(n, row);
+    const inRow = n.role === "row" || n.role === "option" ? n : row;
+    for (const c of n.children ?? []) walk(c, n.role === "scroll" ? n.bounds : clip, isViewport(n) ? n.bounds : viewport, inRow);
+  })(tree, null, null, null);
   out.hidden = hidden;
+  out.rowOf = rowOf;
   return out;
 }
 
@@ -353,6 +366,23 @@ export function textPart(pic, box, trailing = false) {
 }
 
 /**
+ * A table row's text, without the icon before its first cell's: a filled icon, or an outline one on
+ * the accent, tipped the band by up to 0.8 pt at scale 2 (T521). The icon is looked for 6 pt in,
+ * clear of a selection's rounded corner, whose ground outside the curve would read as ink. A picture
+ * in the icon's place may be too narrow to be told from a letter (a tall one is 8 pt wide, T642):
+ * with no icon found, the region starts where the tree says the text does, if that is past an icon's
+ * place; else it is the whole row. `ox`: where the picture's left edge is in the tree.
+ */
+export function cellsPart(pic, row, box, ox) {
+  const inner = [box[0] + 6, box[1], box[2] - 6, box[3]];
+  const lead = textPart(pic, inner);
+  if (lead !== inner) return lead;
+  const text = row.children?.[0]?.children?.find((k) => k.role === "text");
+  const start = text ? text.bounds[0] - ox - 2 : box[0];
+  return start - box[0] > 20 ? [start, box[1], box[0] + box[2] - start, box[3]] : box;
+}
+
+/**
  * Fields holding more than one line of text, each with its box: the scroll node around the field
  * if there is one (a multi-line field scrolls its text inside a box), else the field's own
  * bounds. With the strip of a line's height just below the box, when no other node lies in it:
@@ -439,10 +469,11 @@ export function checkFolder(dir) {
       }
       if (slug === "components-text-area--text-area-growing" && !pastMost) failures.push(`${slug} ${mode}: no growing area past its most lines measured below its box`);
       // The focus-ring token is the accent at 50%: what is drawn is that mixed with what is under
-      // it, taken here as the picture's background.
+      // it, taken here as the picture's background; for a control in a row, as the row's fill (below).
       const under = at(pic, 2, 2).slice(0, 3);
       const accent = mode === "light" ? [240, 177, 0] : [208, 135, 0];
-      const ringColour = accent.map((c, i) => Math.round((c + under[i]) / 2));
+      const ringOver = (behind) => accent.map((c, i) => Math.round((c + behind[i]) / 2));
+      const ringColour = ringOver(under);
       if (slug === "foundations-focus--focus-ring") {
         // Every focusable control, forced focused, draws the one ring: same width, offset, colour.
         for (const n of nodes(tree)) {
@@ -470,7 +501,8 @@ export function checkFolder(dir) {
       // of the same size, both labelled "Pair"): by row and height, the text's offset from the
       // box's centre is the same, to TOL.same.
       const pairs = {};
-      for (const n of nodes(tree)) {
+      const controls = nodes(tree);
+      for (const n of controls) {
         const box = snapped([n.bounds[0] - ox, n.bounds[1] - oy, n.bounds[2], n.bounds[3]], scale);
         const what = `${slug.replace(/^(components|prototypes)-/, "")} ${mode} ${n.role} "${n.label ?? ""}"${n.id ? ` #${n.id}` : ""} @${box.map(round).join(",")}`;
         const row = { what };
@@ -517,17 +549,12 @@ export function checkFolder(dir) {
           && box[0] >= 0 && box[1] >= 0 && box[0] + box[2] <= pic.w / scale && box[1] + box[3] <= pic.h / scale) {
           // A table's row and its header (all their cells together, so one word's descender does
           // not tip the band), a one-line list row: the text centred vertically
-          // in its row (a list row's icon is left out by textPart, as a field's, and so is a
-          // table row's before its first cell: a filled icon, or an outline one on the accent,
-          // tipped the band by up to 0.8 pt at scale 2, T521). A table row's icon is looked for
-          // 6 pt in, clear of a selection's rounded corner, whose ground outside the curve would
-          // read as ink; with none found the row is measured whole, as before.
+          // in its row (a list row's icon is left out by textPart, as a field's, and a table
+          // row's by cellsPart).
           // A header row is measured in the 27 pt above its hairline, 2 pt in from its top and
           // bottom and 4 from its sides, clear of a keyboard focus ring drawn inside the table.
           const header = (n.children ?? []).some((k) => k.role === "columnheader");
-          const inner = [box[0] + 6, box[1], box[2] - 6, box[3]];
-          const lead = n.role === "row" && !header ? textPart(pic, inner) : inner;
-          const part = n.role === "option" ? textPart(pic, box) : header ? [box[0], box[1] + 2, box[2], box[3] - 5] : lead === inner ? box : lead;
+          const part = n.role === "option" ? textPart(pic, box) : header ? [box[0], box[1] + 2, box[2], box[3] - 5] : cellsPart(pic, n, box, ox);
           const c = labelCentring(pic, part, header ? 4 : part === box ? 2 : 1);
           if (c) {
             row.label = c;
@@ -556,6 +583,10 @@ export function checkFolder(dir) {
         // A borderless control on a fill of the ring's own colour (a row's action on a row drawn
         // in a tint of the accent, T127) is on that fill, not inside a ring: its inside, 2 pt in
         // from its start edge, reads as the ring's colour, which a control's own fill never does.
+        // In a row, the ring is over the row's fill, which on a selected row is close enough to the
+        // ring over the background to be counted as more of it (the name edited in a table, T754).
+        const inRow = controls.rowOf.get(n)?.bounds;
+        const ringColour = ringOver(inRow ? besideIn(pic, [inRow[0] - ox, inRow[1] - oy, inRow[2], inRow[3]], box) : under);
         const [ix0, iy0, , iy1] = devBox(pic, box);
         const onRingFill = dist(at(pic, ix0 + 2 * scale, Math.round((iy0 + iy1) / 2)), ringColour) <= 60;
         const ring = n.role === "slider" || onRingFill ? null : ringWidths(pic, box, ringColour);

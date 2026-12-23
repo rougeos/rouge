@@ -397,7 +397,7 @@ def populate_full_synthetic_root(root: Path, dt_compat: bytes = b"apple,j813\x00
             return (0, "CRTC 0: CTM GAMMA_LUT\nConnector eDP-1: Colorspace=Display P3\n", "")
         if cmd == ["wayland-info"]:
             return (0, "interface: 'wp_color_manager_v1', version: 1\n", "")
-        if cmd == ["systemctl", "is-active", "rouge-apple-biometrics"]:
+        if cmd == ["systemctl", "is-active", "rouge-apple-biometrics.socket"]:
             return (0, "active\n", "")
         if cmd == ["systemctl", "is-active", "rouge-audio-dsp"]:
             return (0, "active\n", "")
@@ -701,9 +701,24 @@ class TestMatrixProbes(unittest.TestCase):
                 if cmd == ["systemctl", "is-active", "rouge-audio-dsp"]
                 else (127, "", ""),
             )
-            # Active safety-only clamp without Phase 2 tuning profile -> partial
+            # Stock PipeWire example filter-chain (e.g. demonic.conf) must NOT false-positive
+            _write_file(root, "/usr/share/pipewire/filter-chain/demonic.conf", "filter-chain biquad example\n")
+            res_stock = rouge_hil.MATRIX_PROBES["speaker_dsp_tuning"](active_env)
+            self.assertEqual(res_stock.state, "partial")
+            self.assertNotIn("demonic.conf", res_stock.evidence)
+            # Active safety-only Stage 1 JSON profile (no acoustic EQ/FIR tuning) -> partial
+            _write_file(
+                root,
+                "/usr/share/rouge/variants/apple/audio-dsp/j313.json",
+                '{"kernel_guard":{"crossover_control":"Speaker Protection Crossover"}}\n',
+            )
             self.assertEqual(rouge_hil.MATRIX_PROBES["speaker_dsp_tuning"](active_env).state, "partial")
-            _write_file(root, "/usr/share/rouge/audio-dsp/profiles/j313.toml", "[tuning]\nfilters = ['biquad']\n")
+            # Phase 2 acoustic JSON profile with biquad/FIR tuning -> pass
+            _write_file(
+                root,
+                "/usr/share/rouge/variants/apple/audio-dsp/j313.json",
+                '{"tuning":{"biquad":[{"f0":120}]}}\n',
+            )
             self.assertEqual(rouge_hil.MATRIX_PROBES["speaker_dsp_tuning"](active_env).state, "pass")
 
         # 6) webcam_pipeline
@@ -819,9 +834,16 @@ class TestMatrixProbes(unittest.TestCase):
             _write_file(root, "/proc/bus/input/devices", 'N: Name="Apple SPI Keyboard"\n')
             self.assertEqual(rouge_hil.MATRIX_PROBES["input"](env).state, "partial")
 
-            # Touch ID device present without active D-Bus service -> partial
+            # Touch ID device present without active Varlink socket -> partial; with socket -> pass
             _write_file(root, "/dev/sep-bio", "")
             self.assertEqual(rouge_hil.MATRIX_PROBES["touchid_internal"](env).state, "partial")
+            bio_env = rouge_hil.ProbeEnv(
+                root=root,
+                command_runner=lambda cmd: (0, "active\n", "")
+                if cmd == ["systemctl", "is-active", "rouge-apple-biometrics.socket"]
+                else (3, "inactive\n", ""),
+            )
+            self.assertEqual(rouge_hil.MATRIX_PROBES["touchid_internal"](bio_env).state, "pass")
 
             # Speakers card present without active rouge-audio-dsp -> partial
             _write_file(root, "/proc/asound/cards", " 0 [AppleAudio]: snd-soc-macaudio\n")

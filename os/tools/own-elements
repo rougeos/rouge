@@ -34,8 +34,8 @@
 #           of the kinds that are not cached on purpose: the junction and
 #           the plugins, what composes an image (oci/), a hardware
 #           variant's elements (its job keeps its kernel only,
-#           os/docs/hardware-variant.md), and test/cargo-vendor.bst (built
-#           by no image). An element of ours in no list is built again in
+#           os/docs/hardware-variant.md), test/cargo-vendor.bst (built
+#           by no image), and the two parts of delivery/repo.bst. An element of ours in no list is built again in
 #           every run without anyone seeing it. Exit 1 with the names.
 set -euo pipefail
 if [ "${1:-}" = check ]; then
@@ -44,6 +44,7 @@ if [ "${1:-}" = check ]; then
     "$0" "$a" rouge "$acc" "$w"; done; done; done | sort -u)"
   missing="$(cd "${here}/../elements" && find . -name '*.bst' | sed 's#^\./##' | sort \
     | grep -v -e '^freedesktop-sdk\.bst$' -e '^plugins/' -e '^oci/' -e '^variants/' -e '^test/cargo-vendor\.bst$' \
+        -e '^delivery/framework\.bst$' -e '^delivery/test-app\.bst$' \
     | grep -vxF -f <(printf '%s\n' "${listed}") || true)"
   if [ -n "${missing}" ]; then
     echo "own-elements: in no list (add each to a list, or to the kinds not cached on purpose):" >&2
@@ -71,7 +72,7 @@ cache_elements() {
   if [ "${accounts}" = homed ]; then echo rouge/accounts-homed.bst
   else printf '%s\n' rouge/accounts.bst test/accounts-test-hook.bst test/session.bst; fi
   printf '%s\n' rouge/machine-area.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst rouge/update.bst \
-    rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst rouge/layerkeep.bst rouge/crash-logs.bst rouge/firmware.bst rouge/memory.bst rouge/fonts.bst \
+    rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst rouge/layerkeep.bst rouge/crash-logs.bst rouge/game-controllers.bst rouge/firmware.bst rouge/memory.bst rouge/fonts.bst rouge/not-opened.bst \
     rouge/flatpak.bst rouge/flatpak-config.bst rouge/xdg-desktop-portal.bst \
     test/autologin.bst test/dev.bst test/install.bst test/sleep-evidence.bst test/memory-tests.bst test/node-addon.bst
   # The service skeleton with its tests, and two test elements of the TEST
@@ -91,9 +92,15 @@ cache_elements() {
   # The framework's helper for system values (task T571): TEST/dev image
   # only; a small Rust build (58 crates), so in this entry.
   echo kit/system.bst
+  # The picture helper (task T675): TEST/dev image only; one crate.
+  echo rouge/picture-helper.bst
   # Our apps in the image (task T519, os/docs/apps.md): Files and the list
   # of system apps, TEST/dev image only for now; small, so in this entry.
   printf '%s\n' apps/files.bst apps/system-apps.bst
+  # The framework's Flatpak extension and a TEST app in one repository (task
+  # T245), in no image. Only the repository: the two elements it is made of
+  # are copies of files kept elsewhere, needed again only to make it again.
+  echo delivery/repo.bst
   if nvidia; then printf '%s\n' nvidia/kernel-modules.bst nvidia/userspace.bst nvidia/settings.bst nvidia/stack.bst; fi
   # The product image's stack, which the TEST image's holds: base.yml's
   # image job builds it, and the job that composes the product images after

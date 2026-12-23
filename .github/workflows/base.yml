@@ -101,8 +101,11 @@ defaults:
 # four runs in a row). What this costs: a merge's own verdict can come a
 # run later, and a red run may cover several merges; each branch's own
 # run says which.
+#
+# A variant's job alone (variant-only) has a group of its own: on main it
+# would otherwise take the place of the run that waits (task T839).
 concurrency:
-  group: base-${{ github.ref }}-${{ inputs.kernel || 'rouge' }}-${{ inputs.accounts-service || 'own' }}
+  group: base-${{ github.ref }}-${{ inputs.kernel || 'rouge' }}-${{ inputs.accounts-service || 'own' }}${{ inputs.variant-only && format('-{0}', inputs.variant) || '' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
@@ -392,11 +395,12 @@ jobs:
       run: |
         sudo -E os/tools/own-cache export own-cache-node ${{ matrix.arch }} $(os/tools/own-elements ${{ matrix.arch }} ${KERNEL} ${ACCOUNTS_SERVICE} node) -- --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE} | tail -3
         sudo chown -R "$(id -u)" own-cache-node 2>/dev/null || true
+        os/tools/ci-has-artifacts SAVE_NODE own-cache-node
         { du -sh own-cache-node 2>/dev/null || true; } | tee -a out/cache-${{ matrix.arch }}.txt
         echo "node_entry_bytes=$(du -sb own-cache-node 2>/dev/null | cut -f1)" | tee -a out/cache-${{ matrix.arch }}.txt
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       id: save-node
-      if: (success() || steps.node-build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true' && steps.node-cache.outputs.cache-hit != 'true' && hashFiles('own-cache-node/buildstream/artifacts/refs/**') != ''
+      if: (success() || steps.node-build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true' && steps.node-cache.outputs.cache-hit != 'true' && env.SAVE_NODE == 'true'
       with:
         path: own-cache-node
         key: ${{ env.NODE_KEY }}
@@ -414,11 +418,12 @@ jobs:
       run: |
         sudo -E os/tools/own-cache export own-cache-kit ${{ matrix.arch }} $(os/tools/own-elements ${{ matrix.arch }} ${KERNEL} ${ACCOUNTS_SERVICE} kit) -- --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE} | tail -3
         sudo chown -R "$(id -u)" own-cache-kit 2>/dev/null || true
+        os/tools/ci-has-artifacts SAVE_KIT own-cache-kit
         { du -sh own-cache-kit 2>/dev/null || true; } | tee -a out/cache-${{ matrix.arch }}.txt
         echo "kit_entry_bytes=$(du -sb own-cache-kit 2>/dev/null | cut -f1)" | tee -a out/cache-${{ matrix.arch }}.txt
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       id: save-kit
-      if: (success() || steps.kit-build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true' && steps.kit-cache.outputs.cache-hit != 'true' && hashFiles('own-cache-kit/buildstream/artifacts/refs/**') != ''
+      if: (success() || steps.kit-build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true' && steps.kit-cache.outputs.cache-hit != 'true' && env.SAVE_KIT == 'true'
       with:
         path: own-cache-kit
         key: ${{ env.KIT_KEY }}
@@ -438,10 +443,11 @@ jobs:
       run: |
         sudo -E os/tools/own-cache export own-cache-kitbuild ${{ matrix.arch }} $(os/tools/own-elements ${{ matrix.arch }} ${KERNEL} ${ACCOUNTS_SERVICE} kitbuild) -- --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE} | tail -3
         sudo chown -R "$(id -u)" own-cache-kitbuild 2>/dev/null || true
+        os/tools/ci-has-artifacts SAVE_KITBUILD own-cache-kitbuild
         echo "kitbuild_entry_bytes=$(du -sb own-cache-kitbuild 2>/dev/null | cut -f1)" | tee -a out/cache-${{ matrix.arch }}.txt
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       id: save-kitbuild
-      if: (success() || steps.kitbuild-build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true' && steps.kitbuild-cache.outputs.cache-hit != 'true' && hashFiles('own-cache-kitbuild/buildstream/artifacts/refs/**') != ''
+      if: (success() || steps.kitbuild-build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true' && steps.kitbuild-cache.outputs.cache-hit != 'true' && env.SAVE_KITBUILD == 'true'
       with:
         path: own-cache-kitbuild
         key: ${{ env.KIT_TOOLS_KEY }}
@@ -475,7 +481,7 @@ jobs:
         # Run again, up to three attempts in all, when it failed while
         # fetching sources: what was fetched, pulled and built is kept
         # (bst-fetch-retry; run 50210484107 failed on one crate, task T138).
-        sudo -E os/tools/bst-fetch-retry $BST build ${PRODUCT_IMAGES} oci/test/image.bst rouge/seal-tools.bst
+        sudo -E os/tools/bst-fetch-retry $BST build ${PRODUCT_IMAGES} oci/test/image.bst rouge/seal-tools.bst delivery/repo.bst
         echo "BUILD_SECONDS=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
     # After a build step that failed or ran out of time, and before anything
     # reads BuildStream's cache: BuildStream runs as root, under sudo, in a
@@ -523,6 +529,7 @@ jobs:
           echo "raw_bytes_with_restored=$(sudo du -sb fdsdk-cache | cut -f1)" | tee -a "$f"
           awk '{ print "ref", $2 }' /tmp/built-refs >> "$f"
           sudo chown -R "$(id -u)" fdsdk-cache
+          os/tools/ci-has-artifacts SAVE_FDSDK fdsdk-cache
           echo "FDSDK_BUILT=$(wc -l < /tmp/built-keys)" >> "$GITHUB_ENV"
           echo "::notice::${{ matrix.arch }}: $(wc -l < /tmp/built-short) freedesktop-sdk elements were built from source in this run (the public cache did not have them); they are saved to GitHub's cache for the next runs."
         fi
@@ -555,10 +562,12 @@ jobs:
           echo "kernel_key=$k" | tee -a out/cache-${{ matrix.arch }}.txt >> "$GITHUB_OUTPUT"
         fi
         sudo chown -R "$(id -u)" own-cache own-cache-kernel 2>/dev/null || true
+        os/tools/ci-has-artifacts SAVE_OWN own-cache
+        os/tools/ci-has-artifacts SAVE_KERNEL own-cache-kernel
         { du -sh own-cache own-cache-kernel 2>/dev/null || true; } | tee -a out/cache-${{ matrix.arch }}.txt
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       id: save-own
-      if: steps.own-export.outcome == 'success' && !cancelled() && steps.own-cache.outputs.cache-hit != 'true' && hashFiles('own-cache/buildstream/artifacts/refs/**') != ''
+      if: steps.own-export.outcome == 'success' && !cancelled() && steps.own-cache.outputs.cache-hit != 'true' && env.SAVE_OWN == 'true'
       with:
         path: own-cache
         key: ${{ steps.own-export.outputs.own_key }}
@@ -567,7 +576,7 @@ jobs:
       # Never an empty entry: a branch's own entry is restored before main's
       # under the same key, so an empty one makes every later run on that
       # branch build the kernel again (an hour; seen 2026-12-17).
-      if: steps.own-export.outcome == 'success' && !cancelled() && env.KERNEL == 'rouge' && steps.kernel-cache.outputs.cache-hit != 'true' && hashFiles('own-cache-kernel/buildstream/artifacts/refs/**') != ''
+      if: steps.own-export.outcome == 'success' && !cancelled() && env.KERNEL == 'rouge' && steps.kernel-cache.outputs.cache-hit != 'true' && env.SAVE_KERNEL == 'true'
       with:
         path: own-cache-kernel
         key: ${{ steps.own-export.outputs.kernel_key }}
@@ -576,7 +585,7 @@ jobs:
     # is, so it is saved after any step that built, whatever its outcome.
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       id: save-fdsdk
-      if: env.OWN_CACHE_SAVE == 'true' && !cancelled() && env.FDSDK_BUILT != '' && env.FDSDK_BUILT != '0' && hashFiles('fdsdk-cache/buildstream/artifacts/refs/**') != ''
+      if: env.OWN_CACHE_SAVE == 'true' && !cancelled() && env.FDSDK_BUILT != '' && env.FDSDK_BUILT != '0' && env.SAVE_FDSDK == 'true'
       with:
         path: fdsdk-cache
         key: ${{ env.FDSDK_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
@@ -652,9 +661,10 @@ jobs:
           echo "fdsdk_all_save=refused-smaller" | tee -a out/cache-${{ matrix.arch }}.txt
           rm -rf fdsdk-all-cache
         fi
+        os/tools/ci-has-artifacts SAVE_FDSDK_ALL fdsdk-all-cache
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       id: save-fdsdk-all
-      if: steps.fdsdk-all-export.outcome == 'success' && hashFiles('fdsdk-all-cache/buildstream/artifacts/refs/**') != ''
+      if: steps.fdsdk-all-export.outcome == 'success' && env.SAVE_FDSDK_ALL == 'true'
       with:
         path: fdsdk-all-cache
         key: ${{ env.FDSDK_ALL_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
@@ -720,6 +730,14 @@ jobs:
         sudo -E $BST artifact checkout --deps run --directory /src/.seal-tools rouge/seal-tools.bst
         sudo tar -C os/.seal-tools --numeric-owner -cf - . | zstd -T0 -10 -q -o out/seal-tools-$a.tar.zst
         sudo rm -rf os/.seal-tools
+        # The framework's Flatpak extension and a TEST app in a repository, not
+        # signed (task T245, os/docs/app-delivery.md): in no image.
+        t0=$(date +%s)
+        sudo -E $BST artifact checkout --deps none --directory /src/.app-repo delivery/repo.bst
+        sudo tar -C os/.app-repo --numeric-owner -cf - . | zstd -T0 -3 -q -o out/app-repo-$a.tar.zst
+        { echo "app_repo_checkout_seconds=$(( $(date +%s) - t0 ))"; sed 's/^/app_repo_ref /' os/.app-repo/refs.txt
+          echo "app_repo_bytes=$(sudo du -sb os/.app-repo/repo | cut -f1) app_repo_zst_bytes=$(stat -c %s out/app-repo-$a.tar.zst)"; } | tee out/app-repo-$a.txt
+        sudo rm -rf os/.app-repo
         # Each service's elements (os/elements/services/NAME/ and the folders
         # below it) against what the service rouge-NAME may install, and
         # against the element the registry names for it
@@ -782,6 +800,14 @@ jobs:
         path: |
           out/rouge-test-${{ matrix.arch }}.oci.tar.zst
           out/seal-tools-${{ matrix.arch }}.tar.zst
+        retention-days: 5
+        compression-level: 0
+        if-no-files-found: ignore
+    # Apart, so that only the job that tests it downloads it (DL1; T245).
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: app-repo-${{ matrix.arch }}
+        path: out/app-repo-${{ matrix.arch }}.tar.zst
         retention-days: 5
         compression-level: 0
         if-no-files-found: ignore
@@ -1142,7 +1168,7 @@ jobs:
         echo "BST=os/tools/bst --option arch aarch64 --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE}" >> "$GITHUB_ENV"
         os/tools/ci-keys aarch64 "${VARIANT}" >> "$GITHUB_ENV"
         CLEANUP=background os/tools/ci-prepare
-        command -v skopeo >/dev/null || { os/tools/ci-apt-update && sudo apt-get install -y -q skopeo; }
+        command -v skopeo >/dev/null || os/tools/ci-apt-install skopeo
         sudo os/tools/disk-sampler start /tmp/disk
         mkdir -p out
     # The generic kernel (the generic TEST image's owners map is the
@@ -1264,10 +1290,11 @@ jobs:
         fi
         echo "vkernel_key=$k" | tee -a out/cache-variant.txt >> "$GITHUB_OUTPUT"
         sudo chown -R "$(id -u)" own-cache-vkernel
+        os/tools/ci-has-artifacts SAVE_VKERNEL own-cache-vkernel
         du -sh own-cache-vkernel | tee -a out/cache-variant.txt
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       id: save-vkernel
-      if: steps.vkernel-export.outcome == 'success' && !cancelled() && hashFiles('own-cache-vkernel/buildstream/artifacts/refs/**') != ''
+      if: steps.vkernel-export.outcome == 'success' && !cancelled() && env.SAVE_VKERNEL == 'true'
       with:
         path: own-cache-vkernel
         key: ${{ steps.vkernel-export.outputs.vkernel_key }}
@@ -1427,6 +1454,14 @@ jobs:
     # every run and nobody sees it.
     - name: Every element is in os/tools/own-elements
       run: os/tools/own-elements check
+    # The desktop entries' check's refused kinds (task T576): its verdict on
+    # made-up entries, with no image; the image's own run is further down.
+    - name: Self-test of os/tools/desktop-entries-check
+      run: python3 -I os/tools/desktop-entries-check self-test
+    # The kinds no app opens by a click (task T576): the rule and the check
+    # on made-up databases; the images' own run is further down.
+    - name: Self-test of os/tools/not-opened-kinds
+      run: python3 -I os/tools/not-opened-kinds self-test
     # The Flatpak ceiling's lint (task T277): its verdict on each case.
     - name: Self-test of os/tools/flatpak-ceiling-lint
       run: python3 -I os/tools/flatpak-ceiling-lint self-test
@@ -1449,7 +1484,7 @@ jobs:
         # As in the image job: rouge-nvidia on x86_64 with our kernel.
         if [ "${{ matrix.arch }}" = x86_64 ] && [ "${KERNEL}" = rouge ]; then echo "NVIDIA_IMAGE=1" >> "$GITHUB_ENV"; fi
         CLEANUP=background MIN_FREE_GB=40 os/tools/ci-prepare
-        command -v skopeo >/dev/null || { os/tools/ci-apt-update && sudo apt-get install -y -q skopeo; }
+        command -v skopeo >/dev/null || os/tools/ci-apt-install skopeo
         sudo os/tools/disk-sampler start /tmp/disk
         mkdir -p out
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -1785,8 +1820,9 @@ jobs:
     # The desktop entries' MIME cache (task T564, os/docs/desktop-entries.md)
     # in every image: update-desktop-database runs; the cache built when the
     # image was composed is what the tool gives over the image's entries;
-    # GIO finds each entry for each kind it declares; and a person's own
-    # entry is found once they build their folder's cache with the tool.
+    # GIO finds each entry for each kind it declares; no entry declares an
+    # executable, a shared library or a desktop entry (T576); and a person's
+    # own entry is found once they build their folder's cache with the tool.
     # accounts.py's F10 checks the same after a Flatpak install.
     - name: Desktop entries' MIME cache of each image
       run: |
@@ -1795,6 +1831,20 @@ jobs:
             localhost/$v:${{ matrix.arch }} /usr/bin/python3 -I /tmp/desktop-entries-check \
             2>&1 | sed "s/^/desktop_entries_$v: /" | tee -a out/image-${{ matrix.arch }}.txt
           [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: its desktop entries' MIME cache" >&2; exit 1; }
+        done
+    # The kinds no app opens by a click (task T576, os/docs/desktop-entries.md)
+    # in every image: derived again from the image's MIME database, they are
+    # exactly what its list of defaults gives to the refusing entry; the entry
+    # and its program are the design's; no other list of defaults is there;
+    # the text kinds below programs have text/plain as their first parent;
+    # and gio mime answers so, with and without a text editor.
+    - name: Kinds no app opens by a click, in each image
+      run: |
+        for v in $PRODUCTS rouge-test; do
+          sudo podman run --rm --network none -v "$PWD/os/tools/not-opened-kinds:/tmp/not-opened-kinds:ro" \
+            localhost/$v:${{ matrix.arch }} /usr/bin/python3 -I /tmp/not-opened-kinds check \
+            2>&1 | sed "s/^/not_opened_$v: /" | tee -a out/image-${{ matrix.arch }}.txt
+          [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: its kinds that no app opens by a click" >&2; exit 1; }
         done
     # The play set and the painter (task T299, kit/play.bst and
     # kit/painter.bst) in the TEST/dev image only: by file, beside the
@@ -1944,7 +1994,7 @@ jobs:
         NEEDS: ${{ toJSON(needs) }}
       run: |
         set -o pipefail
-        command -v skopeo >/dev/null || { os/tools/ci-apt-update && sudo apt-get install -y -q skopeo; }
+        command -v skopeo >/dev/null || os/tools/ci-apt-install skopeo
         # With the version, the tag rouge-lab:VERSION too (task T325).
         os/tools/lab-tag move "${{ github.sha }}" "$DIGEST" "$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
 
@@ -2026,7 +2076,7 @@ jobs:
         fetch-depth: 0
     - name: Prepare runner
       run: |
-        command -v skopeo >/dev/null || { os/tools/ci-apt-update && sudo apt-get install -y -q skopeo; }
+        command -v skopeo >/dev/null || os/tools/ci-apt-install skopeo
         mkdir -p out release image
         S=out/summary.md
         { echo "## The dev image, commit $SHA"; echo; if [ "$PUBLISH" = true ]; then echo "Main: ghcr.io/rougeos/rouge-dev and the Release rouge-dev."; else echo "A rehearsal ($GITHUB_REF): a registry on this runner; nothing is published, the Release and the pruning are plans."; fi; echo; } > $S

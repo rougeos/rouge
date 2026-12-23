@@ -1,0 +1,146 @@
+// When a table prepares its rows' records (src/table.tsx, src/selectable.ts), and which it sends: not
+// again for a render that changes nothing, whatever new arrays the app gives, and for a picture that
+// arrives though the app's columns are the same ones. The table and the reconciler are bundled
+// together, as an app is built, against a fake native host.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { build } from "esbuild";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { createElement as h, Fragment, useEffect } from "react";
+import { styleCompilerEsbuild } from "../../style/src/plugins.mjs";
+
+const pkg = fileURLToPath(new URL("..", import.meta.url));
+// Inside the package (gitignored by node_modules), so `react` resolves from kit's node_modules.
+mkdirSync(join(pkg, "node_modules"), { recursive: true });
+const dir = mkdtempSync(join(pkg, "node_modules", ".test-"));
+process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
+await build({
+  stdin: {
+    contents: `
+      export { Table } from "./src/table.tsx";
+      export { decodedImage, render } from "@rouge-kit/react";
+      export { file } from "@rouge-kit/icons";`,
+    resolveDir: pkg,
+    loader: "ts",
+  },
+  outfile: join(dir, "table.mjs"),
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  jsx: "automatic",
+  external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
+  plugins: [styleCompilerEsbuild()],
+  logLevel: "error",
+});
+
+const batches = [];
+let puts = 0;
+globalThis.__kitHost = {
+  connect() {},
+  apply(batch) { batches.push(JSON.parse(batch)); },
+  request() { return "null"; },
+  dropBytes() {},
+  putPixels() {
+    const id = ++puts;
+    return { id, release() {} };
+  },
+};
+const { Table, decodedImage, render, file } = await import(pathToFileURL(join(dir, "table.mjs")).href);
+
+/** Beside a table: tells that the render it is part of is on screen. */
+const Rendered = ({ tell }) => { useEffect(tell); return null; };
+
+/** A table of the test's own: each call renders it and gives the records that sends. It waits for
+ *  the render itself and not for a time: on a busy machine React does one in several turns, and what
+ *  it sent late was read as the next one's. */
+let tables = 0;
+const table = () => {
+  const key = ++tables;
+  return async (props) => {
+    await new Promise((tell) => render(h(Fragment, null, h(Table, { key, label: "Files", rowKey, columns: COLUMNS, ...props }), h(Rendered, { tell: () => tell() }))));
+    // A render that a layout effect asks for, and the batches, are done by the end of this turn.
+    await new Promise((r) => setImmediate(r));
+    return batches.splice(0).flatMap((b) => b.ops).filter((o) => o[0] === "rd").flatMap((o) => o[4]);
+  };
+};
+
+/** Rows that count how often one of them is read. */
+const counted = (rows) => {
+  const count = { reads: 0 };
+  const proxy = new Proxy(rows, {
+    get(target, key) {
+      if (typeof key === "string" && /^\d+$/.test(key)) count.reads++;
+      return Reflect.get(target, key);
+    },
+  });
+  return [proxy, count];
+};
+
+const rowKey = (r) => r.id;
+const COLUMNS = [{ id: "name", title: "Name", value: (r) => r.name, icon: () => file }];
+const ROWS = ["a", "b", "c", "d"].map((id) => ({ id, name: `File ${id}` }));
+
+test("a render that changes nothing reads no row and sends none", async () => {
+  const sent = table();
+  const [rows, count] = counted(ROWS);
+  assert.equal((await sent({ rows, selected: ["b"] })).length, 4);
+  count.reads = 0;
+  // The same keys in another array, as an app that works its selection out at each render gives them.
+  assert.deepEqual(await sent({ rows, selected: ["b"] }), []);
+  assert.equal(count.reads, 0);
+});
+
+test("another selection from the app sends the rows it changes", async () => {
+  const sent = table();
+  await sent({ rows: ROWS, selected: ["b"] });
+  const marks = (records) => records.map((r) => [r.key, r.isSelected]);
+  assert.deepEqual(marks(await sent({ rows: ROWS, selected: ["d"] })), [["b", false], ["c", false], ["d", true]]);
+  assert.deepEqual(marks(await sent({ rows: ROWS, selected: [] })), [["d", false]]);
+  // As many keys as before, but not the same.
+  await sent({ rows: ROWS, selected: ["a"] });
+  assert.deepEqual(marks(await sent({ rows: ROWS, selected: ["b"] })), [["a", false], ["b", true]]);
+});
+
+test("a picture that arrives is sent with its row alone, the app's columns being the same", async () => {
+  const sent = table();
+  const picture = () => decodedImage({ width: 1, height: 1, rgba: new Uint8Array(4) }).image;
+  const pictures = new Map([["a", picture()]]);
+  const columns = [{ ...COLUMNS[0], picture: (r) => pictures.get(r.id) }];
+  const shown = (records) => records.map((r) => [r.key, r.p0?.pixels ?? null]);
+  assert.deepEqual(shown(await sent({ rows: ROWS, columns })), [["a", 1], ["b", null], ["c", null], ["d", null]]);
+  assert.deepEqual(await sent({ rows: ROWS, columns }), []);
+  pictures.set("c", picture());
+  assert.deepEqual(shown(await sent({ rows: ROWS, columns })), [["c", 2]]);
+  // Another in its place, and then none.
+  pictures.set("c", picture());
+  assert.deepEqual(shown(await sent({ rows: ROWS, columns })), [["c", 3]]);
+  pictures.delete("a");
+  assert.deepEqual(shown(await sent({ rows: ROWS, columns })), [["a", null]]);
+});
+
+test("a row that changes, or goes, takes its selection with it", async () => {
+  const sent = table();
+  await sent({ rows: ROWS, selected: ["b"] });
+  const renamed = ROWS.map((r) => (r.id === "b" ? { ...r, name: "Other" } : r));
+  assert.deepEqual((await sent({ rows: renamed, selected: ["b"] })).map((r) => [r.key, r.c0, r.isSelected]), [["b", "Other", true]]);
+  // Gone while the app still names it: selected again when it is back.
+  assert.deepEqual((await sent({ rows: ROWS.filter((r) => r.id !== "b"), selected: ["b"] })).filter((r) => r.isSelected), []);
+  assert.deepEqual((await sent({ rows: ROWS, selected: ["b"] })).filter((r) => r.isSelected).map((r) => r.key), ["b"]);
+});
+
+test("a name edited in its row reads no row again, and sends only what its selection changes", async () => {
+  const sent = table();
+  const [rows, count] = counted(ROWS);
+  const edit = (more) => ({ row: "b", column: "name", label: "Name", text: "File b", onCommit() {}, onCancel() {}, ...more });
+  await sent({ rows, selected: ["b"] });
+  count.reads = 0;
+  // The table looks focused while the edit lasts: the selected row's look may change, no other's.
+  assert.deepEqual((await sent({ rows, selected: ["b"], edit: edit() })).filter((r) => r.key !== "b"), []);
+  // Another object at each render, as an app gives it; then a refused name.
+  assert.deepEqual(await sent({ rows, selected: ["b"], edit: edit() }), []);
+  assert.deepEqual(await sent({ rows, selected: ["b"], edit: edit({ isInvalid: true }) }), []);
+  await sent({ rows, selected: ["b"] });
+  assert.equal(count.reads, 0);
+});

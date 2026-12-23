@@ -9,16 +9,17 @@ import { svgToPath, translatePath, exportName } from "../scripts/generate.mjs";
 const here = dirname(fileURLToPath(import.meta.url));
 const manifest = JSON.parse(readFileSync(join(here, "..", "manifest.json"), "utf8"));
 const src = readFileSync(join(here, "..", "src", "index.ts"), "utf8");
-const exported = new Map([...src.matchAll(/^export const (\w+): (Icon|FilledIcon) = \{ name: "([^"]+)", o: "([^"]*)"(?:, f: "([^"]*)")? \};$/gm)].map((m) => [m[3], { id: m[1], type: m[2], o: m[4], f: m[5] }]));
+const exported = new Map([...src.matchAll(/^export const (\w+): (Icon|FilledIcon) = \{ name: "([^"]+)", o: "([^"]*)"(?:, f: "([^"]*)")?(?:, faint: "([^"]*)")? \};$/gm)].map((m) => [m[3], { id: m[1], type: m[2], o: m[4], f: m[5], faint: m[6] }]));
 
-test("every icon in the manifest is exported, typed by whether it has a filled twin", () => {
+test("every icon in the manifest is exported, typed by whether it has a filled drawing", () => {
   assert.equal(exported.size, Object.keys(manifest.icons).length);
   for (const [name, m] of Object.entries(manifest.icons)) {
     const e = exported.get(name);
     assert.ok(e, name);
     assert.equal(e.id, exportName(name));
     assert.equal(e.type, m.filled ? "FilledIcon" : "Icon", name);
-    assert.equal(!!e.f, !!m.filled, name);
+    assert.equal(e.f !== undefined, !!m.filled, name);
+    assert.equal(e.o !== "", !!m.outline, name);
   }
 });
 
@@ -47,6 +48,10 @@ test("SVG elements become path data", () => {
   assert.equal(tight(translatePath("M1 2H5V7A1 1 0 0 1 3 3z", 1, 1)), "M2 3H6V8A1 1 0 0 1 4 4z");
   assert.equal(translatePath("M10 13a5 5 0 0 0 7.54.54l3-3"), "M10 13a5 5 0 0 0 7.54 0.54l3 -3");
   assert.equal(translatePath("a1 1 0 001 1"), "a1 1 0 0 0 1 1");
+  // An element with an opacity is the faint layer, read apart from the rest.
+  const two = svg('<path d="M1 2h3"/><path opacity="0.3" d="M5 6h7"/>');
+  assert.equal(svgToPath(two, "t"), "M1 2h3");
+  assert.equal(svgToPath(two, "t", true), "M5 6h7");
   // Paths joined into one: a later path's leading "m" must stay absolute.
   assert.equal(svgToPath(svg('<path d="m1 2l1 1"/><path d="m5 6 1 1"/>'), "t"), "M1 2l1 1 M5 6l1 1");
   assert.throws(() => svgToPath(svg('<path transform="scale(2)" d="M0 0"/>'), "t"));
@@ -153,4 +158,35 @@ test("the folder and the new folder are one unit taller than Lucide's, and their
   assert.ok(plus.endsWith(body), "folder-plus is drawn on the folder's body");
   const cross = inkBox(plus.slice(0, plus.length - body.length).trim(), 2);
   assert.ok(Math.abs((cross[1] + cross[3]) / 2 - 13.5) <= 0.01 && Math.abs((cross[0] + cross[2]) / 2 - 12) <= 0.01, `folder-plus plus ink ${cross}`);
+});
+
+// Our Wi-Fi (T676): the drawing the owner approved in the menu bar's round (T430: "Ok that's good.
+// Ship it."), and its levels, the same three parts with fewer of them lit. Held here so that a
+// change of its construction (kit/design/icons/solid/wifi.mjs) is a change on purpose.
+test("the Wi-Fi's levels are the approved drawing with fewer bars lit", () => {
+  const WEDGE = "M11.291 19.875L9.667 17.796A0.9 0.9 0 0 1 9.822 16.532A3.538 3.538 0 0 1 14.178 16.532A0.9 0.9 0 0 1 14.333 17.796L12.709 19.875A0.9 0.9 0 0 1 11.291 19.875Z";
+  const INNER = "M5.228 12.114A11 11 0 0 1 18.772 12.114A1.8 1.8 0 0 1 16.556 14.951A7.4 7.4 0 0 0 7.444 14.951A1.8 1.8 0 0 1 5.228 12.114Z";
+  const OUTER = "M1.534 7.386A17 17 0 0 1 22.466 7.386A1.8 1.8 0 0 1 20.25 10.223A13.4 13.4 0 0 0 3.75 10.223A1.8 1.8 0 0 1 1.534 7.386Z";
+  const drawn = (name) => [exported.get(name).o, exported.get(name).f, exported.get(name).faint];
+  assert.deepEqual(drawn("wifi"), ["", WEDGE + INNER + OUTER, undefined]);
+  assert.deepEqual(drawn("wifi-high"), ["", WEDGE + INNER, OUTER]);
+  assert.deepEqual(drawn("wifi-low"), ["", WEDGE, INNER + OUTER]);
+  assert.deepEqual(drawn("wifi-zero"), ["", "", WEDGE + INNER + OUTER]);
+  // Its ink is centered on the grid, and on the filled speaker's middle (12.0) from top to bottom.
+  const [x0, y0, x1, y1] = inkBox(exported.get("wifi").f);
+  assert.ok(Math.abs((x0 + x1) / 2 - 12) <= 0.01 && Math.abs((y0 + y1) / 2 - 12) <= 0.01, `${[x0, y0, x1, y1]}`);
+  // Off keeps inside the fan's and the slash's ink (from 2 2 to 22 22, 2 wide).
+  const off = inkBox(exported.get("wifi-off").f);
+  [Math.min(x0, 1), 1, Math.max(x1, 23), 23].forEach((v, k) => assert.ok(k < 2 ? off[k] >= v - 0.01 : off[k] <= v + 0.01, `wifi-off ${off}`));
+  assert.equal(drawn("wifi-off")[2], undefined);
+});
+
+test("the faint parts are shown in the SVG files as strong as the renderer draws them", () => {
+  const kit = join(here, "..", "..", "..");
+  const strength = readFileSync(join(kit, "crates", "backend-rune", "src", "icons.rs"), "utf8").match(/^const FAINT: f32 = ([\d.]+);$/m)[1];
+  for (const [name, m] of Object.entries(manifest.icons)) {
+    if (!exported.get(name).faint) continue;
+    const opacities = [...readFileSync(join(kit, m.filled.file), "utf8").matchAll(/ opacity="([^"]*)"/g)].map((x) => x[1]);
+    assert.ok(opacities.length && opacities.every((x) => x === strength), `${name}: ${opacities}, the renderer's ${strength}`);
+  }
 });

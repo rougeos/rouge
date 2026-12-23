@@ -240,13 +240,21 @@ function claimInstance(host, decl, { open, windowless, isNewInstance, fromBus })
   // app's own unit found its name held by another process, said in one line; ends with 0 so that
   // the service manager does not start it again until its limit (T579).
   if (claim === "forwarded" || claim === "answered" || claim === "yielded") process.exit(0);
+  // The native module has read the activation token this start came with, for the app's first
+  // window (launches.rs, T511): gone from here on, so that no program the app starts is handed it.
+  delete process.env.XDG_ACTIVATION_TOKEN;
 }
 
 /** The environment the app's worker starts with: the process's, without the variables that name
  *  the shell's descriptors, so that a child the app starts names none of them. */
 function workerEnv() {
-  return Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== "WAYLAND_SOCKET" && k !== "ROUGE_SHELL_FEED"));
+  return Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== "WAYLAND_SOCKET" && k !== "ROUGE_SHELL_FEED" && k !== TEST_SHOWS));
 }
+
+/** Our checks' variable for a window shown before its content (docs/environment.md): read by the
+ *  native module as it makes the window, then taken from this process's environment, so that
+ *  neither the app's code nor a program it starts (another app's launch among them) has it. */
+const TEST_SHOWS = "KIT_TEST_SHOW_BEFORE_CONTENT";
 
 /** `devOptions` pass through to dev mode (dev-worker.mjs: refreshDirs, bubble, plugins, watch).
  *  `minSize` ([width, height] in points) is a launcher's own statement of the smallest its window
@@ -269,6 +277,10 @@ export async function launch({ bundle, dev, css, size, single = false, thread, t
   // The first size and the title bar: a flag, then the declaration (kit.size, kit.titleBar).
   const win = windowOf(decl, { size, titleBar }, process.env.KIT_TITLE_BAR);
   const [w, h] = win.size;
+  // A size asked of this start wins over the one the app gives its window's content
+  // (`<Window initialContentSize>`, packages/react/src/reconciler.ts).
+  if (size !== undefined) process.env.KIT_SIZE_ASKED = "1";
+  else delete process.env.KIT_SIZE_ASKED;
   if (decl.runsWithoutWindow) {
     // The interface thread runs Node's loop through the window's state, which such an app gives
     // up while it has no window (docs/threads.md).
@@ -319,6 +331,7 @@ export async function launch({ bundle, dev, css, size, single = false, thread, t
     const url = pathToFileURL(file).href;
     const trace = process.env.KIT_HERE_TRACE ? (m) => process.stderr.write(`kit-here: ${m}\n`) : () => {};
     const start = () => {
+      delete process.env[TEST_SHOWS]; // read as the window was made (runHere), before this
       trace("importing the app");
       import(url).then(() => trace("app loaded"), (e) => failStart(host, "start", `the app's bundle ${file} failed to load`, e));
     };
@@ -339,6 +352,7 @@ export async function launch({ bundle, dev, css, size, single = false, thread, t
     if (process.platform !== "linux") throw new Error("the single-context variant is Linux only");
     globalThis.__kitHost = host; // the platform module reuses it
     host.runOnThread(title, w, h, backendArgs);
+    delete process.env[TEST_SHOWS]; // read as the call made the window's settings
     try {
       await import(pathToFileURL(file).href);
     } catch (e) {

@@ -5,6 +5,8 @@
 // <text>, <input>, <scroll>, and <vlist> (a virtualised list; use <VirtualList> rather than this).
 // <image> draws a picture; use <Image> (image.tsx) rather than this.
 import type { Key, ReactNode, Ref } from "react";
+import type { DecodedImage } from "./decodedImage.ts";
+import type { DragEvent, DraggableSpec } from "./drag.ts";
 import type { HostNode } from "./reconciler.ts";
 
 /** Text a host prop takes: a string, or a message value (@rouge-kit/intl, D217), which the
@@ -41,27 +43,6 @@ export interface Binding {
   i: [number, number];
   o: [number, number];
   extend?: boolean;
-}
-
-/** An element that follows a drag on the interface thread (docs/drags.md). */
-export interface Follow {
-  /** The testID of the element whose drag moves this one; absent: this element or any element
-   *  inside it that tracks the pointer (`onTrack`). */
-  handle?: string;
-  /** The axes it moves along; `x` is the reading direction's. */
-  axes?: "x" | "y" | "both";
-  /** Inside its parent, or between limits of its place (its start edge and top) in its parent's
-   *  points; null for no limit at that end. */
-  within?: "parent" | { x?: [number | null, number | null]; y?: [number | null, number | null] };
-  /** Points between the places it may stop at, from the lower limit. */
-  step?: number;
-  /** The places it may stop at along its one axis, in its parent's points. */
-  stops?: number[];
-  /** `center`: a press outside it brings its centre to the pointer, a press on it holds it where
-   *  it was taken (a slider's knob). Default `where-pressed`. */
-  grab?: "where-pressed" | "center";
-  /** Publish its drawn offset along its axis as a shared value, for `bind` (a slider's fill). */
-  value?: string;
 }
 
 export interface BaseProps {
@@ -139,10 +120,12 @@ export interface BaseProps {
   bind?: Binding[];
   /** Drag this element; it springs back on release and publishes its travel as `value`. */
   drag?: { axis?: "x" | "y" | "xy"; value?: string; spring?: [number, number] };
-  /** Follow a drag on the interface thread, in the frame of each pointer input, where the app
-   *  will place this element; the app is told as before (`onTrack`) and still places it
-   *  (docs/drags.md). */
-  follow?: Follow;
+  /** The user drags this element (docs/drags.md): the interface thread draws it where its
+   *  constraints put it, in the frame of each pointer input, and the app, told that place
+   *  (`onDrag`), places it there. A component starts from `Draggable` (@rouge-kit/components). */
+  draggable?: DraggableSpec;
+  /** With `draggable`: the press, each move and the release. */
+  onDrag?: (e: DragEvent) => void;
   /** Publish the drawn rect so `native.rect(ref)` can read it synchronously. */
   measure?: boolean;
   /** The pointer's shape over the element and while a press on it is held (CSS's names): a
@@ -193,6 +176,12 @@ export interface BaseProps {
    *  element's box takes presses and hovering; elsewhere they go through to what is under the
    *  surface (a bar taller than it draws). Elsewhere it does nothing. */
   takesPointer?: boolean;
+  /** This view is a panel beside the work, such as Quick Look: a press anywhere on it stops there
+   *  and never reaches what lies under it, and the keyboard focus stays where it was, also when a
+   *  control in it that takes no focus (`focusable={false}`) is pressed. A field in it still takes
+   *  the focus when pressed. It does not place the view, draw it above others, handle Escape or
+   *  close it, and it is not modal: the rest of the window stays usable. */
+  isFloatingPanel?: boolean;
   /** An element inside this one, at any depth, that asks for the focus at start (`autoFocus`: a
    *  field, a list) does not take it as it appears: for a preview of an app's screen (the
    *  canvas's stage).
@@ -213,6 +202,11 @@ export interface BaseProps {
    *  behind a window, it is asked to do so behind this element, and `translucent:` styles apply
    *  (so a translucent tint is painted only where the blur is). Elsewhere it does nothing. */
   isWindowMaterial?: boolean;
+  /** This element is the window's content, inside its bar and insets: what a `<Window>`'s
+   *  `initialContentSize` is the size of. The components' `WindowFrame` and `WindowContent` say it
+   *  in an app's own window; of one inside another, the inner counts. With none, the content is
+   *  the whole window. */
+  isWindowContent?: boolean;
 }
 
 /** A range control asked to change its value (protocol event `adjust`): exactly one field is set. */
@@ -303,6 +297,8 @@ export interface KeyDownEvent {
   cmd: boolean;
   alt: boolean;
   ctrl: boolean;
+  /** The key was held down and came again by itself. */
+  repeat: boolean;
   target: HostNode;
 }
 
@@ -310,10 +306,13 @@ export interface KeyDownEvent {
 export interface Glyph {
   /** The grid's size in units. Default 24. */
   v?: number;
-  /** The outline, stroked with round caps and joins. */
+  /** The outline, stroked with round caps and joins. Empty: the drawing is only filled, and `f`
+   *  is drawn whether `filled` is set or not. */
   o: string;
   /** The filled twin, fill only (non-zero winding), when there is one. */
   f?: string;
+  /** Parts filled under the drawing in the same color, faint: what is not lit. */
+  faint?: string;
 }
 
 export interface IconProps extends BaseProps {
@@ -337,12 +336,19 @@ export interface InputProps extends BaseProps {
    *  correction is near certain (`correct`; until that rule exists it marks as `check` does). A
    *  secure field does nothing, whatever it is given. */
   spelling?: "off" | "check" | "correct";
+  /** A part of the text the field selects before it first takes the focus: offsets into the
+   *  string as JavaScript indexes it (UTF-16 code units, as `lastIndexOf` gives them), clamped to
+   *  the text and widened to whole characters as a person sees them. Spent at that first focus:
+   *  focus by code, Tab or `autoFocus` shows it, a click places its own caret, and nothing later
+   *  (a render, a new object, a new value) sets it again. */
+  initialSelection?: { readonly start: number; readonly end: number };
   onChangeText?: (text: string) => void;
   onChange?: (e: { target: { value: string } }) => void;
   onSubmit?: (text: string) => void;
 }
 
-/** A place in a list or scroll area: its start, its end, a template list's row by its record's
+/** A place in a list or scroll area: its start, its end (left and right for an area that scrolls
+ *  sideways only, top and bottom for any other), a template list's row by its record's
  *  key (centred unless already in view), or that row brought into view by the smallest move
  *  (`visible`: none if it is already fully visible; the keyboard moving a selection). */
 export type ScrollPlace = "start" | "end" | { row: string } | { visible: string };
@@ -437,7 +443,7 @@ export type ImageErrorKind = "notFound" | "unreadable" | "unsupported" | "corrup
 
 export interface ImageElementProps extends BaseProps {
   image: {
-    source: { path: string } | { bytes: Uint8Array };
+    source: { path: string } | { bytes: Uint8Array } | { pixels: DecodedImage };
     fit?: string;
     align?: string;
   };

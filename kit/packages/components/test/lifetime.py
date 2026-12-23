@@ -16,12 +16,12 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
 - **memory**: the kept process's private memory (smaps' Private_Dirty) with no window, under
   KEPT_PRIVATE_KB; its figure with the window open is in the line.
 - **cycles**: a page of 1,000 buttons opened and closed 60 times, kept between: from close 40 to
-  60 the memory grows within LATE_ROOM_KB, and after the last close it is within LEVEL_ROOM_KB of
-  the windowless start's (T541: nothing of a closed window is kept, its room in the core's tables
-  included).
+  60 the memory in use grows within IN_USE_ROOM_KB and the private memory within PRIVATE_ROOM_KB,
+  and after the last close the private memory is within LEVEL_ROOM_KB of the windowless start's
+  (T541: nothing of a closed window is kept, its room in the core's tables included).
 - **list-cycles**: a list of 1,000 rows built from a template, opened and closed 30 times: the
-  memory after the last close is within LIST_ROOM_KB of the tenth close's (T541: a list that goes
-  takes its rows with it).
+  memory in use after the last close is within IN_USE_ROOM_KB of the tenth close's, and the
+  private memory within PRIVATE_ROOM_KB (T541: a list that goes takes its rows with it).
 - **rest**: a page of 1,000 buttons opened and closed REST_CLOSES times, kept between, its
   private memory read with no collection of the check's own (what the machine holds): after the
   last close within REST_ROOM_KB of the REST_FROM-th, each read after a collection at rest (T541:
@@ -31,6 +31,9 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
   keeps its process id) and an app that does not declare it runs with the allocator's default.
 - **quit**: asked to quit with its window open, then with none: `closing` with `quit`, status 0.
 - **ended**: SIGTERM with no window: `closing` with `ended`, status 0.
+- **gone** (T809): the app's thread ends by an error nothing catches. With no window the process
+  ends with status 1, so that its unit starts it again; under an open window it stays, the window
+  drawn busy, and ends with status 1 once the person closes it.
 - **windowless**: started with `--windowless`, it has no window until it renders one.
 - **refused**: `--windowless` for an app that does not declare it, and the interface thread for
   one that does: the start ends with status 1 and one line saying why.
@@ -38,6 +41,13 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
   the process with `closing` `closed` and status 0, as before.
 - **ours**: under our compositor, its polite close leaves the process and no mapped window, and
   the app's reopen maps one again.
+- **ours.closes** (T668, T766): a see-through window (its title bar hidden) with a strip of the
+  window's material, closed and opened again OURS_CLOSES times in one process. The app lives on,
+  and each new window is told what is its own: its radius, and the opaque region beside its strip, which is
+  wider at every second opening. A request to a window that is gone ended the process, with a
+  segmentation fault or the compositor's refusal, but only when the next window was made at the
+  same address. So the app's own requests are read too, which do not depend on that: what was
+  told for a window goes before the window does, and nothing is asked of a surface that is gone.
 - **early-close** (T569): the person closes the window a start opened before the app has rendered
   (it holds its first render HOLD_MS, and keeps a window key as Files does; the window's trace,
   KIT_TRACE_WINDOW, is in the line). Started by the launcher, and by the bus (`.by-bus`):
@@ -50,6 +60,11 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
     the action reaches it after its onClose, and the close stands unless the action shows it;
   - an app that is not kept (`.plain`) is told as it renders (`closing`, `closed`), retires its
     key and ends, with 0.
+  A window is not shown before its content (T590): these cases run with that hold off, under the
+  checks' KIT_TEST_SHOW_BEFORE_CONTENT, and their names end `.unheld` (`.again` after it). With
+  the hold, `null-first.no-flash`: a first render of nothing, then the `<Window>`, and the window
+  is never mapped before that render (`mapped_before_render_ms` <= 0) and stays mapped after it;
+  `.unheld`, its old form: mapped well before the render, never unmapped. `hidden-start` runs held.
 - **declared** (T561): started with no `--size` and no `--title-bar`, the window takes the
   package.json's `kit.size` and `kit.titleBar`: at a plain start, after a start with no window,
   and at a reopen after the person's close; a flag goes over them. The size on sway and on ours,
@@ -71,6 +86,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from behaviour import check, failures  # noqa: E402
 from kitapp import App, CLI, NODE, PAINTER_ENV, find, line_call, window_rect  # noqa: E402
 from painter import COMPOSITOR, ask, wait_for  # noqa: E402
+from shape import outlived  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "lifetime.mjs")
 KEPT = {"id": "com.rougeos.test.Lifetime", "runsWithoutWindow": True}
@@ -96,6 +112,8 @@ REOPEN_MS = 50
 KEPT_PRIVATE_KB = 48 * 1024
 # How long the process is watched after its window's close before it counts as kept.
 KEPT_WAIT_S = 1.0
+OURS_CLOSES = 8
+OURS_CLOSED_S = 0.5
 # The kept memory is read once it is steady: two reads STEADY_GAP_S apart within STEADY_WITHIN of
 # each other, for at most STEADY_FOR_S. Not the renderer's idle: that is asked of a window, and
 # here the app has closed its window on purpose. The renderer keeps the closed window's host, and
@@ -113,28 +131,38 @@ STEADY_FOR_S = 5.0
 # The cycles case (T541): a page of CYCLES_ROWS buttons, each with its handler, opened and closed
 # BUTTON_CLOSES times, kept between. It levels off by the 20th close, the allocator keeping freed
 # memory on pages a live allocation holds; so it is judged where it has levelled. A leak at each
-# close shows as growth from close LATE_FROM to the last, within LATE_ROOM_KB; what a closed window
-# keeps once (the core's room for its largest tree) shows in the last close over the windowless
-# start, within LEVEL_ROOM_KB. Each is read after two forced collections and the release the
-# backend asks of the allocator once the tree is empty (closing.rs), RELEASE_WAIT_S being past its
-# 200 ms. From the remote machine's container (docs/ci.md, `lifetime`; job 13 of T541): ten runs
-# grew -0.3 to 1.8 MB from close 40 to 60 and sat 20.1 to 24.1 MB over the start; with the
-# reconciler keeping removed descendants, 51.3 MB and 170 MB; with the core's node map kept,
-# -1.4 to 0.3 MB (that fault is bounded) and 47.1 to 50.8 MB.
+# close shows as growth of what is in use from close LATE_FROM to the last, within IN_USE_ROOM_KB
+# (below); what a closed window keeps once (the core's room for its largest tree) shows in the
+# private memory at the last close over the windowless start's, within LEVEL_ROOM_KB. Each is read
+# after two forced collections and the release the backend asks of the allocator once the tree is
+# empty (closing.rs), RELEASE_WAIT_S being past its 200 ms. Private memory over the start, on the
+# remote machine's container (docs/ci.md, `lifetime`; job 13 of T541): ten runs 20.1 to 24.1 MB;
+# with the reconciler keeping removed descendants, 170 MB; with the core's node map kept, 47.1 to
+# 50.8 MB (that fault is bounded: no growth from close 40 to 60).
 CYCLES = 30
 CYCLES_ROWS = 1000
 BUTTON_CLOSES = 60
 LATE_FROM = 40
-LATE_ROOM_KB = 8 * 1024
 LEVEL_ROOM_KB = 34 * 1024
 RELEASE_WAIT_S = 0.5
 # The list cycles case (T541): a list of LIST_ROWS rows that the core builds from a template,
-# opened and closed CYCLES times; the private memory after the last close is within LIST_ROOM_KB
-# of the LIST_FROM-th close's, past what the first windows leave loaded. Seven runs on the remote
-# machine's container: 0.4 to 1.4 MB; with each list's scratch tree kept (the fault), 18.7 MB.
+# opened and closed CYCLES times; what is in use after the last close is within IN_USE_ROOM_KB of
+# the LIST_FROM-th close's, past what the first windows leave loaded.
 LIST_ROWS = 1000
 LIST_FROM = 10
-LIST_ROOM_KB = 4 * 1024
+# The room of both cases for what is in use (T696): the native allocations' bytes (the allocator's
+# own count) and the worker's JavaScript heap, over 20 closes in each, so 100 KB a close. Not the
+# private memory, which has a wide room of its own (below): it also counts free pages, held at one
+# reading and given back at the other. In 49 readings of each case on the workflow's runners
+# (2026-12-23) it grew by up to 4.3 MB (list-cycles) and 7.6 MB (cycles) with nothing kept, while
+# what is in use grew by 0.2 to 0.8 MB and -0.7 to 0.3 MB. With the faults of T541 put back, what
+# is in use grew by 17.9 MB (each list's scratch tree kept) and 23.5 MB (the reconciler keeping
+# removed descendants) at the least (docs/ci.md, `lifetime`).
+IN_USE_ROOM_KB = 2 * 1024
+# The room of both cases for the private memory over the same 20 closes, wide enough for the free
+# pages' swing (7.6 MB at most in those readings): it is there for memory mapped outside the
+# allocator and the script heap, which the count above does not see, from 0.8 MB a close.
+PRIVATE_ROOM_KB = 16 * 1024
 # The rest case (T541): the page of the cycles case, its memory read as it is, with no collection
 # of the check's own: the worker's heap is what the framework's collection at rest gave back
 # (react's release.ts). Without it Files held 115 to 123 MB at its 60th close, 40 to 43 with it.
@@ -332,7 +360,12 @@ class Early:
 def early_close(work, side, env, windows, close):
     """T569 on one compositor: the person closes the window a start opened before the app has
     rendered (it holds its first render HOLD_MS). `windows(e)` the app's mapped windows,
-    `close(e, w)` the person's close of one."""
+    `close(e, w)` the person's close of one.
+
+    A window is not shown before its content (T590), so a close before the first render can only
+    be staged with that hold off: those cases run under the checks' KIT_TEST_SHOW_BEFORE_CONTENT
+    and are named `.unheld`, for X11, Windows and any app the owner lets show a window first."""
+    unheld = dict(env, KIT_TEST_SHOW_BEFORE_CONTENT="1")
 
     def closed_early(e):
         """Waits for the window and for the app's window key (written before its first render, as
@@ -379,8 +412,8 @@ def early_close(work, side, env, windows, close):
 
     # Closed, then the app renders and is told; then a second launch (a start, or the bus's).
     for by_bus, how in ((False, "start"), (True, "bus")):
-        name = f"lifetime.{side}.early-close" + (".by-bus" if by_bus else "")
-        e = Early(work, f"{side}-early-{how}", EARLY, env, by_bus)
+        name = f"lifetime.{side}.early-close" + (".by-bus" if by_bus else "") + ".unheld"
+        e = Early(work, f"{side}-early-{how}", EARLY, unheld, by_bus)
         try:
             gone, closed_at = closed_early(e)
             kept_and_told(e, name, after_render(e, closed_at) if gone else None)
@@ -396,7 +429,7 @@ def early_close(work, side, env, windows, close):
     # Closed, and a second launch, both before the app renders: the window the app mounts is told
     # of the close first (onClose, once), then the launch shows it: one window.
     for how in ("start", "bus"):
-        e = Early(work, f"{side}-held-{how}", EARLY, env, False)
+        e = Early(work, f"{side}-held-{how}", EARLY, unheld, False)
         try:
             gone, closed_at = closed_early(e)
             code = again(e, how)
@@ -406,7 +439,7 @@ def early_close(work, side, env, windows, close):
             time.sleep(KEPT_WAIT_S)
             state = e.cmd("state") if e.alive() else {}
             rendered = e.rendered_at()
-            check(f"lifetime.{side}.early-close.held-{how}",
+            check(f"lifetime.{side}.early-close.held-{how}.unheld",
                   closed_ms is not None and closed_ms > 0 and rendered is not None and again_at < rendered and code == 0 and shown is not None
                   and len(windows(e)) == 1 and state.get("isRendered") is True and len(e.events("window-closed")) == 1
                   and launches_after(e) and os.path.exists(e.key),
@@ -421,7 +454,7 @@ def early_close(work, side, env, windows, close):
     # app (`show`) opens one window.
     for by_bus, how in ((False, "start"), (True, "bus")):
         for action, params, shows in (("echo", "[<'held'>]", False), ("show", "[]", True)):
-            e = Early(work, f"{side}-held-{action}-{how}", EARLY, env, by_bus)
+            e = Early(work, f"{side}-held-{action}-{how}", EARLY, unheld, by_bus)
             try:
                 gone, closed_at = closed_early(e)
                 p = subprocess.run(["gdbus", "call", "--session", "--dest", e.id, "--object-path", "/" + e.id.replace(".", "/"), "--method",
@@ -435,7 +468,7 @@ def early_close(work, side, env, windows, close):
                 state = e.cmd("state") if e.alive() else {}
                 actions = [x["launch"] for x in e.events("launch") if x["launch"]["kind"] == "action"]
                 want = [{"kind": "action", "name": action, **({"input": "held"} if action == "echo" else {})}]
-                check(f"lifetime.{side}.early-close.held-{action}" + (".by-bus" if by_bus else ""),
+                check(f"lifetime.{side}.early-close.held-{action}" + (".by-bus" if by_bus else "") + ".unheld",
                       closed_ms is not None and closed_ms > 0 and rendered is not None and again_at < rendered and p.returncode == 0
                       and actions == want and len(e.events("window-closed")) == 1 and launches_after(e) and e.alive()
                       and len(windows(e)) == (1 if shows else 0) and state.get("isRendered") is shows and os.path.exists(e.key) is shows,
@@ -455,19 +488,23 @@ def early_close(work, side, env, windows, close):
             time.sleep(0.02)
         return seen
 
-    e = Early(work, f"{side}-null-first", EARLY, dict(env, LIFETIME_NULL_FIRST="1"), False)
-    try:
-        first = wait_for(lambda: next(iter(windows(e)), None), 10, 0.002)
-        mapped_at = time.time() * 1000
-        seen = mapped_while(e, HOLD_MS / 1000 + 1.0)
-        rendered = e.rendered_at()
-        # Mapped well before the `<Window>` came, and never unmapped from then on.
-        check(f"lifetime.{side}.early-close.null-first.no-flash",
-              bool(first) and all(seen) and rendered is not None and rendered - mapped_at > HOLD_MS / 2,
-              {"trace": traced(e.err_path), "mapped_first": bool(first), "samples": len(seen), "mapped_samples": sum(seen),
-               "mapped_before_render_ms": round(rendered - mapped_at) if rendered else None})
-    finally:
-        e.stop()
+    # Held (the default): the window is never mapped before its first render, and once mapped it
+    # stays. Unheld: the start window is mapped well before the `<Window>` came, and never
+    # unmapped from then on.
+    for is_held in (True, False):
+        e = Early(work, f"{side}-null-first" + ("" if is_held else "-unheld"), EARLY, dict(env if is_held else unheld, LIFETIME_NULL_FIRST="1"), False)
+        try:
+            first = wait_for(lambda: next(iter(windows(e)), None), HOLD_MS / 1000 + 10, 0.002)
+            mapped_at = time.time() * 1000
+            seen = mapped_while(e, 1.0 if is_held else HOLD_MS / 1000 + 1.0)
+            rendered = e.rendered_at()
+            before = round(rendered - mapped_at) if rendered else None
+            check(f"lifetime.{side}.early-close.null-first.no-flash" + ("" if is_held else ".unheld"),
+                  bool(first) and all(seen) and before is not None and (before <= 0 if is_held else before > HOLD_MS / 2),
+                  {"trace": traced(e.err_path), "mapped_first": bool(first), "samples": len(seen), "mapped_samples": sum(seen),
+                   "mapped_before_render_ms": before})
+        finally:
+            e.stop()
 
     # An app that wants no window for its start says so with `<Window isShown={false}>`: the start
     # window is unmapped once and stays so; a launch after it shows the window.
@@ -485,22 +522,22 @@ def early_close(work, side, env, windows, close):
               {"trace": traced(e.err_path), "hidden": bool(hidden), "mapped_samples": sum(seen), "activate": code, "shown": bool(shown)})
     finally:
         e.stop()
-    e = Early(work, f"{side}-null-first-close", EARLY, dict(env, LIFETIME_NULL_FIRST="1"), False)
+    e = Early(work, f"{side}-null-first-close", EARLY, dict(unheld, LIFETIME_NULL_FIRST="1"), False)
     try:
         gone, closed_at = closed_early(e)
-        kept_and_told(e, f"lifetime.{side}.early-close.null-first", after_render(e, closed_at) if gone else None)
+        kept_and_told(e, f"lifetime.{side}.early-close.null-first.unheld", after_render(e, closed_at) if gone else None)
     finally:
         e.stop()
 
     # An app that is not kept: closed before its first render, it is told as it renders
     # (`closing`, `closed`), retires its window and ends with 0.
     for by_bus in (False, True):
-        e = Early(work, f"{side}-plain-{'bus' if by_bus else 'start'}", EARLY_PLAIN, env, by_bus)
+        e = Early(work, f"{side}-plain-{'bus' if by_bus else 'start'}", EARLY_PLAIN, unheld, by_bus)
         try:
             gone, closed_at = closed_early(e)
             ended = wait_for(lambda: not e.alive(), HOLD_MS / 1000 + 5, 0.02)
             code = e.proc.wait(5) if e.proc and ended else None
-            check(f"lifetime.{side}.early-close.plain" + (".by-bus" if by_bus else ""),
+            check(f"lifetime.{side}.early-close.plain" + (".by-bus" if by_bus else "") + ".unheld",
                   gone and bool(ended) and (by_bus or code == 0) and [x["reason"] for x in e.events("closing")] == ["closed"] and not os.path.exists(e.key),
                   {"trace": traced(e.err_path), "ended": bool(ended), "status": code, "closing": [x["reason"] for x in e.events("closing")],
                    "key": os.path.exists(e.key), "rendered": e.rendered_at() is not None})
@@ -608,6 +645,29 @@ def ends_on_sway(work):
         s.stop()
 
 
+def gone_on_sway(work):
+    s = Started(work, "sway-gone-windowless", KEPT)
+    try:
+        sway_close(s.pid)
+        wait_for(lambda: window_rect(s.pid) is None, 5, 0.02)
+        time.sleep(0.2)
+        s.cmd("throw")
+        code = s.ended()
+        check("lifetime.sway.gone.windowless", code == 1 and s.closings() == [], {"status": code, "closing": s.closings()})
+    finally:
+        s.stop()
+    s = Started(work, "sway-gone-window", KEPT)
+    try:
+        s.cmd("throw")
+        time.sleep(0.5)
+        stayed = s.alive() and window_rect(s.pid) is not None
+        sway_close(s.pid)
+        code = s.ended()
+        check("lifetime.sway.gone.window", stayed and code == 1 and s.closings() == [], {"stayed_with_its_window": stayed, "status": code, "closing": s.closings()})
+    finally:
+        s.stop()
+
+
 def settled_kb(s):
     """The kept process's private memory with no window, after two forced collections (the app's
     `memory` command) and the allocator's release (RELEASE_WAIT_S), once steady; with the
@@ -618,6 +678,13 @@ def settled_kb(s):
     native = s.a.inspect.call("memory")
     return kb, {"heap_kb": js.get("heapUsedKb"), "host_nodes": js.get("nodes"), "tree_nodes": native["tree"]["nodes"],
                 "template": native["tree"].get("template"), "malloc": native.get("malloc")}
+
+
+def in_use_growth(a, b):
+    """From the settled reading `a` to `b`: the growth of what is in use, with its two parts."""
+    native = round((b["malloc"]["in_use"] - a["malloc"]["in_use"]) / 1024)
+    heap = b["heap_kb"] - a["heap_kb"]
+    return native + heap, {"in_use_growth_kb": native + heap, "in_use_room_kb": IN_USE_ROOM_KB, "native_kb": native, "script_heap_kb": heap}
 
 
 def one_cycle(s):
@@ -643,9 +710,10 @@ def cycles_on_sway(work):
         opens += [one_cycle(s) for _ in range(BUTTON_CLOSES - LATE_FROM)]
         last_kb, last = settled_kb(s)
         secs = round(time.monotonic() - t, 1)
-        check("lifetime.sway.cycles", last_kb - late_kb <= LATE_ROOM_KB and last_kb - start_kb <= LEVEL_ROOM_KB,
-              {"start_kb": start_kb, f"close_{LATE_FROM}_kb": late_kb, f"close_{BUTTON_CLOSES}_kb": last_kb, "late_growth_kb": last_kb - late_kb,
-               "late_room_kb": LATE_ROOM_KB, "over_start_kb": last_kb - start_kb, "level_room_kb": LEVEL_ROOM_KB,
+        growth_kb, parts = in_use_growth(late, last)
+        check("lifetime.sway.cycles", growth_kb <= IN_USE_ROOM_KB and last_kb - late_kb <= PRIVATE_ROOM_KB and last_kb - start_kb <= LEVEL_ROOM_KB,
+              {**parts, "start_kb": start_kb, f"close_{LATE_FROM}_kb": late_kb, f"close_{BUTTON_CLOSES}_kb": last_kb,
+               "private_growth_kb": last_kb - late_kb, "private_room_kb": PRIVATE_ROOM_KB, "over_start_kb": last_kb - start_kb, "level_room_kb": LEVEL_ROOM_KB,
                "median_open_ms": median([m for m in opens if m is not None]), "s": secs})
         # Whole, past the verdict line's length: the collection's and the native side's figures.
         print("  lifetime.sway.cycles " + json.dumps({"start": start, "late": late, "last": last}), flush=True)
@@ -667,8 +735,9 @@ def list_cycles_on_sway(work):
             one_cycle(s)
         last_kb, last = settled_kb(s)
         secs = round(time.monotonic() - t, 1)
-        check("lifetime.sway.list-cycles", last_kb - from_kb <= LIST_ROOM_KB,
-              {f"close_{LIST_FROM}_kb": from_kb, f"close_{CYCLES}_kb": last_kb, "growth_kb": last_kb - from_kb, "room_kb": LIST_ROOM_KB, "s": secs})
+        growth_kb, parts = in_use_growth(at_from, last)
+        check("lifetime.sway.list-cycles", growth_kb <= IN_USE_ROOM_KB and last_kb - from_kb <= PRIVATE_ROOM_KB,
+              {**parts, f"close_{LIST_FROM}_kb": from_kb, f"close_{CYCLES}_kb": last_kb, "private_growth_kb": last_kb - from_kb, "private_room_kb": PRIVATE_ROOM_KB, "s": secs})
         print("  lifetime.sway.list-cycles " + json.dumps({"from": at_from, "last": last}), flush=True)
     finally:
         s.stop()
@@ -801,6 +870,7 @@ def on_ours(work):
 
         ours = {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": name}
         declared_on_ours(ours, mapped, ctl, work)
+        closes_on_ours(ours, mapped, ctl, work)
         early_close(work, "ours", ours, lambda e: [w for w in mapped() if w.get("app_id") == e.id], lambda e, w: ask(ctl, {"cmd": "close", "id": w["id"]}))
         s = Started(work, "ours-kept", KEPT, env=ours)
         try:
@@ -828,6 +898,54 @@ def on_ours(work):
         saved = os.path.join(KIT, "tests", "results", "lifetime")
         os.makedirs(saved, exist_ok=True)
         shutil.copy(log_path, os.path.join(saved, "compositor.log"))
+
+
+def closes_on_ours(ours, mapped, ctl, work):
+    """T668, T766: what `ours.closes` says above."""
+    def told(w):
+        now = next((x for x in mapped() if x["id"] == w["id"]), None) or {}
+        return {"radius": (now.get("shape") or {}).get("radius"), "opaque": now.get("opaque")}
+
+    s = Started(work, "ours-closes", {**KEPT, **DECLARED}, env={**ours, "LIFETIME_MATERIAL": "1", "WAYLAND_DEBUG": "client"}, size=None)
+    first, lines, ok = [], [], True
+    try:
+        for i in range(OURS_CLOSES + 1):
+            w = wait_for(lambda: next(iter(mapped()), None), 10, 0.02)
+            if not w:
+                ok = False
+                lines.append(f"no window at opening {i}")
+                break
+            if i < 2:
+                # What the first window of each width is told, once it has settled.
+                time.sleep(0.5)
+                first.append(told(w))
+            elif not wait_for(lambda: told(w) == first[i % 2], 3, 0.05):
+                ok = False
+                lines.append(f"opening {i}: {told(w)}")
+            if i == OURS_CLOSES:
+                break
+            ask(ctl, {"cmd": "close", "id": w["id"]})
+            wait_for(lambda: not mapped(), 5, 0.02)
+            # Past what a close still does: the app empties the window's tree, and the memory is
+            # given back (closing.rs, RELEASE_AFTER).
+            time.sleep(OURS_CLOSED_S)
+            if not s.alive():
+                ok = False
+                lines.append(f"ended after close {i + 1} with {s.a.p.poll()}")
+                break
+            try:
+                s.cmd("open")
+            except (OSError, ValueError) as e:
+                ok = False
+                lines.append(f"ended at opening {i + 1} with {s.ended()}: {e!r}")
+                break
+        ok = ok and len(first) == 2 and all(f["radius"] is not None and f["opaque"] for f in first) and first[0]["opaque"] != first[1]["opaque"]
+        asked = outlived(s.a.err_path)
+        ok = ok and min(asked["made"].values()) > OURS_CLOSES and not asked["kept"] and not asked["late"]
+        check("lifetime.ours.closes", ok, {"closes": i, "first": first, "wrong": lines[:4], **asked, "log": [] if ok else open(s.a.err_path, errors="replace").read().splitlines()[-3:]})
+    finally:
+        s.stop()
+        wait_for(lambda: not mapped(), 5, 0.05)
 
 
 def declared_on_ours(ours, mapped, ctl, work):
@@ -870,6 +988,7 @@ def main():
     try:
         kept_cold = kept_on_sway(work)
         ends_on_sway(work)
+        gone_on_sway(work)
         windowless_on_sway(work)
         declared_on_sway(work)
         early_close(work, "sway", {}, lambda e: sway_windows(e.pid), lambda e, w: sway_close(e.pid))

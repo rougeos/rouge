@@ -29,6 +29,8 @@ What it reports, for each path:
 - `os.<path>.submenu-press`: a press on a row of the submenu picks it and closes both;
 - `os.<path>.typeahead`: C then Return picks Charlie; `os.<path>.focus-back`: after Escape the
   trigger has the keyboard;
+- `os.<path>.submenu-keys`: Right with the pointer's submenu open hands it to the keyboard, a list
+  in its place in one commit: it is shown where the first was, and Down and Enter pick its second;
 - `os.<path>.triangle`: with the window's right edge near the screen's (the submenu flipped by
   the display server), the pointer straight from the item to the submenu's last row, across the
   rows below the item: the submenu stays open and takes the press; `os.<path>.triangle-out`: the
@@ -78,7 +80,7 @@ WINDOW = "360x240"
 PART = os.environ.get("OS_PART") == "1"
 TRIES = int(os.environ.get("OS_TRIES", "5" if PART else "20"))
 PAINTER = os.environ.get("OS_PAINTER", "cpu" if PART else "gpu")
-ESC, ENTER, DOWN, KEY_C = 1, 28, 108, 46
+ESC, ENTER, RIGHT, DOWN, KEY_C = 1, 28, 106, 108, 46
 MENU = "edge-menu"
 CONTEXT = "edge-context-menu"
 
@@ -543,7 +545,11 @@ def run(work, surfaces, offsets):
         try:
             other.wait_first_frame(30)
             ow = wait_for(lambda: next((x for x in ask(ctl, {"cmd": "windows"}).get("windows", []) if x.get("mapped") and x["id"] != w["id"]), None), 10)
-            ask(ctl, {"cmd": "test_focus", "id": w["id"]})
+            # Ours the active window again, by a press where it has no control and the other does
+            # not lie (`test_focus` moves the keyboard alone, and the look follows the window's
+            # activated state: T593).
+            click(ctl, w["x"] + w["width"] / 2, w["y"] + w["height"] - 12)
+            wait_for(lambda: a.inspect.call("window").get("inactive") is False, 3)
             settle(a)
             # The other app's Behind button, where ours does not lie: its presses are counted.
             spot = None
@@ -646,6 +652,29 @@ def run(work, surfaces, offsets):
         inside = bool(sub) and sub[0] >= w["x"] - 1 and sub[0] + sub[2] <= right + 1
         check(f"os.{path}.submenu", bool(sub) and (inside != surfaces), dict(seen, window=[w["x"], w["y"], w["width"], w["height"]]))
         check(f"os.{path}.submenu-press", readout(a, "out-picked") == "upper" and not is_open(a, CONTEXT), {"picked": readout(a, "out-picked"), "open": is_open(a, CONTEXT)})
+        close_all(a, ctl)
+
+        # The keyboard takes over the submenu the pointer opened: menuList.tsx draws another list
+        # in its place, in one commit, against the same item and side. Judged by the popup itself:
+        # the list takes the keys whether or not its popup ever opened.
+        menu, before, seen = context_open(a, ctl, w, surfaces, offsets, (right - 30, bottom - 60))
+        sub, sid, row = submenu_open(a, ctl, w, surfaces, offsets, menu, before)
+        key(ctl, RIGHT)
+        after = lambda: [i for i in opened_ids(a) if i not in before]
+        if surfaces:
+            wait_for(lambda: len(set(after())) > 2, 3)
+        time.sleep(0.15)
+        settle(a)
+        new = list(dict.fromkeys(after()))
+        second = new[2] if len(new) > 2 else None
+        again = rect_of(a, w, surfaces, second, f"{CONTEXT}-transform-menu") if second or not surfaces else None
+        key(ctl, DOWN)
+        settle(a)
+        key(ctl, ENTER)
+        wait_for(lambda: not is_open(a, CONTEXT), 3)
+        settle(a)
+        check(f"os.{path}.submenu-keys", bool(sub and again) and all(abs(p - q) <= 1 for p, q in zip(sub, again)) and readout(a, "out-picked") == "lower",
+              dict(seen, submenu=sub, after_right=again, popups=new, picked=readout(a, "out-picked"), steps=[l[4:120] for l in lines(a, "no-anchor")[-3:]]))
         close_all(a, ctl)
 
         # The safe triangle, with the window's right edge 20 points from the screen's: the

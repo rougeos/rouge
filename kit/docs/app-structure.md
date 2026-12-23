@@ -45,6 +45,13 @@ in T287. A reviewer walks [review-checklist.md](review-checklist.md), which poin
 | | State shared by the parts of one window (a hook of its own, used by more than one component, that calls the controllers; the Tasks window's `useTasks` in `tasks-state.ts`) |
 | | Every word, written localized (`<Tr>`, `` t`…` ``; [component-style.md](component-style.md#text)) |
 
+A rename of a person's file goes through `renameWithoutReplacing` of
+[`@rouge-kit/fs`](../packages/fs/README.md), and a move to another folder through its
+`moveWithoutReplacing`, never `node:fs`'s `rename`, which replaces what already has the new name
+(D505). One that is deleted goes to the Trash through its `moveToTrash`, and back through `putBack`.
+An item of a listed folder that is opened to be shown (a thumbnail, a preview) is opened with
+`openRegularFile` of the same package: by then it can be a link or a pipe.
+
 Two lines that are easy to cross:
 
 - **Words.** A controller returns states and data, never wording. A reason that comes from
@@ -396,11 +403,61 @@ An app states them in its declaration, beside its minimum size (T561;
 - **`size` is the window's first size, not a fixed one.** The person resizes the window. An app
   that resumes the person's work keeps its window's last size in its database (D501), and that
   size is the one to restore over this one; `size` is what a window opens at when nothing was
-  kept. Kit has no call yet for an app to open its window at a size of its own, so today every
-  window opens at `size`.
+  kept. Kit has no call yet for an app to open its window at a size it kept (T565).
+- **A window that shows a document may open at the document's size** instead (below).
 - **Every way of starting reads them**: `kit-react start` and `dev`, the unit and the desktop entry
   the image ships, a start by the session's bus, and a window a kept app opens again. So they are
   never written on a command line; `--size` and `--title-bar` go over them, for development only.
+
+### A window that opens at its document's size
+
+An app that shows a picture or a page gives its size, and the window opens around it (T668; the
+design is [proposals/window-content-size.md](proposals/window-content-size.md)):
+
+```tsx
+<Window initialContentSize={document.contentSize} isLoading={document.isLoading} onClose={onClose}>
+```
+
+`contentSize` is `{ width, height, isProportional? }`, from the app's controller.
+
+- **It is the size of the content alone, in points**: the area of the window's `WindowContent`, or
+  what is under the bar of a `WindowFrame` with none. The title bar, the insets and a sidebar are
+  added by the framework, whatever their sizes are. Never add them up in an app.
+- **The last size given before the window is shown counts.** A later one does nothing, and in
+  development a line in the log says so. So read the size before the pixels: the window waits
+  150 ms at most for an app that says it `isLoading`, then opens at `kit.size` and stays so.
+- **The window stays within the screen and never goes under `kit.minSize`**, which wins. A size too
+  big is cut on each side on its own, as a page wants. With `isProportional: true` it keeps its
+  shape, as a picture wants.
+- **Fit the document inside all the same.** The window may be larger than it (the minimum) or
+  smaller (the screen, a person's resize). Draw a picture in a box no larger than its own size.
+- **An open window keeps its size** when its document is replaced, also by a `<Window>` with another
+  `key` rendered in the same commit: that is the same window. One that closed and is rendered again
+  is a new window, with its own first size.
+- Which size a window opens at, the first that is given: `--size`, `initialContentSize`, `size` in
+  the declaration, the framework's default.
+
+## When the window is first shown
+
+A window is never shown blank (the owner's rule, 2026-12-22). It appears with the app's first
+content already in it ([proposals/first-content.md](proposals/first-content.md), T590).
+
+- **Every app has this, with nothing to write.** The window is shown at the app's first render that
+  has something in it. Until then it is not on screen at all, however long that takes; after 1 s the
+  app's log says `its window is still held: no first commit`.
+- **An app that reads its data first says so**, with its controller's own state:
+
+  ```tsx
+  <Window isLoading={folder.isLoading} onClose={onClose}>
+  ```
+
+  The window then waits for `isLoading` to turn false, at most 150 ms from the first render. Past
+  that it is shown with the app's loading state.
+- **A loading state is not an empty window.** It draws the window's frame and what is known already:
+  a title, a sidebar, a placeholder. An element that draws nothing counts as content, so an app
+  that mounts an empty root first gets a blank window.
+- `isLoading` is for the first showing only. A window that is on screen is never hidden by it.
+- On X11 the window is on screen from its making, and on Windows nothing is held yet.
 
 ## An app that runs without a window
 
@@ -438,7 +495,7 @@ What changes for an app that declares it:
   the app's `onLaunch` in order: one that shows the app opens the window as after any close, one
   window however the two came, and an action that shows nothing leaves it closed (T569).
 - **The start's window waits for the first `<Window>`.** At a visible start, the window the start
-  opened stays as it is until the app mounts its first `<Window>`: a render of nothing before it
+  opened waits, not on screen, until the app mounts its first `<Window>`: a render of nothing before it
   (while the app reads its data) neither hides it nor gives away a close the person makes
   meanwhile, which that `<Window>` is told. An app that wants no window for a start says so with a
   `<Window isShown={false}>`, which hides it once, and shows it when `isShown` turns true; a
@@ -543,8 +600,9 @@ type Launch =
   refused; at most 10 calls a second from one caller and 50 from all; an open carries at most 64
   local `file:` URIs, each naming an absolute path of at most 4,096 bytes once decoded (a bad
   escape, an escaped slash, a NUL or a raw blank refused; a name that is not valid UTF-8 refused,
-  `NotText`, since the paths an app is given are text); each path, in order, is of a kind the app
-  opens (`kit.opens`), judged within 10 s (a disk or a network folder that does not answer is
+  `NotText`, since the paths an app is given are text); each path, in order, is in the place the
+  app opens files and folders in, when it declares one (`kit.opensWithin`), and of a kind it opens
+  (`kit.opens`), judged within 10 s (a disk or a network folder that does not answer is
   refused, `Stalled`); an action is one the app exports, with its input. A refusal is answered to the caller as an error with its name
   (`com.rougeos.Launch.TooMany` and so on) and named in the app's log, at most once a second for each
   kind.
@@ -583,6 +641,12 @@ type Launch =
   desktop entry the image ships gets the kinds as its `MimeType=`, and its Exec ends with
   `--files %F`, so that a launcher that runs it hands over the paths it opens, all of them in one
   launch; an app that opens nothing has neither.
+- **Where the app opens them** may be declared beside it, by a word (T630,
+  [the rule](proposals/opens.md#the-place)): `"opensWithin": "home"` for an app that opens only what
+  is in the person's Home (`$HOME/user`). A path outside, or one that a link leads out of it, is
+  refused before any of the app's code runs, and brings no window forward. The caller gets
+  `com.rougeos.Launch.NotInHome`, "this app opens only what is in Home", which names no path. The app
+  keeps its own checks: what a path leads to may change after this one.
 - **A second start that cannot hand its launch over** says why in one line and ends with 1,
   having sent nothing: the name held by a program that is not the app (a sandboxed app's, always;
   on the image, a process outside the app's own unit `app-<id>.service`; elsewhere, another
@@ -590,9 +654,13 @@ type Launch =
   never sends it again.
 - **An id's unit name** (`app-<id>.service`, the id escaped as systemd escapes it) must fit
   systemd's 255 bytes: `kit-react` refuses a longer one when the app is built or started.
-- **The activation token** a launch carries is kept for the window it brings forward or opens. Our
-  compositor has no activation protocol yet (T511): until it has, the token is dropped, and the
-  window takes the keyboard by the compositor's rule of today.
+- **The activation token** a launch carries says that the person asked for it (T511,
+  `desktop/compositor/docs/activation.md`). The framework hands it to the compositor with the
+  window it brings forward or opens within ten seconds; the app never sees it, in its environment
+  either. A launch without a good one does not bring an open window forward: the window asks for
+  attention instead.
+- **A piece of the shell that starts a program** passes `await launchEnvironment()` on in the
+  program's environment, asked first thing in the press's handler.
 - **macOS: not yet.** Nothing of this runs there: an app is not single-instance on macOS yet, and a
   second start starts a second process.
 - **For tests:** `--new-instance` (or `KIT_NEW_INSTANCE=1`) starts a second process of the app

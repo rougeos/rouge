@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useState, type FC } from "react";
+import { useMemo, type FC } from "react";
 import { CommandScope, CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import { Column, Row, Sidebar, WindowContent, WindowFrame, type SidebarSection, type TableSort } from "@rouge-kit/components";
 import { download, fileText, house, monitor } from "@rouge-kit/icons";
@@ -7,25 +7,16 @@ import { tiwi } from "@rouge-kit/style";
 import { FILES_KEYMAP } from "./commands.ts";
 import { FilesTable } from "./filesTable.tsx";
 import { FilesToolbar } from "./filesToolbar.tsx";
+import { folderRows } from "./folderRows.ts";
 import { useFolder } from "./useFolder.ts";
+import { useNavigation } from "./useNavigation.ts";
 import { useWindowState } from "./useWindowState.ts";
 import { visibleSelection } from "./windowState.ts";
-
-//
-// Types.
-//
-
-interface Visit {
-  readonly path: string;
-  readonly selected: readonly string[];
-  readonly search: string;
-}
 
 //
 // Constants.
 //
 
-const ORDER = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 const FAVORITES = new Map([
   ["Desktop", monitor],
   ["Documents", fileText],
@@ -57,7 +48,6 @@ const SidePane = tiwi(Column)`
   w-[200px]
   shrink-0
   h-full
-  pt-1
 `;
 
 //
@@ -67,11 +57,10 @@ const SidePane = tiwi(Column)`
 export const Files: FC<FilesProps> = props => {
   const { isAppWindow, testID, onVisit } = props;
   const registry = useCommandRegistry(FILES_KEYMAP);
-  const { state, update } = useWindowState();
-  const { path, selected, direction } = state;
-  const [search, setSearch] = useState("");
-  const [back, setBack] = useState<Visit[]>([]);
-  const [forward, setForward] = useState<Visit[]>([]);
+  const view = useWindowState();
+  const { state, update } = view;
+  const { path, direction } = state;
+  const { search, canGoBack, canGoForward, hasParent, go, step, parent, setSearch } = useNavigation(view, onVisit);
   const sort = useMemo<TableSort>(() => ({ column: "name", direction }), [direction]);
   const { snapshot: home } = useFolder("", FAVORITE_NAMES);
   const { snapshot, preload, byteTitle } = useFolder(path);
@@ -88,41 +77,9 @@ export const Files: FC<FilesProps> = props => {
     }];
   }, [home]);
 
-  const rows = useMemo(() => {
-    const needle = search.toLocaleLowerCase();
-    const visible = snapshot?.entries.filter(entry => !needle || (entry.label ?? entry.name).toLocaleLowerCase().includes(needle)) ?? [];
-    const direction = sort.direction === "ascending" ? 1 : -1;
-    return visible.sort((a, b) => {
-      const isFolderA = a.kind === "directory";
-      const isFolderB = b.kind === "directory";
-      if (isFolderA !== isFolderB) {
-        return isFolderA ? -1 : 1;
-      }
-      return direction * ORDER.compare(a.label ?? a.name, b.label ?? b.name);
-    });
-  }, [snapshot, search, sort]);
-  const byName = useMemo(() => new Map(rows.map(row => [row.name, row])), [rows]);
+  const { rows, byName } = useMemo(() => folderRows(snapshot, direction, search), [snapshot, direction, search]);
   const shown = visibleSelection(state, byName);
 
-  const visit = { path, selected, search };
-  const go = (target: string, selection: string[] = []) => {
-    if (target !== path) {
-      update({ path: target, selected: selection });
-      setSearch("");
-      setBack([...back, visit]);
-      setForward([]);
-    }
-  };
-  useLayoutEffect(() => onVisit?.(go), [onVisit]);
-  const step = (by: -1 | 1) => {
-    const target = (by === -1 ? back : forward).at(-1);
-    if (target) {
-      update({ path: target.path, selected: target.selected });
-      setSearch(target.search);
-      setBack(by === -1 ? back.slice(0, -1) : [...back, visit]);
-      setForward(by === -1 ? [...forward, visit] : forward.slice(0, -1));
-    }
-  };
   const child = (key: string) => path ? `${path}/${key}` : key;
   const selectedCount = shown.length;
   const count = rows.length;
@@ -143,18 +100,13 @@ export const Files: FC<FilesProps> = props => {
             title={title}
             subtitle={subtitle}
             search={search}
-            canGoBack={back.length > 0}
-            canGoForward={forward.length > 0}
-            hasParent={path !== ""}
+            canGoBack={canGoBack}
+            canGoForward={canGoForward}
+            hasParent={hasParent}
             testID={`${testID}-toolbar`}
             onStep={step}
-            onParent={() => go(path.split("/").slice(0, -1).join("/"), [name])}
-            onSearch={value => {
-              if (selected.length) {
-                update({ selected: [] });
-              }
-              setSearch(value);
-            }}
+            onParent={parent}
+            onSearch={setSearch}
           />
         }
         layout="unified"

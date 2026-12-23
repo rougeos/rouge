@@ -2059,6 +2059,7 @@ def t_memory():
         _, f = v.run("/usr/libexec/rouge/test-memory forkbomb", timeout=180)
         fk = kv(f)
         f_ok = (fk.get("bomb_tasks_max") not in (None, "infinity")
+                and fk.get("service_tasks_max") == fk.get("bomb_tasks_max")
                 and 0 < int(fk.get("bomb_tasks_peak", 0)) <= int(fk.get("bomb_tasks_max", 0))
                 and fk.get("session_can_start") == "yes"
                 and fk.get("bomb_left") == "0"
@@ -2861,6 +2862,31 @@ for f in /usr/share/applications/$id.desktop /usr/share/dbus-1/services/$id.serv
 done
 """
 
+# G8's temporary folders (T657, files/presets/50-rouge-app-tmp.conf), as the
+# user: two apps more, one whose name holds an escaped "-" and one that the
+# first starts through the user's manager; then, for each app-*.service, a
+# line `unit|NAME|PrivateTmp|its main process's TMPDIR|that folder's mode,
+# owner and type`; then the two stopped, and what is left of their folders.
+# And what a start of the second one does besides its program, as
+# `start|Restart|ExecCondition, ExecStartPre and ExecStartPost`: nothing in
+# the image may add to it, or the document an app is opened with is opened
+# twice (kit T625, which starts apps under such names).
+G8_TMP = r"""T=$XDG_RUNTIME_DIR/app-tmp
+systemd-run --user --quiet --collect --slice=app.slice --unit='app-org.example.t\x2dmp@1.service' \
+  sh -c 'systemd-run --user --quiet --collect --slice=app.slice --unit=app-org.example.kid@1.service sleep 120; exec sleep 120'
+sleep 2
+systemctl --user list-units --plain --no-legend --state=active 'app-*.service' | awk '{print $1}' | while read -r n; do
+  p=$(systemctl --user show -P MainPID "$n")
+  d=$(tr '\0' '\n' < "/proc/$p/environ" | sed -n 's/^TMPDIR=//p')
+  printf 'unit|%s|%s|%s|%s\n' "$n" "$(systemctl --user show -P PrivateTmp "$n")" "$d" "$(stat -c '%a %U %F' "$d" 2>&1)"
+done
+k=app-org.example.kid@1.service
+printf 'start|%s|%s\n' "$(systemctl --user show -P Restart $k)" \
+  "$(systemctl --user show -P ExecCondition -P ExecStartPre -P ExecStartPost $k | tr -d '\n')"
+systemctl --user stop 'app-org.example.t\x2dmp@1.service' app-org.example.kid@1.service
+echo "left=$(ls -A "$T" | grep -c '^app-org[.]example[.]')"
+"""
+
 # G8's opens (apps T557, T576): Files' saved windows, read from its own
 # database (apps/files/src/windowState.ts at the pin: the table open_windows,
 # one row a window, its folder `path` relative to Files' Home, $HOME/user)
@@ -3372,8 +3398,20 @@ def t_play():
              "with the same main process owning the name, the only one running Files, and its restart count unchanged; "
              "and Files' database ($HOME/apps/com.rougeos.Files/data/windows.sqlite, table open_windows, read-only with "
              "Node's SQLite as the user) holds exactly one row it did not hold before, whose path is g8-open-<hex>. "
-             "The window's title is recorded, not judged. Recorded: the unit's journal, the installed files, the data "
-             "folder")
+             "The window's title is recorded, not judged. Temporary folders (T657), in the first session before the "
+             "launches: the main process of every active app-*.service of the user (Files', the demo's, a "
+             "transient one whose name holds an escaped '-', and one that this one starts with systemd-run) has TMPDIR "
+             "$XDG_RUNTIME_DIR/app-tmp/<its own unit's name without .service>, a directory of the user's, mode 700, and "
+             "PrivateTmp=no; the two transient ones stopped, their folders are gone; and in the next session Files' is "
+             "there before its unit is stopped and gone after. "
+             "At the end of that second session (after G10), a cold start: with "
+             "KIT_TRACE_LAUNCH=1 set in the user's manager (systemctl --user set-environment, unset after), Files' unit "
+             "stopped (within 15 s no owner of the name, no process, inactive), then the session's Activate (busctl as "
+             "the user, 30 s timeout), for which the bus starts the unit, exits 0, and within 30 s one window of "
+             "com.rougeos.Files is listed, its unit active and a new main process owning the name, the only one running "
+             "Files. Recorded, not judged: that start's trace-launch lines from the unit's journal, waited for up to "
+             "30 s, first-commit and first-frame with their ms from the launcher's start ('not seen' for a line that "
+             "did not come). Recorded: the unit's journal, the installed files, the data folder")
     checks8, ev8 = {}, []
     # G9, recorded from the same machine and session (task T571, D228,
     # kit/system.bst): the framework's helper for system values.
@@ -3418,6 +3456,27 @@ def t_play():
               "and 75 s after the refusal (the framework ends a bus start whose calls were all refused after 60 s "
               "with none taken), Files' journal lines of the refusals, and every reading")
     checks10, ev10 = {}, []
+    # G11, recorded from the same machine, in G7's first session (task T675,
+    # os/docs/picture-helper.md): os/tests/picture-guest.py holds the checks.
+    title11 = "A picture decoded with the picture helper: the right pixels, from a decoder that reaches nothing of the user's"
+    crit11 = ("os/tests/picture-guest.py, as root in the signed-in user's session, runs /usr/libexec/rouge/picture-helper as that user. "
+              "Pictures: a JPEG (also smaller, filling a square, from a camera on its side, and in CMYK), a PNG, an AVIF in Display P3, a WebP, a GIF, "
+              "a JPEG XL, a BMP, a TIFF, an SVG, two pages of a PDF and one whose title is longer than 64 KiB give exactly the line, the size and the number of bytes asked for, with the colors of their four "
+              "quarters within 6 of 255; --facts gives the facts alone; a page that is not there (of a PDF, a JPEG and a PNG), a file that is no picture, a kind left out of --kinds, "
+              "a source over --max-source, a JPEG, a PNG and a PDF cut short, a PDF with a password, a pipe and a file open for writing each give their own error, exit "
+              "status 1 and no pixels. Limits of the caller's that are lower than the helper's own are no fault. Confinement: a probe mounted over the JPEG decoder, over the picture library's loader and over pdftoppm "
+              "reaches none of a file of the user's, the home folder, the session bus, the system bus, a TCP port of the machine, a file to write in the user's "
+              "runtime folder, one in memory (/dev/shm or /), other processes and the user's environment, and the last two places can start no process and name none to change its limits; the same probe run plainly by "
+              "the user reaches all of them. The JPEG decoder, stopped before it reads the file, has Seccomp 2, NoNewPrivs 1 and 1 GiB of address space. "
+              "In the loader's place 64 threads with memory of their own leave 700 MiB of that, and it is told of four processors, whatever the machine has. "
+              "A decoder that answers a size that was not asked for, a wrong count of pages, a page missing that is there, or a word that is not a decoder's gives failed. "
+              "With --in-flatpak, in a sandbox like Flatpak's, a JPEG, a PNG and an SVG give a picture; in the same with Landlock's first call refused, and outside of "
+              "any, cannotConfine and no pixels. "
+              "In a unit of the user's manager the helper gives a picture; in one with RestrictNamespaces=yes it gives cannotConfine and no pixels "
+              "for a JPEG, a PNG and a PDF. Ends: a decoder that never ends is stopped by --max-seconds 1 (outOfTime, in under 3 s), and within 1 s of that, "
+              "of its reader closing the output while it decodes or after ten bytes of a 16 MB answer, and of its caller being killed (each with a pipe and with a "
+              "pair of sockets), no process of the request is left; a file the caller had open is closed in the helper. The programs are root's, mode 0755, and the helper links glibc and libgcc_s only")
+    checks11, ev11 = {}, []
     files_unit = "app-com.rougeos.Files.service"
     # Every process running Files, the start a launcher makes included
     # (rouge-dev-app's ends with the folder): pgrep's extended pattern.
@@ -3535,6 +3594,7 @@ def t_play():
             record("G8", title8, crit8, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G9", title9, crit9, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G10", title10, crit10, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            record("G11", title11, crit11, False, f"the TEST image lacks the play set or the painter:\n{out}")
             return
         v.run("mkdir -p /run/g7 && chmod 755 /run/g7", check=True)
 
@@ -3649,6 +3709,17 @@ def t_play():
         ev.append(f"--- windows at the start: {ws}\n--- rouge-dev-apps.service: {ds}\n"
                   f"--- units: {unit_of('com.rougeos.Tasks')} {unit_of('com.rougeos.Demo')}")
 
+        # No virtual keyboard for a program of the person's (T838), in a
+        # session of theirs on the screen: the graphics card, which logind
+        # gives them by the same mark (uaccess), shows that it has done so.
+        _, o_k = v.run(f"{mgr} sh -c 'for d in /dev/uinput /dev/dri/card*; do test -w $d; echo \"$d=$?\"; done'; "
+                       "ls /run/udev/static_node-tags/uaccess")
+        checks["the signed-in person cannot make a virtual keyboard, and has the graphics card"] = (
+            re.search(r"^/dev/uinput=1$", o_k, re.M) is not None
+            and re.search(r"^/dev/dri/card\d+=0$", o_k, re.M) is not None
+            and re.search(r"^uinput$", o_k, re.M) is None)
+        ev.append(f"--- devices of the signed-in person\n{o_k}")
+
         # G8: Files started at sign-in by graphical-session.target, with no
         # window, owning its name on the session bus (D225, point 1; T518).
         # The wait ends on the name's owner being the unit's main process and
@@ -3693,6 +3764,16 @@ def t_play():
                      f"echo pipewire=$({mgr} systemctl --user is-active pipewire.service pipewire.socket wireplumber.service "
                      f"| tr '\\n' ' ')", timeout=60)
         ev9.append(f"--- the services it reads (recorded)\n{o}")
+
+        # G11: the picture helper, in this user's session.
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "picture-guest.py"), "/run/g7/picture-guest.py")
+        _, o = v.run(f"python3 -I /run/g7/picture-guest.py {u} 2>&1 | tail -1", timeout=300)
+        try:
+            r = json.loads(o.strip().splitlines()[-1])
+            checks11 = {str(k): x is True for k, x in r["checks"].items()}
+            ev11.append(json.dumps(r["seen"], indent=1)[:20000])
+        except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+            ev11.append(f"no result from the guest:\n{o[-3000:]}")
 
         # The pieces of the shell: the strip and the painter.
         strip, painter = piece("dev-strip"), piece("painter")
@@ -4292,6 +4373,26 @@ def t_play():
         checks8["still the same process, with no window, before any launch"] = (
             files_one_process(f_before, files_pid) and files_no_window(f_before))
 
+        # G8, a temporary folder of its own for every app (T657), before the
+        # launches below, which show that Files still answers with it.
+        t_tmp = time.time()
+        with tempfile.NamedTemporaryFile("w", suffix=".sh", delete=False) as t:
+            t.write(G8_TMP)
+        push_file(v, t.name, "/run/g7/app-tmp.sh")
+        os.unlink(t.name)
+        _, o_t = v.run(f"chmod 644 /run/g7/app-tmp.sh; {mgr} bash /run/g7/app-tmp.sh 2>&1", timeout=90)
+        tmp_units = {x[1]: x[2:] for x in (line.split("|") for line in o_t.splitlines()) if x[0] == "unit" and len(x) == 5}
+        checks8["every app has a temporary folder of its own, named in TMPDIR, gone when it stops"] = (
+            # Not Tasks: G7 has closed it by now.
+            {files_unit, "app-org.example.t\\x2dmp@1.service", "app-org.example.kid@1.service"} <= set(tmp_units)
+            and any(n.startswith("app-com.rougeos.Demo@") for n in tmp_units)
+            and all(x == ["no", f"/run/user/{uid}/app-tmp/{n.removesuffix('.service')}", f"700 {u} directory"]
+                    for n, x in tmp_units.items())
+            and re.search(r"^left=0$", o_t, re.M) is not None)
+        checks8["the image adds no restart and no command to the start of an app"] = (
+            re.search(r"^start\|no\|$", o_t, re.M) is not None)
+        ev8.append(f"--- temporary folders, in {round(time.time() - t_tmp, 1)} s\n{o_t}")
+
         # G8, its opens (apps T557, T576): Files declares inode/directory, and
         # the image's desktop entries' cache (T564) makes it GIO's default.
         rc_m, o_m = rcrun(f"{mgr} gio mime inode/directory", timeout=60, lines=40)
@@ -4620,6 +4721,8 @@ def t_play():
         # G10 (T591), Files not running: its unit stopped, the name with no
         # owner; the sandboxed call makes the bus start the unit, and is
         # refused by that start before any of the app's code runs.
+        files_tmp = f"/run/user/{uid}/app-tmp/{files_unit.removesuffix('.service')}"
+        rc_t1, _ = rcrun(f"test -d {files_tmp}", timeout=60)
         rc_s, o_s = rcrun(f"{mgr} systemctl --user stop {files_unit}", timeout=60, lines=3)
         end, f10c = time.time() + 15, {}
         while time.time() < end:
@@ -4627,6 +4730,8 @@ def t_play():
             if not f10c.get("owner_pid") and not f10c.get("procs", "").strip() and f10c.get("ActiveState") == "inactive":
                 break
             time.sleep(1)
+        rc_t2, _ = rcrun(f"test ! -e {files_tmp}", timeout=60)
+        checks8["Files' temporary folder is gone once its unit is stopped"] = rc_t1 == 0 and rc_t2 == 0
         stopped10 = (rc_s == 0 and not f10c.get("owner_pid") and not f10c.get("procs", "").strip()
                      and f10c.get("ActiveState") == "inactive" and f10c.get("windows_ok") is True and f10c["windows"] == [])
         ev10.append(f"--- Files stopped (rc {rc_s})\n{o_s}\n--- then: {f10c}")
@@ -4673,6 +4778,82 @@ def t_play():
         rc_x, o_x = rcrun(f"rm -f {grant10}; test ! -e {grant10}", timeout=60)
         checks10["the grant file removed"] = rc_x == 0
         ev10.append(f"--- G10 took {round(time.time() - t10)} s")
+
+        # G8, a cold start of Files with its launch traced (T633, kit T590):
+        # its unit stopped, then the session's Activate, for which the bus
+        # starts the unit, with KIT_TRACE_LAUNCH=1 in the user's manager for
+        # that start only. The framework (kit/crates/backend-rune, launches.rs)
+        # then writes on the app's log first-commit (the first batch with
+        # content applied to the open window) and first-frame (the frame that
+        # put it on screen), each with `ms` from KIT_LAUNCHED_AT, which
+        # launch.mjs sets in launch(): the unit's fork, the kit-react script
+        # and Node's own start come before it and are not in the figure. At
+        # 96c35739 one window can write each line twice, under a millisecond
+        # apart (seen in base run 51263598847); the first of each is printed.
+        # Cold is the process only: Files ran before in this boot, so its
+        # files are in the page cache.
+        # No process of Files before this one had the variable, so every
+        # trace-launch line of the unit in this boot is this start's. The two
+        # figures are recorded, not judged: under software rendering in a VM
+        # they say little; the window is judged, as the other launches'.
+        t_cold = time.time()
+        prev_pid = f10e.get("MainPID", "")
+        rc_ce, o_ce = rcrun(f"{mgr} systemctl --user set-environment KIT_TRACE_LAUNCH=1", timeout=60, lines=3)
+        rc_cs, o_cs = rcrun(f"{mgr} systemctl --user stop {files_unit}", timeout=60, lines=3)
+        end, f_cs = time.time() + 15, {}
+        while time.time() < end:
+            f_cs = files_state()
+            if not f_cs.get("owner_pid") and not f_cs.get("procs", "").strip() and f_cs.get("ActiveState") == "inactive":
+                break
+            time.sleep(1)
+        stopped_c = (rc_ce == 0 and rc_cs == 0 and not f_cs.get("owner_pid") and not f_cs.get("procs", "").strip()
+                     and f_cs.get("ActiveState") == "inactive")
+        rc_ca, o_ca = rcrun(f"{mgr} busctl --user --timeout=30 call com.rougeos.Files /com/rougeos/Files "
+                            f"org.freedesktop.Application Activate 'a{{sv}}' 0", timeout=90, lines=3)
+        end, f_ca = time.time() + 30, {}
+        while time.time() < end:
+            f_ca = files_state()
+            if f_ca["windows_ok"] and f_ca["windows"]:
+                break
+            time.sleep(2)
+        pid_c = f_ca.get("MainPID", "")
+        checks8["a cold start: the session's Activate with Files stopped opens one window, in a new process"] = (
+            stopped_c and rc_ca == 0 and f_ca["windows_ok"] and len(f_ca["windows"]) == 1
+            and f_ca.get("ActiveState") == "active" and pid_c not in ("", "0", prev_pid)
+            and f_ca.get("owner_pid") == pid_c and f_ca.get("procs", "").split() == [pid_c])
+
+        def traced():
+            """The unit's trace-launch lines in this boot, each a dict."""
+            _, o = v.run(f"journalctl -b _UID={uid} _SYSTEMD_USER_UNIT={files_unit} --no-pager -o cat | "
+                         f"grep -a -F '\"event\":\"trace-launch\"' | cut -c1-300 | tail -20", timeout=60)
+            got = []
+            for line in o.splitlines():
+                try:
+                    j = json.loads(line[line.index("{"):])
+                except ValueError:
+                    continue
+                if isinstance(j, dict) and j.get("event") == "trace-launch":
+                    got.append(j)
+            return got
+        # The lines are waited for up to 30 s after the window was read
+        # (the journal takes a stream's lines a little after they are written).
+        end, trace_c = time.time() + 30, []
+        while True:
+            trace_c = traced()
+            if any(t.get("what") == "first-frame" for t in trace_c) or time.time() >= end:
+                break
+            time.sleep(2)
+        rc_cu, _ = rcrun(f"{mgr} systemctl --user unset-environment KIT_TRACE_LAUNCH", timeout=60, lines=3)
+
+        def trace_ms(what):
+            ms = [t.get("ms") for t in trace_c if t.get("what") == what]
+            return f"{ms[0]} ms" if ms and isinstance(ms[0], (int, float)) else "not seen"
+        ev8.append(f"--- a cold start (T633): KIT_TRACE_LAUNCH set (rc {rc_ce}), the unit stopped (rc {rc_cs}): {f_cs}"
+                   f"\n--- Activate (rc {rc_ca})\n{o_ca}\n--- then: {f_ca}"
+                   f"\n--- the cold start's launch trace (recorded, not judged): first-commit {trace_ms('first-commit')}, "
+                   f"first-frame {trace_ms('first-frame')}, from the launcher's start"
+                   f"\n--- its trace-launch lines: {json.dumps(trace_c)}"
+                   f"\n--- KIT_TRACE_LAUNCH unset (rc {rc_cu}); the cold start took {round(time.time() - t_cold)} s")
         rc, out = rcrun(f"rouge-session stop {u}", timeout=60)
         rc2, so = rcrun(f"rouge-accounts signout {u}", timeout=120, lines=3)
         checks["stop and sign-out"] = rc == 0 and rc2 == 0
@@ -4694,6 +4875,7 @@ def t_play():
     record("G8", title8, crit8, all(checks8.values()) and bool(checks8), f"checks: {checks8}\n" + "\n".join(ev8))
     record("G9", title9, crit9, all(checks9.values()) and bool(checks9), f"checks: {checks9}\n" + "\n".join(ev9))
     record("G10", title10, crit10, all(checks10.values()) and bool(checks10), f"checks: {checks10}\n" + "\n".join(ev10))
+    record("G11", title11, crit11, all(checks11.values()) and bool(checks11), f"checks: {checks11}\n" + "\n".join(ev11))
 
 
 # --- the development door (task T216, os/docs/dev-image.md) --------------------
@@ -5396,6 +5578,86 @@ def t_node():
            crit, ok, "\n".join(ev))
 
 
+
+def t_delivery():
+    """DL1 to DL3 (task T245; decisions D402 and D406; os/docs/app-delivery.md):
+    an app of ours, built with the framework as one shared Flatpak extension
+    (os/elements/delivery/), from a signed repository whose key is in the
+    image's folder of trusted keys only. The machine's side is
+    os/tests/app-delivery-guest.py, on the same disk as the
+    repository; the keys are TEST keys it makes in the machine."""
+    import random
+    crits = {
+        "DL1": ("An app of ours on the shared framework installs and starts in a user's session, its key in the image only",
+                "The image's folder of trusted keys and its folder of sources are empty but for their README; both stood in "
+                "for in the machine, the user's sign-in adds our source with gpg-verify and gpg-verify-summary on, its "
+                "address, and no key file in the account, and Flathub as before; `flatpak install --user` of the TEST app "
+                "takes the app, the framework's extension and a stand-in platform from it, at the published commit; the "
+                "exported desktop entry's command, run as a service of the user's manager, opens one window of the app on "
+                "the compositor. Recorded: a second start while the first runs"),
+        "DL2": ("Updates follow the image's keys: a new key is taken, a withdrawn one refused, an older build can be published again",
+                "An update signed with key B alone is taken while A and B are trusted; with A withdrawn, one signed with A "
+                "alone is refused, also under a list of contents signed with B; the same version signed with both is taken; "
+                "version 1 published again (a rollback) is taken and gives version 1's files; os/tools/app-publish refuses a "
+                "second publication at the same time, and a single signature"),
+        "DL3": ("Our source is never left unchecked in an account",
+                "Each of seven faults (a check off, both off or unset, another address, another key named, a key file in the "
+                "account) is put right by the sign-in's unit; a source the user disabled stays disabled; the script killed at "
+                "24 moments of its run leaves the source absent or checked, never unchecked; a .flatpakrepo with no key is "
+                "not added; the only key file in the account is Flathub's"),
+    }
+    user, pw = "dl", f"dl-{random.getrandbits(32):08x}"
+    qsock = os.path.join(tempfile.mkdtemp(prefix="dl-"), "qmp.sock")
+    # Written to by the test, for the room: QEMU throws the changes away.
+    v = vm(overlay("DL1"), "DL1", extra_args=["-drive", f"file={A.app_repo_disk},format=raw,if=virtio,snapshot=on",
+                       "-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-qmp", f"unix:{qsock},server=on,wait=off"])
+    guest = "python3 -I /run/apprepo/app-delivery-guest.py"
+    done = set()
+
+    def phase(cmd, timeout):
+        """One phase in the machine: its checks and what it printed."""
+        t0 = time.time()
+        v.run(f"{guest} {cmd} > /run/dl.out 2>&1", timeout=timeout)
+        _, out = v.run("tail -n 1 /run/dl.out | fold -w 2000", timeout=60)
+        try:
+            r = json.loads("".join(out.splitlines()))
+        except ValueError:
+            _, out = v.run("tail -c 3000 /run/dl.out")
+            r = {"checks": {f"{cmd.split()[0]} answered": False}, "evidence": out}
+        return r["checks"], f"{r['evidence']}\n({cmd.split()[0]}, from outside: {time.time() - t0:.0f} s)"
+
+    def judge(tid, checks, ev):
+        done.add(tid)
+        record(tid, *crits[tid], bool(checks) and all(checks.values()),
+               "\n".join(f"{'ok' if ok else 'NOT OK'}: {n}" for n, ok in checks.items()) + "\n" + ev)
+
+    try:
+        v.start()
+        v.login(300)
+        v.run("mkdir -p /run/apprepo && mount LABEL=apprepo /run/apprepo", check=True)
+        checks, ev = phase("setup /run/apprepo/repo /run/apprepo/app-publish", 600)
+        for title, cmd in (("the user is made", f"NEWPASSWORD='{pw}' rouge-accounts create {user} --size 1G"),
+                           ("and signed in", f"PASSWORD='{pw}' rouge-accounts signin {user}"),
+                           ("and has a session", f"rouge-session start {user}")):
+            rc, _ = v.run(f"{cmd} > /run/dl.cmd 2>&1", timeout=300)
+            checks[title] = rc == 0
+            if rc:
+                ev += f"\n--- {title}: rc {rc}\n" + v.run("tail -5 /run/dl.cmd")[1]
+        c, e = phase(f"install {user}", 900)
+        with contextlib.suppress(Exception):
+            screendump(qsock, "DL1-window")
+        judge("DL1", {**checks, **c}, ev + "\n" + e)
+        judge("DL2", *phase(f"update {user}", 900))
+        judge("DL3", *phase(f"repair {user}", 900))
+        v.poweroff()
+    finally:
+        with contextlib.suppress(Exception):
+            v.stop()
+        for tid in crits:
+            if tid not in done:
+                record(tid, *crits[tid], False, "not reached")
+
+
 # F1 (task T373): the image's font preferences (rouge/fonts.bst,
 # os/files/fonts/52-rouge-fonts.conf), read through fc-match in the booted
 # TEST image. Each case is a pattern and the family the file means it to
@@ -6021,6 +6283,7 @@ TESTS["PC"] = t_product_credentials  # what reaches the product from outside its
 TESTS["PD"] = t_product_dev_door  # the product refuses it
 TESTS["N1"] = t_node  # Node from source in the TEST image (task T231)
 TESTS["F1"] = t_fonts  # the image's font preferences and font caches (task T373)
+TESTS["DL1"] = t_delivery  # an app of ours on the shared framework, from a signed repository (task T245); records DL1, DL2 and DL3
 TESTS["S2"] = t_esp_check  # a check of the ESP that hangs, fails or finds it dirty (task T308); records S2, S3 and S4
 
 
@@ -6038,6 +6301,7 @@ def main():
     ap.add_argument("--tools", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--image-b-disk", dest="image_b_disk")
+    ap.add_argument("--app-repo-disk", dest="app_repo_disk", help="the disk with delivery/repo.bst's repository (DL1)")
     ap.add_argument("--old-disk", dest="old_disk", help="the TEST image of the newest green base run on main (U3)")
     ap.add_argument("--kernel", default="fdsdk")
     ap.add_argument("--cold-file", default="/usr/bin/dmidecode")

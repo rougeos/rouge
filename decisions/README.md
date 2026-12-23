@@ -162,6 +162,28 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D500](D500-account-providers-and-protocol-adapters.md) | Account packages and reusable protocol adapters | decided | 2026-12-21 |
 | [D501](D501-restoring-work-in-apps.md) | Restore apps, windows and unfinished work on restart | decided | 2026-12-21 |
 | [D502](D502-terminal-and-development-images.md) | Terminal and the boundary between development and product images | decided | 2026-12-22 |
+| [D503](D503-offline-protocol-adapters.md) | Signed protocol adapters with an offline copy in the image | decided | 2026-12-22 |
+| [D504](D504-files-refused-folder-requests.md) | Return a refused folder request to the calling app | decided | 2026-12-23 |
+| [D505](D505-rename-without-overwriting.md) | A Kit operation for renaming without overwriting | decided | 2026-12-23 |
+| [D506](D506-choosing-default-apps.md) | Choose default apps in Settings and Files | decided | 2026-12-23 |
+| [D507](D507-files-thumbnail-storage.md) | Files keeps thumbnails in its own app storage | refined | 2026-12-23 |
+| [D508](D508-files-quick-look-and-dialogs.md) | Files ships Quick Look and the native Open and Save dialogs | refined | 2026-12-23 |
+| [D509](D509-file-dialogs-in-the-files-process.md) | The Files process hosts Open and Save | refined | 2026-12-23 |
+| [D510](D510-preview-starts-with-viewing.md) | Preview starts with viewing images and PDFs | refined | 2026-12-23 |
+| [D511](D511-bootable-usb-app.md) | Make a bootable USB drive with a first-party Kit app | decided | 2026-12-23 |
+| [D512](D512-agent-manager-scope.md) | Usage, system actions and background work in the agent manager | decided | 2026-12-23 |
+| [D513](D513-app-data-cache-and-temporary-folders.md) | Each app has data, cache and temporary folders | decided | 2026-12-23 |
+| [D514](D514-files-folder-views.md) | Files offers large icons, a list and columns | decided | 2026-12-23 |
+| [D515](D515-first-apps-in-parallel.md) | Start five first-party apps in parallel | decided | 2026-12-23 |
+| [D516](D516-private-home-trash.md) | Keep discarded items private from apps with general Home access | decided | 2026-12-23 |
+| [D517](D517-restoring-files-selection.md) | Restore a selection only for the same item at the same location | decided | 2026-12-23 |
+| [D518](D518-files-transfer-speeds.md) | Show transfer speeds in Files | decided | 2026-12-23 |
+| [D519](D519-settings-storage.md) | Explain disk usage in Settings | decided | 2026-12-23 |
+| [D520](D520-files-app-removal.md) | Ask what to keep when an app goes to Trash | decided | 2026-12-23 |
+| [D521](D521-file-dialog-portal.md) | The shared desktop portal service handles Open and Save requests | decided | 2026-12-23 |
+| [D522](D522-preview-image-scale.md) | Preview uses one screen point per image pixel at 100% | decided | 2026-12-23 |
+| [D523](D523-task-manager-delivery.md) | Ship Task Manager with the desktop | decided | 2026-12-23 |
+| [D524](D524-files-transfer-lifetime.md) | Keep unfinished transfers visible in Files | decided | 2026-12-23 |
 
 ### Agents and safety
 
@@ -302,3 +324,14 @@ Decisions D40 to D99, and D200 onward, cover the desktop and its UI framework. D
 | [D197](D197-out-of-memory-nothing-ended-without-an-answer.md) | When memory runs out, agents and development environments are paused and listed with the apps, and everything stays paused until the person answers | decided | 2026-12-21 |
 | [D198](D198-subordinate-ids-from-a-fixed-rule.md) | An account's subordinate IDs, for its rootless containers, come from a fixed rule on its ID and are stored nowhere; 1,023 accounts on a machine | decided | 2026-12-22 |
 | [D199](D199-virtual-input-devices-stay-with-their-app.md) | An app allowed input devices may create virtual ones; they stay with the app that made them; no separate line in the first-launch dialog | decided | 2026-12-22 |
+| [D400](D400-containers-first-choices.md) | Containers are for dev environments first, per person, with Docker's tools working, and no terminal on the desktop is assumed | decided | 2026-12-22 |
+| [D401](D401-github-enterprise-plan.md) | The GitHub organization is on the Enterprise plan, for 500 jobs at once | decided | 2026-12-22 |
+| [D402](D402-first-party-apps-shared-framework-own-platform.md) | First-party apps share the stock platform and one framework extension, the platform is hosted by us too, and the first signing key is a workflow secret with a second signature | decided | 2026-12-22 |
+| [D403](D403-older-account-copy-deleted-at-sign-in.md) | An account's copy of a core app that is not newer than the image's is deleted at sign-in; Flatpak is not changed | decided | 2026-12-22 |
+| [D404](D404-a-folders-shrink-is-made-cheap-and-leaves-the-sign-out.md) | A folder's resizing is kept and made cheap, the giving back leaves the sign-out, and the limit by quota keeps being tested | decided | 2026-12-23 |
+| [D405](D405-only-the-protection-service-unlocks-the-speakers.md) | On the Mac variant only the sound protection service may unlock the speakers, by a small check in our kernel fork | decided | 2026-12-23 |
+| [D406](D406-app-source-native-format-keys-in-the-image.md) | First-party apps are served in Flatpak's native format as plain files on Cloudflare, and the keys that machines trust live in the OS image only | decided | 2026-12-23 |
+| [D407](D407-the-standard-folders-of-a-person.md) | A new account has Documents, Downloads and Projects, with capitalized English names on disk | decided | 2026-12-23 |
+| [D408](D408-player-names-an-app-declares.md) | A media app may use the player names its own package declares | decided | 2026-12-23 |
+| [D409](D409-apps-and-dev-environments.md) | An app is linked to a dev environment by being given that environment's own container engine | decided | 2026-12-23 |
+| [D410](D410-the-store-installs-without-a-system-question.md) | The App Store installs an app without a question from the system, which checks that the request comes from our signed store | decided | 2026-12-23 |

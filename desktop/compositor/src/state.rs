@@ -21,7 +21,6 @@ use smithay::wayland::shell::wlr_layer::{Anchor, ExclusiveZone};
 
 use smithay::{
     backend::{allocator::dmabuf::Dmabuf, renderer::element::memory::MemoryRenderBuffer},
-    delegate_dispatch2,
     desktop::{
         LayerSurface, PopupKind, PopupManager, Space, Window, WindowSurfaceType, find_popup_root_surface,
         get_popup_toplevel_coords, layer_map_for_output,
@@ -38,19 +37,20 @@ use smithay::{
         calloop::{LoopHandle, LoopSignal, RegistrationToken},
         wayland_protocols::xdg::{
             decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode as DecorationMode,
-            shell::server::xdg_toplevel,
+            shell::server::{xdg_toplevel, xdg_wm_base},
         },
         wayland_server::{
-            Client, DisplayHandle, Resource,
+            Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
             backend::{ClientData, ClientId, DisconnectReason},
             protocol::{wl_buffer::WlBuffer, wl_output::WlOutput, wl_seat::WlSeat, wl_surface::WlSurface},
         },
     },
-    utils::{Clock, Logical, Monotonic, Point, Rectangle, Serial, Size},
+    utils::{Clock, Logical, Monotonic, Point, Rectangle, Serial, Size, Time},
     wayland::{
+        Dispatch2, GlobalDispatch2,
         buffer::BufferHandler,
         compositor::{
-            CompositorClientState, CompositorHandler, CompositorState, get_parent, is_sync_subsurface, with_states,
+            CompositorClientState, CompositorHandler, CompositorState, get_parent, get_role, is_sync_subsurface, with_states,
         },
         cursor_shape::CursorShapeManagerState,
         dmabuf::{DmabufFeedbackBuilder, DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier},
@@ -60,7 +60,6 @@ use smithay::{
         selection::{
             SelectionHandler,
             data_device::{DataDeviceHandler, DataDeviceState, WaylandDndGrabHandler, set_data_device_focus},
-            primary_selection::{PrimarySelectionHandler, PrimarySelectionState, set_primary_focus},
         },
         shell::{
             wlr_layer::{
@@ -68,7 +67,8 @@ use smithay::{
                 WlrLayerShellState,
             },
             xdg::{
-                PopupSurface, PositionerState, ShellClient, ToplevelSurface, XdgShellHandler, XdgShellState, XdgToplevelSurfaceData,
+                PopupSurface, PositionerState, ShellClient, ToplevelSurface, XDG_POPUP_ROLE, XdgPopupSurfaceData, XdgShellHandler,
+                XdgShellState, XdgToplevelSurfaceData,
                 decoration::{XdgDecorationHandler, XdgDecorationState},
             },
         },
@@ -114,6 +114,10 @@ pub struct WinData {
     /// T361): kept until the person moves or resizes it or its client takes
     /// a size of its own.
     pub home: Option<crate::scale::Home>,
+    /// It asks for attention: its app wanted it forward and the person did
+    /// not ask for it (activation.rs). Until it has the keyboard, or is no
+    /// longer shown.
+    pub attention: bool,
 }
 
 /// Whether nobody has moved or resized a window since the compositor
@@ -169,6 +173,12 @@ pub struct Comp {
     pub dh: DisplayHandle,
     pub handle: LoopHandle<'static, Comp>,
     pub loop_signal: LoopSignal,
+    /// Who has connections, and how many there may be (clients.rs).
+    pub peers: crate::clients::Peers,
+    /// The sandboxes whose apps may connect (sandbox.rs).
+    pub contexts: crate::sandbox::Contexts,
+    /// Who is told that nobody is using the machine (idle.rs).
+    pub idle: crate::idle::Idle,
 
     pub space: Space<Window>,
     pub popups: PopupManager,
@@ -190,7 +200,6 @@ pub struct Comp {
     pub output_manager_state: OutputManagerState,
     pub seat_state: SeatState<Comp>,
     pub data_device_state: DataDeviceState,
-    pub primary_selection_state: PrimarySelectionState,
     pub fractional_scale_state: FractionalScaleManagerState,
     pub viewporter_state: ViewporterState,
     pub presentation_state: PresentationState,
@@ -217,10 +226,6 @@ pub struct Comp {
     /// The renderer's largest texture side (the shrink way's bound; set
     /// from the backend at the start, lowered by `test_max_texture`).
     pub max_texture: i32,
-    /// Windows' corners are cut in a shader (OpenGL ES, its program
-    /// compiled; frames.rs), else by the mask path (pixman). Set from the
-    /// backend at the start.
-    pub shader_corners: bool,
     pub backend: Backend,
     pub frames: FrameLog,
     pub control_path: Option<PathBuf>,
@@ -235,9 +240,9 @@ pub struct Comp {
     /// When the last pass that drew nothing ran (a flood of commits
     /// without damage gets one pass a refresh interval).
     pub last_empty_pass: Option<Instant>,
-    /// Frame callbacks owed after a frame that drew nothing (sent one frame
-    /// later, so a client that commits without damage cannot spin us).
-    pub callbacks_timer: Option<RegistrationToken>,
+    /// When the last pass began: what clients are told of a frame's time
+    /// where the hardware does not say.
+    pub pass_began: Time<Monotonic>,
     /// Frame callbacks of surfaces shown nowhere (covered), sent when
     /// overdue even if nothing is drawn meanwhile (render.rs).
     pub overdue_timer: Option<(RegistrationToken, std::time::Duration)>,
@@ -274,6 +279,9 @@ pub struct Comp {
     /// (xdg_popup.grab). A client's entries go when the keyboard focus moves
     /// to another client.
     pub recent_input: VecDeque<(Serial, ClientId)>,
+    /// Activation tokens, and the person's last press, which they stand for
+    /// (activation.rs, T511).
+    pub activation: crate::activation::Activation,
     /// Where each held key's press went (`KeyFate`), written at every press
     /// and taken at its release, which goes the same way.
     pub key_fates: std::collections::HashMap<smithay::input::keyboard::Keycode, KeyFate>,
@@ -343,10 +351,14 @@ pub struct Comp {
     /// rouge_material_v1's global (material.rs), and whether materials are
     /// drawn.
     pub material_global: crate::material::MaterialGlobal,
+    /// The wallpaper's color, which the materials' fills are tinted by (fill.rs, `set_tint`).
+    pub tint: crate::fill::Tint,
     /// Each framed window's shadow and corners for the next frame (frames.rs).
     pub frame_draws: crate::frames::Draws,
     /// The desktop's rounded corners (corners.rs): off until set.
     pub desktop_corners: crate::corners::DesktopCorners,
+    /// The wallpaper (wallpaper.rs): none until main.rs sets the one asked.
+    pub wallpaper: crate::wallpaper::Wallpaper,
     /// The focused window, for the shell's pieces (feed.rs).
     pub feed: crate::feed::Feed,
     /// Reduced motion: a stuck window's spinner holds one phase (frames.rs).
@@ -377,11 +389,12 @@ impl Comp {
         start: Instant,
     ) -> Result<Self, String> {
         let clock = Clock::<Monotonic>::new();
+        let pass_began = clock.now();
         let compositor_state = CompositorState::new_v6::<Self>(&dh);
         let xdg_shell_state = XdgShellState::new::<Self>(&dh);
-        // Layer-shell lets a client cover the screen and take the keyboard
-        // for itself: offered to the shell's own processes only.
-        let layer_shell_state = WlrLayerShellState::new_with_filter::<Self, _>(&dh, crate::shell::is_shell);
+        // Who is offered each global is in one list (globals.rs), asked in
+        // `can_view` below: none is filtered here.
+        let layer_shell_state = WlrLayerShellState::new::<Self>(&dh);
         let xdg_decoration_state = XdgDecorationState::new::<Self>(&dh);
         let kde_decoration_state = smithay::wayland::shell::kde::decoration::KdeDecorationState::new::<Self>(
             &dh,
@@ -390,7 +403,6 @@ impl Comp {
         let shm_state = ShmState::new::<Self>(&dh, vec![]);
         let output_manager_state = OutputManagerState::new_with_xdg_output::<Self>(&dh);
         let data_device_state = DataDeviceState::new::<Self>(&dh);
-        let primary_selection_state = PrimarySelectionState::new::<Self>(&dh);
         let fractional_scale_state = FractionalScaleManagerState::new::<Self>(&dh);
         let viewporter_state = ViewporterState::new::<Self>(&dh);
         // No `wp_single_pixel_buffer`: Smithay draws its buffers as solid
@@ -399,10 +411,13 @@ impl Comp {
         let presentation_state = PresentationState::new::<Self>(&dh, clock.id() as u32);
         let cursor_shape_state = CursorShapeManagerState::new::<Self>(&dh);
         let pointer_gestures_state = smithay::wayland::pointer_gestures::PointerGesturesState::new::<Self>(&dh);
-        // The painter's protocol: the shell's processes only (painter.rs).
+        // The painter's protocol (painter.rs).
         let painter = crate::painter::Painter::new(&dh);
         let shape_global = crate::shape::ShapeGlobal::new(&dh);
         let material_global = crate::material::MaterialGlobal::new(&dh, true);
+        let activation = crate::activation::Activation::new(&dh);
+        let contexts = crate::sandbox::Contexts::new(&dh);
+        let idle = crate::idle::Idle::new(&dh);
 
         let mut seat_state = SeatState::new();
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "seat0");
@@ -433,6 +448,10 @@ impl Comp {
             dh,
             handle,
             loop_signal,
+            // Room for nobody until main says the limit.
+            peers: crate::clients::Peers::new(0),
+            contexts,
+            idle,
             space,
             popups: PopupManager::default(),
             output,
@@ -448,7 +467,6 @@ impl Comp {
             output_manager_state,
             seat_state,
             data_device_state,
-            primary_selection_state,
             fractional_scale_state,
             viewporter_state,
             presentation_state,
@@ -463,7 +481,6 @@ impl Comp {
             cursor_arrow: crate::cursor::arrow(scale),
             drag_icon: None,
             max_texture: crate::scale::SHRINK_MAX_SIDE as i32,
-            shader_corners: false,
             backend,
             frames: FrameLog::default(),
             control_path,
@@ -472,7 +489,7 @@ impl Comp {
             render_queued: false,
             render_failures: 0,
             last_empty_pass: None,
-            callbacks_timer: None,
+            pass_began,
             overdue_timer: None,
             last_take_out: None,
             pointer_recheck: false,
@@ -482,6 +499,7 @@ impl Comp {
             kept_presses: Vec::new(),
             activating: None,
             recent_input: VecDeque::new(),
+            activation,
             key_fates: Default::default(),
             key_repeat: None,
             repeat_limit: REPEAT_LIMIT,
@@ -509,8 +527,10 @@ impl Comp {
             painter,
             shape_global,
             material_global,
+            tint: Default::default(),
             frame_draws: Default::default(),
             desktop_corners: Default::default(),
+            wallpaper: crate::wallpaper::Wallpaper::new(crate::wallpaper::Source::None),
             feed: Default::default(),
             reduced_motion: std::env::var("ROUGE_REDUCED_MOTION").is_ok_and(|v| v == "1"),
             spin: Default::default(),
@@ -750,6 +770,7 @@ impl Comp {
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         self.space.raise_element(window, true);
         let surface = window.toplevel().unwrap().wl_surface().clone();
+        self.activation.settled(&surface);
         if self.exclusive_layer().is_some() {
             self.focus_return = Some(surface);
             self.schedule_redraw();
@@ -894,13 +915,55 @@ impl Comp {
         (x, y).into()
     }
 
-    /// The room a new window is told it has (xdg_toplevel.configure_bounds,
-    /// sent with its first configure): the place area, less the bar when
-    /// it asked for a server frame.
-    fn first_bounds(&self, tl: &ToplevelSurface) -> Size<i32, Logical> {
+    /// The room a window is told it has (xdg_toplevel.configure_bounds,
+    /// sent with its first configure and at a change of scale): the place
+    /// area less `FIT_MARGIN` at each end, and less the bar when it asked
+    /// for a server frame. It is the size a window too big for the area is
+    /// fitted to (`fit_size`), so that one that keeps within its bounds
+    /// clears the bar and the dock too (T668).
+    pub(crate) fn room_told(&self, tl: &ToplevelSurface) -> Size<i32, Logical> {
         let out = self.place_area().size;
         let bar = if crate::decorations::frame_asked(tl) { crate::decorations::BAR } else { 0 };
-        (out.w, out.h.saturating_sub(bar).max(1)).into()
+        let within = |side: i32| side.saturating_sub(2 * FIT_MARGIN);
+        (within(out.w).max(1), within(out.h).saturating_sub(bar).max(1)).into()
+    }
+
+    /// A popup's parents are walked by the compositor, at most
+    /// `POPUP_PARENTS_MAX` of them, and none may repeat. A popup gets its
+    /// parent in two places, xdg_surface.get_popup and the layer surface's
+    /// get_popup, and each asks here first; every other walk, up the parents
+    /// or down the popups' tree, relies on it.
+    ///
+    /// It holds for a popup's whole life because nothing above it is given
+    /// another parent: a parent has its role already, and a surface gets a
+    /// new popup only once its last is gone, with none open from it.
+    ///
+    /// One that does not pass ends its client: true, and it is left with no
+    /// parent and in no tree.
+    fn popup_refused(&mut self, popup: &PopupSurface, new: bool) -> bool {
+        let surface = popup.wl_surface();
+        let why = match popup_parents(surface) {
+            Err(why) => why,
+            Ok(()) if !new || with_states(surface, |s| s.data_map.insert_if_missing_threadsafe(|| HadPopup)) => return false,
+            // A surface whose popups come and go (a menu hidden and shown).
+            Ok(()) => {
+                let mut others = self.xdg_shell_state.popup_surfaces().iter().filter(|p| p.alive() && p.xdg_popup() != popup.xdg_popup());
+                if !others.any(|p| p.wl_surface() == surface || popup_parent(p.wl_surface()).as_ref() == Some(surface)) {
+                    // The ones gone leave the tree now, not at the next frame.
+                    self.popups.cleanup();
+                    return false;
+                }
+                "the surface has a popup, or one is open from it"
+            }
+        };
+        with_states(surface, |s| {
+            if let Some(d) = s.data_map.get::<XdgPopupSurfaceData>() {
+                d.lock().unwrap().parent = None;
+            }
+        });
+        tracing::warn!("popup: protocol error invalid_popup_parent: {why}");
+        popup.xdg_popup().post_error(xdg_wm_base::Error::InvalidPopupParent, why);
+        true
     }
 
     /// Where a popup is kept, in its parent's coordinates: a window's within
@@ -935,6 +998,39 @@ impl Comp {
             state.geometry = state.positioner.get_unconstrained_geometry(target);
         });
     }
+}
+
+/// The most parents a popup has, its window counted: menus are a few deep.
+const POPUP_PARENTS_MAX: usize = 32;
+
+/// In a surface's data once it has had a popup (`Comp::popup_refused`).
+struct HadPopup;
+
+/// The surface a popup opened from; None: it has none yet (a layer surface's,
+/// until it is given), or its popup is gone.
+fn popup_parent(surface: &WlSurface) -> Option<WlSurface> {
+    with_states(surface, |s| s.data_map.get::<XdgPopupSurfaceData>().and_then(|d| d.lock().unwrap().parent.clone()))
+}
+
+/// The walk of a popup's parents up to a window or a layer surface, or why
+/// they may not be its.
+fn popup_parents(surface: &WlSurface) -> Result<(), &'static str> {
+    let mut walked = vec![surface.clone()];
+    let mut at = surface.clone();
+    while let Some(parent) = popup_parent(&at) {
+        if walked.contains(&parent) {
+            return Err("a popup's parent repeats");
+        }
+        match get_role(&parent) {
+            None => return Err("a popup's parent has no role"),
+            Some(XDG_POPUP_ROLE) if walked.len() == POPUP_PARENTS_MAX => return Err("a popup has too many parents"),
+            Some(XDG_POPUP_ROLE) => {}
+            Some(_) => return Ok(()),
+        }
+        walked.push(parent.clone());
+        at = parent;
+    }
+    Ok(())
 }
 
 impl Comp {
@@ -1202,8 +1298,13 @@ impl Comp {
         let kb = self.seat.get_keyboard().unwrap();
         let focus = kb.current_focus();
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
+        // For a token (activation.rs): whether the key is a modifier, which
+        // alone is no press of the person's. None for a key the seat absorbs
+        // (one already held, on another keyboard say): no client is sent it.
+        let mut modifier = None;
         let kept = kb.input::<i32, _>(self, code, state, serial, time, |data, _, keysym| {
             let code = keysym.raw_code();
+            modifier = Some(keysym.raw_syms().first().is_some_and(|s| s.is_modifier_key()));
             if !pressed {
                 // A release goes where its press went (`KeyFate`).
                 return if data.release_is_kept(code) { FilterResult::Intercept(0) } else { FilterResult::Forward };
@@ -1250,6 +1351,19 @@ impl Comp {
                 self.ping_window(&w);
             }
             self.note_input(serial, focus.as_ref());
+        }
+        // A key that is not a modifier is the person's last press, sent to
+        // the focused client or to none (a VT switch); a system key is none
+        // (the volume says nothing of where the person is). A modifier or a
+        // release names the press before it.
+        let to = focus.as_ref().and_then(|f| f.client()).filter(|_| kept.is_none() && modifier.is_some()).map(|c| c.id());
+        if pressed && modifier == Some(false) && kept != Some(0) {
+            self.activation.presses.pressed(std::time::Instant::now());
+            if let Some(c) = to {
+                self.activation.presses.sent(c, serial.into());
+            }
+        } else if let Some(c) = to {
+            self.activation.presses.followed(&c, serial.into());
         }
         let caps = kb.modifier_state().caps_lock;
         self.feed_caps_lock(caps);
@@ -1344,6 +1458,10 @@ impl Comp {
             }
             // A new press decides its own release (`press_kept`).
             self.kept_presses.retain(|b| *b != button);
+            // The person's last press from here on, sent to no client until
+            // it is (below): wherever this function returns before that, no
+            // client has it and the tokens made before it are over.
+            self.activation.presses.pressed(std::time::Instant::now());
         } else {
             self.buttons_down.retain(|b| *b != button);
         }
@@ -1474,6 +1592,17 @@ impl Comp {
         }
         pointer.button(self, &smithay::input::pointer::ButtonEvent { button, state, serial, time });
         pointer.frame(self);
+        // Whom a press went to is read after it, as every grab sends it to
+        // the focus it has or leaves: none during a move, a resize or a drag,
+        // another client's when it ended a menu's grab. A release went to the
+        // focus before it, which it may have ended.
+        if pressed {
+            if let Some(c) = pointer.current_focus().and_then(|t| t.client()) {
+                self.activation.presses.sent(c.id(), serial.into());
+            }
+        } else if let Some(c) = target.as_ref().and_then(|t| t.client()) {
+            self.activation.presses.followed(&c.id(), serial.into());
+        }
         if let Some(s) = hit.as_ref()
             && target.as_ref() == Some(s)
         {
@@ -1781,6 +1910,11 @@ pub struct ClientState {
     /// connection the compositor made and handed to a process it started
     /// (shell.rs).
     pub shell: Option<usize>,
+    /// The process or the app it is of, for a connection taken from a
+    /// socket (clients.rs).
+    pub peer: Option<Arc<crate::clients::Peer>>,
+    /// The app it is, for one from a sandbox's socket (sandbox.rs).
+    pub app: Option<Arc<crate::sandbox::App>>,
     /// Set when the client is disconnected, before its objects are
     /// destroyed: a layer surface destroyed then went with its process.
     pub gone: Arc<AtomicBool>,
@@ -1815,6 +1949,7 @@ impl CompositorHandler for Comp {
     }
 
     fn commit(&mut self, surface: &WlSurface) {
+        crate::damage::bound(surface);
         smithay::backend::renderer::utils::on_commit_buffer_handler::<Self>(surface);
         self.cursor_commit(surface);
         // (Sent only if it changed since the surface was last told.)
@@ -1862,6 +1997,7 @@ impl CompositorHandler for Comp {
         // The focused window's surface going (before its toplevel) is no
         // focus (feed.rs).
         self.feed_gone(surface);
+        self.keeper_gone(surface);
         // A subsurface or popup going takes its pixels with it.
         if get_parent(surface).is_some() || self.popups.find_popup(surface).is_some() {
             self.schedule_redraw();
@@ -1954,6 +2090,7 @@ impl Comp {
             let mut d = d.borrow_mut();
             d.mapped = false;
             d.step = None;
+            d.attention = false;
         }
         self.unmapped.push(window.clone());
         self.focus_after_loss(window);
@@ -2171,7 +2308,7 @@ fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
             states.data_map.get::<XdgToplevelSurfaceData>().unwrap().lock().unwrap().initial_configure_sent
         });
         if !sent {
-            let bounds = state.first_bounds(toplevel);
+            let bounds = state.room_told(toplevel);
             toplevel.with_pending_state(|s| s.bounds = Some(bounds));
             toplevel.send_configure();
         }
@@ -2203,7 +2340,9 @@ fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
 }
 
 impl BufferHandler for Comp {
-    fn buffer_destroyed(&mut self, _buffer: &WlBuffer) {}
+    fn buffer_destroyed(&mut self, buffer: &WlBuffer) {
+        crate::clients::buffer_destroyed(buffer);
+    }
 }
 
 impl ShmHandler for Comp {
@@ -2277,8 +2416,8 @@ impl XdgShellHandler for Comp {
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
         // Bounds: what a window may fill (xdg_toplevel.configure_bounds), so
         // that a client choosing its own size stays on the output: the same
-        // as at its first configure (`first_bounds`).
-        let bounds = self.first_bounds(&surface);
+        // as at its first configure (`room_told`).
+        let bounds = self.room_told(&surface);
         surface.with_pending_state(|s| {
             s.bounds = Some(bounds);
             s.decoration_mode = Some(DecorationMode::ClientSide);
@@ -2290,7 +2429,7 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default(), fit: None, placed_size: None, touched: false, home: None }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default(), fit: None, placed_size: None, touched: false, home: None, attention: false }));
         self.unmapped.push(window);
     }
 
@@ -2309,6 +2448,8 @@ impl XdgShellHandler for Comp {
         crate::shape::forget(surface.wl_surface());
         crate::mode::owed_forget(surface.wl_surface());
         grabs::resize_forget(surface.wl_surface());
+        // A good token was for this window, not for the next on its surface.
+        self.activation.settled(surface.wl_surface());
         // Found before it leaves `unmapped`: a window unmapped when it goes
         // may hold the keyboard too (T441).
         let window = self.window_for_surface(surface.wl_surface());
@@ -2329,6 +2470,9 @@ impl XdgShellHandler for Comp {
     }
 
     fn new_popup(&mut self, surface: PopupSurface, _positioner: PositionerState) {
+        if self.popup_refused(&surface, true) {
+            return;
+        }
         self.unconstrain_popup(&surface);
         let stuck = surface.wl_surface().client().is_some_and(|c| self.client_stuck(&c.id()));
         let _ = self.popups.track_popup(PopupKind::Xdg(surface.clone()));
@@ -2508,6 +2652,9 @@ impl WlrLayerShellHandler for Comp {
     }
 
     fn new_popup(&mut self, _parent: WlrLayerSurface, popup: PopupSurface) {
+        if self.popup_refused(&popup, false) {
+            return;
+        }
         self.unconstrain_popup(&popup);
         // Tracked now that it has a parent (it had none at xdg_surface.get_popup).
         let _ = self.popups.track_popup(PopupKind::Xdg(popup));
@@ -2615,8 +2762,13 @@ impl SeatHandler for Comp {
         // give a popup grab.
         let id = client.as_ref().map(|c| c.id());
         self.recent_input.retain(|(_, c)| Some(c) == id.as_ref());
-        set_data_device_focus(&self.dh, seat, client.clone());
-        set_primary_focus(&self.dh, seat, client);
+        set_data_device_focus(&self.dh, seat, client);
+        // A window with the keyboard has the attention it asked for.
+        if let Some(w) = focused.and_then(|f| self.window_of(f))
+            && let Some(d) = w.user_data().get::<RefCell<WinData>>()
+        {
+            d.borrow_mut().attention = false;
+        }
         self.feed_focus(focused);
     }
 }
@@ -2632,12 +2784,6 @@ impl SelectionHandler for Comp {
 impl DataDeviceHandler for Comp {
     fn data_device_state(&mut self) -> &mut DataDeviceState {
         &mut self.data_device_state
-    }
-}
-
-impl PrimarySelectionHandler for Comp {
-    fn primary_selection_state(&mut self) -> &mut PrimarySelectionState {
-        &mut self.primary_selection_state
     }
 }
 
@@ -2685,7 +2831,32 @@ impl WaylandDndGrabHandler for Comp {
 impl OutputHandler for Comp {}
 impl smithay::wayland::pointer_constraints::PointerConstraintsHandler for Comp {}
 
-delegate_dispatch2!(Comp);
+// As Smithay's `delegate_dispatch2!` writes them, with `after_request`.
+impl<I: Resource, U: Dispatch2<I, Comp>> Dispatch<I, U> for Comp {
+    fn request(
+        state: &mut Self, client: &Client, resource: &I, request: I::Request, data: &U, dh: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) {
+        data.request(state, client, resource, request, dh, init);
+        if crate::clients::leaves_descriptors(I::interface().name) {
+            crate::clients::after_request(state);
+        }
+    }
+
+    fn destroyed(state: &mut Self, client: ClientId, resource: &I, data: &U) {
+        data.destroyed(state, client, resource);
+    }
+}
+
+impl<I: Resource, U: GlobalDispatch2<I, Comp>> GlobalDispatch<I, U> for Comp {
+    fn bind(state: &mut Self, dh: &DisplayHandle, client: &Client, resource: New<I>, data: &U, init: &mut DataInit<'_, Self>) {
+        data.bind(state, dh, client, resource, init);
+    }
+
+    fn can_view(client: Client, data: &U) -> bool {
+        crate::globals::offered(I::interface().name, &client) && data.can_view(&client)
+    }
+}
 
 #[cfg(test)]
 mod tests {

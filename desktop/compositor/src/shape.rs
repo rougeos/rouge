@@ -1,10 +1,11 @@
 //! `rouge_window_shape_v1` (T120 stage 4, the compositor's half;
 //! docs/window-frames.md, section 4; the protocol in
 //! protocols/rouge-window-shape-v1.xml): a client states its window's
-//! corner radius, the region where a press moves it, and where the
-//! compositor puts its own close, minimize and zoom buttons. All of its
-//! handling is here; decorations.rs and frames.rs ask through
-//! `shape_radius`, `controls_rect` and `in_drag_region`.
+//! corner radius, the region where a press moves it, where the
+//! compositor puts its own close, minimize and zoom buttons, and whether
+//! it is drawn light or dark. All of its handling is here; decorations.rs
+//! and frames.rs ask through `shape_radius`, `controls_rect`,
+//! `in_drag_region` and `appearance`.
 //!
 //! Every client may bind it: it describes only the client's own window.
 //! - **Numbers the client chooses** are brought into ±`SANE` where they
@@ -27,15 +28,17 @@
 //!   a region's rectangles only as a copy, its count being private, so they
 //!   are counted on the copy: the client paid a request for each rectangle,
 //!   so the copy is linear in what it already made us store); a
-//!   second shape object is `already_shaped`. A window with the
-//!   compositor's server-side frame ignores its shape.
+//!   second shape object is `already_shaped`; an appearance that is neither
+//!   light nor dark is `bad_appearance`. A window with the compositor's
+//!   server-side frame ignores its shape, but for the appearance, which the
+//!   frame follows.
 
 use std::cell::RefCell;
 
 use smithay::{
     desktop::Window,
     reexports::wayland_server::{
-        Client, DataInit, DisplayHandle, New, Resource,
+        Client, DataInit, DisplayHandle, New, Resource, WEnum,
         backend::{ClientId, GlobalId},
         protocol::wl_surface::WlSurface,
     },
@@ -47,7 +50,7 @@ use smithay::{
     },
 };
 
-use crate::state::Comp;
+use crate::{painter::Appearance, state::Comp};
 
 #[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
 mod proto {
@@ -119,6 +122,7 @@ struct Asked {
     radius: u32,
     drag: Option<Vec<Rect>>,
     controls: Option<(i64, i64)>,
+    dark: bool,
 }
 
 /// Kept on the toplevel's surface, cleared with the toplevel.
@@ -153,7 +157,7 @@ pub struct ShapeGlobal {
 
 impl ShapeGlobal {
     pub fn new(dh: &DisplayHandle) -> ShapeGlobal {
-        ShapeGlobal { _global: dh.create_global::<Comp, RougeWindowShapeManagerV1, _>(1, ShapeManagerGlobal) }
+        ShapeGlobal { _global: dh.create_global::<Comp, RougeWindowShapeManagerV1, _>(2, ShapeManagerGlobal) }
     }
 }
 
@@ -172,10 +176,6 @@ impl ShapeObject {
 impl GlobalDispatch2<RougeWindowShapeManagerV1, Comp> for ShapeManagerGlobal {
     fn bind(&self, _: &mut Comp, _: &DisplayHandle, _: &Client, res: New<RougeWindowShapeManagerV1>, init: &mut DataInit<'_, Comp>) {
         init.init(res, ShapeManagerData);
-    }
-
-    fn can_view(&self, _: &Client) -> bool {
-        true
     }
 }
 
@@ -267,6 +267,22 @@ impl Dispatch2<RougeWindowShapeV1, Comp> for ShapeObject {
                 d.pending.controls = Some(((x as i64).clamp(-SANE, SANE), (y as i64).clamp(-SANE, SANE)));
                 d.dirty = true;
             }),
+            // Since version 2: on an object of version 1 the library ends the
+            // client itself (`invalid_method`), and this is not reached.
+            shape::Request::SetAppearance { appearance } => {
+                let dark = match appearance {
+                    WEnum::Value(shape::Appearance::Light) => false,
+                    WEnum::Value(shape::Appearance::Dark) => true,
+                    _ => {
+                        violation(res, shape::Error::BadAppearance as u32, "bad_appearance", "an appearance that is neither light nor dark");
+                        return;
+                    }
+                };
+                with_data(surface, |d| {
+                    d.pending.dark = dark;
+                    d.dirty = true;
+                });
+            }
         }
     }
 
@@ -304,6 +320,14 @@ pub fn geometry(w: &Window) -> Rectangle<i32, Logical> {
 fn size_of(w: &Window) -> (i64, i64) {
     let g = geometry(w);
     (g.size.w as i64, g.size.h as i64)
+}
+
+/// The appearance the window's client says it is drawn in, for every piece
+/// the compositor draws for the window; light when it has said nothing. A
+/// window with the compositor's server frame has it too.
+pub fn appearance(w: &Window) -> Appearance {
+    let dark = w.toplevel().is_some_and(|tl| with_data(tl.wl_surface(), |d| d.current.as_ref().is_some_and(|s| s.dark)));
+    if dark { Appearance::Dark } else { Appearance::Light }
 }
 
 impl Comp {
@@ -419,8 +443,9 @@ impl Comp {
                     .map(|r| serde_json::json!([if r.add { "add" } else { "sub" }, r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0]))
                     .collect::<Vec<_>>()
             });
-            serde_json::json!({"radius": s.radius, "radius_drawn": radius_drawn, "drag": drag, "controls": controls, "recomputes": recomputes})
+            serde_json::json!({"radius": s.radius, "radius_drawn": radius_drawn, "drag": drag, "controls": controls, "dark": s.dark, "recomputes": recomputes})
         })
-        .unwrap_or_else(|| serde_json::json!({"recomputes": recomputes}))
+        // Under our own bar only the appearance applies.
+        .unwrap_or_else(|| serde_json::json!({"dark": appearance(w) == Appearance::Dark, "recomputes": recomputes}))
     }
 }

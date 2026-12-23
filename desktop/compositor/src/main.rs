@@ -2,27 +2,34 @@
 //! windows of our apps, run as the session's compositor unit
 //! (`rouge-compositor.service`, spec 34 section 3). See README.md.
 
+mod activation;
 mod backend;
+mod clients;
 mod control;
 mod corners;
 mod cursor;
+mod damage;
 mod decorations;
 mod display_props;
 mod feed;
 mod frames;
+mod globals;
 mod grips;
 mod grips_show;
+mod idle;
 mod mode;
 mod grabs;
 mod painter;
 mod pieces;
 mod recognize;
 mod render;
+mod sandbox;
 mod scale;
 mod schedule;
 mod scroll;
 mod session;
 mod blur;
+mod fill;
 mod align;
 mod material;
 mod shape;
@@ -30,22 +37,22 @@ mod shell;
 mod state;
 mod touchpad;
 mod udev;
+mod wallpaper;
 
-use std::{path::PathBuf, sync::Arc, time::Instant};
+use std::{path::PathBuf, time::Instant};
 
 use smithay::{
     output::{Mode, Output, PhysicalProperties, Scale, Subpixel},
     reexports::{
         calloop::{EventLoop, Interest, Mode as LoopMode, PostAction, generic::Generic},
-        wayland_server::Display,
+        wayland_server::{Display, ListeningSocket},
     },
     utils::Transform,
-    wayland::socket::ListeningSocketSource,
 };
 
 use crate::{
     backend::{Backend, Headless, RendererChoice},
-    state::{ClientState, Comp},
+    state::Comp,
 };
 
 struct Args {
@@ -73,6 +80,7 @@ struct Args {
     /// Whether surfaces' materials are blurred (blur.rs); off, clients are
     /// told so and draw their opaque form.
     material: bool,
+    wallpaper: wallpaper::Source,
 }
 
 fn usage() -> ! {
@@ -83,6 +91,7 @@ fn usage() -> ! {
          \x20                       [--shell CMD]... [--shell-reserving CMD]...\n\
          \x20                       [--no-shell-folders | --shell-folders DIR[:DIR...]]\n\
          \x20                       [--drm-device /dev/dri/cardN] [--cursor-theme DIR] [--material on|off]\n\
+         \x20                       [--wallpaper gradient|none]\n\
          Without --headless: the screen, through the seat logind gives the session\n\
          (XDG_SESSION_ID). Under systemd (NOTIFY_SOCKET), WAYLAND_DISPLAY is put in the\n\
          user manager's environment and READY=1 is sent once each shell process is in\n\
@@ -120,6 +129,7 @@ fn parse_args() -> Args {
         device: None,
         cursor_theme: None,
         material: true,
+        wallpaper: wallpaper::Source::Gradient,
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -176,6 +186,7 @@ fn parse_args() -> Args {
                     _ => usage(),
                 }
             }
+            "--wallpaper" => a.wallpaper = wallpaper::Source::parse(&val()).unwrap_or_else(|| usage()),
             _ => usage(),
         }
     }
@@ -234,6 +245,8 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     {
         control::inside_runtime(path, &runtime).map_err(|e| format!("control socket {}: {e}", path.display()))?;
     }
+    // Before anything opens a descriptor that stays.
+    let descriptors = clients::raise().map_err(|e| format!("the limit on open descriptors: {e}"))?;
     let mut event_loop: EventLoop<'static, Comp> = EventLoop::try_new().map_err(|e| e.to_string())?;
     let handle = event_loop.handle();
     session::quit_on_signals(&handle, |state: &mut Comp, sig| {
@@ -318,19 +331,13 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
             }
         }
     }
-    let source = match &args.socket {
-        Some(n) => ListeningSocketSource::with_name(n),
-        None => ListeningSocketSource::new_auto(),
+    let socket = match &args.socket {
+        Some(n) => ListeningSocket::bind(n),
+        None => ListeningSocket::bind_auto("wayland", 1..33),
     }
     .map_err(|e| format!("Wayland socket: {e}"))?;
-    let socket_name = source.socket_name().to_string_lossy().into_owned();
-    handle
-        .insert_source(source, |stream, _, state| {
-            if let Err(e) = state.dh.insert_client(stream, Arc::new(ClientState::default())) {
-                tracing::warn!("client: {e}");
-            }
-        })
-        .map_err(|e| e.to_string())?;
+    let socket_name = socket.socket_name().ok_or("Wayland socket: it has no name")?.to_string_lossy().into_owned();
+    clients::listen(&handle, socket, None).map_err(|e| format!("Wayland socket: {e}"))?;
     handle
         .insert_source(Generic::new(display, Interest::READ, LoopMode::Level), |_, display, state| {
             // SAFETY: the display is not dropped while the loop runs.
@@ -354,12 +361,16 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     };
 
     let mut state = Comp::new(dh, handle, event_loop.get_signal(), socket_name.clone(), output, backend, control_path.clone(), start)?;
+    state.peers = clients::Peers::new(descriptors);
     // The shrink way's bound: the renderer's own limit too. The way asked
     // goes through the same check as set_scale; what is kept is what is in
     // effect.
     state.max_texture = state.backend.max_texture();
-    state.shader_corners = state.backend.round_program();
+    state.backend.round_program();
     state.material_global.set_drawn(args.material);
+    state.wallpaper = wallpaper::Wallpaper::new(args.wallpaper);
+    // The materials' fills follow it (fill.rs).
+    state.set_tint(state.wallpaper.color);
     if let Some(why) = state.logical_refusal(state.scale()) {
         tracing::warn!("{why}: 1 instead");
         let _ = state.set_scale(1.0, None);
@@ -382,9 +393,17 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_ASK_MS").ok().and_then(|v| v.parse().ok()) {
             state.painter.ask_timeout = std::time::Duration::from_millis(ms);
         }
+        // The painter's store, smaller, so that a piece finds no room in it.
+        if let Some(n) = std::env::var("ROUGE_COMPOSITOR_TEST_STORE_BYTES").ok().and_then(|v| v.parse().ok()) {
+            state.painter.store_max = n;
+        }
         // The bound on a held system key's repeat (state.rs, REPEAT_LIMIT), shorter for the check.
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_REPEAT_LIMIT_MS").ok().and_then(|v| v.parse().ok()) {
             state.repeat_limit = std::time::Duration::from_millis(ms);
+        }
+        // How long a press counts for an activation token (activation.rs, PRESS_LIFE), shorter for the check.
+        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_PRESS_MS").ok().and_then(|v| v.parse().ok()) {
+            state.activation.life = std::time::Duration::from_millis(ms);
         }
     }
     let center = state.output_rect().size.to_f64().downscale(2.0).to_point();
@@ -423,6 +442,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     } else {
         event_loop
             .run(None, &mut state, |state| {
+                state.activation_follow();
                 state.pointer_follow();
                 let _ = state.dh.flush_clients();
             })

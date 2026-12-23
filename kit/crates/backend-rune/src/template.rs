@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use kit_core::NodeId;
 use kit_core::protocol::Event;
 use kit_core::style::{Env, Inherited};
-use kit_core::template::TNode;
+use kit_core::template::{ListData, TNode};
 use kit_core::tree::Node;
 use rune::{El, ScrollSpec, col, el};
 use serde_json::Map;
@@ -28,6 +28,11 @@ use crate::now_ms;
 /// Node ids of template rows start here; the interface allocates upward from 1.
 const BASE: NodeId = 0xC000_0000;
 static NEXT: AtomicU32 = AtomicU32::new(BASE);
+
+/// Whether `id` is a template row's node.
+pub fn is_row(id: NodeId) -> bool {
+    id >= BASE
+}
 
 /// Template row node -> (list, record key, action): what a press on it reports.
 static ACTIONS: Mutex<Option<HashMap<NodeId, (NodeId, String, u32)>>> = Mutex::new(None);
@@ -198,7 +203,7 @@ fn row(h: &Host, list: NodeId, i: usize, inh: &Inherited, env: Env) -> Option<El
                 sc.evict(t.size());
                 let mut place = 0;
                 let now = now_ms();
-                let root = instantiate(sc, list, &key, t, rec, ver, now, &mut place)?;
+                let root = instantiate(sc, data, list, &key, t, rec, ver, now, &mut place)?;
                 sc.rows.insert(key.clone(), (root, ver, uses));
                 root
             }
@@ -215,10 +220,10 @@ fn row(h: &Host, list: NodeId, i: usize, inh: &Inherited, env: Env) -> Option<El
 /// Puts the nodes of `t` for one record into the scratch tree; returns the root's id, or `None`
 /// when the template hides it for this record.
 #[allow(clippy::too_many_arguments)]
-fn instantiate(sc: &mut Scratch, list: NodeId, key: &str, t: &TNode, rec: &serde_json::Value, ver: u64, now: f64, place: &mut usize) -> Option<NodeId> {
+fn instantiate(sc: &mut Scratch, data: &ListData, list: NodeId, key: &str, t: &TNode, rec: &serde_json::Value, ver: u64, now: f64, place: &mut usize) -> Option<NodeId> {
     let here = *place;
     *place += 1;
-    let props = t.props_for(rec, now);
+    let props = data.props_for(t, rec, now);
     let Some(props) = props else {
         *place += t.size() - 1;
         return None;
@@ -229,7 +234,7 @@ fn instantiate(sc: &mut Scratch, list: NodeId, key: &str, t: &TNode, rec: &serde
     }
     let mut children = Vec::with_capacity(t.children.len());
     for c in &t.children {
-        if let Some(cid) = instantiate(sc, list, key, c, rec, ver, now, place) {
+        if let Some(cid) = instantiate(sc, data, list, key, c, rec, ver, now, place) {
             children.push(cid);
         }
     }

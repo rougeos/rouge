@@ -35,7 +35,11 @@ impl RuneInspector {
         let mut s = loop {
             match UnixStream::connect(&self.socket) {
                 Ok(s) => break s,
-                Err(e) if start.elapsed() > Duration::from_secs(10) => return Err(format!("renderer inspect socket: {e}")),
+                // A path over the system's limit (103 bytes on macOS, 107 on Linux) never connects:
+                // said at once. The renderer itself binds such a path, through an alias.
+                Err(e) if e.kind() == std::io::ErrorKind::InvalidInput || start.elapsed() > Duration::from_secs(10) => {
+                    return Err(format!("renderer inspect socket {} ({} bytes): {e}", self.socket, self.socket.len()));
+                }
                 Err(_) => std::thread::sleep(Duration::from_millis(20)),
             }
         };
@@ -301,13 +305,8 @@ impl Inspector for RuneInspector {
     }
 
     fn appearance(&self, dark: Option<bool>) -> Result<(), String> {
-        // The same override as the `appearance` request: the view runs again with it.
-        let h = crate::HANDLE.get().ok_or("not running")?;
-        h.update_if(move |s: &mut crate::view::Host, tx: &mut rune::Tx| {
-            s.dark_override = dark;
-            tx.instant();
-            true
-        });
+        // As the `appearance` request does.
+        crate::HANDLE.get().ok_or("not running")?.set_look(dark);
         Ok(())
     }
 
@@ -348,7 +347,9 @@ impl Inspector for RuneInspector {
         let tree = recv.recv_timeout(Duration::from_secs(10)).map_err(|_| "the interface thread did not answer in 10 s")?;
         let st = *crate::STATS.lock().unwrap();
         let forget = json!({ "times": st.forgets, "nodes": st.forgot_nodes, "us": st.forget_us, "max_us": st.max_forget_us });
-        Ok(json!({ "tree": tree, "malloc": malloc(trim), "forget": forget }))
+        let (pictures, bytes) = kit_core::image::pixels_held();
+        let pixels = json!({ "pictures": pictures, "bytes": bytes });
+        Ok(json!({ "tree": tree, "malloc": malloc(trim), "forget": forget, "pixels": pixels }))
     }
 
     fn drags(&self) -> Result<Value, String> {
@@ -434,7 +435,7 @@ impl Inspector for RuneInspector {
                 let is = |e: &&Value, k: &str| e.get(k).and_then(Value::as_str) == Some(id.as_str());
                 els.iter().find(|e| is(e, "testId")).or_else(|| els.iter().find(|e| is(e, "key"))).map(|e| {
                     let mut d = drawn_of(e);
-                    d.following = crate::follow::following(id);
+                    d.dragging = crate::draggable::dragging(id);
                     d
                 })
             })
@@ -606,7 +607,7 @@ fn drawn_of(e: &Value) -> Drawn {
         // Rune lists a target only while the drawn rectangle differs from it.
         moving: flag("moving") || rect("target").is_some(),
         exiting: flag("exiting"),
-        following: None,
+        dragging: None,
     }
 }
 

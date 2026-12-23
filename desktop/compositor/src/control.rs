@@ -37,6 +37,9 @@
 //!   {"cmd":"scrolling"} how a finger's travel becomes scroll distance
 //!                       (scroll.rs): `gain`, `v_half`, `top`, `v_grow`, the
 //!                       defaults
+//!   {"cmd":"set_tint","color":"#ba6047"}  what the materials' fills are
+//!                       tinted by (fill.rs) in place of the wallpaper's
+//!                       color; null for none. Only with test input on
 //!   {"cmd":"set_scrolling","gain":1,"v_half":130,"top":2.5,"v_grow":5000}
 //!                       any of them set now, the others kept;
 //!                       "gain":"default" alone for the defaults
@@ -65,6 +68,10 @@
 //!   {"cmd":"set_desktop_corners","radius":16,"corners":"top"}  either or
 //!                       both set now: a radius in points (0 or "default":
 //!                       off), "all" or "top"
+//!   {"cmd":"wallpaper"} what is behind everything (wallpaper.rs): `shows`
+//!                       ("gradient" or "none"), its mean `color`, the kept
+//!                       picture's `size` in pixels, how many were made
+//!                       (`makes`) and what the last took (`made_ms`)
 //!   {"cmd":"feed"}      the focused window's feed (feed.rs): `built`, the
 //!                       state lines built so far, and the `pieces` that
 //!                       have one
@@ -140,7 +147,10 @@ enum Request {
     /// again (schedule.rs, `Health`; 10 s otherwise). Both only with test input on (a headless
     /// compositor started for the check); like every request here, on the control socket
     /// (mode 0600, off unless asked), never on the Wayland socket: no client reaches them.
-    SetMaterial { on: bool, freeze: Option<String>, fail: Option<bool>, retry_ms: Option<u64> },
+    SetMaterial { on: bool, freeze: Option<String>, fail: Option<bool>, retry_ms: Option<u64>, steps: Option<bool> },
+    /// The color the materials' fills are tinted by (fill.rs), in place of the wallpaper's own:
+    /// "#rrggbb", or null for none. The check's alone.
+    SetTint { color: Option<String> },
     Windows,
     /// The output's last frame as a PNG; `rect` (x, y, width, height in pixels): only that part
     /// of it, cut to the output (a check sampling frames quickly).
@@ -198,6 +208,8 @@ enum Request {
     /// Either or both set now: `radius` in points (a whole number from 0,
     /// off, to `RADIUS_MAX`, or "default": off), `corners` "all" or "top".
     SetDesktopCorners { radius: Option<Value>, corners: Option<String> },
+    /// The wallpaper (wallpaper.rs): what it shows, its color, its kept picture.
+    Wallpaper,
     /// The focused window's feed (feed.rs): the state lines built so far and
     /// the pieces that have one. Never a line's text.
     Feed,
@@ -246,6 +258,10 @@ enum Request {
     /// `time_us` as for `test_scroll`; `device`: which of the check's
     /// touchpads it comes from (default 0).
     TestHold { phase: String, fingers: Option<u32>, cancelled: Option<bool>, time_us: Option<u64>, device: Option<u32> },
+    /// What keeps count of an unused machine (idle.rs): `wakes`, how often
+    /// its timer woke us; `asked`, the requests there are; `awake`, whether
+    /// something keeps the screen on.
+    TestIdle,
     Close { id: u64 },
     /// `frames` frames of the whole scene drawn in full, each waited for:
     /// their times (headless only); `reblur`: every material blurred again
@@ -260,6 +276,8 @@ enum Request {
     /// The keyboard put on a window's surface, mapped or not (the feed's
     /// check, T431): what no request of a client can do.
     TestFocus { id: u64 },
+    /// How many activation tokens are remembered (activation.rs); never what they are.
+    TestTokens,
     /// A painter's piece shown at a place (logical points), for the check.
     TestPiece { kind: u32, state: u32, width: u32, height: u32, text: Option<String>, x: i32, y: i32, dark: Option<bool> },
     /// The check's pieces taken off the screen.
@@ -663,6 +681,22 @@ fn close(conn: &Shared, state: &mut Comp) {
 }
 
 fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
+    // The requests that stand in for a device are the person's input, as
+    // that device's events are (udev.rs, `of_the_person`).
+    if state.test_input
+        && matches!(
+            req,
+            Request::TestClick { .. }
+                | Request::TestButton { .. }
+                | Request::TestDrag { .. }
+                | Request::TestMotion { .. }
+                | Request::TestKey { .. }
+                | Request::TestScroll { .. }
+                | Request::TestHold { .. }
+        )
+    {
+        state.person_input();
+    }
     let answer = match req {
         Request::Info => {
             let mode = state.output.current_mode();
@@ -840,9 +874,36 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
         }
         Request::DesktopCorners => json!({"ok": true, "desktop_corners": state.corners_report()}),
+        Request::Wallpaper => {
+            let (w, s) = (&state.wallpaper, state.backend.wallpaper_stats());
+            json!({"ok": true, "wallpaper": {
+                "shows": w.source.name(), "color": w.color.map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")),
+                "size": [s.size.0, s.size.1], "makes": s.makes, "made_ms": s.made_ms,
+            }})
+        }
         Request::Feed => json!({"ok": true, "feed": state.feed_report()}),
-        Request::Material => json!({"ok": true, "drawn": state.material_global.drawn, "stats": state.backend.material_stats()}),
-        Request::SetMaterial { on, freeze, fail, retry_ms } => {
+        Request::Material => json!({
+            "ok": true, "drawn": state.material_global.drawn, "stats": state.backend.material_stats(),
+            "fill": state.backend.material_fills(), "tint": state.tint.by.map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")),
+        }),
+        Request::SetTint { color } => {
+            let tint = match color.as_deref() {
+                None => Ok(None),
+                Some(c) => match c.strip_prefix('#').filter(|h| h.len() == 6 && h.bytes().all(|b| b.is_ascii_hexdigit())).and_then(|h| u32::from_str_radix(h, 16).ok()) {
+                    Some(v) => Ok(Some([(v >> 16) as u8, (v >> 8) as u8, v as u8])),
+                    None => Err("color: #rrggbb, or null"),
+                },
+            };
+            // The wallpaper's color is the wallpaper's to give: another is the check's alone.
+            match tint.and_then(|t| if state.test_input { Ok(t) } else { Err("test input is off") }) {
+                Err(e) => json!({"ok": false, "error": e}),
+                Ok(tint) => {
+                    state.set_tint(tint);
+                    json!({"ok": true})
+                }
+            }
+        }
+        Request::SetMaterial { on, freeze, fail, retry_ms, steps } => {
             let freeze = match freeze.as_deref() {
                 None => Ok(None),
                 Some("auto") => Ok(Some(None)),
@@ -850,8 +911,9 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 Some("off") => Ok(Some(Some(false))),
                 Some(_) => Err("freeze: auto, on or off"),
             };
-            // Failing every blur is the check's alone.
-            let freeze = if (fail.is_some() || retry_ms.is_some()) && !state.test_input { Err("fail, retry_ms: test input is off") } else { freeze };
+            // Failing every blur, and every fill in steps, are the check's alone.
+            let checks = fail.is_some() || retry_ms.is_some() || steps.is_some();
+            let freeze = if checks && !state.test_input { Err("fail, retry_ms, steps: test input is off") } else { freeze };
             match freeze {
                 Err(e) => json!({"ok": false, "error": e}),
                 Ok(f) => {
@@ -867,6 +929,9 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                     }
                     if let Some(fail) = fail {
                         state.backend.set_material_fail(fail);
+                    }
+                    if let Some(steps) = steps {
+                        state.backend.set_fills_in_steps(steps);
                     }
                     if let Some(ms) = retry_ms {
                         state.backend.set_material_retry(std::time::Duration::from_millis(ms.clamp(1, 600_000)));
@@ -919,6 +984,8 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestStall { .. }
             | Request::TestRadius { .. }
             | Request::TestFocus { .. }
+            | Request::TestIdle
+            | Request::TestTokens
             | Request::Bench { .. }
             if !state.test_input => {
             json!({"ok": false, "error": "test input is off"})
@@ -959,6 +1026,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 state.button_input(button.unwrap_or(BTN_LEFT), *st, time);
             }
             json!({"ok": true})
+        }
+        Request::TestIdle => {
+            let (wakes, asked, awake) = state.idle.report();
+            json!({"ok": true, "wakes": wakes, "asked": asked, "awake": awake})
         }
         Request::TestQuietOver => {
             state.mode_quiet_over();
@@ -1133,6 +1204,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             Ok(ms) => json!({"ok": true, "ms": ms}),
             Err(e) => json!({"ok": false, "error": e}),
         },
+        Request::TestTokens => json!({"ok": true, "tokens": state.activation.tokens()}),
         Request::TestFocus { id } => {
             let w = state.space.elements().chain(state.unmapped.iter()).find(|w| crate::state::win_id(w) == id).cloned();
             match w.as_ref().and_then(|w| w.toplevel()).map(|t| t.wl_surface().clone()) {
@@ -1300,11 +1372,15 @@ fn windows(state: &Comp) -> Vec<Value> {
             json!({
                 "id": win_id(w),
                 "app_id": app_id,
+                // Who its sandbox says it is (sandbox.rs); null: not in one.
+                "sandbox": smithay::reexports::wayland_server::Resource::client(tl.wl_surface()).as_ref().and_then(crate::clients::app_of)
+                    .map(|a| json!({"engine": a.engine, "app": a.id, "instance": a.instance})),
                 "title": title,
                 "mapped": mapped,
                 "x": loc.map(|l| l.x), "y": loc.map(|l| l.y),
                 "width": size.w, "height": size.h,
                 "focused": focus.as_ref() == Some(tl.wl_surface()),
+                "attention": w.user_data().get::<RefCell<WinData>>().is_some_and(|d| d.borrow().attention),
                 "answering": state.answering(w),
                 "framed": state.frame_draws.contains_key(&win_id(w)),
                 "decorated": crate::decorations::decorated(tl),

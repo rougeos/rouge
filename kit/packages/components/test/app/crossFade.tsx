@@ -9,7 +9,7 @@
 //   cm   mounted by cm-show, after the app's first frame (in an animated batch)
 //   cc   the same text between cc-before and cc-after, in a row (cc-row) centered in a 320 point
 //        box: the row is sized by its content and has no curve of its own (T532, today's jump)
-//   ccs  the same, the row given the cross-fade's spring (`spring-settle`): the documented way
+//   ccs  the same, the row given the cross-fade's spring (`motion-resize`): the documented way
 //   cw   the same text inside a plain box, between cw-before and cw-after: a box between the
 //        cross-fade and its row, as the scroll fade around the now-playing title (T532)
 //   cws  the same, the box between given the cross-fade's spring
@@ -93,7 +93,7 @@ const Centered = tiwi(Column)`
 
 // The row and the box of `ccs` and `cws`: given the cross-fade's spring, as an author is told to.
 const SpringLine = tiwi(Line)`
-  spring-settle
+  motion-resize
 `;
 
 const Wrap = tiwi.view`
@@ -102,7 +102,7 @@ const Wrap = tiwi.view`
 `;
 
 const SpringWrap = tiwi(Wrap)`
-  spring-settle
+  motion-resize
 `;
 
 const Narrow = tiwi(Row)`
