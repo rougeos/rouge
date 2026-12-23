@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T05:30Z
+updated: 2026-12-23T05:33Z
 ---
 
 ## Goal
@@ -466,3 +466,7 @@ It meets blur behind windows (T530): outside its window a menu's material has on
 - 2026-12-23T05:30Z First hosted macOS run that judges the popup path (51254386181 on 9c49004d): every line passes on both paths but one. With a popup menu open, Command-W does not close the window (the renderer's macOS popup keyboard swallows every key but a few). Medians, view to first frame: 1.0 ms in the window, 11.6 ms in a surface of its own (20 each).
   - Ruling by the coordinator: the two paths behave alike; fixed with the dismissing press in T621, on the fork. Here the line prints KNOWN naming T621.
   - The press that dismisses a menu reaches the desktop on both paths; on the in-window path that cannot be closed.
+- 2026-12-23T05:33Z Ruled by the coordinator (#3696):
+  - Command-W with a popup open will reach the window, and the dismissing press will be consumed. Both are T621, with renderer patches; I take it after this.
+  - On this branch os.surface.closing prints KNOWN naming T621, and the desktop lines note the gap.
+  - Pushed e95c9296f with [skip ci] (also a merge of main); the coordinator starts ci all on it.

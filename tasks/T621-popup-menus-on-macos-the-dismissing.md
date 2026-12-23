@@ -5,7 +5,8 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T05:30Z
+updated: 2026-12-23T05:36Z
+blocked: Not started: the owner asked whether macOS could take the system's own menus instead (T624). If it does, both faults here are gone for menus, and this task is closed or kept only for what is not a menu.
 ---
 
 ## Goal
@@ -23,3 +24,7 @@ Both are in the renderer's macOS popup code, so both are changes on our fork.
 - [ ] A press outside every popup that dismisses a modal menu is consumed on macOS, with a line in the macOS check
 - [ ] A Command chord that is not the menu's own dismisses the menu and reaches the window, with os.surface.closing passing and no longer KNOWN
 - [ ] Both as one patch on the fork, pushed by the coordinator; the macOS job read green
+
+## Log
+
+- 2026-12-23T05:36Z blocked: Not started: the owner asked whether macOS could take the system's own menus instead (T624). If it does, both faults here are gone for menus, and this task is closed or kept only for what is not a menu.

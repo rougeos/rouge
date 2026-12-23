@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T05:28Z
+updated: 2026-12-23T05:33Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -102,3 +102,8 @@ Lean: 1
 - 2026-12-23T05:28Z First build on kit/t590-first-content (86c3f7c5), not yet compiled: the renderer's patch (15 files, +128 -9) and the backend's hold, with what happens at the 1 s edge in one constant (keep holding, by default, with a line in the journal naming the app).
   - Three changes from the design, ruled by the coordinator: the hold is a setting of the app, accepted; the release is at the first batch that leaves content in the tree, accepted; macOS left undone, not accepted as the end state (it may land second, checked through the hosted macOS job), since the owner's daily app runs there.
   - Proposed line for the review checklist: a window's loading state draws the window's frame and what is known, never an empty window.
+- 2026-12-23T05:33Z macOS half written (coordinator's ruling: part of this task, second after Linux), on kit/t590-first-content at d30ff3796 [skip ci]:
+  - the patch now 18 files, +188 -12: the window made ordered out when held, ordered front at the release with its first frame in one Core Animation transaction; a reveal while held does not order it in; launchers and panels never held;
+  - its check in the workflow's macOS job: os.mac.first-content.first-shown-holds-content (first_content_mac.py, macpointer watch): the window must not come on screen before its first frame, the first render kept back 1.5 s;
+  - first-content.offscreen-not-held added; content defined as any node (ruled), with its limit written in the proposal.
+  - The coordinator's way for hosted runs: once Linux passes on the build machine, they push the patch to a fork work branch and I pin it. The Linux job waits behind my queued T584 job.

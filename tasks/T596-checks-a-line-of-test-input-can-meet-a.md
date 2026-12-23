@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T04:58Z
+updated: 2026-12-23T05:35Z
 ---
 
 ## Goal
@@ -56,3 +56,4 @@ The fix belongs in the tool or in the one sending function the scripts share, no
   - main's tool: one second click of 15 lost once (pointer-control, round 9); the branch's: none.
   - So the lost second click is older than this change and not the pipe's: a burst in one write, read the same by both tools. Worth a task of its own if it shows on hosted runs.
   - Ten rounds at 4 CPUs: started.
+- 2026-12-23T05:35Z The coordinator asked (05:07Z): the build machine had jobs waiting; start no new remote job while another agent's waits. Read late, during the 4-CPU rounds already running; answered with where it stands. No new job is needed after this one.
