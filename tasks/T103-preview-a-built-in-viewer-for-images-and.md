@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-23T09:31Z
+updated: 2026-12-23T09:33Z
 ---
 
 ## Goal
@@ -71,3 +71,6 @@ Lean: 1
   - Asked OS whether the existing permissions cover reading the selected document on both cold and running launches and the confined decoder for images and PDFs. The viewer needs no network, access to all of Home or permission to edit the original.
   - The OS trial installed and updated a test app. It used test keys and did not publish Preview.
 - 2026-12-23T09:31Z T701 tracks OS checks for the desktop entry and the actual document permissions. A stock Flatpak trial in Kit T661 found a second document remained readable by the running app after the second instance exited. The exported entry and the effective write grant on our image remain unverified. T625 is the existing owner question on Open dialogs.
+- 2026-12-23T09:33Z OS tried an exported entry on the lab machine with a test app (T701). The running copy could read a second document, and adjacent files were hidden. Normal forwarding also allowed writes to the selected file. A grant made explicitly for reading prevented changes.
+  - T625 now covers both the Open dialog and opening from Files. Preview only needs to read, but the current route can grant more. Leave that policy to the owner.
+  - For the image trial, OS will remove the test image’s broad Home override for Preview. The PDF command is still missing from the extension. T702 checks only the inputs to packaging.
