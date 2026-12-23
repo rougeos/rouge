@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-23T17:42Z
+updated: 2026-12-23T23:26Z
 ---
 
 ## Goal
@@ -55,3 +55,4 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
   - The kernel's second build took 50 min 54 s and NVIDIA's modules 4 min 16 s. Restoring and importing the caches took 2 minutes, fetching sources 5.
   - On the slowest processor the same job is worked out at 100 to 110 minutes; its limit is 200.
   - The trial is over. The other jobs are not started: the coordinator reads this first.
+- 2026-12-23T23:26Z The coordinator accepts the form. Steps 2 and 3 begin: the other jobs, the lint, repro.yml off pushes, the docs. Main is merged into base/repro-split.

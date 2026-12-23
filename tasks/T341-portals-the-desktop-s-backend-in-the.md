@@ -1,11 +1,11 @@
 ---
 id: T341
 title: Portals: the desktop's backend in the image (element and wiring)
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-23T21:42Z
+updated: 2026-12-23T23:30Z
 ---
 
 ## Goal
@@ -18,10 +18,10 @@ The service is the desktop's code. Ours: its element, the portals.conf that name
 
 ## Done when
 
-- [ ] An element for the backend, in the TEST image
-- [ ] portals.conf names it for the interfaces it implements; a portal with no backend answers at once that it is not there
-- [ ] A sandboxed app reads the appearance through the portal, under the Flatpak ceiling
-- [ ] Both outside readings done before the merge
+- [x] An element for the backend, in the TEST image
+- [x] portals.conf names it for the interfaces it implements; a portal with no backend answers at once that it is not there
+- [x] A sandboxed app reads the appearance through the portal, under the Flatpak ceiling
+- [x] Both outside readings done before the merge
 
 ## Log
 
@@ -81,3 +81,11 @@ The service is the desktop's code. Ours: its element, the portals.conf that name
   - G6 is red on one check of 12, and not by this branch: in the TEST compositor, which places windows at random, the play set's Tasks window opened after the test's client and covered half of it (51 % seen, 90 % wanted; seen in the picture).
   - Handed to the coordinator: whether to land on this run, or first hold the play set back in G6.
 - 2026-12-23T21:42Z From T935, tried with real Flatpak apps and today's two portal files: a sandboxed GTK 4 app can neither open nor save a file (nothing appears, nothing in its log). A GTK 3 and a Qt 6 app show their own dialog on the sandbox's empty home, and what is saved there is gone once the app ends. With FileChooser named and served, the GTK 4 and the Qt 6 app open and save in Documents. The runs are in T935's log.
+- 2026-12-23T23:27Z checked: An element for the backend, in the TEST image
+- 2026-12-23T23:27Z checked: portals.conf names it for the interfaces it implements; a portal with no backend answers at once that it is not there
+- 2026-12-23T23:27Z checked: A sandboxed app reads the appearance through the portal, under the Flatpak ceiling
+- 2026-12-23T23:27Z checked: Both outside readings done before the merge
+- 2026-12-23T23:27Z On main in 7ea169eed. The run's one red, G6, is not this branch's: the TEST compositor places windows at random, and one lay over the test's client. Its repair goes with T1108.
+  - The file dialog stays refused at once until Files serves it (T659).
+- 2026-12-23T23:27Z done
+- 2026-12-23T23:30Z Landed by the coordinator. Cleaned up: the scratch folder with the test machine's disk and the build cache (17 GB), the worktree and the local branch. Nothing of another agent's was in them.

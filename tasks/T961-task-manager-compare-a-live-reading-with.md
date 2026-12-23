@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps measurement agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:50Z
+updated: 2026-12-23T23:31Z
 blocked: OS has the comparison. Waiting for T853 and independent timing of the controlled workloads on the installed image.
 parent: T506
 ---
@@ -47,3 +47,4 @@ Only report counts, differences and timing. Keep app identities and private info
 - 2026-12-23T18:50Z Reviewed the standalone sampler, bounds and three generated traces. Sent the reference and comparison to OS for T853. CPU units must be aligned to the reference clock and include both the sample time and counter read. Neighboring memory readings cannot establish the exact value between samples.
 - 2026-12-23T18:50Z blocked: OS has the comparison. Waiting for T853 and independent timing of the controlled workloads on the installed image.
 - 2026-12-23T18:50Z checked: Give OS a bounded read-only check that works without a window or a new service. Exercise it with generated inputs first and record the comparison method. Identify any needed Kit or image support.
+- 2026-12-23T23:31Z OS confirmed the reviewed sampler for T853. Keep the paired counter traces private and report only timing and differences. The installed check still needs independent evidence for both sample boundaries.
