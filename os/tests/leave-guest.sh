@@ -6,6 +6,7 @@
 #            the order to end and writes a line every 50 ms; `saver`, which
 #            takes 3 s to save when it is told to end; and 150 MB written and
 #            not yet on the disk
+#            Each notes when it is told to end.
 #   restart  asks the login service, over its Varlink socket as rouge-leave
 #            will, and says when in the journal
 #   after    (at the next start) signs in again and prints what is there,
@@ -20,22 +21,28 @@ before)
     for _ in $(seq 100); do systemctl -q is-active "user@$(id -u $u).service" && break; sleep 0.2; done
     cat > /run/stubborn <<'E2'
 #!/bin/bash
-trap '' TERM HUP INT
+trap 'date +%s%3N >> "$1/stubborn.told"' TERM HUP INT
 n=0; while :; do n=$((n + 1)); echo "$n $(date +%s%3N)" >> "$1/stubborn"; sleep 0.05; done
 E2
     cat > /run/saver <<'E2'
 #!/bin/bash
-trap 'sleep 3; seq 1 200000 > "$1/saved.new" && mv "$1/saved.new" "$1/saved"; exit 0' TERM
+trap 'date +%s%3N > "$1/saver.told"; sleep 3; seq 1 200000 > "$1/saved.new" && mv "$1/saved.new" "$1/saved"; exit 0' TERM
 while :; do sleep 0.1; done
 E2
     chmod 755 /run/stubborn /run/saver
     as_user --unit=stubborn bash /run/stubborn $f; as_user --unit=saver bash /run/saver $f
     sleep 2
-    echo "session $(loginctl list-sessions --no-legend | grep -c " $u ")"
+    echo "session $(loginctl list-sessions --no-legend | awk -v u=$u '$3 == u && / user /' | wc -l)"
     echo "programs $(systemctl -M "$u@" --user is-active stubborn saver | tr '\n' ' ')"
     ;;
 restart)
-    runuser -u $u -- sh -c "head -c 150M /dev/urandom > $f/big; sha256sum < $f/big > $f/big.sum"
+    # When the account service begins to close, and when it has: its own log
+    # is in memory, so a copy goes to the disk as its unit stops.
+    mkdir -p /run/systemd/system/rouge-accounts.service.d
+    printf '[Service]\nExecStopPost=-+/bin/sh -c "cp /run/rouge/accounts/ops.log /var/lib/rouge/machine/lv1-ops.log"\n' > /run/systemd/system/rouge-accounts.service.d/99-lv1.conf
+    systemctl daemon-reload
+    systemd-run -q --wait --pipe --uid=$u sh -c "head -c 150M /dev/urandom > $f/big && sha256sum < $f/big > $f/big.sum"
+    echo "big-written $(stat -c %s $f/big 2>&1)"
     logger -t lv1 "asked $(date +%s%3N)"
     varlinkctl call /run/systemd/io.systemd.Login io.systemd.Shutdown.Reboot '{}'; echo "accepted $?"
     ;;
@@ -45,13 +52,22 @@ after)
     echo "stubborn $(tail -1 $f/stubborn)"
     echo "stubborn-lines $(awk 'NF != 2 || $1 != NR {bad++} END {print NR, bad + 0}' $f/stubborn)"
     echo "saved $(seq 1 200000 | cmp - $f/saved >/dev/null 2>&1 && echo whole || ls $f/saved* 2>&1 | tr '\n' ' ')"
-    echo "big $([ "$(sha256sum < $f/big)" = "$(cat $f/big.sum)" ] && echo whole || echo NOT)"
+    echo "big $([ "$(stat -c %s $f/big 2>/dev/null)" = 157286400 ] && [ -s $f/big.sum ] && [ "$(sha256sum < $f/big)" = "$(cat $f/big.sum)" ] && echo whole || echo NOT)"
     echo "closed $(journalctl -b -1 -o cat --no-pager -u rouge-accounts.service | grep -o '{.*"signed_out".*}' | tail -1)"
     echo "stopped $(journalctl -b -1 -o short-unix --no-pager -u rouge-accounts.service | awk '/Stopped |Failed with result/{t=$1} END{print t}')"
     echo "timeouts $(journalctl -b -1 -o cat --no-pager -u rouge-accounts.service | grep -c 'timed out')"
-    echo "== the end of the start before"
-    journalctl -b -1 -o short-unix --no-pager -u rouge-accounts.service -u systemd-logind.service -u 'user@*' -u lv1-session.service -t lv1 | tail -40
-    echo "== its last lines"; journalctl -b -1 -o short-unix --no-pager | tail -6
+    # Seconds after the request, for whoever reads the evidence.
+    t0=$(journalctl -b -1 -o cat --no-pager -t lv1 | awk '/^asked/{t=$2} END{print t / 1000}')
+    since() { awk -v z="$t0" '{t = $1; $1 = ""; if (t > 1e17) t /= 1e9; else if (t > 1e11) t /= 1e3; if (t >= z - 1) printf "%8.3f%s\n", t - z, $0}'; }
+    echo "== timeline, in seconds after the request"
+    { sed 's/$/ stubborn: told to end/' $f/stubborn.told | head -5
+      sed 's/$/ saver: told to end/' $f/saver.told
+      stat -c '%.Y saver: its file is saved' $f/saved
+      tail -1 $f/stubborn | awk '{print $2, "stubborn: its last line, number " $1}'
+      grep -E '"op":"signout-all"' /var/lib/rouge/machine/lv1-ops.log | sed -E 's/.*"t":"([0-9]+)".*/\1 account service: &/' | cut -c1-300
+      journalctl -b -1 -o short-unix --no-pager | grep -E 'user@|User Manager|stubborn|saver|lv1|rouge-accounts|Account service|home|login|session|Reached target|Unmounted|Rebooting|reboot' | cut -c1-200
+      journalctl -b 0 -o short-unix --no-pager | grep -m1 'Linux version' | cut -c1-90 | sed 's/kernel:/the next start, kernel:/'
+    } 2>/dev/null | since | sort -n | head -150
     rouge-accounts signout $u >/dev/null; echo "signout $?"
     ;;
 esac
