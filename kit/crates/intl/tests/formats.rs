@@ -184,7 +184,7 @@ fn the_file_is_mapped_and_another_release_s_is_refused() {
     println!("the file: {} bytes for every language, {} for French", whole.len(), french.len());
     let data = of("fr", &french).unwrap();
     let duration = |language: &str| Texts::new([language], &folder).with_data(data.clone()).value("app", 3900, ":kit:duration style=long");
-    assert_eq!(duration("fr"), "1 heure et 5 minutes");
+    assert_eq!(duration("fr"), "1\u{A0}heure et 5 minutes");
     assert_eq!(duration("en"), "1 hour, 5 minutes", "English is in every file: texts fall back to it");
     assert!(of("empty", b"").is_err());
     assert!(of("half", &french[..french.len() / 2]).is_err());
