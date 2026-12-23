@@ -46,7 +46,8 @@ const { AppIcon, AppIcons, appIcons, fake, Fakes, useAppIcon, useAppIcons } = aw
 const iconOf = (name, stamp = "1") => ({ folder: "/icons", file: `${name}.svg`, stamp });
 const settled = () => new Promise((resolve) => setImmediate(resolve));
 
-/** A store whose reads the test ends itself: `end(name, …)` with a picture, or with none. */
+/** A store whose reads the test ends itself: `end(name, …)` with a picture, or with none; `fail(name)`
+ *  as one that may do better another time. Each the last read of that name, or of that size too. */
 function store(maxUnshown) {
   const reads = [];
   const released = [];
@@ -54,12 +55,17 @@ function store(maxUnshown) {
     const name = icon.file.replace(".svg", "");
     reads.push({ name, side, stamp: icon.stamp, resolve, reject });
   }), maxUnshown);
-  const end = async (name, hasPicture = true) => {
-    const { resolve, side } = reads.findLast((read) => read.name === name);
+  const lastOf = (name, size) => reads.findLast((read) => read.name === name && (size === undefined || read.side === size));
+  const fail = async (name) => {
+    lastOf(name).reject(new Error("not now"));
+    await settled();
+  };
+  const end = async (name, hasPicture = true, size) => {
+    const { resolve, side } = lastOf(name, size);
     resolve(hasPicture ? { name, width: side, height: side, release: () => released.push(name) } : undefined);
     await settled();
   };
-  return { icons, reads, released, end, names: () => reads.map((read) => read.name) };
+  return { icons, reads, released, end, fail, names: () => reads.map((read) => read.name) };
 }
 
 test("an icon in two places is read once, and each is told", async () => {
@@ -79,7 +85,8 @@ test("another size, and an icon drawn anew, are read of their own", async () => 
   const { icons, reads, end } = store();
   icons.show(iconOf("a"), 32, () => {});
   icons.show(iconOf("a"), 64, () => {});
-  await end("a");
+  await end("a", true, 32);
+  assert.deepEqual([icons.image(iconOf("a"), 32)?.width, icons.image(iconOf("a"), 64)], [32, undefined]);
   icons.show(iconOf("a", "2"), 32, () => {});
   assert.deepEqual(reads.map(({ side, stamp }) => [side, stamp]), [[32, "1"], [64, "1"], [32, "2"]]);
   assert.equal(icons.image(iconOf("a", "2"), 32), undefined, "never the drawing from before");
@@ -95,6 +102,44 @@ test("two at a time, in the order in which they were shown, and none that nobody
   icons.show(iconOf("c"), 32, () => {});
   await end("a", false);
   assert.deepEqual(names(), ["a", "b", "d", "c"], "one with no picture gives its place up too");
+});
+
+test("one left just as a read ends is not read", async () => {
+  const { icons, reads, names } = store();
+  const [, , stopC] = ["a", "b", "c", "d"].map((name) => icons.show(iconOf(name), 32, () => {}));
+  // In this order the end of the read is heard before c is let go.
+  reads[1].resolve(undefined);
+  stopC();
+  await settled();
+  assert.deepEqual(names(), ["a", "b", "d"]);
+});
+
+test("one whose read failed is read again as the list comes, three times, and one that is no picture never", async () => {
+  const { icons, end, fail, names } = store();
+  let told = 0;
+  for (const name of ["a", "b"]) {
+    icons.show(iconOf(name), 32, () => told++);
+  }
+  icons.tryAgain(iconOf("a"), 32);
+  await end("b", false);
+  assert.deepEqual(names(), ["a", "b"], "not while it is read");
+  for (const times of [2, 3, 4, 4]) {
+    await fail("a");
+    icons.tryAgain(iconOf("a"), 32);
+    icons.tryAgain(iconOf("a"), 32);
+    icons.tryAgain(iconOf("b"), 32);
+    icons.tryAgain(iconOf("never shown"), 32);
+    assert.equal(names().filter((name) => name === "a").length, times);
+  }
+  assert.equal(names().filter((name) => name === "b").length, 1);
+  // One that is there at last is told, and stays.
+  icons.show(iconOf("c"), 32, () => told++);
+  await fail("c");
+  icons.tryAgain(iconOf("c"), 32);
+  told = 0;
+  await end("c");
+  icons.tryAgain(iconOf("c"), 32);
+  assert.deepEqual([told, icons.image(iconOf("c"), 32).name, names().filter((name) => name === "c").length], [1, "c", 2]);
 });
 
 test("one left while it is read is kept for the next time", async () => {
@@ -193,11 +238,13 @@ test("a new value of the source with the same icon reads nothing; another icon d
     asked.push(`${icon.file} ${side}`);
     return () => asked.push(`${icon.file} left`);
   });
+  const again = t.mock.method(appIcons, "tryAgain", () => {});
   const tree = (icon) => h(AppIcon, { icon, size: 20.5, standIn: null });
   let shown;
   act(() => { shown = create(tree(iconOf("a"))); });
   act(() => shown.update(tree({ ...iconOf("a") })));
   assert.deepEqual(asked, ["a.svg 21"], "whole pixels, rounded up");
+  assert.equal(again.mock.callCount(), 2, "but it may be read now, if it could not be");
   act(() => shown.update(tree(iconOf("b"))));
   act(() => shown.update(tree(undefined)));
   act(() => shown.unmount());
@@ -208,6 +255,7 @@ test("the icons of many: the same map until one of them changes, whatever the or
   const { icons, end, names, released } = store(0);
   t.mock.method(appIcons, "show", (...of) => icons.show(...of));
   t.mock.method(appIcons, "image", (...of) => icons.image(...of));
+  const tried = t.mock.method(appIcons, "tryAgain", () => {});
   const seen = [];
   const Rows = ({ ids, files }) => {
     seen.push(useAppIcons(ids, new Map(files.map((file) => [`org.${file.file[0]}`, file])), 16).pictures);
@@ -238,7 +286,10 @@ test("the icons of many: the same map until one of them changes, whatever the or
   await draw(["org.c", "org.a"], [iconOf("a"), iconOf("c", "2")]);
   assert.equal(seen.at(-1).size, 0, "drawn anew");
   await ended("c");
-  assert.notEqual(seen.at(-1).get("org.c"), withC.get("org.c"));
+  const again = seen.at(-1).get("org.c");
+  assert.equal(again?.name, "c");
+  assert.notEqual(again, withC.get("org.c"));
+  assert.ok(tried.mock.callCount() > 0, "each new list may bring one that could not be read");
   await act(async () => shown.unmount());
   assert.deepEqual(released, ["b", "c", "c"]);
 });

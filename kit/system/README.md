@@ -240,7 +240,8 @@ not only one its windows have; 2 for an app of the image; 4 for one that a list 
   file has that id. `NoDisplay` takes it out of the lists of apps to start, and nothing else: the
   window is there, and has its name.
 - **An entry stands for every later one of its id,** whose `StartupWMClass` counts for nothing
-  either. One that says `Hidden=true` removes the app of that id from the folders after it, though
+  either. That holds in one folder too, where two files can have one id (`kde/editor.desktop` and
+  `kde-editor.desktop`): the first in the order of their names. One that says `Hidden=true` removes the app of that id from the folders after it, though
   never the image's.
 - **The language** is the session's, `LC_ALL`, `LC_MESSAGES` or `LANG`, as the specification matches
   it. Our own names are the declaration's in every language, until apps have catalogs
@@ -258,14 +259,17 @@ draws it has it decoded in the base's sandbox.
 | any other | that folder's icons | not taken |
 
 - **A folder's icons** are the theme `hicolor` beside its entries (`../icons/hicolor`), `apps` only: the
-  drawing (`scalable`), else the largest PNG of at most 1024 pixels.
+  drawing (`scalable`), else the largest PNG of at most 1024 pixels. The widest is taken even if it is
+  broken, and no other is tried in its place.
 - **The file given is the one a link leads to,** since who opens an app's file follows no link and
   every icon Flatpak exports is one.
-- **The stamp** is another when the file is: its number on the disk, its size and its time.
+- **The stamp** is another when the file is: its number on the disk, its size, and the time of its
+  last change, which a program cannot set.
 - **An icon of the image's app is the image's,** or none: an entry of the person's changes neither.
 
 **When.** The first line holds the image's names, told before any other folder is touched. The
-others' come in the next, together, once all of them were read or 100 ms later.
+others' come in the next, together, once all of them were read or 100 ms later. A name waits 100 ms for
+its icon, and is told without it then: the icons may be on a file system that does not answer.
 
 - **Each folder has a thread of its own,** the only one that touches it. A file system may never
   answer, and a link into one is enough to meet it. Such a folder stops itself alone and keeps the

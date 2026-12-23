@@ -33,8 +33,8 @@ pub fn is_by_id(name: &str, id: &str) -> bool {
 pub struct Icon {
     pub folder: String,
     pub file: String,
-    /// Another when the file is. Its number on the disk is in it, since an app installed by Flatpak
-    /// has files with no time of their own.
+    /// Another when the file is, or what is in it: its number on the disk, its size, and the time of its
+    /// last change, which no program sets, as it can the time of its contents.
     pub stamp: String,
 }
 
@@ -45,7 +45,8 @@ pub struct Theme {
 }
 
 impl Theme {
-    /// A file seen in the folder `folder` of icons that are `side` pixels wide.
+    /// A file seen in the folder `folder` of icons that are `side` pixels wide. The widest is the one,
+    /// whether or not it can be used: an app with a broken drawing beside good pictures has no icon.
     pub fn put(&mut self, side: u32, folder: &Path, file: &str) {
         let Some(name) = file.strip_suffix(".svg").or_else(|| file.strip_suffix(".png")) else { return };
         if self.files.get(name).is_none_or(|(best, _, _)| side > *best) {
@@ -85,7 +86,7 @@ fn icon(path: &Path) -> Option<Icon> {
     let place = File::from(rustix::fs::open(path, OFlags::PATH | OFlags::CLOEXEC, Mode::empty()).ok()?);
     let facts = place.metadata().ok().filter(|f| f.is_file())?;
     let real = std::fs::read_link(format!("/proc/self/fd/{}", place.as_raw_fd())).ok()?;
-    let stamp = format!("{:x}-{:x}-{:x}.{:x}", facts.ino(), facts.size(), facts.mtime(), facts.mtime_nsec());
+    let stamp = format!("{:x}-{:x}-{:x}.{:x}", facts.ino(), facts.size(), facts.ctime(), facts.ctime_nsec());
     Some(Icon { folder: real.parent()?.to_str()?.into(), file: real.file_name()?.to_str()?.into(), stamp })
 }
 
@@ -111,6 +112,35 @@ mod tests {
         let best = |name: &str| theme.files.get(name).map(|(side, _, file)| (*side, file.as_str()));
         assert_eq!((best("a"), best("b"), best("c"), best("d")), (Some((512, "a.png")), Some((u32::MAX, "b.svg")), None, None));
         assert_eq!(theme.find("a"), None, "it is not there");
+    }
+
+    #[test]
+    fn a_drawing_that_is_there_is_found_and_is_another_once_written_over() {
+        let folder = std::env::temp_dir().join(format!("kit-icons-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let folder = folder.canonicalize().unwrap();
+        let file = folder.join("a.svg");
+        std::fs::write(&file, "1").unwrap();
+        std::os::unix::fs::symlink(&file, folder.join("link.svg")).unwrap();
+        let mut theme = Theme::default();
+        for name in ["a.svg", "link.svg"] {
+            theme.put(u32::MAX, &folder, name);
+        }
+        let found = theme.find("a").expect("it is there");
+        assert_eq!((found.folder.as_str(), found.file.as_str()), (folder.to_str().unwrap(), "a.svg"));
+        for same in [theme.find("a.svg"), theme.find("link"), at(file.to_str().unwrap())] {
+            assert_eq!(same.as_ref(), Some(&found));
+        }
+        // With the size and the time of its contents that it had.
+        let time = std::fs::metadata(&file).unwrap().modified().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::write(&file, "2").unwrap();
+        File::options().write(true).open(&file).unwrap().set_modified(time).unwrap();
+        let after = theme.find("a").expect("it is there");
+        assert_eq!((&after.folder, &after.file), (&found.folder, &found.file));
+        assert_ne!(after.stamp, found.stamp);
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

@@ -341,6 +341,10 @@ def icons():
     for i, make in enumerate((os.mkfifo, os.mkdir, lambda at: os.symlink("nothing", at))):
         make(f"{root}/home/odd{i}.svg")
         put(f"{persons}/odd{i}.desktop", entry("Odd", f"Icon={root}/home/odd{i}.svg"))
+    # Two entries of one id: the first is the app, its name and its icon.
+    for at, name in ((f"{persons}/kde/editor.desktop", "first"), (f"{persons}/kde-editor.desktop", "second")):
+        put(f"{root}/home/{name}.svg", drawing)
+        put(at, entry(name, f"Icon={root}/home/{name}.svg"))
     # Flatpak's: links into the app's own folder, by its id alone.
     exported = f"{theme(flatpak)}/scalable/apps"
     os.makedirs(exported)
@@ -355,6 +359,7 @@ def icons():
     files, tool = f"{theme(usr)}/scalable/apps/com.rougeos.Files.svg", f"{theme(usr)}/512x512/apps/tool.png"
     images = {"com.rougeos.Files": files, "files-window": files, "tool": tool, "pathed": f"{root}/usr/drawing.svg"}
     want = {**images, "sites": f"{theme(site)}/64x64/apps/sites.png", "web": f"{root}/home/web.png", "mine": tool,
+            "kde-editor": f"{root}/home/first.svg",
             # Where the link leads: who opens it follows none.
             "org.example.Player": f"{root}/home/config/flatpak/app/org.example.Player/icon.svg"}
     paths = lambda icons: {id: path for id, (path, _) in icons.items()}
@@ -363,6 +368,8 @@ def icons():
     report(paths(h.icons()) == images, "the-images-icons-first", json.dumps(paths(h.icons())).replace(root, ""))
     got, took = h.icons_once(lambda i: paths(i) == want)
     report(got, "whose-icon-an-app-has", json.dumps(paths(h.icons())).replace(root, ""))
+    named = {row[0]: row[1] for row in h.value["apps"]}.get("kde-editor")
+    report(named == "first", "one-of-two-entries-gives-name-and-icon", str(named))
     kinds = {row[0]: row[2] for row in h.value["apps"]}
     some = {id: kinds.get(id) for id in ("com.rougeos.Files", "files-window", "tool", "mine", "org.example.Player")}
     report(list(some.values()) == [3, 0, 7, 1, 1], "what-an-id-is", json.dumps(some))
@@ -373,7 +380,15 @@ def icons():
     # The file is another, in place of the first and then written in place; it goes; it comes back.
     at = f"{theme(site)}/64x64/apps/sites.png"
     last = got["sites"][1]
-    for how, write in (("put in its place", lambda: put(at, "y")), ("written over", lambda: open(at, "w").write("other"))):
+
+
+    def with_its_size_and_time():
+        was = os.stat(at)
+        with open(at, "w") as out:
+            out.write("OTHER")
+        os.utime(at, ns=(was.st_atime_ns, was.st_mtime_ns))
+    for how, write in (("put in its place", lambda: put(at, "y")), ("written over", lambda: open(at, "w").write("other")),
+                       ("written over with its size and time", with_its_size_and_time)):
         write()
         got, took = h.icons_once(lambda i: "sites" in i and i["sites"][1] != last)
         report(got and paths(got) == want and took < 1, "an-icon-" + how.replace(" ", "-"), f"{took:.2f} s")
@@ -485,6 +500,23 @@ def stuck():
     report(h.status("Threads") == threads and len([p for p in calls.held if p.startswith(site)]) == 1, "no-second-thread-for-it",
            f"{threads} threads, then {h.status('Threads')}; {len(calls.held)} calls held")
     h.end()
+
+
+def stuck_icons():
+    """Icons on a file system that does not answer: every name comes all the same."""
+    root = fresh()
+    usr, site, persons, flatpak = folders_of(root)
+    for at, name in ((usr, "ours"), (site, "sites"), (persons, "mine")):
+        put(f"{at}/{name}.desktop", entry(name, f"Icon={name}"))
+        put(f"{os.path.dirname(at)}/icons/hicolor/scalable/apps/{name}.svg", "x")
+    calls = Calls(holds=lambda path: "/icons/" in path)
+    h = Helper(root, calls)
+    got, _, _ = h.names_once(lambda n: n == {name: name for name in ("ours", "sites", "mine")})
+    took = time.monotonic() - h.started
+    report(got and took < 1 and len(calls.held) >= 3 and not h.icons(), "names-do-not-wait-for-their-icons",
+           f"{json.dumps(got)} after {took * 1000:.0f} ms, {len(calls.held)} calls held")
+    code, took = h.end()
+    report(code == 0 and took < 1, "ends-while-icons-are-stuck", f"exit {code} in {took:.2f} s")
 
 
 def hostile():
@@ -677,7 +709,7 @@ def nothing():
     h.end()
 
 
-cases = [names, icons, by_the_clock, stuck, hostile, allowance, many, without_end, full, nothing]
+cases = [names, icons, by_the_clock, stuck, stuck_icons, hostile, allowance, many, without_end, full, nothing]
 try:
     for case in cases:
         if not sys.argv[2:] or case.__name__ in sys.argv[2:]:

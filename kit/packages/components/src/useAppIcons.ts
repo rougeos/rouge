@@ -3,7 +3,7 @@
 // an icon shown in both is decoded once.
 import { controller, useDisplayScale, type DecodedImage } from "@rouge-kit/react";
 import type { AppIconFile } from "@rouge-kit/system";
-import { useCallback, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { appIcons, iconKey } from "./app-icons.ts";
 
 //
@@ -39,6 +39,9 @@ export const useAppIcons = controller(function useAppIcons(
     const stops = wanted.map(({ icon }) => appIcons.show(icon, side, onRead));
     return () => stops.forEach(stop => stop());
   }, [JSON.stringify(wanted.map(({ icon }) => iconKey(icon, side)).sort())]);
+
+  // Another map is the list come again.
+  useEffect(() => wanted.forEach(({ icon }) => appIcons.tryAgain(icon, side)), [icons, side]);
 
   const last = useRef<ReadonlyMap<string, DecodedImage>>(new Map());
   const pictures = useSyncExternalStore(show, () => {

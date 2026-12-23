@@ -11,7 +11,7 @@
 //! nearest parent. No watch sees everything (a folder above this one replaced, what a link leads
 //! to written again), so each is read again every five minutes whatever happened, all in the same
 //! moment; every minute where a watch could not be had.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::Read;
@@ -106,6 +106,9 @@ impl Share {
 struct Held {
     /// None before it is read for the first time.
     found: Option<Arc<Found>>,
+    /// Its entries as read by the pass that goes on now, with the icons known so far; and from when
+    /// they are told without waiting for the rest of it.
+    names: Option<(Instant, Arc<Found>)>,
     /// When the pass that goes on now began.
     since: Option<Instant>,
     /// It took longer than ANSWERS_IN once.
@@ -158,9 +161,24 @@ impl Folders {
         self.changed.notify_one();
     }
 
+    /// The entries are read, and their icons are still to be found, which may be on a file system that
+    /// does not answer. A name waits for them only a moment, and most come within it.
+    fn has_names(&self, at: usize, read: &Found) {
+        let mut state = self.state();
+        let held = &mut state.held[at];
+        if held.found.as_ref().is_some_and(|found| found.entries == read.entries) {
+            return;
+        }
+        let icons = held.found.as_ref().map(|found| found.icons.clone()).unwrap_or_default();
+        held.names = Some((Instant::now() + GAP, Arc::new(Found { entries: read.entries.clone(), icons, is_cut: read.is_cut })));
+        drop(state);
+        self.changed.notify_one();
+    }
+
     fn ends(&self, at: usize, found: Found) {
         let mut state = self.state();
         state.held[at].since = None;
+        state.held[at].names = None;
         if state.held[at].found.as_deref() != Some(&found) {
             state.held[at].found = Some(Arc::new(found));
             state.is_new = true;
@@ -180,23 +198,30 @@ impl Folders {
     pub fn next(&self) -> (Vec<Option<Arc<Found>>>, Vec<&Path>) {
         let mut state = self.state();
         loop {
+            let now = Instant::now();
             let mut late = Vec::new();
-            let mut left: Option<Duration> = None;
+            let mut waits = Vec::new();
+            let mut is_named = false;
             for (held, place) in state.held.iter_mut().zip(&self.places) {
+                if let Some((_, names)) = held.names.take_if(|(from, _)| *from <= now) {
+                    held.found = Some(names);
+                    is_named = true;
+                }
+                waits.extend(held.names.as_ref().map(|(from, _)| *from - now));
                 let Some(since) = held.since.filter(|_| !held.is_late) else { continue };
                 match ANSWERS_IN.checked_sub(since.elapsed()) {
-                    Some(l) => left = Some(left.map_or(l, |others| others.min(l))),
+                    Some(left) => waits.push(left),
                     None => {
                         held.is_late = true;
                         late.push(place.entries.as_path());
                     }
                 }
             }
-            if state.is_new || !late.is_empty() {
+            if state.is_new || is_named || !late.is_empty() {
                 state.is_new = false;
                 return (state.held.iter().map(|h| h.found.clone()).collect(), late);
             }
-            state = match left {
+            state = match waits.into_iter().min() {
                 Some(left) => self.changed.wait_timeout(state, left).unwrap_or_else(PoisonError::into_inner).0,
                 None => self.changed.wait(state).unwrap_or_else(PoisonError::into_inner),
             };
@@ -211,6 +236,7 @@ impl Folders {
             self.begins(at);
             let mut pass = Pass::new(&self.languages);
             pass.read(&place.entries, "", 0);
+            self.has_names(at, &pass.found);
             pass.find_icons(&place.icons);
             let Pass { watches, found, .. } = pass;
             self.ends(at, found);
@@ -241,6 +267,8 @@ struct Pass<'a> {
     languages: &'a Languages,
     watches: Watches,
     found: Found,
+    /// The ids that an entry of the folder has: of two with one id, the first is the app's, whole.
+    ids: HashSet<String>,
     files: usize,
     bytes: usize,
     looked: usize,
@@ -249,7 +277,7 @@ struct Pass<'a> {
 
 impl Pass<'_> {
     fn new(languages: &Languages) -> Pass<'_> {
-        Pass { languages, watches: Watches::new(), found: Found::default(), files: 0, bytes: 0, looked: 0, buffer: Vec::new() }
+        Pass { languages, watches: Watches::new(), found: Found::default(), ids: HashSet::new(), files: 0, bytes: 0, looked: 0, buffer: Vec::new() }
     }
 
     /// `prefix`: what an id begins with in a folder of a folder (`kde-` for `kde/x.desktop`).
@@ -292,7 +320,9 @@ impl Pass<'_> {
                 self.found.is_cut = true;
                 return;
             }
-            if let Some(said) = entry::parse(whole_lines(&self.buffer, most), self.languages) {
+            if let Some(said) = entry::parse(whole_lines(&self.buffer, most), self.languages)
+                && self.ids.insert(id.clone())
+            {
                 self.found.entries.push((id, said));
             }
         }

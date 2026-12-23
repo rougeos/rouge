@@ -3,7 +3,7 @@
 // kit/docs/app-structure.md).
 import { controller, useDisplayScale, type DecodedImage } from "@rouge-kit/react";
 import type { AppIconFile } from "@rouge-kit/system";
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { appIcons } from "./app-icons.ts";
 
 //
@@ -30,6 +30,13 @@ export const useAppIcon = controller(function useAppIcon(icon: AppIconFile | und
     [icon?.folder, icon?.file, icon?.stamp, side],
   );
   const image = useSyncExternalStore(show, () => icon && appIcons.image(icon, side));
+
+  // Another object is the list come again.
+  useEffect(() => {
+    if (icon) {
+      appIcons.tryAgain(icon, side);
+    }
+  }, [icon, side]);
 
   return { image };
 });

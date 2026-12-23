@@ -103,7 +103,7 @@ export interface NamedApp {
 export interface AppIconFile {
   readonly folder: string;
   readonly file: string;
-  /** Another when the file is: its size and its time of change. */
+  /** Another when the file is, or what is in it. */
   readonly stamp: string;
 }
 ```
@@ -111,7 +111,8 @@ export interface AppIconFile {
 - **A folder and a name,** since that is what `openRegularFile` takes **(R)**. It follows no link, and
   every icon that Flatpak exports is one **(D)**. So the reader follows the links and gives the file they
   lead to.
-- **The stamp** is there because an update of an app changes the drawing and not its path.
+- **The stamp** is there because an update of an app changes the drawing and not its path. It is the
+  file's number on the disk, its size, and the time of its last change, which no program can set.
 - **The bound.** A line is at most 1 MiB **(R)** and the names can take 645,000 characters of it. The
   icons get 256 KB, the image's first; an app past that has none. A folder is written once and named by
   its number, so 500 apps take about 40 KB **(C)**.
@@ -141,6 +142,8 @@ desktop are to be one program (D236, not built yet), so with one store of decode
 - **Kept** by file, stamp and size while anything shows it. What nothing shows any more is kept too, up to
   16 MiB for the process, the first left let go first: 256 icons of 128 × 128 pixels, 64 KB each. So a
   launcher opens again with its icons in its first frame, and no size is a case of its own.
+- **Read again after a failure.** A file that could not be opened or decoded just then is read again when
+  the list of apps comes again, three times at most while it is shown. One that is no picture is not.
 - **Two at a time,** the number that `readPicture` asks of its callers for thumbnails, in the order in
   which they were first shown. One that is left before its turn is not read; one that is left while it is
   read is kept.
