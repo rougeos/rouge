@@ -1,20 +1,21 @@
 # A list that is given only part of its rows
 
-Design only, nothing built (T926). The apps side has read it and wants step 1 first; what it settled is in
-the text (2026-12-23). The framework's coordinator reads it next.
+Step 1 is written, for `List` and `Table` (T926, 2026-12-23). The range itself is a design, and waits for
+its place in the plan. What the apps side settled is in the text.
 
 **The need.** Notes reads its whole library again at every edit (T924). A list should be able to hold
 only the rows around the ones in view, and still behave as the whole list: scroll bar, keys, selection.
 
 **In short**
 
-- **First, something smaller:** `List` should compare the records it makes, and send only those that
-  differ. An edit among 3,000 notes then takes less than half the time, with no change to Notes.
+- **First, something smaller, now written:** `List` compares the records it makes, and sends only those
+  that differ. An edit among 3,000 notes reaches its frame in 11.7 ms instead of 26.2, with no change to
+  Notes.
 - **A list takes a part of its rows with one prop, `range`:** the total, the place of the first row
   given, and a way to ask for others.
 - **A row that is not loaded is never drawn.** The frame that needs it waits for it.
 - **The price:** such a list can wait for a busy app, which a whole one never does. So it is for
-  libraries of tens of thousands of rows, and not the default.
+  libraries too long to read again at each edit (about 5,000 rows), and not the default.
 
 ## What an edit costs
 
@@ -22,15 +23,15 @@ T924 stopped before the list. This is the real `List`, our React renderer and th
 edited title among 3,000 notes, a tenth of them untitled: the median time until the batch is handed to
 the native module, and the records in it.
 
-| Read again at the edit | `List` as it is | `List` comparing its records |
+| Read again at the edit | `List` before | `List` comparing its records |
 | --- | --- | --- |
 | every row (today) | 10.8 ms, 3,000 records, 1.26 MB | 4.5 ms, 1 record |
 | the changed row only (a trial) | 7.7 ms, 3,000 records | 2.9 ms, 1 record |
 | 64 rows (a trial) | 0.3 ms, 64 records | 0.2 ms, 1 record |
 
 80 edits a case, the best of at least three runs: the Mac was busy, and other runs took up to two and a
-half times as long. The database is in memory, and a stand-in takes the native module's place, so receiving the batch
-and drawing it come on top. The records are counted, and the same in every run.
+half times as long. The database is in memory, and a stand-in takes the native module's place, so
+receiving the batch and drawing it come on top. The records are counted, and the same in every run.
 
 **Why so many.** `List` takes an item for changed when it is another object, and Notes makes 3,000 new
 ones at each render. Comparing the items' fields is not enough: a localized title (`Untitled`) is a new
@@ -38,8 +39,24 @@ object each time too, and 2,991 records were still sent. The record holds the fi
 records is right in every case tried: a changed localized title, a value inside one, rows disabled and
 enabled, another row selected. Each sent the rows it changed and no other.
 
-At 20,000 notes, with that change, the three rows of the table are 37, 25 and 0.2 ms (one run each). That is where a
-range is needed.
+### In a real window
+
+One press that renames a note in view, until the frame that shows it is encoded, with every note read
+again at each edit (`tests/bench/list_edit.py`). Medians and, in brackets, 95 in 100, in ms: 140 edits a
+case, before and after in turns on one hosted arm64 machine.
+
+| Notes | Before | With step 1 | of which the app: query, list, React | of which the frame's own work |
+| --- | --- | --- | --- | --- |
+| 50 | 5.3 (6.2) | 3.7 (4.3) | 2.1 | 1.4 |
+| 3,000 | 26.2 (28.9) | 11.7 (14.0) | 8.7 | 2.8 |
+| 20,000 | 148.6 (156.4) | 60.8 (65.8) | 50.8 | 9.5 |
+
+- **3,000 notes now fit in a frame** at 60 Hz (16.7 ms), and did not before. They do not at 120 Hz (8.3).
+- **By a straight line between these, an edit outgrows a 60 Hz frame at about 4,700 notes** on that
+  machine, and at about 3,900 for the slowest edits.
+- **A range takes away the app's part, not the frame's.** The frame's own work grows with the length of
+  the list even when one record is sent. At 20,000 rows a range would leave about 12 ms by these figures
+  (not tried), most of it that work.
 
 ## The contract
 
@@ -114,7 +131,7 @@ while its app is busy. No caller changes.
 
 ## Steps
 
-1. **`List` compares its records:** a few lines, and a check of the records sent in the cases above.
+1. **`List` and `Table` compare their records.** Written, with a check of the records sent in the cases above.
 2. **`range` on `TemplateList` alone**, the smallest step of the range itself: the core, the backend and
    one component, no SQL. The wait exists for `VirtualList`; new is taking a template list's records in
    the middle of a frame. Checked on drawn frames with 3,000 generated records: the first, middle and
@@ -124,13 +141,14 @@ while its app is busy. No caller changes.
 4. **Place and total for screen readers**, on every list.
 5. **`Table`, Shift and Select All.**
 
-**Recommended:** step 1 now, then a measurement in a real window with 3,000 notes, and step 2 judged on
-that. Nobody knows yet how large libraries get: 3,000 is the measured case, 20,000 a likely import, and
-100,000 a stress test. None of them is a limit (apps side).
+**Recommended:** no range for the size Notes was measured at. Step 2 when an app expects more than about
+5,000 rows that are read again as the person types. Nobody knows yet how large libraries get: 20,000 is a
+likely import, and 100,000 a stress test. None of them is a limit (apps side).
 
 ## Not known yet
 
 - **Reading only the changed row** saves another third with no range and no waiting. SQLite would have to
   say which row changed, not the writer, whose word T923 found unsafe. Not designed.
-- **What `total` still costs.** The renderer asks for every row's key at each change of a list. To be
-  measured at 100,000 rows in step 2, with how long a frame waits.
+- **What `total` still costs.** The frame's work above, most likely because the renderer asks for every
+  row's key at each change of a list. To be found before step 2, and measured at 100,000 rows with it, as
+  is how long a frame waits.
