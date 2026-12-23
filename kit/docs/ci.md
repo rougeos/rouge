@@ -608,10 +608,10 @@ scripts, the JavaScript workspace and the fonts are not exercised; the Metal sha
 it runs, so they are not checked; x86_64 Macs are not built for. A patched renderer
 (`KIT_RUNE_PATCH` in `build-mac`) is a local matter and is not built here.
 
-Its last check, `macos.fs` (T641, T690), runs the tests of `@rouge-kit/fs` with the module just
-built: the rename that never replaces another item and the open that takes only a regular file, on a
-Mac's own file system. It opens no window and compiles nothing in Rust. Its line gives the counts,
-how both races went, what a rename that changes only the case of a name answers there, and the time
+Its last check, `macos.fs` (T641, T690, T726), runs the tests of `@rouge-kit/fs` with the module just
+built: the rename and the move that never replace another item and the open that takes only a regular
+file, on a Mac's own file system. It opens no window and compiles nothing in Rust. Its line gives the
+counts, how the races went, what a rename that changes only the case of a name answers there, and the time
 it took.
 
 It needs only the few seconds of `plan` (and on `main` not even that), so it runs beside the Linux builds and does not delay them. On a `kit/` branch it runs only when Rust or its build changed, or when asked ("What runs where"). Measured on

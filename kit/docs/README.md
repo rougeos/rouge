@@ -39,6 +39,7 @@ Package and crate references live beside their code: `packages/style/README.md` 
 class compiler), `packages/components/README.md` (the component library),
 `packages/icons/README.md` (the icon set), `packages/fs/README.md` (a rename that never replaces, an open that takes only a regular file),
 `packages/pictures/README.md` (pictures an app did not make),
+`packages/icons/README.md` (the icon set), `packages/fs/README.md` (a rename and a move that never replace, an open that takes only a regular file),
 `crates/kit-macros/README.md` (`tiwi!`),
 `packages/style/vendor/README.md` (Tiwi, vendored), `patches/rune/README.md` (each patch we carry
 on the renderer, and how the fork is rebased).

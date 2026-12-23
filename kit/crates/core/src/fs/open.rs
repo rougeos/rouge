@@ -27,7 +27,8 @@ use std::os::fd::{AsRawFd, BorrowedFd, FromRawFd};
 pub enum OpenError {
     /// The entry is something else: a link (even to a file), a folder, a pipe, a socket, a device.
     NotRegular,
-    /// There is no entry of that name in the directory (or the directory itself was removed).
+    /// There is no entry of that name in the directory (or the directory itself was removed), or a
+    /// file system that is another program withdrew the file before it was open.
     Missing,
     /// The name is not a single entry's: refused before any call.
     InvalidName,
@@ -75,23 +76,23 @@ fn open(directory: BorrowedFd<'_>, name: &CStr, meanwhile: impl FnOnce()) -> Res
 /// Opens for reading what `pin` holds; `descriptors` is where the system shows this process's own.
 #[cfg(target_os = "linux")]
 fn open_pinned(descriptors: &str, pin: &File) -> Result<File, OpenError> {
-    File::open(format!("{descriptors}/{}", pin.as_raw_fd())).map_err(|e| {
-        // The pin holds the file even when its name is gone: what is not there is `/proc`.
-        let is_proc_missing = e.raw_os_error() == Some(libc::ENOENT);
-        OpenError::Other(if is_proc_missing { io::Error::from_raw_os_error(libc::ENOSYS) } else { e })
+    let path = format!("{descriptors}/{}", pin.as_raw_fd());
+    File::open(&path).map_err(|e| {
+        if e.raw_os_error() != Some(libc::ENOENT) {
+            return OpenError::Other(e);
+        }
+        // The pin holds a file whose name is gone, so on a local file system what is not there is
+        // `/proc`. Where another program is the file system, that program can have withdrawn the
+        // file: the descriptor's own link is then still there.
+        let is_shown = std::fs::symlink_metadata(&path).is_ok();
+        if is_shown { OpenError::Missing } else { OpenError::Other(io::Error::from_raw_os_error(libc::ENOSYS)) }
     })
 }
 
 #[cfg(not(target_os = "linux"))]
 fn open(directory: BorrowedFd<'_>, name: &CStr, meanwhile: impl FnOnce()) -> Result<File, OpenError> {
-    let mut stat = std::mem::MaybeUninit::<libc::stat>::uninit();
-    // SAFETY: the name is NUL-terminated and lives through the call, which writes one `stat` to the
-    // pointer or fails.
-    if unsafe { libc::fstatat(directory.as_raw_fd(), name.as_ptr(), stat.as_mut_ptr(), libc::AT_SYMLINK_NOFOLLOW) } != 0 {
-        return Err(classify(io::Error::last_os_error()));
-    }
-    // SAFETY: the call succeeded, so it is filled.
-    if unsafe { stat.assume_init() }.st_mode & libc::S_IFMT != libc::S_IFREG {
+    let stat = super::stat_at(directory.as_raw_fd(), name).map_err(classify)?;
+    if stat.st_mode & libc::S_IFMT != libc::S_IFREG {
         return Err(OpenError::NotRegular);
     }
     meanwhile();
@@ -336,6 +337,21 @@ mod tests {
             Err(OpenError::Other(e)) => assert_eq!(e.raw_os_error(), Some(libc::ENOSYS)),
             other => panic!("{other:?}"),
         }
+    }
+
+    /// No check can mount a file system that is another program. What the system would answer there
+    /// is made with a folder in the place of `/proc/self/fd`, whose link leads nowhere.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_file_withdrawn_before_the_open_is_missing() {
+        let s = Scratch::new("open-withdrawn");
+        s.write(b"a", "a");
+        let pin = File::open(s.path(b"a")).unwrap();
+        fs::create_dir(s.path(b"fd")).unwrap();
+        let descriptors = s.path(b"fd");
+        symlink("withdrawn", descriptors.join(pin.as_raw_fd().to_string())).unwrap();
+        let result = open_pinned(descriptors.to_str().unwrap(), &pin);
+        assert!(matches!(result, Err(OpenError::Missing)), "{result:?}");
     }
 
     #[test]
