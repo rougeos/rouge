@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T19:21Z
+updated: 2026-12-23T19:34Z
 ---
 
 ## Goal
@@ -164,3 +164,5 @@ It needs no second window at once (T820): the transfer window opens as the last 
   - Not seen since the outside readings: x86_64. Tree D's own run shows it.
 - 2026-12-23T19:21Z A correction: a workflow run cannot show step 3 on x86_64. Our compositor is built for arm64 only there, so its checks print UNJUDGED on x86_64.
   - A hosted x86_64 job at 0beed95aa builds the compositor itself and runs the step shapes, lifetime and shape.
+- 2026-12-23T19:34Z On x86_64 all of step 3's checks pass (hosted job gh-51417653519). One other line is red there, seen once: lifetime.sway.memory, 61.4 MB of private memory for an app kept without a window; the bound is 48.
+  - Main had 30.0 MB on x86_64 at ccb7327f2. So it came with tree D's base or with step 3, or it is rare. Next: the figure several times on both, on the same machine.

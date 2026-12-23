@@ -5,7 +5,7 @@ status: in-progress
 owner: t131-emoji
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:54Z
+updated: 2026-12-23T19:34Z
 ---
 
 ## Goal
@@ -34,3 +34,6 @@ The renderer hands the layers' pixels on already multiplied by their opacity, to
   - Not covered: x86_64 and macOS. Fonts with version 1 layers (gradients) end in the same few lines, but the made font has version 0 layers.
   - Branch kit/t945-emoji-layers is at 81479c253. Its part emoji-layers fails until the renderer's pin has the patch, so the two land together.
 - 2026-12-23T17:54Z checked: A made font of two layers with soft edges is drawn right over white and over black, and the check fails without the change
+- 2026-12-23T19:34Z The patch is in the renderer's next version (ebdc7cf0, commit f847c17c), and I compared that commit with the patch as tried: the same.
+  - The base of the next joint tree (kit/base-d) has that version as its pin and the check emoji-layers.
+  - No work is left on my side. What remains is that tree's full run, where I read the lines of emoji-layers, and its landing by the coordinator.

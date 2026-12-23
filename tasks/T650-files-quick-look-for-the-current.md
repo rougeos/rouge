@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:27Z
+updated: 2026-12-23T19:45Z
 waiting: the owner
 parent: T102
 preview: canvas kit/t650-shared-panel: Quick Look
@@ -237,3 +237,4 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
 - 2026-12-23T16:44Z Kit measured the scrolling case separately. Each step requiring the list to scroll cost an extra 22 ms before the frame was reported shown. The selection reached the reader quickly. Whether presentation itself or only its report was late remains open. The owner review and installed checks remain separate.
 - 2026-12-23T17:09Z Kit T908 confirmed the late arrow step was visible. The test pressed every 700 ms, during the scrollbar fade. With a spinner, key-to-screen latency on a 60 Hz test display was 40 ms, versus 3 ms at rest. Dispatching input immediately brought the moving case to 25 ms. Kit is testing the shared setting. No change in Files yet.
 - 2026-12-23T19:27Z T988 included 128 sessions with Files, native file identities and the sandboxed decoder. All 64 busy first reads started with two thumbnails in flight. Median time to the result before drawing was 11.4 ms for a 1200 × 900 JPEG and 90.6 ms for a progressive 12 MP photo under load. OS and Kit have the timing breakdown.
+- 2026-12-23T19:45Z T997 found sample callbacks that do nothing in the panel and chooser. Verify each action against the real caller when integrating T659. Keep the current samples for owner review.

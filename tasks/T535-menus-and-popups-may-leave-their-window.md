@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T19:30Z
+updated: 2026-12-23T19:34Z
 ---
 
 ## Goal
@@ -581,3 +581,7 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - VoiceOver is off again on the VM; no setting was changed.
 - 2026-12-23T19:30Z The pointer from title to title in an ordinary window's menu bar works with the switch on (os.surface.slide), the check that was owed from T879. Hosted job gh-51417127950 on 47d827833: shell-menus 23 PASS, overlay-surfaces 59 PASS, 0 FAIL, 0 KNOWN. The branch is handed over for tree E.
   - Next: the renderer's patch for macOS. Which run builds it is asked of the coordinator.
+- 2026-12-23T19:34Z The renderer's patch for macOS is written: kit/patches/rune/proposed/popup-accessibility-macos.patch, on top of popup-submenu-focus.patch (branch kit/t535-macos-readers, b3939d2fa).
+  - The adapter can be made for a popup's view; the window the popup opened from answers with its focus; a menu tells that it opened and closed; the panel says nothing of itself.
+  - Not compiled yet. A hosted Linux job (gh-51420236071) type-checks it for macOS first, then runs the Linux checks with it.
+  - To hear it with VoiceOver it needs a build of the module for macOS; which run makes that is asked of the coordinator.

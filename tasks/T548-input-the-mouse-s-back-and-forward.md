@@ -1,11 +1,11 @@
 ---
 id: T548
 title: Input: the mouse's back and forward buttons, and a sideways swipe, as the Back and Forward commands
-status: in-progress
+status: done
 owner: t369-scroll
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T18:43Z
+updated: 2026-12-23T19:34Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ The swipe is decided with the touchpad work (T271, T479): which gesture, and how
 
 ## Done when
 
-- [ ] The mouse's back and forward buttons run the app's Back and Forward commands, with a check on Linux and macOS
+- [x] The mouse's back and forward buttons run the app's Back and Forward commands, with a check on Linux and macOS
 - [x] kit/docs/changes.md says what an app's author gets
 
 ## Log
@@ -52,3 +52,9 @@ The swipe is decided with the touchpad work (T271, T479): which gesture, and how
   - With a button focused, Alt+Left goes back and Alt+Right forward. In a field that has the focus they go nowhere, empty or with the caret at its start.
   - With Alt+Left taken out of the table on purpose, the check failed as it should. The neighbors, commands and prototypes, had no failure.
   - The branch now has tree D's base (1b68b3563). On that joined tree only the unit tests and the types have run.
+- 2026-12-23T19:34Z checked: The mouse's back and forward buttons run the app's Back and Forward commands, with a check on Linux and macOS
+- 2026-12-23T19:34Z done
+
+## Result
+
+The buttons are on main in 0dba7ca6d, proven on Linux and macOS; kit run 51407557066 and desktop run 51407565533, read job by job (Linux arm64 and macOS). Alt+Left and Alt+Right follow with the next tree; the sideways swipe is T973.

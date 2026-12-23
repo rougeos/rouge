@@ -5,7 +5,8 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:27Z
+updated: 2026-12-23T20:06Z
+blocked: The controller and native trial passed. Waiting for T976 on main, the T659 design review, actual Table integration and the normal workflow.
 parent: T659
 ---
 
@@ -93,3 +94,8 @@ Files currently knows that a row is a link. The row alone does not say what it p
 - 2026-12-23T19:21Z Verified Kit’s one-line correction in 11e5824d8 and started the same generated Files trial on arm64 in gh-51417713958. Check by 19:38 UTC. Kit has the independent native package run on x86_64.
 - 2026-12-23T19:27Z Linux arm64 gh-51417713958 passed 61 of 61 against the T976 native module at 11e5824d8. This includes entering a folder with a byte name and rejecting an indirect link whose destination changed. The test used controlled rows and reported React act warnings.
   - Started gh-51418797263 for x86_64 with the identical Kit and Files inputs. Check by 19:46 UTC. Owner review and real Table integration remain separate.
+- 2026-12-23T19:34Z Confirmed 61 of 61 on x86_64 gh-51418797263, including the same native batch, byte name and destination changes as arm64. File links, broken links and loops stayed disabled. Entering a folder link kept the Save draft. A destination change did not open either folder.
+  - This exercised the chooser with controlled rows. The scratch fixture reported a React act warning in each run. Clean up that boundary before promoting the trial to a suite. No change is active in the real dialogs.
+- 2026-12-23T19:34Z blocked: The controller and native trial passed. Waiting for T976 on main, the T659 design review, actual Table integration and the normal workflow.
+- 2026-12-23T19:45Z Integrate the default action from T659 on the focused table. Confirm folder links enter their current destination without granting the link or submitting a Save draft. Kit T1001 covers accessible availability.
+- 2026-12-23T20:06Z After T1001 lands, use isOpenable for a navigable folder link. Keep a file link disabled and a selectable document separate from an allowed confirmation. Retain the destination check on entry.

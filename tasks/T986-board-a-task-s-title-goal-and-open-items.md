@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T19:21Z
+updated: 2026-12-23T19:34Z
 blocked: waits for the landing of tools/task reword (kit/t986-reword), then the coordinator's word to put the twelve texts in
 ---
 
@@ -33,3 +33,4 @@ Read in T982: nine old kit tasks need a new text.
   - The new texts are ready: 12 goals, 4 titles and 6 open items, for T100, T107, T109, T111, T122, T160, T171, T200, T222, T279, T281 and T282. Tried on a copy of the board: all accepted, the owner's words unchanged, validate clean.
   - They go in on the coordinator's word, after the landing.
 - 2026-12-23T19:21Z blocked: waits for the landing of tools/task reword (kit/t986-reword), then the coordinator's word to put the twelve texts in
+- 2026-12-23T19:34Z The command is on main (b7b300fd6), the same as on the branch. The new texts wait for the coordinator's word.
