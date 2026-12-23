@@ -5,7 +5,7 @@ status: queued
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:58Z
+updated: 2026-12-23T06:55Z
 ---
 
 ## Goal
@@ -31,3 +31,4 @@ So until this is done, every framework release is its own branch and every app i
 ## Log
 
 - 2026-12-22T04:58Z assigned: unassigned
+- 2026-12-23T06:55Z The base system's coordinator makes this a condition of the first published app (2026-12-23, T656): until an app names the framework by its interface number, every change of the framework needs every app rebuilt, which is not the one shared copy the owner chose.

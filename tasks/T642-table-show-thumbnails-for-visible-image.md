@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T06:39Z
+updated: 2026-12-23T07:28Z
 parent: T524
 ---
 
@@ -53,3 +53,17 @@ Please provide a way to show an already decoded picture in the icon slot and req
   - Step b started: the core's store of decoded pixels, the image element's pixels source and the template row's image are written, not compiled yet.
 - 2026-12-23T06:39Z Run 9499 at a326226bf: the tables part is green (50 PASS, 0 FAIL). npm test fails on one test of apps/files (byte names on Linux), which this branch does not touch; the same test is being run on main to compare.
   - The coordinator accepted DecodedImage as a class, made by a function that answers the picture or a failure, with its bytes told to the JavaScript engine as external memory.
+- 2026-12-23T06:40Z The failing test of apps/files fails the same way on main at a73f240c02 on the remote machine (run 2deb): not of this branch. Step a has nothing left open on this side.
+  - Step b: decoded pixels are now held by whoever draws them (a batch on its way, an element, a list's record), so letting go of a picture can never leave one on screen without its pixels.
+- 2026-12-23T06:44Z Step b written, not checked: decoded pixels in the core, the backend, the native module, the Image element and the table's picture column, with two canvas entries painted in code. The Mac's native module waits behind two other builds for the shared lock; the core's tests and the lints run on the remote machine meanwhile.
+- 2026-12-23T06:57Z Step b runs: 20261223-064723-66dd (Linux, remote): the core's tests pass; images, template, table-columns and table-in-view pass; pictures in rows are fitted, centered and on screen as asked, one record sent for one that arrives, the replaced picture's pixels gone.
+  - Measured: a page of 2000 by 3000 (24 MB) shown costs two copies with every painter, the core's and the painter's. 200 pictures of 4 MiB dropped with no release: none refused, never more than about 40 MiB held.
+  - The Mac's native module is next in the shared lock's line; the pictures to look at wait for it.
+- 2026-12-23T07:19Z The coordinator, 2026-12-23: step a landed on main as 9d9100b6, after reading run 51267735463 (both processors, no failure): a table tells its app which rows are in view.
+  - Step b, the pictures inside rows, follows T672.
+- 2026-12-23T07:21Z Run 20261223-065715-26d9 (Linux, remote): table-pictures, decoded-pixels, tables and range pass, 0 FAIL.
+  - Pictures' costs are in docs/images.md: 2000 by 3000 is two copies while shown (ours and the renderer's), 32 by 32 is 4.5 KiB held.
+  - Waiting: the off-screen pictures of the canvas entries wait for the Mac's shared build lock, about 5 minutes so far. The module is built and current; the lock is taken before that is looked at. A look before the lock would let every such preview pass.
+- 2026-12-23T07:28Z The canvas entries are drawn and looked at, at scale 1 and 2, light and dark: each picture is whole, sharp and centered at its own shape; no row and no text moved; the folder, the refused and the missing one keep their icons; a selection leaves the pictures' colors.
+  - One fault seen there: the 'outlined' look showed no hairline, because a picture was drawn over its element's own border. True of every Image with a border. Fixed: the border goes over the picture, along its edge; a check reads it.
+  - T672's fix and main are merged in. The checks and the Mac's module for the new pictures are started.

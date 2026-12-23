@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T07:07Z
+updated: 2026-12-23T07:26Z
 waiting: the owner
 parent: T102
 preview: canvas kit/t650-files-quick-look: Quick Look
@@ -113,3 +113,11 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
   - Kit suggested a distinct identifier per generated image. With that change, one open panel showed noon, dusk, dawn and noon, in order. This was a timed change of the mock selection without injected keys. Focused type check passed.
   - The standard Appear spring replaces Move, retaining the centered position and 75% starting size. The table includes the cursor correction from 16930b0a0.
 - 2026-12-23T07:07Z Reviewed the failing capture and the repeated single-window sequence in iteration 5. The title, row and visible picture agree for High noon, Last light, Dawn and High noon again. The test changed the selection through the controller and did not send keys.
+- 2026-12-23T07:13Z Kit T102 reported a first run with real keys in a separate Kit window at afe91910dc. Space opened Quick Look. Up and Down moved selection in a table and list with the right picture pixels. Space and Escape closed it.
+  - The run had 12 failed checks despite a success exit code. Clicking through the panel and loss of keyboard focus after a control press are real failures. Other checks had input or setup errors. Kit is rerunning with changes at 30491d7a21.
+  - Keep the sample’s arrow handling while this is under review. Check the Files window separately, including held Space, a click over an underlying row, the eye button and focus after dismissal.
+- 2026-12-23T07:19Z Kit’s corrected run at 30491d7a21 passed the Linux Quick Look and table checks. Clicks on the panel stayed there. The list kept focus and all 16 picture samples matched the selected row. Holding Space for 1.4 seconds sent 19 repeats and toggled only once.
+  - The thumbnail while loading still needs T672. Kit is renaming the panel property to isFloatingPanel. Preserve the temporary arrow commands in Files until that version lands and the Files sample itself is checked.
+- 2026-12-23T07:22Z OS completed the T640 feasibility checks. The x86_64 trial took 131 to 144 ms for a full 24-megapixel JPEG and 30 to 264 ms for a PDF page. Starting confinement took 3 to 7 ms per file. These are decoder measurements, before drawing in Files.
+  - T675 is the shared helper to build. Keep the samples on generated images until it is available. HEIC is unsupported on the tested image. OS owns that follow-up.
+- 2026-12-23T07:26Z Kit and OS agreed on a 100 ms target for the first picture at the panel’s display size, including a 24-megapixel JPEG. Full resolution can follow. T675 will measure a reduced decode. The existing full-size timings do not measure that target.

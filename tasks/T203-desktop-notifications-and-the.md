@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T06:35Z
+updated: 2026-12-23T06:43Z
 waiting: the owner
 preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a menu open (compare)
 ---
@@ -348,3 +348,8 @@ Lean: 1
   - Until then it is a known fault of the preview: the fade starts about 97 ms after the edge, against the 40 ms asked.
   - The framework task takes two points from here: the zoom as part of the entrance, and press to the edge's first frame measured before and after.
   - Waiting on the owner's answer to iteration 6.
+- 2026-12-23T06:43Z From T291's round (06:43Z), on enter-scale, for the zoom as part of the column's entrance:
+  - enter-scale and exit-scale now start from and end at 96%, the value chosen here, at bb4fbdfe on kit/t291-enter-scale; not on main yet.
+  - A correction to this log's 06:3xZ entry, which said enter-scale starts from 85%: that is what the code asked for, but it drew 90%, since the renderer holds a transition's scale at 0.9 or more (measured by T291's round).
+  - The scale turns about the element's transformOrigin, so the column can keep growing from its top.
+  - This round takes it from main once it has landed, with a native build, not from that branch. Still waiting on the owner's answer to iteration 6.
