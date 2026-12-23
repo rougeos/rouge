@@ -1860,6 +1860,35 @@ This is the renderer's part of the running list of patches that their own projec
   `invoke_method`), and one export in `lib.rs`.
 - **In the pin** since 2026-12-23: `c1ac1d45` (tag `pin-2026-12-23b`), on `b6b84cf9` (a).
 
+### Window: a window's first present held until the app releases it (proposed, T590)
+
+`proposed/first-present-hold.patch`, on `c1ac1d45`: on the fork's work branch `first-present-hold`,
+commits `f5cda955` and, for the motion after the release, `0a1cf38f` (tag `first-present-hold-2`),
+which is the pin; the file holds both and stays under `proposed/` until they are on the fork's
+main line. `App::hold_first_present(bound)`
+makes each native window present nothing until `AppHandle::release_first_present`, or until the
+bound when one is given. Each held frame is skipped at the two frame gates (GPU
+`window/host/draw/frame.rs`, CPU `window/cpu_first/frame_host.rs`) with a new reason,
+`FrameSkip::Held`, and runs as a covered window's does. That marks the window not live, which
+stops its motion, so the release marks it live again: no uncovering follows it to do so. On
+Wayland the surface has no buffer, so the compositor maps nothing until the release. On macOS the window is made ordered out and is
+ordered front at the release with its first frame in the same Core Animation transaction, as a
+window's launch frame is (a launcher and a nonactivating panel are never held). A release with no
+window there is for the next one made.
+
+- Why: the owner's rule that a window never opens blank (docs/proposals/first-content.md). Our
+  backend holds every window but a shell piece's, and releases it at its first content
+  (`crates/backend-rune/src/first_content.rs`).
+- Limits: on X11 a window is mapped when made, so a held one shows the display's background
+  there. On Windows the option does nothing yet. Tried under our compositor and the checks'
+  compositor (sway) only; on macOS through the hosted runner's check only.
+- Its proof: the behaviour part `first-content` (`first-content.*`) on Linux, and
+  `os.mac.first-content.first-shown-holds-content` in the workflow's macOS job. No unit case of
+  the renderer's is written, as its suite is never run here. Those two do not see motion: a hold
+  that left it stopped passed them, and failed the parts `main`, `fade`, `table-columns`, `lists`
+  and `prototypes` and the conformance suite on the CPU painter. Run some of those too after any
+  change here.
+
 ## Open
 
 - A window on the CPU painter whose frame first needs the GPU (an effect slot, a shader) paints that frame once on the CPU without it, then moves to the GPU (seen in T226 on a software adapter). Our scenes avoid it by staying plain without a real GPU (docs/scenes.md, "Without a GPU"); a later use on a machine that has a GPU but opens a window on the CPU painter may meet it: the fix would keep the previous picture until the GPU draws.
