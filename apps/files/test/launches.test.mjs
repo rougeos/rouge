@@ -55,7 +55,9 @@ await build({
           import { useFolder } from "./src/useFolder.ts";
           import { useNavigation } from "./src/useNavigation.ts";
           import { FilesWindowContext, useWindowState } from "./src/useWindowState.ts";
-          export const host = { launchMain: () => import("./src/main.tsx") };
+          export const host = { launchMain: () => import("./src/main.tsx"), setUnfinishedWork: () => true, quit: () => {} };
+          export const setUnfinishedWork = work => host.setUnfinishedWork(work);
+          export const quit = () => host.quit();
           export const homedir = () => host.home;
           export const onLaunch = fn => { host.launch = fn; return () => {}; };
           export const onClosing = fn => { host.finish = fn; return () => {}; };
@@ -781,6 +783,51 @@ async function transferSession(t, windowless = true) {
   return { session, queue, windows, key, calls, commits, start, show };
 }
 
+for (const choice of ["finish", "stop"]) {
+  test("session transfers keep Quit answerable after browser close and Cancel, then " + choice, async t => {
+    const work = [];
+    t.mock.method(host, "setUnfinishedWork", value => { work.push(value); return true; });
+    const quit = t.mock.method(host, "quit");
+    const { session, queue, calls, start, show } = await transferSession(t);
+    await show();
+    await act(() => session.open());
+    const caller = new AbortController();
+    const chooser = session.requestDialog({ kind: "open" }, caller.signal);
+    await listed(chooser);
+    assert.deepEqual(work, []);
+    await act(() => { start("private"); });
+    await act(() => host.close());
+    caller.abort();
+    assert.equal((await chooser.result).kind, "cancelled");
+    assert.deepEqual(work.map(entry => entry?.summary), ["Copying 1 item"]);
+    await act(() => work[0].onQuitRequest());
+    const first = queue.snapshot().quit;
+    assert.equal(first.phase, "question");
+    await act(() => work[0].onQuitRequest());
+    assert.equal(queue.snapshot().quit, first);
+    await act(() => queue.answerQuit(first, "cancel"));
+    await act(() => { start("another"); });
+    assert.equal(work.at(-1).summary, "Copying 2 items");
+    await act(() => work.at(-1).onQuitRequest());
+    const second = queue.snapshot().quit;
+    assert.equal(second.phase, "question");
+    assert.notEqual(second, first);
+    await act(() => queue.answerQuit(first, "stop"));
+    assert.equal(queue.snapshot().quit, second);
+    await act(() => queue.answerQuit(second, choice));
+    assert.deepEqual(calls.map(call => call.signal.aborted), [choice === "stop", choice === "stop"]);
+    // A committed copy still counts even if Stop raced its reply.
+    await act(async () => calls[0].finish({ kind: "copied", isShared: false, completedBytes: 8 }));
+    assert.equal(work.at(-1).summary, "Copying 1 item");
+    assert.equal(quit.mock.callCount(), 0);
+    const last = choice === "stop" ? { kind: "canceled" } : { kind: "copied", isShared: false, completedBytes: 8 };
+    await act(async () => calls[1].finish(last));
+    assert.deepEqual(queue.snapshot().transfers.map(row => row.result.kind), ["copied", last.kind]);
+    assert.equal(work.at(-1), undefined);
+    assert.equal(quit.mock.callCount(), 1);
+  });
+}
+
 test("one session reader follows live browsers and separate transfers through a refused Open", async t => {
   const { session, queue, windows, key, calls, commits, start, show } = await transferSession(t, false);
   const first = start("note");
@@ -865,8 +912,10 @@ test("a rapid failure stays reachable across browser and separate views until a 
   assert.equal(calls.length, 2);
 });
 
-for (const result of ["queued", "canceled", "staleListing"]) {
-  test("a copy finishing preparation after browser close is " + result, {
+for (const [operation, result] of [
+  ["copy", "queued"], ["copy", "canceled"], ["copy", "staleListing"], ["copy", "refused by Kit"], ["move", "refused by Kit"],
+]) {
+  test(`a ${operation} finishing preparation after browser close is ${result}`, {
     skip: process.platform !== "linux", timeout: 5000,
   }, async t => {
     const { session, queue, windows, key, calls, commits, show } = await transferSession(t);
@@ -891,7 +940,7 @@ for (const result of ["queued", "canceled", "staleListing"]) {
       },
     };
     const caller = new AbortController();
-    const pending = cache.startCopies(
+    const pending = cache[operation === "copy" ? "startCopies" : "startMoves"](
       { path: "", listing, entries }, { path: "Work", listing: cache.get("Work") }, caller.signal,
     );
     await began.promise;
@@ -901,13 +950,21 @@ for (const result of ["queued", "canceled", "staleListing"]) {
     assert.ok(commits.every(reason => reason === undefined));
     assert.equal(calls.length, 0);
     if (result === "canceled") caller.abort();
+    // Quit can already be accepted before Kit delivers the closing notice.
+    const refused = result === "refused by Kit";
+    if (refused) t.mock.method(host, "setUnfinishedWork", () => false);
     await act(async () => {
       release.resolve();
-      assert.equal((await pending).kind, result);
+      assert.equal((await pending).kind, refused ? "canceled" : result);
     });
     assert.equal(calls.length, result === "queued" ? 1 : 0);
     assert.equal(commits.at(-1), result === "queued" ? "work" : undefined);
-    assert.equal(queue.snapshot().transfers.length, calls.length);
+    if (refused) {
+      assert.equal(queue.snapshot().quit.phase, "ended");
+      assert.deepEqual(queue.snapshot().transfers.map(row => row.result.kind), ["canceled"]);
+    } else {
+      assert.equal(queue.snapshot().transfers.length, calls.length);
+    }
     await act(() => host.finish("ended"));
     assert.equal(commits.at(-1), undefined);
     if (calls.length) {

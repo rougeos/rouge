@@ -52,6 +52,7 @@ await build({
           import { useNavigation } from "./src/useNavigation.ts";
           import { useSidebar } from "./src/useSidebar.ts";
           import { useWindowState } from "./src/useWindowState.ts";
+          export { quit, setUnfinishedWork } from "@rouge-kit/react";
           export const host = {};
           export const onLaunch = fn => { host.launch = fn; return () => {}; };
           export const onClosing = fn => { host.finish = fn; return () => {}; };
