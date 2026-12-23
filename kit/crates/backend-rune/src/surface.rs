@@ -553,19 +553,19 @@ pub fn prune(h: &Host) {
     TOLD.with(|t| t.borrow_mut().retain(|key, t| h.tree.nodes.get(&t.node).is_some_and(|n| n.kind == Kind::Surface && n.key == *key)));
 }
 
-/// The element for the `surface` node `id`: the main picture, the popup above it, and input to the
-/// producer. Called from the view; `e`'s styles are applied by the caller.
-pub fn element(id: NodeId, key: &str, source: &str) -> El {
+/// The element for the `surface` node `id`, whose key is `node_key`: the main picture, the popup
+/// above it, and input to the producer. Called from the view; `e`'s styles are applied by the caller.
+pub fn element(id: NodeId, node_key: &str, source: &str) -> El {
     let s = get(source);
     let is_handed_on = TOLD.with(|t| {
-        t.borrow_mut().get_mut(key).is_some_and(|t| {
+        t.borrow_mut().get_mut(node_key).is_some_and(|t| {
             t.node = id;
             let before = std::mem::replace(&mut t.surface, Arc::downgrade(&s));
             !before.ptr_eq(&t.surface)
         })
     });
     if is_handed_on {
-        hand_on(key.to_string(), Arc::downgrade(&s));
+        hand_on(node_key.to_string(), Arc::downgrade(&s));
     }
     let st = s.state.lock().unwrap();
     let (popup, cur, caret) = (st.popup, st.cursor, st.caret);
@@ -577,10 +577,10 @@ pub fn element(id: NodeId, key: &str, source: &str) -> El {
         .focusable(true)
         .cursor(cursor(cur))
         .pointer_buttons([rune::PointerButton::Secondary]);
-    let (s1, key) = (s.clone(), key.to_string());
+    let (s1, node_key) = (s.clone(), node_key.to_string());
     e = e.on_layout_any(move |r: [f32; 4], tx: &mut Tx| {
         let size = SurfaceSize { width: r[2], height: r[3], scale: tx.scale() };
-        TOLD.with(|t| t.borrow_mut().insert(key.clone(), Told { node: id, surface: Arc::downgrade(&s1), size }));
+        TOLD.with(|t| t.borrow_mut().insert(node_key.clone(), Told { node: id, surface: Arc::downgrade(&s1), size }));
         s1.laid_out(size)
     });
     let s2 = s.clone();
