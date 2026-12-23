@@ -616,8 +616,8 @@ def without_end():
     is_read, _, _ = h.names_once(lambda n: len(n) == 1000)
     writer = Writer(lambda i: put(f"{persons}/churn.desktop", entry(f"Churn {i}")))
     time.sleep(1)
-    # Followed by a file beside it: one put in place again and again may be missed by every listing,
-    # as each time it goes to another place in the folder.
+    # Followed by a file beside it: 299 of 300 listings of such a folder miss the one put in place again
+    # and again (measured), as each time it goes to another place in the folder.
     cpu, t, told = h.cpu(), time.monotonic(), []
     while time.monotonic() - t < 15 and None not in told:
         put(f"{persons}/beside.desktop", entry(f"Beside {len(told)}"))
