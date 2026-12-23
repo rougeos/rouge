@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:43Z
+updated: 2026-12-23T17:27Z
 ---
 
 ## Goal
@@ -27,10 +27,10 @@ SegmentedControl is built the same way and was not measured.
 
 ## Done when
 
-- [ ] Tab and Shift+Tab enter a radio group at the chosen option, and at the first one when none is chosen.
-- [ ] SegmentedControl is measured, and does the same.
-- [ ] Arrow keys pressed quickly, and held, lose no step while the app is slow to answer.
-- [ ] A check with real keys holds it, and fails on the code before the change.
+- [x] Tab and Shift+Tab enter a radio group at the chosen option, and at the first one when none is chosen.
+- [x] SegmentedControl is measured, and does the same.
+- [x] Arrow keys pressed quickly, and held, lose no step while the app is slow to answer.
+- [x] A check with real keys holds it, and fails on the code before the change.
 
 ## Log
 
@@ -42,3 +42,24 @@ SegmentedControl is built the same way and was not measured.
   - The renderer's own mark for a selected member is not used. By its source at our pin, it moves the focus back to the marked option until the app has answered, in a group whose choice follows the focus.
   - The check (part radio-tab): Tab and Shift+Tab through five groups; a choice the app changed by itself; three quick arrow keys and a held one, with an app that takes half a second to accept.
   - The job also runs the check with the renderer's mark in place, and on the code before the change. Both should fail.
+- 2026-12-23T16:58Z Proved on arm64 for the groups themselves (hosted job gh-51385072108, 29f8498f4): the check's 6 results pass, three times over.
+  - On the code before the change, the 4 about where Tab enters fail. SegmentedControl had the fault too, and is mended with it.
+  - With the renderer's own mark in place of ours, Tab is right but keys are lost: three quick presses of Down asked the app for the same option three times, and a held key went back and forth between two. So that way is ruled out.
+  - Not run in that job: the other checks that use Tab. I named a part that does not exist.
+  - A second job (gh-51388142952, 772189827, with T860 and T870 merged in) runs those. It also measures a dialog whose chosen option is below the fold, because T860's rule says that nothing out of view may hold the focus.
+- 2026-12-23T17:17Z The second job (gh-51388142952) passes: 37 of 37 of our parts, and 566 of the other parts, none failing. But its measurement found that the change breaks T860's rule.
+  - A dialog's opening focus goes to the chosen option too now. With the last of nine chosen in a window 360 points high, that is 69 points below what is in view.
+  - Mended in 2f84b519d. A dialog now asks where its focus is once it is open, and leaves any control that is out of view until Tab. Before, it judged by its description's length only.
+  - This also covers a long text of the app's own among a dialog's children, which T860 left to the app.
+  - It needed one new question to the renderer's side, `native.focusPlace(node)`: where the focus is, and how much of it is in view.
+  - Two new cases hold it. The job gh-51392307117 runs them on this change, and on the dialog as T860 has it, where they should fail.
+- 2026-12-23T17:27Z checked: Tab and Shift+Tab enter a radio group at the chosen option, and at the first one when none is chosen.
+- 2026-12-23T17:27Z checked: SegmentedControl is measured, and does the same.
+- 2026-12-23T17:27Z checked: Arrow keys pressed quickly, and held, lose no step while the app is slow to answer.
+- 2026-12-23T17:27Z checked: A check with real keys holds it, and fails on the code before the change.
+- 2026-12-23T17:27Z Proved on arm64 at 2f84b519d (hosted job gh-51392307117): 39 of 39 results of our three parts, three times over. The parts dialogs and scroll-into-view and the core's own tests pass too.
+  - With the last of nine chosen, out of view, the dialog opens at its first line. Tab then brings that option into view with the focus, still the chosen one.
+  - With the third chosen, in view, the focus is on it from the opening.
+  - On the dialog as T860 has it, exactly the two new cases fail. One of them does not need T915 at all: below a long text of the app's own, the focus opened 540 points out of view. T860 had written that down as left to the app.
+  - The larger parts (main, menus, desktop, tables, prototypes) passed on the commit before this one and were not run again. x86_64 and macOS have not run.
+  - Ready for the coordinator's next tree, after T860.

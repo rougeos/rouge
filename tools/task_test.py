@@ -951,6 +951,7 @@ class TaskToolTest(unittest.TestCase):
         self.ok("thread", "iteration", tid, "three")
         write(src + "zoom.ts", "main's line\n" + "".join(lines[1:]))
         write(src + "pan.ts", "pan\n")
+        write("kit/packages/components/test/zoom.sh", "a check\n")
         commit("Canvas: the zoom is right")
         before = self.read(path)
         r = self.fails("thread", "iteration", tid, "four")
@@ -963,10 +964,22 @@ class TaskToolTest(unittest.TestCase):
         self.assertIn("iteration 4: four\n  - the canvas around it is older than main's\n", self.read(path))
         # The command that the refusal gives is the one that repairs it, with no commit needed.
         command = re.search(r"git diff .* --index", r.stderr).group(0)
+        # A change of the canvas made with the framework is not asked for: as a patch, it would import
+        # what the branch does not have. It is told, and the command does not bring it.
+        write(src + "host.ts", "import { New } from the framework\n")
+        write("kit/packages/react/src/index.ts", "export New\n")
+        commit("Framework: New, and the canvas on it")
+        r = self.fails("thread", "iteration", tid, "five")
+        self.assertIn("Canvas: the zoom is right", r.stderr)
+        self.assertNotIn("Framework: New", r.stderr)
+        self.assertEqual(re.search(r"git diff .* --index", r.stderr).group(0), command)
         subprocess.run(command, shell=True, cwd=tree, check=True, capture_output=True)
         with open(os.path.join(tree, src + "zoom.ts")) as f:
             self.assertEqual(f.read(), "main's line\n" + "".join(lines[1:-1]) + "the round's line\n")
-        self.ok("thread", "iteration", tid, "five")
+        self.assertFalse(os.path.exists(os.path.join(tree, src + "host.ts")))
+        r = self.ok("thread", "iteration", tid, "five")
+        self.assertRegex(r.stderr, r"only a merge of main brings to kit/round: \w+ Framework: New, and the canvas on it\n$")
+        self.assertNotIn("five\n  - the canvas around", self.read(path))
         # Committed, and with no worktree: the branch itself is read.
         commit("main's canvas", cwd=tree)
         git("worktree", "remove", "--force", tree)

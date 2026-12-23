@@ -1,11 +1,11 @@
 ---
 id: T612
 title: Windows tinted by the wallpaper: an exploration for the material
-status: in-progress
+status: done
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:54Z
+updated: 2026-12-23T18:08Z
 preview: canvas kit/t612-wallpaper-tint: Wallpaper tint: choose; Wallpaper tint: the tones
 ---
 
@@ -90,11 +90,15 @@ Clean room: public documentation and behavior observed from outside only; no cod
   - The tint comes after it, in two pieces. The compositor paints the tinted chrome itself, so no app is ever told your wallpaper's color. That part is written and in its first checks.
   - It then needs the compositor to draw the wallpaper itself, which another agent has designed and not started yet. Until that is in, there is no wallpaper color to tint with, so you will see the double line on the real desktop before the tint.
   - I post here when each one is on the real desktop. Nothing for you to do.
+- 2026-12-23T16:55Z agent: The tint and the double line are both on main since tonight, with the values you chose. You see them in the next desktop image built from main; the canvas entry stays as the example to compare with.
+  - Checked so far in pictures of our compositor with a test window, light and dark, by me and the coordinator. Nobody has seen it on a real screen yet.
+  - Windows of apps not built with our framework keep an untinted gray title bar for now.
+  - Nothing to answer.
 
 ## Done when
 
 - [x] A note on what macOS's wallpaper tinting does, from public sources, with what could not be established
-- [ ] Compare entries in the canvas: the candidates over several wallpapers, light and dark, with a strength control, looked at by the coordinator
+- [x] Compare entries in the canvas: the candidates over several wallpapers, light and dark, with a strength control, looked at by the coordinator
 - [x] The owner says which candidate and strength are right, in the task's thread
 - [x] What the chosen one asks of the compositor and the framework, as tasks; nothing built before
 
@@ -183,3 +187,20 @@ Clean room: public documentation and behavior observed from outside only; no cod
   - Head ebb1c5f76, type check clean. Not looked at in a picture yet: main's workflow has not made the Mac module for the new renderer, and nothing is compiled on the Mac tonight. Until it is made, Open Preview would build it first, some minutes.
   - Items 3 and 4 are ticked: the owner chose on 2026-12-23 ("Whole picture. Strong. Chrome. Material.", "Yes, double line", "the 22% option"), and the tasks are T622, T816 and T815.
 - 2026-12-23T16:54Z The tint (T815, 1cfe30f16) and the double line (T622) are both on main, and have been seen together in run 51379745714. The coordinator looks at those pictures before the owner is told.
+- 2026-12-23T16:55Z The owner is told in the thread, as a note that needs no answer, after the coordinator looked at the pictures: both are on main, and the next image shows them. No image built so far has the tint: the base run going now started before it landed.
+  - What is left here: the design branch lands with its two entries and the note, and a third open point asked by the coordinator goes into the note with a picture: in dark, the search field is a neutral opaque gray on the tinted bar.
+- 2026-12-23T16:56Z The coordinator's open point, the search field on a tinted bar, is in the note (section 8).
+  - The library's field has an opaque form (base) and a see-through one (light). Files and Tasks have the see-through one on their bars already; the test app's window in the pictures, and the Messages prototype, have the opaque one.
+  - The question for the round: whether a field on a window's chrome is always the see-through one.
+  - Next: the two canvas entries are looked at off-screen once main's Mac module is made, then the branch's head goes to the coordinator to land.
+- 2026-12-23T17:02Z The design branch is ready to land: d4cf328c4, main merged in, type check clean. It changes canvas files and the design note only, so it has no workflow run.
+  - Both entries were looked at off-screen with main's own Mac module: they draw as in the round, now with the library's double line.
+  - In dark, Files' search field takes the tint and Messages' stays gray: the picture for the note's new open point.
+  - Not tried since the last merge: dragging the entry's windows.
+- 2026-12-23T17:04Z The coordinator has d4cf328c4 in the next landing. The scratch folders of this round are removed; nothing is open on the agent's side.
+- 2026-12-23T18:08Z checked: Compare entries in the canvas: the candidates over several wallpapers, light and dark, with a strength control, looked at by the coordinator
+- 2026-12-23T18:08Z done
+
+## Result
+
+On main: the chrome is tinted by the wallpaper and a window's edge is a double line (D238). The design note and the canvas entries landed in 6997b4279.

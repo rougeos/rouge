@@ -5,7 +5,7 @@ status: queued
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:00Z
+updated: 2026-12-23T18:02Z
 ---
 
 ## Goal
@@ -72,3 +72,36 @@ What must hold: a script error in one surface leaves the others standing, a surf
   - Corrected in f0d480432, with main merged. A hosted job compiles it and runs the core's and the backend crate's own tests (gh-51374894260); the whole suite is asked for again when that passes.
 - 2026-12-23T16:00Z f0d480432 compiles, and the crates' own tests pass on arm64 (hosted job gh-51374894260): the backend's 35 and the core's 18 tree tests, the new ones among them.
   - The whole kit suite is started on it, both architectures and macOS. Nothing is pushed to the branch until it ends.
+- 2026-12-23T17:01Z The whole kit suite passes on step 1, f0d480432 (run 51375800981): arm64, x86_64 and macOS, no FAIL.
+  - On x86_64 the parts under our own compositor were not judged, as no compositor is built for that half; they passed on arm64. Four launch cases are judged on neither, since the runner allows no user namespace, and macOS leaves out two display-scale checks.
+  - Tonight's batch on main is merged: f1d687e2b, pushed. Three files conflicted, and two places in main's new code read the tree the old way and are converted. A hosted job compiles that head and runs the crates' own tests (gh-51388790652).
+- 2026-12-23T17:05Z The merged head f1d687e2b compiles and the crates' own tests pass (hosted job gh-51388790652, arm64: the backend's 44, the core's 18 tree tests). It is given to the coordinator for the joint tree.
+  - Step 2 (several surfaces) begins: T809, which it waited for, is on main.
+- 2026-12-23T17:06Z Step 1 does not go in tree A: four pieces that landed beside it read the state's own tree. Its branch takes tree A (6aef276f4), converts them, and is given again for tree B.
+- 2026-12-23T17:08Z Tree A is merged (e50fc6061). Converted to the program's one tree: where a field's caret is told and drawn, the text put at a caret, the question about cut text, the box a multi-line field scrolls in, the reach of a scroll fade, and the dialog that scrolls to its first field. The followed sizes and the work under way read no tree.
+  - Hosted job gh-51390346609 compiles it and runs the crates' tests and those pieces' checks, with the surfaces' own.
+- 2026-12-23T17:11Z Hosted job gh-51390346609 stopped at the compile, on two faults of tree A itself (a field missing in host.rs, an event's new form in the launches' test). Told to the coordinator, repaired the same way here, and the job runs again.
+- 2026-12-23T17:21Z Step 1 with the landing tree merged (b4f189bbf), a hosted job on arm64: the crates' tests pass, and of the pieces' own checks 203 pass and one fails, lifetime.sway.line.sandboxed.
+  - The failure is laid to the job, not yet shown: it built the native module without the checks' hooks, which that check needs to stand an app in a sandbox.
+  - The job runs again with the hooks, on fcddb2bab, which has the landing tree's repair merged too (the same two edits, no other change).
+  - The parts under our compositor were not judged: a hosted job has none.
+  - Step 2 is being written: the core says which roots a batch changed and where each of its effects goes; nothing of it is compiled yet.
+- 2026-12-23T17:31Z Step 1 on tree A (fcddb2bab): the hosted run passed, 204 checks, 0 failed.
+  - The one failure of the run before (lifetime, the line in a sandbox) was the job's own: it built the native module without the checks' hooks.
+  - Not judged there: 5 cases that need our compositor. x86_64 and macOS were not run on this head; the joint run covers them.
+  - Step 2 (a surface for each, by name) is written, with its check (part several-surfaces); not compiled yet.
+- 2026-12-23T17:32Z Step 2 pushed (655690a89), not compiled before: its first hosted run builds it, runs the crates' tests and 25 behaviour parts, the new several-surfaces among them.
+  - A surface goes to the display it names; one that is not there gives the main display and a line, and the surface goes to it once it is.
+- 2026-12-23T17:49Z Step 2 compiles and works on its first hosted run (655690a89, arm64): the crates' tests pass; 25 behaviour parts, 480 checks passed, 8 failed, all 8 in the new several-surfaces part.
+  - 5 of the 8 were faults of the new check (a place 28 points off, a key the field takes itself, a second display that moved the first).
+  - 1 is a fault that is on main too: in a shell surface, an element with no motion of its own fades in and out over 0.3 s, where in a window it appears at once. The renderer's setting for it was never given to surfaces. Fixed on the branch.
+  - 1 is open: when one surface comes or goes, the others draw 4 frames; they should draw none. A diagnosis runs now.
+  - 1 follows from the others.
+  - First number for one part holding up another: while a panel of 600 boxes is redrawn, the longest wait between two frames of the bar's animation is 23 ms, against 17 ms at rest.
+- 2026-12-23T18:02Z Step 2, the second hosted run (gh-51398873122, arm64): 78 PASS, 4 FAIL, all in the new part.
+  - Two were the check's own (a key we do not name).
+  - One is a fault of ours, repaired in 322ef903d: a surface whose display goes away was hidden and its app never told (onClose).
+  - One is being explained: the surfaces that stay draw a frame when another comes or goes under sway.
+  - First readings of the bar's longest wait on the software path, in one program and in two: 23 and 18 ms as the launcher opens, 111 and 26 ms as a key changes its rows, 155 and 26 ms as the lock screen comes up. So the aim (no missed frame) is not met there.
+  - A surface hidden and shown again is on the screen after 40 ms, one closed and made again after 33 ms.
+  - The fade of a surface's elements is on a branch of its own, kit/t808-surface-motion (d75be8fdd), being checked.

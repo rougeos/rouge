@@ -1,11 +1,11 @@
 ---
 id: T455
 title: Compositor: keys typed while a window is opening go to that window (type-ahead across a launch)
-status: queued
-owner: unassigned
+status: in-progress
+owner: t616-emoji-picker
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:26Z
+updated: 2026-12-23T18:01Z
 ---
 
 ## Goal
@@ -23,3 +23,10 @@ Design first. It touches who gets keystrokes, so it is read by both outside read
 - [ ] A proposal: what starts the hold (which token, from which key), its bound, what happens to held keys when no window comes, when another window takes the focus first, and for the compositor's own shortcuts; how macOS and other desktops behave, from public documentation and from outside.
 - [ ] The coordinator's choice, or the owner's where it is theirs (the bound, and whether it is on by default).
 - [ ] Built with headless checks, read by both outside readers, checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-23T17:56Z started: The proposal first, nothing built. Branch kit/t455-type-ahead from main.
+- 2026-12-23T18:01Z A trial is running on a hosted runner, nothing of it to be landed: does text typed while a program starts reach it, if the compositor holds the keys until the window is there?
+  - Eight programs: GTK 3, GTK 4, Qt 6, a terminal, Firefox, Chromium, Electron and an app of ours. The proposal follows its result.
+  - Read so far: no public document found of a desktop that holds keys for a window that opens. KDE was asked to keep split typing apart and answers with focus rules only.

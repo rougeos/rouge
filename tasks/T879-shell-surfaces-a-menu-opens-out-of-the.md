@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:38Z
+updated: 2026-12-23T18:02Z
 ---
 
 ## Goal
@@ -74,3 +74,22 @@ Everything of the bar needs it: the system menu, the apps' menus, the Control Ce
   - The other fault (alive) was the check's: a line an app prints before render() is lost, because its console is joined to standard error only then. The check now counts the starts the compositor logs.
 - 2026-12-23T16:38Z The compositor's half on the merge with main (72db13bf6): hosted job gh-51382625333, bar_menus and the seven steps nearest to it, popup_parents among them, both renderers, 0 failed.
   - The variants of the catcher run on a hosted runner, with the coordinator's word (gh-51383226004); the build machine had no room.
+- 2026-12-23T16:55Z The slide's cause is found, and it is not where the last entry put it: a menu's surface is 24 points larger on each side for its shadow and takes the pointer there too, so the first menu's margin covers the bar's next title.
+  - How it showed: a menu opened from the second title leaves most of the first one free, and sliding back works.
+  - A second small patch for the renderer is proposed: kit/patches/rune/proposed/popup-shadow-takes-no-input.patch. Not compiled yet; hosted job gh-51387719530 builds it on the fork's work branch and runs the checks.
+  - The check alive passes: the bar's process was started once through all of it (gh-51383226004, four runs).
+  - The head is e3bab3b71, merged with tonight's batch on main.
+- 2026-12-23T17:21Z The slide works with the renderer's second patch (popup-shadow-takes-no-input): hosted job gh-51389254699 on the fork's work branch with it, shell-menus twice, 13 PASS and 0 FAIL each; the seven parts beside it 158 PASS, 0 FAIL, 1 KNOWN (T577).
+  - Without the patch slide failed in all 8 runs before.
+  - The head is d04569415. Ready from my side for the joint tree; the full runs are the coordinator's.
+  - Not run: the backend's unit tests and clippy on this branch, the bar on the CPU painter, a real GPU. A picture of the open menu is made next.
+- 2026-12-23T17:33Z The backend's unit tests pass on the branch (42, gh-51393218747), and shell-menus once more (13 PASS, 0 FAIL).
+  - Two pictures of the bar's open menu were looked at, light, scale 1: place, corners, shadow and rows are right, the material is opaque.
+  - Light and dark at scale 1 and 2 are being made (gh-51395560442).
+- 2026-12-23T17:42Z The bar's open menu was looked at in light and dark, at scale 1 and 2 (gh-51395560442). Place, corners, shadow and rows are right.
+  - One fault: the menu's material is not opaque, as the last entry said. About 5% of what lies under it shows through, a window's text included.
+  - The design asked for an opaque form until the compositor blurs behind popups, and that part was never built. It is the same for every menu in a surface of its own (T535).
+  - The documents are corrected. Whether it holds the landing back is with the coordinator.
+- 2026-12-23T18:02Z The menu's material is opaque in a surface of its own (3afd6a53a): the same pixel over the dark desktop and over the white window, light and dark. Hosted job gh-51398791499: shell-menus 14 PASS, 0 FAIL; three parts beside it 110 PASS, 0 FAIL, 1 KNOWN (T577).
+  - The menu's height was a point off in the first menu after a change of scale. The fix is a one-line renderer patch, for the next pin.
+  - Seen beside it, not the menu's: after a change to scale 2 a window ends taller than the screen has room for. Told to the coordinator.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t674-canvas-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:52Z
+updated: 2026-12-23T18:08Z
 ---
 
 ## Goal
@@ -62,3 +62,16 @@ A hook that gives the size in points and changes when the layout does, at most o
   - It joins kit/t865-view-size once that passes and the x86_64 jobs there have ended, merged with the commit of main the coordinator names.
 - 2026-12-23T16:52Z The first step's run passed whole, both Linux targets and macOS: run 51376948658 on fcc9e3bc7.
   - What is on kit/t865-view-size after it, the merge with main and the commit that tells only the last size, is not in that run. The joint tree's run covers them.
+- 2026-12-23T16:56Z The first step is ready for the joint tree: kit/t865-view-size at 42498dc91, with the commit that tells only the last size and main's 829a6291c.
+  - The hosted trial of that commit passed (gh-51385177820, arm64): first-size, view-size, content-size. With the fault put back, nine checks of first-size fail.
+  - Not compiled since the merge with main; that commit has not run on x86_64 or macOS yet.
+- 2026-12-23T16:57Z The second step works on arm64 Linux, in a hosted trial with the proposed renderer patch (gh-51384360600).
+  - The first frame holds the picture in all 14 cases, made once at the right size. The app has its size about 7 ms after its first render, about 160 before.
+  - With the call made to do nothing, all 14 fail.
+  - A display's fractional scale is known before the first frame on our compositor, seen at 1.5 and 2.
+  - Not run: x86_64, macOS, and a document whose size is read late. That last one is running on the renderer's next version (gh-51388070684).
+  - kit/t865-first-frame, 6acf32199, waits for the pin after the next one.
+- 2026-12-23T17:09Z A document whose size is read late also gets its picture in the first frame, made once at the fitted size: gh-51388070684, arm64, on the renderer's next version with the proposed patch. The picture is a stand-in of 20 ms, not a real decode.
+  - The second step now waits for a pin with the patch, then for the full run on arm64, x86_64 and macOS.
+- 2026-12-23T18:02Z The first step (useViewSize) is on main, with the joint tree 171946f81. The second, the first frame at the followed size, waits for a pin with its renderer patch.
+- 2026-12-23T18:08Z Landed on main in 171946f81's train. What the open items name is left.

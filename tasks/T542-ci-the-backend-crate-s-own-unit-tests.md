@@ -1,11 +1,11 @@
 ---
 id: T542
 title: CI: the backend crate's own unit tests are run by no job
-status: queued
-owner: unassigned
+status: in-progress
+owner: t656-app-package
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:28Z
+updated: 2026-12-23T18:05Z
 ---
 
 ## Goal
@@ -23,3 +23,16 @@ Also list the other crates of kit's workspace whose tests no job runs, with a li
 - [ ] The list of the workspace's crates with tests, and which job runs each
 - [ ] kit-backend-rune's tests in the workflow on both architectures, with the measured time added
 - [ ] Any test that fails when first run is named and fixed or made a task, never skipped silently
+
+## Log
+
+- 2026-12-23T17:42Z started
+- 2026-12-23T17:43Z Started, on kit/t542-unit-tests. Read, not run: the backend crate has 42 tests in twelve files today, not seven.
+  - Of the workspace's other crates, core, autocorrect, style-resolve and kit-macros have tests, and the unit job runs them. node-host, web, web-cef, vinput and web-probe have none.
+  - A hosted job (gh-51397761641) runs the backend's tests for the first time in a workflow and measures their cost after the module's build, with the renderer reused.
+- 2026-12-23T17:55Z First run of the backend crate's 42 tests in a workflow's container (gh-51397761641, Linux arm64): all pass, in under a second.
+  - The cost is linking them with the renderer: 74 to 85 s as a step after the module's build, about 57 s in one call with the scrolling tool. Nothing of the renderer is compiled again.
+  - Next: the same link with this crate not optimized, on both architectures.
+- 2026-12-23T18:05Z On both architectures all 42 tests pass, and the link takes 17 s (arm64) and 19 s (x86_64) with this crate not optimized, against 77 and 86 s (gh-51400203052, gh-51400214190).
+  - They are a stage of the build job, backend-tests, on kit/t542-unit-tests. The list of crates and jobs is in kit/docs/ci.md.
+  - A last job proves the stage's own command, and that a broken test fails it (gh-51402272755).

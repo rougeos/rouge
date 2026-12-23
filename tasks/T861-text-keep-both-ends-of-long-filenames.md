@@ -5,7 +5,7 @@ status: in-progress
 owner: t131-emoji
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:44Z
+updated: 2026-12-23T18:08Z
 parent: T855
 ---
 
@@ -93,3 +93,7 @@ Can the shared text or table control preserve the end as well as the beginning o
   - kit/t861-two-lines is unchanged at c379603bc.
 - 2026-12-23T16:44Z The two-line patch is on the renderer's fork, in the work branch for the next pin; the coordinator put it there.
   - When tonight's batch is on main and its commit is named, main is merged into kit/t861-two-lines, without touching the pin. Then one tree with all the patches gets one full run.
+- 2026-12-23T16:55Z Tonight's main (829a6291c) is merged into both branches and pushed, for the coordinator's two joint trees.
+  - kit/t861-tooltip is at 038aa4439 (the tree without a new renderer), kit/t861-two-lines at 367569a73 (the tree with the new one).
+  - Types pass; the unit tests pass but for the two that fail only on a Mac. The Rust side of this merge is first compiled by the joint tree's run.
+- 2026-12-23T18:08Z Landed on main in 171946f81's train. What the open items name is left.

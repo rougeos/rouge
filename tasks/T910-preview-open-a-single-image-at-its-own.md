@@ -5,7 +5,8 @@ status: in-progress
 owner: t643-preview-window
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:48Z
+updated: 2026-12-23T18:04Z
+blocked: The measured decoder trial is complete. The real Preview window still needs the T865 renderer change with T668 and T912, then frame checks on Linux arm64 and x86_64. Installed opening also needs the read-only grant.
 parent: T643
 ---
 
@@ -57,3 +58,22 @@ Keep document registration out until D239 is enforced. T685 covers a second docu
   - No layout, presentation, Flatpak startup or arm64 measurement. The 48 MP progressive file needs a stable loading state beyond the 150 ms budget.
 - 2026-12-23T16:48Z Generated host on 5498b114d published the first measurement target and initialContentSize in the same batch. The fitted request waited for both the earlier cancellation and the measured viewport in either order. Simulated 2× peak was 13.5 MiB registered RGBA. Full small and immediate full pictures kept one request.
   - Kit’s stand-in also reproduced a redundant read. When the facts helper returns no data and the first completed picture supplies the hint, an abort in that callback discards its pixels. An identical measured box then repeats the same decode. The callback cannot tell which helper answered. No matching case was seen on the lab machine.
+- 2026-12-23T16:50Z Conservative comparison passed in scratch. Keep the opening request until a measured box needs more pixels. The same failed facts fixture now decodes once. A smaller box, a full cached result, or no measurement also keeps one read. Missing facts with no picture ends in an error.
+  - For a larger target, the first request retires before the fitted one starts. The 2× case held 13.5 MiB of registered pixels. A completed smaller picture is released during an upgrade, so loading may reappear. The direct lab timing excludes the additional layout wait.
+  - Reusing one viewer across opens could apply an old 1152 × 768 box instead of a fresh 800 × 600 box. T849’s fresh viewer per open discarded stale layout, close and replacement results in the generated host.
+- 2026-12-23T16:50Z blocked: Awaiting the combined T865 fitted first layout, T668 and T912 for actual frame and cancellation timing at both scales and on both Linux targets. Installed launch still depends on the grant, decoder and read-only declaration.
+- 2026-12-23T16:50Z Reviewed the second sequence. In the failed dimensions case it kept the already finished picture and avoided repeating the same decode. A hidden or unmeasured window also completed. Fresh views per open prevent using a previous document’s size.
+  - The real window still needs checks for the wait before layout and a possible return to the loading state when replacing a smaller picture.
+- 2026-12-23T16:58Z Kit T865 reports 14 first-frame checks passing on arm64 Linux with a proposed renderer patch, including display scales 1.5 and 2. Fitted size arrived after about 7 ms instead of 160 ms. The viewer’s facts-first ordering is being checked separately. This patch is outside the current Kit integration.
+- 2026-12-23T17:10Z Kit reports a first-frame trial with document dimensions known 40 ms after the first render. The window had a fitted size about 4 ms later. Both 1.5 and 2 scales showed the picture on the first frame in an arm64 test. The picture was simulated at 20 ms. The proposed renderer patch and actual decoder timings are still separate.
+- 2026-12-23T17:14Z unblocked: Use the measured four-millisecond layout delay from Kit to check how the viewer handles cancellation with real image reads in isolation. The full window still needs the renderer change.
+- 2026-12-23T17:16Z Checking the four-millisecond layout interval against the two scratch viewer strategies. No running development machine has the installed picture helper. Checking whether the existing tools can run it without installing anything.
+- 2026-12-23T17:17Z Built the existing JPEG helper offline in an arm64 development machine using cached libc and system libraries. Confirmed a real sandboxed facts result and a 1080 × 810 raster from a generated 4000 × 3000 JPEG. Replaying the viewer with simulated layout and host pixel registration.
+- 2026-12-23T17:19Z Ran 96 generated viewer opens with the real sandboxed JPEG decoder on arm64 Linux. Each strategy had six opens per scale, size and facts condition.
+  - At 1.5× and 2× all 24 matching layouts kept one read with the conservative strategy. Canceling at dimensions always took two. In 12 matching cases with forced missing facts it discarded a complete decode.
+  - Larger layouts took two reads either way. With facts, median checked pixels at 1.5× took 100.0 ms versus 72.5 ms keeping the first read until measured, and 108.5 versus 95.4 ms at 2×. Shared load limits timing comparisons.
+  - The 4 ms simulated viewport timer delivered at median 5.0 ms. Real file opens and closes matched at 168 each. All 108 simulated pixel registrations released, peak 12 MiB. No native frame or installed launch checked.
+  - Recommend keeping the first read until the viewport needs more detail. A missing facts helper can leave a smaller picture to replace. Check for a loading transition on a real window.
+- 2026-12-23T17:20Z I read the paired runs. For all 24 matching-size opens the second approach kept one decoder request instead of two. Keep the opening read until measured dimensions call for more detail. With no early dimensions, a larger image can still cross the first-frame deadline. Real frame timing remains open.
+- 2026-12-23T17:20Z blocked: The measured decoder trial is complete. The real Preview window still needs the T865 renderer change with T668 and T912, then frame checks on Linux arm64 and x86_64. Installed opening also needs the read-only grant.
+- 2026-12-23T18:04Z The first part of T865 and the T912 picture facts are on main in 171946f81. Kit confirms the first frame at the measured size still waits for a later renderer pin. T920 adds the read-only declaration, with enforcement tracked separately.

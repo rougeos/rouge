@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:53Z
+updated: 2026-12-23T18:08Z
 ---
 
 ## Goal
@@ -25,8 +25,8 @@ The engine takes its input from one small type, so that our own reading of the t
 
 - [x] The design's section 7.4 says what stage 2 found, in place of the ending it had
 - [x] One place in the compositor says which toolkit a window belongs to and its preset, without a list of app names; an unknown one gets no correction, and that is said in the README
-- [ ] Headless checks: a glide in each toolkit's window follows ours and adds none of its own, a touch stops it, a key press ends it, and each toolkit's distance is within 5% of ours where it has one factor (Qt Widgets and GTK 3 as close as measured)
-- [ ] Our own apps scroll and glide exactly as before, by the checks that exist
+- [x] Headless checks: a glide in each toolkit's window follows ours and adds none of its own, a touch stops it, a key press ends it, and each toolkit's distance is within 5% of ours where it has one factor (Qt Widgets and GTK 3 as close as measured)
+- [x] Our own apps scroll and glide exactly as before, by the checks that exist
 - [ ] Tried on the laptop by the owner, and with one app installed from a store
 
 ## Log
@@ -85,3 +85,16 @@ The engine takes its input from one small type, so that our own reading of the t
 - 2026-12-23T16:35Z Waiting for both workflow runs on f352aa3d1, which the coordinator has started. Nothing is pushed meanwhile.
 - 2026-12-23T16:53Z Desktop run 51382604386 on f352aa3d1: green, the coordinator reads it. The framework's run on the same head is still going, so nothing is pushed yet.
   - Tonight's batch (main at 829a6291c) is merged on this machine and is being built and checked. One thing changed in it: main now keeps each client's process itself (T511), so the branch's own copy of that number is gone and the toolkit is read by main's.
+- 2026-12-23T17:00Z Tonight's batch is merged and committed (c7dcb22cd), not pushed: the framework's run on f352aa3d1 is still going.
+  - Checked on the merged tree: clippy clean, 258 unit tests, and 14 headless steps on both renderers, 667 lines, 0 failed.
+- 2026-12-23T17:05Z checked: Headless checks: a glide in each toolkit's window follows ours and adds none of its own, a touch stops it, a key press ends it, and each toolkit's distance is within 5% of ours where it has one factor (Qt Widgets and GTK 3 as close as measured)
+- 2026-12-23T17:05Z checked: Our own apps scroll and glide exactly as before, by the checks that exist
+- 2026-12-23T17:05Z The coordinator read both runs on f352aa3d1: desktop 51382604386 and the framework's 51382598022, 0 failed. In our own apps two resting fingers stop a glide within 2 frames, one leaves it going, and a short flick goes as far as before.
+  - Pushed with tonight's main merged: c7dcb22cd. The coordinator lands it with the next joint tree. Left: the laptop.
+- 2026-12-23T17:18Z A program with GTK 3 only for its title bar was taken for a GTK 3 app: SDL's programs load libdecor, which maps it (seen in ScummVM's list by the agent of T876). Its scroll would have been divided by 3.4 to 7.9.
+  - GTK 3 no longer counts beside libdecor or SDL: such a program is unknown and its scroll is sent as it is. 18a3ac1a3, one commit on c7dcb22cd, for the next joint tree.
+  - Checked: clippy clean, 259 unit tests with a new one for this, and the scrolling and toolkits steps on both renderers, 145 lines, 0 failed. No SDL program was scrolled.
+- 2026-12-23T17:22Z Correction: the framework's run 51382598022 has not ended. Its arm64 and macOS jobs are green and were read by the coordinator; four x86_64 jobs (behaviour 1 to 3, unit-pictures) began at 17:10 UTC and still go. I wait for them.
+- 2026-12-23T17:26Z The framework's run 51382598022 has ended: 0 failed, x86_64 included (3,845 lines passed there, read line by line).
+  - On x86_64 the touchpad's own parts (hold, flick, scroll-points) were not judged: that run builds our compositor for arm64 only. So "our own apps glide as before" is shown on arm64, and on x86_64 by nothing yet.
+- 2026-12-23T18:08Z Landed on main in 171946f81's train. What the open items name is left.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T16:49Z
+updated: 2026-12-23T17:54Z
 ---
 
 ## Goal
@@ -192,3 +192,13 @@ Lean: 1
   - Two more windows keep the keyboard, agreed with the coordinator: one of the app that was just pressed, and one that follows a window that went with the keyboard (a splash screen).
   - Found by reading and closed: a window nobody asked for could get the keyboard as a dialog over it closed. The keyboard now goes to a window the person has been in.
   - Kit run 51379201003: four of six parts green, the last two not known, GitHub refuses calls for now.
+- 2026-12-23T17:12Z Head bb49a9b57 (main 829a6291 merged, T627's wait in it).
+  - A hosted runner compiled it (gh-51387918983, on 510859df4): clippy clean, 249 unit tests pass, and the 20 steps that had not run under the rule pass on both renderers.
+  - Three cases of the activation step failed there, the same on both renderers, all three the check's own mistakes: a press beside the panel it meant, and a window mapped again expected under its old app id. Mended in bb49a9b57, running now with 30 ways to break the rule.
+  - The strip shows the mark on both renderers (session-start.*.unasked in kit run 51379201003); its picture was not kept by the workflow, and is from the next run on.
+- 2026-12-23T17:54Z Landing 2, after an outside reading (one reader, functional; eight points, ruled on by the coordinator). Head 372c1e9d2.
+  - Repaired: a window is marked only when nothing is left that could still say the person asked for it, decided in one place. The 10 s after a closed window start with the last one that went, and that turn is used only as the keyboard is given.
+  - Said plainly: a press that was typing counts only while its app has the keyboard.
+  - On dbb3d03e5 (gh-51395155442, gh-51395169296): the activation step passes on both renderers, 151 PASS each; clippy clean, 249 unit tests. 37 of 38 ways to break the rule are caught; the last changes nothing that can be seen, as each turn of the loop ends with the same step.
+  - The strip's picture is seen on both renderers: 'Asking for attention' and the app's id, in plain text at its right end.
+  - Two of the framework's checks failed with this compositor and are mended, not yet run: one opened its app through a proxy, one pressed a window where it is now covered. All 24 parts that use the compositor are running.
