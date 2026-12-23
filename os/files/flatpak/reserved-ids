@@ -1,0 +1,11 @@
+rouge-reserved-ids 1
+# The ids kept for the apps this image carries itself (task T527,
+# os/docs/apps.md): one name a line, which stands for itself and every name
+# under it. Our Flatpak (patch 0007) starts and installs an app, a platform
+# or an extension under one of them from the image's own installation,
+# /usr/share/rouge/flatpak/core, and from nowhere else. When this file
+# cannot be read, that holds for every id. Checked by
+# os/tools/flatpak-ceiling-lint reserved.
+
+# Ours (D227).
+com.rougeos

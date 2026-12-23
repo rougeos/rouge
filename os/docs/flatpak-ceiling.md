@@ -151,12 +151,19 @@ How each is applied:
   is above or under, a name some other program answers on this OS: the
   portals (`org.freedesktop.portal.`, `org.freedesktop.impl.portal.`),
   `org.freedesktop.Flatpak`, `org.freedesktop.DBus`,
-  `org.freedesktop.systemd1`, `org.freedesktop.login1`, `org.a11y.`, and
+  `org.freedesktop.systemd1`, `org.freedesktop.login1`, `org.a11y.`,
   every name the ceiling lists as `see`, `talk`, `portal` or
-  `portal-service`. Such an app does not own its id unless an `own` line
-  of the ceiling or of its grant file covers it; it keeps its own MPRIS
-  name. None of the 4,224 apps of Flathub's metadata read for the audit
-  has such an id.
+  `portal-service`, and (patch 0007) every name with a service file in
+  the image's `/usr/share/dbus-1/services`. Such an app does not own its
+  id unless an `own` line of the ceiling or of its grant file covers it;
+  it keeps its own MPRIS name. None of the 4,224 apps of Flathub's
+  metadata read for the audit has such an id.
+- The D-Bus service files an app exports (patch 0007): only those for a
+  name that the app may own here, by the ceiling, its grant file and the
+  rule above. This is settled when a build of the app is put in place: a
+  grant given or withdrawn later counts from the app's next build, or
+  from `flatpak install --reinstall` (tried; `flatpak update` with
+  nothing new, `flatpak repair` and a start change nothing).
 - Media players ([D408](../../decisions/D408-player-names-an-app-declares.md)):
   the line `own org.mpris.MediaPlayer2.*` lets an app own the player
   names its package declares outside its id, as 126 apps on Flathub do:

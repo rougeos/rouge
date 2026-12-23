@@ -25,6 +25,8 @@
 #   lacks, when their session starts (enabled by rouge/presets.bst). Our own
 #   sources, which carry no key, are added and kept checked by it too
 #   (T245, os/docs/app-delivery.md).
+# - The ids only the image's own apps may use (T527, os/docs/apps.md), read
+#   by our Flatpak's patch 0007.
 kind: manual
 
 sources:
@@ -62,6 +64,7 @@ config:
 
   install-commands:
   - install -Dm644 global-override "%{install-root}%{datadir}/rouge/flatpak/overrides/global"
+  - install -Dm644 reserved-ids "%{install-root}%{datadir}/rouge/flatpak/reserved-ids"
   - install -Dm644 rouge-flatpak.conf "%{install-root}%{indep-libdir}/tmpfiles.d/rouge-flatpak.conf"
   - install -Dm644 /flathub%{sysconfdir}/flatpak/remotes.d/flathub.flatpakrepo "%{install-root}%{datadir}/rouge/flatpak/remotes/flathub.flatpakrepo"
   # Our own sources, described with no key (D406): none yet, as they have no

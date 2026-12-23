@@ -87,6 +87,20 @@ A Flatpak's files are in `~/apps/<id>/` (T756; `FLATPAK_APP_DATA_DIR=~/apps/{id}
 - **An app that its maker renamed.** At the first start under the new id, Flatpak moves the old folder to the new name, `app.toml` included, and leaves a link at the old one. It does so only if the new folder does not exist yet. So the store must not write `app.toml` in the new folder before that start: the app would begin with no data of its own.
 - **A test account from before this change** starts its Flatpaks afresh. Their old files stay in `~/apps/<id>/data/` under `data/`, `config/`, `cache/` and `.local/`, and may be deleted by hand. Nothing moves them. Files' database does not move.
 
+## The ids kept for the image's own apps
+
+An app installed as a Flatpak cannot take an id of ours (T527, D227). The list is `/usr/share/rouge/flatpak/reserved-ids` (`os/files/flatpak/reserved-ids`), in every image: one name a line, today `com.rougeos`, which stands for itself and every name under it. Our Flatpak holds to it (`os/patches/flatpak/0007`).
+
+- **Where they come from.** An app, a platform or an extension under such an id is started only from the Flatpak installation the image carries, `/usr/share/rouge/flatpak/core`. That path is compiled in: no variable and no file in `/etc/flatpak/installations.d` moves it. The image has no such installation yet (T515), so today nothing under `com.rougeos` runs as a Flatpak.
+- **With what.** The app's platform, and the extensions of both, are looked for in that installation alone. `--app-path`, `--app-fd`, `--usr-path`, `--usr-fd` and the portal's forms of them are refused; an empty `/app` is allowed.
+- **Installing.** Nothing under such an id is installed or updated anywhere else, and it is refused before it is downloaded.
+- **What the person reads.** "com.rougeos.Notes is part of the system, and this is another copy of it, which was not started. The other copy is removed at the next sign-in." The step at sign-in that removes it is T515's, and is not built yet.
+- **If the list cannot be read,** every id counts as kept, so that only the image's apps start. It is read as strictly as the ceiling ([flatpak-ceiling.md](flatpak-ceiling.md), "The files"), and a list with no name in it is a fault. `os/tools/flatpak-ceiling-lint reserved` checks it in each image.
+- **A developer.** `kit-react dev` is no Flatpak and does not change. A packaged build of one of our apps needs an id outside `com.rougeos`.
+- **A test** that installs an app of ours puts another list over the image's with a bind mount, as root (`os/tests/app-delivery-guest.py`). Test `F14` of `os/tests/accounts.py` checks the rule, with a stand-in for the image's installation.
+
+What the compositor and our services may rely on, and what they may not, is in [service.md](service.md), "An app of ours, by its id".
+
 ## The list of system apps
 
 `/usr/lib/rouge/system-apps.list` (`os/elements/apps/system-apps.bst`): one app id a line, `#` comments. These are our own system apps (D85's refinement, spec 32 section 3.1): apps of the image that may run with no window and no status icon, and are left out of the list of what runs in the background. It holds Files alone (D225, point 2); another app goes on it only by name, on the owner's word.

@@ -9,9 +9,11 @@
 # only its own folders of apps/<id>, with cache and tmp as subvolumes that
 # a snapshot leaves out (os/docs/apps.md, task T756); 0006, what an app
 # would get here, told before it is installed (os/docs/flatpak-ceiling.md,
-# task T782). Replaces freedesktop-sdk's components/flatpak.bst in the image; nothing of ours or of the image's
-# other freedesktop-sdk elements depends on that one (its portal frontend
-# comes from rouge/xdg-desktop-portal.bst).
+# task T782); 0007, the ids kept for the image's own apps, and the D-Bus
+# service files an app may export (os/docs/apps.md, task T527). Replaces
+# freedesktop-sdk's components/flatpak.bst in the image; nothing of ours or
+# of the image's other freedesktop-sdk elements depends on that one (its
+# portal frontend comes from rouge/xdg-desktop-portal.bst).
 #
 # Adapted from freedesktop-sdk elements/components/flatpak.bst at tag
 # freedesktop-sdk-26.08.6 (MIT License, Copyright the Freedesktop-SDK

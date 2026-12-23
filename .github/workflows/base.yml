@@ -1784,13 +1784,14 @@ jobs:
     # The TEST image carries one, whose OPEN-ANY, #open and #yes lines are
     # reported; a product image carries none (no app is granted anything)
     # or one with none of them and no raw bus socket. On both, the folders
-    # above the ceiling and the grants' folders are root's alone.
+    # above the ceiling and the grants' folders are root's alone, and the ids
+    # kept for the image's own apps (task T527) are listed, ours among them.
     - name: Flatpak ceiling of each image
       run: |
         for v in $PRODUCTS rouge-test; do
           kind=product; [ "$v" = rouge-test ] && kind=test
           sudo podman run --rm -v "$PWD/os/tools/flatpak-ceiling-lint:/tmp/flatpak-ceiling-lint:ro" localhost/$v:${{ matrix.arch }} \
-            sh -c "if [ -e /usr/share/rouge/flatpak/ceiling ]; then /usr/bin/python3 -I /tmp/flatpak-ceiling-lint $kind /usr/share/rouge/flatpak/ceiling; else /usr/bin/python3 -I /tmp/flatpak-ceiling-lint $kind --absent; fi && /usr/bin/python3 -I /tmp/flatpak-ceiling-lint folders /" \
+            sh -c "if [ -e /usr/share/rouge/flatpak/ceiling ]; then /usr/bin/python3 -I /tmp/flatpak-ceiling-lint $kind /usr/share/rouge/flatpak/ceiling; else /usr/bin/python3 -I /tmp/flatpak-ceiling-lint $kind --absent; fi && /usr/bin/python3 -I /tmp/flatpak-ceiling-lint folders / && /usr/bin/python3 -I /tmp/flatpak-ceiling-lint reserved /usr/share/rouge/flatpak/reserved-ids" \
             2>&1 | sed "s/^/$v: /" | tee -a out/image-${{ matrix.arch }}.txt
           [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: its Flatpak ceiling is not what a $kind image carries" >&2; exit 1; }
         done

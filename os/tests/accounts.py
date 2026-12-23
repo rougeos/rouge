@@ -1660,6 +1660,87 @@ def judge_would_get(lo):
     }
 
 
+def judge_kept(ke):
+    """F14's verdicts, by name, from what flatpak-guest.py kept() saw."""
+    kept, refused = "com.rougeos.test.Kept", "is refused: only the system's own apps can be used"
+    stranger = "its name is one that is kept for the system's own apps, and it is not one of them"
+    other_copy = f"{kept} is part of the system, and this is another copy of it, which was not started"
+
+    def who(*path):
+        """Where each part came from, in KEPT_WHO's order; None if the start failed."""
+        v = ke
+        for p in path:
+            v = (v or {}).get(p)
+        found = dict(l.split("=", 1) for l in (v or {}).get("out", "").splitlines() if re.match(r"/(app|usr)(/plug)?=", l))
+        return tuple(found.get(k) for k in ("/app", "/usr", "/app/plug", "/usr/plug")) if (v or {}).get("rc") == 0 else None
+
+    def no(text, *path):
+        """It did not start, and said this."""
+        v = ke
+        for p in path:
+            v = (v or {}).get(p)
+        return (v or {}).get("rc") not in (0, None) and text in v["out"] and "=" not in v["out"]
+    account, plain = ("account",) * 4, ("image", "image", "none", "none")
+    # None of the app's own files is there, and the platform and its files are the image's.
+    empty = ("none", "image", "none", "none")
+    installs = ke.get("install") or {}
+    unread = ke.get("unreadable") or {}
+    return {
+        "the image's list": re.fullmatch(r"root 644\nrouge-reserved-ids 1\n+com\.rougeos", ke.get("list", "")) is not None,
+        "none is installed": ke.get("bundle") == 0 and len(installs) == 4 and all(
+            rc != 0 and "cannot be installed: " + stranger in out for rc, out in installs.values())
+            and ke.get("installed") == [] and ke.get("remotes_kept") is True,
+        "under another list all three go in and run": (
+            (ke.get("mount") or [1])[0] == 0 and list((ke.get("let_in") or {}).values()) == [0] * 4
+            and who("before", "app") == account and who("before", "platform")[1:2] == ("account",)
+            and (ke.get("before") or {}).get("portal") is True and ke["before"]["library"]["started"] is True),
+        "none starts": no(f"{kept} was not started: " + stranger, "start", "app") and no(stranger, "start", "platform"),
+        "not by the library": (ke.get("start") or {}).get("library", {}).get("started") is False
+                              and stranger in ke["start"]["library"]["out"],
+        "not by the portal": ke.get("portal") == {"running": True, "spawned": False},
+        "not with a grant": no(stranger, "start", "granted"),
+        "an app of another name starts": who("start", "other") is not None,
+        "none is updated": ke.get("newer") == 0 and (ke.get("update") or [0])[0] != 0
+                           and stranger in ke["update"][1] and ke.get("update_kept") is True,
+        "the image's starts beside an account's copy, which does not": (
+            (ke.get("image_install") or [1])[0] == 0 and no(other_copy, "both", "account") and who("both", "image") == plain),
+        "no other folder takes a place": all(no("runs only with its own files", "folders", k) for k in ("app", "usr"))
+                                         and who("folders", "empty") == empty,
+        "no variable moves the image's folder": all(no(other_copy, "moved", k) for k in ("installations", "system")),
+        "the image's takes nothing of the account's": (
+            who("image", "app") == plain
+            and {"org.rouge.Test.Platform", "org.rouge.Test.Platform.Plug", f"{kept}.Plug"} <= set((ke.get("image") or {}).get("account_has", []))),
+        "its sub-sandbox starts": (ke.get("image") or {}).get("portal") is True,
+        "it takes the image's extensions": ke.get("image_extensions") == 0 and who("image", "with_extensions") == ("image",) * 4,
+        "no list, no app but the image's": len(unread) == 7 and all(
+            no(refused, "unreadable", k, "other") and unread[k]["image"] == ["/app=image"] for k in unread)
+            and (ke.get("unreadable_install") or [0])[0] != 0 and refused in ke["unreadable_install"][1],
+        "no platform of the image's, no start": no("uses only what the system carries", "image", "no_platform"),
+        "nothing is left": ke.get("left") == [] and (ke.get("umount") or [1])[0] == 0,
+    }
+
+
+def judge_service_files(sf):
+    """F15's verdicts, by name, from what flatpak-guest.py service_files() saw."""
+    names, granted, pac, obex = "org.rouge.Test.Names", "org.rouge.FgGranted", "org.gtk.GLib.PACRunner", "org.bluez.obex"
+    own = [f"{names}", f"{names}.Under", "org.mpris.MediaPlayer2.FgNames"]
+    calls = sf.get("calls") or {}
+
+    def started(name):
+        return (calls.get(name) or {}).get("started")
+    return {
+        "the image has the two services": sf.get("image_has") == [True, True],
+        "both apps are installed": (sf.get("install") or [1])[0] == 0,
+        "exported: the names it may own": sf.get("exported") == sorted(own),
+        "a call to one starts the app": started(names) == [names] and started(f"{names}.Under") == [f"{names}.Under"],
+        "the image's service answers its name": ((calls.get(pac) or {}).get("exe") or "").endswith("/glib-pacrunner") and started(pac) == [],
+        "an app with a service's name for its id is not started for it": started(obex) == [],
+        "a grant counts at the next install": sf.get("granted_only") == sorted(own) and (sf.get("reinstall") or [1])[0] == 0
+                                              and sf.get("granted") == sorted([*own, granted]) and started(granted) == [granted],
+        "nothing is left": sf.get("left") == [],
+    }
+
+
 def judge_folders(fo, h):
     """F12's verdicts, by name, from what flatpak-guest.py folders() saw."""
     def out(k):
@@ -2007,6 +2088,31 @@ def part_fp():
            f"escaped: {escaped}; reader {reader_ok}; network allowed {net_ok}; finer grants {given_ok}; "
            f"all devices as dri {dri_ok}; the TEST list's MPRIS names {image_ok}; review 1 as before: {review_before}\n"
            + json.dumps(ce, indent=1)[:9000])
+
+    # F14: the ids kept for the image's own apps (patch 0007).
+    ke = r.get("kept", {})
+    f14 = judge_kept(ke)
+    record("F14", "An id kept for the image's own apps is started and installed from the image's own installation only",
+           "an app (from its source, or from a file), a platform and an extension under com.rougeos cannot be installed "
+           "in an account, and leave nothing there. Three that came in under another list do not start: by the command, by Flatpak's library, by the "
+           "Flatpak portal (asked by a copy that was running), or with a grant file; none is updated; and an app of "
+           "another name starts as before. With a stand-in for the image's installation at its path, the image's app "
+           "starts while an account's copy beside it is refused as another copy of it; it takes its platform and the "
+           "extensions of both from there and none of the account's, by markers in the files of each; another folder "
+           "for /app or /usr is refused, and no variable makes the account's folder the image's; its sub-sandbox "
+           "starts. With a list that is missing, empty, a link, its group's to write, or wrong in one of three ways, "
+           "the image's app starts and no other starts or is installed",
+           all(v is True for v in f14.values()), ", ".join(f"{k}: {v}" for k, v in f14.items()) + "\n" + json.dumps(ke, indent=1)[:9000])
+
+    # F15: the names of an app's D-Bus service files (patch 0007).
+    sf = r.get("service_files", {})
+    f15 = judge_service_files(sf)
+    record("F15", "An app's D-Bus service files are exported for the names it may own here",
+           "of five service files, the three for the app's id, a name under it and a player's name that the ceiling lets "
+           "it own are exported, and a call to the first two starts the app; the image's own service answers its name as "
+           "before, and no app is started for it, whether an app declares that name or has it for its id. A name that a "
+           "grant file gives is exported when the app is installed again",
+           all(v is True for v in f15.values()), ", ".join(f"{k}: {v}" for k, v in f15.items()) + "\n" + json.dumps(sf, indent=1)[:9000])
 
     # F12: each app's folders (patch 0005).
     fo = r.get("folders", {})

@@ -11,8 +11,8 @@ source whose key is in the image only (os/docs/app-delivery.md).
 REPO is the repository os/elements/delivery/repo.bst makes, PUBLISH is
 os/tools/app-publish. The last line of each is JSON: {"checks": {name: bool},
 "evidence": text}. Nothing is written to the image: the folder of trusted keys
-and the folder of our sources, both empty in it, are stood in for with bind
-mounts. The two keys are made here and end with the machine. The disk
+and the folder of our sources, both empty in it, and the list of the ids kept
+for the image's own apps are stood in for with bind mounts. The two keys are made here and end with the machine. The disk
 is mounted at /run/apprepo, writable, and what is written to it is thrown away.
 """
 import json
@@ -31,6 +31,7 @@ URL = f"http://127.0.0.1:{PORT}/"
 APP = "com.rougeos.TestSample"
 KEYS = "/usr/share/ostree/trusted.gpg.d"
 SOURCES = "/usr/share/rouge/flatpak/sources"
+RESERVED = "/usr/share/rouge/flatpak/reserved-ids"
 UNIT = "rouge-flatpak-remotes.service"
 SCRIPT = "/usr/libexec/rouge/flatpak-remotes"
 STATE, SERVED = f"{WORK}/state", f"{WORK}/served"
@@ -218,6 +219,10 @@ def setup(repo, tool):
     trust("a")
     open(f"{WORK}/sources/{NAME}.source", "w").write(f"url={URL}\ntitle=Test source\n")
     sh(f"mount --bind {WORK}/trusted {KEYS} && mount --bind {WORK}/sources {SOURCES}", check=True)
+    # The TEST app has an id of ours, which only the image's own copy may have
+    # (T527, F14): a list with another name stands in for the image's.
+    sh(f"printf 'rouge-reserved-ids 1\\norg.rouge.DlNobody\\n' > {WORK}/reserved-ids && chmod 644 {WORK}/reserved-ids && "
+       f"mount --bind {WORK}/reserved-ids {RESERVED}", check=True)
     sh(f"cp -a {repo} {WORK}/built", check=True)
     _, refs = sh(f"ostree --repo={WORK}/built refs", check=True)
     framework = next(r for r in refs.splitlines() if r.startswith("runtime/"))

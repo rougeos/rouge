@@ -137,6 +137,19 @@ What it **cannot** tell, and what you must therefore never build on:
 
 Test 8 of the crate's table below is that case; `SV4` in the skeleton's test shows it on a running image.
 
+### An app of ours, by its id
+
+Some ids are kept for the apps this image carries itself: `com.rougeos` and every name under it, listed in `/usr/share/rouge/flatpak/reserved-ids` ([apps.md](apps.md), "The ids kept for the image's own apps"; T527).
+
+**What the compositor (T609) and our services may rely on:** when our Flatpak names an app, by its scope or as `org.flatpak` on the Wayland connection, and the id is on the list, then the app, its platform and its extensions were this image's files when it started.
+
+- It does **not** say that the app still behaves. It may have read something hostile.
+- It does **not** hold against the person's own programs outside a sandbox, which can claim any id (D183). Never give an id what the person is refused.
+- An id that is not on the list proves nothing. If the list cannot be read, nobody is ours.
+- The compositor must always offer the security protocol: without it, Flatpak uses the plain connection (read, `flatpak-run-wayland.c`).
+
+A program that reads the list itself reads it as Flatpak does (`reserved_ids_match` in `os/patches/flatpak/0007-ids-kept-for-the-image.patch`): the header line, one name a line, a name stands for itself and for what follows it after a dot, and any fault means that the list cannot be read.
+
 ## State and secrets
 
 On Rouge, `/var` and `/etc` are in memory and are new at every start. The machine area, `/var/lib/rouge/area`, is the persistent place for the machine: an encrypted image opened with a key only this machine's TPM computes (spec 04 sections 1.3 and 3.6).

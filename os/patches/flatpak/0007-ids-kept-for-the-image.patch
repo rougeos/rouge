@@ -1,0 +1,852 @@
+Subject: Keep the image's ids for the image's own apps
+
+The image lists the ids kept for the apps it carries
+(/usr/share/rouge/flatpak/reserved-ids: a name stands for itself and for
+every name under it). An app, a runtime or an extension under one of them
+is used from the image's own installation, /usr/share/rouge/flatpak/core,
+and from nowhere else:
+
+- a start (command, library or portal) uses the image's deployment and
+  refuses another, with the runtime and the extensions of both looked for
+  in that installation alone, and no other folder for /app or /usr;
+- a pull and a deploy into any other installation are refused;
+- the list is read as the ceiling is (0003). If it cannot be, or holds no
+  name, every id counts as kept, and so only the image's apps start.
+
+An app exports the D-Bus service files of the names it may own here: what
+it declares, after the ceiling and its grants, when it is deployed. An app
+whose id is, is above or is under the name of a session service of the
+image does not own its id by itself, as 0003 has it for the names it lists.
+
+The path of the list and of the installation are compiled in. Against
+Flatpak 1.18.6, after 0006.
+
+diff --git a/app/flatpak-builtins-build.c b/app/flatpak-builtins-build.c
+index 01fcb48..f170d3c 100644
+--- a/app/flatpak-builtins-build.c
++++ b/app/flatpak-builtins-build.c
+@@ -589,14 +589,14 @@ flatpak_builtin_build (int argc, char **argv, GCancellable *cancellable, GError
+       g_autoptr(FlatpakDecomposed) fake_ref =
+         flatpak_decomposed_new_from_parts (FLATPAK_KINDS_APP, id, arch, "nobranch", NULL);
+       if (fake_ref != NULL &&
+-          !flatpak_run_add_extension_args (bwrap, metakey, fake_ref, FALSE, "/app",
++          !flatpak_run_add_extension_args (bwrap, NULL, metakey, fake_ref, FALSE, "/app",
+                                            &app_extensions, &app_ld_path,
+                                            cancellable, error))
+         return FALSE;
+     }
+ 
+   if (!custom_usr &&
+-      !flatpak_run_add_extension_args (bwrap, runtime_metakey, runtime_ref, FALSE, "/usr",
++      !flatpak_run_add_extension_args (bwrap, NULL, runtime_metakey, runtime_ref, FALSE, "/usr",
+                                        &runtime_extensions, &runtime_ld_path,
+                                        cancellable, error))
+     return FALSE;
+diff --git a/common/flatpak-context-private.h b/common/flatpak-context-private.h
+index b6b5a67..1480d67 100644
+--- a/common/flatpak-context-private.h
++++ b/common/flatpak-context-private.h
+@@ -223,6 +223,10 @@ void            flatpak_context_apply_ceiling (FlatpakContext *context,
+ 
+ G_DEFINE_AUTOPTR_CLEANUP_FUNC (FlatpakCeiling, flatpak_ceiling_free)
+ 
++/* The ids kept for what the image itself carries (Rouge). */
++gboolean        flatpak_id_is_reserved        (const char     *id,
++                                               char          **list_error_out);
++
+ GFile *flatpak_get_user_base_dir_location (void);
+ GFile *flatpak_get_data_dir (const char *app_id);
+ GFile *flatpak_get_data_dirs_parent (void);
+diff --git a/common/flatpak-context.c b/common/flatpak-context.c
+index da86767..4910b1a 100644
+--- a/common/flatpak-context.c
++++ b/common/flatpak-context.c
+@@ -4596,7 +4596,10 @@ flatpak_context_get_allowed_exports (FlatpakContext *context,
+   g_autoptr(GPtrArray) allowed_prefixes = g_ptr_array_new_with_free_func (g_free);
+   gboolean require_exact_match = FALSE;
+ 
+-  g_ptr_array_add (allowed_prefixes, g_strdup_printf ("%s.*", app_id));
++  /* A service file is a bus name: the app's id, if it may own it here */
++  if (strcmp (source_path, "share/dbus-1/services") != 0 ||
++      !context->ceiling_applied || context->ceiling_implicit_own)
++    g_ptr_array_add (allowed_prefixes, g_strdup_printf ("%s.*", app_id));
+ 
+   if (strcmp (source_path, "share/applications") == 0)
+     {
+@@ -4766,6 +4769,13 @@ flatpak_context_compute_allowed_features (FlatpakContext                   *cont
+ #define CEILING_OPEN_ANY "OPEN-ANY"
+ #define CEILING_MAX_SIZE (1024 * 1024)
+ 
++/* The ids the image keeps for what it carries itself (Rouge): one namespace
++ * a line, which stands for itself and every name under it. */
++#define RESERVED_IDS_FILE "/usr/share/rouge/flatpak/reserved-ids"
++#define RESERVED_IDS_HEADER "rouge-reserved-ids 1"
++/* The names the image's own programs are started for on the session bus. */
++#define IMAGE_SESSION_SERVICES_DIR "/usr/share/dbus-1/services"
++
+ typedef enum {
+   CEILING_SHARED, CEILING_SOCKET, CEILING_DEVICE, CEILING_FEATURE,
+   CEILING_FILESYSTEM, CEILING_SEE, CEILING_TALK, CEILING_OWN,
+@@ -4958,23 +4968,35 @@ ceiling_add_value (FlatpakCeiling *ceiling, CeilingKind kind, const char *value,
+   return TRUE;
+ }
+ 
+-static gboolean
+-ceiling_parse (FlatpakCeiling *ceiling, const char *data, gsize len,
+-               const char *header, gboolean allow_open_any, GError **error)
++/* The lines of a file of ours, its header checked. */
++static GStrv
++ceiling_split_lines (const char *data, gsize len, const char *header, GError **error)
+ {
+   g_auto(GStrv) lines = NULL;
+-  guint n;
+ 
+   if (len == 0 || data[len - 1] != '\n')
+-    return glnx_throw (error, "does not end with a newline");
++    return glnx_null_throw (error, "does not end with a newline");
+   if (memchr (data, '\0', len) != NULL)
+-    return glnx_throw (error, "holds a NUL byte");
++    return glnx_null_throw (error, "holds a NUL byte");
+ 
+   lines = g_strsplit (data, "\n", -1);
+-  n = g_strv_length (lines) - 1; /* the last is what follows the final newline */
+-
+   if (strcmp (lines[0], header) != 0)
+-    return glnx_throw (error, "line 1 is not \"%s\"", header);
++    return glnx_null_throw (error, "line 1 is not \"%s\"", header);
++
++  return g_steal_pointer (&lines);
++}
++
++static gboolean
++ceiling_parse (FlatpakCeiling *ceiling, const char *data, gsize len,
++               const char *header, gboolean allow_open_any, GError **error)
++{
++  g_auto(GStrv) lines = NULL;
++  guint n;
++
++  lines = ceiling_split_lines (data, len, header, error);
++  if (lines == NULL)
++    return FALSE;
++  n = g_strv_length (lines) - 1; /* the last is what follows the final newline */
+ 
+   for (guint i = 1; i < n; i++)
+     {
+@@ -5048,17 +5070,20 @@ ceiling_check_owner (int fd, gboolean want_dir, GError **error)
+   return TRUE;
+ }
+ 
+-/* Reads PATH (relative to DIRFD) into the ceiling. With MISSING_OK, a file
+- * that does not exist adds nothing and is not an error. */
++/* Reads PATH (relative to DIRFD): a regular file that only root can have
++ * written. With MISSING_OK, a file that does not exist gives NULL and is not
++ * an error. */
+ static gboolean
+-ceiling_load_file (FlatpakCeiling *ceiling, int dirfd, const char *path, guint64 resolve,
+-                   const char *header, gboolean allow_open_any, gboolean missing_ok,
+-                   GError **error)
++ceiling_read_file (int dirfd, const char *path, guint64 resolve, gboolean missing_ok,
++                   char **data_out, gsize *len_out, GError **error)
+ {
+   glnx_autofd int fd = -1;
+   g_autofree char *data = NULL;
+   gsize len = 0;
+ 
++  *data_out = NULL;
++  *len_out = 0;
++
+   fd = ceiling_openat (dirfd, path, O_RDONLY, resolve);
+   if (fd < 0)
+     {
+@@ -5084,7 +5109,24 @@ ceiling_load_file (FlatpakCeiling *ceiling, int dirfd, const char *path, guint64
+     return glnx_throw (error, "%s: larger than %d bytes", path, CEILING_MAX_SIZE);
+   data[len] = '\0';
+ 
+-  if (!ceiling_parse (ceiling, data, len, header, allow_open_any, error))
++  *data_out = g_steal_pointer (&data);
++  *len_out = len;
++  return TRUE;
++}
++
++/* Reads PATH (relative to DIRFD) into the ceiling. */
++static gboolean
++ceiling_load_file (FlatpakCeiling *ceiling, int dirfd, const char *path, guint64 resolve,
++                   const char *header, gboolean allow_open_any, gboolean missing_ok,
++                   GError **error)
++{
++  g_autofree char *data = NULL;
++  gsize len = 0;
++
++  if (!ceiling_read_file (dirfd, path, resolve, missing_ok, &data, &len, error))
++    return FALSE;
++
++  if (data != NULL && !ceiling_parse (ceiling, data, len, header, allow_open_any, error))
+     return glnx_prefix_error (error, "%s", path);
+ 
+   return TRUE;
+@@ -5140,6 +5182,60 @@ flatpak_ceiling_load (const char *app_id)
+   return ceiling;
+ }
+ 
++static gboolean
++reserved_ids_match (const char *id, gboolean *match_out, GError **error)
++{
++  g_autofree char *data = NULL;
++  g_auto(GStrv) lines = NULL;
++  gsize len = 0;
++  guint n_names = 0;
++
++  *match_out = FALSE;
++
++  if (!ceiling_read_file (AT_FDCWD, RESERVED_IDS_FILE, 0, FALSE, &data, &len, error))
++    return FALSE;
++
++  lines = ceiling_split_lines (data, len, RESERVED_IDS_HEADER, error);
++  if (lines == NULL)
++    return glnx_prefix_error (error, "%s", RESERVED_IDS_FILE);
++
++  for (guint i = 1; lines[i] != NULL; i++)
++    {
++      const char *name = lines[i];
++      gsize l = strlen (name);
++
++      if (l == 0 || *name == '#')
++        continue;
++      if (!g_dbus_is_interface_name (name))
++        return glnx_throw (error, "%s: line %u: not a name such as org.example", RESERVED_IDS_FILE, i + 1);
++      n_names++;
++      if (strncmp (id, name, l) == 0 && (id[l] == '\0' || id[l] == '.'))
++        *match_out = TRUE;
++    }
++
++  if (n_names == 0)
++    return glnx_throw (error, "%s: holds no name", RESERVED_IDS_FILE);
++
++  return TRUE;
++}
++
++/* Whether ID is kept for what the image carries. The list is read as
++ * strictly as the ceiling; when it cannot be, every id is, and
++ * *list_error_out says why. */
++gboolean
++flatpak_id_is_reserved (const char *id, char **list_error_out)
++{
++  g_autoptr(GError) error = NULL;
++  gboolean match;
++
++  *list_error_out = NULL;
++  if (reserved_ids_match (id, &match, &error))
++    return match;
++
++  *list_error_out = g_strdup (error->message);
++  return TRUE;
++}
++
+ static void
+ ceiling_cap_permissions (FlatpakCeiling *ceiling, CeilingKind kind, GHashTable *permissions)
+ {
+@@ -5178,6 +5274,29 @@ ceiling_any_name_overlaps (FlatpakCeiling *ceiling, CeilingKind kind, const char
+   return FALSE;
+ }
+ 
++/* Whether a program of the image is started for a session bus name that
++ * overlaps NAME. */
++static gboolean
++ceiling_image_answers (const char *name)
++{
++  g_autoptr(GDir) dir = g_dir_open (IMAGE_SESSION_SERVICES_DIR, 0, NULL);
++  const char *file;
++
++  if (dir == NULL)
++    return TRUE;
++  while ((file = g_dir_read_name (dir)) != NULL)
++    {
++      g_autofree char *service = g_strdup (file);
++
++      if (!g_str_has_suffix (service, ".service"))
++        continue;
++      service[strlen (service) - strlen (".service")] = '\0';
++      if (ceiling_names_overlap (name, service))
++        return TRUE;
++    }
++  return FALSE;
++}
++
+ /* A bus name is covered by the same name in the ceiling, or by a wildcard
+  * of the ceiling's (org.example.*) that it falls under. */
+ static gboolean
+@@ -5337,7 +5456,8 @@ flatpak_context_apply_ceiling (FlatpakContext *context, FlatpakCeiling *ceiling)
+         if (ceiling_any_name_overlaps (ceiling, k, ceiling->app_id))
+           context->ceiling_implicit_own = FALSE;
+       if (ceiling_any_name_overlaps (ceiling, CEILING_PORTAL, ceiling->app_id) ||
+-          ceiling_any_name_overlaps (ceiling, CEILING_PORTAL_SERVICE, ceiling->app_id))
++          ceiling_any_name_overlaps (ceiling, CEILING_PORTAL_SERVICE, ceiling->app_id) ||
++          ceiling_image_answers (ceiling->app_id))
+         context->ceiling_implicit_own = FALSE;
+     }
+ 
+diff --git a/common/flatpak-dir-private.h b/common/flatpak-dir-private.h
+index 9c24a0a..d4ce412 100644
+--- a/common/flatpak-dir-private.h
++++ b/common/flatpak-dir-private.h
+@@ -455,6 +455,11 @@ FlatpakDir *          flatpak_dir_new                                       (GFi
+ FlatpakDir *          flatpak_dir_clone                                     (FlatpakDir                    *self);
+ FlatpakDir  *         flatpak_dir_get_user                                  (void);
+ FlatpakDir  *         flatpak_dir_get_system_default                        (void);
++FlatpakDir  *         flatpak_dir_get_image                                 (void);
++gboolean              flatpak_dir_fail_reserved                             (FlatpakDecomposed             *ref,
++                                                                             const char                    *list_error,
++                                                                             gboolean                       starting,
++                                                                             GError                       **error);
+ GPtrArray   *         flatpak_dir_get_system_list                           (GCancellable                  *cancellable,
+                                                                              GError                       **error);
+ FlatpakDir  *         flatpak_dir_get_system_by_id                          (const char                    *id,
+diff --git a/common/flatpak-dir-utils-private.h b/common/flatpak-dir-utils-private.h
+index 4516a88..8fc5d5b 100644
+--- a/common/flatpak-dir-utils-private.h
++++ b/common/flatpak-dir-utils-private.h
+@@ -79,6 +79,10 @@ char ** flatpak_list_unmaintained_refs (const char   *name_prefix,
+ GList *flatpak_list_extensions (GKeyFile   *metakey,
+                                 const char *arch,
+                                 const char *branch);
++GList *flatpak_list_extensions_in (GPtrArray  *dirs,
++                                   GKeyFile   *metakey,
++                                   const char *arch,
++                                   const char *branch);
+ 
+ void flatpak_log_dir_access (FlatpakDir *dir);
+ 
+diff --git a/common/flatpak-dir-utils.c b/common/flatpak-dir-utils.c
+index 807fbc5..db8ccec 100644
+--- a/common/flatpak-dir-utils.c
++++ b/common/flatpak-dir-utils.c
+@@ -26,37 +26,49 @@
+ #include "flatpak-utils-private.h"
+ #include "flatpak-utils-base-private.h"
+ 
+-char **
+-flatpak_list_deployed_refs (const char   *type,
+-                            const char   *name_prefix,
+-                            const char   *arch,
+-                            const char   *branch,
+-                            GCancellable *cancellable,
+-                            GError      **error)
++/* Every installation, the user's first. */
++static GPtrArray *
++all_dirs (GCancellable *cancellable,
++          GError      **error)
++{
++  g_autoptr(GPtrArray) dirs = flatpak_dir_get_system_list (cancellable, error);
++
++  if (dirs == NULL)
++    return NULL;
++
++  g_ptr_array_insert (dirs, 0, flatpak_dir_get_user ());
++  return g_steal_pointer (&dirs);
++}
++
++/* With DIRS NULL, in every installation. */
++static char **
++list_deployed_refs_in (GPtrArray    *dirs,
++                       const char   *type,
++                       const char   *name_prefix,
++                       const char   *arch,
++                       const char   *branch,
++                       GCancellable *cancellable,
++                       GError      **error)
+ {
+   gchar **ret = NULL;
+   g_autoptr(GPtrArray) names = NULL;
+   g_autoptr(GHashTable) hash = NULL;
+-  g_autoptr(FlatpakDir) user_dir = NULL;
+-  g_autoptr(GPtrArray) system_dirs = NULL;
++  g_autoptr(GPtrArray) every = NULL;
+   int i;
+ 
+   hash = g_hash_table_new_full ((GHashFunc)flatpak_decomposed_hash, (GEqualFunc)flatpak_decomposed_equal, (GDestroyNotify)flatpak_decomposed_unref, NULL);
+ 
+-  user_dir = flatpak_dir_get_user ();
+-  system_dirs = flatpak_dir_get_system_list (cancellable, error);
+-  if (system_dirs == NULL)
+-    goto out;
+-
+-  if (!flatpak_dir_collect_deployed_refs (user_dir, type, name_prefix,
+-                                          arch, branch, hash, cancellable,
+-                                          error))
+-    goto out;
++  if (dirs == NULL)
++    {
++      dirs = every = all_dirs (cancellable, error);
++      if (dirs == NULL)
++        goto out;
++    }
+ 
+-  for (i = 0; i < system_dirs->len; i++)
++  for (i = 0; i < dirs->len; i++)
+     {
+-      FlatpakDir *system_dir = g_ptr_array_index (system_dirs, i);
+-      if (!flatpak_dir_collect_deployed_refs (system_dir, type, name_prefix,
++      FlatpakDir *dir = g_ptr_array_index (dirs, i);
++      if (!flatpak_dir_collect_deployed_refs (dir, type, name_prefix,
+                                               arch, branch, hash, cancellable,
+                                               error))
+         goto out;
+@@ -79,6 +91,17 @@ out:
+   return ret;
+ }
+ 
++char **
++flatpak_list_deployed_refs (const char   *type,
++                            const char   *name_prefix,
++                            const char   *arch,
++                            const char   *branch,
++                            GCancellable *cancellable,
++                            GError      **error)
++{
++  return list_deployed_refs_in (NULL, type, name_prefix, arch, branch, cancellable, error);
++}
++
+ char **
+ flatpak_list_unmaintained_refs (const char   *name_prefix,
+                                 const char   *arch,
+@@ -132,34 +155,29 @@ flatpak_list_unmaintained_refs (const char   *name_prefix,
+   return ret;
+ }
+ 
+-GFile *
+-flatpak_find_deploy_dir_for_ref (FlatpakDecomposed *ref,
+-                                 FlatpakDir       **dir_out,
+-                                 GCancellable      *cancellable,
+-                                 GError           **error)
++/* With DIRS NULL, in every installation. */
++static GFile *
++find_deploy_dir_for_ref_in (GPtrArray         *dirs,
++                            FlatpakDecomposed *ref,
++                            FlatpakDir       **dir_out,
++                            GCancellable      *cancellable,
++                            GError           **error)
+ {
+-  g_autoptr(FlatpakDir) user_dir = NULL;
+-  g_autoptr(GPtrArray) system_dirs = NULL;
++  g_autoptr(GPtrArray) every = NULL;
+   FlatpakDir *dir = NULL;
+   g_autoptr(GFile) deploy = NULL;
+ 
+-  user_dir = flatpak_dir_get_user ();
+-  system_dirs = flatpak_dir_get_system_list (cancellable, error);
+-  if (system_dirs == NULL)
+-    return NULL;
++  if (dirs == NULL)
++    {
++      dirs = every = all_dirs (cancellable, error);
++      if (dirs == NULL)
++        return NULL;
++    }
+ 
+-  dir = user_dir;
+-  deploy = flatpak_dir_get_if_deployed (dir, ref, NULL, cancellable);
+-  if (deploy == NULL)
++  for (int i = 0; deploy == NULL && i < dirs->len; i++)
+     {
+-      int i;
+-      for (i = 0; deploy == NULL && i < system_dirs->len; i++)
+-        {
+-          dir = g_ptr_array_index (system_dirs, i);
+-          deploy = flatpak_dir_get_if_deployed (dir, ref, NULL, cancellable);
+-          if (deploy != NULL)
+-            break;
+-        }
++      dir = g_ptr_array_index (dirs, i);
++      deploy = flatpak_dir_get_if_deployed (dir, ref, NULL, cancellable);
+     }
+ 
+   if (deploy == NULL)
+@@ -173,6 +191,15 @@ flatpak_find_deploy_dir_for_ref (FlatpakDecomposed *ref,
+   return g_steal_pointer (&deploy);
+ }
+ 
++GFile *
++flatpak_find_deploy_dir_for_ref (FlatpakDecomposed *ref,
++                                 FlatpakDir       **dir_out,
++                                 GCancellable      *cancellable,
++                                 GError           **error)
++{
++  return find_deploy_dir_for_ref_in (NULL, ref, dir_out, cancellable, error);
++}
++
+ GFile *
+ flatpak_find_files_dir_for_ref (FlatpakDecomposed *ref,
+                                 GCancellable      *cancellable,
+@@ -410,7 +437,8 @@ relative_path_has_no_traversal (const char *path)
+ }
+ 
+ static GList *
+-add_extension (GKeyFile   *metakey,
++add_extension (GPtrArray  *dirs,
++               GKeyFile   *metakey,
+                const char *group,
+                const char *extension,
+                const char *arch,
+@@ -477,11 +505,12 @@ add_extension (GKeyFile   *metakey,
+   if (ref == NULL)
+     return res;
+ 
+-  files = flatpak_find_unmaintained_extension_dir_if_exists (extension, arch, branch, NULL);
++  if (dirs == NULL)
++    files = flatpak_find_unmaintained_extension_dir_if_exists (extension, arch, branch, NULL);
+ 
+   if (files == NULL)
+     {
+-      deploy_dir = flatpak_find_deploy_dir_for_ref (ref, &dir, NULL, NULL);
++      deploy_dir = find_deploy_dir_for_ref_in (dirs, ref, &dir, NULL, NULL);
+       if (deploy_dir)
+         files = g_file_get_child (deploy_dir, "files");
+     }
+@@ -508,8 +537,8 @@ add_extension (GKeyFile   *metakey,
+       g_auto(GStrv) unmaintained_refs = NULL;
+       int j;
+ 
+-      ids = flatpak_list_deployed_refs ("runtime", prefix, arch, branch,
+-                                        NULL, NULL);
++      ids = list_deployed_refs_in (dirs, "runtime", prefix, arch, branch,
++                                   NULL, NULL);
+       for (j = 0; ids != NULL && ids[j] != NULL; j++)
+         {
+           const char *id = ids[j];
+@@ -523,7 +552,7 @@ add_extension (GKeyFile   *metakey,
+           if (dir_ref == NULL)
+             continue;
+ 
+-          subdir_deploy_dir = flatpak_find_deploy_dir_for_ref (dir_ref, &subdir_dir, NULL, NULL);
++          subdir_deploy_dir = find_deploy_dir_for_ref_in (dirs, dir_ref, &subdir_dir, NULL, NULL);
+           if (subdir_deploy_dir)
+             subdir_files = g_file_get_child (subdir_deploy_dir, "files");
+ 
+@@ -538,8 +567,9 @@ add_extension (GKeyFile   *metakey,
+             }
+         }
+ 
+-      unmaintained_refs = flatpak_list_unmaintained_refs (prefix, arch, branch,
+-                                                          NULL, NULL);
++      if (dirs == NULL)
++        unmaintained_refs = flatpak_list_unmaintained_refs (prefix, arch, branch,
++                                                            NULL, NULL);
+       for (j = 0; unmaintained_refs != NULL && unmaintained_refs[j] != NULL; j++)
+         {
+           g_autofree char *extended_dir = g_build_filename (directory, unmaintained_refs[j] + strlen (prefix), NULL);
+@@ -568,6 +598,17 @@ GList *
+ flatpak_list_extensions (GKeyFile   *metakey,
+                          const char *arch,
+                          const char *default_branch)
++{
++  return flatpak_list_extensions_in (NULL, metakey, arch, default_branch);
++}
++
++/* Only what is deployed in DIRS; with DIRS NULL, in every installation, the
++ * unmaintained extensions included. */
++GList *
++flatpak_list_extensions_in (GPtrArray  *dirs,
++                            GKeyFile   *metakey,
++                            const char *arch,
++                            const char *default_branch)
+ {
+   g_auto(GStrv) groups = NULL;
+   int i, j;
+@@ -608,7 +649,7 @@ flatpak_list_extensions (GKeyFile   *metakey,
+             }
+ 
+           for (j = 0; branches[j] != NULL; j++)
+-            res = add_extension (metakey, groups[i], name, arch, branches[j], res);
++            res = add_extension (dirs, metakey, groups[i], name, arch, branches[j], res);
+         }
+     }
+ 
+diff --git a/common/flatpak-dir.c b/common/flatpak-dir.c
+index e2b9ff8..be0b672 100644
+--- a/common/flatpak-dir.c
++++ b/common/flatpak-dir.c
+@@ -100,6 +100,13 @@
+ 
+ #define FLATPAK_TRIGGERS_DIR "triggers"
+ 
++/* The installation the image carries (Rouge), verified with the rest of
++ * /usr: the only one that holds anything under the image's ids
++ * (flatpak_id_is_reserved). Its path is compiled in here, and never read
++ * from installations.d or the environment. */
++#define IMAGE_INSTALLATION_DIR "/usr/share/rouge/flatpak/core"
++#define IMAGE_INSTALLATION_ID "core"
++
+ #ifdef USE_SYSTEM_HELPER
+ /* This uses a weird Auto prefix to avoid conflicts with later added polkit types.
+  */
+@@ -119,6 +126,10 @@ static FlatpakOciRegistry *flatpak_dir_create_system_child_oci_registry (Flatpak
+                                                                          const char   *token,
+                                                                          GError      **error);
+ 
++static gboolean flatpak_dir_check_may_hold (FlatpakDir *self,
++                                            const char *ref_str,
++                                            GError    **error);
++
+ static OstreeRepo * flatpak_dir_create_child_repo (FlatpakDir   *self,
+                                                    GFile        *cache_dir,
+                                                    GLnxLockFile *file_lock,
+@@ -7250,6 +7261,11 @@ flatpak_dir_pull (FlatpakDir                           *self,
+   g_autofree char *name = NULL;
+   g_autofree char *current_checksum = NULL;
+ 
++  /* Refused before it is downloaded, and again where it would be put in
++   * place (flatpak_dir_deploy). */
++  if (!flatpak_dir_check_may_hold (self, ref, error))
++    return FALSE;
++
+   if (!flatpak_dir_ensure_repo (self, cancellable, error))
+     return FALSE;
+ 
+@@ -7498,6 +7514,9 @@ flatpak_dir_pull_untrusted_local (FlatpakDir          *self,
+   gboolean ret = FALSE;
+   g_autofree const char **ref_bindings = NULL;
+ 
++  if (!flatpak_dir_check_may_hold (self, ref, error))
++    return FALSE;
++
+   if (!flatpak_dir_ensure_repo (self, cancellable, error))
+     return FALSE;
+ 
+@@ -9115,6 +9134,7 @@ rewrite_export_dir (const char         *app,
+                   glnx_set_error_from_errno (error);
+                   goto out;
+                 }
++              continue;
+             }
+ 
+           if (g_str_has_suffix (dent->d_name, ".desktop") ||
+@@ -9180,10 +9200,16 @@ flatpak_rewrite_export_dir (const char         *app,
+                             GError            **error)
+ {
+   g_autoptr(FlatpakContext) context = flatpak_context_new ();
++  g_autoptr(FlatpakCeiling) ceiling = NULL;
+ 
+   if (!flatpak_context_load_metadata (context, metadata, error))
+     return FALSE;
+ 
++  /* A D-Bus service file is exported for a name that the app may own here:
++   * what it declares, after the ceiling and the app's grants. */
++  ceiling = flatpak_ceiling_load (app);
++  flatpak_context_apply_ceiling (context, ceiling);
++
+   if (!rewrite_export_dir (app, branch, arch, metadata, previous_ids, context,
+                            export_dfd, ".", "",
+                            cancellable, error))
+@@ -10101,6 +10127,9 @@ flatpak_dir_deploy (FlatpakDir          *self,
+   const char *flatpak;
+   g_auto(GLnxTmpDir) tmp_dir_handle = { 0, };
+ 
++  if (!flatpak_dir_check_may_hold (self, flatpak_decomposed_get_ref (ref), error))
++    return FALSE;
++
+   if (!flatpak_dir_ensure_repo (self, cancellable, error))
+     return FALSE;
+ 
+@@ -11782,6 +11811,9 @@ flatpak_dir_install_bundle (FlatpakDir         *self,
+   if (metadata == NULL)
+     return FALSE;
+ 
++  if (!flatpak_dir_check_may_hold (self, flatpak_decomposed_get_ref (ref), error))
++    return FALSE;
++
+   deploy_data = flatpak_dir_get_deploy_data (self, ref, FLATPAK_DEPLOY_VERSION_ANY, cancellable, NULL);
+   if (deploy_data != NULL)
+     {
+@@ -15539,6 +15571,73 @@ flatpak_dir_get_system_default (void)
+   return flatpak_dir_new_full (path, FALSE, extra_data);
+ }
+ 
++FlatpakDir *
++flatpak_dir_get_image (void)
++{
++  g_autoptr(GFile) path = g_file_new_for_path (IMAGE_INSTALLATION_DIR);
++  g_autoptr(DirExtraData) extra_data = dir_extra_data_new (IMAGE_INSTALLATION_ID, NULL, 0,
++                                                           FLATPAK_DIR_STORAGE_TYPE_DEFAULT);
++  return flatpak_dir_new_full (path, FALSE, extra_data);
++}
++
++/* Why REF, whose id is the image's, is refused: STARTING it, or putting it
++ * in an installation. LIST_ERROR is flatpak_id_is_reserved's. */
++gboolean
++flatpak_dir_fail_reserved (FlatpakDecomposed *ref,
++                           const char        *list_error,
++                           gboolean           starting,
++                           GError           **error)
++{
++  g_autofree char *id = flatpak_decomposed_dup_id (ref);
++  g_autofree char *in_image = g_build_filename (IMAGE_INSTALLATION_DIR,
++                                                flatpak_decomposed_get_kind_str (ref), id, NULL);
++
++  if (list_error != NULL)
++    return flatpak_fail_error (error, FLATPAK_ERROR_PERMISSION_DENIED,
++                               _("%s is refused: only the system's own apps can be used, because the list of "
++                                 "the names kept for them cannot be read (%s)"), id, list_error);
++
++  if (!g_file_test (in_image, G_FILE_TEST_IS_DIR))
++    {
++      if (starting)
++        return flatpak_fail_error (error, FLATPAK_ERROR_PERMISSION_DENIED,
++                                   _("%s was not started: its name is one that is kept for the system's own apps, "
++                                     "and it is not one of them. It is removed at the next sign-in."), id);
++      return flatpak_fail_error (error, FLATPAK_ERROR_PERMISSION_DENIED,
++                                 _("%s cannot be installed: its name is one that is kept for the system's own "
++                                   "apps, and it is not one of them"), id);
++    }
++
++  if (starting)
++    return flatpak_fail_error (error, FLATPAK_ERROR_PERMISSION_DENIED,
++                               _("%s is part of the system, and this is another copy of it, which was not started. "
++                                 "The other copy is removed at the next sign-in."), id);
++  return flatpak_fail_error (error, FLATPAK_ERROR_PERMISSION_DENIED,
++                             _("%s is part of the system: no other copy of it can be installed"), id);
++}
++
++/* Whether REF_STR may be in this installation at all. A branch that is no
++ * app or runtime (appstream data) may. */
++static gboolean
++flatpak_dir_check_may_hold (FlatpakDir *self,
++                            const char *ref_str,
++                            GError    **error)
++{
++  g_autoptr(GFile) image = g_file_new_for_path (IMAGE_INSTALLATION_DIR);
++  g_autoptr(FlatpakDecomposed) ref = flatpak_decomposed_new_from_ref (ref_str, NULL);
++  g_autofree char *id = NULL;
++  g_autofree char *list_error = NULL;
++
++  if (ref == NULL || g_file_equal (self->basedir, image))
++    return TRUE;
++
++  id = flatpak_decomposed_dup_id (ref);
++  if (!flatpak_id_is_reserved (id, &list_error))
++    return TRUE;
++
++  return flatpak_dir_fail_reserved (ref, list_error, FALSE, error);
++}
++
+ /* This figures out if it is a user or system dir automatically */
+ FlatpakDir *
+ flatpak_dir_get_by_path (GFile *path)
+diff --git a/common/flatpak-run-private.h b/common/flatpak-run-private.h
+index 94a7bc8..1a83a84 100644
+--- a/common/flatpak-run-private.h
++++ b/common/flatpak-run-private.h
+@@ -43,6 +43,7 @@ void     flatpak_run_extend_ld_path       (FlatpakBwrap       *bwrap,
+                                            const char         *prepend,
+                                            const char         *append);
+ gboolean flatpak_run_add_extension_args   (FlatpakBwrap       *bwrap,
++                                           GPtrArray          *dirs,
+                                            GKeyFile           *metakey,
+                                            FlatpakDecomposed  *ref,
+                                            gboolean            use_ld_so_cache,
+diff --git a/common/flatpak-run.c b/common/flatpak-run.c
+index 1dc3fb7..7a38170 100644
+--- a/common/flatpak-run.c
++++ b/common/flatpak-run.c
+@@ -129,6 +129,7 @@ flatpak_run_extend_ld_path (FlatpakBwrap *bwrap,
+ 
+ gboolean
+ flatpak_run_add_extension_args (FlatpakBwrap      *bwrap,
++                                GPtrArray         *dirs,
+                                 GKeyFile          *metakey,
+                                 FlatpakDecomposed *ref,
+                                 gboolean           use_ld_so_cache,
+@@ -151,7 +152,7 @@ flatpak_run_add_extension_args (FlatpakBwrap      *bwrap,
+ 
+   g_return_val_if_fail (target_path != NULL, FALSE);
+ 
+-  extensions = flatpak_list_extensions (metakey, arch, branch);
++  extensions = flatpak_list_extensions_in (dirs, metakey, arch, branch);
+ 
+   /* First we apply all the bindings, they are sorted alphabetically in order for parent directory
+      to be mounted before child directories */
+@@ -3429,6 +3430,9 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+   g_autoptr(FlatpakContext) app_context = NULL;
+   g_autoptr(FlatpakContext) overrides = NULL;
+   g_autoptr(FlatpakCeiling) ceiling = NULL;
++  g_autofree char *reserved_error = NULL;
++  g_autoptr(GPtrArray) image_dirs = NULL; /* the only installation to look in, if not NULL */
++  g_autoptr(FlatpakDeploy) image_deploy = NULL;
+   g_autoptr(FlatpakExports) exports = NULL;
+   g_autofree char *commandline = NULL;
+   g_autofree char *doc_mount_path = NULL;
+@@ -3494,6 +3498,40 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+   app_arch = flatpak_decomposed_dup_arch (app_ref);
+   g_return_val_if_fail (app_arch != NULL, FALSE);
+ 
++  /* An id of the image's (Rouge) is started only as the image carries it:
++   * the app from its installation, with the runtime and the extensions of
++   * both from there too, and no other folder in place of either. A runtime
++   * started by itself runs under its own id, so it is held to the same. */
++  if (flatpak_id_is_reserved (app_id, &reserved_error))
++    {
++      image_dirs = g_ptr_array_new_with_free_func (g_object_unref);
++      g_ptr_array_add (image_dirs, flatpak_dir_get_image ());
++      image_deploy = flatpak_find_deploy_for_ref_in (image_dirs, flatpak_decomposed_get_ref (app_ref), NULL,
++                                                     cancellable, &my_error);
++      if (image_deploy == NULL)
++        {
++          if (g_error_matches (my_error, FLATPAK_ERROR, FLATPAK_ERROR_NOT_INSTALLED))
++            return flatpak_dir_fail_reserved (app_ref, reserved_error, TRUE, error);
++          g_propagate_error (error, g_steal_pointer (&my_error));
++          return FALSE;
++        }
++
++      if (app_deploy != NULL)
++        {
++          g_autoptr(GFile) image_dir = flatpak_deploy_get_dir (image_deploy);
++          g_autoptr(GFile) app_dir = flatpak_deploy_get_dir (app_deploy);
++
++          if (!g_file_equal (image_dir, app_dir))
++            return flatpak_dir_fail_reserved (app_ref, reserved_error, TRUE, error);
++          app_deploy = image_deploy;
++        }
++
++      if (custom_app_fd >= 0 || custom_runtime_fd >= 0)
++        return flatpak_fail_error (error, FLATPAK_ERROR_PERMISSION_DENIED,
++                                   _("%s is part of the system, and runs only with its own files: no other "
++                                     "folder can take the place of its /app or /usr"), app_id);
++    }
++
+   /* The ceiling (Rouge): what this app may be granted at most. */
+   ceiling = flatpak_ceiling_load (app_id);
+   if (flatpak_ceiling_get_error (ceiling) != NULL)
+@@ -3584,9 +3622,16 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+     return flatpak_fail_error (error, FLATPAK_ERROR_PERMISSION_DENIED,
+                                _("The permission ceiling does not allow another runtime for %s"), app_id);
+ 
+-  runtime_deploy = flatpak_find_deploy_for_ref (flatpak_decomposed_get_ref (runtime_ref), custom_runtime_commit, NULL, cancellable, error);
++  if (image_dirs != NULL)
++    runtime_deploy = flatpak_find_deploy_for_ref_in (image_dirs, flatpak_decomposed_get_ref (runtime_ref), custom_runtime_commit, cancellable, error);
++  else
++    runtime_deploy = flatpak_find_deploy_for_ref (flatpak_decomposed_get_ref (runtime_ref), custom_runtime_commit, NULL, cancellable, error);
+   if (runtime_deploy == NULL)
+-    return FALSE;
++    {
++      if (image_dirs != NULL)
++        g_prefix_error (error, _("%s is part of the system, and uses only what the system carries: "), app_id);
++      return FALSE;
++    }
+ 
+   if (!glnx_opendirat (AT_FDCWD,
+                        flatpak_file_get_path_cached (flatpak_deploy_get_dir (runtime_deploy)),
+@@ -3951,13 +3996,13 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+     }
+ 
+   if (metakey != NULL &&
+-      !flatpak_run_add_extension_args (bwrap, metakey, app_ref,
++      !flatpak_run_add_extension_args (bwrap, image_dirs, metakey, app_ref,
+                                        use_ld_so_cache, original_app_target_path,
+                                        &app_extensions, &app_ld_path,
+                                        cancellable, error))
+     return FALSE;
+ 
+-  if (!flatpak_run_add_extension_args (bwrap, runtime_metakey, runtime_ref,
++  if (!flatpak_run_add_extension_args (bwrap, image_dirs, runtime_metakey, runtime_ref,
+                                        use_ld_so_cache, original_runtime_target_path,
+                                        &runtime_extensions, &runtime_ld_path,
+                                        cancellable, error))

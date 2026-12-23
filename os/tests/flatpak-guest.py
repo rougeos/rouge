@@ -991,6 +991,228 @@ def would_get(user):
     return res
 
 
+# --- F14: the ids kept for the image's own apps (patch 0007; T527) -----------------
+
+KEPT = "com.rougeos.test.Kept"
+KEPT_PLATFORM = "com.rougeos.test.KeptPlatform"
+KEPT_CONF = "/etc/flatpak/installations.d/fg-kept.conf"
+# Which copy each part came from: a line that the test wrote beside the
+# files of the app, of its platform, and of an extension of each.
+KEPT_WHO = r"""for p in /app /usr /app/plug /usr/plug; do w=none; [ -e $p/fg-who ] && read -r w < $p/fg-who; echo "$p=$w"; done"""
+# Started through the library, as a program of the person's might.
+KEPT_LIBRARY = r"""
+import ctypes as c, sys
+class Error(c.Structure): _fields_ = [("domain", c.c_uint32), ("code", c.c_int), ("message", c.c_char_p)]
+f, e = c.CDLL("libflatpak.so.0"), c.POINTER(Error)()
+f.flatpak_installation_new_user.restype = c.c_void_p
+i = c.c_void_p(f.flatpak_installation_new_user(None, c.byref(e)))
+ok = f.flatpak_installation_launch(i, sys.argv[1].encode(), None, sys.argv[2].encode(), None, None, c.byref(e))
+print("launched" if ok else "error: " + e.contents.message.decode())
+"""
+
+
+def kept(user):
+    """The ids of the image's list, with a stand-in for the image's own
+    installation: what is under one of them is installed and started from
+    there and from nowhere else. Another list, put over the image's, lets
+    copies into the account first, as one could have come before."""
+    home, share = f"/home/{user}", f"{WORK}/kept-share"
+    fp, core = f"{home}/config/flatpak", f"{CEIL_SHARE}/core"
+    three = {"app": KEPT, "platform": KEPT_PLATFORM, "extension": f"{KEPT}.Plug"}
+    started = f"{home}/user/fg-kept-started"
+    list_file = f"{CEIL_SHARE}/reserved-ids"
+    res = {"list": sh(f"stat -c '%U %a' {list_file}; grep -v '^#' {list_file}")[1]}
+    image_list = open(list_file).read()
+
+    def ids(text):
+        sh(f"rm -rf {share}/reserved-ids")
+        if text is not None:
+            with open(f"{share}/reserved-ids", "w") as f:
+                f.write(text)
+            os.chmod(f"{share}/reserved-ids", 0o644)
+
+    def install(ref):
+        return as_user(user, f"flatpak install --user -y --noninteractive rouge-test {ref} 2>&1", timeout=600)
+
+    def here():
+        """What the account holds under the list's name."""
+        return sh(f"ls -d {fp}/app/com.rougeos* {fp}/runtime/com.rougeos* 2>/dev/null; "
+                  f"find {fp}/repo/refs -path '*com.rougeos*' -type f; find {fp}/exports -name 'com.rougeos*'")[1].splitlines()
+
+    def who(flags="", ref=KEPT, env=""):
+        rc, out = as_user(user, f"{env} flatpak run {flags} --command=bash {ref} -c '{KEPT_WHO}' 2>&1")
+        return {"rc": rc, "out": out[-1200:]}
+
+    def library():
+        sh(f"rm -f {started}")
+        with open(f"{WORK}/kept-library.py", "w") as f:
+            f.write(KEPT_LIBRARY)
+        os.chmod(f"{WORK}/kept-library.py", 0o644)
+        _, out = as_user(user, f"python3 {WORK}/kept-library.py {KEPT} stable 2>&1")
+        time.sleep(2)
+        return {"out": out[-600:], "started": os.path.exists(started)}
+
+    # The image's own list, as it is.
+    remotes = as_user(user, "flatpak remotes --user --columns=name")
+    res["install"] = {k: install(v) for k, v in three.items()}
+    res["bundle"] = sh(f"flatpak build-bundle {WORK}/repo-dir/repo {WORK}/kept.flatpak {KEPT} stable && chmod 644 {WORK}/kept.flatpak")[0]
+    res["install"]["file"] = as_user(user, f"flatpak install --user -y --noninteractive {WORK}/kept.flatpak 2>&1")
+    res["installed"] = here()
+    res["remotes_kept"] = as_user(user, "flatpak remotes --user --columns=name") == remotes
+
+    # Another list: the three go in, and run.
+    sh(f"rm -rf {share} && mkdir -p {share} && cp -a {CEIL_SHARE}/. {share}/")
+    ids("rouge-reserved-ids 1\norg.rouge.FgNobody\n")
+    res["mount"] = sh(f"mount --bind {share} {CEIL_SHARE}")
+    res["let_in"] = {k: install(v)[0] for k, v in {**three, "platform_extension": f"{RUNTIME}.Plug"}.items()}
+    mark = "; ".join(f"echo account > {fp}/{d}/current/active/files/fg-who" for d in (f"app/{KEPT}",))
+    mark += "".join(f"; for d in {fp}/runtime/{r}/*/*/active/files; do echo account > $d/fg-who; done"
+                    for r in (RUNTIME, KEPT_PLATFORM, f"{KEPT}.Plug", f"{RUNTIME}.Plug"))
+    res["mark"] = as_user(user, mark)
+    res["before"] = {"app": who(), "platform": who(ref=f"{KEPT_PLATFORM}//1"), "library": library()}
+    # A copy that runs while the list changes, and asks the portal for another.
+    with open(f"{WORK}/kept-spawn.sh", "w") as f:
+        f.write("while [ ! -e $HOME/user/fg-kept-go ]; do read -rt 0.2 _ <> <(:); done\n"
+                + SCOPE_SPAWN.replace(": MARK-$n; read -rt 20 _ <> <(:); :", "echo spawned >> $HOME/user/fg-kept-spawned"))
+    os.chmod(f"{WORK}/kept-spawn.sh", 0o644)
+
+    def spawner(name):
+        sh(f"rm -f {home}/user/fg-kept-go {home}/user/fg-kept-spawned")
+        as_user(user, f"systemd-run --user --quiet --collect --expand-environment=no --unit=fg-kept-{name} -- flatpak run --command=bash {KEPT} "
+                      f"-c \"$(cat {WORK}/kept-spawn.sh)\" spawn 1 1")
+        for _ in range(50):
+            if f"\t{KEPT}\t" in as_user(user, "flatpak ps --columns=instance,application,pid")[1]:
+                return
+            time.sleep(0.2)
+
+    def spawned():
+        as_user(user, f"touch {home}/user/fg-kept-go")
+        for _ in range(40):
+            if os.path.exists(f"{home}/user/fg-kept-spawned"):
+                return True
+            time.sleep(0.2)
+        return False
+    spawner("before")
+    res["before"]["portal"] = spawned()
+    as_user(user, f"flatpak kill {KEPT}")
+    spawner("after")
+
+    # The image's list again, with those copies still there.
+    ids(image_list)
+    res["portal"] = {"running": f"\t{KEPT}\t" in as_user(user, "flatpak ps --columns=instance,application,pid")[1],
+                     "spawned": spawned()}
+    as_user(user, f"flatpak kill {KEPT}")
+    res["start"] = {"app": who(), "platform": who(ref=f"{KEPT_PLATFORM}//1"), "library": library(), "other": who(ref=APP)}
+    had = os.path.exists(CEIL_GRANTS)
+    sh(f"mkdir -p {CEIL_GRANTS} && chmod 755 {CEIL_GRANTS} && printf 'rouge-flatpak-grant 1\\ndevice all\\nrun runtime\\nrun devel\\n' "
+       f"> {CEIL_GRANTS}/{KEPT} && chmod 644 {CEIL_GRANTS}/{KEPT}")
+    res["start"]["granted"] = who("--device=all")
+    sh(f"rm -f {CEIL_GRANTS}/{KEPT}" + ("" if had else f"; rmdir {CEIL_GRANTS} /var/lib/rouge/flatpak"))
+    # Its source has a newer build.
+    gpg = (f"--gpg-sign=$(GNUPGHOME={WORK}/repo-dir/gnupg gpg --batch --with-colons --list-secret-keys | "
+           f"awk -F: '/^fpr:/ {{ print $10; exit }}') --gpg-homedir={WORK}/repo-dir/gnupg")
+    arch = sh("flatpak --default-arch")[1]
+    commit = as_user(user, f"flatpak info --user --show-commit {KEPT}")[1]
+    res["newer"] = sh(f"rm -rf {WORK}/kept-new; ostree --repo={WORK}/repo-dir/repo checkout -U app/{KEPT}/{arch}/stable {WORK}/kept-new && "
+                      f"echo 2 > {WORK}/kept-new/files/version && flatpak build-export {gpg} {WORK}/repo-dir/repo {WORK}/kept-new stable && "
+                      f"flatpak build-update-repo {gpg} {WORK}/repo-dir/repo && chmod -R a+rX {WORK}/repo-dir/repo", timeout=300)[0]
+    res["update"] = as_user(user, f"flatpak update --user -y --noninteractive {KEPT} 2>&1", timeout=300)
+    res["update_kept"] = as_user(user, f"flatpak info --user --show-commit {KEPT}")[1] == commit
+
+    # The stand-in for the image's installation, at its path: the app and
+    # its platform, not the extensions.
+    sh(f"mkdir -p {os.path.dirname(KEPT_CONF)} && printf '[Installation \"fg-kept\"]\\nPath={core}\\n' > {KEPT_CONF} && mkdir -p {core}")
+    res["image_install"] = sh(f"flatpak remote-add --installation=fg-kept --gpg-import={WORK}/repo-dir/key.gpg rouge-test "
+                              f"file://{WORK}/repo-dir/repo && flatpak install --installation=fg-kept -y --noninteractive rouge-test {KEPT} && "
+                              f"for d in {core}/app/{KEPT}/current/active/files {core}/runtime/{RUNTIME}/*/*/active/files; do "
+                              "echo image > $d/fg-who; done", timeout=600)
+    res["both"] = {"account": who(), "image": who("--installation=fg-kept")}
+    as_user(user, f"mkdir -p {home}/user/fg-kept-folder")
+    folder = f"{home}/user/fg-kept-folder"
+    res["folders"] = {"app": who(f"--installation=fg-kept --app-path={folder}"), "usr": who(f"--installation=fg-kept --usr-path={folder}"),
+                      "empty": who("--installation=fg-kept --app-path=")}
+    # The account's folder called the image's by the environment.
+    as_user(user, f"mkdir -p {folder}/installations.d && printf '[Installation \"core\"]\\nPath={fp}\\n' > {folder}/installations.d/core.conf")
+    res["moved"] = {"installations": who("--installation=core", env=f"FLATPAK_CONFIG_DIR={folder}"),
+                    "system": who("--system", env=f"FLATPAK_SYSTEM_DIR={fp} FLATPAK_USER_DIR={folder}/none")}
+    # The app's own copy gone from the account; its platform and the
+    # extensions of both are still there.
+    res["uninstall"] = as_user(user, f"flatpak uninstall --user -y --noninteractive {KEPT} 2>&1")
+    res["image"] = {"app": who(), "account_has": as_user(user, "flatpak list --user --runtime --columns=application")[1].split()}
+    spawner("image")
+    res["image"]["portal"] = spawned()
+    as_user(user, f"flatpak kill {KEPT}")
+    res["image_extensions"] = sh(f"flatpak install --installation=fg-kept -y --noninteractive rouge-test {KEPT}.Plug {RUNTIME}.Plug && "
+                                 f"for d in {core}/runtime/*.Plug/*/*/active/files; do echo image > $d/fg-who; done", timeout=600)[0]
+    res["image"]["with_extensions"] = who()
+    # The list cannot be read: the image's app starts, and no other.
+    good = "rouge-reserved-ids 1\ncom.rougeos\n"
+    res["unreadable"] = {}
+    for name, text in (("missing", None), ("no name", "rouge-reserved-ids 1\n# none\n"), ("another header", good.replace("1", "2", 1)),
+                       ("no newline at the end", good[:-1]), ("a wildcard", good + "org.example.*\n"), ("group's to write", good),
+                       ("a link", good)):
+        ids(text)
+        if name == "group's to write":
+            os.chmod(f"{share}/reserved-ids", 0o664)
+        if name == "a link":
+            sh(f"mv {share}/reserved-ids {share}/reserved-ids.real && ln -s reserved-ids.real {share}/reserved-ids")
+        res["unreadable"][name] = {"other": who(ref=APP), "image": who()["out"].splitlines()[:1]}
+    res["unreadable_install"] = install("org.rouge.Test.Ask.None")
+    ids(image_list)
+    # The platform gone from the image's installation: the account's is no substitute.
+    sh(f"rm -rf {core}/runtime/{RUNTIME}")
+    res["image"]["no_platform"] = who()
+
+    as_user(user, f"flatpak uninstall --user -y --noninteractive {KEPT_PLATFORM} {KEPT}.Plug {RUNTIME}.Plug; "
+                  f"rm -rf {home}/user/fg-kept-* {home}/apps/{KEPT} {home}/apps/{KEPT_PLATFORM}")
+    res["umount"] = sh(f"umount {CEIL_SHARE}")
+    sh(f"rm -rf {KEPT_CONF} {share} {WORK}/kept-new; GNUPGHOME={WORK}/repo-dir/gnupg gpgconf --kill all")
+    res["left"] = here()
+    return res
+
+
+# --- F15: the names an app's D-Bus service files may have (patch 0007; T527) -------
+
+def service_files(user):
+    """An app's service files are exported for the names that it may own
+    here, and a service of the image's is started as before."""
+    home = f"/home/{user}"
+    names, taken, granted = "org.rouge.Test.Names", "org.bluez.obex", "org.rouge.FgGranted"
+    pac, started = "org.gtk.GLib.PACRunner", f"{home}/user/fg-service-started"
+    exported = f"{home}/config/flatpak/exports/share/dbus-1/services"
+    res = {"image_has": [os.path.exists(f"/usr/share/dbus-1/services/{n}.service") for n in (pac, taken)]}
+
+    def files():
+        as_user(user, "gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus "
+                      "--method org.freedesktop.DBus.ReloadConfig")
+        return sorted(f[:-len(".service")] for f in (os.listdir(exported) if os.path.isdir(exported) else [])
+                      if os.path.exists(f"{exported}/{f}"))
+
+    def call(name):
+        """Starts `name` on the session bus; who answers, and what an app of the test's was started for."""
+        sh(f"rm -f {started}")
+        as_user(user, f"gdbus call --session --timeout 5 --dest {name} --object-path / --method org.freedesktop.DBus.Peer.Ping")
+        rc, pid = as_user(user, f"busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetConnectionUnixProcessID s {name}")
+        exe = sh(f"readlink /proc/{pid.split()[-1]}/exe")[1] if rc == 0 else None
+        return {"exe": exe, "started": open(started).read().split() if os.path.exists(started) else []}
+    before = files()
+    res["install"] = as_user(user, f"flatpak install --user -y --noninteractive rouge-test {names} {taken} 2>&1", timeout=600)
+    res["exported"] = [f for f in files() if f not in before]
+    res["calls"] = {n: call(n) for n in (names, f"{names}.Under", pac, taken)}
+    # A grant for one more name, then the app installed again.
+    had = os.path.exists(CEIL_GRANTS)
+    sh(f"mkdir -p {CEIL_GRANTS} && chmod 755 {CEIL_GRANTS} && printf 'rouge-flatpak-grant 1\\nown {granted}\\n' > {CEIL_GRANTS}/{names} && "
+       f"chmod 644 {CEIL_GRANTS}/{names}")
+    res["granted_only"] = [f for f in files() if f not in before]
+    res["reinstall"] = as_user(user, f"flatpak install --user -y --noninteractive --reinstall rouge-test {names} 2>&1", timeout=600)
+    res["granted"] = [f for f in files() if f not in before]
+    res["calls"][granted] = call(granted)
+    sh(f"rm -f {CEIL_GRANTS}/{names}" + ("" if had else f"; rmdir {CEIL_GRANTS} /var/lib/rouge/flatpak"))
+    res["uninstall"] = as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {names} {taken}; rm -f {started}")
+    res["left"] = [f for f in files() if f not in before]
+    return res
+
+
 # --- F11: no scope, no start ------------------------------------------------------
 
 # Spawn from inside an app, N at once: $1 the flags, $2 how many. Each copy
@@ -1475,6 +1697,8 @@ def main():
     # mounts over /usr/share.
     step("scope", lambda: scope(user))
     step("ceiling", lambda: ceiling(user))
+    step("kept", lambda: kept(user))
+    step("service_files", lambda: service_files(user))
     # Signs the user out and in again.
     step("folders", lambda: folders(user, pw))
     step("delete_data", lambda: delete_data(user))
