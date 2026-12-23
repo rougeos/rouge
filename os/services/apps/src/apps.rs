@@ -2,7 +2,8 @@
 
 use crate::flatpak::{self, Error, Installation, Installed, Kind, Offered, Piece, Remote};
 use crate::failure::{is_offline, reason};
-use crate::names;
+use crate::names::{self, Listed, Names};
+use crate::rules;
 use crate::sources::{self, Folders, Source};
 use crate::wire::{AccessAnswer, App, Brought, Can, Catalogue, ListAnswer, LookAnswer, Or, Place, Reason, SourceState};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -19,13 +20,21 @@ pub struct Apps {
     /// The image's; None for where Flatpak finds it.
     pub image: Option<PathBuf>,
     pub folders: Folders,
+    /// The socket of rouge-apps-rules.
+    pub rules: PathBuf,
     /// rouge-apps-names.
     pub helper: PathBuf,
 }
 
 impl Apps {
-    pub fn of_account(account: PathBuf) -> Apps {
-        Apps { account, image: None, folders: Folders::of_image(), helper: "/usr/libexec/rouge-apps/rouge-apps-names".into() }
+    pub fn of_account(account: PathBuf, rules: PathBuf) -> Apps {
+        Apps {
+            account,
+            image: None,
+            folders: Folders::of_image(),
+            rules,
+            helper: "/usr/libexec/rouge-apps/rouge-apps-names".into(),
+        }
     }
 
     fn open(&self) -> Result<Installation, Reason> {
@@ -130,6 +139,7 @@ impl Apps {
                 title: s.title.clone(),
                 ours: s.our_url.is_some(),
                 is_on: on(&s.name).is_some(),
+                branch: remotes.iter().find(|r| r.name == s.name).and_then(|r| r.default_branch.clone()).ok_or("not-given"),
                 catalogue: remotes.iter().find(|r| r.name == s.name).and_then(catalogue).ok_or("never-fetched"),
             })
             .collect();
@@ -145,9 +155,12 @@ impl Apps {
         std::thread::scope(|s| {
             let names = s.spawn(|| names::ask(&self.helper, &remote.catalogue, id));
             let result = self.ask(id, &source, &remote, &account, &image);
-            let (name, developer) = names.join().unwrap_or((Err("not-listed"), Err("not-listed")));
+            let listed = names.join().unwrap_or(Listed::none("not-listed"));
             match result {
-                Ok(Ok(answer)) => Ok(LookAnswer { name, developer, ..answer }),
+                Ok(Ok(answer)) => {
+                    let Names { name, developer, version } = listed.of(&format!("app/{id}/{}/{}", flatpak::arch(), answer.branch));
+                    Ok(LookAnswer { name, developer, version, ..answer })
+                }
                 Ok(Err(reason)) => Err(reason),
                 Err(e) => Err(unanswered(&format!("Look {id} from {}", source.name), &e)),
             }
@@ -163,7 +176,8 @@ impl Apps {
 
         // The runtime, here already, from this source, or from another one.
         let is_here = |p: &Piece| account.iter().chain(image).any(|i| i.piece == *p);
-        let runtime = sources::option(&app.metadata(), "[Application]", "runtime").and_then(|r| Piece::parse(&r));
+        let metadata = app.metadata();
+        let runtime = sources::option(&String::from_utf8_lossy(&metadata), "[Application]", "runtime").and_then(|r| Piece::parse(&r));
         let mut brings = Vec::new();
         let mut has_runtime = runtime.as_ref().is_some_and(is_here);
         if let (Some(runtime), false) = (&runtime, has_runtime) {
@@ -191,25 +205,38 @@ impl Apps {
         Ok(Ok(LookAnswer {
             id: id.into(),
             source: source.name.clone(),
+            branch: app.piece.branch.clone(),
             name: Err("not-listed"),
             developer: Err("not-listed"),
+            version: Err("not-listed"),
             commit: app.commit.clone(),
             download: app.download(),
             disk: app.disk(),
             brings,
             can,
+            permissions: if metadata.is_empty() { Err("not-given") } else { rules::ask(&self.rules, id, metadata) },
         }))
     }
 
     pub fn access(&self, id: &str) -> Result<AccessAnswer, Reason> {
-        let place = if current(&self.in_account()?).contains_key(id) {
-            Place::Account
-        } else if current(&self.in_image()?).contains_key(id) {
-            Place::Image
-        } else {
-            return Err(Reason::UnknownApp);
+        let (account, image) = (self.in_account()?, self.in_image()?);
+        let (app, place) = match (current(&account).get(id), current(&image).get(id)) {
+            (Some(app), _) => (*app, Place::Account),
+            (None, Some(app)) => (*app, Place::Image),
+            (None, None) => return Err(Reason::UnknownApp),
         };
-        Ok(AccessAnswer { id: id.into(), place })
+        let access = app.metadata().map_err(|e| {
+            eprintln!("rouge-apps: what {id} says of itself cannot be read: {}", plain(&e));
+            "not-readable"
+        });
+        Ok(AccessAnswer {
+            id: id.into(),
+            place,
+            source: app.source.clone(),
+            branch: app.piece.branch.clone(),
+            commit: app.commit.clone(),
+            access: access.and_then(|metadata| rules::ask(&self.rules, id, metadata)),
+        })
     }
 
     /// Fetches a source's catalogue: whether it is another one than before.
@@ -254,7 +281,8 @@ fn current(installed: &[Installed]) -> BTreeMap<&str, &Installed> {
 }
 
 /// Of the branches a source offers of an app for this machine: its default,
-/// or `stable`, or the first by name.
+/// or `stable`, or the first by name. The interface file promises this rule:
+/// the App Store finds the same one in the catalogue with it.
 fn pick<'a>(offered: &'a [Offered], id: &str, default: Option<&str>) -> Option<&'a Offered> {
     let arch = flatpak::arch();
     let rank = |branch: &str| (default != Some(branch), branch != "stable", branch.to_string());

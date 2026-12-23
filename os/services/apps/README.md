@@ -16,11 +16,16 @@ It runs as the person, in their own service manager, and starts at the first cal
 | `src/sources.rs` | the sources the image names, and whether the account still checks them |
 | `src/refresh.rs` | one refresh at a time, shared by its callers |
 | `src/failure.rs` | what a failure of the library's means to the caller |
-| `src/names.rs`, `src/bin/names.rs` | an app's name out of a source's catalogue, read in a process of its own |
+| `src/permissions.rs` | what an app gets and what it is refused, one by one, from what the library says |
+| `src/rules.rs` | the question of what an app gets, asked of a second unit: both ends |
+| `src/landlock.rs` | how that unit closes the person's files to itself |
+| `src/names.rs`, `src/bin/names.rs` | an app's name and version out of a source's catalogue, read in a process of its own |
 
 **Each call is answered in a process of its own**: the same program, started for one call and ended after it. Flatpak's library looks at a request to stop only when bytes come, so a call to a silent source cannot be stopped from inside: it tries six times, a minute each (`common/flatpak-utils-http.c`). A process can be ended on time. The service itself only checks callers, reads calls and sends answers.
 
-Flatpak's functions are declared by hand. The published bindings (`libflatpak` 0.7.0, MIT) bring about 44 crates and stop at Flatpak 1.11, so they lack a call of ours that this service will need (T782).
+**What an app gets is asked of a second unit**, `rouge-apps-rules`: the same program, with one question on its standard input. Flatpak's library takes the image's rules only from files that are root's. In a person's unit with `ProtectSystem=` and its like no file is root's (`os/docs/service.md`, "The per-user unit"), and the service must keep those, since it reads what a source sends. So the second unit has none of them, and no network either. Before it reads the question it closes every file to itself but the rules, with Landlock.
+
+Flatpak's functions are declared by hand. The published bindings (`libflatpak` 0.7.0, MIT) bring about 44 crates and stop at Flatpak 1.11, so they lack the call of ours that says what an app gets (T782).
 
 ## Threat list
 
@@ -31,7 +36,13 @@ Flatpak's functions are declared by hand. The published bindings (`libflatpak` 0
   - Its list and its catalogue. Both are signed, and Flatpak's library checks them. The service asks only a source whose checks are still on in the account; for one of ours, only at the image's address and with the image's keys (D406).
   - What Flatpak's library reads before a signature is checked: the answers of its server, over HTTPS.
   - The catalogue's texts, which strangers wrote. They are read by `rouge-apps-names`, a separate process that can only read its input, write its output and take 256 MB (seccomp). Its answer is one line of at most 200 characters without control characters. The App Store still shows it as text and nothing else.
-  - An app's own file of what it asks for. The service reads one line of it, the runtime's name.
+  - An app's own file of what it asks for, at most 64 KiB and 500 things. The service itself reads one line of it, the runtime's name. The rest is read by `rouge-apps-rules`, below.
+- **`rouge-apps-rules`.** It reads a stranger's text outside the mounts that shut in the service.
+  - It takes a question only from the person's own unsandboxed programs, by the same check, before it reads anything of it.
+  - It can open for reading `/usr`, the system's and the account's overrides and the grants, and nothing else: not the person's files, not another account's. It cannot write, start a program or make a connection (Landlock, and the unit's filters).
+  - If the kernel cannot do that, it ends without an answer.
+  - One process for each question, ended after 20 seconds at the most.
+  - A person's program can ask it directly. It then learns what `flatpak info` tells it too.
 - **Time.** A call's process is ended after 28 seconds. A refresh's is ended after two minutes without a byte from the source, and after an hour in all. The caller then gets `Offline` or `SourceDown`.
 - **What a call's process gets.** The call, after its caller was checked and it was parsed, and where the apps are. It is a new start of the program, never a copy of the service with its threads, and the caller's connection is closed to it.
 - **What ends with it.** Everything the library started from it: the whole process group is killed. A process that left the group does not hold the call: its output is not waited for. If the service itself is killed, the process ends too, and systemd ends whatever is left of the unit.

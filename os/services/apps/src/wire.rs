@@ -190,6 +190,8 @@ pub struct SourceState {
     pub title: String,
     pub ours: bool,
     pub is_on: bool,
+    /// Its default one.
+    pub branch: Or<String>,
     pub catalogue: Or<Catalogue>,
 }
 
@@ -201,7 +203,7 @@ impl Serialize for SourceState {
         m.serialize_entry("title", &self.title)?;
         m.serialize_entry("ours", &self.ours)?;
         m.serialize_entry("state", if self.is_on { "on" } else { "off" })?;
-        or_missing!(m, "catalogue" => self.catalogue);
+        or_missing!(m, "branch" => self.branch, "catalogue" => self.catalogue);
         m.end()
     }
 }
@@ -246,21 +248,76 @@ pub enum Can {
     NoRuntime,
 }
 
+/// What a permission is for. Flatpak's own groups, by a name each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PermissionKind {
+    Share,
+    Socket,
+    Device,
+    Feature,
+    Folder,
+    SessionName,
+    SystemName,
+    AccessibilityName,
+    Policy,
+    Usb,
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Permission {
+    pub kind: PermissionKind,
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub level: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub only_if: Vec<String>,
+}
+
+/// Why an app has a permission.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum From {
+    App,
+    Image,
+    Account,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Given {
+    pub what: Permission,
+    pub from: From,
+    pub asked: bool,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Refused {
+    pub what: Permission,
+    pub part: Vec<Permission>,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Permissions {
+    pub gets: Vec<Given>,
+    pub refused: Vec<Refused>,
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct LookAnswer {
     pub id: String,
     pub source: String,
+    pub branch: String,
     pub name: Or<String>,
     pub developer: Or<String>,
+    pub version: Or<String>,
     pub commit: String,
     pub download: u64,
     pub disk: u64,
     pub brings: Vec<Brought>,
     pub can: Can,
+    pub permissions: Or<Permissions>,
 }
-
-/// Why no answer holds permissions yet (T782).
-const NOT_YET: &str = "not-yet";
 
 impl Serialize for LookAnswer {
     fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
@@ -268,13 +325,14 @@ impl Serialize for LookAnswer {
         let mut m = s.serialize_map(None)?;
         m.serialize_entry("id", &self.id)?;
         m.serialize_entry("source", &self.source)?;
-        or_missing!(m, "name" => self.name, "developer" => self.developer);
+        m.serialize_entry("branch", &self.branch)?;
+        or_missing!(m, "name" => self.name, "developer" => self.developer, "version" => self.version);
         m.serialize_entry("commit", &self.commit)?;
         m.serialize_entry("download", &self.download)?;
         m.serialize_entry("disk", &self.disk)?;
         m.serialize_entry("brings", &self.brings)?;
         m.serialize_entry("can", &self.can)?;
-        m.serialize_entry("permissions_missing", NOT_YET)?;
+        or_missing!(m, "permissions" => self.permissions);
         m.end()
     }
 }
@@ -283,6 +341,10 @@ impl Serialize for LookAnswer {
 pub struct AccessAnswer {
     pub id: String,
     pub place: Place,
+    pub source: String,
+    pub branch: String,
+    pub commit: String,
+    pub access: Or<Permissions>,
 }
 
 impl Serialize for AccessAnswer {
@@ -291,7 +353,10 @@ impl Serialize for AccessAnswer {
         let mut m = s.serialize_map(None)?;
         m.serialize_entry("id", &self.id)?;
         m.serialize_entry("place", &self.place)?;
-        m.serialize_entry("access_missing", NOT_YET)?;
+        m.serialize_entry("source", &self.source)?;
+        m.serialize_entry("branch", &self.branch)?;
+        m.serialize_entry("commit", &self.commit)?;
+        or_missing!(m, "access" => self.access);
         m.end()
     }
 }
@@ -413,35 +478,55 @@ mod tests {
             running: true,
             update: Err("never-asked"),
         };
-        let source = SourceState { name: "flathub".into(), title: "Flathub".into(), ours: false, is_on: true, catalogue: Err("never-fetched") };
+        let source = SourceState { name: "flathub".into(), title: "Flathub".into(), ours: false, is_on: true, branch: Err("not-given"), catalogue: Err("never-fetched") };
         assert_eq!(
             text(answer(&ListAnswer { apps: vec![app], shared_disk: Ok(7), sources: vec![source] }, false)),
             concat!(
                 r#"{"parameters":{"apps":[{"id":"org.example.Editor","name":"Editor","version_missing":"not-given","source":"flathub","commit":"c","#,
                 r#""disk":5,"place":"account","in_image":false,"running":true,"update_missing":"never-asked"}],"shared_disk":7,"#,
-                r#""sources":[{"name":"flathub","title":"Flathub","ours":false,"state":"on","catalogue_missing":"never-fetched"}]}}"#
+                r#""sources":[{"name":"flathub","title":"Flathub","ours":false,"state":"on","branch_missing":"not-given","catalogue_missing":"never-fetched"}]}}"#
             )
         );
         let look = LookAnswer {
             id: "org.example.Editor".into(),
             source: "flathub".into(),
+            branch: "stable".into(),
             name: Err("no-catalogue"),
             developer: Err("no-catalogue"),
+            version: Err("no-catalogue"),
             commit: "c".into(),
             download: 1,
             disk: 2,
             brings: vec![Brought { id: "org.example.Platform".into(), branch: "1".into(), download: 3, disk: 4, partial: false }],
             can: Can::Yes,
+            permissions: Err("rules-not-readable"),
         };
         assert_eq!(
             text(answer(&look, false)),
             concat!(
-                r#"{"parameters":{"id":"org.example.Editor","source":"flathub","name_missing":"no-catalogue","developer_missing":"no-catalogue","#,
-                r#""commit":"c","download":1,"disk":2,"brings":[{"id":"org.example.Platform","branch":"1","download":3,"disk":4}],"#,
-                r#""can":"yes","permissions_missing":"not-yet"}}"#
+                r#"{"parameters":{"id":"org.example.Editor","source":"flathub","branch":"stable","name_missing":"no-catalogue","developer_missing":"no-catalogue","#,
+                r#""version_missing":"no-catalogue","commit":"c","download":1,"disk":2,"brings":[{"id":"org.example.Platform","branch":"1","download":3,"disk":4}],"#,
+                r#""can":"yes","permissions_missing":"rules-not-readable"}}"#
             )
         );
-        assert_eq!(text(answer(&AccessAnswer { id: "a".into(), place: Place::Image }, false)), r#"{"parameters":{"id":"a","place":"image","access_missing":"not-yet"}}"#);
+        let what = |name: &str| Permission { kind: PermissionKind::Device, name: name.into(), level: None, only_if: vec![] };
+        let folder = Permission { kind: PermissionKind::Folder, level: Some("read".into()), only_if: vec!["has-wayland".into()], ..what("~/x") };
+        let gets = vec![Given { what: folder, from: From::Image, asked: false }];
+        let access = AccessAnswer {
+            id: "a".into(),
+            place: Place::Image,
+            source: "s".into(),
+            branch: "stable".into(),
+            commit: "c".into(),
+            access: Ok(Permissions { gets, refused: vec![Refused { what: what("all"), part: vec![what("dri")] }] }),
+        };
+        assert_eq!(
+            text(answer(&access, false)),
+            concat!(
+                r#"{"parameters":{"id":"a","place":"image","source":"s","branch":"stable","commit":"c","access":{"gets":[{"what":{"kind":"folder","name":"~/x","level":"read","#,
+                r#""only_if":["has-wayland"]},"from":"image","asked":false}],"refused":[{"what":{"kind":"device","name":"all"},"part":[{"kind":"device","name":"dri"}]}]}}}"#
+            )
+        );
         assert_eq!(text(answer(&Step::Asking, true)), r#"{"parameters":{"step":"asking"},"continues":true}"#);
         assert_eq!(text(answer(&Step::Fetching { percent: 12 }, true)), r#"{"parameters":{"step":"fetching","percent":12},"continues":true}"#);
         assert_eq!(text(answer(&Step::Done { changed: true }, false)), r#"{"parameters":{"step":"done","changed":true}}"#);
@@ -528,7 +613,7 @@ mod tests {
     // The code and the interface file name the same calls, fields and errors.
     #[test]
     fn the_code_is_as_the_interface_file_says() {
-        let (mut file, errors) = interface();
+        let (file, errors) = interface();
 
         let app = |is_given: bool| App {
             id: "a".into(),
@@ -548,32 +633,43 @@ mod tests {
             title: "S".into(),
             ours: true,
             is_on: true,
+            branch: if is_given { Ok("stable".into()) } else { Err("not-given") },
             catalogue: if is_given { Ok(catalogue()) } else { Err("never-fetched") },
         };
         let brought = |partial: bool| Brought { id: "b".into(), branch: "1".into(), download: 1, disk: 1, partial };
         let list = |is_given: bool| ListAnswer { apps: vec![], shared_disk: if is_given { Ok(1) } else { Err("not-measured") }, sources: vec![] };
+        let permission = |is_full: bool| Permission {
+            kind: PermissionKind::Folder,
+            name: "~/x".into(),
+            level: is_full.then(|| "read".into()),
+            only_if: if is_full { vec!["true".into()] } else { vec![] },
+        };
+        let given = || Given { what: permission(true), from: From::App, asked: true };
+        let refused = || Refused { what: permission(true), part: vec![] };
+        let permissions = || Permissions { gets: vec![given()], refused: vec![refused()] };
         let look = |is_given: bool| LookAnswer {
             id: "a".into(),
             source: "s".into(),
+            branch: "stable".into(),
             name: if is_given { Ok("A".into()) } else { Err("not-listed") },
             developer: if is_given { Ok("D".into()) } else { Err("not-listed") },
+            version: if is_given { Ok("1".into()) } else { Err("not-given") },
             commit: "c".into(),
             download: 1,
             disk: 1,
             brings: vec![],
             can: Can::Yes,
+            permissions: if is_given { Ok(permissions()) } else { Err("not-given") },
         };
-        let access = AccessAnswer { id: "a".into(), place: Place::Image };
+        let access = |is_given: bool| AccessAnswer {
+            id: "a".into(),
+            place: Place::Image,
+            source: "s".into(),
+            branch: "stable".into(),
+            commit: "c".into(),
+            access: if is_given { Ok(permissions()) } else { Err("not-readable") },
+        };
         let steps = [Step::Waiting, Step::Asking, Step::Fetching { percent: 1 }, Step::Done { changed: true }];
-
-        // Until T782 there is no permission to give, only the word that says
-        // so: the file is one field ahead of the code, and that word is
-        // always there.
-        for (answer, field) in [("Look>", "permissions"), ("Access>", "access")] {
-            let fields = file.get_mut(answer).unwrap();
-            assert_eq!(fields.remove(field), Some(true), "{answer} {field}");
-            assert_eq!(fields.insert(format!("{field}_missing"), false), Some(true), "{answer} {field}");
-        }
 
         let mut code: BTreeMap<String, BTreeMap<String, bool>> = BTreeMap::new();
         code.insert("Place".into(), BTreeMap::new());
@@ -581,9 +677,13 @@ mod tests {
         code.insert("Catalogue".into(), seen(&[json(&catalogue())]));
         code.insert("Source".into(), seen(&[json(&source(true)), json(&source(false))]));
         code.insert("Brought".into(), seen(&[json(&brought(true)), json(&brought(false))]));
+        code.insert("Permission".into(), seen(&[json(&permission(true)), json(&permission(false))]));
+        code.insert("Given".into(), seen(&[json(&given())]));
+        code.insert("Refused".into(), seen(&[json(&refused())]));
+        code.insert("Permissions".into(), seen(&[json(&permissions())]));
         code.insert("List>".into(), seen(&[json(&list(true)), json(&list(false))]));
         code.insert("Look>".into(), seen(&[json(&look(true)), json(&look(false))]));
-        code.insert("Access>".into(), seen(&[json(&access)]));
+        code.insert("Access>".into(), seen(&[json(&access(true)), json(&access(false))]));
         code.insert("Refresh>".into(), seen(&steps.map(|s| json(&s))));
         for (call, parameters) in [("List", &[][..]), ("Look", &["id", "source"]), ("Access", &["id"]), ("Refresh", &["source"])] {
             code.insert(format!("{call}<"), parameters.iter().map(|p| (p.to_string(), false)).collect());

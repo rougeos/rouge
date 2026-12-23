@@ -5,7 +5,9 @@
 Description=Apps and their sources
 Documentation=https://github.com/rougeos/rouge/blob/main/os/docs/apps-service.md
 Requires=rouge-apps.socket
-After=rouge-apps.socket
+# Not required: without it every other answer is still there.
+Wants=rouge-apps-rules.socket
+After=rouge-apps.socket rouge-apps-rules.socket
 ConditionEnvironment=FLATPAK_USER_DIR
 
 [Service]
@@ -16,12 +18,13 @@ NoNewPrivileges=yes
 # The user manager runs these in a user namespace of their own.
 ProtectSystem=strict
 # It speaks to the network, so it sees little of the person's: Flatpak's
-# folder, where a source's list and its catalogue are written, and the one
-# where Flatpak notes the apps that are open. Not their files, and not their
-# session's sockets (the bus, the display). It has no state of its own.
+# folder, where a source's list and its catalogue are written, the one where
+# Flatpak notes the apps that are open, and the one with the socket of
+# rouge-apps-rules. Not their files, and not their session's sockets (the bus,
+# the display). It has no state of its own.
 ProtectHome=tmpfs
 BindPaths=%h/config/flatpak
-BindReadOnlyPaths=%t/.flatpak
+BindReadOnlyPaths=%t/.flatpak %t/rouge-apps
 PrivateTmp=yes
 PrivateDevices=yes
 # No PrivateNetwork=: it asks the sources, over IPv4 and IPv6. Netlink is how

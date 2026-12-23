@@ -5,5 +5,8 @@ usr/libexec/rouge-apps/rouge-apps
 usr/libexec/rouge-apps/rouge-apps-names
 usr/lib/systemd/user/rouge-apps.service
 usr/lib/systemd/user/rouge-apps.socket
+usr/lib/systemd/user/rouge-apps-rules@.service
+usr/lib/systemd/user/rouge-apps-rules.socket
 usr/lib/systemd/user/default.target.wants/rouge-apps.socket
+usr/lib/systemd/user/default.target.wants/rouge-apps-rules.socket
 usr/share/licenses/rouge-apps/**

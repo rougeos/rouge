@@ -12,7 +12,7 @@ This first half changes nothing for an app. Its four calls:
 | --- | --- | --- |
 | `List()` | the apps installed, and the sources | no |
 | `Look(id, source)` | one app of a source, as it would be installed now | yes |
-| `Access(id)` | what an installed app really gets here, and what it asked for and does not get | no |
+| `Access(id)` | what an installed app gets here now, and what it asks for and is refused | no |
 | `Refresh(source)` | fetches the source's catalogue, and says how far it is | yes |
 
 ## Talking to it
@@ -74,6 +74,7 @@ It reads only what is on the machine, so it also answers offline.
       "title": "Flathub",
       "ours": false,
       "state": "on",
+      "branch": "stable",
       "catalogue": {
         "path": "/home/ana/config/flatpak/appstream/flathub/x86_64/active",
         "asked": 1798027200
@@ -123,6 +124,7 @@ Only Flatpak apps are listed. Files, Settings and the other parts of the desktop
 | `name` | what `Look` and `Refresh` take |
 | `ours` | whether it is our own |
 | `state` | `on`, or `off`: turned off or removed in this account. A removed one comes back at the next sign-in |
+| `branch` | its default branch, as the account has it: Flatpak notes it when it installs or updates something. `Look` goes by the same. Missing: `not-given` |
 | `catalogue.path` | the folder of its catalogue |
 | `catalogue.asked` | when the source last answered, in seconds since 1970 |
 
@@ -131,6 +133,8 @@ Only Flatpak apps are listed. Files, Settings and the other parts of the desktop
 ### The catalogue's folder
 
 It is AppStream's: `appstream.xml.gz` with every app's texts, and `icons/64x64/<id>.png` and `icons/128x128/<id>.png`. The store reads it itself. Its texts come from strangers: show them as text, never as markup or code.
+
+**An app can be in it more than once**, one entry for each branch. Show one of them: the one that `Look` describes and an install takes. It is that of the source's `branch`, else of `stable`, else of the first by name. An entry is of the build that its `<bundle type="flatpak">` names, `app/ID/ARCH/BRANCH`, whole. Do not go by its `<id>`: many end in `.desktop`, and a source could lend one app's name to another. `Look` goes by the same, and says `not-listed` when no entry fits.
 
 A refresh replaces the folder whole. Read it again after a `Refresh` that says `changed`, and open a file again if it vanished while you read.
 
@@ -142,8 +146,10 @@ It asks the source, so that what it says is what an install would bring now.
 {"parameters": {
   "id": "org.gnome.Maps",
   "source": "flathub",
+  "branch": "stable",
   "name": "Maps",
   "developer": "The GNOME Project",
+  "version": "49.2",
   "commit": "9e02…64 characters…",
   "download": 3145728,
   "disk": 12582912,
@@ -152,17 +158,21 @@ It asks the source, so that what it says is what an install would bring now.
     {"id": "org.gnome.Platform.Locale", "branch": "49", "download": 356515840, "disk": 1181116006, "partial": true}
   ],
   "can": "yes",
-  "permissions_missing": "not-yet"
+  "permissions": {"gets": [ … ], "refused": [ … ]}
 }}
 ```
 
+`commit` is the build the source offers now. Everything below it is about that build.
+
 | Field | |
 | --- | --- |
+| `branch` | the one that all of this is about, and that an install would take |
 | `name`, `developer` | from the catalogue on this machine. Missing: `no-catalogue` (never fetched here) or `not-listed` (the catalogue does not say) |
+| `version` | the newest one in that catalogue, so it can be older than `commit`. Show it, never compare it. Missing: the same two, or `not-given` (the app is listed without one) |
 | `download`, `disk` | bytes, for the app alone. `download` is the most it can be: files the machine has already are not fetched again |
 | `brings` | what else comes with it because the machine lacks it: the runtime, translations, graphics drivers. The same two sizes for each. `partial` means that only the person's languages are fetched, so far less than the sizes say: leave it out of a sum. Empty when nothing comes |
 | `can` | `yes`, or why an install would be refused |
-| `permissions` | `{"gets": …, "refused": …}`: what the app would get here before the person has answered anything, and what it asks for and does not get |
+| `permissions` | what the app would get here, and what it asks for and is refused: see [Permissions](#permissions). Something granted earlier to the same id counts |
 
 The person's languages are what `LANG` says in their service manager: today `en_US.UTF-8`, the image's `/etc/locale.conf`. When Settings gets a choice of language, it must reach Flatpak too, there or as Flatpak's own `xa.languages`.
 
@@ -176,25 +186,61 @@ The person's languages are what `LANG` says in their service manager: today `en_
 | `Reserved` | the id is one of ours, and this source is not |
 | `NoRuntime` | no source here has the runtime it needs |
 
-**`permissions` is not there yet.** `permissions_missing` is `not-yet` until T782 lands. Both halves will use the words of an installed app's permissions, and this page will show them.
-
 ## Access(id)
 
-For an app that is installed: what the copy that runs really gets here, with what the person granted counted in. It reads only what is on the machine.
+For an app that is installed: what the copy that runs gets here now, with what was granted to it counted in. It reads only what is on the machine.
 
 ```json
 {"parameters": {
   "id": "org.gnome.Maps",
   "place": "account",
-  "access_missing": "not-yet"
+  "source": "flathub",
+  "branch": "stable",
+  "commit": "5c1f…64 characters…",
+  "access": {"gets": [ … ], "refused": [ … ]}
 }}
 ```
 
-`access` is `{"gets": …, "refused": …}`, the same two halves and the same words as `permissions` in `Look`. The difference: `Look` says what an app would get before the person has answered anything, `Access` what it gets now.
-
-**`access` is not there yet**, for the same reason as `permissions`: `access_missing` is `not-yet` until T782 lands.
+`branch` and `commit` are the installed build's, and `source` is where it came from. `access` has the same form as `permissions` in `Look`.
 
 An app that is not installed gives `UnknownApp`.
+
+## Permissions
+
+`permissions` in `Look` and `access` in `Access` are the same type. This app asks for the network, a window and every device, and gets only the graphics card of the last:
+
+```json
+{
+  "gets": [
+    {"what": {"kind": "share", "name": "network"}, "from": "app", "asked": true},
+    {"what": {"kind": "socket", "name": "wayland"}, "from": "app", "asked": true},
+    {"what": {"kind": "device", "name": "dri"}, "from": "app", "asked": true},
+    {"what": {"kind": "folder", "name": "~/user", "level": "write"}, "from": "image", "asked": false}
+  ],
+  "refused": [
+    {"what": {"kind": "device", "name": "all"}, "part": [{"kind": "device", "name": "dri"}]}
+  ]
+}
+```
+
+- **`gets` is what the app has without the person being asked.** What it must ask for while it runs (a file, the camera, a notification) is not in here. An empty `gets` is "nothing without asking", never "nothing at all".
+- **`from`** says why it has it: `app` (it asks for it), `image` (the system gives it to every app) or `account` (a setting of this account).
+- **`asked`** is false for something the app did not ask for. The app asks for nothing at all when `refused` is empty and nothing in `gets` is asked.
+- **`refused`** is each thing as the app asks for it. `part` is what it gets of it all the same, also in `gets`. An empty `part` is "nothing of it".
+- `what` has a `kind`, a `name`, for some kinds a `level`, and sometimes `only_if`. The interface file lists them. Names are Flatpak's: show one you do not know as it is.
+
+Whole examples, for tests: the `.json` files in [`os/tests/flatpak-would-get/`](../tests/flatpak-would-get/README.md). The image test holds the service to them.
+
+**When there is no answer**, `permissions_missing` or `access_missing` is one of:
+
+| | What it means |
+| --- | --- |
+| `not-given` | `Look` only: the source does not say what the app asks for |
+| `not-readable` | what the app says of itself cannot be read |
+| `too-many` | it says more than 64 KiB of itself, or asks for more than 500 things. Of Flathub's 4,224 apps the largest says 25 KiB, and the most demanding asks for 43 |
+| `rules-not-readable` | this computer's own rules are missing or broken. It is the computer's fault, not the app's: do not show it as "everything is refused" |
+
+The lists are whole or not there, never shortened.
 
 ## Refresh(source)
 

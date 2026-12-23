@@ -15,9 +15,25 @@ const ANSWER_MAX: u64 = 64 << 10;
 const NAME_MAX: usize = 200;
 
 #[derive(serde::Deserialize)]
-struct Said {
+pub struct Said {
+    bundle: String,
     name: Option<String>,
     developer: Option<String>,
+    version: Option<String>,
+}
+
+/// What a catalogue says of an app, or why it does not.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Names {
+    pub name: Or<String>,
+    pub developer: Or<String>,
+    pub version: Or<String>,
+}
+
+impl Names {
+    pub fn none(why: &'static str) -> Names {
+        Names { name: Err(why), developer: Err(why), version: Err(why) }
+    }
 }
 
 /// A stranger's text as one short line, or None when nothing is left of it.
@@ -27,22 +43,38 @@ pub fn clean(text: &str) -> Option<String> {
     (!line.is_empty()).then_some(line)
 }
 
-/// An app's name and developer from a catalogue's folder.
-pub fn ask(helper: &Path, catalogue: &Path, id: &str) -> (Or<String>, Or<String>) {
-    let file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(catalogue.join("appstream.xml.gz"));
-    let Ok(file) = file else { return (Err("no-catalogue"), Err("no-catalogue")) };
-    let said = match said(helper, file, id) {
-        Ok(said) => said,
-        Err(e) => {
-            eprintln!("rouge-apps: the catalogue could not be read for {id}: {e}");
-            Said { name: None, developer: None }
-        }
-    };
-    let given = |text: Option<String>| text.as_deref().and_then(clean).ok_or("not-listed");
-    (given(said.name), given(said.developer))
+/// What a catalogue says of an app: each build it lists, or why nothing.
+pub struct Listed(Or<Vec<Said>>);
+
+impl Listed {
+    pub fn none(why: &'static str) -> Listed {
+        Listed(Err(why))
+    }
+
+    /// Of this build, `app/ID/ARCH/BRANCH`.
+    pub fn of(self, build: &str) -> Names {
+        let mut listed = match self.0 {
+            Ok(listed) => listed,
+            Err(why) => return Names::none(why),
+        };
+        let Some(at) = listed.iter().position(|s| s.bundle == build) else { return Names::none("not-listed") };
+        let said = listed.swap_remove(at);
+        let given = |text: Option<String>, why| text.as_deref().and_then(clean).ok_or(why);
+        Names { name: given(said.name, "not-listed"), developer: given(said.developer, "not-listed"), version: given(said.version, "not-given") }
+    }
 }
 
-fn said(helper: &Path, catalogue: std::fs::File, id: &str) -> Result<Said, String> {
+/// An app's names, developers and versions from a catalogue's folder.
+pub fn ask(helper: &Path, catalogue: &Path, id: &str) -> Listed {
+    let file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(catalogue.join("appstream.xml.gz"));
+    let Ok(file) = file else { return Listed::none("no-catalogue") };
+    Listed(said(helper, file, id).map_err(|e| {
+        eprintln!("rouge-apps: the catalogue could not be read for {id}: {e}");
+        "not-listed"
+    }))
+}
+
+fn said(helper: &Path, catalogue: std::fs::File, id: &str) -> Result<Vec<Said>, String> {
     let text = |e: std::io::Error| e.to_string();
     let mut child = Command::new(helper).env_clear().env("ID", id).stdin(catalogue).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(text)?;
     let out = child.stdout.take();
@@ -67,6 +99,16 @@ fn said(helper: &Path, catalogue: std::fs::File, id: &str) -> Result<Said, Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_listing_is_the_builds_own() {
+        let said = |bundle: &str, name: &str| Said { bundle: bundle.into(), name: Some(name.into()), developer: None, version: None };
+        let two = || Listed(Ok(vec![said("app/a.b.C/x/beta", "Next"), said("app/a.b.C/y/stable", "Other machine"), said("app/a.b.C/x/stable", "Now")]));
+        assert_eq!((two().of("app/a.b.C/x/stable").name, two().of("app/a.b.C/x/beta").name), (Ok("Now".into()), Ok("Next".into())));
+        assert_eq!(two().of("app/a.b.C/x/old"), Names::none("not-listed"));
+        assert_eq!(two().of("app/a.b.C/x/stable"), Names { name: Ok("Now".into()), developer: Err("not-listed"), version: Err("not-given") });
+        assert_eq!((Listed(Ok(vec![])).of("app/a.b.C/x/stable"), Listed::none("no-catalogue").of("app/a.b.C/x/stable")), (Names::none("not-listed"), Names::none("no-catalogue")));
+    }
 
     #[test]
     fn a_strangers_text_is_one_short_line() {

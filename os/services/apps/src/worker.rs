@@ -159,7 +159,7 @@ mod tests {
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
         let s = Duration::from_secs(1);
         let limits = Limits { silence: s, total: s };
-        let worker = Worker { program: program.clone(), apps: Apps::of_account(dir.clone()), one: limits, refresh: limits };
+        let worker = Worker { program: program.clone(), apps: Apps::of_account(dir.clone(), dir.join("rules")), one: limits, refresh: limits };
         let start = Instant::now();
         let said = worker.answer(&Call::List, &|_| {});
         let took = start.elapsed();

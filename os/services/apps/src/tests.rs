@@ -12,7 +12,7 @@ use crate::Service;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::os::unix::net::UnixStream;
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -92,14 +92,14 @@ runtime org.example.Platform "runtime=org.example.Platform/$ARCH/1\nsdk=org.exam
 [Extension org.example.Platform.Later]\ndirectory=share/later\nversion=1\nno-autodownload=true\n
 [Extension org.example.Platform.Locale]\ndirectory=share/locale\nversion=1\nlocale-subset=true\n"
 for e in Extra Later Locale; do runtime "org.example.Platform.$e" "$of"; done
-app() { # ID RUNTIME VERSION
+app() { # ID RUNTIME VERSION [BRANCH]
   rm -rf "$1"; mkdir -p "$1/files/bin" "$1/files/share/app-info/xmls" "$1/files/share/metainfo" "$1/export"
   head -c 100000 /dev/urandom > "$1/files/bin/x"
   printf '[Application]\nname=%s\nruntime=%s/%s/1\ncommand=x\n' "$1" "$2" "$ARCH" > "$1/metadata"
-  body="<id>$1</id><name>The ${1##*.}</name><summary>x</summary><developer_name>Example &amp; Co</developer_name><releases><release version=\"$3\" date=\"2026-01-0$3\"/></releases>"
+  body="<id>$1</id><name>The ${1##*.}${4:+ $4}</name><summary>x</summary><developer_name>Example &amp; Co</developer_name><releases><release version=\"$3\" date=\"2026-01-0$3\"/></releases>"
   printf '<component type="desktop-application">%s</component>' "$body" > "$1/files/share/metainfo/$1.metainfo.xml"
   printf '<components version="0.8" origin="x"><component type="desktop-application">%s</component></components>' "$body" | gzip > "$1/files/share/app-info/xmls/$1.xml.gz"
-  flatpak build-export repo "$1" stable
+  flatpak build-export repo "$1" "${4:-stable}"
 }
 declare -f app > app.sh
 app org.example.Editor org.example.Platform 1
@@ -179,7 +179,21 @@ fn account(address: &str) -> Apps {
     let folders = Folders { ours: dir.join("ours"), others: dir.join("others") };
     std::fs::create_dir(&folders.others).unwrap();
     std::fs::write(folders.others.join(format!("{SOURCE}.flatpakrepo")), "[Flatpak Repo]\nTitle=The Shop\n").unwrap();
-    Apps { account: dir, image: Some(root().join("none")), folders, helper: built("rouge-apps-names") }
+    let rules = rules(&dir);
+    Apps { account: dir, image: Some(root().join("none")), folders, rules, helper: built("rouge-apps-names") }
+}
+
+/// The other end of the question of what an app gets, as its unit runs it.
+fn rules(dir: &Path) -> PathBuf {
+    let (socket, every) = (dir.join("rules"), dir.join("every"));
+    std::fs::write(&every, "[Context]\nfilesystems=~/user;\n").unwrap();
+    let listener = UnixListener::bind(&socket).unwrap();
+    std::thread::spawn(move || {
+        for mut s in listener.incoming().flatten() {
+            crate::rules::answer(&mut s, &every).unwrap();
+        }
+    });
+    socket
 }
 
 /// A program of ours, built beside the tests.
@@ -216,7 +230,11 @@ fn a_source_from_the_first_look_to_an_update() {
     assert_eq!(list.sources[0].catalogue, Err("never-fetched"));
 
     let look = apps.look(EDITOR, SOURCE).unwrap();
-    assert_eq!((look.can, look.name, look.developer), (Can::Yes, Err("no-catalogue"), Err("no-catalogue")));
+    assert_eq!((look.can, look.name, look.developer, look.version), (Can::Yes, Err("no-catalogue"), Err("no-catalogue"), Err("no-catalogue")));
+    // Only the image has rules: anywhere else no app is refused a thing, and
+    // the answer says why there is none. F14 reads the real ones.
+    let has_rules = Path::new("/usr/share/rouge/flatpak/ceiling").exists();
+    assert_eq!(look.permissions.err(), (!has_rules).then_some("rules-not-readable"));
     assert_eq!(look.commit.len(), 64);
     assert!(look.download > 100_000 && look.disk > 100_000, "{} {}", look.download, look.disk);
     // The runtime and what comes with it by itself; translations in part.
@@ -236,7 +254,7 @@ fn a_source_from_the_first_look_to_an_update() {
     assert!(Path::new(&catalogue.path).join("appstream.xml.gz").is_file());
     assert!(catalogue.asked > 1_700_000_000);
     let look = apps.look(EDITOR, SOURCE).unwrap();
-    assert_eq!((look.name, look.developer), (Ok("The Editor".into()), Ok("Example & Co".into())));
+    assert_eq!((look.name, look.developer, look.version), (Ok("The Editor".into()), Ok("Example & Co".into()), Ok("1".into())));
 
     install(&apps, EDITOR);
     let list = apps.list().unwrap();
@@ -247,7 +265,8 @@ fn a_source_from_the_first_look_to_an_update() {
     assert!(app.disk > 100_000 && list.shared_disk.unwrap() > 400_000);
     let look = apps.look(EDITOR, SOURCE).unwrap();
     assert_eq!((look.can, look.brings.len()), (Can::AlreadyInstalled, 0));
-    assert_eq!(apps.access(EDITOR).map(|a| a.place), Ok(Place::Account));
+    let access = apps.access(EDITOR).unwrap();
+    assert_eq!((access.place, access.source.as_str(), access.commit, access.access.err()), (Place::Account, SOURCE, look.commit, (!has_rules).then_some("rules-not-readable")));
     assert_eq!(apps.access("org.example.Lost").err(), Some(Reason::UnknownApp));
 
     // A new build is seen once the source is asked again.
@@ -275,6 +294,33 @@ fn a_source_from_the_first_look_to_an_update() {
     assert_eq!(both.look("org.example.Lost", SOURCE).err(), Some(Reason::SourceOff));
     assert_eq!(refresh(&both), Err(Reason::SourceOff));
     assert_eq!(both.look("org.example.Lost", "elsewhere").err(), Some(Reason::UnknownSource));
+}
+
+/// The branch that Look takes, by the rule the interface file promises, and
+/// the catalogue's entry of that branch.
+#[test]
+fn an_app_in_two_branches() {
+    let dir = fresh("branches");
+    sh(&dir, &format!("cp -a {} repo", base().join("repo").display()));
+    // By name it comes before `stable`.
+    publish(&dir.join("repo"), "app org.example.Editor org.example.Platform 9 beta");
+    let apps = account(&format!("{}/ok", serve(dir.join("repo"))));
+    assert_eq!(refresh(&apps), Ok(true));
+    let source = |apps: &Apps| apps.list().unwrap().sources.remove(0).branch;
+    let look = |apps: &Apps| apps.look(EDITOR, SOURCE).map(|l| (l.branch, l.name.unwrap(), l.version.unwrap(), l.commit)).unwrap();
+    let stable = look(&apps);
+    assert_eq!((source(&apps), stable.0.as_str(), stable.1.as_str(), stable.2.as_str()), (Err("not-given"), "stable", "The Editor", "1"));
+
+    // Its default, which Flatpak notes at an install or an update.
+    sh(&apps.account, &format!("flatpak remote-modify --user --default-branch=beta {SOURCE}"));
+    let beta = look(&apps);
+    assert_eq!((source(&apps), beta.0.as_str(), beta.1.as_str(), beta.2.as_str()), (Ok("beta".into()), "beta", "The Editor beta", "9"));
+    assert_ne!(beta.3, stable.3);
+
+    // What is installed says its own.
+    sh(&apps.account, &format!("flatpak install --user -y --noninteractive {SOURCE} {EDITOR}//stable"));
+    let access = apps.access(EDITOR).unwrap();
+    assert_eq!((access.branch, access.commit), ("stable".into(), stable.3));
 }
 
 #[test]

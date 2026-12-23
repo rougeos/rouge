@@ -903,7 +903,7 @@ def ceiling(user):
 
 # --- F13: what an app would get, before it is installed (patch 0006; T782) -----
 
-LOOK_APPS = ([GREEDY] + [f"org.rouge.Test.Ceil.{k}" for k in ("None", "Wild", "Cond", "Every", "GetsAll", "GetsPart", "GetsNone")]
+LOOK_APPS = ([GREEDY] + [f"org.rouge.Test.Ceil.{k}" for k in ("None", "Wild", "Cond", "Every", "GetsAll", "GetsPart", "GetsNone", "GetsEvery")]
              + ["org.freedesktop.portal.CeilOwn", "org.rouge.Test.Ask.PipeWire"])
 
 

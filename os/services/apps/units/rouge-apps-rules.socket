@@ -1,0 +1,21 @@
+# The question of what an app gets on this computer, which rouge-apps asks
+# (rouge-apps-rules@.service). In the folder of the service's own socket.
+[Unit]
+Description=What apps may do on this computer (socket)
+Documentation=https://github.com/rougeos/rouge/blob/main/os/docs/apps-service.md
+ConditionEnvironment=FLATPAK_USER_DIR
+
+[Socket]
+ListenStream=%t/rouge-apps/rules
+SocketMode=0600
+DirectoryMode=0700
+# A process for each question, gone with its answer. rouge-apps asks eight
+# at a time at the most; twice that, for those that are on their way out.
+Accept=yes
+MaxConnections=16
+# That is the bound. systemd's own, 200 starts in two seconds, would close
+# the socket until the next sign-in.
+TriggerLimitIntervalSec=0
+
+[Install]
+WantedBy=default.target

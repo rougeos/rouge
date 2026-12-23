@@ -6,13 +6,17 @@
 //! Varlink, one call per connection. The accept path is rouge_peer::serve:
 //! the caller is checked and takes a slot before anything of it is read. This
 //! process reads the call and sends the answer; what is between them is done
-//! by a process of its own for each call (worker.rs).
+//! by a process of its own for each call (worker.rs). What an app gets on
+//! this computer is asked of a unit beside this one (rules.rs).
 
 mod apps;
 mod failure;
 mod flatpak;
+mod landlock;
 mod names;
+mod permissions;
 mod refresh;
+mod rules;
 mod sources;
 #[cfg(test)]
 mod tests;
@@ -52,7 +56,7 @@ struct Service {
 /// caller can cause for nothing does not fill the journal.
 fn sparingly(count: &AtomicU64, what: &str) {
     let n = count.fetch_add(1, Ordering::Relaxed);
-    if n % 100 == 0 {
+    if n.is_multiple_of(100) {
         eprintln!("rouge-apps: {what} ({} so far)", n + 1);
     }
 }
@@ -153,18 +157,23 @@ fn die(what: &str, e: impl std::fmt::Display) -> ! {
 }
 
 fn main() {
-    if std::env::args().nth(1).as_deref() == Some("--answer") {
-        return worker::work().unwrap_or_else(|e| die("a worker", e));
+    let folder = |variable: &str| {
+        let folder = std::env::var_os(variable).map(PathBuf::from).filter(|p| p.is_absolute());
+        folder.unwrap_or_else(|| die(variable, "it does not name a folder"))
+    };
+    let uid = std::fs::metadata("/proc/self").unwrap_or_else(|e| die("/proc/self", e)).uid();
+    match std::env::args().nth(1).as_deref() {
+        Some("--answer") => return worker::work().unwrap_or_else(|e| die("a worker", e)),
+        Some("--rules") => return rules::work(uid, &folder("FLATPAK_USER_DIR")).unwrap_or_else(|e| die("rules", e)),
+        _ => {}
     }
     let listener = rouge_peer::listen_activated().unwrap_or_else(|e| die("the socket", e));
-    let account = std::env::var_os("FLATPAK_USER_DIR").map(PathBuf::from).filter(|p| p.is_absolute());
-    let account = account.unwrap_or_else(|| die("FLATPAK_USER_DIR", "it does not say where the account's apps are"));
-    let uid = std::fs::metadata("/proc/self").unwrap_or_else(|e| die("/proc/self", e)).uid();
+    let (account, session) = (folder("FLATPAK_USER_DIR"), folder("XDG_RUNTIME_DIR"));
     let program = std::env::current_exe().unwrap_or_else(|e| die("this program", e));
     let s = Duration::from_secs;
     let worker = Worker {
         program,
-        apps: Apps::of_account(account),
+        apps: Apps::of_account(account, session.join("rouge-apps/rules")),
         // The page promises an answer to Look within 30 seconds, and the end
         // of a refresh two minutes after the source's last word.
         one: Limits { silence: s(28), total: s(28) },

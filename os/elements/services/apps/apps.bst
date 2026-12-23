@@ -44,11 +44,12 @@ config:
   - cargo test --release --frozen --offline --manifest-path services/apps/Cargo.toml --jobs "${MAXJOBS}"
   install-commands:
   - install -Dm755 -t "%{install-root}%{libexecdir}/%{name}" services/apps/target/release/rouge-apps services/apps/target/release/rouge-apps-names
-  - install -Dm644 -t "%{install-root}%{userunitdir}" services/apps/units/rouge-apps.service services/apps/units/rouge-apps.socket
-  # The socket is on in every person's session; the service starts at its
-  # first connection.
+  - install -Dm644 -t "%{install-root}%{userunitdir}" services/apps/units/rouge-apps.service services/apps/units/rouge-apps.socket services/apps/units/rouge-apps-rules@.service services/apps/units/rouge-apps-rules.socket
+  # The sockets are on in every person's session; a service starts at a
+  # connection.
   - install -d "%{install-root}%{userunitdir}/default.target.wants"
   - ln -s ../rouge-apps.socket "%{install-root}%{userunitdir}/default.target.wants/rouge-apps.socket"
+  - ln -s ../rouge-apps-rules.socket "%{install-root}%{userunitdir}/default.target.wants/rouge-apps-rules.socket"
   # The licence of every crate in the binaries: ours and each vendored one.
   # A crate needs a licence text (LICENSE, LICENCE, COPYING, any case); a
   # NOTICE is installed beside it but is not one.

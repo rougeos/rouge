@@ -34,6 +34,7 @@ result is not a pass.
 """
 import argparse
 import base64
+import glob
 import json
 import os
 import random
@@ -1574,7 +1575,7 @@ def part_ct():
 FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
 APPSG = os.path.join(HERE, "apps-service-guest.py")
-APPS_CHECKS = 26  # so that one that is not reached fails
+APPS_CHECKS = 34  # so that one that is not reached fails
 
 
 def judge_would_get(lo):
@@ -1634,7 +1635,7 @@ def judge_would_get(lo):
     errors = lo.get("errors") or {}
     # The examples the App Store's reader is written from, as files.
     examples = []
-    for name, app in (("all", "GetsAll"), ("part", "GetsPart"), ("none", "GetsNone")):
+    for name, app in (("all", "GetsAll"), ("part", "GetsPart"), ("none", "GetsNone"), ("every", "GetsEvery")):
         app = f"org.rouge.Test.Ceil.{app}"
         real = {"asks": (answers.get("asked") or {}).get(app, "").partition("\n\n")[2],
                 "at-install.gets": body(got("strict", app)), "at-install.refused": body(got("strict", app, "refused"))}
@@ -1648,7 +1649,7 @@ def judge_would_get(lo):
                     examples.append(f"{name}.{kind}")
     return {
         "the examples are what is printed": not examples or examples,
-        "not installed at first": len(asked) == 10 and not set(asked) & set(lo.get("installed_before") or asked),
+        "not installed at first": len(asked) == 11 and not set(asked) & set(lo.get("installed_before") or asked),
         "the answer before is the answer after": not same or same,
         "refused is what was asked less what is given": not refused or refused,
         "a grant and an override are in it": (
@@ -2030,7 +2031,7 @@ def part_fp():
     lo = r.get("would_get", {})
     f13 = judge_would_get(lo)
     record("F13", "What an app would get here is known before it is installed, with what is refused",
-           "for ten apps that are not installed, flatpak remote-info --show-permissions and --show-refused print, byte "
+           "for eleven apps that are not installed, flatpak remote-info --show-permissions and --show-refused print, byte "
            "for byte, what flatpak info prints once they are: under the TEST image's ceiling, a strict one, the strict one "
            "with a grant, and with the person's override. What is refused is what the metadata asks for less what is given. "
            "An unknown app, an unknown source, a source that is down and a source not read yet (--cached) are each an "
@@ -2129,6 +2130,11 @@ def part_fp():
     # F14: the App Store's service (T807), as the second user, who has none
     # of the repository's apps.
     b.push(APPSG, "/run/ag/apps-service-guest.py")
+    examples = {}
+    for path in glob.glob(os.path.join(HERE, "flatpak-would-get", "*.json")):
+        with open(path) as f:
+            examples[os.path.basename(path).removesuffix(".json")] = json.load(f)
+    b.push(None, "/run/ag/would-get.json", json.dumps(examples).encode())
     rc, out = b.run("python3 /run/ag/apps-service-guest.py u2 2>/run/ag/apps.err", timeout=900)
     try:
         s = last_json(out)
@@ -2142,9 +2148,13 @@ def part_fp():
            "and has the image's language; List, "
            "Look, Access and Refresh with its steps answer for a small signed source made in the machine; an unknown "
            "app, an unknown source, a source that does not answer and no network are each their own error, within "
-           "the time promised; killed in a refresh, it leaves no process and the old catalogue whole; root, an app's scope with no sandbox, a sandbox with no scope and a real app given "
-           "the socket's folder are refused, each with its line in the journal; an app does not see the socket by "
-           "default (os/docs/apps-service.md, T807)",
+           "the time promised; what it says an app gets and is refused is what flatpak remote-info and flatpak info print, under the "
+           "image's own ceiling and a strict one, before the install and after it, with a grant too, and the examples of "
+           "os/tests/flatpak-would-get word for word; an app that asks for too much, and a computer whose rules cannot be read, are "
+           "each told as such; the unit that reads the rules is hardened, cannot open the person's other files and refuses who the "
+           "service refuses, and the same program shut in like the service cannot read them; killed in a refresh, it leaves no process and the old catalogue whole; root, an app's scope with no sandbox, a sandbox with no scope and a real app given "
+           "the socket's folder are refused, each with its line in the journal; an app sees neither the sockets nor which apps are "
+           "installed, and the same look outside a sandbox finds each (os/docs/apps-service.md, T807)",
            not bad and len(s["checks"]) == APPS_CHECKS, f"{len(s['checks'])} checks; failed: {bad}\n{s['evidence']}")
     b.crashscan("0")
     b.poweroff()

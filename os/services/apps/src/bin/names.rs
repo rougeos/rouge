@@ -1,8 +1,11 @@
-//! rouge-apps-names: the name and the developer that a source's catalogue
-//! gives an app, whose id is in the environment (ID): arguments are open to
-//! every account of the machine. The catalogue (appstream.xml.gz) comes on the
-//! standard input, one line of JSON goes out:
-//! `{"name": …, "developer": …}`, null for what it does not say.
+//! rouge-apps-names: the name, the developer and the newest version that a
+//! source's catalogue gives an app, whose id is in the environment (ID):
+//! arguments are open to every account of the machine. The catalogue
+//! (appstream.xml.gz) comes on the standard input, one line of JSON goes out:
+//! `[{"bundle": …, "name": …, "developer": …, "version": …}]`, one for each
+//! build it lists (`app/ID/ARCH/BRANCH`), null for what it does not say.
+//! Only that bundle says which app an entry is of. Its own id does not: a
+//! source could lend one app's name to another with it.
 //!
 //! Strangers wrote the catalogue, and rouge-apps runs outside any sandbox
 //! as the person (D203): so it is read here, in a process that can only read
@@ -17,11 +20,16 @@ use std::io::{BufRead, BufReader, Read, Write};
 const UNPACKED_MAX: u64 = 1 << 30;
 const MEMORY_MAX: u64 = 256 << 20;
 const TIME_MAX: u64 = 20;
+/// The most builds of one app that are given.
+const LISTED_MAX: usize = 16;
 
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Found {
+    bundle: String,
     name: Option<String>,
     developer: Option<String>,
+    /// Of the first release: a catalogue lists the newest one first.
+    version: Option<String>,
 }
 
 /// One `<component>` as far as it matters here.
@@ -34,7 +42,6 @@ struct Component {
 /// Its fields that are read: which one an element inside a component is.
 #[derive(Clone, Copy, PartialEq)]
 enum Field {
-    Id,
     Bundle,
     Name,
     Developer,
@@ -48,7 +55,6 @@ fn field(path: &[Vec<u8>], element: &BytesStart) -> Option<Field> {
     // A translated text says its language.
     let is_plain = !has("xml:lang", None);
     match path.as_slice() {
-        [b"id"] => Some(Field::Id),
         [b"bundle"] if has("type", Some(b"flatpak")) => Some(Field::Bundle),
         [b"name"] if is_plain => Some(Field::Name),
         // The newer form, and the older one.
@@ -57,7 +63,15 @@ fn field(path: &[Vec<u8>], element: &BytesStart) -> Option<Field> {
     }
 }
 
-fn find(catalogue: impl BufRead, id: &str) -> Result<Found, quick_xml::Error> {
+/// A release's version, for an element right inside `path`.
+fn version(path: &[Vec<u8>], element: &BytesStart) -> Option<String> {
+    let is_release = matches!(path, [one] if one == b"releases") && element.name().as_ref() == b"release";
+    let version = element.attributes().flatten().find(|a| is_release && a.key.as_ref() == b"version")?;
+    version.unescape_value().ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
+}
+
+fn find(catalogue: impl BufRead, id: &str) -> Result<Vec<Found>, quick_xml::Error> {
+    let mut listed = Vec::new();
     let mut xml = Reader::from_reader(catalogue);
     let (mut buffer, mut path) = (Vec::new(), Vec::<Vec<u8>>::new());
     let mut component: Option<Component> = None;
@@ -71,7 +85,15 @@ fn find(catalogue: impl BufRead, id: &str) -> Result<Found, quick_xml::Error> {
                     path.clear();
                 }
             }
+            Event::Empty(e) => {
+                if let Some(c) = component.as_mut() {
+                    c.found.version = c.found.version.take().or_else(|| version(&path, &e));
+                }
+            }
             Event::Start(e) => {
+                if let Some(c) = component.as_mut() {
+                    c.found.version = c.found.version.take().or_else(|| version(&path, &e));
+                }
                 path.push(e.name().as_ref().to_vec());
                 at = field(&path, &e);
                 text.clear();
@@ -89,9 +111,11 @@ fn find(catalogue: impl BufRead, id: &str) -> Result<Found, quick_xml::Error> {
                 let Some(c) = component.as_mut() else { continue };
                 let value = text.trim();
                 match at.take() {
-                    // Older catalogues end the id with the menu entry's name.
-                    Some(Field::Id) => c.is_wanted |= value == id || value.strip_suffix(".desktop") == Some(id),
-                    Some(Field::Bundle) => c.is_wanted |= value.strip_prefix("app/").and_then(|v| v.strip_prefix(id)).is_some_and(|v| v.starts_with('/')),
+                    Some(Field::Bundle) => {
+                        if value.strip_prefix("app/").and_then(|v| v.strip_prefix(id)).is_some_and(|v| v.starts_with('/')) {
+                            (c.is_wanted, c.found.bundle) = (true, value.into());
+                        }
+                    }
                     Some(Field::Name) if !value.is_empty() => c.found.name = Some(value.into()),
                     Some(Field::Developer) if !value.is_empty() => c.found.developer = Some(value.into()),
                     _ => {}
@@ -99,12 +123,15 @@ fn find(catalogue: impl BufRead, id: &str) -> Result<Found, quick_xml::Error> {
                 if path.pop().is_none() {
                     // The end of the component itself.
                     if c.is_wanted {
-                        return Ok(std::mem::take(&mut c.found));
+                        listed.push(std::mem::take(&mut c.found));
                     }
                     component = None;
+                    if listed.len() == LISTED_MAX {
+                        return Ok(listed);
+                    }
                 }
             }
-            Event::Eof => return Ok(Found::default()),
+            Event::Eof => return Ok(listed),
             _ => {}
         }
     }
@@ -167,8 +194,9 @@ fn main() -> std::process::ExitCode {
         return 3.into();
     }
     let unpacked = flate2::read::MultiGzDecoder::new(std::io::stdin().lock()).take(UNPACKED_MAX);
-    let Ok(found) = find(BufReader::with_capacity(64 << 10, unpacked), &id) else { return 4.into() };
-    let line = serde_json::json!({ "name": found.name, "developer": found.developer }).to_string();
+    let Ok(listed) = find(BufReader::with_capacity(64 << 10, unpacked), &id) else { return 4.into() };
+    let line = listed.iter().map(|f| serde_json::json!({ "bundle": f.bundle, "name": f.name, "developer": f.developer, "version": f.version }));
+    let line = serde_json::Value::Array(line.collect()).to_string();
     match std::io::stdout().write_all(line.as_bytes()) {
         Ok(()) => 0.into(),
         Err(_) => 5.into(),
@@ -185,6 +213,7 @@ mod tests {
     <id>org.example.First</id>
     <name>First</name>
     <developer_name>One &amp; Co</developer_name>
+    <releases><release timestamp="1"/><release version="1.5"/><release version="1.4"/></releases>
     <bundle type="flatpak" runtime="r">app/org.example.First/x86_64/stable</bundle>
   </component>
   <component type="desktop-application">
@@ -192,35 +221,45 @@ mod tests {
     <name xml:lang="fr">Deuxième</name>
     <name>Second &#233; &lt;b&gt;</name>
     <developer id="x"><name xml:lang="fr">Non</name><name>Two</name></developer>
-    <releases><release><description><p>text<name>Not this</name></p></description></release></releases>
+    <bundle type="flatpak">app/org.example.Second/x86_64/stable</bundle>
+    <releases><release type="stable" version=" 2.1&amp;b "><description><p>text<name>Not this</name></p></description></release><release version="2.0"/></releases>
   </component>
   <component><id>other</id><name>By its bundle</name><bundle type="flatpak">app/org.example.Third/x86_64/stable</bundle></component>
-  <component><id>org.example.Bare</id><name/><empty/></component>
+  <component><id>org.example.Bare</id><name/><empty/><bundle type="flatpak">app/org.example.Bare/x86_64/stable</bundle></component>
+  <component><id>org.example.NoBundle</id><name>Of no build</name><bundle type="snap">app/org.example.NoBundle/x86_64/stable</bundle></component>
+  <component><id>org.example.Two</id><name>Two, next</name><bundle type="flatpak">app/org.example.Two/x86_64/beta</bundle></component>
+  <component><id>org.example.Two</id><name>Not Two</name><bundle type="flatpak">app/org.example.Twofold/x86_64/stable</bundle></component>
+  <component><id>org.example.Two</id><name>Two</name><bundle type="flatpak">app/org.example.Two/x86_64/stable</bundle></component>
 </components>"#;
 
-    fn of(id: &str) -> (Option<String>, Option<String>) {
-        let f = find(CATALOGUE.as_bytes(), id).unwrap();
-        (f.name, f.developer)
+    fn of(id: &str) -> [Option<String>; 3] {
+        let [f] = find(CATALOGUE.as_bytes(), id).unwrap().try_into().unwrap();
+        [f.name, f.developer, f.version]
     }
 
     #[test]
-    fn a_name_and_a_developer() {
+    fn a_name_a_developer_and_a_version() {
         let some = |s: &str| Some(s.to_string());
-        assert_eq!(of("org.example.First"), (some("First"), some("One & Co")));
-        assert_eq!(of("org.example.Second"), (some("Second é <b>"), some("Two")));
-        assert_eq!(of("org.example.Third"), (some("By its bundle"), None));
-        assert_eq!(of("org.example.Bare"), (None, None));
-        for none in ["org.example.Thir", "org.example", "org.example.Fourth"] {
-            assert_eq!(of(none), (None, None), "{none}");
+        assert_eq!(of("org.example.First"), [some("First"), some("One & Co"), some("1.5")]);
+        assert_eq!(of("org.example.Second"), [some("Second é <b>"), some("Two"), some("2.1&b")]);
+        assert_eq!(of("org.example.Third"), [some("By its bundle"), None, None]);
+        assert_eq!(find(CATALOGUE.as_bytes(), "org.example.Bare").unwrap(), [Found { bundle: "app/org.example.Bare/x86_64/stable".into(), ..Found::default() }]);
+        let two = find(CATALOGUE.as_bytes(), "org.example.Two").unwrap();
+        assert_eq!(two.into_iter().map(|f| (f.bundle, f.name)).collect::<Vec<_>>(), [
+            ("app/org.example.Two/x86_64/beta".into(), some("Two, next")),
+            ("app/org.example.Two/x86_64/stable".into(), some("Two")),
+        ]);
+        for none in ["org.example.NoBundle", "other", "org.example.Thir", "org.example", "org.example.Fourth"] {
+            assert_eq!(find(CATALOGUE.as_bytes(), none).unwrap(), [], "{none}");
         }
     }
 
     #[test]
     fn what_is_no_catalogue_is_an_error_or_nothing() {
-        assert_eq!(find(&b""[..], "org.example.First").unwrap(), Found::default());
+        assert_eq!(find(&b""[..], "org.example.First").unwrap(), []);
         assert!(find(&b"<components><component><id>org.example.First</name>"[..], "org.example.First").is_err());
         // No entity is ever looked up.
-        let bomb = br#"<!DOCTYPE x [<!ENTITY a "aaaa"><!ENTITY b "&a;&a;">]><c><component><id>org.example.X</id><name>&b;!</name></component></c>"#;
-        assert_eq!(find(&bomb[..], "org.example.X").unwrap().name.as_deref(), Some("!"));
+        let bomb = br#"<!DOCTYPE x [<!ENTITY a "aaaa"><!ENTITY b "&a;&a;">]><c><component><bundle type="flatpak">app/org.example.X/a/b</bundle><name>&b;!</name></component></c>"#;
+        assert_eq!(find(&bomb[..], "org.example.X").unwrap()[0].name.as_deref(), Some("!"));
     }
 }
