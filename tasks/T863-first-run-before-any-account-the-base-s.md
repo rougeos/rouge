@@ -5,7 +5,7 @@ status: in-progress
 owner: first-run agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T17:20Z
+updated: 2026-12-23T23:39Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -103,3 +103,7 @@ The building starts the same way for both answers.
 - 2026-12-23T17:20Z CA1, CA2 and CA3 pass on the image (run 51386214536). The first power cut did empty the name, and the good copy put it back.
   - No ordering loop at any start. The same three TPM units failed after the third cut, as before.
   - Ready for the coordinator to read, then one full run.
+- 2026-12-23T23:38Z Both outside readings of the first stage are done and judged against the code. The one that matters: a power cut in the middle of a recovery could delete the last good copy of an answer. It is repaired before the full run, which waits for the owner's answer.
+- 2026-12-23T23:39Z The coordinator accepted stage 1 by reading. The full run waits for the owner's answer.
+  - A first outside reading is done. Six small repairs follow from it, and four limits go into the document in a line each. A second reading is still to come.
+  - The main repair: when the last good copy comes back, the file's name is never empty, so a second power cut at that moment cannot lose the copy too.

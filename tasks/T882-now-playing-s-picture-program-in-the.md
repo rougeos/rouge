@@ -5,7 +5,7 @@ status: in-progress
 owner: now-playing agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T17:03Z
+updated: 2026-12-23T23:38Z
 ---
 
 ## Goal
@@ -60,3 +60,4 @@ Until this lands, the bar on the image shows the color gradient, as decided for 
   - The image check holds for both outcomes of a very large answer: the program refuses it, or the run ends. The evidence says which of the two it was.
   - The pages say it in one sentence.
   - Waiting for the coordinator's word on the order of landing.
+- 2026-12-23T23:38Z Four changes before the desktop's next pin, from the coordinator: no core file from a crash, the song's digest over five keys, 60 starts in a first minute, and main merged now. All local.

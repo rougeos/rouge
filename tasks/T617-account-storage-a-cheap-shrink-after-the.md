@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T17:55Z
+updated: 2026-12-23T23:40Z
 ---
 
 ## Goal
@@ -309,3 +309,10 @@ To settle in the design before any code, and to bring back to the coordinator: w
   - Seen on a scratch disk made to race: 2 of 81 commits took 30.2 and 30.3 s, both waiting inside START_SYNC. With other writers going on all the time: none of 12453, since the next commit frees it
   - The service holds the space lock meanwhile, and a creation or a sign-in gives up on that lock after 30 s with Busy. That this is what refused the account in F4 is inferred from the 30 s and the quiet machine; it was not recorded there
   - Asked the coordinator what is to be done with the red run, and where the repair goes
+- 2026-12-23T23:38Z Both outside readings of the refusal repair are done and judged against the code. No fault that loses a file in ordinary use. Ten points went to the agent: seven to repair, three to check first. The first: after a restart, a folder that stays marked and cannot grow is never named in the journal.
+- 2026-12-23T23:40Z Both outside readings of the refusal repair read whole, and each point checked against the code of base/full-mark at 3d0e80932. T1107 stays first; nothing changed yet
+  - All of points 1 to 7 hold in the code as it is
+  - Point 8 is true: when the start-up cannot watch an open folder again because an operation is under way on it, nobody tries again before the person's next sign-in
+  - Point 9 is true: the sign-out's shrink does not look at the mark of a failed image sync
+  - Point 10 is not real at the start-up: the unit ends every process of its group (KillMode=control-group), and the start-up watches no open folder while its group holds another process. A comment will say so
+  - Left out by the coordinator's word, and harmless as I read them: a growth whose size cannot be read afterwards is made again (bounded by the floor), and the order of the repairs can be unfair while the list of open folders changes at every pass

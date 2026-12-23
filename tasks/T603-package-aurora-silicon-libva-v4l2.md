@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T12:12Z
+updated: 2026-12-23T23:46Z
 ---
 
 ## Goal
@@ -47,3 +47,11 @@ Enables VA-API hardware video decode and encode on the Apple Video Decoder (H.26
   - aurora-silicon/avd-fw @ 47902511aa2f1e97ae0f9daaaf8f7a83ca30a094 (MIT; clang+lld+llvm-objcopy+meson builds all 8 reproducible M1-M5 Cortex-M3 images + native queue-test).
   - aurora-silicon/libva-v4l2_request @ d602763601aa5f9864246007c7bc7c210f952263 (GPL-3.0 upstream git_repo; meson against fdsdk libva 2.24.1 + libdrm + linux headers; supports both AVD stateless decode and AVE stateful encode + offline test suites).
   - Variant packaging requires two narrow path additions in os/tools/variant-check BOUND (usr/lib/firmware/apple/avd-fw-*.bin and %{libdir}/dri/v4l2_request_drv_video.so, plus Flatpak VA-API / D184 video-node policy); ready to align with os-coordinator once T600 & T477 clear.
+- 2026-12-23T23:46Z OS coordinator: split in two.
+  - First the decoder's firmware from source. The base's compiler has no target for its chip (freedesktop-sdk's LLVM on aarch64: AArch64, AMDGPU, BPF), so a small cross compiler is measured first, as a build tool only.
+  - The VA-API driver waits: nothing in the image would load it, and sandboxed players would need a device permission that Flatpak does not have. That is a design and the owner's ruling (D184).
+- 2026-12-23T23:46Z For the second half's design, read by the Flatpak coordinator in Flatpak's and freedesktop-sdk's sources, not tried:
+  - Flatpak knows six device words (dri, all, kvm, shm, input, usb); none covers a video decoder. Such a decoder needs its video node and its media node.
+  - The platform has places for Intel's and Nvidia's VA drivers only, and no general one.
+  - A possible way: udev marks the decoder's nodes and never the camera's, and our Flatpak gives those to an app that may already use the graphics card. It is a patch of ours to Flatpak and the owner's ruling (D184).
+  - Still to find out: which players decode through these nodes directly, with no VA driver at all.

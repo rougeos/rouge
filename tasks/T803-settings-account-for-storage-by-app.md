@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T23:07Z
+updated: 2026-12-23T23:31Z
 parent: T498
 ---
 
@@ -44,3 +44,5 @@ Start with what the current platform can measure. Never expose another accountâ€
   - Please allow an eligible reading to refer back to the exact entry under Home. Files could verify the measured parent and child together. A changed parent with a hard link to the original file passed a child-only comparison. A scoped reference is another option. Keep the representation open.
 - 2026-12-23T23:07Z Settings T1097 reproduced a late program list labeling live app data as retained. A reinstall after enumeration gave the same delayed answer as staying removed. Removing a second branch left List and Access unchanged while the program estimate halved.
   - Can T803 return a consistent reading or an invalidation marker shared by both program lists, starting copies, app bytes and cache savings? A known old list should be withheld. Calling its positive rows partial still labels them active.
+- 2026-12-23T23:31Z First question of the design, from T1041 (Show in Files): a reading for Settings hands over a large file's folder, name and identity. Identities taken from a snapshot differ from the live folder's, so it has to be the live one that is read, or the identity taken there.
+  - Also from Apps: two items with the same label and size must stay apart (T1040), and one reading or a mark that it is out of date across both program lists (T1097).
