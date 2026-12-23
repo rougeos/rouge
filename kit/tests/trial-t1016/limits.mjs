@@ -45,6 +45,7 @@ if (mode === "signals") {
     await sleep(2500);
     console.log(`signals: ${signal} ${more.join()} ${program.replace(/.*\//, "")}: ${closed ?? "still running after 2500 ms"}`);
   }
+  process.exit(); // what is left holds its pipes
 }
 
 if (mode === "descriptors") {
