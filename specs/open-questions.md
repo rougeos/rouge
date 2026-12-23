@@ -121,6 +121,8 @@ Numbers are given out in ranges, so that two coordinators never take the same on
 | Q503 | What should Task Manager show and let the user do? | later | Task Manager (T464) | The [Apps plan](apps-plan.md) proposes a first view of running apps and resource use. Background visibility (D85) and the low-memory dialog (D197) remain desktop responsibilities. |
 | Q507 | How long should a sort change stay in one window, and should there be an explicit way to remember it for a folder across windows? | owner | [Files comparison](16-files-app.md#folder-sort-options) (T637) | The owner leans toward one default with local changes and asked to compare the options. Window restoration under D501 remains separate. |
 | Q511 | Should Files keep thumbnails across sign-outs, and should they appear in history or backups? | owner | [Files thumbnails](16-files-app.md#image-thumbnails-on-the-roadmap) (T682) | D507 settles the location. Files app storage has no cache exclusion today. |
+| Q512 | At 100% in Preview, does an image pixel fill one screen pixel or one point? How should a second document and a PDF open? | owner | [Preview](17-first-party-apps.md) (T685, T668) | The owner wants the window to fit the image above its minimum size (T643). At 1× the two units coincide. |
+| Q513 | Should the desktop’s shared portal service handle Open and Save requests to Files so the caller gets an error if Files hangs? | owner | [Files dialogs](16-files-app.md#quick-look-and-native-file-dialogs) (T692, T340, T341) | Files draws the dialogs in its own process (D509). T625 covers access to a confirmed selection separately. |
 
 ## Resolved without a decision
 

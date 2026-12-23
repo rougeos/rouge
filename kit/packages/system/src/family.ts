@@ -9,6 +9,9 @@
 // pause (1 s, doubling to 30 s; back to 1 s once a helper has run a minute), while something
 // still watches it. Ending it is closing its input: it ends by itself.
 //
+// A source read in the app's own process (OwnSource) is a family with no helper: it is observed
+// from the first watch to the last, and its value is unknown until it is read.
+//
 // A write is a line on the helper's input, {"write":source,"id":N,"value":…}; its answer is a line
 // with the same id and a result (done, refused with the service's words, unavailable, invalid,
 // superseded). A helper that ends answers nothing more: its writes in flight are unavailable.
@@ -101,6 +104,11 @@ function setAll(family: Family, value: SystemValue<never>): void {
   for (const name of family.sources.keys()) family.values.set(name, value);
 }
 
+function set(family: Family, name: string, value: SystemValue<unknown>): void {
+  family.values.set(name, value);
+  for (const onChange of [...(family.watchers.get(name) ?? [])]) onChange();
+}
+
 function onLine(family: Family, line: string): void {
   let o: { source?: unknown; state?: unknown; value?: unknown; write?: unknown; result?: unknown; detail?: unknown };
   try {
@@ -121,12 +129,11 @@ function onLine(family: Family, line: string): void {
     return;
   }
   const source = typeof o.source === "string" ? family.sources.get(o.source) : undefined;
-  if (source === undefined) return;
+  if (source === undefined || "observe" in source) return;
   // Stamped here, once: a watch that comes later gets the same value, `at` included.
   const value: SystemValue<unknown> = o.state === "value" ? { kind: "value", value: source.read(o.value, performance.now()) }
     : o.state === "noService" ? NO_SERVICE : UNKNOWN;
-  family.values.set(source.name, value);
-  for (const onChange of [...(family.watchers.get(source.name) ?? [])]) onChange();
+  set(family, source.name, value);
 }
 
 export interface HelperReader {
@@ -232,7 +239,7 @@ function start(family: Family): void {
 }
 
 /** Calls `onChange` each time `source`'s value changes, until the returned function is called.
- *  The family's helper starts at its first watch. */
+ *  The family's helper, or the reading of a source of the app's own, starts at its first watch. */
 export function watch<T>(source: Source<T>, onChange: () => void): () => void {
   let family = families.get(source.family);
   if (family === undefined) {
@@ -245,13 +252,19 @@ export function watch<T>(source: Source<T>, onChange: () => void): () => void {
   const f = family;
   f.sources.set(source.name, source as Source<unknown>);
   if (!f.values.has(source.name)) f.values.set(source.name, UNKNOWN);
-  const set = f.watchers.get(source.name) ?? new Set();
-  f.watchers.set(source.name, set);
-  set.add(onChange);
-  if (f.helper === undefined && f.restart === undefined && !f.isRefused) start(f);
+  const watching = f.watchers.get(source.name) ?? new Set();
+  f.watchers.set(source.name, watching);
+  watching.add(onChange);
+  if (f.helper === undefined && f.restart === undefined && !f.isRefused) {
+    if ("observe" in source) {
+      f.helper = { end: source.observe((value) => set(f, source.name, { kind: "value", value })), send: () => {} };
+    } else {
+      start(f);
+    }
+  }
   return () => {
-    set.delete(onChange);
-    if (set.size === 0) f.watchers.delete(source.name);
+    watching.delete(onChange);
+    if (watching.size === 0) f.watchers.delete(source.name);
     if (f.watchers.size > 0) return;
     // Nothing of the family is watched any more: its helper ends, and its values are forgotten.
     clearTimeout(f.restart);

@@ -314,9 +314,11 @@ kit/apps/canvas/dev/preview-mac --task T232 --close
   (`preview-<ID>` in the worktree's run and state folders), so it runs beside that worktree's
   canvas and the main checkout's.
 - **The native module.** The build stamps beside each module the files it was built from
-  (`dev/addon-inputs`, from Cargo's dep-info). A preview (`KIT_ADDON_REUSE=1`) uses the worktree's
+  (`dev/addon-inputs`, from Cargo's dep-info, with the crates' features). A preview (`KIT_ADDON_REUSE=1`) uses the worktree's
   own module when those files are unchanged, or clones another checkout's (the main checkout's
-  first) when the worktree has the same files, and builds only when the branch changed Rust,
+  first) when the worktree has the same files, or takes the one main's workflow made
+  (`dev/addon-prebuilt`; kit/docs/ci.md, "The module main keeps"). It builds only when the branch
+  changed Rust, and then says how long that takes and what it waits for (`dev/addon-queue`),
   in a target folder of the worktree's own (`build/kit-mac/target-<worktree>`, cloned from the
   main checkout's on the first build; see docs/design-rounds.md).
 
