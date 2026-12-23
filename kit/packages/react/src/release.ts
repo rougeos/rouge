@@ -156,7 +156,7 @@ export interface Rest {
   readonly ask: (req: number) => void;
   /** One collection was asked; it took this long, in ms. */
   readonly done: (ms: number) => void;
-  /** Hears each judgement, for a check or a measurement. */
+  /** Hears each judgement, and what ended a rest of a second or more, for a check or a measurement. */
   readonly say: ((line: object) => void) | undefined;
 }
 
@@ -170,13 +170,15 @@ let asked = 0;
 /** From here on the app is collected at rest. */
 export function collectAtRest(r: Rest): void {
   rest = r;
-  noteWork();
+  noteWork("start");
 }
 
-/** The app got an event or made a commit: its rest begins again. */
-export function noteWork(): void {
+/** The app got an event or made a commit (`by` names it): its rest begins again. */
+export function noteWork(by: string): void {
   if (!rest || REST_MS === 0) return;
-  workedAt = performance.now();
+  const now = performance.now();
+  if (rest.say && now - workedAt >= 1000) rest.say({ why: "worked", by, after: now - workedAt });
+  workedAt = now;
   ranAt = performance.eventLoopUtilization();
   if (!restTimer) judgeIn(REST_MS);
 }

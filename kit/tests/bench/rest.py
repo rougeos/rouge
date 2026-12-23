@@ -2,7 +2,7 @@
 """What the first change of the screen costs after an app has rested (T1086), and what the rest gives
 back. The rest's length is chosen by it (packages/react/src/release.ts; docs/records/app-memory.md).
 
-    python3 tests/bench/rest.py [--rests 15,30,60] [--minutes 35] [--pairs 1] [--out FOLDER]
+    python3 tests/bench/rest.py [--rests 15,30,60] [--minutes 35] [--pairs 1] [--timers] [--out FOLDER]
 
 For each length, --pairs times two copies of Tasks: one collects its JavaScript memory once it has
 rested that long, one never does (KIT_REST_MS). All are open at once, side by side, and nearly always
@@ -10,6 +10,9 @@ at rest: one of them at a time is woken, a little after its rest, by a press tha
 then changes the screen five times more and is left alone again. Each change is timed by the app
 itself (KIT_TRACE), from the press's arrival to its frame's confirmation. A wake for which the
 collecting copy had not collected is told apart: its rest was held, or its heap had not grown.
+
+Tasks has a clock of its own that moves every 20 s, so it would never rest for 30 or 60 s: its slow
+timers are stopped (no-timers.cjs), but with --timers, which shows how an app as it ships rests.
 
 A bench, not a check: it fails only when it cannot measure. Linux, in tests/lib/session.sh's session
 at one pixel a point (SESS_RES=3000x1500 has room for six windows)."""
@@ -31,12 +34,14 @@ BETWEEN_S = 0.4
 class Copy:
     """One Tasks window: what it is for, and what its log has said since it was last read."""
 
-    def __init__(self, n, rest_s, collects):
+    def __init__(self, n, rest_s, collects, has_timers):
         self.rest_s, self.collects, self.read = rest_s, collects, 0
         self.wakes = []
         self.said = collections.deque()
         env = {"KIT_TRACE": "1", "KIT_REST_MS": str(rest_s * 1000 if collects else 0),
                "TASKS_DIR": os.path.join(REPO, "tasks"), "TASK_TOOL": os.path.join(REPO, "tools", "task")}
+        if not has_timers:
+            env["NODE_OPTIONS"] = f"--require {HERE}/no-timers.cjs"
         self.app = App(bundle=f"{FOLDER}/dist/app.mjs", cwd=FOLDER, size=f"{SIZE[0]}x{SIZE[1]}", n=n, painter="shipped", env=env)
         self.app.wait_first_frame(60)
         self.app.wait_sockets(30)
@@ -86,13 +91,15 @@ class Copy:
     def wake(self):
         self.said.extend(self.lines())
         judged = [x for x in self.said if x.get("event") == "trace-rest"]
+        ended = collections.Counter(x["by"] for x in judged if x["why"] == "worked")
+        judged = [x for x in judged if x["why"] != "worked"]
         self.said.clear()
         own = self.own_mb()
         rested = time.time() - self.left
         changes = [self.press(v) for v in VIEWS]
         self.left = time.time()
         self.wakes.append({
-            "rested_s": round(rested, 1), "own_mb": round(own, 1), "judged": judged,
+            "rested_s": round(rested, 1), "own_mb": round(own, 1), "judged": judged, "ended": ended,
             "collected": any(x["why"] == "collected" for x in judged),
             "changes": [{k: round(c[k], 2) for k in ("totalMs", "handlerMs", "renderMs", "commitMs", "encodeMs")} for c in changes],
         })
@@ -108,6 +115,7 @@ def main():
     ap.add_argument("--rests", default="15,30,60", help="the lengths to try, in seconds")
     ap.add_argument("--minutes", type=float, default=35)
     ap.add_argument("--pairs", type=int, default=1)
+    ap.add_argument("--timers", action="store_true", help="leave the app its own slow timers")
     ap.add_argument("--out", default=os.environ.get("KIT_JOB_FILES") or RESULTS)
     args = ap.parse_args()
     _, entry, css, _ = APPS["tasks"]
@@ -117,7 +125,7 @@ def main():
     copies = []
     try:
         for n, (rest_s, collects) in enumerate(arms):
-            copies.append(Copy(n, rest_s, collects))
+            copies.append(Copy(n, rest_s, collects, args.timers))
         end = time.time() + args.minutes * 60
         while (soonest := min(copies, key=Copy.due)).due() < end:
             time.sleep(max(0, soonest.due() - time.time()))
@@ -144,7 +152,8 @@ def main():
             print(f"  {name:32} {len(wakes):3} wakes | first change {spread(total(0))}, its JavaScript {spread(js)}"
                   f" | second {spread(total(1))} | the four after {spread([x for i in range(2, len(VIEWS)) for x in total(i)])} | own MB {spread([w['own_mb'] for w in wakes])}")
         judged = [j for w in groups["collected"] + groups["not collected, though it would"] for j in w["judged"]]
-        print("  judged:", dict(collections.Counter(j["why"] for j in judged)))
+        ended = sum((w["ended"] for c in copies if c.rest_s == rest_s and c.collects for w in c.wakes), collections.Counter())
+        print("  judged:", dict(collections.Counter(j["why"] for j in judged)), "| a rest of a second or more ended by:", dict(ended))
         ran = [1000 * j["ranMs"] / j["ofMs"] for j in judged if j.get("ofMs")]
         if ran:
             print(f"  the app's thread ran, in ms a second of rest: {spread(ran)}, most {max(ran):.2f}")

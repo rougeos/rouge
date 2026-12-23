@@ -53,7 +53,7 @@ class Rests:
             m = re.search(r'\{"event":"trace-rest"[^{}]*\}', line)
             if m:
                 lines.append(json.loads(m.group(0)))
-        return [x for x in lines if x["at"] >= since and why in (None, x["why"])]
+        return [x for x in lines if x["at"] >= since and (x["why"] == why if why else x["why"] != "worked")]
 
     def collected(self, since=0.0):
         """The collection that comes from `since` on, waited for."""
@@ -121,6 +121,7 @@ def person():
             gaps[name] = round(do(steps))
 
         phase("typing", [lambda: pointer("key", K, "down"), lambda: pointer("key", K, "up")])
+        pointer("key", K, "up")  # one still held repeats, and is typing
         phase("moving", [lambda: pointer("move", ex, ey), lambda: pointer("move", ex + 10, ey + 4)])
         pointer("move", int(x), int(y))
         phase("scrolling", [lambda: pointer("scroll", 40), lambda: pointer("scroll", -40)])

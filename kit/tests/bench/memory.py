@@ -3,6 +3,7 @@
 own program, started in the headless session and read once at rest.
 
     python3 tests/bench/memory.py [--apps demo,tasks,files,shell] [--painter shipped,cpu] [--rounds 3] [--heap] [--stacks N]
+                                  [--settle SECONDS]
                                   [--node PROGRAM --cli FILE --installed FOLDER] [--out FOLDER]
 
 Two readings, each its own start:
@@ -15,6 +16,9 @@ Two readings, each its own start:
   and our module with its symbols (KIT_ADDON; the shipped one has none):
       cargo rustc --release -p kit-node-host -- -C strip=none
   The sampler adds about 1 MB of its own to the pools, so the totals are the first reading's.
+
+--settle is how long a program is left alone before the reading: past its rest (KIT_REST_MS, T1086) for what
+it holds once collected. With --env KIT_TRACE=1 what it said of its rests is printed too.
 
 --node, --cli and --installed measure another build, as the image's: its Node, its launcher and the
 folder of its apps, each in NAME/dist/app.mjs (KIT_ADDON and the fonts' variables name the rest).
@@ -253,7 +257,7 @@ def by_holder(pid, path, stacks):
     return {f"{w}: {h}": kb for (w, h), kb in told.items()}
 
 
-def start(name, painter, work, heap, more, added):
+def start(name, painter, work, heap, more, added, settle):
     folder, _, _, _ = APPS[name]
     bundle = f"{folder}/dist/app.mjs"
     env = {"KIT_SYSTEM_HELPER": "/nonexistent"} if name in ("shell", "menu-bar") else {}
@@ -281,7 +285,7 @@ def start(name, painter, work, heap, more, added):
             if a.p.poll() is not None or time.time() > end:
                 raise SystemExit(f"{name}: nothing on the screen\n" + open(a.err_path, errors="replace").read()[-3000:])
             time.sleep(0.1)
-        time.sleep(SETTLE_S)
+        time.sleep(settle)
         return a
     except BaseException:
         a.stop()
@@ -300,6 +304,7 @@ def main():
     ap.add_argument("--installed")
     ap.add_argument("--add", action="append", default=[], help="a file of JavaScript to run at the end of the app's bundle: a trial too")
     ap.add_argument("--env", action="append", default=[], help="KEY=VALUE for the program: a trial of a setting")
+    ap.add_argument("--settle", type=float, default=SETTLE_S)
     ap.add_argument("--out", default=os.environ.get("KIT_JOB_FILES") or RESULTS)
     args = ap.parse_args()
     more = dict(e.split("=", 1) for e in args.env)
@@ -324,7 +329,7 @@ def main():
         for r in range(args.rounds):
             for name in names:
                 for painter in painters:
-                    a = start(name, painter, work, heap, more, added)
+                    a = start(name, painter, work, heap, more, added, args.settle)
                     try:
                         one = {"app": name, "painter": painter, "first_ms": round(a.first["ms"] - a.spawn_ms) if a.first else None, "threads": len(os.listdir(f"/proc/{a.p.pid}/task")), "maps": by_mapping(smaps(a.p.pid)),
                                "kit": a.inspect.call("memory")}
@@ -334,6 +339,9 @@ def main():
                             one["v8"] = json.load(open(os.path.join(work, f"v8.{a.p.pid}")))
                         said.append(one)
                         print(json.dumps({"app": name, "painter": painter, "own": round(sum(m["own"] for m in one["maps"].values()) / 1024, 1), "threads": one["threads"], "first_ms": one["first_ms"]}), flush=True)
+                        for line in re.findall(r'\{"event":"trace-rest"[^{}]*\}', open(a.err_path, errors="replace").read()):
+                            said_of = json.loads(line)
+                            print(f"  {said_of['at'] / 1000 - a.spawn_ms / 1000:6.1f} s", {k: round(v, 1) if isinstance(v, float) else v for k, v in said_of.items() if k not in ("event", "at")}, flush=True)
                     finally:
                         a.stop()
     finally:

@@ -284,7 +284,7 @@ function flush(force = false) {
     armRelease();
     return;
   }
-  noteWork();
+  noteWork("commit");
   const seq = ++thread.seq;
   const t0 = performance.now();
   const animate = pendingAnimate ?? (committed && instantDepth === 0);
@@ -978,7 +978,7 @@ function deliverHeld() {
 
 function dispatch(json: string) {
   const m = JSON.parse(json);
-  if (m.t !== "ping" && m.t !== "presented" && m.t !== "error" && m.t !== "rest") noteWork();
+  if (m.t !== "ping" && m.t !== "presented" && m.t !== "error" && m.t !== "rest") noteWork(m.t);
   // When a drag's input reached this thread, for the drags' delay (docs/protocol.md, "Drag
   // delay").
   if (m.t === "track" || m.t === "drag") m.received = clock();
