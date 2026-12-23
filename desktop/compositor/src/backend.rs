@@ -1,7 +1,7 @@
 //! The two backends behind one type, and the headless one: an output with
 //! no screen, drawn into a buffer of our own, for checks.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use smithay::{
     backend::{
@@ -127,6 +127,89 @@ impl Backend {
                 ScreenRenderer::Gles(r) => crate::render::round_program(r),
                 ScreenRenderer::Pixman(_) => false,
             },
+        }
+    }
+
+    /// pixman's materials while they move (blur.rs, `Cache::freeze`): None
+    /// the rule, Some forced. OpenGL ES is always live.
+    pub fn set_material_freeze(&mut self, freeze: Option<bool>) {
+        let shrink = match self {
+            Backend::Headless(h) => &mut h.shrink,
+            Backend::Udev(u) => &mut u.shrink,
+        };
+        shrink.blur_pixman.freeze = freeze;
+    }
+
+    /// The check's: every blur fails (blur.rs, `Cache::fail`).
+    pub fn set_material_fail(&mut self, fail: bool) {
+        let shrink = match self {
+            Backend::Headless(h) => &mut h.shrink,
+            Backend::Udev(u) => &mut u.shrink,
+        };
+        shrink.blur_gles.set_fail(fail);
+        shrink.blur_pixman.set_fail(fail);
+    }
+
+    /// A move or resize by the pointer is under way (blur.rs, `Cache::held`).
+    pub fn set_material_held(&mut self, held: bool) {
+        let shrink = match self {
+            Backend::Headless(h) => &mut h.shrink,
+            Backend::Udev(u) => &mut u.shrink,
+        };
+        shrink.blur_pixman.set_held(held);
+    }
+
+    /// Whether the clients are told the blur is not drawn: its programs could not be made, or
+    /// it failed (blur.rs, `Cache::told_off`; schedule.rs, `Health`).
+    pub fn material_failed(&self) -> bool {
+        match self {
+            Backend::Headless(h) => h.shrink.blur_gles.told_off() || h.shrink.blur_pixman.told_off(),
+            Backend::Udev(u) => u.shrink.blur_gles.told_off() || u.shrink.blur_pixman.told_off(),
+        }
+    }
+
+    /// How long until a blur is tried again while it is off (schedule.rs, `Health`), if it is.
+    pub fn material_retry_in(&self) -> Option<Duration> {
+        let shrink = match self {
+            Backend::Headless(h) => &h.shrink,
+            Backend::Udev(u) => &u.shrink,
+        };
+        let now = Instant::now();
+        match (shrink.blur_gles.retry_in(now), shrink.blur_pixman.retry_in(now)) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
+    }
+
+    /// The check's: the first wait before a blur failing everywhere is tried again.
+    pub fn set_material_retry(&mut self, first: Duration) {
+        let shrink = match self {
+            Backend::Headless(h) => &mut h.shrink,
+            Backend::Udev(u) => &mut u.shrink,
+        };
+        shrink.blur_gles.set_retry_first(first);
+        shrink.blur_pixman.set_retry_first(first);
+    }
+
+    /// Whether a frozen material was drawn since last asked.
+    pub fn material_refresh(&mut self) -> bool {
+        let shrink = match self {
+            Backend::Headless(h) => &mut h.shrink,
+            Backend::Udev(u) => &mut u.shrink,
+        };
+        shrink.blur_gles.take_refresh() | shrink.blur_pixman.take_refresh()
+    }
+
+    /// The materials' blurs (blur.rs): what the control socket reports.
+    pub fn material_stats(&self) -> crate::blur::Stats {
+        let shrink = match self {
+            Backend::Headless(h) => &h.shrink,
+            Backend::Udev(u) => &u.shrink,
+        };
+        match self {
+            Backend::Headless(Headless { gfx: HeadlessGfx::Pixman { .. }, .. }) => shrink.blur_pixman.stats.clone(),
+            Backend::Udev(u) if matches!(u.renderer, ScreenRenderer::Pixman(_)) => shrink.blur_pixman.stats.clone(),
+            _ => shrink.blur_gles.stats.clone(),
         }
     }
 
@@ -317,18 +400,26 @@ impl Comp {
 
     /// The check's timing (test input only, headless): `n` frames of the
     /// whole scene drawn in full, each waited for; their times in ms.
-    pub fn bench_frames(&mut self, n: usize) -> Result<Vec<f64>, String> {
+    pub fn bench_frames(&mut self, n: usize, reblur: bool) -> Result<Vec<f64>, String> {
         let output = self.output.clone();
         let pointer = self.scene_pointer();
         let input = scene_input!(self, pointer);
         let Backend::Headless(h) = &mut self.backend else { return Err("headless only".into()) };
         let mut times = Vec::with_capacity(n);
         let mut failed = None;
+        // The least blur of the bench's frames (blur.rs, `Stats::least_blur_ms`).
+        h.shrink.blur_gles.stats.least_blur_ms = 0.0;
+        h.shrink.blur_pixman.stats.least_blur_ms = 0.0;
         let run = (|| -> Result<(), String> {
             for _ in 0..n {
                 let mut tracker = OutputDamageTracker::from_output(&output);
                 // Whole frames: the shrink way's picture drawn in full too.
                 h.shrink.reset();
+                // And, asked, every material blurred again (blur.rs).
+                if reblur {
+                    h.shrink.blur_gles.blur_again();
+                    h.shrink.blur_pixman.blur_again();
+                }
                 let t = Instant::now();
                 match &mut h.gfx {
                     HeadlessGfx::Gles { renderer, fb } => {
