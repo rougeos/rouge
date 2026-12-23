@@ -434,6 +434,7 @@ impl Host {
         crate::launches::first_content(tx, has_content);
         if let Some(c) = b.controls {
             crate::window::set_controls(c);
+            crate::shape::controls_said(c, tx);
         }
         if let Some(size) = b.min_size {
             changed |= crate::min_size::give(size, self.env.get().map(|e| (e.width, e.height)), tx);

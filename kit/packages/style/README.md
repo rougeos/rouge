@@ -49,8 +49,8 @@ thing together in the base, in one variant, or part in the base and part in a va
 Classes under different CSS variants do work together, as in CSS: `ring-2 ring-line-1
 dark:ring-line-2` is a ring of 2 in dark too, and `bg-linear-to-b from-black to-white
 dark:from-10%` moves the first stop in dark. This holds for a ring, a shadow, a gradient and an
-offset. Two states that apply at once are not a part of a style, so
-`ring-line-1 open:ring-2 selected:ring-line-2` is an error: write the whole ring under each.
+offset. Two interaction states have no part of a style together, so
+`ring-line-1 focus:ring-2 focus-visible:ring-line-2` is an error: write the whole ring under each.
 
 Among the cases:
 
@@ -65,7 +65,14 @@ Among the cases:
   `peer-*:`, structural variants and `delay-*` are errors (an entrance has a delay of its own,
   `enter-delay-40`).
 - Component states are variants: `open:`, `checked:`, `selected:`, `highlighted:`, `invalid:`,
-  `disabled:` (and their `aria-*` forms). Interaction states: `hover:`, `active:`, `focus:`,
+  `disabled:` (and their `aria-*` forms).
+  - Two written together mean both at once (T971): `open:selected:bg-raised` draws while the element
+    is open and selected. The pair wins over what `open:` or `selected:` alone says of the same
+    property, wherever each is written, in the base or in a variant of the component.
+  - Between states the order is fixed, each over the ones before it: open, checked, selected,
+    highlighted, invalid, disabled. So `highlighted:` wins over `open:selected:`, and
+    `open:highlighted:` over `highlighted:`.
+- Interaction states: `hover:`, `active:`, `focus:`,
   `focus-visible:`, `group-hover:`. The design gives controls no hover colour (D62); the classes
   exist for other surfaces. `group-active:` sets an element's background or border while an
   ancestor marked `group` is pressed, at once (a switch's thumb while its row or track is

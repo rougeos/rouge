@@ -444,7 +444,7 @@ def thread_end_check(w):
                 code = None
             lines = [l for l in open(s.err_path).read().splitlines() if l.strip()]
             check(f"shell.thread-end-ends-the-process.{ends}",
-                  code == 1 and lines[-1].startswith("kit: the app's JavaScript thread has stopped and no window is open"),
+                  code == 1 and lines[-1].startswith("kit: the app's JavaScript thread has stopped and no window is on screen"),
                   {"status": code, "last_line": lines[-1][:120] if lines else None})
         finally:
             s.stop()

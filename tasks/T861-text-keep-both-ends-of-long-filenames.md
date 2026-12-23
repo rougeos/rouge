@@ -1,11 +1,11 @@
 ---
 id: T861
 title: Text — Keep both ends of long filenames visible
-status: in-progress
+status: done
 owner: t131-emoji
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:55Z
+updated: 2026-12-23T18:31Z
 parent: T855
 ---
 
@@ -17,7 +17,7 @@ Can the shared text or table control preserve the end as well as the beginning o
 
 ## Done when
 
-- [ ] Name the supported control or deliver a shared option, including narrow bounds, Unicode and the complete accessible label.
+- [x] Name the supported control or deliver a shared option, including narrow bounds, Unicode and the complete accessible label.
 - [x] Compare names differing at the revision and extension at Files minimum size in both themes.
 
 ## Log
@@ -96,3 +96,11 @@ Can the shared text or table control preserve the end as well as the beginning o
 - 2026-12-23T16:55Z Tonight's main (829a6291c) is merged into both branches and pushed, for the coordinator's two joint trees.
   - kit/t861-tooltip is at 038aa4439 (the tree without a new renderer), kit/t861-two-lines at 367569a73 (the tree with the new one).
   - Types pass; the unit tests pass but for the two that fail only on a Mac. The Rust side of this merge is first compiled by the joint tree's run.
+- 2026-12-23T18:08Z Landed on main in 171946f81's train. What the open items name is left.
+- 2026-12-23T18:12Z In the joint tree's full run (51398035679, arm64), with the renderer's pin that has the two-line change, the check truncate-middle passes: 29 of 29 lines, 14 seconds. truncate-fade passes too.
+- 2026-12-23T18:31Z checked: Name the supported control or deliver a shared option, including narrow bounds, Unicode and the complete accessible label.
+- 2026-12-23T18:31Z done
+
+## Result
+
+On main (0cbea5168, 0520df03e): a long name is cut in its middle and shown whole when the pointer rests on it. Read in run 51398035679 on arm64 and macOS.

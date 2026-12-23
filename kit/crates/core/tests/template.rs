@@ -77,8 +77,22 @@ fn a_row_with_named_actions_that_a_record_disables() {
     assert_eq!(t.on_actions, [1, 2]);
     let of = |sel: &str| t.props_for(&json!({"sel": sel, "isSelected": false}), 0.0).unwrap();
     assert!(of("off").disabled && !of("rest").disabled);
-    assert_eq!(of("rest").actions, ["Open", "Remove"]);
+    assert_eq!(of("rest").actions, [Some("Open".to_string()), Some("Remove".to_string())]);
     assert!(of("rest").press_selects && !of("rest").selected);
+}
+
+#[test]
+fn a_row_without_one_of_its_named_actions() {
+    let t = TNode::decode(&json!({
+        "kind": "view", "props": {"role": "row", "actions": ["Open", "Remove", null]},
+        "bind": {"actionsDisabled": [{"f": "cannotOpen"}, null, null]}, "on": {"actions": [1, 2, 3]}
+    }))
+    .unwrap();
+    let of = |rec: serde_json::Value| t.props_for(&rec, 0.0).unwrap().actions;
+    let (open, remove) = (Some("Open".to_string()), Some("Remove".to_string()));
+    assert_eq!(of(json!({"cannotOpen": true})), [None, remove.clone(), None], "the others keep their places");
+    assert_eq!(of(json!({"cannotOpen": false})), [open.clone(), remove.clone(), None]);
+    assert_eq!(of(json!({})), [open, remove, None], "a record that does not say has the action");
 }
 
 #[test]

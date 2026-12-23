@@ -121,3 +121,25 @@ fn states_and_window_lengths() {
     assert!(s.invalid.is_some() && s.disabled.is_some());
     assert_eq!(s, resolved("h-9 px-3 rounded-lg w-[50vw] invalid:border-red-500 disabled:opacity-40"));
 }
+
+tiwi! {
+    Tab = view "open:selected:bg-blue-500 bg-white open:bg-red-500 selected:bg-green-500 highlighted:bg-black" { quiet: "selected:bg-neutral-100" }
+}
+
+/// From the class to what is drawn, for an element in both states: the pair wins over either
+/// alone, though it is written first, and though a variant says one of them again; a later state
+/// wins over the pair (T971).
+#[test]
+fn two_component_states_draw_when_both_hold() {
+    use kit_core::style::{Env, States};
+    let env = Env { dark: false, inactive: false, translucent: false, material_filled: false, width: 800.0, height: 600.0 };
+    let fill = |t: Tab, open, selected, highlighted| t.style().resolve(&env, States { open, selected, highlighted, ..States::default() }).fill;
+    let color = |cls| resolved(cls).fill;
+    assert_eq!(fill(Tab::new(), false, false, false), color("bg-white"));
+    assert_eq!(fill(Tab::new(), true, false, false), color("bg-red-500"));
+    assert_eq!(fill(Tab::new(), false, true, false), color("bg-green-500"));
+    assert_eq!(fill(Tab::new(), true, true, false), color("bg-blue-500"));
+    assert_eq!(fill(Tab::new().quiet(true), false, true, false), color("bg-neutral-100"));
+    assert_eq!(fill(Tab::new().quiet(true), true, true, false), color("bg-blue-500"));
+    assert_eq!(fill(Tab::new(), true, true, true), color("bg-black"));
+}
