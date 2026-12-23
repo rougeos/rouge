@@ -29,6 +29,8 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. On macOS an app hears Control-Tab and Shift-Control-Tab** (T991), as on Linux: `Ctrl+Tab` in
+  a table of shortcuts works there, for the next tab for example. The system kept them for itself.
 - **New. Which links lead to a folder inside the person's home: `linkedFolders` in `@rouge-kit/fs`**
   (T976; [packages/fs/README.md](../packages/fs/README.md)). `linkedFolders(directory, names,
   { within, signal })` answers for up to 256 links of an open folder. Linux only: on macOS every answer

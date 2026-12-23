@@ -718,6 +718,12 @@ a window opens at the size the person left it, which the app is told once, as th
 corner. The drag is UNJUDGED where the session takes no posted input; the sizes a window opens at
 never are.
 
+Another, `os.mac.control-tab` (T991; `packages/components/test/control_tab_mac.py`), holds two keys that
+AppKit would keep to move among a window's views and that our renderer hands on: Control-Tab and
+Shift-Control-Tab as an app's shortcuts, from a field and with nothing focused, with Tab and Shift-Tab
+as before. The keys are posted through the system (`mac_input.py`). UNJUDGED, with why, where a press or
+a key did not reach the window. About 15 s.
+
 What it does not: no other window, no test but the one below, no snapshot; the canvas's macOS
 scripts, the JavaScript workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when
 it runs, so they are not checked; x86_64 Macs are not built for. A patched renderer
