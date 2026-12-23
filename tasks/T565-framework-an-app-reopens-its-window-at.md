@@ -1,11 +1,11 @@
 ---
 id: T565
 title: Framework: an app reopens its window at the size it kept
-status: in-progress
+status: done
 owner: t674-canvas-zoom
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T20:09Z
+updated: 2026-12-23T20:41Z
 ---
 
 ## Goal
@@ -57,3 +57,9 @@ What is asked: a window's size is something an app can read when it changes and 
 - 2026-12-23T20:09Z checked: The same call works for a kept app's reopened window
 - 2026-12-23T20:09Z On main in tree D (8297f3d5e). Read in its run (51420238207): kept-size, 10 checks on Linux arm64, 0 failures.
   - On macOS the check ended on an import it did not need, mended by the coordinator; then 7 of 7 (51424027439). x86_64 still to read.
+- 2026-12-23T20:40Z The x86_64 half of tree D's run (51420238207): kept-size has 9 of its 10 checks passing and no failure; the tenth, kept-size.screen, is UNJUDGED there, for want of a compositor on that runner. arm64 judged it: 10 of 10.
+- 2026-12-23T20:41Z done
+
+## Result
+
+An app opens its window again at the size the person left it, on main in tree D (8297f3d5e): 10 of 10 checks on Linux arm64, 9 and one not judged on x86_64, 7 of 7 on macOS. Reopening inside the same running app is judged on Linux only. Files keeps each window's size with it (T1015, in the next tree).

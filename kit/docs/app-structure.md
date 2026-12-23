@@ -718,7 +718,7 @@ A launch is one of four things, and the app gets each as it comes with `onLaunch
 ```ts
 type Launch =
   | { readonly kind: "activate" }                                  // show the app
-  | { readonly kind: "open"; readonly paths: readonly string[] }  // show these files or folders
+  | { readonly kind: "open"; readonly paths: readonly (string | Buffer)[] }  // show these files or folders
   | { readonly kind: "link"; readonly uri: string }                // follow this link (Settings only)
   | { readonly kind: "action"; readonly name: string; readonly input?: string };
 ```
@@ -741,13 +741,16 @@ type Launch =
   (`kit_core::launch`): a sandboxed caller, another user's and one whose process cannot be read are
   refused; at most 10 calls a second from one caller and 50 from all; an open carries at most 256
   local `file:` URIs, each naming an absolute path of at most 4,096 bytes once decoded (a bad
-  escape, an escaped slash, a NUL or a raw blank refused; a name that is not valid UTF-8 refused,
-  `NotText`, since the paths an app is given are text); each path, in order, is in the place the
+  escape, an escaped slash, a NUL or a raw blank refused); each path, in order, is in the place the
   app opens files and folders in, when it declares one (`kit.opensWithin`), and of a kind it opens
   (`kit.opens`), judged within 10 s (a disk or a network folder that does not answer is
   refused, `Stalled`); an action is one the app exports, with its input. A refusal is answered to the caller as an error with its name
   (`com.rougeos.Launch.TooMany` and so on) and named in the app's log, at most once a second for each
   kind.
+- **A path is a string, or a `Buffer`** when its name is not UTF-8, which Linux allows (T663).
+  `node:fs`, `@rouge-kit/fs` and `@rouge-kit/apps` take both, so an app that only opens the file passes it
+  on. Never make text of the `Buffer` to open it: the text names another file. To show it, or to look at
+  its ending, ask first: `typeof path === "string"`.
 - **Paths come as given**, decoded but not resolved: `/a/b/../c` is passed on as it is, and `..`,
   `.` and repeated slashes are the file system's to resolve when the app opens the path (a link on
   the way makes `/a/link/../x` another file than `/a/x`). Compare paths the app has opened, never

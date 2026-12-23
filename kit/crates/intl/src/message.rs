@@ -84,6 +84,8 @@ impl std::error::Error for SyntaxError {}
 
 /// The functions we read: numbers for plural, ordinal and exact choices, strings for a choice by name.
 const FUNCTIONS: [&str; 3] = ["integer", "number", "string"];
+/// What a number's `select` may be; no other option is followed, so none other is read.
+const SELECTS: [&str; 3] = ["plural", "ordinal", "exact"];
 
 // ------------------------------------------------------------------ ids
 
@@ -258,8 +260,11 @@ impl Parser {
             if !FUNCTIONS.contains(&name.as_str()) {
                 return self.fail(format!("the function :{name} is not supported (only :integer, :number and :string)"));
             }
-            function = Some(name);
             options = self.options()?;
+            if let Some((key, value)) = options.iter().find(|(key, value)| name == "string" || key != "select" || !SELECTS.contains(&value.as_str())) {
+                return self.fail(format!("the option {key}={value} of :{name} is not supported (only select, on a number: plural, ordinal or exact)"));
+            }
+            function = Some(name);
             self.spaces();
         }
         if self.peek("@") {

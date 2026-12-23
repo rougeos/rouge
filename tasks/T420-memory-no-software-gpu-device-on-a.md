@@ -1,11 +1,11 @@
 ---
 id: T420
 title: Memory: no software GPU device on a machine without a GPU
-status: queued
-owner: unassigned
+status: in-progress
+owner: t451-window-align
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:58Z
+updated: 2026-12-23T20:38Z
 ---
 
 ## Goal
@@ -26,3 +26,11 @@ It matters where there is no GPU by design: the agents' own desktops, and every 
 
 - 2026-12-22T04:37Z From the image's gate: a shell piece on a machine with no GPU draws on the software GPU, and writes about 40 lines of GPU probing into the session's journal at each start. Part of this task's ground: what a piece needs the GPU path for, and whether it can do without.
 - 2026-12-22T04:58Z assigned: unassigned
+- 2026-12-23T20:21Z assigned: t451-window-align
+- 2026-12-23T20:22Z started
+- 2026-12-23T20:29Z What is there today, read in the renderer: a window on Linux opens on the CPU painter and, once idle, asks Vulkan in the background for a hardware GPU. With no card the answer is Mesa's software GPU, which the window then leaves alone, but the loader, the driver and LLVM stay loaded.
+  - The change, as a proposed patch of the renderer (kit/patches/rune/proposed/no-driver-without-a-graphics-card.patch, on kit/t420-no-card at 2a4e41259): before asking, the device files are read. No render node, or only a virtual machine's without 3D: nothing is loaded, and the window says why it is drawn on the CPU. Any doubt counts as a card, and Vulkan is asked as today.
+  - A frame that needs what only a GPU draws still takes the software GPU, as today. The forced CPU setting would not do: such a frame would never be shown.
+  - A new check, drawn-on.no-card. Nothing is compiled or measured yet: the job waits for T421's to end.
+- 2026-12-23T20:38Z The patch compiles, and its own test passes: nine machines made of files, with and without a card, a virtual machine with and without 3D, and one that cannot be read (gh-51431643297).
+  - That job stopped there by a mistake in its script, before the drawing check and the memory figures. It runs again after T421's job.

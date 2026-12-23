@@ -5,7 +5,7 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:04Z
+updated: 2026-12-23T20:37Z
 ---
 
 ## Goal
@@ -58,3 +58,9 @@ The key is Command-Space for now, as on a Mac (D63). The owner has not chosen it
 - 2026-12-23T19:56Z The launcher's part had its first run (gh-51421731741): the compositor, the native module and the program built; the panel was never there, because the check's own data folder hid the graphics driver's files. Repaired in the check; the second run is going.
   - It now holds the panel that comes back for an app that did not open, and a script for the times with 40 and 500 apps.
 - 2026-12-23T20:04Z Both outside readings of step 1 are in, with the coordinator's rulings on them: eleven repairs, a check for most of them, then one run of every step on both renderers. Started.
+- 2026-12-23T20:24Z Step 1, the repairs after the two outside readings: written, with a check step of its own (`launcher_edges`) and first run on a hosted machine.
+  - Found by the new check: every popup of a layer surface (the bar's menus too) was in the compositor's list twice, once from before it had its parent. So it was told twice that it is over, and one that was refused on the hidden panel came into the list all the same. Repaired in the same change.
+  - Also seen: the 33 ms from the key to the screen with the real panel came from the check's rhythm. It pressed the key while the frame of the closing was still going to the screen. Measured again after a pause.
+- 2026-12-23T20:37Z Step 1 with the repairs: kit/t972-compositor b1a60c025. Nine steps of the compositor's check pass on both renderers (gh-51430091232), and each repair that has a check was seen to fail without it.
+  - The whole check, every step on both renderers, runs now (gh-51432525300).
+  - From the key to the screen: 17 ms at the median, once the key does not come in the closing's own frame. That was the reason for the 33 ms, in the compositor's check at least; the real panel is measured again in its next run.
